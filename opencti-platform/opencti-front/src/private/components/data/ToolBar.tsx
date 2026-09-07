@@ -54,6 +54,7 @@ type ToolBarProps = Pick<ComponentProps<typeof DataTableToolBar>,
   | 'handleCopy'
   | 'search'
   | 'taskScope'
+  | 'knowledgeEntityId'
 >;
 
 const ToolBar = ({
@@ -77,6 +78,7 @@ const ToolBar = ({
   handleCopy,
   search,
   taskScope,
+  knowledgeEntityId,
 }: ToolBarProps) => {
   const theme = useTheme<Theme>();
   const { bannerSettings } = useAuth();
@@ -136,6 +138,7 @@ const ToolBar = ({
         trashOperationsEnabled={trashOperationsEnabled}
         handleCopy={handleCopy}
         taskScope={taskScope}
+        knowledgeEntityId={knowledgeEntityId}
       />
     </Drawer>
   );

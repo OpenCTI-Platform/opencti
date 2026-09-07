@@ -1,8 +1,9 @@
 import React, { ComponentProps } from 'react';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { act, fireEvent, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import DataTableToolBar from './DataTableToolBar';
+import ToolBar from './ToolBar';
 
 const mocks = vi.hoisted(() => ({
   taskLaunch: vi.fn(),
@@ -30,6 +31,15 @@ vi.mock('../common/stix_domain_objects/StixDomainObjectCreation', () => ({
       Create the report
     </button>
   ) : null),
+}));
+
+const investigationMocks = vi.hoisted(() => ({
+  createInvestigation: vi.fn(),
+}));
+
+// The investigation creation is replaced to read the entities it is started with
+vi.mock('../workspaces/investigations/useCreateInvestigationFromSelection', () => ({
+  default: () => ({ createInvestigation: investigationMocks.createInvestigation, creating: false }),
 }));
 
 vi.mock('../common/custom_fields/useCustomFieldDefinitions', () => ({
@@ -203,6 +213,135 @@ describe('DataTableToolBar', () => {
           context: { field, type: 'RELATION', values: [{ value: 'user-2' }] },
         }],
       });
+    });
+  });
+
+  describe('start an investigation', () => {
+    const investigationContext = (
+      capabilities = [{ name: 'BYPASS' }],
+      draftContext: { id: string; name: string } | null = null,
+    ) => createMockUserContext({
+      me: { id: 'user-1', capabilities, draftContext },
+      settings: { platform_enterprise_edition: { license_validated: false }, platform_feature_flags: [], platform_user_statuses: [] },
+      platformModuleHelpers: { isRuleEngineEnable: () => true },
+      schema: {
+        scos: [{ id: 'IPv4-Addr', label: 'IPv4-Addr' }],
+        sdos: [{ id: 'Tool', label: 'Tool' }, { id: 'Malware', label: 'Malware' }],
+        scrs: [{ id: 'uses', label: 'uses' }],
+        filterKeysSchema: new Map(),
+      },
+    });
+    const startButton = () => within(screen.getByTestId('opencti-toolbar')).queryByRole('button', { name: 'Start an investigation' });
+
+    afterEach(() => {
+      investigationMocks.createInvestigation.mockReset();
+    });
+
+    it('starts an investigation with the selection and the current entity, each once', () => {
+      testRender(toolbar({
+        numberOfSelectedElements: 2,
+        selectedElements: {
+          'tool-1': { id: 'tool-1', entity_type: 'Tool', name: 'tool1' },
+          'malware-1': { id: 'malware-1', entity_type: 'Malware', name: 'malware1' },
+        },
+        knowledgeEntityId: 'malware-1',
+      }), { userContext: investigationContext() });
+
+      fireEvent.click(toolbarButton('Start an investigation'));
+
+      expect(investigationMocks.createInvestigation).toHaveBeenCalledWith(['tool-1', 'malware-1']);
+    });
+
+    it('starts an investigation from a selected relationship', () => {
+      testRender(toolbar({
+        selectedElements: { 'rel-1': { id: 'rel-1', entity_type: 'uses' } },
+        knowledgeEntityId: 'malware-1',
+      }), { userContext: investigationContext() });
+
+      fireEvent.click(toolbarButton('Start an investigation'));
+
+      expect(investigationMocks.createInvestigation).toHaveBeenCalledWith(['rel-1', 'malware-1']);
+    });
+
+    it.each([
+      ['every element of the query is selected', { selectAll: true }],
+      ['a selected type cannot be investigated', { selectedElements: { 'label-1': { id: 'label-1', entity_type: 'Label' } } }],
+    ])('is disabled when %s', (_case, props) => {
+      testRender(toolbar(props), { userContext: investigationContext() });
+
+      expect(startButton()).toBeDisabled();
+    });
+
+    it('cannot be started while the user works in a draft', () => {
+      testRender(toolbar(), { userContext: investigationContext(undefined, { id: 'draft-1', name: 'Draft' }) });
+
+      expect(startButton()).toBeDisabled();
+      fireEvent.click(toolbarButton('Start an investigation'));
+      expect(investigationMocks.createInvestigation).not.toHaveBeenCalled();
+    });
+
+    it('cannot be started from a list of elements to remove from a draft', () => {
+      testRender(toolbar({ removeFromDraftEnabled: true }), { userContext: investigationContext() });
+
+      expect(startButton()).toBeDisabled();
+      fireEvent.click(toolbarButton('Start an investigation'));
+      expect(investigationMocks.createInvestigation).not.toHaveBeenCalled();
+    });
+
+    it('cannot be started while a background task of the toolbar is being launched', () => {
+      testRender(toolbar(), { userContext: investigationContext() });
+      fireEvent.click(toolbarButton('delete'));
+
+      act(() => lastTask().onLaunch());
+      expect(startButton()).toBeDisabled();
+
+      act(() => lastTask().onCompleted());
+      expect(startButton()).toBeEnabled();
+    });
+
+    it('is offered to a user allowed to update investigations', () => {
+      testRender(toolbar(), { userContext: investigationContext([{ name: 'INVESTIGATION_INUPDATE' }]) });
+
+      expect(startButton()).toBeEnabled();
+    });
+
+    it('is not offered to a user not allowed to update investigations', () => {
+      testRender(toolbar(), { userContext: investigationContext([{ name: 'KNOWLEDGE_KNUPDATE' }]) });
+
+      expect(startButton()).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['the users list', { taskScope: 'USER' }],
+      ['the removal of members', { removeAuthMembersEnabled: true }],
+    ])('is not offered on %s', (_case, props) => {
+      testRender(toolbar(props), { userContext: investigationContext() });
+
+      expect(startButton()).not.toBeInTheDocument();
+    });
+
+    it('is started with the current entity given to the toolbar drawer', () => {
+      testRender(
+        <ToolBar
+          numberOfSelectedElements={1}
+          selectedElements={{ 'rel-1': { id: 'rel-1', entity_type: 'uses' } }}
+          selectAll={false}
+          handleClearSelectedElements={() => {}}
+          knowledgeEntityId="malware-1"
+        />,
+        { userContext: investigationContext() },
+      );
+
+      fireEvent.click(toolbarButton('Start an investigation'));
+
+      expect(investigationMocks.createInvestigation).toHaveBeenCalledWith(['rel-1', 'malware-1']);
+    });
+
+    it('keeps the removal from the container next to it', () => {
+      testRender(toolbar({ container: { id: 'report-1' } }), { userContext: investigationContext() });
+
+      expect(startButton()).toBeEnabled();
+      expect(toolbarButton('remove')).toBeEnabled();
     });
   });
 });
