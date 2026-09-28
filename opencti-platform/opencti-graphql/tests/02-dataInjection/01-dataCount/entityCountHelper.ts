@@ -46,7 +46,7 @@ export const entitiesCounter = {
   Vocabulary: 482, // 361 + 121 System asset vocabularies
   // The onboarding template, and the template for the locked users
   EmailTemplate: 2,
-  RetentionRule: 4,
+  RetentionRule: 5,
   SecurityCoverage: 1,
   SecurityCoverageResult: 1,
 };
