@@ -287,8 +287,11 @@ export const convertIdentityToStix = (instance: StoreEntity, type: string): SDO.
     x_opencti_environment: instance.x_opencti_environment,
     x_opencti_owner: instance.x_opencti_owner,
     x_opencti_platform: instance.x_opencti_platform,
+    x_opencti_citizenship_document_type: instance.x_opencti_citizenship_document_type,
   };
 };
+
+// TODO: need to update custom with x_opencti_. will ned to update in stixidentity
 
 export const convertIncidentToStix = (instance: StoreEntity): SDO.StixIncident => {
   assertType(ENTITY_TYPE_INCIDENT, instance.entity_type);

@@ -54,6 +54,14 @@ const menuEntries: MenuEntry[] = [
     keywords: ['person', 'people', 'Identity', 'Victimology', 'vip', 'entity'],
     ...knowledge,
   },
+  {
+    path: '/dashboard/entities/citizenship_documents',
+    label: 'Citizenship Documents',
+    entityType: 'Citizenship-Document',
+    icon: <Icon name="user" size={16} />,
+    keywords: ['person', 'people', 'Identity', 'Victimology', 'vip', 'entity'], // TODO: Refine list
+    ...knowledge,
+  },
 ];
 
 export default menuEntries;

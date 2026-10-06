@@ -377,6 +377,7 @@ export const convertIdentityToStix = (instance: StoreEntityIdentity, type: strin
         environment: instance.x_opencti_environment,
         owner: instance.x_opencti_owner,
         platform: instance.x_opencti_platform,
+        citizenship_document_type: instance.x_opencti_citizenship_document_type,
       }),
     },
   };

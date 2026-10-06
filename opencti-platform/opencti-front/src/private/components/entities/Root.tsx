@@ -18,7 +18,10 @@ const Systems = lazy(() => import('./Systems'));
 const RootSystem = lazy(() => import('./systems/Root'));
 const Individuals = lazy(() => import('./Individuals'));
 const RootIndividual = lazy(() => import('./individuals/Root'));
+const CitizenshipDocuments = lazy(() => import('./CitizenshipDocuments'));
+const RootCitizenshipDocument = lazy(() => import('./citizenshipDocuments/Root'));
 
+// TODO: Test that redirect still works: was if (!useIsHiddenEntity('Citizenship-Document')) { redirect = 'citizenship_documents';
 const Root = () => {
   const redirect = useFirstVisiblePath(sectionEntries('entities'));
   return (
@@ -121,6 +124,22 @@ const Root = () => {
           element={(
             <EntryGuard path="/dashboard/entities/individuals">
               {boundaryWrapper(RootIndividual)}
+            </EntryGuard>
+          )}
+        />
+        <Route
+          path="/citizenship_documents"
+          element={(
+            <EntryGuard path="/dashboard/entities/citizenship_documents">
+              {boundaryWrapper(CitizenshipDocuments)}
+            </EntryGuard>
+          )}
+        />
+        <Route
+          path="/citizenship_documents/:citizenshipDocumentId/*"
+          element={(
+            <EntryGuard path="/dashboard/entities/citizenship_documents">
+              {boundaryWrapper(RootCitizenshipDocument)}
             </EntryGuard>
           )}
         />

@@ -13613,6 +13613,7 @@ union StixObjectOrStixRelationshipOrCreator =
   | DataTableView
   | Vocabulary
   | DraftWorkspace
+  | CitizenshipDocument
 union StixObjectOrStixRelationship =
   MarkingDefinition
   | Label
@@ -13709,6 +13710,7 @@ union StixObjectOrStixRelationship =
   | IMSI
   | SavedFilter
   | DataTableView
+  | CitizenshipDocument
 union StixCoreObjectOrStixCoreRelationship =
 #### Stix Core Objects
 ## Stix Domain Objects
@@ -13795,6 +13797,7 @@ union StixCoreObjectOrStixCoreRelationship =
   | IMEI
   | ICCID
   | IMSI
+  | CitizenshipDocument
 
 enum StixRelationshipsOrdering {
   entity_type
