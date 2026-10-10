@@ -95,7 +95,6 @@ import './session/session-presence';
 
 // incomplete modules
 import './report/report';
-import './note/note';
 // endregion
 // region graphql registration
 import './channel/channel-graphql';
