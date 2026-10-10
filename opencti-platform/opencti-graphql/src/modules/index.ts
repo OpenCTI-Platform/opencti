@@ -32,7 +32,6 @@ import './ingestionHealth/ingestionHealth';
 import './language/language';
 import './event/event';
 import './grouping/grouping';
-import './narrative/narrative';
 import './session/session-presence';
 
 // incomplete modules
@@ -45,7 +44,6 @@ import './catalog/catalog-graphql';
 import './language/language-graphql';
 import './event/event-graphql';
 import './grouping/grouping-graphql';
-import './narrative/narrative-graphql';
 import './configPreset/configPreset-graphql';
 import './session/session-presence-graphql';
 // endregion
