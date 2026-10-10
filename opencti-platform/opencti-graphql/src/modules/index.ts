@@ -63,7 +63,6 @@ import './dataSharing/feed';
 import './dataSharing/taxiiCollection';
 import './dataSharing/streamCollection';
 import './indicator/indicator';
-import './decayRule/decayRule';
 import './session/session-presence';
 
 // incomplete modules
@@ -103,7 +102,6 @@ import './ingestion/ingestion-taxii-collection-graphql';
 import './ingestion/ingestion-csv-graphql';
 import './ingestion/ingestion-json-graphql';
 import './indicator/indicator-graphql';
-import './decayRule/decayRule-graphql';
 import './dataSharing/taxiiCollection-graphql';
 import './dataSharing/feed-graphql';
 import './dataSharing/streamCollection-graphql';
