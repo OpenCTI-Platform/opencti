@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../../../src/modules/index';
+import { registerModules } from '../../../src/composition-root';
 import { validateAndFormatSchemaAttribute, validateInputCreation, validateSchemaMandatoryAttributesOnCreation } from '../../../src/schema/schema-validator';
 import { schemaAttributesDefinition } from '../../../src/schema/schema-attributes';
 import { ENTITY_TYPE_CONTAINER_OBSERVED_DATA } from '../../../src/schema/stixDomainObject';
@@ -8,6 +9,8 @@ import { type EditInput, EditOperation } from '../../../src/generated/graphql';
 import { SYSTEM_USER } from '../../../src/utils/access';
 import type { AuthContext } from '../../../src/types/user';
 import type { BasicStoreEntityEntitySetting } from '../../../src/modules/entitySetting/entitySetting-types';
+
+registerModules();
 
 describe('schema validator observed data counters', () => {
   const validate = (attributeName: string, value: unknown) => {
