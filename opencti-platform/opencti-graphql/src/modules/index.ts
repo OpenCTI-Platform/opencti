@@ -41,7 +41,6 @@ import './administrativeArea/administrativeArea';
 import './task/task';
 import './task/task-template/task-template';
 import './case/case';
-import './case/case-template/case-template';
 import './session/session-presence';
 
 // incomplete modules
@@ -63,7 +62,6 @@ import './administrativeArea/administrativeArea-graphql';
 import './task/task-graphql';
 import './task/task-template/task-template-graphql';
 import './case/case-graphql';
-import './case/case-template/case-template-graphql';
 import './configPreset/configPreset-graphql';
 import './session/session-presence-graphql';
 // endregion
