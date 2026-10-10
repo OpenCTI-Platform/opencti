@@ -16,10 +16,13 @@ import * as redis from '../../../../src/database/redis';
 import * as userDomain from '../../../../src/modules/user/user-domain';
 import { getStoppingState } from '../../../../src/config/conf';
 import { meterManager } from '../../../../src/config/tracing';
-import '../../../../src/modules/attributes/internalObject-registrationAttributes';
+import { registerModules } from '../../../../src/composition-root';
 import { schemaAttributesDefinition } from '../../../../src/schema/schema-attributes';
 import { ENTITY_TYPE_ACTIVITY } from '../../../../src/schema/internalObject';
 import type { ObjectAttribute } from '../../../../src/schema/attribute-definition';
+
+// The abstract types only, among them the Activity attributes the presence events publish
+registerModules([]);
 
 const { GRACE_PERIOD, LEASE_TTL, sessionManager, apiEnabled } = vi.hoisted(() => ({
   GRACE_PERIOD: 30000,

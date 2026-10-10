@@ -1,5 +1,4 @@
 import { describe, it, expect } from 'vitest';
-import '../../../../src/modules/index';
 import { registerModules } from '../../../../src/composition-root';
 
 import { completeEntity } from '../../../../src/modules/form/form-entity-builder';
