@@ -34,7 +34,6 @@ import './event/event';
 import './grouping/grouping';
 import './narrative/narrative';
 import './notification/notification';
-import './dataComponent/dataComponent';
 import './session/session-presence';
 
 // incomplete modules
@@ -49,7 +48,6 @@ import './event/event-graphql';
 import './grouping/grouping-graphql';
 import './narrative/narrative-graphql';
 import './notification/notification-graphql';
-import './dataComponent/dataComponent-graphql';
 import './configPreset/configPreset-graphql';
 import './session/session-presence-graphql';
 // endregion
