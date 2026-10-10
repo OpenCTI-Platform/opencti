@@ -37,7 +37,6 @@ import './notification/notification';
 import './dataComponent/dataComponent';
 import './dataSource/dataSource';
 import './vocabulary/vocabulary';
-import './administrativeArea/administrativeArea';
 import './session/session-presence';
 
 // incomplete modules
@@ -55,7 +54,6 @@ import './notification/notification-graphql';
 import './dataComponent/dataComponent-graphql';
 import './dataSource/dataSource-graphql';
 import './vocabulary/vocabulary-graphql';
-import './administrativeArea/administrativeArea-graphql';
 import './configPreset/configPreset-graphql';
 import './session/session-presence-graphql';
 // endregion
