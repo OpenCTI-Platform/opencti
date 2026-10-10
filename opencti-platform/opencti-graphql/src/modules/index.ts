@@ -67,7 +67,6 @@ import './decayRule/decayRule';
 import './decayRule/exclusions/decayExclusionRule';
 import './ingestionDeduplication/ingestionDeduplicationRule';
 import './organization/organization';
-import './internal/csvMapper/csvMapper';
 import './session/session-presence';
 
 // incomplete modules
@@ -111,7 +110,6 @@ import './decayRule/decayRule-graphql';
 import './decayRule/exclusions/decayExclusionRule-graphql';
 import './ingestionDeduplication/ingestionDeduplicationRule-graphql';
 import './organization/organization-graphql';
-import './internal/csvMapper/csvMapper-graphql';
 import './dataSharing/taxiiCollection-graphql';
 import './dataSharing/feed-graphql';
 import './dataSharing/streamCollection-graphql';
