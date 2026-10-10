@@ -80,7 +80,6 @@ import './fintelTemplate/fintelTemplate';
 import './disseminationList/disseminationList';
 import './savedFilter/savedFilter';
 import './pir/pir';
-import './fintelDesign/fintelDesign';
 import './session/session-presence';
 
 // incomplete modules
@@ -139,7 +138,6 @@ import './disseminationList/disseminationList-graphql';
 import './savedFilter/savedFilter-graphql';
 import './requestAccess/requestAccess-graphql';
 import './pir/pir-graphql';
-import './fintelDesign/fintelDesign-graphql';
 import './dataSharing/taxiiCollection-graphql';
 import './dataSharing/feed-graphql';
 import './dataSharing/streamCollection-graphql';
