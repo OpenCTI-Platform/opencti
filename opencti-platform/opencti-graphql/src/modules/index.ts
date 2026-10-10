@@ -76,7 +76,6 @@ import './deleteOperation/deleteOperation';
 import './support/support';
 import './exclusionList/exclusionList';
 import './draftWorkspace/draftWorkspace';
-import './fintelTemplate/fintelTemplate';
 import './session/session-presence';
 
 // incomplete modules
@@ -130,7 +129,6 @@ import './support/support-graphql';
 import './exclusionList/exclusionList-graphql';
 import './smtpConfiguration/smtpConfiguration-graphql';
 import './draftWorkspace/draftWorkspace-graphql';
-import './fintelTemplate/fintelTemplate-graphql';
 import './dataSharing/taxiiCollection-graphql';
 import './dataSharing/feed-graphql';
 import './dataSharing/streamCollection-graphql';
