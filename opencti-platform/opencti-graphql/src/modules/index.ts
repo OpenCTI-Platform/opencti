@@ -73,7 +73,6 @@ import './internal/document/document';
 import './publicDashboard/publicDashboard';
 import './theme/theme';
 import './deleteOperation/deleteOperation';
-import './support/support';
 import './session/session-presence';
 
 // incomplete modules
@@ -123,7 +122,6 @@ import './publicDashboard/publicDashboard-graphql';
 import './theme/theme-graphql';
 import './ai/ai-graphql';
 import './deleteOperation/deleteOperation-graphql';
-import './support/support-graphql';
 import './dataSharing/taxiiCollection-graphql';
 import './dataSharing/feed-graphql';
 import './dataSharing/streamCollection-graphql';
