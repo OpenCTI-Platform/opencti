@@ -26,13 +26,11 @@ import './relationsRef/stixMetaObject-registrationRef';
 import './relationsRef/stixCyberObservable-registrationRef';
 // endregion
 // region registration modules, need to be imported before graphql code registration
-import './ingestionHealth/ingestionHealth';
 import './session/session-presence';
 
 // incomplete modules
 // endregion
 // region graphql registration
-import './ingestionHealth/ingestionHealth-graphql';
 import './configPreset/configPreset-graphql';
 import './session/session-presence-graphql';
 // endregion
