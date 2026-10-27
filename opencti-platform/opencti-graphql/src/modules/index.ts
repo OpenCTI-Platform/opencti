@@ -86,7 +86,6 @@ import './securityCoverage/securityCoverageResult/securityCoverageResult';
 import './authenticationProvider/authenticationProvider';
 import './customView/customView';
 import './retentionRules/retentionRules';
-import './dataSanity/dataSanity';
 import './xtm/hub/news-feed/news-feed';
 import './user/user';
 import './session/session-presence';
@@ -185,15 +184,9 @@ import './dataSharing/taxiiCollection-graphql';
 import './dataSharing/feed-graphql';
 import './dataSharing/streamCollection-graphql';
 import './retentionRules/retentionRules-graphql';
-import './dataSanity/dataSanity-graphql';
 import './user/user-graphql';
-import './userMerge/userMerge-graphql';
 import './workflow/api/workflow-graphql';
 import './customField/custom-field-graphql';
 import './configPreset/configPreset-graphql';
 import './session/session-presence-graphql';
-// endregion
-
-// region modules static init
-import './userMerge/userMerge-init';
 // endregion
