@@ -31,6 +31,5 @@ import './session/session-presence';
 // incomplete modules
 // endregion
 // region graphql registration
-import './configPreset/configPreset-graphql';
 import './session/session-presence-graphql';
 // endregion
