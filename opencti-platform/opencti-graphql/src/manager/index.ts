@@ -1,5 +1,4 @@
 import './garbageCollectionManager';
-import './ingestionHealthManager';
 import './platformUsageMetricsManager';
 import './syncInflightCleanupManager';
 import './telemetryManager';
