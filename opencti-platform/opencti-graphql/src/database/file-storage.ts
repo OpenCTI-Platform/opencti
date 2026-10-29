@@ -39,7 +39,7 @@ import { internalLoadById } from './middleware-loader';
 import { getDraftContext } from '../utils/draftContext';
 import { isModuleActivated } from './cluster-module';
 import { getDraftFilePrefix, isDraftFile } from './draft-utils';
-import { deleteFileFromStorage, downloadFileWithoutLogging, getFileSize, rawCopyFile, rawListObjects, rawUpload } from './raw-file-storage';
+import { deleteFileFromStorage, downloadFileWithoutLogging, getFileSize, rawCopyFile, rawListObjects, rawUpload, storageConfKey } from './raw-file-storage';
 import { promiseMap } from '../utils/promiseUtils';
 import { ENTITY_TYPE_SUPPORT_PACKAGE } from '../modules/support/support-types';
 import { pushAll } from '../utils/arrayUtil';
@@ -49,8 +49,8 @@ import { ENTITY_TYPE_SYNC } from '../schema/internalObject';
 import { OPENCTI_SYSTEM_UUID } from '../schema/general';
 import xtmOneClient from '../modules/xtm/one/xtm-one-client';
 
-// Minio configuration
-const excludedFiles = conf.get('minio:excluded_files') || ['.DS_Store'];
+// Object storage configuration
+const excludedFiles = conf.get(storageConfKey('excluded_files')) || ['.DS_Store'];
 export const defaultValidationMode = conf.get('app:validation_mode');
 
 export const specialTypesExtensions = {
