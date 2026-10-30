@@ -91,6 +91,46 @@ describe('GraphToolbarExpandTools', () => {
     expect(mocks.resetFilters).not.toHaveBeenCalled();
   });
 
+  it('closes the dialog as soon as the expansion starts', async () => {
+    let resolveQuery: (data: unknown) => void = () => {};
+    mocks.fetchQuery.mockReturnValue({
+      toPromise: () => new Promise((resolve) => {
+        resolveQuery = resolve;
+      }),
+    });
+    const resetForm = vi.fn();
+    renderExpand();
+    const { calls } = mocks.dialogContent.mock;
+
+    const expansion = calls[calls.length - 1][0].onSubmit(
+      { entity_types: [], relationship_types: [{ label: 'uses', value: 'uses' }], reset_filters: false },
+      { resetForm },
+    );
+
+    expect(resetForm).toHaveBeenCalledTimes(1);
+    expect(mocks.onInvestigationExpand).not.toHaveBeenCalled();
+    await act(async () => {
+      resolveQuery(relationships);
+      await expansion;
+    });
+    expect(mocks.onInvestigationExpand).toHaveBeenCalled();
+    expect(resetForm).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the dialog open when no type is ticked', async () => {
+    const resetForm = vi.fn();
+    renderExpand();
+    const { calls } = mocks.dialogContent.mock;
+
+    await act(() => calls[calls.length - 1][0].onSubmit(
+      { entity_types: [], relationship_types: [], reset_filters: false },
+      { resetForm },
+    ));
+
+    expect(resetForm).not.toHaveBeenCalled();
+    expect(mocks.fetchQuery).not.toHaveBeenCalled();
+  });
+
   describe('the expand query', () => {
     interface Selection {
       kind: string;

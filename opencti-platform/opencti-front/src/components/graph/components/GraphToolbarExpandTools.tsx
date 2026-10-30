@@ -282,6 +282,7 @@ const GraphToolbarExpandTools = ({
       return;
     }
 
+    resetForm();
     setLinearProgress(true);
     const entityTypes = entity_types.map((o) => o.value);
     const relationshipTypes = relationship_types.map((o) => o.value);
@@ -311,7 +312,6 @@ const GraphToolbarExpandTools = ({
     onInvestigationExpand?.(allNewElements);
     if (reset_filters) resetFilters();
 
-    resetForm();
     setRollBackOpen(false);
     setLinearProgress(false);
   };
