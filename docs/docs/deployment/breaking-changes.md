@@ -10,7 +10,7 @@ This table regroups all the breaking changes introduced, with the corresponding 
 
 | Change                                                                                                              | Deprecated in | Changed in |
 |:--------------------------------------------------------------------------------------------------------------------|:--------------|:-----------|
-| [Object storage: RustFS and the `s3` configuration section](#s3-object-storage-rustfs)                              | 7.26XXXX.0     | -          |
+| [Object storage: RustFS and the `s3` configuration section](#s3-object-storage-rustfs)                              | 7.26XXXX.0     | 7.26XXXX.0 |
 | [Explicit translog durability on the platform indices](#es-translog-durability)                                     | -             | 7.261203.0 |
 | [Elasticsearch 9 support and search engine client detection](#elasticsearch-9)                                      | -             | 7.261103.0 |
 | [Removal of filter script](#filter-script-api)                                                                      | -             | 7.260401.0 |
