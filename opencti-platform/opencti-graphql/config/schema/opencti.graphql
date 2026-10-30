@@ -637,6 +637,12 @@ type ContextData {
   pir_match_from: Boolean @auth(for: [PIRAPI])
   changes: [HistoryChange]
 }
+type ErrorData {
+  name: String
+  code: String
+  message: String
+  raw_data: String
+}
 type Log {
   id: ID!
   entity_type: String
@@ -650,6 +656,7 @@ type Log {
   context_uri: String
   context_data(tz: String, locale: String, unit_system: String, date_format: DateFormat, time_format: TimeFormat): ContextData
   user_metadata: JSON
+  error_data: ErrorData
 }
 
 ############## Frontend logs

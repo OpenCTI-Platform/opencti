@@ -143,6 +143,7 @@ export const buildActivityHistoryElements = async (context: AuthContext, events:
         applicant_id: event.data.origin?.applicant_id,
         timestamp: eventDate,
         context_data: contextData,
+        error_data: event.data.error_data,
         'rel_object-marking.internal_id': event.data.data.object_marking_refs_ids,
         'rel_granted.internal_id': event.data.data.granted_refs_ids,
       };
