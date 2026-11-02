@@ -1,5 +1,5 @@
 import { environment, getStoppingState, logApp, setStoppingState } from './config/conf';
-import platformInit, { checkFeatureFlags } from './initialization';
+import platformInit, { checkFeatureFlags, checkTlsVerification } from './initialization';
 import cacheManager from './manager/cacheManager';
 import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
@@ -23,6 +23,7 @@ export const platformStart = async () => {
       throw livenessError;
     }
     checkFeatureFlags();
+    checkTlsVerification();
     // Check all dependencies access
     try {
       await checkSystemDependencies();
