@@ -3,7 +3,7 @@ import https from 'node:https';
 import axios, { AxiosHeaders, type AxiosRequestConfig, type HeadersDefaults, type RawAxiosRequestHeaders } from 'axios';
 import { Agent as HttpAgent } from 'http';
 import { Agent as HttpsAgent } from 'https';
-import { getPlatformHttpProxyAgent } from '../config/conf';
+import { getPlatformHttpProxyAgent, TLS_REJECT_UNAUTHORIZED } from '../config/conf';
 import { fromBase64, isNotEmptyField } from '../database/utils';
 
 export class OpenCTIHeaders extends AxiosHeaders {}
@@ -15,7 +15,7 @@ export interface Certificates {
 }
 export interface GetHttpClient {
   baseURL?: string;
-  rejectUnauthorized?: boolean;
+  rejectUnauthorized?: boolean | null;
   responseType: 'json' | 'arraybuffer' | 'text' | 'stream';
   headers?: RawAxiosRequestHeaders | AxiosHeaders | Partial<HeadersDefaults>;
   certificates?: Certificates;
@@ -41,7 +41,7 @@ export const getHttpClient = ({ baseURL, headers, rejectUnauthorized, responseTy
   const key = isNotEmptyField(certificates?.key) ? fromBase64(certificates?.key) : undefined;
   const ca = isNotEmptyField(certificates?.ca) ? fromBase64(certificates?.ca) : undefined;
   const defaultHttpAgent = new http.Agent();
-  const defaultHttpsAgent = new https.Agent({ rejectUnauthorized: rejectUnauthorized === true, cert, key, ca });
+  const defaultHttpsAgent = new https.Agent({ rejectUnauthorized: rejectUnauthorized ?? TLS_REJECT_UNAUTHORIZED, cert, key, ca });
   // Create the default caller
   const caller = axios.create({
     baseURL,
