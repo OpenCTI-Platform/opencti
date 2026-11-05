@@ -149,6 +149,13 @@ export const FunctionalError = (reason, data) => error('FUNCTIONAL_ERROR', reaso
   ...data,
 });
 
+export const BAD_USER_INPUT_ERROR = 'BAD_USER_INPUT_ERROR';
+export const BadUserInputError = (reason, data) => error(BAD_USER_INPUT_ERROR, reason, {
+  http_status: 400,
+  genre: CATEGORY_BUSINESS,
+  ...data,
+});
+
 export const ALREADY_DELETED_ERROR = 'ALREADY_DELETED_ERROR';
 export const AlreadyDeletedError = (data) => error(ALREADY_DELETED_ERROR, 'Already deleted elements', {
   http_status: 400,
