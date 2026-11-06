@@ -9148,6 +9148,9 @@ type MeUser implements BasicObject & InternalObject {
   individual_id: String
   language: String
   lastname: String
+
+  """Columns chosen in each entity list, as a JSON object keyed by list."""
+  list_columns: String
   login_history: [UserLogin!]
   max_shareable_marking: [MarkingDefinition!]
   metrics: [Metric]
