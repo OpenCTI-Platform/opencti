@@ -16,6 +16,8 @@ const DataComponents = lazy(() => import('./DataComponents'));
 const RootDataComponent = lazy(() => import('./data_components/Root'));
 const DataSources = lazy(() => import('./DataSources'));
 const RootDataSource = lazy(() => import('./data_sources/Root'));
+const Procedures = lazy(() => import('./Procedures'));
+const RootProcedure = lazy(() => import('./procedures/Root'));
 
 const Root = () => {
   const redirect = useFirstVisiblePath(sectionEntries('techniques'));
@@ -103,6 +105,22 @@ const Root = () => {
           element={(
             <EntryGuard path="/dashboard/techniques/data_sources">
               {boundaryWrapper(RootDataSource)}
+            </EntryGuard>
+          )}
+        />
+        <Route
+          path="/procedures"
+          element={(
+            <EntryGuard path="/dashboard/techniques/procedures">
+              {boundaryWrapper(Procedures)}
+            </EntryGuard>
+          )}
+        />
+        <Route
+          path="/procedures/:procedureId/*"
+          element={(
+            <EntryGuard path="/dashboard/techniques/procedures">
+              {boundaryWrapper(RootProcedure)}
             </EntryGuard>
           )}
         />

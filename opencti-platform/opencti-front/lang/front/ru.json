@@ -7239,5 +7239,10 @@
   "zero": "ноль",
   "Zoom": "Zoom",
   "Zoom in": "Увеличить",
-  "Zoom out": "Уменьшить масштаб"
+  "Zoom out": "Уменьшить масштаб",
+  "Procedures | Techniques": "Процедуры | Техника",
+  "relationship_implements-technique": "реализует технику",
+  "entity_Procedure": "Процедура",
+  "Procedures": "Процедуры",
+  "Procedure type": "Тип процедуры"
 }

@@ -7239,5 +7239,10 @@
   "zero": "제로",
   "Zoom": "확대/축소",
   "Zoom in": "확대",
-  "Zoom out": "축소"
+  "Zoom out": "축소",
+  "Procedures | Techniques": "절차 | 기법",
+  "relationship_implements-technique": "기법 구현",
+  "entity_Procedure": "절차",
+  "Procedures": "절차",
+  "Procedure type": "절차 유형"
 }

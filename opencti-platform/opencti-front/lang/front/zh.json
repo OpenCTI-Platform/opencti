@@ -7239,5 +7239,10 @@
   "zero": "零",
   "Zoom": "放大",
   "Zoom in": "放大",
-  "Zoom out": "缩小"
+  "Zoom out": "缩小",
+  "Procedures | Techniques": "过程|技术",
+  "relationship_implements-technique": "实现技术",
+  "entity_Procedure": "过程",
+  "Procedures": "过程",
+  "Procedure type": "过程类型"
 }

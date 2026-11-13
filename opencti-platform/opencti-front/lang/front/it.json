@@ -7239,5 +7239,10 @@
   "zero": "zero",
   "Zoom": "Zoom",
   "Zoom in": "Ingrandisci",
-  "Zoom out": "Riduci"
+  "Zoom out": "Riduci",
+  "Procedures | Techniques": "Procedure | Tecniche",
+  "relationship_implements-technique": "implementa la tecnica",
+  "entity_Procedure": "Procedura",
+  "Procedures": "Procedure",
+  "Procedure type": "Tipo di procedura"
 }

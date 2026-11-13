@@ -7239,5 +7239,10 @@
   "zero": "ゼロ",
   "Zoom": "ズーム",
   "Zoom in": "ズームイン",
-  "Zoom out": "ズームアウト"
+  "Zoom out": "ズームアウト",
+  "Procedures | Techniques": "プロシージャ|テクニック",
+  "relationship_implements-technique": "テクニックを実装",
+  "entity_Procedure": "プロシージャ",
+  "Procedures": "プロシージャ",
+  "Procedure type": "プロシージャタイプ"
 }
