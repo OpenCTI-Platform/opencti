@@ -7244,5 +7244,13 @@
   "relationship_implements-technique": "实现技术",
   "entity_Procedure": "过程",
   "Procedures": "过程",
-  "Procedure type": "过程类型"
+  "Procedure type": "过程类型",
+  "Command": "命令",
+  "Update a procedure": "更新程序",
+  "Fingerprint": "指纹",
+  "Create a procedure": "创建程序",
+  "Execution start": "执行开始",
+  "Sources": "来源",
+  "Execution end": "执行结束",
+  "Do you want to delete this procedure?": "您要删除此程序吗？"
 }

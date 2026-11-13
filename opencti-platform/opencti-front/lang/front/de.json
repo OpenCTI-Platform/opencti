@@ -7244,5 +7244,13 @@
   "relationship_implements-technique": "implementiert Technik",
   "entity_Procedure": "Prozedur",
   "Procedures": "Prozeduren",
-  "Procedure type": "Prozedurtyp"
+  "Procedure type": "Prozedurtyp",
+  "Command": "Befehl",
+  "Update a procedure": "Prozedur aktualisieren",
+  "Fingerprint": "Fingerabdruck",
+  "Create a procedure": "Prozedur erstellen",
+  "Execution start": "Ausführungsbeginn",
+  "Sources": "Quellen",
+  "Execution end": "Ausführungsende",
+  "Do you want to delete this procedure?": "Möchten Sie diese Prozedur löschen?"
 }
