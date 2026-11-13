@@ -43,7 +43,7 @@ export const entitiesCounter = {
   ThreatActorIndividual: 2,
   TrackingNumber: 1,
   User: TESTING_USERS.length + 1,
-  Vocabulary: 482, // 361 + 121 System asset vocabularies
+  Vocabulary: 491, // 370 + 121 System asset vocabularies
   // The onboarding template, and the template for the locked users
   EmailTemplate: 2,
   RetentionRule: 5,

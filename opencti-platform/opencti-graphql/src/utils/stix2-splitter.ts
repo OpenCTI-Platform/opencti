@@ -72,6 +72,7 @@ const SUPPORTED_STIX_ENTITY_OBJECTS = [
   'vulnerability',
   'security-coverage',
   'security-coverage-result',
+  'x-opencti-procedure',
 ];
 
 // Mirrors pycti's STIX_CYBER_OBSERVABLE_MAPPING keys (opencti_stix2_utils.py)
