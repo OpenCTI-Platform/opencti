@@ -7257,5 +7257,6 @@
   "Execution start": "실행 시작",
   "Sources": "출처",
   "Execution end": "실행 종료",
-  "Do you want to delete this procedure?": "이 프로시저를 삭제하시겠습니까?"
+  "Do you want to delete this procedure?": "이 프로시저를 삭제하시겠습니까?",
+  "{label}, {count, plural, one {# procedure} other {# procedures}}": "{label}, {count, plural, other {절차 #개}}"
 }
