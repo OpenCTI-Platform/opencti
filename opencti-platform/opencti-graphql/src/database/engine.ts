@@ -115,7 +115,7 @@ import { elConvertHits, elConvertHitsToMap } from './engine-data-converter';
 import { engineMappingGenerator, getRetroCompatibleMappings } from './engine-mapping-generator';
 import { computeQueryIndices } from './engine-indices';
 import { completeSpecialFilterKeys } from '../utils/filtering/filtering-completeSpecialFilterKeys';
-import { ES_DEFAULT_PAGINATION, ES_MAX_PAGINATION, MAX_RUNTIME_RESOLUTION_SIZE, getTranslogDurability, isTranslogRequestForced } from './engine-config';
+import { ES_DEFAULT_PAGINATION, ES_MAX_PAGINATION, MAX_RUNTIME_RESOLUTION_SIZE, getTranslogDurability, isTranslogAsyncEnabled } from './engine-config';
 import { AbortError } from 'node-fetch';
 import {
   buildDataRestrictions,
@@ -435,9 +435,8 @@ export const searchEngineInit = async (): Promise<boolean> => {
   }[decision.source];
   logApp.info(`[SEARCH] Search engine client ${decision.client} selected, ${origin}`);
   // The durability is only set on Elasticsearch: an OpenSearch cluster may not support 'async'
-  if (enginePlatform === OPENSEARCH_ENGINE && isTranslogRequestForced()) {
-    logApp.warn('[SEARCH] ES_TRANSLOG_REQUEST only applies to Elasticsearch and is ignored: the translog durability of the platform indices is left untouched, '
-      + 'and the OpenSearch default is already the requested \'request\'');
+  if (enginePlatform === OPENSEARCH_ENGINE && isTranslogAsyncEnabled()) {
+    logApp.warn('[SEARCH] ES_TRANSLOG_ASYNC only applies to Elasticsearch and is ignored: the translog durability of the platform indices is left untouched');
   }
   engineIsServerless = decision.serverless;
   // The server was not read to choose the client: it must still answer, or the platform does not start
@@ -972,8 +971,8 @@ const computeIndexSettings = (rolloverAlias: string | null | undefined): any => 
           },
         },
         // Settings of the platform indices are re-applied at every start, to the templates and to
-        // every existing index: the durability changes without reindex nor downtime. Elastic Serverless
-        // does not expose it and rejects the whole request, so it is left out there.
+        // every existing index: the durability follows the feature flag without reindex nor downtime.
+        // Elastic Serverless does not expose it and rejects the whole request, so it is left out there.
         ...(engineIsServerless ? {} : { translog: { durability: getTranslogDurability() } }),
         ...cycle,
       },
