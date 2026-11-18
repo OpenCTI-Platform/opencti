@@ -6,6 +6,7 @@ import { Agent as HttpsAgent } from 'https';
 import { isIP } from 'node:net';
 import { getPlatformHttpProxyAgent, TLS_REJECT_UNAUTHORIZED } from '../config/conf';
 import { fromBase64, isNotEmptyField } from '../database/utils';
+import { getHttpMaxRedirects } from '../http/httpConfig';
 import { buildDestinationLookup, checkDestination, checkUrlDestination } from './internal-destination';
 
 export class OpenCTIHeaders extends AxiosHeaders {}
@@ -77,6 +78,7 @@ export const getHttpClient = ({ baseURL, headers, rejectUnauthorized, responseTy
     auth,
     withCredentials: true,
     maxContentLength,
+    maxRedirects: getHttpMaxRedirects(),
     ...(guard !== undefined ? { beforeRedirect: buildGuardedBeforeRedirect(guard) } : {}),
   });
   // The socket lookup does not run for a host given as an IP address, nor behind a proxy, which resolves the host name itself

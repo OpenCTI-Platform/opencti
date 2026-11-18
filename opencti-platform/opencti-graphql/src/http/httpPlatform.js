@@ -37,6 +37,7 @@ import { CERT_PROVIDER } from '../modules/authenticationProvider/provider-cert';
 import { HEADERS_PROVIDER } from '../modules/authenticationProvider/provider-headers';
 import { AuthenticationProviderError } from '../modules/authenticationProvider/providers-logger';
 import { AuthenticationFailure } from '../config/errors';
+import { getMaxPayloadBodySize } from './httpConfig';
 
 // The passport routes serve the redirect-based providers (SSO) only: the form providers are served by the login form
 const isServedByPassportRoutes = (provider) => PROVIDERS.some((p) => p.provider === provider && p.type === AuthType.AUTH_SSO);
@@ -296,7 +297,7 @@ const createApp = async (app, schema) => {
     app.use(`${basePath}/static`, express.static(path.join(__dirname, '../public/static')));
   }
 
-  const requestSizeLimit = nconf.get('app:max_payload_body_size') || '50mb';
+  const requestSizeLimit = getMaxPayloadBodySize();
   app.use(express.json({ limit: requestSizeLimit }));
 
   const sseMiddleware = createSseMiddleware();

@@ -2,6 +2,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import semver from 'semver';
 import { ENABLED_FEATURE_FLAGS, GRAPHQL_SECURE_BY_DEFAULT, logApp, PLATFORM_VERSION, TLS_REJECT_UNAUTHORIZED } from './config/conf';
+import { getHttpMaxRedirects, getInvalidHttpMaxRedirects, isHttpSecureByDefault } from './http/httpConfig';
 import { elUpdateIndicesMappings, ES_INIT_MAPPING_MIGRATION, ES_IS_INIT_MIGRATION, initializeSchema, searchEngineInit } from './database/engine';
 import { storageInit, initializeBucket } from './database/raw-file-storage';
 import { enforceQueuesConsistency, initializeInternalQueues, rabbitMQIsAlive } from './database/rabbitmq';
@@ -47,6 +48,20 @@ export const checkGraphqlSecurity = () => {
   if (!GRAPHQL_SECURE_BY_DEFAULT) {
     logApp.warn('[OPENCTI] GraphQL secure defaults are disabled for the protections that do not set their own option (app:graphql:secure_by_default=false). '
       + 'They will be enabled by default in an upcoming version: set APP__GRAPHQL__SECURE_BY_DEFAULT=true to opt in now.');
+  }
+};
+
+export const checkHttpSecurity = () => {
+  if (!isHttpSecureByDefault()) {
+    logApp.warn('[OPENCTI] HTTP secure defaults are disabled for the protections that do not set their own option (app:http:secure_by_default=false). '
+      + 'They will be enabled by default in an upcoming version: set APP__HTTP__SECURE_BY_DEFAULT=true to opt in now.');
+  }
+  const invalidMaxRedirects = getInvalidHttpMaxRedirects();
+  if (invalidMaxRedirects !== undefined) {
+    logApp.warn('[OPENCTI] Invalid value for app:http:max_redirects, it must be a non-negative integer: using the default instead.', {
+      value: invalidMaxRedirects,
+      default: getHttpMaxRedirects(),
+    });
   }
 };
 
