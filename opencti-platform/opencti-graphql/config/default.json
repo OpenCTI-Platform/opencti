@@ -48,6 +48,9 @@
       "enabled": false,
       "max_time": 1000
     },
+    "http": {
+      "secure_by_default": false
+    },
     "graphql": {
       "armor_protection": {
         "disabled": true,
@@ -98,10 +101,6 @@
     "account_statuses_default": "Active",
     "session_idle_timeout": 0,
     "session_manager": "shared",
-    "rate_protection": {
-      "time_window": 1,
-      "max_requests": 10000
-    },
     "concurrency": {
       "retry_count": 100,
       "retry_delay": 250,
