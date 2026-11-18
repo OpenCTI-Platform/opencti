@@ -65,7 +65,6 @@ import './dataSharing/streamCollection';
 import './indicator/indicator';
 import './decayRule/decayRule';
 import './decayRule/exclusions/decayExclusionRule';
-import './ingestionDeduplication/ingestionDeduplicationRule';
 import './session/session-presence';
 
 // incomplete modules
@@ -107,7 +106,6 @@ import './ingestion/ingestion-json-graphql';
 import './indicator/indicator-graphql';
 import './decayRule/decayRule-graphql';
 import './decayRule/exclusions/decayExclusionRule-graphql';
-import './ingestionDeduplication/ingestionDeduplicationRule-graphql';
 import './dataSharing/taxiiCollection-graphql';
 import './dataSharing/feed-graphql';
 import './dataSharing/streamCollection-graphql';
