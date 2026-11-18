@@ -5,6 +5,7 @@ import type { EditInput, IngestionTaxiiCollectionAddInput, TaxiiCollectionAddInp
 import { getGroupEntityByName } from '../utils/domainQueryHelper';
 import { getBaseUrl } from '../../src/config/conf';
 import { createTaxiiCollection, taxiiCollectionDelete } from '../../src/domain/taxii';
+import { getMaxPayloadBodySizeInBytes } from '../../src/http/httpConfig';
 
 describe('Taxii push Feed coverage', () => {
   let taxiiPushIngestionId: string;
@@ -163,6 +164,7 @@ describe('Should taxii collection coverage', () => {
     const data: any = await taxiiRootResponse.json();
     expect(taxiiRootResponse.status, 'With correct authentication should works fine').toBe(200);
     expect(data.versions).toStrictEqual(['application/taxii+json;version=2.1']);
+    expect(data.max_content_length, 'Should advertise the body size the TAXII parser accepts').toBe(getMaxPayloadBodySizeInBytes());
   });
 
   it('should public taxii collection without user works', async () => {

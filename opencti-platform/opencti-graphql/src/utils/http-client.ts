@@ -5,6 +5,7 @@ import { Agent as HttpAgent } from 'http';
 import { Agent as HttpsAgent } from 'https';
 import { getPlatformHttpProxyAgent } from '../config/conf';
 import { fromBase64, isNotEmptyField } from '../database/utils';
+import { getHttpMaxRedirects } from '../http/httpConfig';
 
 export class OpenCTIHeaders extends AxiosHeaders {}
 
@@ -50,6 +51,7 @@ export const getHttpClient = ({ baseURL, headers, rejectUnauthorized, responseTy
     auth,
     withCredentials: true,
     maxContentLength,
+    maxRedirects: getHttpMaxRedirects(),
   });
   // Override methods to setup correct http agents
   return {
