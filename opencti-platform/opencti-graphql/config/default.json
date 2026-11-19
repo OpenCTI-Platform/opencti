@@ -86,6 +86,9 @@
         "exporter_prometheus": 14269
       }
     },
+    "credentials": {
+      "secure_by_default": false
+    },
     "health_access_key": "ChangeMe",
     "request_timeout": 1200000,
     "session_timeout": 1200000,

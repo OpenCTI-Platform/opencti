@@ -5,6 +5,7 @@ import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
 import { initLockFork } from './lock/master-lock';
 import { checkSystemDependencies } from './boot-utils';
+import { checkDefaultCredentials } from './config/default-credentials';
 import { startLivenessServer, stopLivenessServer } from './http/httpLiveness';
 import { startEngineHealthMonitor, stopEngineHealthMonitor } from './database/engine-monitoring';
 import { shutdownSafeEjsPool } from './utils/safeEjs.pool';
@@ -23,6 +24,12 @@ export const platformStart = async () => {
       throw livenessError;
     }
     checkFeatureFlags();
+    try {
+      checkDefaultCredentials();
+    } catch (credentialsError) {
+      logApp.error('[OPENCTI] Default credentials check failed', { cause: credentialsError });
+      throw credentialsError;
+    }
     // Check all dependencies access
     try {
       await checkSystemDependencies();
