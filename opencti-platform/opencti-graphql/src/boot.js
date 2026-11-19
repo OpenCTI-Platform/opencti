@@ -4,6 +4,7 @@ import cacheManager from './manager/cacheManager';
 import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
 import { initLockFork } from './lock/master-lock';
+import { checkDefaultCredentials } from './config/default-credentials';
 import { shutdownSafeEjsPool } from './utils/safeEjs.pool';
 import { shutdownJsonPathPool } from './utils/jsonPath.client';
 
@@ -12,6 +13,12 @@ export const platformStart = async () => {
   logApp.info('[OPENCTI] Starting platform', { environment });
   try {
     checkFeatureFlags();
+    try {
+      checkDefaultCredentials();
+    } catch (credentialsError) {
+      logApp.error('[OPENCTI] Default credentials check failed', { cause: credentialsError });
+      throw credentialsError;
+    }
     // Check all dependencies access
     try {
       await checkSystemDependencies();
