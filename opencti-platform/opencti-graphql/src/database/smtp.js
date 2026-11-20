@@ -11,6 +11,8 @@ export const ALLOW_EMAIL_REWRITE = isEmptyField(SMTP_FORCED_EMAIL);
 const USE_SSL = booleanConf('smtp:use_ssl', false);
 const REJECT_UNAUTHORIZED = booleanConf('smtp:reject_unauthorized', TLS_REJECT_UNAUTHORIZED);
 const SMTP_ENABLE = booleanConf('smtp:enabled', true);
+const REQUIRE_TLS = booleanConf('smtp:require_tls', TLS_REJECT_UNAUTHORIZED);
+const HAS_CREDENTIALS = conf.get('smtp:username')?.length > 0;
 
 const smtpOptions = {
   host: conf.get('smtp:hostname') || 'localhost',
@@ -24,11 +26,16 @@ const smtpOptions = {
   },
 };
 
-if (conf.get('smtp:username') && conf.get('smtp:username').length > 0) {
+if (HAS_CREDENTIALS) {
   smtpOptions.auth = {
     user: conf.get('smtp:username'),
     pass: conf.get('smtp:password') || '',
   };
+  // Without implicit TLS, nodemailer only upgrades with STARTTLS when the server offers it,
+  // so a network attacker can strip it and read the credentials: requireTLS fails instead.
+  if (!USE_SSL) {
+    smtpOptions.requireTLS = REQUIRE_TLS;
+  }
 }
 
 const SMTP_TRANSPORT_SELECTORS = {
@@ -54,12 +61,28 @@ export const smtpComputeFrom = async (from) => {
   return `${smtp_from} <${stmp_email}>`;
 };
 
+/**
+ * Warns at startup when the SMTP credentials can be read on the network.
+ */
+export const checkSmtpSecurity = () => {
+  if (!SMTP_ENABLE || !HAS_CREDENTIALS) {
+    return;
+  }
+  if (!USE_SSL && !REQUIRE_TLS) {
+    logApp.warn('[OPENCTI] SMTP credentials may be sent over an unencrypted connection: STARTTLS is not required (smtp:require_tls=false). '
+      + 'It will be required by default in an upcoming version: set SMTP__REQUIRE_TLS=true to opt in now.');
+  } else if (!REJECT_UNAUTHORIZED) {
+    logApp.warn('[OPENCTI] SMTP server certificate is not verified (smtp:reject_unauthorized=false): an attacker on the network can impersonate the server and read the credentials despite TLS.');
+  }
+};
+
 export const smtpIsAlive = async () => {
   if (SMTP_ENABLE) {
     try {
       await transporter.verify();
-    } catch {
-      logApp.warn('SMTP seems down, email notification may not work');
+    } catch (err) {
+      // With requireTLS, a server that does not upgrade the connection with STARTTLS fails here
+      logApp.warn('SMTP seems down, email notification may not work', { cause: err });
     }
   }
   return true;

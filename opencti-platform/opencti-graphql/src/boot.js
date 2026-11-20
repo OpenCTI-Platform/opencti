@@ -4,6 +4,7 @@ import cacheManager from './manager/cacheManager';
 import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
 import { initLockFork } from './lock/master-lock';
+import { checkSmtpSecurity } from './database/smtp';
 import { shutdownSafeEjsPool } from './utils/safeEjs.pool';
 import { shutdownJsonPathPool } from './utils/jsonPath.client';
 
@@ -42,6 +43,8 @@ export const platformStart = async () => {
       logApp.error('[OPENCTI] Platform default initialization failed', { cause: platformError });
       throw platformError;
     }
+    // Warns when the SMTP credentials can be read on the network
+    checkSmtpSecurity();
     // Init the modules
     try {
       await startModules();
