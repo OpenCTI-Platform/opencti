@@ -31,6 +31,7 @@ import { completeXTMHubDataForRegistration } from '../utils/settings.helper';
 import { XTM_ONE_CHATBOT_URL } from '../http/httpChatbotProxy';
 import { findById as findThemeById } from '../modules/theme/theme-domain';
 import { buildAvailableProviders } from './setting-auth';
+import { checkPolicyAcceptsAdminPassword } from './user';
 
 export const getMemoryStatistics = () => {
   return { ...process.memoryUsage(), ...getHeapStatistics() };
@@ -309,6 +310,12 @@ export const settingsEditField = async (context, user, settingsId, input) => {
       }
     }
   }
+  // With app:admin:secure_by_default, a password policy that the configured admin password does not match would make the platform refuse to start
+  const passwordPolicyEdits = data.filter((inputData) => inputData.key.startsWith('password_policy_'));
+  if (passwordPolicyEdits.length > 0) {
+    checkPolicyAcceptsAdminPassword(context, { ...settings, ...Object.fromEntries(passwordPolicyEdits.map((inputData) => [inputData.key, inputData.value?.[0]])) });
+  }
+
   await updateAttribute(context, user, settingsId, ENTITY_TYPE_SETTINGS, data);
   await publishUserAction({
     user,

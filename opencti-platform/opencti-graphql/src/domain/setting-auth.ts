@@ -22,6 +22,9 @@ import type { AuthContext, AuthUser } from '../types/user';
 import { notify } from '../database/redis';
 import { BUS_TOPICS } from '../config/conf';
 import type { CertAuthConfigInput, HeadersAuthConfigInput, LocalAuthConfigInput } from '../generated/graphql';
+import { getEntityFromCache } from '../database/cache';
+import { SYSTEM_USER } from '../utils/access';
+import { checkPolicyAcceptsAdminPassword } from './user';
 
 export const buildAvailableProviders = async (platformSettings: BasicStoreSettings) => {
   const availableProviders = [...PROVIDERS];
@@ -53,6 +56,7 @@ export const buildAvailableProviders = async (platformSettings: BasicStoreSettin
 };
 
 export const updateLocalAuth = async (context: AuthContext, user: AuthUser, settingsId: string, input: LocalAuthConfigInput) => {
+  const currentSettings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   const patch = {
     local_auth: { enabled: input.enabled },
     ...(input.password_policy_min_length !== undefined && { password_policy_min_length: input.password_policy_min_length }),
@@ -63,6 +67,8 @@ export const updateLocalAuth = async (context: AuthContext, user: AuthUser, sett
     ...(input.password_policy_min_lowercase !== undefined && { password_policy_min_lowercase: input.password_policy_min_lowercase }),
     ...(input.password_policy_min_uppercase !== undefined && { password_policy_min_uppercase: input.password_policy_min_uppercase }),
   };
+  // With app:admin:secure_by_default, a password policy that the configured admin password does not match would make the platform refuse to start
+  checkPolicyAcceptsAdminPassword(context, { ...currentSettings, ...patch } as BasicStoreSettings);
   const { element } = await patchAttribute(context, user, settingsId, ENTITY_TYPE_SETTINGS, patch);
   await publishUserAction({
     user,

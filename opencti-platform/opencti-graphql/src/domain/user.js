@@ -3,7 +3,7 @@ import * as R from 'ramda';
 import { uniq } from 'ramda';
 import { v4 as uuid } from 'uuid';
 import { DateTime } from 'luxon';
-import conf, {
+import {
   ACCOUNT_STATUS_ACTIVE,
   ACCOUNT_STATUS_EXPIRED,
   ACCOUNT_STATUS_LOCKED,
@@ -114,6 +114,8 @@ import {
   getConfigurationAdminEmail,
   getConfigurationAdminPassword,
   getConfigurationAdminToken,
+  isAdminExternallyManaged,
+  isAdminSecureByDefault,
   isLocalAuthForcedEnabledFromEnv,
   LOCAL_STRATEGY_IDENTIFIER,
   PROVIDERS,
@@ -636,6 +638,40 @@ export const checkPasswordInlinePolicy = (context, policy, password) => {
   return errors;
 };
 
+// Check the configured admin password against the local password policy, without ever logging the password:
+// a warning while app:admin:secure_by_default is false, a startup failure once it is true
+export const checkAdminPasswordPolicy = (context, policy, password) => {
+  const failedRules = checkPasswordInlinePolicy(context, policy, password);
+  if (failedRules.length === 0) {
+    return;
+  }
+  if (isAdminSecureByDefault()) {
+    throw ConfigurationError('The admin password (app:admin:password) does not match the local password policy', { failed_rules: failedRules });
+  }
+  logApp.warn('[OPENCTI] The admin password (app:admin:password) does not match the local password policy (app:admin:secure_by_default=false). '
+    + 'The platform will refuse to start in an upcoming version: change the admin password, then set APP__ADMIN__SECURE_BY_DEFAULT=true to opt in now.', { failed_rules: failedRules });
+};
+
+export const ADMIN_PASSWORD_POLICY_MISMATCH_REASON = 'The configured admin password (app:admin:password) does not match this password policy, '
+  + 'and app:admin:secure_by_default is enabled: the platform would refuse to start. Change the admin password first';
+
+// The rules of a new local password policy that the configured admin password fails, once app:admin:secure_by_default is enabled:
+// such a policy would make the platform refuse to start on the next restart. Empty when the switch is off or the admin is externally managed
+export const adminPasswordPolicyFailedRules = (context, policy) => {
+  if (!isAdminSecureByDefault() || isAdminExternallyManaged()) {
+    return [];
+  }
+  return checkPasswordInlinePolicy(context, policy, String(getConfigurationAdminPassword() ?? ''));
+};
+
+// Refuse a new local password policy that the configured admin password does not match, once app:admin:secure_by_default is enabled
+export const checkPolicyAcceptsAdminPassword = (context, policy) => {
+  const failedRules = adminPasswordPolicyFailedRules(context, policy);
+  if (failedRules.length > 0) {
+    throw FunctionalError(ADMIN_PASSWORD_POLICY_MISMATCH_REASON, { failed_rules: failedRules });
+  }
+};
+
 export const checkPasswordFromPolicy = async (context, password) => {
   const settings = await getEntityFromCache(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   const errors = checkPasswordInlinePolicy(context, settings, password);
@@ -723,7 +759,9 @@ export const sendEmailToUser = async (context, user, input) => {
   return true;
 };
 
-export const addUser = async (context, user, newUser) => {
+// skipPasswordPolicy: only for the admin initialization, which checks the password policy itself following app:admin:secure_by_default
+// Not exported: addUser is the entry point, without the options
+const createUser = async (context, user, newUser, opts = {}) => {
   const userServiceAccount = newUser.user_service_account;
   if (!newUser.user_email && !userServiceAccount) {
     throw FunctionalError('User cannot be created without email');
@@ -760,7 +798,7 @@ export const addUser = async (context, user, newUser) => {
   // If user is external and password is not specified, associate a random password
   if ((newUser.external === true && isEmptyField(userPassword)) || userServiceAccount) {
     userPassword = uuid();
-  } else { // If local user, check the password policy
+  } else if (!opts.skipPasswordPolicy) { // If local user, check the password policy
     await checkPasswordFromPolicy(context, userPassword);
   }
   let userToCreate = R.pipe(
@@ -855,6 +893,10 @@ export const addUser = async (context, user, newUser) => {
     }
   }
   return element;
+};
+
+export const addUser = async (context, user, newUser) => {
+  return createUser(context, user, newUser);
 };
 
 export const roleEditField = async (context, user, roleId, input) => {
@@ -2057,7 +2099,12 @@ export const authenticateUserFromRequest = async (context, req) => {
 };
 
 const initAdmin = async (context, email, password, tokenValue) => {
-  const isExternallyManaged = conf.get('app:admin:externally_managed') === true;
+  const isExternallyManaged = isAdminExternallyManaged();
+  // An externally managed admin account is locked: its local password is never used, so it is not checked
+  if (!isExternallyManaged) {
+    const settings = await getEntityFromCache(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+    checkAdminPasswordPolicy(context, settings, password.toString());
+  }
   let existingAdmin = await findById(context, SYSTEM_USER, OPENCTI_ADMIN_UUID);
   if (existingAdmin) {
     // If admin user exists, just patch the fields
@@ -2085,7 +2132,8 @@ const initAdmin = async (context, email, password, tokenValue) => {
         overrides: [],
       },
     };
-    existingAdmin = await addUser(context, SYSTEM_USER, userToCreate);
+    // The password policy is checked above, following app:admin:secure_by_default
+    existingAdmin = await createUser(context, SYSTEM_USER, userToCreate, { skipPasswordPolicy: true });
   }
   // Create base token if needed
   const tokenId = 'base_token_' + OPENCTI_ADMIN_UUID;
