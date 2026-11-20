@@ -9772,6 +9772,7 @@ type Query {
   exclusionLists(first: Int, after: ID, orderBy: ExclusionListOrdering, orderMode: OrderingMode, filters: FilterGroup, search: String): ExclusionListConnection
   exclusionListCacheStatus: ExclusionListCacheStatus
   smtpConfiguration: SmtpConfiguration
+  smtpConfigurationDefaults: SmtpConfigurationDefaults!
   draftWorkspace(id: String!): DraftWorkspace
   draftWorkspaces(first: Int, after: ID, orderBy: DraftWorkspacesOrdering, orderMode: OrderingMode, filters: FilterGroup, search: String): DraftWorkspaceConnection
   draftWorkspacesRestricted(first: Int, after: ID, orderBy: DraftWorkspacesOrdering, orderMode: OrderingMode, filters: FilterGroup, search: String): DraftWorkspaceConnection
@@ -15313,6 +15314,7 @@ type SmtpConfiguration {
   hostname: String
   port: Int
   use_ssl: Boolean
+  require_tls: Boolean
   reject_unauthorized: Boolean
   auth_type: SmtpAuthType
   username: String
@@ -15320,6 +15322,10 @@ type SmtpConfiguration {
   oauth_client_id: String
   oauth_issuer: String
   oauth_refresh_token_expires_at: DateTime
+}
+
+type SmtpConfigurationDefaults {
+  require_tls: Boolean!
 }
 
 enum SmtpAuthType {
@@ -15334,6 +15340,7 @@ input SmtpConfigurationAddInput {
   hostname: String
   port: Int
   use_ssl: Boolean
+  require_tls: Boolean
   reject_unauthorized: Boolean
   auth_type: SmtpAuthType
   username: String

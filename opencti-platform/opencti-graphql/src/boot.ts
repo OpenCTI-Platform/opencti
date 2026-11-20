@@ -5,6 +5,7 @@ import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
 import { initLockFork } from './lock/master-lock';
 import { checkSystemDependencies } from './boot-utils';
+import { checkSmtpSecurity } from './database/smtp';
 import { startLivenessServer, stopLivenessServer } from './http/httpLiveness';
 import { startEngineHealthMonitor, stopEngineHealthMonitor } from './database/engine-monitoring';
 import { shutdownSafeEjsPool } from './utils/safeEjs.pool';
@@ -52,6 +53,8 @@ export const platformStart = async () => {
       logApp.error('[OPENCTI] Platform default initialization failed', { cause: platformError });
       throw platformError;
     }
+    // Needs the settings in cache, to read the SMTP configuration stored in the database
+    await checkSmtpSecurity();
     // Init the modules
     try {
       await startModules();
