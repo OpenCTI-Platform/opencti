@@ -7261,5 +7261,15 @@
   "Sources": "Источники",
   "Execution end": "Окончание выполнения",
   "Do you want to delete this procedure?": "Вы хотите удалить эту процедуру?",
-  "{label}, {count, plural, one {# procedure} other {# procedures}}": "{label}, {count, plural, one {# процедура} few {# процедуры} many {# процедур} other {# процедуры}}"
+  "{label}, {count, plural, one {# procedure} other {# procedures}}": "{label}, {count, plural, one {# процедура} few {# процедуры} many {# процедур} other {# процедуры}}",
+  "No components": "Нет компонентов",
+  "The first component must be Primary.": "Первый компонент должен быть основным.",
+  "relationship_component-of": "компонент",
+  "Add a component": "Добавить компонент",
+  "This observable is already in the sequence.": "Этот наблюдаемый объект уже есть в последовательности.",
+  "Some positions in the sequence have no component.": "Некоторые позиции последовательности не содержат компонента.",
+  "Sequence incomplete": "Последовательность неполная",
+  "Secondary": "Вторичный",
+  "Primary": "Основной",
+  "Create Text observable": "Создать текстовый наблюдаемый объект"
 }

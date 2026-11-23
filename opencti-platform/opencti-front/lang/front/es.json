@@ -7261,5 +7261,15 @@
   "Sources": "Fuentes",
   "Execution end": "Fin de ejecución",
   "Do you want to delete this procedure?": "¿Desea eliminar este procedimiento?",
-  "{label}, {count, plural, one {# procedure} other {# procedures}}": "{label}, {count, plural, one {# procedimiento} other {# procedimientos}}"
+  "{label}, {count, plural, one {# procedure} other {# procedures}}": "{label}, {count, plural, one {# procedimiento} other {# procedimientos}}",
+  "No components": "Sin componentes",
+  "The first component must be Primary.": "El primer componente debe ser primario.",
+  "relationship_component-of": "componente de",
+  "Add a component": "Añadir un componente",
+  "This observable is already in the sequence.": "Este observable ya está en la secuencia.",
+  "Some positions in the sequence have no component.": "Algunas posiciones de la secuencia no tienen componente.",
+  "Sequence incomplete": "Secuencia incompleta",
+  "Secondary": "Secundario",
+  "Primary": "Primario",
+  "Create Text observable": "Crear observable de texto"
 }

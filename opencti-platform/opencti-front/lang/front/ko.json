@@ -7261,5 +7261,15 @@
   "Sources": "출처",
   "Execution end": "실행 종료",
   "Do you want to delete this procedure?": "이 프로시저를 삭제하시겠습니까?",
-  "{label}, {count, plural, one {# procedure} other {# procedures}}": "{label}, {count, plural, other {절차 #개}}"
+  "{label}, {count, plural, one {# procedure} other {# procedures}}": "{label}, {count, plural, other {절차 #개}}",
+  "No components": "구성 요소 없음",
+  "The first component must be Primary.": "첫 번째 구성 요소는 기본이어야 합니다.",
+  "relationship_component-of": "구성 요소",
+  "Add a component": "구성 요소 추가",
+  "This observable is already in the sequence.": "이 관찰 가능 항목은 이미 시퀀스에 있습니다.",
+  "Some positions in the sequence have no component.": "시퀀스의 일부 위치에 구성 요소가 없습니다.",
+  "Sequence incomplete": "시퀀스가 불완전함",
+  "Secondary": "보조",
+  "Primary": "기본",
+  "Create Text observable": "텍스트 관찰 가능 항목 생성"
 }

@@ -7261,5 +7261,15 @@
   "Sources": "来源",
   "Execution end": "执行结束",
   "Do you want to delete this procedure?": "您要删除此程序吗？",
-  "{label}, {count, plural, one {# procedure} other {# procedures}}": "{label}，{count, plural, other {# 个过程}}"
+  "{label}, {count, plural, one {# procedure} other {# procedures}}": "{label}，{count, plural, other {# 个过程}}",
+  "No components": "无组成部分",
+  "The first component must be Primary.": "第一个组成部分必须是主要的。",
+  "relationship_component-of": "组成部分",
+  "Add a component": "添加组成部分",
+  "This observable is already in the sequence.": "此可观测对象已在序列中。",
+  "Some positions in the sequence have no component.": "序列中的某些位置没有组成部分。",
+  "Sequence incomplete": "序列不完整",
+  "Secondary": "次要",
+  "Primary": "主要",
+  "Create Text observable": "创建文本可观测对象"
 }
