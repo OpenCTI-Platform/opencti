@@ -30,6 +30,7 @@ import { getEntityMetricsConfiguration } from '../modules/metrics/metrics-utils'
 import { ALLOW_EMAIL_REWRITE, smtpConfiguredEmail } from '../database/smtp';
 import { isAuthenticationForcedFromEnv } from '../modules/authenticationProvider/providers-configuration';
 import { updateCertAuth, updateHeaderAuth, updateLocalAuth } from '../domain/setting-auth';
+import { isApiBasicAuthEnabled } from '../modules/user/user-basic-auth';
 
 const settingsResolvers = {
   Query: {
@@ -43,6 +44,7 @@ const settingsResolvers = {
   },
   Settings: {
     platform_type: () => (IS_LTS_PLATFORM ? PlatformType.Lts : PlatformType.Standard),
+    api_basic_auth_enabled: (settings) => isApiBasicAuthEnabled(settings),
     platform_session_idle_timeout: () => Number(nconf.get('app:session_idle_timeout')),
     platform_session_timeout: () => Number(nconf.get('app:session_timeout')),
     platform_organization: (settings, __, context) => findById(context, context.user, settings.platform_organization),

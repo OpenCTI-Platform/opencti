@@ -64,4 +64,6 @@ export interface BasicStoreSettings extends BasicStoreEntity {
   local_auth?: LocalAuthConfig;
   cert_auth?: CertAuthConfig;
   headers_auth?: HeadersAuthConfig;
+  // Absent on the platforms created before it existed, which keep API Basic authentication enabled
+  api_basic_auth_enabled?: boolean;
 }
