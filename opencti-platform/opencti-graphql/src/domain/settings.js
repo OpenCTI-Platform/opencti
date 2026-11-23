@@ -24,7 +24,7 @@ import { publishUserAction } from '../listener/UserActionListener';
 import { getEntitiesListFromCache, getEntityFromCache } from '../database/cache';
 import { now } from '../utils/format';
 import { generateInternalId, generateStandardId } from '../schema/identifier';
-import { ForbiddenAccess, UnsupportedError } from '../config/errors';
+import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
 import { isEmptyField, isNotEmptyField } from '../database/utils';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { decodeLicensePem, getEnterpriseEditionInfo } from '../modules/settings/licensing';
@@ -297,6 +297,10 @@ const buildAuthorizedSettingsKeys = (user) => {
 export const settingsEditField = async (context, user, settingsId, input) => {
   const hasBypassCapability = isUserHasCapability(user, BYPASS);
   const hasSetXTMHubCapability = isUserHasCapability(user, SETTINGS_SETMANAGEXTMHUB) || hasBypassCapability;
+  // A removed value would read as enabled again: like the other local authentication settings, even BYPASS cannot patch it here
+  if (input.some((i) => i.key === 'api_basic_auth_enabled')) {
+    throw FunctionalError('The API Basic authentication can only be changed with the local authentication settings');
+  }
   const allowedKeys = buildAuthorizedSettingsKeys(user);
   const unauthorizedKeys = [...new Set(input
     .map((i) => i.key)
