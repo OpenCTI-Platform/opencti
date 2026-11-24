@@ -168,7 +168,7 @@ type MeUser implements BasicObject & InternalObject {
   monochrome_labels: Boolean
   unsubscribed_news_feed_types: [String!]
   "Columns chosen in each entity list, as a JSON object keyed by list."
-  list_columns: String
+  list_columns: String @ff(flags: ["DATATABLE_VIEWS"], softFail: true)
   can_manage_sensitive_config: Boolean
   draftContext: DraftWorkspace
   login_history: [UserLogin!]
