@@ -17,6 +17,7 @@ import { useDataTableContext } from './components/DataTableContext';
 import { FilterSearchContext, useAvailableFilterKeysForEntityTypes } from '../../utils/filters/filtersUtils';
 import useDraftContext from '../../utils/hooks/useDraftContext';
 import { useGetCurrentUserAccessRight } from '../../utils/authorizedMembers';
+import useDataTableViewsEnabled from './useDataTableViewsEnabled';
 
 type DataTableInternalFiltersProps = Pick<DataTableProps,
   | 'contextFilters'
@@ -60,6 +61,7 @@ const DataTableInternalFilters = ({
       paginationOptions,
     },
   } = useDataTableContext();
+  const isViewsFeatureEnabled = useDataTableViewsEnabled();
   const extendedExportContext = React.useMemo(() => {
     if (!exportContext) return undefined;
     // The displayed columns, in the displayed order, including the added attributes.
@@ -68,9 +70,9 @@ const DataTableInternalFilters = ({
       ...exportContext,
       visible_columns: visibleColumns.map((c) => c.id),
       // Only used to describe the "Current view" export in the dialog: never sent with the export.
-      visible_columns_labels: visibleColumns.map((c) => t_i18n(c.label ?? c.id)),
+      ...(isViewsFeatureEnabled ? { visible_columns_labels: visibleColumns.map((c) => t_i18n(c.label ?? c.id)) } : {}),
     };
-  }, [exportContext, columns]);
+  }, [exportContext, columns, isViewsFeatureEnabled]);
   const computedEntityTypes = entityTypes ?? (exportContext?.entity_type ? [exportContext.entity_type] : []);
 
   return (

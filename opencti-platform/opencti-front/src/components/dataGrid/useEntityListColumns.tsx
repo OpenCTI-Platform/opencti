@@ -3,6 +3,7 @@ import useAuth, { FilterDefinition } from '../../utils/hooks/useAuth';
 import { getCustomFieldRawValueByFieldName, isCustomFieldAttribute } from '../../utils/customFields';
 import { defaultColumnsMap, defaultRender } from './dataTableUtils';
 import type { DataTableColumn, DataTableProps } from './dataTableTypes';
+import useDataTableViewsEnabled from './useDataTableViewsEnabled';
 
 // Attributes of the data model whose column in the lists has another id.
 const ATTRIBUTE_TO_COLUMN: Record<string, string> = {
@@ -67,9 +68,13 @@ const useEntityListColumns = (
   sortableColumnIds: readonly string[],
 ) => {
   const { schema: { filterKeysSchema } } = useAuth();
+  const isViewsFeatureEnabled = useDataTableViewsEnabled();
   const attributes = filterKeysSchema.get(entityType);
 
   return useMemo(() => {
+    // Without the feature, a list only has its default columns.
+    if (!isViewsFeatureEnabled) return { dataColumns, availableColumns: undefined };
+
     const definitionsByColumn = new Map<string, { attribute: string; definition: FilterDefinition }>();
     attributes?.forEach((definition, attribute) => {
       definitionsByColumn.set(ATTRIBUTE_TO_COLUMN[attribute] ?? attribute, { attribute, definition });
@@ -96,7 +101,7 @@ const useEntityListColumns = (
       };
     });
     return { dataColumns: typedDataColumns, availableColumns };
-  }, [attributes, dataColumns]);
+  }, [attributes, dataColumns, isViewsFeatureEnabled]);
 };
 
 export default useEntityListColumns;

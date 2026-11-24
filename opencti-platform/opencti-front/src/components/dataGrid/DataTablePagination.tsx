@@ -12,6 +12,7 @@ import { NumberOfElements } from '../../utils/hooks/useLocalStorage';
 import NestedMenuButton from '../nested_menu/NestedMenuButton';
 import { useDataTableContext } from './components/DataTableContext';
 import DataTableColumnsPanel from './components/DataTableColumnsPanel';
+import useDataTableViewsEnabled from './useDataTableViewsEnabled';
 
 const DataTablePagination = ({
   page,
@@ -28,6 +29,7 @@ const DataTablePagination = ({
 
   const {
     columns,
+    setColumns,
     resetColumns,
     isColumnsCustomized,
     useDataTablePaginationLocalStorage: {
@@ -63,8 +65,29 @@ const DataTablePagination = ({
     }
   }, [page, pageSize]);
 
+  const isViewsFeatureEnabled = useDataTableViewsEnabled();
   const settingsRef = useRef<HTMLDivElement>(null);
   const [columnsPanelAnchor, setColumnsPanelAnchor] = useState<HTMLElement | null>(null);
+
+  // Without the DATATABLE_VIEWS feature, the columns are shown or hidden from a submenu.
+  const handleToggleVisibility = (columnId: string) => {
+    setColumns((prevColumns) => prevColumns.map((column) => (
+      column.id === columnId
+        ? { ...column, visible: !column.visible }
+        : column
+    )));
+  };
+
+  const computeDataColumnOptions = () => (columns ?? [])
+    .filter(({ id }) => !['select', 'navigate', 'icon'].includes(id))
+    .map((column) => ({
+      value: column.id,
+      label: t_i18n(column.label ?? column.id),
+      selected: column.visible,
+      onClick: () => handleToggleVisibility(column.id),
+      menuLevel: 1,
+      keepMenuOpen: true,
+    }));
 
   const resetTable = () => {
     resetColumns();
@@ -83,8 +106,10 @@ const DataTablePagination = ({
             value: 'menu-columns',
             label: t_i18n('Columns'),
             menuLevel: 0,
-            // Opens the "Manage columns" panel, anchored under the settings button.
-            onClick: () => setColumnsPanelAnchor(settingsRef.current),
+            ...(isViewsFeatureEnabled
+              // Opens the "Manage columns" panel, anchored under the settings button.
+              ? { onClick: () => setColumnsPanelAnchor(settingsRef.current) }
+              : { nestedOptions: computeDataColumnOptions() }),
           }] : []),
     {
       value: 'menu-rows-per-page',
@@ -223,7 +248,7 @@ const DataTablePagination = ({
             options={nestedMenuOptions}
             menuLevels={2}
           />
-          {isColumnsCustomized && (
+          {isViewsFeatureEnabled && isColumnsCustomized && (
             // Signals a customized view: the columns differ from the default ones of the list.
             <Box
               data-testid="columns-customized-dot"
@@ -241,7 +266,7 @@ const DataTablePagination = ({
             />
           )}
         </Box>
-        {columnsPanelAnchor && (
+        {isViewsFeatureEnabled && columnsPanelAnchor && (
           <DataTableColumnsPanel anchorEl={columnsPanelAnchor} onClose={() => setColumnsPanelAnchor(null)} />
         )}
       </Suspense>

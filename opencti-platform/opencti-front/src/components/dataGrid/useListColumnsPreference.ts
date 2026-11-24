@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef } from 'react';
 import { graphql } from 'react-relay';
 import { UserContext } from '../../utils/hooks/useAuth';
 import useApiMutation from '../../utils/hooks/useApiMutation';
+import useDataTableViewsEnabled from './useDataTableViewsEnabled';
 import { isSameListColumnConfig, ListColumnConfig, parseListColumnsConfig } from './dataTableColumnsConfig';
 import type { useListColumnsPreferenceMutation } from './__generated__/useListColumnsPreferenceMutation.graphql';
 
@@ -20,12 +21,14 @@ const SAVE_DELAY = 800;
 /**
  * Columns of a list saved in the user profile, so that they follow the user on any browser.
  * Returns the saved configuration of the list and a function saving a new one (undefined goes back to the default).
- * Without a connected user (e.g. public dashboards) or when disabled, nothing is read nor saved.
+ * Without a connected user (e.g. public dashboards), when disabled or without the DATATABLE_VIEWS feature,
+ * nothing is read nor saved.
  */
 const useListColumnsPreference = (storageKey: string, enabled: boolean) => {
   const { me } = useContext(UserContext);
   const [commit] = useApiMutation<useListColumnsPreferenceMutation>(listColumnsPreferenceMutation);
-  const isEnabled = enabled && !!me;
+  const isViewsFeatureEnabled = useDataTableViewsEnabled();
+  const isEnabled = enabled && isViewsFeatureEnabled && !!me;
   const allConfigs = useMemo(() => parseListColumnsConfig(me?.list_columns), [me?.list_columns]);
   const savedConfig = isEnabled ? allConfigs[storageKey] : undefined;
 
