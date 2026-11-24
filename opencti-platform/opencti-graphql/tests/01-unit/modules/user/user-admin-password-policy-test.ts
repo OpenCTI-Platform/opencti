@@ -10,8 +10,10 @@ import {
   adminPasswordPolicyFailedRules,
   checkAdminPasswordPolicy,
   checkPolicyAcceptsAdminPassword,
+  generateTokenHmac,
   initializeAdminUser,
 } from '../../../../src/modules/user/user-domain';
+import * as providersConfig from '../../../../src/modules/authenticationProvider/providers-configuration';
 import { OPENCTI_ADMIN_UUID } from '../../../../src/schema/general';
 import { testContext } from '../../../utils/testQuery';
 
@@ -196,6 +198,88 @@ describe('initializeAdminUser', () => {
     expect(updateAttribute).toHaveBeenCalledWith(expect.anything(), expect.anything(), OPENCTI_ADMIN_UUID, 'User', [
       expect.objectContaining({ key: 'api_tokens', value: [expect.objectContaining({ id: `base_token_${OPENCTI_ADMIN_UUID}` })] }),
     ]);
+  });
+
+  it('should replace the base token when a new value is configured', async () => {
+    // Given
+    const oldToken = 'a'.repeat(64);
+    const newToken = 'flgrn_octi_tkn_' + 'b'.repeat(64);
+    const oldHash = await generateTokenHmac(oldToken);
+    const newHash = await generateTokenHmac(newToken);
+
+    vi.spyOn(providersConfig, 'getConfigurationAdminToken').mockReturnValue(newToken);
+    vi.mocked(storeLoadById).mockResolvedValue({
+      id: OPENCTI_ADMIN_UUID,
+      api_tokens: [{ id: `base_token_${OPENCTI_ADMIN_UUID}`, hash: oldHash, name: 'Base token' }],
+    } as never);
+
+    // When
+    await initializeAdminUser(testContext);
+
+    // Then
+    expect(updateAttribute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      OPENCTI_ADMIN_UUID,
+      'User',
+      [expect.objectContaining({
+        key: 'api_tokens',
+        value: [expect.objectContaining({ id: `base_token_${OPENCTI_ADMIN_UUID}`, hash: newHash })],
+      })],
+    );
+  });
+
+  it('should not change anything when the configured token matches the base token', async () => {
+    // Given
+    const token = 'flgrn_octi_tkn_' + 'a'.repeat(64);
+    const hash = await generateTokenHmac(token);
+
+    vi.spyOn(providersConfig, 'getConfigurationAdminToken').mockReturnValue(token);
+    vi.mocked(storeLoadById).mockResolvedValue({
+      id: OPENCTI_ADMIN_UUID,
+      api_tokens: [{ id: `base_token_${OPENCTI_ADMIN_UUID}`, hash, name: 'Base token' }],
+    } as never);
+
+    // When
+    await initializeAdminUser(testContext);
+
+    // Then
+    expect(updateAttribute).not.toHaveBeenCalled();
+  });
+
+  it('should keep the UI token and remove the base token when they have the same value', async () => {
+    // Given
+    const baseTokenValue = 'flgrn_octi_tkn_' + 'a'.repeat(64);
+    const uiTokenValue = 'flgrn_octi_tkn_' + 'b'.repeat(64);
+    const baseHash = await generateTokenHmac(baseTokenValue);
+    const uiHash = await generateTokenHmac(uiTokenValue);
+
+    vi.spyOn(providersConfig, 'getConfigurationAdminToken').mockReturnValue(uiTokenValue);
+    vi.mocked(storeLoadById).mockResolvedValue({
+      id: OPENCTI_ADMIN_UUID,
+      api_tokens: [
+        { id: `base_token_${OPENCTI_ADMIN_UUID}`, hash: baseHash, name: 'Base token' },
+        { id: 'ui-token-id', hash: uiHash, name: 'UI Token' },
+      ],
+    } as never);
+
+    // When
+    await initializeAdminUser(testContext);
+
+    // Then
+    expect(updateAttribute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      OPENCTI_ADMIN_UUID,
+      'User',
+      [expect.objectContaining({
+        key: 'api_tokens',
+        value: [expect.objectContaining({ id: 'ui-token-id', hash: uiHash })],
+      })],
+    );
+    const updates = vi.mocked(updateAttribute).mock.calls[0][4] as any;
+    const tokens = updates[0].value;
+    expect(tokens.find((t: any) => t.id === `base_token_${OPENCTI_ADMIN_UUID}`)).toBeUndefined();
   });
 
   it('should skip the check when the admin is externally managed, switch on', async () => {
