@@ -9,7 +9,8 @@ import {
 import { USER_MERGE_REGISTER } from '../../../../src/modules/userMerge/userMerge-register';
 import { rewriteUserInPirCriteria } from '../../../../src/modules/userMerge/userMerge-filtersHandler';
 
-interface PirCriterion { filters: string; weight: number }
+interface PirRule { kind: string; subject_side?: string; filters: string }
+interface PirCriterion { id: string; weight: number; subject_types: string[]; mode: string; rules: PirRule[] }
 
 const SOURCE = 'aaaaaaaa-1111-4111-8111-aaaaaaaaaaaa';
 const TARGET = 'bbbbbbbb-2222-4222-8222-bbbbbbbbbbbb';
@@ -152,43 +153,53 @@ describe('userMerge filter remapping', () => {
 describe('userMerge PIR criteria remapping', () => {
   const target = USER_MERGE_FILTER_TARGETS.find((entry) => entry.shape === 'criteria-array')!;
   const candidateOf = (criteria: unknown[]) => ({ id: 'pir-1', index: 'opencti_internal_objects', source: { [target.path]: criteria } });
+  const criterionOf = (id: string, rules: PirRule[], weight = 1): PirCriterion => ({
+    id,
+    weight,
+    subject_types: ['Malware'],
+    mode: 'and',
+    rules,
+  });
+  const rulesOf = (result: unknown) => (result as { doc: Record<string, PirCriterion[]> }).doc[target.path];
 
-  it('should remap each criterion filter in place', () => {
-    const result = rewriteUserInPirCriteria(candidateOf([{ filters: filterGroup([SOURCE]), weight: 3 }]), target, SOURCE, TARGET);
-    expect(result).toMatchObject({ mergedCriteria: 0 });
-    const criteria = (result as { doc: Record<string, PirCriterion[]> }).doc[target.path];
-    expect(criteria).toEqual([{ filters: filterGroup([TARGET]), weight: 3 }]);
+  it('should remap the user id held by the filters of every rule, whatever its kind', () => {
+    const criterion = criterionOf('c1', [
+      { kind: 'entity', filters: filterGroup([SOURCE]) },
+      { kind: 'relationship', subject_side: 'from', filters: filterGroup([OTHER, SOURCE]) },
+      { kind: 'container', filters: filterGroup([OTHER]) },
+    ], 3);
+    const result = rewriteUserInPirCriteria(candidateOf([criterion]), target, SOURCE, TARGET);
+    expect(rulesOf(result)).toEqual([criterionOf('c1', [
+      { kind: 'entity', filters: filterGroup([TARGET]) },
+      { kind: 'relationship', subject_side: 'from', filters: filterGroup([OTHER, TARGET]) },
+      { kind: 'container', filters: filterGroup([OTHER]) },
+    ], 3)]);
   });
 
-  // computePirScore counts a match once per distinct filter string but divides by the sum of
-  // every criterion weight, so two criteria made identical would deflate every score.
-  it('should fold the criteria a remap made identical, keeping the highest weight', () => {
+  it('should keep the criteria that became identical, each with its own id', () => {
     const candidate = candidateOf([
-      { filters: filterGroup([SOURCE]), weight: 2 },
-      { filters: filterGroup([TARGET]), weight: 5 },
+      criterionOf('c1', [{ kind: 'entity', filters: filterGroup([SOURCE]) }], 2),
+      criterionOf('c2', [{ kind: 'entity', filters: filterGroup([TARGET]) }], 5),
     ]);
-    const result = rewriteUserInPirCriteria(candidate, target, SOURCE, TARGET);
-    expect(result).toMatchObject({ mergedCriteria: 1 });
-    expect((result as { doc: Record<string, PirCriterion[]> }).doc[target.path]).toEqual([{ filters: filterGroup([TARGET]), weight: 5 }]);
+    const criteria = rulesOf(rewriteUserInPirCriteria(candidate, target, SOURCE, TARGET));
+    expect(criteria.map((criterion) => criterion.id)).toEqual(['c1', 'c2']);
+    expect(criteria.map((criterion) => criterion.weight)).toEqual([2, 5]);
   });
 
-  it('should keep criteria that stay distinct after the remap', () => {
-    const candidate = candidateOf([
-      { filters: filterGroup([SOURCE]), weight: 2 },
-      { filters: filterGroup([OTHER]), weight: 5 },
-    ]);
-    const result = rewriteUserInPirCriteria(candidate, target, SOURCE, TARGET);
-    expect(result).toMatchObject({ mergedCriteria: 0 });
-    expect((result as { doc: Record<string, PirCriterion[]> }).doc[target.path]).toHaveLength(2);
+  it('should keep the criteria that do not name the source untouched', () => {
+    const untouched = criterionOf('c2', [{ kind: 'entity', filters: filterGroup([OTHER]) }], 5);
+    const candidate = candidateOf([criterionOf('c1', [{ kind: 'entity', filters: filterGroup([SOURCE]) }]), untouched]);
+    expect(rulesOf(rewriteUserInPirCriteria(candidate, target, SOURCE, TARGET))[1]).toEqual(untouched);
   });
 
-  it('should report an unreadable criterion instead of rewriting it', () => {
-    const result = rewriteUserInPirCriteria(candidateOf([{ filters: `{ broken ${SOURCE}`, weight: 1 }]), target, SOURCE, TARGET);
-    expect(result).toEqual('unparsable');
+  it('should report an unreadable rule filter instead of rewriting it', () => {
+    const criterion = criterionOf('c1', [{ kind: 'entity', filters: `{ broken ${SOURCE}` }]);
+    expect(rewriteUserInPirCriteria(candidateOf([criterion]), target, SOURCE, TARGET)).toEqual('unparsable');
   });
 
   it('should leave a PIR that does not name the source alone', () => {
-    expect(rewriteUserInPirCriteria(candidateOf([{ filters: filterGroup([OTHER]), weight: 1 }]), target, SOURCE, TARGET)).toBeUndefined();
+    const criterion = criterionOf('c1', [{ kind: 'entity', filters: filterGroup([OTHER]) }]);
+    expect(rewriteUserInPirCriteria(candidateOf([criterion]), target, SOURCE, TARGET)).toBeUndefined();
   });
 });
 

@@ -18,21 +18,15 @@ import { GraphQLError } from 'graphql';
 import { type ManagerDefinition, registerManager } from './managerModule';
 import { executionContext, PIR_MANAGER_USER } from '../utils/access';
 import type { DataEvent, SseEvent } from '../types/event';
-import { checkSavedFilterGroupForStixMatch, isStixMatchFilterGroup } from '../utils/filtering/filtering-stix/stix-filtering';
-import { STIX_TYPE_RELATION } from '../schema/general';
-import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
+import { checkSavedFilterGroupForStixMatch } from '../utils/filtering/filtering-stix/stix-filtering';
 import type { AuthContext } from '../types/user';
-import { error, FunctionalError, UNSUPPORTED_ERROR } from '../config/errors';
-import { type BasicStoreEntityPir, ENTITY_TYPE_PIR, type ParsedPir, type ParsedPirCriterion, type StoreEntityPir } from '../modules/pir/pir-types';
-import { constructFinalPirFilters, parsePir } from '../modules/pir/pir-utils';
+import { error, UNSUPPORTED_ERROR } from '../config/errors';
+import { type BasicStoreEntityPir, ENTITY_TYPE_PIR, type ParsedPir } from '../modules/pir/pir-types';
+import { parsePir } from '../modules/pir/pir-utils';
 import { getEntitiesListFromCache } from '../database/cache';
 import { fetchStreamEventsRangeFromEventId } from '../database/stream/stream-handler';
 import { updatePir } from '../modules/pir/pir-domain';
-import { pushBundleToWorker } from '../database/rabbitmq';
-import convertEntityPirToStix from '../modules/pir/pir-converter';
-import { buildStixBundle } from '../database/stix-2-1-converter';
 import conf, { booleanConf, logApp } from '../config/conf';
-import { EVENT_TYPE_CREATE, EVENT_TYPE_DELETE, EVENT_TYPE_UPDATE } from '../database/utils';
 
 const PIR_MANAGER_ID = 'PIR_MANAGER';
 const PIR_MANAGER_LABEL = 'Pir Manager';
@@ -43,56 +37,6 @@ const PIR_MANAGER_STREAM_BATCH_SIZE = conf.get('pir_manager:stream_batch_size') 
 const PIR_MANAGER_LOCK_KEY = conf.get('pir_manager:lock_key');
 const PIR_MANAGER_ENABLED = booleanConf('pir_manager:enabled', false);
 const PIR_MANAGER_MAX_CONCURRENCY = conf.get('pir_manager:max_concurrency') ?? 5;
-
-const pirFlagElementToQueue = async (
-  context: AuthContext,
-  pir: BasicStoreEntityPir,
-  relationshipId: string,
-  sourceId: string,
-  matchingCriteria: ParsedPirCriterion[],
-  relationshipAuthorId?: string,
-) => {
-  const stixPir = convertEntityPirToStix(pir as StoreEntityPir);
-  stixPir.extensions[STIX_EXT_OCTI].opencti_operation = 'pir_flag_element';
-  const pirBundle = {
-    ...stixPir,
-    input: { relationshipId, sourceId, matchingCriteria, relationshipAuthorId },
-  };
-  const stixPirBundle = buildStixBundle([pirBundle]);
-  const jsonBundle = JSON.stringify(stixPirBundle);
-  const content = Buffer.from(jsonBundle, 'utf-8').toString('base64');
-  const message = {
-    type: 'bundle',
-    applicant_id: PIR_MANAGER_USER.id,
-    update: true,
-    content,
-  };
-  await pushBundleToWorker(context, PIR_MANAGER_USER, pir.internal_id, message);
-};
-
-const pirUnflagElementFromQueue = async (
-  context: AuthContext,
-  pir: BasicStoreEntityPir,
-  relationshipId: string,
-  sourceId: string,
-) => {
-  const stixPir = convertEntityPirToStix(pir as StoreEntityPir);
-  stixPir.extensions[STIX_EXT_OCTI].opencti_operation = 'pir_unflag_element';
-  const pirBundle = {
-    ...stixPir,
-    input: { relationshipId, sourceId },
-  };
-  const stixPirBundle = buildStixBundle([pirBundle]);
-  const jsonBundle = JSON.stringify(stixPirBundle);
-  const content = Buffer.from(jsonBundle, 'utf-8').toString('base64');
-  const message = {
-    type: 'bundle',
-    applicant_id: PIR_MANAGER_USER.id,
-    update: true,
-    content,
-  };
-  await pushBundleToWorker(context, PIR_MANAGER_USER, pir.internal_id, message);
-};
 
 // A skipped Pir is reported again at this interval, so the warning stays in recent logs.
 export const PIR_NOT_MATCHABLE_WARNING_INTERVAL = 60 * 60 * 1000; // 1 hour
@@ -109,9 +53,9 @@ type PirStreamMatchability = { matchable: true } | {
 const pirStreamMatchabilities = new Map<string, PirStreamMatchability>();
 
 const checkPirStreamMatchability = async (context: AuthContext, pir: ParsedPir): Promise<PirStreamMatchability> => {
+  // Only the Pir filters are evaluated on stream events, the criteria rules are not stix filters.
   const pirFilterGroups = [
-    { filtersLocation: 'pir_filters', filterGroup: constructFinalPirFilters(pir.pir_type, pir.pir_filters) },
-    ...pir.pir_criteria.map((criterion, index) => ({ filtersLocation: `pir_criteria[${index}]`, filterGroup: criterion.filters })),
+    { filtersLocation: 'pir_filters', filterGroup: pir.pir_filters },
   ];
   for (const { filtersLocation, filterGroup } of pirFilterGroups) {
     try {
@@ -137,7 +81,7 @@ const checkPirStreamMatchability = async (context: AuthContext, pir: ParsedPir):
  *
  * @param context To call internal stuff.
  * @param pir The PIR to check.
- * @returns true if the PIR filters and criteria can be evaluated on stream events.
+ * @returns true if the PIR filters can be evaluated on stream events.
  */
 export const isPirMatchableOnStream = async (context: AuthContext, pir: ParsedPir) => {
   let matchability = pirStreamMatchabilities.get(pir.id);
@@ -168,70 +112,14 @@ export const forgetDeletedPirsStreamMatchability = (existingPirIds: string[]) =>
 };
 
 /**
- * Find the criteria of the PIR that the event matches.
- * Empty array if the event does not match the PIR.
+ * Stream events handler of a PIR.
+ * TODO a later task rewrites the manager: for now no event is evaluated,
+ * the PIR only advances over the stream.
  *
- * @param context To call internal stuff.
- * @param event The event to check.
- * @param pir The PIR to check.
- * @returns Array of matching criteria, if any.
+ * @returns A handler ignoring the events of the batch.
  */
-export const checkEventOnPir = async (context: AuthContext, event: SseEvent<any>, pir: ParsedPir) => {
-  const { data } = event;
-  const { pir_type, pir_criteria, pir_filters } = pir;
-  // 1. Check Pir filters (filters that do not count as criteria).
-  const pirFinalFilters = constructFinalPirFilters(pir_type, pir_filters);
-  const eventMatchesPirFilters = await isStixMatchFilterGroup(context, PIR_MANAGER_USER, data, pirFinalFilters);
-  // 2. Check Pir criteria one by one (because we need to know which one matches or not).
-  const matchingCriteria: typeof pir_criteria = [];
-  if (eventMatchesPirFilters) {
-    for (const pirCriterion of pir_criteria) {
-      const isMatch = await isStixMatchFilterGroup(context, PIR_MANAGER_USER, data, pirCriterion.filters);
-      if (isMatch) matchingCriteria.push(pirCriterion);
-    }
-  }
-  return matchingCriteria;
-};
-
-const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreEntityPir, parsedPir: ParsedPir) => {
-  return async (streamEvents: Array<SseEvent<DataEvent>>) => {
-    const eventsContent = streamEvents
-      .map((e) => e.data)
-      .filter((e) => e.data.type === STIX_TYPE_RELATION);
-
-    // Check every event received to see if it matches the Pir.
-    for (let i = 0; i < eventsContent.length; i += 1) {
-      const event = eventsContent[i];
-      const { data } = event;
-      const matchingCriteria = await checkEventOnPir(context, event, parsedPir);
-      if (matchingCriteria.length > 0) { // the event matches Pir
-        const sourceId: string = data.extensions?.[STIX_EXT_OCTI]?.source_ref;
-        if (!sourceId) throw FunctionalError(`Cannot flag the source with Pir ${pir.id}, no source id found`);
-        const relationshipId: string = data.extensions?.[STIX_EXT_OCTI]?.id;
-        if (!relationshipId) throw FunctionalError(`Cannot flag the source with Pir ${pir.id}, no relationship id found`);
-        const relationshipAuthorId = data.extensions?.[STIX_EXT_OCTI]?.created_by_ref_id;
-        switch (event.type) {
-          case EVENT_TYPE_CREATE:
-          case EVENT_TYPE_UPDATE:
-            await pirFlagElementToQueue(context, pir, relationshipId, sourceId, matchingCriteria, relationshipAuthorId);
-            break;
-          case EVENT_TYPE_DELETE:
-            await pirUnflagElementFromQueue(context, pir, relationshipId, sourceId);
-            break;
-          default: // Nothing to do
-        }
-      } else { // the event doesn't match the Pir
-        const sourcePirRefs = data.extensions?.[STIX_EXT_OCTI]?.source_ref_pir_refs ?? [];
-        if (event.type === EVENT_TYPE_UPDATE && sourcePirRefs.length > 0) {
-          const sourceId: string = data.extensions?.[STIX_EXT_OCTI]?.source_ref;
-          if (!sourceId) throw FunctionalError(`Cannot flag the source with Pir ${pir.id}, no source id found`);
-          const relationshipId: string = data.extensions?.[STIX_EXT_OCTI]?.id;
-          if (!relationshipId) throw FunctionalError(`Cannot flag the source with Pir ${pir.id}, no relationship id found`);
-          await pirUnflagElementFromQueue(context, pir, relationshipId, sourceId);
-        }
-      }
-    }
-  };
+const processStreamEventsForPir = () => {
+  return async (_streamEvents: Array<SseEvent<DataEvent>>) => {};
 };
 
 /**
@@ -249,7 +137,7 @@ export const pirManagerHandler = async () => {
     // Fetch stream events since last event id caught by the Pir.
     const { lastEventId } = await fetchStreamEventsRangeFromEventId(
       pir.lastEventId,
-      processStreamEventsForPir(context, pir, parsedPir),
+      processStreamEventsForPir(),
       { streamBatchSize: PIR_MANAGER_STREAM_BATCH_SIZE },
     );
       // Update pir last event id.

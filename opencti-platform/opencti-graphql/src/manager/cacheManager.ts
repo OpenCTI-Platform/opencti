@@ -131,8 +131,8 @@ export const extractResolvedFiltersFromInstance = (instance: BasicStoreCommon) =
   } else if (instance.entity_type === ENTITY_TYPE_PIR) {
     const pirFilterIds = extractFilterGroupValuesToResolveForCache(JSON.parse((instance as BasicStoreEntityPir).pir_filters));
     const pirCriteriaIds = (instance as BasicStoreEntityPir).pir_criteria
-      .map((c) => extractFilterGroupValuesToResolveForCache(JSON.parse(c.filters)))
-      .flat();
+      .flatMap((c) => c.rules)
+      .flatMap((rule) => extractFilterGroupValuesToResolveForCache(JSON.parse(rule.filters)));
     pushAll(filteringIds, pirFilterIds);
     pushAll(filteringIds, pirCriteriaIds);
   } else if (instance.entity_type === ENTITY_TYPE_DECAY_RULE) {

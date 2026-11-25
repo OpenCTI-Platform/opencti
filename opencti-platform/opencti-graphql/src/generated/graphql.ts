@@ -24556,7 +24556,7 @@ export type PirAddInput = {
   pir_criteria: Array<PirCriterionInput>;
   pir_filters: FilterGroup;
   pir_rescan_days: Scalars['Int']['input'];
-  pir_type: PirType;
+  pir_type?: InputMaybe<PirType>;
 };
 
 export type PirConnection = {
@@ -24567,12 +24567,17 @@ export type PirConnection = {
 
 export type PirCriterion = {
   __typename?: 'PirCriterion';
-  filters: Scalars['String']['output'];
+  id: Scalars['ID']['output'];
+  mode: FilterMode;
+  rules: Array<PirRule>;
+  subject_types: Array<Scalars['String']['output']>;
   weight: Scalars['Int']['output'];
 };
 
 export type PirCriterionInput = {
-  filters: FilterGroup;
+  mode: FilterMode;
+  rules: Array<PirRuleInput>;
+  subject_types: Array<Scalars['String']['input']>;
   weight: Scalars['Int']['input'];
 };
 
@@ -24595,17 +24600,22 @@ export type PirEdge = {
 
 export type PirExplanation = {
   __typename?: 'PirExplanation';
-  criterion: PirCriterion;
+  criterion: PirExplanationCriterion;
   dependencies: Array<PirDependency>;
 };
 
+export type PirExplanationCriterion = {
+  __typename?: 'PirExplanationCriterion';
+  id: Scalars['ID']['output'];
+};
+
 export type PirExplanationInput = {
-  criterion: PirCriterionInput;
+  criterion_id: Scalars['ID']['input'];
   dependencies: Array<PirDependencyInput>;
 };
 
 export type PirFlagElementInput = {
-  matchingCriteria: Array<PirCriterionInput>;
+  matchingCriteria: Array<Scalars['ID']['input']>;
   relationshipAuthorId?: InputMaybe<Scalars['ID']['input']>;
   relationshipId: Scalars['ID']['input'];
   sourceId: Scalars['ID']['input'];
@@ -24680,11 +24690,35 @@ export type PirRelationshipsTimeSeriesParameters = {
   search?: InputMaybe<Scalars['String']['input']>;
 };
 
+export type PirRule = {
+  __typename?: 'PirRule';
+  filters: Scalars['String']['output'];
+  kind: PirRuleKind;
+  subject_side?: Maybe<PirSubjectSide>;
+};
+
+export type PirRuleInput = {
+  filters: FilterGroup;
+  kind: PirRuleKind;
+  subject_side?: InputMaybe<PirSubjectSide>;
+};
+
+export enum PirRuleKind {
+  Container = 'container',
+  Entity = 'entity',
+  Relationship = 'relationship'
+}
+
 export type PirScore = {
   __typename?: 'PirScore';
   pir_id: Scalars['ID']['output'];
   pir_score: Scalars['Int']['output'];
 };
+
+export enum PirSubjectSide {
+  From = 'from',
+  To = 'to'
+}
 
 export enum PirType {
   ThreatCustom = 'THREAT_CUSTOM',
@@ -42742,6 +42776,7 @@ export type ResolversTypes = ResolversObject<{
   PirDependencyInput: PirDependencyInput;
   PirEdge: ResolverTypeWrapper<Omit<PirEdge, 'node'> & { node: ResolversTypes['Pir'] }>;
   PirExplanation: ResolverTypeWrapper<PirExplanation>;
+  PirExplanationCriterion: ResolverTypeWrapper<PirExplanationCriterion>;
   PirExplanationInput: PirExplanationInput;
   PirFlagElementInput: PirFlagElementInput;
   PirInformation: ResolverTypeWrapper<PirInformation>;
@@ -42751,7 +42786,11 @@ export type ResolversTypes = ResolversObject<{
   PirRelationshipEdge: ResolverTypeWrapper<Omit<PirRelationshipEdge, 'node'> & { node: ResolversTypes['PirRelationship'] }>;
   PirRelationshipOrdering: PirRelationshipOrdering;
   PirRelationshipsTimeSeriesParameters: PirRelationshipsTimeSeriesParameters;
+  PirRule: ResolverTypeWrapper<PirRule>;
+  PirRuleInput: PirRuleInput;
+  PirRuleKind: PirRuleKind;
   PirScore: ResolverTypeWrapper<PirScore>;
+  PirSubjectSide: PirSubjectSide;
   PirType: PirType;
   PirUnflagElementInput: PirUnflagElementInput;
   PlatformBootstrapStatus: PlatformBootstrapStatus;
@@ -43907,6 +43946,7 @@ export type ResolversParentTypes = ResolversObject<{
   PirDependencyInput: PirDependencyInput;
   PirEdge: Omit<PirEdge, 'node'> & { node: ResolversParentTypes['Pir'] };
   PirExplanation: PirExplanation;
+  PirExplanationCriterion: PirExplanationCriterion;
   PirExplanationInput: PirExplanationInput;
   PirFlagElementInput: PirFlagElementInput;
   PirInformation: PirInformation;
@@ -43914,6 +43954,8 @@ export type ResolversParentTypes = ResolversObject<{
   PirRelationshipConnection: Omit<PirRelationshipConnection, 'edges'> & { edges: Array<ResolversParentTypes['PirRelationshipEdge']> };
   PirRelationshipEdge: Omit<PirRelationshipEdge, 'node'> & { node: ResolversParentTypes['PirRelationship'] };
   PirRelationshipsTimeSeriesParameters: PirRelationshipsTimeSeriesParameters;
+  PirRule: PirRule;
+  PirRuleInput: PirRuleInput;
   PirScore: PirScore;
   PirUnflagElementInput: PirUnflagElementInput;
   PlatformCriticalAlert: Omit<PlatformCriticalAlert, 'details'> & { details?: Maybe<ResolversParentTypes['PlatformCriticalAlertDetails']> };
@@ -52114,7 +52156,10 @@ export type PirConnectionResolvers<ContextType = any, ParentType extends Resolve
 }>;
 
 export type PirCriterionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirCriterion'] = ResolversParentTypes['PirCriterion']> = ResolversObject<{
-  filters?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  mode?: Resolver<ResolversTypes['FilterMode'], ParentType, ContextType>;
+  rules?: Resolver<Array<ResolversTypes['PirRule']>, ParentType, ContextType>;
+  subject_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   weight?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
@@ -52129,8 +52174,12 @@ export type PirEdgeResolvers<ContextType = any, ParentType extends ResolversPare
 }>;
 
 export type PirExplanationResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirExplanation'] = ResolversParentTypes['PirExplanation']> = ResolversObject<{
-  criterion?: Resolver<ResolversTypes['PirCriterion'], ParentType, ContextType>;
+  criterion?: Resolver<ResolversTypes['PirExplanationCriterion'], ParentType, ContextType>;
   dependencies?: Resolver<Array<ResolversTypes['PirDependency']>, ParentType, ContextType>;
+}>;
+
+export type PirExplanationCriterionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirExplanationCriterion'] = ResolversParentTypes['PirExplanationCriterion']> = ResolversObject<{
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
 }>;
 
 export type PirInformationResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirInformation'] = ResolversParentTypes['PirInformation']> = ResolversObject<{
@@ -52170,6 +52219,12 @@ export type PirRelationshipConnectionResolvers<ContextType = any, ParentType ext
 export type PirRelationshipEdgeResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirRelationshipEdge'] = ResolversParentTypes['PirRelationshipEdge']> = ResolversObject<{
   cursor?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   node?: Resolver<ResolversTypes['PirRelationship'], ParentType, ContextType>;
+}>;
+
+export type PirRuleResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirRule'] = ResolversParentTypes['PirRule']> = ResolversObject<{
+  filters?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['PirRuleKind'], ParentType, ContextType>;
+  subject_side?: Resolver<Maybe<ResolversTypes['PirSubjectSide']>, ParentType, ContextType>;
 }>;
 
 export type PirScoreResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirScore'] = ResolversParentTypes['PirScore']> = ResolversObject<{
@@ -57515,10 +57570,12 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   PirDependency?: PirDependencyResolvers<ContextType>;
   PirEdge?: PirEdgeResolvers<ContextType>;
   PirExplanation?: PirExplanationResolvers<ContextType>;
+  PirExplanationCriterion?: PirExplanationCriterionResolvers<ContextType>;
   PirInformation?: PirInformationResolvers<ContextType>;
   PirRelationship?: PirRelationshipResolvers<ContextType>;
   PirRelationshipConnection?: PirRelationshipConnectionResolvers<ContextType>;
   PirRelationshipEdge?: PirRelationshipEdgeResolvers<ContextType>;
+  PirRule?: PirRuleResolvers<ContextType>;
   PirScore?: PirScoreResolvers<ContextType>;
   PlatformCriticalAlert?: PlatformCriticalAlertResolvers<ContextType>;
   PlatformCriticalAlertDetails?: PlatformCriticalAlertDetailsResolvers<ContextType>;
