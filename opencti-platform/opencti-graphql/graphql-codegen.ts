@@ -71,6 +71,7 @@ const config: CodegenConfig = {
           ExclusionList: '../modules/exclusionList/exclusionList-types#BasicStoreEntityExclusionList',
           FintelTemplate: '../modules/fintelTemplate/fintelTemplate-types#BasicStoreEntityFintelTemplate',
           SavedFilter: '../modules/savedFilter/savedFilter-types#BasicStoreEntitySavedFilter',
+          DataTableView: '../modules/dataTableView/dataTableView-types#BasicStoreEntityDataTableView',
           FintelDesign: '../modules/fintelDesign/fintelDesign-types#BasicStoreEntityFintelDesign',
           Pir: '../modules/pir/pir-types#BasicStoreEntityPir',
           SecurityPlatform: '../modules/securityPlatform/securityPlatform-types#BasicStoreEntitySecurityPlatform',

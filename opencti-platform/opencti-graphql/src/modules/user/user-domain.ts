@@ -195,6 +195,7 @@ import { hashSHA256 } from '../../utils/hash';
 import { normalizeEmail } from '../../utils/email';
 import { withoutUserSecrets } from './user-secrets';
 import { validateListColumns } from './user-listColumns';
+import { validateViewPreferences } from './user-viewPreferences';
 import { checkPasswordNotReused, computeNextPasswordHistory, consumePasswordChangeAttempt, isLocalUser, readPasswordHistoryCount } from './user-password-history';
 import { getPlatformCrypto } from '../../utils/platformCrypto';
 import { memoize } from '../../utils/memoize';
@@ -225,6 +226,7 @@ const ME_USER_MODIFIABLE_ATTRIBUTES = [
   'monochrome_labels',
   'unsubscribed_news_feed_types',
   'list_columns',
+  'datatable_view_preferences',
   'password',
   'draft_context',
 ];
@@ -1622,6 +1624,11 @@ export const meEditField = async (context: AuthContext, user: AuthUser & Partial
     if (key === 'list_columns') {
       enforceEnableFeatureFlag(DATATABLE_VIEWS_FEATURE_FLAG);
       validateListColumns(Array.isArray(input.value) && input.value.length === 1 ? input.value[0] : undefined);
+    }
+    // The default view and the pinned views of the lists: same rules
+    if (key === 'datatable_view_preferences') {
+      enforceEnableFeatureFlag(DATATABLE_VIEWS_FEATURE_FLAG);
+      validateViewPreferences(Array.isArray(input.value) && input.value.length === 1 ? input.value[0] : undefined);
     }
   });
   const hasPasswordInput = inputs.some((i) => i.key === 'password');

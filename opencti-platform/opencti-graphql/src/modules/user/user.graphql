@@ -169,6 +169,8 @@ type MeUser implements BasicObject & InternalObject {
   unsubscribed_news_feed_types: [String!]
   "Columns chosen in each entity list, as a JSON object keyed by list."
   list_columns: String @ff(flags: ["DATATABLE_VIEWS"], softFail: true)
+  "The view opened by default and the views pinned as tabs in each entity list, as a JSON object keyed by list."
+  datatable_view_preferences: String @ff(flags: ["DATATABLE_VIEWS"], softFail: true)
   can_manage_sensitive_config: Boolean
   draftContext: DraftWorkspace
   login_history: [UserLogin!]

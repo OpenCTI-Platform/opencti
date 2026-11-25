@@ -127,6 +127,7 @@ export const USER_MERGE_REGISTER: UserMergeRegisterRow[] = [
   row('background-task-pending.initiator-id', CONDITIONAL, 'BackgroundTask (queued/running)', 'initiator_id'),
   row('connector.trigger-filters', CONDITIONAL, 'Connector', 'connector_trigger_filters'),
   row('connector.user-id', CONDITIONAL, 'Connector', 'connector_user_id'),
+  row('datatable-view.filters', CONDITIONAL, 'DataTableView', 'filters'),
   row('decay-exclusion-rule.filters', CONDITIONAL, 'DecayExclusionRule', 'decay_exclusion_filters'),
   row('decay-rule.filters', CONDITIONAL, 'DecayRule', 'decay_filters'),
   row('feed.public-user-id', CONDITIONAL, 'Feed', 'feed_public_user_id'),

@@ -1,5 +1,5 @@
 import { AUTOMATION, BYPASS, KNOWLEDGE, TAXIIAPI } from '../utils/access';
-import { KNOWLEDGE_COLLABORATION, KNOWLEDGE_FORM_INTAKE, KNOWLEDGE_FRONTEND_EXPORT, KNOWLEDGE_SHARE_FILTERS, KNOWLEDGE_UPDATE } from './general';
+import { KNOWLEDGE_COLLABORATION, KNOWLEDGE_FORM_INTAKE, KNOWLEDGE_FRONTEND_EXPORT, KNOWLEDGE_SHARE_DATATABLE_VIEWS, KNOWLEDGE_SHARE_FILTERS, KNOWLEDGE_UPDATE } from './general';
 
 // The capabilities defined by the platform, created at initialization by createCapabilities (database/data-initialization).
 // Constants only: this file must stay importable without loading the platform bootstrap.
@@ -23,6 +23,8 @@ export const TAXII_CAPABILITIES: CapabilityDefinition = {
 // Sibling of KNUPDATE on purpose: capabilities are matched by name inclusion, a child of KNUPDATE would imply it.
 export const FORM_INTAKE_CAPABILITY: CapabilityDefinition = { name: KNOWLEDGE_FORM_INTAKE, description: 'Create knowledge via Form Intake', attribute_order: 170 };
 export const SHARE_FILTERS_CAPABILITY: CapabilityDefinition = { name: KNOWLEDGE_SHARE_FILTERS, description: 'Share filters', attribute_order: 950 };
+// Sibling of KNUPDATE on purpose, as the capability above: capabilities are matched by name inclusion.
+export const SHARE_DATATABLE_VIEWS_CAPABILITY: CapabilityDefinition = { name: KNOWLEDGE_SHARE_DATATABLE_VIEWS, description: 'Share table views', attribute_order: 960 };
 // Sibling of SETCUSTOMIZATION on purpose: capabilities are matched by name inclusion, a child of SETCUSTOMIZATION would imply it.
 export const CUSTOM_FIELDS_CAPABILITY: CapabilityDefinition = { name: 'SETCUSTOMFIELDS', description: 'Manage custom fields', attribute_order: 3360 };
 const KNOWLEDGE_CAPABILITIES: CapabilityDefinition = {
@@ -57,6 +59,7 @@ const KNOWLEDGE_CAPABILITIES: CapabilityDefinition = {
     { name: 'KNENRICHMENT', description: 'Ask for knowledge enrichment', attribute_order: 800 },
     { name: 'KNDISSEMINATION', description: 'Disseminate files by email', attribute_order: 900 },
     SHARE_FILTERS_CAPABILITY,
+    SHARE_DATATABLE_VIEWS_CAPABILITY,
   ],
 };
 export const SETTINGS_CAPABILITIES: CapabilityDefinition = {
