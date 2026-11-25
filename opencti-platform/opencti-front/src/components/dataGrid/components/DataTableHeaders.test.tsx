@@ -41,6 +41,7 @@ const mockContext = (overrides: Record<string, unknown> = {}) => (useDataTableCo
   onAddFilter: vi.fn(),
   onSort: vi.fn(),
   startColumnWidth: 40,
+  endsWithAction: false,
   variant: DataTableVariant.default,
   isViewsAvailable: true,
   storageKey: 'view-reports',
@@ -91,5 +92,45 @@ describe('DataTableHeaders: columns and views from the menu of a column', () => 
     openHeaderMenu();
     expect(screen.getByRole('menuitem', { name: 'Sort Asc' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: /^Columns/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('DataTableHeaders: "+" at the end of the headers', () => {
+  const plusButton = () => screen.queryByRole('button', { name: 'Columns and views' });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (useDataTableViewsEnabled as Mock).mockReturnValue(true);
+    mockContext({ endsWithAction: true });
+  });
+
+  it('opens the panel of the columns and views', () => {
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    expect(screen.queryByRole('dialog', { name: 'panel' })).not.toBeInTheDocument();
+    fireEvent.click(plusButton()!);
+    expect(screen.getByRole('dialog', { name: 'panel' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'close panel' }));
+    expect(screen.queryByRole('dialog', { name: 'panel' })).not.toBeInTheDocument();
+  });
+
+  it('does not stick over the last column headers', () => {
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    expect(plusButton()!.parentElement).not.toHaveStyle({ position: 'sticky' });
+  });
+
+  it.each([
+    ['the list has no attributes to add', { isViewsAvailable: false }],
+    ['the table has no cell at the end of the headers', { endsWithAction: false }],
+    ['the table is a compact one', { variant: DataTableVariant.inline }],
+  ])('is not shown when %s', (_, overrides) => {
+    mockContext({ endsWithAction: true, ...overrides });
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    expect(plusButton()).not.toBeInTheDocument();
+  });
+
+  it('is not shown when the feature is disabled', () => {
+    (useDataTableViewsEnabled as Mock).mockReturnValue(false);
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    expect(plusButton()).not.toBeInTheDocument();
   });
 });
