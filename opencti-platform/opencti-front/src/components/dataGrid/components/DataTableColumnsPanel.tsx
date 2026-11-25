@@ -204,7 +204,7 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
         <IconButton size="small" aria-label={t_i18n('Back')} onClick={onClose}>
           <ArrowBackOutlined fontSize="small" />
         </IconButton>
-        <Text variant="title-xs" as="h2" style={{ flex: 1, margin: 0 }}>{t_i18n('Columns')}</Text>
+        <Text variant="title-xs" as="h2" style={{ flex: 1, margin: 0 }}>{isViewsAvailable ? t_i18n('Columns and views') : t_i18n('Columns')}</Text>
         <Text variant="content-caption" style={{ paddingRight: 8, color: theme.palette.text.secondary }}>
           {[columnsScopeLabel, t_i18n('only for you')].filter(Boolean).join(' · ')}
         </Text>

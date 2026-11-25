@@ -7,10 +7,12 @@ import { PopoverProps } from '@mui/material/Popover';
 import { useTheme } from '@mui/material/styles';
 import Box from '@mui/material/Box';
 import { UNKNOWN_ENTITIES_LOCAL_STORAGE_KEY } from '@components/SearchBulkUnknownEntities';
-import { DataTableColumn, DataTableColumns, DataTableHeadersProps } from '../dataTableTypes';
+import { DataTableColumn, DataTableColumns, DataTableHeadersProps, DataTableVariant } from '../dataTableTypes';
 import DataTableHeader, { SELECT_COLUMN_SIZE } from './DataTableHeader';
 import type { Theme } from '../../Theme';
 import { useDataTableContext } from './DataTableContext';
+import DataTableColumnsPanel from './DataTableColumnsPanel';
+import useDataTableViewsEnabled from '../useDataTableViewsEnabled';
 import { Checkbox } from '@filigran/design-system';
 
 const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
@@ -41,7 +43,10 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
       viewStorage: { sortBy, orderAsc },
     },
     storageKey,
+    variant,
+    isViewsAvailable,
   } = useDataTableContext();
+  const isViewsFeatureEnabled = useDataTableViewsEnabled();
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   const [activeColumn, setActiveColumn] = useState<DataTableColumn | undefined>();
@@ -49,6 +54,14 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
   const handleClose = () => {
     setAnchorEl(null);
     setActiveColumn(undefined);
+  };
+  // The "Columns" panel (and the views of the list) can also be opened from the menu of a column header,
+  // like from the table settings: it opens under the same column.
+  const [columnsPanelAnchor, setColumnsPanelAnchor] = useState<HTMLElement | null>(null);
+  const canManageColumns = isViewsFeatureEnabled && variant === DataTableVariant.default;
+  const openColumnsPanel = () => {
+    setColumnsPanelAnchor(anchorEl as HTMLElement | null);
+    handleClose();
   };
 
   const handleToggleVisibility = (columnId: string) => {
@@ -176,6 +189,11 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
                   {t_i18n('Add filtering')}
                 </MenuItem>
               )}
+              {canManageColumns && (
+                <MenuItem onClick={openColumnsPanel}>
+                  {isViewsAvailable ? t_i18n('Columns and views') : t_i18n('Columns')}
+                </MenuItem>
+              )}
             </Menu>
           )}
 
@@ -196,6 +214,9 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
 
           {(endsWithAction) && <div style={{ width: actionsColumnWidth ?? SELECT_COLUMN_SIZE, flex: '0 0 auto' }} />}
         </>
+      )}
+      {canManageColumns && columnsPanelAnchor && (
+        <DataTableColumnsPanel anchorEl={columnsPanelAnchor} onClose={() => setColumnsPanelAnchor(null)} />
       )}
     </div>
   );
