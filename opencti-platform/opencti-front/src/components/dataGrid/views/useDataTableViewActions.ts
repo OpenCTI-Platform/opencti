@@ -5,6 +5,7 @@ import { useFormatter } from '../../i18n';
 import getSavedFilterScopeFilter from '../../saved_filters/getSavedFilterScopeFilter';
 import type { useDataTableViewActionsAddMutation, useDataTableViewActionsAddMutation$data } from './__generated__/useDataTableViewActionsAddMutation.graphql';
 import type { useDataTableViewActionsPatchMutation } from './__generated__/useDataTableViewActionsPatchMutation.graphql';
+import type { useDataTableViewActionsEditMembersMutation, MemberAccessInput } from './__generated__/useDataTableViewActionsEditMembersMutation.graphql';
 import type { useDataTableViewActionsDeleteMutation } from './__generated__/useDataTableViewActionsDeleteMutation.graphql';
 
 // The views of a list are in the connection of the query of the views section, keyed by the scope filter.
@@ -27,6 +28,10 @@ const addMutation = graphql`
         entity_type
         access_right
         member_id
+        groups_restriction {
+          id
+          name
+        }
       }
     }
   }
@@ -43,6 +48,32 @@ const patchMutation = graphql`
       order_mode
       creator_id
       currentUserAccessRight
+    }
+  }
+`;
+
+const editMembersMutation = graphql`
+  mutation useDataTableViewActionsEditMembersMutation($id: ID!, $input: [MemberAccessInput!]!) {
+    dataTableViewEditAuthorizedMembers(id: $id, input: $input) {
+      id
+      name
+      scope
+      columns
+      order_by
+      order_mode
+      creator_id
+      currentUserAccessRight
+      authorizedMembers {
+        id
+        name
+        entity_type
+        access_right
+        member_id
+        groups_restriction {
+          id
+          name
+        }
+      }
     }
   }
 `;
@@ -75,6 +106,13 @@ const useDataTableViewActions = (scope: string) => {
     undefined,
     { successMessage: t_i18n('Table view successfully updated') },
   );
+  // Renaming a view that is also shared must only show one confirmation: this one is quiet.
+  const [commitRename, isRenaming] = useApiMutation<useDataTableViewActionsPatchMutation>(patchMutation);
+  const [commitMembers, isSharing] = useApiMutation<useDataTableViewActionsEditMembersMutation>(
+    editMembersMutation,
+    undefined,
+    { successMessage: t_i18n('Table view successfully updated') },
+  );
   const [commitDelete, isDeleting] = useApiMutation<useDataTableViewActionsDeleteMutation>(
     deleteMutation,
     undefined,
@@ -82,9 +120,15 @@ const useDataTableViewActions = (scope: string) => {
   );
   const filters = getSavedFilterScopeFilter(scope);
 
-  const addView = (name: string, content: DataTableViewContent, onCompleted: (view: CreatedDataTableView) => void) => {
+  // The members are only given by a user who can share views: the back end ignores them otherwise.
+  const addView = (
+    name: string,
+    content: DataTableViewContent,
+    authorizedMembers: MemberAccessInput[] | undefined,
+    onCompleted: (view: CreatedDataTableView) => void,
+  ) => {
     commitAdd({
-      variables: { input: { name, scope, ...content } },
+      variables: { input: { name, scope, ...content, authorized_members: authorizedMembers } },
       updater: (store) => insertNode(store, DATATABLE_VIEWS_CONNECTION_KEY, { filters }, 'dataTableViewAdd'),
       onCompleted: (response) => {
         if (response.dataTableViewAdd) onCompleted(response.dataTableViewAdd);
@@ -107,6 +151,26 @@ const useDataTableViewActions = (scope: string) => {
     });
   };
 
+  /** Rename a view and / or change who it is shared with: what is not given is not changed. */
+  const editView = (
+    id: string,
+    changes: { name?: string; authorizedMembers?: MemberAccessInput[] },
+    onCompleted: () => void,
+  ) => {
+    const { name, authorizedMembers } = changes;
+    const shareView = () => {
+      if (authorizedMembers) commitMembers({ variables: { id, input: authorizedMembers }, onCompleted });
+      else onCompleted();
+    };
+    if (!name) {
+      shareView();
+      return;
+    }
+    const renameInput = [{ key: 'name', value: [name] }];
+    // With members to save too, the confirmation is the one of the sharing.
+    (authorizedMembers ? commitRename : commitPatch)({ variables: { id, input: renameInput }, onCompleted: shareView });
+  };
+
   const deleteView = (id: string, onCompleted: () => void, onError: () => void) => {
     commitDelete({
       variables: { id },
@@ -116,7 +180,7 @@ const useDataTableViewActions = (scope: string) => {
     });
   };
 
-  return { addView, updateView, deleteView, isSaving: isAdding || isUpdating, isDeleting };
+  return { addView, updateView, editView, deleteView, isSaving: isAdding || isUpdating || isRenaming || isSharing, isDeleting };
 };
 
 export default useDataTableViewActions;
