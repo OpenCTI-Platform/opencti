@@ -1,0 +1,95 @@
+import React from 'react';
+import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import DataTableHeaders from './DataTableHeaders';
+import { useDataTableContext } from './DataTableContext';
+import useDataTableViewsEnabled from '../useDataTableViewsEnabled';
+import { DataTableVariant } from '../dataTableTypes';
+import testRender from '../../../utils/tests/test-render';
+
+vi.mock('./DataTableContext', () => ({ useDataTableContext: vi.fn() }));
+vi.mock('../useDataTableViewsEnabled', () => ({ default: vi.fn() }));
+vi.mock('./DataTableColumnsPanel', () => ({
+  default: ({ onClose }: { onClose: () => void }) => <div role="dialog" aria-label="panel"><button type="button" onClick={onClose}>close panel</button></div>,
+}));
+// A header only opens its menu: the menu is what is tested here.
+vi.mock('./DataTableHeader', () => ({
+  SELECT_COLUMN_SIZE: 40,
+  default: ({ column, setAnchorEl, setActiveColumn }: {
+    column: { label: string };
+    setAnchorEl: (element: HTMLElement) => void;
+    setActiveColumn: (column: unknown) => void;
+  }) => (
+    <button
+      type="button"
+      onClick={(event) => {
+        setActiveColumn(column);
+        setAnchorEl(event.currentTarget);
+      }}
+    >
+      {`menu of ${column.label}`}
+    </button>
+  ),
+}));
+
+const mockContext = (overrides: Record<string, unknown> = {}) => (useDataTableContext as Mock).mockReturnValue({
+  columns: [{ id: 'name', label: 'Name', visible: true, isSortable: true, percentWidth: 100 }],
+  setColumns: vi.fn(),
+  useDataTableToggle: { selectAll: false, numberOfSelectedElements: 0, handleToggleSelectAll: vi.fn() },
+  formatter: { t_i18n: (message: string) => message },
+  availableFilterKeys: [],
+  onAddFilter: vi.fn(),
+  onSort: vi.fn(),
+  startColumnWidth: 40,
+  variant: DataTableVariant.default,
+  isViewsAvailable: true,
+  storageKey: 'view-reports',
+  useDataTablePaginationLocalStorage: { viewStorage: {} },
+  ...overrides,
+});
+
+const openHeaderMenu = () => fireEvent.click(screen.getByRole('button', { name: 'menu of Name' }));
+
+describe('DataTableHeaders: columns and views from the menu of a column', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (useDataTableViewsEnabled as Mock).mockReturnValue(true);
+    mockContext();
+  });
+
+  it('opens the panel of the columns and views under the column, and closes the menu', async () => {
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    openHeaderMenu();
+    expect(screen.getByRole('menuitem', { name: 'Sort Asc' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Columns and views' }));
+
+    expect(screen.getByRole('dialog', { name: 'panel' })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Sort Asc' })).not.toBeInTheDocument());
+    fireEvent.click(screen.getByRole('button', { name: 'close panel' }));
+    expect(screen.queryByRole('dialog', { name: 'panel' })).not.toBeInTheDocument();
+  });
+
+  it('only offers the columns on a list that cannot have views', () => {
+    mockContext({ isViewsAvailable: false });
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    openHeaderMenu();
+    expect(screen.getByRole('menuitem', { name: 'Columns' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: 'Columns and views' })).not.toBeInTheDocument();
+  });
+
+  it('does not offer it when the feature is disabled', () => {
+    (useDataTableViewsEnabled as Mock).mockReturnValue(false);
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    openHeaderMenu();
+    expect(screen.getByRole('menuitem', { name: 'Sort Asc' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Columns/ })).not.toBeInTheDocument();
+  });
+
+  it('does not offer it in the compact tables, that have no table settings', () => {
+    mockContext({ variant: DataTableVariant.inline });
+    testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    openHeaderMenu();
+    expect(screen.getByRole('menuitem', { name: 'Sort Asc' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /^Columns/ })).not.toBeInTheDocument();
+  });
+});

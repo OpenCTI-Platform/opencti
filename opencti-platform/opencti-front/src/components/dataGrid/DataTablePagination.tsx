@@ -32,6 +32,7 @@ const DataTablePagination = ({
     setColumns,
     resetColumns,
     isColumnsCustomized,
+    isViewsAvailable,
     useDataTablePaginationLocalStorage: {
       viewStorage: {
         pageSize,
@@ -104,7 +105,7 @@ const DataTablePagination = ({
       ? [
           {
             value: 'menu-columns',
-            label: t_i18n('Columns'),
+            label: isViewsFeatureEnabled && isViewsAvailable ? t_i18n('Columns and views') : t_i18n('Columns'),
             menuLevel: 0,
             ...(isViewsFeatureEnabled
               // Opens the "Manage columns" panel, anchored under the settings button.

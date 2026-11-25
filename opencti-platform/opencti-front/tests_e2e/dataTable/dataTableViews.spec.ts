@@ -113,7 +113,8 @@ test.describe('Table views', { tag: ['@ce', '@groupff'] }, () => {
         await expect(analystPanel.getColumnHeader('Author')).toBeVisible();
         await expect(analystPanel.getColumnHeader('Assignees')).toBeHidden();
 
-        await analystPanel.open();
+        // From the menu of a column header, the other way in than the table settings
+        await analystPanel.openFromColumnHeader('Name');
         await analystPanel.selectView(viewName);
         // Nothing changes in the list before "Apply"
         await expect(analystPanel.getColumnHeaderBehindPanel('Author')).toBeAttached();

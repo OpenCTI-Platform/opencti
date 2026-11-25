@@ -2,14 +2,14 @@ import { expect, Locator, Page } from '@playwright/test';
 import AccessRestrictionPageModel, { AccessLevelLocator } from './AccessRestriction.pageModel';
 import SelectFieldPageModel from './field/SelectField.pageModel';
 
-/** The "Manage columns" panel of the table settings of a list, and its views. */
+/** The "Columns and views" panel of a list, from the table settings or the menu of a column header. */
 export default class DataTableColumnsPanelPageModel {
   private readonly panel: Locator;
   private readonly viewSelect: SelectFieldPageModel;
 
   constructor(private page: Page) {
     // The panel is a popover: the root of the popover has no name, the title is what identifies it.
-    this.panel = this.page.getByRole('presentation').filter({ has: this.page.getByRole('heading', { name: 'Columns', exact: true }) });
+    this.panel = this.page.getByRole('presentation').filter({ has: this.page.getByRole('heading', { name: 'Columns and views', exact: true }) });
     this.viewSelect = new SelectFieldPageModel(this.page, 'View', false, this.panel, true);
   }
 
@@ -24,12 +24,21 @@ export default class DataTableColumnsPanelPageModel {
 
   async open() {
     await this.page.getByRole('button', { name: 'Table settings' }).click();
-    await this.page.getByRole('menuitem', { name: 'Columns' }).click();
+    await this.page.getByRole('menuitem', { name: 'Columns and views' }).click();
+    await expect(this.getTitle()).toBeVisible();
+  }
+
+  /** From the menu of a column header (the icon shows when the header is hovered), instead of the table settings. */
+  async openFromColumnHeader(columnName: string) {
+    const header = this.getColumnHeader(columnName).locator('xpath=..');
+    await header.hover();
+    await header.getByRole('button', { name: 'View more' }).click();
+    await this.page.getByRole('menuitem', { name: 'Columns and views' }).click();
     await expect(this.getTitle()).toBeVisible();
   }
 
   getTitle() {
-    return this.page.getByRole('heading', { name: 'Columns', exact: true });
+    return this.page.getByRole('heading', { name: 'Columns and views', exact: true });
   }
 
   /**
