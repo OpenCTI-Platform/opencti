@@ -36,11 +36,19 @@ export interface PirEngineMetrics {
   // D24: lookups by ids on the ends read by dynamicFrom / dynamicTo, and other-end expansion queries.
   d24Lookups: number;
   otherEndExpansions: number;
-  // Decisions.
+  // Candidates whose evaluation of a criterion failed: logged and skipped, the rest of the batch goes on (unless every
+  // candidate of the criterion failed: the batch then fails).
+  candidateErrors: number;
+  // Rule evaluations (rulesFrom*) of a criterion run that failed and was run again candidate by candidate: set aside,
+  // so that rulesFrom* only count the retry. Its Elasticsearch calls stay in elasticQueries / elasticMs / d24Lookups.
+  retriedRuleEvaluations: number;
+  // Decisions, per (candidate, criterion): flagged with a new explanation, unflagged, or left as is.
   flags: number;
   unflags: number;
   unchanged: number;
   totalMs: number;
+  // Set when the batch failed: the PIR cursor does not move, the batch is read again on the next run.
+  failed?: boolean;
 }
 
 /**
@@ -63,6 +71,8 @@ export const newPirEngineMetrics = (pirId: string): PirEngineMetrics => ({
   elasticMs: 0,
   d24Lookups: 0,
   otherEndExpansions: 0,
+  candidateErrors: 0,
+  retriedRuleEvaluations: 0,
   flags: 0,
   unflags: 0,
   unchanged: 0,
@@ -85,6 +95,40 @@ export const timeElastic = async <T>(metrics: PirEngineMetrics, query: () => Pro
     metrics.elasticQueries += 1;
     metrics.elasticMs += Date.now() - start;
   }
+};
+
+// The rule evaluation counters a failed criterion run sets aside (see setAsideRuleCounters).
+const RULE_EVALUATION_COUNTERS = ['rulesFromCandidate', 'rulesFromPayload', 'rulesFromElastic'] as const;
+
+type RuleCounters = Pick<PirEngineMetrics, typeof RULE_EVALUATION_COUNTERS[number] | 'payloadDecidedNo'>;
+
+/**
+ * Read the rule evaluation counters, before a criterion run that may fail.
+ *
+ * @param metrics The metrics of the batch.
+ * @returns A copy of the counters.
+ */
+export const snapshotRuleCounters = (metrics: PirEngineMetrics): RuleCounters => ({
+  rulesFromCandidate: metrics.rulesFromCandidate,
+  rulesFromPayload: metrics.rulesFromPayload,
+  rulesFromElastic: metrics.rulesFromElastic,
+  payloadDecidedNo: metrics.payloadDecidedNo,
+});
+
+/**
+ * Set aside what a failed criterion run counted since a snapshot, before it is run again candidate by candidate:
+ * its rule evaluations move to retriedRuleEvaluations, its payloadDecidedNo candidates are dropped (the retry
+ * counts them again).
+ *
+ * @param metrics The metrics of the batch, changed in place.
+ * @param snapshot The counters before the failed run.
+ */
+export const setAsideRuleCounters = (metrics: PirEngineMetrics, snapshot: RuleCounters) => {
+  RULE_EVALUATION_COUNTERS.forEach((counter) => {
+    metrics.retriedRuleEvaluations += metrics[counter] - snapshot[counter];
+    metrics[counter] = snapshot[counter];
+  });
+  metrics.payloadDecidedNo = snapshot.payloadDecidedNo;
 };
 
 /**

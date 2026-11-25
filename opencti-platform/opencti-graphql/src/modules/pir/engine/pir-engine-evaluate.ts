@@ -395,7 +395,7 @@ const evaluateFromCandidate = (rule: ParsedPirRule, subjects: Candidate[], eleme
   const result: RuleResult = new Map();
   subjects.forEach((subject) => {
     const candidateStix = {
-      id: standardIds.get(subject.id) ?? subject.id,
+      id: standardIds.get(subject.id) ?? subject.standardId ?? subject.id,
       extensions: {
         [STIX_EXT_OCTI]: {
           id: subject.id,
@@ -486,7 +486,7 @@ const evaluateEntityRule = async (
  * @param profile The profile of the rule.
  * @returns True if the payload can answer the rule (with a lookup for its dynamic filters).
  */
-const isRelationshipPayloadAnswerable = async (context: AuthContext, profile: RuleProfile) => {
+export const isRelationshipPayloadAnswerable = async (context: AuthContext, profile: RuleProfile) => {
   if (profile.dynamicEnds.length === 0) {
     return profile.payloadAnswerable;
   }
@@ -729,7 +729,8 @@ const evaluateRelationshipRule = async (
 };
 
 /**
- * Find the STIX standard ids of the subjects: from the payloads of the batch, then from Elasticsearch for the others.
+ * Find the STIX standard ids of the subjects: from the payloads of the batch or the candidates themselves, then from
+ * Elasticsearch for the others.
  *
  * @param context To call internal stuff.
  * @param subjects The subjects.
@@ -744,6 +745,9 @@ const resolveStandardIds = async (
   metrics: PirEngineMetrics,
 ): Promise<Map<string, string>> => {
   const standardIds = standardIdsFromBatch(elements);
+  subjects
+    .filter((subject) => subject.standardId && !standardIds.has(subject.id))
+    .forEach((subject) => standardIds.set(subject.id, subject.standardId as string));
   const missing = subjects.filter((subject) => !standardIds.has(subject.id)).map((subject) => subject.id);
   for (const idsChunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, missing)) {
     const found = await timeElastic(metrics, () => internalFindByIds<BasicStoreObject>(

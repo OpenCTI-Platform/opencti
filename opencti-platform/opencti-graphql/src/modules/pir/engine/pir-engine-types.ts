@@ -46,6 +46,8 @@ export interface Candidate {
   id: string;
   // OpenCTI type.
   entityType: string;
+  // STIX standard id, when known without a query (container objects are collected by it).
+  standardId?: string;
 }
 
 // What the engine needs to know about a rule to decide when and how to evaluate it.
@@ -56,7 +58,8 @@ export interface RuleProfile {
   payloadAnswerable: boolean;
   // Entity rule using only ids and entity_type: the candidate alone answers it (D19).
   idsOnly: boolean;
-  // Values of entity_type in a relationship rule.
+  // Relationship rules: the relationship types the rule is restricted to (positive entity_type filters, through the
+  // AND / OR structure), empty when it can match any relationship type.
   relationshipTypes: string[];
   // Relationship rules: every end read by a dynamic key, 'from' for dynamicFrom and 'to' for dynamicTo (D24).
   // An end may be the subject side: its lookup is then on the subject end.
