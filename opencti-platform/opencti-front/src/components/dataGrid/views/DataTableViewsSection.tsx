@@ -2,7 +2,7 @@ import React, { Suspense, useState } from 'react';
 import { graphql, PreloadedQuery, usePreloadedQuery } from 'react-relay';
 import Box from '@mui/material/Box';
 import { useTheme } from '@mui/material/styles';
-import { DeleteOutlined } from '@mui/icons-material';
+import { DeleteOutlined, EditOutlined } from '@mui/icons-material';
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue, Text } from '@filigran/design-system';
 import Button from '@common/button/Button';
 import IconButton from '@common/button/IconButton';
@@ -14,7 +14,7 @@ import { useQueryLoadingWithLoadQuery } from '../../../utils/hooks/useQueryLoadi
 import getSavedFilterScopeFilter from '../../saved_filters/getSavedFilterScopeFilter';
 import { useDataTableContext } from '../components/DataTableContext';
 import useDataTableViewActions from './useDataTableViewActions';
-import DataTableViewCreateDialog from './DataTableViewCreateDialog';
+import DataTableViewDialog, { type DataTableViewDialogValues } from './DataTableViewDialog';
 import DataTableViewDeleteDialog from './DataTableViewDeleteDialog';
 import { buildViewOptions, canManageView, type ColumnSelection, getSavableSort, isViewModified, type ListSort } from './dataTableViewsUtils';
 import type { DataTableViewsSectionQuery, DataTableViewsSectionQuery$variables } from './__generated__/DataTableViewsSectionQuery.graphql';
@@ -38,6 +38,10 @@ const dataTableViewsQuery = graphql`
             entity_type
             access_right
             member_id
+            groups_restriction {
+              id
+              name
+            }
           }
         }
       }
@@ -81,8 +85,9 @@ const DataTableViewsControls = ({ queryRef, selectedViewId, draft, draftSort, on
     useDataTablePaginationLocalStorage: { localStorageKey },
   } = useDataTableContext();
   const { dataTableViews } = usePreloadedQuery(dataTableViewsQuery, queryRef);
-  const { addView, updateView, deleteView, isSaving, isDeleting } = useDataTableViewActions(localStorageKey);
+  const { addView, updateView, editView, deleteView, isSaving, isDeleting } = useDataTableViewActions(localStorageKey);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
 
   const views = (dataTableViews?.edges ?? []).map(({ node }) => node);
@@ -105,11 +110,21 @@ const DataTableViewsControls = ({ queryRef, selectedViewId, draft, draftSort, on
 
   const getOwnerName = (view: DataTableViewNode) => view.authorizedMembers?.find((member) => member.member_id === view.creator_id)?.name;
 
-  const handleCreate = (name: string) => {
-    addView(name, getContent(), (view) => {
+  const handleCreate = ({ name, authorizedMembers }: DataTableViewDialogValues) => {
+    addView(name, getContent(), authorizedMembers, (view) => {
       setIsCreateOpen(false);
       onSaved(view.id);
     });
+  };
+  // Rename and sharing do not touch the columns: the panel stays as it is.
+  const handleEdit = ({ name, authorizedMembers }: DataTableViewDialogValues) => {
+    if (!selectedView) return;
+    const renamed = name !== selectedView.name ? name : undefined;
+    if (!renamed && !authorizedMembers) {
+      setIsEditOpen(false);
+      return;
+    }
+    editView(selectedView.id, { name: renamed, authorizedMembers }, () => setIsEditOpen(false));
   };
   const handleUpdate = () => {
     if (selectedView) updateView(selectedView.id, getContent(), () => onSaved(selectedView.id));
@@ -147,9 +162,14 @@ const DataTableViewsControls = ({ queryRef, selectedViewId, draft, draftSort, on
           </Select>
         </Box>
         {canManage && (
-          <IconButton size="small" aria-label={t_i18n('Delete view')} onClick={() => setIsDeleteOpen(true)}>
-            <DeleteOutlined fontSize="small" />
-          </IconButton>
+          <>
+            <IconButton size="small" aria-label={t_i18n('Edit view')} onClick={() => setIsEditOpen(true)}>
+              <EditOutlined fontSize="small" />
+            </IconButton>
+            <IconButton size="small" aria-label={t_i18n('Delete view')} onClick={() => setIsDeleteOpen(true)}>
+              <DeleteOutlined fontSize="small" />
+            </IconButton>
+          </>
         )}
       </Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, marginTop: 1 }}>
@@ -169,11 +189,18 @@ const DataTableViewsControls = ({ queryRef, selectedViewId, draft, draftSort, on
         )}
       </Box>
       {isCreateOpen && (
-        <DataTableViewCreateDialog
-          isOpen
+        <DataTableViewDialog
           isSaving={isSaving}
           onClose={() => setIsCreateOpen(false)}
           onSubmit={handleCreate}
+        />
+      )}
+      {isEditOpen && selectedView && (
+        <DataTableViewDialog
+          view={selectedView}
+          isSaving={isSaving}
+          onClose={() => setIsEditOpen(false)}
+          onSubmit={handleEdit}
         />
       )}
       {isDeleteOpen && selectedView && (
