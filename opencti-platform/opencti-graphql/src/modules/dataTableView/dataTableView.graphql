@@ -1,0 +1,61 @@
+type DataTableView implements InternalObject & BasicObject {
+    id: ID!
+    standard_id: String!
+    entity_type: String!
+    representative: Representative!
+    parent_types: [String!]!
+    metrics: [Metric]
+    # DataTableView
+    name: String!
+    scope: String!
+    columns: String!
+    order_by: String
+    order_mode: String
+    creator_id: String
+    # Sharing
+    authorizedMembers: [MemberAccess!]!
+    currentUserAccessRight: String
+}
+
+type DataTableViewEdge {
+    cursor: String!
+    node: DataTableView!
+}
+
+type DataTableViewConnection {
+    pageInfo: PageInfo!
+    edges: [DataTableViewEdge!]
+}
+
+enum DataTableViewOrdering {
+    name
+    _score
+}
+
+input DataTableViewAddInput {
+    name: String! @constraint(minLength: 2, format: "not-blank")
+    scope: String!
+    columns: String!
+    order_by: String
+    order_mode: String
+    authorized_members: [MemberAccessInput!]
+}
+
+type Query {
+    dataTableView(id: ID!): DataTableView @auth @ff(flags: ["DATATABLE_VIEWS"])
+    dataTableViews(
+        first: Int
+        after: ID
+        orderBy: DataTableViewOrdering
+        orderMode: OrderingMode
+        filters: FilterGroup
+        search: String
+    ): DataTableViewConnection @auth @ff(flags: ["DATATABLE_VIEWS"])
+}
+
+type Mutation {
+    dataTableViewAdd(input: DataTableViewAddInput!): DataTableView @auth @ff(flags: ["DATATABLE_VIEWS"])
+    dataTableViewDelete(id: ID!): ID @auth @ff(flags: ["DATATABLE_VIEWS"])
+    dataTableViewFieldPatch(id: ID!, input: [EditInput!]): DataTableView @auth @ff(flags: ["DATATABLE_VIEWS"])
+    dataTableViewEditAuthorizedMembers(id: ID!, input: [MemberAccessInput!]!): DataTableView @auth(for: [KNOWLEDGE_KNSHAREDATATABLEVIEWS]) @ff(flags: ["DATATABLE_VIEWS"])
+}

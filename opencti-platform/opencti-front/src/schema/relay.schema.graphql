@@ -1255,6 +1255,7 @@ enum Capabilities {
   KNOWLEDGE_KNGETEXPORT
   KNOWLEDGE_KNGETEXPORT_KNASKEXPORT
   KNOWLEDGE_KNPARTICIPATE
+  KNOWLEDGE_KNSHAREDATATABLEVIEWS
   KNOWLEDGE_KNSHAREFILTERS
   KNOWLEDGE_KNUPDATE
   KNOWLEDGE_KNUPDATE_KNDELETE
@@ -3942,6 +3943,49 @@ enum DataSourcesOrdering {
   name
   updated_at
   x_opencti_workflow_id
+}
+
+type DataTableView implements BasicObject & InternalObject {
+  authorizedMembers: [MemberAccess!]!
+  columns: String!
+  creator_id: String
+  currentUserAccessRight: String
+  entity_type: String!
+  id: ID!
+  metrics: [Metric]
+  name: String!
+  order_by: String
+  order_mode: String
+  parent_types: [String!]!
+  representative: Representative!
+  scope: String!
+  standard_id: String!
+}
+
+input DataTableViewAddInput {
+  authorized_members: [MemberAccessInput!]
+  columns: String!
+
+  "*Constraints:*\n* Minimal length: `2`\n* Must match format: `not-blank`\n"
+  name: String!
+  order_by: String
+  order_mode: String
+  scope: String!
+}
+
+type DataTableViewConnection {
+  edges: [DataTableViewEdge!]
+  pageInfo: PageInfo!
+}
+
+type DataTableViewEdge {
+  cursor: String!
+  node: DataTableView!
+}
+
+enum DataTableViewOrdering {
+  _score
+  name
 }
 
 enum DateFormat {
@@ -9492,6 +9536,10 @@ type Mutation {
   dataSourceFieldPatch(commitMessage: String, id: ID!, input: [EditInput]!, references: [String]): DataSource
   dataSourceRelationAdd(id: ID!, input: StixRefRelationshipAddInput!): StixRefRelationship
   dataSourceRelationDelete(id: ID!, relationship_type: String!, toId: StixRef!): DataSource
+  dataTableViewAdd(input: DataTableViewAddInput!): DataTableView
+  dataTableViewDelete(id: ID!): ID
+  dataTableViewEditAuthorizedMembers(id: ID!, input: [MemberAccessInput!]!): DataTableView
+  dataTableViewFieldPatch(id: ID!, input: [EditInput!]): DataTableView
   decayExclusionRuleAdd(input: DecayExclusionRuleAddInput!): DecayExclusionRule
   decayExclusionRuleDelete(id: ID!): ID
   decayExclusionRuleFieldPatch(id: ID!, input: [EditInput!]!): DecayExclusionRule
@@ -12152,6 +12200,8 @@ type Query {
   dataSanityOperations: [DataSanityOperation!]!
   dataSource(id: String!): DataSource
   dataSources(after: ID, filters: FilterGroup, first: Int, orderBy: DataSourcesOrdering, orderMode: OrderingMode, search: String): DataSourceConnection
+  dataTableView(id: ID!): DataTableView
+  dataTableViews(after: ID, filters: FilterGroup, first: Int, orderBy: DataTableViewOrdering, orderMode: OrderingMode, search: String): DataTableViewConnection
   decayExclusionRule(id: String!): DecayExclusionRule
   decayExclusionRules(after: ID, filters: FilterGroup, first: Int, orderBy: DecayExclusionRuleOrdering, orderMode: OrderingMode, search: String): DecayExclusionRuleConnection
   decayRule(id: String!): DecayRule
@@ -15141,7 +15191,7 @@ interface StixObject {
   x_opencti_stix_ids: [StixId]
 }
 
-union StixObjectOrStixRelationship = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
+union StixObjectOrStixRelationship = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
 
 type StixObjectOrStixRelationshipConnection {
   edges: [StixObjectOrStixRelationshipEdge]
@@ -15153,7 +15203,7 @@ type StixObjectOrStixRelationshipEdge {
   node: StixObjectOrStixRelationship!
 }
 
-union StixObjectOrStixRelationshipOrCreator = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
+union StixObjectOrStixRelationshipOrCreator = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
 
 type StixObjectOrStixRelationshipRefConnection {
   edges: [StixObjectOrStixRelationshipRefEdge]
