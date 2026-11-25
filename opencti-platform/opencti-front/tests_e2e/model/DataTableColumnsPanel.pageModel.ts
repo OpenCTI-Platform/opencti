@@ -2,7 +2,7 @@ import { expect, Locator, Page } from '@playwright/test';
 import AccessRestrictionPageModel, { AccessLevelLocator } from './AccessRestriction.pageModel';
 import SelectFieldPageModel from './field/SelectField.pageModel';
 
-/** The "Columns and views" panel of a list, from the table settings or the menu of a column header. */
+/** The "Columns and views" panel of a list, from the table settings, the menu of a column header or the "+" at the end of the headers. */
 export default class DataTableColumnsPanelPageModel {
   private readonly panel: Locator;
   private readonly viewSelect: SelectFieldPageModel;
@@ -34,6 +34,12 @@ export default class DataTableColumnsPanelPageModel {
     await header.hover();
     await header.getByRole('button', { name: 'View more' }).click();
     await this.page.getByRole('menuitem', { name: 'Columns and views' }).click();
+    await expect(this.getTitle()).toBeVisible();
+  }
+
+  /** From the "+" at the end of the column headers. */
+  async openFromAddColumn() {
+    await this.page.getByRole('button', { name: 'Columns and views' }).click();
     await expect(this.getTitle()).toBeVisible();
   }
 
