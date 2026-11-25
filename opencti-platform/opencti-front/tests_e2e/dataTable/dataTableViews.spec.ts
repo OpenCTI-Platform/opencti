@@ -102,7 +102,8 @@ test.describe('Table views', { tag: ['@ce', '@groupff'] }, () => {
         await expect(adminReports.getPage()).toBeVisible();
         await expect(adminPanel.getColumnHeader('Assignees')).toBeVisible();
         await expect(adminPanel.getColumnHeader('Author')).toBeHidden();
-        await adminPanel.open();
+        // From the "+" at the end of the headers
+        await adminPanel.openFromAddColumn();
         await expect(adminPanel.getViewSelect()).toHaveText(viewName);
         await adminPanel.close();
       });
