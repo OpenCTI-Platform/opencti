@@ -69,7 +69,7 @@ const elementKindOf = (entityType: string): ElementKind | null => {
  * @param stix The container payload.
  * @returns The standard ids of its objects.
  */
-const listObjectRefs = (stix: StixObject): string[] => {
+export const listObjectRefs = (stix: StixObject): string[] => {
   const extension = stix.extensions[STIX_EXT_OCTI] as { object_refs_inferred?: string[] };
 
   return [

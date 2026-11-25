@@ -58,8 +58,9 @@ export interface RuleProfile {
   idsOnly: boolean;
   // Values of entity_type in a relationship rule.
   relationshipTypes: string[];
-  // End read by dynamicFrom / dynamicTo, if the rule uses one of them (D24).
-  dynamicEnd: 'from' | 'to' | null;
+  // Relationship rules: every end read by a dynamic key, 'from' for dynamicFrom and 'to' for dynamicTo (D24).
+  // An end may be the subject side: its lookup is then on the subject end.
+  dynamicEnds: Array<'from' | 'to'>;
   // Relationship types read by regardingOf / dynamicRegardingOf in an entity rule (absence, D9).
   regardingOfTypes: string[];
 }

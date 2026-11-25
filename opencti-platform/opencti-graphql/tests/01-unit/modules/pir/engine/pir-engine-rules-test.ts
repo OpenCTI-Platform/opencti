@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import { FilterOperator } from '../../../../../src/generated/graphql';
+import { FilterMode, FilterOperator } from '../../../../../src/generated/graphql';
 import { getFullFilterKeyTestersMap } from '../../../../../src/utils/filtering/filtering-stix/stix-testers';
 import { SYSTEM_USER } from '../../../../../src/utils/access';
 import { testContext } from '../../../../utils/testQuery';
@@ -105,7 +105,7 @@ describe('Pir engine: buildRuleProfile()', () => {
     expect(profile.keys).toEqual(['entity_type', 'toId']);
     expect(profile.payloadAnswerable).toBe(true);
     expect(profile.relationshipTypes).toEqual(['targets']);
-    expect(profile.dynamicEnd).toBeNull();
+    expect(profile.dynamicEnds).toEqual([]);
   });
 
   it('profile: malware_types is not payloadAnswerable', () => {
@@ -123,7 +123,7 @@ describe('Pir engine: buildRuleProfile()', () => {
     expect(profile.payloadAnswerable).toBe(true);
   });
 
-  it('profile: dynamicTo sets dynamicEnd to and is not payloadAnswerable', () => {
+  it('profile: dynamicTo sets dynamicEnds to and is not payloadAnswerable', () => {
     const rule = buildRule(
       'relationship',
       buildAndFilterGroup([['entity_type', ['has']], ['dynamicTo', [buildFilterGroup('x_opencti_product', ['chrome'])]]]),
@@ -131,9 +131,32 @@ describe('Pir engine: buildRuleProfile()', () => {
     );
     const profile = buildRuleProfile(rule, testerKeys);
 
-    expect(profile.dynamicEnd).toBe('to');
+    expect(profile.dynamicEnds).toEqual(['to']);
     expect(profile.payloadAnswerable).toBe(false);
     expect(profile.relationshipTypes).toEqual(['has']);
+  });
+
+  it('profile: a rule holding dynamicFrom and dynamicTo lists both ends', () => {
+    const rule = buildRule(
+      'relationship',
+      buildAndFilterGroup([
+        ['entity_type', ['uses']],
+        ['dynamicFrom', [buildFilterGroup('confidence', ['80'], FilterOperator.Gte)]],
+        ['dynamicTo', [buildFilterGroup('x_mitre_platforms', ['windows'])]],
+      ]),
+      'to',
+    );
+    const profile = buildRuleProfile(rule, testerKeys);
+
+    expect(profile.dynamicEnds).toEqual(['from', 'to']);
+    expect(profile.payloadAnswerable).toBe(false);
+  });
+
+  it('profile: dynamic keys of an entity rule set no dynamic end', () => {
+    const rule = buildRule('entity', buildFilterGroup('dynamicTo', [buildFilterGroup('confidence', ['80'], FilterOperator.Gte)]));
+    const profile = buildRuleProfile(rule, testerKeys);
+
+    expect(profile.dynamicEnds).toEqual([]);
   });
 
   it('profile: regardingOf with not_eq lists its relationship type', () => {
@@ -183,6 +206,44 @@ describe('Pir engine: rulesToRecheck()', () => {
     const element = buildRelationshipElement('uses', INTRUSION_SET, MALWARE);
 
     expect(recheck(element, toCandidate(MALWARE), pir)).toEqual([{ criterionId: 'c1', ruleIndex: 0 }]);
+  });
+
+  it('a type in an OR next to another condition does not restrict the re-check', () => {
+    const typeOrTarget = buildRule('relationship', {
+      ...buildAndFilterGroup([['entity_type', ['uses']], ['toId', [SECTOR.id]]]),
+      mode: FilterMode.Or,
+    }, 'from');
+    const pir = buildPir([buildCriterion('c1', 'or', ['Malware'], [typeOrTarget])]);
+    const element = buildRelationshipElement('targets', MALWARE, SECTOR);
+
+    expect(buildRuleProfile(typeOrTarget, testerKeys).relationshipTypes).toEqual([]);
+    expect(recheck(element, toCandidate(MALWARE), pir)).toEqual([{ criterionId: 'c1', ruleIndex: 0 }]);
+  });
+
+  it('a negated type does not restrict the re-check', () => {
+    const notUses = buildRule('relationship', buildFilterGroup('entity_type', ['uses'], FilterOperator.NotEq), 'from');
+    const pir = buildPir([buildCriterion('c1', 'or', ['Malware'], [notUses])]);
+    const element = buildRelationshipElement('targets', MALWARE, SECTOR);
+
+    expect(buildRuleProfile(notUses, testerKeys).relationshipTypes).toEqual([]);
+    expect(recheck(element, toCandidate(MALWARE), pir)).toEqual([{ criterionId: 'c1', ruleIndex: 0 }]);
+  });
+
+  it('an OR of typed branches restricts the re-check to their types', () => {
+    const branches = buildRule('relationship', {
+      mode: FilterMode.Or,
+      filters: [],
+      filterGroups: [
+        buildAndFilterGroup([['entity_type', ['uses']], ['toId', [ATTACK_PATTERN.id]]]),
+        buildAndFilterGroup([['entity_type', ['targets']], ['toId', [SECTOR.id]]]),
+      ],
+    }, 'from');
+    const pir = buildPir([buildCriterion('c1', 'or', ['Malware'], [branches])]);
+
+    expect(buildRuleProfile(branches, testerKeys).relationshipTypes).toEqual(['uses', 'targets']);
+    expect(recheck(buildRelationshipElement('targets', MALWARE, SECTOR), toCandidate(MALWARE), pir))
+      .toEqual([{ criterionId: 'c1', ruleIndex: 0 }]);
+    expect(recheck(buildRelationshipElement('exploits', MALWARE, SECTOR), toCandidate(MALWARE), pir)).toEqual([]);
   });
 
   it('a uses relationship with the candidate on the other side and no dynamic key re-checks nothing', () => {

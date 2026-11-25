@@ -16,7 +16,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import type { FilterGroup } from '../../../generated/graphql';
 import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirSubjectSide } from '../pir-types';
 import type { BatchElement, Candidate, RuleProfile, RuleRef } from './pir-engine-types';
-import { extractFilterKeys, extractFilterKeyValues, extractFiltersFromGroup } from '../../../utils/filtering/filtering-utils';
+import { extractFilterKeys, extractFiltersFromGroup } from '../../../utils/filtering/filtering-utils';
+import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
 import {
   IDS_FILTER,
   INSTANCE_DYNAMIC_REGARDING_OF,
@@ -87,6 +88,8 @@ const extractRegardingOfTypes = (filters: FilterGroup): string[] => {
 
 /**
  * Describe a rule for the engine: its keys, how it can be answered, and which events can affect it.
+ * dynamicEnds lists every end a relationship rule reads through dynamicFrom ('from') or dynamicTo ('to'),
+ * both when the rule holds both keys, on the subject side or not (D24).
  *
  * @param rule The rule.
  * @param testerKeys The filter keys having an in-memory STIX tester (from getFullFilterKeyTestersMap).
@@ -101,23 +104,22 @@ export const buildRuleProfile = (rule: ParsedPirRule, testerKeys: Set<string>): 
     && keys.length > 0
     && keys.every((key) => IDS_ONLY_KEYS.includes(key));
 
-  let dynamicEnd: RuleProfile['dynamicEnd'] = null;
-  if (rule.kind === 'relationship') {
-    if (keys.includes(RELATION_DYNAMIC_FROM_FILTER)) {
-      dynamicEnd = 'from';
-    } else if (keys.includes(RELATION_DYNAMIC_TO_FILTER)) {
-      dynamicEnd = 'to';
-    }
-  }
+  // Every end read by a dynamic key, whatever the subject side: a key on the subject side is looked up on the subject end.
+  const dynamicEnds: RuleProfile['dynamicEnds'] = rule.kind === 'relationship'
+    ? [
+        ...(keys.includes(RELATION_DYNAMIC_FROM_FILTER) ? ['from' as const] : []),
+        ...(keys.includes(RELATION_DYNAMIC_TO_FILTER) ? ['to' as const] : []),
+      ]
+    : [];
 
   return {
     keys,
     payloadAnswerable,
     idsOnly,
     relationshipTypes: rule.kind === 'relationship'
-      ? [...new Set(extractFilterKeyValues(TYPE_FILTER, rule.filters))]
+      ? extractRestrictingRelationshipTypes(rule.filters)
       : [],
-    dynamicEnd,
+    dynamicEnds,
     regardingOfTypes: rule.kind === 'entity'
       ? extractRegardingOfTypes(rule.filters)
       : [],
