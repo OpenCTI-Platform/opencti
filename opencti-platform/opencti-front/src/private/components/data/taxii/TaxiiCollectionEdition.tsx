@@ -20,6 +20,7 @@ import { convertAuthorizedMembers, convertUser } from '../../../../utils/edition
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import useGranted, { SETTINGS_SETACCESSES } from '../../../../utils/hooks/useGranted';
 import CreatorField from '../../common/form/CreatorField';
+import PublicSharingUserMissingAlert from '../PublicSharingUserMissingAlert';
 
 interface TaxiiCollectionCreationForm {
   restricted_members: FieldOption[] | null;
@@ -220,6 +221,7 @@ const TaxiiCollectionEditionContainer: FunctionComponent<{ taxiiCollection: Taxi
                 }}
               />
             )}
+            {taxiiCollection.taxii_public && !taxiiCollection.taxii_public_user_id && <PublicSharingUserMissingAlert />}
           </Alert>
           <Box sx={{ display: 'flex', alignItems: 'center', marginTop: '20px' }}>
             <FormControlLabel
@@ -261,6 +263,7 @@ const TaxiiCollectionEditionFragment = createFragmentContainer(
         description
         filters
         taxii_public
+        taxii_public_user_id
         taxii_public_user {
           id
           entity_type
