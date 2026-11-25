@@ -1,6 +1,6 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { usePreloadedQuery } from 'react-relay';
 import DataTableViewsSection from './DataTableViewsSection';
 import { useDataTableContext } from '../components/DataTableContext';
@@ -59,13 +59,14 @@ const renderSection = (props: Partial<React.ComponentProps<typeof DataTableViews
 describe('DataTableViewsSection', () => {
   const addView = vi.fn();
   const updateView = vi.fn();
+  const editView = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
     (usePreloadedQuery as Mock).mockReturnValue({ dataTableViews: { edges: views.map((view) => ({ node: view })) } });
     (useAuth as Mock).mockReturnValue({ me: { id: 'me' } });
     (useGranted as Mock).mockReturnValue(false);
-    (useDataTableViewActions as Mock).mockReturnValue({ addView, updateView, deleteView: vi.fn(), isSaving: false, isDeleting: false });
+    (useDataTableViewActions as Mock).mockReturnValue({ addView, updateView, editView, deleteView: vi.fn(), isSaving: false, isDeleting: false });
     (useDataTableContext as Mock).mockReturnValue({
       columnsCatalog: { name: { isSortable: true }, created: { isSortable: true }, objectAssignee: {} },
       defaultColumnIds: ['name', 'created'],
@@ -81,6 +82,7 @@ describe('DataTableViewsSection', () => {
     expect(screen.getByRole('button', { name: 'Save as new view' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Update view' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete view' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit view' })).not.toBeInTheDocument();
     expect(screen.queryByText('Modified')).not.toBeInTheDocument();
   });
 
@@ -89,6 +91,7 @@ describe('DataTableViewsSection', () => {
     expect(screen.getByRole('combobox', { name: 'View' })).toHaveTextContent('My own view');
     expect(screen.getByRole('button', { name: 'Update view' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Delete view' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Edit view' })).toBeInTheDocument();
     expect(screen.queryByText('Modified')).not.toBeInTheDocument();
 
     rerender(<DataTableViewsSection {...sectionProps({ selectedViewId: 'own', draft: changed })} />);
@@ -102,6 +105,7 @@ describe('DataTableViewsSection', () => {
     expect(screen.getByText('Modified')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Update view' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Delete view' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Edit view' })).not.toBeInTheDocument();
     // the columns of the panel can still be saved as a new view of the user: a copy of the shared one
     expect(screen.getByRole('button', { name: 'Save as new view' })).toBeInTheDocument();
   });
@@ -111,6 +115,28 @@ describe('DataTableViewsSection', () => {
     renderSection({ selectedViewId: 'shared', draft: changed });
     expect(screen.getByRole('button', { name: 'Update view' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Delete view' })).toBeInTheDocument();
+  });
+
+  it('renames the view from the edit dialog, without touching the columns of the panel', async () => {
+    editView.mockImplementation((_id: string, _changes: unknown, onCompleted: () => void) => onCompleted());
+    const onSaved = vi.fn();
+    renderSection({ selectedViewId: 'own', draft: changed, onSaved });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit view' }));
+    expect(screen.getByLabelText('Name')).toHaveValue('My own view');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Renamed view' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(editView).toHaveBeenCalledWith('own', { name: 'Renamed view', authorizedMembers: undefined }, expect.any(Function)));
+    expect(updateView).not.toHaveBeenCalled();
+    expect(onSaved).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.queryByLabelText('Name')).not.toBeInTheDocument());
+  });
+
+  it('does not save anything when the edit dialog is saved without a change', async () => {
+    renderSection({ selectedViewId: 'own' });
+    fireEvent.click(screen.getByRole('button', { name: 'Edit view' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByLabelText('Name')).not.toBeInTheDocument());
+    expect(editView).not.toHaveBeenCalled();
   });
 
   it('updates the view with the columns of the panel, then tells it is saved', () => {
@@ -125,27 +151,29 @@ describe('DataTableViewsSection', () => {
     expect(onSaved).toHaveBeenCalledWith('own');
   });
 
-  it('saves the columns of the panel as a new view with the name given', () => {
+  it('saves the columns of the panel as a new view with the name given', async () => {
     const onSaved = vi.fn();
-    addView.mockImplementation((_name: string, _content: unknown, onCompleted: (view: { id: string }) => void) => onCompleted({ id: 'created-id' }));
+    addView.mockImplementation((_name: string, _content: unknown, _members: unknown, onCompleted: (view: { id: string }) => void) => onCompleted({ id: 'created-id' }));
     renderSection({ draft: changed, draftSort: { sortBy: 'created', orderAsc: false }, onSaved });
     fireEvent.click(screen.getByRole('button', { name: 'Save as new view' }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: ' Weekly review ' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    expect(addView).toHaveBeenCalledTimes(1);
-    const [name, content] = addView.mock.calls[0];
+    await waitFor(() => expect(addView).toHaveBeenCalledTimes(1));
+    const [name, content, members] = addView.mock.calls[0];
+    expect(members).toBeUndefined();
     expect(name).toEqual('Weekly review');
     expect(content.order_by).toEqual('created');
     expect(content.order_mode).toEqual('desc');
     expect(onSaved).toHaveBeenCalledWith('created-id');
   });
 
-  it('does not save the sort of a column the list cannot sort on', () => {
+  it('does not save the sort of a column the list cannot sort on', async () => {
     addView.mockImplementation(() => undefined);
     renderSection({ draftSort: { sortBy: 'objectAssignee', orderAsc: true } });
     fireEvent.click(screen.getByRole('button', { name: 'Save as new view' }));
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'No sort' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(addView).toHaveBeenCalled());
     const [, content] = addView.mock.calls[0];
     expect(content.order_by).toBeUndefined();
     expect(content.order_mode).toBeUndefined();
