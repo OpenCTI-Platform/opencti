@@ -191,10 +191,100 @@ const addPir = (input: Record<string, unknown>) => queryAsAdmin({
   variables: { input: { name: 'MyInvalidPir', pir_rescan_days: 0, ...input } },
 });
 
+const FLAG_QUERY = gql`
+  mutation pirFlagElement($id: ID!, $input: PirFlagElementInput!) {
+    pirFlagElement(id: $id, input: $input)
+  }
+`;
+
+const UNFLAG_QUERY = gql`
+  mutation pirUnflagElement($id: ID!, $input: PirUnflagElementInput!) {
+    pirUnflagElement(id: $id, input: $input)
+  }
+`;
+
+const ADD_MALWARE_QUERY = gql`
+  mutation malwareAdd($input: MalwareAddInput!) {
+    malwareAdd(input: $input) {
+      id
+    }
+  }
+`;
+
+const DELETE_MALWARE_QUERY = gql`
+  mutation malwareDelete($id: ID!) {
+    malwareEdit(id: $id) {
+      delete
+    }
+  }
+`;
+
+type FlagExplanationInput = {
+  criterion_id: string;
+  dependencies: { element_id: string; author_id?: string }[];
+};
+
+/**
+ * Flag an element for a pir, as admin.
+ *
+ * @param pirId The id of the pir.
+ * @param sourceId The id of the element to flag.
+ * @param explanations One explanation per matching criterion.
+ * @returns The query result.
+ */
+const flagElement = (pirId: string, sourceId: string, explanations: FlagExplanationInput[]) => queryAsAdmin({
+  query: FLAG_QUERY,
+  variables: { id: pirId, input: { sourceId, explanations } },
+});
+
+/**
+ * Unflag an element for some criteria of a pir, as admin.
+ *
+ * @param pirId The id of the pir.
+ * @param sourceId The id of the element to unflag.
+ * @param criterionIds The criteria that no longer match.
+ * @returns The query result.
+ */
+const unflagElement = (pirId: string, sourceId: string, criterionIds: string[]) => queryAsAdmin({
+  query: UNFLAG_QUERY,
+  variables: { id: pirId, input: { sourceId, criterionIds } },
+});
+
+/**
+ * Find the explanation of a criterion in a list of explanations.
+ *
+ * @param explanations The explanations returned by the api.
+ * @param criterionId The id of the criterion.
+ * @returns The explanation of the criterion.
+ */
+const findExplanation = (
+  explanations: { criterion: { id: string }; dependencies: { element_id: string; author_id: string | null }[] }[],
+  criterionId: string,
+) => {
+  const explanation = explanations.find((e) => e.criterion.id === criterionId);
+  expect(explanation).toBeDefined();
+  return explanation!;
+};
+
+/**
+ * Load the malware used as flagged element, from the database.
+ *
+ * @returns The malware with its pir information.
+ */
+const loadFlaggedMalware = () => internalLoadById<BasicStoreEntity>(
+  testContext,
+  SYSTEM_USER,
+  'malware--c6006dd5-31ca-45c2-8ae0-4e428e712f88',
+  { type: ENTITY_TYPE_MALWARE },
+);
+
 describe('PIR resolver standard behavior', () => {
   let pirInternalId1: string = '';
   let pirInternalId2: string = '';
   let flaggedElementId: string = '';
+  let deletedElementId: string = '';
+  let pir1CriterionIds: string[] = [];
+  let pir2CriterionIds: string[] = [];
   const userUpdate = buildStandardUser([], [], [{ name: 'KNOWLEDGE_KNUPDATE' }]);
   let relationshipAuthorId: string = ''; // id of Allied Universal
 
@@ -338,8 +428,10 @@ describe('PIR resolver standard behavior', () => {
     expect(criterion1.rules[0].subject_side).toEqual('from');
     expect(JSON.parse(criterion1.rules[0].filters)).toEqual(PIR_TO_CREATE_1.input.pir_criteria[0].rules[0].filters);
     pirInternalId1 = pir1.data?.pirAdd.id;
+    pir1CriterionIds = [criterion1.id, criterion2.id];
     expect(pir2.data?.pirAdd.name).toEqual('MyPir2');
     pirInternalId2 = pir2.data?.pirAdd.id;
+    pir2CriterionIds = (pir2.data?.pirAdd.pir_criteria ?? []).map((criterion: { id: string }) => criterion.id);
     // reset cache for Pir
     resetCacheForEntity(ENTITY_TYPE_PIR);
   });
@@ -468,8 +560,7 @@ describe('PIR resolver standard behavior', () => {
     expect(relationshipsQueryResult.errors?.[0].message).toEqual('No PIR found');
   });
 
-  // Task 2: flag and unflag are rewritten with the new criteria contract
-  it.skip('should flag an element and create a pir relationship', async () => {
+  it('should flag an element with two criteria and create a pir relationship', async () => {
     // fetch an element standard id
     const malware = await internalLoadById<BasicStoreEntity>(
       testContext,
@@ -478,28 +569,12 @@ describe('PIR resolver standard behavior', () => {
       { type: ENTITY_TYPE_MALWARE },
     );
     flaggedElementId = malware.id;
-    // flag the element
+    // flag the element for both criteria of the first pir
     const flagStartDatetime = now();
-    const FLAG_QUERY = gql`
-      mutation pirFlagElement($id: ID!, $input: PirFlagElementInput!) {
-        pirFlagElement(id: $id, input: $input)
-      }
-    `;
-    const relationshipId = 'relationship1';
-    const matchingCriteria = {
-      filters: {
-        mode: FilterMode.And,
-        filters: [
-          { key: ['toId'], values: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] },
-        ],
-        filterGroups: [],
-      },
-      weight: 2,
-    };
-    await queryAsAdmin({
-      query: FLAG_QUERY,
-      variables: { id: pirInternalId1, input: { relationshipId, sourceId: flaggedElementId, matchingCriteria, relationshipAuthorId } },
-    });
+    await flagElement(pirInternalId1, flaggedElementId, [
+      { criterion_id: pir1CriterionIds[0], dependencies: [{ element_id: 'relationship1', author_id: relationshipAuthorId }] },
+      { criterion_id: pir1CriterionIds[1], dependencies: [{ element_id: 'relationship2' }] },
+    ]);
     // Verify the in-pir relation has been created
     const queryResult = await queryAsAdmin({
       query: LIST_RELS_QUERY,
@@ -507,23 +582,21 @@ describe('PIR resolver standard behavior', () => {
     });
     expect(queryResult).not.toBeNull();
     expect(queryResult.data?.pirRelationships.edges.length).toEqual(1);
-    expect(queryResult.data?.pirRelationships.edges[0].node.from.id).toEqual(flaggedElementId);
-    expect(queryResult.data?.pirRelationships.edges[0].node.to.id).toEqual(pirInternalId1);
-    expect(queryResult.data?.pirRelationships.edges[0].node.pir_score).toEqual(67);
-    expect(queryResult.data?.pirRelationships.edges[0].node.pir_explanation.length).toEqual(1);
-    expect(queryResult.data?.pirRelationships.edges[0].node.pir_explanation[0].dependencies[0].element_id).toEqual(relationshipId);
-    expect(queryResult.data?.pirRelationships.edges[0].node.pir_explanation[0].dependencies[0].author_id).toEqual(relationshipAuthorId);
+    const inPirRel = queryResult.data?.pirRelationships.edges[0].node;
+    expect(inPirRel.from.id).toEqual(flaggedElementId);
+    expect(inPirRel.to.id).toEqual(pirInternalId1);
+    expect(inPirRel.pir_score).toEqual(100);
+    expect(inPirRel.pir_explanation.length).toEqual(2);
+    const explanation1 = findExplanation(inPirRel.pir_explanation, pir1CriterionIds[0]);
+    expect(explanation1.dependencies).toEqual([{ element_id: 'relationship1', author_id: relationshipAuthorId }]);
+    const explanation2 = findExplanation(inPirRel.pir_explanation, pir1CriterionIds[1]);
+    expect(explanation2.dependencies.map((dependency: { element_id: string }) => dependency.element_id)).toEqual(['relationship2']);
     // Verify the pir information has been updated at the entity level
-    const malwareAfterFlag = await internalLoadById<BasicStoreEntity>(
-      testContext,
-      SYSTEM_USER,
-      'malware--c6006dd5-31ca-45c2-8ae0-4e428e712f88',
-      { type: ENTITY_TYPE_MALWARE },
-    );
+    const malwareAfterFlag = await loadFlaggedMalware();
     expect(malwareAfterFlag.pir_information).toBeDefined();
     expect(malwareAfterFlag.pir_information!.length).toEqual(1);
     expect(malwareAfterFlag.pir_information!.filter((s) => s.pir_id === pirInternalId1).length).toEqual(1);
-    expect(malwareAfterFlag.pir_information!.filter((s) => s.pir_id === pirInternalId1)[0].pir_score).toEqual(67);
+    expect(malwareAfterFlag.pir_information!.filter((s) => s.pir_id === pirInternalId1)[0].pir_score).toEqual(100);
     // should fetch stix domain object pir information & refreshed_at
     const malwareQueryResult = await queryAsAdmin({
       query: MALWARE_QUERY,
@@ -534,13 +607,13 @@ describe('PIR resolver standard behavior', () => {
     });
     expect(malwareQueryResult.data?.malware).not.toBeNull();
     expect(flagStartDatetime < malwareQueryResult.data?.malware.refreshed_at).toBeTruthy();
-    expect(malwareQueryResult.data?.malware.pirInformation.pir_score).toEqual(67);
-    expect(malwareQueryResult.data?.malware.pirInformation.pir_explanation.length).toEqual(1);
-    expect(malwareQueryResult.data?.malware.pirInformation.pir_explanation[0].criterion.filters).toEqual(JSON.stringify(matchingCriteria.filters));
+    expect(malwareQueryResult.data?.malware.pirInformation.pir_score).toEqual(100);
+    expect(malwareQueryResult.data?.malware.pirInformation.pir_explanation.length).toEqual(2);
+    expect(malwareQueryResult.data?.malware.pirInformation.pir_explanation.map((e: { criterion: { id: string } }) => e.criterion.id).sort())
+      .toEqual([...pir1CriterionIds].sort());
   });
 
-  // Task 2: flag and unflag are rewritten with the new criteria contract
-  it.skip('should display top sources distribution for in-pir relationships', async () => {
+  it('should display top sources distribution for in-pir relationships', async () => {
     const args = {
       dateAttribute: 'created_at',
       field: 'pir_explanation.dependencies.author_id',
@@ -556,8 +629,7 @@ describe('PIR resolver standard behavior', () => {
     expect(distribution[0].entity.name).toEqual('Allied Universal');
   });
 
-  // Task 2: flag and unflag are rewritten with the new criteria contract
-  it.skip('should display pir relationship time series', async () => {
+  it('should display pir relationship time series', async () => {
     // we count the number of pir relationships created in the last minute over time with intervals of 1 day
     const args = {
       interval: 'day',
@@ -572,8 +644,7 @@ describe('PIR resolver standard behavior', () => {
     expect(timeSeries[0].data[0].value).toEqual(1); // in the last interval: 1 pir relationship created between the malware and pir1
   });
 
-  // Task 2: flag and unflag are rewritten with the new criteria contract
-  it.skip('should filter entities by a pir score', async () => {
+  it('should filter entities by a pir score', async () => {
     // return no entities if the pir id matches no PIR
     const filtersWithFakePirId = {
       mode: FilterMode.And,
@@ -638,8 +709,7 @@ describe('PIR resolver standard behavior', () => {
     expect(stixDomainObjects2.edges.length).toEqual(0);
   });
 
-  // Task 2: flag and unflag are rewritten with the new criteria contract
-  it.skip('should filter entities by last pir score date', async () => {
+  it('should filter entities by last pir score date', async () => {
     // return no entities if the pir id matches no PIR
     const filtersWithFakePirId = {
       mode: FilterMode.And,
@@ -729,99 +799,59 @@ describe('PIR resolver standard behavior', () => {
     expect(stixDomainObjects4.edges.length).toEqual(0);
   });
 
-  // Task 2: flag and unflag are rewritten with the new criteria contract
-  it.skip('should update a pir relationship by adding a new explanation', async () => {
-    const FLAG_QUERY = gql`
-      mutation pirFlagElement($id: ID!, $input: PirFlagElementInput!) {
-        pirFlagElement(id: $id, input: $input)
-      }
-    `;
-    const relationshipId = 'relationship2';
-    // a criteria matching both Pir1 and Pir2
-    const matchingCriteria = {
-      filters: {
-        mode: FilterMode.And,
-        filterGroups: [],
-        filters: [
-          { key: ['toId'], values: ['d17360d5-0b58-4a21-bebc-84aa5a3f32b4'] },
-        ],
-      },
-      weight: 1,
-    };
+  it('should replace the explanation of a criterion when it is flagged again', async () => {
+    // flag again the first criterion of pir1 with other dependencies, and a criterion of pir2 for the same element
     await Promise.all([
-      queryAsAdmin({
-        query: FLAG_QUERY,
-        variables: { id: pirInternalId1, input: { relationshipId, sourceId: flaggedElementId, matchingCriteria } },
-      }),
-      queryAsAdmin({
-        query: FLAG_QUERY,
-        variables: { id: pirInternalId2, input: { relationshipId, sourceId: flaggedElementId, matchingCriteria } },
-      }),
+      flagElement(pirInternalId1, flaggedElementId, [
+        { criterion_id: pir1CriterionIds[0], dependencies: [{ element_id: 'relationship3' }] },
+      ]),
+      flagElement(pirInternalId2, flaggedElementId, [
+        { criterion_id: pir2CriterionIds[0], dependencies: [{ element_id: 'relationship3' }] },
+      ]),
     ]);
-    // Verify the in-pir rel has been updated
+    // Verify the in-pir rel has been updated: only the new dependencies of the first criterion remain
     const queryResult = await queryAsAdmin({
       query: LIST_RELS_QUERY,
       variables: { pirId: pirInternalId1 },
     });
-    expect(queryResult).not.toBeNull();
     expect(queryResult.data?.pirRelationships.edges.length).toEqual(1);
-    expect(queryResult.data?.pirRelationships.edges[0].node.from.id).toEqual(flaggedElementId);
-    expect(queryResult.data?.pirRelationships.edges[0].node.to.id).toEqual(pirInternalId1);
-    expect(queryResult.data?.pirRelationships.edges[0].node.pir_score).toEqual(100);
-    expect(queryResult.data?.pirRelationships.edges[0].node.pir_explanation.length).toEqual(2);
+    const inPirRel = queryResult.data?.pirRelationships.edges[0].node;
+    expect(inPirRel.pir_score).toEqual(100);
+    expect(inPirRel.pir_explanation.length).toEqual(2);
+    const explanation1 = findExplanation(inPirRel.pir_explanation, pir1CriterionIds[0]);
+    expect(explanation1.dependencies).toEqual([{ element_id: 'relationship3', author_id: null }]);
+    // the explanation of the other criterion is untouched
+    const explanation2 = findExplanation(inPirRel.pir_explanation, pir1CriterionIds[1]);
+    expect(explanation2.dependencies.map((dependency: { element_id: string }) => dependency.element_id)).toEqual(['relationship2']);
     // Verify the pir information has been updated at the entity level for all the PIRs concerned
-    const malwareAfterFlag = await internalLoadById<BasicStoreEntity>(
-      testContext,
-      SYSTEM_USER,
-      'malware--c6006dd5-31ca-45c2-8ae0-4e428e712f88',
-      { type: ENTITY_TYPE_MALWARE },
-    );
-
+    const malwareAfterFlag = await loadFlaggedMalware();
     expect(malwareAfterFlag.pir_information).toBeDefined();
     expect(malwareAfterFlag.pir_information!.length).toEqual(2);
-    expect(malwareAfterFlag.pir_information!.filter((s) => s.pir_id === pirInternalId1).length).toEqual(1);
     expect(malwareAfterFlag.pir_information!.filter((s) => s.pir_id === pirInternalId1)[0].pir_score).toEqual(100);
-    expect(malwareAfterFlag.pir_information!.filter((s) => s.pir_id === pirInternalId2).length).toEqual(1);
     expect(malwareAfterFlag.pir_information!.filter((s) => s.pir_id === pirInternalId2)[0].pir_score).toEqual(50);
   });
 
-  // Task 2: flag and unflag are rewritten with the new criteria contract
-  it.skip('should update a pir relationship by removing an explanation', async () => {
-    const UNFLAG_QUERY = gql`
-      mutation pirUnflagElement($id: ID!, $input: PirUnflagElementInput!) {
-        pirUnflagElement(id: $id, input: $input)
-      }
-    `;
-    const relationshipId = 'relationship2';
-    await queryAsAdmin({
-      query: UNFLAG_QUERY,
-      variables: { id: pirInternalId1, input: { relationshipId, sourceId: flaggedElementId } },
-    });
-    // Verify the in-pir rel has been updated
+  it('should unflag a criterion and keep the others', async () => {
+    await unflagElement(pirInternalId1, flaggedElementId, [pir1CriterionIds[0]]);
+    // Verify the in-pir rel has been updated: the second criterion (weight 1 out of 3) remains
     const queryResult = await queryAsAdmin({
       query: LIST_RELS_QUERY,
       variables: { pirId: pirInternalId1 },
     });
-    expect(queryResult).not.toBeNull();
     expect(queryResult.data?.pirRelationships.edges.length).toEqual(1);
-    expect(queryResult.data?.pirRelationships.edges[0].node.from.id).toEqual(flaggedElementId);
-    expect(queryResult.data?.pirRelationships.edges[0].node.to.id).toEqual(pirInternalId1);
-    expect(queryResult.data?.pirRelationships.edges[0].node.pir_score).toEqual(67);
-    expect(queryResult.data?.pirRelationships.edges[0].node.pir_explanation.length).toEqual(1);
+    const inPirRel = queryResult.data?.pirRelationships.edges[0].node;
+    expect(inPirRel.from.id).toEqual(flaggedElementId);
+    expect(inPirRel.to.id).toEqual(pirInternalId1);
+    expect(inPirRel.pir_score).toEqual(33);
+    expect(inPirRel.pir_explanation.length).toEqual(1);
+    expect(inPirRel.pir_explanation[0].criterion.id).toEqual(pir1CriterionIds[1]);
+    // Verify the score has been updated at the entity level
+    const malwareAfterUnflag = await loadFlaggedMalware();
+    expect(malwareAfterUnflag.pir_information!.filter((s) => s.pir_id === pirInternalId1)[0].pir_score).toEqual(33);
   });
 
-  // Task 2: flag and unflag are rewritten with the new criteria contract
-  it.skip('should unflag an element', async () => {
-    const UNFLAG_QUERY = gql`
-      mutation pirUnflagElement($id: ID!, $input: PirUnflagElementInput!) {
-        pirUnflagElement(id: $id, input: $input)
-      }
-    `;
-    const relationshipId = 'relationship1';
-    await queryAsAdmin({
-      query: UNFLAG_QUERY,
-      variables: { id: pirInternalId1, input: { relationshipId, sourceId: flaggedElementId } },
-    });
+  it('should unflag the last criterion and delete the pir relationship', async () => {
+    await unflagElement(pirInternalId1, flaggedElementId, [pir1CriterionIds[1]]);
     // Verify the in-pir rel has been deleted
     const queryResult = await queryAsAdmin({
       query: LIST_RELS_QUERY,
@@ -829,6 +859,46 @@ describe('PIR resolver standard behavior', () => {
     });
     expect(queryResult).not.toBeNull();
     expect(queryResult.data?.pirRelationships.edges.length).toEqual(0);
+    // Verify the pir information of this pir has been removed at the entity level, the other pir is untouched
+    const malwareAfterUnflag = await loadFlaggedMalware();
+    expect(malwareAfterUnflag.pir_information!.filter((s) => s.pir_id === pirInternalId1)).toEqual([]);
+    expect(malwareAfterUnflag.pir_information!.filter((s) => s.pir_id === pirInternalId2).length).toEqual(1);
+  });
+
+  it('unflag on an entity never flagged is a no-op', async () => {
+    const neverFlagged = await queryAsAdmin({
+      query: ADD_MALWARE_QUERY,
+      variables: { input: { name: 'PIR never flagged malware' } },
+    });
+    const neverFlaggedId = neverFlagged.data?.malwareAdd.id;
+    const result = await unflagElement(pirInternalId1, neverFlaggedId, [pir1CriterionIds[0]]);
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.pirUnflagElement).toEqual(pirInternalId1);
+    const pirRelations = await pageRelationsConnection<BasicStoreRelationPir>(testContext, SYSTEM_USER, RELATION_IN_PIR, { fromId: neverFlaggedId });
+    expect(pirRelations.edges.length).toEqual(0);
+    // keep this entity for the next test, where it is deleted
+    deletedElementId = neverFlaggedId;
+  });
+
+  it('flag on a deleted entity is a no-op', async () => {
+    await queryAsAdmin({
+      query: DELETE_MALWARE_QUERY,
+      variables: { id: deletedElementId },
+    });
+    const result = await flagElement(pirInternalId1, deletedElementId, [
+      { criterion_id: pir1CriterionIds[0], dependencies: [{ element_id: 'relationship1' }] },
+    ]);
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.pirFlagElement).toEqual(pirInternalId1);
+    const pirRelations = await pageRelationsConnection<BasicStoreRelationPir>(testContext, SYSTEM_USER, RELATION_IN_PIR, { toId: [pirInternalId1] });
+    expect(pirRelations.edges.length).toEqual(0);
+  });
+
+  it('unflag on a deleted entity is a no-op', async () => {
+    // the entity was deleted in the previous test, a few seconds ago
+    const result = await unflagElement(pirInternalId1, deletedElementId, [pir1CriterionIds[0]]);
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.pirUnflagElement).toEqual(pirInternalId1);
   });
 
   it('should pir deleted', async () => {
@@ -857,7 +927,8 @@ describe('PIR resolver standard behavior', () => {
       'malware--c6006dd5-31ca-45c2-8ae0-4e428e712f88',
       { type: ENTITY_TYPE_MALWARE },
     );
-    expect(malwareAfterFlag.pir_information ?? []).toEqual([]);
+    expect(malwareAfterFlag.pir_information).toBeDefined();
+    expect(malwareAfterFlag.pir_information!.length).toEqual(0);
     // Verify the associated connector queue is no longer found
     const connectors = await connectorsForWorker(testContext, ADMIN_USER);
     const pirConnector = connectors.filter((c) => c.id === pirInternalId1 || c.id === pirInternalId2);

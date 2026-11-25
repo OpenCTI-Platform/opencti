@@ -24615,9 +24615,7 @@ export type PirExplanationInput = {
 };
 
 export type PirFlagElementInput = {
-  matchingCriteria: Array<Scalars['ID']['input']>;
-  relationshipAuthorId?: InputMaybe<Scalars['ID']['input']>;
-  relationshipId: Scalars['ID']['input'];
+  explanations: Array<PirExplanationInput>;
   sourceId: Scalars['ID']['input'];
 };
 
@@ -24727,7 +24725,7 @@ export enum PirType {
 }
 
 export type PirUnflagElementInput = {
-  relationshipId: Scalars['ID']['input'];
+  criterionIds: Array<Scalars['ID']['input']>;
   sourceId: Scalars['ID']['input'];
 };
 

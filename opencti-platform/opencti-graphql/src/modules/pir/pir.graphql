@@ -251,16 +251,16 @@ input PirAddInput {
     authorized_members: [MemberAccessInput!]
 }
 
+# One explanation per re-checked matching criterion, it replaces the explanation stored for that criterion
 input PirFlagElementInput {
-    relationshipId: ID!
     sourceId: ID!
-    matchingCriteria: [ID!]!
-    relationshipAuthorId: ID
+    explanations: [PirExplanationInput!]!
 }
 
+# The criteria that no longer match for the source
 input PirUnflagElementInput {
-    relationshipId: ID!
     sourceId: ID!
+    criterionIds: [ID!]!
 }
 
 input PirRelationshipsTimeSeriesParameters {

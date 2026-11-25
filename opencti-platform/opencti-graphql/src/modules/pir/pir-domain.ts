@@ -28,7 +28,6 @@ import {
 import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type PirExplanation, type StoreEntityPir } from './pir-types';
 import {
   type EditInput,
-  EditOperation,
   type FilterGroup,
   FilterMode,
   type MemberAccessInput,
@@ -40,14 +39,14 @@ import {
   type QueryPirRelationshipsDistributionArgs,
   type QueryPirRelationshipsMultiTimeSeriesArgs,
 } from '../../generated/graphql';
-import { createEntity, deleteRelationsByFromAndTo, distributionRelations, timeSeriesRelations } from '../../database/middleware';
+import { createEntity, createRelation, deleteRelationsByFromAndTo, distributionRelations, patchAttribute, timeSeriesRelations } from '../../database/middleware';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { notify } from '../../database/redis';
 import { BUS_TOPICS, logApp } from '../../config/conf';
 import { deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
-import { createPirRelation, serializePir, updatePirExplanations } from './pir-utils';
+import { computePirScore, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
 import { validatePirCriteria } from './pir-validation';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
@@ -265,14 +264,15 @@ export const updatePir = async (context: AuthContext, user: AuthUser, pirId: str
 };
 
 /**
- * Called when an event of create new relationship matches a Pir criteria.
- * If the source of the relationship is already flagged: update its dependencies,
- * otherwise: create a new in-pir relationship between the source and the PIR.
+ * Flag a source for a PIR: the explanations replace the ones of the same criteria on the
+ * in-pir relationship between the source and the PIR, which is created when it does not exist.
+ * The other criteria keep their explanations. Nothing happens if the source no longer exists.
  *
  * @param context To be able to call engine.
  * @param user User making the request.
- * @param pirStandardId The standard ID of the PIR matched by the relationship.
- * @param input The data needed to create the dependency.
+ * @param pirStandardId The standard ID of the PIR matched by the source.
+ * @param input The source id and one explanation per re-checked matching criterion.
+ * @returns The id of the PIR.
  */
 export const pirFlagElement = async (
   context: AuthContext,
@@ -286,7 +286,17 @@ export const pirFlagElement = async (
   }
   const pir = await getPirWithAccessCheck(context, user, pirStandardId);
 
-  const { relationshipId, sourceId, matchingCriteria, relationshipAuthorId } = input;
+  const { sourceId, explanations: explanationInputs } = input;
+  const replacing: PirExplanation[] = explanationInputs.map((explanation) => ({
+    criterion: { id: explanation.criterion_id },
+    dependencies: explanation.dependencies,
+  }));
+
+  // The source may have been deleted since the explanations were computed. This check is done
+  // before locking too: the lock of an entity deleted in the last seconds is refused.
+  if (!await internalLoadById<BasicStoreCommon>(context, user, sourceId)) {
+    return pir.id;
+  }
 
   // lock resources
   let lock;
@@ -295,21 +305,32 @@ export const pirFlagElement = async (
     // Try to get the lock in redis
     lock = await lockResources(lockIds);
 
+    // The source may also have been deleted while waiting for the lock
     const source = await internalLoadById<BasicStoreCommon>(context, user, sourceId);
-    if (source) { // if element still exist
-      const sourceFlagged = (source[RELATION_IN_PIR] ?? []).includes(pir.id);
-      // build dependencies
-      const pirDependencies = matchingCriteria.map((criterionId) => ({
-        dependencies: [{ element_id: relationshipId, author_id: relationshipAuthorId }],
-        criterion: { id: criterionId },
-      }));
+    if (!source) {
+      return pir.id;
+    }
 
-      // create or update the pir relation
-      if (sourceFlagged) {
-        await updatePirExplanations(context, user, sourceId, pir.id, pirDependencies, lockIds, EditOperation.Add);
-      } else {
-        await createPirRelation(context, user, sourceId, pir.id, pirDependencies, lockIds);
-      }
+    const inPirRels = await topRelationsList<BasicStoreRelationPir>(context, user, RELATION_IN_PIR, { fromId: sourceId, toId: pir.id });
+    if (inPirRels.length === 0) {
+      // create the in-pir relationship
+      const pirScore = computePirScore(pir, replacing);
+      const addRelationshipInput = {
+        relationship_type: RELATION_IN_PIR,
+        fromId: sourceId,
+        toId: pir.id,
+        pir_explanation: replacing,
+        pir_score: pirScore,
+      };
+      await createRelation(context, user, addRelationshipInput, { locks: lockIds });
+      await updatePirInformationOnEntity(context, user, sourceId, pir.id, pirScore);
+    } else {
+      // replace the explanations of the criteria re-checked
+      const inPirRel = inPirRels[0];
+      const explanations = replacePirExplanations(inPirRel.pir_explanation, replacing, []);
+      const pirScore = computePirScore(pir, explanations);
+      await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score: pirScore }, { locks: lockIds });
+      await updatePirInformationOnEntity(context, user, sourceId, pir.id, pirScore);
     }
   } catch (err: any) {
     if (err.name === TYPE_LOCK_ERROR) {
@@ -324,14 +345,15 @@ export const pirFlagElement = async (
 };
 
 /**
- * Called when a relationship delete event matches a PIR criteria.
- * The in-pir relationship between the source and the PIR should be either deleted
- * or updated (remove the corresponding dependency)
+ * Unflag a source for some criteria of a PIR: their explanations are dropped from the in-pir
+ * relationship between the source and the PIR. The relationship is deleted when no explanation
+ * is left. Nothing happens if the source has no in-pir relationship with the PIR.
  *
  * @param context To be able to call engine.
  * @param user User making the request.
- * @param pirStandardId The standard ID of the PIR matched by the relationship.
- * @param input Relationship id and source id.
+ * @param pirStandardId The standard ID of the PIR.
+ * @param input The source id and the ids of the criteria that no longer match.
+ * @returns The id of the PIR.
  */
 export const pirUnflagElement = async (
   context: AuthContext,
@@ -344,7 +366,13 @@ export const pirUnflagElement = async (
   }
   const pir = await getPirWithAccessCheck(context, user, pirStandardId);
 
-  const { relationshipId, sourceId } = input;
+  const { sourceId, criterionIds } = input;
+
+  // The source may have been deleted, and with it its in-pir relationships. This check is done
+  // before locking: the lock of an entity deleted in the last seconds is refused.
+  if (!await internalLoadById<BasicStoreCommon>(context, user, sourceId)) {
+    return pir.id;
+  }
 
   // lock resources
   let lock;
@@ -353,22 +381,21 @@ export const pirUnflagElement = async (
     // Try to get the lock in redis
     lock = await lockResources(lockIds);
 
-    // fetch in-pir rels between the entity and the pir
-    const rels = await topRelationsList(context, user, RELATION_IN_PIR, { fromId: sourceId, toId: pir.id });
-    // eslint-disable-next-line no-restricted-syntax
-    for (const rel of rels) {
-      const relDependencies = (rel as any).pir_explanation as PirExplanation[];
-      // fetch dependencies not concerning the relationship
-      const newRelDependencies = relDependencies.filter((dep) => !dep.dependencies
-        .map((d) => d.element_id)
-        .includes(relationshipId));
-      if (newRelDependencies.length === 0) {
-        // delete the in-pir relationship between source and PIR
-        await deleteRelationsByFromAndTo(context, user, sourceId, pir.id, RELATION_IN_PIR, ABSTRACT_STIX_REF_RELATIONSHIP);
-      } else if (newRelDependencies.length < relDependencies.length) {
-        // update dependencies
-        await updatePirExplanations(context, user, sourceId, pir.id, newRelDependencies, lockIds);
-      }
+    const inPirRels = await topRelationsList<BasicStoreRelationPir>(context, user, RELATION_IN_PIR, { fromId: sourceId, toId: pir.id });
+    if (inPirRels.length === 0) {
+      return pir.id;
+    }
+
+    const inPirRel = inPirRels[0];
+    const explanations = replacePirExplanations(inPirRel.pir_explanation, [], criterionIds);
+    if (explanations.length === 0) {
+      // nothing left: delete the in-pir relationship between source and PIR
+      await deleteRelationsByFromAndTo(context, user, sourceId, pir.id, RELATION_IN_PIR, ABSTRACT_STIX_REF_RELATIONSHIP);
+      await updatePirInformationOnEntity(context, user, sourceId, pir.id, 0);
+    } else {
+      const pirScore = computePirScore(pir, explanations);
+      await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score: pirScore }, { locks: lockIds });
+      await updatePirInformationOnEntity(context, user, sourceId, pir.id, pirScore);
     }
   } catch (err: any) {
     if (err.name === TYPE_LOCK_ERROR) {

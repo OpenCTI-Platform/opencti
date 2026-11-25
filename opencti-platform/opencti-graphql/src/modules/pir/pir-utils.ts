@@ -14,15 +14,11 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { v4 as uuidv4 } from 'uuid';
-import { type BasicStoreEntityPir, type BasicStoreRelationPir, type ParsedPir, type PirCriterion, type PirExplanation } from './pir-types';
+import { type BasicStoreEntityPir, type ParsedPir, type PirCriterion, type PirExplanation } from './pir-types';
 import type { AuthContext, AuthUser } from '../../types/user';
-import { internalLoadById, pageRelationsConnection } from '../../database/middleware-loader';
-import { RELATION_IN_PIR } from '../../schema/internalRelationship';
-import { FunctionalError } from '../../config/errors';
-import { createRelation, patchAttribute } from '../../database/middleware';
+import { internalLoadById } from '../../database/middleware-loader';
 import { type FilterGroup, type PirAddInput, PirType } from '../../generated/graphql';
 import { elUpdate } from '../../database/engine';
-import { getPirWithAccessCheck } from './pir-checkPirAccess';
 
 /**
  * Helper function to parse filters that are saved as string in elastic.
@@ -73,24 +69,23 @@ export const serializePir = (pir: PirAddInput) => {
 };
 
 /**
- * Determines the score of an array of explanations against a PIR.
+ * Determines the score of a list of explanations against a PIR: the weights of the distinct
+ * criteria explained, divided by the total weight of the criteria of the PIR.
  *
- * @param context
- * @param user
- * @param pirId ID of the PIR to check the score.
- * @param explanations List of explanations used to compute score.
+ * @param pir The PIR, parsed or not: only the id and the weight of its criteria are read.
+ * @param explanations List of explanations used to compute the score.
  * @returns An integer between 0 and 100.
  */
-export const computePirScore = async (context: AuthContext, user: AuthUser, pirId: string, explanations: PirExplanation[]) => {
-  const pir = await getPirWithAccessCheck(context, user, pirId);
-  // Ids of the criteria matching by at least one explanation.
-  const matchingCriteriaIds = new Set(explanations.map((explanation) => explanation.criterion.id));
-  const maxScore = pir.pir_criteria.reduce((acc, val) => acc + val.weight, 0);
-  const criteriaCount = pir.pir_criteria
-    .filter((criterion) => matchingCriteriaIds.has(criterion.id))
-    .reduce((acc, val) => acc + val.weight, 0);
-  if (maxScore <= 0) return 0;
-  return Math.round((criteriaCount / maxScore) * 100);
+export const computePirScore = (pir: ParsedPir | BasicStoreEntityPir, explanations: PirExplanation[]): number => {
+  const criteria: { id: string; weight: number }[] = pir.pir_criteria;
+  // Ids of the criteria explained by at least one explanation.
+  const explainedCriteriaIds = new Set(explanations.map((explanation) => explanation.criterion.id));
+  const totalWeight = criteria.reduce((acc, criterion) => acc + criterion.weight, 0);
+  if (totalWeight <= 0) return 0;
+  const explainedWeight = criteria
+    .filter((criterion) => explainedCriteriaIds.has(criterion.id))
+    .reduce((acc, criterion) => acc + criterion.weight, 0);
+  return Math.round((explainedWeight / totalWeight) * 100);
 };
 
 /**
@@ -121,142 +116,23 @@ export const updatePirInformationOnEntity = async (context: AuthContext, user: A
 };
 
 /**
- * Determines if two explanations are identical or not.
+ * Replace the explanations of some criteria and drop the ones of others. An explanation is
+ * replaced whole: the previous dependencies of its criterion do not survive.
  *
- * @param explanation1 First explanation.
- * @param explanation2 Second explanation.
- * @returns True if they are the same.
+ * @param current Explanations currently stored on the in-pir relationship.
+ * @param replacing New explanations, each one replaces the explanation of its criterion.
+ * @param removedCriterionIds Ids of the criteria whose explanation is dropped.
+ * @returns The new explanations, the ones of the other criteria are kept.
  */
-export const arePirExplanationsEqual = (
-  explanation1: PirExplanation,
-  explanation2: PirExplanation,
-) => {
-  const sameRelationships = explanation1.dependencies.map((d1) => d1.element_id)
-    .every((d) => explanation2.dependencies.map((d2) => d2.element_id).includes(d));
-  const sameRelationshipsAuthors = explanation1.dependencies.map((d1) => d1.author_id)
-    .every((d) => explanation2.dependencies.map((d2) => d2.author_id).includes(d));
-  const sameCriterion = explanation1.criterion.id === explanation2.criterion.id;
-  return sameRelationships && sameRelationshipsAuthors && sameCriterion;
-};
-
-/**
- * Compare an array of explanations with another array to kept only new explanations.
- *
- * @param explanations Array to filter.
- * @param baseExplanations Base array to make the comparison.
- * @returns A sub-array of the first argument containing only explanations that are not in the base array.
- */
-export const diffPirExplanations = (
-  explanations: PirExplanation[],
-  baseExplanations: PirExplanation[],
-) => {
-  return explanations.filter((explanation) => {
-    // For each explanation, check it is different from all explanations in base.
-    return baseExplanations.every((e) => !arePirExplanationsEqual(explanation, e));
-  });
-};
-
-/**
- * Update an array of pir explanations by adding the new information
- *
- * @param actualExplanations Explanations of the in-pir relationship
- * @param newExplanations New explanations information to add
- * @returns an array of pir explanations updated with the new information
- */
-export const updatePirExplanationsArray = (
-  actualExplanations: PirExplanation[],
-  newExplanations: PirExplanation[],
-) => {
-  return [
-    ...actualExplanations.filter((e) => { // remove explanations concerning the same relationship as new explanations
-      return newExplanations.every((newE) => {
-        const sameRelationships = e.dependencies.map((d1) => d1.element_id)
-          .every((d) => newE.dependencies.map((d2) => d2.element_id).includes(d));
-        return !sameRelationships;
-      });
-    }),
-    ...newExplanations,
-  ];
-};
-
-/**
- * Find a relationship "in-pir" between an entity and a Pir and update
- * its explanations (matching criteria).
- *
- * @param context To be able to make the calls.
- * @param user User calling the request.
- * @param sourceId ID of the source entity matching the Pir.
- * @param pirId The if of the Pir matched by the entity.
- * @param pirExplanations The new explanations
- * @param lockIds Already locked ids
- * @param operation The edit operation (add, replace, ...).
- */
-export const updatePirExplanations = async (
-  context: AuthContext,
-  user: AuthUser,
-  sourceId: string,
-  pirId: string,
-  pirExplanations: PirExplanation[],
-  lockIds: string[],
-  operation?: string, // 'add' to add a new dependency, 'replace' by default
-) => {
-  const inPirRels = await pageRelationsConnection<BasicStoreRelationPir>(context, user, RELATION_IN_PIR, { fromId: sourceId, toId: pirId });
-  if (inPirRels.edges.length === 0) {
-    // If = 0 then the in-pir relationship does not exist.
-    throw FunctionalError('Relation between the entity and a Pir not found', { sourceId, pirId, inPirRels });
-  }
-  if (inPirRels.edges.length > 1) {
-    // If > 1, well this case should not be possible at all.
-    throw FunctionalError('Find more than one relation between an entity and a Pir', { sourceId, pirId, inPirRels });
-  }
-
-  const inPirRel = inPirRels.edges[0].node;
-  let explanations = pirExplanations; // Default case : replace the entire array.
-  if (operation === 'add') { // Add case: add the new information contained in pirExplanations
-    const newExplanations = diffPirExplanations(pirExplanations, inPirRel.pir_explanation);
-    if (newExplanations.length === 0) {
-      // In this case there is nothing to add so skip.
-      return;
-    }
-    explanations = updatePirExplanationsArray(inPirRel.pir_explanation, newExplanations);
-  }
-
-  // compute score
-  const pir_score = await computePirScore(context, user, pirId, explanations);
-  // replace pir_explanation on in-pir rel
-  await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score }, { locks: lockIds });
-  // update pir information on the entity
-  await updatePirInformationOnEntity(context, user, sourceId, pirId, pir_score);
-};
-
-/**
- * Flag the source of a stix core relationship by creating an internal 'in-pir' relationship
- * between the source and the PIR.
- *
- * @param context To be able to create the relationship.
- * @param user User calling the request.
- * @param sourceId ID of the source of the rel.
- * @param pirId The ID of the PIR.
- * @param pirDependencies Criteria matched by the relationship.
- * @param lockIds Already locked ids
- */
-export const createPirRelation = async (
-  context: AuthContext,
-  user: AuthUser,
-  sourceId: string,
-  pirId: string,
-  pirDependencies: PirExplanation[],
-  lockIds: string[],
-) => {
-  // compute score
-  const pir_score = await computePirScore(context, user, pirId, pirDependencies); // TODO PIR low level
-  // create the in-pir relationship
-  const addRelationshipInput = {
-    relationship_type: RELATION_IN_PIR,
-    fromId: sourceId,
-    toId: pirId,
-    pir_explanation: pirDependencies,
-    pir_score,
-  };
-  await createRelation(context, user, addRelationshipInput, { locks: lockIds });
+export const replacePirExplanations = (
+  current: PirExplanation[],
+  replacing: PirExplanation[],
+  removedCriterionIds: string[],
+): PirExplanation[] => {
+  const touchedCriterionIds = new Set([
+    ...replacing.map((explanation) => explanation.criterion.id),
+    ...removedCriterionIds,
+  ]);
+  const kept = current.filter((explanation) => !touchedCriterionIds.has(explanation.criterion.id));
+  return [...kept, ...replacing];
 };

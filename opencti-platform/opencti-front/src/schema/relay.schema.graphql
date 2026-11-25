@@ -11322,9 +11322,7 @@ input PirExplanationInput {
 }
 
 input PirFlagElementInput {
-  matchingCriteria: [ID!]!
-  relationshipAuthorId: ID
-  relationshipId: ID!
+  explanations: [PirExplanationInput!]!
   sourceId: ID!
 }
 
@@ -11428,7 +11426,7 @@ enum PirType {
 }
 
 input PirUnflagElementInput {
-  relationshipId: ID!
+  criterionIds: [ID!]!
   sourceId: ID!
 }
 

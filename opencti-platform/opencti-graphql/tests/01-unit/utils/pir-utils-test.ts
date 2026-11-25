@@ -1,262 +1,98 @@
 import { describe, it, expect } from 'vitest';
 import { FilterMode, type PirAddInput } from '../../../src/generated/graphql';
-import { arePirExplanationsEqual, diffPirExplanations, parsePir, serializePir, updatePirExplanationsArray } from '../../../src/modules/pir/pir-utils';
-import type { BasicStoreEntityPir } from '../../../src/modules/pir/pir-types';
+import { computePirScore, parsePir, replacePirExplanations, serializePir } from '../../../src/modules/pir/pir-utils';
+import type { BasicStoreEntityPir, ParsedPir, PirExplanation } from '../../../src/modules/pir/pir-types';
 
 const relationshipId1 = '95ee60cf-8aa8-4cd5-8c7d-11e76798d04e';
 const relationshipId2 = '69e78b70-97c5-4db0-859d-2221f8e87fe9';
 const relationshipId3 = 'ab143b66-5c8c-4584-b378-a00e03fccd8c';
-const relationshipId4 = '69e78b70-97c5-4db0-859d-2221f8e87fe9';
-const criterion1 = { id: 'criterion-1' };
-const criterion2 = { id: 'criterion-2' };
-const criterion3 = { id: 'criterion-3' };
-const criterion4 = { id: 'criterion-4' };
 
-describe('Pir utilities: arePirExplanationsEqual()', () => {
-  it('should return false if not the same criterion', () => {
-    expect(arePirExplanationsEqual(
-      {
-        dependencies: [{ element_id: relationshipId1 }],
-        criterion: criterion1,
-      },
-      {
-        dependencies: [{ element_id: relationshipId1 }],
-        criterion: criterion2,
-      },
-    )).toEqual(false);
+/**
+ * Build an explanation of a criterion.
+ *
+ * @param criterionId The id of the criterion explained.
+ * @param elementIds The ids of the elements the criterion depends on.
+ * @returns A Pir explanation.
+ */
+const buildExplanation = (criterionId: string, elementIds: string[]): PirExplanation => ({
+  criterion: { id: criterionId },
+  dependencies: elementIds.map((elementId) => ({ element_id: elementId })),
+});
+
+describe('Pir utilities: computePirScore()', () => {
+  const pir = {
+    pir_criteria: [
+      { id: 'criterion-A', weight: 1 },
+      { id: 'criterion-B', weight: 3 },
+    ],
+  } as unknown as ParsedPir;
+
+  it('counts each criterion once by id', () => {
+    const explanations = [
+      buildExplanation('criterion-A', [relationshipId1]),
+      buildExplanation('criterion-A', [relationshipId2]),
+    ];
+    expect(computePirScore(pir, explanations)).toEqual(25);
   });
 
-  it('should return false if not the same array of dependencies', () => {
-    expect(arePirExplanationsEqual(
-      {
-        dependencies: [{ element_id: relationshipId1 }],
-        criterion: criterion1,
-      },
-      {
-        dependencies: [{ element_id: relationshipId2 }],
-        criterion: criterion1,
-      },
-    )).toEqual(false);
-    expect(arePirExplanationsEqual(
-      {
-        dependencies: [{ element_id: relationshipId1 }],
-        criterion: criterion1,
-      },
-      {
-        dependencies: [{ element_id: relationshipId1, author_id: 'author1_id' }],
-        criterion: criterion1,
-      },
-    )).toEqual(false);
-    expect(arePirExplanationsEqual(
-      {
-        dependencies: [{ element_id: relationshipId1, author_id: 'author1_id' }],
-        criterion: criterion1,
-      },
-      {
-        dependencies: [{ element_id: relationshipId1, author_id: 'author2_id' }],
-        criterion: criterion1,
-      },
-    )).toEqual(false);
+  it('is 0 without explanations', () => {
+    expect(computePirScore(pir, [])).toEqual(0);
   });
 
-  it('should return true if same explanation', () => {
-    expect(arePirExplanationsEqual(
-      {
-        dependencies: [
-          { element_id: relationshipId1, author_id: 'author1_id' },
-          { element_id: relationshipId2 },
-        ],
-        criterion: criterion1,
-      },
-      {
-        dependencies: [
-          { element_id: relationshipId1, author_id: 'author1_id' },
-          { element_id: relationshipId2 },
-        ],
-        criterion: criterion1,
-      },
-    )).toEqual(true);
+  it('sums the weights of the distinct criteria and rounds the result', () => {
+    expect(computePirScore(pir, [buildExplanation('criterion-B', [relationshipId1])])).toEqual(75);
+    expect(computePirScore(pir, [
+      buildExplanation('criterion-A', [relationshipId1]),
+      buildExplanation('criterion-B', [relationshipId1]),
+    ])).toEqual(100);
+  });
+
+  it('ignores explanations of unknown criteria', () => {
+    expect(computePirScore(pir, [buildExplanation('criterion-unknown', [relationshipId1])])).toEqual(0);
   });
 });
 
-describe('Pir utilities: diffPirExplanations()', () => {
-  const baseExplanations = [
-    {
-      dependencies: [
-        { element_id: relationshipId1 },
-        { element_id: relationshipId1 },
-      ],
-      criterion: criterion1,
-    },
-    {
-      dependencies: [
-        { element_id: relationshipId2 },
-        { element_id: relationshipId2 },
-      ],
-      criterion: criterion2,
-    },
-  ];
-
-  it('should return an empty array if given an empty array', () => {
-    expect(diffPirExplanations([], baseExplanations)).toEqual([]);
+describe('Pir utilities: replacePirExplanations()', () => {
+  it('replaces a criterion\'s explanation whole', () => {
+    const current = [
+      buildExplanation('criterion-A', [relationshipId1, relationshipId2]),
+      buildExplanation('criterion-B', [relationshipId3]),
+    ];
+    const replacing = [buildExplanation('criterion-A', [relationshipId3])];
+    const result = replacePirExplanations(current, replacing, []);
+    expect(result).toHaveLength(2);
+    expect(result).toContainEqual(buildExplanation('criterion-A', [relationshipId3]));
+    expect(result).toContainEqual(buildExplanation('criterion-B', [relationshipId3]));
+    // the old dependencies of the replaced criterion disappear
+    const explanationA = result.find((explanation) => explanation.criterion.id === 'criterion-A');
+    expect(explanationA?.dependencies.map((dependency) => dependency.element_id)).toEqual([relationshipId3]);
   });
 
-  it('should return an empty array if all the same', () => {
-    expect(diffPirExplanations(baseExplanations, baseExplanations)).toEqual([]);
-  });
-
-  it('should return same array if base is empty', () => {
-    expect(diffPirExplanations([
-      {
-        dependencies: [
-          { element_id: relationshipId1 },
-          { element_id: relationshipId1 },
-        ],
-        criterion: criterion1,
-      },
-      {
-        dependencies: [
-          { element_id: relationshipId2 },
-          { element_id: relationshipId2 },
-        ],
-        criterion: criterion2,
-      },
-    ], [])).toEqual([
-      {
-        dependencies: [
-          { element_id: relationshipId1 },
-          { element_id: relationshipId1 },
-        ],
-        criterion: criterion1,
-      },
-      {
-        dependencies: [
-          { element_id: relationshipId2 },
-          { element_id: relationshipId2 },
-        ],
-        criterion: criterion2,
-      },
+  it('adds the explanations of criteria that were not explained yet', () => {
+    const current = [buildExplanation('criterion-A', [relationshipId1])];
+    const replacing = [buildExplanation('criterion-B', [relationshipId2])];
+    expect(replacePirExplanations(current, replacing, [])).toEqual([
+      buildExplanation('criterion-A', [relationshipId1]),
+      buildExplanation('criterion-B', [relationshipId2]),
     ]);
   });
 
-  it('should return same array if all different from base', () => {
-    expect(diffPirExplanations([
-      {
-        dependencies: [
-          { element_id: relationshipId3 },
-          { element_id: relationshipId3 },
-        ],
-        criterion: criterion3,
-      },
-      {
-        dependencies: [
-          { element_id: relationshipId4 },
-          { element_id: relationshipId4 },
-        ],
-        criterion: criterion4,
-      },
-    ], baseExplanations)).toEqual([
-      {
-        dependencies: [
-          { element_id: relationshipId3 },
-          { element_id: relationshipId3 },
-        ],
-        criterion: criterion3,
-      },
-      {
-        dependencies: [
-          { element_id: relationshipId4 },
-          { element_id: relationshipId4 },
-        ],
-        criterion: criterion4,
-      },
+  it('drops removed criteria and keeps the others', () => {
+    const current = [
+      buildExplanation('criterion-A', [relationshipId1]),
+      buildExplanation('criterion-B', [relationshipId2]),
+      buildExplanation('criterion-C', [relationshipId3]),
+    ];
+    expect(replacePirExplanations(current, [], ['criterion-A', 'criterion-C'])).toEqual([
+      buildExplanation('criterion-B', [relationshipId2]),
     ]);
+    expect(replacePirExplanations(current, [], ['criterion-A', 'criterion-B', 'criterion-C'])).toEqual([]);
   });
 
-  it('should return diff array if some are different', () => {
-    expect(diffPirExplanations([
-      {
-        dependencies: [
-          { element_id: relationshipId2 },
-          { element_id: relationshipId2 },
-        ],
-        criterion: criterion2,
-      },
-      {
-        dependencies: [
-          { element_id: relationshipId4 },
-          { element_id: relationshipId4 },
-        ],
-        criterion: criterion4,
-      },
-    ], baseExplanations)).toEqual([
-      {
-        dependencies: [
-          { element_id: relationshipId4 },
-          { element_id: relationshipId4 },
-        ],
-        criterion: criterion4,
-      },
-    ]);
-  });
-});
-
-describe('Pir utilities: updatePirExplanationsArray()', () => {
-  const pirExplanations = [
-    {
-      dependencies: [
-        { element_id: relationshipId1 },
-      ],
-      criterion: criterion1,
-    },
-  ];
-
-  it('should add the new explanations concerning other relationships', () => {
-    const newExplanations = [
-      {
-        dependencies: [
-          { element_id: relationshipId2 },
-        ],
-        criterion: criterion2,
-      },
-    ];
-    const result = updatePirExplanationsArray(pirExplanations, newExplanations);
-    expect(result.length).toEqual(2);
-    expect(result).toEqual(pirExplanations.concat(newExplanations));
-  });
-
-  it('should add the new information concerning a relationship already in the dependencies', () => {
-    const newExplanations = [
-      {
-        dependencies: [
-          { element_id: relationshipId1, author_id: 'author1_id' },
-        ],
-        criterion: criterion2,
-      },
-    ];
-    const result = updatePirExplanationsArray(pirExplanations, newExplanations);
-    expect(result.length).toEqual(1);
-    expect(result).toEqual(newExplanations);
-  });
-
-  it('should update a complex array of pir explanations', () => {
-    const newExplanations = [
-      {
-        dependencies: [
-          { element_id: relationshipId1, author_id: 'author1_id' },
-        ],
-        criterion: criterion2,
-      },
-      {
-        dependencies: [
-          { element_id: relationshipId2, author_id: 'author2_id' },
-        ],
-        criterion: criterion2,
-      },
-    ];
-    const result = updatePirExplanationsArray(pirExplanations, newExplanations);
-    expect(result.length).toEqual(2);
-    expect(result).toEqual(newExplanations);
+  it('does not modify the current explanations', () => {
+    const current = [buildExplanation('criterion-A', [relationshipId1])];
+    replacePirExplanations(current, [buildExplanation('criterion-A', [relationshipId2])], ['criterion-A']);
+    expect(current).toEqual([buildExplanation('criterion-A', [relationshipId1])]);
   });
 });
 
