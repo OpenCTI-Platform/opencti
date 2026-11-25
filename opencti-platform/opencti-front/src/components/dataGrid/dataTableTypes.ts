@@ -1,3 +1,4 @@
+import type { ListColumnConfig } from './dataTableColumnsConfig';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import React from 'react';
@@ -73,8 +74,15 @@ export interface DataTableContextProps {
   /** The main identifying column (e.g. name), which cannot be hidden. */
   lockedColumnId?: string;
   isColumnsCustomized: boolean;
-  /** Displays these columns, in this order: the other ones of the catalog are not displayed. */
-  applyColumnsSelection: (selection: { id: string; visible: boolean }[]) => void;
+  /**
+   * Displays these columns, in this order: the other ones of the catalog are not displayed.
+   * A column without width keeps the one it has, or its default one.
+   */
+  applyColumnsSelection: (selection: { id: string; visible: boolean; percentWidth?: number }[]) => void;
+  /** The configuration of these columns (with their widths), as it is saved in the profile or in a view. */
+  getColumnsConfig: (selection: { id: string; visible: boolean; percentWidth?: number }[]) => ListColumnConfig[];
+  /** Whether the lists can save views of their columns: the list has an attribute catalog and the feature is enabled. */
+  isViewsAvailable: boolean;
   columnsScopeLabel?: string;
   disableNavigation: DataTableProps['disableNavigation'];
   disableToolBar: DataTableProps['disableToolBar'];

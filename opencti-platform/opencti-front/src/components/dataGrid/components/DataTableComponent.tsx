@@ -224,14 +224,16 @@ const DataTableComponent = ({
     }
   }, [columns]);
 
-  const applyColumnsSelection = (selection: { id: string; visible: boolean }[]) => {
-    currentConfig.current = selection
-      .filter(({ id }) => !!columnsCatalog[id])
-      .map(({ id, visible }) => ({
-        id,
-        visible,
-        percentWidth: columns.find((c) => c.id === id)?.percentWidth ?? getDefaultPercentWidth(id),
-      }));
+  const getColumnsConfig = (selection: { id: string; visible: boolean; percentWidth?: number }[]): ListColumnConfig[] => selection
+    .filter(({ id }) => !!columnsCatalog[id])
+    .map(({ id, visible, percentWidth }) => ({
+      id,
+      visible,
+      percentWidth: percentWidth ?? columns.find((c) => c.id === id)?.percentWidth ?? getDefaultPercentWidth(id),
+    }));
+
+  const applyColumnsSelection = (selection: { id: string; visible: boolean; percentWidth?: number }[]) => {
+    currentConfig.current = getColumnsConfig(selection);
     setColumns(buildColumns());
   };
 
@@ -318,6 +320,8 @@ const DataTableComponent = ({
         lockedColumnId: defaultColumnIds[0],
         isColumnsCustomized,
         applyColumnsSelection,
+        getColumnsConfig,
+        isViewsAvailable: !!availableColumns,
         columnsScopeLabel,
         resolvePath,
         redirectionModeEnabled,
