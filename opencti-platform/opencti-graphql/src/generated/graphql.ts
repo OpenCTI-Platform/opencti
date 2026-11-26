@@ -52,7 +52,7 @@ import type { BasicStoreEntityAuthenticationProvider } from '../modules/authenti
 import type { BasicStoreEntityCustomView } from '../modules/customView/customView-types';
 import type { BasicStoreEntityTaxiiCollection } from '../modules/dataSharing/taxiiCollection-types';
 import type { BasicStoreEntityStreamCollection } from '../modules/dataSharing/streamCollection-types';
-import type { BasicStoreEntityRetentionRule } from '../modules/retentionRules/retentionRules-types';
+import type { BasicStoreEntityRetentionRule, RetentionRuleEditMutationsParent } from '../modules/retentionRules/retentionRules-types';
 import type { BasicStoreEntityVulnerability } from '../modules/vulnerability/vulnerability-types';
 import type { BasicStoreEntityUser, StoreUserSession, BasicStoreMember } from '../modules/user/user-types';
 import type { ConfigPresetImportItemResult, ConfigPresetImportGraphqlSession } from '../modules/configPreset/import/configPreset-import-session';
@@ -43034,7 +43034,7 @@ export type ResolversTypes = ResolversObject<{
   RetentionRuleAddInput: RetentionRuleAddInput;
   RetentionRuleConnection: ResolverTypeWrapper<Omit<RetentionRuleConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversTypes['RetentionRuleEdge']>>> }>;
   RetentionRuleEdge: ResolverTypeWrapper<Omit<RetentionRuleEdge, 'node'> & { node: ResolversTypes['RetentionRule'] }>;
-  RetentionRuleEditMutations: ResolverTypeWrapper<Omit<RetentionRuleEditMutations, 'fieldPatch'> & { fieldPatch?: Maybe<ResolversTypes['RetentionRule']> }>;
+  RetentionRuleEditMutations: ResolverTypeWrapper<RetentionRuleEditMutationsParent>;
   RetentionRuleOrdering: RetentionRuleOrdering;
   RetentionRuleScope: RetentionRuleScope;
   RetentionUnit: RetentionUnit;
@@ -44193,7 +44193,7 @@ export type ResolversParentTypes = ResolversObject<{
   RetentionRuleAddInput: RetentionRuleAddInput;
   RetentionRuleConnection: Omit<RetentionRuleConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversParentTypes['RetentionRuleEdge']>>> };
   RetentionRuleEdge: Omit<RetentionRuleEdge, 'node'> & { node: ResolversParentTypes['RetentionRule'] };
-  RetentionRuleEditMutations: Omit<RetentionRuleEditMutations, 'fieldPatch'> & { fieldPatch?: Maybe<ResolversParentTypes['RetentionRule']> };
+  RetentionRuleEditMutations: RetentionRuleEditMutationsParent;
   RfiRequestAccessConfiguration: Omit<RfiRequestAccessConfiguration, 'configuration'> & { configuration?: Maybe<ResolversParentTypes['RequestAccessConfiguration']> };
   Role: BasicStoreEntity;
   RoleAddInput: RoleAddInput;
