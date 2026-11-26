@@ -93,4 +93,5 @@ export interface BasicStoreSettings extends BasicStoreEntity {
   smtp_configuration?: SmtpConfiguration;
   // Absent on the platforms created before it existed, which keep API Basic authentication enabled
   api_basic_auth_enabled?: boolean;
+  otp_mandatory?: boolean;
 }
