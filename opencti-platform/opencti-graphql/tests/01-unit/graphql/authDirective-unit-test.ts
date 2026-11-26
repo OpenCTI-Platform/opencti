@@ -5,11 +5,14 @@ import { authDirectiveBuilder } from '../../../src/graphql/authDirective';
 import { OPENCTI_ADMIN_UUID } from '../../../src/schema/general';
 import { BYPASS, PUBLIC_DASHBOARD_REFERER } from '../../../src/utils/access';
 import '../../../src/modules/index';
+import { registerModules } from '../../../src/composition-root';
 import { findById, findDraftWorkspacePaginated } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
 import { getWorkflowInstance } from '../../../src/modules/workflow/domain/workflow-domain';
 
 vi.mock('../../../src/modules/draftWorkspace/draftWorkspace-domain');
 vi.mock('../../../src/modules/workflow/domain/workflow-domain');
+
+registerModules();
 
 const typeDefs = `
   directive @auth(for: [String!] = [], and: Boolean = false, forDraft: [String!] = []) on OBJECT | FIELD_DEFINITION
