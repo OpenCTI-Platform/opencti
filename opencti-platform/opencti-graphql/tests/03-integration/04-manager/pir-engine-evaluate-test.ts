@@ -28,6 +28,7 @@ import { buildRuleProfile } from '../../../src/modules/pir/engine/pir-engine-rul
 import type { BatchElement, Candidate } from '../../../src/modules/pir/engine/pir-engine-types';
 import { newPirEngineMetrics, type PirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { evaluateRule, type EvaluateRuleOptions, PIR_ENGINE_IDS_CHUNK, type RuleResult } from '../../../src/modules/pir/engine/pir-engine-evaluate';
+import { evaluatePirSubjects } from '../../../src/modules/pir/engine/pir-engine';
 
 const PREFIX = 'pir-engine-evaluate';
 
@@ -666,5 +667,30 @@ describe('Pir engine: evaluateRule()', () => {
     expect(Math.ceil(2501 / PIR_ENGINE_IDS_CHUNK)).toBe(3);
     expect(metrics.elasticQueries).toBe(3);
     expect([...result.keys()]).toEqual([m1.id]);
+  });
+
+  it('evaluatePirSubjects evaluates every criterion of a PIR without stream events', async () => {
+    const pir = parsePir(storedPir);
+    const spyware: ParsedPirCriterion = {
+      id: uuidv4(),
+      weight: 1,
+      subject_types: [ENTITY_TYPE_MALWARE],
+      mode: 'and',
+      rules: [buildRule('entity', buildFilters([['malware_types', ['spyware']]]))],
+    };
+    const sweptPir: ParsedPir = {
+      ...pir,
+      pir_criteria: [...pir.pir_criteria, spyware],
+    };
+    const metrics = newPirEngineMetrics(sweptPir.id);
+
+    const results = await evaluatePirSubjects(testContext, sweptPir, [candidateOf(m1), candidateOf(m2), candidateOf(a1)], metrics);
+
+    expect([...(results.get(pir.pir_criteria[0].id)?.keys() ?? [])]).toEqual([m1.id]);
+    expect(results.get(pir.pir_criteria[0].id)?.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null }]);
+    expect([...(results.get(spyware.id)?.keys() ?? [])]).toEqual([m1.id]);
+    // A1 is not a subject type of any criterion: M1 and M2 are checked once per criterion.
+    expect(metrics.criteriaRechecked).toBe(4);
+    expect(metrics.rulesFromElastic).toBe(2);
   });
 });

@@ -1,8 +1,12 @@
 import '../src/modules/index';
 import cacheManager from '../src/manager/cacheManager';
+import { searchEngineInit } from '../src/database/engine';
+import { redisInit } from '../src/database/redis';
+import { rabbitMQInit } from '../src/database/rabbitmq';
 import { executionContext, MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW, SYSTEM_USER } from '../src/utils/access';
 import { logApp } from '../src/config/conf';
-import { fullEntitiesList } from '../src/database/middleware-loader';
+import * as R from 'ramda';
+import { fullEntitiesList, fullRelationsList } from '../src/database/middleware-loader';
 import { deletePir, pirAdd } from '../src/modules/pir/pir-domain';
 import { type BasicStoreEntityPir, ENTITY_TYPE_PIR } from '../src/modules/pir/pir-types';
 import { fetchStreamInfo } from '../src/database/stream/stream-handler';
@@ -28,6 +32,12 @@ import { ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_LABEL } from '../src/schema/s
 import { STIX_SIGHTING_RELATIONSHIP } from '../src/schema/stixSightingRelationship';
 import { ENTITY_SOFTWARE } from '../src/schema/stixCyberObservable';
 import { ENTITY_TYPE_INDICATOR } from '../src/modules/indicator/indicator-types';
+import { parsePir } from '../src/modules/pir/pir-utils';
+import { evaluatePirSubjects } from '../src/modules/pir/engine/pir-engine';
+import { newPirEngineMetrics } from '../src/modules/pir/engine/pir-engine-metrics';
+import { PIR_ENGINE_IDS_CHUNK } from '../src/modules/pir/engine/pir-engine-evaluate';
+import { RELATION_IN_PIR } from '../src/schema/internalRelationship';
+import type { BasicStoreRelation } from '../src/types/store';
 
 // Creates the PIRs of the POC bench on a running platform: one PIR per example E1 to E9 of the criteria
 // design (thoughts/shared/brainstorms/pir-criteria-filter-groups, section 3.4), with filters adapted to the
@@ -46,6 +56,11 @@ import { ENTITY_TYPE_INDICATOR } from '../src/modules/indicator/indicator-types'
 //                        its creation to its cursor reaching the end of the stream (taken after the creation).
 //   --watch-only         Watch the existing PIRB-* PIRs (or --only ones) against the current end of the stream,
 //                        create nothing.
+//   --sweep              Sweep the existing PIRB-* PIRs (or --only ones), create nothing: list every entity of the
+//                        subject types of each PIR and evaluate all its criteria on them, by chunks of 1000, as a
+//                        rescan sweeping every subject would (approach B of the rescan design). Only reads, flags
+//                        nothing. Prints the time and the engine metrics per PIR, and compares the matched entities
+//                        with those the live path flagged.
 //   --poll-seconds=<n>   Polling interval of --watch, default 5.
 //   --watch-minutes=<n>  How long --watch waits for the PIRs to catch up, default 120.
 //
@@ -898,6 +913,96 @@ const watchPirsLag = async (context: AuthContext, pirIds: string[]) => {
 };
 
 /**
+ * Sweep a PIR: list every entity of the subject types of its criteria, page by page, and evaluate all the criteria
+ * on them by chunks of PIR_ENGINE_IDS_CHUNK, without flagging anything. Then compare the matched entities with the
+ * entities the live path flagged (in-pir relationships of the PIR).
+ *
+ * @param context The execution context.
+ * @param stored The PIR, as stored.
+ * @returns The measures of the sweep.
+ */
+const sweepPir = async (context: AuthContext, stored: BasicStoreEntityPir) => {
+  const pir = parsePir(stored);
+  const subjectTypes = R.uniq(pir.pir_criteria.flatMap((criterion) => criterion.subject_types));
+  const metrics = newPirEngineMetrics(pir.id);
+  const matched = new Set<string>();
+  let matches = 0;
+  let subjects = 0;
+  let chunks = 0;
+  let evaluationMs = 0;
+  const start = Date.now();
+
+  await fullEntitiesList<BasicStoreEntity>(context, SYSTEM_USER, subjectTypes, {
+    baseData: true,
+    callback: async (page) => {
+      subjects += page.length;
+      for (const chunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, page)) {
+        const evaluationStart = Date.now();
+        const results = await evaluatePirSubjects(
+          context,
+          pir,
+          chunk.map((entity) => ({
+            id: entity.internal_id,
+            entityType: entity.entity_type,
+          })),
+          metrics,
+        );
+        evaluationMs += Date.now() - evaluationStart;
+        chunks += 1;
+        results.forEach((result) => {
+          matches += result.size;
+          result.forEach((_, subjectId) => matched.add(subjectId));
+        });
+      }
+    },
+  });
+  const totalMs = Date.now() - start;
+
+  const inPir = await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, RELATION_IN_PIR, {
+    toId: pir.id,
+    baseData: true,
+  });
+  const flagged = new Set(inPir.map((relationship) => relationship.fromId));
+
+  return {
+    name: stored.name,
+    criteria: pir.pir_criteria.length,
+    subjects,
+    chunks,
+    totalMs,
+    listMs: totalMs - evaluationMs,
+    evaluationMs,
+    elasticQueries: metrics.elasticQueries,
+    elasticMs: metrics.elasticMs,
+    d24Lookups: metrics.d24Lookups,
+    criterionChecks: metrics.criteriaRechecked,
+    subjectsPerSecond: totalMs > 0 ? Math.round((subjects * 1000) / totalMs) : null,
+    matched: matched.size,
+    matches,
+    liveFlagged: flagged.size,
+    sweepOnly: [...matched].filter((id) => !flagged.has(id)).length,
+    liveOnly: [...flagged].filter((id) => !matched.has(id)).length,
+    candidateErrors: metrics.candidateErrors,
+  };
+};
+
+/**
+ * Sweep PIRs one after the other, and print the measures of each one.
+ *
+ * @param context The execution context.
+ * @param pirs The PIRs, as stored.
+ */
+const sweepPirs = async (context: AuthContext, pirs: BasicStoreEntityPir[]) => {
+  const measures = [];
+  for (const pir of pirs) {
+    console.log(`[PIR-BENCH] Sweeping ${pir.name}`);
+    measures.push(await sweepPir(context, pir));
+  }
+  console.table(measures);
+  console.log(JSON.stringify(measures));
+};
+
+/**
  * Create the bench PIRs and print their ids and the jq command to sum their metrics. With --watch, then report
  * the wall-clock lag of each PIR; with --watch-only, only watch the existing bench PIRs.
  */
@@ -906,15 +1011,22 @@ const scriptPirBench = async () => {
   const isDryRun = process.argv.includes('--dry-run');
   const isReplace = process.argv.includes('--replace');
   const isWatchOnly = process.argv.includes('--watch-only');
+  const isSweep = process.argv.includes('--sweep');
   const isWatch = isWatchOnly || process.argv.includes('--watch');
   const onlyNames = readOnlyNames();
   if (!Number.isInteger(rescanDays) || rescanDays < 0) {
     throw new Error(`Invalid --rescan-days=${rescanDays}, expected an integer >= 0`);
   }
-  if (isDryRun && (isReplace || isWatch)) {
-    throw new Error('--replace, --watch and --watch-only need a running platform, they cannot be used with --dry-run');
+  if (isDryRun && (isReplace || isWatch || isSweep)) {
+    throw new Error('--replace, --watch, --watch-only and --sweep need a running platform, they cannot be used with --dry-run');
   }
   const context = executionContext('pir-bench');
+
+  if (isSweep) {
+    const swept = (await listBenchPirs(context)).filter((pir) => !onlyNames || onlyNames.includes(pir.name));
+    await sweepPirs(context, swept);
+    return;
+  }
 
   if (isWatchOnly) {
     const watched = (await listBenchPirs(context)).filter((pir) => !onlyNames || onlyNames.includes(pir.name));
@@ -992,6 +1104,10 @@ const scriptPirBench = async () => {
 const isDryRunMode = process.argv.includes('--dry-run');
 try {
   if (!isDryRunMode) {
+    // A script does not boot the platform: connect to the databases the cache and the PIR creation need.
+    await searchEngineInit();
+    await redisInit();
+    await rabbitMQInit();
     await cacheManager.start();
   }
   await scriptPirBench();

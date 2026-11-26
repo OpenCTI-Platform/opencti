@@ -483,6 +483,28 @@ const ruleRank = async (context: AuthContext, rule: ParsedPirRule, profile: Rule
 };
 
 /**
+ * Order the rules of a criterion cheap-first (spec §2.3.1), ties kept in rule order.
+ *
+ * @param context To call internal stuff.
+ * @param criterion The criterion.
+ * @param profiles The rule profiles.
+ * @returns The rule indexes, in evaluation order.
+ */
+const ruleOrderOf = async (
+  context: AuthContext,
+  criterion: ParsedPirCriterion,
+  profiles: Map<string, RuleProfile>,
+): Promise<number[]> => {
+  const ranks = await Promise.all(criterion.rules.map((rule, ruleIndex) => {
+    return ruleRank(context, rule, profileOf(profiles, criterion, ruleIndex));
+  }));
+
+  return criterion.rules
+    .map((_, ruleIndex) => ruleIndex)
+    .sort((a, b) => ranks[a] - ranks[b] || a - b);
+};
+
+/**
  * Tell if a rule's payload check can decide "not satisfied" for a criterion (ruling R-T4-2), apart from the
  * candidate's own state:
  * - it is a relationship or container rule (an entity payload answers exactly anyway);
@@ -848,12 +870,7 @@ export const evaluatePirBatch = async (
     if (criterionEntries.length === 0) {
       continue;
     }
-    const ranks = await Promise.all(criterion.rules.map((rule, ruleIndex) => {
-      return ruleRank(context, rule, profileOf(profiles, criterion, ruleIndex));
-    }));
-    const ruleOrder = criterion.rules
-      .map((_, ruleIndex) => ruleIndex)
-      .sort((a, b) => ranks[a] - ranks[b] || a - b);
+    const ruleOrder = await ruleOrderOf(context, criterion, profiles);
 
     const payloadDecidesNo = new Map<number, Set<string>>();
     criterion.rules.forEach((rule, ruleIndex) => {
@@ -920,4 +937,51 @@ export const evaluatePirBatch = async (
   });
 
   return decisions;
+};
+
+/**
+ * Evaluate every criterion of a PIR for some subjects, without stream events: each subject of a criterion's
+ * subject types is checked against all its rules, from Elasticsearch (ids-only rules aside). It is the core of
+ * a rescan that sweeps every subject (approach B of the rescan design), used by the bench to measure it. It only
+ * reads: nothing is flagged.
+ *
+ * @param context To call internal stuff.
+ * @param pir The PIR.
+ * @param subjects The subjects, of any type (a criterion only checks those of its subject types).
+ * @param metrics The metrics, completed in place.
+ * @returns The evidence of each subject matching a criterion, per criterion id.
+ */
+export const evaluatePirSubjects = async (
+  context: AuthContext,
+  pir: ParsedPir,
+  subjects: Candidate[],
+  metrics: PirEngineMetrics,
+): Promise<Map<string, RuleResult>> => {
+  const testerKeys = new Set(Object.keys(await getFullFilterKeyTestersMap(context, PIR_MANAGER_USER)));
+  const profiles = buildPirRuleProfiles(pir, testerKeys);
+  const results = new Map<string, RuleResult>();
+  metrics.candidates += subjects.length;
+
+  for (const criterion of pir.pir_criteria) {
+    const candidates = subjects.filter((subject) => isTypeMatching(subject.entityType, criterion.subject_types));
+    if (candidates.length === 0) {
+      continue;
+    }
+    metrics.criteriaRechecked += candidates.length;
+    const ruleOrder = await ruleOrderOf(context, criterion, profiles);
+    const { matched } = await evaluateCriterionIsolatingErrors(
+      context,
+      pir,
+      criterion,
+      ruleOrder,
+      candidates,
+      [],
+      profiles,
+      new Map(),
+      metrics,
+    );
+    results.set(criterion.id, matched);
+  }
+
+  return results;
 };
