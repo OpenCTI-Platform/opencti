@@ -148,7 +148,14 @@ const analysesFragment = graphql`
   fragment PirAnalysesFragment on Pir {
     id
     pir_criteria {
-      filters
+      id
+      subject_types
+      mode
+      rules {
+        kind
+        subject_side
+        filters
+      }
     }
   }
 `;

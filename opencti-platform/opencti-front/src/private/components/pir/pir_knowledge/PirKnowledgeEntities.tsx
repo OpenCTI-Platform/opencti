@@ -72,7 +72,7 @@ const sourceFlaggedFragment = graphql`
       last_pir_score_date
       pir_explanation {
         criterion {
-          filters
+          id
         }
       }
     }

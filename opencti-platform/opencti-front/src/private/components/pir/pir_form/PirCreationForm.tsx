@@ -22,7 +22,9 @@ import { useFormatter } from '../../../../components/i18n';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { PirCreationFormGeneralSettingsRedisStreamQuery } from './__generated__/PirCreationFormGeneralSettingsRedisStreamQuery.graphql';
-import { PirCreationFormData } from './pir-form-utils';
+import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { isFilterGroupNotEmpty } from '../../../../utils/filters/filtersUtils';
+import { emptyPirCriterionFormData, PirCreationFormData } from './pir-form-utils';
 import PirCreationFormCriteria from './PirCreationFormCriteria';
 import PirCreationFormGeneralSettings, { redisStreamQuery } from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
@@ -32,38 +34,61 @@ interface PirCreationFormProps {
   onSubmit: (data: PirCreationFormData) => void;
 }
 
-const PirCreationForm = ({ onCancel, onSubmit }: PirCreationFormProps) => {
+/**
+ * Two-step form creating a PIR: the general settings, then the minimum confidence and the criteria.
+ *
+ * @param props.onCancel Closes the form without creating anything.
+ * @param props.onSubmit Receives the plain form data, criteria and rule filters included.
+ */
+const PirCreationForm = ({
+  onCancel,
+  onSubmit,
+}: PirCreationFormProps) => {
   const { t_i18n } = useFormatter();
   const [step, setStep] = useState(0);
 
   const redisQueryRef = useQueryLoading<PirCreationFormGeneralSettingsRedisStreamQuery>(redisStreamQuery);
 
   const validation = Yup.object().shape({
-    pir_type: Yup.string().trim().required(t_i18n('This field is required')),
     name: Yup.string().trim().required(t_i18n('This field is required')),
     description: Yup.string().nullable(),
     pir_rescan_days: Yup.number().nullable().required(t_i18n('This field is required')),
     confidence: Yup.number().integer().required(t_i18n('This field is required')),
-    locations: Yup.array().when('sectors', {
-      is: (sectors: unknown[]) => sectors?.length === 0,
-      then: (schema) => schema.min(1, t_i18n('At least 1 location or 1 sector is required')),
-      otherwise: (schema) => schema.min(0),
-    }),
-    sectors: Yup.array().when('locations', {
-      is: (locations: unknown[]) => locations?.length === 0,
-      then: (schema) => schema.min(1, t_i18n('At least 1 location or 1 sector is required')),
-      otherwise: (schema) => schema.min(0),
-    }),
-  }, [['sectors', 'locations']]);
+    criteria: Yup.array().of(Yup.object().shape({
+      weight: Yup.number()
+        .integer()
+        .min(1)
+        .required(t_i18n('This field is required')),
+      subject_types: Yup.array()
+        .of(Yup.string())
+        .min(1, t_i18n('This field is required')),
+      mode: Yup.string()
+        .oneOf(['and', 'or'])
+        .required(t_i18n('This field is required')),
+      rules: Yup.array().of(Yup.object().shape({
+        kind: Yup.string()
+          .oneOf(['entity', 'relationship', 'container'])
+          .required(t_i18n('This field is required')),
+        subject_side: Yup.string().when('kind', {
+          is: 'relationship',
+          then: (schema) => schema.oneOf(['from', 'to']).required(t_i18n('This field is required')),
+          otherwise: (schema) => schema.notRequired(),
+        }),
+        filters: Yup.mixed<FilterGroup>().test(
+          'filters-not-empty',
+          t_i18n('At least one filter is required'),
+          (filters) => isFilterGroupNotEmpty(filters),
+        ),
+      })).min(1, t_i18n('At least one rule is required')),
+    })).min(1, t_i18n('At least one criterion is required')),
+  });
 
   const initialValues: PirCreationFormData = {
-    pir_type: 'THREAT_LANDSCAPE',
     name: '',
     description: '',
     pir_rescan_days: 30,
     confidence: 60,
-    locations: [],
-    sectors: [],
+    criteria: [emptyPirCriterionFormData()],
   };
 
   return (

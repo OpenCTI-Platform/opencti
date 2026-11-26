@@ -13,7 +13,8 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import type { FieldOption } from '../../../../utils/field';
+import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { emptyFilterGroup, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import { PirAddInput } from './__generated__/PirCreationMutation.graphql';
 
 export interface PirEditionFormData {
@@ -21,37 +22,64 @@ export interface PirEditionFormData {
   description: string | null;
 }
 
+export interface PirRuleFormData {
+  kind: 'entity' | 'relationship' | 'container';
+  subject_side?: 'from' | 'to';
+  filters: FilterGroup;
+}
+
+export interface PirCriterionFormData {
+  weight: number;
+  subject_types: string[];
+  mode: 'and' | 'or';
+  rules: PirRuleFormData[];
+}
+
 export interface PirCreationFormData {
-  pir_type: 'THREAT_LANDSCAPE' | 'THREAT_ORIGIN' | 'THREAT_CUSTOM';
   name: string;
   description: string;
   pir_rescan_days: number;
-  confidence: number | null;
-  // Properties for "THREAT_LANDSCAPE" PIR
-  locations: FieldOption[];
-  sectors: FieldOption[];
+  confidence: number;
+  criteria: PirCriterionFormData[];
 }
 
 /**
- * Helper function to convert a list of entities to a PIR criteria.
+ * Builds the form data of a new rule: an entity rule with no filter.
  *
- * @param options List of entities to filter.
- * @param relType Type of the relation linked to the entities.
- * @returns An array of criteria for PIR.
+ * @returns A rule ready to be pushed in the rules of a criterion.
  */
-const formOptionsToPirCriteria = (options: FieldOption[], relType: string): PirAddInput['pir_criteria'] => {
-  return options.map((option) => ({
-    weight: 1,
-    filters: {
-      mode: 'and',
-      filterGroups: [],
-      filters: [
-        { key: ['entity_type'], values: [relType], operator: 'eq', mode: 'or' },
-        { key: ['toId'], values: [option.value], operator: 'eq', mode: 'or' },
-      ],
-    },
-  }));
-};
+export const emptyPirRuleFormData = (): PirRuleFormData => ({
+  kind: 'entity',
+  filters: emptyFilterGroup,
+});
+
+/**
+ * Builds the form data of a new criterion: weight 1, no subject type, AND mode and one empty rule.
+ *
+ * @returns A criterion ready to be pushed in the criteria of the form.
+ */
+export const emptyPirCriterionFormData = (): PirCriterionFormData => ({
+  weight: 1,
+  subject_types: [],
+  mode: 'and',
+  rules: [emptyPirRuleFormData()],
+});
+
+/**
+ * Converts a rule of the form to the API input.
+ * The filters are sent as objects (array keys, no frontend ids), and the subject side
+ * only exists on relationship rules.
+ *
+ * @param rule Rule of the form.
+ * @returns The rule input of the API.
+ */
+const pirRuleFormDataToInput = (rule: PirRuleFormData): PirAddInput['pir_criteria'][number]['rules'][number] => ({
+  kind: rule.kind,
+  ...(rule.kind === 'relationship'
+    ? { subject_side: rule.subject_side }
+    : {}),
+  filters: normalizeFilterGroupForBackend(rule.filters),
+});
 
 /**
  * Transforms data of PIR creation form to API input.
@@ -59,30 +87,24 @@ const formOptionsToPirCriteria = (options: FieldOption[], relType: string): PirA
  * @param data Form data to convert.
  * @returns Object compatible with API format.
  */
-export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInput => {
-  let criteria: PirAddInput['pir_criteria'] = [];
-  if (data.pir_type === 'THREAT_LANDSCAPE') {
-    criteria = [
-      ...formOptionsToPirCriteria(data.locations, 'targets'),
-      ...formOptionsToPirCriteria(data.sectors, 'targets'),
-    ];
-  }
-
-  return {
-    name: data.name,
-    pir_type: data.pir_type,
-    description: data.description || undefined,
-    pir_rescan_days: Number(data.pir_rescan_days),
-    pir_criteria: criteria,
-    pir_filters: {
-      mode: 'and',
-      filterGroups: [],
-      filters: [{
-        key: ['confidence'],
-        values: [`${data.confidence ?? 0}`],
-        operator: 'gte',
-        mode: 'or',
-      }],
-    },
-  };
-};
+export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInput => ({
+  name: data.name,
+  description: data.description || undefined,
+  pir_rescan_days: Number(data.pir_rescan_days),
+  pir_criteria: data.criteria.map((criterion) => ({
+    weight: Number(criterion.weight),
+    subject_types: criterion.subject_types,
+    mode: criterion.mode,
+    rules: criterion.rules.map(pirRuleFormDataToInput),
+  })),
+  pir_filters: {
+    mode: 'and',
+    filterGroups: [],
+    filters: [{
+      key: ['confidence'],
+      values: [`${data.confidence}`],
+      operator: 'gte',
+      mode: 'or',
+    }],
+  },
+});

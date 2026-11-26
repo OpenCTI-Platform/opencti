@@ -45,7 +45,14 @@ const detailsFragment = graphql`
     }
     pir_filters
     pir_criteria {
-      filters
+      id
+      subject_types
+      mode
+      rules {
+        kind
+        subject_side
+        filters
+      }
     }
     queue_messages
   }

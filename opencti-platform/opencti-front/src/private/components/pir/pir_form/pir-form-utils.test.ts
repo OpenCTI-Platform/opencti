@@ -5,53 +5,79 @@ describe('PIR form utils', () => {
   describe('pirFormDataToMutationInput()', () => {
     const baseData: PirCreationFormData = {
       name: 'Super PIR',
-      pir_type: 'THREAT_LANDSCAPE',
       description: 'Super description',
       pir_rescan_days: 30,
-      confidence: 80,
-      locations: [{ label: 'FR', value: 'fr' }, { label: 'EN', value: 'en' }],
-      sectors: [{ label: 'Energy', value: 'energy' }],
+      confidence: 50,
+      criteria: [
+        {
+          weight: 2,
+          subject_types: ['Malware'],
+          mode: 'or',
+          rules: [
+            {
+              kind: 'entity',
+              filters: {
+                id: 'group-1',
+                mode: 'and',
+                filters: [
+                  { id: 'filter-1', key: 'malware_types', values: ['ransomware'], operator: 'eq', mode: 'or' },
+                ],
+                filterGroups: [],
+              },
+            },
+            {
+              kind: 'relationship',
+              subject_side: 'from',
+              filters: {
+                id: 'group-2',
+                mode: 'and',
+                filters: [
+                  { id: 'filter-2', key: 'entity_type', values: ['uses'], operator: 'eq', mode: 'or' },
+                ],
+                filterGroups: [],
+              },
+            },
+          ],
+        },
+      ],
     };
 
-    it('should transform data correctly', () => {
-      expect(pirFormDataToMutationInput(baseData)).toEqual({
+    it('pirFormDataToMutationInput maps criteria, rules and confidence without pir_type', () => {
+      const input = pirFormDataToMutationInput(baseData);
+
+      expect(input).not.toHaveProperty('pir_type');
+      expect(input).toEqual({
         name: 'Super PIR',
-        pir_type: 'THREAT_LANDSCAPE',
         description: 'Super description',
         pir_rescan_days: 30,
         pir_criteria: [
           {
-            weight: 1,
-            filters: {
-              mode: 'and',
-              filterGroups: [],
-              filters: [
-                { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
-                { key: ['toId'], values: ['fr'], operator: 'eq', mode: 'or' },
-              ],
-            },
-          },
-          {
-            weight: 1,
-            filters: {
-              mode: 'and',
-              filterGroups: [],
-              filters: [
-                { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
-                { key: ['toId'], values: ['en'], operator: 'eq', mode: 'or' },
-              ],
-            },
-          },
-          {
-            weight: 1,
-            filters: {
-              mode: 'and',
-              filterGroups: [],
-              filters: [
-                { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
-                { key: ['toId'], values: ['energy'], operator: 'eq', mode: 'or' },
-              ],
-            },
+            weight: 2,
+            subject_types: ['Malware'],
+            mode: 'or',
+            rules: [
+              {
+                kind: 'entity',
+                filters: {
+                  mode: 'and',
+                  filters: [
+                    { key: ['malware_types'], values: ['ransomware'], operator: 'eq', mode: 'or' },
+                  ],
+                  filterGroups: [],
+                },
+              },
+              {
+                kind: 'relationship',
+                subject_side: 'from',
+                filters: {
+                  mode: 'and',
+                  filters: [
+                    { key: ['entity_type'], values: ['uses'], operator: 'eq', mode: 'or' },
+                  ],
+                  filterGroups: [],
+                },
+              },
+            ],
           },
         ],
         pir_filters: {
@@ -59,7 +85,7 @@ describe('PIR form utils', () => {
           filterGroups: [],
           filters: [{
             key: ['confidence'],
-            values: ['80'],
+            values: ['50'],
             operator: 'gte',
             mode: 'or',
           }],
@@ -75,21 +101,18 @@ describe('PIR form utils', () => {
       expect(input.description).toEqual(undefined);
     });
 
-    it('should have 0 for confidence if null', () => {
+    it('should not send a subject side on non relationship rules', () => {
       const input = pirFormDataToMutationInput({
         ...baseData,
-        confidence: null,
-      });
-      expect(input.pir_filters).toEqual({
-        mode: 'and',
-        filterGroups: [],
-        filters: [{
-          key: ['confidence'],
-          values: ['0'],
-          operator: 'gte',
-          mode: 'or',
+        criteria: [{
+          ...baseData.criteria[0],
+          rules: [{
+            ...baseData.criteria[0].rules[0],
+            subject_side: 'to',
+          }],
         }],
       });
+      expect(input.pir_criteria[0].rules[0]).not.toHaveProperty('subject_side');
     });
   });
 });
