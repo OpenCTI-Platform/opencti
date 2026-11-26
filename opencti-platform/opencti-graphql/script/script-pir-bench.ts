@@ -3,11 +3,12 @@ import cacheManager from '../src/manager/cacheManager';
 import { searchEngineInit } from '../src/database/engine';
 import { redisInit } from '../src/database/redis';
 import { rabbitMQInit } from '../src/database/rabbitmq';
+import { getConnectorQueueSize } from '../src/modules/connector/connector-rabbitmq';
 import { executionContext, MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW, SYSTEM_USER } from '../src/utils/access';
 import { logApp } from '../src/config/conf';
 import * as R from 'ramda';
 import { fullEntitiesList, fullRelationsList } from '../src/database/middleware-loader';
-import { deletePir, pirAdd } from '../src/modules/pir/pir-domain';
+import { deletePir, pirAdd, requestPirRescan } from '../src/modules/pir/pir-domain';
 import { type BasicStoreEntityPir, ENTITY_TYPE_PIR } from '../src/modules/pir/pir-types';
 import { fetchStreamInfo } from '../src/database/stream/stream-handler';
 import { validatePirCriteria } from '../src/modules/pir/pir-validation';
@@ -33,6 +34,8 @@ import { STIX_SIGHTING_RELATIONSHIP } from '../src/schema/stixSightingRelationsh
 import { ENTITY_SOFTWARE } from '../src/schema/stixCyberObservable';
 import { ENTITY_TYPE_INDICATOR } from '../src/modules/indicator/indicator-types';
 import { parsePir } from '../src/modules/pir/pir-utils';
+import { parsePirRescanState } from '../src/modules/pir/rescan/pir-rescan-state';
+import type { PirRescanState } from '../src/modules/pir/rescan/pir-rescan-types';
 import { evaluatePirSubjects } from '../src/modules/pir/engine/pir-engine';
 import { newPirEngineMetrics } from '../src/modules/pir/engine/pir-engine-metrics';
 import { PIR_ENGINE_IDS_CHUNK } from '../src/modules/pir/engine/pir-engine-evaluate';
@@ -44,10 +47,16 @@ import type { BasicStoreRelation } from '../src/types/store';
 // synthetic dataset, and PIRB-large, a PIR of 50 criteria.
 //
 // Usage, from opencti-platform/opencti-graphql, once the dataset is imported (see script-pir-generate-dataset.ts):
-//   yarn script:exec script-pir-bench --rescan-days=1 --replace --watch
+//   APP__CHILD_LOCKING_PROCESS__ENABLED=false yarn script:exec script-pir-bench --rescan-days=1 --replace --watch
+// or, built: node builder/builder.ts --script script/script-pir-bench.ts, then
+//   APP__CHILD_LOCKING_PROCESS__ENABLED=false node build/script-pir-bench.mjs <options>
+// APP__CHILD_LOCKING_PROCESS__ENABLED=false lets the script lock without the lock subprocess of the platform server;
+// set it whenever the script writes (everything but --dry-run, --sweep and --watch-only).
 //
 // Options:
-//   --rescan-days=<n>    How many days of stream history each PIR reads, default 1.
+//   --rescan-days=<n>    The period of the creation scan of each PIR, in days (its start date is the creation time minus
+//                        n days), default 1. 0 creates the PIR without a creation scan. With --watch, the script also
+//                        waits for the creation scans and prints their table (see --rescan).
 //   --dry-run            Build and validate the criteria with fake ids, create nothing.
 //   --only=<names>       Create only these PIRs, comma separated: E1...E9, large (PIRB- prefix optional).
 //   --replace            Delete every existing PIRB-* PIR first. Without it, a PIR whose name exists is not created
@@ -61,19 +70,41 @@ import type { BasicStoreRelation } from '../src/types/store';
 //                        rescan sweeping every subject would (approach B of the rescan design). Only reads, flags
 //                        nothing. Prints the time and the engine metrics per PIR, and compares the matched entities
 //                        with those the live path flagged.
-//   --poll-seconds=<n>   Polling interval of --watch, default 5.
-//   --watch-minutes=<n>  How long --watch waits for the PIRs to catch up, default 120.
+//   --rescan             Request a rescan of the existing PIRB-* PIRs (or --only ones), create nothing, then poll them
+//                        until each scan is completed, failed or cancelled, and print one row per PIR: status, counters
+//                        (expected, processed, flagged, published, unchanged, out_of_period), waitMs (started_at -
+//                        requested_at), scanMs (ended_at - started_at) and drainMs (from ended_at to the moment the queue
+//                        of the PIR was seen empty: the time the worker took to apply the flags). The script waits for
+//                        the queues to drain before it ends, so that the next run starts from an idle platform. A PIR
+//                        whose scan is pending or running is refused and skipped. The scans run inside the platform server, in its pirRescanManager: the dev platform
+//                        must be running this branch, the script only requests and watches.
+//   --since-days=<n>     With --rescan, the period of the rescan: the entities with evidence updated in the last n days.
+//                        Without it, the rescan has no period (full rescan).
+//   --poll-seconds=<n>   Polling interval of --watch and --rescan, default 5.
+//   --watch-minutes=<n>  How long --watch and --rescan wait for the PIRs to catch up or the scans to end, default 120.
 //
 // The PIRs are created as the system user, with the admin of the platform as administrator.
-// At the end the script prints the ids of the PIRs and a jq command summing the pir_poc_metrics of the
-// platform log per PIR.
+// At the end the script prints the ids of the PIRs and two jq commands summing the pir_poc_metrics of the
+// platform log per PIR: the '[PIR-POC] batch' lines (live path) and the '[PIR-POC] rescan page' lines (scans).
+// The commands only sum the log lines written since the start of the script (--arg since): the measured runs reuse
+// the same PIR ids, the logs of the previous runs must not be added to the current one.
+//
+// Units of the columns:
+// - processed counts the entities listed, per step: an entity listed by an entity step and by the sweep counts twice;
+// - flagged, unchanged and out_of_period count entity x criterion pairs;
+// - published counts the flag messages pushed to the queue (an entity matching k steps gets k messages);
+// - expected can exceed processed: its count ignores the regardingOf post-filtering of the listing;
+// - drainMs is the worker apply time (the queue size is read through the 15 seconds cache of the queue metrics, so
+//   it is an upper bound, at that resolution);
+// - the Elasticsearch figures of a run include the state saves of the scan itself (internal-objects index).
 //
 // Run guidance (see RUN_GUIDANCE, printed at the end):
 // - one worker, so that the decisions of the PIRs are applied in a comparable way;
 // - per-PIR passes, with pir_manager:max_concurrency=1 (or one PIR at a time: --only=<name> --replace), then one
 //   pass with all the PIRs at the default concurrency;
 // - totalMs includes the publishing of the decisions to the queue of the PIR, not only the engine;
-// - elasticQueries counts logical list calls, not Elasticsearch requests (a list call pages internally).
+// - elasticQueries counts logical list calls, not Elasticsearch requests (a list call pages internally);
+// - the scans (creation scans, --rescan) need the platform server running this branch with its pirRescanManager.
 
 const ADMIN_ID = '88ec0c6a-13ce-5e39-b486-354fe4a7084f';
 const NAME_PREFIX = 'PIRB-';
@@ -106,8 +137,27 @@ const RUN_GUIDANCE = [
   '    not Elasticsearch requests;',
   '  - elementsPerSecond is computed on the batch elements the engine kept, events is the raw stream events read;',
   '  - the failed batches (failed: true) are counted apart, their metrics are not summed;',
-  '  - the wall-clock lag (--watch) is the time from the PIR creation to its cursor reaching the end of the stream.',
+  '  - the wall-clock lag (--watch) is the time from the PIR creation to its cursor reaching the end of the stream;',
+  '  - the scans (creation scans with --watch, and --rescan) run inside the platform server, in its pirRescanManager:',
+  '    the dev platform must be running this branch, the script only requests and watches them;',
+  '  - waitMs is the time a scan waited for the manager (started_at - requested_at), scanMs its run (ended_at - started_at);',
+  '  - run the script that writes with APP__CHILD_LOCKING_PROCESS__ENABLED=false (locks without the server lock subprocess);',
+  '  - the scan metrics are the "[PIR-POC] rescan page" lines of the platform log, summed by the second jq command;',
+  '  - the jq commands only sum the log lines written since the start of this script (--arg since), the runs reuse the PIR ids;',
+  '  - units: processed counts the listed entities per step (an entity listed by an entity step and by the sweep counts twice);',
+  '    flagged, unchanged and out_of_period count entity x criterion pairs; published counts the flag messages pushed',
+  '    (an entity matching k steps gets k messages); expected can exceed processed (its count ignores the regardingOf',
+  '    post-filtering);',
+  '  - drainMs is the worker apply time: from the end of the scan to the moment the queue of the PIR was seen empty',
+  '    (an upper bound, the queue size comes from a 15 second cache); the script waits for it before it ends;',
+  '  - the Elasticsearch figures of a run include the state saves of the scan itself (internal-objects index).',
 ].join('\n');
+
+// Start of this run (ISO date): the jq commands ignore the log lines written before it.
+const RUN_STARTED_AT = new Date().toISOString();
+
+// The queue metrics are cached 15 seconds: a size read earlier than this after the end of a scan may predate its flags.
+const QUEUE_METRICS_TTL_MS = 15 * 1000;
 
 // The metrics fields summed by the jq command, see src/modules/pir/engine/pir-engine-metrics.ts.
 const SUMMED_METRICS = [
@@ -764,12 +814,14 @@ const buildFakeIds = (): BenchIds => ({
  * Build the jq command summing the metrics of the PIRs from the platform log.
  *
  * @param pirIds The ids of the created PIRs.
+ * @param marker The message of the log lines to sum: '[PIR-POC] batch' (live path) or '[PIR-POC] rescan page' (scans).
+ * @param since The ISO date from which the log lines are summed (the runs reuse the PIR ids).
  * @returns The command line.
  */
-const buildJqCommand = (pirIds: string[]): string => {
+const buildJqCommand = (pirIds: string[], marker: string, since: string): string => {
   const sums = SUMMED_METRICS.map((field) => `${field}: (map(.${field} // 0) | add)`).join(', ');
   const program = [
-    'map(.pir_poc_metrics | select(.pirId | IN($ids[])))',
+    'map(select(.timestamp >= $since) | .pir_poc_metrics | select(.pirId | IN($ids[])))',
     'group_by(.pirId)',
     // The failed batches are read again on the next run: they are counted apart, their metrics are not summed.
     'map({ pirId: .[0].pirId, failedBatches: (map(select(.failed == true)) | length), ok: map(select(.failed != true)) })',
@@ -777,8 +829,22 @@ const buildJqCommand = (pirIds: string[]): string => {
     'map(. + { elementsPerSecond: (if .totalMs > 0 then (.elements * 1000 / .totalMs) else null end) })',
   ].join(' | ');
 
-  return `grep -h '\\[PIR-POC\\] batch' logs/opencti.log* | jq -s --argjson ids '${JSON.stringify(pirIds)}' '${program}'`;
+  const pattern = marker.replace('[', '\\[').replace(']', '\\]');
+
+  return `grep -h '${pattern}' logs/opencti.log* | jq -s --arg since '${since}' --argjson ids '${JSON.stringify(pirIds)}' '${program}'`;
 };
+
+/**
+ * Build the jq commands summing the metrics of the PIRs: the live batches, then the rescan pages.
+ *
+ * @param pirIds The ids of the PIRs.
+ * @param since The ISO date from which the log lines are summed.
+ * @returns The two command lines, one per line, each with its label.
+ */
+const buildJqCommands = (pirIds: string[], since: string): string => [
+  `Live batches:\n${buildJqCommand(pirIds, '[PIR-POC] batch', since)}`,
+  `Rescan pages:\n${buildJqCommand(pirIds, '[PIR-POC] rescan page', since)}`,
+].join('\n');
 
 /**
  * Read a positive integer "--name=value" argument.
@@ -913,6 +979,175 @@ const watchPirsLag = async (context: AuthContext, pirIds: string[]) => {
 };
 
 /**
+ * Tell whether a rescan is over.
+ *
+ * @param state The rescan state of a PIR.
+ * @returns True when the scan is completed, failed or cancelled.
+ */
+const isRescanOver = (state: PirRescanState): boolean => ['completed', 'failed', 'cancelled'].includes(state.status);
+
+/**
+ * Compute the time between two ISO dates.
+ *
+ * @param from The first date, or null.
+ * @param to The second date, or null.
+ * @returns The milliseconds from the first date to the second one, null when one of them is missing.
+ */
+const durationMs = (from: string | null, to: string | null): number | null => {
+  if (!from || !to) {
+    return null;
+  }
+
+  return new Date(to).getTime() - new Date(from).getTime();
+};
+
+/**
+ * Read PIRs fresh from Elasticsearch, not from the cache.
+ *
+ * @param context The execution context.
+ * @param pirIds The ids of the PIRs.
+ * @returns The PIRs found, as stored.
+ */
+const loadPirsFresh = async (context: AuthContext, pirIds: string[]): Promise<BasicStoreEntityPir[]> => {
+  const wanted = new Set(pirIds);
+  const found = await fullEntitiesList<BasicStoreEntityPir>(context, SYSTEM_USER, [ENTITY_TYPE_PIR]);
+
+  return found.filter((pir) => wanted.has(pir.internal_id));
+};
+
+/**
+ * Poll the rescan state of PIRs until each scan is completed, failed or cancelled and the queue of its PIR is drained
+ * (or --watch-minutes is over), and print one row per PIR: the status, the counters, the time the scan waited for the
+ * manager (started_at - requested_at), the time it ran (ended_at - started_at) and the time the worker took to apply
+ * its flags (drainMs: from ended_at to the moment the queue of the PIR was seen empty, the queue size being read as
+ * Pir.queue_messages does). A scan is completed as soon as it has published, the worker may still have messages to
+ * apply: waiting for the queues keeps the next run, and its Elasticsearch measures, from overlapping this one. The
+ * queue is read once the 15 seconds cache of the queue metrics cannot hold a size older than the end of the scan.
+ * A PIR without a scan is not waited for.
+ *
+ * @param context The execution context.
+ * @param pirIds The ids of the PIRs whose scan is watched.
+ */
+const watchPirsRescan = async (context: AuthContext, pirIds: string[]) => {
+  const pollMs = readPositiveIntArg('poll-seconds', 5) * 1000;
+  const deadline = Date.now() + readPositiveIntArg('watch-minutes', 120) * 60 * 1000;
+  console.log(`[PIR-BENCH] Watching the rescan of ${pirIds.length} PIRs until each one is over and its queue is drained`);
+
+  // The moment each queue was seen empty after its scan, and the PIRs whose queue size could not be read.
+  const drainedAt = new Map<string, number>();
+  const drainUnknown = new Set<string>();
+  let pirs: BasicStoreEntityPir[] = [];
+
+  /**
+   * Reload the PIRs, and read the queue of those whose scan is over and whose queue was not seen empty yet.
+   */
+  const refresh = async () => {
+    pirs = await loadPirsFresh(context, pirIds);
+    for (const pir of pirs) {
+      const state = parsePirRescanState(pir);
+      const isDrainRead = state !== null
+        && isRescanOver(state)
+        && !drainedAt.has(pir.internal_id)
+        && !drainUnknown.has(pir.internal_id);
+      const readableAt = (state?.ended_at ? new Date(state.ended_at).getTime() : Date.now()) + QUEUE_METRICS_TTL_MS;
+      if (isDrainRead && Date.now() >= readableAt) {
+        try {
+          if (await getConnectorQueueSize(context, SYSTEM_USER, pir.internal_id) === 0) {
+            drainedAt.set(pir.internal_id, Date.now());
+          }
+        } catch (err) {
+          console.warn(`[PIR-BENCH] Queue size of ${pir.name} not available, its drain is not measured: ${err instanceof Error ? err.message : String(err)}`);
+          drainUnknown.add(pir.internal_id);
+        }
+      }
+    }
+  };
+
+  /**
+   * Tell whether a PIR still has to be waited for: its scan is not over, or its queue is not drained.
+   *
+   * @returns True while a scan is running or a queue is not empty.
+   */
+  const isWaiting = () => pirs.some((pir) => {
+    const state = parsePirRescanState(pir);
+    if (state === null) {
+      return false;
+    }
+
+    return !isRescanOver(state)
+      || !(drainedAt.has(pir.internal_id) || drainUnknown.has(pir.internal_id));
+  });
+  await refresh();
+  while (isWaiting() && Date.now() < deadline) {
+    await sleep(pollMs);
+    await refresh();
+  }
+
+  const rows = pirs.map((pir) => {
+    const state = parsePirRescanState(pir);
+    if (!state) {
+      return { name: pir.name, status: 'no scan' };
+    }
+    const drained = drainedAt.get(pir.internal_id);
+
+    return {
+      name: pir.name,
+      status: state.status,
+      expected: state.expected,
+      processed: state.processed,
+      flagged: state.flagged,
+      published: state.published,
+      unchanged: state.unchanged,
+      out_of_period: state.out_of_period,
+      waitMs: durationMs(state.requested_at, state.started_at),
+      scanMs: durationMs(state.started_at, state.ended_at),
+      drainMs: drained !== undefined && state.ended_at
+        ? drained - new Date(state.ended_at).getTime()
+        : null,
+      error: state.error,
+    };
+  });
+  console.table(rows);
+  console.log(JSON.stringify(rows));
+  if (pirs.some((pir) => {
+    const state = parsePirRescanState(pir);
+
+    return state !== null && !isRescanOver(state);
+  })) {
+    console.warn('[PIR-BENCH] Some scans are not over: is the platform running this branch, with its pirRescanManager? See --watch-minutes.');
+  } else if (isWaiting()) {
+    console.warn('[PIR-BENCH] Some queues are not drained: is a worker consuming them? See --watch-minutes. The next run would overlap this one.');
+  }
+};
+
+/**
+ * Request a rescan of PIRs, then watch them. A PIR whose scan is pending or running refuses the request: it is
+ * reported and not watched.
+ *
+ * @param context The execution context.
+ * @param pirs The PIRs to rescan, as stored.
+ * @param startDate The start of the period of the rescan (ISO date), null for no period.
+ */
+const rescanPirs = async (context: AuthContext, pirs: BasicStoreEntityPir[], startDate: string | null) => {
+  console.log(`[PIR-BENCH] Requesting the rescan of ${pirs.length} PIRs, period start: ${startDate ?? 'none (full rescan)'}`);
+  const requested: BasicStoreEntityPir[] = [];
+  for (const pir of pirs) {
+    try {
+      await requestPirRescan(context, SYSTEM_USER, pir.internal_id, startDate);
+      requested.push(pir);
+    } catch (err) {
+      console.warn(`[PIR-BENCH] Rescan of ${pir.name} refused: ${err instanceof Error ? err.message : String(err)}`);
+    }
+  }
+  if (requested.length === 0) {
+    return;
+  }
+  const requestedIds = requested.map((pir) => pir.internal_id);
+  await watchPirsRescan(context, requestedIds);
+  console.log(`[PIR-BENCH] Metrics per PIR, from opencti-graphql:\n${buildJqCommands(requestedIds, RUN_STARTED_AT)}\n${RUN_GUIDANCE}`);
+};
+
+/**
  * Sweep a PIR: list every entity of the subject types of its criteria, page by page, and evaluate all the criteria
  * on them by chunks of PIR_ENGINE_IDS_CHUNK, without flagging anything. Then compare the matched entities with the
  * entities the live path flagged (in-pir relationships of the PIR).
@@ -1003,8 +1238,9 @@ const sweepPirs = async (context: AuthContext, pirs: BasicStoreEntityPir[]) => {
 };
 
 /**
- * Create the bench PIRs and print their ids and the jq command to sum their metrics. With --watch, then report
- * the wall-clock lag of each PIR; with --watch-only, only watch the existing bench PIRs.
+ * Create the bench PIRs and print their ids and the jq commands to sum their metrics. With --watch, then report
+ * the wall-clock lag of each PIR and the creation scans; with --watch-only, only watch the existing bench PIRs;
+ * with --rescan, request a rescan of the existing bench PIRs and watch it.
  */
 const scriptPirBench = async () => {
   const rescanDays = Number.parseInt(readArg('rescan-days', '1'), 10);
@@ -1012,15 +1248,33 @@ const scriptPirBench = async () => {
   const isReplace = process.argv.includes('--replace');
   const isWatchOnly = process.argv.includes('--watch-only');
   const isSweep = process.argv.includes('--sweep');
+  const isRescan = process.argv.includes('--rescan');
   const isWatch = isWatchOnly || process.argv.includes('--watch');
   const onlyNames = readOnlyNames();
   if (!Number.isInteger(rescanDays) || rescanDays < 0) {
     throw new Error(`Invalid --rescan-days=${rescanDays}, expected an integer >= 0`);
   }
-  if (isDryRun && (isReplace || isWatch || isSweep)) {
-    throw new Error('--replace, --watch, --watch-only and --sweep need a running platform, they cannot be used with --dry-run');
+  if (isDryRun && (isReplace || isWatch || isSweep || isRescan)) {
+    throw new Error('--replace, --watch, --watch-only, --sweep and --rescan need a running platform, they cannot be used with --dry-run');
+  }
+  if (isRescan && (isReplace || isSweep || isWatchOnly)) {
+    throw new Error('--rescan only requests the rescan of the existing PIRs, it cannot be used with --replace, --sweep or --watch-only');
+  }
+  if (!isRescan && process.argv.some((arg) => arg.startsWith('--since-days'))) {
+    throw new Error('--since-days is the period of --rescan, it cannot be used without it');
   }
   const context = executionContext('pir-bench');
+
+  if (isRescan) {
+    const sinceDays = process.argv.some((arg) => arg.startsWith('--since-days')) ? readPositiveIntArg('since-days', 1) : null;
+    const startDate = sinceDays === null ? null : new Date(Date.now() - sinceDays * 24 * 60 * 60 * 1000).toISOString();
+    const rescanned = (await listBenchPirs(context)).filter((pir) => !onlyNames || onlyNames.includes(pir.name));
+    if (rescanned.length === 0) {
+      throw new Error('No PIRB-* PIR to rescan (create them first, or check --only)');
+    }
+    await rescanPirs(context, rescanned, startDate);
+    return;
+  }
 
   if (isSweep) {
     const swept = (await listBenchPirs(context)).filter((pir) => !onlyNames || onlyNames.includes(pir.name));
@@ -1031,7 +1285,7 @@ const scriptPirBench = async () => {
   if (isWatchOnly) {
     const watched = (await listBenchPirs(context)).filter((pir) => !onlyNames || onlyNames.includes(pir.name));
     await watchPirsLag(context, watched.map((pir) => pir.internal_id));
-    console.log(`${buildJqCommand(watched.map((pir) => pir.internal_id))}\n${RUN_GUIDANCE}`);
+    console.log(`${buildJqCommands(watched.map((pir) => pir.internal_id), RUN_STARTED_AT)}\n${RUN_GUIDANCE}`);
     return;
   }
 
@@ -1094,10 +1348,12 @@ const scriptPirBench = async () => {
   }
   console.table(created);
   const pirIds = created.map((pir) => pir.id);
-  console.log(`[PIR-BENCH] ${isDryRun ? 'Validated' : 'Created or kept'} ${created.length} PIRs. Metrics per PIR, from opencti-graphql:\n${buildJqCommand(pirIds)}`);
+  console.log(`[PIR-BENCH] ${isDryRun ? 'Validated' : 'Created or kept'} ${created.length} PIRs. Metrics per PIR, from opencti-graphql:\n${buildJqCommands(pirIds, RUN_STARTED_AT)}`);
   console.log(RUN_GUIDANCE);
   if (isWatch) {
     await watchPirsLag(context, pirIds);
+    // The creation scans (--rescan-days > 0) run in the platform server: wait for them too.
+    await watchPirsRescan(context, pirIds);
   }
 };
 
