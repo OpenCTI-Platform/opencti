@@ -82,6 +82,7 @@ const configPresetImportPreviewQuery = graphql`
           exists
           conflict
           isEnabled
+          incompatibility
           fields {
             key
             value
@@ -530,7 +531,9 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     // The choice is for an item that conflicts with the platform and is imported; the items that do not show nothing
     const hasChoice = item.conflict && isImportedItem(type.key, item.key) && type.modes.length > 1;
     // The dry run does not return the items of a type listed page by page: the row of a selected one has its own expected result
-    const result = results?.[`${type.key}/${item.key}`] ?? (item.expected && isImportedItem(type.key, item.key) ? { type: type.key, key: item.key, ...item.expected } : undefined);
+    const result = results?.[`${type.key}/${item.key}`]
+      ?? (item.expected && isImportedItem(type.key, item.key) ? { type: type.key, key: item.key, ...item.expected } : undefined)
+      ?? (item.incompatibility ? { type: type.key, key: item.key, status: 'SKIPPED', reason: item.incompatibility, code: 'incompatible_version' } : undefined);
     // The types the import hides: the row alone only says that the item is there
     // What the import does to the default of the platform (or of the entity type): a copy keeps it, any other import changes it.
     // Nothing changes for an item the platform already has as it is

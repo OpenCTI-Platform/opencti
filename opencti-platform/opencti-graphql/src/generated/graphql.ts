@@ -4700,6 +4700,7 @@ export type ConfigPresetImportItem = {
   existsAsDefault: Scalars['Boolean']['output'];
   expected?: Maybe<ConfigPresetImportExpected>;
   fields: Array<ConfigPresetImportField>;
+  incompatibility?: Maybe<Scalars['String']['output']>;
   isDefault: Scalars['Boolean']['output'];
   isEnabled?: Maybe<Scalars['Boolean']['output']>;
   key: Scalars['String']['output'];
@@ -45933,6 +45934,7 @@ export type ConfigPresetImportItemResolvers<ContextType = any, ParentType extend
   existsAsDefault?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   expected?: Resolver<Maybe<ResolversTypes['ConfigPresetImportExpected']>, ParentType, ContextType>;
   fields?: Resolver<Array<ResolversTypes['ConfigPresetImportField']>, ParentType, ContextType>;
+  incompatibility?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   isDefault?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   isEnabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
