@@ -19,14 +19,11 @@ import { Form, Formik } from 'formik';
 import React, { useState } from 'react';
 import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
-import Loader, { LoaderVariant } from '../../../../components/Loader';
-import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
-import { PirCreationFormGeneralSettingsRedisStreamQuery } from './__generated__/PirCreationFormGeneralSettingsRedisStreamQuery.graphql';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { isFilterGroupNotEmpty } from '../../../../utils/filters/filtersUtils';
 import { emptyPirCriterionFormData, PirCreationFormData } from './pir-form-utils';
 import PirCreationFormCriteria from './PirCreationFormCriteria';
-import PirCreationFormGeneralSettings, { redisStreamQuery } from './PirCreationFormGeneralSettings';
+import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
 
 interface PirCreationFormProps {
@@ -46,8 +43,6 @@ const PirCreationForm = ({
 }: PirCreationFormProps) => {
   const { t_i18n } = useFormatter();
   const [step, setStep] = useState(0);
-
-  const redisQueryRef = useQueryLoading<PirCreationFormGeneralSettingsRedisStreamQuery>(redisStreamQuery);
 
   const validation = Yup.object().shape({
     name: Yup.string().trim().required(t_i18n('This field is required')),
@@ -120,15 +115,7 @@ const PirCreationForm = ({
               />
 
               <Form>
-                {step === 0 && (
-                  <>
-                    {redisQueryRef && (
-                      <React.Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
-                        <PirCreationFormGeneralSettings redisQueryRef={redisQueryRef} />
-                      </React.Suspense>
-                    )}
-                  </>
-                )}
+                {step === 0 && <PirCreationFormGeneralSettings />}
                 {step === 1 && <PirCreationFormCriteria />}
               </Form>
             </Stack>
