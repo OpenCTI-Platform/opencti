@@ -1000,6 +1000,166 @@ describe('PIR resolver standard behavior', () => {
     }
   });
 
+  describe('rescan of a pir', () => {
+    const RESCAN_FIELDS = `
+      id
+      lastEventId
+      pir_rescan {
+        status
+        start_date
+        requested_at
+        started_at
+        ended_at
+        expected
+        processed
+        flagged
+        unchanged
+        out_of_period
+        error
+      }
+    `;
+    const ADD_RESCAN_PIR_QUERY = gql`
+      mutation PirAddRescan($input: PirAddInput!) {
+        pirAdd(input: $input) {
+          ${RESCAN_FIELDS}
+        }
+      }
+    `;
+    const RESCAN_QUERY = gql`
+      mutation PirRescan($id: ID!, $start_date: DateTime) {
+        pirRescan(id: $id, start_date: $start_date) {
+          ${RESCAN_FIELDS}
+        }
+      }
+    `;
+    const RESCAN_CANCEL_QUERY = gql`
+      mutation PirRescanCancel($id: ID!) {
+        pirRescanCancel(id: $id) {
+          ${RESCAN_FIELDS}
+        }
+      }
+    `;
+    const DELETE_RESCAN_PIR_QUERY = gql`
+      mutation pirDelete($id: ID!) {
+        pirDelete(id: $id)
+      }
+    `;
+    const DAY_MS = 24 * 3600 * 1000;
+
+    /**
+     * Create a Pir with a rescan period, as admin.
+     *
+     * @param pirRescanDays The rescan period in days.
+     * @returns The query result.
+     */
+    const addRescanPir = (pirRescanDays: number) => queryAsAdmin({
+      query: ADD_RESCAN_PIR_QUERY,
+      variables: {
+        input: {
+          name: `MyRescanPir${pirRescanDays}`,
+          pir_rescan_days: pirRescanDays,
+          pir_filters: { mode: FilterMode.And, filterGroups: [], filters: [] },
+          pir_criteria: [buildCriterion()],
+        },
+      },
+    });
+
+    it('should create a pir with a pending rescan and start lastEventId at its creation', async () => {
+      const result = await addRescanPir(30);
+      const created = result.data?.pirAdd;
+      try {
+        expect(created.pir_rescan.status).toEqual('pending');
+        const startDate = new Date(created.pir_rescan.start_date).getTime();
+        expect(Math.abs(startDate - (Date.now() - 30 * DAY_MS))).toBeLessThan(ONE_MINUTE);
+        const lastEventTime = Number(created.lastEventId.split('-')[0]);
+        expect(Math.abs(lastEventTime - Date.now())).toBeLessThan(ONE_MINUTE);
+        expect(created.pir_rescan.expected).toEqual(0);
+        expect(created.pir_rescan.processed).toEqual(0);
+        expect(created.pir_rescan.error).toBeNull();
+      } finally {
+        await queryAsAdmin({ query: DELETE_RESCAN_PIR_QUERY, variables: { id: created.id } });
+      }
+    });
+
+    it('should create a pir without rescan when the period is 0', async () => {
+      const result = await addRescanPir(0);
+      const created = result.data?.pirAdd;
+      try {
+        expect(created.pir_rescan).toBeNull();
+        const lastEventTime = Number(created.lastEventId.split('-')[0]);
+        expect(Math.abs(lastEventTime - Date.now())).toBeLessThan(ONE_MINUTE);
+      } finally {
+        await queryAsAdmin({ query: DELETE_RESCAN_PIR_QUERY, variables: { id: created.id } });
+      }
+    });
+
+    it('should refuse a rescan while one is pending, then cancel and request again', async () => {
+      const created = (await addRescanPir(30)).data?.pirAdd;
+      try {
+        const refused = await queryAsAdmin({ query: RESCAN_QUERY, variables: { id: created.id } });
+        expect(refused.errors?.[0].message).toEqual('A rescan is already pending or running for this PIR');
+
+        const cancelled = await queryAsAdmin({ query: RESCAN_CANCEL_QUERY, variables: { id: created.id } });
+        expect(cancelled.data?.pirRescanCancel.pir_rescan.status).toEqual('cancelled');
+        expect(cancelled.data?.pirRescanCancel.pir_rescan.ended_at).not.toBeNull();
+
+        const cancelledAgain = await queryAsAdmin({ query: RESCAN_CANCEL_QUERY, variables: { id: created.id } });
+        expect(cancelledAgain.errors?.[0].message).toEqual('No rescan to cancel for this PIR');
+
+        const requested = await queryAsAdmin({ query: RESCAN_QUERY, variables: { id: created.id } });
+        expect(requested.data?.pirRescan.pir_rescan.status).toEqual('pending');
+        expect(requested.data?.pirRescan.pir_rescan.start_date).toBeNull();
+      } finally {
+        await queryAsAdmin({ query: DELETE_RESCAN_PIR_QUERY, variables: { id: created.id } });
+      }
+    });
+
+    it('should request a rescan with a start date', async () => {
+      const created = (await addRescanPir(0)).data?.pirAdd;
+      try {
+        const startDate = '2026-01-10T00:00:00.000Z';
+        const requested = await queryAsAdmin({
+          query: RESCAN_QUERY,
+          variables: { id: created.id, start_date: startDate },
+        });
+        expect(requested.data?.pirRescan.pir_rescan.status).toEqual('pending');
+        expect(new Date(requested.data?.pirRescan.pir_rescan.start_date).toISOString()).toEqual(startDate);
+      } finally {
+        await queryAsAdmin({ query: DELETE_RESCAN_PIR_QUERY, variables: { id: created.id } });
+      }
+    });
+
+    it('should not cancel when there is no rescan', async () => {
+      const created = (await addRescanPir(0)).data?.pirAdd;
+      try {
+        const result = await queryAsAdmin({ query: RESCAN_CANCEL_QUERY, variables: { id: created.id } });
+        expect(result.errors?.[0].message).toEqual('No rescan to cancel for this PIR');
+      } finally {
+        await queryAsAdmin({ query: DELETE_RESCAN_PIR_QUERY, variables: { id: created.id } });
+      }
+    });
+
+    it('should still refuse to patch pir_rescan with pirFieldPatch', async () => {
+      const created = (await addRescanPir(0)).data?.pirAdd;
+      try {
+        const PATCH_QUERY = gql`
+          mutation PirPatchRescan($id: ID!, $input: [EditInput!]!) {
+            pirFieldPatch(id: $id, input: $input) {
+              id
+            }
+          }
+        `;
+        const result = await queryAsAdmin({
+          query: PATCH_QUERY,
+          variables: { id: created.id, input: [{ key: 'pir_rescan', value: ['{}'] }] },
+        });
+        expect(result.errors?.[0].message).toEqual('Error while updating the PIR, invalid or forbidden key.');
+      } finally {
+        await queryAsAdmin({ query: DELETE_RESCAN_PIR_QUERY, variables: { id: created.id } });
+      }
+    });
+  });
+
   it('should pir deleted', async () => {
     const DELETE_QUERY = gql`
       mutation pirDelete($id: ID!) {

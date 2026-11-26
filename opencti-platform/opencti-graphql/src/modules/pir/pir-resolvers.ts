@@ -13,8 +13,9 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import type { Resolvers } from '../../generated/graphql';
+import type { PirRescanStatus, Resolvers } from '../../generated/graphql';
 import {
+  cancelPirRescan,
   deletePir,
   findById,
   findPirContainers,
@@ -27,12 +28,14 @@ import {
   pirRelationshipsDistribution,
   pirRelationshipsMultiTimeSeries,
   pirUnflagElement,
+  requestPirRescan,
   updatePir,
 } from './pir-domain';
 import { getAuthorizedMembers } from '../../utils/authorizedMembers';
 import { getUserAccessRight } from '../../utils/access';
 import { getConnectorQueueSize } from '../connector/connector-rabbitmq';
 import { loadCreators } from '../../database/members';
+import { parsePirRescanState } from './rescan/pir-rescan-state';
 
 const pirResolvers: Resolvers = {
   Query: {
@@ -50,6 +53,18 @@ const pirResolvers: Resolvers = {
     pirContainers: (pir, args, context) => findPirContainers(context, context.user, pir, args),
     authorizedMembers: (pir, _, context) => getAuthorizedMembers(context, context.user, pir),
     currentUserAccessRight: (pir, _, context) => getUserAccessRight(context.user, pir),
+    pir_rescan: (pir) => {
+      const state = parsePirRescanState(pir);
+      if (!state) {
+        return null;
+      }
+      const { step: _step, after: _after, ...exposed } = state;
+
+      return {
+        ...exposed,
+        status: exposed.status as PirRescanStatus,
+      };
+    },
     queue_messages: async (pir, _, context) => getConnectorQueueSize(context, context.user, pir.id),
   },
   PirRelationship: {
@@ -61,6 +76,13 @@ const pirResolvers: Resolvers = {
     pirFieldPatch: (_, { id, input }, context) => updatePir(context, context.user, id, input),
     pirEditAuthorizedMembers: (_, { id, input }, context) => pirEditAuthorizedMembers(context, context.user, id, input),
     pirDelete: (_, { id }, context) => deletePir(context, context.user, id),
+    pirRescan: (_, { id, start_date }, context) => requestPirRescan(
+      context,
+      context.user,
+      id,
+      start_date ? new Date(start_date).toISOString() : null,
+    ),
+    pirRescanCancel: (_, { id }, context) => cancelPirRescan(context, context.user, id),
     pirFlagElement: (_, { id, input }, context) => pirFlagElement(context, context.user, id, input),
     pirUnflagElement: (_, { id, input }, context) => pirUnflagElement(context, context.user, id, input),
   },

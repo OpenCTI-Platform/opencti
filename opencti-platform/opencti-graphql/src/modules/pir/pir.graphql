@@ -52,6 +52,28 @@ type PirInformation {
     pir_explanation: [PirExplanation!]!
 }
 
+enum PirRescanStatus {
+    pending
+    running
+    completed
+    cancelled
+    failed
+}
+
+type PirRescan {
+    status: PirRescanStatus!
+    start_date: DateTime
+    requested_at: DateTime!
+    started_at: DateTime
+    ended_at: DateTime
+    expected: Int!
+    processed: Int!
+    flagged: Int!
+    unchanged: Int!
+    out_of_period: Int!
+    error: String
+}
+
 type Pir implements InternalObject & BasicObject {
     id: ID!
     entity_type: String!
@@ -70,6 +92,7 @@ type Pir implements InternalObject & BasicObject {
     pir_rescan_days: Int!
     pir_criteria: [PirCriterion!]!
     pir_filters: String!
+    pir_rescan: PirRescan
     lastEventId: String!
     authorizedMembers: [MemberAccess!]!
     currentUserAccessRight: String
@@ -282,6 +305,8 @@ type Mutation {
     pirFieldPatch(id: ID!, input: [EditInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirEditAuthorizedMembers(id: ID!, input:[MemberAccessInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirDelete(id: ID!): ID @auth(for: [PIRAPI_PIRUPDATE])
+    pirRescan(id: ID!, start_date: DateTime): Pir @auth(for: [PIRAPI_PIRUPDATE])
+    pirRescanCancel(id: ID!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirFlagElement(id: ID!, input: PirFlagElementInput!): ID @auth(for: [BYPASS])
     pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID @auth(for: [BYPASS])
 }

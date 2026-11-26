@@ -13,7 +13,6 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import { now } from 'moment';
 import * as R from 'ramda';
 import type { AuthContext, AuthUser } from '../../types/user';
 import {
@@ -55,7 +54,7 @@ import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering
 import { INSTANCE_DYNAMIC_REGARDING_OF, INSTANCE_REGARDING_OF, OBJECT_CONTAINS_FILTER, RELATION_TYPE_SUBFILTER } from '../../utils/filtering/filtering-constants';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { editAuthorizedMembers } from '../../utils/authorizedMembers';
-import { isBypassUser, MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW } from '../../utils/access';
+import { isBypassUser, MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW, PIR_MANAGER_USER } from '../../utils/access';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 import { READ_INDEX_HISTORY } from '../../database/utils';
 import { ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY } from '../../schema/internalObject';
@@ -63,6 +62,8 @@ import { elPaginate, type PaginateOpts } from '../../database/engine';
 import { registerConnectorQueues, unregisterConnector } from '../connector/connector-rabbitmq';
 import { lockResources } from '../../lock/master-lock';
 import type { LogConnection } from '../../types/log';
+import type { PirRescanState } from './rescan/pir-rescan-types';
+import { newPirRescanState, parsePirRescanState, serializePirRescanState } from './rescan/pir-rescan-state';
 
 export const findById = async (context: AuthContext, user: AuthUser, id: string) => {
   await checkEnterpriseEdition(context);
@@ -194,7 +195,9 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
   // Pir filters are evaluated on stream events, they must be compatible with stix matching
   await validateFilterGroupForStixMatch(context, user, input.pir_filters);
   // -- create Pir --
-  const rescanStartDate = now() - (input.pir_rescan_days * 24 * 3600 * 1000); // rescan start date in milliseconds
+  // The live engine starts at the creation of the PIR, the past is covered by the rescan (if any).
+  const creationTime = Date.now();
+  const rescanStartDate = new Date(creationTime - (input.pir_rescan_days * 24 * 3600 * 1000)).toISOString();
   const authorized_members = input.authorized_members ?? [
     {
       id: user.id,
@@ -207,7 +210,8 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
   ];
   const finalInput = {
     ...serializePir(input),
-    lastEventId: `${rescanStartDate}-0`,
+    lastEventId: `${creationTime}-0`,
+    ...(input.pir_rescan_days > 0 ? { pir_rescan: serializePirRescanState(newPirRescanState(rescanStartDate)) } : {}),
     authorized_members,
   };
   const created: BasicStoreEntityPir = await createEntity(
@@ -253,6 +257,129 @@ export const updatePir = async (context: AuthContext, user: AuthUser, pirId: str
   }
   return editInternalObject<StoreEntityPir>(context, user, pirId, ENTITY_TYPE_PIR, input, opts);
 };
+
+/**
+ * Load a PIR from the database, with the rights of the user.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param pirId The id of the PIR.
+ * @returns The stored PIR.
+ */
+const loadPirForRescan = async (context: AuthContext, user: AuthUser, pirId: string) => {
+  await checkEnterpriseEdition(context);
+  const pir = await storeLoadById<BasicStoreEntityPir>(context, user, pirId, ENTITY_TYPE_PIR);
+  if (!pir) {
+    throw FunctionalError('No PIR found', { pirId });
+  }
+
+  return pir;
+};
+
+/**
+ * Write the rescan state of a PIR.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param pirId The id of the PIR.
+ * @param state The state to store.
+ * @param opts Audit log options.
+ * @returns The updated PIR.
+ */
+const writePirRescanState = (
+  context: AuthContext,
+  user: AuthUser,
+  pirId: string,
+  state: PirRescanState,
+  opts: { auditLogEnabled?: boolean } = {},
+) => editInternalObject<StoreEntityPir>(
+  context,
+  user,
+  pirId,
+  ENTITY_TYPE_PIR,
+  [{ key: 'pir_rescan', value: [serializePirRescanState(state)] }],
+  opts,
+);
+
+/**
+ * Request a rescan of a PIR. It is refused while another one is pending or running.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param pirId The id of the PIR.
+ * @param startDate Start of the period to rescan (ISO date), null for no period.
+ * @returns The updated PIR.
+ */
+export const requestPirRescan = async (
+  context: AuthContext,
+  user: AuthUser,
+  pirId: string,
+  startDate: string | null,
+) => {
+  const pir = await loadPirForRescan(context, user, pirId);
+  const current = parsePirRescanState(pir);
+  if (current?.status === 'pending' || current?.status === 'running') {
+    throw FunctionalError('A rescan is already pending or running for this PIR', { pirId });
+  }
+
+  return writePirRescanState(
+    context,
+    user,
+    pirId,
+    newPirRescanState(startDate),
+  );
+};
+
+/**
+ * Cancel the pending or running rescan of a PIR.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param pirId The id of the PIR.
+ * @returns The updated PIR.
+ */
+export const cancelPirRescan = async (
+  context: AuthContext,
+  user: AuthUser,
+  pirId: string,
+) => {
+  const pir = await loadPirForRescan(context, user, pirId);
+  const current = parsePirRescanState(pir);
+  if (current?.status !== 'pending' && current?.status !== 'running') {
+    throw FunctionalError('No rescan to cancel for this PIR', { pirId });
+  }
+
+  return writePirRescanState(
+    context,
+    user,
+    pirId,
+    {
+      ...current,
+      status: 'cancelled',
+      ended_at: new Date().toISOString(),
+    },
+  );
+};
+
+/**
+ * Save the progress of the rescan of a PIR, as the PIR manager, without audit log.
+ *
+ * @param context To be able to call engine.
+ * @param pirId The id of the PIR.
+ * @param state The state to store.
+ * @returns The updated PIR.
+ */
+export const savePirRescanState = (
+  context: AuthContext,
+  pirId: string,
+  state: PirRescanState,
+) => writePirRescanState(
+  context,
+  PIR_MANAGER_USER,
+  pirId,
+  state,
+  { auditLogEnabled: false },
+);
 
 /**
  * Flag a source for a PIR: the explanations replace the ones of the same criteria on the

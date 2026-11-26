@@ -9629,6 +9629,8 @@ type Mutation {
   pirEditAuthorizedMembers(id: ID!, input: [MemberAccessInput!]!): Pir
   pirFieldPatch(id: ID!, input: [EditInput!]!): Pir
   pirFlagElement(id: ID!, input: PirFlagElementInput!): ID
+  pirRescan(id: ID!, start_date: DateTime): Pir
+  pirRescanCancel(id: ID!): Pir
   pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID
   playbookAdd(input: PlaybookAddInput!): Playbook
   playbookAddLink(id: ID!, input: PlaybookAddLinkInput!): String!
@@ -11251,6 +11253,7 @@ type Pir implements BasicObject & InternalObject {
   pirContainers(after: ID, filters: FilterGroup, first: Int, orderBy: ContainersOrdering, orderMode: OrderingMode, search: String): ContainerConnection
   pir_criteria: [PirCriterion!]!
   pir_filters: String!
+  pir_rescan: PirRescan
   pir_rescan_days: Int!
   pir_type: PirType!
   queue_messages: Int!
@@ -11389,6 +11392,28 @@ input PirRelationshipsTimeSeriesParameters {
   pirId: ID!
   relationship_type: [String]
   search: String
+}
+
+type PirRescan {
+  ended_at: DateTime
+  error: String
+  expected: Int!
+  flagged: Int!
+  out_of_period: Int!
+  processed: Int!
+  requested_at: DateTime!
+  start_date: DateTime
+  started_at: DateTime
+  status: PirRescanStatus!
+  unchanged: Int!
+}
+
+enum PirRescanStatus {
+  cancelled
+  completed
+  failed
+  pending
+  running
 }
 
 type PirRule {
