@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { convertStoreToStix_2_1 } from '../../../src/database/stix-2-1-converter';
+import { internalLoadById } from '../../../src/database/middleware-loader';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { addLabel } from '../../../src/domain/label';
 import { addKillChainPhase } from '../../../src/domain/killChainPhase';
@@ -28,7 +29,7 @@ import { buildRuleProfile } from '../../../src/modules/pir/engine/pir-engine-rul
 import type { BatchElement, Candidate } from '../../../src/modules/pir/engine/pir-engine-types';
 import { newPirEngineMetrics, type PirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { evaluateRule, type EvaluateRuleOptions, PIR_ENGINE_IDS_CHUNK, type RuleResult } from '../../../src/modules/pir/engine/pir-engine-evaluate';
-import { evaluatePirSubjects } from '../../../src/modules/pir/engine/pir-engine';
+import { evaluatePirSubjects, toExplanation } from '../../../src/modules/pir/engine/pir-engine';
 
 const PREFIX = 'pir-engine-evaluate';
 
@@ -289,6 +290,10 @@ describe('Pir engine: evaluateRule()', () => {
       objects: [m1.id, a1.id],
       createdBy: o1.id,
     }, ENTITY_TYPE_CONTAINER_REPORT);
+    // Creating an element with references updates it once more: reload it for the updated_at the evidence carries.
+    r1 = await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, r1.id);
+    m2ExploitsV1 = await internalLoadById<BasicStoreRelation>(testContext, ADMIN_USER, m2ExploitsV1.id);
+    a1UsesM1 = await internalLoadById<BasicStoreRelation>(testContext, ADMIN_USER, a1UsesM1.id);
 
     // A stored PIR referencing A1 in a fromId rule puts A1 in the resolved filters cache, as in production.
     storedPir = await pirAdd(testContext, ADMIN_USER, {
@@ -392,7 +397,7 @@ describe('Pir engine: evaluateRule()', () => {
     );
 
     expect([...result.keys()]).toEqual([m1.id]);
-    expect(result.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null }]);
+    expect(result.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null, updatedAt: a1UsesM1.updated_at }]);
     // The payload is the gate, Elasticsearch collects the complete evidence (ruling R-T4-1).
     expect(metrics.rulesFromPayload).toBe(1);
     expect(metrics.rulesFromElastic).toBe(1);
@@ -474,7 +479,7 @@ describe('Pir engine: evaluateRule()', () => {
     const result = await evaluate(pir, [candidateOf(m1)], elements, metrics);
 
     expect([...result.keys()]).toEqual([m1.id]);
-    expect(result.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null }]);
+    expect(result.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null, updatedAt: a1UsesM1.updated_at }]);
     expect(metrics.rulesFromElastic).toBe(1);
     expect(metrics.elasticQueries).toBe(1);
   });
@@ -490,7 +495,7 @@ describe('Pir engine: evaluateRule()', () => {
     const result = await evaluate(pir, [candidateOf(a1), candidateOf(m1)], elements, metrics);
 
     expect([...result.keys()]).toEqual([m1.id]);
-    expect(result.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null }]);
+    expect(result.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null, updatedAt: a1UsesM1.updated_at }]);
   });
 
   it('negative sightings are ignored', async () => {
@@ -517,8 +522,8 @@ describe('Pir engine: evaluateRule()', () => {
     const result = await evaluate(pir, [candidateOf(m1), candidateOf(a1), candidateOf(m2)], [], metrics);
 
     expect(new Set(result.keys())).toEqual(new Set([m1.id, a1.id]));
-    expect(result.get(m1.id)).toEqual([{ elementId: r1.id, authorId: o1.id }]);
-    expect(result.get(a1.id)).toEqual([{ elementId: r1.id, authorId: o1.id }]);
+    expect(result.get(m1.id)).toEqual([{ elementId: r1.id, authorId: o1.id, updatedAt: r1.updated_at }]);
+    expect(result.get(a1.id)).toEqual([{ elementId: r1.id, authorId: o1.id, updatedAt: r1.updated_at }]);
     expect(metrics.rulesFromElastic).toBe(1);
 
     // The other objects of R1 are not candidates: they get nothing.
@@ -538,7 +543,7 @@ describe('Pir engine: evaluateRule()', () => {
     const result = await evaluate(pir, [candidateOf(m1), candidateOf(a1), candidateOf(m2)], elements, metrics);
 
     expect(new Set(result.keys())).toEqual(new Set([m1.id, a1.id]));
-    expect(result.get(a1.id)).toEqual([{ elementId: r1.id, authorId: o1.id }]);
+    expect(result.get(a1.id)).toEqual([{ elementId: r1.id, authorId: o1.id, updatedAt: r1.updated_at }]);
     expect(metrics.rulesFromPayload).toBe(1);
     // A1's standard id is not in the batch (one query), then one query collects the complete evidence (R-T4-1).
     expect(metrics.rulesFromElastic).toBe(1);
@@ -556,7 +561,7 @@ describe('Pir engine: evaluateRule()', () => {
 
     expect([...result.keys()]).toEqual([m2.id]);
     // The author is read from the relationship stored in Elasticsearch.
-    expect(result.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
+    expect(result.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id, updatedAt: m2ExploitsV1.updated_at }]);
     expect(metrics.d24Lookups).toBe(1);
   });
 
@@ -588,8 +593,8 @@ describe('Pir engine: evaluateRule()', () => {
     const fromElastic = await evaluate(pir, [candidateOf(m2)], [], elasticMetrics);
     const fromPayload = await evaluate(pir, [candidateOf(m2)], toElements([await loadStix(m2ExploitsV1.id)]), payloadMetrics);
 
-    expect(fromElastic.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
-    expect(fromPayload.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
+    expect(fromElastic.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id, updatedAt: m2ExploitsV1.updated_at }]);
+    expect(fromPayload.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id, updatedAt: m2ExploitsV1.updated_at }]);
     expect(payloadMetrics.rulesFromPayload).toBe(1);
   });
 
@@ -687,10 +692,22 @@ describe('Pir engine: evaluateRule()', () => {
     const results = await evaluatePirSubjects(testContext, sweptPir, [candidateOf(m1), candidateOf(m2), candidateOf(a1)], metrics);
 
     expect([...(results.get(pir.pir_criteria[0].id)?.keys() ?? [])]).toEqual([m1.id]);
-    expect(results.get(pir.pir_criteria[0].id)?.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null }]);
+    expect(results.get(pir.pir_criteria[0].id)?.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null, updatedAt: a1UsesM1.updated_at }]);
     expect([...(results.get(spyware.id)?.keys() ?? [])]).toEqual([m1.id]);
     // A1 is not a subject type of any criterion: M1 and M2 are checked once per criterion.
     expect(metrics.criteriaRechecked).toBe(4);
     expect(metrics.rulesFromElastic).toBe(2);
+  });
+
+  it('toExplanation keeps only the element and author of the evidence, not its date', async () => {
+    const pir = parsePir(storedPir);
+    const metrics = newPirEngineMetrics(pir.id);
+    const evidence = (await evaluate(pir, [candidateOf(m1)], [], metrics)).get(m1.id) ?? [];
+
+    expect(evidence[0].updatedAt).toBe(a1UsesM1.updated_at);
+    expect(toExplanation(pir.pir_criteria[0].id, evidence)).toEqual({
+      criterion: { id: pir.pir_criteria[0].id },
+      dependencies: [{ element_id: a1UsesM1.id, author_id: null }],
+    });
   });
 });

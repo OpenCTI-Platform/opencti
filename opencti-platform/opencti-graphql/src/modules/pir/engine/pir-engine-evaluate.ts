@@ -53,6 +53,9 @@ export interface Evidence {
   elementId: string;
   // Internal id of the author of the relationship or container.
   authorId?: string | null;
+  // Last update (ISO date) of the relationship, sighting or container, when read from Elasticsearch. Absent on the
+  // subject itself (entity rule) and on evidence taken from a payload.
+  updatedAt?: string;
 }
 
 // Candidate id → evidence. A candidate absent from the map does not satisfy the rule.
@@ -88,6 +91,8 @@ interface RelationshipRecord {
   fromId: string;
   toId: string;
   authorId: string | null;
+  // Last update (ISO date), absent for a record built from a payload.
+  updatedAt?: string;
 }
 
 // A dynamicFrom / dynamicTo filter of a relationship rule (D24).
@@ -350,6 +355,19 @@ const authorOfPayload = (stix: StixObject): string | null => {
 };
 
 /**
+ * Turn the updated_at of a stored element into an ISO date. The store types say Date, Elasticsearch returns an ISO
+ * string: both are converted.
+ *
+ * @param updatedAt The updated_at of the element.
+ * @returns The ISO date, undefined when the element has none.
+ */
+const toIsoDate = (updatedAt: Date | string | undefined | null): string | undefined => {
+  return updatedAt
+    ? new Date(updatedAt).toISOString()
+    : undefined;
+};
+
+/**
  * Turn a relationship read from Elasticsearch into a record. Its author is there even though list queries leave
  * out the rel_* fields by default (withoutRels): created-by is always fetched as a docvalue field (REL_DEFAULT_FETCH).
  *
@@ -361,6 +379,7 @@ const toRelationshipRecord = (relationship: BasicStoreRelation): RelationshipRec
   fromId: relationship.fromId,
   toId: relationship.toId,
   authorId: relationship[RELATION_CREATED_BY] ?? null,
+  updatedAt: toIsoDate(relationship.updated_at),
 });
 
 /**
@@ -614,6 +633,7 @@ const listMatchingRelationships = async (
       {
         ...sideArgs,
         filters: relaxedFilters,
+        baseFields: ['updated_at'],
       },
     ));
     relationships.push(...found.map(toRelationshipRecord));
@@ -645,7 +665,10 @@ const listMatchingRelationships = async (
       context,
       PIR_MANAGER_USER,
       RELATIONSHIP_QUERY_TYPES,
-      { filters: andFilterGroups(singleFilterGroup(IDS_FILTER, idsChunk), resolvedFilters, pir.pir_filters, NOT_NEGATIVE_FILTERS) },
+      {
+        filters: andFilterGroups(singleFilterGroup(IDS_FILTER, idsChunk), resolvedFilters, pir.pir_filters, NOT_NEGATIVE_FILTERS),
+        baseFields: ['updated_at'],
+      },
     ));
     matched.push(...found.map(toRelationshipRecord));
   }
@@ -722,6 +745,7 @@ const evaluateRelationshipRule = async (
     addEvidence(result, endIdOf(relationship, subjectSide), {
       elementId: relationship.id,
       authorId: relationship.authorId,
+      updatedAt: relationship.updatedAt,
     });
   });
 
@@ -828,6 +852,7 @@ const evaluateContainerRule = async (
     const args = {
       filters: andFilterGroups(singleFilterGroup(OBJECT_CONTAINS_FILTER, idsChunk), evidenceFilters),
       withoutRels: false,
+      baseFields: ['updated_at'],
     };
     const found = await timeElastic(metrics, () => fullEntitiesList<BasicStoreEntity>(
       context,
@@ -842,6 +867,7 @@ const evaluateContainerRule = async (
         .forEach((objectId) => addEvidence(result, objectId, {
           elementId: container.internal_id,
           authorId: container[RELATION_CREATED_BY] ?? null,
+          updatedAt: toIsoDate(container.updated_at),
         }));
     });
   }

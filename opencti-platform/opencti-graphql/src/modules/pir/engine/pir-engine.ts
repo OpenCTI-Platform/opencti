@@ -436,7 +436,7 @@ const selectCriteria = (pir: ParsedPir, profiles: Map<string, RuleProfile>, entr
  * @param metrics The metrics of the batch.
  * @returns The current explanations by candidate id, for the flagged candidates only.
  */
-const loadCurrentExplanations = async (
+export const loadCurrentExplanations = async (
   context: AuthContext,
   pir: ParsedPir,
   candidateIds: string[],
@@ -589,7 +589,7 @@ const isOwnObjectOf = (rule: ParsedPirRule, candidateId: string, source: Candida
  * @param evidence The evidence of its satisfied rules.
  * @returns The explanation.
  */
-const toExplanation = (criterionId: string, evidence: Evidence[]): PirExplanation => ({
+export const toExplanation = (criterionId: string, evidence: Evidence[]): PirExplanation => ({
   criterion: { id: criterionId },
   dependencies: R.uniqBy((dependency) => dependency.element_id, evidence.map((item) => ({
     element_id: item.elementId,
@@ -604,7 +604,7 @@ const toExplanation = (criterionId: string, evidence: Evidence[]): PirExplanatio
  * @param current The current explanation.
  * @returns True if nothing changed.
  */
-const isSameExplanation = (explanation: PirExplanation, current: PirExplanation) => {
+export const isSameExplanation = (explanation: PirExplanation, current: PirExplanation) => {
   /**
    * Turn the dependencies of an explanation into comparable keys.
    *
