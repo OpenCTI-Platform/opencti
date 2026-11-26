@@ -13,103 +13,157 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import React, { PropsWithChildren } from 'react';
-import { PreloadedQuery, usePreloadedQuery } from 'react-relay';
-import { ChipProps } from '@mui/material/Chip';
-import Tooltip from '@mui/material/Tooltip';
+import React from 'react';
+import { Chip } from '@filigran/design-system';
 import { useTheme } from '@mui/material/styles';
-import { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
-import useQueryLoading from '../../../utils/hooks/useQueryLoading';
-import { FilterValuesContentQuery } from '../../../components/__generated__/FilterValuesContentQuery.graphql';
-import { filterValuesContentQuery } from '../../../components/FilterValuesContent';
-import { isFilterGroupNotEmpty, normalizeFilterGroupForBackend } from '../../../utils/filters/filtersUtils';
+import FilterIconButton from '../../../components/FilterIconButton';
+import type { FilterIconButtonVariant } from '../../../components/FilterIconButtonContainer';
 import { useFormatter } from '../../../components/i18n';
 import type { Theme } from '../../../components/Theme';
-import Tag from '@common/tag/Tag';
+import Label from '../../../components/common/label/Label';
+import { hasPirRules, parsePirRuleFilters } from './pir-utils';
 
-interface PirFiltersDisplayComponentProps extends PropsWithChildren {
-  size?: ChipProps['size'];
-  full?: boolean;
-  criteria: FilterGroup[];
-  queryRef: PreloadedQuery<FilterValuesContentQuery>;
+export interface PirRuleDisplayData {
+  kind: string;
+  subject_side?: string | null;
+  filters: string;
 }
 
-const PirCriteriaDisplayComponent = ({
-  queryRef,
-  criteria,
-  full = false,
-  children,
-}: PirFiltersDisplayComponentProps) => {
-  const theme = useTheme<Theme>();
-  const { t_i18n } = useFormatter();
-  const { filtersRepresentatives } = usePreloadedQuery(filterValuesContentQuery, queryRef);
+// A criterion stored before the rules model ({ filters, weight }) has no subject types, mode nor rules.
+export interface PirCriterionDisplayData {
+  id: string;
+  weight: number;
+  subject_types?: readonly string[] | null;
+  mode?: string | null;
+  rules?: ReadonlyArray<PirRuleDisplayData> | null;
+}
 
-  const data = Object.values(Object.groupBy(criteria.flatMap(({ filters }) => {
-    const relationship = filters.find((filter) => filter.key.includes('entity_type'))?.values[0];
-    const targetId = filters.find((filter) => filter.key.includes('toId'))?.values[0];
-    const target = filtersRepresentatives.find((rep) => rep.representativeId === targetId)?.value;
-    if (!relationship || !target) return [];
-    return { relationship, target };
-  }), ({ relationship }) => relationship));
+interface PirCriteriaDisplayProps {
+  criteria: ReadonlyArray<PirCriterionDisplayData>;
+  variant?: FilterIconButtonVariant;
+}
 
-  return (
-    <div style={{ display: 'flex', gap: theme.spacing(1) }}>
-      {data.flatMap((relationships, i) => {
-        if (!relationships || relationships?.length === 0) return [];
-        const { relationship } = relationships[0];
-        const targets = relationships.map((r) => r.target);
-        const shortTargets = targets.slice(0, 2);
-        const fullTargetsStr = `${t_i18n(`relationship_${relationship}`)}: ${targets.join(', ')}`;
-        let shortTargetsStr = `${t_i18n(`relationship_${relationship}`)}: ${shortTargets.join(', ')}`;
-        const lengthDiff = targets.length - shortTargets.length;
-        if (lengthDiff > 0) shortTargetsStr += `... +${lengthDiff}`;
-
-        return (
-          <Tooltip
-            key={i}
-            title={fullTargetsStr}
-            slotProps={{
-              tooltip: {
-                sx: {
-                  textTransform: 'capitalize',
-                  backgroundColor: 'black',
-                },
-              },
-            }}
-          >
-            {children ? <div>{children}</div> : (
-              <Tag
-                label={full ? fullTargetsStr : shortTargetsStr}
-              />
-            )}
-          </Tooltip>
-        );
-      })}
-    </div>
-  );
+/**
+ * Entity types a rule filters on, used to resolve the filter keys of its chips:
+ * the subject types for an entity rule, the relationship types for a relationship rule
+ * and the containers for a container rule.
+ *
+ * @param kind Kind of the rule.
+ * @param subjectTypes Subject types of the criterion holding the rule.
+ * @returns The entity types of the rule's filters.
+ */
+const ruleEntityTypes = (
+  kind: string,
+  subjectTypes: readonly string[],
+): string[] => {
+  if (kind === 'relationship') return ['stix-core-relationship', 'stix-sighting-relationship'];
+  if (kind === 'container') return ['Container'];
+  return subjectTypes.length > 0
+    ? [...subjectTypes]
+    : ['Stix-Core-Object'];
 };
 
-type PirCriteriaDisplayProps = Omit<PirFiltersDisplayComponentProps, 'queryRef'>;
+/**
+ * Read-only display of the criteria of a PIR (D15): one block per criterion with its subject types
+ * and weight, then one line per rule made of a kind chip (plus its subject side for a relationship rule)
+ * and the rule's filters, with the mode of the criterion between two rules. A criterion without rules
+ * (old shape) is shown as unsupported, and rule filters that cannot be parsed as an empty group.
+ *
+ * @param props.criteria Criteria to display, rule filters being JSON strings.
+ * @param props.variant Variant of the filters display, e.g. `small` inside a table cell.
+ */
+const PirCriteriaDisplay = ({
+  criteria,
+  variant,
+}: PirCriteriaDisplayProps) => {
+  const theme = useTheme<Theme>();
+  const { t_i18n } = useFormatter();
 
-const PirCriteriaDisplay = ({ criteria, ...props }: PirCriteriaDisplayProps) => {
-  const filters = normalizeFilterGroupForBackend({
-    mode: 'and',
-    filters: [],
-    filterGroups: criteria,
-  });
-  if (!filters || !isFilterGroupNotEmpty((filters))) return null;
+  /**
+   * Translates the kind of a rule.
+   *
+   * @param kind Kind of the rule.
+   * @returns The label of the kind.
+   */
+  const kindLabel = (kind: string) => {
+    if (kind === 'relationship') return t_i18n('Relationship');
+    if (kind === 'container') return t_i18n('Container');
+    return t_i18n('Entity');
+  };
 
-  const filtersRepresentativesQueryRef = useQueryLoading<FilterValuesContentQuery>(
-    filterValuesContentQuery,
-    { filters },
-  );
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        gap: theme.spacing(1.5),
+      }}
+    >
+      {criteria.map((criterion, criterionIndex) => (
+        <div
+          key={criterion.id ?? criterionIndex}
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: theme.spacing(1),
+            padding: theme.spacing(1),
+            border: `1px solid ${theme.palette.divider}`,
+            borderRadius: 4,
+          }}
+        >
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              alignItems: 'center',
+              gap: theme.spacing(0.5),
+            }}
+          >
+            {(criterion.subject_types ?? []).map((type) => (
+              <Chip
+                key={type}
+                label={t_i18n(`entity_${type}`)}
+              />
+            ))}
+            <Chip label={`${t_i18n('Weight')}: ${criterion.weight}`} />
+          </div>
 
-  return filtersRepresentativesQueryRef && (
-    <PirCriteriaDisplayComponent
-      {...props}
-      criteria={criteria}
-      queryRef={filtersRepresentativesQueryRef}
-    />
+          {!hasPirRules(criterion) && (
+            <div>
+              <Chip label={t_i18n('Unsupported (old format)')} />
+            </div>
+          )}
+
+          {hasPirRules(criterion) && criterion.rules.map((rule, index) => (
+            <React.Fragment key={index}>
+              {index > 0 && (
+                <Label>{t_i18n((criterion.mode ?? '').toUpperCase())}</Label>
+              )}
+              <div
+                style={{
+                  display: 'flex',
+                  flexWrap: 'wrap',
+                  alignItems: 'center',
+                  gap: theme.spacing(1),
+                }}
+              >
+                <Chip label={kindLabel(rule.kind)} />
+                {rule.kind === 'relationship' && rule.subject_side && (
+                  <Chip
+                    label={`${t_i18n('Subject side')}: ${rule.subject_side === 'to' ? t_i18n('Target') : t_i18n('Source')}`}
+                  />
+                )}
+                <FilterIconButton
+                  filters={parsePirRuleFilters(rule.filters)}
+                  entityTypes={ruleEntityTypes(rule.kind, criterion.subject_types ?? [])}
+                  variant={variant}
+                />
+              </div>
+            </React.Fragment>
+          ))}
+        </div>
+      ))}
+    </div>
   );
 };
 

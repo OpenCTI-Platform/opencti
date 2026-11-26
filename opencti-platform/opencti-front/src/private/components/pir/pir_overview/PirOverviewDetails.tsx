@@ -29,7 +29,6 @@ import { minutesBetweenDates, streamEventIdToDate, stringFormatMinutes } from '.
 import PirCriteriaDisplay from '../PirCriteriaDisplay';
 import type { Theme } from '../../../../components/Theme';
 import CardAccordion from '../../../../components/common/card/CardAccordion';
-import { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import Tag from '@common/tag/Tag';
 import Label from '../../../../components/common/label/Label';
 
@@ -46,6 +45,7 @@ const detailsFragment = graphql`
     pir_filters
     pir_criteria {
       id
+      weight
       subject_types
       mode
       rules {
@@ -80,8 +80,6 @@ const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
   const lastEventDate = streamEventIdToDate(pir.lastEventId);
   const lastStreamEventDate = streamEventIdToDate(redisStreamInfo?.lastEventId);
   const diffInMinutes = minutesBetweenDates(lastEventDate, lastStreamEventDate);
-
-  const criteria: FilterGroup[] = pir.pir_criteria.map((c) => JSON.parse(c.filters));
 
   return (
     <Grid size={{ xs: 12 }}>
@@ -145,7 +143,7 @@ const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
           </div>
           <div>
             <Label>{t_i18n('Criteria')}</Label>
-            <PirCriteriaDisplay criteria={criteria} full />
+            <PirCriteriaDisplay criteria={pir.pir_criteria} />
           </div>
         </div>
       </CardAccordion>

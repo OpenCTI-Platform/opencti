@@ -34,7 +34,6 @@ import FilterIconButton from '../../../components/FilterIconButton';
 import type { Theme } from '../../../components/Theme';
 import Security from '../../../utils/Security';
 import { PIRAPI_PIRUPDATE } from '../../../utils/hooks/useGranted';
-import { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 
 const pirFragment = graphql`
   fragment Pirs_PirFragment on Pir {
@@ -196,8 +195,12 @@ const Pirs = () => {
       label: 'Criteria',
       percentWidth: 33,
       render: ({ pir_criteria }: Pirs_PirFragment$data) => {
-        const criteria: FilterGroup[] = pir_criteria.map((c) => JSON.parse(c.filters));
-        return <PirCriteriaDisplay criteria={criteria} size="small" />;
+        return (
+          <PirCriteriaDisplay
+            criteria={pir_criteria}
+            variant="small"
+          />
+        );
       },
     },
     creator: {

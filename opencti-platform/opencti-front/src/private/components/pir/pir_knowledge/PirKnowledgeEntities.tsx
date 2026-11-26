@@ -16,7 +16,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import { graphql } from 'react-relay';
 import React, { ReactNode } from 'react';
 import PirRadialScore from '@components/pir/pir_knowledge/PirRadialScore';
-import PirCriteriaDisplay from '@components/pir/PirCriteriaDisplay';
+import PirCriteriaDisplay, { PirCriterionDisplayData } from '@components/pir/PirCriteriaDisplay';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import { PirKnowledgeEntities_SourcesFlaggedFragment$data } from './__generated__/PirKnowledgeEntities_SourcesFlaggedFragment.graphql';
 import {
   PirKnowledgeEntitiesSourcesFlaggedListQuery,
@@ -143,6 +144,7 @@ const sourcesFlaggedListQuery = graphql`
 
 interface PirKnowledgeEntitiesProps {
   pirId: string;
+  criteria: ReadonlyArray<PirCriterionDisplayData>;
   localStorage: PaginationLocalStorage<PaginationOptions>;
   initialValues: LocalStorage;
   additionalHeaderButtons: ReactNode[];
@@ -150,7 +152,13 @@ interface PirKnowledgeEntitiesProps {
 
 type PirInformation = NonNullable<PirKnowledgeEntities_SourceFlaggedFragment$data['pirInformation']>;
 
-const PirKnowledgeEntities = ({ pirId, localStorage, initialValues, additionalHeaderButtons }: PirKnowledgeEntitiesProps) => {
+const PirKnowledgeEntities = ({
+  pirId,
+  criteria,
+  localStorage,
+  initialValues,
+  additionalHeaderButtons,
+}: PirKnowledgeEntitiesProps) => {
   const { ftd } = useFormatter();
   const computeLink = useComputeLink();
 
@@ -202,18 +210,22 @@ const PirKnowledgeEntities = ({ pirId, localStorage, initialValues, additionalHe
       percentWidth: 6,
       isSortable: true,
       render: ({ pirInformation }: { pirInformation: PirInformation }) => {
-        // Used to keep only one explanation for a given filter.
-        const uniqueFilters = new Set<string>();
-        const criteria: FilterGroup[] = pirInformation.pir_explanation.flatMap((e) => {
-          const filter = e.criterion.filters;
-          const shouldKeep = !uniqueFilters.has(filter);
-          if (shouldKeep) uniqueFilters.add(filter);
-          return shouldKeep ? JSON.parse(e.criterion.filters) : [];
-        });
+        // The criteria that explain the score, each one found by its id in the criteria of the PIR.
+        const explainedIds = new Set(pirInformation.pir_explanation.map((e) => e.criterion.id));
+        const explainedCriteria = criteria.filter((c) => explainedIds.has(c.id));
+        if (explainedCriteria.length === 0) return <PirRadialScore value={pirInformation.pir_score} />;
+
         return (
-          <PirCriteriaDisplay criteria={criteria}>
-            <PirRadialScore value={pirInformation.pir_score} />
-          </PirCriteriaDisplay>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <div>
+                <PirRadialScore value={pirInformation.pir_score} />
+              </div>
+            </TooltipTrigger>
+            <TooltipContent>
+              <PirCriteriaDisplay criteria={explainedCriteria} />
+            </TooltipContent>
+          </Tooltip>
         );
       },
     },
