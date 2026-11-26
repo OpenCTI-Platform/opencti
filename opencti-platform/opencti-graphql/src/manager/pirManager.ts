@@ -88,7 +88,7 @@ const pushPirOperationToQueue = async (
  * @param pir The PIR.
  * @param input The source and its explanations.
  */
-const pirFlagElementToQueue = async (context: AuthContext, pir: BasicStoreEntityPir, input: PirFlagElementInput) => {
+export const pirFlagElementToQueue = async (context: AuthContext, pir: BasicStoreEntityPir, input: PirFlagElementInput) => {
   await pushPirOperationToQueue(context, pir, 'pir_flag_element', input);
 };
 
@@ -193,7 +193,7 @@ const pirUnparsableWarnedAt = new Map<string, number>();
  * @param pir The PIR, as stored.
  * @returns The parsed PIR, or null if it is skipped.
  */
-const parsePirForStream = (pir: BasicStoreEntityPir): ParsedPir | null => {
+export const parsePirForStream = (pir: BasicStoreEntityPir): ParsedPir | null => {
   const isRulesShape = (pir.pir_criteria ?? []).every((criterion) => Array.isArray(criterion.rules));
   let reason = 'criteria without rules (old shape)';
   if (isRulesShape) {

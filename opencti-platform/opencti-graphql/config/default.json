@@ -396,6 +396,11 @@
     "stream_batch_size": 7500,
     "max_concurrency": 5
   },
+  "pir_rescan_manager": {
+    "enabled": true,
+    "lock_key": "pir_rescan_manager_lock",
+    "interval": 10000
+  },
   "data_sanity_manager": {
     "enabled": true,
     "lock_key": "data_sanity_manager_lock",

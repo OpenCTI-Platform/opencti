@@ -7,6 +7,7 @@ import './hubRegistrationManager';
 import './indicatorDecayManager';
 import './ingestionHealthManager';
 import './pirManager';
+import './pirRescanManager';
 import './platformUsageMetricsManager';
 import './retentionManager';
 import './telemetryManager';
