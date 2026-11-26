@@ -7098,6 +7098,8 @@
   "Across the XTM Platform": "Across the XTM Platform",
   "Not found across the XTM Platform": "Not found across the XTM Platform",
   "Found": "Found",
+  "Import progress": "Import progress",
+  "Items to check ({count})": "Items to check ({count})",
   "Not found": "Not found",
   "Unavailable": "Unavailable",
   "FINTEL templates": "FINTEL templates",
@@ -7113,5 +7115,12 @@
   "Becomes the default fintel design of the platform.": "Becomes the default fintel design of the platform.",
   "Becomes the default FINTEL template of its entity type.": "Becomes the default FINTEL template of its entity type.",
   "A template with the same name already exists in its entity type": "A template with the same name already exists in its entity type",
-  "FINTEL templates are not available for this entity type": "FINTEL templates are not available for this entity type"
+  "FINTEL templates are not available for this entity type": "FINTEL templates are not available for this entity type",
+  "The first {shown} of {count} are listed.": "The first {shown} of {count} are listed.",
+  "The first {shown} of {count} are listed. The report holds the complete list.": "The first {shown} of {count} are listed. The report holds the complete list.",
+  "{count} created": "{count} created",
+  "{count} failed": "{count} failed",
+  "{count} overwritten": "{count} overwritten",
+  "{count} skipped": "{count} skipped",
+  "{count} up to date": "{count} up to date"
 }
