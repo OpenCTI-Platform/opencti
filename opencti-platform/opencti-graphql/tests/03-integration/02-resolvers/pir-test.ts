@@ -132,6 +132,36 @@ const MALWARE_QUERY = gql`
   }
 `;
 
+const ADD_REPORT_QUERY = gql`
+  mutation reportAdd($input: ReportAddInput!) {
+    reportAdd(input: $input) {
+      id
+    }
+  }
+`;
+
+const DELETE_REPORT_QUERY = gql`
+  mutation reportDelete($id: ID!) {
+    reportEdit(id: $id) {
+      delete
+    }
+  }
+`;
+
+const PIR_CONTAINERS_QUERY = gql`
+  query pirContainers($id: ID!) {
+    pir(id: $id) {
+      pirContainers {
+        edges {
+          node {
+            id
+          }
+        }
+      }
+    }
+  }
+`;
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const DELETE_PIR_QUERY = gql`
@@ -899,6 +929,75 @@ describe('PIR resolver standard behavior', () => {
     const result = await unflagElement(pirInternalId1, deletedElementId, [pir1CriterionIds[0]]);
     expect(result.errors).toBeUndefined();
     expect(result.data?.pirUnflagElement).toEqual(pirInternalId1);
+  });
+
+  it('pirContainers lists the report containing an entity referenced by a fromId rule', async () => {
+    // an entity that no rule references but through a fromId filter
+    const referenced = await queryAsAdmin({
+      query: ADD_MALWARE_QUERY,
+      variables: { input: { name: 'PIR containers referenced malware' } },
+    });
+    const referencedId = referenced.data?.malwareAdd.id;
+    const report = await queryAsAdmin({
+      query: ADD_REPORT_QUERY,
+      variables: {
+        input: {
+          name: 'PIR containers report',
+          published: '2026-01-01T00:00:00.000Z',
+          report_types: ['threat-report'],
+          objects: [referencedId],
+        },
+      },
+    });
+    const reportId = report.data?.reportAdd.id;
+    // a report that contains nothing the pir references
+    const otherReport = await queryAsAdmin({
+      query: ADD_REPORT_QUERY,
+      variables: {
+        input: {
+          name: 'PIR containers other report',
+          published: '2026-01-01T00:00:00.000Z',
+          report_types: ['threat-report'],
+        },
+      },
+    });
+    const otherReportId = otherReport.data?.reportAdd.id;
+    const pir = await addPir({
+      name: 'PIR containers pir',
+      pir_filters: { mode: FilterMode.And, filterGroups: [], filters: [] },
+      pir_criteria: [{
+        weight: 1,
+        subject_types: ['Organization'],
+        mode: FilterMode.And,
+        rules: [{
+          kind: PirRuleKind.Relationship,
+          subject_side: PirSubjectSide.To,
+          filters: {
+            mode: FilterMode.And,
+            filterGroups: [],
+            filters: [
+              { key: ['entity_type'], values: ['targets'], operator: FilterOperator.Eq, mode: FilterMode.Or },
+              { key: ['fromId'], values: [referencedId], operator: FilterOperator.Eq, mode: FilterMode.Or },
+            ],
+          },
+        }],
+      }],
+    });
+    const pirId = pir.data?.pirAdd.id;
+    try {
+      expect(pirId).toBeDefined();
+      resetCacheForEntity(ENTITY_TYPE_PIR);
+      const result = await queryAsAdmin({ query: PIR_CONTAINERS_QUERY, variables: { id: pirId } });
+      expect(result.errors).toBeUndefined();
+      const containerIds = result.data?.pir.pirContainers.edges.map((edge: { node: { id: string } }) => edge.node.id);
+      expect(containerIds).toContain(reportId);
+      expect(containerIds).not.toContain(otherReportId);
+    } finally {
+      await queryAsAdmin({ query: DELETE_PIR_QUERY, variables: { id: pirId } });
+      await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: reportId } });
+      await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: otherReportId } });
+      await queryAsAdmin({ query: DELETE_MALWARE_QUERY, variables: { id: referencedId } });
+    }
   });
 
   it('should pir deleted', async () => {

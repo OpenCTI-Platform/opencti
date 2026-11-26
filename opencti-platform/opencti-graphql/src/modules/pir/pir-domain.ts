@@ -28,7 +28,6 @@ import {
 import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type PirExplanation, type StoreEntityPir } from './pir-types';
 import {
   type EditInput,
-  type FilterGroup,
   FilterMode,
   type MemberAccessInput,
   type PirAddInput,
@@ -46,20 +45,14 @@ import { BUS_TOPICS, logApp } from '../../config/conf';
 import { deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
-import { computePirScore, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
+import { computePirScore, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
 import { validatePirCriteria } from './pir-validation';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
 import { ABSTRACT_STIX_REF_RELATIONSHIP, ENTITY_TYPE_CONTAINER } from '../../schema/general';
-import { addDynamicFromAndToToFilters, addFilter, extractFilterKeyValues, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
+import { addDynamicFromAndToToFilters, addFilter, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
 import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
-import {
-  INSTANCE_DYNAMIC_REGARDING_OF,
-  INSTANCE_REGARDING_OF,
-  OBJECT_CONTAINS_FILTER,
-  RELATION_TO_FILTER,
-  RELATION_TYPE_SUBFILTER,
-} from '../../utils/filtering/filtering-constants';
+import { INSTANCE_DYNAMIC_REGARDING_OF, INSTANCE_REGARDING_OF, OBJECT_CONTAINS_FILTER, RELATION_TYPE_SUBFILTER } from '../../utils/filtering/filtering-constants';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { editAuthorizedMembers } from '../../utils/authorizedMembers';
 import { isBypassUser, MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW } from '../../utils/access';
@@ -153,10 +146,8 @@ export const findPirContainers = async (
   opts?: EntityOptions<BasicStoreObject>,
 ) => {
   await checkEnterpriseEdition(context);
-  // fetch filters entities ids
-  // TODO a later task replaces this: for now the ids come from every rule filters.
-  const pirFilters: FilterGroup[] = pir.pir_criteria.flatMap((c) => c.rules.map((rule) => JSON.parse(rule.filters)));
-  const pirToIdFilterIds = pirFilters.flatMap((f) => extractFilterKeyValues(RELATION_TO_FILTER, f));
+  // fetch the ids referenced by the rules of every criterion
+  const pirReferencedIds = extractPirReferencedIds(parsePir(pir));
   // fetch the containers containing those ids or containing flagged entities ids
   const flaggedEntitiesFilter = {
     mode: FilterMode.And,
@@ -174,7 +165,7 @@ export const findPirContainers = async (
     filters: [
       {
         key: [OBJECT_CONTAINS_FILTER],
-        values: pirToIdFilterIds,
+        values: pirReferencedIds,
       },
       {
         key: [INSTANCE_DYNAMIC_REGARDING_OF],

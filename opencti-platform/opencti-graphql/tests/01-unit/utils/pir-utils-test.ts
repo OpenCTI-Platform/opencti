@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FilterMode, type PirAddInput } from '../../../src/generated/graphql';
-import { computePirScore, parsePir, replacePirExplanations, serializePir } from '../../../src/modules/pir/pir-utils';
+import { computePirScore, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir } from '../../../src/modules/pir/pir-utils';
 import type { BasicStoreEntityPir, ParsedPir, PirExplanation } from '../../../src/modules/pir/pir-types';
 
 const relationshipId1 = '95ee60cf-8aa8-4cd5-8c7d-11e76798d04e';
@@ -150,5 +150,105 @@ describe('Pir utilities: serializePir() and parsePir()', () => {
       .toEqual(pirInput.pir_criteria.map((criterion) => criterion.rules.map((rule) => rule.filters)));
     expect(parsed.pir_criteria[0]).toMatchObject({ weight: 2, subject_types: ['Malware'], mode: 'and' });
     expect(parsed.pir_criteria[0].rules[1].subject_side).toEqual('from');
+  });
+});
+
+describe('Pir utilities: extractPirReferencedIds()', () => {
+  /**
+   * Build a filter group made of the given filters.
+   *
+   * @param filters The filters of the group.
+   * @param filterGroups The nested groups.
+   * @returns A filter group.
+   */
+  const buildGroup = (filters: object[], filterGroups: object[] = []) => ({
+    mode: FilterMode.And,
+    filters,
+    filterGroups,
+  });
+
+  /**
+   * Build a Pir holding one criterion per rule filter group.
+   *
+   * @param rulesFilters The filter group of each rule.
+   * @returns A parsed Pir.
+   */
+  const buildPir = (...rulesFilters: object[]) => ({
+    pir_criteria: rulesFilters.map((filters, index) => ({
+      id: `criterion-${index}`,
+      weight: 1,
+      subject_types: ['Malware'],
+      mode: FilterMode.And,
+      rules: [{ kind: 'entity', filters }],
+    })),
+  } as unknown as ParsedPir);
+
+  it('returns ids from every rule kind, nested and dynamic groups included', () => {
+    const pir = buildPir(
+      buildGroup([
+        { key: ['ids'], values: ['ids-1', 'ids-2'] },
+        { key: ['entity_type'], values: ['Malware'] },
+      ]),
+      buildGroup([
+        { key: ['fromId'], values: ['from-1'] },
+        { key: ['toId'], values: ['to-1'] },
+        { key: ['confidence'], values: ['80'] },
+      ]),
+      buildGroup(
+        [{ key: ['objects'], values: ['object-1'] }],
+        [buildGroup([
+          { key: ['objectLabel'], values: ['label-1'] },
+          {
+            key: ['regardingOf'],
+            values: [
+              { key: 'relationship_type', values: ['targets'] },
+              { key: 'id', values: ['regarding-1', 'regarding-2'] },
+            ],
+          },
+        ])],
+      ),
+      buildGroup([
+        {
+          key: ['dynamicFrom'],
+          values: [buildGroup(
+            [{ key: ['ids'], values: ['dynamic-from-1'] }],
+            [buildGroup([{ key: ['objectLabel'], values: ['dynamic-label-1'] }])],
+          )],
+        },
+        {
+          key: ['dynamicTo'],
+          values: [buildGroup([{ key: ['toId'], values: ['dynamic-to-1'] }])],
+        },
+      ]),
+    );
+
+    expect(extractPirReferencedIds(pir).sort()).toEqual([
+      'dynamic-from-1',
+      'dynamic-label-1',
+      'dynamic-to-1',
+      'from-1',
+      'ids-1',
+      'ids-2',
+      'label-1',
+      'object-1',
+      'regarding-1',
+      'regarding-2',
+      'to-1',
+    ]);
+  });
+
+  it('deduplicates ids shared by several rules and criteria', () => {
+    const pir = buildPir(
+      buildGroup([{ key: ['toId'], values: ['shared', 'to-1'] }]),
+      buildGroup([{ key: ['fromId'], values: ['shared'] }]),
+    );
+
+    expect(extractPirReferencedIds(pir).sort()).toEqual(['shared', 'to-1']);
+  });
+
+  it('returns nothing when the rules reference no id', () => {
+    const pir = buildPir(buildGroup([{ key: ['entity_type'], values: ['Malware'] }]));
+
+    expect(extractPirReferencedIds(pir)).toEqual([]);
   });
 });

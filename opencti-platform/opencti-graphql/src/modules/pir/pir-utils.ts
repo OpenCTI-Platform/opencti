@@ -19,6 +19,17 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { internalLoadById } from '../../database/middleware-loader';
 import { type FilterGroup, type PirAddInput, PirType } from '../../generated/graphql';
 import { elUpdate } from '../../database/engine';
+import { extractFilterGroupValues } from '../../utils/filtering/filtering-utils';
+import {
+  IDS_FILTER,
+  INSTANCE_REGARDING_OF,
+  LABEL_FILTER,
+  OBJECT_CONTAINS_FILTER,
+  RELATION_DYNAMIC_FROM_FILTER,
+  RELATION_DYNAMIC_TO_FILTER,
+  RELATION_FROM_FILTER,
+  RELATION_TO_FILTER,
+} from '../../utils/filtering/filtering-constants';
 
 /**
  * Helper function to parse filters that are saved as string in elastic.
@@ -38,6 +49,36 @@ export const parsePir = (pir: BasicStoreEntityPir): ParsedPir => {
       })),
     })),
   };
+};
+
+// Filter keys whose values are entity ids, the values found inside dynamicFrom and dynamicTo groups included.
+const PIR_ID_FILTER_KEYS = [
+  IDS_FILTER,
+  RELATION_FROM_FILTER,
+  RELATION_TO_FILTER,
+  OBJECT_CONTAINS_FILTER,
+  LABEL_FILTER,
+  INSTANCE_REGARDING_OF,
+  RELATION_DYNAMIC_FROM_FILTER,
+  RELATION_DYNAMIC_TO_FILTER,
+];
+
+/**
+ * Collect every entity id the rules of a PIR reference, whatever the rule kind: the values of the
+ * ids, fromId, toId, objects and objectLabel filters, the ids of the regardingOf filters, and the
+ * ones found in the groups of the dynamicFrom and dynamicTo filters, nested groups included.
+ *
+ * @param pir The parsed PIR.
+ * @returns The distinct ids referenced by the rules of the PIR.
+ */
+export const extractPirReferencedIds = (pir: ParsedPir): string[] => {
+  const ids = pir.pir_criteria
+    .flatMap((criterion) => criterion.rules)
+    .flatMap((rule) => extractFilterGroupValues(rule.filters, PIR_ID_FILTER_KEYS))
+    // extractFilterGroupValues marks the presence of a dynamic group with a 'dynamic' placeholder.
+    .filter((id) => id !== 'dynamic');
+
+  return [...new Set(ids)];
 };
 
 /**

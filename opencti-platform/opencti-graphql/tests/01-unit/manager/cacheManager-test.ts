@@ -93,5 +93,89 @@ describe('Cache Manager', () => {
         }
       });
     });
+
+    describe('Specific case of Pirs', () => {
+      /**
+       * Build a Pir instance whose rules hold the given filter groups.
+       *
+       * @param pirFilters The filters of the Pir.
+       * @param rulesFilters The filters of each rule, one criterion per rule.
+       * @returns A Pir instance as stored.
+       */
+      const buildPirInstance = (pirFilters: object, ...rulesFilters: object[]) => ({
+        entity_type: 'Pir',
+        pir_filters: JSON.stringify(pirFilters),
+        pir_criteria: rulesFilters.map((filters) => ({
+          id: 'criterion-id',
+          weight: 1,
+          subject_types: ['Malware'],
+          mode: 'and',
+          rules: [{ kind: 'entity', filters: JSON.stringify(filters) }],
+        })),
+      } as unknown as BasicStoreCommon);
+
+      it('should return the ids of the filters of the Pir and of every rule of every criterion', async () => {
+        const instance = buildPirInstance(
+          { mode: 'and', filters: [{ key: ['objectLabel'], values: ['pir-label'] }], filterGroups: [] },
+          { mode: 'and', filters: [{ key: ['toId'], values: ['rule-to'] }], filterGroups: [] },
+          {
+            mode: 'and',
+            filters: [{ key: ['fromId'], values: ['rule-from'] }],
+            filterGroups: [{ mode: 'or', filters: [{ key: ['objectMarking'], values: ['rule-marking'] }], filterGroups: [] }],
+          },
+        );
+
+        expect(extractResolvedFiltersFromInstance(instance).sort()).toEqual([
+          'pir-label',
+          'rule-from',
+          'rule-marking',
+          'rule-to',
+        ]);
+      });
+
+      it('should skip, with a warning, the criteria of the old shape and the rules whose filters cannot be parsed', async () => {
+        const instance = {
+          entity_type: 'Pir',
+          internal_id: 'pir-id',
+          pir_filters: JSON.stringify({ mode: 'and', filters: [{ key: ['objectLabel'], values: ['pir-label'] }], filterGroups: [] }),
+          pir_criteria: [
+            // Old shape: { filters, weight }, no rules.
+            {
+              filters: JSON.stringify({ mode: 'and', filters: [{ key: ['toId'], values: ['old-to'] }], filterGroups: [] }),
+              weight: 1,
+            },
+            {
+              id: 'criterion-id',
+              weight: 1,
+              subject_types: ['Malware'],
+              mode: 'or',
+              rules: [
+                { kind: 'entity', filters: 'not a filter group' },
+                { kind: 'entity', filters: JSON.stringify({ mode: 'and', filters: [{ key: ['fromId'], values: ['rule-from'] }], filterGroups: [] }) },
+              ],
+            },
+          ],
+        } as unknown as BasicStoreCommon;
+        const warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+        try {
+          expect(extractResolvedFiltersFromInstance(instance).sort()).toEqual([
+            'pir-label',
+            'rule-from',
+          ]);
+          expect(warnSpy).toHaveBeenCalledTimes(2);
+          expect(warnSpy.mock.calls[0][1]).toEqual({
+            pir_id: 'pir-id',
+            criterion_index: 0,
+          });
+          expect(warnSpy.mock.calls[1][1]).toMatchObject({
+            pir_id: 'pir-id',
+            criterion_index: 1,
+            rule_index: 0,
+          });
+        } finally {
+          warnSpy.mockRestore();
+        }
+      });
+    });
   });
 });
