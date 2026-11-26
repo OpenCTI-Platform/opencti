@@ -2,6 +2,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import semver from 'semver';
 import { ENABLED_FEATURE_FLAGS, logApp, PLATFORM_VERSION } from './config/conf';
+import { isAuthenticationSecureByDefault } from './modules/user/user-basic-auth';
 import { elUpdateIndicesMappings, ES_INIT_MAPPING_MIGRATION, ES_IS_INIT_MIGRATION, initializeSchema, searchEngineInit } from './database/engine';
 import { storageInit, initializeBucket } from './database/raw-file-storage';
 import { enforceQueuesConsistency, initializeInternalQueues, rabbitMQIsAlive } from './database/rabbitmq';
@@ -33,6 +34,14 @@ const PLATFORM_LOCK_ID = 'platform_init_lock';
 export const checkFeatureFlags = () => {
   if (ENABLED_FEATURE_FLAGS.length > 0) {
     logApp.info(`[FEATURE-FLAG] Activated features still in development: ${ENABLED_FEATURE_FLAGS}`);
+  }
+};
+
+export const checkAuthenticationSecurity = () => {
+  if (!isAuthenticationSecureByDefault()) {
+    logApp.warn('[OPENCTI] Authentication secure defaults are disabled (app:authentication:secure_by_default=false): '
+      + 'while API Basic authentication is enabled, it is accepted for the accounts with two-factor authentication, without their second factor. '
+      + 'It will be refused by default in an upcoming version: set APP__AUTHENTICATION__SECURE_BY_DEFAULT=true to opt in now.');
   }
 };
 
