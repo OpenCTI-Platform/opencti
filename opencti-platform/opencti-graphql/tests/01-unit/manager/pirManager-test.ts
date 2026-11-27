@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetDeletedPirsStreamMatchability, isPirMatchableOnStream, PIR_NOT_MATCHABLE_WARNING_INTERVAL, pirManagerHandler } from '../../../src/manager/pirManager';
+import {
+  forgetDeletedPirsStreamMatchability,
+  isPirMatchableOnStream,
+  parsePirDecisionsBatchSize,
+  PIR_NOT_MATCHABLE_WARNING_INTERVAL,
+  pirManagerHandler,
+} from '../../../src/manager/pirManager';
 import { type BasicStoreEntityPir, ENTITY_TYPE_PIR, type ParsedPir } from '../../../src/modules/pir/pir-types';
 import { PirType } from '../../../src/generated/graphql';
 import { testContext } from '../../utils/testQuery';
@@ -215,6 +221,20 @@ describe('Pir manager', () => {
         pirId: 'pir-old-shape',
         reason: 'criteria without rules (old shape)',
       });
+    });
+  });
+});
+
+describe('parsePirDecisionsBatchSize', () => {
+  it('keeps an integer of at least 1', () => {
+    expect(parsePirDecisionsBatchSize(1)).toBe(1);
+    expect(parsePirDecisionsBatchSize(50)).toBe(50);
+    expect(parsePirDecisionsBatchSize('300')).toBe(300);
+  });
+
+  it('falls back to 200 for any other value', () => {
+    [undefined, null, '', 'abc', 0, -1, -50, 2.5, '0', '-3', Number.NaN, Number.POSITIVE_INFINITY].forEach((value) => {
+      expect({ value, size: parsePirDecisionsBatchSize(value) }).toEqual({ value, size: 200 });
     });
   });
 });

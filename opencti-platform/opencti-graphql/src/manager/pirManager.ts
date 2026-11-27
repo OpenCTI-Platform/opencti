@@ -32,7 +32,8 @@ import convertEntityPirToStix from '../modules/pir/pir-converter';
 import { buildStixBundle } from '../database/stix-2-1-converter';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
 import type { PirFlagElementInput, PirUnflagElementInput } from '../generated/graphql';
-import { evaluatePirBatch, toPirFlagElementInput, toPirUnflagElementInput } from '../modules/pir/engine/pir-engine';
+import { evaluatePirBatch } from '../modules/pir/engine/pir-engine';
+import { mergePirDecisionInputs, type PirDecisionInput, toPirDecisionInputs } from '../modules/pir/pir-decisions';
 import { logPirEngineMetrics, newPirEngineMetrics } from '../modules/pir/engine/pir-engine-metrics';
 import { buildPirRuleProfiles, ruleProfileKey } from '../modules/pir/engine/pir-engine-rules';
 import { createPirPendingDecisions } from '../modules/pir/engine/pir-engine-pending';
@@ -48,20 +49,36 @@ const PIR_MANAGER_STREAM_BATCH_SIZE = conf.get('pir_manager:stream_batch_size') 
 const PIR_MANAGER_LOCK_KEY = conf.get('pir_manager:lock_key');
 const PIR_MANAGER_ENABLED = booleanConf('pir_manager:enabled', false);
 const PIR_MANAGER_MAX_CONCURRENCY = conf.get('pir_manager:max_concurrency') ?? 5;
+const DEFAULT_PIR_DECISIONS_BATCH_SIZE = 200;
+
+/**
+ * Read the size of the batches of PIR decisions: any value that is not an integer of at least 1 falls back to
+ * the default size.
+ *
+ * @param value The configured value.
+ * @returns The batch size.
+ */
+export const parsePirDecisionsBatchSize = (value: unknown) => {
+  const size = Number(value);
+
+  return Number.isInteger(size) && size >= 1 ? size : DEFAULT_PIR_DECISIONS_BATCH_SIZE;
+};
+
+export const PIR_DECISIONS_BATCH_SIZE = parsePirDecisionsBatchSize(conf.get('pir_manager:decisions_batch_size'));
 
 /**
  * Push a PIR operation to the queue of the PIR, for the worker to call the matching mutation as PIR_MANAGER_USER.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
- * @param operation The operation: pir_flag_element or pir_unflag_element.
+ * @param operation The operation: pir_flag_element, pir_unflag_element or pir_apply_decisions.
  * @param input The input of the mutation.
  */
 const pushPirOperationToQueue = async (
   context: AuthContext,
   pir: BasicStoreEntityPir,
-  operation: 'pir_flag_element' | 'pir_unflag_element',
-  input: PirFlagElementInput | PirUnflagElementInput,
+  operation: 'pir_flag_element' | 'pir_unflag_element' | 'pir_apply_decisions',
+  input: PirFlagElementInput | PirUnflagElementInput | PirDecisionInput[],
 ) => {
   const stixPir = convertEntityPirToStix(pir as StoreEntityPir);
   stixPir.extensions[STIX_EXT_OCTI].opencti_operation = operation;
@@ -93,14 +110,31 @@ export const pirFlagElementToQueue = async (context: AuthContext, pir: BasicStor
 };
 
 /**
- * Ask the worker to unflag an entity for the criteria that no longer match.
+ * Ask the worker to apply decisions: merge the entries of the same entity, then push them in messages of at most
+ * PIR_DECISIONS_BATCH_SIZE entries, one pir_apply_decisions operation each.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
- * @param input The source and the criteria to unflag.
+ * @param inputs The entries, one per decision.
+ * @param onPushed Called with the entries of each message once it is pushed, so a caller can follow what reached the queue.
+ * @returns The number of messages pushed.
  */
-const pirUnflagElementFromQueue = async (context: AuthContext, pir: BasicStoreEntityPir, input: PirUnflagElementInput) => {
-  await pushPirOperationToQueue(context, pir, 'pir_unflag_element', input);
+export const pushPirDecisionsToQueue = async (
+  context: AuthContext,
+  pir: BasicStoreEntityPir,
+  inputs: PirDecisionInput[],
+  onPushed?: (entries: PirDecisionInput[]) => void | Promise<void>,
+) => {
+  const merged = mergePirDecisionInputs(inputs);
+  let messages = 0;
+  for (let index = 0; index < merged.length; index += PIR_DECISIONS_BATCH_SIZE) {
+    const entries = merged.slice(index, index + PIR_DECISIONS_BATCH_SIZE);
+    await pushPirOperationToQueue(context, pir, 'pir_apply_decisions', entries);
+    messages += 1;
+    await onPushed?.(entries);
+  }
+
+  return messages;
 };
 
 // A skipped Pir is reported again at this interval, so the warning stays in recent logs.
@@ -261,8 +295,8 @@ const clearDrainedPendingDecisions = async (context: AuthContext, pir: BasicStor
 };
 
 /**
- * Stream events handler of a PIR: evaluate the batch (evaluatePirBatch), push the flags and unflags to the queue of
- * the PIR, then log the metrics of the batch (with failed: true when it fails). Every pushed decision is kept as pending until the queue of the PIR is
+ * Stream events handler of a PIR: evaluate the batch (evaluatePirBatch), push the decisions to the queue of
+ * the PIR in batched messages, then log the metrics of the batch (with failed: true when it fails). Every pushed decision is kept as pending until the queue of the PIR is
  * drained, and the next batches evaluate on top of it (ruling R-T5-2). An error fails the batch: the PIR cursor does not move, and the batch
  * is read again on the next run.
  *
@@ -283,15 +317,20 @@ export const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreE
       const decisions = await evaluatePirBatch(context, parsedPir, streamEvents, metrics, {
         pending: pirPendingDecisions.get(pir.id),
       });
-      for (const decision of decisions) {
-        if (decision.flag.length > 0) {
-          await pirFlagElementToQueue(context, pir, toPirFlagElementInput(decision));
-        }
-        if (decision.unflagCriterionIds.length > 0) {
-          await pirUnflagElementFromQueue(context, pir, toPirUnflagElementInput(decision));
-        }
-        pirPendingDecisions.record(pir.id, decision);
-      }
+      // Each decision is recorded once the message holding it is pushed: if a push fails, the overlay holds exactly
+      // what reached the queue, and the batch is evaluated again (the cursor does not move).
+      const decisionsBySource = new Map(decisions.map((decision) => [decision.sourceId, decision]));
+      await pushPirDecisionsToQueue(
+        context,
+        pir,
+        toPirDecisionInputs(decisions),
+        (entries) => {
+          entries.forEach(({ sourceId }) => {
+            const decision = decisionsBySource.get(sourceId);
+            if (decision) pirPendingDecisions.record(pir.id, decision);
+          });
+        },
+      );
     } catch (err) {
       metrics.totalMs = Date.now() - start;
       metrics.failed = true;

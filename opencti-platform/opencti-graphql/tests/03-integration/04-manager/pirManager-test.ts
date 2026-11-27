@@ -12,16 +12,18 @@ import { stixDomainObjectAddRelation } from '../../../src/domain/stixDomainObjec
 import * as pirDomain from '../../../src/modules/pir/pir-domain';
 import { deletePir, pirAdd, pirFlagElement, pirUnflagElement } from '../../../src/modules/pir/pir-domain';
 import { parsePir } from '../../../src/modules/pir/pir-utils';
-import { pirManagerHandler, processStreamEventsForPir } from '../../../src/manager/pirManager';
+import { toPirDecisionInputs } from '../../../src/modules/pir/pir-decisions';
+import { PIR_DECISIONS_BATCH_SIZE, pirManagerHandler, processStreamEventsForPir, pushPirDecisionsToQueue } from '../../../src/manager/pirManager';
 import * as connectorRabbitmq from '../../../src/modules/connector/connector-rabbitmq';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
 import * as evaluateModule from '../../../src/modules/pir/engine/pir-engine-evaluate';
+import * as engineModule from '../../../src/modules/pir/engine/pir-engine';
 import { evaluatePirBatch, type PirDecision, toPirFlagElementInput, toPirUnflagElementInput } from '../../../src/modules/pir/engine/pir-engine';
 import { newPirEngineMetrics, type PirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import { logApp } from '../../../src/config/conf';
 import { DatabaseError, FunctionalError } from '../../../src/config/errors';
-import { type FilterGroup, FilterMode, FilterOperator, type PirCriterionInput, PirRuleKind, PirSubjectSide } from '../../../src/generated/graphql';
+import { type FilterGroup, FilterMode, FilterOperator, type PirCriterionInput, type PirDecisionInput, PirRuleKind, PirSubjectSide } from '../../../src/generated/graphql';
 import {
   ENTITY_TYPE_ATTACK_PATTERN,
   ENTITY_TYPE_CAMPAIGN,
@@ -175,6 +177,16 @@ const pushedOperations = (pushSpy: { mock: { calls: unknown[][] } }) => pushSpy.
     input: pirObject.input,
   };
 });
+
+/**
+ * Read the decisions pushed to the queue: the entries of every pir_apply_decisions message, in push order.
+ *
+ * @param pushSpy The spy.
+ * @returns The entries of all the pushed batches, flattened.
+ */
+const pushedDecisionEntries = (pushSpy: { mock: { calls: unknown[][] } }) => pushedOperations(pushSpy)
+  .filter(({ operation }) => operation === 'pir_apply_decisions')
+  .flatMap(({ input }) => input as PirDecisionInput[]);
 
 describe('Pir manager: evaluatePirBatch()', () => {
   const storedPirs: BasicStoreEntityPir[] = [];
@@ -659,6 +671,142 @@ describe('Pir manager: evaluatePirBatch()', () => {
       queueSpy: vi.spyOn(connectorRabbitmq, 'getConnectorQueueSize').mockResolvedValue(1),
     });
 
+    /**
+     * Build fake decisions, each flagging one criterion of its own source.
+     *
+     * @param count The number of decisions.
+     * @returns The decisions.
+     */
+    const fakeDecisions = (count: number): PirDecision[] => Array.from({ length: count }, (_, index) => ({
+      sourceId: `fake-source-${index}`,
+      flag: [{
+        criterion: { id: pirPending.pir_criteria[0].id },
+        dependencies: [{
+          element_id: `fake-element-${index}`,
+          author_id: null,
+        }],
+      }],
+      unflagCriterionIds: [],
+    }));
+
+    it('pushes the decisions of a batch in messages of the configured size, and records every decision as pending', async () => {
+      const total = 2 * PIR_DECISIONS_BATCH_SIZE + 50;
+      const decisions = fakeDecisions(total);
+      const { pushSpy, queueSpy } = mockLateWorker();
+      const evaluateSpy = vi.spyOn(engineModule, 'evaluatePirBatch').mockResolvedValue(decisions);
+      try {
+        const handleBatch = managerBatchHandler(pirPending);
+
+        await handleBatch([{} as SseEvent<DataEvent>]);
+
+        const messages = pushedOperations(pushSpy);
+        expect(messages.map(({ operation }) => operation)).toEqual(['pir_apply_decisions', 'pir_apply_decisions', 'pir_apply_decisions']);
+        expect(messages.map(({ input }) => (input as PirDecisionInput[]).length)).toEqual([PIR_DECISIONS_BATCH_SIZE, PIR_DECISIONS_BATCH_SIZE, 50]);
+        expect(pushedDecisionEntries(pushSpy).map(({ sourceId }) => sourceId)).toEqual(decisions.map(({ sourceId }) => sourceId));
+
+        // The next batch evaluates on top of every decision pushed.
+        evaluateSpy.mockResolvedValue([]);
+        await handleBatch([{} as SseEvent<DataEvent>]);
+        const pending = evaluateSpy.mock.calls[1][4]?.pending;
+        decisions.forEach(({ sourceId }) => {
+          expect(pending?.get(sourceId)?.get(pirPending.pir_criteria[0].id)).toBeTruthy();
+        });
+      } finally {
+        evaluateSpy.mockRestore();
+        pushSpy.mockRestore();
+        queueSpy.mockRestore();
+      }
+    });
+
+    it('records as pending only the chunks pushed when a push fails', async () => {
+      const decisions = fakeDecisions(PIR_DECISIONS_BATCH_SIZE + 10).map((decision) => ({
+        ...decision,
+        sourceId: `partial-${decision.sourceId}`,
+      }));
+      const { pushSpy, queueSpy } = mockLateWorker();
+      pushSpy.mockResolvedValueOnce(true as never).mockRejectedValueOnce(new Error('queue down for the test'));
+      const evaluateSpy = vi.spyOn(engineModule, 'evaluatePirBatch').mockResolvedValue(decisions);
+      const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+      try {
+        const handleBatch = managerBatchHandler(pirPending);
+
+        await expect(handleBatch([{} as SseEvent<DataEvent>])).rejects.toThrow('queue down for the test');
+
+        evaluateSpy.mockResolvedValue([]);
+        await handleBatch([{} as SseEvent<DataEvent>]);
+        const pending = evaluateSpy.mock.calls[1][4]?.pending;
+        expect(pending?.has(decisions[0].sourceId)).toBe(true);
+        expect(pending?.has(decisions[PIR_DECISIONS_BATCH_SIZE - 1].sourceId)).toBe(true);
+        expect(pending?.has(decisions[PIR_DECISIONS_BATCH_SIZE].sourceId)).toBe(false);
+      } finally {
+        errorSpy.mockRestore();
+        evaluateSpy.mockRestore();
+        pushSpy.mockRestore();
+        queueSpy.mockRestore();
+      }
+    });
+
+    it('pushPirDecisionsToQueue chunks the entries and reports each pushed chunk', async () => {
+      const total = 2 * PIR_DECISIONS_BATCH_SIZE + 50;
+      const inputs = toPirDecisionInputs(fakeDecisions(total));
+      const { pushSpy, queueSpy } = mockLateWorker();
+      try {
+        const storedPir = storedPirs.find((stored) => stored.id === pirPending.id) as BasicStoreEntityPir;
+        const onPushed = vi.fn();
+
+        const messages = await pushPirDecisionsToQueue(testContext, storedPir, inputs, onPushed);
+
+        expect(messages).toBe(3);
+        expect(pushedOperations(pushSpy).map(({ input }) => (input as PirDecisionInput[]).length)).toEqual([PIR_DECISIONS_BATCH_SIZE, PIR_DECISIONS_BATCH_SIZE, 50]);
+        expect(onPushed).toHaveBeenCalledTimes(3);
+        expect(onPushed.mock.calls.map(([entries]) => entries)).toEqual([
+          inputs.slice(0, PIR_DECISIONS_BATCH_SIZE),
+          inputs.slice(PIR_DECISIONS_BATCH_SIZE, 2 * PIR_DECISIONS_BATCH_SIZE),
+          inputs.slice(2 * PIR_DECISIONS_BATCH_SIZE),
+        ]);
+      } finally {
+        pushSpy.mockRestore();
+        queueSpy.mockRestore();
+      }
+    });
+
+    it('merges the entries of the same entity, and pushes none for no entry', async () => {
+      const { pushSpy, queueSpy } = mockLateWorker();
+      try {
+        const criterionId = pirPending.pir_criteria[0].id;
+        const storedPir = storedPirs.find((stored) => stored.id === pirPending.id) as BasicStoreEntityPir;
+
+        expect(await pushPirDecisionsToQueue(testContext, storedPir, [])).toBe(0);
+        expect(pushSpy).not.toHaveBeenCalled();
+
+        const messages = await pushPirDecisionsToQueue(testContext, storedPir, [
+          {
+            sourceId: 'merged-source',
+            explanations: [{
+              criterion_id: criterionId,
+              dependencies: [],
+            }],
+            unflagCriterionIds: [],
+          },
+          {
+            sourceId: 'merged-source',
+            explanations: [],
+            unflagCriterionIds: [criterionId],
+          },
+        ]);
+
+        expect(messages).toBe(1);
+        expect(pushedDecisionEntries(pushSpy)).toEqual([{
+          sourceId: 'merged-source',
+          explanations: [],
+          unflagCriterionIds: [criterionId],
+        }]);
+      } finally {
+        pushSpy.mockRestore();
+        queueSpy.mockRestore();
+      }
+    });
+
     it('failure A: a queued flag is unflagged when its only relationship is deleted in the next batch', async () => {
       const [criterion] = pirPending.pir_criteria;
       const m8 = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} M8` }, ENTITY_TYPE_MALWARE);
@@ -675,18 +823,16 @@ describe('Pir manager: evaluatePirBatch()', () => {
           attribute_count: 1,
         });
         await handleBatch(await readEventsSince(firstCursorA));
-        expect(pushedOperations(pushSpy)).toEqual([{
-          operation: 'pir_flag_element',
-          input: {
-            sourceId: m8.id,
-            explanations: [{
-              criterion_id: criterion.id,
-              dependencies: [{
-                element_id: m8Sighting.id,
-                author_id: null,
-              }],
+        expect(pushedDecisionEntries(pushSpy)).toEqual([{
+          sourceId: m8.id,
+          explanations: [{
+            criterion_id: criterion.id,
+            dependencies: [{
+              element_id: m8Sighting.id,
+              author_id: null,
             }],
-          },
+          }],
+          unflagCriterionIds: [],
         }]);
         pushSpy.mockClear();
 
@@ -696,12 +842,10 @@ describe('Pir manager: evaluatePirBatch()', () => {
         await handleBatch(await readEventsSince(secondCursorA));
 
         expect(queueSpy).toHaveBeenCalled();
-        expect(pushedOperations(pushSpy)).toEqual([{
-          operation: 'pir_unflag_element',
-          input: {
-            sourceId: m8.id,
-            criterionIds: [criterion.id],
-          },
+        expect(pushedDecisionEntries(pushSpy)).toEqual([{
+          sourceId: m8.id,
+          explanations: [],
+          unflagCriterionIds: [criterion.id],
         }]);
       } finally {
         pushSpy.mockRestore();
@@ -734,12 +878,10 @@ describe('Pir manager: evaluatePirBatch()', () => {
           value: [true],
         }]);
         await handleBatch(await readEventsSince(firstCursorB));
-        expect(pushedOperations(pushSpy)).toEqual([{
-          operation: 'pir_unflag_element',
-          input: {
-            sourceId: m9.id,
-            criterionIds: [criterion.id],
-          },
+        expect(pushedDecisionEntries(pushSpy)).toEqual([{
+          sourceId: m9.id,
+          explanations: [],
+          unflagCriterionIds: [criterion.id],
         }]);
         pushSpy.mockClear();
 
@@ -752,18 +894,16 @@ describe('Pir manager: evaluatePirBatch()', () => {
         }]);
         await handleBatch(await readEventsSince(secondCursorB));
 
-        expect(pushedOperations(pushSpy)).toEqual([{
-          operation: 'pir_flag_element',
-          input: {
-            sourceId: m9.id,
-            explanations: [{
-              criterion_id: criterion.id,
-              dependencies: [{
-                element_id: m9Sighting.id,
-                author_id: null,
-              }],
+        expect(pushedDecisionEntries(pushSpy)).toEqual([{
+          sourceId: m9.id,
+          explanations: [{
+            criterion_id: criterion.id,
+            dependencies: [{
+              element_id: m9Sighting.id,
+              author_id: null,
             }],
-          },
+          }],
+          unflagCriterionIds: [],
         }]);
       } finally {
         pushSpy.mockRestore();
@@ -930,18 +1070,17 @@ describe('Pir manager: evaluatePirBatch()', () => {
 
         expect(pushSpy).toHaveBeenCalledTimes(1);
         expect(pushSpy.mock.calls[0][2]).toBe(storedPir.internal_id);
-        expect(pushedOperations(pushSpy)).toEqual([{
-          operation: 'pir_flag_element',
-          input: {
-            sourceId: a1.id,
-            explanations: [{
-              criterion_id: pirE1.pir_criteria[0].id,
-              dependencies: [{
-                element_id: a1TargetsS1.id,
-                author_id: null,
-              }],
+        expect(pushedOperations(pushSpy).map(({ operation }) => operation)).toEqual(['pir_apply_decisions']);
+        expect(pushedDecisionEntries(pushSpy)).toEqual([{
+          sourceId: a1.id,
+          explanations: [{
+            criterion_id: pirE1.pir_criteria[0].id,
+            dependencies: [{
+              element_id: a1TargetsS1.id,
+              author_id: null,
             }],
-          },
+          }],
+          unflagCriterionIds: [],
         }]);
         const batchLogs = infoSpy.mock.calls.filter(([message]) => message === '[PIR-POC] batch');
         expect(batchLogs).toHaveLength(1);
