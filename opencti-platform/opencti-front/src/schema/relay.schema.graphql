@@ -2297,6 +2297,12 @@ type ConfigPresetImportCredential {
   type: String!
 }
 
+type ConfigPresetImportExpected {
+  code: String
+  reason: String
+  status: ConfigPresetImportResultStatus!
+}
+
 type ConfigPresetImportField {
   key: String!
   value: String
@@ -2308,6 +2314,7 @@ type ConfigPresetImportItem {
   dependsOn: [ConfigPresetItemReference!]!
   exists: Boolean!
   existsAsDefault: Boolean!
+  expected: ConfigPresetImportExpected
   fields: [ConfigPresetImportField!]!
   isDefault: Boolean!
   isEnabled: Boolean
