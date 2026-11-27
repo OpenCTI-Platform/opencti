@@ -170,6 +170,28 @@ export default defineConfig({
       dependencies: ['init data', 'workflow setup', 'form intake setup'],
     },
     {
+      // Workflows on standard entity types (issue #20498): each spec sets, then deletes, the workflow
+      // of an entity type no other spec runs a workflow on, so it needs no setup project. Kept out of
+      // 'chromium' because a published workflow changes the status controls the chromium specs use;
+      // CI runs it in the 'e2e workflow tests (2/3)' job, the lightest workflow job.
+      name: 'workflow entities e2e',
+      testMatch: [
+        'workflow/groupingWorkflow.spec.ts',
+        'workflow/caseIncidentClosingReason.spec.ts',
+        'workflow/reportStatusMigration.spec.ts',
+      ],
+      use: {
+        ...devices['Desktop Chrome'],
+        trace: 'retain-on-failure',
+        storageState: 'tests_e2e/.setup/.auth/user.json',
+        viewport: {
+          width: 1920,
+          height: 1080,
+        },
+      },
+      dependencies: ['init data'],
+    },
+    {
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
@@ -188,6 +210,9 @@ export default defineConfig({
         'drafts/threatAdvisoryRejectionByAnalystOrgC.spec.ts',
         'drafts/threatAdvisoryRejectionByManagerOrgA.spec.ts',
         'drafts/threatAdvisoryRejectionByManagerOrgC.spec.ts',
+        'workflow/groupingWorkflow.spec.ts',
+        'workflow/caseIncidentClosingReason.spec.ts',
+        'workflow/reportStatusMigration.spec.ts',
       ],
       dependencies: ['init data'],
     },

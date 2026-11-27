@@ -1,0 +1,229 @@
+import { APIRequestContext, PlaywrightWorkerArgs } from '@playwright/test';
+import { expect } from '../fixtures/baseFixtures';
+import { executeGraphql } from './query-utils';
+import { loginApi, Persona } from './threatAdvisory.data';
+
+type Playwright = PlaywrightWorkerArgs['playwright'];
+
+/**
+ * GraphQL fixtures for the workflow e2e specs: each spec builds its own workflow on its own entity
+ * type in `beforeAll` and removes it in `afterAll`, so the specs never depend on each other and a
+ * long-lived local platform is left as it was found.
+ */
+
+export interface WorkflowAction {
+  type: string;
+  params?: Record<string, unknown>;
+}
+
+export interface WorkflowState {
+  statusId: string;
+  onEnter?: WorkflowAction[];
+  onExit?: WorkflowAction[];
+}
+
+export interface WorkflowTransition {
+  from: string;
+  to: string;
+  event: string;
+  comment?: 'required' | 'optional';
+  closingReason?: 'required' | 'optional';
+  conditions?: { filters: unknown };
+}
+
+export interface WorkflowDefinition {
+  id: string;
+  name: string;
+  initialState: string;
+  states: WorkflowState[];
+  transitions: WorkflowTransition[];
+}
+
+interface Named { id: string; name: string }
+interface Connection<T> { edges: { node: T }[] }
+
+const byName = (items: Named[], names: string[], kind: string) => {
+  return Object.fromEntries(names.map((name) => {
+    const item = items.find((candidate) => candidate.name === name);
+    if (!item) throw new Error(`${kind} "${name}" not found`);
+    return [name, item.id];
+  }));
+};
+
+/** Status template ids are generated per platform: the specs look them up by name. */
+export const getStatusTemplateIds = async <N extends string>(request: APIRequestContext, names: N[]): Promise<Record<N, string>> => {
+  const { statusTemplates } = await executeGraphql<{ statusTemplates: Connection<Named> }>(
+    request,
+    'Read status templates',
+    'query FixtureStatusTemplates { statusTemplates(first: 500) { edges { node { id name } } } }',
+  );
+  return byName(statusTemplates.edges.map(({ node }) => node), names, 'Status template') as Record<N, string>;
+};
+
+export const getGroupIds = async <N extends string>(request: APIRequestContext, names: N[]): Promise<Record<N, string>> => {
+  const { groups } = await executeGraphql<{ groups: Connection<Named> }>(
+    request,
+    'Read groups',
+    'query FixtureGroups { groups(first: 500) { edges { node { id name } } } }',
+  );
+  return byName(groups.edges.map(({ node }) => node), names, 'Group') as Record<N, string>;
+};
+
+/** A condition that lets only the members of `groupId` fire the transition. */
+export const inGroupCondition = (groupId: string) => ({
+  filters: {
+    mode: 'and',
+    filters: [{ key: 'workflow_group', operator: 'eq', values: [groupId], mode: 'or' }],
+    filterGroups: [],
+  },
+});
+
+export const setAndPublishWorkflow = async (request: APIRequestContext, entityType: string, definition: WorkflowDefinition) => {
+  await executeGraphql(
+    request,
+    `Set the ${entityType} workflow`,
+    'mutation FixtureWorkflowSet($entityType: String!, $definition: String!) { workflowDefinitionSet(entityType: $entityType, definition: $definition) { id } }',
+    { entityType, definition: JSON.stringify(definition) },
+  );
+  await executeGraphql(
+    request,
+    `Publish the ${entityType} workflow`,
+    'mutation FixtureWorkflowPublish($entityType: String!) { workflowDefinitionPublish(entityType: $entityType) { id } }',
+    { entityType },
+  );
+};
+
+/** Removes the workflow definition: the entity type goes back to its legacy statuses. */
+export const deleteWorkflow = (request: APIRequestContext, entityType: string) => executeGraphql(
+  request,
+  `Delete the ${entityType} workflow`,
+  'mutation FixtureWorkflowDelete($entityType: String!) { workflowDefinitionDelete(entityType: $entityType) { id } }',
+  { entityType },
+);
+
+export interface WorkflowInstanceSnapshot {
+  currentStatus: { template: { name: string } } | null;
+  allowedTransitions: { event: string }[];
+  lastHistoryEntry: { comment: string | null } | null;
+}
+
+export interface EntityWorkflowSnapshot {
+  id: string;
+  x_opencti_closing_reason: string | null;
+  authorized_members: { member_id: string; access_right: string }[] | null;
+  workflowInstance: WorkflowInstanceSnapshot | null;
+}
+
+/** The workflow state of any Stix domain object, read as the admin. */
+export const readEntityWorkflow = async (request: APIRequestContext, id: string) => {
+  const { stixDomainObject } = await executeGraphql<{ stixDomainObject: EntityWorkflowSnapshot }>(
+    request,
+    'Read the entity workflow',
+    `query FixtureEntityWorkflow($id: String!) {
+      stixDomainObject(id: $id) {
+        id
+        x_opencti_closing_reason
+        ... on Grouping { authorized_members { member_id access_right } }
+        workflowInstance {
+          currentStatus { template { name } }
+          allowedTransitions { event }
+          lastHistoryEntry { comment }
+        }
+      }
+    }`,
+    { id },
+  );
+  return stixDomainObject;
+};
+
+export const statusNameOf = (entity: EntityWorkflowSnapshot) => entity.workflowInstance?.currentStatus?.template.name ?? null;
+
+export const createGrouping = async (request: APIRequestContext, name: string) => {
+  const { groupingAdd } = await executeGraphql<{ groupingAdd: { id: string } }>(
+    request,
+    'Create a grouping',
+    'mutation FixtureGroupingAdd($input: GroupingAddInput!) { groupingAdd(input: $input) { id } }',
+    { input: { name, context: 'suspicious-activity' } },
+  );
+  return groupingAdd.id;
+};
+
+export const deleteGrouping = (request: APIRequestContext, id: string) => executeGraphql(
+  request,
+  'Delete a grouping',
+  'mutation FixtureGroupingDelete($id: ID!) { groupingDelete(id: $id) }',
+  { id },
+);
+
+export const createCaseIncident = async (request: APIRequestContext, name: string) => {
+  const { caseIncidentAdd } = await executeGraphql<{ caseIncidentAdd: { id: string } }>(
+    request,
+    'Create an incident response',
+    'mutation FixtureCaseIncidentAdd($input: CaseIncidentAddInput!) { caseIncidentAdd(input: $input) { id } }',
+    { input: { name } },
+  );
+  return caseIncidentAdd.id;
+};
+
+export const deleteCaseIncident = (request: APIRequestContext, id: string) => executeGraphql(
+  request,
+  'Delete an incident response',
+  'mutation FixtureCaseIncidentDelete($id: ID!) { caseIncidentDelete(id: $id) }',
+  { id },
+);
+
+/** Fires a transition as the admin (the API session of `request`): only for transitions without a condition. */
+export const triggerWorkflowEvent = async (request: APIRequestContext, entityId: string, eventName: string, comment?: string) => {
+  const { triggerWorkflowEvent: result } = await executeGraphql<{ triggerWorkflowEvent: { success: boolean; reason: string | null } }>(
+    request,
+    `Trigger "${eventName}"`,
+    'mutation FixtureTrigger($entityId: String!, $eventName: String!, $comment: String) { triggerWorkflowEvent(entityId: $entityId, eventName: $eventName, comment: $comment) { success reason } }',
+    { entityId, eventName, comment },
+  );
+  if (!result.success) throw new Error(`Trigger "${eventName}" failed: ${result.reason}`);
+};
+
+/** Fires a transition in an API session of the persona's own, for the transitions a group condition restricts. */
+export const triggerWorkflowEventAs = async (playwright: Playwright, baseURL: string, persona: Persona, entityId: string, eventName: string, comment?: string) => {
+  const api = await loginApi(playwright, baseURL, persona);
+  try {
+    await triggerWorkflowEvent(api, entityId, eventName, comment);
+  } finally {
+    await api.dispose();
+  }
+};
+
+/** A transition and its actions run in the background: waits for the entity to reach `statusName`. */
+export const waitForStatus = (request: APIRequestContext, id: string, statusName: string) => expect.poll(
+  async () => statusNameOf(await readEntityWorkflow(request, id)),
+  { message: `Expected the entity to reach the status ${statusName}`, timeout: 60000, intervals: [1000] },
+).toBe(statusName);
+
+/** The legacy status (before any workflow) of `entityType` that uses the template `templateName`. */
+export const getLegacyStatusId = async (request: APIRequestContext, entityType: string, templateName: string) => {
+  const { statuses } = await executeGraphql<{ statuses: Connection<{ id: string; type: string; template: { name: string } | null }> }>(
+    request,
+    'Read legacy statuses',
+    'query FixtureLegacyStatuses { statuses(first: 500) { edges { node { id type template { name } } } } }',
+  );
+  const status = statuses.edges.map(({ node }) => node).find((node) => node.type === entityType && node.template?.name === templateName);
+  if (!status) throw new Error(`No legacy ${templateName} status for ${entityType}`);
+  return status.id;
+};
+
+export const createReport = async (request: APIRequestContext, name: string, statusId?: string) => {
+  const { reportAdd } = await executeGraphql<{ reportAdd: { id: string } }>(
+    request,
+    'Create a report',
+    'mutation FixtureReportAdd($input: ReportAddInput!) { reportAdd(input: $input) { id } }',
+    { input: { name, published: new Date().toISOString(), x_opencti_workflow_id: statusId } },
+  );
+  return reportAdd.id;
+};
+
+export const deleteReport = (request: APIRequestContext, id: string) => executeGraphql(
+  request,
+  'Delete a report',
+  'mutation FixtureReportDelete($id: ID!) { reportEdit(id: $id) { delete } }',
+  { id },
+);
