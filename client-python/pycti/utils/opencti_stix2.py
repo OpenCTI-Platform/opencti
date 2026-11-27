@@ -53,6 +53,7 @@ UTC = getattr(datetime, "UTC", datetime.timezone.utc)
 # Spec version
 SPEC_VERSION = "2.1"
 ERROR_TYPE_LOCK = "LOCK_ERROR"
+ERROR_TYPE_PIR_BATCH_RETRY = "PIR_BATCH_RETRY"
 ERROR_TYPE_MISSING_REFERENCE = "MISSING_REFERENCE_ERROR"
 ERROR_TYPE_BAD_GATEWAY = "Bad Gateway"
 ERROR_TYPE_DRAFT_LOCK = "DRAFT_LOCKED"
@@ -372,6 +373,10 @@ bundles_timeout_error_counter = meter.create_counter(
 bundles_lock_error_counter = meter.create_counter(
     name="opencti_bundles_lock_error_counter",
     description="number of bundles in lock error",
+)
+bundles_pir_batch_retry_counter = meter.create_counter(
+    name="opencti_bundles_pir_batch_retry_counter",
+    description="number of bundles retried because a pir decisions batch was not fully applied",
 )
 bundles_missing_reference_error_counter = meter.create_counter(
     name="opencti_bundles_missing_reference_error_counter",
@@ -4313,6 +4318,10 @@ class OpenCTIStix2:
             element_id = item["id"]
             pir_input = item["input"]
             self.opencti.pir.pir_unflag_element(id=element_id, input=pir_input)
+        elif operation == "pir_apply_decisions":
+            element_id = item["id"]
+            pir_input = item["input"]
+            self.opencti.pir.pir_apply_decisions(id=element_id, input=pir_input)
         elif operation == "rule_apply":
             self.rule_apply(item=item, bundle_id=bundle_id)
         elif operation == "rule_clear":
@@ -4593,6 +4602,39 @@ class OpenCTIStix2:
             },
         )
 
+    def _narrow_pir_decisions_to_retry(self, item, error):
+        """Keep, in a pir_apply_decisions item, the decisions the platform did not apply.
+
+        The PIR_BATCH_RETRY error lists in ``sourceIds`` the source ids, as sent, of the
+        decisions not applied. The item is returned unchanged when it is another operation,
+        when the error lists no id, or when no decision matches them.
+
+        :param item: STIX2 item that failed
+        :type item: dict
+        :param error: the error raised by the platform call
+        :type error: Exception
+        :return: the item to retry, with its other fields unchanged
+        :rtype: dict
+        """
+        operation = self.opencti.get_attribute_in_extension("opencti_operation", item)
+        if operation is None:
+            operation = item.get("opencti_operation")
+        if operation != "pir_apply_decisions" or not isinstance(
+            item.get("input"), list
+        ):
+            return item
+        details = error.args[0] if len(error.args) > 0 else None
+        source_ids = details.get("sourceIds") if isinstance(details, dict) else None
+        if not source_ids:
+            return item
+        failed = set(source_ids)
+        decisions = [
+            decision for decision in item["input"] if decision.get("sourceId") in failed
+        ]
+        if len(decisions) == 0:
+            return item
+        return {**item, "input": decisions}
+
     def import_item_with_retries(
         self,
         item,
@@ -4643,6 +4685,15 @@ class OpenCTIStix2:
                 # Platform is under heavy load, wait for unlock & retry indefinitely.
                 if ERROR_TYPE_LOCK in error_msg:
                     bundles_lock_error_counter.add(1)
+                    sleep_jitter = round(random.uniform(1, 3), 2)
+                    time.sleep(sleep_jitter)
+                    processing_count += 1
+                # Platform could not apply a whole pir decisions batch (sources locked
+                # or storage unavailable): wait & retry, nothing was dropped.
+                elif ERROR_TYPE_PIR_BATCH_RETRY in error_msg:
+                    bundles_pir_batch_retry_counter.add(1)
+                    # Only the entries not applied are sent again.
+                    item = self._narrow_pir_decisions_to_retry(item, ex)
                     sleep_jitter = round(random.uniform(1, 3), 2)
                     time.sleep(sleep_jitter)
                     processing_count += 1
