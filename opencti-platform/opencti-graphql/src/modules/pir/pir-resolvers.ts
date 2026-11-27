@@ -36,6 +36,7 @@ import { getUserAccessRight } from '../../utils/access';
 import { getConnectorQueueSize } from '../connector/connector-rabbitmq';
 import { loadCreators } from '../../database/members';
 import { parsePirRescanState } from './rescan/pir-rescan-state';
+import { pirApplyDecisions } from './pir-apply-decisions';
 
 const pirResolvers: Resolvers = {
   Query: {
@@ -85,6 +86,7 @@ const pirResolvers: Resolvers = {
     pirRescanCancel: (_, { id }, context) => cancelPirRescan(context, context.user, id),
     pirFlagElement: (_, { id, input }, context) => pirFlagElement(context, context.user, id, input),
     pirUnflagElement: (_, { id, input }, context) => pirUnflagElement(context, context.user, id, input),
+    pirApplyDecisions: (_, { id, input }, context) => pirApplyDecisions(context, context.user, id, input),
   },
 };
 

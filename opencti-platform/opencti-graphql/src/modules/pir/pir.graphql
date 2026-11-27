@@ -286,6 +286,21 @@ input PirUnflagElementInput {
     criterionIds: [ID!]!
 }
 
+# The decision of one source: the explanations replace the ones of their criteria, the unflagged criteria are dropped
+input PirDecisionInput {
+    sourceId: ID!
+    explanations: [PirExplanationInput!]!
+    unflagCriterionIds: [ID!]!
+}
+
+# applied: the entries written (in-pir relationship created, updated or deleted)
+# skipped: the entries whose source no longer exists
+# An entry with no in-pir relationship and nothing to flag is in neither count
+type PirApplyDecisionsResult {
+    applied: Int!
+    skipped: Int!
+}
+
 input PirRelationshipsTimeSeriesParameters {
     pirId: ID!
     field: String!
@@ -309,4 +324,5 @@ type Mutation {
     pirRescanCancel(id: ID!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirFlagElement(id: ID!, input: PirFlagElementInput!): ID @auth(for: [BYPASS])
     pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID @auth(for: [BYPASS])
+    pirApplyDecisions(id: ID!, input: [PirDecisionInput!]!): PirApplyDecisionsResult @auth(for: [BYPASS])
 }

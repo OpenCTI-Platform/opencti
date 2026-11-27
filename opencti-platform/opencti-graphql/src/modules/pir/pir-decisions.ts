@@ -13,17 +13,13 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import type { PirExplanationInput } from '../../generated/graphql';
+import type { PirDecisionInput, PirExplanationInput } from '../../generated/graphql';
 import type { PirDecision } from './engine/pir-engine';
 import { computePirScore, replacePirExplanations } from './pir-utils';
 import type { BasicStoreEntityPir, BasicStoreRelationPir, PirExplanation } from './pir-types';
 
 // The decision of one entity for a PIR: the explanations to set and the criteria to drop.
-export interface PirDecisionInput {
-  sourceId: string;
-  explanations: PirExplanationInput[];
-  unflagCriterionIds: string[];
-}
+export type { PirDecisionInput };
 
 export interface PirDecisionWritePlan {
   // Entities with no in-pir relationship yet and something to flag.

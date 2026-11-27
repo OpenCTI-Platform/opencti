@@ -217,6 +217,15 @@ export const LockTimeoutError = (data: any, reason?: string) => error(LOCK_ERROR
   ...data,
 });
 
+// Thrown when some entries of a batch of PIR decisions were not applied: the entries of the sources listed in
+// data.sourceIds (their ids as received) must be sent again.
+export const PIR_BATCH_RETRY = 'PIR_BATCH_RETRY';
+export const PirBatchRetryError = (data: any, reason?: string) => error(PIR_BATCH_RETRY, reason ?? 'Some PIR decisions were not applied, they must be retried', {
+  http_status: 500,
+  genre: CATEGORY_BUSINESS,
+  ...data,
+});
+
 // Thrown when the caller (browser/proxy/connector) disconnects before an
 // engine (e.g. Elasticsearch) call is even issued. This is NOT an engine
 // failure: the engine is never reached, so it must not be logged/alerted on

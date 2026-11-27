@@ -129,6 +129,31 @@ export const computePirScore = (pir: ParsedPir | BasicStoreEntityPir, explanatio
   return Math.round((explainedWeight / totalWeight) * 100);
 };
 
+// Replaces the PIR information of the PIRs in params.pir_ids by params.new_pir_information.
+const PIR_INFORMATION_SCRIPT_SOURCE = `
+    if (ctx._source.containsKey('pir_information') && ctx._source['pir_information'] != null) {
+        ctx._source['pir_information'].removeIf(item -> params.pir_ids.contains(item.pir_id));
+        ctx._source['pir_information'].addAll(params.new_pir_information);
+      } else ctx._source['pir_information'] = params.new_pir_information;
+    `;
+
+/**
+ * Build the painless script replacing the PIR information of an entity for a PIR.
+ *
+ * @param pirId ID of the PIR whose score should be updated.
+ * @param score The new score of the entity for the PIR, 0 to drop the information of the PIR.
+ * @returns The script, to send in an update request.
+ */
+export const buildPirInformationScript = (pirId: string, score: number) => {
+  let newInformation: { pir_id: string; pir_score: number; last_pir_score_date: Date }[] = [];
+  if (score > 0) {
+    newInformation = [{ pir_id: pirId, pir_score: score, last_pir_score_date: new Date() }];
+  }
+  const params = { new_pir_information: newInformation, pir_ids: [pirId] };
+
+  return { source: PIR_INFORMATION_SCRIPT_SOURCE, lang: 'painless', params };
+};
+
 /**
  * Update directly pir_information on a stix domain object via an elastic query
  *
@@ -141,19 +166,8 @@ export const computePirScore = (pir: ParsedPir | BasicStoreEntityPir, explanatio
  */
 export const updatePirInformationOnEntity = async (context: AuthContext, user: AuthUser, entityId: string, pirId: string, score: number) => {
   const stixDomainObject = await internalLoadById(context, user, entityId);
-  let newInformation: { pir_id: string; pir_score: number; last_pir_score_date: Date }[] = [];
-  if (score > 0) {
-    newInformation = [{ pir_id: pirId, pir_score: score, last_pir_score_date: new Date() }];
-  }
-  const params = { new_pir_information: newInformation, pir_ids: [pirId] };
-  const source = `
-    if (ctx._source.containsKey('pir_information') && ctx._source['pir_information'] != null) {
-        ctx._source['pir_information'].removeIf(item -> params.pir_ids.contains(item.pir_id));
-        ctx._source['pir_information'].addAll(params.new_pir_information);
-      } else ctx._source['pir_information'] = params.new_pir_information;
-    `;
   // call elUpdate directly to avoid generating stream events and modifying the updated_at of the entity
-  return elUpdate(context, stixDomainObject._index, entityId, { script: { source, lang: 'painless', params } });
+  return elUpdate(context, stixDomainObject._index, entityId, { script: buildPirInformationScript(pirId, score) });
 };
 
 /**
