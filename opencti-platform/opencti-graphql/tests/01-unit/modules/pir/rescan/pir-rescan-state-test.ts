@@ -21,7 +21,7 @@ describe('newPirRescanState()', () => {
     expect(state.ended_at).toBeNull();
     expect(state.step).toBe(0);
     expect(state.after).toBeNull();
-    expect([state.expected, state.processed, state.flagged, state.published, state.unchanged, state.out_of_period]).toEqual([0, 0, 0, 0, 0, 0]);
+    expect([state.expected, state.processed, state.flagged, state.decisions, state.published, state.unchanged, state.out_of_period]).toEqual([0, 0, 0, 0, 0, 0, 0]);
     expect(state.error).toBeNull();
   });
 
@@ -49,6 +49,23 @@ describe('parsePirRescanState()', () => {
     expect(published).toBe(0);
     expect(JSON.stringify(legacy)).not.toContain('published');
     expect(parsePirRescanState(pirWithRescan(JSON.stringify(legacy)))?.published).toBe(0);
+  });
+
+  it('defaults decisions to 0 for a state saved without it', () => {
+    const { decisions, ...legacy } = newPirRescanState(null);
+
+    expect(decisions).toBe(0);
+    expect(JSON.stringify(legacy)).not.toContain('decisions');
+    expect(parsePirRescanState(pirWithRescan(JSON.stringify(legacy)))?.decisions).toBe(0);
+  });
+
+  it('keeps the decisions counter of a stored state', () => {
+    const state = {
+      ...newPirRescanState(null),
+      decisions: 9,
+    };
+
+    expect(parsePirRescanState(pirWithRescan(serializePirRescanState(state)))?.decisions).toBe(9);
   });
 
   it('keeps the published counter of a stored state', () => {

@@ -7,14 +7,15 @@ import * as cache from '../../../src/database/cache';
 import * as rabbitmq from '../../../src/database/rabbitmq';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
 import * as pirDomain from '../../../src/modules/pir/pir-domain';
-import { cancelPirRescan, deletePir, pirAdd, pirFlagElement, requestPirRescan } from '../../../src/modules/pir/pir-domain';
+import { cancelPirRescan, deletePir, pirAdd, requestPirRescan } from '../../../src/modules/pir/pir-domain';
+import { pirApplyDecisions } from '../../../src/modules/pir/pir-apply-decisions';
 import { parsePirRescanState } from '../../../src/modules/pir/rescan/pir-rescan-state';
 import * as pirRescan from '../../../src/modules/pir/rescan/pir-rescan';
 import { pirRescanManagerHandler } from '../../../src/manager/pirRescanManager';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import { logApp } from '../../../src/config/conf';
 import { FunctionalError } from '../../../src/config/errors';
-import { type FilterGroup, FilterMode, FilterOperator, type PirAddInput, type PirFlagElementInput, PirRuleKind, PirSubjectSide } from '../../../src/generated/graphql';
+import { type FilterGroup, FilterMode, FilterOperator, type PirAddInput, type PirDecisionInput, PirRuleKind, PirSubjectSide } from '../../../src/generated/graphql';
 import { ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
 import { type BasicStoreEntityPir, ENTITY_TYPE_PIR } from '../../../src/modules/pir/pir-types';
@@ -40,18 +41,18 @@ const buildFilters = (filters: [string, string[], FilterOperator?][]): FilterGro
   })),
 });
 
-// A PIR operation pushed to the queue.
+// A PIR operation pushed to the queue: a pir_apply_decisions message holds the entries of a batch.
 interface PushedOperation {
   pirId: string;
   operation: string;
-  input: PirFlagElementInput;
+  entries: PirDecisionInput[];
 }
 
 /**
  * Decode the PIR operation of a call to pushBundleToWorker.
  *
  * @param call The arguments of the call.
- * @returns The PIR, the operation and its input.
+ * @returns The PIR, the operation and the entries of its input.
  */
 const decodePush = (call: unknown[]): PushedOperation => {
   const message = call[3] as { content: string };
@@ -61,7 +62,7 @@ const decodePush = (call: unknown[]): PushedOperation => {
   return {
     pirId: call[2] as string,
     operation: pirObject.extensions[STIX_EXT_OCTI].opencti_operation,
-    input: pirObject.input,
+    entries: pirObject.input as PirDecisionInput[],
   };
 };
 
@@ -260,20 +261,29 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
       expect(state?.ended_at).not.toBeNull();
       expect(state?.error).toBeNull();
       expect(state?.flagged).toBeGreaterThanOrEqual(2);
+      const entries = firstPushed.flatMap((message) => message.entries);
       expect(state?.published).toBe(firstPushed.length);
-      expect(state?.published).toBeGreaterThanOrEqual(2);
-      expect(firstPushed.every(({ operation }) => operation === 'pir_flag_element')).toBe(true);
-      expect(firstPushed.filter(({ input }) => input.sourceId === m1.id).map(({ input }) => input)).toEqual([
+      expect(state?.published).toBeGreaterThanOrEqual(1);
+      expect(state?.decisions).toBe(entries.length);
+      expect(state?.decisions).toBeGreaterThanOrEqual(2);
+      expect(first.scans[0]).toMatchObject({
+        decisions: entries.length,
+        published: firstPushed.length,
+      });
+      expect(firstPushed.every(({ operation }) => operation === 'pir_apply_decisions')).toBe(true);
+      expect(entries.filter(({ sourceId }) => sourceId === m1.id)).toEqual([
         {
           sourceId: m1.id,
           explanations: [{ criterion_id: c1Id, dependencies: [{ element_id: m1.id, author_id: null }] }],
+          unflagCriterionIds: [],
         },
         {
           sourceId: m1.id,
           explanations: [{ criterion_id: c2Id, dependencies: [{ element_id: a1UsesM1.id, author_id: null }] }],
+          unflagCriterionIds: [],
         },
       ]);
-      expect(firstPushed.filter(({ input }) => input.sourceId === m2.id)).toEqual([]);
+      expect(entries.filter(({ sourceId }) => sourceId === m2.id)).toEqual([]);
 
       const second = await runHandler(pir.id);
 
@@ -283,9 +293,12 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
     });
 
     it('rescanned on an unchanged platform, sends no flag (Review Focus 5)', async () => {
-      for (const { input } of firstPushed) {
-        await pirFlagElement(testContext, PIR_MANAGER_USER, pir.id, input);
-      }
+      await pirApplyDecisions(
+        testContext,
+        PIR_MANAGER_USER,
+        pir.id,
+        firstPushed.flatMap((message) => message.entries),
+      );
       await requestPirRescan(testContext, ADMIN_USER, pir.id, null);
       resetCacheForEntity(ENTITY_TYPE_PIR);
 
@@ -295,6 +308,7 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
       const state = await loadState(pir.id);
       expect(state?.status).toBe('completed');
       expect(state?.flagged).toBe(0);
+      expect(state?.decisions).toBe(0);
       expect(state?.published).toBe(0);
       expect(state?.unchanged).toBeGreaterThanOrEqual(2);
     });
@@ -339,8 +353,8 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
     let cancelled = false;
 
     // C2 has no entity rule: it is scanned by the sweep, the last step, in a single page.
-    const { pushed, scans } = await runHandler(pir.id, async ({ input }) => {
-      if (!cancelled && input.explanations[0].criterion_id === c2Id) {
+    const { pushed, scans } = await runHandler(pir.id, async ({ entries }) => {
+      if (!cancelled && entries.some(({ explanations }) => explanations[0].criterion_id === c2Id)) {
         cancelled = true;
         await cancelPirRescan(testContext, ADMIN_USER, pir.id);
       }

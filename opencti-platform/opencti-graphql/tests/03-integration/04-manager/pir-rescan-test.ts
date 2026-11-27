@@ -3,11 +3,12 @@ import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { createEntity, createRelation, deleteElementById, patchAttribute } from '../../../src/database/middleware';
 import { fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
 import { resetCacheForEntity } from '../../../src/database/cache';
-import { deletePir, pirAdd, pirFlagElement } from '../../../src/modules/pir/pir-domain';
+import { deletePir, pirAdd } from '../../../src/modules/pir/pir-domain';
+import { pirApplyDecisions } from '../../../src/modules/pir/pir-apply-decisions';
 import { parsePir } from '../../../src/modules/pir/pir-utils';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
-import { type FilterGroup, FilterMode, FilterOperator, type PirAddInput, type PirFlagElementInput, PirRuleKind, PirSubjectSide } from '../../../src/generated/graphql';
+import { type FilterGroup, FilterMode, FilterOperator, type PirAddInput, type PirDecisionInput, PirRuleKind, PirSubjectSide } from '../../../src/generated/graphql';
 import { ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
 import { ENTITY_TYPE_PIR, type BasicStoreEntityPir, type BasicStoreRelationPir, type ParsedPir } from '../../../src/modules/pir/pir-types';
@@ -77,6 +78,7 @@ const newState = (startDate: string | null): PirRescanState => ({
   expected: 0,
   processed: 0,
   flagged: 0,
+  decisions: 0,
   published: 0,
   unchanged: 0,
   out_of_period: 0,
@@ -84,22 +86,28 @@ const newState = (startDate: string | null): PirRescanState => ({
 });
 
 /**
- * Build hooks recording what a scan publishes and saves.
+ * Build hooks recording what a scan publishes and saves: the decisions passed to publish, flattened in call order,
+ * and the number of publish calls. Each call counts as one message pushed.
  *
  * @param stopFrom The call of shouldStop from which it answers true, none when omitted.
  * @returns The hooks and what they recorded.
  */
 const recordingHooks = (stopFrom?: number) => {
-  const published: PirFlagElementInput[] = [];
+  const published: PirDecisionInput[] = [];
+  let calls = 0;
   const saved: PirRescanState[] = [];
   let stopCalls = 0;
 
   return {
     published,
     saved,
+    getCalls: () => calls,
     hooks: {
-      publish: async (input: PirFlagElementInput) => {
-        published.push(input);
+      publish: async (inputs: PirDecisionInput[]) => {
+        published.push(...inputs);
+        calls += 1;
+
+        return 1;
       },
       save: async (state: PirRescanState) => {
         saved.push({ ...state });
@@ -120,7 +128,7 @@ const recordingHooks = (stopFrom?: number) => {
  * @param sourceId The source.
  * @returns The criterion ids, per input.
  */
-const criteriaPublishedFor = (published: PirFlagElementInput[], sourceId: string) => published
+const criteriaPublishedFor = (published: PirDecisionInput[], sourceId: string) => published
   .filter((input) => input.sourceId === sourceId)
   .map((input) => input.explanations.map((explanation) => explanation.criterion_id));
 
@@ -212,8 +220,8 @@ describe('Pir rescan: runPirScan()', () => {
     vi.restoreAllMocks();
   });
 
-  it('a full scan publishes one input per step for M1 and nothing for M2', async () => {
-    const { published, saved, hooks } = recordingHooks();
+  it('a full scan publishes one decision per step for M1 and nothing for M2', async () => {
+    const { published, saved, getCalls, hooks } = recordingHooks();
 
     const { state, stopped } = await runPirScan(testContext, pir, newState(null), hooks);
 
@@ -223,10 +231,12 @@ describe('Pir rescan: runPirScan()', () => {
       {
         sourceId: m1.id,
         explanations: [{ criterion_id: c1Id, dependencies: [{ element_id: m1.id, author_id: null }] }],
+        unflagCriterionIds: [],
       },
       {
         sourceId: m1.id,
         explanations: [{ criterion_id: c2Id, dependencies: [{ element_id: a1UsesM1.id, author_id: null }] }],
+        unflagCriterionIds: [],
       },
     ]);
     expect(criteriaPublishedFor(published, m2.id)).toEqual([]);
@@ -235,8 +245,10 @@ describe('Pir rescan: runPirScan()', () => {
     expect(state.processed).toBeGreaterThanOrEqual(3);
     expect(state.expected).toBeGreaterThanOrEqual(state.processed);
     expect(state.flagged).toBeGreaterThanOrEqual(2);
-    expect(state.published).toBe(published.length);
-    expect(state.published).toBeGreaterThanOrEqual(2);
+    expect(state.decisions).toBe(published.length);
+    expect(state.decisions).toBeGreaterThanOrEqual(2);
+    expect(state.published).toBe(getCalls());
+    expect(state.published).toBeGreaterThanOrEqual(1);
     expect(saved.length).toBeGreaterThan(0);
     expect(saved[saved.length - 1]).toEqual(state);
   });
@@ -244,9 +256,12 @@ describe('Pir rescan: runPirScan()', () => {
   it('applied in turn, both explanations land on M1, and a second scan sends nothing for it (R6)', async () => {
     const first = recordingHooks();
     await runPirScan(testContext, pir, newState(null), first.hooks);
-    for (const input of first.published.filter(({ sourceId }) => sourceId === m1.id)) {
-      await pirFlagElement(testContext, PIR_MANAGER_USER, pir.id, input);
-    }
+    await pirApplyDecisions(
+      testContext,
+      PIR_MANAGER_USER,
+      pir.id,
+      first.published.filter(({ sourceId }) => sourceId === m1.id),
+    );
 
     const inPirs = await fullRelationsList<BasicStoreRelationPir>(
       testContext,
@@ -265,6 +280,7 @@ describe('Pir rescan: runPirScan()', () => {
 
     expect(criteriaPublishedFor(second.published, m1.id)).toEqual([]);
     expect(state.unchanged).toBeGreaterThanOrEqual(2);
+    expect(state.decisions).toBe(0);
     expect(state.published).toBe(0);
   });
 

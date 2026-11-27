@@ -14,7 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { type ManagerDefinition, registerManager } from './managerModule';
-import { parsePirForStream, pirFlagElementToQueue } from './pirManager';
+import { parsePirForStream, pushPirDecisionsToQueue } from './pirManager';
 import { executionContext, PIR_MANAGER_USER } from '../utils/access';
 import type { AuthContext } from '../types/user';
 import { getEntitiesListFromCache } from '../database/cache';
@@ -175,7 +175,7 @@ const scanPir = async (context: AuthContext, pir: BasicStoreEntityPir, requested
     return ending !== null;
   };
   const hooks: PirScanHooks = {
-    publish: (input) => pirFlagElementToQueue(context, pir, input),
+    publish: (inputs) => pushPirDecisionsToQueue(context, pir, inputs),
     save,
     shouldStop,
   };
@@ -221,6 +221,7 @@ const scanPir = async (context: AuthContext, pir: BasicStoreEntityPir, requested
     expected: last.expected,
     processed: last.processed,
     flagged: last.flagged,
+    decisions: last.decisions,
     published: last.published,
     unchanged: last.unchanged,
     out_of_period: last.out_of_period,

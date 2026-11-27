@@ -16,7 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import * as R from 'ramda';
 import type { AuthContext } from '../../../types/user';
 import type { BasicStoreEntity } from '../../../types/store';
-import { type FilterGroup, OrderingMode, type PirFlagElementInput } from '../../../generated/graphql';
+import { type FilterGroup, OrderingMode } from '../../../generated/graphql';
 import type { ParsedPir, PirExplanation } from '../pir-types';
 import { buildEntityFilters, fullEntitiesList } from '../../../database/middleware-loader';
 import { computeQueryIndices } from '../../../database/engine-indices';
@@ -24,7 +24,8 @@ import { elCount } from '../../../database/engine';
 import { offsetToCursor } from '../../../database/utils';
 import { PIR_MANAGER_USER } from '../../../utils/access';
 import { logApp } from '../../../config/conf';
-import { evaluatePirSubjects, isSameExplanation, loadCurrentExplanations, toExplanation, toPirFlagElementInput } from '../engine/pir-engine';
+import { evaluatePirSubjects, isSameExplanation, loadCurrentExplanations, type PirDecision, toExplanation } from '../engine/pir-engine';
+import { type PirDecisionInput, toPirDecisionInputs } from '../pir-decisions';
 import { PIR_ENGINE_IDS_CHUNK, type RuleResult } from '../engine/pir-engine-evaluate';
 import { newPirEngineMetrics, type PirEngineMetrics } from '../engine/pir-engine-metrics';
 import { isMatchInPeriod } from './pir-rescan-period';
@@ -36,8 +37,8 @@ export const PIR_RESCAN_PAGE_SIZE = 1000;
 
 // What a scan needs from its runner.
 export interface PirScanHooks {
-  // Send a flag to the queue of the PIR.
-  publish: (input: PirFlagElementInput) => Promise<void>;
+  // Send the decisions of a chunk to the queue of the PIR, grouped in messages: returns the number of messages pushed.
+  publish: (inputs: PirDecisionInput[]) => Promise<number>;
   // Store the state, the resume point of the scan.
   save: (state: PirRescanState) => Promise<void>;
   // Asked before each page: true stops the scan (cancelled, PIR deleted, manager stopping).
@@ -111,7 +112,7 @@ const countStep = async (context: AuthContext, step: PirScanStep): Promise<numbe
  * @param results The evidence of each subject matching a criterion, per criterion id.
  * @param startDate The start of the period (ISO date), null when the scan has no period.
  * @param metrics The metrics of the page, completed in place.
- * @returns One flag input per subject having a new explanation, the unchanged and the out-of-period matches.
+ * @returns One decision per subject having a new explanation (no unflag), the unchanged and the out-of-period matches.
  */
 export const decidePirScanFlags = async (
   context: AuthContext,
@@ -120,7 +121,7 @@ export const decidePirScanFlags = async (
   results: Map<string, RuleResult>,
   startDate: string | null,
   metrics: PirEngineMetrics,
-): Promise<{ inputs: PirFlagElementInput[]; unchanged: number; outOfPeriod: number }> => {
+): Promise<{ inputs: PirDecisionInput[]; unchanged: number; outOfPeriod: number }> => {
   let outOfPeriod = 0;
   const matched = new Map<string, PirExplanation[]>();
   subjects.forEach((subject) => {
@@ -146,7 +147,7 @@ export const decidePirScanFlags = async (
 
   const currentExplanations = await loadCurrentExplanations(context, pir, [...matched.keys()], metrics);
   let unchanged = 0;
-  const inputs: PirFlagElementInput[] = [];
+  const decisions: PirDecision[] = [];
   matched.forEach((explanations, subjectId) => {
     const current = currentExplanations.get(subjectId) ?? [];
     const flag = explanations.filter((explanation) => {
@@ -161,16 +162,16 @@ export const decidePirScanFlags = async (
       return true;
     });
     if (flag.length > 0) {
-      inputs.push(toPirFlagElementInput({
+      decisions.push({
         sourceId: subjectId,
         flag,
         unflagCriterionIds: [],
-      }));
+      });
     }
   });
 
   return {
-    inputs,
+    inputs: toPirDecisionInputs(decisions),
     unchanged,
     outOfPeriod,
   };
@@ -196,6 +197,7 @@ const scanPage = async (
   const metrics = newPirEngineMetrics(stepPir.id);
   const counters = {
     flagged: 0,
+    decisions: 0,
     published: 0,
     unchanged: 0,
     outOfPeriod: 0,
@@ -210,9 +212,9 @@ const scanPage = async (
       state.start_date,
       metrics,
     );
-    for (const input of inputs) {
-      await hooks.publish(input);
-      counters.published += 1;
+    if (inputs.length > 0) {
+      counters.published += await hooks.publish(inputs);
+      counters.decisions += inputs.length;
     }
     counters.flagged += inputs.reduce((total, input) => total + input.explanations.length, 0);
     counters.unchanged += unchanged;
@@ -222,6 +224,7 @@ const scanPage = async (
 
   state.processed += nodes.length;
   state.flagged += counters.flagged;
+  state.decisions += counters.decisions;
   state.published += counters.published;
   state.unchanged += counters.unchanged;
   state.out_of_period += counters.outOfPeriod;
@@ -232,6 +235,7 @@ const scanPage = async (
     step: state.step,
     page: nodes.length,
     flagged: counters.flagged,
+    decisions: counters.decisions,
     published: counters.published,
     unchanged: counters.unchanged,
     out_of_period: counters.outOfPeriod,
@@ -242,12 +246,13 @@ const scanPage = async (
  * Run the scan of a PIR from the resume point of its state: the steps of planPirScan in turn, each listed by
  * creation date (immutable, so a resumed cursor never skips nor repeats an entity updated meanwhile), page by page.
  * A fresh scan first counts what each step lists into the expected total. The state is saved after each page and
- * each step, and only flags are published (R6). The status and dates of the state are the runner's business.
+ * each step, and only flags are published (R6), as the decisions of a chunk in one call of the publish hook.
+ * The status and dates of the state are the runner's business.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
  * @param state The state to resume from, not changed.
- * @param hooks Publish a flag, save the state, tell if the scan must stop.
+ * @param hooks Publish the decisions of a chunk, save the state, tell if the scan must stop.
  * @param options options.pageSize: the entities of a page, PIR_RESCAN_PAGE_SIZE by default.
  * @returns The state reached, and whether the scan stopped before its end.
  */

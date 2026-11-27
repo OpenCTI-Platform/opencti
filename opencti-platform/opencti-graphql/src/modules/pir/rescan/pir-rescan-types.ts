@@ -52,7 +52,9 @@ export interface PirRescanState {
   expected: number;
   processed: number;
   flagged: number;
-  // Flag messages pushed to the queue of the PIR: an entity matching k steps gets k messages.
+  // Decisions pushed to the queue of the PIR: an entity matching k steps gets k decisions.
+  decisions: number;
+  // Messages pushed to the queue of the PIR: each holds up to the decisions batch size of decisions.
   published: number;
   unchanged: number;
   out_of_period: number;

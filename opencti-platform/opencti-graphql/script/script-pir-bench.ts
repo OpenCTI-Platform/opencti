@@ -72,7 +72,7 @@ import type { BasicStoreRelation } from '../src/types/store';
 //                        with those the live path flagged.
 //   --rescan             Request a rescan of the existing PIRB-* PIRs (or --only ones), create nothing, then poll them
 //                        until each scan is completed, failed or cancelled, and print one row per PIR: status, counters
-//                        (expected, processed, flagged, published, unchanged, out_of_period), waitMs (started_at -
+//                        (expected, processed, flagged, decisions, published, unchanged, out_of_period), waitMs (started_at -
 //                        requested_at), scanMs (ended_at - started_at) and drainMs (from ended_at to the moment the queue
 //                        of the PIR was seen empty: the time the worker took to apply the flags). The script waits for
 //                        the queues to drain before it ends, so that the next run starts from an idle platform. A PIR
@@ -92,7 +92,8 @@ import type { BasicStoreRelation } from '../src/types/store';
 // Units of the columns:
 // - processed counts the entities listed, per step: an entity listed by an entity step and by the sweep counts twice;
 // - flagged, unchanged and out_of_period count entity x criterion pairs;
-// - published counts the flag messages pushed to the queue (an entity matching k steps gets k messages);
+// - decisions counts the decisions pushed to the queue (an entity matching k steps gets k decisions), published the
+//   messages they were grouped in (up to the decisions batch size of decisions each);
 // - expected can exceed processed: its count ignores the regardingOf post-filtering of the listing;
 // - drainMs is the worker apply time (the queue size is read through the 15 seconds cache of the queue metrics, so
 //   it is an upper bound, at that resolution);
@@ -145,9 +146,9 @@ const RUN_GUIDANCE = [
   '  - the scan metrics are the "[PIR-POC] rescan page" lines of the platform log, summed by the second jq command;',
   '  - the jq commands only sum the log lines written since the start of this script (--arg since), the runs reuse the PIR ids;',
   '  - units: processed counts the listed entities per step (an entity listed by an entity step and by the sweep counts twice);',
-  '    flagged, unchanged and out_of_period count entity x criterion pairs; published counts the flag messages pushed',
-  '    (an entity matching k steps gets k messages); expected can exceed processed (its count ignores the regardingOf',
-  '    post-filtering);',
+  '    flagged, unchanged and out_of_period count entity x criterion pairs; decisions counts the decisions pushed',
+  '    (an entity matching k steps gets k decisions) and published the messages they were grouped in;',
+  '    expected can exceed processed (its count ignores the regardingOf post-filtering);',
   '  - drainMs is the worker apply time: from the end of the scan to the moment the queue of the PIR was seen empty',
   '    (an upper bound, the queue size comes from a 15 second cache); the script waits for it before it ends;',
   '  - the Elasticsearch figures of a run include the state saves of the scan itself (internal-objects index).',
@@ -1096,6 +1097,7 @@ const watchPirsRescan = async (context: AuthContext, pirIds: string[]) => {
       expected: state.expected,
       processed: state.processed,
       flagged: state.flagged,
+      decisions: state.decisions,
       published: state.published,
       unchanged: state.unchanged,
       out_of_period: state.out_of_period,

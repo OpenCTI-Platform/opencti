@@ -99,17 +99,6 @@ const pushPirOperationToQueue = async (
 };
 
 /**
- * Ask the worker to flag an entity: the new explanations of its re-checked criteria that match.
- *
- * @param context To call internal stuff.
- * @param pir The PIR.
- * @param input The source and its explanations.
- */
-export const pirFlagElementToQueue = async (context: AuthContext, pir: BasicStoreEntityPir, input: PirFlagElementInput) => {
-  await pushPirOperationToQueue(context, pir, 'pir_flag_element', input);
-};
-
-/**
  * Ask the worker to apply decisions: merge the entries of the same entity, then push them in messages of at most
  * PIR_DECISIONS_BATCH_SIZE entries, one pir_apply_decisions operation each.
  *

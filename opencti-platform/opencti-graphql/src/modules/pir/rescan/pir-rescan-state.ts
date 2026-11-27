@@ -33,6 +33,7 @@ export const newPirRescanState = (startDate: string | null): PirRescanState => (
   expected: 0,
   processed: 0,
   flagged: 0,
+  decisions: 0,
   published: 0,
   unchanged: 0,
   out_of_period: 0,
@@ -43,15 +44,16 @@ export const newPirRescanState = (startDate: string | null): PirRescanState => (
  * Read the rescan state stored on a PIR.
  *
  * @param pir The stored PIR.
- * @returns The state (published is 0 when the stored state has none), null when the PIR has never been rescanned.
+ * @returns The state (decisions and published are 0 when the stored state has none), null when the PIR has never been rescanned.
  */
 export const parsePirRescanState = (pir: BasicStoreEntityPir): PirRescanState | null => {
   if (!pir.pir_rescan) {
     return null;
   }
 
-  // A state saved before the published counter existed has none: it counts 0.
+  // A state saved before the decisions or the published counter existed has none: it counts 0.
   return {
+    decisions: 0,
     published: 0,
     ...JSON.parse(pir.pir_rescan),
   } as PirRescanState;
