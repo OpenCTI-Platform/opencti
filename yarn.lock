@@ -3798,8 +3798,8 @@ __metadata:
   linkType: hard
 
 "@maplibre/maplibre-gl-style-spec@npm:^26.8.0":
-  version: 26.10.0
-  resolution: "@maplibre/maplibre-gl-style-spec@npm:26.10.0"
+  version: 26.11.0
+  resolution: "@maplibre/maplibre-gl-style-spec@npm:26.11.0"
   dependencies:
     "@mapbox/jsonlint-lines-primitives": "npm:^2.0.3"
     "@mapbox/unitbezier": "npm:^1.0.0"
@@ -3811,7 +3811,7 @@ __metadata:
     gl-style-format: dist/gl-style-format.mjs
     gl-style-migrate: dist/gl-style-migrate.mjs
     gl-style-validate: dist/gl-style-validate.mjs
-  checksum: 10c0/036494dcccc1a583888c4c8cd32f1723f0e5f8019f8782c224b38bbd0a91ca1648360e8ca6ef4cfd6dff8aa9076e255df4efc0ae8e6817d6ce20744f2b6dd70f
+  checksum: 10c0/65d806531b2990f6825f740c67b06c9960bfd3c69dca6cefe52804a166c0072daf7e9fde6c773af626da2d51827cb143fae7facc104ab695b53aa39edbd0023d
   languageName: node
   linkType: hard
 
@@ -18223,9 +18223,9 @@ __metadata:
   linkType: hard
 
 "node-releases@npm:^2.0.64":
-  version: 2.0.65
-  resolution: "node-releases@npm:2.0.65"
-  checksum: 10c0/80a1f49172b1ac7abee612e4ff4fd707763478a8ea0ffb38f428a925622b6bfe320a1103b30d76ae37df3a2544ada7a63c74ca578b19cc332298960bf4c826c4
+  version: 2.0.66
+  resolution: "node-releases@npm:2.0.66"
+  checksum: 10c0/0f284e14693881992dafea4ee4ed06c6b2b6977378a1c1250d3cd03a0a3616460c215b991f089e9fddb00e28884e453578b0ea410d511a040406f1a3829a49fd
   languageName: node
   linkType: hard
 
@@ -22963,21 +22963,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tldts-core@npm:^7.6.0":
-  version: 7.6.0
-  resolution: "tldts-core@npm:7.6.0"
-  checksum: 10c0/57d7e0840a1e2e657f8b8eabc995e38eae29b934cdfc8ec931c0a63fa6cea6de6cc353462075199c124c54b010bd0cbfeadbbded91796b84c736e8f092b3e23f
+"tldts-core@npm:^7.6.1":
+  version: 7.6.1
+  resolution: "tldts-core@npm:7.6.1"
+  checksum: 10c0/ac4d5f30fa88b843994c36c430f58a685af1405fb040b78a4243f279345a1d2cfba07c0d41794e3170727d5f07d84fadb66c675bd8b3cdb6805b29f920b5ef5b
   languageName: node
   linkType: hard
 
 "tldts@npm:^7.0.5":
-  version: 7.6.0
-  resolution: "tldts@npm:7.6.0"
+  version: 7.6.1
+  resolution: "tldts@npm:7.6.1"
   dependencies:
-    tldts-core: "npm:^7.6.0"
+    tldts-core: "npm:^7.6.1"
   bin:
     tldts: bin/cli.js
-  checksum: 10c0/d1cbec6c778356262caef4d20339c114d64354b5b055f094cdfd79631228d4582a658a82cbe79cf1ed266b5bbbe9a37c011f80b019ce5dbb2d41bf63506dd1de
+  checksum: 10c0/137c28f0665d94fd4697a5c6388f90485261a1e0dc64a75f31c921527544677a2919ddd9410479c177157919b1fb1b952f4cba962a25c9c6700ac304ff24a5f3
   languageName: node
   linkType: hard
 
