@@ -22,6 +22,7 @@ test.describe('Drafts list', { tag: ['@ce'] }, () => {
 
     try {
       await drafts.openDraft(draftName);
+      await page.getByRole('tab', { name: 'Overview', exact: true }).click();
       const details = page.getByText('Details', { exact: true });
       const information = page.getByText('Basic information', { exact: true });
       await expect(details).toBeVisible();
