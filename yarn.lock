@@ -3798,8 +3798,8 @@ __metadata:
   linkType: hard
 
 "@maplibre/maplibre-gl-style-spec@npm:^26.8.0":
-  version: 26.9.0
-  resolution: "@maplibre/maplibre-gl-style-spec@npm:26.9.0"
+  version: 26.10.0
+  resolution: "@maplibre/maplibre-gl-style-spec@npm:26.10.0"
   dependencies:
     "@mapbox/jsonlint-lines-primitives": "npm:^2.0.3"
     "@mapbox/unitbezier": "npm:^1.0.0"
@@ -3811,7 +3811,7 @@ __metadata:
     gl-style-format: dist/gl-style-format.mjs
     gl-style-migrate: dist/gl-style-migrate.mjs
     gl-style-validate: dist/gl-style-validate.mjs
-  checksum: 10c0/fc3fcc0547c5fad59c8d4e297388b779ba514c572a3782ad5f4f6e5b5cf03a2e604291f500059de211fe35b25711437d53759a1ad809a765ce3591bdd94c3cf1
+  checksum: 10c0/036494dcccc1a583888c4c8cd32f1723f0e5f8019f8782c224b38bbd0a91ca1648360e8ca6ef4cfd6dff8aa9076e255df4efc0ae8e6817d6ce20744f2b6dd70f
   languageName: node
   linkType: hard
 
