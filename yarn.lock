@@ -18721,7 +18721,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"openai@npm:7.64.0, openai@npm:^7.47.0":
+"openai@npm:7.64.0":
   version: 7.64.0
   resolution: "openai@npm:7.64.0"
   peerDependencies:
@@ -18748,6 +18748,36 @@ __metadata:
     zod:
       optional: true
   checksum: 10c0/e185d77f7a5c2d63d3d9092e537281428a1b41a2dd94f72eed223181f9ff682be2ffbbcbff5ce72b2cc5c4adff8c27b41ffd9a893317362e4991ff99b9530b31
+  languageName: node
+  linkType: hard
+
+"openai@npm:^7.47.0":
+  version: 7.65.0
+  resolution: "openai@npm:7.65.0"
+  peerDependencies:
+    "@aws-sdk/credential-provider-node": ">=3.972.0 <4"
+    "@smithy/hash-node": ">=4.3.0 <5"
+    "@smithy/signature-v4": ">=5.4.0 <6"
+    google-auth-library: ">=9.15.1 <12"
+    undici: ">=5 <9"
+    ws: ^8.21.0
+    zod: ^3.25 || ^4.0
+  peerDependenciesMeta:
+    "@aws-sdk/credential-provider-node":
+      optional: true
+    "@smithy/hash-node":
+      optional: true
+    "@smithy/signature-v4":
+      optional: true
+    google-auth-library:
+      optional: true
+    undici:
+      optional: true
+    ws:
+      optional: true
+    zod:
+      optional: true
+  checksum: 10c0/36680d97835bf223b53eeee932a8c7f04bc5d97a4bb0e1a072feb7227d0b55409ed6c7f50ad453dd6adeed7ecc6e2dd3148060538ea99e912e67361e1c29adb7
   languageName: node
   linkType: hard
 
