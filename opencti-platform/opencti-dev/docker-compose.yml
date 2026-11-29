@@ -7,7 +7,7 @@ services:
       - 6379:6379
   opencti-dev-redis-insight:
     container_name: opencti-dev-redis-insight
-    image: redislabs/redisinsight:3.10.1@sha256:7aea9c96ee8e34518d7d692c02a081f6e46ff9230e7779212aa10a65c423c18a
+    image: redislabs/redisinsight:3.10.2@sha256:2c4684628233e6f3aee1d8279b54cd19f420afb64b8ce6d9cc477919c234373d
     restart: unless-stopped
     ports:
       - 8001:8001
@@ -205,7 +205,7 @@ services:
       - "9999:8080"
 
   opencti-dev-mokapi:
-    image: mokapi/mokapi:0.58.0@sha256:d4e0bb416233b54c8408bb68f402b802edbf2d3d6d6266dfa21858f1bcce5602
+    image: mokapi/mokapi:0.61.0@sha256:9e84d7896803e4bba0d07af4a693d21590ee547ed72cd1ec883af8b4bba83566
     profiles: [mokapi]
     container_name: opencti-dev-mokapi
     command: mokapi --providers.file.directory=/share
