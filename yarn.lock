@@ -18721,37 +18721,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"openai@npm:7.64.0":
-  version: 7.64.0
-  resolution: "openai@npm:7.64.0"
-  peerDependencies:
-    "@aws-sdk/credential-provider-node": ">=3.972.0 <4"
-    "@smithy/hash-node": ">=4.3.0 <5"
-    "@smithy/signature-v4": ">=5.4.0 <6"
-    google-auth-library: ">=9.15.1 <12"
-    undici: ">=5 <9"
-    ws: ^8.21.0
-    zod: ^3.25 || ^4.0
-  peerDependenciesMeta:
-    "@aws-sdk/credential-provider-node":
-      optional: true
-    "@smithy/hash-node":
-      optional: true
-    "@smithy/signature-v4":
-      optional: true
-    google-auth-library:
-      optional: true
-    undici:
-      optional: true
-    ws:
-      optional: true
-    zod:
-      optional: true
-  checksum: 10c0/e185d77f7a5c2d63d3d9092e537281428a1b41a2dd94f72eed223181f9ff682be2ffbbcbff5ce72b2cc5c4adff8c27b41ffd9a893317362e4991ff99b9530b31
-  languageName: node
-  linkType: hard
-
-"openai@npm:^7.47.0":
+"openai@npm:7.65.0, openai@npm:^7.47.0":
   version: 7.65.0
   resolution: "openai@npm:7.65.0"
   peerDependencies:
@@ -19083,7 +19053,7 @@ __metadata:
     node-forge: "npm:1.4.4"
     node-gyp-build: "npm:4.8.4"
     nodemailer: "npm:10.6.1"
-    openai: "npm:7.64.0"
+    openai: "npm:7.65.0"
     openid-client: "npm:6.9.1"
     openid-clientv5: "npm:openid-client@5.7.1"
     opentelemetry-node-metrics: "npm:3.0.0"
