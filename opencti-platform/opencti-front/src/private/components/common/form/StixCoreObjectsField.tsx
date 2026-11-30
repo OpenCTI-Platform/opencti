@@ -33,6 +33,9 @@ export const stixCoreObjectsFieldSearchQuery = graphql`
           entity_type
           parent_types
           created_at
+          representative {
+            main
+          }
           createdBy {
             ... on Identity {
               id
