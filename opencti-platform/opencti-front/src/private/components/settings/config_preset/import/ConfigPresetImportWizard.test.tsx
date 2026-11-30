@@ -1079,6 +1079,29 @@ describe('ConfigPresetImportWizard', () => {
         expect(onFinish).toHaveBeenCalledTimes(1);
       });
 
+      it('is what Escape does on the result, as a click outside', async () => {
+        const rendered = await renderDialog(session({ status: 'FINISHED', outcome: 'COMPLETED', total: 1, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
+        await rendered.user.keyboard('{Escape}');
+        expect(operation(rendered, 'ConfigPresetImportWizardClearMutation').request.variables).toEqual({ delete_file: false });
+        await resolve(rendered, 'ConfigPresetImportWizardClearMutation', {});
+        expect(onFinish).toHaveBeenCalledTimes(1);
+      });
+
+      it('leaves the dialog open when Escape closes the options of a select', async () => {
+        const rendered = testRender(<ConfigPresetWizard mode="auto" onClose={onFinish} />, { userContext });
+        await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: session() }) });
+        await resolve(rendered, 'ConfigPresetImportPreviewQuery', { Query: () => ({ configPresetImportPreview: preview }) });
+        await screen.findByRole('button', { name: 'Apply' });
+        await expandAll(rendered);
+        await rendered.user.click(screen.getByRole('combobox', { name: 'Existing theme: When it already exists' }));
+        expect(await screen.findByRole('option', { name: 'Add as a copy' })).toBeInTheDocument();
+        await rendered.user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('option', { name: 'Add as a copy' })).not.toBeInTheDocument());
+        expect(onFinish).not.toHaveBeenCalled();
+        expect(operationNames(rendered)).not.toContain('ConfigPresetWizardSkipMutation');
+        expect(screen.getByText('Quick Start - Platform Setup')).toBeInTheDocument();
+      });
+
       it('keeps the session of an import that is not finished, and stores the skip', async () => {
         const rendered = await renderDialog(session({ status: 'INTERRUPTED', total: 3, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
         await rendered.user.click(screen.getByRole('button', { name: 'Close' }));
