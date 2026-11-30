@@ -5,32 +5,42 @@ interface UseNetworkCheckResult {
   isLoading: boolean;
 }
 
+interface CheckResult {
+  url: string;
+  isReachable: boolean;
+}
+
 const useNetworkCheck = (url?: string | null): UseNetworkCheckResult => {
-  const [isReachable, setIsReachable] = useState<boolean | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(!!url);
+  // The result is kept with the URL it was checked for, so a result of a
+  // previous URL is never reported while the current one is being checked.
+  const [result, setResult] = useState<CheckResult | null>(null);
 
   useEffect(() => {
     // Without a URL there is nothing to check: the hook reports unreachable below.
-    if (!url) return undefined;
+    // The last result is dropped, so setting the same URL again checks it anew.
+    if (!url) {
+      setResult(null);
+      return undefined;
+    }
     let cancelled = false;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 5000);
-    setIsLoading(true);
 
     const checkNetwork = async () => {
+      let isReachable: boolean;
       try {
         await fetch(url, {
           method: 'HEAD',
           mode: 'no-cors',
           signal: controller.signal,
         });
-        if (!cancelled) setIsReachable(true);
+        isReachable = true;
       } catch {
-        if (!cancelled) setIsReachable(false);
+        isReachable = false;
       } finally {
         clearTimeout(timeoutId);
-        if (!cancelled) setIsLoading(false);
       }
+      if (!cancelled) setResult({ url, isReachable });
     };
 
     checkNetwork();
@@ -41,7 +51,9 @@ const useNetworkCheck = (url?: string | null): UseNetworkCheckResult => {
     };
   }, [url]);
 
-  return { isReachable: url ? isReachable : false, isLoading: url ? isLoading : false };
+  if (!url) return { isReachable: false, isLoading: false };
+  if (result?.url !== url) return { isReachable: null, isLoading: true };
+  return { isReachable: result.isReachable, isLoading: false };
 };
 
 export default useNetworkCheck;
