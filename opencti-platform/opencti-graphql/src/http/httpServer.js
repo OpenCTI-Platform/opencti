@@ -39,6 +39,7 @@ import {
 import { getMaxPayloadBodySize } from './httpConfig';
 import ipWhitelistMiddleware from './ipWhitelistMiddleware';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../modules/session/session-presence-ws';
+import { closeSubscriptionSocket, trackSubscriptionSocket } from '../graphql/subscriptionSockets';
 
 const MIN_20 = 20 * 60 * 1000;
 const REQ_TIMEOUT = conf.get('app:request_timeout');
@@ -144,13 +145,18 @@ const createHttpServer = async () => {
   });
   // Like express does for every http request, give the upgrade request the express request API
   // (ip resolved behind the trusted proxies, header()...). Registered before the graphql-ws listener.
-  wsServer.on('connection', (_socket, request) => {
+  wsServer.on('connection', (socket, request) => {
     Object.setPrototypeOf(request, app.request);
+    // graphql-ws calls onClose for every connection, which ends the tracking
+    trackSubscriptionSocket(socket);
   });
   const serverCleanup = useServer({
     ...createSubscriptionServerOptions({ schema, protection, context: extractWsSessionContext }),
     onConnect: onSessionPresenceConnect,
-    onClose: onSessionPresenceClose,
+    onClose: (ctx) => {
+      closeSubscriptionSocket(ctx.extra.socket);
+      onSessionPresenceClose(ctx);
+    },
   }, wsServer);
 
   apolloServer.addPlugin(ApolloServerPluginDrainHttpServer({ httpServer }));
