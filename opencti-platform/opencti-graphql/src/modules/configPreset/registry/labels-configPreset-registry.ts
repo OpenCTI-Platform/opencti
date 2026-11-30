@@ -1,7 +1,7 @@
 import { FilterMode, FilterOperator, LabelsOrdering, OrderingMode } from '../../../generated/graphql';
 import { elRefreshIndices } from '../../../database/engine';
 import { READ_INDEX_STIX_META_OBJECTS } from '../../../database/utils';
-import { internalFindByIds } from '../../../database/middleware-loader';
+import { internalFindByIdsMapped } from '../../../database/middleware-loader';
 import { findAllLabels, findLabelPaginated } from '../../../domain/label';
 import { ENTITY_TYPE_LABEL } from '../../../schema/stixMetaObject';
 import { exportLabel } from '../../label/label-export';
@@ -41,8 +41,11 @@ const labelsImporter: ConfigPresetImporter = {
     const existing = plan.existingLabels ?? new Map<string, BasicStoreEntityLabel>();
     const ids = items.map((item) => item.id);
     for (let i = 0; i < ids.length; i += LABELS_PREPARE_SIZE) {
-      const labels = await internalFindByIds(context, user, ids.slice(i, i + LABELS_PREPARE_SIZE), { type: ENTITY_TYPE_LABEL }) as unknown as BasicStoreEntityLabel[];
-      labels.forEach((label) => existing.set(label.standard_id, label));
+      // The read matches every id of a label, its stix ids too (a merge keeps the standard ids of the merged labels there): the labels
+      // come keyed by all of them, as a lookup of one label by its id would find it
+      const slice = ids.slice(i, i + LABELS_PREPARE_SIZE);
+      const labels = await internalFindByIdsMapped(context, user, slice, { type: ENTITY_TYPE_LABEL, mapWithAllIds: true }) as unknown as Record<string, BasicStoreEntityLabel>;
+      Object.entries(labels).forEach(([id, label]) => existing.set(id, label));
       plan.onPrepared?.(Math.min(i + LABELS_PREPARE_SIZE, ids.length), ids.length);
     }
     plan.existingLabels = existing;

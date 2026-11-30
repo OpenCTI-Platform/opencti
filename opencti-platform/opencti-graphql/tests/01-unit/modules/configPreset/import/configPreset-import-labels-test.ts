@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../../../src/database/middleware-loader', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../src/database/middleware-loader')>()),
-  internalFindByIds: vi.fn(),
+  internalFindByIdsMapped: vi.fn(),
 }));
 vi.mock('../../../../../src/database/engine', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../src/database/engine')>()),
@@ -13,8 +13,9 @@ vi.mock('../../../../../src/modules/label/label-import', async (importOriginal) 
   importLabel: vi.fn(),
 }));
 
-import { internalFindByIds } from '../../../../../src/database/middleware-loader';
+import { internalFindByIdsMapped } from '../../../../../src/database/middleware-loader';
 import { elRefreshIndices } from '../../../../../src/database/engine';
+import { elConvertHitsToMap } from '../../../../../src/database/engine-data-converter';
 import { READ_INDEX_STIX_META_OBJECTS } from '../../../../../src/database/utils';
 import { getLabelStandardId, importLabel } from '../../../../../src/modules/label/label-import';
 import type { BasicStoreEntityLabel } from '../../../../../src/modules/label/label-types';
@@ -91,25 +92,46 @@ describe('Labels import (registry)', () => {
 
 describe('Labels import (registry): the labels that exist are read at once', () => {
   const labelItems = (count: number) => Array.from({ length: count }, (_, i) => item({ value: `label ${i}` }, getLabelStandardId(`label ${i}`)));
-  const stored = (value: string) => ({ id: `internal-${value}`, standard_id: getLabelStandardId(value), value, color: '#ff0000' }) as BasicStoreEntityLabel;
+  const stored = (value: string) => ({ id: `internal-${value}`, internal_id: `internal-${value}`, standard_id: getLabelStandardId(value), value, color: '#ff0000' }) as BasicStoreEntityLabel;
+  // What the search finds for the ids asked, keyed as the platform keys a map of them (elConvertHitsToMap, the conversion of elFindByIds)
+  const searchFinds = (found: (ids: string[]) => BasicStoreEntityLabel[]) => {
+    vi.mocked(internalFindByIdsMapped).mockImplementation((async (_context: AuthContext, _user: AuthUser, ids: string[], opts: { mapWithAllIds?: boolean }) => {
+      return elConvertHitsToMap(found(ids), { mapWithAllIds: opts.mapWithAllIds });
+    }) as never);
+  };
 
   it('reads them by standard id in slices, never one query per label, and keeps them in the plan', async () => {
     const items = labelItems(2500);
-    vi.mocked(internalFindByIds).mockImplementation(async (_context, _user, ids) => (ids.includes(items[3].id) ? [stored('label 3')] : []) as never);
+    const label3 = stored('label 3');
+    searchFinds((ids) => (ids.includes(items[3].id) ? [label3] : []));
     const slicePlan: ConfigPresetImportPlan = { created: new Set() };
     await family.importer!.prepare!(context, user, items, slicePlan);
-    expect(internalFindByIds).toHaveBeenCalledTimes(3);
-    const sizes = vi.mocked(internalFindByIds).mock.calls.map(([, , ids]) => ids.length);
+    expect(internalFindByIdsMapped).toHaveBeenCalledTimes(3);
+    const sizes = vi.mocked(internalFindByIdsMapped).mock.calls.map(([, , ids]) => ids.length);
     expect(sizes).toEqual([1000, 1000, 500]);
-    expect(vi.mocked(internalFindByIds).mock.calls[0][3]).toMatchObject({ type: 'Label' });
-    expect([...slicePlan.existingLabels!.keys()]).toEqual([getLabelStandardId('label 3')]);
+    expect(vi.mocked(internalFindByIdsMapped).mock.calls[0][3]).toMatchObject({ type: 'Label', mapWithAllIds: true });
+    expect(slicePlan.existingLabels!.get(getLabelStandardId('label 3'))).toBe(label3);
+    expect(slicePlan.existingLabels!.get(getLabelStandardId('label 4'))).toBeUndefined();
+  });
+
+  it('keeps a label by its stix ids too: a label that holds the id of the bundle only there exists, as a lookup by id finds it', async () => {
+    // "APT" was merged into "APT group": the standard id of "APT" is among the stix ids of "APT group"
+    const merged = { ...stored('APT group'), x_opencti_stix_ids: [aptId] } as BasicStoreEntityLabel;
+    searchFinds(() => [merged]);
+    const slicePlan: ConfigPresetImportPlan = { created: new Set() };
+    await family.importer!.prepare!(context, user, [item({ value: 'APT' })], slicePlan);
+    expect(slicePlan.existingLabels!.get(aptId)).toBe(merged);
+    expect(slicePlan.existingLabels!.get(getLabelStandardId('APT group'))).toBe(merged);
   });
 
   it('completes the labels of an earlier call instead of replacing them', async () => {
-    const slicePlan: ConfigPresetImportPlan = { created: new Set(), existingLabels: new Map([['earlier', stored('earlier')]]) };
-    vi.mocked(internalFindByIds).mockResolvedValue([stored('label 0')] as never);
+    const earlier = stored('earlier');
+    const slicePlan: ConfigPresetImportPlan = { created: new Set(), existingLabels: new Map([['earlier', earlier]]) };
+    const label0 = stored('label 0');
+    searchFinds(() => [label0]);
     await family.importer!.prepare!(context, user, labelItems(1), slicePlan);
-    expect([...slicePlan.existingLabels!.keys()].sort()).toEqual(['earlier', getLabelStandardId('label 0')].sort());
+    expect(slicePlan.existingLabels!.get('earlier')).toBe(earlier);
+    expect(slicePlan.existingLabels!.get(getLabelStandardId('label 0'))).toBe(label0);
   });
 
   it('applies an item with the labels of the plan, so that it is not looked up again', async () => {
