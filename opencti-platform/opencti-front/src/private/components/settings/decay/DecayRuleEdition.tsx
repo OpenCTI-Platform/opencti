@@ -1,4 +1,5 @@
 import React, { FunctionComponent, useEffect } from 'react';
+import { useTheme } from '@mui/material/styles';
 import { graphql } from 'react-relay';
 import { Field, FieldArray, Form, Formik } from 'formik';
 import Drawer from '@components/common/drawer/Drawer';
@@ -54,6 +55,7 @@ const DecayRuleEditionForm: FunctionComponent<DecayRuleEditionFormProps> = ({
   initialValues,
 }) => {
   const { t_i18n } = useFormatter();
+  const theme = useTheme();
   const [commitUpdate] = useApiMutation(decayRuleEditionMutation);
   const decayFilterKeys = useDecayFilterKeys();
   const [filters, filterHelpers] = useFiltersState(deserializeFilterGroupForFrontend(initialValues.decay_filters) ?? undefined);
@@ -173,7 +175,7 @@ const DecayRuleEditionForm: FunctionComponent<DecayRuleEditionFormProps> = ({
                 </Typography>
                 {values.decay_points && values.decay_points.length > 0 && (
                   values.decay_points.map((_, index) => (
-                    <div key={index} style={{ display: 'flex' }}>
+                    <div key={index} style={{ display: 'flex', alignItems: 'center', marginTop: theme.spacing(1) }}>
                       <div style={{ flex: 1 }}>
                         <Field
                           component={TextField}

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useTheme } from '@mui/material/styles';
 import { graphql } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
 import { useFormatter } from '../../../../components/i18n';
@@ -51,6 +52,7 @@ type DecayRuleCreationFormData = {
 
 const DecayRuleCreationForm = ({ updater, onReset, onCompleted }: DecayRuleCreationFormProps) => {
   const { t_i18n } = useFormatter();
+  const theme = useTheme();
   const [commit] = useApiMutation(decayRuleCreationFormAddMutation);
   const decayFilterKeys = useDecayFilterKeys();
   const [filters, filterHelpers] = useFiltersState();
@@ -174,7 +176,7 @@ const DecayRuleCreationForm = ({ updater, onReset, onCompleted }: DecayRuleCreat
                 </Typography>
                 {values.decay_points && values.decay_points.length > 0 && (
                   values.decay_points.map((decay_point, index) => (
-                    <div key={index} style={{ display: 'flex' }}>
+                    <div key={index} style={{ display: 'flex', alignItems: 'center', marginTop: theme.spacing(1) }}>
                       <div style={{ flex: 1 }}>
                         <Field
                           component={TextField}
