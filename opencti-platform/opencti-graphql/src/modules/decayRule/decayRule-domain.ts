@@ -3,7 +3,7 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { countAllThings, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import type { DecayRuleAddInput, EditInput, Label, MarkingDefinition, QueryDecayRulesArgs } from '../../generated/graphql';
 import { FilterMode } from '../../generated/graphql';
-import { booleanTrueFilter, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
+import { booleanTrueFilter } from '../../utils/filtering/filtering-utils';
 import { type BasicStoreEntityDecayRule, ENTITY_TYPE_DECAY_RULE, type StoreEntityDecayRule } from './decayRule-types';
 import { createInternalObject } from '../../domain/internalObject';
 import { now } from '../../utils/format';
@@ -97,7 +97,8 @@ export const findDecayRulePaginated = (context: AuthContext, user: AuthUser, arg
 export const validateDecayFilters = async (context: AuthContext, user: AuthUser, filters?: string | null) => {
   if (!filters) return; // no filters: the rule applies to every indicator
   const filterGroup = JSON.parse(filters);
-  if (isFilterGroupNotEmpty(filterGroup)) {
+  // An empty group is validated too: its format is checked when matching, as the format of any other group
+  if (filterGroup) {
     await validateFilterGroupForStixMatch(context, user, filterGroup);
   }
 };

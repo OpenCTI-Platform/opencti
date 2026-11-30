@@ -508,6 +508,15 @@ describe('DecayRule filters validation', () => {
     );
   });
 
+  it('should not create a DecayRule on an empty filter group in an incorrect format', async () => {
+    const incorrectEmptyFilters = JSON.stringify({ mode: 'xor', filters: [], filterGroups: [] });
+    await queryAsAdminWithError(
+      { query: CREATE_QUERY, variables: decayRuleInput(incorrectEmptyFilters) },
+      'Incorrect filters format',
+      UNSUPPORTED_ERROR,
+    );
+  });
+
   it('should create a DecayRule on a filter key stix filtering supports', async () => {
     const created = await queryAsAdminWithSuccess({ query: CREATE_QUERY, variables: decayRuleInput(SUPPORTED_KEY_FILTERS) });
     decayRuleId = created.data?.decayRuleAdd.id;
