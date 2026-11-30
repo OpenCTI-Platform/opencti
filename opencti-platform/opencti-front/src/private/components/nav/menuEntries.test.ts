@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { allMenuEntries, entriesModules, entriesUnder } from './menuEntries';
 import type { MenuEntry } from '../common/menus/menuEntry';
@@ -54,40 +56,18 @@ describe('entries rules', () => {
   });
 });
 
-describe('route guards', () => {
-  // A literal `needs={[...]}` on a route is a second copy of the entry's capabilities: it would silently drift from the
-  // left bar and the pages search. Routes must use `EntryGuard`, except these (redirects / deliberately narrower).
-  const allowed: Record<string, string[]> = {
-    '/src/private/components/settings/Root.tsx': ['/experience'], // narrower than the entry: Parameters-only users get a "permission required" dialog
-  };
-  const roots = import.meta.glob<string>(
-    ['/src/private/components/settings/Root.tsx', '/src/private/components/settings/{accesses,activity,customization,vocabularies}/Root.tsx', '/src/private/components/data/Root.tsx'],
-    { query: '?raw', import: 'default', eager: true },
-  );
-
-  it('read their capabilities from the menu entries, not from a copy', () => {
-    const literal = Object.entries(roots).flatMap(([file, source]) => source.split('<Route\n').slice(1)
-      .filter((route) => /needs=\{\[/.test(route))
-      .map((route) => route.match(/path="([^"]*)"/)?.[1] ?? '')
-      .filter((path) => !allowed[file]?.includes(path))
-      .map((path) => `${file.split('/components/')[1]} ${path}`));
-    expect(literal).toEqual([]);
-  });
-
-  it('checks that it scans the Root files it claims to', () => {
-    expect(Object.keys(roots).length).toBe(6);
-  });
-});
+// The glob only lists the files: they are read as text, not imported.
+const frontRoot = join(import.meta.dirname, '../../../..');
+const sources = await Promise.all(
+  Object.keys(import.meta.glob(['/src/private/Index.tsx', '/src/private/components/**/Root.{tsx,jsx}']))
+    .map((file) => readFile(join(frontRoot, file), 'utf8')),
+);
 
 describe('route guards coverage', () => {
   // A page declared by an entry but opened by a route without `EntryGuard` would stay reachable by URL when the menus hide it.
   // Only literal `<EntryGuard path="…">` in `Index.tsx` and `**/Root.{tsx,jsx}` is seen: a guard added in another file,
   // or with a computed path, is not counted. Extend the glob or the regex below if you add one there.
-  const sources = import.meta.glob<string>(
-    ['/src/private/Index.tsx', '/src/private/components/**/Root.{tsx,jsx}'],
-    { query: '?raw', import: 'default', eager: true },
-  );
-  const guards = Object.values(sources).flatMap((source) => [...source.matchAll(/<EntryGuard\s+path="([^"]+)"(\s+exact)?/g)]
+  const guards = sources.flatMap((source) => [...source.matchAll(/<EntryGuard\s+path="([^"]+)"(\s+exact)?/g)]
     .map(([, path, exact]) => ({ path, exact: !!exact })));
   const guarded = guards.map(({ path }) => path);
 

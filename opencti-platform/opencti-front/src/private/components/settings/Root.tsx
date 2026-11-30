@@ -86,6 +86,7 @@ const Root = () => {
               // users see the page in the menu but are denied it, with the auto-registration handling.
               <EntryGuard path="/dashboard/settings/experience" placeholder={<Navigate to={fallbackUrl} replace={true} />}>
                 <Security
+                  // eslint-disable-next-line no-restricted-syntax -- deliberately narrower than the entry (see above)
                   needs={[SETTINGS_SUPPORT, SETTINGS_SETMANAGEXTMHUB]}
                   placeholder={<ExperienceUnauthorizedRedirect fallbackUrl={fallbackUrl} />}
                 >
