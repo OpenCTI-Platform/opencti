@@ -211,7 +211,6 @@ For a detailed list of exposed metrics, please refer to the [Telemetry](../deplo
 | xtm:openaev_url                     | XTM__OPENAEV_URL                 |                         | OpenAEV URL                                                                                                  |
 | xtm:openaev_api_url                 | XTM__OPENAEV_API_URL             |                         | If sets, overrides the API base URL used for the OpenAEV integration                                         |
 | xtm:openaev_disable_display         | XTM__OPENAEV_DISABLE_DISPLAY     | false                   | Disable OpenAEV posture in the UI                                                                            |
-| xtm:openaev_token                   | XTM__OPENAEV_TOKEN               |                         | Deprecated, no longer read: the OpenAEV lookups are signed per user. Kept declared for existing deployments   |
 | xtm:openaev_tenant_id               | XTM__OPENAEV_TENANT_ID           |                         | OpenAEV tenant the counterpart lookups target. Empty: OpenAEV's default tenant (single-tenant OpenAEV)       |
 | xtm:opencrq_url                     | XTM__OPENCRQ_URL                 |                         | OpenCRQ URL. When set, the OpenCRQ entry of the product switcher opens this instance instead of filigran.io  |
 | xtm:opencrq_api_url                 | XTM__OPENCRQ_API_URL             |                         | If set, overrides the tRPC base URL used for the OpenCRQ counterpart lookups (default: `{opencrq_url}/trpc`)  |
