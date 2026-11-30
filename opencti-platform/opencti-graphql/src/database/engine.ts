@@ -3419,7 +3419,9 @@ export const elIndexElements = async (
   indexingType: string | undefined,
   elements: Record<string, any>[],
   // refresh: false leaves the elements searchable at the next refresh of the index (a second at most) instead of when the write returns:
-  // the caller that does so refreshes the index itself when it needs the elements found at once (elRefreshIndices)
+  // the caller that does so refreshes the index itself when it needs the elements found at once (elRefreshIndices).
+  // Not a free speed-up: until that refresh, a search does not find them, and the existence check of a creation is a search (see
+  // CreateEntityRawOpts.refresh in middleware.ts)
   { refresh = true }: { refresh?: boolean } = {},
 ) => {
   validateElementsToIndex(context, user, elements);

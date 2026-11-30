@@ -4442,6 +4442,8 @@ type CreateEntityRawOpts = PatchAttributeOpts & CreateEventOpts & {
   onUnresolvedRefs?: (ids: string[]) => void;
   // false: the entity is searchable at the next refresh of the index, not when the write returns. For a caller that creates many of
   // them and refreshes the index once at the end (elRefreshIndices). Absent: refreshed at once, as every creation.
+  // Not a free speed-up: the lock of the creation is released before the entity is visible to the existence check (a search), so a
+  // concurrent creation of the same standard id in that window does not find it and creates a duplicate. Use it only where that is accepted.
   refresh?: boolean;
 };
 const cleanEntityForIdsCollision = (
