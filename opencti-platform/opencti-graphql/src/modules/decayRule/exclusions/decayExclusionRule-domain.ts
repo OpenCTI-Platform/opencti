@@ -73,7 +73,8 @@ export const fieldPatchDecayExclusionRule = async (context: AuthContext, user: A
   if (!decayExclusionRule) {
     throw FunctionalError(`Decay exclusion rule ${id} cannot be found`);
   }
-  const filtersInput = input.find((editInput) => editInput.key === 'decay_exclusion_filters');
+  // When the key is repeated, the last decay_exclusion_filters edit is the one stored: it is the one validated
+  const filtersInput = input.findLast((editInput) => editInput.key === 'decay_exclusion_filters');
   if (filtersInput) {
     await validateDecayFilters(context, user, filtersInput.value[0]);
   }

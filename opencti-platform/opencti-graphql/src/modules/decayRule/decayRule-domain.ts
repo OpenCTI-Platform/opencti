@@ -143,7 +143,8 @@ export const fieldPatchDecayRule = async (context: AuthContext, user: AuthUser, 
     throw FunctionalError(`Cannot update built-in decay rule ${id}`);
   }
 
-  const decayFiltersInput = finalInput.find((editInput) => editInput.key === 'decay_filters');
+  // When the key is repeated, the last decay_filters edit is the one stored: it is the one validated
+  const decayFiltersInput = finalInput.findLast((editInput) => editInput.key === 'decay_filters');
   if (decayFiltersInput) {
     await validateDecayFilters(context, user, decayFiltersInput.value[0]);
   }

@@ -182,6 +182,23 @@ describe('Decay Exclusion Rule', () => {
       );
     });
 
+    it('should not patch the decay exclusion rule filters when one of several decay_exclusion_filters edits is not supported', async () => {
+      await queryAsAdminWithError(
+        {
+          query: DECAY_EXCLUSION_RULE_UPDATE,
+          variables: {
+            id: decayExclusionRuleId,
+            input: [
+              { key: 'decay_exclusion_filters', value: [SUPPORTED_KEY_FILTERS] },
+              { key: 'decay_exclusion_filters', value: [UNSUPPORTED_KEY_FILTERS] },
+            ],
+          },
+        },
+        'Stix filtering is not compatible with the provided filter key',
+        UNSUPPORTED_ERROR,
+      );
+    });
+
     it('should delete the decay exclusion rule', async () => {
       await queryAsAdminWithSuccess({ query: DECAY_EXCLUSION_RULE_DELETE, variables: { id: decayExclusionRuleId } });
     });

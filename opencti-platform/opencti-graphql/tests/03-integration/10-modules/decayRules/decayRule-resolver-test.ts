@@ -533,6 +533,25 @@ describe('DecayRule filters validation', () => {
     expect(read.data?.decayRule.decay_filters).toBe(SUPPORTED_KEY_FILTERS);
   });
 
+  it('should not patch the DecayRule filters when one of several decay_filters edits is not supported', async () => {
+    await queryAsAdminWithError(
+      {
+        query: PATCH_QUERY,
+        variables: {
+          id: decayRuleId,
+          input: [
+            { key: 'decay_filters', value: [SUPPORTED_KEY_FILTERS] },
+            { key: 'decay_filters', value: [UNSUPPORTED_KEY_FILTERS] },
+          ],
+        },
+      },
+      'Stix filtering is not compatible with the provided filter key',
+      UNSUPPORTED_ERROR,
+    );
+    const read = await queryAsAdminWithSuccess({ query: DECAY_RULE_READ_QUERY, variables: { id: decayRuleId } });
+    expect(read.data?.decayRule.decay_filters).toBe(SUPPORTED_KEY_FILTERS);
+  });
+
   it('should patch the DecayRule filters to empty filters', async () => {
     const emptyFilters = JSON.stringify({ mode: 'and', filters: [], filterGroups: [] });
     const patched = await queryAsAdminWithSuccess({
