@@ -96,6 +96,8 @@ const Message = () => {
   };
 
   const entityIds = fullError?.extensions?.data?.entityIds || [];
+  // Not "Close": inside a drawer or dialog, the message must not take the name of their own close button.
+  const closeText = t_i18n('Dismiss');
 
   const displayAlert = () => {
     if (isRequestAccessFeatureEnabled && fullError?.extensions?.code === 'ACCESS_REQUIRED') {
@@ -104,6 +106,7 @@ const Message = () => {
           severity="error"
           style={{ display: 'flex', alignItems: 'center' }}
           onClose={() => handleCloseMessage()}
+          closeText={closeText}
         >
           <div style={{ display: 'flex', alignItems: 'center' }}>
             {text}
@@ -127,13 +130,13 @@ const Message = () => {
     switch (type) {
       case 'error':
         return (
-          <Alert severity="error" onClose={() => handleCloseMessage()}>
+          <Alert severity="error" onClose={() => handleCloseMessage()} closeText={closeText}>
             {text}
           </Alert>
         );
       case 'warning':
         return (
-          <Alert severity="warning" onClose={() => handleCloseMessage()}>
+          <Alert severity="warning" onClose={() => handleCloseMessage()} closeText={closeText}>
             {text}
           </Alert>
         );
@@ -146,19 +149,20 @@ const Message = () => {
               color: theme.palette.ai.light,
             }}
             onClose={() => handleCloseMessage()}
+            closeText={closeText}
           >
             {text}
           </Alert>
         );
       case 'message':
         return (
-          <Alert severity="success" onClose={() => handleCloseMessage()}>
+          <Alert severity="success" onClose={() => handleCloseMessage()} closeText={closeText}>
             {text}
           </Alert>
         );
       default:
         return (
-          <Alert severity="success" onClose={() => handleCloseMessage()}>
+          <Alert severity="success" onClose={() => handleCloseMessage()} closeText={closeText}>
             {text}
           </Alert>
         );

@@ -37,6 +37,8 @@ describe('Message', () => {
     // Inside the element the drawer focus trap keeps focus in.
     expect(alert.closest('.MuiDrawer-paper')).not.toBeNull();
     expect(alert.closest('[aria-hidden="true"]')).toBeNull();
+    // Told apart from the drawer's own close button.
+    expect(screen.getAllByRole('button', { name: /close/i })).toHaveLength(1);
   });
 
   it('should let the keyboard reach a message raised while a drawer is open', async () => {
@@ -44,7 +46,7 @@ describe('Message', () => {
     const panelButton = await screen.findByRole('button', { name: 'Close panel' });
     act(() => MESSAGING$.notifyError('Observable is not correctly formatted'));
     const alert = await screen.findByRole('alert');
-    const closeMessage = within(alert).getByRole('button', { name: 'Close' });
+    const closeMessage = within(alert).getByRole('button', { name: 'Dismiss' });
 
     panelButton.focus();
     await user.tab();

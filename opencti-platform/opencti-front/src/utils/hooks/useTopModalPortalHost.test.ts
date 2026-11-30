@@ -1,10 +1,26 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
 import useTopModalPortalHost from './useTopModalPortalHost';
 
-const nextFrame = () => new Promise((resolve) => {
-  requestAnimationFrame(resolve);
-});
+// Frames are run by hand: the hook places its host once per animation frame, and a
+// test must not depend on when, or whether, the shared jsdom of the worker runs them.
+let frames: FrameRequestCallback[] = [];
+const addedNodes: HTMLElement[] = [];
+
+// Lets the mutation observers queue their frame, then runs the queued frames.
+const flushFrames = async () => {
+  await act(async () => {
+    await Promise.resolve();
+    const pending = frames;
+    frames = [];
+    pending.forEach((callback) => callback(0));
+  });
+};
+
+const addModal = (root: HTMLElement) => {
+  document.body.appendChild(root);
+  addedNodes.push(root);
+};
 
 // The markup MUI renders for an open temporary Drawer and Dialog, with the transition
 // styles set by hand: jsdom runs no CSS transition.
@@ -15,7 +31,7 @@ const addDrawer = (transform: string) => {
   paper.className = 'MuiDrawer-paper';
   paper.style.transform = transform;
   root.appendChild(paper);
-  document.body.appendChild(root);
+  addModal(root);
   return { root, paper };
 };
 
@@ -30,13 +46,23 @@ const addDialog = (opacity: string) => {
   paper.setAttribute('role', 'dialog');
   container.appendChild(paper);
   root.appendChild(container);
-  document.body.appendChild(root);
+  addModal(root);
   return { root, container, paper };
 };
 
 describe('useTopModalPortalHost', () => {
+  beforeEach(() => {
+    frames = [];
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frames.push(callback);
+      return frames.length;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {});
+  });
+
   afterEach(() => {
-    document.body.innerHTML = '';
+    addedNodes.splice(0).forEach((node) => node.remove());
+    vi.restoreAllMocks();
   });
 
   it('should keep the host under body while a drawer slides in, and move it in once the transition ends', async () => {
@@ -45,14 +71,13 @@ describe('useTopModalPortalHost', () => {
     expect(host.parentElement).toBe(document.body);
 
     const { paper } = addDrawer('translateX(100%)');
-    await act(nextFrame);
+    await flushFrames();
     expect(host.parentElement).toBe(document.body);
 
-    act(() => {
-      paper.style.transform = 'none';
-      paper.dispatchEvent(new Event('transitionend', { bubbles: true }));
-    });
-    await waitFor(() => expect(host.parentElement).toBe(paper));
+    paper.style.transform = 'none';
+    paper.dispatchEvent(new Event('transitionend', { bubbles: true }));
+    await flushFrames();
+    expect(host.parentElement).toBe(paper);
   });
 
   it('should move the host back under body as soon as the drawer starts closing', async () => {
@@ -62,10 +87,9 @@ describe('useTopModalPortalHost', () => {
     expect(host.parentElement).toBe(paper);
 
     // Slide sets the exit transform first; the modal is unmounted once the transition ends.
-    act(() => {
-      paper.style.transform = 'translateX(100%)';
-    });
-    await waitFor(() => expect(host.parentElement).toBe(document.body));
+    paper.style.transform = 'translateX(100%)';
+    await flushFrames();
+    expect(host.parentElement).toBe(document.body);
     expect(root.isConnected).toBe(true);
     // The same element moved: the portal content and its state are kept.
     expect(result.current.host).toBe(host);
@@ -77,10 +101,9 @@ describe('useTopModalPortalHost', () => {
     const { host } = result.current;
     expect(host.parentElement).toBe(paper);
 
-    act(() => {
-      container.style.opacity = '0';
-    });
-    await waitFor(() => expect(host.parentElement).toBe(document.body));
+    container.style.opacity = '0';
+    await flushFrames();
+    expect(host.parentElement).toBe(document.body);
   });
 
   it('should move the host into the modal left on top when the top one is hidden', async () => {
@@ -90,10 +113,9 @@ describe('useTopModalPortalHost', () => {
     const { host } = result.current;
     expect(host.parentElement).toBe(dialog.paper);
 
-    act(() => {
-      dialog.root.setAttribute('aria-hidden', 'true');
-    });
-    await waitFor(() => expect(host.parentElement).toBe(drawer.paper));
+    dialog.root.setAttribute('aria-hidden', 'true');
+    await flushFrames();
+    expect(host.parentElement).toBe(drawer.paper);
     expect(host.hasAttribute('aria-hidden')).toBe(false);
   });
 
@@ -101,7 +123,8 @@ describe('useTopModalPortalHost', () => {
     const { result } = renderHook(() => useTopModalPortalHost(false));
     const { host } = result.current;
     addDrawer('none');
-    await act(nextFrame);
+    await flushFrames();
+    expect(frames).toHaveLength(0);
     expect(host.parentElement).toBe(document.body);
   });
 });
