@@ -163,9 +163,11 @@ describe('BlockedTransitionDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('Dismiss calls onClose', () => {
+  it('Close calls onClose', () => {
     const { onClose } = renderDialog();
-    fireEvent.click(screen.getByTestId('workflow-blocked-dialog-dismiss'));
+    const close = screen.getByTestId('workflow-blocked-dialog-close');
+    expect(close).toHaveTextContent('Close');
+    fireEvent.click(close);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 

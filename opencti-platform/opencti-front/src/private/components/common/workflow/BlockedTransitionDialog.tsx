@@ -170,8 +170,8 @@ const BlockedTransitionDialog: FunctionComponent<BlockedTransitionDialogProps> =
           {open && filters && <BlockingConditions filters={filters} entityType={entityType} />}
         </DialogBody>
         <DialogFooter>
-          <Button priority="secondary" onClick={onClose} data-testid="workflow-blocked-dialog-dismiss">
-            {t_i18n('Dismiss')}
+          <Button priority="secondary" onClick={onClose} data-testid="workflow-blocked-dialog-close">
+            {t_i18n('Close')}
           </Button>
           {openEdition && (
             <Button priority="primary" onClick={handleEdit} data-testid="workflow-blocked-dialog-edit">

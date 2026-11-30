@@ -336,10 +336,10 @@ describe('WorkflowTransitionsForEntity blocked transitions', () => {
     expect(await screen.findByTestId('workflow-blocked-dialog')).toBeVisible();
   });
 
-  it('Dismiss leaves the page clickable and returns focus to Next status', async () => {
+  it('Close leaves the page clickable and returns focus to Next status', async () => {
     const { user } = await openMenuWithBlocked();
     await user.click(screen.getByTestId('workflow-blocked-transition-answer'));
-    await user.click(await screen.findByTestId('workflow-blocked-dialog-dismiss'));
+    await user.click(await screen.findByTestId('workflow-blocked-dialog-close'));
     expect(screen.queryByTestId('workflow-blocked-dialog')).toBeNull();
     expect(document.body.style.pointerEvents).not.toBe('none');
     expect(screen.getByRole('button', { name: 'Next status' })).toHaveFocus();
@@ -387,10 +387,10 @@ describe('WorkflowTransitionsForEntity blocked transitions', () => {
       expect(isMutation(relayEnv)).toBe(false);
     });
 
-    it('Dismiss returns focus to the locked button', async () => {
+    it('Close returns focus to the locked button', async () => {
       const { user } = await setupButtonRow();
       await user.click(screen.getByTestId('workflow-blocked-transition-answer'));
-      await user.click(await screen.findByTestId('workflow-blocked-dialog-dismiss'));
+      await user.click(await screen.findByTestId('workflow-blocked-dialog-close'));
       expect(screen.getByTestId('workflow-blocked-transition-answer')).toHaveFocus();
     });
   });
