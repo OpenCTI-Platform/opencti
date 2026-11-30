@@ -3431,3 +3431,29 @@ it to `left`.
 
 **Removal test.** Centre a paragraph, then choose Align left: the paragraph
 has no `text-align` style left.
+
+---
+
+## 96. Entering `RichTextField` fullscreen opens the first toolbar tooltip at the top-left of the screen
+
+**Needed.** Entering fullscreen puts the author back in the text, with no
+tooltip left open.
+
+**Today.** Measured on 1.13.0 (`components/rich-text-field/RichTextField.mjs`)
+and unchanged in 1.14.0: the fullscreen `DialogContent` sets `onCloseAutoFocus`
+but not `onOpenAutoFocus`, so the dialog focuses its first focusable element,
+the first toolbar control ("Text style"). That control's tooltip opens on focus,
+at the top-left of the full-screen dialog, and stays until focus moves. Reported
+by review on #20144 (report Content tab, Editor view) and reproduced in a jsdom
+test: after the Fullscreen click, the active element is the "Text style" button
+and its tooltip is open.
+
+**What the product did.** Nothing: no workaround, no marker. The product cannot
+pass props to the library's dialog.
+
+**Ask.** On open, prevent the default auto focus and focus the editor
+(`onOpenAutoFocus`: `event.preventDefault()`, then `editor.commands.focus()`),
+the way `onCloseAutoFocus` already returns focus on close.
+
+**Removal test.** Click Fullscreen on a report's content field: the caret is in
+the text and no tooltip is shown.
