@@ -1,13 +1,24 @@
 import React from 'react';
+import { TextFieldProps } from '@mui/material/TextField';
 import { fieldToTimePicker } from 'formik-mui-lab';
-import { useField } from 'formik';
-import * as R from 'ramda';
+import { FieldProps, useField } from 'formik';
+import { isNil } from 'ramda';
 import { useIntl } from 'react-intl';
+import { PickerChangeHandlerContext, TimeView } from '@mui/x-date-pickers/models';
 import { isAcceptedFromView, parse } from '../utils/Time';
 import TimePicker from './common/input/picker/BaseTimePicker';
 import { pickerTimeFormat } from '../utils/pickerFormats';
 
-const TimePickerField = (props) => {
+type TimePickerFieldProps = FieldProps<string> & {
+  onFocus?: (name: string) => void;
+  onChange?: (name: string, value: Date | null) => void;
+  onSubmit?: (name: string, value: string | null) => void;
+  textFieldProps: TextFieldProps;
+  withMinutes?: boolean;
+  withSeconds?: boolean;
+};
+
+const TimePickerField = (props: TimePickerFieldProps) => {
   const {
     form: { setFieldValue, setFieldTouched },
     field: { name, value },
@@ -19,11 +30,11 @@ const TimePickerField = (props) => {
     withSeconds = false,
   } = props;
   const intl = useIntl();
-  const [_field, meta] = useField(name);
+  const [, meta] = useField(name);
   const parsedValue = typeof value === 'string' ? new Date(value) : value; // Convert string to Date (MUI v6)
   const internalOnAccept = React.useCallback(
-    (date, context) => {
-      if (!isAcceptedFromView(context)) {
+    (date: Date | null, context: PickerChangeHandlerContext<unknown>) => {
+      if (!date || !isAcceptedFromView(context)) {
         return;
       }
       setFieldTouched(name, true);
@@ -34,7 +45,7 @@ const TimePickerField = (props) => {
     [setFieldTouched, onSubmit, name],
   );
   const internalOnChange = React.useCallback(
-    (date) => {
+    (date: Date | null) => {
       setFieldValue(name, date);
       if (typeof onChange === 'function') {
         onChange(name, date || null);
@@ -52,16 +63,16 @@ const TimePickerField = (props) => {
     if (typeof onSubmit === 'function') {
       onSubmit(name, value ? parse(value).toISOString() : null);
     }
-  }, [setFieldTouched, onSubmit, name]);
-  const views = ['hours'];
-  if (withSeconds) { // 'hours', 'minutes', 'seconds'
-    views.push('minutes');
-    views.push('seconds');
-  } else if (withMinutes) { // 'hours', 'minutes'
+  }, [setFieldTouched, onSubmit, name, value]);
+  const views: TimeView[] = ['hours'];
+  if (withSeconds) {
+    views.push('minutes', 'seconds');
+  } else if (withMinutes) {
     views.push('minutes');
   }
   // The pattern shows the seconds as soon as the minutes are asked, as it always did.
   const inputFormat = pickerTimeFormat(intl.locale, withMinutes || withSeconds);
+  const hasError = !isNil(meta.error);
   return (
     <TimePicker
       {...fieldToTimePicker(props)}
@@ -78,8 +89,8 @@ const TimePickerField = (props) => {
           ...textFieldProps,
           onFocus: internalOnFocus,
           onBlur: internalOnBlur,
-          error: !R.isNil(meta.error),
-          helperText: (!R.isNil(meta.error) && meta.error) || textFieldProps.helperText,
+          error: hasError,
+          helperText: (hasError && meta.error) || textFieldProps.helperText,
         },
       }}
     />
