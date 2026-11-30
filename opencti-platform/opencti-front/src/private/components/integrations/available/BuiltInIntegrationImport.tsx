@@ -1,5 +1,4 @@
 import React, { useContext } from 'react';
-import { useNavigate } from 'react-router';
 import ToggleButton from '@mui/material/ToggleButton';
 import { HubOutlined } from '@mui/icons-material';
 import IngestionCsvImport from '@components/data/ingestionCsv/IngestionCsvImport';
@@ -10,7 +9,8 @@ import IngestionJsonImport from '@components/data/ingestionJson/IngestionJsonImp
 import IngestionTaxiiCollectionImport from '@components/data/ingestionTaxiiCollection/IngestionTaxiiCollectionImport';
 import FormImport from '@components/data/forms/FormImport';
 import { IngestionRssLinesDataTableQuery$variables } from '@components/data/ingestionRss/__generated__/IngestionRssLinesDataTableQuery.graphql';
-import { BuiltInIntegrationKind, builtInIntegrationDetailUrl } from '@components/integrations/available/builtInIntegrations';
+import { BuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
+import useOpenCreatedIntegration from '@components/integrations/available/useOpenCreatedIntegration';
 import { useFormatter } from '../../../../components/i18n';
 import { UserContext } from '../../../../utils/hooks/useAuth';
 import { isNotEmptyField } from '../../../../utils/utils';
@@ -45,10 +45,10 @@ interface BuiltInIntegrationImportProps {
 // Configuration import (JSON file upload, or XTM Hub deep link download) for a
 // built-in ingestion method: reuses the per-kind import components, which open
 // the matching creation drawer prefilled with the parsed configuration. Once the
-// feed is created, the user lands on its page, where it can be started.
+// feed is created, the user lands on its page (see useOpenCreatedIntegration).
 export const BuiltInIntegrationImport = ({ kind, hideTrigger, onClose, onBundleImported }: BuiltInIntegrationImportProps) => {
-  const navigate = useNavigate();
-  const onCreated = (id: string) => navigate(builtInIntegrationDetailUrl(kind, id));
+  const openCreatedIntegration = useOpenCreatedIntegration();
+  const onCreated = (id: string) => openCreatedIntegration(kind, id);
   switch (kind) {
     case 'sync':
       return <SyncImport paginationOptions={{}} hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} />;

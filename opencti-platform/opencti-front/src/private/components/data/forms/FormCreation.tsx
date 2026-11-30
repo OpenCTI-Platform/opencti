@@ -203,10 +203,10 @@ const FormCreation: FunctionComponent<FormCreationProps> = ({
       },
       optimisticUpdater: undefined,
       optimisticResponse: undefined,
-      onCompleted: (response: FormCreationMutation$data) => {
+      onCompleted: (response?: FormCreationMutation$data | null) => {
         setSubmitting(false);
         handleClose();
-        const createdId = response.formAdd?.id;
+        const createdId = response?.formAdd?.id;
         if (createdId) onCreated?.(createdId);
       },
       onError: (error: Error) => {
