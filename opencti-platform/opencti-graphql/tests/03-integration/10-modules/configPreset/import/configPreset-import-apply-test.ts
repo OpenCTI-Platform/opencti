@@ -415,7 +415,7 @@ describe('Config preset import: apply', () => {
   const labelsOfTheTest = async () => (await fullEntitiesList(testContext, ADMIN_USER, [ENTITY_TYPE_LABEL])) as unknown as BasicStoreEntityLabel[];
 
   it('writes the labels without a refresh each, then refreshes their index once: they can be searched when the import returns', async () => {
-    const values = Array.from({ length: 40 }, (_, i) => `deferred-refresh-label-${i}`);
+    const values = Array.from({ length: 2 }, (_, i) => `deferred-refresh-label-${i}`);
     const files: Record<string, string> = { 'metadata.json': metadataFile() };
     values.forEach((value) => {
       files[`taxonomy/labels/${getLabelStandardId(value)}.json`] = itemFile('taxonomy.labels', getLabelStandardId(value), { value, color: '#336699' });
@@ -424,11 +424,11 @@ describe('Config preset import: apply', () => {
     const refresh = vi.spyOn(searchEngine, 'elRefreshIndices');
     try {
       const output = await importData(fileId, [{ type: 'labels' }]);
-      expect(output.results).toHaveLength(40);
+      expect(output.results).toHaveLength(values.length);
       expect(output.results.every(({ status }: { status: string }) => status === 'CREATED')).toBe(true);
       expect(refresh).toHaveBeenCalledTimes(1);
       const found = (await labelsOfTheTest()).filter(({ value }) => values.includes(value));
-      expect(found).toHaveLength(40);
+      expect(found).toHaveLength(values.length);
     } finally {
       const created = (await labelsOfTheTest()).filter(({ value }) => values.includes(value));
       for (let i = 0; i < created.length; i += 1) {

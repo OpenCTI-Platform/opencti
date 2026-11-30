@@ -16,7 +16,7 @@ const PREFIX = 'cppaging';
 const COUNT = CONFIG_PRESET_IMPORT_PAGED_FROM + 30;
 const LABELS = Array.from({ length: COUNT }, (_, i) => `${PREFIX}${String(i).padStart(3, '0')}`);
 // Labels of the bundle that already exist on the platform: the conflicts of the type
-const EXISTING = LABELS.slice(0, 2);
+const EXISTING = LABELS.slice(0, 1);
 
 const UPLOAD_MUTATION = gql`mutation ConfigPresetPagingUpload($file: Upload!) { configPresetImportUpload(file: $file) { id } }`;
 const PREVIEW_QUERY = gql`

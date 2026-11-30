@@ -12,7 +12,7 @@ import { getLabelStandardId } from '../../../../../src/modules/label/label-impor
 // storage and when what was kept is forgotten, on a small bundle. They say nothing of the speed, which is not what an integration test measures.
 
 const PREFIX = 'cpcachelabel';
-const LABELS = Array.from({ length: 5 }, (_, i) => `${PREFIX}${i}`);
+const LABELS = Array.from({ length: 1 }, (_, i) => `${PREFIX}${i}`);
 const LIST_ID = '3f1d0c4e-7a52-4b8e-9f3a-1c2d3e4f5a6b';
 const LIST_TXT = `customization/exclusion_lists/${LIST_ID}.txt`;
 

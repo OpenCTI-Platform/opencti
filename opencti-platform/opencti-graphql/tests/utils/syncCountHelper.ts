@@ -71,7 +71,8 @@ testCreatedCounter['kill-chain-phase'] = 9;
 // - 3 created and deleted by investigation-enrichment-test
 // - 3 created and deleted by label-import-test
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
-testCreatedCounter.label = 24;
+// - 4 created and deleted by the config preset import tests (apply 2, cache 1, paging 1)
+testCreatedCounter.label = 28;
 testCreatedCounter.language = 1;
 testCreatedCounter.location = 23; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
 testCreatedCounter['mac-addr'] = 1;
@@ -269,7 +270,8 @@ testDeletedCounter['kill-chain-phase'] = 5;
 // - 3 created and deleted by investigation-enrichment-test
 // - 3 deleted by label-import-test
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
-testDeletedCounter.label = 11;
+// - 4 deleted by the config preset import tests (apply 2, cache 1, paging 1)
+testDeletedCounter.label = 15;
 testDeletedCounter.language = 1;
 testDeletedCounter.location = 18; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
 testDeletedCounter['mac-addr'] = 1;
