@@ -125,6 +125,7 @@ const DecayRuleEditionForm: FunctionComponent<DecayRuleEditionFormProps> = ({
             filters={filters}
             helpers={filterHelpers}
             availableFilterKeys={decayFilterKeys}
+            keepDeletedCustomFieldFilters
             entityTypes={['Indicator']}
             searchContext={{ entityTypes: ['Indicator'] }}
             sx={{ paddingTop: '30px' }}

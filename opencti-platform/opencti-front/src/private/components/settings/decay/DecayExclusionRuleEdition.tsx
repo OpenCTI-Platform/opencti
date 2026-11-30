@@ -132,6 +132,7 @@ const DecayExclusionRuleEdition = ({ data, isOpen, onClose }: DecayExclusionRule
                 filters={filters}
                 helpers={filterHelpers}
                 availableFilterKeys={decayFilterKeys}
+                keepDeletedCustomFieldFilters
                 entityTypes={['Indicator']}
                 searchContext={{ entityTypes: ['Indicator'] }}
                 sx={{ paddingTop: '20px' }}

@@ -373,6 +373,7 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
                       filters={filters}
                       helpers={helpers}
                       availableFilterKeys={connectorAvailableFilterKeys}
+                      keepDeletedCustomFieldFilters
                       searchContext={filtersSearchContext}
                       entityTypes={connectorFiltersScope}
                     />
