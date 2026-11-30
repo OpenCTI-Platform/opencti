@@ -6,40 +6,42 @@ interface UseNetworkCheckResult {
 }
 
 const useNetworkCheck = (url?: string | null): UseNetworkCheckResult => {
-  if (!url) {
-    return {
-      isReachable: false,
-      isLoading: false,
-    };
-  }
   const [isReachable, setIsReachable] = useState<boolean | null>(null);
-  const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoading, setIsLoading] = useState<boolean>(!!url);
 
   useEffect(() => {
+    // Without a URL there is nothing to check: the hook reports unreachable below.
+    if (!url) return undefined;
+    let cancelled = false;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 5000);
+    setIsLoading(true);
+
     const checkNetwork = async () => {
       try {
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
-
         await fetch(url, {
           method: 'HEAD',
           mode: 'no-cors',
           signal: controller.signal,
         });
-
-        clearTimeout(timeoutId);
-        setIsReachable(true);
+        if (!cancelled) setIsReachable(true);
       } catch {
-        setIsReachable(false);
+        if (!cancelled) setIsReachable(false);
       } finally {
-        setIsLoading(false);
+        clearTimeout(timeoutId);
+        if (!cancelled) setIsLoading(false);
       }
     };
 
     checkNetwork();
-  }, []); // Empty dependency array - only runs on mount
+    return () => {
+      cancelled = true;
+      clearTimeout(timeoutId);
+      controller.abort();
+    };
+  }, [url]);
 
-  return { isReachable, isLoading };
+  return { isReachable: url ? isReachable : false, isLoading: url ? isLoading : false };
 };
 
 export default useNetworkCheck;
