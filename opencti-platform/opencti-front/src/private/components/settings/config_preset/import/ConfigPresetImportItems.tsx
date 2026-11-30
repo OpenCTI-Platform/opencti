@@ -81,13 +81,18 @@ type ItemsVariables = Omit<ConfigPresetImportItemsQuery['variables'], 'count'>;
 
 interface ConfigPresetImportItemsListProps<TItem> {
   variables: ItemsVariables;
+  previewRevision: number;
   renderItem: (item: TItem) => ReactNode;
 }
 
-const ConfigPresetImportItemsList = <TItem, >({ variables, renderItem }: ConfigPresetImportItemsListProps<TItem>) => {
+const ConfigPresetImportItemsList = <TItem, >({ variables, previewRevision, renderItem }: ConfigPresetImportItemsListProps<TItem>) => {
   const { t_i18n } = useFormatter();
-  // The items are read again each time the sub-view opens: the platform may have changed since the preview
-  const queryData = useLazyLoadQuery<ConfigPresetImportItemsQuery>(configPresetImportItemsQuery, { ...variables, count: PAGE_SIZE }, { fetchPolicy: 'network-only' });
+  // The items are read again each time the sub-view opens, and when the preview was read again: the platform may have changed since
+  const queryData = useLazyLoadQuery<ConfigPresetImportItemsQuery>(
+    configPresetImportItemsQuery,
+    { ...variables, count: PAGE_SIZE },
+    { fetchPolicy: 'network-only', fetchKey: previewRevision },
+  );
   const { data, hasNext, isLoadingNext, loadNext } = usePaginationFragment<ConfigPresetImportItemsQuery, ConfigPresetImportItems_data$key>(
     configPresetImportItemsFragment,
     queryData,
@@ -118,6 +123,9 @@ const ConfigPresetImportItemsList = <TItem, >({ variables, renderItem }: ConfigP
 
 interface ConfigPresetImportItemsProps<TItem> {
   fileId: string;
+  // Changes when the preview was read again (another import ended, a license was activated): the rows shown are read again, the
+  // backend computed them again with it. The search and the filter stay.
+  previewRevision: number;
   type: {
     readonly key: string;
     readonly label: string;
@@ -140,6 +148,7 @@ interface ConfigPresetImportItemsProps<TItem> {
 // is never sent or mounted at once.
 const ConfigPresetImportItems = <TItem, >({
   fileId,
+  previewRevision,
   type,
   selection,
   forced,
@@ -228,7 +237,7 @@ const ConfigPresetImportItems = <TItem, >({
       <Divider />
       <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5) }}>
         <Suspense fallback={<Spinner label={t_i18n('Loading')} />}>
-          <ConfigPresetImportItemsList key={JSON.stringify(variables)} variables={variables} renderItem={renderItem} />
+          <ConfigPresetImportItemsList key={JSON.stringify(variables)} variables={variables} previewRevision={previewRevision} renderItem={renderItem} />
         </Suspense>
       </div>
       {/* Not the last row of the list: each page that loads would push it down */}

@@ -167,7 +167,7 @@ export interface ConfigPresetImportPreviewProps {
   session: ConfigPresetImportSession;
   // An import of another administrator runs: Apply waits for it, the preview and the expected results stay available
   isOtherImportRunning: boolean;
-  // When the last import ended: the expected results are computed again, the platform is no longer the one they were computed on
+  // When the last import ended: the preview and the expected results are read again, the platform is no longer the one they were computed on
   lastFinishedAt?: string | null;
   // The administrator whose import refused the last Apply
   startedBy?: string | null;
@@ -202,6 +202,8 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   const theme = useTheme<Theme>();
   const environment = useRelayEnvironment();
   const [preview, setPreview] = useState<Preview | null>(null);
+  // How many times the preview was read: the pages of a type listed page by page come from what the backend kept of the last one
+  const [previewRevision, setPreviewRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [selection, setSelection] = useState<ConfigPresetSelection>({});
   // What the import does with the items that exist, by item; saved with the selection
@@ -247,6 +249,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
           }
           const loaded = data.configPresetImportPreview;
           setPreview(loaded);
+          setPreviewRevision((revision) => revision + 1);
           if (!hasLoadedRef.current) {
             hasLoadedRef.current = true;
             // A new upload has no saved selection yet: every item starts selected, as in the export
@@ -446,19 +449,20 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
       });
   };
 
-  // Another import ended since the expected results were computed: the platform is no longer the one they describe. The first date
-  // that is read is not a change (the polling has no answer yet when the preview opens).
-  const [platformVersion, setPlatformVersion] = useState(0);
+  // Another import ended since the preview was read: the platform is no longer the one it describes. The preview is read again, which
+  // gives the rows of a type listed page by page their new expected result and conflict (a dry run does not return them), and the new
+  // preview computes the expected results of the other types again. The first date that is read is not a change (the polling has no
+  // answer yet when the preview opens).
   const lastFinishedAtRef = useRef(lastFinishedAt);
   useEffect(() => {
     if (lastFinishedAtRef.current !== undefined && lastFinishedAt !== lastFinishedAtRef.current) {
-      setPlatformVersion((version) => version + 1);
+      reload();
     }
     lastFinishedAtRef.current = lastFinishedAt;
-  }, [lastFinishedAt]);
+  }, [lastFinishedAt, reload]);
 
   // The expected results are computed as soon as the preview is shown, and again after each change of the selection or of a mode
-  // (and when another import ended), once the changes have stopped. Nothing is selected: nothing to compute.
+  // (and when the preview is read again), once the changes have stopped. Nothing is selected: nothing to compute.
   const selectionsKey = JSON.stringify(selections);
   const itemOptionsKey = JSON.stringify(itemOptions);
   useEffect(() => {
@@ -495,7 +499,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     }, delay);
     return () => window.clearTimeout(timer);
   // The selection as sent: a new array with the same content does not compute again
-  }, [preview, selectionsKey, itemOptionsKey, platformVersion]);
+  }, [preview, selectionsKey, itemOptionsKey]);
 
   const fileName = getConfigPresetImportFileName(session.file_id);
   if (error) {
@@ -632,6 +636,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
       <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(2), minHeight: '60vh' }}>
         <ConfigPresetImportItems<PreviewItem>
           fileId={session.file_id}
+          previewRevision={previewRevision}
           type={managedType}
           selection={importableSelection}
           forced={forced}

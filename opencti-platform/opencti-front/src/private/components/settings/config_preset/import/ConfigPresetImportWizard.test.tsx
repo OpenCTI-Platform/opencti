@@ -983,17 +983,23 @@ describe('ConfigPresetImportWizard', () => {
       expect(screen.queryByText(/Started by/)).not.toBeInTheDocument();
     });
 
-    it('computes the expected results again when another import ended', async () => {
+    it('reads the preview again when another import ended, then computes the expected results again with it', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const rendered = await renderPreview(session(), [{ type: 'messages', key: 'banner', status: 'OVERWRITTEN', reason: null }]);
       expect(await screen.findByText('Overwritten')).toBeInTheDocument();
+      const previewReads = () => operationNames(rendered).filter((name) => name === 'ConfigPresetImportPreviewQuery').length;
       // The first date that is read is not a change
       await resolveRunning(rendered, running({ running: null, last_finished_at: '2026-10-27T10:00:00.000Z' }));
+      expect(previewReads()).toBe(0);
       expect(dryRuns(rendered)).toHaveLength(0);
       await act(async () => {
         vi.advanceTimersByTime(5000);
       });
       await resolveRunning(rendered, running({ running: null, last_finished_at: '2026-10-27T10:05:00.000Z' }));
+      await waitFor(() => expect(previewReads()).toBe(1));
+      // The preview shown stays while it is read again
+      expect(screen.getByText('Overwritten')).toBeInTheDocument();
+      await resolve(rendered, 'ConfigPresetImportPreviewQuery', { Query: () => ({ configPresetImportPreview: preview }) });
       await resolveSimulation(rendered, []);
       await waitFor(() => expect(screen.queryByText('Overwritten')).not.toBeInTheDocument());
     });
@@ -1628,6 +1634,10 @@ describe('ConfigPresetImportWizard: a type listed page by page', () => {
     itemsVariables.length = 0;
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it('shows a Manage button for the type, and counts all its items', async () => {
     await renderPreview(session(), [], bigPreview);
     expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument();
@@ -1682,6 +1692,29 @@ describe('ConfigPresetImportWizard: a type listed page by page', () => {
     await rendered.user.click(screen.getByRole('checkbox', { name: 'Label 20' }));
     await rendered.user.click(screen.getByRole('button', { name: 'Excluded 1' }));
     await waitFor(() => expect(itemsQueries(rendered).at(-1)!.request.variables).toMatchObject({ ids: ['label--20'] }));
+  });
+
+  it('reads the rows of the sub-view again once the preview was read again after another import, with their new expected result', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const rendered = await renderPreview(session(), [], bigPreview);
+    const resolveRunning = (lastFinishedAt: string) => resolve(rendered, 'ConfigPresetImportWizardRunningQuery', {
+      Query: () => ({ configPresetImportRunning: { running: null, last_finished_at: lastFinishedAt } }),
+    });
+    await resolveRunning('2026-10-27T10:00:00.000Z');
+    await openManage(rendered, [itemEdge('label--20', 'Label 20', { expected: { status: 'CREATED', reason: null, code: null } })]);
+    expect(itemsQueries(rendered)).toHaveLength(0);
+    // Another administrator imported the same labels
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    await resolveRunning('2026-10-27T10:05:00.000Z');
+    await resolve(rendered, 'ConfigPresetImportPreviewQuery', { Query: () => ({ configPresetImportPreview: bigPreview }) });
+    await waitFor(() => expect(itemsQueries(rendered)).toHaveLength(1));
+    await resolveItems(rendered, [itemEdge('label--20', 'Label 20', { conflict: true, expected: { status: 'SKIPPED', reason: 'Already up to date', code: 'unchanged' } })]);
+    expect(await screen.findByText(/Already up to date/)).toBeInTheDocument();
+    // Still in the sub-view, with the same arguments
+    expect(itemsVariables.at(-1)).toMatchObject({ type: 'labels', search: '' });
+    expect(screen.getByRole('button', { name: 'Back to bundle' })).toBeInTheDocument();
   });
 
   it('sends the selection of the type as every item but the excluded ones, never a list of thousands of keys', async () => {
