@@ -78,6 +78,41 @@ describe('Pir engine: readOtherEndReaches()', () => {
     expect(readOtherEndReaches(rule, 'to')[0].triggers).toEqual([{ relationshipTypes: ['targets'], ids: [EU] }]);
   });
 
+  it('relationship rule: an objectLabel in a nested filter group gives no trigger', () => {
+    const actor = {
+      mode: FilterMode.And,
+      filters: [
+        {
+          key: ['entity_type'],
+          values: ['Threat-Actor-Group'],
+          operator: FilterOperator.Eq,
+          mode: FilterMode.Or,
+        },
+        {
+          key: ['dynamicRegardingOf'],
+          values: dynamicRegardingOf(['targets']),
+          operator: FilterOperator.Eq,
+          mode: FilterMode.Or,
+        },
+      ],
+      filterGroups: [buildFilterGroup('objectLabel', [L])],
+    } as FilterGroup;
+    const rule = buildRule('relationship', buildFilterGroup('dynamicFrom', [actor]), 'to');
+
+    expect(readOtherEndReaches(rule, 'to')[0].triggers).toEqual([{ relationshipTypes: ['targets'], ids: [] }]);
+  });
+
+  it('relationship rule: nothing is read from inside a nested dynamic group', () => {
+    const insideDynamic = buildAndFilterGroup([['regardingOf', regardingOf(['uses'], [X])]]);
+    const actor = buildAndFilterGroup([
+      ['entity_type', ['Threat-Actor-Group']],
+      ['dynamicRegardingOf', dynamicRegardingOf(['targets'], insideDynamic)],
+    ]);
+    const rule = buildRule('relationship', buildFilterGroup('dynamicFrom', [actor]), 'to');
+
+    expect(readOtherEndReaches(rule, 'to')[0].triggers).toEqual([{ relationshipTypes: ['targets'], ids: [] }]);
+  });
+
   it('relationship rule: a dynamicRegardingOf with an empty dynamic group gives a trigger without ids', () => {
     const actor = buildAndFilterGroup([['entity_type', ['Threat-Actor-Group']], ['dynamicRegardingOf', dynamicRegardingOf(['targets'])]]);
     const rule = buildRule('relationship', buildFilterGroup('dynamicFrom', [actor]), 'to');
@@ -149,16 +184,6 @@ describe('Pir engine: readOtherEndReaches()', () => {
 });
 
 describe('Pir engine: findDeeperCondition()', () => {
-  it('dynamicRegardingOf with a non-empty dynamic group inside dynamicFrom is deeper', () => {
-    const actor = buildAndFilterGroup([
-      ['entity_type', ['Threat-Actor-Group']],
-      ['dynamicRegardingOf', dynamicRegardingOf(['targets'], buildFilterGroup('objectLabel', [L]))],
-    ]);
-    const rule = buildRule('relationship', buildFilterGroup('dynamicFrom', [actor]), 'to');
-
-    expect(findDeeperCondition(rule)).toEqual({ inner: 'dynamicRegardingOf', outer: 'dynamicFrom' });
-  });
-
   it('dynamicTo inside dynamicFrom is deeper', () => {
     const actor = buildAndFilterGroup([
       ['entity_type', ['Threat-Actor-Group']],
@@ -169,15 +194,41 @@ describe('Pir engine: findDeeperCondition()', () => {
     expect(findDeeperCondition(rule)).toEqual({ inner: 'dynamicTo', outer: 'dynamicFrom' });
   });
 
-  it('dynamicRegardingOf with a non-empty dynamic group inside dynamicRegardingOf is deeper', () => {
-    const malware = buildFilterGroup('entity_type', ['Malware']);
-    const actor = buildAndFilterGroup([
-      ['entity_type', ['Threat-Actor-Group']],
-      ['dynamicRegardingOf', dynamicRegardingOf(['uses'], malware)],
-    ]);
-    const rule = buildRule('entity', buildFilterGroup('dynamicRegardingOf', dynamicRegardingOf(['targets'], actor)));
+  it('dynamicFrom in an OR group inside dynamicTo is deeper', () => {
+    const vulnerability: FilterGroup = {
+      mode: FilterMode.And,
+      filters: [],
+      filterGroups: [{
+        mode: FilterMode.Or,
+        filters: [
+          { key: ['entity_type'], values: ['Vulnerability'], operator: FilterOperator.Eq, mode: FilterMode.Or },
+          { key: ['dynamicFrom'], values: [buildFilterGroup('entity_type', ['Malware'])] as unknown as string[], operator: FilterOperator.Eq, mode: FilterMode.Or },
+        ],
+        filterGroups: [],
+      }],
+    };
+    const rule = buildRule('relationship', buildFilterGroup('dynamicTo', [vulnerability]), 'to');
 
-    expect(findDeeperCondition(rule)).toEqual({ inner: 'dynamicRegardingOf', outer: 'dynamicRegardingOf' });
+    expect(findDeeperCondition(rule)).toEqual({ inner: 'dynamicFrom', outer: 'dynamicTo' });
+  });
+
+  it('a regardingOf or dynamicRegardingOf with a condition is left to the other refusals', () => {
+    const regardingOfActor = buildAndFilterGroup([
+      ['entity_type', ['Threat-Actor-Group']],
+      ['regardingOf', [...regardingOf(['targets']), { key: 'dynamic', values: [buildFilterGroup('entity_type', ['Region'])] }]],
+    ]);
+    const dynamicRegardingOfActor = buildAndFilterGroup([
+      ['entity_type', ['Threat-Actor-Group']],
+      ['dynamicRegardingOf', dynamicRegardingOf(['targets'], buildFilterGroup('objectLabel', [L]))],
+    ]);
+    const rules = [
+      buildRule('relationship', buildFilterGroup('dynamicFrom', [regardingOfActor]), 'to'),
+      buildRule('relationship', buildFilterGroup('dynamicFrom', [dynamicRegardingOfActor]), 'to'),
+      buildRule('entity', buildFilterGroup('dynamicRegardingOf', dynamicRegardingOf(['targets'], dynamicRegardingOfActor))),
+      buildRule('entity', buildFilterGroup('dynamicRegardingOf', dynamicRegardingOf(['targets'], ACTOR_TARGETS_EU))),
+    ];
+
+    rules.forEach((rule) => expect(findDeeperCondition(rule)).toBeNull());
   });
 
   it('every allowed shape has no deeper condition', () => {
@@ -193,7 +244,7 @@ describe('Pir engine: findDeeperCondition()', () => {
       buildRule('relationship', buildFilterGroup('dynamicFrom', [actorTargets]), 'to'),
       buildRule('relationship', buildFilterGroup('dynamicFrom', [actorNotEu]), 'to'),
       buildRule('relationship', buildFilterGroup('dynamicFrom', [actorDynamic]), 'to'),
-      buildRule('entity', buildFilterGroup('dynamicRegardingOf', dynamicRegardingOf(['targets'], ACTOR_TARGETS_EU))),
+      buildRule('entity', buildFilterGroup('dynamicRegardingOf', dynamicRegardingOf(['targets']))),
       buildRule('relationship', buildFilterGroup('dynamicTo', [vulnerability]), 'to'),
     ];
 

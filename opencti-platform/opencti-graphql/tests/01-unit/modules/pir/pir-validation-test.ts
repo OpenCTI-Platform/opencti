@@ -161,4 +161,266 @@ describe('Pir validation: validatePirCriteria()', () => {
     });
     await expect(validate([criterion])).resolves.toBeUndefined();
   });
+
+  describe('conditions more than one step away', () => {
+    // A Threat-Actor-Group that targets a country, or the regions it targets.
+    const actorWith = (innerFilter: { key: string; values: unknown[] }) => ({
+      mode: FilterMode.And,
+      filterGroups: [],
+      filters: [
+        { key: ['entity_type'], values: ['Threat-Actor-Group'], operator: FilterOperator.Eq, mode: FilterMode.Or },
+        { key: [innerFilter.key], values: innerFilter.values as string[], operator: FilterOperator.Eq, mode: FilterMode.Or },
+      ],
+    });
+
+    // A relationship rule `targets` on the `to` side, reading the actors with dynamicFrom.
+    const targetsRuleWith = (actor: unknown): PirRuleInput => ({
+      kind: PirRuleKind.Relationship,
+      subject_side: PirSubjectSide.To,
+      filters: {
+        mode: FilterMode.And,
+        filterGroups: [],
+        filters: [
+          { key: ['entity_type'], values: ['targets'], operator: FilterOperator.Eq, mode: FilterMode.Or },
+          { key: ['dynamicFrom'], values: [actor] as unknown as string[], operator: FilterOperator.Eq, mode: FilterMode.Or },
+        ],
+      },
+    });
+
+    it('rejects a dynamicTo inside dynamicFrom, with the criterion position', async () => {
+      const deeper = targetsRuleWith(actorWith({
+        key: 'dynamicTo',
+        values: [buildFilterGroup('entity_type', ['Country'])],
+      }));
+      const criteria = [
+        buildCriterion(),
+        buildCriterion({ subject_types: ['Vulnerability'], rules: [deeper] }),
+      ];
+
+      await expect(validate(criteria)).rejects.toThrow(
+        'Criterion 2 uses a condition more than one step away from the related entity (dynamicTo inside dynamicFrom): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.',
+      );
+    });
+
+    const REGARDING_OF_MESSAGE = 'Criterion 1 uses regardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.';
+    const regardingOfWithCondition = [
+      { key: 'relationship_type', values: ['targets'] },
+      { key: 'dynamic', values: [buildFilterGroup('objectLabel', ['label-internal-id'])] },
+    ];
+
+    it('rejects a top-level regardingOf carrying a dynamic sub-value', async () => {
+      const rule: PirRuleInput = {
+        kind: PirRuleKind.Entity,
+        filters: buildFilterGroup('regardingOf', regardingOfWithCondition),
+      };
+
+      await expect(validate([buildCriterion({ subject_types: ['Vulnerability'], rules: [rule] })]))
+        .rejects.toThrow(REGARDING_OF_MESSAGE);
+    });
+
+    it('rejects a regardingOf carrying a dynamic sub-value inside dynamicFrom, before the deeper check', async () => {
+      const rule = targetsRuleWith(actorWith({
+        key: 'regardingOf',
+        values: regardingOfWithCondition,
+      }));
+
+      await expect(validate([buildCriterion({ subject_types: ['Vulnerability'], rules: [rule] })]))
+        .rejects.toThrow(REGARDING_OF_MESSAGE);
+    });
+
+    it('rejects a rule holding both a regardingOf and a dynamicRegardingOf with a condition with the regardingOf message', async () => {
+      const rule: PirRuleInput = {
+        kind: PirRuleKind.Entity,
+        filters: {
+          mode: FilterMode.And,
+          filterGroups: [],
+          filters: [
+            { key: ['regardingOf'], values: regardingOfWithCondition as unknown as string[], operator: FilterOperator.Eq, mode: FilterMode.Or },
+            {
+              key: ['dynamicRegardingOf'],
+              values: [
+                { key: 'relationship_type', values: ['targets'] },
+                { key: 'dynamic', values: [buildFilterGroup('entity_type', ['Threat-Actor-Group'])] },
+              ] as unknown as string[],
+              operator: FilterOperator.Eq,
+              mode: FilterMode.Or,
+            },
+          ],
+        },
+      };
+
+      await expect(validate([buildCriterion({ subject_types: ['Vulnerability'], rules: [rule] })]))
+        .rejects.toThrow(REGARDING_OF_MESSAGE);
+    });
+
+    it('accepts a relationship rule whose dynamicFrom holds a dynamicRegardingOf with an empty dynamic group', async () => {
+      const rule = targetsRuleWith(actorWith({
+        key: 'dynamicRegardingOf',
+        values: [
+          { key: 'relationship_type', values: ['targets'] },
+          {
+            key: 'dynamic',
+            values: [{
+              mode: FilterMode.And,
+              filters: [],
+              filterGroups: [],
+            }],
+          },
+        ],
+      }));
+
+      await expect(validate([buildCriterion({ subject_types: ['Vulnerability'], rules: [rule] })])).resolves.toBeUndefined();
+    });
+
+    it('accepts E10: a relationship rule whose dynamicFrom holds a regardingOf on a country', async () => {
+      const rule = targetsRuleWith(actorWith({
+        key: 'regardingOf',
+        values: [
+          { key: 'relationship_type', values: ['targets'] },
+          { key: 'id', values: ['france-internal-id'] },
+        ],
+      }));
+
+      await expect(validate([buildCriterion({ subject_types: ['Vulnerability'], rules: [rule] })])).resolves.toBeUndefined();
+    });
+
+    describe('dynamicRegardingOf with a condition on the related entity', () => {
+      const DYNAMIC_REGARDING_OF_MESSAGE = 'Criterion 1 uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.';
+
+      /**
+       * Build the values of a dynamicRegardingOf filter.
+       *
+       * @param relationshipType The relationship type.
+       * @param dynamic The filter groups of the related entity, no dynamic sub-filter when absent.
+       * @returns The dynamicRegardingOf values.
+       */
+      const dynamicRegardingOf = (relationshipType: string, dynamic?: unknown[]) => [
+        { key: 'relationship_type', values: [relationshipType] },
+        ...(dynamic
+          ? [{ key: 'dynamic', values: dynamic }]
+          : []),
+      ];
+
+      // An actor that targets France: a condition on the related entity.
+      const actorTargetsFrance = actorWith({
+        key: 'regardingOf',
+        values: [
+          { key: 'relationship_type', values: ['targets'] },
+          { key: 'id', values: ['france-internal-id'] },
+        ],
+      });
+
+      /**
+       * Build an entity rule on vulnerabilities.
+       *
+       * @param filters The filter group of the rule.
+       * @returns The criterion holding the rule.
+       */
+      const vulnerabilityCriterion = (filters: unknown): PirCriterionInput => buildCriterion({
+        subject_types: ['Vulnerability'],
+        rules: [{
+          kind: PirRuleKind.Entity,
+          filters: filters as PirRuleInput['filters'],
+        }],
+      });
+
+      it('rejects the entity-rule form of E10, with the criterion position', async () => {
+        const criteria = [
+          buildCriterion(),
+          vulnerabilityCriterion(buildFilterGroup('dynamicRegardingOf', dynamicRegardingOf('targets', [actorTargetsFrance]))),
+        ];
+
+        await expect(validate(criteria)).rejects.toThrow(
+          'Criterion 2 uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.',
+        );
+      });
+
+      it('rejects it inside a dynamicFrom group', async () => {
+        const rule = targetsRuleWith(actorWith({
+          key: 'dynamicRegardingOf',
+          values: dynamicRegardingOf('targets', [buildFilterGroup('entity_type', ['Region'])]),
+        }));
+
+        await expect(validate([buildCriterion({ subject_types: ['Vulnerability'], rules: [rule] })]))
+          .rejects.toThrow(DYNAMIC_REGARDING_OF_MESSAGE);
+      });
+
+      it('rejects it in the subject-side group of a relationship rule', async () => {
+        const vulnerability = {
+          mode: FilterMode.And,
+          filterGroups: [],
+          filters: [
+            { key: ['entity_type'], values: ['Vulnerability'], operator: FilterOperator.Eq, mode: FilterMode.Or },
+            {
+              key: ['dynamicRegardingOf'],
+              values: dynamicRegardingOf('has', [buildFilterGroup('entity_type', ['Software'])]),
+              operator: FilterOperator.Eq,
+              mode: FilterMode.Or,
+            },
+          ],
+        };
+        const rule: PirRuleInput = {
+          kind: PirRuleKind.Relationship,
+          subject_side: PirSubjectSide.To,
+          filters: {
+            mode: FilterMode.And,
+            filterGroups: [],
+            filters: [
+              { key: ['entity_type'], values: ['targets'], operator: FilterOperator.Eq, mode: FilterMode.Or },
+              { key: ['dynamicTo'], values: [vulnerability] as unknown as string[], operator: FilterOperator.Eq, mode: FilterMode.Or },
+            ],
+          },
+        };
+
+        await expect(validate([buildCriterion({ subject_types: ['Vulnerability'], rules: [rule] })]))
+          .rejects.toThrow(DYNAMIC_REGARDING_OF_MESSAGE);
+      });
+
+      it('rejects it inside an OR group', async () => {
+        const filters = {
+          mode: FilterMode.And,
+          filters: [],
+          filterGroups: [{
+            mode: FilterMode.Or,
+            filterGroups: [],
+            filters: [
+              { key: ['objectLabel'], values: ['label-internal-id'], operator: FilterOperator.Eq, mode: FilterMode.Or },
+              {
+                key: ['dynamicRegardingOf'],
+                values: dynamicRegardingOf('targets', [actorTargetsFrance]),
+                operator: FilterOperator.Eq,
+                mode: FilterMode.Or,
+              },
+            ],
+          }],
+        };
+
+        await expect(validate([vulnerabilityCriterion(filters)])).rejects.toThrow(DYNAMIC_REGARDING_OF_MESSAGE);
+      });
+
+      it('accepts a dynamicRegardingOf with an empty dynamic group', async () => {
+        const filters = buildFilterGroup('dynamicRegardingOf', dynamicRegardingOf('targets', [{
+          mode: FilterMode.And,
+          filters: [],
+          filterGroups: [],
+        }]));
+
+        await expect(validate([vulnerabilityCriterion(filters)])).resolves.toBeUndefined();
+      });
+
+      it('accepts a dynamicRegardingOf without dynamic group', async () => {
+        await expect(validate([vulnerabilityCriterion(buildFilterGroup('dynamicRegardingOf', dynamicRegardingOf('targets')))]))
+          .resolves.toBeUndefined();
+      });
+
+      it('accepts a regardingOf with relationship types and ids', async () => {
+        const filters = buildFilterGroup('regardingOf', [
+          { key: 'relationship_type', values: ['targets'] },
+          { key: 'id', values: ['france-internal-id'] },
+        ]);
+
+        await expect(validate([vulnerabilityCriterion(filters)])).resolves.toBeUndefined();
+      });
+    });
+  });
 });

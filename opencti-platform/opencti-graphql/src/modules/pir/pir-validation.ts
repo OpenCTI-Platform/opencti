@@ -26,6 +26,8 @@ import { stixCoreRelationshipsMapping } from '../../database/stix';
 import { checkFiltersFormat, extractFilterKeyValues, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
 import { TYPE_FILTER } from '../../utils/filtering/filtering-constants';
 import { extractRestrictingRelationshipTypes } from './pir-relationship-types';
+import { findDeeperCondition, hasDynamicRegardingOfWithCondition, hasRegardingOfWithCondition } from './engine/pir-engine-second-step';
+import type { ParsedPirRule } from './pir-types';
 
 /**
  * Tell if a type is an entity type a PIR criterion can flag: a stix core object or a container.
@@ -115,13 +117,62 @@ const validatePirRule = (rule: PirRuleInput, subjectTypes: string[]) => {
 };
 
 /**
+ * Refuse, in this order so that a shape gets the most specific message, a rule holding:
+ * - a regardingOf with a condition on the related entity (an API-only shape: a relationship rule reading the related
+ *   entity with dynamicFrom / dynamicTo is the one to use);
+ * - a dynamicRegardingOf with a condition on the related entity (the PIR does not follow it, a relationship rule
+ *   reading the related entity with dynamicFrom / dynamicTo says the same and is followed);
+ * - a condition more than one step away from the related entity (a dynamicFrom / dynamicTo inside a dynamicFrom /
+ *   dynamicTo): the PIR could not keep it up to date.
+ *
+ * @param rule The rule to check.
+ * @param criterionPosition The 1-based position of the criterion holding the rule.
+ */
+const validatePirRuleDepth = (rule: PirRuleInput, criterionPosition: number) => {
+  if (hasRegardingOfWithCondition(rule.filters)) {
+    throw FunctionalError(
+      `Criterion ${criterionPosition} uses regardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.`,
+      {
+        criterion: criterionPosition,
+        key: 'regardingOf',
+      },
+    );
+  }
+
+  if (hasDynamicRegardingOfWithCondition(rule.filters)) {
+    throw FunctionalError(
+      `Criterion ${criterionPosition} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.`,
+      {
+        criterion: criterionPosition,
+        key: 'dynamicRegardingOf',
+      },
+    );
+  }
+
+  const deeperCondition = findDeeperCondition(rule as ParsedPirRule);
+  if (deeperCondition) {
+    const { inner, outer } = deeperCondition;
+    throw FunctionalError(
+      `Criterion ${criterionPosition} uses a condition more than one step away from the related entity (${inner} inside ${outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.`,
+      {
+        criterion: criterionPosition,
+        inner,
+        outer,
+      },
+    );
+  }
+};
+
+/**
  * Validate the criteria of a PIR at creation, throws a FunctionalError on the first violation:
  * - at least one criterion, and at least one rule per criterion;
  * - non-empty subject_types holding entity types only;
  * - subject_side set on every relationship rule and on no other rule;
  * - no rule with an empty filter group, and every filter group well formed;
  * - every relationship rule names a relationship type, and the schema allows each
- *   subject type on the subject side of that relationship type (sightings are not restricted).
+ *   subject type on the subject side of that relationship type (sightings are not restricted);
+ * - no regardingOf or dynamicRegardingOf carrying a condition on the related entity, and no condition more than one
+ *   step away from the related entity (a dynamicFrom / dynamicTo inside a dynamicFrom / dynamicTo).
  *
  * @param _context To call internal stuff.
  * @param _user The user creating the PIR.
@@ -132,7 +183,7 @@ export const validatePirCriteria = async (_context: AuthContext, _user: AuthUser
     throw FunctionalError('A PIR must have at least one criterion');
   }
 
-  criteria.forEach((criterion) => {
+  criteria.forEach((criterion, index) => {
     if (criterion.rules.length === 0) {
       throw FunctionalError('A criterion must have at least one rule');
     }
@@ -144,5 +195,6 @@ export const validatePirCriteria = async (_context: AuthContext, _user: AuthUser
       throw FunctionalError('Criterion subject types must be entity types', { subject_types: invalidTypes });
     }
     criterion.rules.forEach((rule) => validatePirRule(rule, criterion.subject_types));
+    criterion.rules.forEach((rule) => validatePirRuleDepth(rule, index + 1));
   });
 };

@@ -54,6 +54,9 @@ const DYNAMIC_KEYS = [
 // Keys reading the relationships of an entity.
 const RELATIONSHIP_KEYS = [INSTANCE_REGARDING_OF, INSTANCE_DYNAMIC_REGARDING_OF];
 
+// Keys reading an end of a relationship through a dynamic filter group.
+const DYNAMIC_END_KEYS = [RELATION_DYNAMIC_FROM_FILTER, RELATION_DYNAMIC_TO_FILTER];
+
 /**
  * Read the entity types a dynamicFrom / dynamicTo filter accepts on its end, from an entity_type filter of its
  * inner filter groups. Null when it may accept any type: negative operator, or an inner group without an
@@ -230,26 +233,73 @@ export const readSubjectTriggers = (rule: ParsedPirRule): SecondStepTrigger[] =>
 };
 
 /**
- * Find a condition more than one step away from the related entity: inside a dynamic group (dynamicFrom, dynamicTo,
- * dynamicRegardingOf) of the rule, a dynamicFrom / dynamicTo, or a dynamicRegardingOf whose own dynamic group holds
- * a filter. A dynamicRegardingOf with an empty dynamic group only reads the relationships of the related entity:
- * it is allowed.
+ * Tell if a filter group holds, at any depth (nested groups and dynamic groups included), a filter of a key whose
+ * dynamic sub-filter holds a condition on the related entity.
+ *
+ * @param group The filter group.
+ * @param key The filter key: regardingOf or dynamicRegardingOf.
+ * @returns True when such a filter is found.
+ */
+const hasRelatedEntityCondition = (group: FilterGroup, key: string): boolean => {
+  const hasCondition = extractFiltersFromGroup(group, [key])
+    .some((filter) => !(subFilterValues(filter, RELATION_DYNAMIC_SUBFILTER) as FilterGroup[]).every(isGroupEmpty));
+
+  return hasCondition
+    || extractFiltersFromGroup(group, DYNAMIC_KEYS)
+      .some((filter) => dynamicGroups(filter).some((dynamicGroup) => hasRelatedEntityCondition(dynamicGroup, key)));
+};
+
+/**
+ * Tell if a filter group holds, at any depth (nested groups and dynamic groups included), a regardingOf filter
+ * carrying a non-empty dynamic sub-value: an API-only shape (the form cannot build it), written as a relationship rule
+ * reading the related entity with dynamicFrom / dynamicTo.
+ *
+ * @param group The filter group.
+ * @returns True when such a regardingOf is found.
+ */
+export const hasRegardingOfWithCondition = (group: FilterGroup): boolean => {
+  return hasRelatedEntityCondition(group, INSTANCE_REGARDING_OF);
+};
+
+/**
+ * Tell if a filter group holds, at any depth (nested groups and dynamic groups included), a dynamicRegardingOf filter
+ * whose dynamic group holds a condition on the related entity. The same condition is written as a relationship rule
+ * reading the related entity with dynamicFrom / dynamicTo, which the PIR keeps up to date. A dynamicRegardingOf with an
+ * empty or missing dynamic group only reads the relationships of its element: it is allowed.
+ *
+ * The form applies the same rule with hasDynamicRegardingOfWithCondition (opencti-front,
+ * src/private/components/pir/pir_form/pir-form-utils.ts): keep the two in step.
+ *
+ * @param group The filter group.
+ * @returns True when such a dynamicRegardingOf is found.
+ */
+export const hasDynamicRegardingOfWithCondition = (group: FilterGroup): boolean => {
+  return hasRelatedEntityCondition(group, INSTANCE_DYNAMIC_REGARDING_OF);
+};
+
+/**
+ * Find a condition more than one step away from the related entity that the two other refusals of pir-validation.ts
+ * leave (see hasRegardingOfWithCondition and hasDynamicRegardingOfWithCondition, checked first): a dynamicFrom /
+ * dynamicTo inside the group of a dynamicFrom / dynamicTo, at any AND / OR level of either group. Every other dynamic
+ * group holding a condition is a regardingOf or dynamicRegardingOf one, refused by those two.
+ *
+ * The form applies the same rule with findDeeperPirCondition (opencti-front,
+ * src/private/components/pir/pir_form/pir-form-utils.ts): keep the two in step. The refusal of a regardingOf carrying a
+ * dynamic condition (see hasRegardingOfWithCondition) has no front mirror: the form cannot build that shape (it puts a
+ * dynamic sub-filter on dynamicRegardingOf only).
  *
  * @param rule The rule.
  * @returns The first deeper condition (its key and the key of the dynamic filter holding it), null when none.
  */
 export const findDeeperCondition = (rule: ParsedPirRule): { inner: string; outer: string } | null => {
-  const outerFilters = extractFiltersFromGroup(rule.filters, DYNAMIC_KEYS);
+  const outerFilters = extractFiltersFromGroup(rule.filters, DYNAMIC_END_KEYS);
   for (const outerFilter of outerFilters) {
-    const innerFilters = dynamicGroups(outerFilter).flatMap((group) => extractFiltersFromGroup(group, DYNAMIC_KEYS));
-    const deeperFilter = innerFilters.find((innerFilter) => {
-      return !filterKeys(innerFilter).includes(INSTANCE_DYNAMIC_REGARDING_OF)
-        || !dynamicGroups(innerFilter).every(isGroupEmpty);
-    });
+    const [deeperFilter] = dynamicGroups(outerFilter)
+      .flatMap((group) => extractFiltersFromGroup(group, DYNAMIC_END_KEYS));
     if (deeperFilter) {
       return {
-        inner: filterKeys(deeperFilter).find((key) => DYNAMIC_KEYS.includes(key)) as string,
-        outer: filterKeys(outerFilter).find((key) => DYNAMIC_KEYS.includes(key)) as string,
+        inner: filterKeys(deeperFilter).find((key) => DYNAMIC_END_KEYS.includes(key)) as string,
+        outer: filterKeys(outerFilter).find((key) => DYNAMIC_END_KEYS.includes(key)) as string,
       };
     }
   }
