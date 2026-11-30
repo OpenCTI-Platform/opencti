@@ -1422,6 +1422,8 @@
   "Credentials": "Cartas_credenciales",
   "Credentials lookup": "Búsqueda de credenciales",
   "Criteria": "Criterios",
+  "Criterion {n} uses a condition more than one step away from the related entity ({inner} inside {outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.": "Criterion {n} uses a condition more than one step away from the related entity ({inner} inside {outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.",
+  "Criterion {n} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.": "Criterion {n} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.",
   "Critical": "Crítico",
   "CRITICAL": "CRÍTICO",
   "Criticality": "Criticidad",

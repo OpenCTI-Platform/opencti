@@ -1422,6 +1422,8 @@
   "Credentials": "資格",
   "Credentials lookup": "資格情報ルックアップ",
   "Criteria": "基準",
+  "Criterion {n} uses a condition more than one step away from the related entity ({inner} inside {outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.": "Criterion {n} uses a condition more than one step away from the related entity ({inner} inside {outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.",
+  "Criterion {n} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.": "Criterion {n} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.",
   "Critical": "重大",
   "CRITICAL": "CRITICAL",
   "Criticality": "重要度",

@@ -1422,6 +1422,8 @@
   "Credentials": "证书",
   "Credentials lookup": "凭据查找",
   "Criteria": "标准",
+  "Criterion {n} uses a condition more than one step away from the related entity ({inner} inside {outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.": "Criterion {n} uses a condition more than one step away from the related entity ({inner} inside {outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.",
+  "Criterion {n} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.": "Criterion {n} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.",
   "Critical": "关键",
   "CRITICAL": "严重",
   "Criticality": "关键性",

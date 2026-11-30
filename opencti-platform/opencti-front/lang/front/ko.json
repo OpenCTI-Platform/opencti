@@ -1422,6 +1422,8 @@
   "Credentials": "자격 증명",
   "Credentials lookup": "자격 증명 조회",
   "Criteria": "기준",
+  "Criterion {n} uses a condition more than one step away from the related entity ({inner} inside {outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.": "Criterion {n} uses a condition more than one step away from the related entity ({inner} inside {outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.",
+  "Criterion {n} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.": "Criterion {n} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.",
   "Critical": "중대한",
   "CRITICAL": "중요",
   "Criticality": "중요도",

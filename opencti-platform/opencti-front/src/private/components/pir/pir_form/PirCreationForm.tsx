@@ -20,8 +20,8 @@ import React, { useState } from 'react';
 import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
-import { isFilterGroupNotEmpty } from '../../../../utils/filters/filtersUtils';
-import { emptyPirCriterionFormData, PirCreationFormData } from './pir-form-utils';
+import { isFilterGroupNotEmpty, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import { emptyPirCriterionFormData, findDeeperPirCondition, hasDynamicRegardingOfWithCondition, PirCreationFormData } from './pir-form-utils';
 import PirCreationFormCriteria from './PirCreationFormCriteria';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
@@ -73,7 +73,47 @@ const PirCreationForm = ({
           'filters-not-empty',
           t_i18n('At least one filter is required'),
           (filters) => isFilterGroupNotEmpty(filters),
-        ),
+        ).test({
+          name: 'filters-not-too-deep',
+          /**
+           * Refuses, like the API does and in the same order, a rule with a dynamicRegardingOf holding a condition on
+           * the related entity, then a rule with a condition more than one step away from the related entity.
+           *
+           * @param filters The filters of the rule.
+           * @returns True when allowed, the translated refusal otherwise.
+           */
+          test: function testFiltersDepth(filters) {
+            // Same input as the one sent to the API: empty filters and groups do not count.
+            const inputFilters = normalizeFilterGroupForBackend(filters);
+            // Path looks like `criteria[1].rules[0].filters`, the criterion position is 1-based.
+            const criterionPosition = Number(/criteria\[(\d+)\]/.exec(this.path)?.[1] ?? 0) + 1;
+
+            if (hasDynamicRegardingOfWithCondition(inputFilters)) {
+              return this.createError({
+                message: t_i18n('Criterion {n} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.', {
+                  values: {
+                    n: criterionPosition,
+                  },
+                }),
+              });
+            }
+
+            const deeperCondition = findDeeperPirCondition(inputFilters);
+            if (!deeperCondition) {
+              return true;
+            }
+
+            return this.createError({
+              message: t_i18n('Criterion {n} uses a condition more than one step away from the related entity ({inner} inside {outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.', {
+                values: {
+                  n: criterionPosition,
+                  inner: deeperCondition.inner,
+                  outer: deeperCondition.outer,
+                },
+              }),
+            });
+          },
+        }),
       })).min(1, t_i18n('At least one rule is required')),
     })).min(1, t_i18n('At least one criterion is required')),
   });
