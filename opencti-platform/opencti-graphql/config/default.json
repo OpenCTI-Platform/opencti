@@ -69,6 +69,9 @@
       },
       "playground": {
         "force_disabled_introspection": true
+      },
+      "ws": {
+        "session_check_ttl": 5000
       }
     },
     "telemetry": {

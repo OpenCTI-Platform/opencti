@@ -21,7 +21,6 @@ vi.mock('../../../../src/database/cache', () => ({
 vi.mock('../../../../src/database/session', () => ({
   findSessionByRawId: vi.fn(),
   killSessionByRawId: vi.fn(),
-  getSessionMiddleware: vi.fn(),
 }));
 
 vi.mock('../../../../src/listener/UserActionListener', () => ({
@@ -285,24 +284,21 @@ describe('session presence', () => {
     const OPEN = 1;
     const CLOSED = 3;
 
-    const mockSessionMiddleware = (sessionId: string, sessionData: unknown) => {
-      const middleware = (req: any, _res: unknown, next: () => void) => {
-        req.sessionID = sessionId;
-        req.session = sessionData;
-        next();
-      };
-      vi.mocked(session.getSessionMiddleware).mockResolvedValue(middleware as any);
+    // The session is read before the presence hook runs (onWsSessionConnect)
+    let connectSession: { sessionID: string; session: unknown };
+    const readSession = (sessionId: string, sessionData: unknown) => {
+      connectSession = { sessionID: sessionId, session: sessionData };
     };
 
     const buildContext = (readyState = OPEN) => {
       const socket = { readyState, OPEN };
-      const request = { ip: '10.0.0.1' };
+      const request = { ip: '10.0.0.1', ...connectSession };
       return { extra: { socket, request } } as any;
     };
 
     it('should track an authenticated socket until it closes, with the origin of an explicit logout', async () => {
       const sessionId = nextSessionId();
-      mockSessionMiddleware(sessionId, { user: USER });
+      readSession(sessionId, { user: USER });
       const ctx = buildContext();
 
       await onSessionPresenceConnect(ctx);
@@ -318,7 +314,7 @@ describe('session presence', () => {
     it('should logout a tab opened before the feature was enabled', async () => {
       enablePresence(false);
       const sessionId = nextSessionId();
-      mockSessionMiddleware(sessionId, { user: USER });
+      readSession(sessionId, { user: USER });
       const ctx = buildContext();
 
       await onSessionPresenceConnect(ctx);
@@ -331,7 +327,7 @@ describe('session presence', () => {
 
     it('should not logout a tracked tab while the feature is disabled', async () => {
       enablePresence(false);
-      mockSessionMiddleware(nextSessionId(), { user: USER });
+      readSession(nextSessionId(), { user: USER });
       const ctx = buildContext();
 
       await onSessionPresenceConnect(ctx);
@@ -343,14 +339,14 @@ describe('session presence', () => {
 
     it('should neither track nor logout without the SESSION_PRESENCE feature flag', async () => {
       vi.mocked(isFeatureEnabled).mockReturnValue(false);
-      mockSessionMiddleware(nextSessionId(), { user: USER });
+      readSession(nextSessionId(), { user: USER });
       const ctx = buildContext();
 
       await onSessionPresenceConnect(ctx);
       onSessionPresenceClose(ctx);
       await vi.advanceTimersByTimeAsync(GRACE_PERIOD);
 
-      expect(session.getSessionMiddleware).not.toHaveBeenCalled();
+      expect(userDomain.userWithOrigin).not.toHaveBeenCalled();
       expect(session.killSessionByRawId).not.toHaveBeenCalled();
     });
 
@@ -365,7 +361,7 @@ describe('session presence', () => {
     });
 
     it('should not track an unauthenticated socket', async () => {
-      mockSessionMiddleware(nextSessionId(), {});
+      readSession(nextSessionId(), {});
       const ctx = buildContext();
 
       await onSessionPresenceConnect(ctx);
@@ -376,7 +372,7 @@ describe('session presence', () => {
     });
 
     it('should not track a socket closed while its session was parsed', async () => {
-      mockSessionMiddleware(nextSessionId(), { user: USER });
+      readSession(nextSessionId(), { user: USER });
       const ctx = buildContext(CLOSED);
 
       await onSessionPresenceConnect(ctx);
@@ -387,7 +383,10 @@ describe('session presence', () => {
     });
 
     it('should accept the socket even if the presence fails', async () => {
-      vi.mocked(session.getSessionMiddleware).mockRejectedValue(new Error('store unavailable'));
+      readSession(nextSessionId(), { user: USER });
+      vi.mocked(userDomain.userWithOrigin).mockImplementationOnce(() => {
+        throw new Error('origin unavailable');
+      });
 
       await expect(onSessionPresenceConnect(buildContext())).resolves.toBeUndefined();
     });

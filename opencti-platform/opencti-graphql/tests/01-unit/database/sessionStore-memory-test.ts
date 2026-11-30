@@ -35,3 +35,18 @@ describe('SessionStoreMemory destroy', () => {
     expect(await destroy(store, 'unknown')).toEqual({ sessionId: 'unknown', session: undefined, deleted: false });
   });
 });
+
+describe('SessionStoreMemory exists', () => {
+  const exists = (store: SessionStoreMemory, sid: string) => new Promise<boolean>((resolve, reject) => {
+    store.exists(sid, (error: unknown, stored: boolean) => (error ? reject(error) : resolve(stored)));
+  });
+
+  it('should tell whether the session is stored', async () => {
+    const store = new SessionStoreMemory();
+    set(store, 'sid', { user: { id: 'user-id' }, cookie: {} });
+
+    expect(await exists(store, 'sid')).toBe(true);
+    await destroy(store, 'sid');
+    expect(await exists(store, 'sid')).toBe(false);
+  });
+});

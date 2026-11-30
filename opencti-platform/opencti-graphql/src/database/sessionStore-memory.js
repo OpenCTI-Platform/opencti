@@ -84,6 +84,11 @@ class SessionStoreMemory extends Store {
     return fn && fn(err);
   }
 
+  // Same API as the Redis store, an expired session is not stored anymore
+  exists(sid, fn) {
+    return fn && fn(null, this.store.has(sid));
+  }
+
   // Gives the same result as the Redis store: `deleted` is true only for the call that removed the session
   destroy(sid, fn) {
     const { store } = this;

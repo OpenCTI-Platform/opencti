@@ -1,12 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { v4 as uuid } from 'uuid';
 import { ADMIN_USER } from '../../../utils/testQuery';
 import { extractWsSessionContext } from '../../../../src/http/httpServer';
+import { killSession, setSession } from '../../../../src/database/redis';
 
 describe('httpServer', () => {
   describe('extractWsSessionContext', async () => {
+    // The session read when the socket connected must still be stored (key of the Redis session store)
+    const sessionId = uuid();
+    const sessionKey = `sess:${sessionId}`;
+    beforeAll(async () => {
+      await setSession(sessionKey, { user: { id: ADMIN_USER.id } }, 60);
+    });
+    afterAll(async () => {
+      await killSession(sessionKey);
+    });
+
     const context = {
       extra: {
         request: {
+          sessionID: sessionId,
           session: {
             user: {
               id: ADMIN_USER.id,

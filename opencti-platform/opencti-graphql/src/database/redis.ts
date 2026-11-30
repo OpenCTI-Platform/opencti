@@ -286,6 +286,10 @@ export const getSession = async (key: string) => {
   }
   return undefined;
 };
+// Lock-free: only tells whether the session is still stored, without reading it
+export const isSessionStored = async (key: string) => {
+  return (await getClientBase().exists(key)) > 0;
+};
 export const getSessionTtl = (key: string) => {
   return getClientBase().ttl(key);
 };

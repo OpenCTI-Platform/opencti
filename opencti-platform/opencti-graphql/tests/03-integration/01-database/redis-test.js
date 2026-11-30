@@ -10,6 +10,7 @@ import {
   getLastPlaybookExecutions,
   getRedisVersion,
   INGESTION_LOG_TTL,
+  isSessionStored,
   killSession,
   lockResource,
   PLAYBOOK_EXECUTIONS_MAX_LENGTH,
@@ -107,6 +108,15 @@ describe('Redis sessions', () => {
 
     expect(kills.filter((kill) => kill.deleted)).toHaveLength(1);
     expect(await killSession(sessionKey)).toMatchObject({ sessionId: sessionKey, deleted: false });
+  });
+
+  it('should tell whether a session is still stored', async () => {
+    const sessionKey = `sess:${uuid()}`;
+    await setSession(sessionKey, { user: { id: 'user-id' } }, 60);
+    expect(await isSessionStored(sessionKey)).toBe(true);
+
+    await killSession(sessionKey);
+    expect(await isSessionStored(sessionKey)).toBe(false);
   });
 });
 
