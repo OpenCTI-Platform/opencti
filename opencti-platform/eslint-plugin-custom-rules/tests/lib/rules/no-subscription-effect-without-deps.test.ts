@@ -34,6 +34,11 @@ ruleTester.run('no-subscription-effect-without-deps', rule, {
     { code: 'useEffect(() => { function open() { requestSubscription(config); } bus.on("open", open); });' },
     { code: 'useEffect(() => { setTimeout(() => requestSubscription(config), 10); });' },
     { code: 'useEffect(() => () => { requestSubscription(config); });' },
+    // The helper is only called from a deferred callback.
+    { code: 'useEffect(() => { const open = () => requestSubscription(config); button.onclick = () => open(); });' },
+    { code: 'useEffect(() => { function open() { requestSubscription(config); } setTimeout(() => { open(); }, 10); });' },
+    // A helper that only calls itself never runs.
+    { code: 'useEffect(() => { function open() { requestSubscription(config); open(); } });' },
   ],
 
   invalid: [
@@ -62,6 +67,11 @@ ruleTester.run('no-subscription-effect-without-deps', rule, {
     },
     {
       code: 'useEffect(() => { (() => { requestSubscription(config); })(); });',
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
+    },
+    {
+      // A helper called through another helper the effect calls.
+      code: 'useEffect(() => { const open = () => requestSubscription(config); const run = () => open(); run(); });',
       errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
     },
     {
