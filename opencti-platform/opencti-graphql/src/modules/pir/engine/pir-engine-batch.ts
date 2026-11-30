@@ -20,7 +20,7 @@ import type { RelationExtension, SightingExtension } from '../../../types/stix-2
 import { STIX_EXT_OCTI } from '../../../types/stix-2-1-extensions';
 import type { ParsedPir } from '../pir-types';
 import type { BatchElement, Candidate, ElementKind } from './pir-engine-types';
-import { isTypeMatching } from './pir-engine-rules';
+import { isTypeMatching } from './pir-engine-type-matching';
 import { isStixSightingRelationship } from '../../../schema/stixSightingRelationship';
 import { isStixCoreRelationship } from '../../../schema/stixCoreRelationship';
 import { isStixDomainObjectContainer } from '../../../schema/stixDomainObject';
@@ -79,6 +79,39 @@ export const listObjectRefs = (stix: StixObject): string[] => {
 };
 
 /**
+ * List the objects a batch changed in a container element: all its objects when an attribute changed or on
+ * create / delete, plus the objects added or removed by its updates.
+ *
+ * @param element The container element.
+ * @returns The standard ids of the changed objects, without duplicates.
+ */
+export const containerChangedObjectIds = (element: BatchElement): string[] => {
+  return [...new Set([
+    ...(element.attributesChanged ? listObjectRefs(element.stix) : []),
+    ...(element.objectIdsChanged ?? []),
+  ])];
+};
+
+/**
+ * List the objects whose membership a batch changed in a container element, for the second-step triggers (which read
+ * membership only, not the container's attributes): all its objects on create and delete, and when an update came
+ * without patches (membership unknown); otherwise only the objects added or removed by its updates.
+ *
+ * @param element The container element.
+ * @returns The standard ids of the objects whose membership changed, without duplicates.
+ */
+export const containerMembershipChangedObjectIds = (element: BatchElement): string[] => {
+  if (element.membershipKnown) {
+    return element.objectIdsChanged ?? [];
+  }
+
+  return [...new Set([
+    ...listObjectRefs(element.stix),
+    ...(element.objectIdsChanged ?? []),
+  ])];
+};
+
+/**
  * Tell if a JSON Patch path is under a given path.
  *
  * @param path The JSON Patch path.
@@ -90,13 +123,15 @@ const isPathUnder = (path: string, root: string) => path === root || path.starts
 /**
  * Read what an update event changed: whether anything else than the objects and the timestamps changed and, for a
  * container only, the objects added or removed (computed from the payload before the update, rebuilt from the
- * reverse patch). Without patches, every attribute is considered changed. When the reverse patch cannot be replayed,
- * every attribute and every current object of the container are considered changed, with a warning.
+ * reverse patch). Without patches, every attribute is considered changed and the membership is unknown. When the
+ * reverse patch cannot be replayed, every attribute and every current object of the container are considered changed,
+ * with a warning.
  *
  * @param stix The payload after the update.
  * @param event The update event.
  * @param kind The kind of the element.
- * @returns The changed objects (standard ids) and whether some attribute changed.
+ * @returns The changed objects (standard ids), whether some attribute changed, and whether the changed objects are
+ * known (the reverse patch of a container was replayed).
  */
 const readUpdateChanges = (stix: StixObject, event: UpdateEvent, kind: ElementKind) => {
   const { patch, reverse_patch: reversePatch } = event.context ?? {};
@@ -104,6 +139,7 @@ const readUpdateChanges = (stix: StixObject, event: UpdateEvent, kind: ElementKi
     return {
       objectIdsChanged: [],
       attributesChanged: true,
+      membershipKnown: false,
     };
   }
 
@@ -116,6 +152,7 @@ const readUpdateChanges = (stix: StixObject, event: UpdateEvent, kind: ElementKi
     return {
       objectIdsChanged: [],
       attributesChanged,
+      membershipKnown: false,
     };
   }
 
@@ -133,6 +170,7 @@ const readUpdateChanges = (stix: StixObject, event: UpdateEvent, kind: ElementKi
     return {
       objectIdsChanged: [...currentObjectIds],
       attributesChanged: true,
+      membershipKnown: false,
     };
   }
   const added = [...currentObjectIds].filter((id) => !previousObjectIds.has(id));
@@ -141,6 +179,7 @@ const readUpdateChanges = (stix: StixObject, event: UpdateEvent, kind: ElementKi
   return {
     objectIdsChanged: [...added, ...removed],
     attributesChanged,
+    membershipKnown: true,
   };
 };
 
@@ -190,13 +229,19 @@ const toBatchElement = (event: SseEvent<DataEvent>): BatchElement | null => {
   }
 
   if (eventType === 'update') {
-    const { objectIdsChanged, attributesChanged } = readUpdateChanges(stix, event.data as UpdateEvent, kind);
+    const {
+      objectIdsChanged,
+      attributesChanged,
+      membershipKnown,
+    } = readUpdateChanges(stix, event.data as UpdateEvent, kind);
     element.attributesChanged = attributesChanged;
     if (kind === 'container') {
       element.objectIdsChanged = objectIdsChanged;
+      element.membershipKnown = membershipKnown;
     }
   } else if (kind === 'container') {
     element.objectIdsChanged = [];
+    element.membershipKnown = false;
   }
 
   return element;
@@ -208,7 +253,7 @@ const toBatchElement = (event: SseEvent<DataEvent>): BatchElement | null => {
  * The stream is ordered, so the last event of an element holds its latest state (a relationship created then
  * deleted in the batch is only deleted). What the events of an element changed accumulates over the batch:
  * attributesChanged is true if any event changed an attribute, objectIdsChanged unites the objects every
- * update added or removed.
+ * update added or removed, membershipKnown is true only if it is true for every event.
  *
  * @param events The stream events of the batch, in stream order.
  * @returns One element per element id, with the payload of its last event.
@@ -228,6 +273,9 @@ export const prepareBatch = (events: SseEvent<DataEvent>[]): BatchElement[] => {
           ...(previous.objectIdsChanged ?? []),
           ...element.objectIdsChanged,
         ])];
+      }
+      if (element.membershipKnown !== undefined) {
+        element.membershipKnown = (previous.membershipKnown ?? false) && element.membershipKnown;
       }
     }
     elements.set(element.id, element);
@@ -304,11 +352,7 @@ export const collectCandidates = (elements: BatchElement[], pir: ParsedPir) => {
     }
 
     if (element.kind === 'container' && hasContainerRule) {
-      const objectIds = [
-        ...(element.attributesChanged ? listObjectRefs(element.stix) : []),
-        ...(element.objectIdsChanged ?? []),
-      ];
-      objectIds
+      containerChangedObjectIds(element)
         .filter((standardId) => mayFitSubjectTypes(standardId, subjectTypes))
         .forEach((standardId) => containerObjectStandardIds.add(standardId));
     }

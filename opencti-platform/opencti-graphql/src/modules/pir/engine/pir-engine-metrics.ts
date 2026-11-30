@@ -36,6 +36,11 @@ export interface PirEngineMetrics {
   // D24: lookups by ids on the ends read by dynamicFrom / dynamicTo, and other-end expansion queries.
   d24Lookups: number;
   otherEndExpansions: number;
+  // Second step: changed other ends found (ends whose relationships or container membership read by a rule changed,
+  // counted once per rule), and the other-end expansion queries holding at least one of them (one listing per rule
+  // and per chunk of PIR_ENGINE_IDS_CHUNK ends).
+  secondStepTriggers: number;
+  secondStepExpansions: number;
   // Candidates whose evaluation of a criterion failed: logged and skipped, the rest of the batch goes on (unless every
   // candidate of the criterion failed: the batch then fails).
   candidateErrors: number;
@@ -71,6 +76,8 @@ export const newPirEngineMetrics = (pirId: string): PirEngineMetrics => ({
   elasticMs: 0,
   d24Lookups: 0,
   otherEndExpansions: 0,
+  secondStepTriggers: 0,
+  secondStepExpansions: 0,
   candidateErrors: 0,
   retriedRuleEvaluations: 0,
   flags: 0,

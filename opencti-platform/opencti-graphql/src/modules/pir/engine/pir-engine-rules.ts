@@ -16,9 +16,10 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import type { FilterGroup } from '../../../generated/graphql';
 import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirSubjectSide } from '../pir-types';
 import type { BatchElement, Candidate, RuleProfile, RuleRef } from './pir-engine-types';
+import { isTypeMatching } from './pir-engine-type-matching';
 import { extractFilterKeys, extractFiltersFromGroup } from '../../../utils/filtering/filtering-utils';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
-import { readOtherEndReaches, readSubjectTriggers } from './pir-engine-second-step';
+import { isContainerTrigger, readOtherEndReaches, readSubjectTriggers, type SecondStepTrigger, triggeredEnds } from './pir-engine-second-step';
 import {
   IDS_FILTER,
   INSTANCE_DYNAMIC_REGARDING_OF,
@@ -27,7 +28,6 @@ import {
   RELATION_DYNAMIC_TO_FILTER,
   TYPE_FILTER,
 } from '../../../utils/filtering/filtering-constants';
-import { getParentTypes } from '../../../schema/schemaUtils';
 import { ABSTRACT_STIX_RELATIONSHIP } from '../../../schema/general';
 import { UnknownError } from '../../../config/errors';
 
@@ -50,19 +50,6 @@ const IDS_ONLY_KEYS = [IDS_FILTER, TYPE_FILTER];
  * @returns The key of the rule profile.
  */
 export const ruleProfileKey = (criterionId: string, ruleIndex: number) => `${criterionId}:${ruleIndex}`;
-
-/**
- * Tell if a type is one of the given types, or a child of one of them.
- * Abstract types (Stix-Domain-Object, Threat-Actor, Container, stix-relationship...) match their concrete children.
- *
- * @param type The concrete type to check.
- * @param types The types to match.
- * @returns True if the type or one of its parents is in the types.
- */
-export const isTypeMatching = (type: string, types: string[]): boolean => {
-  return types.includes(type)
-    || (getParentTypes(type) as string[]).some((parentType) => types.includes(parentType));
-};
 
 /**
  * List the relationship types read by the regardingOf and dynamicRegardingOf filters of a filter group.
@@ -198,15 +185,36 @@ const rulesOfAffectedKind = (criterion: ParsedPirCriterion, affectedKind: Parsed
 };
 
 /**
+ * List the relationship rules of a criterion reading, through their dynamic group on the subject side, a relationship
+ * of the subject that an element changes (second step, see readSubjectTriggers).
+ *
+ * @param criterion The criterion.
+ * @param profiles The profiles by rule key.
+ * @param isFired Tells if a subject trigger of a rule is fired by the element for the candidate.
+ * @returns The rule indexes.
+ */
+const rulesOfSubjectTriggers = (
+  criterion: ParsedPirCriterion,
+  profiles: Map<string, RuleProfile>,
+  isFired: (trigger: SecondStepTrigger) => boolean,
+): number[] => {
+  return ruleIndexesOfKind(criterion, 'relationship').filter((ruleIndex) => {
+    return getRuleProfile(profiles, criterion.id, ruleIndex).subjectTriggers.some(isFired);
+  });
+};
+
+/**
  * Rows "Relationship or sighting ..., candidate on that rule's side" and "Other relationship events
  * touching the candidate" of spec §2.3.2.
  * - A relationship rule is re-checked when the relationship type is one of its types (or it names none)
- *   and the candidate sits on its subject_side end. If one is, an AND criterion also re-checks its
- *   entity and container rules.
+ *   and the candidate sits on its subject_side end, or when the relationship is one of the candidate's own
+ *   relationships its dynamic group on the subject side reads (a subject trigger with the candidate among the
+ *   triggered ends). If one is, an AND criterion also re-checks its entity and container rules.
  * - An entity rule using regardingOf / dynamicRegardingOf on the relationship type is always re-checked.
  *
  * @param criterion The criterion.
  * @param element The relationship or sighting element.
+ * @param candidate The candidate.
  * @param candidateSides The ends of the relationship where the candidate sits.
  * @param profiles The profiles by rule key.
  * @returns The rule indexes to re-check.
@@ -214,12 +222,13 @@ const rulesOfAffectedKind = (criterion: ParsedPirCriterion, affectedKind: Parsed
 const rulesOfRelationshipEvent = (
   criterion: ParsedPirCriterion,
   element: BatchElement,
+  candidate: Candidate,
   candidateSides: PirSubjectSide[],
   profiles: Map<string, RuleProfile>,
 ): number[] => {
   const relationshipType = element.relationshipType ?? element.entityType;
 
-  const sideRules = criterion.rules.flatMap((rule, ruleIndex) => {
+  const typeRules = criterion.rules.flatMap((rule, ruleIndex) => {
     if (rule.kind !== 'relationship' || !rule.subject_side || !candidateSides.includes(rule.subject_side)) {
       return [];
     }
@@ -229,6 +238,10 @@ const rulesOfRelationshipEvent = (
       ? [ruleIndex]
       : [];
   });
+  const subjectTriggerRules = rulesOfSubjectTriggers(criterion, profiles, (trigger) => {
+    return triggeredEnds(trigger, element).some((end) => end.id === candidate.id);
+  });
+  const sideRules = [...typeRules, ...subjectTriggerRules];
 
   const regardingOfRules = ruleIndexesOfKind(criterion, 'entity').filter((ruleIndex) => {
     const { regardingOfTypes } = getRuleProfile(profiles, criterion.id, ruleIndex);
@@ -248,6 +261,34 @@ const rulesOfRelationshipEvent = (
 };
 
 /**
+ * Row "Container ..., candidate among its objects" of spec §2.3.2, with the second step: the container rules (see
+ * rulesOfAffectedKind), and the relationship rules whose dynamic group on the subject side reads the membership of
+ * the container (a subject trigger fired by the container). An AND criterion re-checks all its rules when one of
+ * these is.
+ *
+ * @param criterion The criterion.
+ * @param container The container element.
+ * @param profiles The profiles by rule key.
+ * @returns The rule indexes to re-check.
+ */
+const rulesOfContainerEvent = (
+  criterion: ParsedPirCriterion,
+  container: BatchElement,
+  profiles: Map<string, RuleProfile>,
+): number[] => {
+  const subjectTriggerRules = rulesOfSubjectTriggers(criterion, profiles, (trigger) => isContainerTrigger(trigger, container));
+  const andRules = subjectTriggerRules.length > 0 && criterion.mode === 'and'
+    ? criterion.rules.map((_, ruleIndex) => ruleIndex)
+    : [];
+
+  return [...new Set([
+    ...rulesOfAffectedKind(criterion, 'container'),
+    ...subjectTriggerRules,
+    ...andRules,
+  ])].sort((a, b) => a - b);
+};
+
+/**
  * List the rules a batch element can affect for one candidate, per spec §2.3.2. Only the criteria whose
  * subject_types include the candidate's type (parent types followed) are considered.
  *
@@ -256,8 +297,7 @@ const rulesOfRelationshipEvent = (
  *   criterion holding an entity rule; nothing when the element is deleted (its in-pir goes with it);
  * - element is a relationship or sighting: see rulesOfRelationshipEvent. A candidate on the other end of
  *   a relationship rule gets nothing from it (Review Focus 1);
- * - element is a container, candidate among its (added or removed) objects: container rules, plus every
- *   rule of an AND criterion holding a container rule.
+ * - element is a container, candidate among its (added or removed) objects: see rulesOfContainerEvent.
  *
  * The row "Entity create / update, entity on the other end of a relationship rule with dynamicFrom /
  * dynamicTo" (D24) is not handled here: the entity is not the subject of that rule, so this function returns
@@ -290,10 +330,10 @@ export const rulesToRecheck = (
         ...(element.toId === candidate.id ? ['to' as const] : []),
       ];
       ruleIndexes = candidateSides.length > 0
-        ? rulesOfRelationshipEvent(criterion, element, candidateSides, profiles)
+        ? rulesOfRelationshipEvent(criterion, element, candidate, candidateSides, profiles)
         : [];
     } else if (element.kind === 'container') {
-      ruleIndexes = rulesOfAffectedKind(criterion, 'container');
+      ruleIndexes = rulesOfContainerEvent(criterion, element, profiles);
     }
 
     return ruleIndexes.map((ruleIndex) => ({

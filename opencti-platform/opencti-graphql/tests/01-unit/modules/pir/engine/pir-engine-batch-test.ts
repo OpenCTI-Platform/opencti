@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { collectCandidates, prepareBatch } from '../../../../../src/modules/pir/engine/pir-engine-batch';
+import { collectCandidates, containerChangedObjectIds, containerMembershipChangedObjectIds, prepareBatch } from '../../../../../src/modules/pir/engine/pir-engine-batch';
 import { STIX_EXT_OCTI } from '../../../../../src/types/stix-2-1-extensions';
 import { logApp } from '../../../../../src/config/conf';
 import {
@@ -226,5 +226,93 @@ describe('Pir engine: collectCandidates()', () => {
     const { containerObjectStandardIds } = collectCandidates(prepareBatch([buildEvent('create', report)]), pir);
 
     expect(containerObjectStandardIds.size).toBe(0);
+  });
+});
+
+describe('Pir engine: containerMembershipChangedObjectIds()', () => {
+  const previous = buildEntityStix(
+    REPORT,
+    {
+      description: 'before',
+      object_refs: [MALWARE.standardId],
+    },
+  );
+
+  it('a description-only update changes no membership', () => {
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId],
+      },
+    );
+    const [report] = prepareBatch([buildUpdateEvent(previous, current)]);
+
+    expect(containerMembershipChangedObjectIds(report)).toEqual([]);
+  });
+
+  it('an update with an object patch changes only the patched objects, even with an attribute change', () => {
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId, SECTOR.standardId],
+      },
+    );
+    const [report] = prepareBatch([buildUpdateEvent(previous, current)]);
+
+    expect(containerMembershipChangedObjectIds(report)).toEqual([SECTOR.standardId]);
+  });
+
+  it('a create changes all the objects, inferred included', () => {
+    const report = buildEntityStix(
+      REPORT,
+      { object_refs: [MALWARE.standardId] },
+      { object_refs_inferred: [ATTACK_PATTERN.standardId] },
+    );
+    const [element] = prepareBatch([buildEvent('create', report)]);
+
+    expect(containerMembershipChangedObjectIds(element).sort()).toEqual([ATTACK_PATTERN.standardId, MALWARE.standardId].sort());
+  });
+
+  it('a delete changes all the objects', () => {
+    const [report] = prepareBatch([buildEvent('delete', previous)]);
+
+    expect(containerMembershipChangedObjectIds(report)).toEqual([MALWARE.standardId]);
+  });
+
+  it('an update without patches changes all the objects (membership unknown)', () => {
+    const [report] = prepareBatch([buildEvent('update', previous)]);
+
+    expect(containerMembershipChangedObjectIds(report)).toEqual([MALWARE.standardId]);
+  });
+
+  it('a create then an update in one batch changes all the objects', () => {
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId],
+      },
+    );
+    const [report] = prepareBatch([
+      buildEvent('create', previous),
+      buildUpdateEvent(previous, current),
+    ]);
+
+    expect(containerMembershipChangedObjectIds(report)).toEqual([MALWARE.standardId]);
+  });
+
+  it('containerChangedObjectIds() still changes all the objects on a description-only update (container rules)', () => {
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId],
+      },
+    );
+    const [report] = prepareBatch([buildUpdateEvent(previous, current)]);
+
+    expect(containerChangedObjectIds(report)).toEqual([MALWARE.standardId]);
   });
 });

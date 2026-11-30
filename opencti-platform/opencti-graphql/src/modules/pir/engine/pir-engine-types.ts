@@ -37,6 +37,9 @@ export interface BatchElement {
   relationshipType?: string;
   // Containers: standard ids of the objects added or removed by the update events of the batch.
   objectIdsChanged?: string[];
+  // Containers: true when every event of the batch was an update whose reverse patch was replayed, so that
+  // objectIdsChanged holds every membership change. False on create, delete, or an update without patches.
+  membershipKnown?: boolean;
   // False when the events of the batch only changed the objects of the element (always true on create and delete).
   attributesChanged: boolean;
 }

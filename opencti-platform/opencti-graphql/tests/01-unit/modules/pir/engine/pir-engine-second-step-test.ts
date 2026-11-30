@@ -1,7 +1,34 @@
 import { describe, expect, it } from 'vitest';
 import { FilterMode, FilterOperator, type FilterGroup } from '../../../../../src/generated/graphql';
-import { findDeeperCondition, readOtherEndReaches, readSubjectTriggers } from '../../../../../src/modules/pir/engine/pir-engine-second-step';
-import { buildAndFilterGroup, buildFilterGroup, buildRule } from './pir-engine-fixtures';
+import {
+  changedOtherEnds,
+  changedOtherEndSources,
+  dynamicFilterEndTypes,
+  findDeeperCondition,
+  isContainerTrigger,
+  type OtherEndReach,
+  readOtherEndReaches,
+  readSubjectTriggers,
+  type SecondStepTrigger,
+  triggeredEnds,
+} from '../../../../../src/modules/pir/engine/pir-engine-second-step';
+import { prepareBatch } from '../../../../../src/modules/pir/engine/pir-engine-batch';
+import type { BatchElement, Candidate } from '../../../../../src/modules/pir/engine/pir-engine-types';
+import {
+  buildAndFilterGroup,
+  buildEntityStix,
+  buildEvent,
+  buildFilterGroup,
+  buildRelationshipStix,
+  buildRule,
+  buildSightingStix,
+  buildUpdateEvent,
+  type FixtureElement,
+  INTRUSION_SET,
+  MALWARE,
+  REPORT,
+  SECTOR,
+} from './pir-engine-fixtures';
 
 const EU = 'europe-internal-id';
 const ASIA = 'asia-internal-id';
@@ -44,6 +71,35 @@ const ACTOR_TARGETS_EU = buildAndFilterGroup([
   ['entity_type', ['Threat-Actor-Group']],
   ['regardingOf', regardingOf(['targets'], [EU])],
 ]);
+
+describe('Pir engine: dynamicFilterEndTypes()', () => {
+  it('a dynamic group without filters list reads as any type', () => {
+    const group = {
+      mode: FilterMode.And,
+      filterGroups: [],
+    } as unknown as FilterGroup;
+
+    expect(dynamicFilterEndTypes({
+      key: ['dynamicFrom'],
+      values: [group],
+    })).toBeNull();
+  });
+
+  it('an OR dynamic group without filterGroups list reads its single entity_type', () => {
+    const group = {
+      mode: FilterMode.Or,
+      filters: [{
+        key: ['entity_type'],
+        values: ['Threat-Actor-Group'],
+      }],
+    } as unknown as FilterGroup;
+
+    expect(dynamicFilterEndTypes({
+      key: ['dynamicFrom'],
+      values: [group],
+    })).toEqual(['Threat-Actor-Group']);
+  });
+});
 
 describe('Pir engine: readOtherEndReaches()', () => {
   it('relationship rule: dynamicFrom with a regardingOf gives a trigger with its ids', () => {
@@ -249,5 +305,224 @@ describe('Pir engine: findDeeperCondition()', () => {
     ];
 
     rules.forEach((rule) => expect(findDeeperCondition(rule)).toBeNull());
+  });
+});
+
+/**
+ * Build the candidate of a fixture element.
+ *
+ * @param element The fixture element.
+ * @returns The candidate, with its standard id.
+ */
+const toCandidate = (element: FixtureElement): Candidate => ({
+  id: element.id,
+  entityType: element.type,
+  standardId: element.standardId,
+});
+
+/**
+ * Build the batch element of a created relationship.
+ *
+ * @param relationshipType The relationship type.
+ * @param from The source.
+ * @param to The target.
+ * @returns The relationship element.
+ */
+const relationshipElement = (relationshipType: string, from: FixtureElement, to: FixtureElement): BatchElement => {
+  const [element] = prepareBatch([buildEvent('create', buildRelationshipStix(`${from.id}-${relationshipType}-${to.id}`, relationshipType, from, to))]);
+
+  return element;
+};
+
+/**
+ * Build a trigger.
+ *
+ * @param relationshipTypes The relationship types, none for any type.
+ * @param ids The ids, none for any entity.
+ * @returns The trigger.
+ */
+const trigger = (relationshipTypes: string[], ids: string[] = []): SecondStepTrigger => ({
+  relationshipTypes,
+  ids,
+});
+
+/**
+ * Build the reach of a relationship rule reading intrusion sets on its source end.
+ *
+ * @param triggers The triggers of the reach.
+ * @returns The reach.
+ */
+const intrusionSetReach = (triggers: SecondStepTrigger[]): OtherEndReach => ({
+  kind: 'relationship-rule',
+  end: 'from',
+  otherEndTypes: [INTRUSION_SET.type],
+  triggers,
+});
+
+describe('Pir engine: triggeredEnds()', () => {
+  const targets = relationshipElement('targets', INTRUSION_SET, SECTOR);
+
+  it('a trigger without ids gives both ends', () => {
+    expect(triggeredEnds(trigger(['targets']), targets)).toEqual([toCandidate(INTRUSION_SET), toCandidate(SECTOR)]);
+  });
+
+  it('a trigger naming an end by internal id gives the opposite end', () => {
+    expect(triggeredEnds(trigger(['targets'], [SECTOR.id]), targets)).toEqual([toCandidate(INTRUSION_SET)]);
+  });
+
+  it('a trigger naming an end by standard id gives the opposite end', () => {
+    expect(triggeredEnds(trigger(['targets'], [SECTOR.standardId]), targets)).toEqual([toCandidate(INTRUSION_SET)]);
+    expect(triggeredEnds(trigger(['targets'], [INTRUSION_SET.standardId]), targets)).toEqual([toCandidate(SECTOR)]);
+  });
+
+  it('a trigger naming no end of the relationship gives nothing', () => {
+    expect(triggeredEnds(trigger(['targets'], [MALWARE.id]), targets)).toEqual([]);
+  });
+
+  it('a trigger of another relationship type gives nothing', () => {
+    expect(triggeredEnds(trigger(['uses']), targets)).toEqual([]);
+  });
+
+  it('a trigger without relationship type fires on any relationship type', () => {
+    expect(triggeredEnds(trigger([], [SECTOR.id]), targets)).toEqual([toCandidate(INTRUSION_SET)]);
+  });
+
+  it('sighting: the ends are what was sighted and where, with their standard ids', () => {
+    const [sighting] = prepareBatch([buildEvent('create', buildSightingStix('sighting-internal-id', MALWARE, SECTOR, false))]);
+
+    expect(triggeredEnds(trigger(['stix-sighting-relationship'], [SECTOR.standardId]), sighting)).toEqual([toCandidate(MALWARE)]);
+    expect(triggeredEnds(trigger(['stix-sighting-relationship'], [MALWARE.standardId]), sighting)).toEqual([toCandidate(SECTOR)]);
+  });
+});
+
+describe('Pir engine: isContainerTrigger()', () => {
+  const [report] = prepareBatch([buildEvent('create', buildEntityStix(REPORT, { object_refs: [INTRUSION_SET.standardId] }))]);
+
+  it('an object trigger naming the container, by internal or standard id, reads its membership', () => {
+    expect(isContainerTrigger(trigger(['object'], [REPORT.id]), report)).toBe(true);
+    expect(isContainerTrigger(trigger(['object'], [REPORT.standardId]), report)).toBe(true);
+  });
+
+  it('an object trigger without ids reads the membership of any container', () => {
+    expect(isContainerTrigger(trigger(['object']), report)).toBe(true);
+  });
+
+  it('a trigger without relationship type reads the membership too', () => {
+    expect(isContainerTrigger(trigger([], [REPORT.id]), report)).toBe(true);
+  });
+
+  it('a trigger naming another container, or of another relationship type, does not', () => {
+    expect(isContainerTrigger(trigger(['object'], [SECTOR.id]), report)).toBe(false);
+    expect(isContainerTrigger(trigger(['targets'], [REPORT.id]), report)).toBe(false);
+  });
+});
+
+describe('Pir engine: changedOtherEndSources()', () => {
+  it('keeps the triggered ends whose type fits the reach, with the element that changed them', () => {
+    const intrusionSetTargets = relationshipElement('targets', INTRUSION_SET, SECTOR);
+    const malwareTargets = relationshipElement('targets', MALWARE, SECTOR);
+    const reach = intrusionSetReach([trigger(['targets'], [SECTOR.id])]);
+
+    const changed = changedOtherEndSources(reach, [malwareTargets, intrusionSetTargets], new Map());
+
+    // The malware is a triggered end too, dropped by the type filter.
+    expect([...changed.entries()]).toEqual([[INTRUSION_SET.id, {
+      candidate: toCandidate(INTRUSION_SET),
+      element: intrusionSetTargets,
+    }]]);
+  });
+
+  it('an end changed by several elements is kept once, with the first element', () => {
+    const first = relationshipElement('targets', INTRUSION_SET, SECTOR);
+    const second = relationshipElement('targets', INTRUSION_SET, MALWARE);
+    const reach = intrusionSetReach([trigger(['targets'])]);
+
+    const changed = changedOtherEndSources(reach, [first, second], new Map());
+
+    expect(changed.size).toBe(1);
+    expect(changed.get(INTRUSION_SET.id)?.element).toBe(first);
+  });
+
+  it('a deleted container changes its resolved objects, unresolved ones and the container itself skipped', () => {
+    const reportStix = buildEntityStix(REPORT, { object_refs: [INTRUSION_SET.standardId, MALWARE.standardId, REPORT.standardId] });
+    const [report] = prepareBatch([buildEvent('delete', reportStix)]);
+    const containerObjects = new Map([
+      [INTRUSION_SET.standardId, toCandidate(INTRUSION_SET)],
+      [REPORT.standardId, toCandidate(REPORT)],
+    ]);
+    const reach: OtherEndReach = {
+      ...intrusionSetReach([trigger(['object'], [REPORT.id])]),
+      otherEndTypes: null,
+    };
+
+    expect(report.deleted).toBe(true);
+    expect([...changedOtherEndSources(reach, [report], containerObjects).entries()]).toEqual([[INTRUSION_SET.id, {
+      candidate: toCandidate(INTRUSION_SET),
+      element: report,
+    }]]);
+  });
+
+  it('an attribute-only update of a container the trigger names changes no end', () => {
+    const previous = buildEntityStix(
+      REPORT,
+      {
+        description: 'before',
+        object_refs: [INTRUSION_SET.standardId],
+      },
+    );
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [INTRUSION_SET.standardId],
+      },
+    );
+    const [report] = prepareBatch([buildUpdateEvent(previous, current)]);
+    const containerObjects = new Map([[INTRUSION_SET.standardId, toCandidate(INTRUSION_SET)]]);
+
+    expect(report.attributesChanged).toBe(true);
+    expect(changedOtherEndSources(intrusionSetReach([trigger(['object'], [REPORT.id])]), [report], containerObjects).size).toBe(0);
+  });
+
+  it('an update of a container the trigger names changes only the objects it added or removed', () => {
+    const previous = buildEntityStix(
+      REPORT,
+      {
+        description: 'before',
+        object_refs: [INTRUSION_SET.standardId],
+      },
+    );
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId],
+      },
+    );
+    const [report] = prepareBatch([buildUpdateEvent(previous, current)]);
+    const containerObjects = new Map([
+      [INTRUSION_SET.standardId, toCandidate(INTRUSION_SET)],
+      [MALWARE.standardId, toCandidate(MALWARE)],
+      [SECTOR.standardId, toCandidate(SECTOR)],
+    ]);
+    const reach: OtherEndReach = {
+      ...intrusionSetReach([trigger(['object'])]),
+      otherEndTypes: null,
+    };
+
+    expect([...changedOtherEndSources(reach, [report], containerObjects).keys()].sort()).toEqual([INTRUSION_SET.id, MALWARE.id].sort());
+  });
+
+  it('a container the trigger does not name changes nothing', () => {
+    const [report] = prepareBatch([buildEvent('create', buildEntityStix(REPORT, { object_refs: [INTRUSION_SET.standardId] }))]);
+    const containerObjects = new Map([[INTRUSION_SET.standardId, toCandidate(INTRUSION_SET)]]);
+
+    expect(changedOtherEndSources(intrusionSetReach([trigger(['object'], [SECTOR.id])]), [report], containerObjects).size).toBe(0);
+  });
+
+  it('changedOtherEnds() lists the candidates', () => {
+    const targets = relationshipElement('targets', INTRUSION_SET, SECTOR);
+
+    expect(changedOtherEnds(intrusionSetReach([trigger(['targets'])]), [targets], new Map())).toEqual([toCandidate(INTRUSION_SET)]);
   });
 });
