@@ -120,7 +120,8 @@ describe('StixCoreObjectsField - search query', () => {
   const findField = (selections: readonly Selection[], name: string) => selections.find((s) => s.kind === 'LinkedField' && s.name === name);
 
   // The option label comes from getMainRepresentative, which falls back to 'Unknown' when the node
-  // carries no name: a type without its own fragment (Security-Platform...) needs the representative
+  // carries no name. The query only selects the name through one fragment per type, so any type
+  // without its own fragment, present or future, relies on the representative for its label
   it('should select the representative of every object, whatever its type', () => {
     const connection = findField(searchQuery.operation.selections as Selection[], 'stixCoreObjects');
     const edges = findField(connection?.selections ?? [], 'edges');
