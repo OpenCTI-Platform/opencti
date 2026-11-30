@@ -12,6 +12,8 @@ const pool = createWorkerPool<WorkerRequest, string>({
   hostCalls,
   workerFile: 'safeEjs.worker.mjs',
   idlePoolSize: conf.get('safe_ejs:idle_pool_size') ?? 2,
+  // Each render holds a worker and its heap: past the bound, a render waits for a free worker
+  maxPoolSize: conf.get('safe_ejs:max_pool_size') ?? 4,
   maxTasksPerWorker: conf.get('safe_ejs:max_renders_per_worker') ?? 1000,
   resourceLimits: {
     maxOldGenerationSizeMb: conf.get('safe_ejs:resource_limits:max_old_generation_size_mb') ?? 50,

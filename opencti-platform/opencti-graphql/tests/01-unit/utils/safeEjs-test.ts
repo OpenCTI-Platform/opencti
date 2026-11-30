@@ -858,6 +858,15 @@ describe('check safeRenderClient worker pool', () => {
     await Promise.all(busy);
   });
 
+  it('should make a render wait for a free worker once the pool is full', async () => {
+    const maxPoolSize: number = conf.get('safe_ejs:max_pool_size');
+    const busy = Array.from({ length: maxPoolSize }, () => safeRenderClient('<% while(true) {} %>', {}, { timeout: 1000 }).catch(() => 'busy'));
+    const start = performance.now();
+    expect(await safeRenderClient('<%= it.value %>', { it: { value: 'queued' } }, { timeout: 1000 })).toEqual('queued');
+    expect(performance.now() - start).toBeGreaterThanOrEqual(900);
+    await Promise.all(busy);
+  });
+
   it('should reject in-flight renders on shutdown and recover afterwards', async () => {
     const poolSize: number = conf.get('safe_ejs:idle_pool_size');
     const settled = (promise: Promise<unknown>) => promise.then(() => 'resolved').catch(() => 'rejected');
