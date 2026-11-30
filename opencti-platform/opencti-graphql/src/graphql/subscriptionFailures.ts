@@ -1,10 +1,10 @@
 import { GraphQLError } from 'graphql';
 import { logApp } from '../config/conf';
-import { AUTH_REQUIRED, FORBIDDEN_ACCESS, InternalSubscriptionError, muteError } from '../config/errors';
+import { AUTH_REQUIRED, FORBIDDEN_ACCESS, InternalSubscriptionError, muteError, TOO_MANY_SUBSCRIPTIONS } from '../config/errors';
 
 // region error
-// Errors sent to the client as they are: they tell it to log in again.
-const KEPT_ERROR_CODES = new Set<unknown>([FORBIDDEN_ACCESS, AUTH_REQUIRED]);
+// Errors sent to the client as they are: they tell it to log in again, or that its socket is full.
+const KEPT_ERROR_CODES = new Set<unknown>([FORBIDDEN_ACCESS, AUTH_REQUIRED, TOO_MANY_SUBSCRIPTIONS]);
 
 // graphql-ws only treats the value returned by onSubscribe as errors when every item is a GraphQLError:
 // anything else makes it throw and close the whole socket. Any other error gets a fixed message,
