@@ -1,4 +1,5 @@
 import type { Rule } from 'eslint';
+import { createRunsWith } from '../utils/runs-with.ts';
 
 interface Node {
   type: string;
@@ -7,13 +8,9 @@ interface Node {
   property?: Node;
   arguments?: Node[];
   parent?: Node;
-  id?: Node | null;
-  init?: Node | null;
-  range?: [number, number];
 }
 
 const FUNCTION_TYPES = new Set(['FunctionExpression', 'ArrowFunctionExpression']);
-const NESTED_FUNCTION_TYPES = new Set([...FUNCTION_TYPES, 'FunctionDeclaration']);
 const EFFECT_HOOKS = new Set(['useEffect', 'useLayoutEffect']);
 
 const calleeName = (node: Node): string | null => {
@@ -45,41 +42,8 @@ const rule: Rule.RuleModule = {
   },
   create: (context) => {
     const reported = new Set<unknown>();
-    const isInside = (node: Node, container: Node) => !!node.range && !!container.range
-      && node.range[0] >= container.range[0] && node.range[1] <= container.range[1];
-    // A node runs with the effect when every function between it and the effect callback runs with the effect.
-    // A function nested in the effect runs with it only when the effect calls it: an IIFE, or a local helper
-    // called from code that itself runs with the effect. Any other function is deferred (an event handler, a
-    // stored callback, a timer, the cleanup): the effect does not open its subscription.
-    // `visiting` breaks recursion cycles (a helper calling itself); a cycle counts as not running.
-    const runsInEffect = (node: Node, effectCallback: Node, visiting: Set<Node>): boolean => {
-      let current = node.parent;
-      while (current && current !== effectCallback) {
-        if (NESTED_FUNCTION_TYPES.has(current.type) && !functionRunsWithEffect(current, effectCallback, visiting)) return false;
-        current = current.parent;
-      }
-      return current === effectCallback;
-    };
-    const functionRunsWithEffect = (fn: Node, effectCallback: Node, visiting: Set<Node>): boolean => {
-      if (visiting.has(fn)) return false;
-      visiting.add(fn);
-      try {
-        const { parent } = fn;
-        if (parent?.type === 'CallExpression' && parent.callee === fn) return runsInEffect(parent, effectCallback, visiting);
-        let declaration: Node | undefined;
-        if (fn.type === 'FunctionDeclaration') declaration = fn;
-        else if (parent?.type === 'VariableDeclarator' && parent.init === fn && parent.id?.type === 'Identifier') declaration = parent;
-        if (!declaration) return false;
-        return context.sourceCode.getDeclaredVariables(declaration as never).some((variable) => variable.references.some((reference) => {
-          const identifier = reference.identifier as unknown as Node;
-          return identifier.parent?.type === 'CallExpression' && identifier.parent.callee === identifier
-            && isInside(identifier, effectCallback) && !isInside(identifier, fn)
-            && runsInEffect(identifier.parent, effectCallback, visiting);
-        }));
-      } finally {
-        visiting.delete(fn);
-      }
-    };
+    // A subscription opened in a function the effect only stores or registers is deferred: not reported.
+    const runsWith = createRunsWith(context);
     return {
       CallExpression: (callNode: unknown) => {
         if (calleeName(callNode as Node) !== 'requestSubscription') return;
@@ -91,7 +55,7 @@ const rule: Rule.RuleModule = {
             const effectCallback = ancestor.arguments?.[0];
             // The call must be in the callback of the effect, through functions the effect runs.
             if (!effectCallback || ancestors[i + 1] !== effectCallback) return;
-            if (!runsInEffect(callNode as Node, effectCallback, new Set())) return;
+            if (!runsWith(callNode as Node, effectCallback)) return;
             if (isEffectWithoutDeps(ancestor) && !reported.has(ancestor)) {
               reported.add(ancestor);
               context.report({

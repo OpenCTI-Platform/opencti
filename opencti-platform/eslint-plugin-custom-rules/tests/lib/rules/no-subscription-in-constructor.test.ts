@@ -38,6 +38,10 @@ ruleTester.run('no-subscription-in-constructor', rule, {
       }`,
     },
     { code: 'class A { constructor() { this.sub = subscribe({ subscription }); } }' },
+    // The helper is only called from a callback the constructor stores.
+    { code: 'class A { constructor() { const open = () => requestSubscription(config); this.handleOpen = () => open(); } }' },
+    // A method of a class declared in the constructor runs later.
+    { code: 'class A { constructor() { this.B = class { m() { requestSubscription(config); } }; } }' },
     { code: 'const A = () => { useSubscription(config); return null; };' },
     { code: 'requestSubscription({ subscription });' },
   ],
@@ -58,6 +62,16 @@ ruleTester.run('no-subscription-in-constructor', rule, {
     },
     {
       code: 'class A { constructor() { this.sub = relay.requestSubscription({ subscription }); } }',
+      errors: [{ messageId: 'subscriptionInConstructor' }],
+    },
+    {
+      // An IIFE runs at construction.
+      code: 'class A { constructor() { this.sub = (() => requestSubscription(config))(); } }',
+      errors: [{ messageId: 'subscriptionInConstructor' }],
+    },
+    {
+      // A local helper the constructor calls runs at construction.
+      code: 'class A { constructor() { function open() { return requestSubscription(config); } this.sub = open(); } }',
       errors: [{ messageId: 'subscriptionInConstructor' }],
     },
     {

@@ -1,4 +1,5 @@
 import type { Rule } from 'eslint';
+import { createRunsWith } from '../utils/runs-with.ts';
 
 interface Node {
   type: string;
@@ -10,8 +11,6 @@ interface Node {
   parent?: Node;
 }
 
-const FUNCTION_TYPES = new Set(['FunctionExpression', 'ArrowFunctionExpression', 'FunctionDeclaration']);
-
 const isRequestSubscriptionCall = (node: Node): boolean => {
   const callee = node.callee;
   if (!callee) return false;
@@ -20,17 +19,13 @@ const isRequestSubscriptionCall = (node: Node): boolean => {
   return false;
 };
 
-// The innermost function around the call decides when it runs: the constructor
-// body runs at construction, a callback defined there runs later.
-const isInConstructorBody = (ancestors: Node[]): boolean => {
-  for (let i = ancestors.length - 1; i >= 0; i -= 1) {
-    const ancestor = ancestors[i];
-    if (FUNCTION_TYPES.has(ancestor.type)) {
-      const parent = ancestors[i - 1];
-      return parent?.type === 'MethodDefinition' && parent.kind === 'constructor' && parent.value === ancestor;
-    }
+// The innermost constructor around the call, if any: the function of a `constructor` method.
+const enclosingConstructor = (ancestors: Node[]): Node | undefined => {
+  for (let i = ancestors.length - 1; i > 0; i -= 1) {
+    const parent = ancestors[i - 1];
+    if (parent.type === 'MethodDefinition' && parent.kind === 'constructor' && parent.value === ancestors[i]) return ancestors[i];
   }
-  return false;
+  return undefined;
 };
 
 const rule: Rule.RuleModule = {
@@ -45,12 +40,16 @@ const rule: Rule.RuleModule = {
     },
   },
   create: (context) => {
+    // The constructor body runs at construction, and so do the functions it calls (an IIFE, a local helper).
+    // A callback it only stores or registers runs later: not reported.
+    const runsWith = createRunsWith(context);
     return {
       CallExpression: (callNode: unknown) => {
         const node = callNode as Node;
         if (!isRequestSubscriptionCall(node)) return;
         const ancestors = context.sourceCode.getAncestors(callNode as never) as unknown as Node[];
-        if (!isInConstructorBody(ancestors)) return;
+        const constructorFn = enclosingConstructor(ancestors);
+        if (!constructorFn || !runsWith(node, constructorFn)) return;
         context.report({ node: callNode as never, messageId: 'subscriptionInConstructor' });
       },
     } as Rule.RuleListener;
