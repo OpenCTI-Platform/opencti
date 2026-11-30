@@ -231,12 +231,17 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
     } catch (error) {
       return [error];
     }
-    // Queries and mutations over WebSocket bypass the HTTP rate limiter and the input constraints, the UI only subscribes
     const operation = getOperationAST(document, payload.operationName);
-    if (GRAPHQL_SECURE_BY_DEFAULT && operation && operation.operation !== 'subscription') {
+    // Rejected here, before the subscription is counted: when the client completed the subscription meanwhile,
+    // graphql-ws rejects it without calling onComplete nor onError, so it would never be released.
+    if (!operation) {
+      return [muteError(BadUserInputError('Unable to identify operation'))];
+    }
+    // Queries and mutations over WebSocket bypass the HTTP rate limiter and the input constraints, the UI only subscribes
+    if (GRAPHQL_SECURE_BY_DEFAULT && operation.operation !== 'subscription') {
       return [muteError(BadUserInputError('Only subscriptions are allowed over WebSocket'))];
     }
-    logApp.debug('[GRAPHQL] WebSocket subscribe', { operation: boundOperationName(operation?.name?.value ?? payload.operationName) });
+    logApp.debug('[GRAPHQL] WebSocket subscribe', { operation: boundOperationName(operation.name?.value ?? payload.operationName) });
     return { schema, document, operationName: payload.operationName, variableValues: payload.variables, contextValue };
   };
   return {
