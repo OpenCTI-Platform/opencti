@@ -701,7 +701,8 @@ export const elRawBulk = async (context: AuthContext, args: any) => {
   };
   return retryElOperations(bulkOperation);
 };
-export const elRawUpdateByQuery = async (query: any) => {
+export const elRawUpdateByQuery = async (query: any, opts: { retry?: boolean } = {}) => {
+  const { retry = true } = opts;
   const rawUpdateOperation = async () => {
     if (isElkEngine(engine)) {
       const r = await engine.updateByQuery(query);
@@ -710,7 +711,7 @@ export const elRawUpdateByQuery = async (query: any) => {
     const r_1 = await engine.updateByQuery(query);
     return oebp(r_1);
   };
-  return retryElOperations(rawUpdateOperation);
+  return retry ? retryElOperations(rawUpdateOperation) : rawUpdateOperation();
 };
 export const elRawReindexByQuery = async (query: any) => {
   const rawReindexOperation = async () => {
@@ -724,9 +725,9 @@ export const elRawReindexByQuery = async (query: any) => {
   return retryElOperations(rawReindexOperation);
 };
 
-const elOperationForMigration = (operation: (query: any) => Promise<any>): (message: string, index: string, body: any) => Promise<any> => {
-  const elGetTask = async (taskId: string): Promise<any> => {
-    const taskArgs = { task_id: taskId };
+export const elGetTask = async (taskId: string): Promise<any> => {
+  const taskArgs = { task_id: taskId };
+  const getTaskOperation = async () => {
     if (isElkEngine(engine)) {
       const r = await engine.tasks.get(taskArgs);
       return oebp(r);
@@ -734,7 +735,25 @@ const elOperationForMigration = (operation: (query: any) => Promise<any>): (mess
     const r_1 = await engine.tasks.get(taskArgs);
     return oebp(r_1);
   };
+  return retryElOperations(getTaskOperation);
+};
 
+export const elListRunningTasks = async (actions: string): Promise<{ id: string; description: string }[]> => {
+  const taskArgs = { actions, detailed: true };
+  const listTasksOperation = async () => {
+    if (isElkEngine(engine)) {
+      const r = await engine.tasks.list(taskArgs);
+      return oebp(r);
+    }
+    const r_1 = await engine.tasks.list(taskArgs);
+    return oebp(r_1);
+  };
+  const result = await retryElOperations(listTasksOperation);
+  return Object.values(result.nodes).flatMap((node: any) => Object.entries(node.tasks)
+    .map(([id, task]: [string, any]) => ({ id, description: task.description ?? '' })));
+};
+
+const elOperationForMigration = (operation: (query: any) => Promise<any>): (message: string, index: string, body: any) => Promise<any> => {
   return async (message: string, index: string, body: any) => {
     logMigration.info(`${message} > started`);
     // Execute the update by query in async mode
