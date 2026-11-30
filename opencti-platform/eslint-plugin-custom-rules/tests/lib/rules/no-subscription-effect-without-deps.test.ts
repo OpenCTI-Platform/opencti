@@ -1,0 +1,59 @@
+import { RuleTester } from 'eslint';
+import parser from '@typescript-eslint/parser';
+import rule from '../../../lib/rules/no-subscription-effect-without-deps.ts';
+
+const ruleTester = new RuleTester({
+  languageOptions: {
+    parser,
+    ecmaVersion: 2020,
+    sourceType: 'module',
+    parserOptions: {
+      ecmaFeatures: { jsx: true },
+    },
+  },
+});
+
+ruleTester.run('no-subscription-effect-without-deps', rule, {
+  valid: [
+    {
+      code: `useEffect(() => {
+        const sub = requestSubscription({ subscription, variables: { id } });
+        return () => sub.dispose();
+      }, [id]);`,
+    },
+    { code: 'useEffect(() => { const sub = requestSubscription({ subscription }); return () => sub.dispose(); }, []);' },
+    { code: 'React.useEffect(() => { const sub = requestSubscription({ subscription }); return () => sub.dispose(); }, [id]);' },
+    { code: 'useEffect(() => { document.title = title; });' },
+    { code: 'useEffect(subscribe);' },
+    // The subscription belongs to the inner effect, which has its dependencies.
+    { code: 'useEffect(() => { useEffect(() => { requestSubscription({ subscription }); }, [id]); });' },
+    { code: 'const A = () => { useSubscription(config); return null; };' },
+  ],
+
+  invalid: [
+    {
+      code: `useEffect(() => {
+        const sub = requestSubscription({ subscription, variables: { id } });
+        return () => sub.dispose();
+      });`,
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps', data: { hook: 'useEffect' } }],
+    },
+    {
+      code: 'React.useEffect(function subscribe() { const sub = requestSubscription({ subscription }); return () => sub.dispose(); });',
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps', data: { hook: 'useEffect' } }],
+    },
+    {
+      code: 'useLayoutEffect(() => { const sub = requestSubscription({ subscription }); return () => sub.dispose(); });',
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps', data: { hook: 'useLayoutEffect' } }],
+    },
+    {
+      code: 'useEffect(() => { if (id) { const open = () => relay.requestSubscription({ subscription }); open(); } });',
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
+    },
+    {
+      // One report per effect, whatever the number of subscriptions it opens.
+      code: 'useEffect(() => { const a = requestSubscription(x); const b = requestSubscription(y); return () => { a.dispose(); b.dispose(); }; });',
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
+    },
+  ],
+});
