@@ -44,7 +44,14 @@ const labelsImporter: ConfigPresetImporter = {
       // The read matches every id of a label, its stix ids too (a merge keeps the standard ids of the merged labels there): the labels
       // come keyed by all of them, as a lookup of one label by its id would find it
       const slice = ids.slice(i, i + LABELS_PREPARE_SIZE);
-      const labels = await internalFindByIdsMapped(context, user, slice, { type: ENTITY_TYPE_LABEL, mapWithAllIds: true }) as unknown as Record<string, BasicStoreEntityLabel>;
+      let labels: Record<string, BasicStoreEntityLabel>;
+      try {
+        labels = await internalFindByIdsMapped(context, user, slice, { type: ENTITY_TYPE_LABEL, mapWithAllIds: true }) as unknown as Record<string, BasicStoreEntityLabel>;
+      } catch (err) {
+        // A map that misses the labels of this read would tell they do not exist: no map, each label is looked up
+        plan.existingLabels = undefined;
+        throw err;
+      }
       Object.entries(labels).forEach(([id, label]) => existing.set(id, label));
       plan.onPrepared?.(Math.min(i + LABELS_PREPARE_SIZE, ids.length), ids.length);
     }

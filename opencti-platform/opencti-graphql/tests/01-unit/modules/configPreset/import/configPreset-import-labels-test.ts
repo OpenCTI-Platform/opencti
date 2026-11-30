@@ -124,6 +124,15 @@ describe('Labels import (registry): the labels that exist are read at once', () 
     expect(slicePlan.existingLabels!.get(getLabelStandardId('APT group'))).toBe(merged);
   });
 
+  it('leaves no labels in the plan when a read fails, not even the ones of an earlier call, and throws', async () => {
+    // A map that missed the labels of the failed read would tell they do not exist
+    const slicePlan: ConfigPresetImportPlan = { created: new Set(), existingLabels: new Map([['earlier', stored('earlier')]]) };
+    const label0 = stored('label 0');
+    vi.mocked(internalFindByIdsMapped).mockResolvedValueOnce({ [label0.internal_id]: label0, [label0.standard_id]: label0 } as never).mockRejectedValueOnce(new Error('search timeout'));
+    await expect(family.importer!.prepare!(context, user, labelItems(1500), slicePlan)).rejects.toThrow('search timeout');
+    expect(slicePlan.existingLabels).toBeUndefined();
+  });
+
   it('completes the labels of an earlier call instead of replacing them', async () => {
     const earlier = stored('earlier');
     const slicePlan: ConfigPresetImportPlan = { created: new Set(), existingLabels: new Map([['earlier', earlier]]) };

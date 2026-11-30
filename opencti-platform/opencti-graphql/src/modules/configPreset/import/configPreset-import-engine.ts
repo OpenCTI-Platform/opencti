@@ -224,7 +224,13 @@ const realImport = async (
         // What the items of a slice need is read before the first of them, in one query per family, not one per item. The platform is
         // read as late as the slice, so what the earlier slices wrote is in it.
         if (i % CONFIG_PRESET_IMPORT_SLICE_SIZE === 0) {
-          await prepareConfigPresetItems(importContext, user, items.slice(i, i + CONFIG_PRESET_IMPORT_SLICE_SIZE), plan, availability);
+          try {
+            await prepareConfigPresetItems(importContext, user, items.slice(i, i + CONFIG_PRESET_IMPORT_SLICE_SIZE), plan, availability);
+          } catch (err) {
+            // A read ahead that fails (a search timeout) does not stop the import: it leaves nothing read ahead in the plan, and the items
+            // look up what they need one by one, as without it. An item whose lookup fails too fails alone.
+            logApp.warn('[CONFIG PRESET] The items of the import could not be read ahead, they are looked up one by one', { cause: err, from: i });
+          }
         }
         // Re-read before each item: losing BYPASS, or the account, stops the import
         const runUser = await reloadConfigPresetImportUser(importContext, user);

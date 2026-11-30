@@ -156,7 +156,8 @@ export const configPresetTargets = (plan: ConfigPresetImportPlan, type: string) 
 
 export interface ConfigPresetImporter {
   // Optional, reads only: called once with the items of the family about to be computed, so that the importer reads what they need in one
-  // query instead of one per item, and records it in the plan
+  // query instead of one per item, and records it in the plan. One that throws leaves nothing read ahead in the plan, not even what an
+  // earlier call read: its items must then look up what they need, which the real import lets them do instead of stopping
   prepare?: (context: AuthContext, user: AuthUser, items: ConfigPresetBundleItem[], plan: ConfigPresetImportPlan) => Promise<void>;
   // Optional: called once after the last item of a real import (also when it stopped), for the families that had items. Where an importer
   // that defers the refresh of its index (plan.deferRefresh) refreshes it. A failure is logged, it never fails the import.

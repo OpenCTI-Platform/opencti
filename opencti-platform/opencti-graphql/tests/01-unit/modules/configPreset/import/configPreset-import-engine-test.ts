@@ -169,6 +169,21 @@ describe('Config preset real import: what the items need is read a slice at a ti
     expect(prepare.mock.calls[0][3]).toBe(prepare.mock.calls[2][3]);
   });
 
+  it('goes on when the read ahead of a slice fails: the items of the slice look up what they need, none fails for it', async () => {
+    withBundle(labelItems(501));
+    const labels = CONFIG_PRESET_FAMILIES.find(({ id }) => id === 'labels')!.importer!;
+    const prepare = vi.spyOn(labels, 'prepare')
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('search timeout'));
+    vi.spyOn(labels, 'compute').mockResolvedValue(computedItem);
+    const apply = vi.spyOn(labels, 'apply').mockResolvedValue(undefined);
+    vi.spyOn(labels, 'finalize').mockResolvedValue(undefined);
+    const { results } = await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }], false);
+    expect(prepare).toHaveBeenCalledTimes(2);
+    expect(apply).toHaveBeenCalledTimes(501);
+    expect(results.filter(({ status }) => status !== 'CREATED')).toEqual([]);
+  });
+
   it('writes with a deferred refresh, and finalizes once after the last item, with the plan the items were written with', async () => {
     withBundle(labelItems(3));
     const labels = CONFIG_PRESET_FAMILIES.find(({ id }) => id === 'labels')!.importer!;
