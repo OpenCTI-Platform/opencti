@@ -79,7 +79,7 @@ const BlockedTransitionSummary = ({ id, event, entityType, blockingConditions }:
         overflowWrap: 'anywhere',
       }}
     >
-      {t_i18n('Requires {fields} · Details', { values: { fields: labels.join(', ') } })}
+      {t_i18n('Depends on {fields} · Details', { values: { fields: labels.join(', ') } })}
     </span>
   );
 };

@@ -309,16 +309,16 @@ describe('WorkflowTransitionsForEntity blocked transitions', () => {
     expect(item).not.toHaveAttribute('data-disabled');
   });
 
-  it('shows the Requires summary with translated field names', async () => {
+  it('shows the Depends on summary with translated field names', async () => {
     await openMenuWithBlocked();
-    expect(screen.getByTestId('workflow-blocked-summary-answer')).toHaveTextContent(/Requires .*Assignees.* · Details/);
+    expect(screen.getByTestId('workflow-blocked-summary-answer')).toHaveTextContent(/Depends on .*Assignees.* · Details/);
   });
 
   it('keeps the event as the locked item name and the summary as its description', async () => {
     await openMenuWithBlocked();
     const item = screen.getByTestId('workflow-blocked-transition-answer');
     expect(item).toHaveAccessibleName('answer');
-    expect(item).toHaveAccessibleDescription(/Requires .*Assignees.* · Details/);
+    expect(item).toHaveAccessibleDescription(/Depends on .*Assignees.* · Details/);
   });
 
   it('clicking the locked item opens the dialog and fires no mutation', async () => {
@@ -373,7 +373,7 @@ describe('WorkflowTransitionsForEntity blocked transitions', () => {
       expect(screen.queryByRole('button', { name: 'Next status' })).toBeNull();
     });
 
-    it('has no Requires summary and no tooltip', async () => {
+    it('has no Depends on summary and no tooltip', async () => {
       const { user } = await setupButtonRow();
       expect(screen.queryByTestId('workflow-blocked-summary-answer')).toBeNull();
       await user.hover(screen.getByTestId('workflow-blocked-transition-answer'));
