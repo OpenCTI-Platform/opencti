@@ -6,9 +6,14 @@ interface Node {
   callee?: Node;
   property?: Node;
   arguments?: Node[];
+  parent?: Node;
+  id?: Node | null;
+  init?: Node | null;
+  range?: [number, number];
 }
 
 const FUNCTION_TYPES = new Set(['FunctionExpression', 'ArrowFunctionExpression']);
+const NESTED_FUNCTION_TYPES = new Set([...FUNCTION_TYPES, 'FunctionDeclaration']);
 const EFFECT_HOOKS = new Set(['useEffect', 'useLayoutEffect']);
 
 const calleeName = (node: Node): string | null => {
@@ -40,6 +45,24 @@ const rule: Rule.RuleModule = {
   },
   create: (context) => {
     const reported = new Set<unknown>();
+    const isInside = (node: Node, container: Node) => !!node.range && !!container.range
+      && node.range[0] >= container.range[0] && node.range[1] <= container.range[1];
+    // A function nested in the effect runs with it only when the effect calls it: an IIFE, or a local
+    // helper called in the effect. Any other function is deferred (an event handler, a stored callback,
+    // the cleanup): the effect does not open its subscription.
+    const runsWithEffect = (fn: Node, effectCallback: Node): boolean => {
+      const { parent } = fn;
+      if (parent?.type === 'CallExpression' && parent.callee === fn) return true;
+      let declaration: Node | undefined;
+      if (fn.type === 'FunctionDeclaration') declaration = fn;
+      else if (parent?.type === 'VariableDeclarator' && parent.init === fn && parent.id?.type === 'Identifier') declaration = parent;
+      if (!declaration) return false;
+      return context.sourceCode.getDeclaredVariables(declaration as never).some((variable) => variable.references.some((reference) => {
+        const identifier = reference.identifier as unknown as Node;
+        return identifier.parent?.type === 'CallExpression' && identifier.parent.callee === identifier
+          && isInside(identifier, effectCallback) && !isInside(identifier, fn);
+      }));
+    };
     return {
       CallExpression: (callNode: unknown) => {
         if (calleeName(callNode as Node) !== 'requestSubscription') return;
@@ -48,6 +71,11 @@ const rule: Rule.RuleModule = {
         for (let i = ancestors.length - 1; i >= 0; i -= 1) {
           const ancestor = ancestors[i];
           if (ancestor.type === 'CallExpression' && EFFECT_HOOKS.has(calleeName(ancestor) ?? '')) {
+            const effectCallback = ancestor.arguments?.[0];
+            // The call must be in the callback of the effect, through functions the effect runs.
+            if (!effectCallback || ancestors[i + 1] !== effectCallback) return;
+            const nested = ancestors.slice(i + 2).filter((node) => NESTED_FUNCTION_TYPES.has(node.type));
+            if (!nested.every((fn) => runsWithEffect(fn, effectCallback))) return;
             if (isEffectWithoutDeps(ancestor) && !reported.has(ancestor)) {
               reported.add(ancestor);
               context.report({

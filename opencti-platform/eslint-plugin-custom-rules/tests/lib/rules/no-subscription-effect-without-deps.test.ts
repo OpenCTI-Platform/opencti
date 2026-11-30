@@ -28,6 +28,12 @@ ruleTester.run('no-subscription-effect-without-deps', rule, {
     // The subscription belongs to the inner effect, which has its dependencies.
     { code: 'useEffect(() => { useEffect(() => { requestSubscription({ subscription }); }, [id]); });' },
     { code: 'const A = () => { useSubscription(config); return null; };' },
+    // Deferred callbacks: the effect stores or registers them, it does not open the subscription.
+    { code: 'useEffect(() => { subscribeRef.current = () => requestSubscription(config); });' },
+    { code: 'useEffect(() => { const open = () => requestSubscription(config); button.addEventListener("click", open); });' },
+    { code: 'useEffect(() => { function open() { requestSubscription(config); } bus.on("open", open); });' },
+    { code: 'useEffect(() => { setTimeout(() => requestSubscription(config), 10); });' },
+    { code: 'useEffect(() => () => { requestSubscription(config); });' },
   ],
 
   invalid: [
@@ -48,6 +54,14 @@ ruleTester.run('no-subscription-effect-without-deps', rule, {
     },
     {
       code: 'useEffect(() => { if (id) { const open = () => relay.requestSubscription({ subscription }); open(); } });',
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
+    },
+    {
+      code: 'useEffect(() => { function open() { return requestSubscription(config); } const sub = open(); return () => sub.dispose(); });',
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
+    },
+    {
+      code: 'useEffect(() => { (() => { requestSubscription(config); })(); });',
       errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
     },
     {
