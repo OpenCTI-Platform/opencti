@@ -716,6 +716,45 @@ describe('ConfigPresetImportWizard', () => {
     });
   });
 
+  describe('the row of a group or a type', () => {
+    const chevron = (name: string) => screen.getByRole('button', { name: new RegExp(`^(Expand|Collapse) ${name} \\(`) });
+    const isOpen = (name: string) => chevron(name).getAttribute('aria-expanded') === 'true';
+    const row = (name: string) => chevron(name).closest('[data-testid="config-preset-expandable-row"]') as HTMLElement;
+
+    it('opens and closes on a click on the row, its description included', async () => {
+      const rendered = await openPreview(session(), preview, false);
+      const wasOpen = isOpen('Platform settings');
+      await rendered.user.click(row('Platform settings'));
+      expect(isOpen('Platform settings')).toBe(!wasOpen);
+      if (!isOpen('Platform settings')) {
+        await rendered.user.click(row('Platform settings'));
+      }
+      const typeWasOpen = isOpen('Branding');
+      await rendered.user.click(screen.getByText('Branding description'));
+      expect(isOpen('Branding')).toBe(!typeWasOpen);
+    });
+
+    it('checks with its label and chooses with its select, without opening or closing', async () => {
+      const rendered = await openPreview(session(), preview, false);
+      if (!isOpen('Platform settings')) {
+        await rendered.user.click(chevron('Platform settings'));
+      }
+      const typeWasOpen = isOpen('Branding');
+      const brandingState = () => screen.getByRole('checkbox', { name: /^Branding \(/ }).getAttribute('data-state');
+      const stateBefore = brandingState();
+      await rendered.user.click(screen.getByText(/^Branding \(/));
+      // Unchecked but for the theme the platform configuration depends on
+      expect(brandingState()).not.toBe(stateBefore);
+      expect(isOpen('Branding')).toBe(typeWasOpen);
+      await rendered.user.click(screen.getByText(/^Branding \(/));
+      await rendered.user.click(screen.getByRole('combobox', { name: 'Branding: Apply to all' }));
+      await rendered.user.click(await screen.findByRole('option', { name: 'Add as a copy' }));
+      expect(screen.getByRole('combobox', { name: 'Branding: Apply to all' })).toHaveTextContent('Add as a copy');
+      expect(isOpen('Branding')).toBe(typeWasOpen);
+      expect(isOpen('Platform settings')).toBe(true);
+    });
+  });
+
   describe('preview, what is not imported', () => {
     it('lists the files of the bundle that cannot be imported', async () => {
       await renderPreview(session(), [], { ...preview, ignored: ['README.txt', 'other/unknown.json'] });
@@ -819,6 +858,16 @@ describe('ConfigPresetImportWizard', () => {
         expect(screen.queryByText('Messages (1/1)')).not.toBeInTheDocument();
         expect(screen.getByText('3 of 3 items imported from 1 groups')).toBeInTheDocument();
         expect(screen.getByText('1 created, 2 overwritten, 0 up to date, 0 skipped, 0 failed')).toBeInTheDocument();
+      });
+
+      it('opens and closes a group or a type on a click anywhere on its row', async () => {
+        const rendered = await renderWizard(finished(oneFailed));
+        await rendered.user.click(screen.getByText('Platform settings (2/3)'));
+        expect(screen.getByRole('button', { name: 'Collapse Platform settings (2/3)' })).toHaveAttribute('aria-expanded', 'true');
+        await rendered.user.click(within(row('Branding (0/1)')).getByText('1 failed'));
+        expect(screen.getByText('Theme name already exists')).toBeInTheDocument();
+        await rendered.user.click(row('Platform settings (2/3)'));
+        expect(screen.queryByText('Branding (0/1)')).not.toBeInTheDocument();
       });
 
       it('shows the types of an opened group in the order of the selection, without listing the items that went well', async () => {
