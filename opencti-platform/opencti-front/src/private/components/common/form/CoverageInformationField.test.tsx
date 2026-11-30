@@ -59,6 +59,24 @@ describe('Component: CoverageInformationField', () => {
     });
   });
 
+  it('does not mark the scores as required by default', () => {
+    renderEditionField([]);
+
+    expect(screen.getByText('Coverage Information')).not.toHaveTextContent('*');
+  });
+
+  it('marks the scores as required when asked to', () => {
+    testRender(
+      <Formik initialValues={{ coverage_information: [] }} onSubmit={vi.fn()}>
+        <Form>
+          <Field component={CoverageInformationField} name="coverage_information" required />
+        </Form>
+      </Formik>,
+    );
+
+    expect(screen.getByText('Coverage Information')).toHaveTextContent('*');
+  });
+
   it('displays the remaining score after the first one is removed', async () => {
     renderEditionField([
       { coverage_name: 'Detection', coverage_score: 80 },

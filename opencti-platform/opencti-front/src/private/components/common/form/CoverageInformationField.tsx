@@ -34,6 +34,7 @@ export const coverageRelationInformationMutation = graphql`
 interface CoverageInformationFieldProps extends FieldProps<CoverageInformation[]> {
   id?: string;
   editContext?: readonly (GenericContext | null)[] | null;
+  required?: boolean;
 }
 
 const CoverageInformationField = ({
@@ -41,6 +42,7 @@ const CoverageInformationField = ({
   field: { value, name },
   editContext,
   id,
+  required = false,
 }: CoverageInformationFieldProps) => {
   const theme = useTheme<Theme>();
   const { t_i18n } = useFormatter();
@@ -78,7 +80,7 @@ const CoverageInformationField = ({
     <div style={{ ...fieldSpacingContainerStyle }}>
       <FormGroup>
         <FormLabel
-          required
+          required={required}
           error={showError}
           sx={{ mb: showError ? 0 : 1 }}
         >
