@@ -134,6 +134,16 @@ describe('importLabel', () => {
       expect(labelEditField).not.toHaveBeenCalled();
     });
 
+    it('gives the new color to the labels the caller read ahead: the next item that is this label sees it', async () => {
+      const existingLabels = new Map([[stored.standard_id, stored]]);
+      await importLabel(context, user, { value: 'APT', color: '#00ff00' }, { mode: ConfigImportMode.Overwrite }, existingLabels);
+      // Back to the first color: it is a change, not an unchanged label
+      expect(await importLabel(context, user, { value: 'apt', color: '#ff0000' }, { mode: ConfigImportMode.Overwrite }, existingLabels)).toMatchObject({ status: 'overwritten' });
+      expect(labelEditField).toHaveBeenLastCalledWith(context, user, stored.id, [{ key: 'color', value: ['#ff0000'] }]);
+      // The label read ahead is not changed in place
+      expect(stored.color).toBe('#ff0000');
+    });
+
     it.each([
       ['has the same color, whatever its case', { value: 'APT', color: '#FF0000' }],
       ['has no color', { value: 'APT' }],

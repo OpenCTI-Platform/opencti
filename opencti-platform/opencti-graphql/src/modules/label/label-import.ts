@@ -53,6 +53,8 @@ export const importLabel = async (
     }
     if (!dryRun) {
       await labelEditField(context, user, label.id, [{ key: 'color', value: [color] }]);
+      // The next items of the import that are this label see its new color, as they would after a lookup
+      existingLabels?.set(standardId, { ...label, color });
     }
     return { status: 'overwritten', exists: true, configuration: parsed.data };
   };
