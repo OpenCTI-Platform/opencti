@@ -29,20 +29,29 @@ const isInTransition = (element: HTMLElement) => {
   return hasTransform(computed.transform) || (computed.opacity !== '' && Number(computed.opacity) < 1);
 };
 
-const findTopModalContent = (): HTMLElement | null => {
+/**
+ * Where to put the host inside the content: the element carrying `role="dialog"` and
+ * `aria-modal`, as screen readers can limit navigation to it. The shared Drawer sets them
+ * on the drawer paper itself; a MUI Dialog on its paper, inside the container. The dialog
+ * paper carries no transform (the fade is on the container), so fixed children of it are
+ * still placed against the viewport.
+ */
+const getModalSurface = (content: HTMLElement) => content.querySelector<HTMLElement>(':scope > .MuiDialog-paper') ?? content;
+
+const findTopModalSurface = (): HTMLElement | null => {
   const contents = Array.from(document.querySelectorAll<HTMLElement>(MODAL_CONTENT_SELECTOR));
   for (let index = contents.length - 1; index >= 0; index -= 1) {
     const content = contents[index];
     const modalRoot = content.parentElement;
     if (modalRoot && modalRoot.getAttribute('aria-hidden') !== 'true' && !modalRoot.classList.contains('MuiModal-hidden')) {
-      return isInTransition(content) ? null : content;
+      return isInTransition(content) ? null : getModalSurface(content);
     }
   }
   return null;
 };
 
 const placeHost = (host: HTMLElement) => {
-  const parent = findTopModalContent() ?? document.body;
+  const parent = findTopModalSurface() ?? document.body;
   if (host.parentElement !== parent) {
     parent.appendChild(host);
   }

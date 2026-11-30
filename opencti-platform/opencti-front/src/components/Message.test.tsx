@@ -78,7 +78,9 @@ describe('Message', () => {
     await screen.findByRole('button', { name: 'Confirm' });
     act(() => MESSAGING$.notifySuccess('Saved'));
     const alert = await screen.findByRole('alert');
+    // Inside the element the dialog focus trap keeps focus in, and inside the modal dialog itself.
     expect(alert.closest('.MuiDialog-container')).not.toBeNull();
+    expect(screen.getByRole('dialog')).toContainElement(alert);
     expect(alert.closest('[aria-hidden="true"]')).toBeNull();
   });
 });
