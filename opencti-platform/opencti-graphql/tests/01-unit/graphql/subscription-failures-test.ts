@@ -49,6 +49,12 @@ describe('boundOperationName', () => {
     const name = boundOperationName(`A${'b'.repeat(100_000)}`);
     expect(name).toEqual(`A${'b'.repeat(99)}...`);
   });
+
+  it('should return a copy of the bounded prefix, equal to it', () => {
+    const operationName = `Prefix${'x'.repeat(2 * 1024 * 1024)}`;
+    expect(boundOperationName(operationName)).toEqual(`${operationName.slice(0, 100)}...`);
+    expect(boundOperationName('RootMe')).toEqual('RootMe');
+  });
 });
 
 describe('wsFailureLog', () => {
@@ -164,6 +170,29 @@ describe('wsFailureLog', () => {
     expect(first.operation).toHaveLength(103);
     expect(first.sample_user_agent).toHaveLength(256);
     expect(second.operation).toEqual(INVALID_OPERATION);
+  });
+
+  it('should write nothing when no failure is pending', () => {
+    const failureLog = createWsFailureLog({ logger: { warn } });
+    failureLog.flush();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('should log a failure without request, or whose address cannot be resolved', () => {
+    const failureLog = createWsFailureLog({ logger: { warn } });
+    failureLog.record('RootMe', INTERNAL_SUBSCRIPTION_ERROR);
+    const unresolved = {
+      get ip(): string {
+        throw new Error('trust proxy function not available');
+      },
+      socket: { remoteAddress: '10.0.0.3' },
+    };
+    failureLog.record('Watch', undefined, unresolved);
+    failureLog.flush();
+    expect(warn.mock.calls.map(([, meta]) => meta)).toEqual([
+      { operation: 'RootMe', code: INTERNAL_SUBSCRIPTION_ERROR, count: 1, period_s: 10 },
+      { operation: 'Watch', code: 'UNKNOWN', count: 1, period_s: 10, sample_ip: '10.0.0.3', sample_user_agent: undefined },
+    ]);
   });
 
   it('should never log a stack or a session id', () => {

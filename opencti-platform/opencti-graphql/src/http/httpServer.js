@@ -98,6 +98,19 @@ export const extractWsSessionContext = async (context) => {
   throw ForbiddenAccess('User must be authenticated');
 };
 
+// Like express does for every http request, give the upgrade request the express request API
+// (ip resolved behind the trusted proxies, header()...), and track the subscriptions of the socket.
+export const onWsConnection = (requestPrototype) => (socket, request) => {
+  Object.setPrototypeOf(request, requestPrototype);
+  trackSubscriptionSocket(socket);
+};
+
+// graphql-ws calls onClose for every connection, which ends the tracking of the socket
+export const onWsClose = (ctx) => {
+  closeSubscriptionSocket(ctx.extra.socket);
+  onSessionPresenceClose(ctx);
+};
+
 const createHttpServer = async () => {
   logApp.info('[INIT] Configuring HTTP/HTTPS server');
   const app = express();
@@ -143,20 +156,12 @@ const createHttpServer = async () => {
   wsServer.on('error', (e) => {
     throw e;
   });
-  // Like express does for every http request, give the upgrade request the express request API
-  // (ip resolved behind the trusted proxies, header()...). Registered before the graphql-ws listener.
-  wsServer.on('connection', (socket, request) => {
-    Object.setPrototypeOf(request, app.request);
-    // graphql-ws calls onClose for every connection, which ends the tracking
-    trackSubscriptionSocket(socket);
-  });
+  // Registered before the graphql-ws listener
+  wsServer.on('connection', onWsConnection(app.request));
   const serverCleanup = useServer({
     ...createSubscriptionServerOptions({ schema, protection, context: extractWsSessionContext }),
     onConnect: onSessionPresenceConnect,
-    onClose: (ctx) => {
-      closeSubscriptionSocket(ctx.extra.socket);
-      onSessionPresenceClose(ctx);
-    },
+    onClose: onWsClose,
   }, wsServer);
 
   apolloServer.addPlugin(ApolloServerPluginDrainHttpServer({ httpServer }));

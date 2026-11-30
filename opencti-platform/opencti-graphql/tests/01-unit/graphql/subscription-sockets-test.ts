@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import { GraphQLError } from 'graphql';
+import { GRAPHQL_TRANSPORT_WS_PROTOCOL, makeServer, MessageType, type ServerOptions } from 'graphql-ws';
 import { createSubscriptionSockets, type SubscriptionSocketMetrics } from '../../../src/graphql/subscriptionSockets';
 
 vi.mock('../../../src/graphql/schema', () => ({
@@ -149,6 +150,49 @@ describe('Subscription sockets in the WebSocket server hooks', () => {
     options.onComplete(ctx, '2');
     expect(state.activeCount).toEqual(0);
     expect(state.maxActiveCount).toEqual(2);
+  });
+
+  // Through the graphql-ws server itself: it decides which of onComplete and onError run
+  it.each(['Unknown', 'Watch'])('should release a subscription completed by the client while its context was built (operation %s)', async (operationName) => {
+    const context = deferred();
+    const { createSubscriptionServerOptions } = await import('../../../src/graphql/graphql');
+    const { trackSubscriptionSocket } = await import('../../../src/graphql/subscriptionSockets');
+    // The options are written in JavaScript, their inferred types are looser than the ones of graphql-ws
+    const server = makeServer(createSubscriptionServerOptions({ schema, protection, context: () => context.promise }) as unknown as ServerOptions);
+    const socket = {};
+    const state = trackSubscriptionSocket(socket);
+    const sent: unknown[] = [];
+    let onMessage: (data: string) => Promise<void> = async () => {};
+    const closeSocket = vi.fn();
+    const closed = server.opened({
+      protocol: GRAPHQL_TRANSPORT_WS_PROTOCOL,
+      send: async (data) => {
+        sent.push(JSON.parse(data));
+      },
+      close: closeSocket,
+      onMessage: (cb) => {
+        onMessage = cb;
+      },
+    }, { socket, request: {} });
+    await onMessage(JSON.stringify({ type: MessageType.ConnectionInit }));
+    const subscribe = onMessage(JSON.stringify({ id: '1', type: MessageType.Subscribe, payload: { ...payload, operationName } }));
+    expect(state.pendingCount).toEqual(1);
+    await onMessage(JSON.stringify({ id: '1', type: MessageType.Complete }));
+    context.resolve({ user: { id: 'user' } });
+    await subscribe;
+    expect(closeSocket).not.toHaveBeenCalled();
+    expect(state.pendingCount).toEqual(0);
+    expect(state.activeCount).toEqual(0);
+    await closed(1000, 'Normal Closure');
+  });
+
+  it('should send an error for an operation name matching no operation, without counting it', async () => {
+    const { options, ctx, state } = await loadServer(async () => ({ user: { id: 'user' } }));
+    const result = await options.onSubscribe(ctx, '1', { ...payload, operationName: 'Unknown' });
+    expect(result).toEqual([expect.any(GraphQLError)]);
+    expect((result as GraphQLError[])[0].message).toEqual('Unable to identify operation');
+    expect(state.activeCount).toEqual(0);
+    expect(state.maxActiveCount).toEqual(0);
   });
 
   it('should release the pending subscribe when the context throws', async () => {

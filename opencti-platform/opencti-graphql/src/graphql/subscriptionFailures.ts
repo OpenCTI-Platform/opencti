@@ -20,6 +20,10 @@ export const toSubscriptionError = (error: unknown): GraphQLError => {
 };
 // endregion
 
+// A slice or a concatenation of a string can keep the whole original string alive in V8:
+// what the client sends is copied into an independent string before it is kept.
+export const copyString = (value: string): string => Buffer.from(value, 'utf8').toString('utf8');
+
 // region operation name
 // The operation name comes from the client: only a bounded GraphQL name reaches the logs.
 const MAX_OPERATION_NAME_LENGTH = 100;
@@ -38,13 +42,14 @@ export const boundOperationName = (operationName: unknown): string => {
   if (!GRAPHQL_NAME.test(name)) {
     return INVALID_OPERATION;
   }
-  return name.length < operationName.length ? `${name}...` : name;
+  return copyString(name.length < operationName.length ? `${name}...` : name);
 };
 // endregion
 
 // region failure log
 const MAX_USER_AGENT_LENGTH = 256;
 const MAX_CODE_LENGTH = 64;
+const MAX_IP_LENGTH = 64;
 
 export interface FailureRequest {
   ip?: string;
@@ -77,8 +82,8 @@ const sampleOf = (request: FailureRequest | undefined): FailureSample => {
   }
   const userAgent = request.headers?.['user-agent'];
   return {
-    sample_ip: ip,
-    sample_user_agent: typeof userAgent === 'string' ? userAgent.slice(0, MAX_USER_AGENT_LENGTH) : undefined,
+    sample_ip: typeof ip === 'string' ? copyString(ip.slice(0, MAX_IP_LENGTH)) : undefined,
+    sample_user_agent: typeof userAgent === 'string' ? copyString(userAgent.slice(0, MAX_USER_AGENT_LENGTH)) : undefined,
   };
 };
 
@@ -146,7 +151,7 @@ export const createWsFailureLog = (options: WsFailureLogOptions = {}) => {
 
   const record = (operationName: unknown, code: unknown, request?: FailureRequest) => {
     const operation = boundOperationName(operationName);
-    const errorCode = typeof code === 'string' ? code.slice(0, MAX_CODE_LENGTH) : 'UNKNOWN';
+    const errorCode = typeof code === 'string' ? copyString(code.slice(0, MAX_CODE_LENGTH)) : 'UNKNOWN';
     const key = `${errorCode}:${operation}`;
     const entry = entries.get(key);
     if (entry) {
