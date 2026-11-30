@@ -5,28 +5,7 @@ import * as R from 'ramda';
 import { useIntl } from 'react-intl';
 import { isAcceptedFromView, parse } from '../utils/Time';
 import TimePicker from './common/input/picker/BaseTimePicker';
-
-const timeFormatsMap = {
-  'de-de': 'HH:mm',
-  'en-us': 'hh:mm a',
-  'es-es': 'HH:mm',
-  'fr-fr': 'HH:mm',
-  'it-it': 'HH:mm',
-  'ja-jp': 'hh:mm a',
-  'ko-kr': 'hh:mm a',
-  'zh-cn': 'hh:mm a',
-};
-
-const timeFormatsMapWithSeconds = {
-  'de-de': 'HH:mm:ss',
-  'en-us': 'hh:mm:ss a',
-  'es-es': 'HH:mm:ss',
-  'fr-fr': 'HH:mm:ss',
-  'it-it': 'HH:mm:ss',
-  'ja-jp': 'hh:mm:ss a',
-  'ko-kr': 'hh:mm:ss a',
-  'zh-cn': 'hh:mm:ss a',
-};
+import { pickerTimeFormat } from '../utils/pickerFormats';
 
 const TimePickerField = (props) => {
   const {
@@ -81,8 +60,8 @@ const TimePickerField = (props) => {
   } else if (withMinutes) { // 'hours', 'minutes'
     views.push('minutes');
   }
-  const inputFormat = (withMinutes || withSeconds) ? (timeFormatsMapWithSeconds[intl.locale] || 'hh:mm:ss a')
-    : (timeFormatsMap[intl.locale] || 'hh:mm a');
+  // The pattern shows the seconds as soon as the minutes are asked, as it always did.
+  const inputFormat = pickerTimeFormat(intl.locale, withMinutes || withSeconds);
   return (
     <TimePicker
       {...fieldToTimePicker(props)}
