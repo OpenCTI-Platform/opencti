@@ -1,4 +1,4 @@
-import React, { ComponentProps, FunctionComponent, ReactNode, useEffect, useRef, useState } from 'react';
+import React, { ComponentProps, FunctionComponent, ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { fetchQuery, useFragment, useRelayEnvironment } from 'react-relay';
 import type { Subscription } from 'relay-runtime';
 import {
@@ -54,7 +54,8 @@ import BlockedTransitionDialog from './BlockedTransitionDialog';
 type BlockedTransition = NonNullable<WorkflowStatus_data$data['workflowInstance']>['blockedTransitions'][number];
 
 // Names the fields a locked transition waits for; the values live in the dialog.
-const BlockedTransitionSummary = ({ event, entityType, blockingConditions }: {
+const BlockedTransitionSummary = ({ id, event, entityType, blockingConditions }: {
+  id?: string;
   event: string;
   entityType: string;
   blockingConditions: string | null | undefined;
@@ -66,6 +67,7 @@ const BlockedTransitionSummary = ({ event, entityType, blockingConditions }: {
   const labels = keys.map((key) => t_i18n(getFilterDefinitionFromFilterKeysMap(key, filterKeysMap)?.label ?? key));
   return (
     <span
+      id={id}
       data-testid={`workflow-blocked-summary-${event}`}
       style={{
         fontSize: 12,
@@ -77,7 +79,7 @@ const BlockedTransitionSummary = ({ event, entityType, blockingConditions }: {
         overflowWrap: 'anywhere',
       }}
     >
-      {`${t_i18n('Requires')} ${labels.join(', ')} · ${t_i18n('Details')}`}
+      {t_i18n('Requires {fields} · Details', { values: { fields: labels.join(', ') } })}
     </span>
   );
 };
@@ -149,6 +151,7 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
   const [menuOpen, setMenuOpen] = useState(false);
   const [blockedDialog, setBlockedDialog] = useState<BlockedTransition | null>(null);
   const nextStatusRef = useRef<HTMLButtonElement>(null);
+  const summaryIdPrefix = useId();
   // Whatever opened the blocked dialog: "Next status" for a menu item, the locked button itself in the button row.
   const blockedDialogOpenerRef = useRef<HTMLElement | null>(null);
   const openBlockedDialog = (transition: BlockedTransition, opener: HTMLElement | null) => {
@@ -371,12 +374,15 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
                   </MenuItem>
                 );
               })}
-              {blockedTransitions.map((transition) => (
+              {blockedTransitions.map((transition, index) => (
                 // Focusable and clickable so the reason can be read; it opens the dialog and never fires the transition.
+                // The event stays its accessible name; the summary is its description.
                 <MenuItem
                   key={transition.event}
                   data-testid={`workflow-blocked-transition-${transition.event}`}
                   aria-disabled="true"
+                  aria-label={transition.event}
+                  aria-describedby={`${summaryIdPrefix}-blocked-${index}`}
                   onSelect={() => openBlockedDialog(transition, nextStatusRef.current)}
                   style={{ height: 'auto', minHeight: 36, whiteSpace: 'normal', gap: 8, alignItems: 'flex-start', color: 'var(--text-default-secondary)' }}
                 >
@@ -384,6 +390,7 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
                   <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                     <span style={{ overflowWrap: 'anywhere' }}>{transition.event}</span>
                     <BlockedTransitionSummary
+                      id={`${summaryIdPrefix}-blocked-${index}`}
                       event={transition.event}
                       entityType={entityType}
                       blockingConditions={transition.blockingConditions}

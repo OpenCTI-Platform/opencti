@@ -34,7 +34,7 @@ const GroupConditions: FunctionComponent<GroupConditionsProps> = ({ group, ...pr
     ...(group.filters ?? []).map((filter: Filter, i) => (
       <FilterValues
         key={`filter-${i}`}
-        label={<FilterKeyLabel filter={filter} filterKeysMap={props.filterKeysMap} />}
+        label={<FilterKeyLabel filter={filter} filterKeysMap={props.filterKeysMap} truncateLabel={false} />}
         tooltip
         currentFilter={filter}
         filtersRepresentativesMap={props.filtersRepresentativesMap}
@@ -164,9 +164,7 @@ const BlockedTransitionDialog: FunctionComponent<BlockedTransitionDialogProps> =
       >
         <DialogTitle>{t_i18n('“{event}” is not available yet', { values: { event } })}</DialogTitle>
         <DialogDescription>
-          {t_i18n('Meet every condition below to move this {entityType} to {status}.', {
-            values: { entityType: entityLabel, status: toStatusName ?? '' },
-          })}
+          {t_i18n('Moving to {status} depends on the conditions below.', { values: { status: toStatusName ?? '' } })}
         </DialogDescription>
         <DialogBody>
           {open && filters && <BlockingConditions filters={filters} entityType={entityType} />}

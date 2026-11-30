@@ -77,7 +77,7 @@ describe('BlockedTransitionDialog', () => {
   it('shows title, description and the full long value', async () => {
     const { relayEnv } = renderDialog();
     expect(screen.getByText('“answer” is not available yet')).toBeInTheDocument();
-    expect(screen.getByText('Meet every condition below to move this Report to C.')).toBeInTheDocument();
+    expect(screen.getByText('Moving to C depends on the conditions below.')).toBeInTheDocument();
     // Answer the filter representatives query the way the backend does: a text
     // value is its own representative.
     await act(async () => relayEnv.mock.resolveMostRecentOperation({
@@ -146,6 +146,15 @@ describe('BlockedTransitionDialog', () => {
     const { relayEnv } = renderDialog({ blockingConditions: JSON.stringify(noValues) });
     await act(async () => relayEnv.mock.resolveMostRecentOperation({ data: { filtersRepresentatives: [] } }));
     expect(await screen.findAllByTestId('workflow-blocked-dialog-condition')).toHaveLength(1);
+  });
+
+  it('shows a long field name in full', async () => {
+    const longKey = 'x_opencti_a_very_long_custom_field_name';
+    const condition = { mode: 'and', filters: [{ key: longKey, operator: 'nil', mode: 'or' }], filterGroups: [] };
+    const { relayEnv } = renderDialog({ blockingConditions: JSON.stringify(condition) });
+    await act(async () => relayEnv.mock.resolveMostRecentOperation({ data: { filtersRepresentatives: [] } }));
+    const [row] = await screen.findAllByTestId('workflow-blocked-dialog-condition');
+    expect(row).toHaveTextContent(longKey);
   });
 
   it('Escape calls onClose', () => {

@@ -314,11 +314,18 @@ describe('WorkflowTransitionsForEntity blocked transitions', () => {
     expect(screen.getByTestId('workflow-blocked-summary-answer')).toHaveTextContent(/Requires .*Assignees.* · Details/);
   });
 
+  it('keeps the event as the locked item name and the summary as its description', async () => {
+    await openMenuWithBlocked();
+    const item = screen.getByTestId('workflow-blocked-transition-answer');
+    expect(item).toHaveAccessibleName('answer');
+    expect(item).toHaveAccessibleDescription(/Requires .*Assignees.* · Details/);
+  });
+
   it('clicking the locked item opens the dialog and fires no mutation', async () => {
     const { relayEnv, user } = await openMenuWithBlocked();
     await user.click(screen.getByTestId('workflow-blocked-transition-answer'));
     expect(await screen.findByTestId('workflow-blocked-dialog')).toBeVisible();
-    expect(screen.getByText('Meet every condition below to move this Report to C.')).toBeInTheDocument();
+    expect(screen.getByText('Moving to C depends on the conditions below.')).toBeInTheDocument();
     expect(isMutation(relayEnv)).toBe(false);
   });
 
