@@ -271,7 +271,7 @@ export const userWithOrigin = <T extends OriginUser>(req: OriginRequest, user: T
   return { ...user, origin };
 };
 
-const extractTokenFromBearer = (authorization: string | undefined) => {
+export const extractTokenFromBearer = (authorization: string | undefined) => {
   const isBearer = authorization && authorization.startsWith(BEARER);
   return isBearer ? authorization.substring(BEARER.length) : null;
 };
@@ -1620,10 +1620,9 @@ export const meEditField = async (context: AuthContext, user: AuthUser & Partial
     }
   });
   const hasPasswordInput = inputs.some((i) => i.key === 'password');
-  // On a password change, confirm with the current password unless the validity date has passed.
-  // The date alone is used, so external/SSO accounts (which never set password_change_required) can renew too.
-  const passwordExpired = isPasswordExpired(user);
-  if (hasPasswordInput && !passwordExpired) {
+  // On a password change, confirm with the current password unless the session is flagged for a forced change.
+  const forcedPasswordChange = context.password_change_required === true;
+  if (hasPasswordInput && !forcedPasswordChange) {
     if (typeof password !== 'string' || password.length === 0) {
       throw FunctionalError('The current password you have provided is not valid');
     }
@@ -1636,9 +1635,9 @@ export const meEditField = async (context: AuthContext, user: AuthUser & Partial
     }
   }
   const updatedUser = await userEditField(context, user, userId, inputs);
-  // If password was expired, kill all other sessions of this user (force change scenario),
-  // only once the new password is saved: a refused change leaves everything as it was
-  if (hasPasswordInput && passwordExpired) {
+  // After a forced change, end the other sessions of this user, only once the new password
+  // is saved: a refused change leaves everything as it was
+  if (hasPasswordInput && forcedPasswordChange) {
     await killOtherUserSessions(userId, context.req?.session?.id);
   }
   return updatedUser;

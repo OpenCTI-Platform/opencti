@@ -8,6 +8,7 @@ import {
   batchRolesForUsers,
   batchUserEffectiveConfidenceLevel,
   batchUserTokens,
+  extractTokenFromBearer,
   isLocalPasswordSession,
   isPasswordExpired,
 } from '../modules/user/user-domain';
@@ -94,7 +95,8 @@ export const createAuthenticatedContext = async (req, res, contextName) => {
   // region handle user
   try {
     const user = await authenticateUserFromRequest(executeContext, req);
-    const userWithSession = isNotEmptyField(req.session?.user);
+    // A bearer token authenticates on its own, without the session; the session is then not the request's credential
+    const userWithSession = isNotEmptyField(req.session?.user) && !extractTokenFromBearer(req.headers.authorization);
     // A session opened with an expired password can only be used to change it
     const passwordChangeRequired = !!user && userWithSession && isPasswordExpired(user, { localPassword: isLocalPasswordSession(req.session) });
     executeContext.password_change_required = passwordChangeRequired;
