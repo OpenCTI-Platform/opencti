@@ -1,0 +1,30 @@
+diff --git a/validation/rules/OverlappingFieldsCanBeMergedRule.js b/validation/rules/OverlappingFieldsCanBeMergedRule.js
+index fb21b0f..49cefbc 100644
+--- a/validation/rules/OverlappingFieldsCanBeMergedRule.js
++++ b/validation/rules/OverlappingFieldsCanBeMergedRule.js
+@@ -25,7 +25,9 @@ const MAX_CONFLICT_DETAIL_LENGTH = 1000;
+ const MAX_CONFLICT_NODES = 20; // Meter work that can grow through repeated comparisons.
+ // Collecting a selection set's fields is cached and is not charged.
+ 
+-const MAX_COMPLEXITY_BUDGET = 500000;
++// Raised complexity budget: the largest operation of the OpenCTI front spends about 7_000_000 units,
++// so the 500_000 budget of graphql 16.15.0 aborts its validation.
++const MAX_COMPLEXITY_BUDGET = 10_000_000;
+ /**
+  * Overlapping fields can be merged
+  *
+diff --git a/validation/rules/OverlappingFieldsCanBeMergedRule.mjs b/validation/rules/OverlappingFieldsCanBeMergedRule.mjs
+index 4eda2fa..f7bafca 100644
+--- a/validation/rules/OverlappingFieldsCanBeMergedRule.mjs
++++ b/validation/rules/OverlappingFieldsCanBeMergedRule.mjs
+@@ -18,7 +18,9 @@ const MAX_CONFLICT_DETAIL_LENGTH = 1000;
+ const MAX_CONFLICT_NODES = 20; // Meter work that can grow through repeated comparisons.
+ // Collecting a selection set's fields is cached and is not charged.
+ 
+-const MAX_COMPLEXITY_BUDGET = 500000;
++// Raised complexity budget: the largest operation of the OpenCTI front spends about 7_000_000 units,
++// so the 500_000 budget of graphql 16.15.0 aborts its validation.
++const MAX_COMPLEXITY_BUDGET = 10_000_000;
+ /**
+  * Overlapping fields can be merged
+  *
