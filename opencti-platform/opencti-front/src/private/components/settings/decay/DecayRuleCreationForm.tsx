@@ -145,6 +145,8 @@ const DecayRuleCreationForm = ({ updater, onReset, onCompleted }: DecayRuleCreat
           <FilterIconButton
             filters={filters}
             helpers={filterHelpers}
+            availableFilterKeys={decayFilterKeys}
+            entityTypes={['Indicator']}
             searchContext={{ entityTypes: ['Indicator'] }}
           />
           <Field

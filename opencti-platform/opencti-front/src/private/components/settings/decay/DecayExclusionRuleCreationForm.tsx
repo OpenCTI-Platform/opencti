@@ -145,6 +145,8 @@ const DecayExclusionRuleCreationForm = ({ updater, onReset, onCompleted }: Decay
             <FilterIconButton
               filters={filters}
               helpers={filterHelpers}
+              availableFilterKeys={decayFilterKeys}
+              entityTypes={['Indicator']}
               searchContext={{ entityTypes: ['Indicator'] }}
             />
             <Field

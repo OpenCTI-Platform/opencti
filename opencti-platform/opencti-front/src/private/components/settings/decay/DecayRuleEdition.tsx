@@ -141,6 +141,8 @@ const DecayRuleEditionForm: FunctionComponent<DecayRuleEditionFormProps> = ({
           <FilterIconButton
             filters={filters}
             helpers={filterHelpers}
+            availableFilterKeys={decayFilterKeys}
+            entityTypes={['Indicator']}
             searchContext={{ entityTypes: ['Indicator'] }}
           />
           <Field

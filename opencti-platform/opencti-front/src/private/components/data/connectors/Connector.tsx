@@ -388,6 +388,7 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
                         key="connector-filter-icon-button"
                         filters={filters}
                         helpers={helpers}
+                        availableFilterKeys={connectorAvailableFilterKeys}
                         searchContext={filtersSearchContext}
                         entityTypes={connectorFiltersScope}
                       />
