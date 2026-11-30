@@ -508,7 +508,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     // The field is free again: another bundle is picked right there, which replaces this one
     return (
       <ConfigPresetImportUpload onUploaded={onUploaded}>
-        <Alert severity="error" title={t_i18n('This configuration bundle cannot be imported')} description={t_i18n('The file is not a valid configuration bundle, or it comes from a more recent platform.')} />
+        <Alert severity="error" elevation={1} title={t_i18n('This configuration bundle cannot be imported')} description={t_i18n('The file is not a valid configuration bundle, or it comes from a more recent platform.')} />
       </ConfigPresetImportUpload>
     );
   }
@@ -663,7 +663,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
         {t_i18n('A value that the bundle does not carry is left as it is.')}
       </Text>
       {preview.ignored.length > 0 && (
-        <Alert severity="info" title={t_i18n('Some files of the bundle cannot be imported')} description={preview.ignored.join(', ')} />
+        <Alert severity="info" elevation={1} title={t_i18n('Some files of the bundle cannot be imported')} description={preview.ignored.join(', ')} />
       )}
       {/* While Apply waits for the save, a change would be saved after the import is sent, when the session is no longer a draft */}
       <ConfigPresetSelectionAccordion

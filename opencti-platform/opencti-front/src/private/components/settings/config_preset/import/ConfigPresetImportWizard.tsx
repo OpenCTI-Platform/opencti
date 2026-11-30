@@ -286,7 +286,7 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(2) }}>
           {isFileMissing && (
-            <Alert severity="warning" title={t_i18n('The uploaded file no longer exists')} description={t_i18n('Upload the configuration bundle again.')} />
+            <Alert severity="warning" elevation={1} title={t_i18n('The uploaded file no longer exists')} description={t_i18n('Upload the configuration bundle again.')} />
           )}
           <ConfigPresetImportUpload onUploaded={handleUploaded} />
         </div>
