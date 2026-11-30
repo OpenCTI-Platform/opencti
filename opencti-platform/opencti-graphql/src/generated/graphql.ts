@@ -9397,7 +9397,7 @@ export enum ErrorDependency {
   S3 = 's3'
 }
 
-export enum ErrorOrigin {
+export enum ErrorFault {
   Code = 'code',
   Infra = 'infra',
   Input = 'input'
@@ -10701,10 +10701,10 @@ export type FrontendLogInput = {
   entryModule?: InputMaybe<AppModule>;
   eventName: Scalars['String']['input'];
   exception?: InputMaybe<FrontendLogExceptionInput>;
+  fault?: InputMaybe<ErrorFault>;
   level: FrontendLogLevel;
   message: Scalars['String']['input'];
   module?: InputMaybe<AppModule>;
-  origin?: InputMaybe<ErrorOrigin>;
   timestamp: Scalars['DateTime']['input'];
 };
 
@@ -42338,7 +42338,7 @@ export type ResolversTypes = ResolversObject<{
   EntitySettingEdge: ResolverTypeWrapper<Omit<EntitySettingEdge, 'node'> & { node: ResolversTypes['EntitySetting'] }>;
   EntitySettingsOrdering: EntitySettingsOrdering;
   ErrorDependency: ErrorDependency;
-  ErrorOrigin: ErrorOrigin;
+  ErrorFault: ErrorFault;
   Event: ResolverTypeWrapper<BasicStoreEntityEvent>;
   EventAddInput: EventAddInput;
   EventConnection: ResolverTypeWrapper<Omit<EventConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversTypes['EventEdge']>>> }>;

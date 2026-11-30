@@ -32,22 +32,22 @@ describe('catalog public API', () => {
 
   it('should attribute a bug raised in the catalog to the catalog', async () => {
     mockFindLatestCompatibleCatalogContractBySlug.mockRejectedValue(new TypeError('x is undefined'));
-    expect(await failureSeenByConnector()).toEqual({ origin: 'code', module: 'catalog', entry_module: 'connector' });
+    expect(await failureSeenByConnector()).toEqual({ fault: 'code', module: 'catalog', entry_module: 'connector' });
   });
 
   it('should keep a rejection of the catalog as input', async () => {
     mockFindLatestCompatibleCatalogContractBySlug.mockRejectedValue(FunctionalError('Catalog contracts not found'));
-    expect(await failureSeenByConnector()).toEqual({ origin: 'input', module: 'catalog', entry_module: 'connector' });
+    expect(await failureSeenByConnector()).toEqual({ fault: 'input', module: 'catalog', entry_module: 'connector' });
   });
 
   it('should attribute an unavailable dependency of the catalog to the catalog', async () => {
     mockFindLatestCompatibleCatalogContractBySlug.mockRejectedValue(InfraError('elasticsearch'));
-    expect(await failureSeenByConnector()).toEqual({ origin: 'infra', dependency: 'elasticsearch', module: 'catalog', entry_module: 'connector' });
+    expect(await failureSeenByConnector()).toEqual({ fault: 'infra', dependency: 'elasticsearch', module: 'catalog', entry_module: 'connector' });
   });
 
   it('should keep the tag of the shared code the catalog went through', async () => {
     mockFindLatestCompatibleCatalogContractBySlug.mockRejectedValue(tagErrorModule(new TypeError('bug in a shared client'), 'core'));
-    expect(await failureSeenByConnector()).toEqual({ origin: 'code', module: 'core', entry_module: 'connector' });
+    expect(await failureSeenByConnector()).toEqual({ fault: 'code', module: 'core', entry_module: 'connector' });
   });
 
   it('should record the catalog function the caller went through', async () => {

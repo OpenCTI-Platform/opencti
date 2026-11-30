@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toFrontendLogEntry } from '../../../src/config/frontend-log';
-import { APP_MODULE, DEPENDENCIES, ERROR_ORIGINS } from '../../../src/config/error-origin';
-import { AppModule, ErrorDependency, ErrorOrigin, FrontendLogLevel } from '../../../src/generated/graphql';
+import { APP_MODULE, DEPENDENCIES, ERROR_FAULTS } from '../../../src/config/error-origin';
+import { AppModule, ErrorDependency, ErrorFault, FrontendLogLevel } from '../../../src/generated/graphql';
 
 const baseLog = {
   timestamp: '2026-10-07T10:00:00.000Z',
@@ -20,19 +20,19 @@ describe('frontend log entry (RFC 0006)', () => {
   });
 
   it('should log a code fault of the UI at error, with its module', () => {
-    const entry = toFrontendLogEntry({ ...baseLog, origin: ErrorOrigin.Code, module: AppModule.Catalog, entryModule: AppModule.Catalog });
+    const entry = toFrontendLogEntry({ ...baseLog, fault: ErrorFault.Code, module: AppModule.Catalog, entryModule: AppModule.Catalog });
     expect(entry.level).toBe('error');
-    expect(entry.meta).toMatchObject({ origin: 'code', module: 'catalog', entry_module: 'catalog' });
+    expect(entry.meta).toMatchObject({ fault: 'code', module: 'catalog', entry_module: 'catalog' });
   });
 
   it('should log an unreachable API at warn, whatever level the UI sent', () => {
-    const entry = toFrontendLogEntry({ ...baseLog, origin: ErrorOrigin.Infra, dependency: ErrorDependency.Api, entryModule: AppModule.Catalog });
+    const entry = toFrontendLogEntry({ ...baseLog, fault: ErrorFault.Infra, dependency: ErrorDependency.Api, entryModule: AppModule.Catalog });
     expect(entry.level).toBe('warn');
-    expect(entry.meta).toMatchObject({ origin: 'infra', dependency: 'api', entry_module: 'catalog' });
+    expect(entry.meta).toMatchObject({ fault: 'infra', dependency: 'api', entry_module: 'catalog' });
   });
 
-  it('should drop a dependency sent without an infra origin', () => {
-    const entry = toFrontendLogEntry({ ...baseLog, origin: ErrorOrigin.Code, dependency: ErrorDependency.Api });
+  it('should drop a dependency sent without an infra fault', () => {
+    const entry = toFrontendLogEntry({ ...baseLog, fault: ErrorFault.Code, dependency: ErrorDependency.Api });
     expect(entry.meta).not.toHaveProperty('dependency');
   });
 });
@@ -41,7 +41,7 @@ describe('frontend log entry (RFC 0006)', () => {
 describe('enums shared with the UI', () => {
   it('should match the backend enums', () => {
     expect(Object.values(AppModule).sort()).toEqual(Object.values(APP_MODULE).sort());
-    expect(Object.values(ErrorOrigin).sort()).toEqual([...ERROR_ORIGINS].sort());
+    expect(Object.values(ErrorFault).sort()).toEqual([...ERROR_FAULTS].sort());
     expect(Object.values(ErrorDependency).sort()).toEqual([...DEPENDENCIES].sort());
   });
 });

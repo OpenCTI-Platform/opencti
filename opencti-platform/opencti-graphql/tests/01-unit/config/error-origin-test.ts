@@ -2,9 +2,10 @@ import { GraphQLError } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import {
   buildErrorScope,
-  classifyErrorOrigin,
+  classifyErrorFault,
   isNetworkFailure,
-  levelForOrigin,
+  levelForFault,
+  markReclassified,
   resolveErrorContext,
   resolveErrorModule,
   runWithErrorContext,
@@ -18,45 +19,45 @@ import { DatabaseError, ForbiddenAccess, FunctionalError, InfraError, UnknownErr
 // What Apollo hands to the plugins when a resolver throws.
 const asResolverError = (e: Error) => new GraphQLError(e.message, { originalError: e });
 
-describe('error origin', () => {
+describe('error fault', () => {
   it('should classify an unknown error as code', () => {
-    expect(classifyErrorOrigin(new TypeError('x is undefined'))).toBe('code');
-    expect(classifyErrorOrigin(UnknownError('boom'))).toBe('code');
-    expect(classifyErrorOrigin(UnsupportedError('unexpected state'))).toBe('code');
-    expect(classifyErrorOrigin('a string')).toBe('code');
+    expect(classifyErrorFault(new TypeError('x is undefined'))).toBe('code');
+    expect(classifyErrorFault(UnknownError('boom'))).toBe('code');
+    expect(classifyErrorFault(UnsupportedError('unexpected state'))).toBe('code');
+    expect(classifyErrorFault('a string')).toBe('code');
   });
 
   it('should classify a typed input error as input', () => {
-    expect(classifyErrorOrigin(FunctionalError('bad input'))).toBe('input');
-    expect(classifyErrorOrigin(ValidationError('bad field', 'name'))).toBe('input');
-    expect(classifyErrorOrigin(ForbiddenAccess())).toBe('input');
-    expect(classifyErrorOrigin(asResolverError(FunctionalError('bad input')))).toBe('input');
+    expect(classifyErrorFault(FunctionalError('bad input'))).toBe('input');
+    expect(classifyErrorFault(ValidationError('bad field', 'name'))).toBe('input');
+    expect(classifyErrorFault(ForbiddenAccess())).toBe('input');
+    expect(classifyErrorFault(asResolverError(FunctionalError('bad input')))).toBe('input');
   });
 
   it('should classify a typed infra error as infra, whoever wrapped it', () => {
     const infra = InfraError('s3', 'File storage is unavailable');
-    expect(classifyErrorOrigin(infra)).toBe('infra');
-    expect(classifyErrorOrigin(UnsupportedError('Load file from storage fail', { cause: infra }))).toBe('infra');
-    expect(classifyErrorOrigin(FunctionalError('wrapped', { cause: infra }))).toBe('infra');
-    expect(classifyErrorOrigin(new Error('native wrapper', { cause: infra }))).toBe('infra');
-    expect(classifyErrorOrigin(asResolverError(infra))).toBe('infra');
+    expect(classifyErrorFault(infra)).toBe('infra');
+    expect(classifyErrorFault(UnsupportedError('Load file from storage fail', { cause: infra }))).toBe('infra');
+    expect(classifyErrorFault(FunctionalError('wrapped', { cause: infra }))).toBe('infra');
+    expect(classifyErrorFault(new Error('native wrapper', { cause: infra }))).toBe('infra');
+    expect(classifyErrorFault(asResolverError(infra))).toBe('infra');
   });
 
   it('should classify an error naming its failed dependency as infra, whatever its code', () => {
     const engineDown = DatabaseError('Fail to execute engine pagination', { dependency: 'elasticsearch' });
-    expect(buildErrorScope(engineDown)).toEqual({ origin: 'infra', dependency: 'elasticsearch' });
-    expect(classifyErrorOrigin(DatabaseError('Bulk indexing fail', { dependency: true }))).toBe('code');
-    expect(classifyErrorOrigin(DatabaseError('Bulk indexing fail', { dependency: 'unknown' }))).toBe('code');
+    expect(buildErrorScope(engineDown)).toEqual({ fault: 'infra', dependency: 'elasticsearch' });
+    expect(classifyErrorFault(DatabaseError('Bulk indexing fail', { dependency: true }))).toBe('code');
+    expect(classifyErrorFault(DatabaseError('Bulk indexing fail', { dependency: 'unknown' }))).toBe('code');
   });
 
   it('should classify an input error rethrown as a bug as code', () => {
     const rejection = FunctionalError('rejected by the other module');
-    expect(classifyErrorOrigin(UnknownError('we built invalid data', { cause: rejection }))).toBe('code');
+    expect(classifyErrorFault(UnknownError('we built invalid data', { cause: rejection }))).toBe('code');
   });
 
   it('should resolve the dependency of an infra error', () => {
     const scope = buildErrorScope(UnsupportedError('wrapped', { cause: InfraError('s3') }));
-    expect(scope).toEqual({ origin: 'infra', dependency: 's3' });
+    expect(scope).toEqual({ fault: 'infra', dependency: 's3' });
   });
 
   it('should detect network failures in the chain', () => {
@@ -75,6 +76,16 @@ describe('error module', () => {
     expect(resolveErrorModule(asResolverError(outer))).toBe('connector');
   });
 
+  it('should stop at a wrapper that reclassifies the error', () => {
+    const rejection = tagErrorModule(FunctionalError('Contract must define container_image field'), 'core');
+    const ownBug = markReclassified(UnknownError('Embedded catalog manifest rejected', { cause: rejection }));
+    expect(resolveErrorModule(ownBug)).toBeUndefined();
+    expect(buildErrorScope(ownBug, 'catalog')).toEqual({ fault: 'code', module: 'catalog', entry_module: 'catalog' });
+    expect(resolveErrorModule(tagErrorModule(ownBug, 'catalog'))).toBe('catalog');
+    // Without the mark, the innermost tag below the wrapper wins.
+    expect(resolveErrorModule(UnknownError('wrapped', { cause: rejection }))).toBe('core');
+  });
+
   it('should not retag an error that already left a module', () => {
     const e = tagErrorModule(new Error('raised in connector'), 'connector');
     tagErrorModule(e, 'catalog');
@@ -82,16 +93,16 @@ describe('error module', () => {
   });
 
   it('should attribute an untagged error to the entry module', () => {
-    expect(buildErrorScope(new Error('untagged'), 'catalog')).toEqual({ origin: 'code', module: 'catalog', entry_module: 'catalog' });
+    expect(buildErrorScope(new Error('untagged'), 'catalog')).toEqual({ fault: 'code', module: 'catalog', entry_module: 'catalog' });
   });
 
   it('should keep both the module and the entry module', () => {
     const e = tagErrorModule(new Error('raised in connector'), 'connector');
-    expect(buildErrorScope(e, 'catalog')).toEqual({ origin: 'code', module: 'connector', entry_module: 'catalog' });
+    expect(buildErrorScope(e, 'catalog')).toEqual({ fault: 'code', module: 'connector', entry_module: 'catalog' });
   });
 
   it('should leave code outside any module without a module field', () => {
-    expect(buildErrorScope(new Error('untagged'))).toEqual({ origin: 'code' });
+    expect(buildErrorScope(new Error('untagged'))).toEqual({ fault: 'code' });
   });
 
   it('should tag errors thrown by a wrapped function', () => {
@@ -128,12 +139,12 @@ describe('error module', () => {
 });
 
 describe('error context', () => {
-  it('should keep the class, message and origin of the error', () => {
+  it('should keep the class, message and fault of the error', () => {
     const rejection = FunctionalError('bad input');
     const contextual = withErrorContext(rejection, { catalogId: 'c1' });
     expect(contextual).toBe(rejection);
     expect(contextual.message).toBe('bad input');
-    expect(classifyErrorOrigin(contextual)).toBe('input');
+    expect(classifyErrorFault(contextual)).toBe('input');
     expect(resolveErrorContext(contextual)).toEqual({ catalogId: 'c1' });
   });
 
@@ -190,13 +201,30 @@ describe('error context', () => {
   });
 });
 
-describe('error level', () => {
-  it('should log a code fault at error', () => {
-    expect(levelForOrigin('code')).toBe('error');
+describe('error level (option C)', () => {
+  it('should log a bug at error, even when the caller absorbs it', () => {
+    expect(levelForFault({ fault: 'code' })).toBe('error');
+    expect(levelForFault({ fault: 'code' }, { absorbed: true })).toBe('error');
   });
 
-  it('should log a dependency failure and rejected input at warn', () => {
-    expect(levelForOrigin('infra')).toBe('warn');
-    expect(levelForOrigin('input')).toBe('warn');
+  it('should log a platform dependency failure at error', () => {
+    ['elasticsearch', 'redis', 'rabbitmq', 's3'].forEach((dependency) => {
+      expect(levelForFault({ fault: 'infra', dependency: dependency as any })).toBe('error');
+    });
+    expect(levelForFault({ fault: 'infra' })).toBe('error');
+  });
+
+  it('should log a dependency failure the caller absorbs at warn', () => {
+    expect(levelForFault({ fault: 'infra', dependency: 'redis' }, { absorbed: true })).toBe('warn');
+  });
+
+  it('should log a remote endpoint, and the API or static files seen by the browser, at warn', () => {
+    expect(levelForFault({ fault: 'infra', dependency: 'remote_http' })).toBe('warn');
+    expect(levelForFault({ fault: 'infra', dependency: 'api' })).toBe('warn');
+    expect(levelForFault({ fault: 'infra', dependency: 'assets' })).toBe('warn');
+  });
+
+  it('should never log rejected input at error', () => {
+    expect(levelForFault({ fault: 'input' })).toBe('warn');
   });
 });

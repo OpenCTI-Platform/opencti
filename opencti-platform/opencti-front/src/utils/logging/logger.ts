@@ -22,8 +22,8 @@ export interface LogOptions {
   module?: AppModule;
 }
 
-// RFC 0006 fields: `entry_module` and `module` for every record, `origin` and `dependency` for a record
-// carrying an error. The backend derives the level of a classified record from its origin.
+// RFC 0006 fields: `entry_module` and `module` for every record, `fault` and `dependency` for a record
+// carrying an error. The backend derives the level of a classified record from its fault.
 const scopeAttributes = (options: LogOptions) => {
   const entryModule = typeof window !== 'undefined' ? resolveRouteModule(window.location.pathname) : undefined;
   const module = options.module ?? entryModule;
@@ -31,7 +31,7 @@ const scopeAttributes = (options: LogOptions) => {
   return {
     ...(module ? { module } : {}),
     ...(entryModule ? { entry_module: entryModule } : {}),
-    ...(classification ? { origin: classification.origin } : {}),
+    ...(classification ? { fault: classification.fault } : {}),
     ...(classification?.dependency ? { dependency: classification.dependency } : {}),
   };
 };

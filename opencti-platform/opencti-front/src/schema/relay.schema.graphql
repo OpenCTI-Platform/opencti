@@ -4821,7 +4821,7 @@ enum ErrorDependency {
   s3
 }
 
-enum ErrorOrigin {
+enum ErrorFault {
   code
   infra
   input
@@ -5666,10 +5666,10 @@ input FrontendLogInput {
   entryModule: AppModule
   eventName: String!
   exception: FrontendLogExceptionInput
+  fault: ErrorFault
   level: FrontendLogLevel!
   message: String!
   module: AppModule
-  origin: ErrorOrigin
   timestamp: DateTime!
 }
 

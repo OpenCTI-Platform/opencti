@@ -247,17 +247,17 @@ describe('catalog-sync-source-gateway', () => {
 
     it('should classify an unreachable source as infra', async () => {
       const error = await fetchError(axiosFailure({ code: 'ECONNREFUSED' }));
-      expect(buildErrorScope(error)).toEqual({ origin: 'infra', dependency: 'remote_http' });
+      expect(buildErrorScope(error)).toEqual({ fault: 'infra', dependency: 'remote_http' });
     });
 
     it('should classify a timed out request as infra', async () => {
       const error = await fetchError(axiosFailure({ code: 'ERR_CANCELED' }));
-      expect(buildErrorScope(error).origin).toBe('infra');
+      expect(buildErrorScope(error).fault).toBe('infra');
     });
 
     it('should classify a failing or throttling source as infra', async () => {
-      expect(buildErrorScope(await fetchError(axiosFailure({ response: { status: 502 } }))).origin).toBe('infra');
-      expect(buildErrorScope(await fetchError(axiosFailure({ response: { status: 429 } }))).origin).toBe('infra');
+      expect(buildErrorScope(await fetchError(axiosFailure({ response: { status: 502 } }))).fault).toBe('infra');
+      expect(buildErrorScope(await fetchError(axiosFailure({ response: { status: 429 } }))).fault).toBe('infra');
     });
 
     it('should leave a rejected request untouched', async () => {
@@ -268,13 +268,13 @@ describe('catalog-sync-source-gateway', () => {
     it('should classify the revision hint request the same way', async () => {
       mockHead.mockRejectedValue(axiosFailure({ code: 'ETIMEDOUT' }));
       const error = await fetchSourceCatalogRevisionHint(remoteSource).catch((e: unknown) => e);
-      expect(buildErrorScope(error)).toEqual({ origin: 'infra', dependency: 'remote_http' });
+      expect(buildErrorScope(error)).toEqual({ fault: 'infra', dependency: 'remote_http' });
     });
 
     it('should classify a manifest that is not valid JSON as input', async () => {
       mockGet.mockResolvedValue({ data: '<html>maintenance</html>' });
       const error = await fetchSourceCatalog(remoteSource).catch((e: unknown) => e);
-      expect(buildErrorScope(error).origin).toBe('input');
+      expect(buildErrorScope(error).fault).toBe('input');
     });
   });
 });

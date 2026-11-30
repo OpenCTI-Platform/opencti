@@ -1,7 +1,7 @@
 import type {
   AppModule as GraphQLAppModule,
   ErrorDependency as GraphQLErrorDependency,
-  ErrorOrigin as GraphQLErrorOrigin,
+  ErrorFault as GraphQLErrorFault,
 } from './__generated__/GraphQLLogRecordExporterAddLogsMutation.graphql';
 
 // Module-scoped error classification (RFC 0006), from the browser's point of view.
@@ -9,7 +9,7 @@ import type {
 type Known<T> = Exclude<T, '%future added value'>;
 export type AppModule = Known<GraphQLAppModule>;
 export type ErrorDependency = Known<GraphQLErrorDependency>;
-export type ErrorOrigin = Known<GraphQLErrorOrigin>;
+export type ErrorFault = Known<GraphQLErrorFault>;
 
 export const APP_MODULE = {
   CORE: 'core',
@@ -37,12 +37,12 @@ export const resolveRouteModule = (pathname: string): AppModule | undefined => {
 };
 // endregion
 
-// region origin
+// region fault
 // The UI logs what only the browser sees: its own crashes, its static files that fail to load,
 // and API requests that never reached the backend. An error the API returned is already logged by
 // the backend, with its own classification: from the UI, it is a rejected input or a failing API.
 export interface ErrorClassification {
-  origin: ErrorOrigin;
+  fault: ErrorFault;
   dependency?: ErrorDependency;
 }
 
@@ -60,7 +60,7 @@ const PROXY_UNAVAILABLE_STATUSES = [502, 503, 504];
 
 interface ApiResponse {
   status?: number;
-  errors?: Array<{ extensions?: { origin?: string } }>;
+  errors?: Array<{ extensions?: { fault?: string } }>;
 }
 
 const errorMessage = (error: unknown) => {
@@ -77,31 +77,31 @@ const apiResponseOf = (error: unknown): ApiResponse | undefined => {
 export const classifyFrontendError = (error: unknown): ErrorClassification => {
   const message = errorMessage(error);
   if (ASSET_LOAD_FAILURES.some((pattern) => pattern.test(message))) {
-    return { origin: 'infra', dependency: 'assets' };
+    return { fault: 'infra', dependency: 'assets' };
   }
   if (error instanceof TypeError && NETWORK_FAILURES.some((pattern) => pattern.test(message))) {
-    return { origin: 'infra', dependency: 'api' };
+    return { fault: 'infra', dependency: 'api' };
   }
   const response = apiResponseOf(error);
   const apiErrors = response?.errors ?? [];
   if (apiErrors.length > 0) {
-    const isRejectedInput = apiErrors.every((apiError) => apiError?.extensions?.origin === 'input');
-    return isRejectedInput ? { origin: 'input' } : { origin: 'infra', dependency: 'api' };
+    const isRejectedInput = apiErrors.every((apiError) => apiError?.extensions?.fault === 'input');
+    return isRejectedInput ? { fault: 'input' } : { fault: 'infra', dependency: 'api' };
   }
   if (response?.status && PROXY_UNAVAILABLE_STATUSES.includes(response.status)) {
-    return { origin: 'infra', dependency: 'api' };
+    return { fault: 'infra', dependency: 'api' };
   }
-  return { origin: 'code' };
+  return { fault: 'code' };
 };
 // endregion
 
 // region guards
 // A value outside the GraphQL enums would make the backend reject the whole batch of records.
 const APP_MODULES: readonly string[] = Object.values(APP_MODULE);
-const ERROR_ORIGINS: readonly string[] = ['code', 'infra', 'input'] satisfies ErrorOrigin[];
+const ERROR_FAULTS: readonly string[] = ['code', 'infra', 'input'] satisfies ErrorFault[];
 const ERROR_DEPENDENCIES: readonly string[] = ['elasticsearch', 'rabbitmq', 'redis', 's3', 'remote_http', 'api', 'assets'] satisfies ErrorDependency[];
 
 export const toAppModule = (value: unknown) => (typeof value === 'string' && APP_MODULES.includes(value) ? value as AppModule : null);
-export const toErrorOrigin = (value: unknown) => (typeof value === 'string' && ERROR_ORIGINS.includes(value) ? value as ErrorOrigin : null);
+export const toErrorFault = (value: unknown) => (typeof value === 'string' && ERROR_FAULTS.includes(value) ? value as ErrorFault : null);
 export const toErrorDependency = (value: unknown) => (typeof value === 'string' && ERROR_DEPENDENCIES.includes(value) ? value as ErrorDependency : null);
 // endregion

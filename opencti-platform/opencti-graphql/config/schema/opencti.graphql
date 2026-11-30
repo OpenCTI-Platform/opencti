@@ -658,7 +658,7 @@ enum AppModule {
   catalog
   connector
 }
-enum ErrorOrigin {
+enum ErrorFault {
   code
   infra
   input
@@ -692,8 +692,8 @@ input FrontendLogInput {
   eventName: String!
   data: JSON
   exception: FrontendLogExceptionInput
-  # RFC 0006: when set, the backend derives the level from the origin (policy A).
-  origin: ErrorOrigin
+  # RFC 0006: when set, the backend derives the level from the fault and the dependency (option C).
+  fault: ErrorFault
   module: AppModule
   entryModule: AppModule
   dependency: ErrorDependency

@@ -288,7 +288,7 @@ describe('catalog-sync-domain', () => {
       await synchronizeCatalogs({ source: 'test' } as any, { id: 'user-1' } as any);
       expect(error).not.toHaveBeenCalled();
       expect(warn).toHaveBeenCalledWith('[OPENCTI-MODULE] [catalog] Error while syncing catalog', expect.objectContaining({
-        origin: 'input',
+        fault: 'input',
         module: 'catalog',
         entry_module: 'catalog',
         sourceKind: 'local',
@@ -304,7 +304,7 @@ describe('catalog-sync-domain', () => {
       await synchronizeCatalogs({ source: 'test' } as any, { id: 'user-1' } as any);
       expect(warn).not.toHaveBeenCalled();
       expect(error).toHaveBeenCalledWith('[OPENCTI-MODULE] [catalog] Error while syncing catalog', expect.objectContaining({
-        origin: 'code',
+        fault: 'code',
         module: 'catalog',
         sourceKind: 'embedded',
       }));
@@ -319,7 +319,7 @@ describe('catalog-sync-domain', () => {
       await synchronizeCatalogs({ source: 'test' } as any, { id: 'user-1' } as any);
       expect(mockInsertCatalogContracts).toHaveBeenCalled();
       expect(error).toHaveBeenCalledWith('[OPENCTI-MODULE] [catalog] Error while syncing catalog', expect.objectContaining({
-        origin: 'code',
+        fault: 'code',
         error_context: { catalogId: 'embedded-catalog', revision: expect.any(String), step: 'upsert_catalog', count: 1 },
       }));
       error.mockRestore();
