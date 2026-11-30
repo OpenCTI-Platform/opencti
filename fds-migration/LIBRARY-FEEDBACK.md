@@ -2641,7 +2641,7 @@ root are native buttons passed `disabled`, with `disabled:pointer-events-none`,
 and neither has an `aria-disabled` mode. No mode works as a tooltip trigger on
 its own.
 
-**Workaround.** FDS-WORKAROUND #68 at five sites, where the disabled
+**Workaround.** FDS-WORKAROUND #68 at six sites, where the disabled
 control sits in a focusable `<span>` or `<div>` (`tabIndex={0}`) that takes
 the hover and the focus for the tooltip:
 - `DisabledReasonTooltip`, around the library `Button` of the Deploy
@@ -2651,6 +2651,10 @@ the hover and the focus for the tooltip:
   the library `IconButton` and `Tooltip`, which hit this same gap, so the
   span stays: it carries `role="button"`, `aria-disabled` and the disabled
   reason.
+- `WideControl` (`ToolbarParts`), around a wide toolbar control (a select,
+  a combobox) that has a disabled reason, in the same way: the span carries
+  `role="button"`, `aria-disabled`, the label and the reason, and the field
+  inside it is `inert`.
 - `WidgetCreationDataSelection`, around the add-dataset buttons of a broken
   down widget: the library `IconButton` (entities) and `Button` (audits) in a
   span each, and the two relationships `Button`s in one div. They render
@@ -2660,7 +2664,7 @@ the hover and the focus for the tooltip:
 - `WidgetBreakdownSelection`, around the breakdown controls (the field
   `Select`) of a widget with several datasets or counting distinct values.
 
-Except in `GraphToolbarItem`, the wrapper is a focusable element with no role,
+Except in `GraphToolbarItem` and `WideControl`, the wrapper is a focusable element with no role,
 which `jsx-a11y/no-noninteractive-tabindex` flags and is disabled there. At
 every site the Tab stop lands on that wrapper, not on the control.
 
@@ -2671,7 +2675,8 @@ and pointer events, and blocks activation in JavaScript, for example a
 trigger.
 
 **Removal test.** At a pin with that mode: pass the disabled state through
-it on the three Deploy buttons, on `GraphToolbarItem`, on the add-dataset
+it on the three Deploy buttons, on `GraphToolbarItem`, on a disabled wide
+toolbar control (`WideControl`), on the add-dataset
 buttons and the Distinct checkbox of a broken down widget and on the
 breakdown field select of a widget with two datasets; delete the wrappers
 with their markers and eslint-disable, and check that the tooltip shows on

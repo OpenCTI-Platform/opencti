@@ -259,13 +259,15 @@ describe('ToolbarShell', () => {
     expect(screen.queryByRole('button', { name: 'Kill chain' })).toBeNull();
   });
 
-  it('moves Tab and Shift+Tab between the fields of a submenu, wrapping around', async () => {
+  it('moves Tab and Shift+Tab between the fields of a submenu, wrapping around, past what the control keeps out of the tab order', async () => {
     row.width = 200;
     const action: ToolbarAction<Group> = {
       ...posture(),
       submenu: () => (
         <>
+          <input type="hidden" name="platforms" />
           <input aria-label="Platform" />
+          <button type="button" tabIndex={-1}>Open the list</button>
           <button type="button">Clear the platforms</button>
         </>
       ),
@@ -284,5 +286,27 @@ describe('ToolbarShell', () => {
     expect(input).toHaveFocus();
     await user.keyboard('{Shift>}{Tab}{/Shift}');
     expect(clear).toHaveFocus();
+  });
+
+  it('names a disabled wide control and says why, in the row as in "More actions"', async () => {
+    const action: ToolbarAction<Group> = {
+      ...posture(vi.fn(() => <input aria-label="Platform" disabled />)),
+      disabledReason: 'No attack pattern in this investigation',
+    };
+    const { user, rerender, element } = renderShell([action]);
+    const control = screen.getByRole('button', { name: 'Compare with my security posture' });
+    expect(control).toHaveAttribute('aria-disabled', 'true');
+    expect(control).toHaveAccessibleDescription('No attack pattern in this investigation');
+    // The field is only drawn: the wrapper is what the keyboard and the reader reach.
+    expect(screen.queryByRole('textbox', { name: 'Platform' })).toBeNull();
+    await user.hover(control);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Compare with my security postureNo attack pattern in this investigation');
+
+    row.width = 200;
+    rerender(element);
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const item = await screen.findByRole('menuitem', { name: /Compare with my security posture/ });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent('No attack pattern in this investigation');
   });
 });

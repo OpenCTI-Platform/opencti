@@ -35,6 +35,8 @@ export interface ToolbarAction<G extends string = string> extends ToolbarOverflo
   /**
    * A wide control (a select, a combobox) drawn instead of an icon button. Measured once drawn; `width` is the estimate until then.
    * The control unmounts when it moves to "More actions": keep its value in the caller's state, not in the control.
+   * The control gives its own accessible name. With a `disabledReason`, the toolbar names it by `label` and says why,
+   * in the row and in "More actions": disable the field as well.
    */
   render?: () => ReactNode;
   /** What "More actions" shows for this control when the row has no room for it. Default: `render`. */

@@ -45,10 +45,14 @@ const ActionLabel = ({ action }: { action: GraphMenuAction }) => {
   );
 };
 
-const FOCUSABLE = 'input, select, textarea, button, a[href], [tabindex]:not([tabindex="-1"])';
+const FOCUSABLE = 'input:not([type="hidden"]), select, textarea, button, a[href], [tabindex]';
 
+// What Tab reaches in a submenu: enabled, drawn, and left in the tab order by the control
+// (a clear button with tabindex="-1" stays out of it).
 const focusableFields = (container: HTMLElement) => Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE))
-  .filter((field) => !(field as HTMLButtonElement).disabled && !field.closest('[hidden], [aria-hidden="true"]'));
+  .filter((field) => !(field as HTMLButtonElement).disabled
+    && field.getAttribute('tabindex') !== '-1'
+    && !field.closest('[hidden], [aria-hidden="true"]'));
 
 const moveFocusWithin = (container: HTMLElement, step: 1 | -1, event: { preventDefault: () => void }) => {
   const fields = focusableFields(container);

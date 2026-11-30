@@ -29,7 +29,16 @@ const ToolbarSlots = <G extends string>({ layout, actions, shownIds, groupLabels
   const renderAction = (action: ToolbarAction<G>) => {
     // A wide control (a select, a combobox) is drawn as is, and measured.
     if (action.render) {
-      return <WideControl key={action.id} id={action.id} render={action.render} observe={observeWide} />;
+      return (
+        <WideControl
+          key={action.id}
+          id={action.id}
+          label={action.label}
+          disabledReason={action.disabledReason}
+          render={action.render}
+          observe={observeWide}
+        />
+      );
     }
     // An action with options opens them as a menu anchored to its button.
     return (
