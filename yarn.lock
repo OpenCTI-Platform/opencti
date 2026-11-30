@@ -14341,10 +14341,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"graphql@npm:15.11.0":
-  version: 15.11.0
-  resolution: "graphql@npm:15.11.0"
-  checksum: 10c0/6ee882045cfc612a117ee21a5e9e0cc96f01128360b1782fa03ca76eb307deacd9ebc579a2cddd979cd274d2728e66212b4402d23659ca1b644bc0af70079878
+"graphql@npm:15.3.0":
+  version: 15.3.0
+  resolution: "graphql@npm:15.3.0"
+  checksum: 10c0/b75622aad9aa5436154d5c6b7a082cf3266654d779fb4f7ba3919f1b96626bf89426307e682cb9b88a0427c13cfd0d10ac0e12315719703e431297184fdd67aa
   languageName: node
   linkType: hard
 
@@ -14357,8 +14357,8 @@ __metadata:
 
 "graphql@patch:graphql@17.1.0#./patch/graphql-17.patch::locator=opencti%40workspace%3A.":
   version: 17.1.0
-  resolution: "graphql@patch:graphql@npm%3A17.1.0#./patch/graphql-17.patch::version=17.1.0&hash=096382&locator=opencti%40workspace%3A."
-  checksum: 10c0/952604ba2f679da2da7f0e1b661d5ae4267d8537d52c6a7fb1909c09bbf7bf685cdb54ad9575b0ce1c4e8f1ac5ffde0e578c87e6f1cf4f63d17cde33f21063c5
+  resolution: "graphql@patch:graphql@npm%3A17.1.0#./patch/graphql-17.patch::version=17.1.0&hash=23c1b9&locator=opencti%40workspace%3A."
+  checksum: 10c0/82032e7d935b6112974f896f09d374d3a937aae9b3d3024158b5f30e51e5aecc4309f4e5f81524f22435986e6d539f50f32a8492af1476c264c713e279dfd0b2
   languageName: node
   linkType: hard
 
