@@ -15,7 +15,7 @@ import { sessionAuthenticateUser, userWithOrigin } from '../modules/user/user-do
 import { checkIpWhitelistForRequest } from './ipWhitelistMiddleware';
 import { getXtmJwks } from '../domain/xtm-auth';
 import { downloadFile, getFileContent } from '../database/raw-file-storage';
-import { loadFile } from '../database/file-storage';
+import { FILE_NOT_FOUND_MESSAGE, loadFile } from '../database/file-storage';
 import { DEFAULT_INVALID_CONF_VALUE, executionContext, SYSTEM_USER } from '../utils/access';
 import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
 import { getEntityFromCache } from '../database/cache';
@@ -70,7 +70,7 @@ import { CERT_PROVIDER } from '../modules/authenticationProvider/provider-cert';
 import { HEADERS_PROVIDER } from '../modules/authenticationProvider/provider-headers';
 import { AuthenticationProviderError } from '../modules/authenticationProvider/providers-logger';
 import { buildDefaultHelmetParameters, buildPublicHelmetParameters } from './httpUtils';
-import { AuthenticationFailure, RESOURCE_NOT_FOUND_ERROR } from '../config/errors';
+import { AuthenticationFailure, RESOURCE_NOT_FOUND_ERROR, ResourceNotFoundError } from '../config/errors';
 import { getMaxPayloadBodySize } from './httpConfig';
 import { CATALOG_LOGO_VIEW_PATH, handleCatalogLogoViewRequest } from '../modules/catalog/catalog-http';
 
@@ -105,18 +105,22 @@ const publishFileRead = async (executeContext, auth, file) => {
   });
 };
 
+// One 404 body for every missing or restricted file, so the response does not reveal whether the file exists.
+const sendFileNotFound = (res) => {
+  res.status(404).send({ status: 'error', error: FILE_NOT_FOUND_MESSAGE, request_id: getRequestId(res) });
+};
+
 // The file is indexed but its content is missing from the object storage.
 const sendMissingStorageFile = (res, fileId) => {
   logApp.warn('[FILE STORAGE] Indexed file is missing from storage', { fileId });
-  res.type('json').status(404).send({ status: 'error', error: 'File not found' });
+  sendFileNotFound(res);
 };
 
-// A missing or restricted file is a 404 (the same one, so the response does not reveal that the file exists),
-// any other failure is a 503.
+// A missing or restricted file is a 404, any other failure is a 503.
 const sendStorageError = (res, e, message) => {
   if (e?.extensions?.code === RESOURCE_NOT_FOUND_ERROR) {
     logApp.warn('[FILE STORAGE] File not found or restricted', { filename: e.extensions.data?.filename, request_id: getRequestId(res) });
-    res.status(404).send(errorBody(res, e));
+    sendFileNotFound(res);
     return;
   }
   setCookieError(res, e.message);
@@ -225,6 +229,10 @@ export const handleStorageViewEmbedded = async (req, res) => {
     // so validate the draft context explicitly before it is used to resolve entities/files.
     await checkDraftInContext(context);
     const element = await internalLoadById(context, context.user, id);
+    // Undefined when the parent entity does not exist or is hidden by markings
+    if (!element) {
+      throw ResourceNotFoundError(FILE_NOT_FOUND_MESSAGE, { filename });
+    }
 
     const file = `embedded/${element.entity_type}/${id}/${filename}`;
     const data = await loadFile(context, context.user, file);

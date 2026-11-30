@@ -165,7 +165,9 @@ export const validateSyncInflightStorageKey = (storageKey: unknown, expectedSync
 };
 
 // Same 404 whether the file does not exist or the caller is not allowed to see it
-const fileNotFoundError = (data?: { filename: string }) => ResourceNotFoundError('File not found or restricted', data);
+export const FILE_NOT_FOUND_MESSAGE = 'File not found or restricted';
+interface FileNotFoundData { filename: string }
+const fileNotFoundError = (data?: FileNotFoundData) => ResourceNotFoundError(FILE_NOT_FOUND_MESSAGE, data);
 
 /**
  * Get file metadata from database, or else from S3.

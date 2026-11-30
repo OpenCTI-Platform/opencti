@@ -388,6 +388,17 @@ describe('storage routes: file not found or restricted', () => {
     expect(logApp.error).not.toHaveBeenCalled();
   });
 
+  it('handleStorageViewEmbedded answers 404 with a warn log when the parent entity is missing or restricted', async () => {
+    vi.mocked(internalLoadById).mockResolvedValue(undefined as any);
+    const res = makeStorageRes();
+    await handleStorageViewEmbedded(makeStorageReq({ 0: 'x', 1: 'entity-id', 2: 'y', 3: 'b.txt' }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ error: 'File not found or restricted' }));
+    expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ filename: 'b.txt' }));
+    expect(logApp.error).not.toHaveBeenCalled();
+    expect(loadFile).not.toHaveBeenCalled();
+  });
+
   it.each(handlers)('%s keeps 503 with an error log for any other failure', async (_name, handler, params) => {
     vi.mocked(loadFile).mockRejectedValue(new Error('storage is down'));
     const res = makeStorageRes();
@@ -672,7 +683,7 @@ describe('storage routes: file missing from object storage', () => {
 
   const expectNotFound = (res: any) => {
     expect(res.status).toHaveBeenCalledWith(404);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'File not found' });
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'File not found or restricted' });
     expect(res.status).not.toHaveBeenCalledWith(503);
     expect(publishUserAction).not.toHaveBeenCalled();
   };
