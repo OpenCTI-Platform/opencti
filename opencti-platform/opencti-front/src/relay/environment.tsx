@@ -277,8 +277,6 @@ export const buildErrorMessages = (error: RelayError) => (error.res.errors ?? []
     text: e?.data?.reason ?? e.message,
   }));
 
-const FORCE_PASSWORD_CHANGE_ROUTE = '/dashboard/change-password';
-
 export const defaultCommitMutation = {
   updater: undefined,
   optimisticUpdater: undefined,
@@ -296,16 +294,6 @@ export const relayErrorHandling = (
   if (setSubmitting) setSubmitting?.(false);
   const relayError = error as unknown as RelayError;
   if (relayError && relayError.res && relayError.res.errors) {
-    const passwordChangeRequired = relayError.res.errors.some(
-      (e) => e?.extensions?.code === 'PASSWORD_CHANGE_REQUIRED',
-    );
-    if (passwordChangeRequired) {
-      const alreadyOnForcePasswordChange = window.location.pathname.startsWith(FORCE_PASSWORD_CHANGE_ROUTE);
-      if (!alreadyOnForcePasswordChange) {
-        MESSAGING$.redirect.next(FORCE_PASSWORD_CHANGE_ROUTE);
-      }
-      return;
-    }
     const authRequired = relayError.res.errors.filter(
       (e) => (e?.data?.type ?? e.message) === 'authentication',
     );

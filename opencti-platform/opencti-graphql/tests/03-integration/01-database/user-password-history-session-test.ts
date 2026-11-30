@@ -49,8 +49,9 @@ describe('Forced password change with password history', () => {
     const sessions = await findUserSessions(userId);
     expect(sessions).toHaveLength(2);
     const [current] = sessions;
-    // The change comes from one of the two sessions; the other one is the session to end
-    const context = { ...testContext, req: { session: { id: current.id } } } as unknown as AuthContext;
+    // The change comes from one of the two sessions; the other one is the session to end.
+    // The session is flagged for a forced change, which is what skips the current-password check.
+    const context = { ...testContext, req: { session: { id: current.id } }, password_change_required: true } as unknown as AuthContext;
     const expired = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const expiredUser = { ...(await findById(testContext, SYSTEM_USER, userId)), password_valid_until: expired };
 
@@ -79,16 +80,19 @@ describe('Forced password change for an external account on an SSO session', () 
     await userDelete(testContext, ADMIN_USER, userId);
   });
 
-  it('lets an external account renew an expired password without providing the current one', async () => {
-    // SSO session: context.password_change_required is never set (stays undefined/false),
-    // yet the account validity date has passed. The current-password check must still be
-    // skipped, based on the date alone.
-    const context = { ...testContext, req: { session: { id: 'sso-session' } } } as unknown as AuthContext;
+  it('lets an external account renew its password without the current one only when the session is flagged', async () => {
+    // The forced-change flag, not the account validity date, is what skips the current-password check.
     const expired = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
     const expiredExternalUser = { ...(await findById(testContext, SYSTEM_USER, userId)), external: true, password_valid_until: expired };
 
-    // No 5th argument: the current password is intentionally not provided
-    const updated = await meEditField(context, expiredExternalUser, userId, [{ key: 'password', value: ['Forced-Change-Ext-2!'] }]);
+    // An unrestricted session (no flag) must still confirm the current password, even though the date has passed
+    const unrestricted = { ...testContext, req: { session: { id: 'sso-session' } } } as unknown as AuthContext;
+    await expect(meEditField(unrestricted, expiredExternalUser, userId, [{ key: 'password', value: ['Forced-Change-Ext-2!'] }]))
+      .rejects.toThrow();
+
+    // A session flagged for a forced change renews without providing the current password
+    const flagged = { ...testContext, req: { session: { id: 'sso-session' } }, password_change_required: true } as unknown as AuthContext;
+    const updated = await meEditField(flagged, expiredExternalUser, userId, [{ key: 'password', value: ['Forced-Change-Ext-2!'] }]);
     expect(updated.id).toEqual(userId);
   });
 });
