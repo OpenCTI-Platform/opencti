@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, screen } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import testRender, { createMockUserContext } from '../../../../utils/tests/test-render';
 import BlockedTransitionDialog from './BlockedTransitionDialog';
@@ -64,8 +64,19 @@ describe('blocked transition condition helpers', () => {
       filters: [{ key: 'objectAssignee', operator: 'nil' }, { values: ['x'] }],
       filterGroups: [{ mode: 'or', filters: [{ key: ['name'] }] }],
     }));
-    expect(parsed?.filters).toEqual([{ key: 'objectAssignee', operator: 'nil', values: [] }]);
-    expect(parsed?.filterGroups[0].filters).toEqual([{ key: 'name', values: [] }]);
+    expect(parsed?.filters).toEqual([expect.objectContaining({ key: 'objectAssignee', operator: 'nil', values: [] })]);
+    expect(parsed?.filters).toHaveLength(1);
+    expect(parsed?.filterGroups[0].filters).toEqual([expect.objectContaining({ key: 'name', values: [] })]);
+  });
+
+  it('turns the array keys of a filter group nested in values into string keys', () => {
+    const parsed = parseBlockingConditions(JSON.stringify({
+      mode: 'and',
+      filters: [{ key: ['dynamicFrom'], values: [{ mode: 'and', filters: [{ key: ['name'], values: ['x'] }], filterGroups: [] }] }],
+      filterGroups: [],
+    }));
+    const nested = parsed?.filters[0].values[0] as FilterGroup;
+    expect(nested.filters[0].key).toBe('name');
   });
 
   it('returns no keys without conditions', () => {
@@ -193,6 +204,55 @@ describe('BlockedTransitionDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledTimes(1);
     off();
+  });
+
+  it('leaves focus in the edition drawer after Edit', async () => {
+    // Like the real drawer: it mounts on open and takes focus.
+    const DrawerField = () => {
+      const field = React.useRef<HTMLInputElement>(null);
+      React.useEffect(() => field.current?.focus(), []);
+      return <input ref={field} data-testid="drawer-field" />;
+    };
+    const Harness = () => {
+      const [open, setOpen] = React.useState(true);
+      const [drawerOpen, setDrawerOpen] = React.useState(false);
+      const opener = React.useRef<HTMLButtonElement>(null);
+      React.useEffect(() => registerEntityEditionOpener(() => setDrawerOpen(true)), []);
+      return (
+        <>
+          <button ref={opener} type="button">opener</button>
+          {drawerOpen && <DrawerField />}
+          <BlockedTransitionDialog
+            open={open}
+            onClose={() => setOpen(false)}
+            event="answer"
+            entityType="Report"
+            toStatusName="C"
+            blockingConditions={null}
+            returnFocusTo={opener}
+            allowEntityEdition
+          />
+        </>
+      );
+    };
+    testRender(<Harness />);
+    fireEvent.click(await screen.findByTestId('workflow-blocked-dialog-edit'));
+    await waitFor(() => expect(screen.queryByTestId('workflow-blocked-dialog')).toBeNull());
+    // Radix restores focus in a timeout after unmount.
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(screen.getByTestId('drawer-field')).toHaveFocus();
+  });
+
+  it('keeps Close usable when the conditions cannot be loaded', async () => {
+    const { relayEnv } = renderDialog();
+    await act(async () => relayEnv.mock.rejectMostRecentOperation(new Error('network')));
+    expect(await screen.findByText('The conditions could not be loaded.')).toBeInTheDocument();
+    expect(screen.getByTestId('workflow-blocked-dialog-close')).toBeInTheDocument();
+  });
+
+  it('describes the conditions without a status name when the status is unknown', () => {
+    renderDialog({ toStatusName: undefined });
+    expect(screen.getByText('This transition depends on the conditions below.')).toBeInTheDocument();
   });
 
   it('opens with invalid blockingConditions without crashing', () => {

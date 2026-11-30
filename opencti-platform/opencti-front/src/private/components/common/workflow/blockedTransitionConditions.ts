@@ -1,4 +1,6 @@
 import type { Filter, FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import type { GqlFilterGroup } from '../../../../utils/filters/filtersUtils';
+import { normalizeFilterGroupForFrontend } from '../../../../utils/filters/filtersUtils';
 
 // The backend sends a blocked transition's conditions as a JSON filter group
 // whose keys may be arrays (e.g. `key: ['objectAssignee']`). The front end
@@ -9,21 +11,18 @@ const keyOf = (filter: Filter): string => {
   return Array.isArray(key) ? key[0] : key;
 };
 
-// A condition without key cannot be shown; one without values (e.g. "is
-// empty") still can, with an empty list instead of undefined.
-const withStringKeys = (group: FilterGroup): FilterGroup => ({
-  mode: group.mode,
-  filters: (group.filters ?? [])
-    .filter((f) => !!f.key && !!keyOf(f))
-    .map((f) => ({ ...f, key: keyOf(f), values: f.values ?? [] })),
-  filterGroups: (group.filterGroups ?? []).map(withStringKeys),
+// A condition without key cannot be shown.
+const withoutKeylessFilters = (group: FilterGroup): FilterGroup => ({
+  ...group,
+  filters: (group.filters ?? []).filter((f) => !!f.key),
+  filterGroups: (group.filterGroups ?? []).map(withoutKeylessFilters),
 });
 
 export const parseBlockingConditions = (blockingConditions: string | null | undefined): FilterGroup | null => {
   if (!blockingConditions) return null;
   try {
-    const parsed = JSON.parse(blockingConditions) as FilterGroup | null;
-    return parsed && typeof parsed === 'object' ? withStringKeys(parsed) : null;
+    const parsed = JSON.parse(blockingConditions) as GqlFilterGroup | null;
+    return parsed && typeof parsed === 'object' ? withoutKeylessFilters(normalizeFilterGroupForFrontend(parsed)) : null;
   } catch {
     return null;
   }

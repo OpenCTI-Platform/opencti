@@ -1,4 +1,4 @@
-import React, { FunctionComponent, RefObject, Suspense, useMemo } from 'react';
+import React, { FunctionComponent, ReactNode, RefObject, Suspense, useMemo, useRef } from 'react';
 import { PreloadedQuery } from 'react-relay';
 import { Button, Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogTitle, Text } from '@filigran/design-system';
 import { useFormatter } from '../../../../components/i18n';
@@ -98,6 +98,32 @@ const ConditionRows: FunctionComponent<ConditionRowsProps> = ({ filters, entityT
   );
 };
 
+const ConditionsLoadError = () => {
+  const { t_i18n } = useFormatter();
+  return (
+    <Text as="span" variant="content-compact" className="text-default-secondary">
+      {t_i18n('The conditions could not be loaded.')}
+    </Text>
+  );
+};
+
+// A failed conditions query must not reach the page boundary: Close and Edit stay usable.
+// The boundary unmounts with the dialog body, so the next opening tries again.
+class ConditionsErrorBoundary extends React.Component<{ children: ReactNode }, { failed: boolean }> {
+  constructor(props: { children: ReactNode }) {
+    super(props);
+    this.state = { failed: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    return this.state.failed ? <ConditionsLoadError /> : this.props.children;
+  }
+}
+
 const BlockingConditions: FunctionComponent<{ filters: FilterGroup; entityType: string }> = ({ filters, entityType }) => {
   const queryRef = useQueryLoading<FilterValuesContentQuery>(filterValuesContentQuery, {
     filters: normalizeFilterGroupForBackend(filters),
@@ -106,9 +132,11 @@ const BlockingConditions: FunctionComponent<{ filters: FilterGroup; entityType: 
   });
   if (!queryRef) return null;
   return (
-    <Suspense fallback={<span />}>
-      <ConditionRows filters={filters} entityType={entityType} queryRef={queryRef} />
-    </Suspense>
+    <ConditionsErrorBoundary>
+      <Suspense fallback={<span />}>
+        <ConditionRows filters={filters} entityType={entityType} queryRef={queryRef} />
+      </Suspense>
+    </ConditionsErrorBoundary>
   );
 };
 
@@ -142,7 +170,10 @@ const BlockedTransitionDialog: FunctionComponent<BlockedTransitionDialogProps> =
   const openEdition = allowEntityEdition ? registeredOpener : null;
   const filters = useMemo(() => parseBlockingConditions(blockingConditions), [blockingConditions]);
   const entityLabel = t_i18n(`entity_${entityType}`);
+  // Radix restores focus after the drawer has taken it: after Edit, focus stays in the drawer.
+  const closedForEdition = useRef(false);
   const handleEdit = () => {
+    closedForEdition.current = true;
     onClose();
     openEdition?.();
   };
@@ -157,6 +188,11 @@ const BlockedTransitionDialog: FunctionComponent<BlockedTransitionDialogProps> =
         size="sm"
         data-testid="workflow-blocked-dialog"
         onCloseAutoFocus={(e) => {
+          if (closedForEdition.current) {
+            closedForEdition.current = false;
+            e.preventDefault();
+            return;
+          }
           if (!returnFocusTo?.current) return;
           e.preventDefault();
           returnFocusTo.current.focus();
@@ -164,7 +200,9 @@ const BlockedTransitionDialog: FunctionComponent<BlockedTransitionDialogProps> =
       >
         <DialogTitle>{t_i18n('“{event}” is not available yet', { values: { event } })}</DialogTitle>
         <DialogDescription>
-          {t_i18n('Moving to {status} depends on the conditions below.', { values: { status: toStatusName ?? '' } })}
+          {toStatusName
+            ? t_i18n('Moving to {status} depends on the conditions below.', { values: { status: toStatusName } })
+            : t_i18n('This transition depends on the conditions below.')}
         </DialogDescription>
         <DialogBody>
           {open && filters && <BlockingConditions filters={filters} entityType={entityType} />}

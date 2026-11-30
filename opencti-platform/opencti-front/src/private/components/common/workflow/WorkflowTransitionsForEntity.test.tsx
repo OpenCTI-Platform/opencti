@@ -349,6 +349,8 @@ describe('WorkflowTransitionsForEntity blocked transitions', () => {
     await openMenuWithBlocked({ ...blockedAnswer, blockingConditions: 'not json' });
     expect(screen.getByTestId('workflow-blocked-transition-answer')).toBeInTheDocument();
     expect(screen.queryByTestId('workflow-blocked-summary-answer')).toBeNull();
+    // No description that points to a summary that is not rendered
+    expect(screen.getByTestId('workflow-blocked-transition-answer')).not.toHaveAttribute('aria-describedby');
   });
 
   // The default buttons, and the transitionButtons variant (Request for Information processing)

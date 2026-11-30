@@ -382,7 +382,10 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
                   data-testid={`workflow-blocked-transition-${transition.event}`}
                   aria-disabled="true"
                   aria-label={transition.event}
-                  aria-describedby={`${summaryIdPrefix}-blocked-${index}`}
+                  // The summary is not rendered without conditions: no description then
+                  aria-describedby={blockingConditionKeys(parseBlockingConditions(transition.blockingConditions)).length > 0
+                    ? `${summaryIdPrefix}-blocked-${index}`
+                    : undefined}
                   onSelect={() => openBlockedDialog(transition, nextStatusRef.current)}
                   style={{ height: 'auto', minHeight: 36, whiteSpace: 'normal', alignItems: 'flex-start', color: 'var(--text-default-secondary)' }}
                   startIcon={<LockOutlined fontSize="small" />}

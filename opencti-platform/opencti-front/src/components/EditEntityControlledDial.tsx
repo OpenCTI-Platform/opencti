@@ -23,7 +23,9 @@ const EditEntityControlledDial = ({
   const canDisplayButton = !draftContext || currentAccessRight.canEdit;
   // Let other components (e.g. a blocked workflow transition) open the same drawer
   const onOpenRef = useRef(onOpen);
-  onOpenRef.current = onOpen;
+  useEffect(() => {
+    onOpenRef.current = onOpen;
+  });
   const canOpen = canDisplayButton && !disabled;
   useEffect(() => {
     if (!canOpen) return undefined;
