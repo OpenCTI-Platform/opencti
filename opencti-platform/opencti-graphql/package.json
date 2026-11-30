@@ -117,7 +117,7 @@
     "fast-json-patch": "3.1.1",
     "file-type": "21.3.3",
     "github-api": "3.4.0",
-    "graphql": "16.12.0",
+    "graphql": "16.15.0",
     "graphql-constraint-directive": "6.0.0",
     "graphql-no-alias": "3.0.3",
     "graphql-rate-limit-directive": "2.0.6",
@@ -231,6 +231,7 @@
     "json5": "2.2.3",
     "@datadog/pprof": "patch:@datadog/pprof@5.13.3#./patch/@datadog-pprof.patch",
     "eventsource": "patch:eventsource@2.0.2#./patch/eventsource-2.0.2.patch",
+    "graphql": "patch:graphql@16.15.0#./patch/graphql-16.patch",
     "ldap-filter": "patch:ldap-filter@0.3.3#./patch/ldap-filter-0.3.3.patch",
     "node-calls-python": "patch:node-calls-python@1.11.1#./patch/node-calls-python.patch",
     "openid-clientv5": "patch:openid-client@5.7.1#./patch/openid-client.patch"

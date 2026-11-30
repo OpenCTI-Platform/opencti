@@ -7685,17 +7685,17 @@ __metadata:
   languageName: node
   linkType: hard
 
-"graphql@npm:16.12.0":
-  version: 16.12.0
-  resolution: "graphql@npm:16.12.0"
-  checksum: 10c0/b6fffa4e8a4e4a9933ebe85e7470b346dbf49050c1a482fac5e03e4a1a7bed2ecd3a4c97e29f04457af929464bc5e4f2aac991090c2f320111eef26e902a5c75
+"graphql@npm:16.15.0":
+  version: 16.15.0
+  resolution: "graphql@npm:16.15.0"
+  checksum: 10c0/b97c78a02dab6392cdc492e78290bca479b5881dbeeefaed79cc88128b0e9a810feea043da61c5cd086f1af645dc9c46d61ed5297995031d8542a11c94f7cd0f
   languageName: node
   linkType: hard
 
-"graphql@npm:^16.0.0, graphql@npm:^16.10.0, graphql@npm:^16.9.0":
-  version: 16.13.0
-  resolution: "graphql@npm:16.13.0"
-  checksum: 10c0/c20e7909c6c8d405a30f8caeae5aaf604b9f949bdcdf80bdb3d3561123e6099181c39eae697cf4fcdc5dd301ab215363b8def0aa0ff51f03cc7e4b48a8c2c2b1
+"graphql@patch:graphql@16.15.0#./patch/graphql-16.patch::locator=opencti-graphql%40workspace%3A.":
+  version: 16.15.0
+  resolution: "graphql@patch:graphql@npm%3A16.15.0#./patch/graphql-16.patch::version=16.15.0&hash=fadb2c&locator=opencti-graphql%40workspace%3A."
+  checksum: 10c0/75bc443683a1bba4b60fd808fafa69167ac96f9d43cdc9604d81490a1fef5056722c51e5faa4e7c2020e27dcc4ba7c607cef85c28f6855b6b3a96fff51ba49a7
   languageName: node
   linkType: hard
 
@@ -9973,7 +9973,7 @@ __metadata:
     file-type: "npm:21.3.3"
     github-api: "npm:3.4.0"
     globals: "npm:17.3.0"
-    graphql: "npm:16.12.0"
+    graphql: "npm:16.15.0"
     graphql-constraint-directive: "npm:6.0.0"
     graphql-no-alias: "npm:3.0.3"
     graphql-rate-limit-directive: "npm:2.0.6"
