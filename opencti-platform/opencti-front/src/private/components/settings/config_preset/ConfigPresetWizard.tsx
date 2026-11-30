@@ -1,4 +1,4 @@
-import React, { FunctionComponent, ReactNode } from 'react';
+import React, { FunctionComponent, ReactNode, useCallback, useRef } from 'react';
 import { graphql } from 'react-relay';
 import { CloseOutlined } from '@mui/icons-material';
 import IconButton from '@common/button/IconButton';
@@ -25,11 +25,21 @@ interface ConfigPresetWizardProps {
 }
 
 // Skip and X are the same: in auto mode the skip is stored on the user so that the wizard does not open by itself again.
+// On the result of an import, X is the Close of the step: it ends the import, which the next opening would show again otherwise.
 // Clicking outside the dialog or pressing Escape does not close it: the dialog has no onClose.
 const ConfigPresetWizard: FunctionComponent<ConfigPresetWizardProps> = ({ mode, onClose, children }) => {
   const { t_i18n } = useFormatter();
   const [commitSkip] = useApiMutation(configPresetWizardSkipMutation);
+  // The close of the current step, when the step has one of its own
+  const stepCloseRef = useRef<(() => void) | null>(null);
+  const handleStepCloseChange = useCallback((close: (() => void) | null) => {
+    stepCloseRef.current = close;
+  }, []);
   const handleSkip = () => {
+    if (stepCloseRef.current) {
+      stepCloseRef.current();
+      return;
+    }
     if (mode === 'auto') {
       // The global error toast is the notification when the write fails: the dialog closes anyway
       commitSkip({ variables: { input: { key: 'bootstrap_wizard_skipped', value: [true] } }, onError: () => undefined });
@@ -49,7 +59,7 @@ const ConfigPresetWizard: FunctionComponent<ConfigPresetWizardProps> = ({ mode, 
         </div>
       )}
     >
-      {children ?? <ConfigPresetImportWizard onFinish={onClose} />}
+      {children ?? <ConfigPresetImportWizard onFinish={onClose} onStepCloseChange={handleStepCloseChange} />}
     </Dialog>
   );
 };

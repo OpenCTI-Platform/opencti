@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { MockPayloadGenerator } from 'relay-test-utils';
 import testRender, { createMockUserContext } from '../../../../../utils/tests/test-render';
 import ConfigPresetImportWizard from './ConfigPresetImportWizard';
+import ConfigPresetWizard from '../ConfigPresetWizard';
 
 // The Enterprise Edition of the platform, which can change while the wizard is open (a license activated from it)
 const enterpriseEdition = vi.hoisted(() => {
@@ -1056,6 +1057,35 @@ describe('ConfigPresetImportWizard', () => {
       await resolve(rendered, 'ConfigPresetImportPreviewQuery', { Query: () => ({ configPresetImportPreview: preview }) });
       await resolveSimulation(rendered, []);
       await waitFor(() => expect(screen.queryByText('Overwritten')).not.toBeInTheDocument());
+    });
+
+    describe('the X of the dialog', () => {
+      const renderDialog = async (currentSession: unknown) => {
+        const rendered = testRender(<ConfigPresetWizard mode="auto" onClose={onFinish} />, { userContext });
+        await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: currentSession }) });
+        return rendered;
+      };
+      // The X is in the title of the dialog, before the Close of the step
+      const cross = () => screen.getAllByRole('button', { name: 'Close' })[0];
+
+      it('ends a finished import as Close does, so that the next opening does not show its result again', async () => {
+        const rendered = await renderDialog(session({ status: 'FINISHED', outcome: 'COMPLETED', total: 1, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
+        expect(screen.getByText('Import finished')).toBeInTheDocument();
+        await rendered.user.click(cross());
+        expect(operation(rendered, 'ConfigPresetImportWizardClearMutation').request.variables).toEqual({ delete_file: false });
+        expect(operationNames(rendered)).not.toContain('ConfigPresetWizardSkipMutation');
+        expect(onFinish).not.toHaveBeenCalled();
+        await resolve(rendered, 'ConfigPresetImportWizardClearMutation', {});
+        expect(onFinish).toHaveBeenCalledTimes(1);
+      });
+
+      it('keeps the session of an import that is not finished, and stores the skip', async () => {
+        const rendered = await renderDialog(session({ status: 'INTERRUPTED', total: 3, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
+        await rendered.user.click(screen.getByRole('button', { name: 'Close' }));
+        expect(operationNames(rendered)).toContain('ConfigPresetWizardSkipMutation');
+        expect(operationNames(rendered)).not.toContain('ConfigPresetImportWizardClearMutation');
+        expect(onFinish).toHaveBeenCalledTimes(1);
+      });
     });
 
     it('shows the interrupted screen with the results kept, and its two actions', async () => {
