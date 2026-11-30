@@ -167,7 +167,6 @@ const CoverageInformationField = ({
                   <IconButton
                     variant="default"
                     priority="tertiary"
-                    disabled={inEdition && value.length < 2}
                     style={{ marginTop: 28 }}
                     id={`deleteCoverageInfo_${index}`}
                     aria-label="Delete"
