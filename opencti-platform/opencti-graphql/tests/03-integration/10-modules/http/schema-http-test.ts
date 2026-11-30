@@ -19,7 +19,7 @@ describe('schema HTTP integration', () => {
     expect(res.status).toBe(200);
     // The response requires authentication: a shared cache must not store it
     expect(res.headers.get('cache-control')).toBe('private, max-age=3600');
-    const body = await res.json();
+    const body = await res.json() as { schema: string };
     expect(body.schema).toContain('type Query');
   });
 });
