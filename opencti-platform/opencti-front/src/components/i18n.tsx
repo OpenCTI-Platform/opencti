@@ -1,6 +1,5 @@
 import React, { ComponentType, ReactNode, useContext } from 'react';
 import { IntlShape, PrimitiveType, useIntl } from 'react-intl';
-import type { FormatXMLElementFn } from 'intl-messageformat';
 import { bytesFormat, numberFormat } from '../utils/Number';
 import { EMPTY_VALUE } from '../utils/String';
 import { UserContext } from '../utils/hooks/useAuth';
@@ -8,6 +7,9 @@ import { DateDisplay, DEFAULT_DATE_DISPLAY } from '../utils/dateDisplay';
 import { buildDateFormatters, DateFormatters } from '../utils/dateFormatters';
 
 export { isDateStringNone, isNone } from '../utils/dateFormatters';
+
+// A tag of a message (e.g. <b>…</b>), as typed by intl-messageformat, which react-intl does not export.
+type FormatXMLElementFn<T, R = string | T | (string | T)[]> = (parts: Array<string | T>) => R;
 
 // Values of a message, as an object type or an interface.
 type TextValues<V> = { [K in keyof V]: PrimitiveType | FormatXMLElementFn<string, string> };

@@ -64,7 +64,12 @@ describe('dateFormatters', () => {
   });
 
   it('should not break the display of a standard date the language cannot write', () => {
-    const failingIntl = { ...intl, formatDate: () => { throw new RangeError('Invalid time value'); } } as unknown as IntlShape;
+    const failingIntl = {
+      ...intl,
+      formatDate: () => {
+        throw new RangeError('Invalid time value');
+      },
+    } as unknown as IntlShape;
     expect(buildDateFormatters(failingIntl, DEFAULT_DATE_DISPLAY).fd(date)).toEqual(EMPTY_VALUE);
   });
 });
