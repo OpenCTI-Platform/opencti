@@ -130,7 +130,7 @@ export default {
             // The client already gets the error, nobody has to act on it
             logApp.info(errorMessage, callMetaData);
           } else {
-            // Level, origin and module derived from the error (RFC 0006)
+            // Level, fault and module derived from the error (RFC 0006)
             const entryModule = resolveEntryModule(context.operation, callError.path);
             logBoundaryError(errorMessage, callError, { ...callMetaData, entryModule });
           }

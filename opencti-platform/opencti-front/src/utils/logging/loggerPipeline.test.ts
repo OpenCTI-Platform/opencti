@@ -103,7 +103,7 @@ describe('logger pipeline', () => {
       window.history.pushState({}, '', '/');
     });
 
-    it('carries the origin and the modules of an error through to the exporter payload', () => {
+    it('carries the fault and the modules of an error through to the exporter payload', () => {
       window.history.pushState({}, '', '/dashboard/integrations/available');
       logger.error('React component tree crashed', {
         eventName: 'opencti.frontend.component_crashed',
@@ -111,7 +111,7 @@ describe('logger pipeline', () => {
       });
 
       const [record] = exporter.getFinishedLogRecords();
-      expect(toFrontendLogInput(record)).toMatchObject({ origin: 'code', module: 'catalog', entryModule: 'catalog', dependency: null });
+      expect(toFrontendLogInput(record)).toMatchObject({ fault: 'code', module: 'catalog', entryModule: 'catalog', dependency: null });
     });
 
     it('attributes the error to the module given by a module boundary', () => {
@@ -133,14 +133,14 @@ describe('logger pipeline', () => {
       });
 
       const [record] = exporter.getFinishedLogRecords();
-      expect(toFrontendLogInput(record)).toMatchObject({ origin: 'infra', dependency: 'assets', module: null, entryModule: null });
+      expect(toFrontendLogInput(record)).toMatchObject({ fault: 'infra', dependency: 'assets', module: null, entryModule: null });
     });
 
     it('leaves a record without error unclassified', () => {
       logger.warn('Filter value is not a string', { eventName: 'opencti.filter.value_not_string' });
 
       const [record] = exporter.getFinishedLogRecords();
-      expect(toFrontendLogInput(record)).toMatchObject({ origin: null, dependency: null });
+      expect(toFrontendLogInput(record)).toMatchObject({ fault: null, dependency: null });
     });
 
     it('does not merge the same error raised in two modules', () => {

@@ -2,7 +2,8 @@ import { AUTH_ERRORS, FUNCTIONAL_ERRORS, INFRA_ERROR } from './errors';
 
 // Module-scoped error classification (RFC 0006).
 // Every error record says which module raised it (`module`) and whether the code,
-// a dependency or the input is at fault (`origin`).
+// a dependency or the input is at fault (`fault`).
+// `fault`, not `origin`: records already use `origin` for the HTTP Origin header.
 
 // region modules
 // Closed enum: alert routing and metric labels stay bounded.
@@ -20,11 +21,13 @@ export type AppModule = typeof APP_MODULE[keyof typeof APP_MODULE];
 // `api` and `assets` are the browser's: the platform API and the UI's own static files.
 export const DEPENDENCIES = ['elasticsearch', 'rabbitmq', 'redis', 's3', 'remote_http', 'api', 'assets'] as const;
 export type Dependency = typeof DEPENDENCIES[number];
+// The platform's own datastores: without them the platform can't serve, so their failure is ERROR (§4.6, option C).
+const PLATFORM_DEPENDENCIES: readonly Dependency[] = ['elasticsearch', 'rabbitmq', 'redis', 's3'];
 // endregion
 
 // region error context
 // Identifiers a layer knows and the error boundary doesn't (which catalog, which item of a batch).
-// Attached to the error itself: its class, message and origin don't change, and unlike the `data` of our
+// Attached to the error itself: its class, message and fault don't change, and unlike the `data` of our
 // error factories (sent to GraphQL clients in `extensions.data`), it never leaves the platform.
 // Identifiers and counts only: never intelligence content, never in the message, never a metric label.
 const ERROR_CONTEXT = Symbol('errorContext');
@@ -123,22 +126,41 @@ export const resolveErrorContext = (e: unknown): ErrorContext | undefined => {
   return merged;
 };
 
+// A wrapper that changes the fault of the error it wraps: "the data was mine", e.g. a rejected input the
+// code built itself, rethrown as its own bug. The tags below it describe a fault that is no longer the one
+// reported, so the module search stops there (RFC 0006 §4.5).
+const RECLASSIFIED = Symbol('reclassified');
+type ReclassifiableError = object & { [RECLASSIFIED]?: true };
+
+export const markReclassified = <T>(wrapper: T): T => {
+  if (wrapper !== null && typeof wrapper === 'object') {
+    (wrapper as ReclassifiableError)[RECLASSIFIED] = true;
+  }
+  return wrapper;
+};
+
 // The innermost module tag in the chain: where the error was raised.
+// Down to the first reclassifying wrapper only: its own tag counts, the ones below it don't.
 export const resolveErrorModule = (e: unknown): AppModule | undefined => {
   let module: AppModule | undefined;
-  errorChain(e).forEach((item) => {
+  const chain = errorChain(e);
+  for (let index = 0; index < chain.length; index += 1) {
+    const item = chain[index];
     const tag = (item as TaggableError)[MODULE_TAG];
     if (tag) {
       module = tag;
     }
-  });
+    if ((item as ReclassifiableError)[RECLASSIFIED]) {
+      break;
+    }
+  }
   return module;
 };
 // endregion
 
-// region origin
-export const ERROR_ORIGINS = ['code', 'infra', 'input'] as const;
-export type ErrorOrigin = typeof ERROR_ORIGINS[number];
+// region fault
+export const ERROR_FAULTS = ['code', 'infra', 'input'] as const;
+export type ErrorFault = typeof ERROR_FAULTS[number];
 
 // The codes the GraphQL boundary already logged below ERROR before this classification.
 // Races (ALREADY_DELETED_ERROR) and locks stay here until RFC 0006 open questions 6 and 7 are settled.
@@ -152,7 +174,7 @@ const isInfraError = (e: any) => errorCode(e) === INFRA_ERROR || DEPENDENCIES.in
 // - Else a typed input error at the top: the code rejected the input on purpose.
 //   A module that rethrows another module's rejection as its own bug wraps it in a non-input error.
 // - Anything else is a bug until proven otherwise.
-export const classifyErrorOrigin = (e: unknown): ErrorOrigin => {
+export const classifyErrorFault = (e: unknown): ErrorFault => {
   const chain = errorChain(e);
   if (chain.some(isInfraError)) {
     return 'infra';
@@ -181,15 +203,15 @@ export const isNetworkFailure = (e: unknown): boolean => {
 export interface ErrorScope {
   module?: AppModule;
   entry_module?: AppModule;
-  origin: ErrorOrigin;
+  fault: ErrorFault;
   dependency?: Dependency;
 }
 
 // `entryModule` is the module whose resolver, manager or consumer was running.
 // An error without a tag is attributed to it: no tag, no guess.
 export const buildErrorScope = (e: unknown, entryModule?: AppModule): ErrorScope => {
-  const origin = classifyErrorOrigin(e);
-  const scope: ErrorScope = { origin };
+  const fault = classifyErrorFault(e);
+  const scope: ErrorScope = { fault };
   const module = resolveErrorModule(e) ?? entryModule;
   if (module) {
     scope.module = module;
@@ -197,7 +219,7 @@ export const buildErrorScope = (e: unknown, entryModule?: AppModule): ErrorScope
   if (entryModule) {
     scope.entry_module = entryModule;
   }
-  if (origin === 'infra') {
+  if (fault === 'infra') {
     const dependency = resolveErrorDependency(e);
     if (dependency) {
       scope.dependency = dependency;
@@ -206,10 +228,27 @@ export const buildErrorScope = (e: unknown, entryModule?: AppModule): ErrorScope
   return scope;
 };
 
-// RFC 0006 §4.6, option A: ERROR means a code fault.
-// As in OpenTelemetry's exception conventions, a dependency failure after retries is WARN,
-// even for the platform's own Elasticsearch, Redis, RabbitMQ or S3. Rejected input is never ERROR.
-export const levelForOrigin = (origin: ErrorOrigin): 'error' | 'warn' => {
-  return origin === 'code' ? 'error' : 'warn';
+// RFC 0006 §4.6, option C: a bug is always ERROR, everything else follows the logging levels guide.
+// - code: ERROR, even when the caller absorbs it.
+// - infra: ERROR for a platform dependency the platform can't absorb (rule 4 of the guide);
+//   WARN when the caller absorbs it (`bestEffort`), for a remote endpoint (`remote_http`),
+//   and for the platform API or the UI's static files seen from the browser (`api`, `assets`).
+//   An infra error without a known dependency is ERROR: nothing says it can be absorbed.
+// - input: WARN, never ERROR. The GraphQL boundary logs client input errors at INFO before reaching here (#18965).
+// Alerts route on `fault`, not on the level (§4.10).
+export const levelForFault = (
+  { fault, dependency }: Pick<ErrorScope, 'fault' | 'dependency'>,
+  { absorbed = false }: { absorbed?: boolean } = {},
+): 'error' | 'warn' => {
+  if (fault === 'code') {
+    return 'error';
+  }
+  if (fault === 'infra') {
+    if (absorbed) {
+      return 'warn';
+    }
+    return !dependency || PLATFORM_DEPENDENCIES.includes(dependency) ? 'error' : 'warn';
+  }
+  return 'warn';
 };
 // endregion

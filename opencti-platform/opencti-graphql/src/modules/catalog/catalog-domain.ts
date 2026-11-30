@@ -516,7 +516,7 @@ export const findCatalogRevisions = async (context: AuthContext, user: AuthUser)
     catalog_id: catalog.catalog_id,
     revision: catalog.revision ?? null,
   }));
-  logCatalog.debug('[OPENCTI-MODULE] [catalog] Catalog revisions query resolved', {
+  logCatalog.debug('[OPENCTI-MODULE] Catalog revisions query resolved', {
     catalogsCount: revisions.length,
   });
   return revisions;

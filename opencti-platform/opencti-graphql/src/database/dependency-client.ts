@@ -31,8 +31,8 @@ export const defineDependencyClient = ({
   unavailableMessage,
   errorFactory = (reason, data) => InfraError(dependency, reason, data),
 }: DependencyClientDefinition) => {
-  // - The service is unavailable or failing: a typed infra error, `origin: infra`, original error as `cause`.
-  // - A bug in the client or in the library it wraps: tagged `core`, `origin: code`.
+  // - The service is unavailable or failing: a typed infra error, `fault: infra`, original error as `cause`.
+  // - A bug in the client or in the library it wraps: tagged `core`, `fault: code`.
   // - The service rejected our request: untouched, the calling module owns it.
   const classify = (err: unknown, { reason, ...data }: ClassifyOptions = {}) => {
     if (isUnavailable(err)) {

@@ -33,7 +33,7 @@ import {
   WORK_NOT_ALIVE_ERROR,
 } from '../config/errors';
 import { getRequestId, resolveRequestId, SERVER_ERROR_MESSAGE } from '../http/httpUtils';
-import { classifyErrorOrigin } from '../config/error-origin';
+import { classifyErrorFault } from '../config/error-origin';
 import loggerPlugin from './loggerPlugin';
 import telemetryPlugin from './telemetryPlugin';
 import tracingPlugin from './tracingPlugin';
@@ -178,8 +178,8 @@ export const hideGraphqlErrorDetails = (formattedError, error) => {
     const code = extensions.code ?? ApolloServerErrorCode.INTERNAL_SERVER_ERROR;
     return { ...position, message: SERVER_ERROR_MESSAGE, extensions: { code } };
   }
-  // `origin` (RFC 0006) stays on a client error: without it the UI would take a rejected input for a failing API.
-  const clientExtensions = pick(['code', 'origin'], extensions);
+  // `fault` (RFC 0006) stays on a client error: without it the UI would take a rejected input for a failing API.
+  const clientExtensions = pick(['code', 'fault'], extensions);
   if (extensions.data) {
     clientExtensions.data = dissoc('cause', extensions.data);
   }
@@ -333,12 +333,12 @@ const createApolloServer = (schema = createSchema()) => {
     },
     formatError: (formattedError, error) => {
       // To maintain compatibility with client in version 3.
-      // `origin` (RFC 0006): the UI tells a rejected input from a failing API without its own list of codes.
+      // `fault` (RFC 0006): the UI tells a rejected input from a failing API without its own list of codes.
       const enrichedError = {
         ...formattedError,
         message: protection.formatGraphqlErrorMessage(formattedError.message),
         name: formattedError.extensions?.code ?? formattedError.name,
-        extensions: { ...formattedError.extensions, origin: classifyErrorOrigin(error ?? formattedError) },
+        extensions: { ...formattedError.extensions, fault: classifyErrorFault(error ?? formattedError) },
       };
       if (protection.hideErrorDetails) {
         return hideGraphqlErrorDetails(enrichedError, error);

@@ -14,7 +14,7 @@ describe('dependency client', () => {
     const error: any = await redis.call('push_log', async () => {
       throw unavailable;
     }).catch((e: unknown) => e);
-    expect(buildErrorScope(error, 'catalog')).toEqual({ origin: 'infra', dependency: 'redis', module: 'catalog', entry_module: 'catalog' });
+    expect(buildErrorScope(error, 'catalog')).toEqual({ fault: 'infra', dependency: 'redis', module: 'catalog', entry_module: 'catalog' });
     expect(error.message).toBe('Redis is unavailable');
     expect(error.extensions.data).toMatchObject({ dependency: 'redis', operation: 'push_log', cause: unavailable });
   });

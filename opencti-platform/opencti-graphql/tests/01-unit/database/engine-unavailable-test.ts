@@ -45,17 +45,17 @@ describe('engine unavailability (RFC 0006)', () => {
     const wrapped = wrapEngineError('Fail to execute engine pagination', elasticResponse(429, { type: 'circuit_breaking_exception' }), { query: '{}' });
     expect(wrapped.extensions?.code).toBe(DATABASE_ERROR);
     expect(wrapped.message).toBe('Fail to execute engine pagination');
-    expect(buildErrorScope(wrapped, 'catalog')).toEqual({ origin: 'infra', dependency: 'elasticsearch', module: 'catalog', entry_module: 'catalog' });
+    expect(buildErrorScope(wrapped, 'catalog')).toEqual({ fault: 'infra', dependency: 'elasticsearch', module: 'catalog', entry_module: 'catalog' });
   });
 
   it('should wrap a rejected request as a code fault', () => {
     const wrapped = wrapEngineError('Fail to execute engine pagination', elasticResponse(400, { type: 'parsing_exception' }));
     expect(wrapped.extensions?.code).toBe(DATABASE_ERROR);
-    expect(buildErrorScope(wrapped, 'catalog')).toEqual({ origin: 'code', module: 'catalog', entry_module: 'catalog' });
+    expect(buildErrorScope(wrapped, 'catalog')).toEqual({ fault: 'code', module: 'catalog', entry_module: 'catalog' });
   });
 
   it('should attribute a bug in the engine client code to core', () => {
     const wrapped = wrapEngineError('Fail to execute engine pagination', new TypeError('x is undefined'));
-    expect(buildErrorScope(wrapped, 'catalog')).toEqual({ origin: 'code', module: 'core', entry_module: 'catalog' });
+    expect(buildErrorScope(wrapped, 'catalog')).toEqual({ fault: 'code', module: 'core', entry_module: 'catalog' });
   });
 });

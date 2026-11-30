@@ -3,7 +3,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import conf, { DECOUPLING_VERSIONS_FEATURE_FLAG, isFeatureEnabled, PLATFORM_VERSION } from '../../../config/conf';
 import { logCatalog } from '../catalog-logger';
 import { logBoundaryError } from '../../../config/module-logger';
-import { APP_MODULE, classifyErrorOrigin, runWithErrorContext } from '../../../config/error-origin';
+import { APP_MODULE, classifyErrorFault, markReclassified, runWithErrorContext } from '../../../config/error-origin';
 import { SYSTEM_USER } from '../../../utils/access';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { generateStandardId, idGenFromData } from '../../../schema/identifier';
@@ -365,11 +365,11 @@ const synchronizeCatalog = async (
     };
   } catch (exception) {
     // The embedded manifest ships in our build: when the sync rejects it, the bug is ours, not the input's.
-    const error = sourceConfig.kind === 'embedded' && classifyErrorOrigin(exception) === 'input'
-      ? UnknownError('Embedded catalog manifest rejected', { cause: exception })
+    const error = sourceConfig.kind === 'embedded' && classifyErrorFault(exception) === 'input'
+      ? markReclassified(UnknownError('Embedded catalog manifest rejected', { cause: exception }))
       : exception;
     // The other sources are still synchronized: this catch is the boundary of one source.
-    logBoundaryError('[OPENCTI-MODULE] [catalog] Error while syncing catalog', error, {
+    logBoundaryError('[OPENCTI-MODULE] Error while syncing catalog', error, {
       entryModule: APP_MODULE.CATALOG,
       sourceKind: sourceConfig.kind,
       sourceUri: sourceConfig.uri,
@@ -469,7 +469,7 @@ export const synchronizeCatalogs = async (
     if (source.kind === 'remote' && result.error && filigranCatalogRemoteUri && source.uri === filigranCatalogRemoteUri) {
       const alreadyPersistedRemoteCatalog = await findCatalogBySourceUri(context, user, source.uri);
       if (!alreadyPersistedRemoteCatalog) {
-        // Fallback taken: the failure itself is already logged with its origin.
+        // Fallback taken: the failure itself is already logged with its fault.
         logCatalog.warn('[OPENCTI-MODULE] Remote catalog source failed before first successful persistence, falling back to embedded source', {
           sourceKind: source.kind,
           sourceUri: source.uri,
