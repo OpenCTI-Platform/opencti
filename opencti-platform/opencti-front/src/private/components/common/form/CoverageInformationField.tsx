@@ -14,20 +14,9 @@ import { FormGroup, FormLabel, Typography } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { Theme } from '../../../../components/Theme';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
-import { CoverageInformationFieldEntityMutation } from './__generated__/CoverageInformationFieldEntityMutation.graphql';
+import { CoverageInformationFieldRelationMutation } from './__generated__/CoverageInformationFieldRelationMutation.graphql';
 import { useEffect } from 'react';
 import useDebounceCallback from '../../../../utils/hooks/useDebounceCallback';
-
-export const coverageEntityInformationMutation = graphql`
-  mutation CoverageInformationFieldEntityMutation($id: ID!, $input: [EditInput]!) {
-    securityCoverageFieldPatch(id: $id, input: $input) {
-      coverage_information {
-        coverage_name
-        coverage_score
-      }
-    }
-  }
-`;
 
 export const coverageRelationInformationMutation = graphql`
   mutation CoverageInformationFieldRelationMutation($id: ID!, $input: [EditInput]!) {
@@ -44,26 +33,22 @@ export const coverageRelationInformationMutation = graphql`
 
 interface CoverageInformationFieldProps extends FieldProps<CoverageInformation[]> {
   id?: string;
-  mutationType?: 'entity' | 'relation';
   editContext?: readonly (GenericContext | null)[] | null;
 }
 
 const CoverageInformationField = ({
   form: { getFieldMeta, submitCount, setFieldTouched, setFieldValue },
   field: { value, name },
-  mutationType,
   editContext,
   id,
 }: CoverageInformationFieldProps) => {
   const theme = useTheme<Theme>();
   const { t_i18n } = useFormatter();
   const { error, touched } = getFieldMeta(name);
-  const [entityMutation] = useApiMutation<CoverageInformationFieldEntityMutation>(coverageEntityInformationMutation);
-  const [relationshipMutation] = useApiMutation<CoverageInformationFieldEntityMutation>(coverageRelationInformationMutation);
+  const [coverageInformationMutation] = useApiMutation<CoverageInformationFieldRelationMutation>(coverageRelationInformationMutation);
 
   const inEdition = !!id;
   const showError = !!error && typeof error === 'string' && (touched || submitCount > 0);
-  const coverageInformationMutation = mutationType === 'entity' ? entityMutation : relationshipMutation;
 
   const disabledOptions = value
     ?.map((v) => v.coverage_name)
