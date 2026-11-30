@@ -116,7 +116,7 @@
     "fast-json-patch": "3.1.1",
     "file-type": "22.0.1",
     "github-api": "3.4.0",
-    "graphql": "17.0.2",
+    "graphql": "17.1.0",
     "graphql-constraint-directive": "6.0.0",
     "graphql-no-alias": "3.0.3",
     "graphql-rate-limit-directive": "2.0.6",
@@ -231,7 +231,7 @@
     "json5": "2.2.3",
     "openid-clientv5/jose": "5.10.0",
     "eventsource": "patch:eventsource@2.0.2#./patch/eventsource-2.0.2.patch",
-    "graphql": "patch:graphql@17.0.2#./patch/graphql-17.patch",
+    "graphql": "patch:graphql@17.1.0#./patch/graphql-17.patch",
     "ldap-filter": "patch:ldap-filter@0.3.3#./patch/ldap-filter-0.3.3.patch",
     "openid-clientv5": "patch:openid-client@5.7.1#./patch/openid-client.patch"
   },
