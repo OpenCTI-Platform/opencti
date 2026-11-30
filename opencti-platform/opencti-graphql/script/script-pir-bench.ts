@@ -42,7 +42,7 @@ import { PIR_ENGINE_IDS_CHUNK } from '../src/modules/pir/engine/pir-engine-evalu
 import { RELATION_IN_PIR } from '../src/schema/internalRelationship';
 import type { BasicStoreRelation } from '../src/types/store';
 
-// Creates the PIRs of the POC bench on a running platform: one PIR per example E1 to E9 of the criteria
+// Creates the PIRs of the POC bench on a running platform: one PIR per example E1 to E10 of the criteria
 // design (thoughts/shared/brainstorms/pir-criteria-filter-groups, section 3.4), with filters adapted to the
 // synthetic dataset, and PIRB-large, a PIR of 50 criteria.
 //
@@ -58,7 +58,7 @@ import type { BasicStoreRelation } from '../src/types/store';
 //                        n days), default 1. 0 creates the PIR without a creation scan. With --watch, the script also
 //                        waits for the creation scans and prints their table (see --rescan).
 //   --dry-run            Build and validate the criteria with fake ids, create nothing.
-//   --only=<names>       Create only these PIRs, comma separated: E1...E9, large (PIRB- prefix optional).
+//   --only=<names>       Create only these PIRs, comma separated: E1...E10, large (PIRB- prefix optional).
 //   --replace            Delete every existing PIRB-* PIR first. Without it, a PIR whose name exists is not created
 //                        again (no duplicate): the existing one is kept and reported.
 //   --watch              After the creation, poll the PIRs and report the wall-clock lag of each one: the time from
@@ -175,6 +175,8 @@ const SUMMED_METRICS = [
   'elasticMs',
   'd24Lookups',
   'otherEndExpansions',
+  'secondStepTriggers',
+  'secondStepExpansions',
   'candidateErrors',
   'flags',
   'unflags',
@@ -614,6 +616,30 @@ const buildE9 = (ids: BenchIds): BenchPir => ({
       entityRule(buildGroup([buildFilter('malware_types', ['spyware', 'keylogger'])])),
       relationshipOfType(PirSubjectSide.From, 'uses', [
         buildFilter('dynamicTo', [attackPatternInPhases(['collection', 'credential-access', 'discovery'].map((tactic) => ids.phases[tactic]))]),
+      ]),
+    ]),
+  ],
+});
+
+/**
+ * Build the PIR of example E10: vulnerabilities targeted by a threat actor that targets France. The actor is read
+ * through dynamicFrom, and the relationship of the actor to France through a regardingOf inside it: the engine
+ * follows that second step, a new or deleted "targets France" re-checks the vulnerabilities of the actor.
+ *
+ * @param ids The ids of the dataset entities.
+ * @returns The PIR.
+ */
+const buildE10 = (ids: BenchIds): BenchPir => ({
+  name: `${NAME_PREFIX}E10`,
+  criteria: [
+    buildCriterion([ENTITY_TYPE_VULNERABILITY], FilterMode.And, [
+      relationshipOfType(PirSubjectSide.To, 'targets', [
+        buildFilter('dynamicFrom', [
+          buildGroup([
+            buildFilter('entity_type', [ENTITY_TYPE_THREAT_ACTOR_GROUP]),
+            buildRegardingOf('targets', ids.france),
+          ]),
+        ]),
       ]),
     ]),
   ],
@@ -1302,6 +1328,7 @@ const scriptPirBench = async () => {
     buildE7(ids),
     buildE8(ids),
     buildE9(ids),
+    buildE10(ids),
     buildLarge(ids),
   ];
   const unknownNames = (onlyNames ?? []).filter((name) => !allPirs.some((pir) => pir.name === name));
