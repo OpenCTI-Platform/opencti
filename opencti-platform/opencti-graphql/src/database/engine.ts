@@ -751,7 +751,14 @@ export const elListRunningTasks = async (actions: string): Promise<{ id: string;
     return oebp(r_1);
   };
   const result = await retryElOperations(listTasksOperation);
-  return Object.values(result.nodes).flatMap((node: any) => Object.entries(node.tasks)
+  // A partial listing could hide a task still running on a node that didn't answer
+  if (result.node_failures?.length > 0 || result.task_failures?.length > 0) {
+    throw DatabaseError('Running engine tasks could not be listed completely', {
+      node_failures: result.node_failures,
+      task_failures: result.task_failures,
+    });
+  }
+  return Object.values(result.nodes ?? {}).flatMap((node: any) => Object.entries(node.tasks)
     .map(([id, task]: [string, any]) => ({ id, description: task.description ?? '' })));
 };
 

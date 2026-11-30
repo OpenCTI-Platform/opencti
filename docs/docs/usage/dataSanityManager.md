@@ -118,8 +118,10 @@ logged every minute.
 When the rule engine updates a relationship during a pass, the operation runs another pass on the
 relationships left, up to 3 passes in total. The operation is marked as failed if the rule engine
 still updated relationships during the third pass, if some documents could not be updated, or if
-its Elasticsearch or OpenSearch task fails, times out or is cancelled: run it again with
-[Request to run an operation](#request-to-run-an-operation). It then only processes what is left.
+its Elasticsearch or OpenSearch task fails, times out or is cancelled. It fails before writing
+anything if the running engine tasks can't be listed completely (a node doesn't answer). Run it
+again with [Request to run an operation](#request-to-run-an-operation). It then only processes
+what is left.
 
 !!! warning "While the operation runs"
 
