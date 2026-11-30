@@ -807,6 +807,12 @@ a MUI `Popover`. It needs `keepMounted`: the tools own their creation dialogs
 the popover is closed. A library popover will have to offer the same
 keep-mounted behaviour to replace it.
 
+**Third consumer, 2026-11-20:** the investigation matrix view (TTP analyzer 3)
+will open its linked-entity and frequency filters in a non-modal floating panel
+anchored to a toolbar button. Until the library has a popover, that panel is a
+MUI `Popover` too. It must not trap focus, and the keys typed in its fields must
+not reach the toolbar's roving focus.
+
 **Not exempted, and now closed:** `Stack` and `Box` were still inside the NLQ
 toggle — MUI layout, not the control. Replaced by plain elements at the same
 geometry (4px caret margin and padding, unchanged 1px divider). The guard reads
@@ -2635,7 +2641,7 @@ root are native buttons passed `disabled`, with `disabled:pointer-events-none`,
 and neither has an `aria-disabled` mode. No mode works as a tooltip trigger on
 its own.
 
-**Workaround.** FDS-WORKAROUND #68 at five sites, where the disabled
+**Workaround.** FDS-WORKAROUND #68 at six sites, where the disabled
 control sits in a focusable `<span>` or `<div>` (`tabIndex={0}`) that takes
 the hover and the focus for the tooltip:
 - `DisabledReasonTooltip`, around the library `Button` of the Deploy
@@ -2645,6 +2651,10 @@ the hover and the focus for the tooltip:
   the library `IconButton` and `Tooltip`, which hit this same gap, so the
   span stays: it carries `role="button"`, `aria-disabled` and the disabled
   reason.
+- `WideControl` (`ToolbarParts`), around a wide toolbar control (a select,
+  a combobox) that has a disabled reason, in the same way: the span carries
+  `role="button"`, `aria-disabled`, the label and the reason, and the field
+  inside it is `inert`.
 - `WidgetCreationDataSelection`, around the add-dataset buttons of a broken
   down widget: the library `IconButton` (entities) and `Button` (audits) in a
   span each, and the two relationships `Button`s in one div. They render
@@ -2654,7 +2664,7 @@ the hover and the focus for the tooltip:
 - `WidgetBreakdownSelection`, around the breakdown controls (the field
   `Select`) of a widget with several datasets or counting distinct values.
 
-Except in `GraphToolbarItem`, the wrapper is a focusable element with no role,
+Except in `GraphToolbarItem` and `WideControl`, the wrapper is a focusable element with no role,
 which `jsx-a11y/no-noninteractive-tabindex` flags and is disabled there. At
 every site the Tab stop lands on that wrapper, not on the control.
 
@@ -2665,7 +2675,8 @@ and pointer events, and blocks activation in JavaScript, for example a
 trigger.
 
 **Removal test.** At a pin with that mode: pass the disabled state through
-it on the three Deploy buttons, on `GraphToolbarItem`, on the add-dataset
+it on the three Deploy buttons, on `GraphToolbarItem`, on a disabled wide
+toolbar control (`WideControl`), on the add-dataset
 buttons and the Distinct checkbox of a broken down widget and on the
 breakdown field select of a widget with two datasets; delete the wrappers
 with their markers and eslint-disable, and check that the tooltip shows on
@@ -3457,3 +3468,38 @@ the way `onCloseAutoFocus` already returns focus on close.
 
 **Removal test.** Click Fullscreen on a report's content field: the caret is in
 the text and no tooltip is shown.
+
+---
+
+## 97. A field inside a `MenuSubContent` loses its arrow and letter keys to the menu
+
+**Where.** `components/graph/components/GraphToolbarMoreActions.tsx`. A docked
+toolbar sends the controls it has no room for to "More actions". A wide control
+(the "Compare with my security posture" selector of the investigation matrix, at
+laptop width) is listed there as an entry that opens a submenu holding the
+control itself, as in the product mockup.
+
+**Gap.** The submenu content handles every key pressed inside it: ArrowLeft
+closes the submenu, Tab is prevented, and a letter starts the typeahead search.
+A text field or a combobox inside it cannot move its caret with ArrowLeft, and
+the submenu closes under the user. The library documents no way to host a field
+in a menu.
+
+**Workaround.** The submenu content wraps the control in an element that stops
+the propagation of every key but Escape, so the field keeps its keys and
+Escape still closes the menu. Tab and Shift+Tab move between the fields of the
+control, wrapping around: the focus stays in the menu as in any menu (the
+library prevents Tab; let through, it would leave the portalled menu and drop
+the focus on the page), and no field traps it. Marked `FDS-WORKAROUND #97`. Pinned by
+`ToolbarShell.test.tsx` (`lets a field inside a submenu take the keys typed in it`,
+`keeps the focus in a submenu field on Tab, as in any menu`,
+`moves Tab and Shift+Tab between the fields of a submenu, wrapping around`).
+
+**Ask.** A supported way to put a form control in a `MenuSubContent` (or a
+`MenuItem` variant holding one): the menu leaves the keys of a focused field to
+it, and keeps Escape to close.
+
+**Removal test.** Remove the wrapper: in the "More actions" submenu of the
+matrix toolbar, typing a platform name and moving the caret with ArrowLeft
+must work, Tab and Shift+Tab must move between the control's fields without
+leaving the menu, and Escape must still close the menu.
