@@ -8,7 +8,7 @@ import {
   unregisterSessionPresence,
 } from '../../../../src/modules/session/session-presence-domain';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../../../../src/modules/session/session-presence-ws';
-import * as cache from '../../../../src/database/cache';
+import * as settingsAttributes from '../../../../src/modules/settings/settings-attributes';
 import * as session from '../../../../src/database/session';
 import * as listener from '../../../../src/listener/UserActionListener';
 import * as redis from '../../../../src/database/redis';
@@ -111,8 +111,11 @@ vi.mock('../../../../src/config/tracing', () => ({
   },
 }));
 
-vi.mock('../../../../src/database/cache', () => ({
-  getEntityFromCache: vi.fn(),
+// The setting is read and written through the settings attributes API, tested with the settings
+vi.mock('../../../../src/modules/settings/settings-attributes', () => ({
+  readSettingsAttribute: vi.fn(),
+  editSettingsAttribute: vi.fn(),
+  registerSettingsAttribute: vi.fn(),
 }));
 
 vi.mock('../../../../src/database/session', () => ({
@@ -176,7 +179,7 @@ const nextSessionId = () => {
 };
 
 const enablePresence = (enabled: boolean) => {
-  vi.mocked(cache.getEntityFromCache).mockResolvedValue({ platform_session_presence_enabled: enabled } as any);
+  vi.mocked(settingsAttributes.readSettingsAttribute).mockResolvedValue({ enabled });
 };
 
 const storeSession = (sessionData: unknown) => {
@@ -692,8 +695,8 @@ describe('session presence', () => {
     it('should not logout while several nodes serve the API', async () => {
       const { domain, nodes } = await loadDomain();
       const { killSessionByRawId } = await import('../../../../src/database/session');
-      const { getEntityFromCache } = await import('../../../../src/database/cache');
-      vi.mocked(getEntityFromCache).mockResolvedValue({ platform_session_presence_enabled: true } as any);
+      const { readSettingsAttribute } = await import('../../../../src/modules/settings/settings-attributes');
+      vi.mocked(readSettingsAttribute).mockResolvedValue({ enabled: true });
       nodes(true, true);
       const sessionId = nextSessionId();
       const connectionId = await domain.registerSessionPresence(sessionId, ORIGIN) as string;
