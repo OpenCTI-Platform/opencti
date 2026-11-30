@@ -3047,6 +3047,46 @@ describe('Workflow Domain', () => {
   });
 
   // Tests for successful triggerWorkflowEvent (lines 566-577, 585-612)
+  it.each([
+    { label: 'the entity reloaded after the sync actions', reload: async () => ({ id: 'entity-1', internal_id: 'entity-1', entity_type: 'Incident', name: 'after actions' }), expected: 'after actions' },
+    { label: 'the loaded entity when the reload fails', reload: async () => Promise.reject(new Error('reload failed')), expected: 'before actions' },
+  ])('should return $label from a completed transition', async ({ reload, expected }) => {
+    const entity = { id: 'entity-1', internal_id: 'entity-1', entity_type: 'Incident', name: 'before actions' };
+    const workflowContent = {
+      id: 'workflow-1',
+      name: 'Test Workflow',
+      initialState: 'open',
+      states: [{ statusId: 'open' }, { statusId: 'closed' }],
+      transitions: [{ from: 'open', to: 'closed', event: 'close' }],
+    };
+    const version = { id: 'v1', content: JSON.stringify(workflowContent), validation_errors: [] };
+    // After the state is persisted the entity is loaded twice: by getWorkflowInstance, then by the reload
+    const stateWritten = () => vi.mocked(updateAttribute).mock.calls.some((call) => (call[4] as { key: string }[]).some((input) => input.key === 'currentState'));
+    let loadsAfterWrite = 0;
+    (storeLoadById as any).mockImplementation(async (ctx: any, user: any, id: any, type: any) => {
+      if (type === 'Basic-Object') {
+        if (!stateWritten()) return entity;
+        loadsAfterWrite += 1;
+        return loadsAfterWrite === 2 ? reload() : entity;
+      }
+      if (type === 'WorkflowDefinition') {
+        return { id: 'workflow-id', name: 'Workflow', published_version: version, all_versions: [version] };
+      }
+      if (type === 'WorkflowInstance') return { id: 'instance-1', currentState: 'closed', history: '[]' };
+      return null;
+    });
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (loadEntity as any).mockResolvedValue(null);
+    (createEntity as any).mockResolvedValue({ id: 'instance-1', internal_id: 'instance-1', currentState: 'open', history: '[]' });
+    (createRelation as any).mockResolvedValue({ id: 'rel-1' });
+    (updateAttribute as any).mockResolvedValue({ element: { id: 'instance-1' } });
+
+    const result = await triggerWorkflowEvent(mockContext, mockUser, 'entity-1', 'close');
+
+    expect(result.success).toBe(true);
+    expect(result.entity.name).toBe(expected);
+  });
+
   it('should successfully trigger workflow event and create instance', async () => {
     const entity = { id: 'entity-1', internal_id: 'entity-1', entity_type: 'Incident' };
     const workflowContent = {
@@ -3363,6 +3403,13 @@ describe('Transition comments – Domain', () => {
       (updateAttribute as any).mockResolvedValue({ element: { id: 'instance-id' } });
     };
 
+    const mockTransition = (transition: Record<string, unknown>) => {
+      (WorkflowFactory.createDefinition as any).mockImplementation(() => ({ ...defaultCreateDefinition(), getTransitions: () => [{ event: 'review', to: 'reviewed', ...transition }] }));
+    };
+    afterEach(() => {
+      (WorkflowFactory.createDefinition as any).mockImplementation(defaultCreateDefinition);
+    });
+
     const getLastHistoryEntry = () => {
       const updateCall = (updateAttribute as any).mock.calls[0];
       const historyArg = updateCall[4].find((a: any) => a.key === 'history');
@@ -3372,6 +3419,7 @@ describe('Transition comments – Domain', () => {
 
     it('should include the user-provided comment in the history entry', async () => {
       setupMocks();
+      mockTransition({ comment: 'allowed' });
 
       await triggerWorkflowEvent(mockContext, mockUser, 'entity-id', 'review', 'Reviewed and approved');
 
@@ -3394,14 +3442,26 @@ describe('Transition comments – Domain', () => {
       expect(getLastHistoryEntry()).not.toHaveProperty('comment');
     });
 
-    describe('required inputs', () => {
-      const mockTransition = (transition: Record<string, unknown>) => {
-        (WorkflowFactory.createDefinition as any).mockImplementation(() => ({ ...defaultCreateDefinition(), getTransitions: () => [{ event: 'review', to: 'reviewed', ...transition }] }));
-      };
-      afterEach(() => {
-        (WorkflowFactory.createDefinition as any).mockImplementation(defaultCreateDefinition);
-      });
+    it.each([undefined, 'disabled', '', 'unexpected'])('should reject a comment on a transition whose comment mode is %j, before any action runs', async (mode) => {
+      setupMocks();
+      mockTransition({ comment: mode });
 
+      const result = await triggerWorkflowEvent(mockContext, mockUser, 'entity-id', 'review', 'Sneaky comment');
+
+      expect(result).toMatchObject({ success: false, reason: 'A comment is not allowed for this transition' });
+      expect(WorkflowFactory.getInstance).not.toHaveBeenCalled();
+      expect(updateAttribute).not.toHaveBeenCalled();
+    });
+
+    it('should accept a blank comment on a transition whose comment mode is disabled', async () => {
+      setupMocks();
+      mockTransition({ comment: 'disabled' });
+
+      expect(await triggerWorkflowEvent(mockContext, mockUser, 'entity-id', 'review', '   ')).toMatchObject({ success: true });
+      expect(getLastHistoryEntry()).not.toHaveProperty('comment');
+    });
+
+    describe('required inputs', () => {
       it('should reject a transition that requires a comment when none is given, before any action runs', async () => {
         setupMocks();
         mockTransition({ comment: 'required' });
@@ -3419,6 +3479,15 @@ describe('Transition comments – Domain', () => {
 
         expect(await triggerWorkflowEvent(mockContext, mockUser, 'entity-id', 'review', 'Reviewed')).toMatchObject({ success: true });
         expect(await triggerWorkflowEvent(mockContext, bypassFieldsUser, 'entity-id', 'review')).toMatchObject({ success: true });
+      });
+
+      it('should not let a draft-only bypass-fields capability skip a required comment', async () => {
+        setupMocks();
+        mockTransition({ comment: 'required' });
+        const draftOnlyUser = { id: 'user-id', draft_context: 'draft-1', capabilities: [], capabilitiesInDraft: [{ name: 'KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS' }] } as any;
+
+        expect(await triggerWorkflowEvent(mockContext, draftOnlyUser, 'entity-id', 'review'))
+          .toMatchObject({ success: false, reason: 'A comment is required for this transition' });
       });
 
       it.each([
@@ -3461,12 +3530,18 @@ describe('Transition comments – Domain', () => {
       // Default: every recipient resolves to a user object that has access.
       (resolveUserById as any).mockImplementation((_ctx: any, id: string) => Promise.resolve({ id }));
       (internalLoadById as any).mockResolvedValue(mockEntity);
+      // The notified comment must be one the transition allows
+      (WorkflowFactory.createDefinition as any).mockImplementation(() => ({ ...defaultCreateDefinition(), getTransitions: () => [{ event: 'review', to: 'reviewed', comment: 'allowed' }] }));
     };
 
     beforeEach(() => {
       vi.clearAllMocks();
       (addNotification as any).mockResolvedValue({});
       (extractEntityRepresentativeName as any).mockReturnValue('Test Entity');
+    });
+
+    afterEach(() => {
+      (WorkflowFactory.createDefinition as any).mockImplementation(defaultCreateDefinition);
     });
 
     it('should call addNotification for each assignee and participant when a comment is provided', async () => {

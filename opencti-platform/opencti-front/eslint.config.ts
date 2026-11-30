@@ -258,6 +258,22 @@ export default defineConfig([
     },
   },
 
+  // A route reads its capabilities from its menu entry, through `EntryGuard`. A literal `needs={[...]}` on a route
+  // is a second copy of these capabilities: it would silently drift from the left bar and the pages search.
+  {
+    files: [
+      'src/private/components/settings/Root.tsx',
+      'src/private/components/settings/{accesses,activity,customization,vocabularies}/Root.tsx',
+      'src/private/components/data/Root.tsx',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "JSXElement[openingElement.name.name='Route'] JSXAttribute[name.name='needs'] > JSXExpressionContainer > ArrayExpression",
+        message: 'Use EntryGuard: a route reads its capabilities from its menu entry, not from a copy.',
+      }],
+    },
+  },
+
   // Playwright fixtures and the maintenance scripts run in Node, not in a browser, so
   // they see Node's globals rather than the browser ones the app code is checked against.
   {

@@ -487,7 +487,10 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
   const platformAnalyticsConfiguration = useMemo(() => generateAnalyticsConfig(settings), [settings]);
   const metricsDefinition = useMemo(() => Array.from(settings.metrics_definition || []), [settings.metrics_definition]);
 
-  const { isReachable } = useNetworkCheck(`${settings?.platform_xtmhub_url}/health`);
+  const xtmHubHealthUrl = isNotEmptyField(settings?.platform_xtmhub_url)
+    ? `${settings.platform_xtmhub_url}/health`
+    : null;
+  const { isReachable } = useNetworkCheck(xtmHubHealthUrl);
   useBaseHrefAbsolute();
 
   const platformLanguage = settings.platform_language ?? null;
