@@ -40,7 +40,7 @@ import {
   findConfigPresetExportableTypes,
   resolveConfigPresetSelections,
 } from '../../../../src/modules/configPreset/export/configPreset-export-domain';
-import { clearConfigPresetImportCache } from '../../../../src/modules/configPreset/import/configPreset-import-cache';
+import { __resetConfigPresetImportCacheForTests } from '../../../../src/modules/configPreset/import/configPreset-import-cache';
 import { computeConfigPresetItem, configPresetImportPreview } from '../../../../src/modules/configPreset/import/configPreset-import-domain';
 import { CONFIG_PRESET_REASON_ENTERPRISE_EDITION_REQUIRED } from '../../../../src/modules/configPreset/import/configPreset-import-types';
 import { platformSettingsGroup } from '../../../../src/modules/configPreset/registry/common-configPreset-registry';
@@ -84,7 +84,7 @@ describe('Contract of a family that requires the Enterprise Edition, on a platfo
   beforeEach(() => {
     enterpriseEdition.enabled = false;
     // The preview reads the bundle through what was kept of it
-    clearConfigPresetImportCache();
+    __resetConfigPresetImportCacheForTests();
     bundle.items = flagged().map((family) => ({ type: family.id, id: family.id, path: `${family.directory}/${family.id}.json`, configuration: {} }));
   });
 

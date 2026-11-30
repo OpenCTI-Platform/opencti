@@ -4,9 +4,9 @@
 // time after its last use. Another node has its own copy: a miss is a read, never an error. A read that failed is not kept.
 // The attachments of the items (exclusion lists, fintel designs) are not part of it: they are read from the zip when an importer asks, which
 // downloads the zip again. A bundle with attachments is slower than one without, not slower than without this cache.
-// The entry also holds the index of the items of the types the preview lists page by page (see getConfigPresetImportIndex). It lives and dies
-// with the entry; it is made of live objects (about 250 bytes an item), which is why only the types that are paged are in it, and it is
-// not counted in the size limit: a bundle of 50 000 labels holds about 13 MB of it.
+// The index of the items of the types the preview lists page by page (see getConfigPresetImportIndex) is kept apart, in its own entries:
+// a bundle whose snapshot is too big to be kept still keeps its index, so its pages never compute the preview again. It is made of live
+// objects (about 250 bytes an item), which is why only the types that are paged are in it: a bundle of 50 000 labels holds about 13 MB of it.
 import type { ConfigPresetImportIndex } from './configPreset-import-types';
 
 export const CONFIG_PRESET_IMPORT_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -19,29 +19,36 @@ interface ConfigPresetImportCacheEntry {
   snapshot: Promise<Buffer>;
   // Known once the snapshot is read
   size: number;
+  timer?: NodeJS.Timeout;
+}
+
+interface ConfigPresetImportIndexEntry {
   // What the preview computed of the items of the paged types, shared by the callers that ask while it is computed
-  index?: Promise<ConfigPresetImportIndex>;
+  index: Promise<ConfigPresetImportIndex>;
   timer?: NodeJS.Timeout;
 }
 
 const entries = new Map<string, ConfigPresetImportCacheEntry>();
+const indexEntries = new Map<string, ConfigPresetImportIndexEntry>();
 
 const cacheKey = (userId: string, fileId: string) => `${userId}/${fileId}`;
 
-const forget = (key: string) => {
-  const entry = entries.get(key);
+const forgetIn = (map: Map<string, { timer?: NodeJS.Timeout }>, key: string) => {
+  const entry = map.get(key);
   if (entry?.timer) {
     clearTimeout(entry.timer);
   }
-  entries.delete(key);
+  map.delete(key);
 };
+const forget = (key: string) => forgetIn(entries, key);
+const forgetIndex = (key: string) => forgetIn(indexEntries, key);
 
 // Never keeps the process alive
-const armExpiry = (key: string, entry: ConfigPresetImportCacheEntry) => {
+const armExpiry = (entry: { timer?: NodeJS.Timeout }, onExpiry: () => void) => {
   if (entry.timer) {
     clearTimeout(entry.timer);
   }
-  entry.timer = setTimeout(() => forget(key), CONFIG_PRESET_IMPORT_CACHE_TTL_MS);
+  entry.timer = setTimeout(onExpiry, CONFIG_PRESET_IMPORT_CACHE_TTL_MS);
   entry.timer.unref();
 };
 
@@ -64,12 +71,12 @@ export const getConfigPresetImportSnapshot = (userId: string, fileId: string, lo
     // Used again: it lives on, and it is the most recent one
     entries.delete(key);
     entries.set(key, known);
-    armExpiry(key, known);
+    armExpiry(known, () => forget(key));
     return known.snapshot;
   }
   const entry: ConfigPresetImportCacheEntry = { snapshot: load(), size: 0 };
   entries.set(key, entry);
-  armExpiry(key, entry);
+  armExpiry(entry, () => forget(key));
   enforceLimits();
   entry.snapshot.then((snapshot) => {
     if (entries.get(key) === entry) {
@@ -88,37 +95,49 @@ export const getConfigPresetImportSnapshot = (userId: string, fileId: string, lo
   return entry.snapshot;
 };
 
-// The index of the paged types of the file, when one is kept. The entry only exists for a user who was allowed to read the file.
+// The index of the paged types of the file, when one is kept. The key holds the user: an index is only given back to the user it was
+// computed for, from a file this user was allowed to read (the callers check the access to the import before they ask).
 export const getConfigPresetImportIndex = (userId: string, fileId: string): Promise<ConfigPresetImportIndex> | undefined => {
   const key = cacheKey(userId, fileId);
-  const entry = entries.get(key);
+  const entry = indexEntries.get(key);
   if (!entry) {
     return undefined;
   }
-  // Used again: it lives on
-  armExpiry(key, entry);
+  // Used again: it lives on, and it is the most recent one
+  indexEntries.delete(key);
+  indexEntries.set(key, entry);
+  armExpiry(entry, () => forgetIndex(key));
   return entry.index;
 };
 
-// Keeps the index of the file with its entry, replacing the one kept. Nothing is kept when there is no entry (a snapshot too big to be kept),
-// and a computation that failed is not kept.
+// Keeps the index of the file, replacing the one kept, whatever the size of the snapshot. A computation that failed is not kept.
+// The oldest index goes first when there are more than CONFIG_PRESET_IMPORT_CACHE_MAX_ENTRIES.
 export const setConfigPresetImportIndex = (userId: string, fileId: string, index: Promise<ConfigPresetImportIndex>) => {
-  const entry = entries.get(cacheKey(userId, fileId));
-  if (entry) {
-    entry.index = index;
-    index.catch(() => {
-      if (entry.index === index) {
-        entry.index = undefined;
-      }
-    });
+  const key = cacheKey(userId, fileId);
+  forgetIndex(key);
+  const entry: ConfigPresetImportIndexEntry = { index };
+  indexEntries.set(key, entry);
+  armExpiry(entry, () => forgetIndex(key));
+  const keys = [...indexEntries.keys()];
+  for (let i = 0; indexEntries.size > CONFIG_PRESET_IMPORT_CACHE_MAX_ENTRIES; i += 1) {
+    forgetIndex(keys[i]);
   }
+  index.catch(() => {
+    if (indexEntries.get(key) === entry) {
+      forgetIndex(key);
+    }
+  });
 };
 
-// The file is deleted or replaced (start over, a new upload, the import): what was read of it is of no use any more
-export const dropConfigPresetImportCache = (userId: string) => {
+// Forgets what was kept of the files of one user, snapshots and indexes. The file is deleted or replaced (start over, a new upload,
+// the import): what was read of it is of no use any more
+export const dropConfigPresetImportCacheOfUser = (userId: string) => {
   [...entries.keys()].filter((key) => key.startsWith(`${userId}/`)).forEach(forget);
+  [...indexEntries.keys()].filter((key) => key.startsWith(`${userId}/`)).forEach(forgetIndex);
 };
 
-export const clearConfigPresetImportCache = () => {
+// Tests only: forgets everything, of every user, so that a test starts from an empty cache
+export const __resetConfigPresetImportCacheForTests = () => {
   [...entries.keys()].forEach(forget);
+  [...indexEntries.keys()].forEach(forgetIndex);
 };

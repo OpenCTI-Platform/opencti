@@ -13,7 +13,7 @@ vi.mock('../../../../../src/database/raw-file-storage', async (importOriginal) =
 import { loadFile } from '../../../../../src/database/file-storage';
 import { downloadFile } from '../../../../../src/database/raw-file-storage';
 import { ClientAbortError } from '../../../../../src/config/errors';
-import { clearConfigPresetImportCache } from '../../../../../src/modules/configPreset/import/configPreset-import-cache';
+import { __resetConfigPresetImportCacheForTests } from '../../../../../src/modules/configPreset/import/configPreset-import-cache';
 import { readConfigPresetImportBundle } from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
 import { CONFIG_PRESET_IMPORT_PATH } from '../../../../../src/modules/internal/document/document-types';
 import { BYPASS } from '../../../../../src/utils/access';
@@ -27,7 +27,7 @@ const tick = (ms: number) => new Promise((resolve) => {
 });
 
 afterEach(() => {
-  clearConfigPresetImportCache();
+  __resetConfigPresetImportCacheForTests();
   vi.resetAllMocks();
 });
 

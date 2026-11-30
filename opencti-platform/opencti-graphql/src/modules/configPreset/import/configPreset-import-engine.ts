@@ -29,7 +29,7 @@ import {
   readConfigPresetImportBundle,
 } from './configPreset-import-domain';
 import { resolveBundleDependencies } from './configPreset-import-bundle';
-import { dropConfigPresetImportCache } from './configPreset-import-cache';
+import { dropConfigPresetImportCacheOfUser } from './configPreset-import-cache';
 import { writeConfigPresetImportReport } from './configPreset-import-report';
 import { withConfigPresetImportLock } from './configPreset-import-lock';
 import { endConfigPresetImportRunning, findConfigPresetImportRunning, startConfigPresetImportRunning, updateConfigPresetImportRunning } from './configPreset-import-running';
@@ -147,17 +147,20 @@ const toOutput = (results: { item: ConfigPresetBundleItem; computed: ConfigPrese
 
 // Reads only: what the import would do, nothing is written, no session change, no audit event.
 // The items of the types that are listed page by page are computed, and not returned: there can be tens of thousands, and the rows of a page
-// carry their own expected result (see ConfigPresetImportItem.expected).
+// carry their own expected result (see ConfigPresetImportItem.expected). Which types they are is decided from the bundle, as the preview
+// does: nothing the preview kept is needed, a dry run on another node or after the cache expired computes its selection only.
 const dryRun = async (
   context: AuthContext,
   user: AuthUser,
-  fileId: string,
+  bundle: ConfigPresetBundle,
   items: ConfigPresetBundleItem[],
   modes: Map<string, ConfigImportMode>,
   itemOptions: ConfigPresetItemOptions,
 ): Promise<ConfigPresetImportOutput> => {
-  const results = toOutput(await computeConfigPresetItems(context, user, items, { modes, ...itemOptions }));
-  const pagedTypes = await listPagedConfigPresetImportTypes(context, user, fileId);
+  // Read once for the bundle: the items computed and the paged types agree on what the platform can use
+  const availability = await getConfigPresetFamiliesAvailability(context, bundle.items);
+  const results = toOutput(await computeConfigPresetItems(context, user, items, { modes, availability, ...itemOptions }));
+  const pagedTypes = listPagedConfigPresetImportTypes(bundle, availability);
   return { results: results.filter(({ type }) => !pagedTypes.has(type)), report_id: null, settings: null, entity_settings: null };
 };
 
@@ -318,7 +321,8 @@ export const configPresetImport = async (
   };
   if (isDryRun) {
     // No lock: a dry run writes nothing and runs even while an import is in progress
-    return dryRun(engineContext, user, fileId, (await prepare()).items, configPresetImportModes(selections), itemOptions);
+    const { bundle, items } = await prepare();
+    return dryRun(engineContext, user, bundle, items, configPresetImportModes(selections), itemOptions);
   }
   // The lock is taken first, before the zip is read and before any session read: a second import is refused at once
   return withConfigPresetImportLock(engineContext, async (lock) => {
@@ -327,7 +331,7 @@ export const configPresetImport = async (
       return await realImport(engineContext, user, lock, fileId, bundle, items, selections, itemOptions);
     } finally {
       // What the import wrote changes what the preview says: the next one is computed again
-      dropConfigPresetImportCache(user.id);
+      dropConfigPresetImportCacheOfUser(user.id);
     }
   }, async (ctx) => (await findConfigPresetImportRunning(ctx, user)).running?.name);
 };

@@ -26,11 +26,12 @@ vi.mock('../../../../../src/modules/rule/rule-import', async (importOriginal) =>
 vi.mock('../../../../../src/modules/configPreset/import/configPreset-import-domain', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../src/modules/configPreset/import/configPreset-import-domain')>()),
   readConfigPresetImportBundle: vi.fn(),
-  // The types listed page by page: none, unless a test says so
-  listPagedConfigPresetImportTypes: vi.fn(async () => new Set<string>()),
 }));
+// Nothing is kept: no preview ran
 vi.mock('../../../../../src/modules/configPreset/import/configPreset-import-cache', () => ({
-  dropConfigPresetImportCache: vi.fn(),
+  dropConfigPresetImportCacheOfUser: vi.fn(),
+  getConfigPresetImportIndex: vi.fn(() => undefined),
+  setConfigPresetImportIndex: vi.fn(),
 }));
 vi.mock('../../../../../src/modules/configPreset/import/configPreset-import-report', () => ({
   writeConfigPresetImportReport: vi.fn(async () => ({ reportId: 'report-id', folder: 'config_preset/history', fileName: 'report.json' })),
@@ -57,8 +58,8 @@ import { importConfigPresetRule, RULE_ACTIVATION_SCAN_REASON, RULE_ENGINE_DISABL
 import { RULES_DECLARATION } from '../../../../../src/domain/rules';
 import { groupStandardId } from '../../../../../src/modules/user/group-import';
 import { bundleRefused } from '../../../../../src/modules/configPreset/import/configPreset-import-bundle';
-import { listPagedConfigPresetImportTypes, readConfigPresetImportBundle } from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
-import { dropConfigPresetImportCache } from '../../../../../src/modules/configPreset/import/configPreset-import-cache';
+import { CONFIG_PRESET_IMPORT_PAGED_FROM, readConfigPresetImportBundle } from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
+import { dropConfigPresetImportCacheOfUser } from '../../../../../src/modules/configPreset/import/configPreset-import-cache';
 import { readConfigPresetImportSession } from '../../../../../src/modules/configPreset/import/configPreset-import-session-domain';
 import { configPresetImport } from '../../../../../src/modules/configPreset/import/configPreset-import-engine';
 import { CONFIG_PRESET_FAMILIES } from '../../../../../src/modules/configPreset/configPreset-registry';
@@ -215,14 +216,27 @@ describe('Config preset real import: what the items need is read a slice at a ti
   });
 
   it('computes the items of a type listed page by page on a dry run, and does not return them: its rows carry their own', async () => {
-    withBundle([...labelItems(3), roleItem(roleStandardId('Analyst'))]);
+    const count = CONFIG_PRESET_IMPORT_PAGED_FROM + 1;
+    withBundle([...labelItems(count), roleItem(roleStandardId('Analyst'))]);
     const labels = CONFIG_PRESET_FAMILIES.find(({ id }) => id === 'labels')!.importer!;
     vi.spyOn(labels, 'prepare').mockResolvedValue(undefined);
     const compute = vi.spyOn(labels, 'compute').mockResolvedValue(computedItem);
     vi.mocked(importRole).mockResolvedValue({ status: 'created', exists: false, targetId: roleStandardId('Analyst'), grantsSensitiveRights: false });
-    vi.mocked(listPagedConfigPresetImportTypes).mockResolvedValueOnce(new Set(['labels']));
     const { results } = await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }, { type: 'roles' }], true);
-    expect(compute).toHaveBeenCalledTimes(3);
+    expect(compute).toHaveBeenCalledTimes(count);
+    expect(results.map(({ type }) => type)).toEqual(['roles']);
+  });
+
+  it('computes only the selection on a dry run, with nothing kept by a preview: the paged types are known from the bundle', async () => {
+    // The cache is mocked with nothing in it: a dry run that needed the index of the preview would compute every item of the bundle
+    withBundle([...labelItems(CONFIG_PRESET_IMPORT_PAGED_FROM + 1), roleItem(roleStandardId('Analyst'))]);
+    const labels = CONFIG_PRESET_FAMILIES.find(({ id }) => id === 'labels')!.importer!;
+    const prepare = vi.spyOn(labels, 'prepare').mockResolvedValue(undefined);
+    const compute = vi.spyOn(labels, 'compute').mockResolvedValue(computedItem);
+    vi.mocked(importRole).mockResolvedValue({ status: 'created', exists: false, targetId: roleStandardId('Analyst'), grantsSensitiveRights: false });
+    const { results } = await configPresetImport(context, user, FILE_ID, [{ type: 'roles' }], true);
+    expect(prepare).not.toHaveBeenCalled();
+    expect(compute).not.toHaveBeenCalled();
     expect(results.map(({ type }) => type)).toEqual(['roles']);
   });
 
@@ -310,18 +324,18 @@ describe('Config preset import and the bundle kept for the wizard', () => {
 
   it('forgets what was kept once the import ran, as the preview says something else after it', async () => {
     withBundle([roleItem(roleStandardId('Analyst'))]);
-    vi.mocked(dropConfigPresetImportCache).mockClear();
+    vi.mocked(dropConfigPresetImportCacheOfUser).mockClear();
     await configPresetImport(context, user, FILE_ID, selections, true);
-    expect(dropConfigPresetImportCache).not.toHaveBeenCalled();
+    expect(dropConfigPresetImportCacheOfUser).not.toHaveBeenCalled();
     await configPresetImport(context, user, FILE_ID, selections, false);
-    expect(dropConfigPresetImportCache).toHaveBeenCalledWith(user.id);
+    expect(dropConfigPresetImportCacheOfUser).toHaveBeenCalledWith(user.id);
   });
 
   it('forgets it when the import fails too', async () => {
     withBundle([roleItem(roleStandardId('Analyst'))]);
     vi.mocked(readConfigPresetImportBundle).mockRejectedValueOnce(new Error('unreadable'));
-    vi.mocked(dropConfigPresetImportCache).mockClear();
+    vi.mocked(dropConfigPresetImportCacheOfUser).mockClear();
     await expect(configPresetImport(context, user, FILE_ID, selections, false)).rejects.toThrow('unreadable');
-    expect(dropConfigPresetImportCache).toHaveBeenCalledWith(user.id);
+    expect(dropConfigPresetImportCacheOfUser).toHaveBeenCalledWith(user.id);
   });
 });

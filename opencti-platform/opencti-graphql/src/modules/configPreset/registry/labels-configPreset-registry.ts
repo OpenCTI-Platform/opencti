@@ -70,6 +70,7 @@ const labelsImporter: ConfigPresetImporter = {
 // Labels: paged and searched through the label domain. A label has no copy, an import overwrites.
 export const labelsFamily: ConfigPresetFamilyDefinition = {
   importer: labelsImporter,
+  importPaged: true,
   id: LABELS_FAMILY_ID,
   label: 'Labels',
   description: 'Labels and their colors',

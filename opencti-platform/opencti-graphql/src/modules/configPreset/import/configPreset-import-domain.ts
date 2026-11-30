@@ -28,7 +28,7 @@ import {
   throwIfConfigPresetRequestAborted,
 } from './configPreset-import-utils';
 import { applyConfigPresetImportEvent, checkConfigPresetImportNotApplying } from './configPreset-import-session-domain';
-import { dropConfigPresetImportCache, getConfigPresetImportIndex, getConfigPresetImportSnapshot, setConfigPresetImportIndex } from './configPreset-import-cache';
+import { dropConfigPresetImportCacheOfUser, getConfigPresetImportIndex, getConfigPresetImportSnapshot, setConfigPresetImportIndex } from './configPreset-import-cache';
 import {
   CONFIG_PRESET_IMPORT_MAX_ZIP_SIZE,
   type ConfigPresetItemKey,
@@ -118,7 +118,7 @@ export const configPresetImportUpload = async (context: AuthContext, user: AuthU
   }
   await deleteOtherUploads(context, user, upload.id);
   // What was kept of the previous zip is of no use any more
-  dropConfigPresetImportCache(user.id);
+  dropConfigPresetImportCacheOfUser(user.id);
   return upload;
 };
 
@@ -337,8 +337,7 @@ export const buildConfigPresetImportTypes = (
   });
 };
 
-// A type with more items than this is listed page by page, when nothing in it asks the user for anything: a credential, a service account and a
-// mode are chosen item by item in the dialog, which needs those items in hand, and such a type has dozens of items, not thousands.
+// A type with more items than this is listed page by page, when its family allows it (importPaged)
 export const CONFIG_PRESET_IMPORT_PAGED_FROM = 200;
 // What a paged type lists in the preview: the next pages come from configPresetImportItems
 export const CONFIG_PRESET_IMPORT_FIRST_PAGE_SIZE = CONFIG_PRESET_FIRST_PAGE_SIZE;
@@ -348,11 +347,20 @@ const CONFIG_PRESET_IMPORT_MAX_PAGE_SIZE = 200;
 // What reading the zip weighs in the preview of a bundle that is not kept yet
 const PREVIEW_READ_SHARE = 0.25;
 
-const isPagedConfigPresetImportType = (type: ConfigPresetImportType) => {
-  return !type.lockedByEnterpriseEdition
-    && type.items.length > CONFIG_PRESET_IMPORT_PAGED_FROM
-    && type.modes.length <= 1
-    && type.items.every((item) => item.credentials.length === 0 && !item.serviceAccountRequired);
+// The types of the bundle that are listed page by page, the ones whose items a dry run does not return. Decided from the bundle and the
+// families alone, nothing is computed: the preview and the dry run ask the same question, and a dry run never needs what the preview kept.
+// A family asks the user for nothing when it allows paging (importPaged): a credential, a service account and a mode are chosen item by
+// item in the dialog, which needs those items in hand.
+// availability: the families the platform can use, for the families of the bundle (a locked family lists no item)
+export const listPagedConfigPresetImportTypes = (bundle: ConfigPresetBundle, availability: Map<string, boolean>): Set<string> => {
+  const counts = new Map<string, number>();
+  bundle.items.forEach(({ type }) => counts.set(type, (counts.get(type) ?? 0) + 1));
+  return new Set(CONFIG_PRESET_FAMILIES
+    .filter((family) => family.importPaged
+      && availability.get(family.id) === true
+      && getConfigPresetFamilyModes(family).length <= 1
+      && (counts.get(family.id) ?? 0) > CONFIG_PRESET_IMPORT_PAGED_FROM)
+    .map(({ id }) => id));
 };
 
 // The preview of a bundle: every type, a paged one with its first page only. The index holds all the items of the paged types.
@@ -362,11 +370,12 @@ const computeConfigPresetImportPreviewTypes = async (context: AuthContext, user:
   const ordered = resolveBundleDependencies(bundle, keys);
   const availability = await getConfigPresetFamiliesAvailability(context, ordered);
   const results = await computeConfigPresetItems(context, user, ordered, { availability, onProgress });
+  const pagedTypes = listPagedConfigPresetImportTypes(bundle, availability);
   const index: ConfigPresetImportIndex = new Map();
   // What the import would do with each item when everything is selected: the rows of a paged type show it, a dry run does not return it
   const expected = new Map(results.map(({ item, computed }) => [`${item.type}/${item.id}`, { status: CONFIG_PRESET_RESULT_STATUSES[computed.status] as ConfigPresetImportExpected['status'], reason: computed.reason ?? null, code: computed.code ?? null }]));
   const types = buildConfigPresetImportTypes(bundle, results, availability).map((type) => {
-    if (!isPagedConfigPresetImportType(type)) {
+    if (!pagedTypes.has(type.key)) {
       return type;
     }
     const items = type.items.map((item) => ({ ...item, expected: expected.get(`${type.key}/${item.key}`) ?? null }));
@@ -406,23 +415,19 @@ export const findConfigPresetImportPreviewProgress = (context: AuthContext, user
   return getConfigPresetImportPreviewProgress(user.id, fileId);
 };
 
-// The index of a file: the one the preview kept, else computed now (another node, or what was kept expired) and kept for the next pages
+// The index of a file: the one the preview kept, else computed now (another node, or what was kept expired) and kept for the next pages.
+// Only the pages read it: the caller checked the access to the import.
 const loadConfigPresetImportIndex = (context: AuthContext, user: AuthUser, fileId: string): Promise<ConfigPresetImportIndex> => {
   const kept = getConfigPresetImportIndex(user.id, fileId);
   if (kept) {
     return kept;
   }
-  // Reading the bundle creates the entry the index is kept in. The index is shared by the pages that ask for it: it is not tied to the request
-  // that started it, which can be cancelled while another one waits for it.
+  // Kept at once, so the pages that ask while it is computed share it; a read that fails (a file that is gone, or not this user's) is not kept.
+  // The index is not tied to the request that started it, which can be cancelled while another one waits for it.
   const shared = detachConfigPresetImportContext(context);
   const computing = readConfigPresetImportBundle(shared, user, fileId).then(async (bundle) => (await computeConfigPresetImportPreviewTypes(shared, user, bundle)).index);
   setConfigPresetImportIndex(user.id, fileId, computing);
   return computing;
-};
-
-// The types of the file that are listed page by page, the ones whose items a dry run does not return
-export const listPagedConfigPresetImportTypes = async (context: AuthContext, user: AuthUser, fileId: string): Promise<Set<string>> => {
-  return new Set((await loadConfigPresetImportIndex(context, user, fileId)).keys());
 };
 
 // One page of the items of a paged type, searched and filtered in memory: nothing is computed, the preview did. The cursor is the position

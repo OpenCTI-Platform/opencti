@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ConfigPresetImportItem } from '../../../../../src/generated/graphql';
-import { buildConfigPresetImportTypes, findConfigPresetImportItems } from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
-import { clearConfigPresetImportCache, getConfigPresetImportSnapshot, setConfigPresetImportIndex } from '../../../../../src/modules/configPreset/import/configPreset-import-cache';
+import {
+  buildConfigPresetImportTypes,
+  CONFIG_PRESET_IMPORT_PAGED_FROM,
+  findConfigPresetImportItems,
+  listPagedConfigPresetImportTypes,
+} from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
+import { __resetConfigPresetImportCacheForTests, setConfigPresetImportIndex } from '../../../../../src/modules/configPreset/import/configPreset-import-cache';
+import { CONFIG_PRESET_FAMILIES } from '../../../../../src/modules/configPreset/configPreset-registry';
+import { getConfigPresetFamilyModes } from '../../../../../src/modules/configPreset/import/configPreset-import-utils';
 import type { ConfigPresetBundle, ConfigPresetBundleItem, ConfigPresetComputedItem } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
 import type { AuthContext, AuthUser } from '../../../../../src/types/user';
 
@@ -23,9 +30,8 @@ const labelItem = (index: number, conflict = false): ConfigPresetImportItem => (
   dependsOn: [],
 });
 
-// What the preview keeps for the next pages: an entry of the cache for the file, with the index of the paged types
+// What the preview keeps for the next pages: the index of the paged types of the file
 const keepIndex = async (items: ConfigPresetImportItem[]) => {
-  await getConfigPresetImportSnapshot(user.id, FILE_ID, async () => Buffer.from('{}'));
   setConfigPresetImportIndex(user.id, FILE_ID, Promise.resolve(new Map([['labels', items]])));
 };
 const page = (args: Partial<Parameters<typeof findConfigPresetImportItems>[2]> = {}) => {
@@ -34,10 +40,10 @@ const page = (args: Partial<Parameters<typeof findConfigPresetImportItems>[2]> =
 const keys = (connection: Awaited<ReturnType<typeof page>>) => connection.edges.map(({ node }) => node.key);
 
 beforeEach(() => {
-  clearConfigPresetImportCache();
+  __resetConfigPresetImportCacheForTests();
 });
 afterEach(() => {
-  clearConfigPresetImportCache();
+  __resetConfigPresetImportCacheForTests();
 });
 
 describe('Config preset import: the pages of a type', () => {
@@ -114,5 +120,31 @@ describe('Config preset import: the counts of a type', () => {
     expect(types[0].items).toEqual([]);
     expect(types[0].itemsPageInfo.globalCount).toBe(0);
     expect(types[0].conflictsCount).toBe(0);
+  });
+});
+
+describe('Config preset import: the types listed page by page', () => {
+  const itemsOf = (type: string, count: number): ConfigPresetBundleItem[] => Array.from({ length: count }, (_, i) => ({ type, id: `${type}--${i}`, path: `${type}/${i}.json`, configuration: {} }));
+  const bundleOf = (...items: ConfigPresetBundleItem[][]) => ({ metadata: {}, items: items.flat(), dependencies: {}, ignored: [] }) as unknown as ConfigPresetBundle;
+  const many = CONFIG_PRESET_IMPORT_PAGED_FROM + 1;
+
+  it('pages a type of a family that allows it, from more items than the limit, counted in the whole bundle', () => {
+    const available = new Map([['labels', true], ['vocabularies', true]]);
+    expect(listPagedConfigPresetImportTypes(bundleOf(itemsOf('labels', many), itemsOf('vocabularies', CONFIG_PRESET_IMPORT_PAGED_FROM)), available)).toEqual(new Set(['labels']));
+  });
+
+  it('does not page a family the platform cannot use, nor one that does not allow it, whatever its number of items', () => {
+    expect(listPagedConfigPresetImportTypes(bundleOf(itemsOf('labels', many)), new Map([['labels', false]]))).toEqual(new Set());
+    expect(listPagedConfigPresetImportTypes(bundleOf(itemsOf('labels', many)), new Map())).toEqual(new Set());
+    const unpaged = new Map([['roles', true], ['connectors', true]]);
+    expect(listPagedConfigPresetImportTypes(bundleOf(itemsOf('roles', many), itemsOf('connectors', many)), unpaged)).toEqual(new Set());
+  });
+
+  // The rows of a paged type are listed from what the preview kept: a family whose items ask for a mode, a credential or a service account
+  // must be listed whole. Allowing paging on a family is a decision: this list changes with it.
+  it('is allowed only on the families whose items ask the user for nothing', () => {
+    const paged = CONFIG_PRESET_FAMILIES.filter(({ importPaged }) => importPaged);
+    paged.forEach((family) => expect(getConfigPresetFamilyModes(family)).toHaveLength(1));
+    expect(paged.map(({ id }) => id).sort()).toEqual(['caseTemplates', 'killChainPhases', 'labels', 'markings', 'statusTemplates', 'vocabularies']);
   });
 });
