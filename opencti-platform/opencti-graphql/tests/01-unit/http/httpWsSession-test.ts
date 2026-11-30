@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getSessionMiddleware, isSessionStoredByRawId } from '../../../src/database/session';
-import { assertWsSessionStored, onWsSessionConnect } from '../../../src/http/httpWsSession';
+import { assertWsSessionStored, onWsSessionConnect, parseSessionCheckTtl } from '../../../src/http/httpWsSession';
 
 vi.mock('../../../src/database/session', () => ({
   getSessionMiddleware: vi.fn(),
@@ -162,5 +162,20 @@ describe('assertWsSessionStored', () => {
     await expect(assertWsSessionStored(socket, undefined)).rejects.toThrow('User must be authenticated');
     expect(isSessionStoredByRawId).not.toHaveBeenCalled();
     expect(socket.close).toHaveBeenCalledWith(4401, 'Unauthorized');
+  });
+});
+
+describe('parseSessionCheckTtl', () => {
+  it('should read a number of milliseconds, given as a number or as a string (environment variable)', () => {
+    expect(parseSessionCheckTtl(2000)).toBe(2000);
+    expect(parseSessionCheckTtl('2000')).toBe(2000);
+    // A string would otherwise be concatenated to the date, giving a deadline never reached
+    expect(Date.now() + parseSessionCheckTtl('5000')).toBeLessThan(Date.now() + 5001);
+  });
+
+  it('should fall back to 5000 for a missing, empty, invalid or not positive value', () => {
+    [undefined, null, '', ' ', 'abc', 0, -1, Infinity, NaN, {}].forEach((value) => {
+      expect(parseSessionCheckTtl(value)).toBe(5000);
+    });
   });
 });
