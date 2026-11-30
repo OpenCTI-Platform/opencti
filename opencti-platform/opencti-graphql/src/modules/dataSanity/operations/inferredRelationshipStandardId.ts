@@ -76,6 +76,10 @@ const waitForTaskResponse = async (taskId: string, type: string) => {
   if (taskStatus.response.canceled) {
     throw DatabaseError('Inferred standard_id rewrite task was cancelled, request a new run', { taskId, reason: taskStatus.response.canceled });
   }
+  // A timed out task stops early: the documents left keep their former standard_id
+  if (taskStatus.response.timed_out) {
+    throw DatabaseError('Inferred standard_id rewrite task timed out, request a new run', { taskId, updated: taskStatus.response.updated });
+  }
   return taskStatus.response;
 };
 
@@ -126,7 +130,7 @@ export const inferredRelationshipStandardIdDryRun = async (): Promise<SanityOper
   let total = 0;
   const detail: Record<string, number> = {};
   for (const type of INFERRED_STANDARD_ID_TYPES) {
-    const count = await elRawCount({ index: READ_INDEX_INFERRED_RELATIONSHIPS, body: { query: needsRewriteQuery(type) } });
+    const count = await elRawCount({ index: READ_INDEX_INFERRED_RELATIONSHIPS, body: { query: needsRewriteQuery(type) } }, { failOnShardFailures: true });
     detail[type] = count;
     total += count;
   }

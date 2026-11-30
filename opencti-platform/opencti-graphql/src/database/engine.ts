@@ -703,12 +703,14 @@ export const elRawBulk = async (context: AuthContext, args: any) => {
 };
 export const elRawUpdateByQuery = async (query: any, opts: { retry?: boolean } = {}) => {
   const { retry = true } = opts;
+  // Without retry, the client must not resend the request either
+  const requestOptions = retry ? {} : { maxRetries: 0 };
   const rawUpdateOperation = async () => {
     if (isElkEngine(engine)) {
-      const r = await engine.updateByQuery(query);
+      const r = await engine.updateByQuery(query, requestOptions);
       return oebp(r);
     }
-    const r_1 = await engine.updateByQuery(query);
+    const r_1 = await engine.updateByQuery(query, requestOptions);
     return oebp(r_1);
   };
   return retry ? retryElOperations(rawUpdateOperation) : rawUpdateOperation();
@@ -1689,17 +1691,18 @@ export const elLoadBy = async <T extends BasicStoreBase>(
   return R.head(hits);
 };
 
-export const elRawCount = async (query: any): Promise<number> => {
+export const elRawCount = async (query: any, opts: { failOnShardFailures?: boolean } = {}): Promise<number> => {
+  const toCount = (data: any) => {
+    const body = oebp(data);
+    if (opts.failOnShardFailures && body._shards?.failed > 0) {
+      throw EngineShardsError({ shards: body._shards });
+    }
+    return body.count;
+  };
   if (isElkEngine(engine)) {
-    return engine.count(query)
-      .then((data) => {
-        return oebp(data).count;
-      });
+    return engine.count(query).then(toCount);
   }
-  return engine.count(query)
-    .then((data) => {
-      return oebp(data).count;
-    });
+  return engine.count(query).then(toCount);
 };
 
 export const elCardinalityCount = async (

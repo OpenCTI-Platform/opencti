@@ -118,7 +118,7 @@ logged every minute.
 When the rule engine updates a relationship during a pass, the operation runs another pass on the
 relationships left, up to 3 passes in total. The operation is marked as failed if the rule engine
 still updated relationships during the third pass, if some documents could not be updated, or if
-its Elasticsearch or OpenSearch task fails or is cancelled: run it again with
+its Elasticsearch or OpenSearch task fails, times out or is cancelled: run it again with
 [Request to run an operation](#request-to-run-an-operation). It then only processes what is left.
 
 !!! warning "While the operation runs"
@@ -149,3 +149,4 @@ its Elasticsearch or OpenSearch task fails or is cancelled: run it again with
 
     [Estimate impacted data](#estimate-impacted-data) counts the inferred relationships and
     sightings that still have a former `standard_id`. It returns 0 once the operation is completed.
+    If a shard of the index fails to answer, the estimate fails instead of returning a lower count.

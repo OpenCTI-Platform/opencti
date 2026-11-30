@@ -121,6 +121,11 @@ describe('Operation inferredRelationshipStandardId task handling', () => {
     await expect(rewriteInferredStandardIds(ABSTRACT_STIX_CORE_RELATIONSHIP, 250)).rejects.toThrow('was cancelled');
   });
 
+  it('should fail when the task timed out before the end', async () => {
+    (elGetTask as any).mockResolvedValue(taskResponse({ updated: 3, version_conflicts: 0, timed_out: true }));
+    await expect(rewriteInferredStandardIds(ABSTRACT_STIX_CORE_RELATIONSHIP, 250)).rejects.toThrow('timed out, request a new run');
+  });
+
   it('should still rewrite the sightings when the relationships fail, then fail', async () => {
     (elGetTask as any)
       .mockResolvedValueOnce(taskResponse({ updated: 0, version_conflicts: 0, failures: [{ cause: 'mapping' }] }))
@@ -135,6 +140,8 @@ describe('Operation inferredRelationshipStandardId task handling', () => {
     const result = await inferredRelationshipStandardIdDryRun();
     expect(result).toEqual({ impact: { total: 4, detail: { [ABSTRACT_STIX_CORE_RELATIONSHIP]: 3, [STIX_SIGHTING_RELATIONSHIP]: 1 } } });
     expect((elRawCount as any).mock.calls[0][0].index).toBe(READ_INDEX_INFERRED_RELATIONSHIPS);
+    // A shard failure must fail the estimate instead of undercounting
+    expect((elRawCount as any).mock.calls[0][1]).toEqual({ failOnShardFailures: true });
     expect(JSON.stringify((elRawCount as any).mock.calls[0][0].body.query)).toContain('"script"');
   });
 
