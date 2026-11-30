@@ -336,15 +336,6 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
               </Grid>
               <Grid size={6}>
                 <Label>
-                  {t_i18n('Automatic trigger')}
-                </Label>
-                <ItemBoolean
-                  status={connectorTriggerStatus.status}
-                  label={connectorTriggerStatus.label}
-                />
-              </Grid>
-              <Grid size={connectorFiltersEnabled ? 6 : 12}>
-                <Label>
                   {t_i18n('Scope')}
                 </Label>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
@@ -356,8 +347,17 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
                   ))}
                 </Box>
               </Grid>
+              <Grid size={12}>
+                <Label>
+                  {t_i18n('Automatic trigger')}
+                </Label>
+                <ItemBoolean
+                  status={connectorTriggerStatus.status}
+                  label={connectorTriggerStatus.label}
+                />
+              </Grid>
               {connectorFiltersEnabled && (
-                <Grid size={6}>
+                <Grid size={12}>
                   <Label action={(
                     <Tooltip
                       title={t_i18n('Trigger filters can be used to trigger automatically this connector on entities matching the filters and scope.')}
@@ -368,16 +368,14 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
                   >
                     {t_i18n('Trigger filters')}
                   </Label>
-                  <Box sx={{ overflow: 'hidden' }}>
-                    <FiltersWithIconButton
-                      filters={filters}
-                      helpers={helpers}
-                      availableFilterKeys={connectorAvailableFilterKeys}
-                      keepDeletedCustomFieldFilters
-                      searchContext={filtersSearchContext}
-                      entityTypes={connectorFiltersScope}
-                    />
-                  </Box>
+                  <FiltersWithIconButton
+                    filters={filters}
+                    helpers={helpers}
+                    availableFilterKeys={connectorAvailableFilterKeys}
+                    keepDeletedCustomFieldFilters
+                    searchContext={filtersSearchContext}
+                    entityTypes={connectorFiltersScope}
+                  />
                 </Grid>
               )}
               <Security needs={[SETTINGS_SETACCESSES]}>
