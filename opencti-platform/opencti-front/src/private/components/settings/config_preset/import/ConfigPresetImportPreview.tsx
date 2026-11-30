@@ -560,7 +560,8 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     const itemLabel = item.translatable ? t_i18n(item.label) : item.label;
     if (isCredentialsLocked(type.key, item)) {
       return (
-        <div data-testid={`config-preset-import-item-${type.key}-${item.key}`}>
+        // Its button and its choice end where the ones of the other rows do, before the chevron of the type
+        <div data-testid={`config-preset-import-item-${type.key}-${item.key}`} style={{ paddingRight: theme.spacing(4) }}>
           <ConfigPresetCredentialsItemRow
             label={itemLabel}
             actions={item.conflict && type.modes.length > 1 && (
