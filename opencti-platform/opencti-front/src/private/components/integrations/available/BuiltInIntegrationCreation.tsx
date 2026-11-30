@@ -1,4 +1,5 @@
 import React from 'react';
+import { useNavigate } from 'react-router';
 import SyncCreation from '@components/data/sync/SyncCreation';
 import IngestionTaxiiCreation from '@components/data/ingestionTaxii/IngestionTaxiiCreation';
 import IngestionTaxiiCollectionCreation from '@components/data/ingestionTaxiiCollection/IngestionTaxiiCollectionCreation';
@@ -7,7 +8,7 @@ import { IngestionCsvCreationContainer } from '@components/data/ingestionCsv/Ing
 import { IngestionJsonCreationContainer } from '@components/data/ingestionJson/IngestionJsonCreation';
 import FormCreationContainer from '@components/data/forms/FormCreationContainer';
 import { IngestionRssLinesDataTableQuery$variables } from '@components/data/ingestionRss/__generated__/IngestionRssLinesDataTableQuery.graphql';
-import { BuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
+import { BuiltInIntegrationKind, builtInIntegrationDetailUrl } from '@components/integrations/available/builtInIntegrations';
 
 interface BuiltInIntegrationCreationProps {
   activeKind: BuiltInIntegrationKind | null;
@@ -16,44 +17,55 @@ interface BuiltInIntegrationCreationProps {
 
 // Hosts the existing per-kind creation drawers, driven from the catalog cards.
 // Every drawer stays mounted (closed) so opening one plays the standard
-// slide-in transition instead of appearing already open.
+// slide-in transition instead of appearing already open. Once a feed is
+// created, the user lands on its page, where it can be started (as for a
+// deployed connector).
 const BuiltInIntegrationCreation = ({ activeKind, onClose }: BuiltInIntegrationCreationProps) => {
+  const navigate = useNavigate();
+  const openCreated = (kind: BuiltInIntegrationKind) => (id: string) => navigate(builtInIntegrationDetailUrl(kind, id));
   return (
     <>
       <SyncCreation
         open={activeKind === 'sync'}
         handleClose={onClose}
+        onCreated={openCreated('sync')}
       />
       <IngestionTaxiiCreation
         triggerButton={false}
         open={activeKind === 'taxii'}
         handleClose={onClose}
+        onCreated={openCreated('taxii')}
       />
       <IngestionTaxiiCollectionCreation
         open={activeKind === 'taxii-push'}
         handleClose={onClose}
+        onCreated={openCreated('taxii-push')}
       />
       <IngestionRssCreation
         triggerButton={false}
         open={activeKind === 'rss'}
         handleClose={onClose}
+        onCreated={openCreated('rss')}
         paginationOptions={{ count: 25 } as IngestionRssLinesDataTableQuery$variables}
       />
       <IngestionCsvCreationContainer
         triggerButton={false}
         open={activeKind === 'csv'}
         handleClose={onClose}
+        onCreated={openCreated('csv')}
       />
       <IngestionJsonCreationContainer
         triggerButton={false}
         open={activeKind === 'json'}
         handleClose={onClose}
+        onCreated={openCreated('json')}
         isDuplicated={false}
       />
       <FormCreationContainer
         triggerButton={false}
         open={activeKind === 'form'}
         handleClose={onClose}
+        onCreated={openCreated('form')}
       />
     </>
   );

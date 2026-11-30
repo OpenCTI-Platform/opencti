@@ -1,4 +1,5 @@
 import React, { useContext } from 'react';
+import { useNavigate } from 'react-router';
 import ToggleButton from '@mui/material/ToggleButton';
 import { HubOutlined } from '@mui/icons-material';
 import IngestionCsvImport from '@components/data/ingestionCsv/IngestionCsvImport';
@@ -9,7 +10,7 @@ import IngestionJsonImport from '@components/data/ingestionJson/IngestionJsonImp
 import IngestionTaxiiCollectionImport from '@components/data/ingestionTaxiiCollection/IngestionTaxiiCollectionImport';
 import FormImport from '@components/data/forms/FormImport';
 import { IngestionRssLinesDataTableQuery$variables } from '@components/data/ingestionRss/__generated__/IngestionRssLinesDataTableQuery.graphql';
-import { BuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
+import { BuiltInIntegrationKind, builtInIntegrationDetailUrl } from '@components/integrations/available/builtInIntegrations';
 import { useFormatter } from '../../../../components/i18n';
 import { UserContext } from '../../../../utils/hooks/useAuth';
 import { isNotEmptyField } from '../../../../utils/utils';
@@ -43,30 +44,42 @@ interface BuiltInIntegrationImportProps {
 
 // Configuration import (JSON file upload, or XTM Hub deep link download) for a
 // built-in ingestion method: reuses the per-kind import components, which open
-// the matching creation drawer prefilled with the parsed configuration.
+// the matching creation drawer prefilled with the parsed configuration. Once the
+// feed is created, the user lands on its page, where it can be started.
 export const BuiltInIntegrationImport = ({ kind, hideTrigger, onClose, onBundleImported }: BuiltInIntegrationImportProps) => {
+  const navigate = useNavigate();
+  const onCreated = (id: string) => navigate(builtInIntegrationDetailUrl(kind, id));
   switch (kind) {
     case 'sync':
-      return <SyncImport paginationOptions={{}} hideTrigger={hideTrigger} onClose={onClose} />;
+      return <SyncImport paginationOptions={{}} hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} />;
     case 'taxii':
-      return <IngestionTaxiiImport paginationOptions={{}} hideTrigger={hideTrigger} onClose={onClose} onBundleImported={onBundleImported} />;
+      return (
+        <IngestionTaxiiImport
+          paginationOptions={{}}
+          hideTrigger={hideTrigger}
+          onClose={onClose}
+          onCreated={onCreated}
+          onBundleImported={onBundleImported}
+        />
+      );
     case 'rss':
       return (
         <IngestionRssImport
           paginationOptions={{ count: 25 } as IngestionRssLinesDataTableQuery$variables}
           hideTrigger={hideTrigger}
           onClose={onClose}
+          onCreated={onCreated}
           onBundleImported={onBundleImported}
         />
       );
     case 'csv':
-      return <IngestionCsvImport hideTrigger={hideTrigger} onClose={onClose} onBundleImported={onBundleImported} />;
+      return <IngestionCsvImport hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} onBundleImported={onBundleImported} />;
     case 'taxii-push':
-      return <IngestionTaxiiCollectionImport hideTrigger={hideTrigger} onClose={onClose} />;
+      return <IngestionTaxiiCollectionImport hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} />;
     case 'json':
-      return <IngestionJsonImport hideTrigger={hideTrigger} onClose={onClose} onBundleImported={onBundleImported} />;
+      return <IngestionJsonImport hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} onBundleImported={onBundleImported} />;
     case 'form':
-      return <FormImport hideTrigger={hideTrigger} onClose={onClose} />;
+      return <FormImport hideTrigger={hideTrigger} onClose={onClose} onCreated={onCreated} />;
     default:
       return null;
   }

@@ -1,5 +1,6 @@
 import Button from '@common/button/Button';
 import { FormCreationQuery } from '@components/data/forms/__generated__/FormCreationQuery.graphql';
+import type { FormCreationMutation$data } from '@components/data/forms/__generated__/FormCreationMutation.graphql';
 import { FormLinesPaginationQuery$variables } from '@components/data/forms/__generated__/FormLinesPaginationQuery.graphql';
 import { Field, Form, Formik } from 'formik';
 import { FormikHelpers } from 'formik/dist/types';
@@ -35,6 +36,8 @@ const formCreationMutation = graphql`
 interface FormCreationProps {
   queryRef: PreloadedQuery<FormCreationQuery>;
   handleClose: () => void;
+  // Called with the id of the created form, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   paginationOptions: FormLinesPaginationQuery$variables;
   formData?: { id: string; name: string; description?: string; form_schema?: string; active?: boolean }; // For duplication
 }
@@ -65,6 +68,7 @@ export const formCreationQuery = graphql`
 const FormCreation: FunctionComponent<FormCreationProps> = ({
   queryRef,
   handleClose,
+  onCreated,
   paginationOptions,
   formData,
 }) => {
@@ -199,9 +203,11 @@ const FormCreation: FunctionComponent<FormCreationProps> = ({
       },
       optimisticUpdater: undefined,
       optimisticResponse: undefined,
-      onCompleted: () => {
+      onCompleted: (response: FormCreationMutation$data) => {
         setSubmitting(false);
         handleClose();
+        const createdId = response.formAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
       onError: (error: Error) => {
         handleError(error);
