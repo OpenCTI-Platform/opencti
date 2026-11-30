@@ -19,14 +19,13 @@ import {
   deserializeFilterGroupForFrontend,
   emptyFilterGroup,
   getDefaultFilterObject,
-  getStixFiltersDisplayedKeys,
   serializeFilterGroupForBackend,
   useFilterDefinition,
   useStixFilters,
 } from '../../../../utils/filters/filtersUtils';
 import { dayStartDate, formatTimeForToday, parse } from '../../../../utils/Time';
 import NotifierField from '../../common/form/NotifierField';
-import Filters from '../../common/lists/Filters';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { TriggerEditionOverview_trigger$key } from './__generated__/TriggerEditionOverview_trigger.graphql';
 import { TriggerEventType } from './__generated__/TriggerLiveCreationKnowledgeMutation.graphql';
 import { TriggersLinesPaginationQuery$variables } from './__generated__/TriggersLinesPaginationQuery.graphql';
@@ -34,7 +33,6 @@ import TriggersField from './TriggersField';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import SwitchField from '../../../../components/fields/SwitchField';
-import { useTheme } from '@mui/material/styles';
 
 export const triggerMutationFieldPatch = graphql`
   mutation TriggerEditionOverviewFieldPatchMutation(
@@ -94,7 +92,6 @@ interface TriggerEditionFormValues {
 
 const TriggerEditionOverview: FunctionComponent<TriggerEditionOverviewProps> = ({ data, handleClose, paginationOptions }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
   const stixFilters = useStixFilters();
   const defaultInstanceTriggerFilters = {
     ...emptyFilterGroup,
@@ -470,48 +467,32 @@ const TriggerEditionOverview: FunctionComponent<TriggerEditionOverviewProps> = (
           />
           {trigger.trigger_type === 'live' && (
             <span>
-              <Box sx={{
-                marginTop: '20px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: theme.spacing(1),
-                marginBottom: theme.spacing(1),
-              }}
-              >
-                {!instanceTrigger
-                  && (
-                    <Filters
-                      availableFilterKeys={stixFilters}
-                      helpers={helpers}
-                      searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering'] }}
-                    />
-                  )
-                }
-              </Box>
-
               {instanceTrigger
                 ? (
-                    <FilterIconButton
-                      filters={instanceTriggerFilters}
-                      helpers={{
-                        ...instanceTriggerFiltersHelpers,
-                        handleSwitchLocalMode: () => undefined, // connectedToId filter can only have the 'or' local mode
-                      }}
-                      redirection
-                      entityTypes={['Instance']}
-                      filtersRestrictions={{ preventLocalModeSwitchingFor: ['connectedToId'], preventRemoveFor: ['connectedToId'] }}
-                    />
+                    <Box sx={{ marginTop: '20px' }}>
+                      <FilterIconButton
+                        filters={instanceTriggerFilters}
+                        helpers={{
+                          ...instanceTriggerFiltersHelpers,
+                          handleSwitchLocalMode: () => undefined, // connectedToId filter can only have the 'or' local mode
+                        }}
+                        redirection
+                        entityTypes={['Instance']}
+                        filtersRestrictions={{ preventLocalModeSwitchingFor: ['connectedToId'], preventRemoveFor: ['connectedToId'] }}
+                      />
+                    </Box>
                   ) : (
-                    <FilterIconButton
+                    <FiltersWithIconButton
                       filters={filters}
                       helpers={helpers}
+                      availableFilterKeys={stixFilters}
+                      keepDeletedCustomFieldFilters
                       redirection
-                      searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
+                      searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering'] }}
                       entityTypes={['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering']}
-                      availableFilterKeys={getStixFiltersDisplayedKeys(stixFilters, filters)}
+                      sx={{ marginTop: '20px' }}
                     />
-                  )
-              }
+                  )}
             </span>
           )}
         </Form>
