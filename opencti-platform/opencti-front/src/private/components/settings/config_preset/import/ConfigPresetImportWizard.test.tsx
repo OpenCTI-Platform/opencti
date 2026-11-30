@@ -1323,7 +1323,7 @@ describe('ConfigPresetImportWizard', () => {
       await rendered.user.click(screen.getByRole('button', { name: 'Enter the configuration of MITRE' }));
       await rendered.user.type(screen.getByLabelText(/MITRE_API_KEY/), 'secret-key');
       await rendered.user.click(screen.getByRole('button', { name: 'Save' }));
-      expect(await screen.findByRole('button', { name: 'Configuration' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Edit configuration' })).toBeInTheDocument();
       expect(checkbox('MITRE')).toBeInTheDocument();
     });
 
@@ -1381,7 +1381,7 @@ describe('ConfigPresetImportWizard', () => {
     it('lets the secrets be changed once entered', async () => {
       const rendered = await openPreview(session(), previewWithConnector);
       await enterCredentials(rendered);
-      await rendered.user.click(await screen.findByRole('button', { name: 'Configuration' }));
+      await rendered.user.click(await screen.findByRole('button', { name: 'Edit configuration' }));
       expect(screen.getByLabelText(/MITRE_API_KEY/)).toHaveValue('secret-key');
     });
 

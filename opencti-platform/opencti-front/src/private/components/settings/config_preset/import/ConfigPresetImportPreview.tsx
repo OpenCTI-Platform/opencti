@@ -607,7 +607,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
               )}
               {hasCredentials && (
                 <Button variant="secondary" size="small" disabled={isStarting} onClick={() => setCredentialsItem({ typeKey: type.key, item })}>
-                  {t_i18n('Configuration')}
+                  {t_i18n('Edit configuration')}
                 </Button>
               )}
               {hasChoice && (
