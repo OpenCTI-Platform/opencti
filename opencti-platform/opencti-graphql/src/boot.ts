@@ -1,6 +1,7 @@
 import { environment, getStoppingState, logApp, setStoppingState } from './config/conf';
 import platformInit, { checkAuthenticationSecurity, checkFeatureFlags, checkGraphqlSecurity, checkHttpSecurity, checkTlsVerification } from './initialization';
 import { checkOutboundRequests } from './utils/internal-destination';
+import { checkTrustedProxies } from './http/httpTrustProxy';
 import cacheManager from './manager/cacheManager';
 import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
@@ -55,6 +56,12 @@ const doPlatformStart = async () => {
     } catch (outboundRequestsError) {
       logApp.error('[OPENCTI] Outbound requests configuration is invalid', { cause: outboundRequestsError });
       throw outboundRequestsError;
+    }
+    try {
+      checkTrustedProxies();
+    } catch (trustedProxiesError) {
+      logApp.error('[OPENCTI] Trusted proxies configuration is invalid', { cause: trustedProxiesError });
+      throw trustedProxiesError;
     }
     try {
       getSessionMaxLifetime();
