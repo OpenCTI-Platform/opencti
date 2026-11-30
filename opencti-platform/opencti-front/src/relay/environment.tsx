@@ -74,7 +74,9 @@ let subscriptionClient: ReturnType<typeof createClient> | undefined;
 // without the browser knowing (half-open socket), and the tab would stay without presence while in use.
 // The client pings the server, and terminates the socket to reconnect when no pong comes back in time.
 const KEEP_ALIVE_INTERVAL = 10000;
-const PONG_TIMEOUT = 5000;
+// Long enough not to drop a live socket while the tab is busy for a few seconds, short enough
+// to reconnect within the grace period (next ping + pong timeout + first retry: about 24 s)
+const PONG_TIMEOUT = 10000;
 let pongTimeout: ReturnType<typeof setTimeout> | undefined;
 const loc = window.location;
 const isSecure = loc.protocol === 'https:' ? 's' : '';
