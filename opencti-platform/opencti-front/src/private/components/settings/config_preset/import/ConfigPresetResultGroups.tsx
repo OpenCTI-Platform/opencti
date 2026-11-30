@@ -6,6 +6,7 @@ import IconButton from '@common/button/IconButton';
 import { useFormatter } from '../../../../../components/i18n';
 import type { Theme } from '../../../../../components/Theme';
 import ConfigPresetResultLine, { translateReasons } from './ConfigPresetResultLine';
+import { isConfigPresetRowToggleClick } from '../configPresetRowToggle';
 import type { ConfigPresetImportSession } from './ConfigPresetImportWizard';
 
 type TypeCounts = ConfigPresetImportSession['type_counts'][number];
@@ -111,7 +112,16 @@ const ResultRow: FunctionComponent<ResultRowProps> = ({ label, description, leve
   const contentId = useId();
   return (
     <div>
-      <div data-testid="config-preset-result-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing(1), minHeight: 40 }}>
+      <div
+        data-testid="config-preset-result-row"
+        role="presentation"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing(1), minHeight: 40, cursor: children ? 'pointer' : undefined }}
+        onClick={(event) => {
+          if (children && isConfigPresetRowToggleClick(event)) {
+            setOpen((current) => !current);
+          }
+        }}
+      >
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: theme.spacing(1) }}>
           {level && <ConfigPresetResultStatusIcon level={level} />}
           <div style={{ display: 'flex', flexDirection: 'column' }}>
