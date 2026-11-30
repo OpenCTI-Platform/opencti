@@ -6,19 +6,16 @@ import * as Yup from 'yup';
 import { graphql } from 'react-relay';
 import Tooltip from '@mui/material/Tooltip';
 import { InformationOutline } from 'mdi-material-ui';
-import Box from '@mui/material/Box';
 import { RetentionLinesPaginationQuery$variables } from '@components/settings/retention/__generated__/RetentionLinesPaginationQuery.graphql';
 import { FormikConfig } from 'formik/dist/types';
 import { RetentionCreationCheckMutation$data } from '@components/settings/retention/__generated__/RetentionCreationCheckMutation.graphql';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
-import { useTheme } from '@mui/material/styles';
 import Drawer, { DrawerControlledDialProps } from '../../common/drawer/Drawer';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation, MESSAGING$ } from '../../../../relay/environment';
 import TextField from '../../../../components/TextField';
-import Filters from '../../common/lists/Filters';
 import { serializeFilterGroupForBackend, useAvailableFilterKeysForEntityTypes } from '../../../../utils/filters/filtersUtils';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { insertNode } from '../../../../utils/store';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
@@ -62,7 +59,6 @@ interface RetentionFormValues {
 
 const RetentionCreation = ({ paginationOptions }: { paginationOptions: RetentionLinesPaginationQuery$variables }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
 
   const [filters, helpers] = useFiltersState();
   const [verified, setVerified] = useState(false);
@@ -203,27 +199,14 @@ const RetentionCreation = ({ paginationOptions }: { paginationOptions: Retention
               >
                 <SelectItem value="knowledge">{t_i18n('Knowledge')}</SelectItem>
               </Field>
-              <Box sx={{
-                paddingTop: 4,
-                display: 'flex',
-                alignItems: 'center',
-                gap: theme.spacing(1),
-                marginBottom: theme.spacing(1),
-              }}
-              >
-                <Filters
-                  availableFilterKeys={availableFilterKeys}
-                  helpers={helpers}
-                  searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
-                />
-              </Box>
-              <FilterIconButton
+              <FiltersWithIconButton
                 filters={filters}
                 helpers={helpers}
                 availableFilterKeys={availableFilterKeys}
                 redirection
                 entityTypes={['Stix-Core-Object', 'stix-core-relationship']}
                 searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
+                sx={{ paddingTop: 4 }}
               />
               <FormButtonContainer>
                 <Button

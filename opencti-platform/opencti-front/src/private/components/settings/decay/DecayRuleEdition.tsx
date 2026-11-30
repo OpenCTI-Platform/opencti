@@ -20,12 +20,10 @@ import { handleError } from '../../../../relay/environment';
 import { DecayRule_decayRule$data } from './__generated__/DecayRule_decayRule.graphql';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import EditEntityControlledDial from '../../../../components/EditEntityControlledDial';
-import Filters from '@components/common/lists/Filters';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import { deserializeFilterGroupForFrontend, serializeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import { useDecayFilterKeys } from './utils/enabledFilters';
-import { useTheme } from '@mui/material/styles';
 
 export const decayRuleEditionMutation = graphql`
   mutation DecayRuleEditionMutation($id: ID!, $input: [EditInput!]!) {
@@ -56,7 +54,6 @@ const DecayRuleEditionForm: FunctionComponent<DecayRuleEditionFormProps> = ({
   initialValues,
 }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
   const [commitUpdate] = useApiMutation(decayRuleEditionMutation);
   const decayFilterKeys = useDecayFilterKeys();
   const [filters, filterHelpers] = useFiltersState(deserializeFilterGroupForFrontend(initialValues.decay_filters) ?? undefined);
@@ -124,26 +121,13 @@ const DecayRuleEditionForm: FunctionComponent<DecayRuleEditionFormProps> = ({
             onSubmit={handleSubmitField}
             style={{ marginTop: 20 }}
           />
-          <Box sx={{
-            paddingTop: '30px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: theme.spacing(1),
-            marginBottom: theme.spacing(1),
-          }}
-          >
-            <Filters
-              availableFilterKeys={decayFilterKeys}
-              helpers={filterHelpers}
-              searchContext={{ entityTypes: ['Indicator'] }}
-            />
-          </Box>
-          <FilterIconButton
+          <FiltersWithIconButton
             filters={filters}
             helpers={filterHelpers}
             availableFilterKeys={decayFilterKeys}
             entityTypes={['Indicator']}
             searchContext={{ entityTypes: ['Indicator'] }}
+            sx={{ paddingTop: '30px' }}
           />
           <Field
             component={TextField}

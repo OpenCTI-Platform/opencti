@@ -17,7 +17,7 @@ import { InformationOutline } from 'mdi-material-ui';
 import { Link } from 'react-router';
 import { interval } from 'rxjs';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { useFormatter } from '../../../../components/i18n';
 import ItemBoolean from '../../../../components/ItemBoolean';
 import ItemCopy from '../../../../components/ItemCopy';
@@ -40,7 +40,6 @@ import useGranted, { MODULES_MODMANAGE, SETTINGS_SETACCESSES } from '../../../..
 import useHelper from '../../../../utils/hooks/useHelper';
 import Security from '../../../../utils/Security';
 import { FIVE_SECONDS, formatUptime } from '../../../../utils/Time';
-import Filters from '../../common/lists/Filters';
 import { Connector_connector$data } from './__generated__/Connector_connector.graphql';
 import { ConnectorUpdateStatusMutation } from './__generated__/ConnectorUpdateStatusMutation.graphql';
 import { ConnectorUpdateTriggerMutation, EditInput } from './__generated__/ConnectorUpdateTriggerMutation.graphql';
@@ -369,31 +368,15 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
                   >
                     {t_i18n('Trigger filters')}
                   </Label>
-                  <Box sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: theme.spacing(1),
-                    marginBottom: theme.spacing(1),
-                  }}
-                  >
-                    <Filters
-                      availableFilterKeys={connectorAvailableFilterKeys}
+                  <Box sx={{ overflow: 'hidden' }}>
+                    <FiltersWithIconButton
+                      filters={filters}
                       helpers={helpers}
+                      availableFilterKeys={connectorAvailableFilterKeys}
                       searchContext={filtersSearchContext}
+                      entityTypes={connectorFiltersScope}
                     />
                   </Box>
-                  {filters && (
-                    <Box sx={{ overflow: 'hidden' }} key="filter-icon-button-container">
-                      <FilterIconButton
-                        key="connector-filter-icon-button"
-                        filters={filters}
-                        helpers={helpers}
-                        availableFilterKeys={connectorAvailableFilterKeys}
-                        searchContext={filtersSearchContext}
-                        entityTypes={connectorFiltersScope}
-                      />
-                    </Box>
-                  )}
                 </Grid>
               )}
               <Security needs={[SETTINGS_SETACCESSES]}>

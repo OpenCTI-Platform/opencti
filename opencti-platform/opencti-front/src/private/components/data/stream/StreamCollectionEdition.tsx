@@ -16,16 +16,14 @@ import ObjectMembersField from '../../common/form/ObjectMembersField';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation } from '../../../../relay/environment';
 import TextField from '../../../../components/TextField';
-import Filters from '../../common/lists/Filters';
 import {
   deserializeFilterGroupForFrontend,
-  getStixFiltersDisplayedKeys,
   isFilterGroupNotEmpty,
   serializeFilterGroupForBackend,
   streamOriginFilters,
   useStixFilters,
 } from '../../../../utils/filters/filtersUtils';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import CreatorField from '../../common/form/CreatorField';
 import { convertAuthorizedMembers, convertUser } from '../../../../utils/edition';
@@ -246,27 +244,15 @@ const StreamCollectionEditionContainer: FunctionComponent<{ streamCollection: St
               />
             )}
           </Alert>
-          <Box sx={{
-            marginTop: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: theme.spacing(1),
-            marginBottom: theme.spacing(1),
-          }}
-          >
-            <Filters
-              availableFilterKeys={stixFilters}
-              helpers={helpers}
-              searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering'] }}
-            />
-          </Box>
-          <FilterIconButton
+          <FiltersWithIconButton
             filters={filters}
             helpers={helpers}
-            availableFilterKeys={getStixFiltersDisplayedKeys(stixFilters, filters)}
-            redirection={true}
-            searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
+            availableFilterKeys={stixFilters}
+            redirection
+            searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering'] }}
             entityTypes={['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering']}
+            keepDeletedCustomFieldFilters
+            sx={{ marginTop: '20px' }}
           />
           <Accordion style={{ marginTop: theme.spacing(2) }}>
             <AccordionSummary id="accordion-panel-advanced-options">
@@ -284,20 +270,14 @@ const StreamCollectionEditionContainer: FunctionComponent<{ streamCollection: St
                     {t_i18n('Origin filters only apply to live events. Recovery mode (when starting from a past date) and dependency events will ignore them.')}
                   </div>
                 </Alert>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Filters
-                    availableFilterKeys={streamOriginFilters}
-                    helpers={originHelpers}
-                    searchContext={{ entityTypes: ['History'] }}
-                  />
-                </Box>
-                <FilterIconButton
+                <FiltersWithIconButton
                   filters={originFilters}
                   helpers={originHelpers}
                   availableFilterKeys={streamOriginFilters}
-                  redirection={true}
+                  redirection
                   searchContext={{ entityTypes: ['History'] }}
                   entityTypes={['History']}
+                  sx={{ marginBottom: 0 }}
                 />
               </div>
             </AccordionDetails>

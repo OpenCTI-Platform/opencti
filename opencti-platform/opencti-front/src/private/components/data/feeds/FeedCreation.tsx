@@ -45,7 +45,6 @@ import ComboboxField from '../../../../components/ComboboxField';
 import SwitchField from '../../../../components/fields/SwitchField';
 import useAttributes from '../../../../utils/hooks/useAttributes';
 import { stixCyberObservablesLinesAttributesQuery } from '../../observations/stix_cyber_observables/StixCyberObservablesLines';
-import Filters from '../../common/lists/Filters';
 import {
   cleanFilters,
   deserializeFilterGroupForFrontend,
@@ -54,7 +53,7 @@ import {
   useAvailableFilterKeysForEntityTypes,
   useFetchFilterKeysSchema,
 } from '../../../../utils/filters/filtersUtils';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { isNotEmptyField } from '../../../../utils/utils';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import Drawer, { DrawerControlledDialProps } from '../../common/drawer/Drawer';
@@ -584,28 +583,15 @@ const FeedCreation: FunctionComponent<FeedCreationFormProps> = (props) => {
                         label={t_i18n('Include headers in the feed')}
                         containerstyle={{ marginTop: 20 }}
                       />
-                      <Box sx={{
-                        paddingTop: 4,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: theme.spacing(1),
-                        marginBottom: theme.spacing(1),
-                      }}
-                      >
-                        <Filters
-                          availableFilterKeys={availableFilterKeys}
-                          helpers={helpers}
-                          searchContext={{ entityTypes: selectedTypes }}
-                          disabled={selectedTypes.length === 0}
-                          disabledTooltip={t_i18n('Select at least one entity type to add filters')}
-                        />
-                      </Box>
-                      <FilterIconButton
+                      <FiltersWithIconButton
                         filters={filters}
                         helpers={helpers}
                         availableFilterKeys={availableFilterKeys}
                         redirection
                         searchContext={{ entityTypes: selectedTypes }}
+                        disabled={selectedTypes.length === 0}
+                        disabledTooltip={t_i18n('Select at least one entity type to add filters')}
+                        sx={{ paddingTop: 4 }}
                       />
                       {selectedTypes.length > 0 && (
                         <Box sx={{ padding: '10px 28px 20px 0', marginTop: '20px' }}>
