@@ -37,6 +37,9 @@ export const useInvestigationMatrixFilterActions = ({
   const { t_i18n } = useFormatter();
   const { entityTypes, relationshipTypes, markings, authors } = options;
   const { disabledEntityTypes, disabledRelationshipTypes, disabledMarkings, disabledCreators } = filters;
+  // Every scoring link lists its type, and at least "None" as marking and as author: without any link,
+  // the type, marking, author and time range filters have nothing to act on, for one same reason.
+  const noLinkReason = entityTypes.length === 0 ? t_i18n('No attack pattern is linked to an entity in this investigation') : undefined;
 
   const typeOptions = [
     ...entityTypes.map((type) => ({
@@ -67,7 +70,7 @@ export const useInvestigationMatrixFilterActions = ({
       description: t_i18n('Choose which linked entity types and relationship types (uses, indicates, contains) count towards the heatmap.'),
       icon: <FilterListOutlined {...ICON} />,
       badge: unselectedCount(typeOptions),
-      disabledReason: typeOptions.length === 0 ? t_i18n('No attack pattern is linked to an entity in this investigation') : undefined,
+      disabledReason: noLinkReason,
       options: {
         multiple: true,
         items: typeOptions,
@@ -88,6 +91,7 @@ export const useInvestigationMatrixFilterActions = ({
       icon: <DateRangeOutlined {...ICON} />,
       pressed: timeRangeOpen,
       badge: countTimeRangeFilters(timeRange.interval, matrixFiltersInterval(filters)),
+      disabledReason: noLinkReason,
       onSelect: onToggleTimeRange,
     },
     {
@@ -98,7 +102,7 @@ export const useInvestigationMatrixFilterActions = ({
       description: t_i18n('Count only the data with the markings you keep.'),
       icon: <CenterFocusStrongOutlined {...ICON} />,
       badge: unselectedCount(markingOptions),
-      disabledReason: markings.length === 0 ? t_i18n('No marking in this graph') : undefined,
+      disabledReason: noLinkReason,
       options: {
         multiple: true,
         items: markingOptions,
@@ -113,7 +117,7 @@ export const useInvestigationMatrixFilterActions = ({
       description: t_i18n('Count only the data from the authors you keep.'),
       icon: <AccountBalanceOutlined {...ICON} />,
       badge: unselectedCount(authorOptions),
-      disabledReason: authors.length === 0 ? t_i18n('No author in this graph') : undefined,
+      disabledReason: noLinkReason,
       options: {
         multiple: true,
         items: authorOptions,

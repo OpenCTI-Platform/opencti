@@ -4017,6 +4017,7 @@
   "No agent available for this action. Ask your administrator to configure XTM One.": "Для этого действия агент недоступен. Попросите своего администратора настроить XTM One.",
   "No agent matches": "Ни один агент не соответствует запросу",
   "No AI Intelligence.": "Никакого искусственного интеллекта.",
+  "No attack pattern in this investigation": "В этом расследовании нет шаблонов атак",
   "No attack pattern is left linked to an entity with these filters": "С этими фильтрами ни один шаблон атаки больше не связан с сущностью",
   "No attack pattern is linked to an entity in this investigation": "В этом расследовании ни один шаблон атаки не связан с сущностью",
   "No authentication provider available": "Провайдер аутентификации отсутствует",

@@ -4017,6 +4017,7 @@
   "No agent available for this action. Ask your administrator to configure XTM One.": "このアクションで使用可能なエージェントはありません。管理者に XTM One の設定を依頼してください。",
   "No agent matches": "該当するエージェントはありません",
   "No AI Intelligence.": "AI知能なし",
+  "No attack pattern in this investigation": "この調査には攻撃パターンがありません",
   "No attack pattern is left linked to an entity with these filters": "これらのフィルターでは、エンティティにリンクされた攻撃パターンは残っていません",
   "No attack pattern is linked to an entity in this investigation": "この調査では、どの攻撃パターンもエンティティにリンクされていません",
   "No authentication provider available": "認証プロバイダーが利用できない",

@@ -170,6 +170,21 @@ describe('InvestigationMatrixToolbar', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('No attack pattern is linked to an entity in this investigation');
   });
 
+  it('disables the security posture without attack patterns and says why, in the row and in "More actions"', async () => {
+    const reason = 'No attack pattern in this investigation';
+    const { user, rerender, element } = renderToolbar({ isEmpty: true });
+    const posture = within(toolbar()).getByRole('button', { name: POSTURE_LABEL });
+    expect(posture).toHaveAttribute('aria-disabled', 'true');
+    expect(posture).toHaveAccessibleDescription(reason);
+
+    row.width = 500;
+    rerender(element);
+    await user.click(screen.getByRole('button', { name: 'More actions' }));
+    const item = await screen.findByRole('menuitem', { name: new RegExp(POSTURE_LABEL) });
+    expect(item).toHaveAttribute('aria-disabled', 'true');
+    expect(item).toHaveTextContent(reason);
+  });
+
   it('moves export then posture to "More actions" when the row shrinks, the posture as a submenu', async () => {
     const { user, rerender, element } = renderToolbar();
     expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull();
@@ -236,15 +251,18 @@ describe('InvestigationMatrixToolbar', () => {
     expect(await tooltipOf('Filter by type')).toBe(`Filter by type${TYPE_DESCRIPTION}`);
     expect(await tooltipOf('Time range')).toBe(`Time range${TIME_RANGE_DESCRIPTION}`);
     expect(await tooltipOf('Filter by author')).toBe(`Filter by author${AUTHOR_DESCRIPTION}`);
+    expect(await tooltipOf('Filter by marking')).toBe(`Filter by marking${MARKING_DESCRIPTION}`);
     // Disabled: the name, then why, instead of what it does.
-    expect(within(filters).getByRole('button', { name: 'Filter by marking' })).toHaveAttribute('aria-disabled', 'true');
-    expect(await tooltipOf('Filter by marking')).toBe('Filter by markingNo marking in this graph');
+    expect(within(filters).getByRole('button', { name: 'Clear all filters' })).toHaveAttribute('aria-disabled', 'true');
     expect(await tooltipOf('Clear all filters')).toBe('Clear all filtersNo filter is active');
 
-    rerender(<FilteredToolbar options={{ ...NO_FILTER_OPTIONS, markings: [{ id: 'marking--tlp', definition: 'TLP:GREEN' }] }} />);
-    expect(await tooltipOf('Filter by type')).toBe('Filter by typeNo attack pattern is linked to an entity in this investigation');
-    expect(await tooltipOf('Filter by author')).toBe('Filter by authorNo author in this graph');
-    expect(await tooltipOf('Filter by marking')).toBe(`Filter by marking${MARKING_DESCRIPTION}`);
+    // Without any scoring link, the four filters have nothing to act on, for one same reason.
+    rerender(<FilteredToolbar options={NO_FILTER_OPTIONS} />);
+    const noLink = 'No attack pattern is linked to an entity in this investigation';
+    for (const name of ['Filter by type', 'Time range', 'Filter by marking', 'Filter by author']) {
+      expect(within(filters).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      expect(await tooltipOf(name)).toBe(`${name}${noLink}`);
+    }
 
     rerender(
       <FilteredToolbar

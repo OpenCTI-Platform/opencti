@@ -4017,6 +4017,7 @@
   "No agent available for this action. Ask your administrator to configure XTM One.": "Nessun agente disponibile per questa azione. Chiedere all'amministratore di configurare XTM One.",
   "No agent matches": "Nessun agente corrispondente",
   "No AI Intelligence.": "No AI Intelligence.",
+  "No attack pattern in this investigation": "Nessun pattern d'attacco in questa investigazione",
   "No attack pattern is left linked to an entity with these filters": "Con questi filtri nessun pattern d'attacco è più collegato a un'entità",
   "No attack pattern is linked to an entity in this investigation": "Nessun pattern d'attacco è collegato a un'entità in questa investigazione",
   "No authentication provider available": "Nessun provider di autenticazione disponibile",

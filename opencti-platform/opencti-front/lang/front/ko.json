@@ -4017,6 +4017,7 @@
   "No agent available for this action. Ask your administrator to configure XTM One.": "이 작업에 사용할 수 있는 상담원이 없습니다. 관리자에게 XTM One 구성을 요청하세요.",
   "No agent matches": "일치하는 에이전트가 없습니다.",
   "No AI Intelligence.": "AI 인텔리전스 없음.",
+  "No attack pattern in this investigation": "이 조사에 공격 패턴이 없습니다",
   "No attack pattern is left linked to an entity with these filters": "이 필터로는 엔터티에 연결된 공격 패턴이 남아 있지 않습니다",
   "No attack pattern is linked to an entity in this investigation": "이 조사에서는 어떤 공격 패턴도 엔터티에 연결되어 있지 않습니다",
   "No authentication provider available": "사용 가능한 인증 공급자 없음",

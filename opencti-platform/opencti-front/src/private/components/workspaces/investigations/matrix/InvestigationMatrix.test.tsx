@@ -227,7 +227,8 @@ describe('InvestigationMatrix', () => {
     expect(screen.queryByText('T1001 - Placed')).toBeNull();
     expect(screen.getByRole('button', { name: 'Display only used techniques' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByRole('combobox', { name: 'Kill chain' })).toBeDisabled();
-    expect(await screen.findByRole('combobox', { name: 'Compare with my security posture' })).toBeDisabled();
+    // The field is drawn disabled; its wrapper is the control, saying why.
+    expect(await screen.findByRole('button', { name: 'Compare with my security posture' })).toHaveAccessibleDescription('No attack pattern in this investigation');
   });
 
   it('notes the attack patterns that cannot be placed in the kill chain, in the toolbar', async () => {

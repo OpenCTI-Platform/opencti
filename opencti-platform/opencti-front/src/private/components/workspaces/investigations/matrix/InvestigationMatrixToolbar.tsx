@@ -99,6 +99,7 @@ const InvestigationMatrixToolbar = ({
       width: POSTURE_WIDTH + TOOLBAR_GAP_PX,
       label: postureLabel,
       icon: <SecurityOutlined {...ICON} />,
+      disabledReason: isEmpty ? t_i18n('No attack pattern in this investigation') : undefined,
       // The same field in the row and, by default, in the "More actions" submenu.
       render: postureSelect,
     },

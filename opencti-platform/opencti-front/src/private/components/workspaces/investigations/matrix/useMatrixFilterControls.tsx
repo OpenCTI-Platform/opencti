@@ -29,13 +29,16 @@ const useMatrixFilterControls = ({ links, filters, onFiltersChange, onFiltersCle
     return { interval, values: computeTimeRangeValues(interval, options.datedLinks) };
   }, [options]);
 
+  // Without any scoring link the time range is disabled: a panel left open would show a one-day slider.
+  const showTimeRange = timeRangeOpen && links.length > 0;
+
   const actions = useInvestigationMatrixFilterActions({
     options,
     timeRange,
     filters,
     onChange: onFiltersChange,
     onClear: onFiltersClear,
-    timeRangeOpen,
+    timeRangeOpen: showTimeRange,
     onToggleTimeRange: () => setTimeRangeOpen((open) => !open),
   });
 
@@ -52,7 +55,7 @@ const useMatrixFilterControls = ({ links, filters, onFiltersChange, onFiltersCle
   };
 
   // Only mounted while shown, as in the graph: its handles would stay reachable from the keyboard.
-  const timeRangePanel = timeRangeOpen ? (
+  const timeRangePanel = showTimeRange ? (
     <GraphToolbarTimeRange
       timeRange={timeRange}
       selectedInterval={matrixFiltersInterval(filters)}
@@ -60,7 +63,7 @@ const useMatrixFilterControls = ({ links, filters, onFiltersChange, onFiltersCle
     />
   ) : null;
 
-  return { actions, timeRangeOpen, timeRangePanel };
+  return { actions, timeRangeOpen: showTimeRange, timeRangePanel };
 };
 
 export default useMatrixFilterControls;

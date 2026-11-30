@@ -4017,6 +4017,7 @@
   "No agent available for this action. Ask your administrator to configure XTM One.": "此操作没有可用的代理。请管理员配置 XTM One。",
   "No agent matches": "没有匹配的代理",
   "No AI Intelligence.": "没有人工智能",
+  "No attack pattern in this investigation": "此调查中没有攻击模式",
   "No attack pattern is left linked to an entity with these filters": "在这些筛选条件下，没有任何攻击模式仍链接到实体",
   "No attack pattern is linked to an entity in this investigation": "此调查中没有任何攻击模式链接到实体",
   "No authentication provider available": "无认证提供商",

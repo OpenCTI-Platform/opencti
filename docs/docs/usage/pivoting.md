@@ -101,7 +101,7 @@ Hover a tool to see what it does. In a narrow window, some tools move to the **M
 | **Display only used techniques** (eye icon) | Hides the techniques that are not in the investigation. Click it again to display the whole matrix. |
 | **Displays heat map of attack pattern use** (flame icon) | Turns the heatmap on or off. The legend of the heatmap sits next to it. See [Read the heatmap](#read-the-heatmap). |
 | **Filters** | Five tools that change what the heatmap counts. See [Filter the matrix](#filter-the-matrix). |
-| **Compare with my security posture** | Select one or more security platforms. The techniques of the investigation then show whether these security platforms cover them (`should-cover` relationships). |
+| **Compare with my security posture** | Select one or more security platforms. The techniques of the investigation then show whether these security platforms cover them (`should-cover` relationships). Disabled while the investigation has no attack pattern. |
 | **Export to image** | Saves the whole matrix as an image, in a light or a dark theme, with or without background. The image includes the legend when the heatmap is on. |
 
 ### Filter the matrix
@@ -113,9 +113,9 @@ Each filter shows a number on its button when it is in use. Hover a filter to re
 | Filter | What it says | What it does |
 |:---|:---|:---|
 | **Filter by type** | Choose which linked entity types and relationship types (uses, indicates, contains) count towards the heatmap. | Lists the linked entity types under **Entities**, and the relationship types under **Relationships**. Uncheck a type to stop counting it. |
-| **Time range** | Count only the relationships dated within the range you set. | Opens a slider. A relationship counts when its start date is in the range. Without a start date, the first seen date, then the creation date, are used. A relationship with no date at all always counts. |
-| **Filter by marking** | Count only the data with the markings you keep. | Lists the markings in the investigation. Uncheck a marking to stop counting the data that carries it. Data without marking is listed as **None**. The button is disabled only when no attack pattern is linked to an entity: otherwise it lists at least **None**. |
-| **Filter by author** | Count only the data from the authors you keep. | Lists the authors in the investigation. Uncheck an author to stop counting the data they created. Data without author is listed as **None**. The button is disabled only when no attack pattern is linked to an entity: otherwise it lists at least **None**. |
+| **Time range** | Count only the relationships dated within the range you set. | Opens a slider. A relationship counts when its start date is in the range. Without a start date, the first seen date, then the creation date, are used. A relationship with no date at all always counts. The button is disabled when no attack pattern is linked to an entity. |
+| **Filter by marking** | Count only the data with the markings you keep. | Lists the markings in the investigation. Uncheck a marking to stop counting the data that carries it. Data without marking is listed as **None**. The button is disabled when no attack pattern is linked to an entity: otherwise it lists at least **None**. |
+| **Filter by author** | Count only the data from the authors you keep. | Lists the authors in the investigation. Uncheck an author to stop counting the data they created. Data without author is listed as **None**. The button is disabled when no attack pattern is linked to an entity: otherwise it lists at least **None**. |
 | **Clear all filters** | Remove every filter set on the Matrix view and show the whole matrix again. | Resets the five filters. Unlike the other filters, it shows no number. The button is disabled when no filter is active. |
 
 The marking and author filters read the relationship and the linked entity. They do not read the attack pattern. A report, a grouping or a case that contains an attack pattern counts with its own marking and author.
