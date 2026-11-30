@@ -19,20 +19,21 @@ import type { AuthContext } from '../../../types/user';
 import type { DataEvent, SseEvent } from '../../../types/event';
 import type { StixObject } from '../../../types/stix-2-1-common';
 import type { BasicStoreObject, BasicStoreRelation } from '../../../types/store';
-import { type Filter, type FilterGroup, FilterMode, FilterOperator, type PirFlagElementInput, type PirUnflagElementInput } from '../../../generated/graphql';
+import { FilterMode, type PirFlagElementInput, type PirUnflagElementInput } from '../../../generated/graphql';
 import type { BasicStoreRelationPir, ParsedPir, ParsedPirCriterion, ParsedPirRule, PirExplanation, PirSubjectSide } from '../pir-types';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
 import { type PirEngineMetrics, setAsideRuleCounters, snapshotRuleCounters, timeElastic } from './pir-engine-metrics';
 import { collectCandidates, listObjectRefs, prepareBatch } from './pir-engine-batch';
 import { buildPirRuleProfiles, isTypeMatching, ruleProfileKey, rulesToRecheck } from './pir-engine-rules';
+import { dynamicFilterEndTypes } from './pir-engine-second-step';
 import { mergePendingExplanations, type PendingDecisions } from './pir-engine-pending';
 import { type Evidence, evaluateRule, isRelationshipPayloadAnswerable, PIR_ENGINE_IDS_CHUNK, type RuleResult } from './pir-engine-evaluate';
 import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../utils/access';
 import { getFullFilterKeyTestersMap } from '../../../utils/filtering/filtering-stix/stix-testers';
 import { STIX_RESOLUTION_MAP_PATHS } from '../../../utils/filtering/filtering-resolution';
 import { extractFilterGroupValues, extractFiltersFromGroup } from '../../../utils/filtering/filtering-utils';
-import { RELATION_DYNAMIC_FROM_FILTER, RELATION_DYNAMIC_TO_FILTER, TYPE_FILTER } from '../../../utils/filtering/filtering-constants';
+import { RELATION_DYNAMIC_FROM_FILTER, RELATION_DYNAMIC_TO_FILTER } from '../../../utils/filtering/filtering-constants';
 import { fullRelationsList, internalFindByIds } from '../../../database/middleware-loader';
 import { getEntitiesMapFromCache } from '../../../database/cache';
 import { ENTITY_TYPE_RESOLVED_FILTERS } from '../../../schema/stixDomainObject';
@@ -264,39 +265,6 @@ const collectBatchCandidates = async (
     entries,
     addSource,
   };
-};
-
-/**
- * Read the entity types a dynamicFrom / dynamicTo filter accepts on its end, from an entity_type filter of its
- * inner filter groups. Null when it may accept any type: negative operator, or an inner group without an
- * entity_type filter at its top AND level.
- *
- * @param filter The dynamic filter.
- * @returns The accepted types, or null for any type.
- */
-const dynamicFilterEndTypes = (filter: Filter): string[] | null => {
-  if (filter.operator && filter.operator !== FilterOperator.Eq) {
-    return null;
-  }
-  const groups = filter.values as FilterGroup[];
-  const typesPerGroup = groups.map((group) => {
-    const isAndLike = group.mode === FilterMode.And
-      || group.filters.length + group.filterGroups.length === 1;
-    const typeFilter = group.filters.find((inner) => inner.key[0] === TYPE_FILTER
-      && (!inner.operator || inner.operator === FilterOperator.Eq));
-
-    return isAndLike && typeFilter
-      ? typeFilter.values as string[]
-      : null;
-  });
-  // AND of the groups: one restricted group is enough (a superset of the exact answer). OR: every group must be.
-  if (filter.mode === FilterMode.And && groups.length > 1) {
-    return typesPerGroup.find((types) => types !== null) ?? null;
-  }
-
-  return typesPerGroup.some((types) => types === null)
-    ? null
-    : typesPerGroup.flat() as string[];
 };
 
 /**

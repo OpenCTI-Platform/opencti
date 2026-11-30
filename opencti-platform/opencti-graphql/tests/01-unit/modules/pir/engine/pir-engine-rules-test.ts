@@ -170,6 +170,33 @@ describe('Pir engine: buildRuleProfile()', () => {
     expect(profile.regardingOfTypes).toEqual(['uses']);
     expect(profile.payloadAnswerable).toBe(false);
   });
+
+  it('profile: dynamicFrom on the other end fills otherEndReaches', () => {
+    const actor = buildAndFilterGroup([
+      ['entity_type', ['Threat-Actor-Group']],
+      ['regardingOf', [{ key: 'relationship_type', values: ['targets'] }, { key: 'id', values: [SECTOR.id] }]],
+    ]);
+    const rule = buildRule('relationship', buildFilterGroup('dynamicFrom', [actor]), 'to');
+    const profile = buildRuleProfile(rule, testerKeys);
+
+    expect(profile.otherEndReaches).toEqual([{
+      kind: 'relationship-rule',
+      end: 'from',
+      otherEndTypes: ['Threat-Actor-Group'],
+      triggers: [{ relationshipTypes: ['targets'], ids: [SECTOR.id] }],
+    }]);
+  });
+
+  it('profile: dynamicTo on the subject side fills subjectTriggers', () => {
+    const vulnerability = buildAndFilterGroup([
+      ['entity_type', ['Vulnerability']],
+      ['regardingOf', [{ key: 'relationship_type', values: ['has'] }, { key: 'id', values: [MALWARE.id] }]],
+    ]);
+    const rule = buildRule('relationship', buildFilterGroup('dynamicTo', [vulnerability]), 'to');
+    const profile = buildRuleProfile(rule, testerKeys);
+
+    expect(profile.subjectTriggers).toEqual([{ relationshipTypes: ['has'], ids: [MALWARE.id] }]);
+  });
 });
 
 describe('Pir engine: rulesToRecheck()', () => {

@@ -18,6 +18,7 @@ import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirSubjectSide } fro
 import type { BatchElement, Candidate, RuleProfile, RuleRef } from './pir-engine-types';
 import { extractFilterKeys, extractFiltersFromGroup } from '../../../utils/filtering/filtering-utils';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
+import { readOtherEndReaches, readSubjectTriggers } from './pir-engine-second-step';
 import {
   IDS_FILTER,
   INSTANCE_DYNAMIC_REGARDING_OF,
@@ -89,7 +90,9 @@ const extractRegardingOfTypes = (filters: FilterGroup): string[] => {
 /**
  * Describe a rule for the engine: its keys, how it can be answered, and which events can affect it.
  * dynamicEnds lists every end a relationship rule reads through dynamicFrom ('from') or dynamicTo ('to'),
- * both when the rule holds both keys, on the subject side or not (D24).
+ * both when the rule holds both keys, on the subject side or not (D24). otherEndReaches and subjectTriggers give the
+ * second step of a relationship rule: the related entity the rule reads, and the relationships of that entity or of
+ * the subject it reads.
  *
  * @param rule The rule.
  * @param testerKeys The filter keys having an in-memory STIX tester (from getFullFilterKeyTestersMap).
@@ -123,6 +126,8 @@ export const buildRuleProfile = (rule: ParsedPirRule, testerKeys: Set<string>): 
     regardingOfTypes: rule.kind === 'entity'
       ? extractRegardingOfTypes(rule.filters)
       : [],
+    otherEndReaches: readOtherEndReaches(rule),
+    subjectTriggers: readSubjectTriggers(rule),
   };
 };
 
