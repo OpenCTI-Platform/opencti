@@ -49,10 +49,23 @@ describe('ConfigPresetWizard', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('does not close on Escape', async () => {
-    const { user } = testRender(<ConfigPresetWizard mode="auto" onClose={onClose}><div /></ConfigPresetWizard>);
+  it('closes on Escape as with the X, the skip stored in auto mode', async () => {
+    const { user, relayEnv } = testRender(<ConfigPresetWizard mode="auto" onClose={onClose}><div /></ConfigPresetWizard>);
     await user.keyboard('{Escape}');
+    expect(relayEnv.mock.getAllOperations().map((operation) => operation.request.node.operation.name)).toEqual(['ConfigPresetWizardSkipMutation']);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes on a click outside the dialog as with the X', async () => {
+    const { user, relayEnv } = testRender(<ConfigPresetWizard mode="manual" onClose={onClose}><div /></ConfigPresetWizard>);
+    await user.click(document.querySelector('.MuiBackdrop-root')!);
+    expect(relayEnv.mock.getAllOperations()).toHaveLength(0);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not close on a click inside the dialog', async () => {
+    const { user } = testRender(<ConfigPresetWizard mode="manual" onClose={onClose}><div>Upload step</div></ConfigPresetWizard>);
+    await user.click(screen.getByText('Upload step'));
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText('Quick Start - Platform Setup')).toBeInTheDocument();
   });
 });

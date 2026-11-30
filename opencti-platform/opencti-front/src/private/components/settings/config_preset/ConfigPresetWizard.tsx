@@ -26,7 +26,7 @@ interface ConfigPresetWizardProps {
 
 // Skip and X are the same: in auto mode the skip is stored on the user so that the wizard does not open by itself again.
 // On the result of an import, X is the Close of the step: it ends the import, which the next opening would show again otherwise.
-// Clicking outside the dialog or pressing Escape does not close it: the dialog has no onClose.
+// Escape and a click outside the dialog are the X too: nothing is lost, the selection and a running import are kept in the session.
 const ConfigPresetWizard: FunctionComponent<ConfigPresetWizardProps> = ({ mode, onClose, children }) => {
   const { t_i18n } = useFormatter();
   const [commitSkip] = useApiMutation(configPresetWizardSkipMutation);
@@ -46,9 +46,17 @@ const ConfigPresetWizard: FunctionComponent<ConfigPresetWizardProps> = ({ mode, 
     }
     onClose();
   };
+  const handleDialogClose = (event: { defaultPrevented?: boolean }, reason: 'backdropClick' | 'escapeKeyDown') => {
+    // An Escape that a part of the step took already (a select closing its options, which bubbles here through its portal) is not for the dialog
+    if (reason === 'escapeKeyDown' && event.defaultPrevented) {
+      return;
+    }
+    handleSkip();
+  };
   return (
     <Dialog
       open
+      onClose={handleDialogClose}
       size="large"
       title={(
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
