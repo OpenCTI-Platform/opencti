@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { up } from '../../../src/migrations/1795449700000-migrate-workflow-definitions';
+import { up } from '../../../src/migrations/1796034283000-migrate-workflow-definitions';
 import { logMigration } from '../../../src/config/conf';
 import { StatusScope } from '../../../src/generated/graphql';
 import { logWorkflowMigrationSummary, migrateAllWorkflowDefinitions } from '../../../src/modules/workflow/workflow-migration';
