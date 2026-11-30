@@ -384,9 +384,9 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
                   aria-label={transition.event}
                   aria-describedby={`${summaryIdPrefix}-blocked-${index}`}
                   onSelect={() => openBlockedDialog(transition, nextStatusRef.current)}
-                  style={{ height: 'auto', minHeight: 36, whiteSpace: 'normal', gap: 8, alignItems: 'flex-start', color: 'var(--text-default-secondary)' }}
+                  style={{ height: 'auto', minHeight: 36, whiteSpace: 'normal', alignItems: 'flex-start', color: 'var(--text-default-secondary)' }}
+                  startIcon={<LockOutlined fontSize="small" />}
                 >
-                  <LockOutlined fontSize="small" />
                   <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                     <span style={{ overflowWrap: 'anywhere' }}>{transition.event}</span>
                     <BlockedTransitionSummary
