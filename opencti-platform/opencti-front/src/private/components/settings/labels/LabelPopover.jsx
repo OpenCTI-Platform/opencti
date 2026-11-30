@@ -109,11 +109,13 @@ class LabelPopover extends Component {
             {t('Delete')}
           </MenuItem>
         </Menu>
-        <LabelEdition
-          label={this.props.label}
-          handleClose={this.handleCloseUpdate.bind(this)}
-          open={this.state.displayUpdate}
-        />
+        {this.state.displayUpdate && (
+          <LabelEdition
+            label={this.props.label}
+            handleClose={this.handleCloseUpdate.bind(this)}
+            open
+          />
+        )}
         <Dialog
           open={this.state.displayDelete}
           onClose={this.handleCloseDelete.bind(this)}

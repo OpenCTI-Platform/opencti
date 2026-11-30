@@ -50,11 +50,10 @@ const killChainPhaseValidation = (t) => Yup.object().shape({
 });
 
 class KillChainPhaseEditionContainer extends Component {
-  constructor(props) {
-    super(props);
+  componentDidMount() {
     this.sub = requestSubscription({
       subscription,
-      variables: { id: props.killChainPhase.id },
+      variables: { id: this.props.killChainPhase.id },
     });
   }
 

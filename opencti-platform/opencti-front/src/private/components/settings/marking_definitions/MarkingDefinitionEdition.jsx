@@ -56,11 +56,10 @@ const markingDefinitionValidation = (t) => Yup.object().shape({
 });
 
 class MarkingDefinitionEditionContainer extends Component {
-  constructor(props) {
-    super(props);
+  componentDidMount() {
     this.sub = requestSubscription({
       subscription,
-      variables: { id: props.markingDefinition.id },
+      variables: { id: this.props.markingDefinition.id },
     });
   }
 

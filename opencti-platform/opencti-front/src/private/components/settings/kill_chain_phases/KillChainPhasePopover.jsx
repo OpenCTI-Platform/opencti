@@ -110,11 +110,13 @@ class KillChainPhasePopover extends Component {
             {t('Delete')}
           </MenuItem>
         </Menu>
-        <KillChainPhaseEdition
-          killChainPhase={this.props.killChainPhase}
-          handleClose={this.handleCloseUpdate.bind(this)}
-          open={this.state.displayUpdate}
-        />
+        {this.state.displayUpdate && (
+          <KillChainPhaseEdition
+            killChainPhase={this.props.killChainPhase}
+            handleClose={this.handleCloseUpdate.bind(this)}
+            open
+          />
+        )}
         <Dialog
           open={this.state.displayDelete}
           onClose={this.handleCloseDelete.bind(this)}

@@ -102,22 +102,24 @@ const MarkingDefinitionPopover = ({
           {t_i18n('Delete')}
         </MenuItem>
       </Menu>
-      <QueryRenderer
-        query={markingDefinitionEditionQuery}
-        variables={{ id: markingDefinition.id }}
-        render={({ props }) => {
-          if (props) {
-            return (
-              <MarkingDefinitionEdition
-                markingDefinition={props.markingDefinition}
-                handleClose={handleCloseUpdate}
-                open={displayUpdate}
-              />
-            );
-          }
-          return <div />;
-        }}
-      />
+      {displayUpdate && (
+        <QueryRenderer
+          query={markingDefinitionEditionQuery}
+          variables={{ id: markingDefinition.id }}
+          render={({ props }) => {
+            if (props) {
+              return (
+                <MarkingDefinitionEdition
+                  markingDefinition={props.markingDefinition}
+                  handleClose={handleCloseUpdate}
+                  open
+                />
+              );
+            }
+            return <div />;
+          }}
+        />
+      )}
       <DeleteDialog
         deletion={deletion}
         submitDelete={submitDelete}

@@ -45,11 +45,10 @@ const labelValidation = (t) => Yup.object().shape({
 });
 
 class LabelEditionContainer extends Component {
-  constructor(props) {
-    super(props);
+  componentDidMount() {
     this.sub = requestSubscription({
       subscription,
-      variables: { id: props.label.id },
+      variables: { id: this.props.label.id },
     });
   }
 
