@@ -405,7 +405,7 @@ const createApp = async (app, schema) => {
       res.sendStatus(403);
       return;
     }
-    res.set('Cache-Control', 'public, max-age=3600'); // 1 hour cache
+    res.set('Cache-Control', 'private, max-age=3600'); // 1 hour cache, client only: the response requires authentication
     res.set('Vary', 'X-OPENCTI-SCHEMA-VARY-CACHE'); // Way for client to invalidate cache
     res.json({ version: PLATFORM_VERSION, schema: printSchema(schema) });
   });
