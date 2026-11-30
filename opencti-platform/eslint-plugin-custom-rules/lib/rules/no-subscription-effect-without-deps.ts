@@ -8,6 +8,7 @@ interface Node {
   property?: Node;
   arguments?: Node[];
   parent?: Node;
+  value?: unknown;
 }
 
 const FUNCTION_TYPES = new Set(['FunctionExpression', 'ArrowFunctionExpression']);
@@ -21,12 +22,17 @@ const calleeName = (node: Node): string | null => {
   return null;
 };
 
+// React treats an explicit `undefined` or `null` like a missing dependency array: the effect runs after every render.
+const isMissingDeps = (deps: Node): boolean => (deps.type === 'Identifier' && deps.name === 'undefined')
+  || (deps.type === 'Literal' && deps.value === null);
+
 const isEffectWithoutDeps = (node: Node): boolean => {
   if (node.type !== 'CallExpression') return false;
   const name = calleeName(node);
   if (!name || !EFFECT_HOOKS.has(name)) return false;
   const args = node.arguments ?? [];
-  return args.length === 1 && FUNCTION_TYPES.has(args[0].type);
+  if (args.length === 0 || !FUNCTION_TYPES.has(args[0].type)) return false;
+  return args.length === 1 || isMissingDeps(args[1]);
 };
 
 const rule: Rule.RuleModule = {

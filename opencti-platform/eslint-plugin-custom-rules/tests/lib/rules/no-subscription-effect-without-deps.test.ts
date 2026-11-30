@@ -70,6 +70,15 @@ ruleTester.run('no-subscription-effect-without-deps', rule, {
       errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
     },
     {
+      // An explicit undefined or null is no dependency array either.
+      code: 'useEffect(() => { const sub = requestSubscription(config); return () => sub.dispose(); }, undefined);',
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
+    },
+    {
+      code: 'useEffect(() => { const sub = requestSubscription(config); return () => sub.dispose(); }, null);',
+      errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
+    },
+    {
       // A helper called through another helper the effect calls.
       code: 'useEffect(() => { const open = () => requestSubscription(config); const run = () => open(); run(); });',
       errors: [{ messageId: 'subscriptionEffectWithoutDeps' }],
