@@ -70,8 +70,7 @@ const TimePickerField = (props: TimePickerFieldProps) => {
   } else if (withMinutes) {
     views.push('minutes');
   }
-  // The pattern shows the seconds as soon as the minutes are asked, as it always did.
-  const inputFormat = pickerTimeFormat(intl.locale, withMinutes || withSeconds);
+  const inputFormat = pickerTimeFormat(intl.locale, withSeconds);
   const hasError = !isNil(meta.error);
   return (
     <TimePicker
