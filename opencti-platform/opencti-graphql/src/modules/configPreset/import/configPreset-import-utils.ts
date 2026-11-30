@@ -111,7 +111,6 @@ export const publishConfigPresetImportAction = async (user: AuthUser, contextDat
   }
 };
 
-// The upload, the preview and the import are BYPASS only and refused in a draft context
 // A preview or a dry run whose caller went away (the browser cancelled the request) stops at the next item, instead of computing for nobody.
 // A real import is detached from its request, its context has no signal: it never stops here.
 export const throwIfConfigPresetRequestAborted = (context: AuthContext) => {
@@ -124,6 +123,7 @@ export const throwIfConfigPresetRequestAborted = (context: AuthContext) => {
 // A request that goes away (the browser cancelled it) must not make the request that joined the same read fail with it.
 export const detachConfigPresetImportContext = (context: AuthContext): AuthContext => ({ ...context, requestAbortSignal: undefined });
 
+// The upload, the preview and the import are BYPASS only and refused in a draft context
 export const checkConfigPresetImportAccess = (context: AuthContext, user: AuthUser) => {
   if (!isUserHasCapability(user, BYPASS)) {
     throw ForbiddenAccess();
