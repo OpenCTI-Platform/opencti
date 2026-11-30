@@ -3,7 +3,7 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { countAllThings, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import type { DecayRuleAddInput, EditInput, Label, MarkingDefinition, QueryDecayRulesArgs } from '../../generated/graphql';
 import { FilterMode } from '../../generated/graphql';
-import { booleanTrueFilter } from '../../utils/filtering/filtering-utils';
+import { booleanTrueFilter, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
 import { type BasicStoreEntityDecayRule, ENTITY_TYPE_DECAY_RULE, type StoreEntityDecayRule } from './decayRule-types';
 import { createInternalObject } from '../../domain/internalObject';
 import { now } from '../../utils/format';
@@ -28,7 +28,7 @@ import { unshiftAll } from '../../utils/arrayUtil';
 import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
 import { flattenCustomFieldValuesForStix } from '../customField/custom-field-stix-utils';
 import { convertTypeToStixType } from '../../database/stix-2-1-converter';
-import { isStixMatchFilterGroup } from '../../utils/filtering/filtering-stix/stix-filtering';
+import { isStixMatchFilterGroup, validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { addDecayRuleCreationCount } from '../../manager/telemetryManager';
 
 const DECAY_FACTOR: number = 3.0;
@@ -90,7 +90,22 @@ export const findDecayRulePaginated = (context: AuthContext, user: AuthUser, arg
   return pageEntitiesConnection<BasicStoreEntityDecayRule>(context, user, [ENTITY_TYPE_DECAY_RULE], args);
 };
 
+/**
+ * The decay rules and their exclusions select an indicator with stix filtering, at its creation (checkDecayRules):
+ * their filters are validated as such when saved, a key stix filtering does not support would make the creation fail.
+ */
+export const validateDecayFilters = async (context: AuthContext, user: AuthUser, filters?: string | null) => {
+  if (!filters) return; // no filters: the rule applies to every indicator
+  const filterGroup = JSON.parse(filters);
+  if (isFilterGroupNotEmpty(filterGroup)) {
+    await validateFilterGroupForStixMatch(context, user, filterGroup);
+  }
+};
+
 export const addDecayRule = async (context: AuthContext, user: AuthUser, input: DecayRuleAddInput, builtIn?: boolean) => {
+  if (!builtIn) {
+    await validateDecayFilters(context, user, input.decay_filters);
+  }
   const defaultOps = {
     created_at: now(),
     updated_at: now(),
@@ -125,6 +140,11 @@ export const fieldPatchDecayRule = async (context: AuthContext, user: AuthUser, 
   }
   if (decayRule.built_in) {
     throw FunctionalError(`Cannot update built-in decay rule ${id}`);
+  }
+
+  const decayFiltersInput = finalInput.find((editInput) => editInput.key === 'decay_filters');
+  if (decayFiltersInput) {
+    await validateDecayFilters(context, user, decayFiltersInput.value[0]);
   }
 
   const decayPointsInput = finalInput.find((editInput) => editInput.key === 'decay_points');
