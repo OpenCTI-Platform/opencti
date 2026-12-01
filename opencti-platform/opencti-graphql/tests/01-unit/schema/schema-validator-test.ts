@@ -52,6 +52,12 @@ describe('schema validator mandatory attributes of the schema at creation', () =
     expect(() => validateSchemaMandatoryAttributesOnCreation(ENTITY_TYPE_KILL_CHAIN_PHASE, { ...phase, kill_chain_name: [] })).toThrow('This attribute is mandatory');
   });
 
+  it('should reject a kill chain name made only of spaces, which would be stored empty', () => {
+    expect(() => validateSchemaMandatoryAttributesOnCreation(ENTITY_TYPE_KILL_CHAIN_PHASE, { ...phase, kill_chain_name: '   ' })).toThrow('This attribute is mandatory');
+    expect(() => validateSchemaMandatoryAttributesOnCreation(ENTITY_TYPE_KILL_CHAIN_PHASE, { ...phase, kill_chain_name: [' ', '\t'] })).toThrow('This attribute is mandatory');
+    expect(() => validateSchemaMandatoryAttributesOnCreation(ENTITY_TYPE_KILL_CHAIN_PHASE, { ...phase, kill_chain_name: ' mitre-attack ' })).not.toThrow();
+  });
+
   it('should name the missing attribute in the error', () => {
     const { phase_name: _, ...withoutPhaseName } = phase;
     expect(() => validateSchemaMandatoryAttributesOnCreation(ENTITY_TYPE_KILL_CHAIN_PHASE, withoutPhaseName))

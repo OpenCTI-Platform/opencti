@@ -127,11 +127,18 @@ const validateFormatSchemaAttributes = async (context: AuthContext, user: AuthUs
 
 // -- VALIDATE ATTRIBUTE MANDATORY --
 
-// The key is present and its value (or one of its values) is not empty
-const isMandatoryValueFilled = (input: Record<string, unknown>, mandatoryKey: string) => {
+// The key is present and its value (or one of its values) is filled
+const isMandatoryValueFilled = (
+  input: Record<string, unknown>,
+  mandatoryKey: string,
+  isFilled: (value: unknown) => boolean = (value) => isNotEmptyField(value),
+) => {
   const value = input[mandatoryKey];
-  return Array.isArray(value) ? value.some((v) => isNotEmptyField(v)) : isNotEmptyField(value);
+  return Array.isArray(value) ? value.some((v) => isFilled(v)) : isFilled(value);
 };
+
+// Strings are trimmed before indexing, so a value made only of spaces would be stored empty
+const isNotBlankField = (value: unknown) => isNotEmptyField(typeof value === 'string' ? value.trim() : value);
 
 // Types whose built-in mandatory attributes are checked at creation.
 // It should cover every type in the end: a type is added once all its write paths are known to fill these attributes.
@@ -146,7 +153,7 @@ export const validateSchemaMandatoryAttributesOnCreation = (instanceType: string
   }
   const attributes = schemaAttributesDefinition.getAttributes(instanceType);
   attributes.forEach((attribute) => {
-    if (attribute.mandatoryType === 'external' && !isMandatoryValueFilled(input, attribute.name)) {
+    if (attribute.mandatoryType === 'external' && !isMandatoryValueFilled(input, attribute.name, isNotBlankField)) {
       throw ValidationError('This attribute is mandatory', attribute.name, { entity_type: instanceType });
     }
   });
