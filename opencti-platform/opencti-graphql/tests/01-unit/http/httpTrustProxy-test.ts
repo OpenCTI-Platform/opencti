@@ -137,6 +137,35 @@ describe('createUnlistedProxyWarning', () => {
     expect(warn).toHaveBeenCalledWith(expect.any(String), { proxy_address: '10.0.0.5' });
   });
 
+  it('should warn about every unlisted private proxy of the chain at once', () => {
+    const { warn, send } = createWarning([]);
+
+    send('10.0.0.5', forwardedFor(`${CLIENT_IP}, 10.0.0.6`));
+
+    expect(warn).toHaveBeenCalledTimes(2);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { proxy_address: '10.0.0.5' });
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { proxy_address: '10.0.0.6' });
+  });
+
+  it('should only warn about the unlisted proxies of the chain', () => {
+    const { warn, send } = createWarning(['10.0.0.5']);
+
+    send('10.0.0.5', forwardedFor(`${CLIENT_IP}, 10.0.0.6`));
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { proxy_address: '10.0.0.6' });
+  });
+
+  it('should not warn about the client nor the addresses beyond it', () => {
+    const { warn, send } = createWarning([]);
+
+    // 198.51.100.9 is not trusted: it is the client, and 10.0.0.7 is an address it wrote itself
+    send('10.0.0.5', forwardedFor('10.0.0.7, 198.51.100.9'));
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn).toHaveBeenCalledWith(expect.any(String), { proxy_address: '10.0.0.5' });
+  });
+
   it.each(['x-forwarded-proto', 'x-forwarded-host'])('should warn about an unlisted private proxy setting %s only', (header) => {
     const { warn, send } = createWarning([]);
 
@@ -160,19 +189,26 @@ describe('createUnlistedProxyWarning', () => {
     expect(warn).toHaveBeenCalledTimes(3);
   });
 
-  it('should forget the oldest proxies beyond the maximum number of entries', () => {
+  it('should log at most the maximum number of proxies per hour', () => {
+    vi.useFakeTimers();
     const { warn, send } = createWarning([]);
     const proxyAddress = (index: number) => `10.0.${Math.floor(index / 256)}.${index % 256}`;
 
-    for (let index = 0; index <= UNLISTED_PROXY_LOG_MAX_ENTRIES; index += 1) {
+    for (let index = 0; index < UNLISTED_PROXY_LOG_MAX_ENTRIES; index += 1) {
       send(proxyAddress(index), forwardedFor(CLIENT_IP));
     }
-    expect(warn).toHaveBeenCalledTimes(UNLISTED_PROXY_LOG_MAX_ENTRIES + 1);
-    // The most recent proxy is still known, the oldest one was forgotten
+    expect(warn).toHaveBeenCalledTimes(UNLISTED_PROXY_LOG_MAX_ENTRIES);
+    // Within the hour: the logged proxies stay throttled, and the new ones are not logged
+    send(proxyAddress(0), forwardedFor(CLIENT_IP));
+    send(proxyAddress(UNLISTED_PROXY_LOG_MAX_ENTRIES), forwardedFor(CLIENT_IP));
+    send(proxyAddress(UNLISTED_PROXY_LOG_MAX_ENTRIES + 1), forwardedFor(CLIENT_IP));
+    expect(warn).toHaveBeenCalledTimes(UNLISTED_PROXY_LOG_MAX_ENTRIES);
+
+    // An hour later, the old records expire and new proxies are logged again
+    vi.advanceTimersByTime(3_600_000);
     send(proxyAddress(UNLISTED_PROXY_LOG_MAX_ENTRIES), forwardedFor(CLIENT_IP));
     expect(warn).toHaveBeenCalledTimes(UNLISTED_PROXY_LOG_MAX_ENTRIES + 1);
-    send(proxyAddress(0), forwardedFor(CLIENT_IP));
-    expect(warn).toHaveBeenCalledTimes(UNLISTED_PROXY_LOG_MAX_ENTRIES + 2);
+    expect(warn).toHaveBeenLastCalledWith(expect.any(String), { proxy_address: proxyAddress(UNLISTED_PROXY_LOG_MAX_ENTRIES) });
   });
 
   it('should not warn about a listed proxy, loopback, a public address or a request without forwarded headers', () => {

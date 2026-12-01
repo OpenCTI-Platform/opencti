@@ -53,43 +53,55 @@ export const UNLISTED_PROXY_LOG_MAX_ENTRIES = 1000;
 
 /**
  * While link-local and private addresses are trusted, log the unlisted addresses whose X-Forwarded-* headers are used,
- * at most once per address per hour, so that administrators can list their proxies before only the listed proxies are trusted.
+ * so that administrators can list their proxies before only the listed proxies are trusted.
+ * Each address is logged at most once per hour, and at most UNLISTED_PROXY_LOG_MAX_ENTRIES addresses are logged per hour.
  */
 export const createUnlistedProxyWarning = (listedProxies: string[]) => {
+  const isTrustedProxy = compileTrustedProxies(listedProxies, false);
   const isListedProxy = proxyAddr.compile([LOOPBACK, ...listedProxies]);
   const isPrivateNetwork = proxyAddr.compile(PRIVATE_NETWORKS);
-  // Ordered by last log: the first entry is the oldest one
-  const lastLogs = new Map<string, number>();
-  const findUnlistedProxy = (req: Request): string | undefined => {
+  const findUnlistedProxies = (req: Request): Set<string> => {
+    const unlistedProxies = new Set<string>();
     if (req.headers['x-forwarded-for'] !== undefined) {
-      // Client IP address if only the listed proxies were trusted: the unlisted proxy closest to the platform
-      const unlistedProxy = proxyAddr(req, isListedProxy);
-      if (unlistedProxy !== req.ip) return unlistedProxy;
+      // Every proxy trusted today, from the platform to the client, without the client: all of them must be listed
+      const trustedProxies = proxyAddr.all(req, isTrustedProxy).slice(0, -1);
+      trustedProxies.forEach((address, index) => {
+        if (!isListedProxy(address, index)) unlistedProxies.add(address);
+      });
     }
     // X-Forwarded-Proto and X-Forwarded-Host are only read from the address connected to the platform
     if (req.headers['x-forwarded-proto'] !== undefined || req.headers['x-forwarded-host'] !== undefined) {
       const address = req.socket.remoteAddress;
-      if (address && isPrivateNetwork(address, 0) && !isListedProxy(address, 0)) return address;
+      if (address && isPrivateNetwork(address, 0) && !isListedProxy(address, 0)) unlistedProxies.add(address);
     }
-    return undefined;
+    return unlistedProxies;
+  };
+  // Ordered by last log: the first entry is the oldest one
+  const lastLogs = new Map<string, number>();
+  const shouldLog = (address: string, now: number) => {
+    const lastLog = lastLogs.get(address);
+    if (lastLog !== undefined && now - lastLog < UNLISTED_PROXY_LOG_INTERVAL_MS) return false;
+    lastLogs.delete(address);
+    // Forget the addresses logged more than an hour ago, the oldest first
+    for (const [loggedAddress, loggedAt] of lastLogs) {
+      if (now - loggedAt < UNLISTED_PROXY_LOG_INTERVAL_MS) break;
+      lastLogs.delete(loggedAddress);
+    }
+    // Too many addresses logged within the hour: the new ones wait until an older one expires
+    if (lastLogs.size >= UNLISTED_PROXY_LOG_MAX_ENTRIES) return false;
+    lastLogs.set(address, now);
+    return true;
   };
   return (req: Request, _res: Response, next: NextFunction) => {
-    const unlistedProxy = findUnlistedProxy(req);
-    if (unlistedProxy !== undefined) {
-      const now = Date.now();
-      const lastLog = lastLogs.get(unlistedProxy);
-      if (lastLog === undefined || now - lastLog >= UNLISTED_PROXY_LOG_INTERVAL_MS) {
-        lastLogs.delete(unlistedProxy);
-        lastLogs.set(unlistedProxy, now);
-        if (lastLogs.size > UNLISTED_PROXY_LOG_MAX_ENTRIES) {
-          lastLogs.delete(lastLogs.keys().next().value as string);
-        }
+    const now = Date.now();
+    findUnlistedProxies(req).forEach((unlistedProxy) => {
+      if (shouldLog(unlistedProxy, now)) {
         logApp.warn('[HTTP] An address that is not listed in trust_proxy_addresses sets the client IP address, protocol or host '
           + '(X-Forwarded-For, X-Forwarded-Proto, X-Forwarded-Host). Only loopback and trust_proxy_addresses will be trusted by default '
           + 'in an upcoming version, and these headers will then be ignored from this address: '
           + 'if it is one of your reverse proxies, add it to TRUST_PROXY_ADDRESSES.', { proxy_address: unlistedProxy });
       }
-    }
+    });
     next();
   };
 };
