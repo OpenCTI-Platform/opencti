@@ -37,7 +37,7 @@ import {
   ComboboxTrigger,
   IconButton as FdsIconButton,
   Input,
-  Radio as FdsRadio,
+  Radio,
   RadioGroup,
   Select,
   SelectContent,
@@ -45,7 +45,7 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-  Switch as FdsSwitch,
+  Switch,
   Tooltip as FdsTooltip,
   TooltipContent,
   TooltipTrigger,
@@ -1971,7 +1971,7 @@ const DataTableToolBar = ({
         );
       case 'x_opencti_detection':
         return (
-          <FdsSwitch
+          <Switch
             onCheckedChange={(checked) => handleChangeSwitchInput(i, checked)}
             name={`actions-${i}-value`}
             label={t_i18n('Value')}
@@ -2713,7 +2713,7 @@ const DataTableToolBar = ({
                 )}
                 {actionsInputs[i]?.field === 'x_opencti_workflow_id' && workflowBypass && (
                   <Grid size={12}>
-                    <FdsSwitch
+                    <Switch
                       checked={actionsInputs[i]?.options?.applyTransitionActions ?? true}
                       label={t_i18n('Apply transition actions')}
                       onCheckedChange={(checked) => handleChangeActionInputOptions(i, 'applyTransitionActions', checked)}
@@ -2771,7 +2771,7 @@ const DataTableToolBar = ({
                   dense={true}
                   divider={true}
                   secondaryAction={(
-                    <FdsRadio
+                    <Radio
                       value={element.id}
                       aria-label={getMainRepresentative(element)}
                     />
@@ -2907,7 +2907,7 @@ const DataTableToolBar = ({
                 dense={true}
                 divider={true}
                 secondaryAction={(
-                  <FdsSwitch
+                  <Switch
                     checked={enrichSelected.includes(
                       connector.id,
                     )}
