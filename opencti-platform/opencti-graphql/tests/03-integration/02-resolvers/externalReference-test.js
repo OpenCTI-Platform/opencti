@@ -5,6 +5,7 @@ import { queryAsAdmin } from '../../utils/testQueryHelper';
 import { elLoadById } from '../../../src/database/engine';
 import { taskQuery } from '../../../src/manager/taskManager';
 import { pushAll } from '../../../src/utils/arrayUtil';
+import { BASE_TYPE_ENTITY } from '../../../src/schema/general';
 import { queryAsUser } from '../../utils/testQueryHelper';
 
 const LIST_QUERY = gql`
@@ -259,6 +260,27 @@ describe('ExternalReference resolver standard behavior', () => {
       },
     });
     expect(queryResult.data.externalReferenceEdit.relationAdd.from.externalReferences.edges.length).toEqual(1);
+  });
+  it('should not list external-reference relationships in background tasks', async () => {
+    // See https://github.com/OpenCTI-Platform/opencti/issues/12400
+    // The 'external-reference' relationship type only differs from the 'External-Reference' entity type by its case,
+    // and elastic normalizes types in lowercase: the task query must not return the relationships
+    const typeFilter = {
+      mode: 'and',
+      filters: [{ key: ['entity_type'], values: ['External-Reference'], operator: 'eq', mode: 'or' }],
+      filterGroups: [],
+    };
+    const task = {
+      task_filters: JSON.stringify(typeFilter),
+      type: 'QUERY',
+      scope: 'KNOWLEDGE',
+    };
+    const elements = [];
+    await taskQuery(testContext, ADMIN_USER, task, (results) => {
+      pushAll(elements, results);
+    });
+    expect(elements.map((e) => e.internal_id)).toContain(externalReferenceInternalId);
+    expect(elements.filter((e) => e.base_type !== BASE_TYPE_ENTITY).map((e) => e.entity_type)).toEqual([]);
   });
   it('should delete relation in externalReference', async () => {
     const RELATION_DELETE_QUERY = gql`
