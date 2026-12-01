@@ -1,5 +1,9 @@
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
+import { QueryRenderer as RelayQueryRenderer } from 'react-relay';
+import type { GraphQLTaggedNode } from 'relay-runtime';
+import { type createMockEnvironment, MockPayloadGenerator } from 'relay-test-utils';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import LabelPopover from './labels/LabelPopover';
 import KillChainPhasePopover from './kill_chain_phases/KillChainPhasePopover';
@@ -14,6 +18,15 @@ const ROWS = 5;
 
 const subscriptions: { name: string; id: unknown; dispose: ReturnType<typeof vi.fn> }[] = [];
 const queries: { id: unknown }[] = [];
+// The app's QueryRenderer reads the global environment. A test that needs the query data sets this to the
+// mock environment of its render: the query then goes through Relay, and the test resolves it.
+let queryEnvironment: ReturnType<typeof createMockEnvironment> | null = null;
+
+type QueryRendererProps = {
+  query: GraphQLTaggedNode;
+  variables: { id: unknown };
+  render: (data: { props: unknown }) => ReactNode;
+};
 
 vi.mock('../../../relay/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../relay/environment')>()),
@@ -22,9 +35,12 @@ vi.mock('../../../relay/environment', async (importOriginal) => ({
     subscriptions.push({ name: subscription.params?.name ?? '', id: variables.id, dispose });
     return { dispose };
   },
-  QueryRenderer: ({ variables, render }: { variables: { id: unknown }; render: (data: { props: null }) => unknown }) => {
+  QueryRenderer: ({ query, variables, render }: QueryRendererProps) => {
     queries.push({ id: variables.id });
-    return render({ props: null });
+    if (!queryEnvironment) return render({ props: null });
+    return (
+      <RelayQueryRenderer environment={queryEnvironment} query={query} variables={variables} render={({ props }) => render({ props })} />
+    );
   },
 }));
 
@@ -52,6 +68,7 @@ describe('Edition popovers of the settings lists', () => {
   beforeEach(() => {
     subscriptions.length = 0;
     queries.length = 0;
+    queryEnvironment = null;
   });
 
   it('opens no subscription for a page of labels with every drawer closed', () => {
@@ -112,6 +129,29 @@ describe('Edition popovers of the settings lists', () => {
     );
     await openUpdate(user, 1);
     expect(queries).toEqual([{ id: 'marking-1' }]);
+  });
+
+  it('subscribes to the marking definition once its drawer has loaded it, and disposes the subscription when it closes', async () => {
+    const { user, relayEnv } = testRender(
+      <>{markingDefinitions.map((marking) => <MarkingDefinitionPopover key={marking.id} markingDefinition={marking} paginationOptions={{}} />)}</>,
+      { userContext },
+    );
+    queryEnvironment = relayEnv;
+    await openUpdate(user, 3);
+    // Nothing subscribes while the marking is loading
+    expect(subscriptions).toHaveLength(0);
+    act(() => {
+      relayEnv.mock.resolveMostRecentOperation((operation) => MockPayloadGenerator.generate(operation, {
+        MarkingDefinition: () => ({ id: 'marking-3', definition_type: 'TLP', definition: 'TLP:AMBER', x_opencti_color: '#ffc000', x_opencti_order: 3 }),
+      }));
+    });
+    const drawer = await screen.findByRole('dialog', { name: 'Update a marking definition' });
+    expect(subscriptions).toEqual([expect.objectContaining({ name: 'MarkingDefinitionEditionSubscription', id: 'marking-3' })]);
+
+    await user.click(within(drawer).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Update a marking definition' })).not.toBeInTheDocument());
+    expect(subscriptions[0].dispose).toHaveBeenCalledTimes(1);
+    expect(subscriptions).toHaveLength(1);
   });
 
   it('still opens the delete confirmation with the edition unmounted', async () => {
