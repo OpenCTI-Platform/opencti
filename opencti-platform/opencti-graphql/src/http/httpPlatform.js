@@ -112,15 +112,9 @@ const sendMissingStorageFile = (res, fileId) => {
   res.type('json').status(404).send({ status: 'error', error: 'File not found' });
 };
 
-export const decodeStoragePath = (fileParts = []) => fileParts
-  .map((part) => {
-    try {
-      return decodeURIComponent(part);
-    } catch {
-      return part;
-    }
-  })
-  .join('/');
+// Express already percent-decodes the route params: decoding again would corrupt file names
+// that contain a literal percent sequence (e.g. "%22" in an exported file name).
+const storagePath = (fileParts = []) => fileParts.join('/');
 
 // -- File download
 export const handleStorageGet = async (req, res) => {
@@ -135,7 +129,7 @@ export const handleStorageGet = async (req, res) => {
     // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
     // so validate the draft context explicitly before it is used to resolve the file.
     await checkDraftInContext(context);
-    const file = decodeStoragePath(req.params.file);
+    const file = storagePath(req.params.file);
     const data = await loadFile(context, context.user, file);
     stream = await downloadFile(data.id);
     if (!stream) {
@@ -167,7 +161,7 @@ export const handleStorageView = async (req, res) => {
     // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
     // so validate the draft context explicitly before it is used to resolve the file.
     await checkDraftInContext(context);
-    const file = decodeStoragePath(req.params.file);
+    const file = storagePath(req.params.file);
     const data = await loadFile(context, context.user, file);
     stream = await downloadFile(data.id);
     if (!stream) {
@@ -255,7 +249,7 @@ export const handleStorageHtml = async (req, res) => {
     // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
     // so validate the draft context explicitly before it is used to resolve the file.
     await checkDraftInContext(context);
-    const file = decodeStoragePath(req.params.file);
+    const file = storagePath(req.params.file);
     const data = await loadFile(context, context.user, file);
     const { mimetype } = data.metaData;
     if (mimetype === 'text/markdown') {
@@ -288,7 +282,7 @@ export const handleStorageEncrypted = async (req, res) => {
     // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
     // so validate the draft context explicitly before it is used to resolve the file.
     await checkDraftInContext(context);
-    const file = decodeStoragePath(req.params.file);
+    const file = storagePath(req.params.file);
     const data = await loadFile(context, context.user, file);
     const { metaData: { filename } } = data;
     stream = await downloadFile(file);
