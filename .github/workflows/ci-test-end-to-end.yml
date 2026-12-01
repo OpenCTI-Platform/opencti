@@ -127,6 +127,7 @@ jobs:
             -p 4500:4100 \
             -v ${{ github.workspace }}/frontend-e2e-test/opencti-platform/opencti-graphql/tests:/opt/opencti/tests \
             -v ${{ github.workspace }}/frontend-e2e-test/opencti-platform/opencti-graphql/src/python/testing:/opt/opencti/src/python/testing \
+            -v ${{ github.workspace }}/frontend-e2e-test/client-python:/opt/opencti/client-python \
             -e APP__PORT=4100 \
             -e APP__ENABLED_DEV_FEATURES='${{ matrix.dev_features }}' \
             -e APP__BOOTSTRAP_WIZARD__ENABLED=false \
@@ -165,6 +166,10 @@ jobs:
 
       - name: Wait for OpenCTI e2e backend instances to start
         run: ./frontend-e2e-test/scripts/ci/wait-for-url-200.sh http://localhost:4500/health?health_access_key=cihealthkey 300 10
+
+      # The dataset importer runs pycti, which the platform image no longer ships
+      - name: Install pycti for the dataset insertion
+        run: docker exec opencti-e2e-start pip3 install --no-cache-dir /opt/opencti/client-python
 
       - name: Insert test datasets
         run: |
