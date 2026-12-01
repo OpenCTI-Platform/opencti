@@ -7139,8 +7139,6 @@
   "Becomes the default FINTEL template of its entity type.": "Se convierte en la plantilla FINTEL predeterminada de su tipo de entidad.",
   "A template with the same name already exists in its entity type": "Ya existe una plantilla con el mismo nombre para su tipo de entidad",
   "FINTEL templates are not available for this entity type": "Las plantillas FINTEL no están disponibles para este tipo de entidad",
-  "Overview layouts": "Diseños de la vista general",
-  "Widgets, order and width of the overview of the entity types": "Widgets, orden y ancho de la vista general de los tipos de entidad",
   "Export the overview layout": "Exportar el diseño de la vista general",
   "Import an overview layout": "Importar un diseño de la vista general",
   "overview layouts": "diseños de la vista general"

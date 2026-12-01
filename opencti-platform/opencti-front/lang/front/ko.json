@@ -7139,8 +7139,6 @@
   "Becomes the default FINTEL template of its entity type.": "해당 엔터티 유형의 기본 FINTEL 템플릿이 됩니다.",
   "A template with the same name already exists in its entity type": "해당 엔터티 유형에 같은 이름의 템플릿이 이미 존재합니다",
   "FINTEL templates are not available for this entity type": "이 엔터티 유형에서는 FINTEL 템플릿을 사용할 수 없습니다",
-  "Overview layouts": "개요 레이아웃",
-  "Widgets, order and width of the overview of the entity types": "엔티티 유형 개요의 위젯, 순서 및 너비",
   "Export the overview layout": "개요 레이아웃 내보내기",
   "Import an overview layout": "개요 레이아웃 가져오기",
   "overview layouts": "개요 레이아웃"
