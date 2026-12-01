@@ -22,7 +22,6 @@ import {
   TransformOutlined,
   UnpublishedOutlined,
 } from '@mui/icons-material';
-import { FormControlLabel, Switch } from '@mui/material';
 import Alert from '@mui/material/Alert';
 import {
   Checkbox,
@@ -37,6 +36,9 @@ import {
   ComboboxLabel,
   ComboboxTrigger,
   IconButton as FdsIconButton,
+  Input,
+  Radio as FdsRadio,
+  RadioGroup,
   Select,
   SelectContent,
   SelectItem,
@@ -56,11 +58,6 @@ import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import Radio from '@mui/material/Radio';
-import MuiSwitch from '@mui/material/Switch';
-import TextField from '@mui/material/TextField';
-import Toolbar from '@mui/material/Toolbar';
-import Tooltip from '@mui/material/Tooltip';
 import Typography from '@mui/material/Typography';
 import { styled, useTheme } from '@mui/material/styles';
 import DateTimePicker from '../../../components/common/input/picker/BaseDateTimePicker';
@@ -1926,11 +1923,9 @@ const DataTableToolBar = ({
       case 'x_opencti_score':
       case 'confidence':
         return (
-          <TextField
-            variant="outlined"
+          <Input
             disabled={disabled}
             label={t_i18n('Values')}
-            fullWidth={true}
             type="number"
             onChange={(event) => handleChangeActionInputValuesReplace(i, event)}
           />
@@ -1976,14 +1971,9 @@ const DataTableToolBar = ({
         );
       case 'x_opencti_detection':
         return (
-          <FormControlLabel
-            control={(
-              <Switch
-                onChange={(event) => handleChangeSwitchInput(i, event.target.checked)}
-                name={`actions-${i}-value`}
-                color="primary"
-              />
-            )}
+          <FdsSwitch
+            onCheckedChange={(checked) => handleChangeSwitchInput(i, checked)}
+            name={`actions-${i}-value`}
             label={t_i18n('Value')}
           />
         );
@@ -2130,11 +2120,9 @@ const DataTableToolBar = ({
         );
       default:
         return (
-          <TextField
-            variant="outlined"
+          <Input
             disabled={disabled}
             label={t_i18n('Values')}
-            fullWidth={true}
             onChange={(event) => handleChangeActionInputValuesReplace(i, event)}
           />
         );
@@ -2321,7 +2309,7 @@ const DataTableToolBar = ({
 
   return (
     <>
-      <Toolbar style={{ minHeight: 40, display: 'flex', justifyContent: 'space-between', height: '100%', paddingRight: 12, paddingLeft: 8, alignItems: 'center' }} data-testid="opencti-toolbar">
+      <div style={{ position: 'relative', minHeight: 40, display: 'flex', justifyContent: 'space-between', height: '100%', paddingRight: 12, paddingLeft: 8, alignItems: 'center' }} data-testid="opencti-toolbar">
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <Typography
             variant="subtitle1"
@@ -2348,69 +2336,58 @@ const DataTableToolBar = ({
           <EditButtons>
             {markAsReadEnabled && (
               <>
-                <Tooltip title={t_i18n('Mark as read')}>
-                  <span>
-                    <IconButton
-                      aria-label={t_i18n('Mark as read')}
-                      disabled={numberOfSelectedElements === 0 || processing}
-                      onClick={() => handleLaunchRead(true)}
-                      size="small"
-                    >
-                      <CheckCircleOutlined fontSize="small" color="success" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
-                <Tooltip title={t_i18n('Mark as unread')}>
-                  <span>
-                    <IconButton
-                      aria-label={t_i18n('Mark as unread')}
-                      disabled={numberOfSelectedElements === 0 || processing}
-                      onClick={() => handleLaunchRead(false)}
-                      size="small"
-                    >
-                      <UnpublishedOutlined fontSize="small" color="error" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
+                <IconButton
+                  tooltip={t_i18n('Mark as read')}
+                  aria-label={t_i18n('Mark as read')}
+                  disabled={numberOfSelectedElements === 0 || processing}
+                  onClick={() => handleLaunchRead(true)}
+                  size="small"
+                >
+                  <CheckCircleOutlined fontSize="small" color="success" />
+                </IconButton>
+                <IconButton
+                  tooltip={t_i18n('Mark as unread')}
+                  aria-label={t_i18n('Mark as unread')}
+                  disabled={numberOfSelectedElements === 0 || processing}
+                  onClick={() => handleLaunchRead(false)}
+                  size="small"
+                >
+                  <UnpublishedOutlined fontSize="small" color="error" />
+                </IconButton>
               </>
             )}
             {removeAuthMembersEnabled && (
               <Security needs={[BYPASS]}>
-                <Tooltip title={t_i18n('Remove access restriction')}>
-                  <IconButton
-                    color="primary"
-                    aria-label="input"
-                    data-testid="remove-auth-members-button"
-                    onClick={handleLaunchRemoveAuthMembers}
-                    size="small"
-                    disabled={
-                      numberOfSelectedElements === 0
-                      || processing
-                    }
-                  >
-                    <LockOpenOutlined />
-                  </IconButton>
-                </Tooltip>
+                <IconButton
+                  tooltip={t_i18n('Remove access restriction')}
+                  color="primary"
+                  data-testid="remove-auth-members-button"
+                  onClick={handleLaunchRemoveAuthMembers}
+                  size="small"
+                  disabled={
+                    numberOfSelectedElements === 0
+                    || processing
+                  }
+                >
+                  <LockOpenOutlined />
+                </IconButton>
               </Security>
             )}
             <Security needs={[KNOWLEDGE_KNUPDATE]}>
               <>
                 {!typesAreNotUpdatable && !removeAuthMembersEnabled && (
-                  <Tooltip title={t_i18n('Update')}>
-                    <span>
-                      <IconButton
-                        aria-label="update"
-                        disabled={
-                          numberOfSelectedElements === 0
-                          || processing
-                        }
-                        onClick={() => handleOpenUpdate(workflowEntityType, isBypassUser(me), workflowTarget)}
-                        size="small"
-                      >
-                        <BrushOutlined />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    tooltip={t_i18n('Update')}
+                    aria-label="update"
+                    disabled={
+                      numberOfSelectedElements === 0
+                      || processing
+                    }
+                    onClick={() => handleOpenUpdate(workflowEntityType, isBypassUser(me), workflowTarget)}
+                    size="small"
+                  >
+                    <BrushOutlined />
+                  </IconButton>
                 )}
                 {isUserDatatable && isEnterpriseEdition && (
                   <UserEmailSend
@@ -2422,131 +2399,108 @@ const DataTableToolBar = ({
                   />
                 )}
                 {!removeAuthMembersEnabled && !removeFromDraftEnabled && !isInDraft && !isUserDatatable && !typesAreNotScannable && (
-                  <Tooltip title={t_i18n(isRuleEngineEnabled ? 'Rule rescan' : 'Rule rescan (engine is disabled)')}>
-                    <span>
-                      <IconButton
-                        aria-label="update"
-                        disabled={
-                          !isRuleEngineEnabled
-                          || numberOfSelectedElements === 0
-                          || processing
-                        }
-                        onClick={handleOpenRescan}
-                        size="small"
-                      >
-                        <AutoFixHighOutlined />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    tooltip={t_i18n(isRuleEngineEnabled ? 'Rule rescan' : 'Rule rescan (engine is disabled)')}
+                    disabled={
+                      !isRuleEngineEnabled
+                      || numberOfSelectedElements === 0
+                      || processing
+                    }
+                    onClick={handleOpenRescan}
+                    size="small"
+                  >
+                    <AutoFixHighOutlined />
+                  </IconButton>
                 )}
                 {handleCopy && (
-                  <Tooltip title={titleCopy}>
-                    <span>
-                      <IconButton
-                        aria-label="copy"
-                        disabled={
-                          numberOfSelectedElements
-                          > maxNumberOfObservablesToCopy
-                        }
-                        onClick={handleCopy}
-                        size="small"
-                      >
-                        <ContentCopyOutlined />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    tooltip={titleCopy}
+                    aria-label="copy"
+                    disabled={
+                      numberOfSelectedElements
+                      > maxNumberOfObservablesToCopy
+                    }
+                    onClick={handleCopy}
+                    size="small"
+                  >
+                    <ContentCopyOutlined />
+                  </IconButton>
                 )}
                 {!removeAuthMembersEnabled && !isUserDatatable && (
-                  <Tooltip title={t_i18n('Enrichment')}>
-                    <span>
-                      <IconButton
-                        aria-label="enrichment"
-                        disabled={processing || enrichDisable}
-                        onClick={() => handleOpenEnrichment(stixCyberObservableSubTypes, stixDomainObjectSubTypes)}
-                        size="small"
-                      >
-                        <CloudRefreshOutline fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    tooltip={t_i18n('Enrichment')}
+                    aria-label="enrichment"
+                    disabled={processing || enrichDisable}
+                    onClick={() => handleOpenEnrichment(stixCyberObservableSubTypes, stixDomainObjectSubTypes)}
+                    size="small"
+                  >
+                    <CloudRefreshOutline fontSize="small" />
+                  </IconButton>
                 )}
                 {promoteEnabled && (
-                  <Tooltip title={t_i18n('Indicators/observables generation')}>
-                    <span>
-                      <IconButton
-                        aria-label="promote"
-                        disabled={processing}
-                        onClick={handleOpenPromote}
-                        size="small"
-                      >
-                        <TransformOutlined fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    tooltip={t_i18n('Indicators/observables generation')}
+                    aria-label="promote"
+                    disabled={processing}
+                    onClick={handleOpenPromote}
+                    size="small"
+                  >
+                    <TransformOutlined fontSize="small" />
+                  </IconButton>
                 )}
               </>
             </Security>
             <Security needs={[KNOWLEDGE_KNUPDATE_KNMERGE]}>
               <>
                 {enableMerge && !removeAuthMembersEnabled && !removeFromDraftEnabled && !isInDraft && !isUserDatatable && (
-                  <Tooltip title={t_i18n('Merge')}>
-                    <span>
-                      <IconButton
-                        aria-label="merge"
-                        disabled={
-                          typesAreDifferent
-                          || numberOfSelectedElements < 2
-                          || numberOfSelectedElements > 4
-                          || preventMerge
-                          || selectAll
-                          || processing
-                        }
-                        onClick={handleOpenMerge}
-                        size="small"
-                      >
-                        <MergeOutlined fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    tooltip={t_i18n('Merge')}
+                    aria-label="merge"
+                    disabled={
+                      typesAreDifferent
+                      || numberOfSelectedElements < 2
+                      || numberOfSelectedElements > 4
+                      || preventMerge
+                      || selectAll
+                      || processing
+                    }
+                    onClick={handleOpenMerge}
+                    size="small"
+                  >
+                    <MergeOutlined fontSize="small" />
+                  </IconButton>
                 )}
               </>
             </Security>
             {!typesAreNotAddableInContainer && !removeAuthMembersEnabled && !isUserDatatable && (
               <Security needs={[KNOWLEDGE_KNUPDATE]}>
-                <Tooltip title={t_i18n('Add in container')}>
-                  <span>
-                    <IconButton
-                      aria-label="input"
-                      disabled={
-                        numberOfSelectedElements === 0
-                        || processing
-                      }
-                      onClick={handleOpenAddInContainer}
-                      size="small"
-                    >
-                      <MoveToInboxOutlined fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
+                <IconButton
+                  tooltip={t_i18n('Add in container')}
+                  disabled={
+                    numberOfSelectedElements === 0
+                    || processing
+                  }
+                  onClick={handleOpenAddInContainer}
+                  size="small"
+                >
+                  <MoveToInboxOutlined fontSize="small" />
+                </IconButton>
               </Security>
             )}
             {container && (
               <Security needs={[KNOWLEDGE_KNUPDATE]}>
-                <Tooltip title={t_i18n('Remove from the container')}>
-                  <span>
-                    <IconButton
-                      aria-label="remove"
-                      disabled={
-                        numberOfSelectedElements === 0
-                        || processing
-                      }
-                      onClick={handleLaunchRemove}
-                      size="small"
-                    >
-                      <LinkOffOutlined fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
+                <IconButton
+                  tooltip={t_i18n('Remove from the container')}
+                  aria-label="remove"
+                  disabled={
+                    numberOfSelectedElements === 0
+                    || processing
+                  }
+                  onClick={handleLaunchRemove}
+                  size="small"
+                >
+                  <LinkOffOutlined fontSize="small" />
+                </IconButton>
               </Security>
             )}
             {!trashOperationsEnabled && isShareableType && !removeAuthMembersEnabled && !isUserDatatable && (
@@ -2588,102 +2542,88 @@ const DataTableToolBar = ({
               && !disableBulkEnroll
               && (
                 <Security needs={[AUTOMATION]}>
-                  <Tooltip title={t_i18n('Enroll in playbook')}>
-                    <span>
-                      <IconButton
-                        aria-label="enroll-playbook"
-                        disabled={numberOfSelectedElements === 0 || processing}
-                        onClick={handleOpenEnrollPlaybook}
-                        size="small"
-                      >
-                        <PrecisionManufacturingOutlined fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    tooltip={t_i18n('Enroll in playbook')}
+                    aria-label="enroll-playbook"
+                    disabled={numberOfSelectedElements === 0 || processing}
+                    onClick={handleOpenEnrollPlaybook}
+                    size="small"
+                  >
+                    <PrecisionManufacturingOutlined fontSize="small" />
+                  </IconButton>
                 </Security>
               )}
             {deleteDisable !== true && !removeAuthMembersEnabled && !removeFromDraftEnabled && !isUserDatatable && (
               <Security needs={[deleteCapability]}>
-                <Tooltip title={warningMessage || t_i18n('Delete')}>
-                  <span>
-                    <IconButton
-                      aria-label="delete"
-                      disabled={
-                        numberOfSelectedElements === 0
-                        || processing
-                        || selectedElementsList.some((element) => element.currentUserAccessRight === 'view')
-                      }
-                      onClick={handleLaunchDelete}
-                      color={warning ? 'error' : 'primary'}
-                      size="small"
-                    >
-                      <DeleteOutlined fontSize="small" />
-                    </IconButton>
-                  </span>
-                </Tooltip>
+                <IconButton
+                  tooltip={warningMessage || t_i18n('Delete')}
+                  aria-label="delete"
+                  disabled={
+                    numberOfSelectedElements === 0
+                    || processing
+                    || selectedElementsList.some((element) => element.currentUserAccessRight === 'view')
+                  }
+                  onClick={handleLaunchDelete}
+                  color={warning ? 'error' : 'primary'}
+                  size="small"
+                >
+                  <DeleteOutlined fontSize="small" />
+                </IconButton>
               </Security>
             )}
             {removeFromDraftEnabled && (
               <Security needs={[KNOWLEDGE_KNUPDATE]}>
-                <Tooltip title={t_i18n('Remove from draft')}>
-                  <IconButton
-                    color="primary"
-                    aria-label="input"
-                    onClick={handleLaunchRemoveFromDraft}
-                    size="small"
-                    disabled={
-                      numberOfSelectedElements === 0
-                      || processing
-                    }
-                  >
-                    <DeleteSweepOutlined fontSize="small" color="primary" />
-                  </IconButton>
-                </Tooltip>
+                <IconButton
+                  tooltip={t_i18n('Remove from draft')}
+                  color="primary"
+                  onClick={handleLaunchRemoveFromDraft}
+                  size="small"
+                  disabled={
+                    numberOfSelectedElements === 0
+                    || processing
+                  }
+                >
+                  <DeleteSweepOutlined fontSize="small" color="primary" />
+                </IconButton>
               </Security>
             )}
             {trashOperationsEnabled && (
               <Security needs={[KNOWLEDGE_KNUPDATE_KNDELETE]}>
                 <>
-                  <Tooltip title={warningMessage || t_i18n('Restore')}>
-                    <span>
-                      <IconButton
-                        aria-label="restore"
-                        disabled={
-                          numberOfSelectedElements === 0
-                          || processing
-                        }
-                        onClick={handleLaunchRestore}
-                        color={warning ? 'error' : 'primary'}
-                        size="small"
-                        keepMui
-                      >
-                        <RestoreOutlined fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
-                  <Tooltip title={warningMessage || t_i18n('Confirm delete')}>
-                    <span>
-                      <IconButton
-                        aria-label="completeDelete"
-                        disabled={
-                          numberOfSelectedElements === 0
-                          || processing
-                        }
-                        onClick={handleLaunchCompleteDelete}
-                        color={warning ? 'error' : 'primary'}
-                        size="small"
-                        keepMui
-                      >
-                        <DeleteOutlined fontSize="small" />
-                      </IconButton>
-                    </span>
-                  </Tooltip>
+                  <IconButton
+                    tooltip={warningMessage || t_i18n('Restore')}
+                    aria-label="restore"
+                    disabled={
+                      numberOfSelectedElements === 0
+                      || processing
+                    }
+                    onClick={handleLaunchRestore}
+                    color={warning ? 'error' : 'primary'}
+                    size="small"
+                    keepMui
+                  >
+                    <RestoreOutlined fontSize="small" />
+                  </IconButton>
+                  <IconButton
+                    tooltip={warningMessage || t_i18n('Confirm delete')}
+                    aria-label="completeDelete"
+                    disabled={
+                      numberOfSelectedElements === 0
+                      || processing
+                    }
+                    onClick={handleLaunchCompleteDelete}
+                    color={warning ? 'error' : 'primary'}
+                    size="small"
+                    keepMui
+                  >
+                    <DeleteOutlined fontSize="small" />
+                  </IconButton>
                 </>
               </Security>
             )}
           </EditButtons>
         )}
-      </Toolbar>
+      </div>
       <BackgroundTaskLaunch
         display={displayTask}
         search={search}
@@ -2819,59 +2759,56 @@ const DataTableToolBar = ({
           >
             {t_i18n('Selected entities')}
           </Typography>
-          <List>
-            {selectedElementsList.map((element) => (
-              <ListItem
-                key={element.id}
-                dense={true}
-                divider={true}
-                secondaryAction={(
-                  <Radio
-                    checked={
-                      keptEntityId
-                        ? keptEntityId === element.id
-                        : selectedElementsList[0]?.id === element.id
-                    }
-                    onChange={() => handleChangeKeptEntityId(element.id)}
-                    value={element.id}
-                    name="keptEntityID"
-                    slotProps={{
-                      input: { 'aria-label': 'keptEntityID' },
-                    }}
-                  />
-                )}
-              >
-                <ListItemIcon>
-                  <ItemIcon type={element.entity_type} />
-                </ListItemIcon>
-                <ListItemText
-                  sx={{
-                    '.MuiListItemText-primary': {
-                      overflowX: 'hidden',
-                      textOverflow: 'ellipsis',
-                    },
-                  }}
-                  primary={getMainRepresentative(element)}
-                  secondary={truncate(
-                    element.description
-                    || element.x_opencti_description
-                    // Kill chain phases sharing a phase name only differ by their kill chain
-                    || element.kill_chain_name
-                    || '',
-                    60,
+          <RadioGroup
+            aria-label={t_i18n('Merged entity')}
+            value={keptEntityId ?? selectedElementsList[0]?.id ?? ''}
+            onValueChange={handleChangeKeptEntityId}
+          >
+            <List>
+              {selectedElementsList.map((element) => (
+                <ListItem
+                  key={element.id}
+                  dense={true}
+                  divider={true}
+                  secondaryAction={(
+                    <FdsRadio
+                      value={element.id}
+                      aria-label={getMainRepresentative(element)}
+                    />
                   )}
-                />
-                <div style={{ marginRight: 50 }}>
-                  {element.createdBy?.name ?? EMPTY_VALUE}
-                </div>
-                <div style={{ marginRight: 50 }}>
-                  <ItemMarkings
-                    markingDefinitions={element.objectMarking ?? []}
+                >
+                  <ListItemIcon>
+                    <ItemIcon type={element.entity_type} />
+                  </ListItemIcon>
+                  <ListItemText
+                    sx={{
+                      '.MuiListItemText-primary': {
+                        overflowX: 'hidden',
+                        textOverflow: 'ellipsis',
+                      },
+                    }}
+                    primary={getMainRepresentative(element)}
+                    secondary={truncate(
+                      element.description
+                      || element.x_opencti_description
+                      // Kill chain phases sharing a phase name only differ by their kill chain
+                      || element.kill_chain_name
+                      || '',
+                      60,
+                    )}
                   />
-                </div>
-              </ListItem>
-            ))}
-          </List>
+                  <div style={{ marginRight: 50 }}>
+                    {element.createdBy?.name ?? EMPTY_VALUE}
+                  </div>
+                  <div style={{ marginRight: 50 }}>
+                    <ItemMarkings
+                      markingDefinitions={element.objectMarking ?? []}
+                    />
+                  </div>
+                </ListItem>
+              ))}
+            </List>
+          </RadioGroup>
           <Typography
             variant="h4"
             gutterBottom={true}
@@ -2970,14 +2907,12 @@ const DataTableToolBar = ({
                 dense={true}
                 divider={true}
                 secondaryAction={(
-                  <MuiSwitch
+                  <FdsSwitch
                     checked={enrichSelected.includes(
                       connector.id,
                     )}
-                    onChange={() => handleChangeEnrichSelected(connector.id)}
-                    slotProps={{
-                      input: { 'aria-label': 'controlled' },
-                    }}
+                    onCheckedChange={() => handleChangeEnrichSelected(connector.id)}
+                    aria-label={connector.name}
                   />
                 )}
               >

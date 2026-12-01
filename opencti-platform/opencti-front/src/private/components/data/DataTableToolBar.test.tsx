@@ -55,7 +55,7 @@ const toolbar = (props: Partial<ComponentProps<typeof DataTableToolBar>> = {}) =
 
 const lastTask = () => mocks.taskLaunch.mock.lastCall?.[0];
 
-const toolbarButton = (label: string) => within(screen.getByLabelText(label)).getByRole('button');
+const toolbarButton = (name: string) => within(screen.getByTestId('opencti-toolbar')).getByRole('button', { name });
 
 describe('DataTableToolBar', () => {
   beforeEach(() => {
@@ -97,7 +97,7 @@ describe('DataTableToolBar', () => {
 
     expect(lastTask()).toMatchObject({ display: false, actions: [] });
 
-    fireEvent.click(toolbarButton('Delete'));
+    fireEvent.click(toolbarButton('delete'));
 
     expect(lastTask()).toMatchObject({ display: true, actions: [{ type: 'DELETE' }] });
   });
@@ -106,8 +106,8 @@ describe('DataTableToolBar', () => {
     testRender(toolbar({ displayEditButtons: false }), { userContext });
 
     expect(screen.getByText('selected')).toBeInTheDocument();
-    expect(screen.queryByLabelText('Delete')).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('Add in container')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'delete' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add in container' })).not.toBeInTheDocument();
   });
 
   it('offers only the vocabularies of the category of the field to update', async () => {
@@ -115,7 +115,7 @@ describe('DataTableToolBar', () => {
       selectedElements: { 'case-1': { id: 'case-1', entity_type: 'Case-Incident', name: 'case1' } },
     }), { userContext });
 
-    fireEvent.click(toolbarButton('Update'));
+    fireEvent.click(toolbarButton('update'));
     await user.click(screen.getByRole('combobox', { name: /Action type/ }));
     await user.click(screen.getByRole('option', { name: 'Replace' }));
     await user.click(screen.getByRole('combobox', { name: /Field/ }));
