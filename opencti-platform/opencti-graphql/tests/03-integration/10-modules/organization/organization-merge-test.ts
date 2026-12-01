@@ -134,7 +134,7 @@ describe('Organization merge access rules', () => {
     await createMember('Merge source with members member', source.id);
 
     await expect(stixObjectMerge(testContext, accessAdmin, target.id, [source.id]))
-      .rejects.toThrowError('Cannot merge: the organization "Merge source with members" still has members. Move them to another organization before merging.');
+      .rejects.toThrowError('Cannot merge: the organization "Merge source with members" has users in it. Please ensure that this org does not have any members to merge.');
 
     expect(await organizationExists(source.id)).toBe(true);
   });
@@ -146,7 +146,7 @@ describe('Organization merge access rules', () => {
     await createMember('Merge second source member', sourceWithMember.id);
 
     await expect(stixObjectMerge(testContext, accessAdmin, target.id, [emptySource.id, sourceWithMember.id]))
-      .rejects.toThrowError('Cannot merge: the organization "Merge second source" still has members. Move them to another organization before merging.');
+      .rejects.toThrowError('Cannot merge: the organization "Merge second source" has users in it. Please ensure that this org does not have any members to merge.');
 
     expect(await organizationExists(emptySource.id)).toBe(true);
     expect(await organizationExists(sourceWithMember.id)).toBe(true);
@@ -192,7 +192,7 @@ describe('Organization merge access rules', () => {
     await createMember('Merge source by standard id member', source.id);
 
     await expect(stixObjectMerge(testContext, accessAdmin, target.standard_id, [source.standard_id]))
-      .rejects.toThrowError('Cannot merge: the organization "Merge source by standard id" still has members. Move them to another organization before merging.');
+      .rejects.toThrowError('Cannot merge: the organization "Merge source by standard id" has users in it. Please ensure that this org does not have any members to merge.');
 
     expect(await organizationExists(source.id)).toBe(true);
   });
