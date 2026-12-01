@@ -5,10 +5,12 @@ import { READ_INDEX_STIX_META_OBJECTS } from '../../../src/database/utils';
 import { logApp } from '../../../src/config/conf';
 import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 
-const CREATE_QUERY = gql`
-  mutation KillChainPhaseAdd($input: KillChainPhaseAddInput!) {
-    killChainPhaseAdd(input: $input) {
+const READ_QUERY = gql`
+  query killChainPhase($id: String!) {
+    killChainPhase(id: $id) {
       id
+      kill_chain_name
+      phase_name
     }
   }
 `;
@@ -27,18 +29,10 @@ const LIST_QUERY = gql`
   }
 `;
 
-const DELETE_QUERY = gql`
-  mutation killChainPhaseDelete($id: ID!) {
-    killChainPhaseEdit(id: $id) {
-      delete
-    }
-  }
-`;
+// A phase of the test dataset: changing it in the index directly emits no stream event
+const DATASET_PHASE_ID = 'kill-chain-phase--56330302-292c-5ad4-bece-bacaa99c16e0';
 
-const KILL_CHAIN_NAME = 'kill-chain-19826';
-const PHASE_NAME = 'phase-without-kill-chain-name';
-
-const setStoredKillChainName = async (id: string, killChainName: string | undefined) => {
+const setStoredKillChainName = async (killChainName: string | undefined) => {
   const source = killChainName === undefined
     ? "ctx._source.remove('kill_chain_name')"
     : 'ctx._source.kill_chain_name = params.kill_chain_name';
@@ -48,33 +42,32 @@ const setStoredKillChainName = async (id: string, killChainName: string | undefi
     wait_for_completion: true,
     body: {
       script: { source, lang: 'painless', params: { kill_chain_name: killChainName } },
-      query: { term: { 'internal_id.keyword': { value: id } } },
+      query: { term: { 'standard_id.keyword': { value: DATASET_PHASE_ID } } },
     },
   });
 };
 
 describe('Kill chain phase resolver standard behavior', () => {
   it('should list the kill chain phases when one is stored without kill chain name', async () => {
-    const created = await queryAsAdminWithSuccess({
-      query: CREATE_QUERY,
-      variables: { input: { kill_chain_name: KILL_CHAIN_NAME, phase_name: PHASE_NAME, x_opencti_order: 0 } },
-    });
-    const phaseId = created.data.killChainPhaseAdd.id;
+    const read = await queryAsAdminWithSuccess({ query: READ_QUERY, variables: { id: DATASET_PHASE_ID } });
+    const { id: phaseId, kill_chain_name: killChainName, phase_name: phaseName } = read.data.killChainPhase;
+    expect(killChainName).toBeTruthy();
     const warnSpy = vi.spyOn(logApp, 'warn');
     try {
       // A phase stored before kill_chain_name was checked at creation
-      await setStoredKillChainName(phaseId, undefined);
+      await setStoredKillChainName(undefined);
       const list = await queryAsAdminWithSuccess({
         query: LIST_QUERY,
-        variables: { filters: { mode: 'and', filters: [{ key: ['phase_name'], values: [PHASE_NAME] }], filterGroups: [] } },
+        variables: { filters: { mode: 'and', filters: [{ key: ['phase_name'], values: [phaseName] }], filterGroups: [] } },
       });
-      const nodes = list.data.killChainPhases.edges.map((edge: { node: unknown }) => edge.node);
-      expect(nodes).toEqual([{ id: phaseId, kill_chain_name: '', phase_name: PHASE_NAME }]);
+      const nodes = list.data.killChainPhases.edges.map((edge: { node: { id: string } }) => edge.node);
+      expect(nodes.find((node: { id: string }) => node.id === phaseId)).toEqual({ id: phaseId, kill_chain_name: '', phase_name: phaseName });
       expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('without kill chain name'), { id: phaseId });
     } finally {
       warnSpy.mockRestore();
-      await setStoredKillChainName(phaseId, KILL_CHAIN_NAME);
-      await queryAsAdminWithSuccess({ query: DELETE_QUERY, variables: { id: phaseId } });
+      await setStoredKillChainName(killChainName);
     }
+    const restored = await queryAsAdminWithSuccess({ query: READ_QUERY, variables: { id: DATASET_PHASE_ID } });
+    expect(restored.data.killChainPhase.kill_chain_name).toEqual(killChainName);
   });
 });
