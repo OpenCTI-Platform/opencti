@@ -255,4 +255,35 @@ describe('Organization merge access rules', () => {
     const merged = await storeLoadById<BasicStoreEntityOrganization>(testContext, ADMIN_USER, target.id, ENTITY_TYPE_IDENTITY_ORGANIZATION);
     expect(merged.authorized_authorities ?? []).not.toContain(sourceAdministrator.id);
   });
+
+  it('does not merge organizations when a creation gives the id of another organization', async () => {
+    const existing = await createOrganization('Merge creation existing');
+    const other = await createOrganization('Merge creation other');
+    const otherMember = await createMember('Merge creation other member', other.id);
+
+    await addOrganization(testContext, ADMIN_USER, {
+      name: 'Merge creation existing',
+      stix_id: other.standard_id,
+    });
+
+    expect(await organizationExists(existing.id)).toBe(true);
+    expect(await organizationExists(other.id)).toBe(true);
+    expect(await memberOrganizationIds(otherMember.id)).toContain(other.internal_id);
+  });
+
+  it('does not merge organizations when a forced creation matches several organizations', async () => {
+    const first = await createOrganization('Merge forced creation first');
+    const second = await createOrganization('Merge forced creation second');
+    const secondMember = await createMember('Merge forced creation second member', second.id);
+
+    await addOrganization(testContext, ADMIN_USER, {
+      name: 'Merge forced creation new name',
+      x_opencti_stix_ids: [first.standard_id, second.standard_id],
+      update: true,
+    });
+
+    expect(await organizationExists(first.id)).toBe(true);
+    expect(await organizationExists(second.id)).toBe(true);
+    expect(await memberOrganizationIds(secondMember.id)).toContain(second.internal_id);
+  });
 });

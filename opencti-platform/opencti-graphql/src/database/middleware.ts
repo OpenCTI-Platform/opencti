@@ -4611,6 +4611,9 @@ const internalCreateEntityRaw = async (
         }
         return upsertElement(context, user, element, type, resolvedInput, upsertEntityOpts);
       }
+      // Organizations are never merged at creation: their merge depends on their members and on access rights,
+      // so it is left to a user merge. The creation then updates one of them.
+      const isMergeableAtCreation = type !== ENTITY_TYPE_IDENTITY_ORGANIZATION;
       // If creation is not by a reference
       // We can in best effort try to merge a common stix_id
       const existingByStandard = R.find((e) => e.standard_id === standardId, filteredEntities);
@@ -4624,7 +4627,9 @@ const internalCreateEntityRaw = async (
           const stixIdFinder = (e: BasicStoreBase) => e.standard_id === resolvedInput.stix_id || (e.x_opencti_stix_ids ?? []).includes(resolvedInput.stix_id);
           const existingByGivenStixId = R.find(stixIdFinder, filteredEntities);
           // If the entity exists by the stix id and not the same as the previously founded.
-          if (existingByGivenStixId && existingByGivenStixId.internal_id !== existingByStandard.internal_id) {
+          if (isMergeableAtCreation
+            && existingByGivenStixId
+            && existingByGivenStixId.internal_id !== existingByStandard.internal_id) {
             // Deciding the target
             let mergeTarget = existingByStandard.internal_id;
             let mergeSource = existingByGivenStixId.internal_id;
@@ -4672,7 +4677,7 @@ const internalCreateEntityRaw = async (
         const cleanInputPatch = cleanEntityForIdsCollision(resolvedInput, type, existingByStandard, otherEntities);
         return upsertElement(context, user, existingByStandard, type, cleanInputPatch, { ...opts, locks: participantIds });
       }
-      if (resolvedInput.update === true) {
+      if (isMergeableAtCreation && resolvedInput.update === true) {
         // The new one is new reference, merge all found entities
         // Target entity is existingByStandard by default or any other
         const target = R.find((e) => e.standard_id === standardId, filteredEntities) || filteredEntities[0];
