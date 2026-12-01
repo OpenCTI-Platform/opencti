@@ -546,8 +546,11 @@ export const planSubmission = async (
 
   const { mainEntityType } = schema;
   const { mainStixEntities, mainEntityStixId, isExistingMain } = await buildMainStixEntities(context, user, schema, values, mainEntityType, isBypass, uploads);
-  const existingToAttach: any[] = [];
-  const additionalEntitiesMap = await buildAdditionalEntities(context, user, schema, values, bundle, isBypass, uploads, existingToAttach, canUpdateKnowledgeIn(user, toDraft));
+  const { additionalEntitiesMap, existingToAttach } = await buildAdditionalEntities(context, user, schema, values, bundle, {
+    canUpdateKnowledge: canUpdateKnowledgeIn(user, toDraft),
+    isBypass,
+    uploads,
+  });
   await buildRelationships(context, user, schema, values, mainStixEntities, additionalEntitiesMap, bundle);
   wrapInContainerOrPush(mainEntityType, mainStixEntities, bundle, schema.includeInContainer, additionalEntitiesMap, isExistingMain, existingToAttach);
 

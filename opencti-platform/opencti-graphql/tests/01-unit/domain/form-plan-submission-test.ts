@@ -18,7 +18,7 @@ vi.mock('../../../src/modules/form/form-bundle-builder', () => ({
     mainEntityStixId: 'report--main',
     isExistingMain: [],
   }),
-  buildAdditionalEntities: vi.fn().mockResolvedValue(new Map()),
+  buildAdditionalEntities: vi.fn().mockResolvedValue({ additionalEntitiesMap: {}, existingToAttach: [] }),
   buildRelationships: vi.fn().mockResolvedValue(undefined),
   wrapInContainerOrPush: vi.fn(),
 }));
@@ -55,9 +55,9 @@ describe('planSubmission', () => {
     // threaded through, main entities passed on to relationship-building and container wrapping)
     // rather than just happening to return a well-shaped, still-empty bundle.
     expect(buildMainStixEntities).toHaveBeenCalledWith(mockContext, mockUser, schema, { name: 'Report A' }, 'Report', false, []);
-    expect(buildAdditionalEntities).toHaveBeenCalledWith(mockContext, mockUser, schema, { name: 'Report A' }, plan.bundle, false, [], [], true);
-    expect(buildRelationships).toHaveBeenCalledWith(mockContext, mockUser, schema, { name: 'Report A' }, [{ id: 'report--main' }], new Map(), plan.bundle);
-    expect(wrapInContainerOrPush).toHaveBeenCalledWith('Report', [{ id: 'report--main' }], plan.bundle, false, new Map(), [], []);
+    expect(buildAdditionalEntities).toHaveBeenCalledWith(mockContext, mockUser, schema, { name: 'Report A' }, plan.bundle, { canUpdateKnowledge: true, isBypass: false, uploads: [] });
+    expect(buildRelationships).toHaveBeenCalledWith(mockContext, mockUser, schema, { name: 'Report A' }, [{ id: 'report--main' }], {}, plan.bundle);
+    expect(wrapInContainerOrPush).toHaveBeenCalledWith('Report', [{ id: 'report--main' }], plan.bundle, false, {}, [], []);
   });
 
   it('lets only an applicant who can update knowledge attach existing tasks, notes or opinions', async () => {
@@ -68,7 +68,7 @@ describe('planSubmission', () => {
 
     await planSubmission(mockContext, formIntakeOnly, form, input, false);
 
-    expect(vi.mocked(buildAdditionalEntities).mock.lastCall?.[8]).toBe(false);
+    expect(vi.mocked(buildAdditionalEntities).mock.lastCall?.[5]).toMatchObject({ canUpdateKnowledge: false });
   });
 
   // Same destination as the import (isCreateOnlyFormImport): the new draft, or the current draft of the applicant
@@ -85,7 +85,7 @@ describe('planSubmission', () => {
 
     await planSubmission(context as any, applicant, form, input, isDraft);
 
-    expect(vi.mocked(buildAdditionalEntities).mock.lastCall?.[8]).toBe(canUpdate);
+    expect(vi.mocked(buildAdditionalEntities).mock.lastCall?.[5]).toMatchObject({ canUpdateKnowledge: canUpdate });
   });
 
   it('produces a draftPlan when isDraft is true', async () => {

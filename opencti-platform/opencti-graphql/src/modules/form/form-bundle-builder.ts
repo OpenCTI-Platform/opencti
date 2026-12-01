@@ -4,6 +4,7 @@ import type { AdditionalEntity, FormSchemaDefinition } from './form-types';
 import type { StoreEntity, BasicStoreEntity } from '../../types/store';
 import type { StixRelation } from '../../types/stix-2-1-sro';
 import type { StixContainer } from '../../types/stix-2-1-sdo';
+import type { StixObject } from '../../types/stix-2-1-common';
 import { convertStoreToStix_2_1 } from '../../database/stix-2-1-converter';
 import { isStixDomainObjectContainer } from '../../schema/stixDomainObject';
 import { isStixCyberObservable } from '../../schema/stixCyberObservable';
@@ -186,19 +187,30 @@ export const buildMainStixEntities = async (
   return entitySourceAdapters[mode]({ context, user, schema, values, mainEntityType, isBypass, uploads });
 };
 
+interface AdditionalEntitiesOptions {
+  // Required, so that a caller cannot skip the check on the existing tasks, notes and opinions to attach
+  canUpdateKnowledge: boolean;
+  isBypass?: boolean;
+  uploads?: PendingUpload[];
+}
+
+export interface AdditionalEntitiesResult {
+  additionalEntitiesMap: Record<string, string[]>;
+  // The existing tasks, notes and opinions picked in a lookup, to attach to the main entities
+  existingToAttach: StixObject[];
+}
+
 export const buildAdditionalEntities = async (
   context: AuthContext,
   user: AuthUser,
   schema: FormSchemaDefinition,
   values: Record<string, any>,
   bundle: any,
-  isBypass: boolean = false,
-  uploads: PendingUpload[] = [],
-  existingToAttach: any[] = [],
-  canUpdateKnowledge: boolean = true,
-): Promise<Record<string, string[]>> => {
+  { canUpdateKnowledge, isBypass = false, uploads = [] }: AdditionalEntitiesOptions,
+): Promise<AdditionalEntitiesResult> => {
   const additionalEntitiesMap: Record<string, string[]> = {};
-  if (!schema.additionalEntities) return additionalEntitiesMap;
+  const existingToAttach: StixObject[] = [];
+  if (!schema.additionalEntities) return { additionalEntitiesMap, existingToAttach };
 
   for (let index = 0; index < schema.additionalEntities.length; index += 1) {
     const additionalEntity: AdditionalEntity = schema.additionalEntities[index];
@@ -344,7 +356,7 @@ export const buildAdditionalEntities = async (
     }
   }
 
-  return additionalEntitiesMap;
+  return { additionalEntitiesMap, existingToAttach };
 };
 
 export const buildRelationships = async (
@@ -427,7 +439,7 @@ const attachToMainEntities = (
   mainStixEntities: any[],
   bundle: any,
   additionalEntitiesMap: Record<string, string[]>,
-  existingToAttach: any[] = [],
+  existingToAttach: StixObject[],
 ): void => {
   const mainIds = mainStixEntities.map((entity) => entity.id);
   if (mainIds.length === 0) return;
@@ -435,7 +447,7 @@ const attachToMainEntities = (
   const created = bundle.objects.filter((object: StixContainer) => additionalIds.has(object.id) && SELF_ATTACHED_STIX_TYPES.includes(object.type));
   // An existing one is only sent to add the main entities to its refs, the upsert merges them with the ones it has
   bundle.objects.push(...existingToAttach);
-  const attached: StixContainer[] = [...created, ...existingToAttach];
+  const attached: StixObject[] = [...created, ...existingToAttach];
   attached.forEach((object) => {
     object.object_refs = [...new Set([...(object.object_refs ?? []), ...mainIds])];
   });
@@ -446,20 +458,23 @@ const stixRefsOf = (object: Record<string, any>): string[] => Object.entries(obj
   return key.endsWith('_ref') && value ? [value] : [];
 });
 
-// The bundle objects that reference this id, directly or through other objects of the bundle
-const referencingIds = (id: string, objects: Record<string, any>[]): Set<string> => {
-  const referencing = new Set<string>();
-  let found = true;
-  while (found) {
-    found = false;
-    objects.forEach((object) => {
-      if (!referencing.has(object.id) && stixRefsOf(object).some((ref) => ref === id || referencing.has(ref))) {
-        referencing.add(object.id);
-        found = true;
+// These ids and the bundle objects that reference one of them, directly or through other objects of the bundle
+const withReferencingIds = (ids: string[], objects: Record<string, any>[]): Set<string> => {
+  const referencedBy = new Map<string, string[]>();
+  objects.forEach((object) => stixRefsOf(object).forEach((ref) => {
+    referencedBy.set(ref, [...(referencedBy.get(ref) ?? []), object.id]);
+  }));
+  const found = new Set(ids);
+  const queue = [...ids];
+  while (queue.length > 0) {
+    (referencedBy.get(queue.pop() as string) ?? []).forEach((id) => {
+      if (!found.has(id)) {
+        found.add(id);
+        queue.push(id);
       }
     });
   }
-  return referencing;
+  return found;
 };
 
 export const wrapInContainerOrPush = (
@@ -469,20 +484,25 @@ export const wrapInContainerOrPush = (
   includeInContainer: boolean | undefined,
   additionalEntitiesMap: Record<string, string[]> = {},
   isExistingMain: boolean[] = [],
-  existingToAttach: any[] = [],
+  existingToAttach: StixObject[],
 ): void => {
   attachToMainEntities(mainStixEntities, bundle, additionalEntitiesMap, existingToAttach);
   const isContainer = includeInContainer && isStixDomainObjectContainer(mainEntityType);
+  // Every main container holds the same objects: the submitted ones (existing additional entities are not in the bundle,
+  // the containers still reference them), except the main entities and the objects that reference one of them (the
+  // attached tasks, the relationships): a ref back would be a cycle, which the worker's splitter breaks by dropping a ref,
+  // and with it a relationship
+  const containedIds: string[] = [];
+  if (isContainer) {
+    const excluded = withReferencingIds(mainStixEntities.map((entity) => entity.id), bundle.objects);
+    const submittedIds = [...bundle.objects.map((n: BasicStoreEntity) => n.id), ...Object.values(additionalEntitiesMap).flat()];
+    containedIds.push(...new Set(submittedIds.filter((id) => !excluded.has(id))));
+  }
   for (let i = 0; i < mainStixEntities.length; i += 1) {
     const isExisting = isExistingMain[i] ?? false;
     if (isContainer) {
       const stixContainer = mainStixEntities[i] as StixContainer;
-      // Existing additional entities are not in the bundle, the container still references them.
-      // An object that references the container is left out (its attached tasks, its relationships): a ref back would be a
-      // cycle, which the worker's splitter breaks by dropping a ref, and with it a relationship
-      const referencing = referencingIds(stixContainer.id, bundle.objects);
-      const containedIds = [...bundle.objects.map((n: BasicStoreEntity) => n.id), ...Object.values(additionalEntitiesMap).flat()];
-      stixContainer.object_refs = [...new Set(containedIds.filter((id) => !referencing.has(id)))];
+      stixContainer.object_refs = [...containedIds] as StixContainer['object_refs'];
       // An existing container is only sent to add the submitted objects into it
       if (!isExisting || stixContainer.object_refs.length > 0) {
         bundle.objects.push(stixContainer);
