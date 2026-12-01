@@ -5,8 +5,18 @@ import { v4 as uuidv4 } from 'uuid';
 // keys. On each tick of the manager a platform renews its leases, gives back the queues empty for
 // `releaseIdleTicks` ticks, and takes the free queues holding messages, the largest first, while they fit in its
 // share (total load / live platforms), beyond it when it is the least loaded platform or when a queue waited free
-// for STARVING_TICKS ticks (no queue left unconsumed). The load of a queue is the bytes of its messages ready and
-// unacked (a queue of giant bundles is not worth a queue of small objects).
+// for STARVING_TICKS ticks (no queue left unconsumed). The load of a queue is its work: the bytes of its messages
+// ready and unacked times the objects per byte of the queue, learned from the messages handled and shared in Redis
+// (task 0050 lead 10: objects per byte vary 500x between queues, a split fair in bytes is not fair in work); a queue
+// never handled counts the mean ratio of the known ones, none known its bytes. Once a ratio is known, bytes stay a
+// ceiling: a platform takes no queue that would bring its bytes over BYTES_CEILING shares in bytes (a queue of GBs of
+// few objects does not pile up on one node), unless it holds nothing, is alone, the queue starves (taken by any
+// platform two ticks later: none is left unconsumed), or the queue alone is over the ceiling and the platform holds
+// under half a share in bytes (no platform could take it under the ceiling).
+// Settling (task 0050 lead 41): a platform whose load was not published (its start, a Redis flush or failover)
+// takes at most total / max(live platforms, cluster instances, 2) for settleMs, the starving rule suspended: the
+// peers starting a few seconds later get their share instead of finding every queue, its giant messages already
+// delivered, held by the first platform up (a delivered message is never moved).
 // Rebalancing: a platform well above its share while another is well under gives back one queue at a time
 // (shedding), one whose move narrows the gap, so that a new platform or the queues left after others drained are
 // spread again; what shedding cannot move (one queue larger than a share) is joined, as a further consumer, by the
@@ -36,6 +46,10 @@ const SHED_TICKS = 3;
 const MOVED_COOLDOWN_TICKS = 6;
 const STARVING_TICKS = 2;
 const SHED_TAKEN_BACK_TICKS = 5 * MOVED_COOLDOWN_TICKS;
+// Work: bytes held at most BYTES_CEILING shares in bytes; the objects and bytes handled per queue lose
+// 1 - WORK_DECAY of their weight per tick (half in about 7 ticks: a queue whose messages change is followed)
+const BYTES_CEILING = 1.5;
+const WORK_DECAY = 0.9;
 
 export interface QueueDepth {
   ready: number;
@@ -51,11 +65,16 @@ export interface LeaseStore {
   acquire: (queue: string, token: string, ttlMs: number) => Promise<boolean>;
   release: (queue: string, token: string) => Promise<boolean>;
   holders: (queues: string[]) => Promise<Map<string, string | null>>;
-  // its load in bytes, and in messages for the platforms of the previous version (rolling deploy)
-  publishBacklog: (token: string, load: number, messages: number) => Promise<void>;
-  // The load published by each live platform (self included): published within the last ttlMs; null for a live
-  // platform whose load is not comparable (a previous version publishing message counts, during a rolling deploy)
+  // its load in work, and in bytes and in messages for the platforms of the previous versions (rolling deploy)
+  publishBacklog: (token: string, work: number, bytes: number, messages: number) => Promise<void>;
+  // The work published by each live platform (self included): published within the last ttlMs; null for a live
+  // platform whose load is not comparable (a previous version publishing bytes or message counts, rolling deploy)
   liveBacklogs: (ttlMs: number) => Promise<Map<string, number | null>>;
+  // Objects per byte of the queues, learned by any platform (absent: never handled)
+  workRatios: (queues: string[]) => Promise<Map<string, number>>;
+  publishWorkRatios: (ratios: Map<string, number>) => Promise<void>;
+  // Platforms registered in the cluster (clusterManager), starting ones included: 0 when unknown
+  clusterSize: () => Promise<number>;
   // No longer live (the platform stops)
   unpublish: (token: string) => Promise<void>;
   markOrdered: (queues: string[]) => Promise<void>;
@@ -76,10 +95,10 @@ export interface ConsumerView {
 }
 
 export type LeaseEvent = 'taken' | 'released' | 'lost' | 'shed' | 'steal_start' | 'steal_stop' | 'depths_unread' | 'depths_read';
-// The figures behind a decision (taken: the queue's load in bytes, the platform's own load before it, its share,
-// the live platforms, whether it waited free; released: still_draining when its consumer had not stopped; shed: the
-// queue's ready load, own load, share, least loaded other; steal_start: the queue's messages ready; steal_stop: taken
-// when it became the stealer's own)
+// The figures behind a decision (taken: the queue's load (work) and bytes, the platform's own load before it, its
+// share, the live platforms, the platforms counted in the share, whether it was settling, whether it waited free;
+// released: still_draining when its consumer had not stopped; shed: the queue's ready load, own load, share, least
+// loaded other; steal_start: the queue's messages ready; steal_stop: taken when it became the stealer's own)
 export type LeaseEventDetail = Record<string, number>;
 
 export interface QueueLeaseOptions {
@@ -92,6 +111,10 @@ export interface QueueLeaseOptions {
   // Rebalancing: shedding, and stealing when under half a share (not only when idle)
   shed: boolean;
   stealUnderloaded: boolean;
+  // Settling window after the platform's load was not published, 0 = none
+  settleMs?: number;
+  // The load of a queue: its work (default) or its bytes (as before task 0050, no ratio nor bytes ceiling)
+  measure?: 'work' | 'bytes';
 }
 
 export interface QueueLease {
@@ -102,8 +125,27 @@ export interface QueueLease {
   current: () => string[];
   // A queue whose consumer received an event message: marked at once, no other platform joins it
   markOrdered: (queue: string) => Promise<void>;
+  // A message of the queue handled: its objects and bytes, learned at the next tick
+  recordWork: (queue: string, objects: number, bytes: number) => void;
   release: () => Promise<void>;
 }
+
+// The work of the candidate queues: their bytes (queueLoads) times their objects per byte; a queue without a ratio
+// counts the mean of the known ones, all count 1 when none is known (the work is then the bytes)
+export const queueWork = (depths: Map<string, QueueDepth>, candidates: string[], ratios: Map<string, number>) => {
+  const bytes = queueLoads(depths, candidates);
+  const known = candidates.map((queue) => ratios.get(queue)).filter((ratio): ratio is number => ratio !== undefined && Number.isFinite(ratio) && ratio >= 0);
+  const fallback = known.length > 0 ? known.reduce((sum, ratio) => sum + ratio, 0) / known.length : 1;
+  const ratioOf = (queue: string) => {
+    const ratio = ratios.get(queue);
+    return ratio !== undefined && Number.isFinite(ratio) && ratio >= 0 ? ratio : fallback;
+  };
+  return {
+    load: (queue: string) => bytes.load(queue) * ratioOf(queue),
+    readyLoad: (queue: string) => bytes.readyLoad(queue) * ratioOf(queue),
+    bytes: bytes.load,
+  };
+};
 
 // The load of the candidate queues: the bytes of their messages ready and unacked; a part (ready or unacked) with
 // messages but no bytes sampled yet counts its messages at the mean size of the candidates' parts whose bytes are
@@ -167,6 +209,34 @@ export const createQueueLease = (
   let shedDraining: string | null = null;
   let overTicks = 0;
   let depthsUnread = false;
+  const measure = options.measure ?? 'work';
+  const settleMs = options.settleMs ?? 0;
+  // Settling until then (its load not published before: start, Redis flush or failover)
+  let settleUntil = -Infinity;
+  // Objects and bytes handled here per queue (decayed), and the queues handled since the last tick
+  const handled = new Map<string, { objects: number; bytes: number }>();
+  const handledSince = new Set<string>();
+  // The ratios handled here go to the store; the store's (learned by any platform) count for the others
+  const learnRatios = async (candidates: string[]) => {
+    const fresh = new Map<string, number>();
+    handledSince.forEach((queue) => {
+      const sums = handled.get(queue);
+      if (sums && sums.bytes > 0) fresh.set(queue, sums.objects / sums.bytes);
+    });
+    handledSince.clear();
+    [...handled].forEach(([queue, sums]) => {
+      sums.objects *= WORK_DECAY;
+      sums.bytes *= WORK_DECAY;
+      if (sums.bytes < 1) handled.delete(queue);
+    });
+    if (fresh.size > 0) await store.publishWorkRatios(fresh);
+    const ratios = candidates.length > 0 ? await store.workRatios(candidates) : new Map<string, number>();
+    const listed = new Set(candidates);
+    fresh.forEach((ratio, queue) => {
+      if (listed.has(queue)) ratios.set(queue, ratio);
+    });
+    return ratios;
+  };
   const current = () => [...held, ...(stealing ? [stealing] : [])];
   const movedRecently = (moves: Map<string, number>, queue: string) => tick - (moves.get(queue) ?? -Infinity) < MOVED_COOLDOWN_TICKS;
   const stopSteal = (detail?: LeaseEventDetail) => {
@@ -252,7 +322,10 @@ export const createQueueLease = (
       depthsUnread = false;
       const ready = (queue: string) => depths.get(queue)?.ready ?? 0;
       const messages = (queue: string) => ready(queue) + (depths.get(queue)?.unacked ?? 0);
-      const { load, readyLoad } = queueLoads(depths, candidates);
+      const ratios = measure === 'work' ? await learnRatios(candidates) : new Map<string, number>();
+      // bytes, or no ratio known: every ratio 1, the work is the bytes and the decisions are the ones before task 0050
+      const { load, readyLoad, bytes } = queueWork(depths, candidates, ratios);
+      const weighted = ratios.size > 0;
       // Released: drained queues, then empty (or no longer listed) held ones
       await releaseDrained(consumer);
       for (const queue of [...held]) {
@@ -263,18 +336,30 @@ export const createQueueLease = (
       const orderedHeld = [...held].filter(consumer.isOrdered);
       if (orderedHeld.length > 0) await store.markOrdered(orderedHeld);
       let own = [...held].reduce((sum, queue) => sum + load(queue), 0);
-      const publish = () => store.publishBacklog(token, own, [...held].reduce((sum, queue) => sum + messages(queue), 0));
-      // The first tick only announces the platform: the others count it in their share before it takes
+      let ownBytes = [...held].reduce((sum, queue) => sum + bytes(queue), 0);
+      const publish = () => store.publishBacklog(token, own, ownBytes, [...held].reduce((sum, queue) => sum + messages(queue), 0));
+      // The first tick only announces the platform: the others count it in their share before it takes. The consumer
+      // runs a tick when it starts and the manager another one right after (50 ms apart, task 0050 lead 41): the
+      // settling window, not this tick, gives the peers starting a few seconds later their share
       if (first) {
         first = false;
+        if (settleMs > 0) settleUntil = now() + settleMs;
         await publish();
         return current();
       }
       const live = await store.liveBacklogs(options.ttlMs);
+      // not published within a TTL (Redis flushed or failed over, or a tick longer than a TTL): the others may have
+      // counted it out and started again alone, as at a start
+      if (settleMs > 0 && !live.has(token)) settleUntil = now() + settleMs;
       live.set(token, own);
+      const settling = now() < settleUntil;
+      // while settling, the platforms counted are at least the ones registered in the cluster, and two: the lease
+      // runs on several platforms only (multi_writer), the ones starting are not live yet
+      const peers = settling ? Math.max(live.size, await store.clusterSize().catch(() => 0), 2) : live.size;
       const total = candidates.reduce((sum, queue) => sum + load(queue), 0);
-      const share = total / live.size;
-      const alone = live.size === 1;
+      const share = total / peers;
+      const bytesShare = candidates.reduce((sum, queue) => sum + bytes(queue), 0) / peers;
+      const alone = peers === 1;
       // the least loaded among the platforms whose load is known (a previous version's is not)
       const others = [...live].filter(([node, value]) => node !== token && value !== null).map(([, value]) => value as number);
       const minOther = others.length > 0 ? Math.min(...others) : Infinity;
@@ -290,14 +375,24 @@ export const createQueueLease = (
       });
       const free = (await takeable(freeCandidates)).sort((a, b) => load(b) - load(a));
       for (const queue of free) {
-        // A queue waiting free for a few ticks is taken by any platform, the one it shed included
-        const starving = tick - (freeSeen.get(queue) ?? tick) >= STARVING_TICKS;
+        // A queue waiting free for a few ticks is taken by any platform, the one it shed included; not while settling
+        // (the peers starting are the ones it waits for)
+        const starving = !settling && tick - (freeSeen.get(queue) ?? tick) >= STARVING_TICKS;
         // Taken when it fits in its share (overshoots it by less than half of the queue), when this platform is
         // the least loaded, or when nobody took it for a few ticks: a queue goes to the platform it fits best. Its
-        // stolen queue, now free, is taken at once (already consumed here)
+        // stolen queue, now free, is taken at once (already consumed here). Measured in work, under the bytes
+        // ceiling too
         const fits = own === 0 || own + load(queue) / 2 <= share;
-        if (starving || queue === stealing || (!movedRecently(shedAt, queue) && (fits || leastLoaded(own)))) {
-          if (await acquire(queue, { load: load(queue), own, share: Math.round(share), live: live.size, starving: starving ? 1 : 0 })) own += load(queue);
+        // a queue larger than the ceiling by itself goes to a platform holding under half a share in bytes
+        const ceiling = BYTES_CEILING * bytesShare;
+        const underCeiling = !weighted || alone || ownBytes === 0 || ownBytes + bytes(queue) <= ceiling
+          || (bytes(queue) > ceiling && ownBytes <= bytesShare / 2);
+        if (starving || queue === stealing || (!movedRecently(shedAt, queue) && (fits || leastLoaded(own)) && underCeiling)) {
+          const detail = { load: load(queue), bytes: bytes(queue), own, share: Math.round(share), live: live.size, peers, settling: settling ? 1 : 0, starving: starving ? 1 : 0 };
+          if (await acquire(queue, detail)) {
+            own += load(queue);
+            ownBytes += bytes(queue);
+          }
         }
       }
       // Shedding: well above its share for a few ticks while another is well under, one queue at a time, one with
@@ -323,6 +418,7 @@ export const createQueueLease = (
           shedDraining = shed;
           overTicks = 0;
           own -= load(shed);
+          ownBytes -= bytes(shed);
         }
       }
       await publish();
@@ -362,6 +458,14 @@ export const createQueueLease = (
     current,
     markOrdered: async (queue) => {
       await store.markOrdered([queue]);
+    },
+    recordWork: (queue, objects, bytes) => {
+      if (measure !== 'work' || !(bytes > 0) || !(objects >= 0)) return;
+      const sums = handled.get(queue) ?? { objects: 0, bytes: 0 };
+      sums.objects += objects;
+      sums.bytes += bytes;
+      handled.set(queue, sums);
+      handledSince.add(queue);
     },
     release: async () => {
       const queues = [...held, ...releasing.keys()];

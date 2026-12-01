@@ -590,6 +590,10 @@ export const redisEndpointShareHolders = async (ids: string[], except?: string):
   return [...new Set((holders ?? []).map(String))];
 };
 
+// the cluster instances (registerClusterInstance), read by the queue lease too
+const CLUSTER_LIST_KEY = 'platform_cluster';
+const CLUSTER_NODE_EXPIRE = 2 * 60; // 2 minutes
+
 // task 0040 dynamic queue lease (intake/workerless/queue-lease.ts), in the {intake} slot. The scripts
 // take the lease key as KEYS[1]: ioredis prefixes the key arguments only.
 const QUEUE_LEASE_RENEW_SCRIPT = `
@@ -602,11 +606,16 @@ const QUEUE_LEASE_RELEASE_SCRIPT = `
 if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) end
 return 0
 `;
-// the load of each platform, in bytes (task 0040 L3); the previous version publishes message counts in
-// '{intake}:nodes': its platforms are counted live during a rolling deploy, their load unknown (null), and this
-// version publishes its message count there too so that they count it (to drop once no node runs the previous version)
-const QUEUE_LEASE_NODES_KEY = '{intake}:nodes:bytes';
+// the load of each platform, in work (task 0050: objects, bytes x objects per byte of the queue); the previous
+// versions publish bytes in '{intake}:nodes:bytes' (task 0040 L3) and message counts in '{intake}:nodes': their
+// platforms are counted live during a rolling deploy, their load unknown (null), and this version publishes its
+// bytes and message count there too so that they count it (to drop once no node runs a previous version)
+const QUEUE_LEASE_NODES_KEY = '{intake}:nodes:work';
+const QUEUE_LEASE_BYTES_NODES_KEY = '{intake}:nodes:bytes';
 const QUEUE_LEASE_LEGACY_NODES_KEY = '{intake}:nodes';
+// objects per byte of each queue (queue-lease.ts), `<ratio>:<published at>`; kept a week after the last write
+const QUEUE_WORK_RATIO_KEY = '{intake}:work_ratio';
+const QUEUE_WORK_RATIO_TTL_S = 7 * 86400;
 const ORDERED_QUEUE_TTL_S = 86400;
 const buildQueueLeaseKey = (queue: string) => `{intake}:lease:${queue}`;
 const buildOrderedQueueKey = (queue: string) => `{intake}:ordered:${queue}`;
@@ -628,10 +637,11 @@ export const redisQueueLeaseStore = {
     return holders;
   },
   // One field per platform run: `<load>:<published at>`; both hashes in one transaction (same slot)
-  publishBacklog: async (token: string, load: number, messages: number) => {
+  publishBacklog: async (token: string, work: number, bytes: number, messages: number) => {
     const at = Date.now();
     await execStrict(getClientBase().multi()
-      .hset(QUEUE_LEASE_NODES_KEY, token, `${load}:${at}`)
+      .hset(QUEUE_LEASE_NODES_KEY, token, `${work}:${at}`)
+      .hset(QUEUE_LEASE_BYTES_NODES_KEY, token, `${bytes}:${at}`)
       .hset(QUEUE_LEASE_LEGACY_NODES_KEY, token, `${messages}:${at}`));
   },
   liveBacklogs: async (ttlMs: number) => {
@@ -650,14 +660,35 @@ export const redisQueueLeaseStore = {
       return alive;
     };
     (await read(QUEUE_LEASE_LEGACY_NODES_KEY)).forEach((_, token) => live.set(token, null));
+    (await read(QUEUE_LEASE_BYTES_NODES_KEY)).forEach((_, token) => live.set(token, null));
     (await read(QUEUE_LEASE_NODES_KEY)).forEach((load, token) => live.set(token, load));
     return live;
   },
   unpublish: async (token: string) => {
     await execStrict(getClientBase().multi()
       .hdel(QUEUE_LEASE_NODES_KEY, token)
+      .hdel(QUEUE_LEASE_BYTES_NODES_KEY, token)
       .hdel(QUEUE_LEASE_LEGACY_NODES_KEY, token));
   },
+  workRatios: async (queues: string[]) => {
+    const ratios = new Map<string, number>();
+    if (queues.length === 0) return ratios;
+    const values = await getClientBase().hmget(QUEUE_WORK_RATIO_KEY, ...queues);
+    queues.forEach((queue, i) => {
+      const ratio = Number(values[i]?.split(':')[0]);
+      if (values[i] && Number.isFinite(ratio) && ratio >= 0) ratios.set(queue, ratio);
+    });
+    return ratios;
+  },
+  publishWorkRatios: async (ratios: Map<string, number>) => {
+    if (ratios.size === 0) return;
+    const at = Date.now();
+    await execStrict(getClientBase().multi()
+      .hset(QUEUE_WORK_RATIO_KEY, Object.fromEntries([...ratios].map(([queue, ratio]) => [queue, `${ratio}:${at}`])))
+      .expire(QUEUE_WORK_RATIO_KEY, QUEUE_WORK_RATIO_TTL_S));
+  },
+  // the platforms registered within CLUSTER_NODE_EXPIRE (clusterManager), read without the cleanup of getClusterInstances
+  clusterSize: async () => getClientBase().zcount(CLUSTER_LIST_KEY, Date.now() - CLUSTER_NODE_EXPIRE * 1000, '+inf'),
   markOrdered: async (queues: string[]) => {
     const pipeline = getClientBase().pipeline();
     queues.forEach((queue) => pipeline.set(buildOrderedQueueKey(queue), '1', 'EX', ORDERED_QUEUE_TTL_S));
@@ -1139,8 +1170,6 @@ export const redisFinishAsyncCall = async (asyncCallId: string) => {
 };
 // endregion
 // region cluster handling
-const CLUSTER_LIST_KEY = 'platform_cluster';
-const CLUSTER_NODE_EXPIRE = 2 * 60; // 2 minutes
 export const registerClusterInstance = async (instanceId: string, instanceConfig: ClusterConfig) => {
   return setKeyWithList(instanceId, [CLUSTER_LIST_KEY], instanceConfig, CLUSTER_NODE_EXPIRE);
 };

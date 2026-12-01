@@ -140,6 +140,11 @@ const PUSH_QUEUE_LEASE_OPTIONS = {
   // rebalancing (queue-lease.ts): give back a queue when well above its share, steal when under half of it
   shed: booleanConf('chunk_intake_manager:push_queue_shed', true),
   stealUnderloaded: booleanConf('chunk_intake_manager:push_queue_steal_underloaded', true),
+  // task 0050 lead 41: a platform whose load was not published (start, Redis flush) takes at most its share among the
+  // platforms registered for this long; 0 = none
+  settleMs: boundedConf('chunk_intake_manager:push_queue_lease_settle_ms', 30000, 0),
+  // the load of a queue: its work (bytes x learned objects per byte, bytes as a ceiling) or its bytes (before task 0050)
+  measure: conf.get('chunk_intake_manager:push_queue_lease_measure') === 'bytes' ? 'bytes' as const : 'work' as const,
 };
 // Per-OPERATION transient policy (depth campaign v2, 2026-09-14: a 240-rejection burst of the
 // ES search pool cost 34 indicators at prefetch 48, where pycti's ladder retried them on
@@ -1052,7 +1057,10 @@ const consumeWorkerlessIntake = async (): Promise<ChunkConsumer> => {
         // not read yet: no queue raised (the stop paths are not changed by it)
         holdAtStart: () => orderedQueues.known() === null,
       },
-      (outcome) => pushMessagesCounter?.add(1, { outcome: outcome.reason }),
+      (outcome, queue, bytes) => {
+        pushMessagesCounter?.add(1, { outcome: outcome.reason });
+        if (outcome.reason === 'written') lease?.recordWork(queue, outcome.objects, bytes);
+      },
       (queue) => {
         lease?.markOrdered(queue).catch((cause) => logApp.warn('[OPENCTI-MODULE] Worker-less intake: ordered queue not marked, another platform may join it', { queue, cause }));
       },

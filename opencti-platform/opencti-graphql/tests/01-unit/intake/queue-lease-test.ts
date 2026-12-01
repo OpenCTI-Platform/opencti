@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { createQueueLease, queueLoads, type ConsumerView, type LeaseEvent, type LeaseStore, type QueueDepth } from '../../../src/intake/workerless/queue-lease';
+import {
+  createQueueLease,
+  queueLoads,
+  type ConsumerView,
+  type LeaseEvent,
+  type LeaseStore,
+  type QueueDepth,
+  type QueueLeaseOptions,
+} from '../../../src/intake/workerless/queue-lease';
 
 // The dynamic queue lease of several platforms (multi_writer): each takes its share of the queues
 // holding messages, gives back the empty ones, and joins the queue of another once it has nothing left.
@@ -8,7 +16,10 @@ import { createQueueLease, queueLoads, type ConsumerView, type LeaseEvent, type 
 // is live while it published within the TTL; the clock is the test's
 const memoryStore = (clock: () => number = () => 0) => {
   const held = new Map<string, { token: string; until: number }>();
-  const published = new Map<string, { load: number; messages: number; at: number }>();
+  const published = new Map<string, { load: number; bytes: number; messages: number; at: number }>();
+  // objects per byte of the queues (any platform), and the platforms registered in the cluster (the tests set them)
+  const ratios = new Map<string, number>();
+  const cluster = { size: 0 };
   // platforms of the previous version (message counts, another hash): live, load unknown
   const legacy = new Map<string, number>();
   const ordered = new Set<string>();
@@ -46,8 +57,8 @@ const memoryStore = (clock: () => number = () => 0) => {
       return true;
     },
     holders: async (queues) => new Map(queues.map((queue) => [queue, holder(queue) ?? null])),
-    publishBacklog: async (token, load, messages) => {
-      published.set(token, { load, messages, at: clock() });
+    publishBacklog: async (token, load, bytes, messages) => {
+      published.set(token, { load, bytes, messages, at: clock() });
     },
     liveBacklogs: async (ttlMs) => new Map<string, number | null>([
       ...[...legacy].filter(([, at]) => clock() - at <= ttlMs).map(([token]): [string, null] => [token, null]),
@@ -58,8 +69,11 @@ const memoryStore = (clock: () => number = () => 0) => {
     },
     markOrdered: async (queues) => queues.forEach((queue) => ordered.add(queue)),
     ordered: async (queues) => new Set(queues.filter((queue) => ordered.has(queue))),
+    workRatios: async (queues) => new Map(queues.filter((queue) => ratios.has(queue)).map((queue) => [queue, ratios.get(queue) as number])),
+    publishWorkRatios: async (fresh) => fresh.forEach((ratio, queue) => ratios.set(queue, ratio)),
+    clusterSize: async () => cluster.size,
   };
-  return { store, leases, renewed, published, legacy };
+  return { store, leases, renewed, published, legacy, ratios, cluster };
 };
 
 const options = { ttlMs: 30000, stealBacklogMin: 100, releaseIdleTicks: 2, shed: true, stealUnderloaded: true };
@@ -72,7 +86,7 @@ const view = (consuming: string[] = [], orderedQueues: string[] = [], inFlight: 
 });
 
 type Read = () => Promise<Map<string, QueueDepth>>;
-const platform = (nodeId: string, store: LeaseStore, depths: Map<string, QueueDepth>, now?: () => number, overrides: Partial<typeof options> = {}, read?: Read) => {
+const platform = (nodeId: string, store: LeaseStore, depths: Map<string, QueueDepth>, now?: () => number, overrides: Partial<QueueLeaseOptions> = {}, read?: Read) => {
   const events: [LeaseEvent, string][] = [];
   const details: [LeaseEvent, string, Record<string, number> | undefined][] = [];
   const lease = createQueueLease(nodeId, store, read ?? (async () => depths), { ...options, ...overrides, now }, (event, queue, detail) => {
@@ -320,7 +334,7 @@ describe('dynamic queue lease', () => {
   it('should take beyond its share when it is the least loaded platform, so that no queue is left unconsumed', async () => {
     const { store } = memoryStore();
     // another live platform loaded with queues this one does not list
-    await store.publishBacklog('c:other', 5000, 0);
+    await store.publishBacklog('c:other', 5000, 5000, 0);
     const b = platform('b', store, depthsOf({ q1: 300, q2: 300 }));
     await b.tick(['q1', 'q2']);
     // share 300 (600 over two live platforms): b reaches it with q1 but is the least loaded, so it takes q2 too
@@ -496,11 +510,11 @@ describe('queue lease rebalancing (task 0040 L1, L2)', () => {
     const a = platform('a', store, depths);
     await a.tick(queues);
     await a.tick(queues); // alone: all
-    await store.publishBacklog('b:other', 0, 0); // an empty platform appears
+    await store.publishBacklog('b:other', 0, 0, 0); // an empty platform appears
     const consuming = [...queues];
     for (let i = 0; i < 9; i += 1) {
       await a.tick(queues, view(consuming)); // its consumer never stops the shed queue: still draining
-      await store.publishBacklog('b:other', 0, 0);
+      await store.publishBacklog('b:other', 0, 0, 0);
     }
     expect(a.events.filter(([event]) => event === 'shed')).toHaveLength(1);
     expect(leases.size).toBe(4); // the shed one still held while it drains
@@ -515,22 +529,22 @@ describe('queue lease rebalancing (task 0040 L1, L2)', () => {
     expect(await a.tick(queues)).toEqual(queues);
     // a platform appears: a is over its share; its queues were taken 1 tick ago, none shed for the cooldown
     for (let i = 0; i < 5; i += 1) {
-      await store.publishBacklog('b:other', 0, 0);
+      await store.publishBacklog('b:other', 0, 0, 0);
       await a.tick(queues, view(queues));
     }
     expect(a.events.some(([event]) => event === 'shed')).toBe(false);
-    await store.publishBacklog('b:other', 0, 0);
+    await store.publishBacklog('b:other', 0, 0, 0);
     const kept = await a.tick(queues, view(queues));
     expect(a.events.filter(([event]) => event === 'shed')).toHaveLength(1);
     const shed = queues.find((queue) => !kept.includes(queue)) as string;
     // b now the most loaded: a is the least loaded, only its shed refuses the queue
-    await store.publishBacklog('b:other', 5000, 0);
+    await store.publishBacklog('b:other', 5000, 5000, 0);
     expect(await a.tick(queues, view(kept))).not.toContain(shed); // stopped: given back, free from now
     expect(leases.has(shed)).toBe(false);
-    await store.publishBacklog('b:other', 5000, 0);
+    await store.publishBacklog('b:other', 5000, 5000, 0);
     expect(await a.tick(queues, view(kept))).not.toContain(shed);
     // nobody took it for two ticks: taken back, starving
-    await store.publishBacklog('b:other', 5000, 0);
+    await store.publishBacklog('b:other', 5000, 5000, 0);
     expect(await a.tick(queues, view(kept))).toContain(shed);
   });
 
@@ -541,7 +555,7 @@ describe('queue lease rebalancing (task 0040 L1, L2)', () => {
     await a.tick(['q1', 'q2']);
     await a.tick(['q1', 'q2']);
     for (let i = 0; i < 12; i += 1) {
-      await store.publishBacklog('b:other', 0, 0);
+      await store.publishBacklog('b:other', 0, 0, 0);
       await a.tick(['q1', 'q2'], view(['q1', 'q2'], ['q1', 'q2']));
     }
     expect(a.events.some(([event]) => event === 'shed')).toBe(false);
@@ -555,7 +569,7 @@ describe('queue lease rebalancing (task 0040 L1, L2)', () => {
     await a.tick(['q1', 'q2']);
     await store.markOrdered(['q1', 'q2']);
     for (let i = 0; i < 12; i += 1) {
-      await store.publishBacklog('b:other', 0, 0);
+      await store.publishBacklog('b:other', 0, 0, 0);
       await a.tick(['q1', 'q2'], view(['q1', 'q2']));
     }
     expect(a.events.some(([event]) => event === 'shed')).toBe(false);
@@ -571,7 +585,7 @@ describe('queue lease rebalancing (task 0040 L1, L2)', () => {
     for (let i = 0; i < 8; i += 1) await a.tick(mine, view(i < 2 ? [] : mine)); // consumed from the tick after the take
     Object.keys(others).forEach((queue) => leases.set(queue, 'b:other'));
     const tick = async (bLoad: number) => {
-      await store.publishBacklog('b:other', bLoad, 0);
+      await store.publishBacklog('b:other', bLoad, bLoad, 0);
       return a.tick(queues, view(mine));
     };
     return { a, tick, mine };
@@ -739,7 +753,7 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
     const { store, a, queues } = await settled([300, 300, 300, 300], depths);
     const over = async (ticks: number) => {
       for (let i = 0; i < ticks; i += 1) {
-        await store.publishBacklog('b:other', 0, 0);
+        await store.publishBacklog('b:other', 0, 0, 0);
         await a.tick(queues, view(queues));
       }
     };
@@ -759,7 +773,7 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
     let first = '';
     let freedAt = -1;
     for (let i = 0; i < 20; i += 1) {
-      await store.publishBacklog('b:other', 0, 0);
+      await store.publishBacklog('b:other', 0, 0, 0);
       // its consumer never ends the drain of a shed queue (stopping)
       const shed = a.events.filter(([event]) => event === 'shed').map(([, queue]) => queue);
       await a.tick(queues, view(queues.filter((queue) => !shed.includes(queue)), [], {}, shed));
@@ -782,7 +796,7 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
     let consuming = [...queues];
     const shedTicks: number[] = [];
     for (let i = 0; i < 8; i += 1) {
-      await store.publishBacklog('b:other', 0, 0);
+      await store.publishBacklog('b:other', 0, 0, 0);
       consuming = await a.tick(queues, view(consuming)); // a queue given back is stopped by the next tick
       if (a.events.filter(([event]) => event === 'shed').length > shedTicks.length) shedTicks.push(i);
     }
@@ -793,7 +807,7 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
     const { store, leases, a, queues } = await settled([300, 300, 300, 300, 300, 300]);
     const shedTicks: number[] = [];
     for (let i = 0; i < 6; i += 1) {
-      await store.publishBacklog('b:other', 0, 0);
+      await store.publishBacklog('b:other', 0, 0, 0);
       await a.tick(queues, view(queues)); // never stopped: draining
       const sheds = a.events.filter(([event]) => event === 'shed');
       if (sheds.length > shedTicks.length) {
@@ -812,7 +826,7 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
     ]);
     const { store, a, queues } = await settled([1100, 100], depths);
     for (let i = 0; i < 3; i += 1) {
-      await store.publishBacklog('b:other', 50, 0);
+      await store.publishBacklog('b:other', 50, 50, 0);
       await a.tick(queues, view(queues));
     }
     expect(a.events.filter(([event]) => event === 'shed')).toEqual([['shed', 'q1']]); // gap 1150: 300 moves
@@ -825,7 +839,7 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
     ]);
     const { store, a, queues } = await settled([1200, 100], depths);
     for (let i = 0; i < 6; i += 1) {
-      await store.publishBacklog('b:other', 100, 0);
+      await store.publishBacklog('b:other', 100, 100, 0);
       await a.tick(queues, view(queues));
     }
     // q2 moves (the gap narrows to 1000), q1 stays
@@ -862,7 +876,7 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
     ]);
     const { store, a, queues, published } = await settled([800, 500, 200], depths);
     for (let i = 0; i < 3; i += 1) {
-      await store.publishBacklog('b:other', 0, 0);
+      await store.publishBacklog('b:other', 0, 0, 0);
       await a.tick(queues, view(queues));
     }
     // own 1600, gap 1600: by ready bytes q2 (500) is the closest to 800; by load q1 (800) would be
@@ -877,7 +891,7 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
     const { store, a } = await settled([600, 600], depths);
     const all = ['q1', 'q2', 'q3'];
     const tickA = async () => {
-      await store.publishBacklog('b:other', 100, 0); // less loaded than a
+      await store.publishBacklog('b:other', 100, 100, 0); // less loaded than a
       return a.tick(all, view(['q1', 'q2']));
     };
     // a: 1200 of a share of (1200 + 400) / 2 = 800: q3 does not fit, a is not the least loaded
@@ -928,10 +942,10 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
       const { store, leases } = memoryStore();
       const depths = depthsOf({ q1: 6000, q3 });
       leases.set('q1', 'x:other');
-      await store.publishBacklog('x:other', 6000, 0);
+      await store.publishBacklog('x:other', 6000, 6000, 0);
       const b = platform('b', store, depths);
       await b.tick(['q1', 'q3']);
-      await store.publishBacklog('x:other', 6000, 0);
+      await store.publishBacklog('x:other', 6000, 6000, 0);
       return b.tick(['q1', 'q3']);
     };
     expect(await run(1500)).toEqual(['q3', 'q1']); // 1500 < 0.5 x 3750
@@ -948,7 +962,7 @@ describe('queue lease rebalancing, review round 1 fixes (task 0040)', () => {
       for (let i = 0; i < 8; i += 1) await a.tick(mine, view(i < 2 ? [] : mine));
       leases.set(`q${sizes.length}`, 'b:other');
       for (let i = 0; i < 4; i += 1) {
-        await store.publishBacklog('b:other', bLoad, 0);
+        await store.publishBacklog('b:other', bLoad, bLoad, 0);
         await a.tick(all, view(mine));
       }
       return a.events.filter(([event]) => event === 'shed').length;
@@ -1035,7 +1049,7 @@ describe('queue lease without the queue depths (task 0040)', () => {
     const queues = ['q1', 'q2', 'q3', 'q4'];
     for (let i = 0; i < 8; i += 1) await a.tick(queues, view(i < 2 ? [] : queues));
     const over = async () => {
-      await store.publishBacklog('b:other', 0, 0);
+      await store.publishBacklog('b:other', 0, 0, 0);
       await a.tick(queues, view(queues));
     };
     await over();
@@ -1058,7 +1072,7 @@ describe('queue lease without the queue depths (task 0040)', () => {
       return depths;
     });
     const tick = async (candidates: string[], consuming: string[]) => {
-      await store.publishBacklog('b:other', 100, 0);
+      await store.publishBacklog('b:other', 100, 100, 0);
       return a.tick(candidates, view(consuming));
     };
     const setDown = (value: boolean) => {
@@ -1131,7 +1145,7 @@ describe('queue lease rebalancing, review round 2 fixes (task 0040)', () => {
     for (let i = 0; i < 8; i += 1) await a.tick(queues, view(i < 2 ? [] : queues));
     const over = async (others: Record<string, number>, ticks = 3) => {
       for (let i = 0; i < ticks; i += 1) {
-        for (const [node, load] of Object.entries(others)) await store.publishBacklog(node, load, 0);
+        for (const [node, load] of Object.entries(others)) await store.publishBacklog(node, load, load, 0);
         await a.tick(queues, view(queues));
       }
       return a.events.filter(([event]) => event === 'shed').map(([, queue]) => queue);
@@ -1178,14 +1192,14 @@ describe('queue lease rebalancing, review round 2 fixes (task 0040)', () => {
     const depths = depthsOf({ q1: 5000, q2: 20 });
     leases.set('q1', 'x:other');
     const b = platform('b', store, depths);
-    await store.publishBacklog('x:other', 0, 0);
+    await store.publishBacklog('x:other', 0, 0, 0);
     await b.tick(['q1', 'q2']);
-    await store.publishBacklog('x:other', 0, 0);
+    await store.publishBacklog('x:other', 0, 0, 0);
     expect(await b.tick(['q1', 'q2'])).toEqual(['q2', 'q1']); // q2 taken, q1 stolen (under half its share)
     // q1 given back by x; b at 50: 50 + 2500 over a share of 2525, x less loaded, q1 first seen free
     await store.release('q1', 'x:other');
     depths.set('q2', { ready: 0, unacked: 50 });
-    await store.publishBacklog('x:other', 0, 0);
+    await store.publishBacklog('x:other', 0, 0, 0);
     expect(await b.tick(['q1', 'q2'], view(['q2', 'q1'], [], { q1: 100 }))).toEqual(['q2', 'q1']);
     expect(leases.get('q1')?.startsWith('b:')).toBe(true);
     expect(b.details.filter(([event]) => event.startsWith('steal'))).toEqual([['steal_start', 'q1', { ready: 5000 }], ['steal_stop', 'q1', { taken: 1 }]]);
@@ -1236,21 +1250,21 @@ describe('queue lease rebalancing, review round 2 fixes (task 0040)', () => {
   it('should leave out a platform of unknown load when finding the least loaded', async () => {
     const { store, legacy } = memoryStore();
     legacy.set('old:1', 0);
-    await store.publishBacklog('c:other', 5000, 0);
+    await store.publishBacklog('c:other', 5000, 5000, 0);
     const a = platform('a', store, ladder([300, 300, 300, 300]));
     const queues = ['q1', 'q2', 'q3', 'q4'];
     await a.tick(queues);
-    await store.publishBacklog('c:other', 5000, 0);
+    await store.publishBacklog('c:other', 5000, 5000, 0);
     // share 400 over three live: q1 fits, then a is the least loaded of the known loads (5000), not of the unknown one
     expect(await a.tick(queues)).toEqual(queues);
   });
 
   it('should take beyond its share when as loaded as the least loaded other (a tie)', async () => {
     const { store } = memoryStore();
-    await store.publishBacklog('c:other', 300, 0);
+    await store.publishBacklog('c:other', 300, 300, 0);
     const b = platform('b', store, depthsOf({ q1: 300, q2: 300 }));
     await b.tick(['q1', 'q2']);
-    await store.publishBacklog('c:other', 300, 0);
+    await store.publishBacklog('c:other', 300, 300, 0);
     // share 300: q1 fits, then b at 300 ties with c
     expect(await b.tick(['q1', 'q2'])).toEqual(['q1', 'q2']);
   });
@@ -1303,14 +1317,14 @@ describe('queue lease with a drain that never ends, review round 3 fixes (task 0
     const depths = depthsOf({ q1: 5000 });
     leases.set('q1', 'x:other');
     const b = platform('b', store, depths);
-    await store.publishBacklog('x:other', 5000, 0);
+    await store.publishBacklog('x:other', 5000, 5000, 0);
     await b.tick(['q1']);
-    await store.publishBacklog('x:other', 5000, 0);
+    await store.publishBacklog('x:other', 5000, 5000, 0);
     // a message of q1 hangs here since an earlier steal: its consumer stays stopping, never consumes it again
     const draining = view([], [], { q1: 1 }, ['q1']);
     expect(await b.tick(['q1'], draining)).toEqual([]); // idle, but not stolen
     await store.release('q1', 'x:other');
-    await store.publishBacklog('x:other', 0, 0);
+    await store.publishBacklog('x:other', 0, 0, 0);
     expect(await b.tick(['q1'], draining)).toEqual([]);
     expect(leases.has('q1')).toBe(false);
     expect(b.events.filter(([event]) => event === 'steal_start' || event === 'taken')).toEqual([]);
@@ -1359,5 +1373,182 @@ describe('queue lease with a drain that never ends, review round 3 fixes (task 0
     expect(unconsumed).toBeLessThanOrEqual(6);
     const taken = (c.nodes.get('b')?.p.details ?? []).filter(([event, queue]) => event === 'taken' && queue === 'q1');
     expect(taken.at(-1)?.[2]).toMatchObject({ starving: 1 });
+  });
+});
+
+// Queues of messages ready with their bytes: queue -> [messages, bytes]
+const sizedOf = (ready: Record<string, [number, number]>) => new Map(Object.entries(ready)
+  .map(([queue, [messages, bytes]]) => [queue, { ready: messages, unacked: 0, bytesReady: bytes, bytesUnacked: 0 }]));
+const MB = 1024 * 1024;
+
+describe('queue lease settling at start (task 0050 lead 41)', () => {
+  const settle = { settleMs: 30000 };
+  // ctl-x1 2026-11-27: the consumer's start tick then the manager's first tick 50 ms later, the peer 1.5 s after
+  const race = async (overrides: Partial<QueueLeaseOptions>) => {
+    let clock = 0;
+    const { store, leases, cluster: registry } = memoryStore(() => clock);
+    const depths = depthsOf({ q1: 500, q2: 300, q3: 200, q4: 50 });
+    const a = platform('a', store, depths, () => clock, overrides);
+    const b = platform('b', store, depths, () => clock, overrides);
+    await a.tick(queues);
+    clock += 50;
+    const aQueues = await a.tick(queues);
+    clock += 1500;
+    await b.tick(queues);
+    clock += 50;
+    const bQueues = await b.tick(queues);
+    return { a, b, aQueues, bQueues, leases, registry };
+  };
+
+  it('should take every queue at the second tick 50 ms after its start without a settling window (the grab)', async () => {
+    const { aQueues, b, leases } = await race({});
+    expect(aQueues).toEqual(queues);
+    // the peer only steals (ctl-x1: misp): a queue of giant messages delivered stays on the first platform
+    expect(b.events.filter(([event]) => event === 'taken')).toEqual([]);
+    expect(queues.every((queue) => leases.get(queue)?.startsWith('a:'))).toBe(true);
+  });
+
+  it('should take only its share while settling, leaving the peer starting 1.5 s later the rest', async () => {
+    const { a, aQueues, bQueues } = await race(settle);
+    // share 525 over two platforms (none live but itself): q1 (500, nothing held), q4 (550 - 25 <= 525)
+    expect(aQueues).toEqual(['q1', 'q4']);
+    expect(bQueues).toEqual(['q2', 'q3']);
+    expect(a.details.find(([event]) => event === 'taken')?.[2]).toMatchObject({ live: 1, peers: 2, settling: 1 });
+  });
+
+  it('should count the platforms registered in the cluster while settling', async () => {
+    let clock = 0;
+    const { store, cluster: registry } = memoryStore(() => clock);
+    registry.size = 4;
+    const a = platform('a', store, depthsOf({ q1: 100, q2: 100, q3: 100, q4: 100 }), () => clock, settle);
+    await a.tick(queues);
+    clock += 50;
+    // share 100 over four: q1, then nothing fits
+    expect(await a.tick(queues)).toEqual(['q1']);
+  });
+
+  it('should take the queues left once the window ends when no peer came, none left unconsumed', async () => {
+    let clock = 0;
+    const { store } = memoryStore(() => clock);
+    const a = platform('a', store, depthsOf({ q1: 500, q2: 300, q3: 200, q4: 50 }), () => clock, settle);
+    await a.tick(queues);
+    clock += 50;
+    expect(await a.tick(queues)).toEqual(['q1', 'q4']);
+    for (let t = 1; t <= 2; t += 1) {
+      clock += 10000;
+      expect(await a.tick(queues)).toEqual(['q1', 'q4']); // starving suspended while settling
+    }
+    clock = 30000;
+    // 30 s after its first publication: alone, every queue fits
+    expect(new Set(await a.tick(queues))).toEqual(new Set(queues));
+  });
+
+  it('should settle again when its load vanished from the store (Redis flushed), not only at its start', async () => {
+    let clock = 0;
+    const { store, published } = memoryStore(() => clock);
+    const depths = depthsOf({ q1: 500 });
+    const a = platform('a', store, depths, () => clock, settle);
+    await a.tick(['q1']);
+    clock += 40000;
+    expect(await a.tick(['q1'])).toEqual(['q1']);
+    published.clear();
+    depths.set('q2', { ready: 500, unacked: 0 });
+    clock += 10000;
+    // share 500 over two (it alone live): q1 held already, q2 does not fit
+    expect(await a.tick(['q1', 'q2'])).toEqual(['q1']);
+    for (let t = 1; t <= 2; t += 1) {
+      clock += 10000;
+      expect(await a.tick(['q1', 'q2'])).toEqual(['q1']);
+    }
+    clock += 10001;
+    expect(await a.tick(['q1', 'q2'])).toEqual(['q1', 'q2']);
+  });
+});
+
+describe('queue lease load in work (task 0050 lead 10)', () => {
+  // mix600k-mid: ipsum one message of 25 MB for 50k objects, misp 6,000 messages of 267 MB for 12k objects
+  const depths = () => sizedOf({ giant1: [1, 25 * MB], giant2: [1, 20 * MB], misp: [6000, 267 * MB] });
+  const giants = ['giant1', 'giant2', 'misp'];
+  const ratios = { giant1: 50000 / (25 * MB), giant2: 40000 / (20 * MB), misp: 12000 / (267 * MB) };
+  const split = async (overrides: Partial<QueueLeaseOptions>, known: Record<string, number>) => {
+    const { store, leases, ratios: learned } = memoryStore();
+    Object.entries(known).forEach(([queue, ratio]) => learned.set(queue, ratio));
+    const d = depths();
+    const a = platform('a', store, d, undefined, overrides);
+    const b = platform('b', store, d, undefined, overrides);
+    await a.tick(giants);
+    await b.tick(giants);
+    await a.tick(giants);
+    await b.tick(giants);
+    // the holders (a platform may also steal a queue held by the other: it consumes it, does not hold it)
+    const of = (node: string) => giants.filter((queue) => leases.get(queue)?.startsWith(`${node}:`));
+    return { a: of('a'), b: of('b') };
+  };
+
+  it('should split by bytes when no ratio is known: misp alone on one platform, both giants on the other', async () => {
+    expect(await split({}, {})).toEqual({ a: ['misp'], b: ['giant1', 'giant2'] });
+  });
+
+  it('should split by work once the ratios are known: one giant per platform', async () => {
+    // work 50k / 40k / 12k, share 51k: a takes giant1; b takes giant2 then misp (40k + 6k; misp alone is over the
+    // bytes ceiling, b holds 20 MB, under half a share in bytes)
+    expect(await split({}, ratios)).toEqual({ a: ['giant1'], b: ['giant2', 'misp'] });
+  });
+
+  it('should keep the bytes split with the bytes measure, whatever the ratios', async () => {
+    expect(await split({ measure: 'bytes' }, ratios)).toEqual({ a: ['misp'], b: ['giant1', 'giant2'] });
+  });
+
+  it('should learn the objects per byte of the queues it handled, shared at its next tick and decayed', async () => {
+    const { store, ratios: learned } = memoryStore();
+    const a = platform('a', store, sizedOf({ q1: [10, 10 * MB] }));
+    a.lease.recordWork('q1', 1000, MB);
+    a.lease.recordWork('q1', 3000, MB);
+    a.lease.recordWork('q2', 5, 0); // no bytes: nothing learned
+    await a.tick(['q1']);
+    expect(learned).toEqual(new Map([['q1', 2000 / MB]]));
+    // a later message weighs more than the decayed earlier ones
+    a.lease.recordWork('q1', 0, MB);
+    await a.tick(['q1']);
+    expect(learned.get('q1')).toBeCloseTo((4000 * 0.9) / (2 * MB * 0.9 + MB), 12);
+  });
+
+  it('should learn nothing with the bytes measure', async () => {
+    const { store, ratios: learned } = memoryStore();
+    const a = platform('a', store, sizedOf({ q1: [10, 10 * MB] }), undefined, { measure: 'bytes' });
+    a.lease.recordWork('q1', 1000, MB);
+    await a.tick(['q1']);
+    expect(learned.size).toBe(0);
+  });
+
+  it('should count a queue never handled at the mean ratio of the known ones', async () => {
+    const { store, ratios: learned } = memoryStore();
+    learned.set('known1', 0.001);
+    learned.set('known2', 0.003);
+    const a = platform('a', store, sizedOf({ known1: [1, 1000], known2: [1, 1000], fresh: [1, 1000] }));
+    await a.tick(['known1', 'known2', 'fresh']);
+    await a.tick(['known1', 'known2', 'fresh']);
+    const loads = Object.fromEntries(a.details.filter(([event]) => event === 'taken').map(([, queue, detail]) => [queue, detail?.load]));
+    expect(loads).toEqual({ known2: 3, fresh: 2, known1: 1 });
+  });
+
+  it('should not pile bytes on a platform holding a GB-heavy queue as the least loaded, then take the queue once it starves', async () => {
+    const { store, ratios: learned } = memoryStore();
+    // crowdstrike: 9.2 GB for 37k objects, held by a; q1: 2 GB for 50k objects, free
+    learned.set('cs', 37000 / (9200 * MB));
+    learned.set('q1', 50000 / (2048 * MB));
+    const d = sizedOf({ cs: [5000, 9200 * MB], q1: [100, 2048 * MB] });
+    const a = platform('a', store, d);
+    await a.tick(['cs']);
+    expect(await a.tick(['cs'])).toEqual(['cs']);
+    const others = async () => store.publishBacklog('b:other', 100000, 0, 0); // more loaded in work, holding no bytes
+    await others();
+    // a is the least loaded in work (37k), but 9.2 GB + 2 GB > 1.5 x 5.6 GB, and q1 alone is under the ceiling
+    expect(await a.tick(['cs', 'q1'])).toEqual(['cs']);
+    await others();
+    await a.tick(['cs', 'q1']);
+    await others();
+    expect(await a.tick(['cs', 'q1'])).toEqual(['cs', 'q1']);
+    expect(a.details.filter(([event]) => event === 'taken').at(-1)?.[2]).toMatchObject({ starving: 1 });
   });
 });

@@ -381,6 +381,8 @@
     "push_queue_partition": "",
     "push_queue_lease": false,
     "push_queue_lease_ttl_ms": 30000,
+    "push_queue_lease_settle_ms": 30000,
+    "push_queue_lease_measure": "work",
     "push_queue_steal_backlog_min": 100,
     "push_queue_release_idle_ticks": 2,
     "push_queue_shed": true,

@@ -123,7 +123,8 @@ export const consumePushQueues = async (
   listQueues: () => Promise<string[]>,
   deps: PushIntakeDeps,
   options: PushConsumerOptions,
-  onOutcome: (outcome: PushOutcome, queue: string) => void,
+  // the bytes of the message too: the queue lease learns the objects per byte of each queue (queue-lease.ts)
+  onOutcome: (outcome: PushOutcome, queue: string, bytes: number) => void,
   // task 0040 queue lease: told on the first event message of a queue, before it is handled, so that no
   // other platform joins a queue consumed in order (queue-lease.ts)
   onOrdered: (queue: string) => void = () => {},
@@ -196,7 +197,7 @@ export const consumePushQueues = async (
         logApp.warn(`${LOG_PREFIX} answer failed, the broker redelivers the message`, { queue, cause });
       }
     }
-    onOutcome(outcome, queue);
+    onOutcome(outcome, queue, bytes);
   };
 
   const closeChannel = (channel: amqp.Channel) => {
