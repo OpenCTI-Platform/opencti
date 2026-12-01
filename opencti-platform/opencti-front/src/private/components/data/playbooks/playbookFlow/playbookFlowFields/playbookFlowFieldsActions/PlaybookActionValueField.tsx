@@ -21,6 +21,7 @@ import SwitchField from '../../../../../../../components/fields/SwitchField';
 import { FieldOption } from '../../../../../../../utils/field';
 import { isEmptyField } from '../../../../../../../utils/utils';
 import CreatedByField from '../../../../../common/form/CreatedByField';
+import CreatorField from '../../../../../common/form/CreatorField';
 import KillChainPhasesField from '../../../../../common/form/KillChainPhasesField';
 import ObjectAssigneeField from '../../../../../common/form/ObjectAssigneeField';
 import ObjectLabelField from '../../../../../common/form/ObjectLabelField';
@@ -131,6 +132,24 @@ const PlaybookActionValueField = ({
                 value: author.value,
                 patch_value: author.value,
               }],
+            );
+          }}
+        />
+      );
+    case 'creator_id':
+      return (
+        <CreatorField
+          name={formValueName}
+          label={t_i18n('Creator')}
+          disabled={disabled}
+          onChange={(_, creator) => {
+            setFieldValue(
+              valueName,
+              creator ? [{
+                label: creator.label,
+                value: creator.value,
+                patch_value: creator.value,
+              }] : [],
             );
           }}
         />
