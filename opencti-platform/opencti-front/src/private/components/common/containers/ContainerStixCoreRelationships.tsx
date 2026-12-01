@@ -144,7 +144,9 @@ const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelatio
           availableEntityTypes={['stix-core-relationship']}
           // Reaches the toolbar, which needs the type for the relationship-only bulk edits (start and stop times).
           entityTypes={['stix-core-relationship']}
-          container={{ id: containerId }}
+          // No `container` prop on purpose: it enables "Remove from the container", which only edits the container's
+          // `objects`. The list also holds relationships directly linked to the container (not members), for which
+          // that action would silently do nothing.
         />
       )}
     </div>
