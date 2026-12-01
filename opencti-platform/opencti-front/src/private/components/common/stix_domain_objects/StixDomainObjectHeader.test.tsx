@@ -7,6 +7,7 @@ import StixDomainObjectHeader from './StixDomainObjectHeader';
 const mocks = vi.hoisted(() => ({
   commitMutation: vi.fn(),
   enforceReferences: false,
+  granted: true,
 }));
 
 vi.mock('react-relay', async (importOriginal) => ({
@@ -27,7 +28,7 @@ vi.mock('../../../../utils/hooks/useEntitySettings', async (importOriginal) => (
 
 vi.mock('../../../../utils/hooks/useGranted', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../utils/hooks/useGranted')>()),
-  default: () => true,
+  default: () => mocks.granted,
 }));
 
 vi.mock('../../../../utils/Security', async (importOriginal) => {
@@ -77,6 +78,14 @@ describe('StixDomainObjectHeader aliases dialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.enforceReferences = false;
+    mocks.granted = true;
+  });
+
+  it('hides the add alias button without Create / Update knowledge', () => {
+    mocks.granted = false;
+    renderHeader();
+    expect(screen.getAllByText('Comment Crew').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Alias' })).not.toBeInTheDocument();
   });
 
   it('focuses the new alias field once the dialog has opened', async () => {
