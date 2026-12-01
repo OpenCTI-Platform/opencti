@@ -378,6 +378,53 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
     });
   });
 
+  describe('Creator', () => {
+    const CREATOR_ID = '88ec0c6a-13ce-5e39-b486-354fe4a7084f';
+    const NEW_CREATOR_ID = '6a4b11e1-90ca-4e42-ba42-db7bc7f7d505';
+
+    const run = async (type: string, op: 'add' | 'replace') => {
+      const id: `${string}--${string}` = `${type.toLowerCase()}--09bd862a-f030-55f2-920a-900c4913d9dd`;
+      const result = await PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.executor(testExecutor({
+        mainId: id,
+        bundleObjects: [testBundleObject({ id, type, octiExtension: { creator_ids: [CREATOR_ID] } })],
+        configuration: {
+          applyToElements: 'only-main',
+          actions: [{ op, attribute: 'creator_id', value: [{ label: 'New creator', value: NEW_CREATOR_ID, patch_value: NEW_CREATOR_ID }] }],
+        },
+      }));
+      return result.bundle.objects[0].extensions[STIX_EXT_OCTI];
+    };
+
+    it.each(['Malware', 'IPv4-Addr', 'uses'])('should add and replace the creator on %s', async (type) => {
+      const added = await run(type, 'add');
+      expect(added.creator_ids).toEqual([CREATOR_ID, NEW_CREATOR_ID]);
+      expect(added.opencti_upsert_operations).toEqual([{ key: 'creator_id', value: [NEW_CREATOR_ID], operation: 'add' }]);
+
+      const replaced = await run(type, 'replace');
+      expect(replaced.creator_ids).toEqual([NEW_CREATOR_ID]);
+      expect(replaced.opencti_upsert_operations).toEqual([{ key: 'creator_id', value: [NEW_CREATOR_ID], operation: 'replace' }]);
+    });
+
+    it('should keep the creator operation, and only it, on an element without an internal id', async () => {
+      const id: `${string}--${string}` = 'report--09bd862a-f030-55f2-920a-900c4913d9ee';
+      const result = await PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.executor(testExecutor({
+        mainId: id,
+        bundleObjects: [testBundleObject({ id, type: ENTITY_TYPE_CONTAINER_REPORT, octiExtension: { id: undefined } })],
+        configuration: {
+          applyToElements: 'all-elements',
+          actions: [
+            { op: 'replace', attribute: 'creator_id', value: [{ label: 'New creator', value: NEW_CREATOR_ID, patch_value: NEW_CREATOR_ID }] },
+            { op: 'add', attribute: 'objectLabel', value: [{ label: 'Duck', value: 'duck-id', patch_value: 'duck' }] },
+          ],
+        },
+      }));
+      const element = result.bundle.objects[0] as StixReport;
+      expect(element.labels).toEqual(['duck']);
+      expect(element.extensions[STIX_EXT_OCTI].creator_ids).toEqual([NEW_CREATOR_ID]);
+      expect(element.extensions[STIX_EXT_OCTI].opencti_upsert_operations).toEqual([{ key: 'creator_id', value: [NEW_CREATOR_ID], operation: 'replace' }]);
+    });
+  });
+
   describe('Bundle scope', () => {
     it('should add label only on main element', async () => {
       const result = await PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.executor(testExecutor({

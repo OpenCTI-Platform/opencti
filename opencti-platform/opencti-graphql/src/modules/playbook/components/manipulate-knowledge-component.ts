@@ -53,6 +53,10 @@ const attributePathMapping: any = {
     [ABSTRACT_STIX_CORE_OBJECT]: `/${createdBy.stixName}`,
     [ABSTRACT_STIX_RELATIONSHIP]: `/${createdBy.stixName}`,
   },
+  creator_id: {
+    [ABSTRACT_STIX_CORE_OBJECT]: `/extensions/${STIX_EXT_OCTI}/creator_ids`,
+    [ABSTRACT_STIX_RELATIONSHIP]: `/extensions/${STIX_EXT_OCTI}/creator_ids`,
+  },
   [INPUT_ASSIGNEE]: {
     [ABSTRACT_STIX_DOMAIN_OBJECT]: `/extensions/${STIX_EXT_OCTI}/assignee_ids`,
   },
@@ -324,10 +328,14 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
           });
         // Enlist operations to execute
         if (elementOperations.length > 0) {
-          const operationObject = elementOperations.map((op) => {
-            return { key: op.attribute, value: Array.isArray(op.value) ? op.value : [op.value], operation: op.op };
-          });
-          if (id) {
+          const operationObject = elementOperations
+            // The creators are never read from the bundle, only from its operations: an element without an internal id
+            // can still be upserted into an existing entity (a reused container), so its creator operations are kept
+            .filter((op) => id || op.attribute === 'creator_id')
+            .map((op) => {
+              return { key: op.attribute, value: Array.isArray(op.value) ? op.value : [op.value], operation: op.op };
+            });
+          if (operationObject.length > 0) {
             applyOperationFieldPatch(element, operationObject);
           }
           pushAll(patchOperations, elementOperations.map((e) => e.patchOperation));
