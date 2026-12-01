@@ -959,6 +959,10 @@ const computeIndexSettings = (rolloverAlias: string | null | undefined): any => 
         rollover_alias: rolloverAlias,
       },
     } : {};
+    // Settings of the platform indices are re-applied at every start, to the templates and to
+    // every existing index: the durability follows the feature flag without reindex nor downtime.
+    // Elastic Serverless does not expose it and rejects the whole request, so it is left out there.
+    const translog = engineIsServerless ? {} : { translog: { durability: getTranslogDurability() } };
     return {
       index: {
         mapping: {
@@ -966,10 +970,7 @@ const computeIndexSettings = (rolloverAlias: string | null | undefined): any => 
             limit: ES_MAX_MAPPINGS,
           },
         },
-        // Settings of the platform indices are re-applied at every start, to the templates and to
-        // every existing index: the durability follows the feature flag without reindex nor downtime.
-        // Elastic Serverless does not expose it and rejects the whole request, so it is left out there.
-        ...(engineIsServerless ? {} : { translog: { durability: getTranslogDurability() } }),
+        ...translog,
         ...cycle,
       },
     };
