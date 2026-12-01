@@ -35,6 +35,7 @@
   "ignorePatterns": [
     "/**/*.*",
     "!/src/public/**",
+    "!/src/relay/**",
     "packages/**",
     "**/fds-tokens.generated.ts",
     "**/fds-tokens.generated.meta.json"

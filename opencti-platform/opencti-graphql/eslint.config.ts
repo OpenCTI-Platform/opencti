@@ -26,7 +26,9 @@ export default defineConfig([
   // "migrated": folders moved to oxlint + oxfmt (#13355). ESLint skips them entirely, so devs never get two opinions.
   // A folder goes here once it is re-included in both .oxlintrc.json and .oxfmtrc.json.
   {
-    ignores: [],
+    ignores: [
+      'src/telemetry/**',
+    ],
   },
 
   // Base JS rules
