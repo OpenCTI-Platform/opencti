@@ -1,4 +1,4 @@
-import React, { ComponentProps, FunctionComponent, ReactNode, useEffect, useId, useRef, useState } from 'react';
+import React, { ComponentProps, FunctionComponent, ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { fetchQuery, useFragment, useRelayEnvironment } from 'react-relay';
 import type { Subscription } from 'relay-runtime';
 import {
@@ -200,6 +200,13 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
     prevPendingTransitionRef.current = pendingTransition;
   });
 
+  // Parsing a condition allocates ids for every filter: once per change of the
+  // blocked transitions, not on every poll, and for the menu even while it is closed.
+  const blockedConditionKeys = useMemo(
+    () => (workflowInstance?.blockedTransitions ?? []).map(conditionKeysOf),
+    [workflowInstance?.blockedTransitions],
+  );
+
   if (!workflowInstance || !isWorkflowUiEnabledForType(entityType, isFeatureEnable)) {
     return null;
   }
@@ -388,7 +395,7 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
                 );
               })}
               {blockedTransitions.map((transition, index) => {
-                const keys = conditionKeysOf(transition);
+                const keys = blockedConditionKeys[index] ?? [];
                 const summaryId = `${summaryIdPrefix}-blocked-${index}`;
                 return (
                 // Focusable and clickable so the reason can be read; it opens the dialog and never fires the transition.
@@ -420,7 +427,7 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
           <>
             {workflowInstance.allowedTransitions.map(renderTransitionButton)}
             {blockedTransitions.map((transition, index) => {
-              const keys = conditionKeysOf(transition);
+              const keys = blockedConditionKeys[index] ?? [];
               const summaryId = `${summaryIdPrefix}-blocked-${index}`;
               // Locked, not disabled: it stays focusable and clickable to explain why.
               const lockedProps = {

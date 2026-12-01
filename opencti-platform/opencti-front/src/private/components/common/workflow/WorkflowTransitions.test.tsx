@@ -31,6 +31,19 @@ vi.mock('react-relay', async (importOriginal) => {
   };
 });
 
+// Counts the conditions parsed, without changing what they parse to.
+const parseSpy = vi.hoisted(() => vi.fn());
+vi.mock('./blockedTransitionConditions', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./blockedTransitionConditions')>();
+  return {
+    ...actual,
+    parseBlockingConditions: (conditions: string | null | undefined) => {
+      parseSpy(conditions);
+      return actual.parseBlockingConditions(conditions);
+    },
+  };
+});
+
 vi.mock('../../drafts/useSwitchDraft', () => ({
   default: () => ({ exitDraft: vi.fn() }),
 }));
@@ -301,6 +314,29 @@ describe('WorkflowTransitions — next status menu', () => {
     expect(screen.getAllByRole('menuitem')).toHaveLength(3);
     await user.click(screen.getByRole('menuitem', { name: /^approve/ }));
     expect(await screen.findByText('Do you want to approve this draft and send it to ingestion?')).toBeDefined();
+  });
+
+  it('parses the blocked conditions once, not again on a re-render with the same transitions', () => {
+    const conditions = JSON.stringify({ mode: 'and', filters: [{ key: 'objectAssignee', values: ['@me'], operator: 'eq', mode: 'or' }], filterGroups: [] });
+    const draft = makeDraft({
+      workflowInstance: {
+        id: 'instance-1',
+        currentState: 'in_review',
+        currentStatus: makeStatus(),
+        lastHistoryEntry: null,
+        pendingStatus: null,
+        pendingError: null,
+        pendingTransition: null,
+        allowedTransitions: [makeTransition('approve'), makeTransition('reject')],
+        blockedTransitions: [{ event: 'publish', toState: 'published', blockingConditions: conditions, toStatus: makeStatus() }],
+      },
+    });
+    parseSpy.mockClear();
+    const { rerender } = testRender(<WorkflowTransitions data={draft} />);
+    expect(parseSpy).toHaveBeenCalledTimes(1);
+    // A poll that brings the same transitions back re-renders the view.
+    rerender(<WorkflowTransitions data={draft} />);
+    expect(parseSpy).toHaveBeenCalledTimes(1);
   });
 
   it('offers no Edit button in the blocked dialog, even when an entity page registered its edition opener', async () => {
