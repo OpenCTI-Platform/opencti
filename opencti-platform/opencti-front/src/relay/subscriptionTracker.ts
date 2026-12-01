@@ -14,15 +14,15 @@ const warnedOperations = new Set<string>();
  *
  * @returns A function that releases this subscription; calling it again does nothing.
  */
-export const trackSubscription = (operationName: string): () => void => {
+export const trackSubscription = (operationName: string): (() => void) => {
   const active = (activeSubscriptions.get(operationName) ?? 0) + 1;
   activeSubscriptions.set(operationName, active);
   if (active > ACTIVE_SUBSCRIPTIONS_WARNING_THRESHOLD && !warnedOperations.has(operationName)) {
     warnedOperations.add(operationName);
     console.warn(
-      `[relay] ${active} subscriptions ${operationName} are active at the same time. `
-      + 'A component that subscribes is probably mounted once per list row: mount it only while it is visible '
-      + '(see .github/instructions/frontend/patterns/relay-data-fetching.md).',
+      `[relay] ${active} subscriptions ${operationName} are active at the same time. ` +
+        'A component that subscribes is probably mounted once per list row: mount it only while it is visible ' +
+        '(see .github/instructions/frontend/patterns/relay-data-fetching.md).',
     );
   }
   let released = false;

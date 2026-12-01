@@ -14,10 +14,7 @@ import { logApp } from '../config/conf';
  * @opentelemetry/exporter-prometheus 0.300.0, an unset host listens on localhost only.
  * @returns The exporter to register as a metric reader, or undefined when disabled.
  */
-export const buildFiligranPrometheusExporter = (
-  port: number | undefined,
-  host: string,
-): PrometheusExporter | undefined => {
+export const buildFiligranPrometheusExporter = (port: number | undefined, host: string): PrometheusExporter | undefined => {
   if (!port) {
     return undefined;
   }

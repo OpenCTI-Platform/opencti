@@ -63,9 +63,7 @@ const parseSerializedException = (message: string): { message: string; name?: st
       return null;
     }
     const stack = typeof parsed.stack === 'string' ? parsed.stack : undefined;
-    const parsedMessage = typeof parsed.message === 'string' && parsed.message.length > 0
-      ? parsed.message
-      : stack?.split('\n')[0];
+    const parsedMessage = typeof parsed.message === 'string' && parsed.message.length > 0 ? parsed.message : stack?.split('\n')[0];
     if (!parsedMessage) {
       return null;
     }
@@ -126,18 +124,21 @@ export const createOtelDiagLogger = (target: OtelDiagTarget, options: OtelDiagLo
   return {
     error: (message: unknown, ...args: unknown[]) => safe(() => throttledWarn(message, args)),
     warn: (message: unknown, ...args: unknown[]) => safe(() => throttledWarn(message, args)),
-    info: (message: unknown, ...args: unknown[]) => safe(() => {
-      const record = normalize(message, args);
-      target.info(record.message, record.meta);
-    }),
-    debug: (message: unknown, ...args: unknown[]) => safe(() => {
-      const record = normalize(message, args);
-      target.debug(record.message, record.meta);
-    }),
-    verbose: (message: unknown, ...args: unknown[]) => safe(() => {
-      const record = normalize(message, args);
-      target.debug(record.message, record.meta);
-    }),
+    info: (message: unknown, ...args: unknown[]) =>
+      safe(() => {
+        const record = normalize(message, args);
+        target.info(record.message, record.meta);
+      }),
+    debug: (message: unknown, ...args: unknown[]) =>
+      safe(() => {
+        const record = normalize(message, args);
+        target.debug(record.message, record.meta);
+      }),
+    verbose: (message: unknown, ...args: unknown[]) =>
+      safe(() => {
+        const record = normalize(message, args);
+        target.debug(record.message, record.meta);
+      }),
   };
 };
 
@@ -157,10 +158,6 @@ export const sanitizeExporterUrl = (url: unknown): string => {
 
 // Registers the adapter as the global OpenTelemetry diag logger. WARN keeps export failures
 // (reported at error level by the SDK) and drops the SDK's chatty info and debug lines.
-export const registerOtelDiagLogger = (
-  target: OtelDiagTarget,
-  logLevel: DiagLogLevel = DiagLogLevel.WARN,
-  options: OtelDiagLoggerOptions = {},
-): boolean => {
+export const registerOtelDiagLogger = (target: OtelDiagTarget, logLevel: DiagLogLevel = DiagLogLevel.WARN, options: OtelDiagLoggerOptions = {}): boolean => {
   return diag.setLogger(createOtelDiagLogger(target, options), { logLevel, suppressOverrideMessage: true });
 };

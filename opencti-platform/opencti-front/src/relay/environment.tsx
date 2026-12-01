@@ -29,9 +29,7 @@ interface ServiceMessage {
 }
 
 // Service bus
-const MESSENGER$ = new Subject<ServiceMessage[]>().pipe(
-  debounce(() => timer(500)),
-) as Subject<ServiceMessage[]>;
+const MESSENGER$ = new Subject<ServiceMessage[]>().pipe(debounce(() => timer(500))) as Subject<ServiceMessage[]>;
 export const MESSAGING$ = {
   messages: MESSENGER$,
   notifyError: (text: unknown) => MESSENGER$.next([{ type: 'error', text }]),
@@ -92,7 +90,10 @@ export const PONG_TIMEOUT = 10000;
  * by the client does not come back within the timeout. The pings sent by the server, and the
  * pongs that answer them, are left alone: they say nothing about the server being reachable.
  */
-export const createPongWatchdog = (terminate: () => void, timeout = PONG_TIMEOUT): {
+export const createPongWatchdog = (
+  terminate: () => void,
+  timeout = PONG_TIMEOUT,
+): {
   ping: EventPingListener;
   pong: EventPongListener;
   closed: EventClosedListener;
@@ -128,9 +129,10 @@ export const createSubscriptionClient = (url: string, webSocketImpl?: unknown) =
     // opens a new socket. Logging in also reloads the page (LoginForm), which creates a new client anyway.
     shouldRetry: () => true,
     // Exponential backoff with jitter, capped to keep reconnecting promptly after a long outage
-    retryWait: (retries) => new Promise((resolve) => {
-      setTimeout(resolve, Math.min(1000 * 2 ** retries, 10000) + Math.floor(Math.random() * 2700 + 300));
-    }),
+    retryWait: (retries) =>
+      new Promise((resolve) => {
+        setTimeout(resolve, Math.min(1000 * 2 ** retries, 10000) + Math.floor(Math.random() * 2700 + 300));
+      }),
     keepAlive: KEEP_ALIVE_INTERVAL,
     on: createPongWatchdog(() => client.terminate()),
   });
@@ -149,11 +151,14 @@ const subscribeFn = (request: RequestParameters, variables: Variables) => {
     // Development builds only, Vite removes this branch from production builds.
     // Relay calls the returned cleanup on unsubscribe, complete and error alike.
     const release = import.meta.env.DEV ? trackSubscription(request.name) : undefined;
-    const unsubscribe = client.subscribe({
-      query: request.text as string,
-      operationName: request.name,
-      variables,
-    }, sink);
+    const unsubscribe = client.subscribe(
+      {
+        query: request.text as string,
+        operationName: request.name,
+        variables,
+      },
+      sink,
+    );
     return () => {
       release?.();
       unsubscribe();
@@ -177,19 +182,44 @@ const store = new Store(new RecordSource());
 // The others are light projections reusing the id of the entity they describe (User, Group, Organization,
 // MarkingDefinition, JsonMapper, CsvMapper, feed, deleted element...).
 const namespacedTypenames = new Set([
-  'MeUser', 'PublicSettings', 'Connector', 'UserLogin',
-  'Creator', 'Assignee', 'Participant', 'Member', 'MeOrganization', 'MemberGroupRestriction', 'RequestAccessMember',
-  'MarkingDefinitionShort', 'IngestionJsonMapperFromImport', 'IngestionDeduplicationUsage', 'ConnectorConfiguration',
-  'NotifierConnector', 'RemoteStreamCollection', 'OpenCtiFile', 'WorkflowEntityRef', 'DraftResolvedId', 'DeletedElement',
-  'RepresentativeWithId', 'AttributeRef',
+  'MeUser',
+  'PublicSettings',
+  'Connector',
+  'UserLogin',
+  'Creator',
+  'Assignee',
+  'Participant',
+  'Member',
+  'MeOrganization',
+  'MemberGroupRestriction',
+  'RequestAccessMember',
+  'MarkingDefinitionShort',
+  'IngestionJsonMapperFromImport',
+  'IngestionDeduplicationUsage',
+  'ConnectorConfiguration',
+  'NotifierConnector',
+  'RemoteStreamCollection',
+  'OpenCtiFile',
+  'WorkflowEntityRef',
+  'DraftResolvedId',
+  'DeletedElement',
+  'RepresentativeWithId',
+  'AttributeRef',
 ]);
 // Types whose id is not unique among objects of the same type, so they are never normalized by id (Relay then keys
 // them under their parent). Dashboard variables and presets, mapper representations: ids kept through duplication and
 // import. DefaultValue, Attribute: the id is a raw value. PlaybookComponentPort: 'out' in every component.
 // XtmCounterpartResult: one per product with the same id. BackgroundTaskError: no unique id.
 const unkeyedTypenames = new Set([
-  'DashboardVariable', 'DashboardPreset', 'CsvMapperRepresentation', 'JsonMapperRepresentation', 'DefaultValue',
-  'Attribute', 'PlaybookComponentPort', 'XtmCounterpartResult', 'BackgroundTaskError',
+  'DashboardVariable',
+  'DashboardPreset',
+  'CsvMapperRepresentation',
+  'JsonMapperRepresentation',
+  'DefaultValue',
+  'Attribute',
+  'PlaybookComponentPort',
+  'XtmCounterpartResult',
+  'BackgroundTaskError',
 ]);
 export const getDataID = (fieldValue: { id?: string } | null | undefined, typeName: string) => {
   const id = fieldValue?.id;
@@ -249,12 +279,7 @@ interface QueryRendererProps {
 
 type FetchQueryOptions = NonNullable<Parameters<typeof FQ>[3]>;
 
-export const QueryRenderer = ({
-  variables,
-  query,
-  render,
-  fetchPolicy,
-}: QueryRendererProps) => {
+export const QueryRenderer = ({ variables, query, render, fetchPolicy }: QueryRendererProps) => {
   return (
     <QR
       environment={environment}
@@ -272,8 +297,8 @@ export const QueryRenderer = ({
   );
 };
 
-export const buildErrorMessages = (error: RelayError) => (error.res.errors ?? []).map(
-  (e) => ({
+export const buildErrorMessages = (error: RelayError) =>
+  (error.res.errors ?? []).map((e) => ({
     type: 'error',
     text: e?.data?.reason ?? e.message,
   }));
@@ -287,17 +312,11 @@ export const defaultCommitMutation = {
   setSubmitting: undefined,
 };
 
-export const relayErrorHandling = (
-  error: Error,
-  setSubmitting?: (submitted: boolean) => void,
-  onError?: (e: Error, messages: { type: string; text: unknown }[]) => void,
-) => {
+export const relayErrorHandling = (error: Error, setSubmitting?: (submitted: boolean) => void, onError?: (e: Error, messages: { type: string; text: unknown }[]) => void) => {
   if (setSubmitting) setSubmitting?.(false);
   const relayError = error as unknown as RelayError;
   if (relayError && relayError.res && relayError.res.errors) {
-    const authRequired = relayError.res.errors.filter(
-      (e) => (e?.data?.type ?? e.message) === 'authentication',
-    );
+    const authRequired = relayError.res.errors.filter((e) => (e?.data?.type ?? e.message) === 'authentication');
     if (authRequired.length > 0) {
       MESSAGING$.notifyError('Unauthorized action, please refresh your browser');
     } else if (onError) {
@@ -328,32 +347,20 @@ interface CommitMutationArgs {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export const commitMutation = ({
-  mutation,
-  variables,
-  updater,
-  optimisticUpdater,
-  optimisticResponse,
-  onCompleted,
-  onError,
-  setSubmitting,
-}: CommitMutationArgs) => CM(environment, {
-  mutation,
-  variables,
-  updater,
-  optimisticUpdater,
-  optimisticResponse,
-  onCompleted,
-  onError: (error) => relayErrorHandling(error, setSubmitting, onError),
-});
+export const commitMutation = ({ mutation, variables, updater, optimisticUpdater, optimisticResponse, onCompleted, onError, setSubmitting }: CommitMutationArgs) =>
+  CM(environment, {
+    mutation,
+    variables,
+    updater,
+    optimisticUpdater,
+    optimisticResponse,
+    onCompleted,
+    onError: (error) => relayErrorHandling(error, setSubmitting, onError),
+  });
 
 export const requestSubscription = <T extends OperationType>(args: GraphQLSubscriptionConfig<T>) => RS<T>(environment, args);
 
-export const fetchQuery = <T extends OperationType>(
-  query: GraphQLTaggedNode,
-  args: T['variables'] = {},
-  options?: FetchQueryOptions,
-) => FQ<T>(environment, query, args, options);
+export const fetchQuery = <T extends OperationType>(query: GraphQLTaggedNode, args: T['variables'] = {}, options?: FetchQueryOptions) => FQ<T>(environment, query, args, options);
 
 export const commitLocalUpdate = (updater: SelectorStoreUpdater) => CLU(environment, updater);
 
@@ -366,16 +373,14 @@ export const handleErrorInForm = (
   const formattedError = R.head(error.res.errors ?? []);
   if (formattedError?.data && formattedError.data.field) {
     setErrors({
-      [formattedError.data.field]:
-        formattedError.data.message || formattedError.data.reason,
+      [formattedError.data.field]: formattedError.data.message || formattedError.data.reason,
     });
   } else {
-    const messages = (error.res.errors ?? []).map(
-      (e) => ({
-        type: 'error',
-        text: e?.data?.reason ?? e.message,
-        fullError: e,
-      }));
+    const messages = (error.res.errors ?? []).map((e) => ({
+      type: 'error',
+      text: e?.data?.reason ?? e.message,
+      fullError: e,
+    }));
     MESSAGING$.messages.next(messages);
   }
 };
@@ -384,12 +389,11 @@ export const handleErrorInForm = (
 export const handleError = (error: any) => {
   if (error && error.res && error.res.errors) {
     const errors: RelayError['res']['errors'] = error.res.errors ?? [];
-    const messages = errors.map(
-      (e) => ({
-        type: 'error',
-        text: e?.data?.message ?? e.message,
-        fullError: e,
-      }));
+    const messages = errors.map((e) => ({
+      type: 'error',
+      text: e?.data?.message ?? e.message,
+      fullError: e,
+    }));
     MESSAGING$.messages.next(messages);
   }
 };

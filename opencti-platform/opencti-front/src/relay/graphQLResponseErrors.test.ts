@@ -21,21 +21,15 @@ describe('getGraphQLResponseErrors', () => {
 
 describe('getGraphQLResponseErrorsMessage', () => {
   // As thrown by the network layer: its message wraps the errors of the response
-  const relayError = (errors: { message?: string }[]) => Object.assign(
-    new Error('Relay request for `xAddMutation` failed by the following reasons: ...'),
-    { res: { errors } },
-  );
+  const relayError = (errors: { message?: string }[]) => Object.assign(new Error('Relay request for `xAddMutation` failed by the following reasons: ...'), { res: { errors } });
 
   it('gives only the messages of the response errors', () => {
-    expect(getGraphQLResponseErrorsMessage(relayError([{ message: 'Observable is not correctly formatted' }])))
-      .toEqual('Observable is not correctly formatted');
-    expect(getGraphQLResponseErrorsMessage(relayError([{ message: 'Refused' }, {}, { message: 'Forbidden' }])))
-      .toEqual('Refused Forbidden');
+    expect(getGraphQLResponseErrorsMessage(relayError([{ message: 'Observable is not correctly formatted' }]))).toEqual('Observable is not correctly formatted');
+    expect(getGraphQLResponseErrorsMessage(relayError([{ message: 'Refused' }, {}, { message: 'Forbidden' }]))).toEqual('Refused Forbidden');
   });
 
   it('gives the error own message when the response has no error message', () => {
     expect(getGraphQLResponseErrorsMessage(new Error('Network error'))).toEqual('Network error');
-    expect(getGraphQLResponseErrorsMessage(relayError([{}])))
-      .toEqual('Relay request for `xAddMutation` failed by the following reasons: ...');
+    expect(getGraphQLResponseErrorsMessage(relayError([{}]))).toEqual('Relay request for `xAddMutation` failed by the following reasons: ...');
   });
 });
