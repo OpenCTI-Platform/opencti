@@ -14,6 +14,7 @@ import { truncate } from '../../../../utils/String';
 import { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import useAuth from '../../../../utils/hooks/useAuth';
 import { removeIdAndIncorrectKeysFromFilterGroupObject, serializeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import { buildContainerMembersTaskFilters } from './containerMembersTaskFilters';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { BackgroundTaskLaunchListTaskAddMutation } from './__generated__/BackgroundTaskLaunchListTaskAddMutation.graphql';
 import {
@@ -72,6 +73,8 @@ interface BackgroundTaskLaunchProps {
   entityTypes?: string[];
   mergingElement?: { id: string };
   containerId?: string;
+  // The list holds rows that are not members of the container: "remove from the container" only targets members
+  restrictRemoveToContainerMembers?: boolean;
   promoteToContainer?: boolean;
   excludedIds?: string[];
   // To show the label of a custom field updated by an action, instead of its name
@@ -96,6 +99,7 @@ const BackgroundTaskLaunch = ({
   taskScope,
   actions,
   containerId,
+  restrictRemoveToContainerMembers,
   description,
   promoteToContainer,
   excludedIds,
@@ -211,23 +215,31 @@ const BackgroundTaskLaunch = ({
     onLaunch();
     const scope = taskScope ?? 'KNOWLEDGE';
     if (numberOfSelectedElements === 0) return;
-    const jsonFilters = serializeFilterGroupForBackend(
-      removeIdAndIncorrectKeysFromFilterGroupObject(filters, availableFilterKeys),
-    );
+    const cleanedFilters = removeIdAndIncorrectKeysFromFilterGroupObject(filters, availableFilterKeys);
     const finalActions = taskScope === 'USER'
       ? getUserFinalActions()
       : getOtherActions();
     sentWithoutConfirmation.current = launchWithoutConfirmation;
+    // Targets only the members, so the task never reports removals that cannot happen. As an explicit selection
+    // cannot tell members from non-members, it goes through a query task on the selected ids.
+    const membersOnly = !!restrictRemoveToContainerMembers
+      && !!containerId
+      && actions.some((a) => a.type === 'REMOVE' && a.context?.field === 'container-object');
+    const jsonFilters = serializeFilterGroupForBackend(
+      membersOnly && containerId
+        ? buildContainerMembersTaskFilters(cleanedFilters, containerId, selectAll ? undefined : Object.keys(selectedElements))
+        : cleanedFilters,
+    );
 
-    if (selectAll) {
+    if (selectAll || membersOnly) {
       queryMutation({
         variables: {
           input: {
             description,
             filters: jsonFilters,
-            search,
+            search: selectAll ? search : undefined,
             actions: finalActions,
-            excluded_ids: excludedIds,
+            excluded_ids: selectAll ? excludedIds : undefined,
             scope,
           },
         },

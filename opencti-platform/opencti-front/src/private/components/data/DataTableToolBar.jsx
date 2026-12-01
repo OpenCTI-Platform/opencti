@@ -2784,6 +2784,7 @@ class DataTableToolBar extends Component {
                 selectedElements={selectedElements}
                 taskScope={taskScope}
                 containerId={container?.id}
+                restrictRemoveToContainerMembers={container?.restrictRemoveToMembers}
                 promoteToContainer={promoteToContainer}
                 excludedIds={Object.keys(deSelectedElements || {})}
                 description={this.state.description}
