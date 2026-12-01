@@ -33,12 +33,14 @@ vi.mock('../../../../src/telemetry/platformHealthMetrics', async (importOriginal
 vi.mock('../../../../src/modules/connector/connector-domain', () => ({
   isConnectorStopped: (connector: any) => connector.manager_requested_status === 'stopped',
   refreshConnectorsLiveness: vi.fn(async (cachedConnectors: any[]) => cachedConnectors),
+  findRegularlyPingingConnectors: vi.fn(),
 }));
 
 // ── Imports (after mocks) ───────────────────────────────────────────────
 
 import { getCachedRabbitmqMetrics } from '../../../../src/database/rabbitmq';
 import { getEntitiesListFromCache } from '../../../../src/database/cache';
+import { findRegularlyPingingConnectors } from '../../../../src/modules/connector/connector-domain';
 import { getPlatformUsageMetrics, type PlatformUsageMetrics } from '../../../../src/telemetry/platformHealthMetrics';
 import { buildConnectorsHealth, buildRabbitmqHealth, buildXtmOneHealthSnapshot } from '../../../../src/modules/xtm/one/xtm-one-health';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
@@ -73,23 +75,38 @@ describe('XTM One health snapshot', () => {
   });
 
   it('should describe each connector with its activity, last heartbeat and queued messages', () => {
-    const health = { status: 'healthy', status_since: '2026-11-20T00:00:00.000Z' };
     const registered = [
-      { id: 'c1', internal_id: 'c1', name: 'MITRE', title: 'MITRE ATT&CK', last_seen_at: '2026-11-20T00:00:00.000Z', ingestion_health: health },
-      { id: 'c2', internal_id: 'c2', name: 'Stopped', manager_requested_status: 'stopped', catalog_id: 'x', last_seen_at: null, ingestion_health: health },
-      { id: 'c3', internal_id: 'c3', name: 'Not evaluated yet' },
+      { id: 'c1', internal_id: 'c1', name: 'MITRE', title: 'MITRE ATT&CK', last_seen_at: '2026-11-20T00:00:00.000Z' },
+      { id: 'c2', internal_id: 'c2', name: 'Stopped', manager_requested_status: 'stopped', catalog_id: 'x', last_seen_at: null },
+      { id: 'c3', internal_id: 'c3', name: 'Daily run' },
       { id: 'built', internal_id: 'built', name: 'Built-in', built_in: true },
     ];
-    expect(buildConnectorsHealth(registered as any, queues)).toEqual([
+    expect(buildConnectorsHealth(registered as any, new Set(['c1', 'c2']), queues)).toEqual([
       { id: 'c1', name: 'MITRE ATT&CK', active: true, updated_at: '2026-11-20T00:00:00.000Z', queue_messages: 42 },
       { id: 'c2', name: 'Stopped', active: false, queue_messages: 5 },
-      { id: 'c3', name: 'Not evaluated yet', active: false, queue_messages: 0 },
+      { id: 'c3', name: 'Daily run', active: false, queue_messages: 0 },
+    ]);
+  });
+
+  it('should not expect a heartbeat from a run-and-terminate connector, even followed by the ingestion health manager', async () => {
+    vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('broker unreachable'));
+    vi.mocked(getEntitiesListFromCache).mockResolvedValue([
+      { id: 'c1', internal_id: 'c1', name: 'Continuous', ingestion_health: { status: 'healthy' } },
+      { id: 'c2', internal_id: 'c2', name: 'Daily run', ingestion_health: { status: 'healthy' } },
+    ] as any);
+    vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([{ internal_id: 'c1' }] as any);
+    vi.mocked(getPlatformUsageMetrics).mockReturnValue(noUsageMetrics);
+
+    expect((await buildXtmOneHealthSnapshot(context, user)).connectors).toEqual([
+      { id: 'c1', name: 'Continuous', active: true, queue_messages: 0 },
+      { id: 'c2', name: 'Daily run', active: false, queue_messages: 0 },
     ]);
   });
 
   it('should read the search engine health collected by the platform usage metrics manager', async () => {
     vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('broker unreachable'));
-    vi.mocked(getEntitiesListFromCache).mockResolvedValue([{ id: 'c1', internal_id: 'c1', name: 'MITRE', ingestion_health: { status: 'critical' } }] as any);
+    vi.mocked(getEntitiesListFromCache).mockResolvedValue([{ id: 'c1', internal_id: 'c1', name: 'MITRE' }] as any);
+    vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([{ internal_id: 'c1' }] as any);
     vi.mocked(getPlatformUsageMetrics).mockReturnValue({ ...noUsageMetrics, es_status: 'yellow', es_disk_used_percent: 87 });
 
     expect(await buildXtmOneHealthSnapshot(context, user)).toEqual({
@@ -103,6 +120,7 @@ describe('XTM One health snapshot', () => {
     vi.useFakeTimers();
     vi.mocked(getCachedRabbitmqMetrics).mockResolvedValue({ consumers: 3, queues } as any);
     vi.mocked(getEntitiesListFromCache).mockReturnValue(new Promise(() => {}));
+    vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([]);
     vi.mocked(getPlatformUsageMetrics).mockReturnValue({ ...noUsageMetrics, es_status: 'green' });
 
     const pending = buildXtmOneHealthSnapshot(context, user);
@@ -114,6 +132,7 @@ describe('XTM One health snapshot', () => {
   it('should return the bare format when nothing can be read', async () => {
     vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('down'));
     vi.mocked(getEntitiesListFromCache).mockRejectedValue(new Error('down'));
+    vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([]);
     vi.mocked(getPlatformUsageMetrics).mockReturnValue(noUsageMetrics);
 
     expect(await buildXtmOneHealthSnapshot(context, user)).toEqual({ schema_version: 1 });
