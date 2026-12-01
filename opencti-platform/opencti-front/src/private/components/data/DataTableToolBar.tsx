@@ -415,7 +415,7 @@ type TaskActions = ComponentProps<typeof BackgroundTaskLaunch>['actions'];
 interface SelectedElement {
   id: string;
   entity_type?: string | null;
-  name?: string;
+  name?: string | null;
   aliases?: readonly string[] | null;
   x_opencti_aliases?: readonly string[] | null;
   builtIn?: boolean | null;
@@ -2251,7 +2251,7 @@ const DataTableToolBar = ({
       const keptName = keptElement.name;
       const names = selectedElementsList
         .map((el) => el.name)
-        .filter((name): name is string => name !== keptName);
+        .filter((name) => name !== keptName);
       const aliases = keptElement.aliases !== null
         ? selectedElementsList
             .map((el) => el.aliases ?? [])
@@ -2262,7 +2262,7 @@ const DataTableToolBar = ({
             .flat()
             .filter((alias) => alias !== null && alias !== undefined);
 
-      newAliases = names.concat(aliases).filter((o) => o && o.length > 0);
+      newAliases = [...names, ...aliases].filter((o): o is string => !!o && o.length > 0);
     }
   }
   // endregion
