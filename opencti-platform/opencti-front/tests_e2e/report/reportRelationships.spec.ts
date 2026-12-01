@@ -177,15 +177,16 @@ test('Report relationships tab - bulk remove from container', { tag: ['@report',
     const taskResponsePromise = page.waitForResponse((response) => (
       response.url().endsWith('/graphql')
       && response.request().method() === 'POST'
-      && response.request().postData()?.includes('listTaskAdd') === true
+      // Restricted to the container members, so it goes through a query task on the selected ids
+      && response.request().postData()?.includes('queryTaskAdd') === true
     ));
     await toolbar.getByRole('button', { name: 'remove' }).click();
     await page.getByRole('button', { name: 'Launch' }).click();
     const taskResponse = await taskResponsePromise;
     const taskPayload = await taskResponse.json();
-    const taskId = taskPayload.data?.listTaskAdd?.id;
+    const taskId = taskPayload.data?.queryTaskAdd?.id;
     if (!taskId) {
-      throw new Error('Bulk removal task ID was not returned by listTaskAdd');
+      throw new Error('Bulk removal task ID was not returned by queryTaskAdd');
     }
 
     await waitForBackgroundTaskComplete(request, taskId);
