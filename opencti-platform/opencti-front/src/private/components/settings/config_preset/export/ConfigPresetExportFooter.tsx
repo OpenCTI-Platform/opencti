@@ -38,7 +38,7 @@ const ConfigPresetExportFooter: FunctionComponent<ConfigPresetExportFooterProps>
         </Button>
       </div>
       <ConfigPresetExportDrawer open={open} onClose={() => setOpen(false)} />
-      {wizardOpen && <ConfigPresetWizard mode="manual" onClose={() => setWizardOpen(false)} />}
+      {wizardOpen && <ConfigPresetWizard onClose={() => setWizardOpen(false)} />}
     </div>
   );
 };
