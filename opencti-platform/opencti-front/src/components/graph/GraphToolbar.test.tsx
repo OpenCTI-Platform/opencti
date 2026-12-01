@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
-import testRender from '../../utils/tests/test-render';
+import testRender, { createMockUserContext } from '../../utils/tests/test-render';
 import { GraphProvider } from './GraphContext';
 import { type GraphViewActions, GraphViewContext } from './GraphViewContext';
 import GraphToolbar from './GraphToolbar';
@@ -69,6 +69,27 @@ describe('GraphToolbar', () => {
     const toolbar = screen.getByRole('toolbar', { name: 'Graph toolbar' });
     expect(within(toolbar).queryByRole('textbox', { name: 'Search' })).toBeNull();
     expect(within(toolbar).queryByRole('group', { name: 'Creation and removal' })).toBeNull();
+  });
+
+  it.each([
+    ['hides', [], false],
+    ['keeps', ['KNOWLEDGE_KNUPDATE'], true],
+  ])('%s the creation and removal tools in a draft for a user with %j in draft', (_, draftCapabilities, shown) => {
+    testRender(
+      <GraphProvider objects={[]} context="correlation">
+        <GraphViewContext.Provider value={viewActions()}>
+          <GraphToolbar />
+        </GraphViewContext.Provider>
+      </GraphProvider>,
+      { userContext: createMockUserContext({ me: {
+        id: 'user-1',
+        capabilities: [{ name: 'KNOWLEDGE' }],
+        capabilitiesInDraft: draftCapabilities.map((name) => ({ name })),
+        draftContext: { id: 'draft-1', name: 'Draft', draft_status: 'open', processingCount: 0, currentUserAccessRight: 'admin' },
+      } }) },
+    );
+    const toolbar = screen.getByRole('toolbar', { name: 'Graph toolbar' });
+    expect(!!within(toolbar).queryByRole('group', { name: 'Creation and removal' })).toBe(shown);
   });
 
   it('offers the high-resolution export only to a user allowed to export', () => {

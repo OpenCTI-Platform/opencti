@@ -672,16 +672,18 @@ const StixDomainObjectHeader = (props) => {
                   </Security>
                 )}
               >
-                <Button
-                  color="primary"
-                  aria-label="Alias"
-                  onClick={handleToggleOpenAliases}
-                  size="small"
-                  variant="tertiary"
-                  startIcon={openAlias ? <Close sx={{ fontSize: 16 }} /> : <Add sx={{ fontSize: 16 }} />}
-                >
-                  {t_i18n('add alias')}
-                </Button>
+                {isKnowledgeUpdater && (
+                  <Button
+                    color="primary"
+                    aria-label="Alias"
+                    onClick={handleToggleOpenAliases}
+                    size="small"
+                    variant="tertiary"
+                    startIcon={openAlias ? <Close sx={{ fontSize: 16 }} /> : <Add sx={{ fontSize: 16 }} />}
+                  >
+                    {t_i18n('add alias')}
+                  </Button>
+                )}
               </TagsOverflow>
             )}
           </>
@@ -705,53 +707,55 @@ const StixDomainObjectHeader = (props) => {
             transition: { onEntered: () => newAliasInputRef.current?.focus() },
           }}
         >
-          <Formik
-            initialValues={{ new_alias: '' }}
-            onSubmit={onSubmitAliasForm}
-            // References are only asked for in the commit dialog, so they are
-            // only required once it is open.
-            validationSchema={enableReferences && !isBypassEnforcedRef && openCommitCreate ? aliasValidation(t_i18n) : null}
-          >
-            {({ submitForm, isSubmitting, setFieldValue, values }) => (
-              <Form>
-                <label className="sr-only" htmlFor="dialog-new-alias-input">{t_i18n('New alias')}</label>
-                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                  <Box sx={{ flex: 1 }}>
-                    <Field
-                      id="dialog-new-alias-input"
-                      component={TextField}
-                      variant="outlined"
-                      name="new_alias"
-                      fullWidth={true}
-                      innerRef={(node) => {
-                        newAliasInputRef.current = node;
-                      }}
-                      placeholder={t_i18n('New alias')}
-                      onChange={handleChangeNewAlias}
-                      value={newAlias}
-                    />
+          {isKnowledgeUpdater && (
+            <Formik
+              initialValues={{ new_alias: '' }}
+              onSubmit={onSubmitAliasForm}
+              // References are only asked for in the commit dialog, so they are
+              // only required once it is open.
+              validationSchema={enableReferences && !isBypassEnforcedRef && openCommitCreate ? aliasValidation(t_i18n) : null}
+            >
+              {({ submitForm, isSubmitting, setFieldValue, values }) => (
+                <Form>
+                  <label className="sr-only" htmlFor="dialog-new-alias-input">{t_i18n('New alias')}</label>
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                    <Box sx={{ flex: 1 }}>
+                      <Field
+                        id="dialog-new-alias-input"
+                        component={TextField}
+                        variant="outlined"
+                        name="new_alias"
+                        fullWidth={true}
+                        innerRef={(node) => {
+                          newAliasInputRef.current = node;
+                        }}
+                        placeholder={t_i18n('New alias')}
+                        onChange={handleChangeNewAlias}
+                        value={newAlias}
+                      />
+                    </Box>
+                    {/* Not disabled while empty (an empty submit is a no-op): the
+                        field is cleared on submit, which would disable the focused
+                        button and drop the focus to <body>. */}
+                    <Button type="submit">
+                      {t_i18n('Add')}
+                    </Button>
                   </Box>
-                  {/* Not disabled while empty (an empty submit is a no-op): the
-                      field is cleared on submit, which would disable the focused
-                      button and drop the focus to <body>. */}
-                  <Button type="submit">
-                    {t_i18n('Add')}
-                  </Button>
-                </Box>
-                {enableReferences && (
-                  <CommitMessage
-                    handleClose={handleCloseCommitCreate}
-                    open={openCommitCreate}
-                    submitForm={submitForm}
-                    disabled={isSubmitting}
-                    setFieldValue={setFieldValue}
-                    values={values.references}
-                    id={stixDomainObject.id}
-                  />
-                )}
-              </Form>
-            )}
-          </Formik>
+                  {enableReferences && (
+                    <CommitMessage
+                      handleClose={handleCloseCommitCreate}
+                      open={openCommitCreate}
+                      submitForm={submitForm}
+                      disabled={isSubmitting}
+                      setFieldValue={setFieldValue}
+                      values={values.references}
+                      id={stixDomainObject.id}
+                    />
+                  )}
+                </Form>
+              )}
+            </Formik>
+          )}
 
           <List>
             {R.propOr(
@@ -764,7 +768,7 @@ const StixDomainObjectHeader = (props) => {
                   key={label}
                   disableGutters={true}
                   dense={true}
-                  secondaryAction={(
+                  secondaryAction={isKnowledgeUpdater && (
                     <IconButton
                       edge="end"
                       aria-label="delete"
