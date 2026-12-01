@@ -59,7 +59,7 @@ import { createWork, findExportApplicantId, worksForSource, workToExportFile } f
 import { pushToConnector } from '../modules/connector/connector-rabbitmq';
 import { minutesAgo, monthsAgo, now, utcDate } from '../utils/format';
 import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_CONNECTOR } from '../schema/internalObject';
-import { copyFileFromSyncReference, defaultValidationMode, deleteFile, loadFile, storeFileConverter, uploadToStorage } from '../database/file-storage';
+import { buildStorageFetchPath, copyFileFromSyncReference, defaultValidationMode, deleteFile, loadFile, storeFileConverter, uploadToStorage } from '../database/file-storage';
 import { getFileContent } from '../database/raw-file-storage';
 import { findById as documentFindById, paginatedForExportContext, paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
 import { elCount, elFindByIds, elUpdateElement } from '../database/engine';
@@ -705,7 +705,7 @@ const askFileAnalysisForConnector = async (context, user, analyzedId, contentSou
         content_source: contentSource,
         file_id: file.id,
         file_mime: file.metaData.mimetype,
-        file_fetch: `/storage/get/${file.id}`, // Path to get the file
+        file_fetch: buildStorageFetchPath(file.id), // Path to get the file
         analysis_name: getAnalysisFileName(file.name, CONTENT_TYPE_FILE),
       },
     };

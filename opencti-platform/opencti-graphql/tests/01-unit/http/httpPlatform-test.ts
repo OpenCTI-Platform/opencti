@@ -4,7 +4,6 @@ import passport from 'passport';
 import * as platformHealthMetrics from '../../../src/telemetry/platformHealthMetrics';
 import * as conf from '../../../src/config/conf';
 import createApp, {
-  decodeStoragePath,
   handleStorageGet,
   handleStorageView,
   handleStorageViewEmbedded,
@@ -83,21 +82,29 @@ const AUTH_PROVIDERS: ProviderConfiguration[] = [
 const registerAuthProviders = () => PROVIDERS.splice(0, PROVIDERS.length, ...AUTH_PROVIDERS);
 const clearAuthProviders = () => PROVIDERS.splice(0, PROVIDERS.length);
 
-describe('httpPlatform: decodeStoragePath function', () => {
-  it('should decode encoded path segments containing spaces and accents', () => {
-    const encodedParts = ['embedded', 'Note', 'note-id', 'Capture%20e%CC%81cran%202026-05-20%2012.34.56.png'];
+describe('httpPlatform: storage routes file path', () => {
+  // Express already percent-decodes the route params once: decoding them a second time would turn a
+  // file whose stored name contains a literal "%22" into a name containing '"', which does not exist.
+  const ALLOWED_CONTEXT = { user: { id: 'user-a' } };
 
-    const decodedPath = decodeStoragePath(encodedParts);
-
-    expect(decodedPath).toBe('embedded/Note/note-id/Capture écran 2026-05-20 12.34.56.png');
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue(ALLOWED_CONTEXT as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(loadFile).mockResolvedValue(undefined as any);
   });
 
-  it('should keep invalid encoded segment unchanged', () => {
-    const encodedParts = ['embedded', 'Note', 'note-id', 'broken%2Gencoding.png'];
+  it.each([
+    ['handleStorageGet', handleStorageGet],
+    ['handleStorageView', handleStorageView],
+    ['handleStorageHtml', handleStorageHtml],
+    ['handleStorageEncrypted', handleStorageEncrypted],
+  ])('%s loads the file with the path params as received from Express', async (_name, handler) => {
+    const fileName = 'malware-%22client%22 port-\u00e9cran.json';
 
-    const decodedPath = decodeStoragePath(encodedParts);
+    await handler(makeStorageReq({ file: ['import', 'Malware', 'id', fileName] }), makeStorageRes());
 
-    expect(decodedPath).toBe('embedded/Note/note-id/broken%2Gencoding.png');
+    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, `import/Malware/id/${fileName}`);
   });
 });
 
