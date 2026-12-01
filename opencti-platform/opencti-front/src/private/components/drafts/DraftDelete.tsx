@@ -5,7 +5,8 @@ import { useFormatter } from '../../../components/i18n';
 import { useGetCurrentUserAccessRight } from '../../../utils/authorizedMembers';
 import stopEvent from '../../../utils/domEvent';
 import useDeletion from '../../../utils/hooks/useDeletion';
-import useGranted, { KNOWLEDGE_KNUPDATE_KNDELETE } from '../../../utils/hooks/useGranted';
+import useAuth from '../../../utils/hooks/useAuth';
+import { isGrantedTo, KNOWLEDGE_KNUPDATE_KNDELETE } from '../../../utils/hooks/useGranted';
 import useDeleteDraft from './useDeleteDraft';
 
 interface DraftDeleteProps {
@@ -16,7 +17,9 @@ interface DraftDeleteProps {
 const DraftDelete = ({ draftId, currentUserAccessRight }: DraftDeleteProps) => {
   const { t_i18n } = useFormatter();
   const { canEdit } = useGetCurrentUserAccessRight(currentUserAccessRight);
-  const isGrantedDelete = useGranted([KNOWLEDGE_KNUPDATE_KNDELETE]);
+  const { me } = useAuth();
+  // The draft is exited before being deleted, so draft-only capabilities do not apply.
+  const isGrantedDelete = isGrantedTo({ ...me, draftContext: null }, [KNOWLEDGE_KNUPDATE_KNDELETE]);
   const deleteDraft = useDeleteDraft();
   const deletion = useDeletion({});
   const { setDeleting, handleOpenDelete, handleCloseDelete } = deletion;
