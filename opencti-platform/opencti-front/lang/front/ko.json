@@ -4401,6 +4401,7 @@
   "Only successful tests allow the ingestion edition.": "성공적인 테스트만 인게스트 에디션을 허용합니다.",
   "Only the {limit} highest values are displayed.": "가장 높은 값 {limit}개만 표시됩니다.",
   "Only the {limit} lowest values are displayed.": "가장 낮은 값 {limit}개만 표시됩니다.",
+  "Only the first problems of the import are kept.": "가져오기의 처음 문제만 보관됩니다.",
   "Only yourself and service accounts can be selected": "본인 및 서비스 계정만 선택할 수 있습니다",
   "only_eq_to": "다음과 같습니다",
   "Open": "들어가기",

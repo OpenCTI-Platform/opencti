@@ -4401,6 +4401,7 @@
   "Only successful tests allow the ingestion edition.": "Solo i test riusciti consentono la modifica dell'ingestione.",
   "Only the {limit} highest values are displayed.": "Vengono visualizzati solo i {limit} valori più alti.",
   "Only the {limit} lowest values are displayed.": "Vengono visualizzati solo i {limit} valori più bassi.",
+  "Only the first problems of the import are kept.": "Vengono conservati solo i primi problemi dell'importazione.",
   "Only yourself and service accounts can be selected": "È possibile selezionare solo se stessi e gli account di servizio",
   "only_eq_to": "Solo uguale a",
   "Open": "Aperto",
