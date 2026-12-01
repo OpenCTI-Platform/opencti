@@ -55,7 +55,7 @@ const Message = () => {
           const firstMessage = messages[0] as { text: string | ReactElement; type: string; fullError: FullError | null };
           const textPart = firstMessage.text;
           const translatedText = (typeof textPart === 'string' || textPart instanceof String)
-            ? t_i18n(textPart)
+            ? t_i18n(textPart.toString())
             : textPart;
           const firstMessageError = firstMessage.type === 'error';
           setOpen(true);
