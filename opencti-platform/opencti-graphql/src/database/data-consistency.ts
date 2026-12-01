@@ -1,13 +1,13 @@
 import { getEntityFromCache } from './cache';
-import { FunctionalError } from '../config/errors';
+import { ForbiddenAccess, FunctionalError } from '../config/errors';
 import { FilterMode } from '../generated/graphql';
-import { countAllThings, pageRegardingEntitiesConnection } from './middleware-loader';
+import { countAllThings, fullRelationsList, internalFindByIds, internalLoadById, pageRegardingEntitiesConnection } from './middleware-loader';
 import { type BasicStoreEntityOrganization, ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
 import { ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { RELATION_PARTICIPATE_TO } from '../schema/internalRelationship';
 import { ENTITY_TYPE_IDENTITY_INDIVIDUAL } from '../schema/stixDomainObject';
 import type { AuthContext, AuthUser } from '../types/user';
-import type { BasicStoreEntity, StoreObject } from '../types/store';
+import type { BasicStoreEntity, BasicStoreObject, BasicStoreRelation, StoreObject } from '../types/store';
 import type { BasicStoreSettings } from '../types/settings';
 import { isEmptyField, READ_INDEX_INTERNAL_OBJECTS } from './utils';
 import { isUserHasCapability, SETTINGS_SET_ACCESSES, SYSTEM_USER } from '../utils/access';
@@ -74,6 +74,58 @@ export const verifyCanDeleteOrganization = async (context: AuthContext, user: Au
     return false;
   }
   return true;
+};
+
+/**
+ * Checks that the user may merge the given entities when some of them are organizations.
+ * Members of any merged organization require the access administration capability, without telling
+ * the user why, as for the deletion. A source organization is deleted by the merge, so it must not be
+ * the platform organization and must not have members left: they would silently lose their organization.
+ * Refuses when some entities cannot be loaded, and does nothing when no merged entity is an organization.
+ */
+export const verifyCanMergeOrganizations = async (context: AuthContext, user: AuthUser, targetId: string, sourceIds: string[]) => {
+  // Loaded the same way as the merge, which accepts any id of an entity, alias ids included
+  const mergedIds = [targetId, ...sourceIds];
+  const mergedInstances = await internalFindByIds<BasicStoreObject>(context, user, mergedIds) as BasicStoreObject[];
+  if (mergedInstances.length !== mergedIds.length) {
+    throw FunctionalError('Cannot access all entities for merging');
+  }
+  const organizations = mergedInstances
+    .filter((instance) => instance.entity_type === ENTITY_TYPE_IDENTITY_ORGANIZATION) as BasicStoreEntityOrganization[];
+  if (organizations.length === 0) {
+    return;
+  }
+  const target = await internalLoadById<BasicStoreObject>(context, user, targetId);
+
+  // Members are counted with the system user: the count must not depend on which users the user can see
+  const memberships = await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, RELATION_PARTICIPATE_TO, {
+    toId: organizations.map((organization) => organization.internal_id),
+  });
+  const organizationIdsWithMembers = new Set(memberships.map((membership) => membership.toId));
+  if (organizationIdsWithMembers.size > 0 && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
+    throw ForbiddenAccess();
+  }
+
+  const sourceOrganizations = organizations.filter((organization) => organization.internal_id !== target.internal_id);
+  const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+  const platformSource = sourceOrganizations.find((source) => source.internal_id === settings.platform_organization);
+  if (platformSource) {
+    throw FunctionalError('Cannot merge the platform organization.', { id: platformSource.internal_id });
+  }
+
+  const sourcesWithMembers = sourceOrganizations.filter((source) => organizationIdsWithMembers.has(source.internal_id));
+  if (sourcesWithMembers.length > 0) {
+    const names = sourcesWithMembers.map((source) => `"${source.name}"`).join(', ');
+    const message = sourcesWithMembers.length === 1
+      ? `Cannot merge: the organization ${names} still has members. Move them to another organization before merging.`
+      : `Cannot merge: the organizations ${names} still have members. Move them to another organization before merging.`;
+    throw FunctionalError(message, {
+      organizations: sourcesWithMembers.map((source) => ({
+        id: source.internal_id,
+        name: source.name,
+      })),
+    });
+  }
 };
 
 export const canDeleteElement = async (context: AuthContext, user: AuthUser, element: StoreObject) => {

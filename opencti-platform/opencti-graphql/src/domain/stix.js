@@ -30,6 +30,7 @@ import { objectOrganization, RELATION_GRANTED_TO } from '../schema/stixRefRelati
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
 import { elFindByIds } from '../database/engine';
 import { addExportGeneratedCount } from '../manager/telemetryManager';
+import { verifyCanMergeOrganizations } from '../database/data-consistency';
 
 export const stixDelete = async (context, user, id, opts = {}) => {
   const element = await internalLoadById(context, user, id);
@@ -51,7 +52,14 @@ export const stixDelete = async (context, user, id, opts = {}) => {
   throw FunctionalError(`Cannot delete the stix element, ${id} cannot be found.`);
 };
 
+/**
+ * Merges the source objects into the target, for a merge started by a user: the stixEdit.merge mutation,
+ * used by the interface, by background tasks through the worker and by pycti.
+ * The automatic deduplication at creation calls mergeEntities directly on purpose, so the rules that only
+ * apply to a user merge are checked here.
+ */
 export const stixObjectMerge = async (context, user, targetId, sourceIds) => {
+  await verifyCanMergeOrganizations(context, user, targetId, sourceIds);
   return mergeEntities(context, user, targetId, sourceIds);
 };
 
