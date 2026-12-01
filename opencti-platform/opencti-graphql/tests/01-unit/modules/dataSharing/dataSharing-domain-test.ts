@@ -139,6 +139,14 @@ describe('editFeed domain validation', () => {
     expect(Engine.elReplace).toHaveBeenCalled();
   });
 
+  // The stored document is replaced key by key: a null feed_public removes the flag, so the feed is no longer public
+  it('should succeed when clearing feed_public_user_id with a null feed_public', async () => {
+    vi.mocked(MiddlewareLoader.storeLoadById).mockResolvedValue({ _index: 'idx', internal_id: 'feed-id', name: 'F', feed_public: true, feed_public_user_id: VALID_USER_ID } as any);
+    const input = { name: 'F', separator: ',', feed_types: [], feed_attributes: [], feed_public: null, feed_public_user_id: null, feed_date_attribute: 'created_at', rolling_time: 60, include_header: false } as FeedAddInput;
+    await editFeed(mockContext, mockUser, 'feed-id', input);
+    expect(Engine.elReplace).toHaveBeenCalled();
+  });
+
   it('should succeed when editing other fields of a public feed without public user, like the collections', async () => {
     vi.mocked(MiddlewareLoader.storeLoadById).mockResolvedValue({ _index: 'idx', internal_id: 'feed-id', name: 'F', feed_public: true } as any);
     const input = { name: 'Renamed', separator: ',', feed_types: [], feed_attributes: [], feed_date_attribute: 'created_at', rolling_time: 60, include_header: false } as FeedAddInput;

@@ -407,8 +407,9 @@ const FeedEditionContainer = (props) => {
                           onChange={(name, value) => setFieldValue(name, value)}
                         />
                       )}
-                      {values.feed_public && feed.feed_public && !feed.feed_public_user_id && <PublicSharingUserMissingAlert />}
                     </Alert>
+                    {/* The form is saved on submit: the alert goes away as soon as a user is selected */}
+                    {values.feed_public && !values.feed_public_user_id?.value && feed.feed_public && !feed.feed_public_user_id && <PublicSharingUserMissingAlert />}
                     <Field
                       component={TextField}
                       variant="outlined"

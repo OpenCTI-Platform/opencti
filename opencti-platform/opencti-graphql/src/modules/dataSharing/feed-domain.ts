@@ -105,7 +105,7 @@ export const editFeed = async (context: AuthContext, user: AuthUser, id: string,
   // The stored document is replaced key by key: an absent key keeps its stored value
   const touchesPublicUser = input.feed_public_user_id !== undefined;
   if (input.feed_public || touchesPublicUser) {
-    const isPublic = input.feed_public ?? feed.feed_public;
+    const isPublic = input.feed_public !== undefined ? input.feed_public : feed.feed_public;
     const publicUserId = touchesPublicUser ? input.feed_public_user_id : feed.feed_public_user_id;
     if (isPublic && !publicUserId) {
       throw FunctionalError('A user must be configured when the feed is public');

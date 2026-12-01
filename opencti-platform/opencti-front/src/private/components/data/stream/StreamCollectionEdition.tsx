@@ -237,14 +237,17 @@ const StreamCollectionEditionContainer: FunctionComponent<{ streamCollection: St
                       optimisticUpdater: undefined,
                       updater: undefined,
                     });
+                  } else if (!userId) {
+                    // A public collection keeps its public user: the backend refuses to clear it, so the stored one is shown back
+                    setFieldValue('stream_public_user_id', initialValues.stream_public_user_id);
                   } else {
                     handleSubmitField('stream_public_user_id', userId);
                   }
                 }}
               />
             )}
-            {streamCollection.stream_public && !streamCollection.stream_public_user_id && <PublicSharingUserMissingAlert />}
           </Alert>
+          {streamCollection.stream_public && !streamCollection.stream_public_user_id && <PublicSharingUserMissingAlert />}
           <FiltersWithIconButton
             filters={filters}
             helpers={helpers}

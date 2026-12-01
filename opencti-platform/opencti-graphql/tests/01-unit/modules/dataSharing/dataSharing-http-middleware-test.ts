@@ -62,7 +62,7 @@ import initHttpRollingFeeds from '../../../../src/http/httpRollingFeed.js';
 import { findById as findFeedById } from '../../../../src/modules/dataSharing/feed-domain';
 import { checkDraftInContext } from '../../../../src/http/httpServer-draft';
 import { emptyFilterGroup } from '../../../../src/utils/filtering/filtering-utils';
-import { ForbiddenAccess } from '../../../../src/config/errors';
+import { ForbiddenAccess, FunctionalError } from '../../../../src/config/errors';
 import { logApp } from '../../../../src/config/conf';
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -228,6 +228,25 @@ describe('authenticateForPublic middleware', () => {
     expect(res.status).toHaveBeenCalledWith(403);
     expect(res.statusMessage).toBe('The public live stream stream-1 has no public user');
     expect(logApp.error).not.toHaveBeenCalled();
+    // Already logged once per stream by resolvePublicUser
+    expect(logApp.warn).not.toHaveBeenCalled();
+  });
+
+  it('answers with the error status and logs a warning when the public user of the stream is misconfigured', async () => {
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: null } as any);
+    vi.mocked(getEntitiesListFromCache).mockResolvedValue([MOCK_STREAM_COLLECTION] as any);
+    vi.mocked(resolvePublicUser).mockRejectedValue(FunctionalError('The user configured for this public sharing no longer exists', { userId: 'user-1' }));
+
+    const req = makeMockReq({ id: 'stream-1' });
+    const res = makeMockRes();
+    const next = vi.fn();
+
+    await authenticateForPublic(req, res, next);
+
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(400);
+    expect(res.statusMessage).toBe('The user configured for this public sharing no longer exists');
+    expect(logApp.warn).toHaveBeenCalledWith('Public stream refused', expect.objectContaining({ cause: expect.anything() }));
   });
 
   it('calls next() with authenticated user on a private stream', async () => {

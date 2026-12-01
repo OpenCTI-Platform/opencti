@@ -45,7 +45,7 @@ import {
 import { FROM_START_STR, streamEventId, utcDate } from '../utils/format';
 import { stixRefsExtractor } from '../schema/stixEmbeddedRelationship';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_OBJECT, buildRefRelationKey, ENTITY_TYPE_CONTAINER, STIX_TYPE_RELATION, STIX_TYPE_SIGHTING } from '../schema/general';
-import { isClientAbort, UnsupportedError } from '../config/errors';
+import { FORBIDDEN_ACCESS, isClientAbort, UnsupportedError } from '../config/errors';
 import { MARKING_FILTER } from '../utils/filtering/filtering-constants';
 import { findFiltersFromKey, isFilterGroupNotEmpty } from '../utils/filtering/filtering-utils';
 import { convertFiltersToQueryOptions } from '../utils/filtering/filtering-resolution';
@@ -358,6 +358,10 @@ export const authenticateForPublic = async (req, res, next) => {
     } catch (e) {
       // A caller error (public stream refused, public user misconfigured) is answered with its own status, like TAXII and CSV feeds
       if (isUserFacingError(e)) {
+        // The refusal of a stream without public user is already logged once per stream; any other error is a misconfiguration to trace
+        if (e.extensions?.code !== FORBIDDEN_ACCESS) {
+          logApp.warn('Public stream refused', { cause: e, request_id: getRequestId(res) });
+        }
         res.statusMessage = e.message;
         sendErrorStatus(req, res, e.extensions?.data?.http_status ?? 500);
         return;
