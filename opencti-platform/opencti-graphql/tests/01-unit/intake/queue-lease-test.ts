@@ -1582,15 +1582,45 @@ describe('queue lease load in work (task 0050 lead 10)', () => {
     expect(learned.size).toBe(0);
   });
 
-  it('should count a queue never handled at the mean ratio of the known ones', async () => {
+  // the loads of the queues taken, by queue
+  const takenLoads = (p: ReturnType<typeof platform>) => Object.fromEntries(p.details.filter(([event]) => event === 'taken').map(([, queue, detail]) => [queue, detail?.load]));
+
+  it('should count every queue in bytes while a queue holding messages has no ratio yet (cold run at +7 s, task 0050 lead 46)', async () => {
     const { store, ratios: learned } = memoryStore();
+    // one small queue known (8.57e-4, cold-x1), a 438 MB one not decoded yet (2.6e-7 once learned)
+    learned.set('small', 8.57e-4);
+    const a = platform('a', store, sizedOf({ small: [10, 5 * MB], big: [1, 438 * MB] }));
+    await a.tick(['small', 'big']);
+    await a.tick(['small', 'big']);
+    // not the 3,239x of the plain mean: both in bytes
+    expect(takenLoads(a)).toEqual({ big: 438 * MB, small: 5 * MB });
+  });
+
+  it('should count a queue never decoded at the ratio of the bytes known once it waited UNKNOWN_TICKS ticks', async () => {
+    const { store, published, ratios: learned } = memoryStore();
     learned.set('known1', 0.001);
-    learned.set('known2', 0.003);
-    const a = platform('a', store, sizedOf({ known1: [1, 1000], known2: [1, 1000], fresh: [1, 1000] }));
-    await a.tick(['known1', 'known2', 'fresh']);
-    await a.tick(['known1', 'known2', 'fresh']);
-    const loads = Object.fromEntries(a.details.filter(([event]) => event === 'taken').map(([, queue, detail]) => [queue, detail?.load]));
-    expect(loads).toEqual({ known2: 3, fresh: 2, known1: 1 });
+    learned.set('known2', 0.004);
+    // known1 3,000 bytes, known2 1,000: objects / bytes = (3 + 4) / 4,000; the plain mean would be 0.0025
+    const a = platform('a', store, sizedOf({ known1: [1, 3000], known2: [1, 1000], refused: [1, 1000] }));
+    const all = ['known1', 'known2', 'refused'];
+    const own = () => [...published.values()][0]?.load;
+    await a.tick(all); // tick 1: announces, refused seen without a ratio
+    await a.tick(all); // tick 2: takes, in bytes
+    expect(own()).toBe(5000);
+    await a.tick(all); // tick 3: still in bytes
+    expect(own()).toBe(5000);
+    await a.tick(all); // tick 4: the bound passed, refused counts 1,000 x 7 / 4,000
+    expect(own()).toBeCloseTo(3 + 4 + 1.75, 9);
+  });
+
+  it('should go back to work as soon as the unknown queue is decoded, before the bound', async () => {
+    const { store, ratios: learned } = memoryStore();
+    learned.set('known', 0.001);
+    const a = platform('a', store, sizedOf({ known: [1, 1000], fresh: [1, 1000] }));
+    await a.tick(['known', 'fresh']);
+    a.lease.recordWork('fresh', 4, 1000);
+    await a.tick(['known', 'fresh']);
+    expect(takenLoads(a)).toEqual({ fresh: 4, known: 1 });
   });
 
   it('should not pile bytes on a platform holding a GB-heavy queue as the least loaded, then take the queue once it starves', async () => {

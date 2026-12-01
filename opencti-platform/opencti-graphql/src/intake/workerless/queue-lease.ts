@@ -8,8 +8,11 @@ import { v4 as uuidv4 } from 'uuid';
 // for STARVING_TICKS ticks (no queue left unconsumed). The load of a queue is its work: the bytes of its messages
 // ready and unacked times the objects per byte of the queue, learned from the messages decoded (before their writes:
 // the work of a message long to write counts from its start) and shared in Redis (task 0050 lead 10: objects per
-// byte vary 500x between queues, a split fair in bytes is not fair in work); a queue never decoded counts the mean
-// ratio of the known ones, none known its bytes. Once a ratio is known, bytes stay a
+// byte vary 500x between queues, a split fair in bytes is not fair in work). While a queue holding messages has no
+// ratio yet (never decoded: the start, a new connector), every queue counts its bytes, for at most UNKNOWN_TICKS
+// ticks per queue: no unit is mixed, and a queue never decoded (its messages refused) does not hold the bytes for
+// ever; past them it counts the ratio of the bytes known (objects / bytes over the queues with a ratio, task 0050
+// lead 46: a plain mean lent the ratio of a small queue to a 440 MB one, 3,239x its work). Once in work, bytes stay a
 // ceiling: a platform takes no queue that would bring its bytes over BYTES_CEILING shares in bytes (a queue of GBs of
 // few objects does not pile up on one node), unless it holds nothing, is alone, the queue starves (taken by any
 // platform two ticks later: none is left unconsumed), or the queue alone is over the ceiling and the platform holds
@@ -53,6 +56,8 @@ const SHED_TAKEN_BACK_TICKS = 5 * MOVED_COOLDOWN_TICKS;
 // to write, and an idle queue keeps its ratio (the order of the prefetch byte budget)
 const BYTES_CEILING = 1.5;
 const WORK_WINDOW_BYTES = 256 * 1024 * 1024;
+// Ticks a queue holding messages without a ratio keeps every queue in bytes
+const UNKNOWN_TICKS = 3;
 
 export interface QueueDepth {
   ready: number;
@@ -135,15 +140,19 @@ export interface QueueLease {
 }
 
 // The work of the candidate queues: their bytes (queueLoads) times their objects per byte; a queue without a ratio
-// counts the mean of the known ones, all count 1 when none is known (the work is then the bytes)
+// counts the ratio of the bytes known (objects / bytes over the candidates with a ratio and bytes; the mean of their
+// ratios when none has bytes), all count 1 when none is known (the work is then the bytes)
 export const queueWork = (depths: Map<string, QueueDepth>, candidates: string[], ratios: Map<string, number>) => {
   const bytes = queueLoads(depths, candidates);
-  const known = candidates.map((queue) => ratios.get(queue)).filter((ratio): ratio is number => ratio !== undefined && Number.isFinite(ratio) && ratio >= 0);
-  const fallback = known.length > 0 ? known.reduce((sum, ratio) => sum + ratio, 0) / known.length : 1;
-  const ratioOf = (queue: string) => {
+  const ratioKnown = (queue: string) => {
     const ratio = ratios.get(queue);
-    return ratio !== undefined && Number.isFinite(ratio) && ratio >= 0 ? ratio : fallback;
+    return ratio !== undefined && Number.isFinite(ratio) && ratio >= 0 ? ratio : undefined;
   };
+  const known = candidates.filter((queue) => ratioKnown(queue) !== undefined);
+  const knownBytes = known.reduce((sum, queue) => sum + bytes.load(queue), 0);
+  const meanOfKnown = known.length > 0 ? known.reduce((sum, queue) => sum + (ratioKnown(queue) as number), 0) / known.length : 1;
+  const fallback = knownBytes > 0 ? known.reduce((sum, queue) => sum + bytes.load(queue) * (ratioKnown(queue) as number), 0) / knownBytes : meanOfKnown;
+  const ratioOf = (queue: string) => ratioKnown(queue) ?? fallback;
   return {
     load: (queue: string) => bytes.load(queue) * ratioOf(queue),
     readyLoad: (queue: string) => bytes.readyLoad(queue) * ratioOf(queue),
@@ -220,6 +229,8 @@ export const createQueueLease = (
   // Objects and bytes decoded here per queue (forgotten by bytes), and the queues decoded since the last tick
   const handled = new Map<string, { objects: number; bytes: number }>();
   const handledSince = new Set<string>();
+  // The tick each queue holding messages was first seen without a ratio
+  const unknownSince = new Map<string, number>();
   // The ratios decoded here go to the store; the store's (learned by any platform) count for the others
   const learnRatios = async (candidates: string[]) => {
     const listed = new Set(candidates);
@@ -323,7 +334,13 @@ export const createQueueLease = (
       depthsUnread = false;
       const ready = (queue: string) => depths.get(queue)?.ready ?? 0;
       const messages = (queue: string) => ready(queue) + (depths.get(queue)?.unacked ?? 0);
-      const ratios = measure === 'work' ? await learnRatios(candidates) : new Map<string, number>();
+      const learned = measure === 'work' ? await learnRatios(candidates) : new Map<string, number>();
+      // a queue holding messages without a ratio, for at most UNKNOWN_TICKS ticks: every queue in bytes meanwhile
+      [...unknownSince.keys()].filter((queue) => learned.has(queue) || messages(queue) === 0 || !candidates.includes(queue))
+        .forEach((queue) => unknownSince.delete(queue));
+      candidates.filter((queue) => !learned.has(queue) && messages(queue) > 0 && !unknownSince.has(queue)).forEach((queue) => unknownSince.set(queue, tick));
+      const waitingRatio = [...unknownSince.values()].some((since) => tick - since < UNKNOWN_TICKS);
+      const ratios = waitingRatio ? new Map<string, number>() : learned;
       // bytes, or no ratio known: every ratio 1, the work is the bytes and the decisions are the ones before task 0050
       const { load, readyLoad, bytes } = queueWork(depths, candidates, ratios);
       const weighted = ratios.size > 0;
