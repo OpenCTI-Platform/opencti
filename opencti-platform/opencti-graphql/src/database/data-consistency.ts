@@ -78,8 +78,7 @@ export const verifyCanDeleteOrganization = async (context: AuthContext, user: Au
 
 /**
  * Checks that the user may merge the given entities when some of them are organizations.
- * Members of any merged organization require the access administration capability, without telling
- * the user why, as for the deletion. A source organization is deleted by the merge, so it must not be
+ * A source organization is deleted by the merge, so it must not be
  * the platform organization and must not have members left: they would silently lose their organization.
  * Refuses when some entities cannot be loaded, and does nothing when no merged entity is an organization.
  */
