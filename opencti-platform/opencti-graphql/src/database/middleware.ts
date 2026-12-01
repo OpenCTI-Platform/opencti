@@ -2764,7 +2764,7 @@ const updateDateRangeValidation = (instance: Record<string, any>, inputs: EditIn
   const toVal = R.head(R.find((e) => e.key === to, inputs)?.value || [instance[to]]);
   if (utcDate(fromVal) > utcDate(toVal)) {
     const data = { [from]: fromVal, [to]: toVal };
-    throw DatabaseError(`You cant update an element with ${to} less than ${from}`, data);
+    throw ValidationError(`You cant update an element with ${to} less than ${from}`, to, data);
   }
 };
 type UpdateAttribueRawOpts = {
@@ -4079,7 +4079,7 @@ const replaceSingleRelationRef = async (
   const dateFields = schemaRelationsRefDefinition.isDatable(from.entity_type, relationshipType) ? ['start_time', 'stop_time', 'created', 'modified'] : [];
   const refDates = R.pick(dateFields.filter((field) => isNotEmptyField(input[field])), input);
   if (utcDate(refDates.start_time ?? FROM_START_STR).isAfter(utcDate(refDates.stop_time ?? UNTIL_END_STR))) {
-    throw DatabaseError('You cant create a relation with a stop_time less than the start_time', { from: input.fromId, to: input.toId, type: relationshipType });
+    throw ValidationError('You cant create a relation with a stop_time less than the start_time', 'stop_time', { from: input.fromId, to: input.toId, type: relationshipType });
   }
   // The source stays locked until the dates are set on the ref created by its update
   const participantIds = [from.internal_id].filter((id) => !locks.includes(id));
