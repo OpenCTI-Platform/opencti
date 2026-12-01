@@ -75,7 +75,7 @@
   "{counts} tokens": "{counts} tokens",
   "{created} created, {overwritten} overwritten, {unchanged} up to date, {skipped} skipped, {failed} failed": "{created} created, {overwritten} overwritten, {unchanged} up to date, {skipped} skipped, {failed} failed",
   "{decided}/{total} decided": "{decided}/{total} decided",
-  "{done} of {count} items imported from {groups} groups": "{done} of {count} items imported from {groups} groups",
+  "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}",
   "{enabled} of {total} enabled": "{enabled} of {total} enabled",
   "{entitiesCount} entities and {relationshipsCount} relationships will be removed, including the relationships attached to the selected entities.": "{entitiesCount} entities and {relationshipsCount} relationships will be removed, including the relationships attached to the selected entities.",
   "{entity_type} successfully created": "{entity_type} successfully created",

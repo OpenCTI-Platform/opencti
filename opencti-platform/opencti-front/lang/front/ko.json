@@ -75,7 +75,7 @@
   "{counts} tokens": "{counts} 토큰",
   "{created} created, {overwritten} overwritten, {unchanged} up to date, {skipped} skipped, {failed} failed": "생성 {created}개, 덮어쓰기 {overwritten}개, 최신 상태 {unchanged}개, 건너뜀 {skipped}개, 실패 {failed}개",
   "{decided}/{total} decided": "{decided}/{total} 결정됨",
-  "{done} of {count} items imported from {groups} groups": "{groups}개 그룹에서 항목 {count}개 중 {done}개를 가져왔습니다",
+  "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{groups}개 그룹에서 항목 {count}개 중 {done}개를 가져왔거나 이미 최신 상태입니다",
   "{enabled} of {total} enabled": "{total}개 중 {enabled}개 활성화됨",
   "{entitiesCount} entities and {relationshipsCount} relationships will be removed, including the relationships attached to the selected entities.": "선택한 엔티티에 연결된 관계를 포함하여 {entitiesCount}개의 엔티티와 {relationshipsCount}개의 관계가 제거됩니다.",
   "{entity_type} successfully created": "{entity_type}이(가) 성공적으로 생성되었습니다",
