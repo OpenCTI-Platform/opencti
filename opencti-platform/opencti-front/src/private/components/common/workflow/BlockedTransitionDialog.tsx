@@ -152,9 +152,7 @@ const BlockingConditions: FunctionComponent<{ filters: FilterGroup; entityType: 
   );
 };
 
-const isFocusable = (element: HTMLElement | null | undefined): element is HTMLElement => (
-  !!element && element.isConnected && !element.matches(':disabled')
-);
+const isFocusable = (element: HTMLElement) => element.isConnected && !element.matches(':disabled');
 
 // An opener disabled while the status refreshes gets focus back once it is
 // enabled again, unless the user has moved focus elsewhere meanwhile.
@@ -227,7 +225,7 @@ const BlockedTransitionDialog: FunctionComponent<BlockedTransitionDialogProps> =
             return;
           }
           const opener = returnFocusTo?.current;
-          if (isFocusable(opener)) {
+          if (opener && isFocusable(opener)) {
             e.preventDefault();
             opener.focus();
             return;
