@@ -46,7 +46,8 @@ testCreatedCounter.iccid = 4;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 2 by ingestionDeduplication-domain-test (authors of imported malware)
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test (author of a created-by test)
-testCreatedCounter.identity = 64;
+// Includes 2 created and deleted by the investigation status tests of investigation-enrichment-test (authors of an enriched entity)
+testCreatedCounter.identity = 66;
 testCreatedCounter.imei = 3;
 testCreatedCounter.imsi = 1;
 testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-test
@@ -58,7 +59,8 @@ testCreatedCounter.infrastructure = 1;
 // - 1 created and deleted by stixRelationship-test (time series breakdown)
 // - 2 created and deleted by upsert-limit-dates-test
 // - 4 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-testCreatedCounter['intrusion-set'] = 61;
+// - 8 created and deleted by the investigation status tests of investigation-enrichment-test
+testCreatedCounter['intrusion-set'] = 69;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testCreatedCounter['ipv4-addr'] = 2;
 // Counts for:
@@ -141,12 +143,12 @@ testUpdatedCounter['marking-definition'] = 5;
 testUpdatedCounter.relationship = 9;
 testUpdatedCounter.campaign = 7;
 // 5 by user-test: an organization administrator added then removed by the deletion of the user (2),
-// two administrators added then removed concurrently (3)
-testUpdatedCounter.identity = 38;
+// two administrators added then removed concurrently (3), 1 author updated by the investigation status tests of investigation-enrichment-test
+testUpdatedCounter.identity = 39;
 // 1 by ingestionDeduplication-domain-test (an edit in the platform), 1 by upsert-limit-dates-test (real dates upserted)
 testUpdatedCounter.malware = 25; // and 1 org sharing by the request access workflow tests
 testUpdatedCounter.file = 27;
-testUpdatedCounter['intrusion-set'] = 18;
+testUpdatedCounter['intrusion-set'] = 23; // includes 5 by the investigation status tests of investigation-enrichment-test
 testUpdatedCounter['data-component'] = 7;
 testUpdatedCounter.location = 14;
 // 3 by ingestionDeduplication-test (a change at the source, an edit in the platform, the source content applied again)
@@ -248,7 +250,8 @@ testDeletedCounter.grouping = 2;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 2 by ingestionDeduplication-domain-test
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter.identity = 47;
+// Includes 2 by the investigation status tests of investigation-enrichment-test
+testDeletedCounter.identity = 49;
 testDeletedCounter.incident = 8; // 2 by upsert-limit-dates-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 testDeletedCounter.indicator = 37;
@@ -258,7 +261,8 @@ testDeletedCounter.infrastructure = 1;
 // - 1 created and deleted by stixRelationship-test (time series breakdown)
 // - 2 created and deleted by upsert-limit-dates-test
 // - 4 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter['intrusion-set'] = 59;
+// - 8 by the investigation status tests of investigation-enrichment-test
+testDeletedCounter['intrusion-set'] = 67;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testDeletedCounter['ipv4-addr'] = 2;
 // Counts for:

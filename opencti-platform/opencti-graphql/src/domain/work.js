@@ -416,7 +416,7 @@ export const reportExpectation = async (context, user, workId, errorData) => {
         // Telemetry: objects processed by this completed work (volume proxy,
         // import-side pipelines only, first completion only).
         countIngestionObjectsProcessed(currentWork, total);
-        const touched = await buildEnrichmentCompletion(currentWork);
+        const touched = await buildEnrichmentCompletion(context, currentWork);
         sourceScript += touched.source;
         Object.assign(params, touched.params);
       }
@@ -536,7 +536,7 @@ export const updateProcessedTime = async (context, user, workId, message, inErro
     // import-side pipelines only, first completion only). Use the real
     // processed total, not the defaulted-to-1 completed_number.
     countIngestionObjectsProcessed(currentWork, total);
-    const touched = await buildEnrichmentCompletion(currentWork);
+    const touched = await buildEnrichmentCompletion(context, currentWork);
     source += touched.source;
     Object.assign(params, touched.params);
   }
