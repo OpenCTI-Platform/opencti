@@ -89,7 +89,7 @@ class KillChainPhaseEditionContainer extends Component {
   }
 
   render() {
-    const { t, open, handleClose, killChainPhase } = this.props;
+    const { t, open, handleClose, onExited, killChainPhase } = this.props;
     const { editContext } = killChainPhase;
     const initialValues = over(
       lensProp('x_opencti_order'),
@@ -104,6 +104,7 @@ class KillChainPhaseEditionContainer extends Component {
         title={t('Update a kill chain phase')}
         open={open}
         onClose={handleClose}
+        onExited={onExited}
         context={editContext}
       >
         <Formik
@@ -171,6 +172,7 @@ class KillChainPhaseEditionContainer extends Component {
 
 KillChainPhaseEditionContainer.propTypes = {
   handleClose: PropTypes.func,
+  onExited: PropTypes.func,
   classes: PropTypes.object,
   killChainPhase: PropTypes.object,
   theme: PropTypes.object,

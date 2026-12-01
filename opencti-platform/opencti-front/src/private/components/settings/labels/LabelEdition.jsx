@@ -84,7 +84,7 @@ class LabelEditionContainer extends Component {
   }
 
   render() {
-    const { t, handleClose, label, open } = this.props;
+    const { t, handleClose, onExited, label, open } = this.props;
     const { editContext } = label;
     const initialValues = pick(['value', 'color'], label);
     return (
@@ -92,6 +92,7 @@ class LabelEditionContainer extends Component {
         title={t('Update a label')}
         open={open}
         onClose={handleClose}
+        onExited={onExited}
         context={editContext}
       >
         <Formik
@@ -141,6 +142,7 @@ class LabelEditionContainer extends Component {
 
 LabelEditionContainer.propTypes = {
   handleClose: PropTypes.func,
+  onExited: PropTypes.func,
   label: PropTypes.object,
   t: PropTypes.func,
 };

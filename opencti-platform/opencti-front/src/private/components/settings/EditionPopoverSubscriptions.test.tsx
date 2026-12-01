@@ -18,6 +18,7 @@ const ROWS = 5;
 
 const subscriptions: { name: string; id: unknown; dispose: ReturnType<typeof vi.fn> }[] = [];
 const queries: { id: unknown }[] = [];
+const mutations: { id: unknown; input: Record<string, unknown> }[] = [];
 // The app's QueryRenderer reads the global environment. A test that needs the query data sets this to the
 // mock environment of its render: the query then goes through Relay, and the test resolves it.
 let queryEnvironment: ReturnType<typeof createMockEnvironment> | null = null;
@@ -34,6 +35,9 @@ vi.mock('../../../relay/environment', async (importOriginal) => ({
     const dispose = vi.fn();
     subscriptions.push({ name: subscription.params?.name ?? '', id: variables.id, dispose });
     return { dispose };
+  },
+  commitMutation: ({ variables }: { variables: { id: unknown; input: Record<string, unknown> } }) => {
+    mutations.push(variables);
   },
   QueryRenderer: ({ query, variables, render }: QueryRendererProps) => {
     queries.push({ id: variables.id });
@@ -68,6 +72,7 @@ describe('Edition popovers of the settings lists', () => {
   beforeEach(() => {
     subscriptions.length = 0;
     queries.length = 0;
+    mutations.length = 0;
     queryEnvironment = null;
   });
 
@@ -119,6 +124,20 @@ describe('Edition popovers of the settings lists', () => {
 
     await user.click(within(drawer).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Update a kill chain phase' })).not.toBeInTheDocument());
+    expect(subscriptions[0].dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('submits the field being edited when the drawer is closed with Escape', async () => {
+    const { user } = testRender(<LabelPopover label={labels[0]} paginationOptions={{}} />, { userContext });
+    await openUpdate(user, 0);
+    const drawer = await screen.findByRole('dialog', { name: 'Update a label' });
+    const value = within(drawer).getByRole('textbox', { name: 'Value' });
+    await user.clear(value);
+    await user.type(value, 'renamed');
+    await user.keyboard('{Escape}');
+    // The edition stays mounted until the drawer has closed: the field loses the focus first, and submits
+    await waitFor(() => expect(mutations).toContainEqual({ id: 'label-0', input: { key: 'value', value: 'renamed' } }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Update a label' })).not.toBeInTheDocument());
     expect(subscriptions[0].dispose).toHaveBeenCalledTimes(1);
   });
 
