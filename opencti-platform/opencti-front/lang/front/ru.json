@@ -83,7 +83,7 @@
   "{counts} tokens": "{counts} токенов",
   "{created} created, {overwritten} overwritten, {unchanged} up to date, {skipped} skipped, {failed} failed": "создано: {created}, перезаписано: {overwritten}, актуально: {unchanged}, пропущено: {skipped}, с ошибкой: {failed}",
   "{decided}/{total} decided": "Решено {decided}/{total}",
-  "{done} of {count} items imported from {groups} groups": "Импортировано {done} из {count} элементов из {groups} групп",
+  "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{done} из {count, plural, one {# элемента} few {# элементов} many {# элементов} other {# элемента}} импортировано или уже актуально, в {groups, plural, one {# группе} few {# группах} many {# группах} other {# группы}}",
   "{enabled} of {total} enabled": "Включено: {enabled} из {total}",
   "{entitiesCount} entities and {relationshipsCount} relationships will be removed, including the relationships attached to the selected entities.": "Будут удалены {entitiesCount} сущностей и {relationshipsCount} связей, включая связи, относящиеся к выбранным сущностям.",
   "{entity_type} successfully created": "{entity_type} успешно создан",

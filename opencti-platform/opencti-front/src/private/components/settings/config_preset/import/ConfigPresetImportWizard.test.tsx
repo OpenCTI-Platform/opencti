@@ -838,7 +838,7 @@ describe('ConfigPresetImportWizard', () => {
         expect(within(row('Platform settings (3/3)')).getByTestId('config-preset-result-success')).toBeInTheDocument();
         // Closed: the types are not shown
         expect(screen.queryByText('Messages (1/1)')).not.toBeInTheDocument();
-        expect(screen.getByText('3 of 3 items imported from 1 groups')).toBeInTheDocument();
+        expect(screen.getByText('3 of 3 items imported or already up to date, in 1 group')).toBeInTheDocument();
         expect(screen.getByText('1 created, 2 overwritten, 0 up to date, 0 skipped, 0 failed')).toBeInTheDocument();
       });
 
@@ -909,8 +909,13 @@ describe('ConfigPresetImportWizard', () => {
         expect(screen.queryByText('MITRE')).not.toBeInTheDocument();
         await open(rendered, 'Integrations (1/1)');
         expect(within(row('Connectors (1/1)')).getByText('1 created')).toBeInTheDocument();
-        expect(screen.getByText('4 of 4 items imported from 2 groups')).toBeInTheDocument();
+        expect(screen.getByText('4 of 4 items imported or already up to date, in 2 groups')).toBeInTheDocument();
         expect(screen.getByText('The connectors and feeds created are stopped')).toBeInTheDocument();
+      });
+
+      it('says one item and one group in the singular', async () => {
+        await renderWizard(finished([processed('messages', 'banner', 'OVERWRITTEN')]));
+        expect(screen.getByText('1 of 1 item imported or already up to date, in 1 group')).toBeInTheDocument();
       });
 
       it('does not say the connectors are stopped when none was created', async () => {

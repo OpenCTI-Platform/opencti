@@ -83,7 +83,7 @@
   "{counts} tokens": "{counts} token",
   "{created} created, {overwritten} overwritten, {unchanged} up to date, {skipped} skipped, {failed} failed": "{created} creati, {overwritten} sovrascritti, {unchanged} già aggiornati, {skipped} saltati, {failed} non riusciti",
   "{decided}/{total} decided": "{decided}/{total} decisi",
-  "{done} of {count} items imported from {groups} groups": "{done} di {count} elementi importati da {groups} gruppi",
+  "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{done} di {count, plural, one {# elemento importato o già aggiornato} other {# elementi importati o già aggiornati}}, in {groups, plural, one {# gruppo} other {# gruppi}}",
   "{enabled} of {total} enabled": "{enabled} di {total} abilitati",
   "{entitiesCount} entities and {relationshipsCount} relationships will be removed, including the relationships attached to the selected entities.": "Verranno rimosse {entitiesCount} entità e {relationshipsCount} relazioni, comprese le relazioni collegate alle entità selezionate.",
   "{entity_type} successfully created": "{entity_type} creato con successo",

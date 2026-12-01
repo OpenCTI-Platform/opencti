@@ -122,7 +122,7 @@ const ConfigPresetImportSummary: FunctionComponent<{ typeCounts: ReadonlyArray<T
     <Alert
       severity={resultLevelOf(total)}
       elevation={1}
-      title={t_i18n('{done} of {count} items imported from {groups} groups', { values: { done, count, groups } })}
+      title={t_i18n('{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}', { values: { done, count, groups } })}
       description={t_i18n('{created} created, {overwritten} overwritten, {unchanged} up to date, {skipped} skipped, {failed} failed', { values: total })}
     />
   );

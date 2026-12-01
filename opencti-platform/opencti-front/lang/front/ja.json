@@ -83,7 +83,7 @@
   "{counts} tokens": "{counts} トークン",
   "{created} created, {overwritten} overwritten, {unchanged} up to date, {skipped} skipped, {failed} failed": "作成 {created} 件、上書き {overwritten} 件、最新の状態 {unchanged} 件、スキップ {skipped} 件、失敗 {failed} 件",
   "{decided}/{total} decided": "{decided}/{total} 件が決定済み",
-  "{done} of {count} items imported from {groups} groups": "{groups} 個のグループから {count} 件中 {done} 件の項目をインポートしました",
+  "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{groups} 個のグループで、{count} 件中 {done} 件の項目をインポート済みまたは最新の状態です",
   "{enabled} of {total} enabled": "{total} 件中 {enabled} 件が有効",
   "{entitiesCount} entities and {relationshipsCount} relationships will be removed, including the relationships attached to the selected entities.": "{entitiesCount} 件のエンティティと {relationshipsCount} 件のリレーションシップが削除されます（選択したエンティティに関連付けられたリレーションシップを含む）。",
   "{entity_type} successfully created": "{entity_type}が正常に作成されました",
