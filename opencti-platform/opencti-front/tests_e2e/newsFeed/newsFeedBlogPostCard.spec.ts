@@ -24,7 +24,12 @@ const BLOG_POSTS: BlogPostFixture[] = [
   { title: LONG_TITLE, description: SHORT_DESCRIPTION },
 ];
 
-const buildBlogPostNode = ({ title, description }: BlogPostFixture, index: number) => ({
+const COVER_ALT = 'A blogpost cover';
+const COVER_PATH = '/e2e-blog-post-cover.png';
+// a 1x1 PNG: the cover is served by the test, on the origin of the platform, so that nothing leaves the CI environment
+const COVER_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+
+const buildBlogPostNode = ({ title, description }: BlogPostFixture, index: number, coverUrl: string) => ({
   __typename: 'NewsFeedItem',
   id: `e2e-blog-post-${index}`,
   title,
@@ -32,13 +37,16 @@ const buildBlogPostNode = ({ title, description }: BlogPostFixture, index: numbe
   creation_date: '2026-09-11T08:00:00.000Z',
   metadata: [
     { key: 'url_path', value: `/redirect/blog-post/${index}` },
+    { key: 'image_url', value: coverUrl },
+    { key: 'image_alt', value: COVER_ALT },
     { key: 'author_names', value: '["Romain Guignard","Samuel Hassine"]' },
     { key: 'read_minutes', value: '7' },
     ...(description ? [{ key: 'description', value: description }] : []),
   ],
 });
 
-const mockBlogPosts = async (page: Page) => {
+const mockBlogPosts = async (page: Page, coverUrl: string) => {
+  await page.route(`**${COVER_PATH}`, (route) => route.fulfill({ contentType: 'image/png', body: COVER_PNG }));
   await page.route('**/graphql', async (route) => {
     // Relay sends the text of the query, without its name as a separate field
     const operationName = /^\s*(?:query|mutation)\s+(\w+)/.exec(route.request().postDataJSON()?.query ?? '')?.[1];
@@ -51,7 +59,7 @@ const mockBlogPosts = async (page: Page) => {
     }
     if (operationName === 'NewsFeedBlogPostsQuery') {
       return route.fulfill({
-        json: { data: { myNewsFeeds: { edges: BLOG_POSTS.map((blogPost, index) => ({ node: buildBlogPostNode(blogPost, index) })) } } },
+        json: { data: { myNewsFeeds: { edges: BLOG_POSTS.map((blogPost, index) => ({ node: buildBlogPostNode(blogPost, index, coverUrl) })) } } },
       });
     }
     return route.continue();
@@ -71,16 +79,13 @@ interface CardLayout {
   title: Box;
 }
 
-// The footer is the closest part around the publication date that has a top hairline (the design system draws one).
+// Every part of the card is a direct child of it (Card v2 anatomy): the footer is the one that holds the publication date.
 // The measures are the ones of the browser, in the same frame, so they can be compared with each other.
 const measureCard = (card: Locator): Promise<CardLayout> => card.evaluate((cardElement) => {
   const toBox = ({ x, y, width, height }: DOMRect): Box => ({ x, y, width, height });
-  let footer: Element | null = cardElement.querySelector('time')?.parentElement ?? null;
-  while (footer && footer !== cardElement && parseFloat(getComputedStyle(footer).borderTopWidth) === 0) {
-    footer = footer.parentElement;
-  }
+  const footer = Array.from(cardElement.children).find((part) => part.querySelector('time'));
   const title = cardElement.querySelector('h3');
-  if (!footer || footer === cardElement || !title) {
+  if (!footer || !title) {
     throw new Error('The card has no footer or no title.');
   }
   return { card: toBox(cardElement.getBoundingClientRect()), footer: toBox(footer.getBoundingClientRect()), title: toBox(title.getBoundingClientRect()) };
@@ -89,13 +94,30 @@ const measureCard = (card: Locator): Promise<CardLayout> => card.evaluate((cardE
 const bottomOf = ({ y, height }: Box) => y + height;
 
 test.describe('News feed blogpost cards', () => {
-  test('align the footers at the bottom of the row and stretch them over the whole card', async ({ page }) => {
-    await mockBlogPosts(page);
+  test.beforeEach(async ({ page, baseURL }) => {
+    await mockBlogPosts(page, new URL(COVER_PATH, baseURL).toString());
     await page.goto('/dashboard/news-feed');
     await page.getByRole('tab', { name: /Blogpost/ }).click();
+  });
 
-    // the cards are the children of the grid, which holds one per blogpost
-    const cards = page.locator('div[style*="grid-template-columns"] > *');
+  // the cards are the children of the grid, which holds one per blogpost
+  const getCards = (page: Page) => page.getByTestId('news-feed-blog-posts').locator('> *');
+
+  test('open the article in a new tab when the cover is clicked', async ({ page }) => {
+    // only a real browser computes which element gets the click: the cover is above the title's stretched button
+    // The hub is not reachable from the CI environment: its answer is irrelevant, the new tab is what is checked
+    await page.context().route('**/redirect/blog-post/**', (route) => route.fulfill({ body: '' }));
+    const cards = getCards(page);
+    await expect(cards).toHaveCount(BLOG_POSTS.length);
+
+    const popupPromise = page.waitForEvent('popup');
+    await cards.first().getByRole('img', { name: COVER_ALT }).click();
+    const popup = await popupPromise;
+    expect(new URL(popup.url()).pathname).toBe('/redirect/blog-post/0');
+  });
+
+  test('align the footers at the bottom of the row and stretch them over the whole card', async ({ page }) => {
+    const cards = getCards(page);
     await expect(cards).toHaveCount(BLOG_POSTS.length);
 
     const layouts = await Promise.all((await cards.all()).map(measureCard));

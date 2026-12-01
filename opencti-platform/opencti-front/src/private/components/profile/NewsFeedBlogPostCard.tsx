@@ -30,26 +30,31 @@ const NewsFeedBlogPostCard: FunctionComponent<NewsFeedBlogPostCardProps> = ({ it
   const isImageBroken = imageUrl !== null && imageUrl === brokenImageUrl;
   const imageAlt = getNewsFeedMetadataValue(item.metadata, 'image_alt') ?? '';
   const description = getNewsFeedMetadataValue(item.metadata, 'description');
-  const authors = parseNewsFeedAuthorNames(getNewsFeedMetadataValue(item.metadata, 'author_names'));
+  // The authors are the identity keys of the avatars: a name sent twice is displayed once.
+  const authors = Array.from(new Set(parseNewsFeedAuthorNames(getNewsFeedMetadataValue(item.metadata, 'author_names'))));
   const readMinutes = parseNewsFeedReadMinutes(getNewsFeedMetadataValue(item.metadata, 'read_minutes'));
   const tags = item.tags.filter((tag): tag is string => !!tag);
 
+  // FDS-WORKAROUND #99: the Card has no external link target. The article is on the Filigran blog: the card is a
+  // button that opens it in a new tab, never in the platform.
+  const openArticle = href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined;
+
   return (
-    <Card
-      // The article is on the Filigran blog: it opens in a new tab, never in the platform.
-      // The design system Card has no external link target yet (filigran-design-system#462).
-      onClick={href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined}
-    >
+    <Card onClick={openArticle}>
       {imageUrl && !isImageBroken && (
-        // The design system CardMedia has no image error fallback yet (filigran-design-system#462):
-        // the image is passed as a child so a failing one can be hidden.
+        // FDS-WORKAROUND #100: CardMedia has no image error fallback, so the image is passed as a child to hide a
+        // failing one. CardMedia puts its children above the title's stretched button: the click on the cover is
+        // handled by the image itself. The keyboard goes through the title button, the image is not focusable.
         <CardMedia size="lg">
+          {/* mouse only on purpose: the keyboard goes through the title button, the image is not focusable */}
+          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
           <img
             src={imageUrl}
             alt={imageAlt}
             loading="lazy"
+            onClick={openArticle}
             onError={() => setBrokenImageUrl(imageUrl)}
-            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
+            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', cursor: openArticle ? 'pointer' : undefined }}
           />
         </CardMedia>
       )}
@@ -65,9 +70,10 @@ const NewsFeedBlogPostCard: FunctionComponent<NewsFeedBlogPostCardProps> = ({ it
             {authors.length > 0 && (
               <>
                 {/* the names are written next to the avatars: they name the group */}
+                {/* Known limitation, see library feedback entry 101: each avatar is focusable and takes the click. */}
                 <AvatarGroup
                   aria-labelledby={authorsId}
-                  items={authors.map((name, index) => ({ id: `${index}-${name}`, name }))}
+                  items={authors.map((name) => ({ id: name, name }))}
                 />
                 <Text id={authorsId} variant="content-compact-bold" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                   {authors.join(', ')}

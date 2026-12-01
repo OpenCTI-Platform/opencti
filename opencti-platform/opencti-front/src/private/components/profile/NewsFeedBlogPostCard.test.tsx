@@ -103,12 +103,23 @@ describe('NewsFeedBlogPostCard', () => {
       expect(readTime.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 
+    it('displays an author sent twice once', () => {
+      renderCard(buildItem({
+        metadata: [...withoutMetadata('author_names'), { key: 'author_names', value: '["Romain Guignard","Romain Guignard"]' }],
+      }));
+      const group = screen.getByRole('group', { name: 'Romain Guignard' });
+      expect(within(group).getAllByRole('img', { name: 'Romain Guignard' })).toHaveLength(1);
+    });
+
     it('is a single control named by the title, the external link icon being decorative', () => {
-      renderCard(buildItem());
-      // a link once the design system supports an external target (filigran-design-system#462)
+      const { container } = renderCard(buildItem());
+      // a link once the design system supports an external target (FDS-WORKAROUND #99)
       expect(screen.getAllByRole('button')).toHaveLength(1);
       expect(screen.getByRole('button', { name: TITLE })).toBeInTheDocument();
-      expect(document.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+      // every icon of the card, not the first one of the document
+      const icons = container.querySelectorAll('svg');
+      expect(icons.length).toBeGreaterThan(0);
+      icons.forEach((icon) => expect(icon).toHaveAttribute('aria-hidden', 'true'));
     });
   });
 
@@ -125,6 +136,25 @@ describe('NewsFeedBlogPostCard', () => {
       expect(url.searchParams.get('platform_id')).toBe(SETTINGS_ID);
       expect(target).toBe('_blank');
       expect(features).toBe('noopener,noreferrer');
+    });
+
+    it('opens the hub redirect once when the cover is clicked', async () => {
+      // CardMedia puts its children above the title's stretched button: the cover handles its own click
+      const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
+      const { user } = renderCard(buildItem());
+      await user.click(screen.getByRole('img', { name: 'Cover of the article' }));
+      expect(windowOpen).toHaveBeenCalledTimes(1);
+      const [href, target, features] = windowOpen.mock.calls[0];
+      expect(new URL(href as string).pathname).toBe('/redirect/blog-post/1');
+      expect(target).toBe('_blank');
+      expect(features).toBe('noopener,noreferrer');
+    });
+
+    it('does not open anything when the cover is clicked and the article has no url path', async () => {
+      const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
+      const { user } = renderCard(buildItem({ metadata: withoutMetadata('url_path') }));
+      await user.click(screen.getByRole('img', { name: 'Cover of the article' }));
+      expect(windowOpen).not.toHaveBeenCalled();
     });
 
     it.each([
