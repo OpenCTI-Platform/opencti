@@ -23,6 +23,9 @@ import { ENTITY_TYPE_CONTAINER_CASE } from '../../case/case-types';
 import { ENTITY_TYPE_INDICATOR } from '../../indicator/indicator-types';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../organization/organization-types';
 import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INCIDENT } from '../../../schema/stixDomainObject';
+import { ENTITY_TYPE_CONTAINER_CASE_INCIDENT } from '../../case/case-incident/case-incident-types';
+import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../../case/case-rfi/case-rfi-types';
+import { ENTITY_TYPE_CONTAINER_CASE_RFT } from '../../case/case-rft/case-rft-types';
 import { playbookBundleElementsToApply, type PlaybookBundleElementsToApply, type PlaybookComponent } from '../playbook-types';
 import { AUTOMATION_MANAGER_USER, executionContext } from '../../../utils/access';
 import { getParentTypes } from '../../../schema/schemaUtils';
@@ -49,6 +52,10 @@ const attributePathMapping: any = {
   [INPUT_CREATED_BY]: {
     [ABSTRACT_STIX_CORE_OBJECT]: `/${createdBy.stixName}`,
     [ABSTRACT_STIX_RELATIONSHIP]: `/${createdBy.stixName}`,
+  },
+  creator_id: {
+    [ABSTRACT_STIX_CORE_OBJECT]: `/extensions/${STIX_EXT_OCTI}/creator_ids`,
+    [ABSTRACT_STIX_RELATIONSHIP]: `/extensions/${STIX_EXT_OCTI}/creator_ids`,
   },
   [INPUT_ASSIGNEE]: {
     [ABSTRACT_STIX_DOMAIN_OBJECT]: `/extensions/${STIX_EXT_OCTI}/assignee_ids`,
@@ -86,6 +93,15 @@ const attributePathMapping: any = {
   },
   report_types: {
     [ENTITY_TYPE_CONTAINER_REPORT]: '/report_types',
+  },
+  response_types: {
+    [ENTITY_TYPE_CONTAINER_CASE_INCIDENT]: '/response_types',
+  },
+  information_types: {
+    [ENTITY_TYPE_CONTAINER_CASE_RFI]: '/information_types',
+  },
+  takedown_types: {
+    [ENTITY_TYPE_CONTAINER_CASE_RFT]: '/takedown_types',
   },
   [INPUT_KILLCHAIN]: {
     [ENTITY_TYPE_INDICATOR]: '/kill_chain_phases',
@@ -313,10 +329,14 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
           });
         // Enlist operations to execute
         if (elementOperations.length > 0) {
-          const operationObject = elementOperations.map((op) => {
-            return { key: op.attribute, value: Array.isArray(op.value) ? op.value : [op.value], operation: op.op };
-          });
-          if (id) {
+          const operationObject = elementOperations
+            // The creators are never read from the bundle, only from its operations: an element without an internal id
+            // can still be upserted into an existing entity (a reused container), so its creator operations are kept
+            .filter((op) => id || op.attribute === 'creator_id')
+            .map((op) => {
+              return { key: op.attribute, value: Array.isArray(op.value) ? op.value : [op.value], operation: op.op };
+            });
+          if (operationObject.length > 0) {
             applyOperationFieldPatch(element, operationObject);
           }
           pushAll(patchOperations, elementOperations.map((e) => e.patchOperation));
