@@ -3,6 +3,13 @@ import { useSyncExternalStore } from 'react';
 // Lets components outside the entity header (e.g. workflow transitions in the
 // Overview) open the entity's update drawer. EditEntityControlledDial registers
 // its opener; the latest registration wins.
+//
+// Invariant: a page mounts at most one EditEntityControlledDial, the one of
+// its own header drawer. The registry is not keyed by entity, so a second dial
+// mounted later (e.g. an embedded edition drawer) would take over "Edit <entity>".
+// Only consumers that belong to the page's entity may use it: the blocked
+// workflow dialog offers Edit only for an entity's own transitions
+// (allowEntityEdition), never for a draft's.
 
 type Entry = { open: () => void };
 

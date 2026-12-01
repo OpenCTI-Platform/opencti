@@ -6,6 +6,7 @@ import BlockedTransitionDialog from './BlockedTransitionDialog';
 import { blockingConditionKeys, parseBlockingConditions } from './blockedTransitionConditions';
 import { registerEntityEditionOpener } from '../../../../components/entityEditionOpener';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { logger } from '../../../../utils/logging/logger';
 
 const LONG_VALUE = 'A very long description value that must wrap fully';
 
@@ -15,6 +16,25 @@ const conditions = {
   mode: 'and',
   filters: [filter(['objectAssignee'], ['@me']), filter('description', [LONG_VALUE])],
   filterGroups: [],
+};
+
+type RelayEnv = ReturnType<typeof testRender>['relayEnv'];
+
+// Answers a pending query by name, whatever order the dialog issues its queries in.
+const resolveQuery = async (relayEnv: RelayEnv, name: string, data: object) => {
+  const operation = relayEnv.mock.getAllOperations().find((o) => o.request.node.params.name === name);
+  if (!operation) throw new Error(`No pending ${name}`);
+  await act(async () => relayEnv.mock.resolve(operation, { data }));
+};
+
+const representative = (value: string | null, id = value) => ({ representativeId: id, value, entity_type: null, color: null });
+
+const resolveConditions = async (relayEnv: RelayEnv, representatives: ReturnType<typeof representative>[]) => {
+  await resolveQuery(relayEnv, 'FilterValuesContentQuery', { filtersRepresentatives: representatives });
+  // Filter values then load the vocabulary categories; none apply here.
+  if (relayEnv.mock.getAllOperations().some((o) => o.request.node.params.name === 'useVocabularyCategoryQuery')) {
+    await resolveQuery(relayEnv, 'useVocabularyCategoryQuery', { vocabularyCategories: [] });
+  }
 };
 
 const renderDialog = (overrides: Partial<React.ComponentProps<typeof BlockedTransitionDialog>> = {}) => {
@@ -79,6 +99,17 @@ describe('blocked transition condition helpers', () => {
     expect(nested.filters[0].key).toBe('name');
   });
 
+  it('treats a group without any condition as no conditions', () => {
+    expect(parseBlockingConditions('{}')).toBeNull();
+    expect(parseBlockingConditions(JSON.stringify({ mode: 'and', filters: [{ values: ['x'] }], filterGroups: [{ filters: [] }] }))).toBeNull();
+  });
+
+  it('gives a group without mode the default and mode', () => {
+    const parsed = parseBlockingConditions(JSON.stringify({ filters: [filter('name', ['x'])], filterGroups: [{ filters: [filter('name', ['y'])] }] }));
+    expect(parsed?.mode).toBe('and');
+    expect(parsed?.filterGroups[0].mode).toBe('and');
+  });
+
   it('returns no keys without conditions', () => {
     expect(blockingConditionKeys(null)).toEqual([]);
   });
@@ -91,15 +122,7 @@ describe('BlockedTransitionDialog', () => {
     expect(screen.getByText('Moving to C depends on the conditions below.')).toBeInTheDocument();
     // Answer the filter representatives query the way the backend does: a text
     // value is its own representative.
-    await act(async () => relayEnv.mock.resolveMostRecentOperation({
-      data: {
-        filtersRepresentatives: [
-          { representativeId: LONG_VALUE, value: LONG_VALUE, entity_type: null, color: null },
-        ],
-      },
-    }));
-    // Filter values then load the vocabulary categories; none apply here.
-    await act(async () => relayEnv.mock.resolveMostRecentOperation({ data: { vocabularyCategories: [] } }));
+    await resolveConditions(relayEnv, [representative(LONG_VALUE)]);
     expect(await screen.findByText(LONG_VALUE, { exact: false })).toBeInTheDocument();
     expect(screen.getByTestId('workflow-blocked-dialog')).toHaveTextContent(LONG_VALUE);
   });
@@ -111,14 +134,7 @@ describe('BlockedTransitionDialog', () => {
       filterGroups: [{ mode: 'or', filters: [filter('name', ['alpha']), filter('name', ['beta'])], filterGroups: [] }],
     };
     const { relayEnv } = renderDialog({ blockingConditions: JSON.stringify(nested) });
-    await act(async () => relayEnv.mock.resolveMostRecentOperation({
-      data: {
-        filtersRepresentatives: [LONG_VALUE, 'alpha', 'beta'].map((v) => (
-          { representativeId: v, value: v, entity_type: null, color: null }
-        )),
-      },
-    }));
-    await act(async () => relayEnv.mock.resolveMostRecentOperation({ data: { vocabularyCategories: [] } }));
+    await resolveConditions(relayEnv, [LONG_VALUE, 'alpha', 'beta'].map((v) => representative(v)));
     await screen.findByText('alpha', { exact: false });
     const rows = screen.getAllByTestId('workflow-blocked-dialog-condition');
     expect(rows).toHaveLength(2);
@@ -138,14 +154,7 @@ describe('BlockedTransitionDialog', () => {
       }],
     };
     const { relayEnv } = renderDialog({ blockingConditions: JSON.stringify(deep) });
-    await act(async () => relayEnv.mock.resolveMostRecentOperation({
-      data: {
-        filtersRepresentatives: [LONG_VALUE, 'alpha', 'beta', 'gamma'].map((v) => (
-          { representativeId: v, value: v, entity_type: null, color: null }
-        )),
-      },
-    }));
-    await act(async () => relayEnv.mock.resolveMostRecentOperation({ data: { vocabularyCategories: [] } }));
+    await resolveConditions(relayEnv, [LONG_VALUE, 'alpha', 'beta', 'gamma'].map((v) => representative(v)));
     await screen.findByText('gamma', { exact: false });
     const rows = screen.getAllByTestId('workflow-blocked-dialog-condition');
     expect(rows).toHaveLength(2);
@@ -155,7 +164,7 @@ describe('BlockedTransitionDialog', () => {
   it('shows a condition with no values without crashing', async () => {
     const noValues = { mode: 'and', filters: [{ key: 'description', operator: 'nil', mode: 'or' }], filterGroups: [] };
     const { relayEnv } = renderDialog({ blockingConditions: JSON.stringify(noValues) });
-    await act(async () => relayEnv.mock.resolveMostRecentOperation({ data: { filtersRepresentatives: [] } }));
+    await resolveConditions(relayEnv, []);
     expect(await screen.findAllByTestId('workflow-blocked-dialog-condition')).toHaveLength(1);
   });
 
@@ -163,7 +172,7 @@ describe('BlockedTransitionDialog', () => {
     const longKey = 'x_opencti_a_very_long_custom_field_name';
     const condition = { mode: 'and', filters: [{ key: longKey, operator: 'nil', mode: 'or' }], filterGroups: [] };
     const { relayEnv } = renderDialog({ blockingConditions: JSON.stringify(condition) });
-    await act(async () => relayEnv.mock.resolveMostRecentOperation({ data: { filtersRepresentatives: [] } }));
+    await resolveConditions(relayEnv, []);
     const [row] = await screen.findAllByTestId('workflow-blocked-dialog-condition');
     expect(row).toHaveTextContent(longKey);
   });
@@ -243,11 +252,38 @@ describe('BlockedTransitionDialog', () => {
     expect(screen.getByTestId('drawer-field')).toHaveFocus();
   });
 
-  it('keeps Close usable when the conditions cannot be loaded', async () => {
-    const { relayEnv } = renderDialog();
-    await act(async () => relayEnv.mock.rejectMostRecentOperation(new Error('network')));
-    expect(await screen.findByText('The conditions could not be loaded.')).toBeInTheDocument();
-    expect(screen.getByTestId('workflow-blocked-dialog-close')).toBeInTheDocument();
+  it('keeps Close usable when the conditions cannot be loaded, and logs why', async () => {
+    const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    try {
+      const { relayEnv } = renderDialog();
+      await act(async () => relayEnv.mock.rejectMostRecentOperation(new Error('bad filter key')));
+      expect(await screen.findByText('The conditions could not be loaded.')).toBeInTheDocument();
+      expect(screen.getByTestId('workflow-blocked-dialog-close')).toBeInTheDocument();
+      expect(logError).toHaveBeenCalledWith('React component tree crashed', expect.objectContaining({ eventName: 'opencti.frontend.component_crashed' }));
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
+  it('does not log a network failure of the conditions query', async () => {
+    const logError = vi.spyOn(logger, 'error').mockImplementation(() => {});
+    try {
+      const { relayEnv } = renderDialog();
+      await act(async () => relayEnv.mock.rejectMostRecentOperation(Object.assign(new Error('offline'), { res: {} })));
+      expect(await screen.findByText('The conditions could not be loaded.')).toBeInTheDocument();
+      expect(logError).not.toHaveBeenCalled();
+    } finally {
+      logError.mockRestore();
+    }
+  });
+
+  it('shows a value the user cannot resolve as deleted, never as an empty chip', async () => {
+    // The backend returns value null for a restricted or deleted entity alike.
+    const restricted = { mode: 'and', filters: [filter('objectAssignee', ['hidden-user'])], filterGroups: [] };
+    const { relayEnv } = renderDialog({ blockingConditions: JSON.stringify(restricted) });
+    await resolveConditions(relayEnv, [representative(null, 'hidden-user')]);
+    const [row] = await screen.findAllByTestId('workflow-blocked-dialog-condition');
+    expect(row).toHaveTextContent(/= deleted/);
   });
 
   it('describes the conditions without a status name when the status is unknown', () => {
@@ -255,9 +291,85 @@ describe('BlockedTransitionDialog', () => {
     expect(screen.getByText('This transition depends on the conditions below.')).toBeInTheDocument();
   });
 
-  it('opens with invalid blockingConditions without crashing', () => {
-    renderDialog({ blockingConditions: 'not json' });
+  it.each([
+    ['invalid', 'not json'],
+    ['null', null],
+    ['an empty group', '{}'],
+    ['a group of empty groups', JSON.stringify({ mode: 'and', filters: [], filterGroups: [{ mode: 'or', filters: [], filterGroups: [] }] })],
+  ])('promises no list when the conditions are %s', (_case, blockingConditions) => {
+    renderDialog({ blockingConditions });
     expect(screen.getByText('“answer” is not available yet')).toBeInTheDocument();
+    expect(screen.getByText('This transition depends on conditions that are not met yet.')).toBeInTheDocument();
+    expect(screen.queryByText(/conditions below/)).toBeNull();
+    expect(screen.queryByText('The conditions could not be loaded.')).toBeNull();
     expect(screen.queryAllByTestId('workflow-blocked-dialog-condition')).toHaveLength(0);
+  });
+});
+
+describe('BlockedTransitionDialog focus on close', () => {
+  const dialogProps = {
+    event: 'answer',
+    entityType: 'Report',
+    toStatusName: 'C',
+    blockingConditions: null,
+  };
+
+  it('returns focus to the opener once it is enabled again', async () => {
+    let finishRefresh = () => {};
+    const Harness = () => {
+      const [open, setOpen] = React.useState(true);
+      const [refreshing, setRefreshing] = React.useState(false);
+      const opener = React.useRef<HTMLButtonElement>(null);
+      finishRefresh = () => setRefreshing(false);
+      return (
+        <>
+          <button ref={opener} type="button" disabled={refreshing}>opener</button>
+          <BlockedTransitionDialog
+            {...dialogProps}
+            open={open}
+            onClose={() => {
+              setRefreshing(true);
+              setOpen(false);
+            }}
+            returnFocusTo={opener}
+          />
+        </>
+      );
+    };
+    testRender(<Harness />);
+    fireEvent.click(screen.getByTestId('workflow-blocked-dialog-close'));
+    await waitFor(() => expect(screen.queryByTestId('workflow-blocked-dialog')).toBeNull());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    act(() => finishRefresh());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'opener' })).toHaveFocus());
+  });
+
+  it('focuses the first enabled control of the fallback area when the opener is gone', async () => {
+    const Harness = () => {
+      const [open, setOpen] = React.useState(true);
+      const opener = React.useRef<HTMLButtonElement>(null);
+      const area = React.useRef<HTMLDivElement>(null);
+      return (
+        <>
+          <div ref={area}>
+            {open && <button ref={opener} type="button">opener</button>}
+            <button type="button" disabled>busy</button>
+            <button type="button">approve</button>
+          </div>
+          <BlockedTransitionDialog
+            {...dialogProps}
+            open={open}
+            onClose={() => setOpen(false)}
+            returnFocusTo={opener}
+            focusFallback={area}
+          />
+        </>
+      );
+    };
+    testRender(<Harness />);
+    fireEvent.click(screen.getByTestId('workflow-blocked-dialog-close'));
+    await waitFor(() => expect(screen.queryByTestId('workflow-blocked-dialog')).toBeNull());
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(screen.getByRole('button', { name: 'approve' })).toHaveFocus();
   });
 });

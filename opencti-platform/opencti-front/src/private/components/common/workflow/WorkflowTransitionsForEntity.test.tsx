@@ -329,6 +329,18 @@ describe('WorkflowTransitionsForEntity blocked transitions', () => {
     expect(isMutation(relayEnv)).toBe(false);
   });
 
+  it('opening the dialog from the menu never sends focus back to Next status', async () => {
+    const { user } = await openMenuWithBlocked();
+    const focused = vi.fn();
+    // The open menu hides the rest of the page from the accessibility tree.
+    screen.getByRole('button', { name: 'Next status', hidden: true }).addEventListener('focus', focused);
+    await user.click(screen.getByTestId('workflow-blocked-transition-answer'));
+    await screen.findByTestId('workflow-blocked-dialog');
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+    expect(focused).not.toHaveBeenCalled();
+    expect(screen.getByTestId('workflow-blocked-dialog')).toContainElement(document.activeElement as HTMLElement);
+  });
+
   it('Enter on the locked item opens the dialog', async () => {
     const { user } = await openMenuWithBlocked();
     screen.getByTestId('workflow-blocked-transition-answer').focus();
@@ -373,6 +385,11 @@ describe('WorkflowTransitionsForEntity blocked transitions', () => {
       // A lock tells a blocked action apart from the status chip next to it
       expect(within(button).getByTestId('LockOutlinedIcon')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'Next status' })).toBeNull();
+    });
+
+    it('tells screen readers what the locked button depends on', async () => {
+      await setupButtonRow();
+      expect(screen.getByTestId('workflow-blocked-transition-answer')).toHaveAccessibleDescription(/Depends on .*Assignees.* · Details/);
     });
 
     it('has no Depends on summary and no tooltip', async () => {

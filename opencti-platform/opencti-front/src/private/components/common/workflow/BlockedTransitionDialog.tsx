@@ -10,6 +10,7 @@ import { filterValuesContentQuery } from '../../../../components/FilterValuesCon
 import type { FilterValuesContentQuery } from '../../../../components/__generated__/FilterValuesContentQuery.graphql';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import { logger } from '../../../../utils/logging/logger';
 import type { Filter, FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { parseBlockingConditions } from './blockedTransitionConditions';
 
@@ -119,6 +120,17 @@ class ConditionsErrorBoundary extends React.Component<{ children: ReactNode }, {
     return { failed: true };
   }
 
+  // Logged like the app's ErrorBoundary: a render bug or a rejected filter key
+  // must not only show up as the message above. A network failure is not a bug.
+  componentDidCatch(error: Error & { res?: unknown; data?: { res?: unknown } }, errorInfo: React.ErrorInfo) {
+    if (error?.data?.res ?? error?.res) return;
+    logger.error('React component tree crashed', {
+      eventName: 'opencti.frontend.component_crashed',
+      error,
+      data: { component: { stack: errorInfo.componentStack } },
+    });
+  }
+
   render() {
     return this.state.failed ? <ConditionsLoadError /> : this.props.children;
   }
@@ -140,6 +152,23 @@ const BlockingConditions: FunctionComponent<{ filters: FilterGroup; entityType: 
   );
 };
 
+const isFocusable = (element: HTMLElement | null | undefined): element is HTMLElement => (
+  !!element && element.isConnected && !element.matches(':disabled')
+);
+
+// An opener disabled while the status refreshes gets focus back once it is
+// enabled again, unless the user has moved focus elsewhere meanwhile.
+const focusWhenEnabled = (element: HTMLElement) => {
+  const observer = new MutationObserver(() => {
+    if (element.matches(':disabled')) return;
+    observer.disconnect();
+    const focusIsLost = !document.activeElement || document.activeElement === document.body;
+    if (element.isConnected && focusIsLost) element.focus();
+  });
+  observer.observe(element, { attributes: true, attributeFilter: ['disabled'] });
+  setTimeout(() => observer.disconnect(), 10000);
+};
+
 interface BlockedTransitionDialogProps {
   open: boolean;
   onClose: () => void;
@@ -150,6 +179,9 @@ interface BlockedTransitionDialogProps {
   // The dialog has no Radix trigger (it opens from a menu item or a locked
   // button), so Radix cannot restore focus on close: this element gets it back.
   returnFocusTo?: RefObject<HTMLElement | null>;
+  // When the opener is gone on close (e.g. the transition is no longer locked),
+  // focus goes to the first enabled control of this area instead of the page body.
+  focusFallback?: RefObject<HTMLElement | null>;
   // Only an entity's own transitions offer Edit: the registered opener belongs
   // to the entity page, so a draft-level dialog would open the wrong drawer.
   allowEntityEdition?: boolean;
@@ -163,6 +195,7 @@ const BlockedTransitionDialog: FunctionComponent<BlockedTransitionDialogProps> =
   toStatusName,
   blockingConditions,
   returnFocusTo,
+  focusFallback,
   allowEntityEdition = false,
 }) => {
   const { t_i18n } = useFormatter();
@@ -193,16 +226,29 @@ const BlockedTransitionDialog: FunctionComponent<BlockedTransitionDialogProps> =
             e.preventDefault();
             return;
           }
-          if (!returnFocusTo?.current) return;
-          e.preventDefault();
-          returnFocusTo.current.focus();
+          const opener = returnFocusTo?.current;
+          if (isFocusable(opener)) {
+            e.preventDefault();
+            opener.focus();
+            return;
+          }
+          if (opener?.isConnected) {
+            e.preventDefault();
+            focusWhenEnabled(opener);
+            return;
+          }
+          const fallback = focusFallback?.current?.querySelector<HTMLElement>('button:not(:disabled)');
+          if (fallback) {
+            e.preventDefault();
+            fallback.focus();
+          }
         }}
       >
         <DialogTitle>{t_i18n('“{event}” is not available yet', { values: { event } })}</DialogTitle>
         <DialogDescription>
-          {toStatusName
-            ? t_i18n('Moving to {status} depends on the conditions below.', { values: { status: toStatusName } })
-            : t_i18n('This transition depends on the conditions below.')}
+          {!filters && t_i18n('This transition depends on conditions that are not met yet.')}
+          {filters && toStatusName && t_i18n('Moving to {status} depends on the conditions below.', { values: { status: toStatusName } })}
+          {filters && !toStatusName && t_i18n('This transition depends on the conditions below.')}
         </DialogDescription>
         <DialogBody>
           {open && filters && <BlockingConditions filters={filters} entityType={entityType} />}
