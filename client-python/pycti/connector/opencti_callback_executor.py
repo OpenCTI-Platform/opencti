@@ -147,6 +147,10 @@ class CallbackExecutor:
     With ``reset_on_each_run`` (the default), the error collector is reset
     before each run, so only the errors of the last run are kept. Without it,
     the errors of successive runs accumulate.
+
+    With ``raise_exceptions``, a raised exception is reported to the error
+    collector, then raised again, neither logged nor counted: the caller keeps
+    handling it as it did before errors were reported.
     """
 
     def __init__(
@@ -155,6 +159,7 @@ class CallbackExecutor:
         logger,
         metric,
         reset_on_each_run: bool = True,
+        raise_exceptions: bool = False,
     ):
         """Create the executor.
 
@@ -166,11 +171,14 @@ class CallbackExecutor:
         :type metric: OpenCTIMetricHandler
         :param reset_on_each_run: Whether to reset the error collector before each run
         :type reset_on_each_run: bool
+        :param raise_exceptions: Whether to raise a reported exception again, without logging or counting it
+        :type raise_exceptions: bool
         """
         self._error_collector = error_collector
         self._logger = logger
         self._metric = metric
         self._reset_on_each_run = reset_on_each_run
+        self._raise_exceptions = raise_exceptions
 
     def execute(self, callback: Callable[[], Any]) -> bool:
         """Run the callback and report its errors to the error collector.
@@ -180,6 +188,7 @@ class CallbackExecutor:
         :return: True when the run succeeded: every error it returned or raised
             is below ``CONNECTOR_ERROR_BLOCKING_CRITICITY``
         :rtype: bool
+        :raises Exception: The exception the callback raised, with ``raise_exceptions``
         """
         # Errors belong to a run: reset before it so those added with add_error during it are kept
         if self._reset_on_each_run:
@@ -187,6 +196,11 @@ class CallbackExecutor:
         result, exception = self._invoke(callback)
         errors = self._validate(result)
         self._error_collector.add_errors(errors)
+        if exception is not None and self._raise_exceptions:
+            self._error_collector.add_errors(
+                _ExceptionConverter(exception).to_error_list()
+            )
+            raise exception
         if exception is not None:
             errors = errors + self._report_exception(exception)
         return all(
@@ -212,10 +226,11 @@ class CallbackExecutor:
         # A raised exception is reported like a returned error, and the next run is still scheduled
         except Exception as err:  # pylint: disable=broad-except
             # Logged here: AppLogger.error() attaches the traceback of the exception being handled
-            self._logger.error(
-                "Connector run raised an exception",
-                {"reason": _ExceptionConverter(err).message()},
-            )
+            if not self._raise_exceptions:
+                self._logger.error(
+                    "Connector run raised an exception",
+                    {"reason": _ExceptionConverter(err).message()},
+                )
             # Errors a generator yielded before raising are kept
             return consumed_errors, err
 

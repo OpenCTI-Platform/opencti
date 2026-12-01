@@ -119,6 +119,57 @@ def test_errors_yielded_before_an_exception_are_kept():
     assert collector.errors == [API_ERROR, BAD_VALUE_ERROR]
 
 
+def _raising_executor():
+    collector = InMemoryErrorCollector()
+    logger = MagicMock()
+    metric = MagicMock()
+    executor = CallbackExecutor(
+        collector, logger, metric, reset_on_each_run=False, raise_exceptions=True
+    )
+    return executor, collector, logger, metric
+
+
+def test_raise_exceptions_reports_then_raises_the_same_exception():
+    raised = ValueError("bad value")
+
+    def process():
+        raise raised
+
+    executor, collector, _, _ = _raising_executor()
+    with pytest.raises(ValueError) as caught:
+        executor.execute(process)
+    assert caught.value is raised
+    assert collector.errors[-1] == BAD_VALUE_ERROR
+
+
+def test_raise_exceptions_neither_logs_nor_counts_the_exception():
+    def process():
+        raise ValueError("bad value")
+
+    executor, _, logger, metric = _raising_executor()
+    with pytest.raises(ValueError):
+        executor.execute(process)
+    logger.error.assert_not_called()
+    metric.inc.assert_not_called()
+
+
+def test_raise_exceptions_keeps_errors_yielded_before_the_exception():
+    def process():
+        yield API_ERROR
+        raise ValueError("bad value")
+
+    executor, collector, _, _ = _raising_executor()
+    with pytest.raises(ValueError):
+        executor.execute(process)
+    assert collector.errors[-2:] == [API_ERROR, BAD_VALUE_ERROR]
+
+
+def test_raise_exceptions_returns_when_nothing_is_raised():
+    executor, collector, _, _ = _raising_executor()
+    assert executor.execute(lambda: None) is True
+    assert collector.errors == [{"code": "PREVIOUS", "message": "", "criticity": 1}]
+
+
 def test_base_exceptions_propagate():
     def process():
         raise KeyboardInterrupt()
