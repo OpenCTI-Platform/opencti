@@ -52,12 +52,6 @@ export const stixDelete = async (context, user, id, opts = {}) => {
   throw FunctionalError(`Cannot delete the stix element, ${id} cannot be found.`);
 };
 
-/**
- * Merges the source objects into the target, for a merge started by a user: the stixEdit.merge mutation,
- * used by the interface, by background tasks through the worker and by pycti.
- * The automatic deduplication at creation calls mergeEntities directly on purpose, so the rules that only
- * apply to a user merge are checked here.
- */
 export const stixObjectMerge = async (context, user, targetId, sourceIds) => {
   await verifyCanMergeOrganizations(context, user, targetId, sourceIds);
   return mergeEntities(context, user, targetId, sourceIds);

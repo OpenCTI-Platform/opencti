@@ -2403,9 +2403,9 @@ const mergeEntitiesRaw = async (
   // 1. Update all possible attributes
   const attributes = schemaAttributesDefinition.getAttributeNames(targetType);
   // The closing reason follows the target's own workflow state: never take it from a source
-  // An organization keeps its own administrators: they are managed with the access rights, never taken from a source
   const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX)
     && s !== X_CLOSING_REASON
+    // An organization keeps its own administrators: they are managed with the access rights, never taken from a source
     && !(targetType === ENTITY_TYPE_IDENTITY_ORGANIZATION && s === authorizedAuthorities.name));
   for (let fieldIndex = 0; fieldIndex < targetFields.length; fieldIndex += 1) {
     const targetFieldKey = targetFields[fieldIndex];
