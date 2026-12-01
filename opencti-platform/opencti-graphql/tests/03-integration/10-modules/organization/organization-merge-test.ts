@@ -3,9 +3,9 @@ import { ADMIN_USER, buildStandardUser, testContext } from '../../../utils/testQ
 import { stixObjectMerge } from '../../../../src/domain/stix';
 import { addSector } from '../../../../src/domain/sector';
 import { getSettings, settingsEditField } from '../../../../src/domain/settings';
-import { addOrganization } from '../../../../src/modules/organization/organization-domain';
+import { addOrganization, editAuthorizedAuthorities } from '../../../../src/modules/organization/organization-domain';
 import { addUser, userDelete } from '../../../../src/modules/user/user-domain';
-import { deleteElementById } from '../../../../src/database/middleware';
+import { deleteElementById, mergeEntities } from '../../../../src/database/middleware';
 import { fullEntitiesThroughRelationsToList, storeLoadById } from '../../../../src/database/middleware-loader';
 import { type BasicStoreEntityOrganization, ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../../src/modules/organization/organization-types';
 import { ENTITY_TYPE_IDENTITY_SECTOR } from '../../../../src/schema/stixDomainObject';
@@ -75,6 +75,8 @@ describe('Organization merge access rules', () => {
     }
     for (let i = 0; i < createdOrganizationIds.length; i += 1) {
       if (await organizationExists(createdOrganizationIds[i])) {
+        // An organization that still lists an administrator cannot be deleted
+        await editAuthorizedAuthorities(testContext, ADMIN_USER, createdOrganizationIds[i], []);
         await deleteElementById(testContext, ADMIN_USER, createdOrganizationIds[i], ENTITY_TYPE_IDENTITY_ORGANIZATION);
       }
     }
@@ -224,5 +226,33 @@ describe('Organization merge access rules', () => {
     await stixObjectMerge(testContext, knowledgeMerger, target.id, [source.id]);
 
     expect(await storeLoadById(testContext, ADMIN_USER, source.id, ENTITY_TYPE_IDENTITY_SECTOR)).toBeUndefined();
+  });
+
+  it('keeps the target administrators when merging organizations', async () => {
+    const target = await createOrganization('Merge target with an administrator');
+    const source = await createOrganization('Merge source with a leftover administrator');
+    const administrator = await createMember('Merge target administrator', target.id);
+    await editAuthorizedAuthorities(testContext, ADMIN_USER, target.id, [administrator.id]);
+    await editAuthorizedAuthorities(testContext, ADMIN_USER, source.id, ['stale-authority-id']);
+
+    await stixObjectMerge(testContext, accessAdmin, target.id, [source.id]);
+
+    const merged = await storeLoadById<BasicStoreEntityOrganization>(testContext, ADMIN_USER, target.id, ENTITY_TYPE_IDENTITY_ORGANIZATION);
+    expect(merged.authorized_authorities).toEqual([administrator.id]);
+  });
+
+  it('keeps merging organizations with members outside the user entry point', async () => {
+    const target = await createOrganization('Merge deduplicated target');
+    const source = await createOrganization('Merge deduplicated source');
+    await createMember('Merge deduplicated target member', target.id);
+    const sourceAdministrator = await createMember('Merge deduplicated source administrator', source.id);
+    await editAuthorizedAuthorities(testContext, ADMIN_USER, source.id, [sourceAdministrator.id]);
+
+    // The automatic deduplication at creation calls mergeEntities directly, with the connector user
+    await mergeEntities(testContext, knowledgeMerger, target.id, [source.id]);
+
+    expect(await organizationExists(source.id)).toBe(false);
+    const merged = await storeLoadById<BasicStoreEntityOrganization>(testContext, ADMIN_USER, target.id, ENTITY_TYPE_IDENTITY_ORGANIZATION);
+    expect(merged.authorized_authorities ?? []).not.toContain(sourceAdministrator.id);
   });
 });
