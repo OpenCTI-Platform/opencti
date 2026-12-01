@@ -33,7 +33,7 @@ import {
 } from './filtering-constants';
 import { STIX_SIGHTING_RELATIONSHIP } from '../../schema/stixSightingRelationship';
 import { STIX_CORE_RELATIONSHIPS } from '../../schema/stixCoreRelationship';
-import { BadUserInputError, UnsupportedError } from '../../config/errors';
+import { BadUserInputError } from '../../config/errors';
 import { isNotEmptyField } from '../../database/utils';
 import { isInternalId, isValidDate } from '../../schema/schemaUtils';
 import type { AuthContext, AuthUser } from '../../types/user';
@@ -94,14 +94,14 @@ export const checkFilterGroupValuesSyntax = (filterGroup: FilterGroup) => {
   withinFilters.forEach((f) => {
     const { values } = f;
     if (values.length !== 2) {
-      throw UnsupportedError('A filter with "within" operator must have 2 values', { filter: f });
+      throw BadUserInputError('A filter with "within" operator must have 2 values', { filter: f });
     }
     if (values.some((v) => v === null || v === '')) {
-      throw UnsupportedError('A filter with "within" operator must have 2 values', { filter: f });
+      throw BadUserInputError('A filter with "within" operator must have 2 values', { filter: f });
     }
     const relative_date_regex = /^now([-+]\d+[smhHdwMy](\/[smhHdwMy])?)?$/;
     if (values.some((v) => !relative_date_regex.test(v) && !isValidDate(v))) {
-      throw UnsupportedError('The values for filter with "within" operator are not valid: you should provide a datetime or a valid relative date.', { filter: f });
+      throw BadUserInputError('The values for filter with "within" operator are not valid: you should provide a datetime or a valid relative date.', { filter: f });
     }
   });
   // recursively check the syntax of sub filter groups
@@ -499,7 +499,7 @@ const checkFilterKeys = (filterGroup: FilterGroup) => {
 export const checkFiltersFormat = (filterGroup: FilterGroup) => {
   // detect filters in the old format or in a bad format
   if (!isFilterGroupFormatCorrect(filterGroup)) {
-    throw UnsupportedError('Incorrect filters format', { filter: JSON.stringify(filterGroup) });
+    throw BadUserInputError('Incorrect filters format', { filter: JSON.stringify(filterGroup) });
   }
   // check values are in a correct syntax
   checkFilterGroupValuesSyntax(filterGroup);

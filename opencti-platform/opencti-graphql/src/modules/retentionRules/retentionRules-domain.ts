@@ -4,7 +4,7 @@ import { ENTITY_TYPE_RETENTION_RULE, type BasicStoreEntityRetentionRule } from '
 import { generateInternalId, generateStandardId } from '../../schema/identifier';
 import { elIndex, elPaginate } from '../../database/engine';
 import { INDEX_INTERNAL_OBJECTS, READ_INDEX_INTERNAL_OBJECTS, READ_INDEX_HISTORY, READ_STIX_INDICES } from '../../database/utils';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { BadUserInputError, FunctionalError } from '../../config/errors';
 import { utcDate } from '../../utils/format';
 import { RETENTION_MANAGER_USER } from '../../utils/access';
 import { convertFiltersToQueryOptions } from '../../utils/filtering/filtering-resolution';
@@ -71,7 +71,7 @@ export const createRetentionRule = async (context: AuthContext, user: AuthUser, 
   try {
     JSON.parse(filters);
   } catch {
-    throw UnsupportedError('Retention rule must have valid filters');
+    throw BadUserInputError('Retention rule must have valid filters');
   }
   // create the retention rule
   const retentionRuleId = generateInternalId();

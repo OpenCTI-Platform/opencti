@@ -62,7 +62,7 @@ import { STIX_RESOLUTION_MAP_PATHS } from '../filtering-resolution';
 import { extractStixRepresentative } from '../../../database/stix-representative';
 import { type AuthorizedMember, isUserInAuthorizedMember } from '../../access';
 import type { AuthContext, AuthUser } from '../../../types/user';
-import { UnsupportedError } from '../../../config/errors';
+import { BadUserInputError } from '../../../config/errors';
 import type { PirInformation } from '../../../modules/pir/pir-types';
 import { pushAll } from '../../arrayUtil';
 import { getCustomFieldsStixFilterTesters } from '../../../modules/customField/custom-field-stix-utils';
@@ -230,7 +230,7 @@ export const testParticipant = (stix: ReadonlyStix, filter: Filter, changeContex
 export const testAuthorize = (stix: ReadonlyStix, filter: Filter, _changeContext?: { filterKey: string; eventContext: FilterEventContext }) => {
   const restricted_members: AuthorizedMember[] = stix.extensions?.[STIX_EXT_OCTI]?.authorized_members ?? [];
   if (filter.values.length !== 1) {
-    throw UnsupportedError('Filter only support one user in parameter', { filter });
+    throw BadUserInputError('Filter only support one user in parameter', { filter });
   }
   const user = filter.values[0] as AuthUser;
   // TODO Need refactor to really get the right result as BYPASS for now will be always notify

@@ -430,7 +430,7 @@ describe('Playbook resolver standard behavior', () => {
           variables: { id: playbookId, input: addNodeInput },
         },
         'Stix filtering is not compatible with the provided filter key',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
     });
 
@@ -864,7 +864,7 @@ describe('Playbook resolver standard behavior', () => {
           },
         },
         'Stix filtering is not compatible with the provided filter key',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
 
       const playbookDef = await readPlaybookDefinition(playbookId);

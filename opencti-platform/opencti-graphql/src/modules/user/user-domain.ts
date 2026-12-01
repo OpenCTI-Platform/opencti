@@ -19,6 +19,7 @@ import conf, {
 } from '../../config/conf';
 import {
   AuthenticationFailure,
+  BadUserInputError,
   ConfigurationError,
   DatabaseError,
   DraftLockedError,
@@ -1555,7 +1556,7 @@ export const bookmarks = async (context: AuthContext, user: AuthUser, args: Quer
     // check filters are supported
     // i.e. filters can only contain filters with key=entity_type
     if (extractFilterKeys(filters).filter((f) => f !== 'entity_type').length > 0) {
-      throw UnsupportedError('Bookmarks widgets only support filter with key=entity_type.');
+      throw BadUserInputError('Bookmarks widgets only support filter with key=entity_type.');
     }
     // filter the bookmark list according to the filters
     const entityTypeBookmarkTester = {
