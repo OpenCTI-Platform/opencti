@@ -275,13 +275,21 @@ export default defineConfig([
   },
 
   // MUI only renders the `<Name>Icon` test ids in dev: CI runs the e2e on the built front, where they do not exist.
+  // Covers getByTestId with a string, template or regex argument, and data-testid in any selector string.
+  // A test id held in a variable still gets through.
   {
     files: ['tests_e2e/**'],
     rules: {
-      'no-restricted-syntax': ['error', {
-        selector: "CallExpression[callee.property.name='getByTestId'][arguments.0.value=/Icon$/]",
+      'no-restricted-syntax': ['error', ...[
+        "CallExpression[callee.property.name='getByTestId'] > Literal[value=/Icon$/]",
+        "CallExpression[callee.property.name='getByTestId'] > Literal[regex.pattern=/Icon/]",
+        "CallExpression[callee.property.name='getByTestId'] > TemplateLiteral > TemplateElement:last-child[value.raw=/Icon$/]",
+        'Literal[value=/data-testid=.?[A-Za-z]*Icon\\b/]',
+        'TemplateElement[value.raw=/data-testid=.?[A-Za-z]*Icon\\b/]',
+      ].map((selector) => ({
+        selector,
         message: 'MUI icon test ids only exist in dev. Select by role or accessible name instead.',
-      }],
+      }))],
     },
   },
 

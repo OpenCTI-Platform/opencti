@@ -161,10 +161,6 @@ export default class DashboardWidgetsPageModel {
     return this.page.getByTestId(name);
   }
 
-  getItemFromWidgetTimeline(name: string) {
-    return this.page.getByText(name);
-  }
-
   getActionsWidgetsPopover() {
     return this.page.getByLabel('Widget popover of actions');
   }
