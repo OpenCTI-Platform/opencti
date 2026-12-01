@@ -1052,6 +1052,28 @@
         "opencti-platform/opencti-front/src/private/components/common/stix_core_objects/StixCoreObjectContent.tsx",
         "opencti-platform/opencti-front/src/utils/ai/ResponseDialog.tsx"
       ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Connector work list: the bold outcome line above a work's timeline (content-compact-bold), shown by the investigation enrichment Done tab.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/work/ConnectorWorkList.tsx"
+      ]
+    },
+    {
+      "component": "Separator",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Connector work list: the rule between a work's outcome line and its timeline, in the work tooltip.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/work/ConnectorWorkList.tsx"
+      ]
     }
   ]
 }
