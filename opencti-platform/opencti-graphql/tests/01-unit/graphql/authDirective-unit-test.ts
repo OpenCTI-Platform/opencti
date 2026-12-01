@@ -1,10 +1,15 @@
-import { readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { makeExecutableSchema } from '@graphql-tools/schema';
-import { graphql, Kind, parse, print } from 'graphql';
+import { graphql } from 'graphql';
 import { authDirectiveBuilder } from '../../../src/graphql/authDirective';
 import { OPENCTI_ADMIN_UUID } from '../../../src/schema/general';
 import { BYPASS, PUBLIC_DASHBOARD_REFERER } from '../../../src/utils/access';
+import '../../../src/modules/index';
+import { findById, findDraftWorkspacePaginated } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
+import { getWorkflowInstance } from '../../../src/modules/workflow/domain/workflow-domain';
+
+vi.mock('../../../src/modules/draftWorkspace/draftWorkspace-domain');
+vi.mock('../../../src/modules/workflow/domain/workflow-domain');
 
 const typeDefs = `
   directive @auth(for: [String!] = [], and: Boolean = false, forDraft: [String!] = []) on OBJECT | FIELD_DEFINITION
@@ -118,20 +123,31 @@ describe('authDirective - knowledge access in draft only', () => {
     expect(result.data?.draftKnowledge).toBeNull();
     expect(result.errors?.[0]?.message).toBe('You are not allowed to do this.');
   });
+});
 
-  it('declares forDraft KNOWLEDGE on draft workspace queries, except administration and dashboard ones', () => {
-    // Restriction administration and dashboard stats are outside of any draft: base KNOWLEDGE only
-    const baseOnly = ['draftWorkspacesRestricted', 'draftWorkspacesNumber', 'draftWorkspacesTimeSeries', 'draftWorkspacesDistribution'];
-    const doc = parse(readFileSync('src/modules/draftWorkspace/draftWorkspace.graphql', 'utf8'));
-    const queryType = doc.definitions.find((d) => d.kind === Kind.OBJECT_TYPE_DEFINITION && d.name.value === 'Query');
-    const fields = queryType && 'fields' in queryType ? queryType.fields ?? [] : [];
-    expect(fields.length).toBeGreaterThan(0);
-    fields.forEach((field) => {
-      const auth = field.directives?.find((d) => d.name.value === 'auth');
-      const forDraft = auth?.arguments?.find((a) => a.name.value === 'forDraft');
-      const expected = baseOnly.includes(field.name.value) ? undefined : '[KNOWLEDGE]';
-      expect(forDraft && print(forDraft.value), field.name.value).toBe(expected);
+// #20420: the real schema, domains mocked (no database), for a user having knowledge access only in draft
+describe('authDirective - draft workspace access with knowledge only in draft', () => {
+  const run = async (source: string) => {
+    const { default: createSchema } = await import('../../../src/graphql/schema');
+    return graphql({
+      schema: createSchema(),
+      source,
+      contextValue: { user: buildUser({ capabilitiesInDraft: [{ name: 'KNOWLEDGE' }] }), otp_mandatory: false, user_otp_validated: true },
     });
+  };
+  const forbidden = (result: Awaited<ReturnType<typeof run>>) => (result.errors ?? []).filter((e) => e.message === 'You are not allowed to do this.');
+
+  it('grants the draft list, a draft and its workflow instance', async () => {
+    vi.mocked(findDraftWorkspacePaginated).mockResolvedValue({ edges: [], pageInfo: {} } as never);
+    vi.mocked(findById).mockResolvedValue({ id: 'draft-id' } as never);
+    const result = await run('{ draftWorkspaces { edges { cursor } } draftWorkspace(id: "draft-id") { workflowInstance { id } } }');
+    expect(forbidden(result)).toEqual([]);
+    expect(getWorkflowInstance).toHaveBeenCalled();
+  });
+
+  it('denies the dashboard stats, outside of any draft', async () => {
+    const result = await run('{ draftWorkspacesNumber { total } }');
+    expect(forbidden(result)).toHaveLength(1);
   });
 });
 

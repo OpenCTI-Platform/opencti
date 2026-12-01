@@ -17,4 +17,9 @@ describe('DraftStatusChip', () => {
     expect(screen.getByText('validated')).toBeInTheDocument();
     expect(screen.queryByText(/in_progress/i)).not.toBeInTheDocument();
   });
+
+  it('shows open for an open draft without workflow status', () => {
+    testRender(<DraftStatusChip draftStatus="open" />);
+    expect(screen.getByText('open')).toBeInTheDocument();
+  });
 });

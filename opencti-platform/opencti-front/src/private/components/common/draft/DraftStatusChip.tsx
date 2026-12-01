@@ -1,9 +1,10 @@
 import { Chip } from '@filigran/design-system';
 import React from 'react';
 import ItemStatus from '../../../../components/ItemStatus';
+import type { DraftStatus } from '@components/drafts/__generated__/Drafts_node.graphql';
 
 interface DraftStatusChipProps {
-  draftStatus: string | null | undefined;
+  draftStatus: DraftStatus | null | undefined;
   workflowCurrentStatus?: {
     readonly id: string;
     readonly template: {
