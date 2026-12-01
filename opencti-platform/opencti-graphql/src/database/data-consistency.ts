@@ -117,8 +117,8 @@ export const verifyCanMergeOrganizations = async (context: AuthContext, user: Au
   if (sourcesWithMembers.length > 0) {
     const names = sourcesWithMembers.map((source) => `"${source.name}"`).join(', ');
     const message = sourcesWithMembers.length === 1
-      ? `Cannot merge: the organization ${names} still has members. Move them to another organization before merging.`
-      : `Cannot merge: the organizations ${names} still have members. Move them to another organization before merging.`;
+      ? `Cannot merge: the organization ${names} has users in it. Please ensure that this org does not have any members to merge.`
+      : `Cannot merge: the organizations ${names} have users in it. Please ensure that those orgs do not have any members to merge.`;
     throw FunctionalError(message, {
       organizations: sourcesWithMembers.map((source) => ({
         id: source.internal_id,
