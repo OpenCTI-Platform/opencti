@@ -114,6 +114,7 @@ const Message = () => {
     return (
       <Alert
         severity="success"
+        slotProps={{ action: { sx: { alignItems: 'center', paddingTop: 0 } } }}
         action={(
           <>
             <Button
