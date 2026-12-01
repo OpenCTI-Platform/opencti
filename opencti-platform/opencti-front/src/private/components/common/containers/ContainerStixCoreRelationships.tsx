@@ -30,7 +30,9 @@ interface ContainerStixCoreRelationshipsProps {
 
 /**
  * Builds the filters sent to `stixCoreRelationships`, scoped to relationships
- * that belong to the container.
+ * that belong to the container (`objects`) or are directly linked to it
+ * (`fromOrToId`, e.g. an Incident related-to a Request for Takedown created
+ * by a form intake, which is not part of the container's objects).
  */
 export const buildContainerRelationshipsContextFilters = (
   containerId: string,
@@ -38,10 +40,19 @@ export const buildContainerRelationshipsContextFilters = (
 ): FilterGroup => ({
   mode: 'and',
   filters: [
-    { key: 'objects', values: [containerId], operator: 'eq', mode: 'or' },
     { key: 'entity_type', values: ['stix-core-relationship'], operator: 'eq', mode: 'or' },
   ],
-  filterGroups: userFilters && isFilterGroupNotEmpty(userFilters) ? [userFilters] : [],
+  filterGroups: [
+    {
+      mode: 'or',
+      filters: [
+        { key: 'objects', values: [containerId], operator: 'eq', mode: 'or' },
+        { key: 'fromOrToId', values: [containerId], operator: 'eq', mode: 'or' },
+      ],
+      filterGroups: [],
+    },
+    ...(userFilters && isFilterGroupNotEmpty(userFilters) ? [userFilters] : []),
+  ],
 });
 
 const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelationshipsProps> = ({ containerId }) => {
@@ -96,7 +107,7 @@ const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelatio
   );
   const { filters } = viewStorage;
 
-  // 'objects' (container membership) is mandatory and cannot be widened by user filters.
+  // The container scope (membership or direct link) is mandatory and cannot be widened by user filters.
   const userFilters = useRemoveIdAndIncorrectKeysFromFilterGroupObject(filters, ['stix-core-relationship']);
   const contextFilters = buildContainerRelationshipsContextFilters(containerId, userFilters);
 
