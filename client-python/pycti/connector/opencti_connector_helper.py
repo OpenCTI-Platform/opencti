@@ -22,6 +22,7 @@ import base64
 import concurrent.futures
 import copy
 import datetime
+import functools
 import json
 import os
 import queue
@@ -1733,6 +1734,14 @@ class ListenStream(threading.Thread):
         self.recover_iso_date = recover_iso_date
         self.with_inferences = with_inferences
         self.exit_event = threading.Event()
+        # Reported, then raised again: the stream stops on a failing callback as before
+        self._callback_executor = CallbackExecutor(
+            ConnectorInfoErrorCollector(helper.connector_info),
+            helper.connector_logger,
+            helper.metric,
+            reset_on_each_run=False,
+            raise_exceptions=True,
+        )
 
     def run(self) -> None:  # pylint: disable=too-many-branches
         """Execute the stream listening loop.
@@ -1858,7 +1867,14 @@ class ListenStream(threading.Thread):
                             state["start_from"] = str(msg.id)
                             self.helper.set_state(state)
                     else:
-                        self.callback(msg)
+                        try:
+                            self._callback_executor.execute(
+                                functools.partial(self.callback, msg)
+                            )
+                        except Exception:
+                            # The process stops right after: the next ping would never send the error
+                            self.helper.force_ping()
+                            raise
                         # Skip state update if callback manages its own state
                         if not getattr(self.callback, "manages_state", False):
                             state = self.helper.get_state()
@@ -2258,11 +2274,10 @@ class ConnectorInfoErrorCollector(ErrorCollector):
         self._connector_info = connector_info
 
     def add_errors(self, errors: List[_ConnectorRunError]) -> None:
-        # ConnectorInfo.errors is public and holds dicts
-        self._connector_info.errors = [
-            *self._connector_info.errors,
-            *(error.model_dump() for error in errors),
-        ]
+        # One by one under the lock of add_error: the ping thread may be clearing the errors meanwhile.
+        # No error, no change: a run without errors must not turn on the sending of an empty list
+        for error in errors:
+            self._connector_info.add_error(error.code, error.message, error.criticity)
 
     def reset(self) -> None:
         self._connector_info.clear_errors()
