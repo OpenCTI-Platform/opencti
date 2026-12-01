@@ -17,7 +17,7 @@ import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { type BasicStoreEntityPir, ENTITY_TYPE_PIR } from './pir-types';
 import { getEntitiesMapFromCache } from '../../database/cache';
-import { FunctionalError } from '../../config/errors';
+import { ForbiddenAccess, FunctionalError } from '../../config/errors';
 import { isUserCanAccessStoreElement, isUserHasCapabilities, PIRAPI } from '../../utils/access';
 
 /**
@@ -30,7 +30,7 @@ export const getPirWithAccessCheck = async (context: AuthContext, user: AuthUser
   // check capabilities
   const hasCapa = isUserHasCapabilities(user, [PIRAPI]);
   if (!hasCapa) {
-    throw FunctionalError('Unauthorized Pir access', { user: user.id });
+    throw ForbiddenAccess('Unauthorized Pir access');
   }
   // check user has access to the PIR (authorized members)
   if (!pirId) {

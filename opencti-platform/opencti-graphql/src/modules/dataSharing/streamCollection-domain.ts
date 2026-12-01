@@ -3,7 +3,7 @@ import { createEntity, deleteElementById, updateAttribute } from '../../database
 import { pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import { delEditContext, notify, setEditContext } from '../../database/redis';
 import { BUS_TOPICS } from '../../config/conf';
-import { FunctionalError } from '../../config/errors';
+import { ForbiddenAccess, FunctionalError } from '../../config/errors';
 import { isUserHasCapability, MEMBER_ACCESS_RIGHT_VIEW, SETTINGS_SET_ACCESSES, SYSTEM_USER, TAXIIAPI, TAXIIAPI_SETCOLLECTIONS } from '../../utils/access';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { addFilter } from '../../utils/filtering/filtering-utils';
@@ -29,7 +29,7 @@ export const createStreamCollection = async (context: AuthContext, user: AuthUse
     validateFilterGroupForStreamOriginMatch(JSON.parse(input.origin_filters));
   }
   if (input.stream_public && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
-    throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to create a public stream collection');
+    throw ForbiddenAccess('You must have the SETTINGS_SETACCESSES capability to create a public stream collection');
   }
   if (input.stream_public && !input.stream_public_user_id) {
     throw FunctionalError('A user must be configured when the stream collection is public');
@@ -84,7 +84,7 @@ export const streamCollectionEditField = async (context: AuthContext, user: Auth
   }
   const publicFields = ['stream_public', 'stream_public_user_id'];
   if (input.some((item) => publicFields.includes(item.key)) && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
-    throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to modify public stream collection settings');
+    throw ForbiddenAccess('You must have the SETTINGS_SETACCESSES capability to modify public stream collection settings');
   }
   assertSingleSharingInputs(ENTITY_TYPE_STREAM_COLLECTION, input);
   const publicUserIdItem = input.find((item) => item.key === 'stream_public_user_id');

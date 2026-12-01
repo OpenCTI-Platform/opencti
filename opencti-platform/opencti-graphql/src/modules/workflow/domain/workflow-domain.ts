@@ -2834,7 +2834,7 @@ export const triggerWorkflowEvent = async (
 };
 
 const loadWorkflowBypass = async (context: AuthContext, user: AuthUser, entityId: string) => {
-  if (!isBypassUser(user)) throw FunctionalError('BYPASS permission is required');
+  if (!isBypassUser(user)) throw ForbiddenAccess('BYPASS permission is required');
   const entity = await storeLoadById<BasicStoreEntity>(context, user, entityId, 'Basic-Object');
   if (!entity) throw FunctionalError('Entity not found', { entityId });
   const executionContext = bypassDraftContext(context);
@@ -3076,7 +3076,7 @@ export const setWorkflowStatus = async (
   comment?: string | null,
   runtimeParams: Record<string, unknown> = {},
 ): Promise<TriggerResult> => {
-  if (!isBypassUser(user)) throw FunctionalError('BYPASS permission is required');
+  if (!isBypassUser(user)) throw ForbiddenAccess('BYPASS permission is required');
   const entity = await storeLoadById(context, user, entityId, 'Basic-Object');
   if (!entity) throw FunctionalError('Entity not found', { entityId });
   assertEntityWorkflowNotInDraft(context, user, entity);
