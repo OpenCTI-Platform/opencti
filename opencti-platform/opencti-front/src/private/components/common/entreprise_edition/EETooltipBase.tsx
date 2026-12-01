@@ -162,7 +162,12 @@ const EETooltipBase = ({
       <EEGate
         title={title ? t_i18n(title) : undefined}
         label={title ? t_i18n(title) : t_i18n('Enterprise Edition')}
-        onActivate={() => setRequestOpen(true)}
+        onActivate={() => {
+          if (import.meta.env.DEV && !isAdmin && !nonAdminRequest) {
+            console.warn('EETooltipBase: no EERequestContext provider above this gate, a non-admin gets the "ask your administrator" dialog instead of the feedback form');
+          }
+          setRequestOpen(true);
+        }}
       >
         {children}
       </EEGate>

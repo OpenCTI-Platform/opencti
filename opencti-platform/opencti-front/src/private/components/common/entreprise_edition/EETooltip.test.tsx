@@ -5,6 +5,7 @@ import testRender from '../../../../utils/tests/test-render';
 import EETooltip, { renderFeedbackRequest } from './EETooltip';
 import EERequestContext from './EERequestContext';
 import EETooltipBase from './EETooltipBase';
+import TextFieldAskAI from '../form/TextFieldAskAI';
 
 // Gated paths (no Enterprise Edition, or AI not configured): EETooltip wraps
 // `children` in a focusable `role="button"` span that opens the
@@ -26,6 +27,7 @@ vi.mock('../../cases/feedbacks/FeedbackCreation', () => ({
   default: ({ openDrawer }: { openDrawer: boolean }) => (openDrawer ? <div>Feedback form</div> : null),
 }));
 vi.mock('./EnterpriseEditionAgreement', () => ({ default: () => null }));
+vi.mock('../../chatbox/ChatbotContext', () => ({ useChatbot: () => ({ xtmOneConfigured: false }) }));
 
 // A control enabled after the gate mounted, as a form does once its data loads
 const EnabledLater = () => {
@@ -101,20 +103,19 @@ describe('EETooltip', () => {
     expect(await screen.findByText('Feedback form')).toBeInTheDocument();
   });
 
-  it('gives a non-admin the request form the app provides, in its base form', async () => {
+  it('gives a non-admin the request form the app provides from the Ask AI button of a text field', async () => {
     const { user } = testRender(
       <EERequestContext.Provider value={renderFeedbackRequest}>
-        <EETooltipBase title="Some AI feature" forAi>
-          <button type="button">Ask AI</button>
-        </EETooltipBase>
+        <TextFieldAskAI currentValue="Some long enough content" setFieldValue={vi.fn()} format="text" />
       </EERequestContext.Provider>,
     );
 
-    await user.click(screen.getByText('Ask AI'));
+    await user.click(screen.getByRole('button', { name: 'Ask AI' }));
     expect(await screen.findByText('Feedback form')).toBeInTheDocument();
   });
 
   it('sends a non-admin to their administrator when the app provides no request form, in its base form', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { user } = testRender(
       <EETooltipBase title="Some AI feature" forAi>
         <button type="button">Ask AI</button>
@@ -124,6 +125,8 @@ describe('EETooltip', () => {
     await user.click(screen.getByText('Ask AI'));
     expect(await screen.findByText('Please ask your administrator to enable the Enterprise Edition.')).toBeInTheDocument();
     expect(screen.queryByText('Feedback form')).not.toBeInTheDocument();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no EERequestContext provider'));
+    warn.mockRestore();
   });
 
   it('opens the "enable AI" dialog instead of running the wrapped control\'s own action', async () => {
