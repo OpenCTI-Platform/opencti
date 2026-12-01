@@ -56,6 +56,20 @@ jobs:
             yarn knip --dependencies
             '
 
+    - name: Frontend oxlint and oxfmt
+      # Rollout (#13355): only the folders allowlisted in .oxlintrc.json / .oxfmtrc.json are checked.
+      run: |
+        docker run  \
+          --name frontend-oxc \
+          -v ${{ github.workspace }}:/home/workspace \
+          node:22-alpine3.23 \
+          sh -c 'set -eux
+            npm install -g corepack
+            cd /home/workspace/opencti-platform/opencti-front
+            yarn lint:ox
+            yarn fmt:ox:check
+            '
+
     - name: Custom ESLint rules quality checks
       run: |
         docker run  \

@@ -341,6 +341,20 @@ jobs:
             yarn knip --dependencies
         '
 
+    - name: Backend oxlint and oxfmt
+      # Rollout (#13355): only the folders allowlisted in .oxlintrc.json / .oxfmtrc.json are checked.
+      # The builder image only carries the custom rules' package.json, hence the mount of their sources.
+      run: |
+        docker run --name backend-oxc \
+          -v ${{ github.workspace }}/.gitignore:/opt/opencti/.gitignore:ro \
+          -v ${{ github.workspace }}/opencti-platform/eslint-plugin-custom-rules/lib:/opt/opencti/opencti-platform/eslint-plugin-custom-rules/lib:ro \
+          filigran/builder:${{ github.sha }} \
+          sh -c 'set -eux
+            cd /opt/opencti/opencti-platform/opencti-graphql
+            yarn lint:ox
+            yarn fmt:ox:check
+        '
+
     - name: Start unit tests (aka yarn test:ci-unit)
       if: '!cancelled()'
       run: |

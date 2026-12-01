@@ -97,7 +97,7 @@ export default defineConfig([
   {
     plugins: {
       'import-newlines': importNewlines,
-      'custom-rules': { rules: customRules },
+      'custom-rules': customRules,
       '@stylistic': stylistic,
     },
   },
@@ -267,11 +267,14 @@ export default defineConfig([
       'src/private/components/data/Root.tsx',
     ],
     rules: {
-      'no-restricted-syntax': ['error', {
-        selector: "JSXElement[openingElement.name.name='Route'] JSXAttribute[name.name='needs'] > JSXExpressionContainer > ArrayExpression",
-        message: 'Use EntryGuard: a route reads its capabilities from its menu entry, not from a copy.',
-      }],
+      'custom-rules/no-route-needs-literal': 'error',
     },
+  },
+
+  // "migrated": folders moved to oxlint + oxfmt (#13355). ESLint skips them entirely, so devs never get two opinions.
+  // A folder goes here once it is re-included in both .oxlintrc.json and .oxfmtrc.json.
+  {
+    ignores: [],
   },
 
   // Playwright fixtures and the maintenance scripts run in Node, not in a browser, so
