@@ -86,6 +86,24 @@ describe('HTTP secure defaults', () => {
     const httpConfig = await loadHttpConfig({ TRUST_PROXY_ADDRESSES: addresses });
 
     expect(httpConfig.getTrustProxyAddresses()).toEqual(expected);
+    expect(httpConfig.getMalformedTrustProxyAddresses()).toEqual([]);
+  });
+
+  it.each([
+    ['unset', undefined, []],
+    ['an empty JSON array', '[]', []],
+    ['an empty string', '', []],
+    ['false', 'false', []],
+    ['0', '0', []],
+    ['a boolean', 'true', [true]],
+    ['a number', '12', [12]],
+    // Not '[false]': nconf parses environment values twice, which turns a single-entry array into its entry
+    ['an array with a boolean', '["10.0.0.5",false]', [false]],
+    ['an array with a null entry', '["10.0.0.5",null]', [null]],
+  ])('should report the trusted proxies that are not strings, with %s in the environment variable', async (_, addresses, expected) => {
+    const httpConfig = await loadHttpConfig(addresses === undefined ? {} : { TRUST_PROXY_ADDRESSES: addresses });
+
+    expect(httpConfig.getMalformedTrustProxyAddresses()).toEqual(expected);
   });
 
   it('should give the body size in bytes when the option is a number of bytes', async () => {

@@ -2,7 +2,7 @@ import type { Express, NextFunction, Request, Response } from 'express';
 import proxyAddr from 'proxy-addr';
 import { logApp } from '../config/conf';
 import { ConfigurationError } from '../config/errors';
-import { getTrustProxyAddresses, isTrustOnlyListedProxies } from './httpConfig';
+import { getMalformedTrustProxyAddresses, getTrustProxyAddresses, isTrustOnlyListedProxies } from './httpConfig';
 
 const LOOPBACK = 'loopback';
 const PRIVATE_NETWORKS = ['linklocal', 'uniquelocal'];
@@ -16,6 +16,13 @@ const isValidProxyAddress = (address: string) => {
   }
 };
 
+const invalidTrustProxyAddresses = (invalidEntries: unknown[]) => {
+  return ConfigurationError(
+    'Invalid trust_proxy_addresses: each entry must be an IP address, a CIDR range, loopback, linklocal or uniquelocal',
+    { invalid_entries: invalidEntries },
+  );
+};
+
 /**
  * Express "trust proxy" setting: the proxies whose X-Forwarded-For, X-Forwarded-Proto and X-Forwarded-Host headers
  * give the client IP address (req.ip), protocol (req.protocol) and host (req.hostname).
@@ -24,10 +31,7 @@ const isValidProxyAddress = (address: string) => {
 export const compileTrustedProxies = (listedProxies: string[], trustOnlyListedProxies: boolean) => {
   const invalidEntries = listedProxies.filter((address) => !isValidProxyAddress(address));
   if (invalidEntries.length > 0) {
-    throw ConfigurationError(
-      'Invalid trust_proxy_addresses: each entry must be an IP address, a CIDR range, loopback, linklocal or uniquelocal',
-      { invalid_entries: invalidEntries },
-    );
+    throw invalidTrustProxyAddresses(invalidEntries);
   }
   const trustedProxies = trustOnlyListedProxies ? [LOOPBACK, ...listedProxies] : [LOOPBACK, ...PRIVATE_NETWORKS, ...listedProxies];
   return proxyAddr.compile(trustedProxies);
@@ -37,6 +41,10 @@ export const compileTrustedProxies = (listedProxies: string[], trustOnlyListedPr
  * Validates trust_proxy_addresses at startup, before the platform initialization.
  */
 export const checkTrustedProxies = () => {
+  const malformedEntries = getMalformedTrustProxyAddresses();
+  if (malformedEntries.length > 0) {
+    throw invalidTrustProxyAddresses(malformedEntries);
+  }
   compileTrustedProxies(getTrustProxyAddresses(), isTrustOnlyListedProxies());
 };
 

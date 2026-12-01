@@ -85,6 +85,18 @@ describe('checkTrustedProxies', () => {
     expect(() => checkTrustedProxies()).toThrow('Invalid trust_proxy_addresses');
   });
 
+  it('should refuse the trust_proxy_addresses values that are not strings at startup', () => {
+    expect.assertions(2);
+    vi.spyOn(httpConfig, 'getTrustProxyAddresses').mockReturnValue(['10.0.0.5']);
+    vi.spyOn(httpConfig, 'getMalformedTrustProxyAddresses').mockReturnValue([false, null]);
+    try {
+      checkTrustedProxies();
+    } catch (error: any) {
+      expect(error.message).toContain('Invalid trust_proxy_addresses');
+      expect(error.extensions.data.invalid_entries).toEqual([false, null]);
+    }
+  });
+
   it('should accept a valid trust_proxy_addresses at startup', () => {
     vi.spyOn(httpConfig, 'getTrustProxyAddresses').mockReturnValue(['10.0.0.5', 'fd00::/8']);
 
