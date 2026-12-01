@@ -285,7 +285,7 @@ import {
   shouldCheckConfidenceOnRefRelationship,
 } from '../utils/confidence-level';
 import { buildEntityData, buildInnerRelation, buildRelationData } from './data-builder';
-import { isIndividualAssociatedToUser, verifyCanDeleteIndividual, verifyCanDeleteOrganization } from './data-consistency';
+import { isIndividualAssociatedToUser, verifyCanDeleteIndividual, verifyCanDeleteOrganization, verifyCanMergeOrganizations } from './data-consistency';
 import { deleteAllObjectFiles, deleteFile, moveAllFilesFromEntityToAnother, storeFileConverter, uploadToStorage } from './file-storage';
 import { getFileContent } from './raw-file-storage';
 import { getDraftContext } from '../utils/draftContext';
@@ -4708,9 +4708,14 @@ const internalCreateEntityRaw = async (
         }
         return upsertElement(context, user, element, type, resolvedInput, upsertEntityOpts);
       }
-      // Organizations are never merged at creation: their merge depends on their members and on access rights,
-      // so it is left to a user merge. The creation then updates one of them.
-      const isMergeableAtCreation = type !== ENTITY_TYPE_IDENTITY_ORGANIZATION;
+      /**
+       * Applies to a merge of organizations at creation the same rules as to a merge started by a user.
+       */
+      const verifyCanMergeAtCreation = async (targetId: string, sourceIds: string[]) => {
+        if (type === ENTITY_TYPE_IDENTITY_ORGANIZATION) {
+          await verifyCanMergeOrganizations(context, user, targetId, sourceIds);
+        }
+      };
       // If creation is not by a reference
       // We can in best effort try to merge a common stix_id
       const existingByStandard = R.find((e) => e.standard_id === standardId, filteredEntities);
@@ -4724,9 +4729,7 @@ const internalCreateEntityRaw = async (
           const stixIdFinder = (e: BasicStoreBase) => e.standard_id === resolvedInput.stix_id || (e.x_opencti_stix_ids ?? []).includes(resolvedInput.stix_id);
           const existingByGivenStixId = R.find(stixIdFinder, filteredEntities);
           // If the entity exists by the stix id and not the same as the previously founded.
-          if (isMergeableAtCreation
-            && existingByGivenStixId
-            && existingByGivenStixId.internal_id !== existingByStandard.internal_id) {
+          if (existingByGivenStixId && existingByGivenStixId.internal_id !== existingByStandard.internal_id) {
             // Deciding the target
             let mergeTarget = existingByStandard.internal_id;
             let mergeSource = existingByGivenStixId.internal_id;
@@ -4765,6 +4768,7 @@ const internalCreateEntityRaw = async (
               merge_source: mergeSource,
               merge_target: mergeTarget,
             };
+            await verifyCanMergeAtCreation(mergeTarget, [mergeSource]);
             logApp.info('[OPENCTI] [MERGE] Auto merging during creation', mergeInformation);
             await mergeEntities(context, user, mergeTarget, [mergeSource], { locks: participantIds });
           }
@@ -4774,13 +4778,14 @@ const internalCreateEntityRaw = async (
         const cleanInputPatch = cleanEntityForIdsCollision(resolvedInput, type, existingByStandard, otherEntities);
         return upsertElement(context, user, existingByStandard, type, cleanInputPatch, { ...opts, locks: participantIds });
       }
-      if (isMergeableAtCreation && resolvedInput.update === true) {
+      if (resolvedInput.update === true) {
         // The new one is new reference, merge all found entities
         // Target entity is existingByStandard by default or any other
         const target = R.find((e) => e.standard_id === standardId, filteredEntities) || filteredEntities[0];
         const sources = R.filter((e) => e.internal_id !== target.internal_id, filteredEntities);
         hashMergeValidation([target, ...sources]);
         const sourceEntityIds = sources.map((s) => s.internal_id);
+        await verifyCanMergeAtCreation(target.internal_id, sourceEntityIds);
         logApp.info('[OPENCTI] [MERGE] Force merging (update=true) during creation', { target: target.internal_id, sources: sourceEntityIds });
         await mergeEntities(context, user, target.internal_id, sourceEntityIds, { locks: participantIds });
         return upsertElement(context, user, target, type, resolvedInput, { ...opts, locks: participantIds });
