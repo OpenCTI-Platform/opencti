@@ -4678,6 +4678,13 @@ export type ConfigPresetImportCredential = {
   type: Scalars['String']['output'];
 };
 
+export type ConfigPresetImportExpected = {
+  __typename?: 'ConfigPresetImportExpected';
+  code?: Maybe<Scalars['String']['output']>;
+  reason?: Maybe<Scalars['String']['output']>;
+  status: ConfigPresetImportResultStatus;
+};
+
 export type ConfigPresetImportField = {
   __typename?: 'ConfigPresetImportField';
   key: Scalars['String']['output'];
@@ -4691,6 +4698,7 @@ export type ConfigPresetImportItem = {
   dependsOn: Array<ConfigPresetItemReference>;
   exists: Scalars['Boolean']['output'];
   existsAsDefault: Scalars['Boolean']['output'];
+  expected?: Maybe<ConfigPresetImportExpected>;
   fields: Array<ConfigPresetImportField>;
   isDefault: Scalars['Boolean']['output'];
   isEnabled?: Maybe<Scalars['Boolean']['output']>;
@@ -4698,6 +4706,18 @@ export type ConfigPresetImportItem = {
   label: Scalars['String']['output'];
   serviceAccountRequired: Scalars['Boolean']['output'];
   translatable: Scalars['Boolean']['output'];
+};
+
+export type ConfigPresetImportItemConnection = {
+  __typename?: 'ConfigPresetImportItemConnection';
+  edges: Array<ConfigPresetImportItemEdge>;
+  pageInfo: PageInfo;
+};
+
+export type ConfigPresetImportItemEdge = {
+  __typename?: 'ConfigPresetImportItemEdge';
+  cursor: Scalars['String']['output'];
+  node: ConfigPresetImportItem;
 };
 
 export enum ConfigPresetImportOutcome {
@@ -4764,6 +4784,9 @@ export type ConfigPresetImportSession = {
   counts?: Maybe<ConfigPresetImportCounts>;
   file_id: Scalars['ID']['output'];
   outcome?: Maybe<ConfigPresetImportOutcome>;
+  problems: Array<ConfigPresetImportResult>;
+  processed: Scalars['Int']['output'];
+  recent: Array<ConfigPresetImportResult>;
   report_id?: Maybe<Scalars['String']['output']>;
   results: Array<ConfigPresetImportResult>;
   revision: Scalars['Int']['output'];
@@ -4771,6 +4794,7 @@ export type ConfigPresetImportSession = {
   started_at?: Maybe<Scalars['DateTime']['output']>;
   status: ConfigPresetImportSessionStatus;
   total: Scalars['Int']['output'];
+  type_counts: Array<ConfigPresetImportTypeCounts>;
 };
 
 export enum ConfigPresetImportSessionEvent {
@@ -4802,13 +4826,28 @@ export enum ConfigPresetImportSessionStatus {
 
 export type ConfigPresetImportType = {
   __typename?: 'ConfigPresetImportType';
+  conflictsCount: Scalars['Int']['output'];
   description: Scalars['String']['output'];
   group: ConfigPresetExportableGroup;
   items: Array<ConfigPresetImportItem>;
+  itemsPageInfo: PageInfo;
   key: Scalars['String']['output'];
   label: Scalars['String']['output'];
   lockedByEnterpriseEdition: Scalars['Boolean']['output'];
   modes: Array<ConfigImportMode>;
+};
+
+export type ConfigPresetImportTypeCounts = {
+  __typename?: 'ConfigPresetImportTypeCounts';
+  created: Scalars['Int']['output'];
+  failed: Scalars['Int']['output'];
+  group: ConfigPresetExportableGroup;
+  overwritten: Scalars['Int']['output'];
+  skipped: Scalars['Int']['output'];
+  type: Scalars['String']['output'];
+  type_index: Scalars['Int']['output'];
+  type_label: Scalars['String']['output'];
+  unchanged: Scalars['Int']['output'];
 };
 
 export type ConfigPresetItemCredentialsInput = {
@@ -17472,6 +17511,7 @@ export type MeUser = BasicObject & InternalObject & {
   individual_id?: Maybe<Scalars['String']['output']>;
   language?: Maybe<Scalars['String']['output']>;
   lastname?: Maybe<Scalars['String']['output']>;
+  login_history?: Maybe<Array<UserLogin>>;
   max_shareable_marking?: Maybe<Array<MarkingDefinition>>;
   metrics?: Maybe<Array<Maybe<Metric>>>;
   monochrome_labels?: Maybe<Scalars['Boolean']['output']>;
@@ -22123,6 +22163,7 @@ export type NetworkTrafficAddInput = {
 
 export enum NewsFeedCategory {
   BlogPost = 'BLOG_POST',
+  GithubRelease = 'GITHUB_RELEASE',
   Resource = 'RESOURCE'
 }
 
@@ -22130,6 +22171,7 @@ export type NewsFeedCount = {
   __typename?: 'NewsFeedCount';
   blog_post_count?: Maybe<Scalars['Int']['output']>;
   count?: Maybe<Scalars['Int']['output']>;
+  github_release_count?: Maybe<Scalars['Int']['output']>;
   resource_count?: Maybe<Scalars['Int']['output']>;
   user_id?: Maybe<Scalars['String']['output']>;
 };
@@ -22170,6 +22212,7 @@ export type NewsFeedItemMetadata = {
 };
 
 export enum NewsFeedItemsOrdering {
+  Score = '_score',
   CreationDate = 'creation_date',
   NewsFeedType = 'news_feed_type',
   Title = 'title'
@@ -25659,7 +25702,9 @@ export type Query = {
   city?: Maybe<City>;
   configPresetExportableItems: ConfigPresetExportableItemConnection;
   configPresetExportableTypes: Array<ConfigPresetExportableType>;
+  configPresetImportItems: ConfigPresetImportItemConnection;
   configPresetImportPreview: ConfigPresetImportPreview;
+  configPresetImportPreviewProgress?: Maybe<Scalars['Int']['output']>;
   configPresetImportRunning: ConfigPresetImportRunning;
   configPresetImportSession?: Maybe<ConfigPresetImportSession>;
   connector?: Maybe<Connector>;
@@ -25837,6 +25882,7 @@ export type Query = {
   myNotifications?: Maybe<NotificationConnection>;
   myOpinion?: Maybe<Opinion>;
   myUnreadNewsFeedsCount?: Maybe<Scalars['Int']['output']>;
+  myUnreadNewsFeedsCounts?: Maybe<NewsFeedCount>;
   myUnreadNotificationsCount?: Maybe<Scalars['Int']['output']>;
   narrative?: Maybe<Narrative>;
   narratives?: Maybe<NarrativeConnection>;
@@ -26432,7 +26478,24 @@ export type QueryConfigPresetExportableItemsArgs = {
 };
 
 
+export type QueryConfigPresetImportItemsArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
+  conflictsOnly?: InputMaybe<Scalars['Boolean']['input']>;
+  excludedIds?: InputMaybe<Array<Scalars['ID']['input']>>;
+  file_id: Scalars['ID']['input'];
+  first?: InputMaybe<Scalars['Int']['input']>;
+  ids?: InputMaybe<Array<Scalars['ID']['input']>>;
+  search?: InputMaybe<Scalars['String']['input']>;
+  type: Scalars['ID']['input'];
+};
+
+
 export type QueryConfigPresetImportPreviewArgs = {
+  file_id: Scalars['ID']['input'];
+};
+
+
+export type QueryConfigPresetImportPreviewProgressArgs = {
   file_id: Scalars['ID']['input'];
 };
 
@@ -31890,6 +31953,7 @@ export type SecurityCoverageResultAddInput = {
   noTriggerImport?: InputMaybe<Array<InputMaybe<Scalars['Boolean']['input']>>>;
   objectLabel?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   objectMarking?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+  objectOrganization?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
   resultOf: Scalars['String']['input'];
   revoked?: InputMaybe<Scalars['Boolean']['input']>;
   stix_id?: InputMaybe<Scalars['StixId']['input']>;
@@ -32300,6 +32364,7 @@ export type Settings = BasicObject & InternalObject & IntlSettings & ThemeSettin
   platform_ip_whitelist_enabled?: Maybe<Scalars['Boolean']['output']>;
   platform_ip_whitelist_exclusions?: Maybe<Array<Member>>;
   platform_language?: Maybe<Scalars['String']['output']>;
+  platform_login_history_count?: Maybe<Scalars['Int']['output']>;
   platform_login_message?: Maybe<Scalars['String']['output']>;
   platform_map_countries_custom_file?: Maybe<MapCustomFile>;
   platform_map_custom_file?: Maybe<MapCustomFile>;
@@ -39055,6 +39120,13 @@ export type UserInfoMappingInput = {
   name_expr: Scalars['String']['input'];
 };
 
+export type UserLogin = {
+  __typename?: 'UserLogin';
+  id: Scalars['ID']['output'];
+  provider?: Maybe<Scalars['String']['output']>;
+  timestamp: Scalars['DateTime']['output'];
+};
+
 export type UserLoginInput = {
   email: Scalars['String']['input'];
   password: Scalars['String']['input'];
@@ -42089,8 +42161,11 @@ export type ResolversTypes = ResolversObject<{
   ConfigPresetExportableType: ResolverTypeWrapper<ConfigPresetExportableType>;
   ConfigPresetImportCounts: ResolverTypeWrapper<ConfigPresetImportCounts>;
   ConfigPresetImportCredential: ResolverTypeWrapper<ConfigPresetImportCredential>;
+  ConfigPresetImportExpected: ResolverTypeWrapper<ConfigPresetImportExpected>;
   ConfigPresetImportField: ResolverTypeWrapper<ConfigPresetImportField>;
   ConfigPresetImportItem: ResolverTypeWrapper<ConfigPresetImportItem>;
+  ConfigPresetImportItemConnection: ResolverTypeWrapper<ConfigPresetImportItemConnection>;
+  ConfigPresetImportItemEdge: ResolverTypeWrapper<ConfigPresetImportItemEdge>;
   ConfigPresetImportOutcome: ConfigPresetImportOutcome;
   ConfigPresetImportOutput: ResolverTypeWrapper<Omit<ConfigPresetImportOutput, 'entity_settings' | 'results' | 'settings'> & { entity_settings?: Maybe<Array<ResolversTypes['EntitySetting']>>, results: Array<ResolversTypes['ConfigPresetImportResult']>, settings?: Maybe<ResolversTypes['Settings']> }>;
   ConfigPresetImportPreview: ResolverTypeWrapper<ConfigPresetImportPreview>;
@@ -42103,6 +42178,7 @@ export type ResolversTypes = ResolversObject<{
   ConfigPresetImportSessionSelection: ResolverTypeWrapper<ConfigPresetImportSessionSelection>;
   ConfigPresetImportSessionStatus: ConfigPresetImportSessionStatus;
   ConfigPresetImportType: ResolverTypeWrapper<ConfigPresetImportType>;
+  ConfigPresetImportTypeCounts: ResolverTypeWrapper<ConfigPresetImportTypeCounts>;
   ConfigPresetItemCredentialsInput: ConfigPresetItemCredentialsInput;
   ConfigPresetItemMode: ResolverTypeWrapper<ConfigPresetItemMode>;
   ConfigPresetItemModeInput: ConfigPresetItemModeInput;
@@ -43106,6 +43182,7 @@ export type ResolversTypes = ResolversObject<{
   UserEditMutations: ResolverTypeWrapper<Omit<UserEditMutations, 'contextClean' | 'contextPatch' | 'fieldPatch' | 'organizationAdd' | 'organizationDelete' | 'relationAdd' | 'relationDelete'> & { contextClean?: Maybe<ResolversTypes['User']>, contextPatch?: Maybe<ResolversTypes['User']>, fieldPatch?: Maybe<ResolversTypes['User']>, organizationAdd?: Maybe<ResolversTypes['User']>, organizationDelete?: Maybe<ResolversTypes['User']>, relationAdd?: Maybe<ResolversTypes['InternalRelationship']>, relationDelete?: Maybe<ResolversTypes['User']> }>;
   UserInfoMapping: ResolverTypeWrapper<UserInfoMapping>;
   UserInfoMappingInput: UserInfoMappingInput;
+  UserLogin: ResolverTypeWrapper<UserLogin>;
   UserLoginInput: UserLoginInput;
   UserMergeCoverage: ResolverTypeWrapper<UserMergeCoverage>;
   UserMergeCoverageRow: ResolverTypeWrapper<UserMergeCoverageRow>;
@@ -43346,8 +43423,11 @@ export type ResolversParentTypes = ResolversObject<{
   ConfigPresetExportableType: ConfigPresetExportableType;
   ConfigPresetImportCounts: ConfigPresetImportCounts;
   ConfigPresetImportCredential: ConfigPresetImportCredential;
+  ConfigPresetImportExpected: ConfigPresetImportExpected;
   ConfigPresetImportField: ConfigPresetImportField;
   ConfigPresetImportItem: ConfigPresetImportItem;
+  ConfigPresetImportItemConnection: ConfigPresetImportItemConnection;
+  ConfigPresetImportItemEdge: ConfigPresetImportItemEdge;
   ConfigPresetImportOutput: Omit<ConfigPresetImportOutput, 'entity_settings' | 'results' | 'settings'> & { entity_settings?: Maybe<Array<ResolversParentTypes['EntitySetting']>>, results: Array<ResolversParentTypes['ConfigPresetImportResult']>, settings?: Maybe<ResolversParentTypes['Settings']> };
   ConfigPresetImportPreview: ConfigPresetImportPreview;
   ConfigPresetImportResult: ConfigPresetImportItemResult;
@@ -43356,6 +43436,7 @@ export type ResolversParentTypes = ResolversObject<{
   ConfigPresetImportSession: ConfigPresetImportGraphqlSession;
   ConfigPresetImportSessionSelection: ConfigPresetImportSessionSelection;
   ConfigPresetImportType: ConfigPresetImportType;
+  ConfigPresetImportTypeCounts: ConfigPresetImportTypeCounts;
   ConfigPresetItemCredentialsInput: ConfigPresetItemCredentialsInput;
   ConfigPresetItemMode: ConfigPresetItemMode;
   ConfigPresetItemModeInput: ConfigPresetItemModeInput;
@@ -44206,6 +44287,7 @@ export type ResolversParentTypes = ResolversObject<{
   UserEditMutations: Omit<UserEditMutations, 'contextClean' | 'contextPatch' | 'fieldPatch' | 'organizationAdd' | 'organizationDelete' | 'relationAdd' | 'relationDelete'> & { contextClean?: Maybe<ResolversParentTypes['User']>, contextPatch?: Maybe<ResolversParentTypes['User']>, fieldPatch?: Maybe<ResolversParentTypes['User']>, organizationAdd?: Maybe<ResolversParentTypes['User']>, organizationDelete?: Maybe<ResolversParentTypes['User']>, relationAdd?: Maybe<ResolversParentTypes['InternalRelationship']>, relationDelete?: Maybe<ResolversParentTypes['User']> };
   UserInfoMapping: UserInfoMapping;
   UserInfoMappingInput: UserInfoMappingInput;
+  UserLogin: UserLogin;
   UserLoginInput: UserLoginInput;
   UserMergeCoverage: UserMergeCoverage;
   UserMergeCoverageRow: UserMergeCoverageRow;
@@ -45832,6 +45914,12 @@ export type ConfigPresetImportCredentialResolvers<ContextType = any, ParentType 
   type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
+export type ConfigPresetImportExpectedResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportExpected'] = ResolversParentTypes['ConfigPresetImportExpected']> = ResolversObject<{
+  code?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['ConfigPresetImportResultStatus'], ParentType, ContextType>;
+}>;
+
 export type ConfigPresetImportFieldResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportField'] = ResolversParentTypes['ConfigPresetImportField']> = ResolversObject<{
   key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   value?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -45843,6 +45931,7 @@ export type ConfigPresetImportItemResolvers<ContextType = any, ParentType extend
   dependsOn?: Resolver<Array<ResolversTypes['ConfigPresetItemReference']>, ParentType, ContextType>;
   exists?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   existsAsDefault?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  expected?: Resolver<Maybe<ResolversTypes['ConfigPresetImportExpected']>, ParentType, ContextType>;
   fields?: Resolver<Array<ResolversTypes['ConfigPresetImportField']>, ParentType, ContextType>;
   isDefault?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   isEnabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
@@ -45850,6 +45939,16 @@ export type ConfigPresetImportItemResolvers<ContextType = any, ParentType extend
   label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   serviceAccountRequired?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   translatable?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+}>;
+
+export type ConfigPresetImportItemConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportItemConnection'] = ResolversParentTypes['ConfigPresetImportItemConnection']> = ResolversObject<{
+  edges?: Resolver<Array<ResolversTypes['ConfigPresetImportItemEdge']>, ParentType, ContextType>;
+  pageInfo?: Resolver<ResolversTypes['PageInfo'], ParentType, ContextType>;
+}>;
+
+export type ConfigPresetImportItemEdgeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportItemEdge'] = ResolversParentTypes['ConfigPresetImportItemEdge']> = ResolversObject<{
+  cursor?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  node?: Resolver<ResolversTypes['ConfigPresetImportItem'], ParentType, ContextType>;
 }>;
 
 export type ConfigPresetImportOutputResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportOutput'] = ResolversParentTypes['ConfigPresetImportOutput']> = ResolversObject<{
@@ -45898,6 +45997,9 @@ export type ConfigPresetImportSessionResolvers<ContextType = any, ParentType ext
   counts?: Resolver<Maybe<ResolversTypes['ConfigPresetImportCounts']>, ParentType, ContextType>;
   file_id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   outcome?: Resolver<Maybe<ResolversTypes['ConfigPresetImportOutcome']>, ParentType, ContextType>;
+  problems?: Resolver<Array<ResolversTypes['ConfigPresetImportResult']>, ParentType, ContextType>;
+  processed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  recent?: Resolver<Array<ResolversTypes['ConfigPresetImportResult']>, ParentType, ContextType>;
   report_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   results?: Resolver<Array<ResolversTypes['ConfigPresetImportResult']>, ParentType, ContextType>;
   revision?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -45905,6 +46007,7 @@ export type ConfigPresetImportSessionResolvers<ContextType = any, ParentType ext
   started_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   status?: Resolver<ResolversTypes['ConfigPresetImportSessionStatus'], ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  type_counts?: Resolver<Array<ResolversTypes['ConfigPresetImportTypeCounts']>, ParentType, ContextType>;
 }>;
 
 export type ConfigPresetImportSessionSelectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportSessionSelection'] = ResolversParentTypes['ConfigPresetImportSessionSelection']> = ResolversObject<{
@@ -45915,13 +46018,27 @@ export type ConfigPresetImportSessionSelectionResolvers<ContextType = any, Paren
 }>;
 
 export type ConfigPresetImportTypeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportType'] = ResolversParentTypes['ConfigPresetImportType']> = ResolversObject<{
+  conflictsCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   description?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   group?: Resolver<ResolversTypes['ConfigPresetExportableGroup'], ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['ConfigPresetImportItem']>, ParentType, ContextType>;
+  itemsPageInfo?: Resolver<ResolversTypes['PageInfo'], ParentType, ContextType>;
   key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   lockedByEnterpriseEdition?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   modes?: Resolver<Array<ResolversTypes['ConfigImportMode']>, ParentType, ContextType>;
+}>;
+
+export type ConfigPresetImportTypeCountsResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportTypeCounts'] = ResolversParentTypes['ConfigPresetImportTypeCounts']> = ResolversObject<{
+  created?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  failed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  group?: Resolver<ResolversTypes['ConfigPresetExportableGroup'], ParentType, ContextType>;
+  overwritten?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  skipped?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  type_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  type_label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  unchanged?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type ConfigPresetItemModeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetItemMode'] = ResolversParentTypes['ConfigPresetItemMode']> = ResolversObject<{
@@ -50407,6 +50524,7 @@ export type MeUserResolvers<ContextType = any, ParentType extends ResolversParen
   individual_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   language?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   lastname?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  login_history?: Resolver<Maybe<Array<ResolversTypes['UserLogin']>>, ParentType, ContextType>;
   max_shareable_marking?: Resolver<Maybe<Array<ResolversTypes['MarkingDefinition']>>, ParentType, ContextType>;
   metrics?: Resolver<Maybe<Array<Maybe<ResolversTypes['Metric']>>>, ParentType, ContextType>;
   monochrome_labels?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
@@ -51319,6 +51437,7 @@ export type NetworkTrafficResolvers<ContextType = any, ParentType extends Resolv
 export type NewsFeedCountResolvers<ContextType = any, ParentType extends ResolversParentTypes['NewsFeedCount'] = ResolversParentTypes['NewsFeedCount']> = ResolversObject<{
   blog_post_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  github_release_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   resource_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   user_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
@@ -52594,7 +52713,9 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   city?: Resolver<Maybe<ResolversTypes['City']>, ParentType, ContextType, Partial<QueryCityArgs>>;
   configPresetExportableItems?: Resolver<ResolversTypes['ConfigPresetExportableItemConnection'], ParentType, ContextType, RequireFields<QueryConfigPresetExportableItemsArgs, 'type'>>;
   configPresetExportableTypes?: Resolver<Array<ResolversTypes['ConfigPresetExportableType']>, ParentType, ContextType>;
+  configPresetImportItems?: Resolver<ResolversTypes['ConfigPresetImportItemConnection'], ParentType, ContextType, RequireFields<QueryConfigPresetImportItemsArgs, 'file_id' | 'type'>>;
   configPresetImportPreview?: Resolver<ResolversTypes['ConfigPresetImportPreview'], ParentType, ContextType, RequireFields<QueryConfigPresetImportPreviewArgs, 'file_id'>>;
+  configPresetImportPreviewProgress?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType, RequireFields<QueryConfigPresetImportPreviewProgressArgs, 'file_id'>>;
   configPresetImportRunning?: Resolver<ResolversTypes['ConfigPresetImportRunning'], ParentType, ContextType>;
   configPresetImportSession?: Resolver<Maybe<ResolversTypes['ConfigPresetImportSession']>, ParentType, ContextType>;
   connector?: Resolver<Maybe<ResolversTypes['Connector']>, ParentType, ContextType, RequireFields<QueryConnectorArgs, 'id'>>;
@@ -52771,6 +52892,7 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   myNotifications?: Resolver<Maybe<ResolversTypes['NotificationConnection']>, ParentType, ContextType, Partial<QueryMyNotificationsArgs>>;
   myOpinion?: Resolver<Maybe<ResolversTypes['Opinion']>, ParentType, ContextType, RequireFields<QueryMyOpinionArgs, 'id'>>;
   myUnreadNewsFeedsCount?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType, Partial<QueryMyUnreadNewsFeedsCountArgs>>;
+  myUnreadNewsFeedsCounts?: Resolver<Maybe<ResolversTypes['NewsFeedCount']>, ParentType, ContextType>;
   myUnreadNotificationsCount?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   narrative?: Resolver<Maybe<ResolversTypes['Narrative']>, ParentType, ContextType, RequireFields<QueryNarrativeArgs, 'id'>>;
   narratives?: Resolver<Maybe<ResolversTypes['NarrativeConnection']>, ParentType, ContextType, Partial<QueryNarrativesArgs>>;
@@ -53980,6 +54102,7 @@ export type SettingsResolvers<ContextType = any, ParentType extends ResolversPar
   platform_ip_whitelist_enabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   platform_ip_whitelist_exclusions?: Resolver<Maybe<Array<ResolversTypes['Member']>>, ParentType, ContextType>;
   platform_language?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  platform_login_history_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   platform_login_message?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   platform_map_countries_custom_file?: Resolver<Maybe<ResolversTypes['MapCustomFile']>, ParentType, ContextType>;
   platform_map_custom_file?: Resolver<Maybe<ResolversTypes['MapCustomFile']>, ParentType, ContextType>;
@@ -56158,6 +56281,12 @@ export type UserInfoMappingResolvers<ContextType = any, ParentType extends Resol
   name_expr?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
+export type UserLoginResolvers<ContextType = any, ParentType extends ResolversParentTypes['UserLogin'] = ResolversParentTypes['UserLogin']> = ResolversObject<{
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  provider?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  timestamp?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+}>;
+
 export type UserMergeCoverageResolvers<ContextType = any, ParentType extends ResolversParentTypes['UserMergeCoverage'] = ResolversParentTypes['UserMergeCoverage']> = ResolversObject<{
   covered_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   gating_uncovered_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -57093,8 +57222,11 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   ConfigPresetExportableType?: ConfigPresetExportableTypeResolvers<ContextType>;
   ConfigPresetImportCounts?: ConfigPresetImportCountsResolvers<ContextType>;
   ConfigPresetImportCredential?: ConfigPresetImportCredentialResolvers<ContextType>;
+  ConfigPresetImportExpected?: ConfigPresetImportExpectedResolvers<ContextType>;
   ConfigPresetImportField?: ConfigPresetImportFieldResolvers<ContextType>;
   ConfigPresetImportItem?: ConfigPresetImportItemResolvers<ContextType>;
+  ConfigPresetImportItemConnection?: ConfigPresetImportItemConnectionResolvers<ContextType>;
+  ConfigPresetImportItemEdge?: ConfigPresetImportItemEdgeResolvers<ContextType>;
   ConfigPresetImportOutput?: ConfigPresetImportOutputResolvers<ContextType>;
   ConfigPresetImportPreview?: ConfigPresetImportPreviewResolvers<ContextType>;
   ConfigPresetImportResult?: ConfigPresetImportResultResolvers<ContextType>;
@@ -57103,6 +57235,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   ConfigPresetImportSession?: ConfigPresetImportSessionResolvers<ContextType>;
   ConfigPresetImportSessionSelection?: ConfigPresetImportSessionSelectionResolvers<ContextType>;
   ConfigPresetImportType?: ConfigPresetImportTypeResolvers<ContextType>;
+  ConfigPresetImportTypeCounts?: ConfigPresetImportTypeCountsResolvers<ContextType>;
   ConfigPresetItemMode?: ConfigPresetItemModeResolvers<ContextType>;
   ConfigPresetItemReference?: ConfigPresetItemReferenceResolvers<ContextType>;
   ConfigPresetPartialImportOutput?: ConfigPresetPartialImportOutputResolvers<ContextType>;
@@ -57721,6 +57854,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   UserEdge?: UserEdgeResolvers<ContextType>;
   UserEditMutations?: UserEditMutationsResolvers<ContextType>;
   UserInfoMapping?: UserInfoMappingResolvers<ContextType>;
+  UserLogin?: UserLoginResolvers<ContextType>;
   UserMergeCoverage?: UserMergeCoverageResolvers<ContextType>;
   UserMergeCoverageRow?: UserMergeCoverageRowResolvers<ContextType>;
   UserMergeExecutionReport?: UserMergeExecutionReportResolvers<ContextType>;

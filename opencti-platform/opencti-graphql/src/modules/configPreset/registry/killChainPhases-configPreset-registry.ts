@@ -56,6 +56,7 @@ const killChainPhasesImporter: ConfigPresetImporter = {
 // Kill chain phases: paged and searched through the kill chain phase domain. A phase has no copy, an import overwrites.
 export const killChainPhasesFamily: ConfigPresetFamilyDefinition = {
   importer: killChainPhasesImporter,
+  importPaged: true,
   id: KILL_CHAIN_PHASES_FAMILY_ID,
   label: 'Kill chain phases',
   description: 'Kill chains, their phases and their order',

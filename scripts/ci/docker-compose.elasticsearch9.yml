@@ -2,4 +2,4 @@
 # The service keeps its name and its settings: only the image changes.
 services:
   elasticsearch:
-    image: elasticsearch:9.5.5@sha256:a418cab5c89773ab827d1d146e6c95a3658226216d8d934d404c33e7a09a147d
+    image: elasticsearch:9.5.7@sha256:e6d7ea460831636c630a48611b661af5a4fc8e6e1afedd683a81d4ad10486008

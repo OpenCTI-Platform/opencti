@@ -19,7 +19,8 @@ testCreatedCounter.artifact = 5;
 // +2 created and deleted by middleware-test (renames keeping aliases)
 // Includes 23 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // 6 created and deleted by securityCoverage-results-filters-test (5) and vocabulary-coverage-usages-test (1) (tested entities)
-testCreatedCounter['attack-pattern'] = 61;
+// +1 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
+testCreatedCounter['attack-pattern'] = 62;
 // 2 created and deleted by upsert-limit-dates-test
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 testCreatedCounter.campaign = 9;
@@ -70,7 +71,8 @@ testCreatedCounter['kill-chain-phase'] = 9;
 // - 3 created and deleted by investigation-enrichment-test
 // - 3 created and deleted by label-import-test
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
-testCreatedCounter.label = 24;
+// - 4 created and deleted by the config preset import tests (apply 2, cache 1, paging 1)
+testCreatedCounter.label = 28;
 testCreatedCounter.language = 1;
 testCreatedCounter.location = 23; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
 testCreatedCounter['mac-addr'] = 1;
@@ -96,12 +98,15 @@ testCreatedCounter['ssh-key'] = 1;
 // 6 has-covered created by securityCoverage-results-filters-test (5) and vocabulary-coverage-usages-test (1), deleted with their targets
 // +1 subtechnique-of created by attackPattern-test, removed with its sub-technique
 // +1 publishes created by stixCoreObject-test (regardingOf on publishes), removed with its channel
-testCreatedCounter.relationship = 202;
+// +3 has-covered created by securityCoverage-domain-test (covered entities scoped to one result), removed in cascade with their security coverage result
+testCreatedCounter.relationship = 205;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // 2 by securityCoverage-results-filters-test and vocabulary-coverage-usages-test
-testCreatedCounter.report = 87;
+// Plus 1 created and deleted by securityCoverage-domain-test (second covered entity, covered entities scoped to one result)
+// Plus 1 created and deleted by workflow-reset-authorized-members-test
+testCreatedCounter.report = 89;
 testCreatedCounter.sighting = 8; // 3 created and deleted by relations-deduplication-test
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testCreatedCounter.software = 3;
@@ -121,9 +126,13 @@ testCreatedCounter.vulnerability = 21;
 // - 2 created and deleted by enrichment-liveness-test
 // - 10 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // - 2 created and deleted by securityCoverage-results-filters-test and vocabulary-coverage-usages-test, with 3 results (2 + 1)
-testCreatedCounter['security-coverage'] = 39;
+// - 2 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
+// - 1 created and deleted by securityCoverage-domain-test (results restricted by marking)
+testCreatedCounter['security-coverage'] = 42;
 // Includes 10 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-testCreatedCounter['security-coverage-result'] = 35;
+// - 3 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
+// - 3 created and deleted by securityCoverage-domain-test (results restricted by marking)
+testCreatedCounter['security-coverage-result'] = 41;
 
 export const testUpdatedCounter: Record<string, number> = {};
 // Counts for:
@@ -148,7 +157,8 @@ testUpdatedCounter['attack-pattern'] = 11;
 testUpdatedCounter['case-incident'] = 28;
 testUpdatedCounter.feedback = 1;
 // Includes 3 by the has-covered cleanup tests of securityCoverage-utils-test (objects removed)
-testUpdatedCounter.report = 36; // includes 2 by audit-test (audits breakdown), and 1 status written by a transition in workflow-entity-write-test
+// Includes 3 by workflow-reset-authorized-members-test (access restricted, status written, access reset by the transition)
+testUpdatedCounter.report = 39; // includes 2 by audit-test (audits breakdown), and 1 status written by a transition in workflow-entity-write-test
 testUpdatedCounter['course-of-action'] = 3;
 testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;
@@ -215,7 +225,8 @@ testDeletedCounter.artifact = 4;
 // +2 by middleware-test (renames keeping aliases)
 // Includes 23 by the has-covered cleanup tests of securityCoverage-utils-test
 // 6 by securityCoverage-results-filters-test (5) and vocabulary-coverage-usages-test (1)
-testDeletedCounter['attack-pattern'] = 56;
+// +1 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
+testDeletedCounter['attack-pattern'] = 57;
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
 testDeletedCounter.campaign = 5; // 2 by upsert-limit-dates-test
 // 2 by workflow-closing-reason-test merge and external status write cases, the merged source has no delete event
@@ -259,7 +270,8 @@ testDeletedCounter['kill-chain-phase'] = 5;
 // - 3 created and deleted by investigation-enrichment-test
 // - 3 deleted by label-import-test
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
-testDeletedCounter.label = 11;
+// - 4 deleted by the config preset import tests (apply 2, cache 1, paging 1)
+testDeletedCounter.label = 15;
 testDeletedCounter.language = 1;
 testDeletedCounter.location = 18; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
 testDeletedCounter['mac-addr'] = 1;
@@ -283,7 +295,9 @@ testDeletedCounter.relationship = 23; // includes 5 created and deleted by stixR
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 by the has-covered cleanup tests of securityCoverage-utils-test
 // 2 by securityCoverage-results-filters-test and vocabulary-coverage-usages-test
-testDeletedCounter.report = 78;
+// Plus 1 created and deleted by securityCoverage-domain-test (second covered entity, covered entities scoped to one result)
+// Plus 1 created and deleted by workflow-reset-authorized-members-test
+testDeletedCounter.report = 80;
 testDeletedCounter.sighting = 5; // 3 created and deleted by relations-deduplication-test
 testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;
@@ -306,9 +320,13 @@ testDeletedCounter.imsi = 1;
 // - 2 created and deleted by enrichment-liveness-test
 // - 10 by the has-covered cleanup tests of securityCoverage-utils-test
 // - 2 by securityCoverage-results-filters-test and vocabulary-coverage-usages-test, with 3 results (2 + 1)
-testDeletedCounter['security-coverage'] = 37;
+// - 2 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
+// - 1 created and deleted by securityCoverage-domain-test (results restricted by marking)
+testDeletedCounter['security-coverage'] = 40;
 // Includes 10 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter['security-coverage-result'] = 33;
+// - 3 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
+// - 3 created and deleted by securityCoverage-domain-test (results restricted by marking)
+testDeletedCounter['security-coverage-result'] = 39;
 
 export const doTotal = (eventCounter: Record<string, number>) => {
   const allRecordKeys = Object.keys(eventCounter);

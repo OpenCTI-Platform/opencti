@@ -1,6 +1,6 @@
 name: PR add labels
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, reopened, ready_for_review, synchronize]
 jobs:
   check-organization:
@@ -29,25 +29,20 @@ jobs:
           fi
 
   check-migration-label:
-    name: Add migration label when migration files are added or updated
+    name: Save PR number for the migration label workflow
+    # The token is read-only on fork PRs, so pr-add-migration-label.yml adds the label from a workflow_run.
     runs-on: ubuntu-26.04
-    permissions:
-      contents: read
-      pull-requests: write
+    permissions: {}
     steps:
-      - name: Check for changes in migration files and add label
+      - name: Save PR number
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
         run: |
-          # Check if any new files were added in the migrations directory
-          NEW_MIGRATIONS=$(gh pr diff $PR_NUMBER --repo $REPO --name-only | grep '^opencti-platform/opencti-graphql/src/migrations/' || true)
-
-          if [ -n "$NEW_MIGRATIONS" ]; then
-            echo "New migration file(s) detected:"
-            echo "$NEW_MIGRATIONS"
-            gh pr edit "$PR_NUMBER" --repo "$REPO" --add-label "migration" || true
-          else
-            echo "No new migration files found"
-          fi
+          mkdir -p pr
+          echo "$PR_NUMBER" > pr/number
+      - name: Upload PR number
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pr-number
+          path: pr/
+          retention-days: 1
