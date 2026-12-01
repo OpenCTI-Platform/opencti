@@ -414,7 +414,7 @@ type TaskActions = ComponentProps<typeof BackgroundTaskLaunch>['actions'];
 
 interface SelectedElement {
   id: string;
-  entity_type?: string;
+  entity_type?: string | null;
   name?: string;
   aliases?: readonly string[] | null;
   x_opencti_aliases?: readonly string[] | null;
@@ -697,7 +697,7 @@ const DataTableToolBar = ({
       const selectedElementsList = Object.values(selectedElements || {});
       const selectedTypes = R.uniq(selectedElementsList
         .map((o) => o.entity_type)
-        .filter((entity_type) => entity_type !== undefined));
+        .filter((entity_type): entity_type is string => entity_type !== undefined && entity_type !== null));
       enrichType = R.head(selectedTypes);
     }
     // The enrichment is only enabled for a single type
@@ -2171,7 +2171,7 @@ const DataTableToolBar = ({
     const entityTypeFilterValues = getEntityTypeThreeFirstLevelsFilterValues(filters, observableTypes, domainObjectTypes);
     const selectedElementsList = Object.values(selectedElements || {});
     const selectedTypes = R.uniq([...selectedElementsList.map((o) => o.entity_type), ...entityTypeFilterValues]
-      .filter((entity_type): entity_type is string => entity_type !== undefined));
+      .filter((entity_type): entity_type is string => entity_type !== undefined && entity_type !== null));
     return { entityTypeFilterValues, selectedElementsList, selectedTypes };
   };
 
