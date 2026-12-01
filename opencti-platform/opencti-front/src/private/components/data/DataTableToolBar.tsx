@@ -1154,8 +1154,13 @@ const DataTableToolBar = ({
 
   const searchVocabulary = (i: number, category: string, newValue: string) => {
     setActionInputValue(i, newValue);
-    // The query takes no category, every vocabulary is listed whatever the field (as before)
+    // The field is the vocabulary category
     fetchQuery<OpenVocabFieldQuery>(vocabularyQuery, {
+      filters: {
+        mode: 'and',
+        filterGroups: [],
+        filters: [{ key: ['category'], values: [category] }],
+      },
       orderBy: 'name',
       orderMode: 'asc',
     })

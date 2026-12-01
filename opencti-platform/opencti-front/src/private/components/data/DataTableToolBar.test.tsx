@@ -1,11 +1,18 @@
 import React, { ComponentProps } from 'react';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import DataTableToolBar from './DataTableToolBar';
 
 const mocks = vi.hoisted(() => ({
   taskLaunch: vi.fn(),
+  fetchQuery: vi.fn(),
+}));
+
+// The toolbar searches through the application environment, not the test one
+vi.mock('../../../relay/environment', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../relay/environment')>()),
+  fetchQuery: mocks.fetchQuery,
 }));
 
 // The task launcher is replaced to read the task the toolbar asks for
@@ -51,8 +58,13 @@ const lastTask = () => mocks.taskLaunch.mock.lastCall?.[0];
 const toolbarButton = (label: string) => within(screen.getByLabelText(label)).getByRole('button');
 
 describe('DataTableToolBar', () => {
+  beforeEach(() => {
+    mocks.fetchQuery.mockReturnValue({ toPromise: () => Promise.resolve({}) });
+  });
+
   afterEach(() => {
     mocks.taskLaunch.mockReset();
+    mocks.fetchQuery.mockReset();
   });
 
   it('adds the selected elements to a container created from the add in container dialog', () => {
@@ -96,5 +108,23 @@ describe('DataTableToolBar', () => {
     expect(screen.getByText('selected')).toBeInTheDocument();
     expect(screen.queryByLabelText('Delete')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Add in container')).not.toBeInTheDocument();
+  });
+
+  it('offers only the vocabularies of the category of the field to update', async () => {
+    const { user } = testRender(toolbar({
+      selectedElements: { 'case-1': { id: 'case-1', entity_type: 'Case-Incident', name: 'case1' } },
+    }), { userContext });
+
+    fireEvent.click(toolbarButton('Update'));
+    await user.click(screen.getByRole('combobox', { name: /Action type/ }));
+    await user.click(screen.getByRole('option', { name: 'Replace' }));
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(screen.getByRole('option', { name: 'Severity' }));
+    fireEvent.focus(screen.getByRole('combobox', { name: /Select Value/ }));
+
+    const vocabularySearch = mocks.fetchQuery.mock.calls.find(([, variables]) => variables?.orderBy === 'name');
+    expect(vocabularySearch?.[1]).toMatchObject({
+      filters: { filters: [{ key: ['category'], values: ['case_severity_ov'] }] },
+    });
   });
 });
