@@ -66,6 +66,7 @@
   "{count} integrations are degraded": "{count} 件の連携に不具合が発生しています",
   "{count} integrations are not working": "{count} 件の連携が機能していません",
   "{count} items. Compatible with your OpenCTI version.": "{count} 件の項目。お使いの OpenCTI のバージョンと互換性があります。",
+  "{count} items. {incompatible} exported from an incompatible OpenCTI version will not be imported.": "{count} 件の項目。互換性のない OpenCTI のバージョンからエクスポートされた {incompatible} 件はインポートされません。",
   "{count} iterations": "{count} 回の反復",
   "{count} managers": "{count} 件のマネージャ",
   "{count} min read": "読了時間 {count} 分",

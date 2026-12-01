@@ -57,6 +57,7 @@ const previewType = (key: string, label: string, items: unknown[], modes = ['OVE
   items,
   itemsPageInfo: { globalCount: items.length, hasNextPage: false },
   conflictsCount: items.filter((item) => (item as { conflict?: boolean }).conflict).length,
+  incompatibleCount: items.filter((item) => (item as { incompatibility?: string | null }).incompatibility).length,
 });
 const preview = {
   bundle_name: 'Test bundle',
@@ -461,6 +462,8 @@ describe('ConfigPresetImportWizard', () => {
       const banner = within(screen.getByTestId('config-preset-import-item-messages-banner'));
       expect(banner.getByText('Skipped')).toBeInTheDocument();
       expect(banner.getByText(/Exported from a more recent platform: 999.0.0/)).toBeInTheDocument();
+      expect(screen.getByText(/1 exported from an incompatible OpenCTI version will not be imported/)).toBeInTheDocument();
+      expect(screen.queryByText(/Compatible with your OpenCTI version/)).not.toBeInTheDocument();
     });
 
     it('disables Apply with nothing selected', async () => {

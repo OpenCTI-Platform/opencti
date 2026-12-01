@@ -208,7 +208,9 @@ const parseConfigPresetBundle = async (zip: Buffer): Promise<{ bundle: ConfigPre
   checkBundleVersion(metadata.openCTI_version);
   const bundleVersion = metadata.openCTI_version;
   items.forEach((item) => {
-    item.openCTI_version ??= bundleVersion;
+    if (!item.openCTI_version?.trim()) {
+      item.openCTI_version = bundleVersion;
+    }
   });
   // The attachment of an item is the entry of the zip at the path its JSON gives, never a path of the disk. A path that is no entry gives no
   // attachment, and an entry serves one item only.

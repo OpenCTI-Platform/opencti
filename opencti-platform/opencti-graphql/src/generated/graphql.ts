@@ -4830,6 +4830,7 @@ export type ConfigPresetImportType = {
   conflictsCount: Scalars['Int']['output'];
   description: Scalars['String']['output'];
   group: ConfigPresetExportableGroup;
+  incompatibleCount: Scalars['Int']['output'];
   items: Array<ConfigPresetImportItem>;
   itemsPageInfo: PageInfo;
   key: Scalars['String']['output'];
@@ -46023,6 +46024,7 @@ export type ConfigPresetImportTypeResolvers<ContextType = any, ParentType extend
   conflictsCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   description?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   group?: Resolver<ResolversTypes['ConfigPresetExportableGroup'], ParentType, ContextType>;
+  incompatibleCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['ConfigPresetImportItem']>, ParentType, ContextType>;
   itemsPageInfo?: Resolver<ResolversTypes['PageInfo'], ParentType, ContextType>;
   key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;

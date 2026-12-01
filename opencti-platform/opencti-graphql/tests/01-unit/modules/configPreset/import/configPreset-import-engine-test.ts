@@ -133,6 +133,17 @@ describe('Config preset real import of a role in COPY and a group that depends o
     ]);
     expect(importRole).not.toHaveBeenCalled();
   });
+
+  it('fails the group when the role is skipped for the version it was exported with', async () => {
+    const id = roleStandardId('Analyst');
+    withBundle([{ ...roleItem(id), openCTI_version: '999.0.0' }, groupItem]);
+    const { results } = await importInCopy(id);
+    expect(results.map(({ type, status, code, reason }) => [type, status, code, reason])).toEqual([
+      ['roles', 'SKIPPED', 'incompatible_version', 'Exported from a more recent platform: 999.0.0'],
+      ['groups', 'FAILED', 'role_missing', 'Roles could not be imported: Analyst'],
+    ]);
+    expect(importRole).not.toHaveBeenCalled();
+  });
 });
 
 describe('Config preset real import: what the items need is read a slice at a time', () => {

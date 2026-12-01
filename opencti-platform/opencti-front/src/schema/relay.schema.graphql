@@ -2436,6 +2436,7 @@ type ConfigPresetImportType {
   conflictsCount: Int!
   description: String!
   group: ConfigPresetExportableGroup!
+  incompatibleCount: Int!
   items: [ConfigPresetImportItem!]!
   itemsPageInfo: PageInfo!
   key: String!

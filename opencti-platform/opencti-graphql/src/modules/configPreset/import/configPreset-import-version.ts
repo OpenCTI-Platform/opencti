@@ -9,6 +9,7 @@ export const CONFIG_PRESET_MINIMAL_COMPATIBLE_VERSION = '7.261021.0';
 
 // Why the platform cannot import an item, from the version it was exported with; null when it can
 export const getConfigPresetItemIncompatibility = (family: ConfigPresetFamilyDefinition, version: string | undefined): string | null => {
+  // Never undefined once the bundle is parsed (the item takes the version of the bundle): only the items built by hand have none
   if (version === undefined) {
     return null;
   }

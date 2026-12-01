@@ -66,6 +66,7 @@
   "{count} integrations are degraded": "{count} 个集成处于降级状态",
   "{count} integrations are not working": "{count} 个集成无法正常工作",
   "{count} items. Compatible with your OpenCTI version.": "{count} 个项目。与您的 OpenCTI 版本兼容。",
+  "{count} items. {incompatible} exported from an incompatible OpenCTI version will not be imported.": "{count} 个项目。从不兼容的 OpenCTI 版本导出的 {incompatible} 个项目将不会被导入。",
   "{count} iterations": "{count} 次迭代",
   "{count} managers": "{count} 个管理器",
   "{count} min read": "阅读时间 {count} 分钟",

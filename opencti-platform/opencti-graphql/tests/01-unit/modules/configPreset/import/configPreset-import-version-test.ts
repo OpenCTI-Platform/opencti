@@ -41,16 +41,18 @@ describe('Config preset item version compatibility', () => {
     expect(getConfigPresetItemIncompatibility(messagesFamily, 'not-a-version')).toEqual('Unreadable version: not-a-version');
   });
 
-  it('reads the version of each item, the one of the bundle when its file has none', async () => {
+  it('reads the version of each item, the one of the bundle when its file has none or an empty one', async () => {
     const files = {
       ...validBundleFiles(),
       'platform_settings/messages/banner.json': itemFile('platformSettings.messages', 'banner', { platform_banner_text: 'Hi' }, '6.0.0'),
       'platform_settings/messages/login.json': JSON.stringify({ type: 'platformSettings.messages', id: 'login', configuration: {} }),
+      'platform_settings/messages/footer.json': itemFile('platformSettings.messages', 'footer', { platform_banner_text: 'Bye' }, ''),
       'metadata.json': metadataFile(CONFIG_PRESET_MINIMAL_COMPATIBLE_VERSION),
     };
     const bundle = await readConfigPresetBundle(await buildZip(files));
     expect(bundle.items.find(({ id }) => id === 'banner')?.openCTI_version).toEqual('6.0.0');
     expect(bundle.items.find(({ id }) => id === 'login')?.openCTI_version).toEqual(CONFIG_PRESET_MINIMAL_COMPATIBLE_VERSION);
+    expect(bundle.items.find(({ id }) => id === 'footer')?.openCTI_version).toEqual(CONFIG_PRESET_MINIMAL_COMPATIBLE_VERSION);
   });
 
   it('skips an incompatible item without calling its importer, with the reason and the code', async () => {

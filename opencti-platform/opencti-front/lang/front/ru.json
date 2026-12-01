@@ -66,6 +66,7 @@
   "{count} integrations are degraded": "{count} интеграций работают в ограниченном режиме",
   "{count} integrations are not working": "{count} интеграций не работают",
   "{count} items. Compatible with your OpenCTI version.": "Элементов: {count}. Совместимо с вашей версией OpenCTI.",
+  "{count} items. {incompatible} exported from an incompatible OpenCTI version will not be imported.": "Элементов: {count}. Элементов, экспортированных из несовместимой версии OpenCTI, которые не будут импортированы: {incompatible}.",
   "{count} iterations": "{count} итераций",
   "{count} managers": "Менеджеров: {count}",
   "{count} min read": "{count} мин чтения",

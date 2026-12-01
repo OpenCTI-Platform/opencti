@@ -343,6 +343,7 @@ export const buildConfigPresetImportTypes = (
       items,
       itemsPageInfo: pageInfoOf(items.length),
       conflictsCount: items.filter(({ conflict }) => conflict).length,
+      incompatibleCount: items.filter(({ incompatibility }) => incompatibility !== null).length,
     };
   });
 };

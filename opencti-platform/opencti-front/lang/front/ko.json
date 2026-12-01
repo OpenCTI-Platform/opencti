@@ -66,6 +66,7 @@
   "{count} integrations are degraded": "{count}개의 연동 기능이 정상적으로 작동하지 않습니다.",
   "{count} integrations are not working": "{count}개의 연동 기능이 작동하지 않습니다.",
   "{count} items. Compatible with your OpenCTI version.": "{count}개 항목. 사용 중인 OpenCTI 버전과 호환됩니다.",
+  "{count} items. {incompatible} exported from an incompatible OpenCTI version will not be imported.": "{count}개 항목. 호환되지 않는 OpenCTI 버전에서 내보낸 {incompatible}개 항목은 가져오지 않습니다.",
   "{count} iterations": "{count}회 반복",
   "{count} managers": "관리자 {count}개",
   "{count} min read": "{count}분 읽기",

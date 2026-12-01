@@ -66,6 +66,7 @@
   "{count} integrations are degraded": "{count} integrazioni presentano problemi di funzionamento",
   "{count} integrations are not working": "{count} integrazioni non funzionano",
   "{count} items. Compatible with your OpenCTI version.": "{count} elementi. Compatibile con la tua versione di OpenCTI.",
+  "{count} items. {incompatible} exported from an incompatible OpenCTI version will not be imported.": "{count} elementi. {incompatible} esportati da una versione di OpenCTI incompatibile non verranno importati.",
   "{count} iterations": "{count} iterazioni",
   "{count} managers": "{count} gestori",
   "{count} min read": "{count} min di lettura",

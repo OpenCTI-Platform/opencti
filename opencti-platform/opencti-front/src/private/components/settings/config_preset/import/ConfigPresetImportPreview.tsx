@@ -110,6 +110,7 @@ const configPresetImportPreviewQuery = graphql`
           globalCount
         }
         conflictsCount
+        incompatibleCount
       }
     }
   }
@@ -526,6 +527,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     );
   }
   const itemsCount = preview.types.reduce((count, type) => count + type.itemsPageInfo.globalCount, 0);
+  const incompatibleCount = preview.types.reduce((count, type) => count + type.incompatibleCount, 0);
   // The row of an item, in the list of its type and in the sub-view of a type that is listed page by page
   const renderRow = (type: PreviewType, item: PreviewItem) => {
     // The choice is for an item that conflicts with the platform and is imported; the items that do not show nothing
@@ -694,6 +696,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
       <ConfigPresetStickyFooter>
         <ConfigPresetImportMessages
           itemsCount={itemsCount}
+          incompatibleCount={incompatibleCount}
           isOtherImportRunning={isOtherImportRunning}
           startedBy={startedBy}
         />

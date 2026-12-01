@@ -57,6 +57,7 @@
   "{count} integrations are degraded": "{count} integrations are degraded",
   "{count} integrations are not working": "{count} integrations are not working",
   "{count} items. Compatible with your OpenCTI version.": "{count} items. Compatible with your OpenCTI version.",
+  "{count} items. {incompatible} exported from an incompatible OpenCTI version will not be imported.": "{count} items. {incompatible} exported from an incompatible OpenCTI version will not be imported.",
   "{count} iterations": "{count} iterations",
   "{count} managers": "{count} managers",
   "{count} min read": "{count} min read",

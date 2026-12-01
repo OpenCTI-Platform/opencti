@@ -126,6 +126,8 @@ type ConfigPresetImportType {
     itemsPageInfo: PageInfo!
     # How many items of the type conflict with the platform, whatever page they are on.
     conflictsCount: Int!
+    # How many items of the type are skipped for the version they were exported with, whatever page they are on.
+    incompatibleCount: Int!
     # The modes the type supports for an item in conflict; the dialog shows a choice on such an item when there is more than one.
     modes: [ConfigImportMode!]!
 }
