@@ -1,0 +1,3 @@
+-r requirements.txt
+-e ../../client-python
+jsonpatch==1.33
