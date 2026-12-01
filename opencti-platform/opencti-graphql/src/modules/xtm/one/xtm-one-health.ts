@@ -4,9 +4,8 @@ import { getCachedRabbitmqMetrics } from '../../../database/rabbitmq';
 import { getEntitiesListFromCache } from '../../../database/cache';
 import { ENTITY_TYPE_CONNECTOR } from '../../../schema/internalObject';
 import { getPlatformUsageMetrics, withTimeout } from '../../../telemetry/platformHealthMetrics';
-import { isConnectorStopped, refreshConnectorsLiveness } from '../../connector/connector-domain';
+import { findRegularlyPingingConnectors, isConnectorStopped, refreshConnectorsLiveness } from '../../connector/connector-domain';
 import type { CachedConnector } from '../../connector/connector-types';
-import type { IngestionHealthFields } from '../../ingestionHealth/ingestionHealth-types';
 import type { AuthContext, AuthUser } from '../../../types/user';
 
 // The format XTM One reads (XTM-One-Platform/xtm-one dev-docs/platform-health.md, section 5): every key is optional,
@@ -18,7 +17,7 @@ const MAX_CONNECTORS = 500;
 export interface XtmOneHealthConnector {
   id: string;
   name: string;
-  // Expected to report: not stopped and followed by the ingestion health manager, so a silent one is a stale one.
+  // Expected to report: not stopped and pinging continuously, so a silent one is a stale one.
   active: boolean;
   updated_at?: string;
   queue_messages: number;
@@ -57,9 +56,9 @@ export const buildRabbitmqHealth = (stats: { consumers?: number; queues?: Rabbit
   };
 };
 
-type SnapshotConnector = CachedConnector & IngestionHealthFields & { last_seen_at?: string | null };
+type SnapshotConnector = CachedConnector & { last_seen_at?: string | null };
 
-export const buildConnectorsHealth = (registeredConnectors: SnapshotConnector[], queues: RabbitmqQueue[]): XtmOneHealthConnector[] => {
+export const buildConnectorsHealth = (registeredConnectors: SnapshotConnector[], pingingIds: Set<string>, queues: RabbitmqQueue[]): XtmOneHealthConnector[] => {
   const messagesByQueue = new Map(queues.map((queue) => [queue.name, toCount(queue.messages)]));
   return registeredConnectors
     .filter((connector) => connector && !connector.built_in && connector.id)
@@ -68,8 +67,8 @@ export const buildConnectorsHealth = (registeredConnectors: SnapshotConnector[],
       const entry: XtmOneHealthConnector = {
         id: connector.id,
         name: connector.title || connector.name || connector.id,
-        // The ingestion health manager clears the health of a stopped connector at its next run
-        active: !isConnectorStopped(connector) && !!connector.ingestion_health,
+        // A run-and-terminate connector is silent between two runs: no heartbeat is expected from it
+        active: !isConnectorStopped(connector) && pingingIds.has(connector.internal_id),
         queue_messages: (messagesByQueue.get(`${RABBIT_QUEUE_PREFIX}push_${connector.id}`) ?? 0)
           + (messagesByQueue.get(`${RABBIT_QUEUE_PREFIX}listen_${connector.id}`) ?? 0),
       };
@@ -91,8 +90,13 @@ export const buildXtmOneHealthSnapshot = async (context: AuthContext, user: Auth
     snapshot.rabbitmq = buildRabbitmqHealth(stats);
   }
   const connectorsHealth = await collect('connectors', async () => {
-    const cachedConnectors = await getEntitiesListFromCache<SnapshotConnector>(context, user, ENTITY_TYPE_CONNECTOR);
-    return buildConnectorsHealth(await refreshConnectorsLiveness(cachedConnectors), stats?.queues ?? []);
+    // The connectors the ingestion health manager expects a heartbeat from, read the same way
+    const [cachedConnectors, pingingConnectors] = await Promise.all([
+      getEntitiesListFromCache<SnapshotConnector>(context, user, ENTITY_TYPE_CONNECTOR),
+      findRegularlyPingingConnectors(context, user),
+    ]);
+    const pingingIds = new Set(pingingConnectors.map((connector) => connector.internal_id));
+    return buildConnectorsHealth(await refreshConnectorsLiveness(cachedConnectors), pingingIds, stats?.queues ?? []);
   });
   if (connectorsHealth) {
     snapshot.connectors = connectorsHealth;
