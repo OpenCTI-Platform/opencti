@@ -7,7 +7,7 @@ import { rabbitMQIsAlive } from '../database/rabbitmq';
 import { redisGetPlatformUsageMetrics, redisIsAlive } from '../database/redis';
 
 export const HEALTH_DEPENDENCIES = ['elasticsearch', 'storage', 'rabbitmq', 'redis'] as const;
-export type HealthDependency = typeof HEALTH_DEPENDENCIES[number];
+export type HealthDependency = (typeof HEALTH_DEPENDENCIES)[number];
 
 export interface DependencyStatus {
   isAlive: boolean;
@@ -34,10 +34,13 @@ const DEFAULT_DEPENDENCY_CHECK_INTERVAL_MS = 30_000;
 export const DEFAULT_USAGE_METRICS_INTERVAL_MS = 300_000;
 
 const buildInitialStatuses = (): Record<HealthDependency, DependencyStatus> => {
-  return HEALTH_DEPENDENCIES.reduce((statuses, dependency) => {
-    statuses[dependency] = { isAlive: false, error: null, checkedAt: null };
-    return statuses;
-  }, {} as Record<HealthDependency, DependencyStatus>);
+  return HEALTH_DEPENDENCIES.reduce(
+    (statuses, dependency) => {
+      statuses[dependency] = { isAlive: false, error: null, checkedAt: null };
+      return statuses;
+    },
+    {} as Record<HealthDependency, DependencyStatus>,
+  );
 };
 
 const buildInitialUsageMetrics = (): PlatformUsageMetrics => ({ es_used_size: null, s3_used_size: null, queue_consumers: null });
@@ -72,22 +75,24 @@ export const withTimeout = async <T>(promise: Promise<T>, message: string): Prom
 // Only dependencies that have actually been probed can be declared failing:
 // a not-yet-checked dependency is reported through the initialized flag instead.
 export const buildHealthFailures = (statuses: Record<HealthDependency, DependencyStatus>): string[] => {
-  return HEALTH_DEPENDENCIES
-    .filter((dependency) => statuses[dependency].checkedAt !== null && !statuses[dependency].isAlive)
-    .map((dependency) => `${dependency}: ${statuses[dependency].error ?? 'unavailable'}`);
+  return HEALTH_DEPENDENCIES.filter((dependency) => statuses[dependency].checkedAt !== null && !statuses[dependency].isAlive).map(
+    (dependency) => `${dependency}: ${statuses[dependency].error ?? 'unavailable'}`,
+  );
 };
 
 export const refreshDependencyStatus = async (): Promise<void> => {
-  await Promise.all(HEALTH_DEPENDENCIES.map(async (dependency) => {
-    try {
-      await withTimeout(dependencyProbes[dependency](), `Timeout checking ${dependency} health`);
-      dependencyStatuses[dependency] = { isAlive: true, error: null, checkedAt: Date.now() };
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      dependencyStatuses[dependency] = { isAlive: false, error: message, checkedAt: Date.now() };
-      logApp.error('[HEALTH] Dependency check failed', { dependency, cause: error });
-    }
-  }));
+  await Promise.all(
+    HEALTH_DEPENDENCIES.map(async (dependency) => {
+      try {
+        await withTimeout(dependencyProbes[dependency](), `Timeout checking ${dependency} health`);
+        dependencyStatuses[dependency] = { isAlive: true, error: null, checkedAt: Date.now() };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        dependencyStatuses[dependency] = { isAlive: false, error: message, checkedAt: Date.now() };
+        logApp.error('[HEALTH] Dependency check failed', { dependency, cause: error });
+      }
+    }),
+  );
 };
 
 const isNullableNumber = (value: unknown): value is number | null => value === null || typeof value === 'number';
@@ -167,10 +172,13 @@ const registerHealthGauges = () => {
 export const getPlatformHealthStatus = (): PlatformHealthStatus => {
   const initialized = HEALTH_DEPENDENCIES.every((dependency) => dependencyStatuses[dependency].checkedAt !== null);
   const failures = buildHealthFailures(dependencyStatuses);
-  const dependencies = HEALTH_DEPENDENCIES.reduce((states, dependency) => {
-    states[dependency] = dependencyStatuses[dependency].isAlive;
-    return states;
-  }, {} as Record<HealthDependency, boolean>);
+  const dependencies = HEALTH_DEPENDENCIES.reduce(
+    (states, dependency) => {
+      states[dependency] = dependencyStatuses[dependency].isAlive;
+      return states;
+    },
+    {} as Record<HealthDependency, boolean>,
+  );
   return { initialized, isHealthy: initialized && failures.length === 0, failures, dependencies };
 };
 
