@@ -7245,5 +7245,10 @@
   "zero": "zero",
   "Zoom": "Zoom",
   "Zoom in": "Zoom in",
-  "Zoom out": "Zoom out"
+  "Zoom out": "Zoom out",
+  "Overview layouts": "Overview layouts",
+  "Widgets, order and width of the overview of the entity types": "Widgets, order and width of the overview of the entity types",
+  "Export the overview layout": "Export the overview layout",
+  "Import an overview layout": "Import an overview layout",
+  "overview layouts": "overview layouts"
 }

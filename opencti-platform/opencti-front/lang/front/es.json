@@ -7245,5 +7245,10 @@
   "zero": "cero",
   "Zoom": "Zoom",
   "Zoom in": "Ampliar",
-  "Zoom out": "Alejar"
+  "Zoom out": "Alejar",
+  "Overview layouts": "Diseños de la vista general",
+  "Widgets, order and width of the overview of the entity types": "Widgets, orden y ancho de la vista general de los tipos de entidad",
+  "Export the overview layout": "Exportar el diseño de la vista general",
+  "Import an overview layout": "Importar un diseño de la vista general",
+  "overview layouts": "diseños de la vista general"
 }

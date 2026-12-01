@@ -231,6 +231,8 @@ describe('Config preset registry', () => {
       },
       // The dashboards by name, never an investigation
       { id: 'dashboards', label: 'Custom dashboards', description: '', group: 'dashboards', itemIds: [executiveDashboard.standard_id, socDashboard.standard_id] },
+      // The customized overview layouts by entity type: none in the fixtures
+      { id: 'overviewLayouts', label: 'Overview layouts', description: 'Widgets, order and width of the overview of the entity types', group: 'customization', itemIds: [] },
       // The custom views of every entity type, by name
       {
         id: 'customViews',
