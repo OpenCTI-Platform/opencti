@@ -66,6 +66,8 @@ interface BulkState {
   total: number;
   done: number;
   added: CreatedObject[];
+  // Objects its Undo removed
+  removed: CreatedObject[];
   // Its Undo runs
   undoing: boolean;
 }
@@ -157,17 +159,35 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     resolve?.(references);
   };
 
+  // "{count} observables|entities|objects added to|removed from the {containerType}": observables, entities or both
+  // Each key is written in full, for the translation extraction
+  const countedMessage = (objects: CreatedObject[], action: 'added' | 'removed') => {
+    const values = { values: { containerType: containerLabel(), count: objects.length } };
+    const messages = {
+      added: {
+        observables: () => t_i18n('{count} observables added to the {containerType}', values),
+        entities: () => t_i18n('{count} entities added to the {containerType}', values),
+        objects: () => t_i18n('{count} objects added to the {containerType}', values),
+      },
+      removed: {
+        observables: () => t_i18n('{count} observables removed from the {containerType}', values),
+        entities: () => t_i18n('{count} entities removed from the {containerType}', values),
+        objects: () => t_i18n('{count} objects removed from the {containerType}', values),
+      },
+    }[action];
+    if (objects.every(isObservable)) return messages.observables();
+    if (!objects.some(isObservable)) return messages.entities();
+    return messages.objects();
+  };
+
   // With a count even for a single object: the bulk result counts what was created the same way
   const addedMessage = (added: CreatedObject[], withCount = false) => {
-    const values = { containerType: containerLabel(), count: added.length };
     if (added.length === 1 && !withCount) {
       return t_i18n('{entityType} created and added to the {containerType}', {
-        values: { ...values, entityType: t_i18n(`entity_${added[0].entity_type}`) },
+        values: { containerType: containerLabel(), entityType: t_i18n(`entity_${added[0].entity_type}`) },
       });
     }
-    if (added.every(isObservable)) return t_i18n('{count} observables added to the {containerType}', { values });
-    if (!added.some(isObservable)) return t_i18n('{count} entities added to the {containerType}', { values });
-    return t_i18n('{count} objects added to the {containerType}', { values });
+    return countedMessage(added, 'added');
   };
 
   const removedMessage = () => t_i18n('Removed from the {containerType}', { values: { containerType: containerLabel() } });
@@ -212,6 +232,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     bulk.undoing = false;
     const removedIds = removed.map((object) => object.id);
     bulk.added = bulk.added.filter((object) => !removedIds.includes(object.id));
+    bulk.removed.push(...removed);
     // The result dialog was closed meanwhile: a message confirms it, as after a single creation
     if (bulkRef.current !== bulk) {
       if (removed.length > 0 && bulk.added.length === 0) MESSAGING$.notifySuccess(removedMessage());
@@ -219,7 +240,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     }
     setBulkUndoInProgress(false);
     // Some removals failed (already reported): Undo stays for the objects still added
-    if (removed.length > 0 && bulk.added.length === 0) setBulkUndoMessage(removedMessage());
+    if (removed.length > 0 && bulk.added.length === 0) setBulkUndoMessage(countedMessage(bulk.removed, 'removed'));
   };
 
   // The bulk result dialog cannot be closed while objects may still be added
@@ -380,7 +401,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
   // Nothing is added automatically when disabled: the bulk result keeps its own lines
   const bulkCreation: BulkCreationFeedback | undefined = args.disabled ? undefined : {
     onBulkStart: () => {
-      bulkRef.current = { creationsDone: false, flushing: 0, total: 0, done: 0, added: [], undoing: false };
+      bulkRef.current = { creationsDone: false, flushing: 0, total: 0, done: 0, added: [], removed: [], undoing: false };
       setBulkResultMessage(null);
       setBulkUndoInProgress(false);
       setBulkUndoMessage(null);

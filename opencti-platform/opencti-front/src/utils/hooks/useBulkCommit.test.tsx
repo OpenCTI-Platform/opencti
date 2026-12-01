@@ -171,10 +171,10 @@ describe('useBulkCommit', () => {
     });
 
     it('keeps the added line and adds the removed one once undone', () => {
-      renderResult({ onUndo: null, undoInProgress: false, undoMessage: 'Removed from the Report' });
+      renderResult({ onUndo: null, undoInProgress: false, undoMessage: '2 entities removed from the Report' });
 
       expect(screen.getByText('2 entities added to the Report')).toBeDefined();
-      expect(screen.getByText('Removed from the Report')).toBeDefined();
+      expect(screen.getByText('2 entities removed from the Report')).toBeDefined();
     });
 
     it('offers no undo when there is nothing to undo', () => {

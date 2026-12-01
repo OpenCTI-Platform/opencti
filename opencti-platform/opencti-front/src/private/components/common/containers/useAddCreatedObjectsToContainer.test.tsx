@@ -463,7 +463,8 @@ describe('useAddCreatedObjectsToContainer', () => {
       // The result dialog says it, instead of a message: the objects were added, then removed
       expect(notifySuccess).not.toHaveBeenCalled();
       expect(hook.result.current.bulkCreation?.resultMessage).toContain('2 observables added to the');
-      expect(hook.result.current.bulkCreation?.undoMessage).toContain('Removed from the');
+      // Counted as the add
+      expect(hook.result.current.bulkCreation?.undoMessage).toBe('2 observables removed from the Report');
       expect(hook.result.current.bulkCreation?.onUndo).toBeNull();
       expect(hook.result.current.bulkCreation?.undoInProgress).toBe(false);
     });
@@ -540,7 +541,8 @@ describe('useAddCreatedObjectsToContainer', () => {
       await clickUndo(hook);
 
       expect(removedIds()).toEqual(['o2']);
-      expect(hook.result.current.bulkCreation?.undoMessage).toContain('Removed from the');
+      // All the objects removed, over both undos
+      expect(hook.result.current.bulkCreation?.undoMessage).toBe('2 observables removed from the Report');
     });
 
     it('confirms with a message, and does not touch the next bulk, when the dialog is closed during undo', async () => {
