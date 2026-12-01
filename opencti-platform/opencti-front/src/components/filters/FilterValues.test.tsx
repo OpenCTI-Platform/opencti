@@ -11,6 +11,20 @@ vi.mock('../../utils/hooks/useAttributes', () => ({
   default: () => ({ stixCoreObjectTypes: [] }),
 }));
 
+// useFilterDefinition only reads context today, which React does not count in
+// the hook order. A stateful hook here makes a conditional call crash, so the
+// tests catch FilterValues calling it after an early return.
+vi.mock('../../utils/filters/filtersUtils', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../utils/filters/filtersUtils')>();
+  return {
+    ...actual,
+    useFilterDefinition: (...args: Parameters<typeof actual.useFilterDefinition>) => {
+      React.useRef(null);
+      return actual.useFilterDefinition(...args);
+    },
+  };
+});
+
 import FilterValues from './FilterValues';
 import { DashboardVariablesProvider } from '../dashboard/DashboardVariablesContext';
 
@@ -147,6 +161,22 @@ describe('FilterValues', () => {
 
     expect(screen.getByText('Name')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Name' })).not.toBeInTheDocument();
+  });
+
+  // The same element can switch operator (e.g. editing a filter, or a workflow condition re-rendered):
+  // every operator must call the same hooks, or React throws.
+  it.each([
+    ['nil', { operator: 'nil', values: [] }, 'is empty'],
+    ['has_changed', { operator: 'has_changed', values: [] }, 'has changed'],
+  ])('switches between %s and eq without breaking', (_case, special, specialText) => {
+    const nameFilter = (overrides: Partial<Filter>): Filter => ({ id: 'filter-1', key: 'name', operator: 'eq', values: ['alpha'], mode: 'or', ...overrides });
+    const ui = (f: Filter) => <FilterValues label="Name" currentFilter={f} filtersRepresentativesMap={new Map()} />;
+    const { rerender } = testRender(ui(nameFilter(special)), { userContext: plainUserContext });
+    expect(screen.getByText(specialText)).toBeInTheDocument();
+    rerender(ui(nameFilter({})));
+    expect(screen.queryByText(specialText)).toBeNull();
+    rerender(ui(nameFilter(special)));
+    expect(screen.getByText(specialText)).toBeInTheDocument();
   });
 });
 
