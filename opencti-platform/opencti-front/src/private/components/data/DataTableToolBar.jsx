@@ -3156,7 +3156,7 @@ class DataTableToolBar extends Component {
                     this.setState(({ containers }) => ({
                       containers: [...(containers ?? []), element],
                     }));
-                    this.handleChangeActionInputValues(0, null, [
+                    this.handleChangeActionInputValues(0, [
                       ...(actionsInputs[0]?.values ?? []),
                       element,
                     ]);
