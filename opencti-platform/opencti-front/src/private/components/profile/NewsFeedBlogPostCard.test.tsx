@@ -167,6 +167,14 @@ describe('NewsFeedBlogPostCard', () => {
       expect(windowOpen).not.toHaveBeenCalled();
     });
 
+    it('does not open anything when the hub url is not http(s)', async () => {
+      const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
+      const { user } = renderCard(buildItem(), { id: SETTINGS_ID, platform_xtmhub_url: 'ftp://hub.example.com' });
+      await user.click(screen.getByText(TITLE));
+      await user.click(screen.getByRole('img', { name: 'Cover of the article' }));
+      expect(windowOpen).not.toHaveBeenCalled();
+    });
+
     it('does not open anything when the hub url is not configured', async () => {
       const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
       const { user } = renderCard(buildItem(), { id: SETTINGS_ID });

@@ -37,7 +37,9 @@ const NewsFeedBlogPostCard: FunctionComponent<NewsFeedBlogPostCardProps> = ({ it
 
   // FDS-WORKAROUND #99: the Card has no external link target. The article is on the Filigran blog: the card is a
   // button that opens it in a new tab, never in the platform.
-  const openArticle = href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined;
+  // The link is already restricted to a relative path on the configured Hub; the one that is opened must also be http(s).
+  const articleUrl = toSafeHttpUrl(href ?? null);
+  const openArticle = articleUrl ? () => window.open(articleUrl, '_blank', 'noopener,noreferrer') : undefined;
 
   return (
     <Card onClick={openArticle}>
