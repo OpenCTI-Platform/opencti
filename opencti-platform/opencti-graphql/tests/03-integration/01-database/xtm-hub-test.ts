@@ -94,6 +94,7 @@ describe('XTM hub', () => {
           { key: 'xtm_hub_last_connectivity_check', value: [] },
           { key: 'xtm_hub_commercial_model', value: [] },
           { key: 'xtm_hub_organization_name', value: [] },
+          { key: 'xtm_hub_key_enrolled_at', value: [] },
         ],
       );
     });
@@ -160,7 +161,7 @@ describe('XTM hub', () => {
 
       await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
-      expect(xtmHubClientRefreshStatusSpy).toHaveBeenCalledWith(expect.objectContaining({ platformId: 'id', token: xtm_hub_token, platformContract }));
+      expect(xtmHubClientRefreshStatusSpy).toHaveBeenCalledWith(expect.objectContaining({ platformId: 'id', credentials: { kind: 'token', token: xtm_hub_token }, platformContract }));
     });
 
     it('should update is backend reachable to false when xtm hub backend is not reachable', async () => {
@@ -458,7 +459,7 @@ describe('XTM hub', () => {
       expect(autoRegisterSpy).toHaveBeenCalledWith(
         {
           platformId: 'settings_id',
-          platformToken: 'test-token',
+          credentials: { kind: 'token', token: 'test-token' },
           platformUrl: undefined,
           platformTitle: '',
         },
@@ -577,7 +578,7 @@ describe('XTM hub', () => {
     it('should call loadProvisionedNewsFeedItems with correct platform credentials', async () => {
       await loadAndSaveLatestNewsFeed(testContext, HUB_REGISTRATION_MANAGER_USER);
 
-      expect(consumeProvisionedNewsFeedItemsSpy).toHaveBeenCalledWith('settings_id', 'fake-token');
+      expect(consumeProvisionedNewsFeedItemsSpy).toHaveBeenCalledWith('settings_id', { kind: 'token', token: 'fake-token' });
     });
 
     it('should upsert each news feed item for each user', async () => {
