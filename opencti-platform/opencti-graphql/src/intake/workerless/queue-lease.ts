@@ -6,9 +6,10 @@ import { v4 as uuidv4 } from 'uuid';
 // `releaseIdleTicks` ticks, and takes the free queues holding messages, the largest first, while they fit in its
 // share (total load / live platforms), beyond it when it is the least loaded platform or when a queue waited free
 // for STARVING_TICKS ticks (no queue left unconsumed). The load of a queue is its work: the bytes of its messages
-// ready and unacked times the objects per byte of the queue, learned from the messages handled and shared in Redis
-// (task 0050 lead 10: objects per byte vary 500x between queues, a split fair in bytes is not fair in work); a queue
-// never handled counts the mean ratio of the known ones, none known its bytes. Once a ratio is known, bytes stay a
+// ready and unacked times the objects per byte of the queue, learned from the messages decoded (before their writes:
+// the work of a message long to write counts from its start) and shared in Redis (task 0050 lead 10: objects per
+// byte vary 500x between queues, a split fair in bytes is not fair in work); a queue never decoded counts the mean
+// ratio of the known ones, none known its bytes. Once a ratio is known, bytes stay a
 // ceiling: a platform takes no queue that would bring its bytes over BYTES_CEILING shares in bytes (a queue of GBs of
 // few objects does not pile up on one node), unless it holds nothing, is alone, the queue starves (taken by any
 // platform two ticks later: none is left unconsumed), or the queue alone is over the ceiling and the platform holds
@@ -46,10 +47,12 @@ const SHED_TICKS = 3;
 const MOVED_COOLDOWN_TICKS = 6;
 const STARVING_TICKS = 2;
 const SHED_TAKEN_BACK_TICKS = 5 * MOVED_COOLDOWN_TICKS;
-// Work: bytes held at most BYTES_CEILING shares in bytes; the objects and bytes handled per queue lose
-// 1 - WORK_DECAY of their weight per tick (half in about 7 ticks: a queue whose messages change is followed)
+// Work: bytes held at most BYTES_CEILING shares in bytes. The objects per byte of a queue are those of about its last
+// WORK_WINDOW_BYTES decoded: each message of b bytes keeps exp(-b / WORK_WINDOW_BYTES) of the sums before it. Forgotten
+// by bytes, not by time nor by messages: a message weighs its bytes (the load is bytes x ratio), however long it takes
+// to write, and an idle queue keeps its ratio (the order of the prefetch byte budget)
 const BYTES_CEILING = 1.5;
-const WORK_DECAY = 0.9;
+const WORK_WINDOW_BYTES = 256 * 1024 * 1024;
 
 export interface QueueDepth {
   ready: number;
@@ -125,7 +128,8 @@ export interface QueueLease {
   current: () => string[];
   // A queue whose consumer received an event message: marked at once, no other platform joins it
   markOrdered: (queue: string) => Promise<void>;
-  // A message of the queue handled: its objects and bytes, learned at the next tick
+  // A message of the queue decoded: its objects and bytes, published at the next tick. A message run again (requeued,
+  // redelivered after a platform stopped) is told again: a second sample of the queue, the ratio is not biased by it
   recordWork: (queue: string, objects: number, bytes: number) => void;
   release: () => Promise<void>;
 }
@@ -213,25 +217,22 @@ export const createQueueLease = (
   const settleMs = options.settleMs ?? 0;
   // Settling until then (its load not published before: start, Redis flush or failover)
   let settleUntil = -Infinity;
-  // Objects and bytes handled here per queue (decayed), and the queues handled since the last tick
+  // Objects and bytes decoded here per queue (forgotten by bytes), and the queues decoded since the last tick
   const handled = new Map<string, { objects: number; bytes: number }>();
   const handledSince = new Set<string>();
-  // The ratios handled here go to the store; the store's (learned by any platform) count for the others
+  // The ratios decoded here go to the store; the store's (learned by any platform) count for the others
   const learnRatios = async (candidates: string[]) => {
+    const listed = new Set(candidates);
     const fresh = new Map<string, number>();
     handledSince.forEach((queue) => {
       const sums = handled.get(queue);
       if (sums && sums.bytes > 0) fresh.set(queue, sums.objects / sums.bytes);
     });
     handledSince.clear();
-    [...handled].forEach(([queue, sums]) => {
-      sums.objects *= WORK_DECAY;
-      sums.bytes *= WORK_DECAY;
-      if (sums.bytes < 1) handled.delete(queue);
-    });
+    // a queue no longer listed (connector removed): its sums dropped
+    [...handled.keys()].filter((queue) => !listed.has(queue)).forEach((queue) => handled.delete(queue));
     if (fresh.size > 0) await store.publishWorkRatios(fresh);
     const ratios = candidates.length > 0 ? await store.workRatios(candidates) : new Map<string, number>();
-    const listed = new Set(candidates);
     fresh.forEach((ratio, queue) => {
       if (listed.has(queue)) ratios.set(queue, ratio);
     });
@@ -462,8 +463,9 @@ export const createQueueLease = (
     recordWork: (queue, objects, bytes) => {
       if (measure !== 'work' || !(bytes > 0) || !(objects >= 0)) return;
       const sums = handled.get(queue) ?? { objects: 0, bytes: 0 };
-      sums.objects += objects;
-      sums.bytes += bytes;
+      const kept = Math.exp(-bytes / WORK_WINDOW_BYTES);
+      sums.objects = sums.objects * kept + objects;
+      sums.bytes = sums.bytes * kept + bytes;
       handled.set(queue, sums);
       handledSince.add(queue);
     },

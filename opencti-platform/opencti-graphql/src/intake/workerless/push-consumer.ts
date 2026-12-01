@@ -123,11 +123,13 @@ export const consumePushQueues = async (
   listQueues: () => Promise<string[]>,
   deps: PushIntakeDeps,
   options: PushConsumerOptions,
-  // the bytes of the message too: the queue lease learns the objects per byte of each queue (queue-lease.ts)
-  onOutcome: (outcome: PushOutcome, queue: string, bytes: number) => void,
+  onOutcome: (outcome: PushOutcome, queue: string) => void,
   // task 0040 queue lease: told on the first event message of a queue, before it is handled, so that no
   // other platform joins a queue consumed in order (queue-lease.ts)
   onOrdered: (queue: string) => void = () => {},
+  // task 0050 queue lease: the objects and bytes of each message once decoded, before its writes (queue-lease.ts
+  // learns the objects per byte of each queue)
+  onDecoded: (queue: string, objects: number, bytes: number) => void = () => {},
 ): Promise<PushConsumer> => {
   const budget = createByteBudget(options.maxInFlightBytes);
   const prefetchOptions = { initial: options.prefetch, totalBytes: options.prefetchTotalBytes, totalMessages: options.prefetchTotalMessages, max: options.maxPrefetch };
@@ -170,7 +172,7 @@ export const consumePushQueues = async (
     if (!stopped() && await budget.acquire(bytes, entry)) {
       deps.onStage?.('budget', (performance.now() - turn) / 1000, queue);
       try {
-        outcome = await handlePushMessage(data, queue, deps, stopped);
+        outcome = await handlePushMessage(data, queue, deps, stopped, (objects) => onDecoded(queue, objects, bytes));
       } catch (cause) {
         logApp.error(`${LOG_PREFIX} push message handling failed`, { queue, cause });
         outcome = { ack: false, reason: 'transformation_failed', operations: 0, objects: 0 };
@@ -197,7 +199,7 @@ export const consumePushQueues = async (
         logApp.warn(`${LOG_PREFIX} answer failed, the broker redelivers the message`, { queue, cause });
       }
     }
-    onOutcome(outcome, queue, bytes);
+    onOutcome(outcome, queue);
   };
 
   const closeChannel = (channel: amqp.Channel) => {

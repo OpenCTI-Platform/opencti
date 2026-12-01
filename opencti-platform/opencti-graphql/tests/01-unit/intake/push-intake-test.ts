@@ -148,6 +148,20 @@ describe('Worker-less push message', () => {
     expect(h.runs.find((run) => rootOf(run.operation) === 'reportAdd')?.producerFirst).toBe(true);
   });
 
+  it('should tell the object count of a message once decoded, before its writes, and nothing for one undecodable (task 0050)', async () => {
+    const h = intake();
+    const told: string[] = [];
+    const deps: PushIntakeDeps = { ...h.deps, runOperation: async (run) => {
+      told.push('write');
+      return h.deps.runOperation(run);
+    } };
+    await handlePushMessage(pushMessage(bundleOf(malware(1), malware(2), malware(3))), 'q', deps, () => false, (objects) => told.push(`decoded ${objects}`));
+    expect(told).toEqual(['decoded 3', 'write', 'write', 'write']);
+    told.length = 0;
+    await handlePushMessage(null, 'q', deps, () => false, (objects) => told.push(`decoded ${objects}`));
+    expect(told).toEqual([]);
+  });
+
   it('should nack what the worker cannot decode or split, without running anything', async () => {
     const h = intake();
     expect(await handlePushMessage(null, 'q', h.deps)).toMatchObject({ ack: false, reason: 'undecodable' });

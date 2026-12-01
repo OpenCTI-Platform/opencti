@@ -1057,13 +1057,11 @@ const consumeWorkerlessIntake = async (): Promise<ChunkConsumer> => {
         // not read yet: no queue raised (the stop paths are not changed by it)
         holdAtStart: () => orderedQueues.known() === null,
       },
-      (outcome, queue, bytes) => {
-        pushMessagesCounter?.add(1, { outcome: outcome.reason });
-        if (outcome.reason === 'written') lease?.recordWork(queue, outcome.objects, bytes);
-      },
+      (outcome) => pushMessagesCounter?.add(1, { outcome: outcome.reason }),
       (queue) => {
         lease?.markOrdered(queue).catch((cause) => logApp.warn('[OPENCTI-MODULE] Worker-less intake: ordered queue not marked, another platform may join it', { queue, cause }));
       },
+      (queue, objects, bytes) => lease?.recordWork(queue, objects, bytes),
     );
   } catch (err) {
     unsubscribe();

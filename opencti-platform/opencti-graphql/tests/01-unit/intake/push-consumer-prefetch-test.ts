@@ -209,6 +209,26 @@ describe('push consumer prefetch changes (task 0040)', () => {
     expect(consumer.memory()).toEqual({ deliveredBytes: 0, deliveredMessages: 0, handlingBytes: 0, waitingMessages: 0 });
   });
 
+  it('should tell the queue lease the objects and bytes of a message once decoded, before its outcome (task 0050)', async () => {
+    const decoded: [string, number, number][] = [];
+    await consumePushQueues(async () => queues, {} as any, { ...baseOptions, readSizes }, (outcome) => outcomes.push(outcome.reason), () => {}, (queue, objects, bytes) => {
+      decoded.push([queue, objects, bytes]);
+    });
+    await flush();
+    const channel = connection.channels.get(0) as FakeChannel;
+    channel.settle();
+    await flush();
+    channel.deliver(3 * KB);
+    await flush();
+    // the message handling decodes it (mocked here: its callback called by hand), long before it is written
+    const [, , , , onDecoded] = vi.mocked(handlePushMessage).mock.calls.at(-1) as unknown as [unknown, string, unknown, unknown, (objects: number) => void];
+    onDecoded(1200);
+    expect(decoded).toEqual([['push_a', 1200, 3 * KB]]);
+    expect(outcomes).toEqual([]);
+    await answer();
+    expect(outcomes).toEqual(['written']);
+  });
+
   it('should time the wait of a message for its turn and for the byte budget (task 0040)', async () => {
     const stages: string[] = [];
     const consumer = await consumePushQueues(async () => queues, { onStage: (stage: string, _seconds: number, queue: string) => stages.push(`${queue} ${stage}`) } as any, { ...baseOptions, readSizes }, () => {});

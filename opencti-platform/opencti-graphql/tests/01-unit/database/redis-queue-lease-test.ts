@@ -157,6 +157,12 @@ describe('redis queue lease store: the loads of the platforms', () => {
     expect(await redisQueueLeaseStore.workRatios([])).toEqual(new Map());
   });
 
+  it('should drop at its read the ratio of a queue not written for a week', async () => {
+    hashes.set(RATIOS, new Map([['old', `0.5:${1_000_000 - 7 * 86400 * 1000 - 1}`], ['recent', `0.25:${1_000_000 - 1000}`]]));
+    expect(await redisQueueLeaseStore.workRatios(['old', 'recent'])).toEqual(new Map([['recent', 0.25]]));
+    expect(hashes.get(RATIOS)?.has('old')).toBe(false);
+  });
+
   it('should count the platforms registered in the cluster within its expiry (2 min)', async () => {
     cluster.set('a', 1_000_000 - 30_000);
     cluster.set('b', 1_000_000 - 119_000);

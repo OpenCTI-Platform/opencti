@@ -222,7 +222,15 @@ export const stoppedOutcome = (objects = 0): PushOutcome => ({ ack: false, reque
 
 // `stopped`: the message is given back instead of started, checked until its operations are admitted (nothing is
 // written before): after its wait for a transformation slot, and before its write context
-export const handlePushMessage = async (data: Record<string, any> | null, queue: string, deps: PushIntakeDeps, stopped: () => boolean = () => false): Promise<PushOutcome> => {
+// `onDecoded`: its object count once decoded, before its transformation and writes (task 0050 queue lease: the work of
+// a message long to write is known from its start; told again if it runs again, a sample of the queue each time)
+export const handlePushMessage = async (
+  data: Record<string, any> | null,
+  queue: string,
+  deps: PushIntakeDeps,
+  stopped: () => boolean = () => false,
+  onDecoded: (objects: number) => void = () => {},
+): Promise<PushOutcome> => {
   if (!data) {
     return { ack: false, reason: 'undecodable', operations: 0, objects: 0 };
   }
@@ -236,6 +244,7 @@ export const handlePushMessage = async (data: Record<string, any> | null, queue:
     return { ack: false, reason: 'undecodable', operations: 0, objects: 0 };
   }
   const objects = Array.isArray(bundle.objects) ? bundle.objects.length : 0;
+  onDecoded(objects);
   // The worker sends retry number 0 on the first attempt: worker origin (sequencer eligibility)
   const envelope: IntakeEnvelope = { ...intakeEnvelopeOfMessage(data), retry_number: 0 };
   let operations: ChunkOperation[];

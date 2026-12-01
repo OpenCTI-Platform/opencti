@@ -613,7 +613,8 @@ return 0
 const QUEUE_LEASE_NODES_KEY = '{intake}:nodes:work';
 const QUEUE_LEASE_BYTES_NODES_KEY = '{intake}:nodes:bytes';
 const QUEUE_LEASE_LEGACY_NODES_KEY = '{intake}:nodes';
-// objects per byte of each queue (queue-lease.ts), `<ratio>:<published at>`; kept a week after the last write
+// objects per byte of each queue (queue-lease.ts), `<ratio>:<published at>`; a queue's ratio not written for a week
+// is dropped at its next read (connector removed or idle that long), the hash a week after its last write
 const QUEUE_WORK_RATIO_KEY = '{intake}:work_ratio';
 const QUEUE_WORK_RATIO_TTL_S = 7 * 86400;
 const ORDERED_QUEUE_TTL_S = 86400;
@@ -674,10 +675,14 @@ export const redisQueueLeaseStore = {
     const ratios = new Map<string, number>();
     if (queues.length === 0) return ratios;
     const values = await getClientBase().hmget(QUEUE_WORK_RATIO_KEY, ...queues);
+    const stale: string[] = [];
     queues.forEach((queue, i) => {
-      const ratio = Number(values[i]?.split(':')[0]);
-      if (values[i] && Number.isFinite(ratio) && ratio >= 0) ratios.set(queue, ratio);
+      if (!values[i]) return;
+      const [ratio, at] = values[i].split(':').map(Number);
+      if (Date.now() - at > QUEUE_WORK_RATIO_TTL_S * 1000) stale.push(queue);
+      else if (Number.isFinite(ratio) && ratio >= 0) ratios.set(queue, ratio);
     });
+    if (stale.length > 0) await getClientBase().hdel(QUEUE_WORK_RATIO_KEY, ...stale);
     return ratios;
   },
   publishWorkRatios: async (ratios: Map<string, number>) => {

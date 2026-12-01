@@ -1499,18 +1499,79 @@ describe('queue lease load in work (task 0050 lead 10)', () => {
     expect(await split({ measure: 'bytes' }, ratios)).toEqual({ a: ['misp'], b: ['giant1', 'giant2'] });
   });
 
-  it('should learn the objects per byte of the queues it handled, shared at its next tick and decayed', async () => {
+  // the sums kept by a message of b bytes (queue-lease.ts WORK_WINDOW_BYTES)
+  const kept = (bytes: number) => Math.exp(-bytes / (256 * MB));
+
+  it('should learn the objects per byte of the queues it decoded, shared at its next tick, forgotten by bytes', async () => {
     const { store, ratios: learned } = memoryStore();
     const a = platform('a', store, sizedOf({ q1: [10, 10 * MB] }));
     a.lease.recordWork('q1', 1000, MB);
     a.lease.recordWork('q1', 3000, MB);
     a.lease.recordWork('q2', 5, 0); // no bytes: nothing learned
     await a.tick(['q1']);
-    expect(learned).toEqual(new Map([['q1', 2000 / MB]]));
-    // a later message weighs more than the decayed earlier ones
-    a.lease.recordWork('q1', 0, MB);
-    await a.tick(['q1']);
-    expect(learned.get('q1')).toBeCloseTo((4000 * 0.9) / (2 * MB * 0.9 + MB), 12);
+    expect(learned.get('q1')).toBeCloseTo((1000 * kept(MB) + 3000) / (MB * kept(MB) + MB), 12);
+    expect(learned.has('q2')).toBe(false);
+  });
+
+  it('should weigh a message long to write by its bytes, not by its duration: the same ratio with or without idle ticks', async () => {
+    const learn = async (idleTicks: number) => {
+      const { store, ratios: learned } = memoryStore();
+      const a = platform('a', store, sizedOf({ q1: [10, 10 * MB] }));
+      for (let i = 0; i < 300; i += 1) a.lease.recordWork('q1', 100, MB); // small messages, 100 objects per MB, the window full
+      await a.tick(['q1']);
+      const before = learned.get('q1');
+      // ipsum-like: decoded at once, written for 500 s (50 ticks) while nothing else of the queue is decoded
+      for (let i = 0; i < idleTicks; i += 1) await a.tick(['q1']);
+      expect(learned.get('q1')).toBe(before); // an idle queue keeps its ratio
+      a.lease.recordWork('q1', 50000, 25 * MB);
+      await a.tick(['q1']);
+      return learned.get('q1') as number;
+    };
+    const ratio = await learn(50);
+    expect(ratio).toBe(await learn(0));
+    // 25 MB in a window of 256 MB (~177 MB kept): the giant (2,000 objects per MB) moves the ratio by its share of the
+    // bytes (~356 per MB), it does not replace it
+    expect(ratio * MB).toBeGreaterThan(300);
+    expect(ratio * MB).toBeLessThan(400);
+  });
+
+  it('should keep the ratio of a queue mixing giant and small messages within a narrow band', async () => {
+    const { store, ratios: learned } = memoryStore();
+    const a = platform('a', store, sizedOf({ q1: [10, 10 * MB] }));
+    const seen: number[] = [];
+    for (let i = 0; i < 200; i += 1) {
+      if (i % 2 === 0) a.lease.recordWork('q1', 50000, 25 * MB);
+      else for (let j = 0; j < 25; j += 1) a.lease.recordWork('q1', 100, MB);
+      await a.tick(['q1']);
+      seen.push(learned.get('q1') as number);
+    }
+    const steady = seen.slice(100);
+    // the queue's bytes: half giants (2,000 objects per MB), half small (100): ~1,050 per MB, swinging less than 25%
+    expect(Math.max(...steady) / Math.min(...steady)).toBeLessThan(1.25);
+  });
+
+  it('should not ping-pong queues between platforms when the ratio of a queue swings by 20% every tick', async () => {
+    const { store, ratios: learned } = memoryStore();
+    const d = sizedOf({ qa: [500, 100 * MB], qb: [500, 100 * MB], qc: [500, 100 * MB] });
+    const a = platform('a', store, d);
+    const b = platform('b', store, d);
+    const all = ['qa', 'qb', 'qc'];
+    all.forEach((queue) => learned.set(queue, 100 / MB));
+    const moves = () => [...a.events, ...b.events].filter(([event]) => event === 'shed').length;
+    for (let i = 0; i < 20; i += 1) {
+      learned.set('qa', (i % 2 === 0 ? 120 : 80) / MB);
+      await a.tick(all, view(all));
+      await b.tick(all, view(all));
+    }
+    // 2 queues against 1 whatever the ratio: one shed at most, when the swing makes the gap larger than a queue
+    expect(moves()).toBeLessThanOrEqual(1);
+    const settled = moves();
+    for (let i = 20; i < 60; i += 1) {
+      learned.set('qa', (i % 2 === 0 ? 120 : 80) / MB);
+      await a.tick(all, view(all));
+      await b.tick(all, view(all));
+    }
+    expect(moves()).toBe(settled);
   });
 
   it('should learn nothing with the bytes measure', async () => {
