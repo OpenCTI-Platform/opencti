@@ -6,7 +6,7 @@ import { type EntityOptions, fullEntitiesList, pageEntitiesConnection, pageRegar
 import { BUS_TOPICS, extendedErrors, logApp } from '../../config/conf';
 import { notify } from '../../database/redis';
 import { checkIndicatorSyntax } from '../../python/pythonBridge';
-import { DatabaseError, DOC_INCORRECT_INDICATOR_FORMAT, DOC_INDICATOR_PATTERN_EXCLUDED, FunctionalError, ValidationError } from '../../config/errors';
+import { DOC_INCORRECT_INDICATOR_FORMAT, DOC_INDICATOR_PATTERN_EXCLUDED, FunctionalError, ValidationError } from '../../config/errors';
 import { isStixCyberObservable } from '../../schema/stixCyberObservable';
 import { RELATION_BASED_ON, RELATION_INDICATES } from '../../schema/stixCoreRelationship';
 import {
@@ -379,8 +379,8 @@ export const addIndicator = async (context: AuthContext, user: AuthUser, indicat
     observablesToLink = indicator.basedOn;
   }
   if (!validPeriod) {
-    throw DatabaseError('You cant create an indicator with valid_until less than valid_from', {
-      input: finalIndicatorToCreate,
+    throw ValidationError('You cant create an indicator with valid_until less than valid_from', 'valid_until', {
+      ...extendedErrors({ input: finalIndicatorToCreate }),
     });
   }
   const created = await createEntity(context, user, finalIndicatorToCreate, ENTITY_TYPE_INDICATOR);
