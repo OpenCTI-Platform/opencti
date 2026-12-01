@@ -89,4 +89,12 @@ describe('DataTableToolBar', () => {
 
     expect(lastTask()).toMatchObject({ display: true, actions: [{ type: 'DELETE' }] });
   });
+
+  it('hides the edit buttons when they are not to be displayed, as in a draft the user cannot edit', () => {
+    testRender(toolbar({ displayEditButtons: false }), { userContext });
+
+    expect(screen.getByText('selected')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Delete')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Add in container')).not.toBeInTheDocument();
+  });
 });

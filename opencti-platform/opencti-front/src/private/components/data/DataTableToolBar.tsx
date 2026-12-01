@@ -467,7 +467,7 @@ interface DataTableToolBarProps {
   removeAuthMembersEnabled?: boolean;
   removeFromDraftEnabled?: boolean;
   markAsReadEnabled?: boolean;
-  // Not read: the edit buttons have always been displayed, whatever this value
+  // Hidden in a draft the user cannot edit
   displayEditButtons?: boolean;
   taskScope?: string;
 }
@@ -496,6 +496,7 @@ const DataTableToolBar = ({
   markAsReadEnabled,
   warning,
   warningMessage,
+  displayEditButtons = true,
   taskScope,
 }: DataTableToolBarProps) => {
   const { t_i18n } = useFormatter();
@@ -555,7 +556,6 @@ const DataTableToolBar = ({
   const [killChainPhases, setKillChainPhases] = useState<ActionOption[]>([]);
   const [groups, setGroups] = useState<ActionOption[]>([]);
   const [promoteToContainer, setPromoteToContainer] = useState(false);
-  const displayEditButtons = true;
 
   // Only the response of the last query is kept, an older one is stale
   const workflowQueryId = useRef(0);
