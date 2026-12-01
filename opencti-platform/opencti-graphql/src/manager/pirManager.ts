@@ -22,7 +22,7 @@ import { checkSavedFilterGroupForStixMatch, isStixMatchFilterGroup } from '../ut
 import { STIX_TYPE_RELATION } from '../schema/general';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
 import type { AuthContext } from '../types/user';
-import { error, FunctionalError, UNSUPPORTED_ERROR } from '../config/errors';
+import { BAD_USER_INPUT_ERROR, error, FunctionalError } from '../config/errors';
 import { type BasicStoreEntityPir, ENTITY_TYPE_PIR, type ParsedPir, type ParsedPirCriterion, type StoreEntityPir } from '../modules/pir/pir-types';
 import { constructFinalPirFilters, parsePir } from '../modules/pir/pir-utils';
 import { getEntitiesListFromCache } from '../database/cache';
@@ -118,10 +118,10 @@ const checkPirStreamMatchability = async (context: AuthContext, pir: ParsedPir):
       await checkSavedFilterGroupForStixMatch(context, PIR_MANAGER_USER, filterGroup);
     } catch (err) {
       // Only an invalid filter makes the Pir not matchable, any other error must surface as before
-      if (!(err instanceof GraphQLError && err.extensions.code === UNSUPPORTED_ERROR)) throw err;
+      if (!(err instanceof GraphQLError && err.extensions.code === BAD_USER_INPUT_ERROR)) throw err;
       // Keep only the filter key: the other error data (filter, availableFilters) may hold intelligence values
       const { key } = (err.extensions.data ?? {}) as { key?: string };
-      const cause = error(UNSUPPORTED_ERROR, err.message, { key });
+      const cause = error(BAD_USER_INPUT_ERROR, err.message, { key });
       cause.stack = err.stack;
       return { matchable: false, cause, filtersLocation };
     }

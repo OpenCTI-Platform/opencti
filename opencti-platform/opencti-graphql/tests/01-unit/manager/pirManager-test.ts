@@ -71,7 +71,7 @@ describe('Pir manager', () => {
       expect(meta.pirId).toEqual('pir-criterion');
       expect(meta.filtersLocation).toEqual('pir_criteria[0]');
       expect(meta.cause.message).toEqual('Stix filtering is not compatible with the provided filter key');
-      expect(meta.cause.extensions).toEqual({ code: 'UNSUPPORTED_ERROR', data: { key: '["regardingOf"]' } });
+      expect(meta.cause.extensions).toEqual({ code: 'BAD_USER_INPUT_ERROR', data: { key: '["regardingOf"]' } });
     });
 
     it('should reject a Pir with a Pir filter key not supported in stix matching', async () => {

@@ -2,27 +2,27 @@ import type { Filter, FilterGroup } from '../../../generated/graphql';
 import type { ActivityStreamEvent } from '../../../types/event';
 import { FILTER_WITH_EVENTS_KEY_TESTERS_MAP } from './activity-event-testers';
 import { testFilterGroup } from '../boolean-logic-engine';
-import { UnsupportedError } from '../../../config/errors';
+import { BadUserInputError } from '../../../config/errors';
 
 // ----------------------------------------------------------------------------------------------------------------------
 
 // Validate Filter in case of comparison against an event
 export const validateFilterForActivityEventMatch = (filter: Filter) => {
   if (!Array.isArray(filter.key)) {
-    throw UnsupportedError('The provided filter key is not an array', { key: JSON.stringify(filter.key) });
+    throw BadUserInputError('The provided filter key is not an array', { key: JSON.stringify(filter.key) });
   }
   if (filter.key.length !== 1) {
-    throw UnsupportedError('Activity Stream Event filtering can only be executed on a unique filter key', { key: JSON.stringify(filter.key) });
+    throw BadUserInputError('Activity Stream Event filtering can only be executed on a unique filter key', { key: JSON.stringify(filter.key) });
   }
   if (FILTER_WITH_EVENTS_KEY_TESTERS_MAP[filter.key[0]] === undefined) {
     const availableFilters = JSON.stringify(Object.keys(FILTER_WITH_EVENTS_KEY_TESTERS_MAP));
-    throw UnsupportedError('Activity Stream Event filtering is not compatible with the provided filter key', { key: JSON.stringify(filter.key), availableFilters });
+    throw BadUserInputError('Activity Stream Event filtering is not compatible with the provided filter key', { key: JSON.stringify(filter.key), availableFilters });
   }
 };
 
 export const validateFilterGroupForActivityEventMatch = (filterGroup: FilterGroup) => {
   if (!filterGroup?.filterGroups || !filterGroup?.filters) {
-    throw UnsupportedError('Unrecognized filter format; expecting FilterGroup');
+    throw BadUserInputError('Unrecognized filter format; expecting FilterGroup');
   }
   filterGroup.filters.forEach((f) => validateFilterForActivityEventMatch(f));
   filterGroup.filterGroups.forEach((fg) => validateFilterGroupForActivityEventMatch(fg));

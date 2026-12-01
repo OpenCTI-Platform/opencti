@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { BAD_USER_INPUT_ERROR } from '../../../../src/config/errors';
 import * as cacheModule from '../../../../src/database/cache';
 import { deletedCustomFieldStixFilterTester } from '../../../../src/modules/customField/custom-field-stix-utils';
 import { validateFilterGroupForStixMatch } from '../../../../src/utils/filtering/filtering-stix/stix-filtering';
@@ -37,6 +38,9 @@ describe('Stix filters on a deleted custom field', () => {
 
   it('still rejects an unknown filter key that is not a custom field', async () => {
     await expect(validateFilterGroupForStixMatch(CONTEXT, USER, makeFilterGroup('unknown_key', 'eq', ['a'])))
-      .rejects.toThrow('Stix filtering is not compatible with the provided filter key');
+      .rejects.toMatchObject({
+        message: 'Stix filtering is not compatible with the provided filter key',
+        extensions: { code: BAD_USER_INPUT_ERROR, data: { http_status: 400 } },
+      });
   });
 });

@@ -1,6 +1,6 @@
 import * as R from 'ramda';
 import { cursorToOffset, getIndicesToQuery, isEmptyField, isNotEmptyField, READ_DATA_INDICES, READ_INDEX_STIX_DOMAIN_OBJECTS, READ_RELATIONSHIPS_INDICES } from './utils';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { BadUserInputError, FunctionalError, UnsupportedError } from '../config/errors';
 import {
   RELATION_BORN_IN,
   RELATION_CREATED_BY,
@@ -778,7 +778,7 @@ export const buildLocalMustFilter = (validFilter: any) => {
   const headKey = R.head(arrayKeys);
   const dontHandleMultipleKeys = nested || operator === 'nil' || operator === 'not_nil' || operator === 'only_eq_to' || operator === 'not_only_eq_to';
   if (dontHandleMultipleKeys && arrayKeys.length > 1) {
-    throw UnsupportedError('Filter must have only one field', { keys: arrayKeys, operator });
+    throw BadUserInputError('Filter must have only one field', { keys: arrayKeys, operator });
   }
   // 01. Handle nested filters
   // TODO IF KEY is PART OF Rule we need to add extra fields search
@@ -1020,10 +1020,10 @@ export const buildLocalMustFilter = (validFilter: any) => {
   if (operator !== 'nil' && operator !== 'not_nil') {
     if (operator === 'within') {
       if (arrayKeys.length > 1) {
-        throw UnsupportedError('Within filter must have only one field', { keys: arrayKeys });
+        throw BadUserInputError('Within filter must have only one field', { keys: arrayKeys });
       }
       if (values.length !== 2) {
-        throw UnsupportedError('Within filter must have two values', { values });
+        throw BadUserInputError('Within filter must have two values', { values });
       }
       valuesFiltering.push({ range: { [headKey]: { gte: values[0], lte: values[1] } } });
     } else {
@@ -1050,7 +1050,7 @@ export const buildLocalMustFilter = (validFilter: any) => {
         for (let i = 0; i < values.length; i += 1) {
           if (values[i] === 'EXISTS') {
             if (arrayKeys.length > 1) {
-              throw UnsupportedError('Filter must have only one field', { keys: arrayKeys });
+              throw BadUserInputError('Filter must have only one field', { keys: arrayKeys });
             }
             if (operator === 'eq') {
               valuesFiltering.push({ exists: { field: headKey } });
@@ -1137,7 +1137,7 @@ export const buildLocalMustFilter = (validFilter: any) => {
             });
           } else if (operator === 'script') {
             if (!isEsScriptFilterEnabled()) {
-              throw UnsupportedError('Filter script is not allowed', { filter: validFilter });
+              throw BadUserInputError('Filter script is not allowed', { filter: validFilter });
             }
             valuesFiltering.push({
               script: {
@@ -1155,7 +1155,7 @@ export const buildLocalMustFilter = (validFilter: any) => {
             valuesFiltering.push(bool);
           } else if (RANGE_OPERATORS.includes(operator)) { // range operators
             if (arrayKeys.length > 1) {
-              throw UnsupportedError('Range filter must have only one field', { keys: arrayKeys });
+              throw BadUserInputError('Range filter must have only one field', { keys: arrayKeys });
             }
             valuesFiltering.push({
               range: {
@@ -1163,7 +1163,7 @@ export const buildLocalMustFilter = (validFilter: any) => {
               },
             });
           } else {
-            throw UnsupportedError('Not supported filter operator', { filter: validFilter, filterOperator: operator });
+            throw BadUserInputError('Not supported filter operator', { filter: validFilter, filterOperator: operator });
           }
         }
       }
@@ -1190,7 +1190,7 @@ export const buildLocalMustFilter = (validFilter: any) => {
       },
     };
   }
-  throw UnsupportedError('Invalid filter configuration', validFilter);
+  throw BadUserInputError('Invalid filter configuration', validFilter);
 };
 
 export const POST_FILTER_TAG_SEPARATOR = ';';

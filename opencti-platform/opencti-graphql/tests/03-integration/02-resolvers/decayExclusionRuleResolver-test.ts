@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import gql from 'graphql-tag';
 import type { StoreEntityDecayExclusionRule } from '../../../src/modules/decayRule/exclusions/decayExclusionRule-types';
 import { queryAsAdminWithError, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
-import { UNSUPPORTED_ERROR } from '../../../src/config/errors';
+import { BAD_USER_INPUT_ERROR } from '../../../src/config/errors';
 
 export const DECAY_EXCLUSION_RULE_LIST_QUERY = gql`
   query decayExclusionRules($first: Int, $filters: FilterGroup) {
@@ -161,7 +161,7 @@ describe('Decay Exclusion Rule', () => {
       await queryAsAdminWithError(
         { query: DECAY_EXCLUSION_RULE_CREATE, variables: { input: { name: 'unsupported key', decay_exclusion_filters: UNSUPPORTED_KEY_FILTERS, active: false } } },
         'Stix filtering is not compatible with the provided filter key',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
     });
 
@@ -178,7 +178,7 @@ describe('Decay Exclusion Rule', () => {
       await queryAsAdminWithError(
         { query: DECAY_EXCLUSION_RULE_UPDATE, variables: { id: decayExclusionRuleId, input: { key: 'decay_exclusion_filters', value: [UNSUPPORTED_KEY_FILTERS] } } },
         'Stix filtering is not compatible with the provided filter key',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
     });
 
@@ -195,7 +195,7 @@ describe('Decay Exclusion Rule', () => {
           },
         },
         'Stix filtering is not compatible with the provided filter key',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
     });
 
