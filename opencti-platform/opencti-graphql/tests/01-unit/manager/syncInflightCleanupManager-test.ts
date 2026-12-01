@@ -1,15 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ManagerDefinition } from '../../../src/manager/managerModule';
 
 const mockRawListObjects = vi.fn();
 const mockDeleteFileFromStorage = vi.fn();
-const mockRegisterManager = vi.fn<(definition: ManagerDefinition) => void>();
 const mockLogWarn = vi.fn();
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-vi.mock('../../../src/manager/managerModule', () => ({
-  registerManager: (definition: ManagerDefinition) => mockRegisterManager(definition),
-}));
 vi.mock('../../../src/database/raw-file-storage', () => ({
   rawListObjects: (...args: unknown[]) => mockRawListObjects(...args),
   deleteFileFromStorage: (...args: unknown[]) => mockDeleteFileFromStorage(...args),
@@ -51,8 +46,14 @@ const serializeLogMeta = (meta: unknown) => JSON.stringify(meta, (_key: string, 
   return value;
 });
 
-const registeredEnabledByConfig = () => {
-  const [definition] = mockRegisterManager.mock.calls[0];
+// The managers the sync module lists, as the composition root registers them
+const loadSyncModuleManagers = async () => {
+  const { default: syncModule } = await import('../../../src/modules/sync/sync-module');
+  return syncModule.managers ?? [];
+};
+
+const registeredEnabledByConfig = async () => {
+  const [definition] = await loadSyncModuleManagers();
   return definition.enabledByConfig;
 };
 
@@ -61,7 +62,6 @@ describe('sync inflight cleanup manager', () => {
     vi.resetModules();
     mockRawListObjects.mockReset();
     mockDeleteFileFromStorage.mockReset();
-    mockRegisterManager.mockReset();
     mockLogWarn.mockReset();
   });
 
@@ -71,23 +71,20 @@ describe('sync inflight cleanup manager', () => {
 
   it('is not registered with the default configuration', async () => {
     vi.doUnmock('../../../src/config/conf');
-    await import('../../../src/manager/syncInflightCleanupManager');
 
-    expect(mockRegisterManager).not.toHaveBeenCalled();
+    expect(await loadSyncModuleManagers()).toEqual([]);
   });
 
   it('follows file reference mode when its own enabled setting is not set', async () => {
     mockConf({ isReferenceModeEnabled: true });
-    await import('../../../src/manager/syncInflightCleanupManager');
 
-    expect(registeredEnabledByConfig()).toBe(true);
+    expect(await registeredEnabledByConfig()).toBe(true);
   });
 
   it('keeps running after file reference mode is turned off when enabled explicitly, to drain staged files', async () => {
     mockConf({ isReferenceModeEnabled: false, enabledOverride: true });
-    await import('../../../src/manager/syncInflightCleanupManager');
 
-    expect(registeredEnabledByConfig()).toBe(true);
+    expect(await registeredEnabledByConfig()).toBe(true);
   });
 
   it('deletes only sync/inflight objects older than the TTL', async () => {

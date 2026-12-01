@@ -113,6 +113,7 @@ import attackPatternModule from './modules/attackPattern/attackPattern-module';
 import courseOfActionModule from './modules/courseOfAction/courseOfAction-module';
 import customFieldModule from './modules/customField/custom-field-module';
 import configPresetModule from './modules/configPreset/configPreset-module';
+import syncModule from './modules/sync/sync-module';
 
 // Every module, in the registration order modules/index used to enforce.
 // Still registered on import: the managers that belong to no module (manager/index).
@@ -203,6 +204,7 @@ export const MODULE_DESCRIPTORS: ModuleDescriptor[] = [
   courseOfActionModule,
   customFieldModule,
   configPresetModule,
+  syncModule,
 ];
 
 let registeredDescriptors: ModuleDescriptor[] | undefined;
