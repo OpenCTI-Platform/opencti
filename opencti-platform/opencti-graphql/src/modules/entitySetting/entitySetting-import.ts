@@ -137,16 +137,16 @@ export const importOverviewLayout = async (
     ...widgets.filter(({ key }) => defaultOf.has(key)).map(({ key, width }) => ({ key, width, label: defaultOf.get(key)?.label ?? key })),
     ...added.map(({ key, width, label }) => ({ key, width, label })),
   ];
+  const notes = [
+    unknown.length > 0 ? `Widgets unknown on this platform, left out: ${unknown.join(', ')}` : undefined,
+    added.length > 0 ? `Widgets added at their default width: ${added.map(({ key }) => key).join(', ')}` : undefined,
+  ].filter(Boolean);
   if (sameOverviewLayout(getOverviewLayoutCustomization(entitySetting) ?? [], layout)) {
-    return { status: 'skipped', code: 'unchanged', reason: 'Already up to date', exists: true, configuration: parsed.data };
+    return { status: 'skipped', code: 'unchanged', reason: ['Already up to date', ...notes].join('. '), exists: true, configuration: parsed.data };
   }
   if (!dryRun) {
     const value = sameOverviewLayout(layout, defaults) ? [null] : layout;
     await entitySettingEditField(context, user, entitySetting.id, [{ key: OVERVIEW_LAYOUT_CUSTOMIZATION, value }]);
   }
-  const notes = [
-    unknown.length > 0 ? `Widgets unknown on this platform, left out: ${unknown.join(', ')}` : undefined,
-    added.length > 0 ? `Widgets added at their default width: ${added.map(({ key }) => key).join(', ')}` : undefined,
-  ].filter(Boolean);
   return { status: 'overwritten', exists: true, configuration: parsed.data, ...(notes.length > 0 ? { reason: notes.join('. ') } : {}) };
 };

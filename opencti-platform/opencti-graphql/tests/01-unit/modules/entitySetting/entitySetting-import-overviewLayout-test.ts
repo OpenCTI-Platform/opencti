@@ -104,6 +104,16 @@ describe('importOverviewLayout', () => {
     expect(entitySettingEditField).not.toHaveBeenCalled();
   });
 
+  it('keeps the adjustments in the reason of a layout that ends up unchanged', async () => {
+    const widgets = [...DEFAULT_LAYOUT.slice(0, 2).map(({ key, width }) => ({ key, width })), { key: 'futureWidget', width: 6 }];
+    expect(await importOverviewLayout(context, user, configuration(widgets), overwrite)).toMatchObject({
+      status: 'skipped',
+      code: 'unchanged',
+      reason: 'Already up to date. Widgets unknown on this platform, left out: futureWidget. Widgets added at their default width: notes',
+    });
+    expect(entitySettingEditField).not.toHaveBeenCalled();
+  });
+
   it('decides the same on a dry run, and writes nothing', async () => {
     const widgets = [{ key: 'notes', width: 6 }];
     const dry = await importOverviewLayout(context, user, configuration(widgets), { ...overwrite, dryRun: true });
