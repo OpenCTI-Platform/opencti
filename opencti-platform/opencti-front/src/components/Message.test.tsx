@@ -38,6 +38,16 @@ describe('Message', () => {
     await waitFor(() => expect(screen.queryByText('Observable created and added to the Report')).toBeNull());
   });
 
+  it('should center the action and the close button on the message line', async () => {
+    testRender(<Message />);
+    act(() => MESSAGING$.notifySuccess('Observable created and added to the Report', { action: { label: 'Undo', onClick: vi.fn() } }));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    const actionArea = undo.closest('.MuiAlert-action') as HTMLElement;
+    expect(actionArea).toContainElement(screen.getByRole('button', { name: 'Close' }));
+    expect(getComputedStyle(actionArea).alignItems).toBe('center');
+    expect(getComputedStyle(actionArea).paddingTop).toBe('0px');
+  });
+
   it('should announce a message with an action as a status', async () => {
     testRender(<Message />);
     act(() => MESSAGING$.notifySuccess('Observable created and added to the Report', { action: { label: 'Undo', onClick: vi.fn() } }));

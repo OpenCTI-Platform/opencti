@@ -16,6 +16,9 @@ const renderWithAdd = (inProgress: boolean) => testRender(
         containerType: 'Report',
         progress: { done: 1, total: 2, inProgress },
         resultMessage: null,
+        undoMessage: null,
+        onUndo: null,
+        undoInProgress: false,
       },
     }}
   >

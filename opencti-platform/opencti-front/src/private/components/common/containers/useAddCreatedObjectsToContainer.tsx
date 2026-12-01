@@ -66,6 +66,8 @@ interface BulkState {
   total: number;
   done: number;
   added: CreatedObject[];
+  // Its Undo runs
+  undoing: boolean;
 }
 
 interface References {
@@ -112,6 +114,8 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
   const bulkRef = useRef<BulkState | null>(null);
   const [bulkProgress, setBulkProgress] = useState<BulkCreationFeedback['progress']>(null);
   const [bulkResultMessage, setBulkResultMessage] = useState<string | null>(null);
+  const [bulkUndoInProgress, setBulkUndoInProgress] = useState(false);
+  const [bulkUndoMessage, setBulkUndoMessage] = useState<string | null>(null);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -166,17 +170,20 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     return t_i18n('{count} objects added to the {containerType}', { values });
   };
 
-  const undo = async (added: CreatedObject[]) => {
+  const removedMessage = () => t_i18n('Removed from the {containerType}', { values: { containerType: containerLabel() } });
+
+  // Returns the objects removed; without `notify`, the caller confirms it (the bulk result line)
+  const undo = async (added: CreatedObject[], { notify = true } = {}): Promise<CreatedObject[]> => {
     const { containerId, knowledgeGraph, paginationOptions, enableReferences } = argsRef.current;
     let references: References = { commitMessage: '', references: [] };
     if (enableReferences) {
       // The references dialog belongs to the panel: without it, the objects are removed by unticking them
       if (!mountedRef.current) {
         MESSAGING$.notifyWarning(t_i18n('Untick the objects in the add panel to remove them'));
-        return;
+        return [];
       }
       const given = await askReferences();
-      if (!given) return;
+      if (!given) return [];
       references = given;
     }
     const results = await Promise.allSettled(added.map((object) => removeObjectFromContainer({
@@ -186,13 +193,33 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       paginationOptions,
       ...references,
     })));
-    results.forEach((result, index) => {
-      if (result.status === 'fulfilled') argsRef.current.onRemoved(added[index]);
-    });
+    const removed = added.filter((_, index) => results[index].status === 'fulfilled');
+    removed.forEach((object) => argsRef.current.onRemoved(object));
     // A failed removal is already reported by the mutation
-    if (results.every((result) => result.status === 'fulfilled')) {
-      MESSAGING$.notifySuccess(t_i18n('Removed from the {containerType}', { values: { containerType: containerLabel() } }));
+    if (notify && removed.length === added.length) {
+      MESSAGING$.notifySuccess(removedMessage());
     }
+    return removed;
+  };
+
+  // Removes the objects the bulk creation added: a line of its result then says so, under the one of the add
+  const undoBulk = async () => {
+    const bulk = bulkRef.current;
+    if (!bulk || bulk.undoing || bulk.added.length === 0) return;
+    bulk.undoing = true;
+    setBulkUndoInProgress(true);
+    const removed = await undo([...bulk.added], { notify: false });
+    bulk.undoing = false;
+    const removedIds = removed.map((object) => object.id);
+    bulk.added = bulk.added.filter((object) => !removedIds.includes(object.id));
+    // The result dialog was closed meanwhile: a message confirms it, as after a single creation
+    if (bulkRef.current !== bulk) {
+      if (removed.length > 0 && bulk.added.length === 0) MESSAGING$.notifySuccess(removedMessage());
+      return;
+    }
+    setBulkUndoInProgress(false);
+    // Some removals failed (already reported): Undo stays for the objects still added
+    if (removed.length > 0 && bulk.added.length === 0) setBulkUndoMessage(removedMessage());
   };
 
   // The bulk result dialog cannot be closed while objects may still be added
@@ -353,8 +380,10 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
   // Nothing is added automatically when disabled: the bulk result keeps its own lines
   const bulkCreation: BulkCreationFeedback | undefined = args.disabled ? undefined : {
     onBulkStart: () => {
-      bulkRef.current = { creationsDone: false, flushing: 0, total: 0, done: 0, added: [] };
+      bulkRef.current = { creationsDone: false, flushing: 0, total: 0, done: 0, added: [], undoing: false };
       setBulkResultMessage(null);
+      setBulkUndoInProgress(false);
+      setBulkUndoMessage(null);
       refreshBulkProgress();
     },
     onBulkCompleted: () => {
@@ -371,12 +400,20 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       bulkRef.current = null;
       setBulkProgress(null);
       setBulkResultMessage(null);
+      setBulkUndoInProgress(false);
+      setBulkUndoMessage(null);
       // Closed before all were created (e.g. the form is gone): what was created is still added, with a message
       flushHeldObjects();
     },
     containerType: containerLabel(),
     progress: bulkProgress,
     resultMessage: bulkResultMessage,
+    undoMessage: bulkUndoMessage,
+    // Once all the objects are added, while some are still in the container
+    onUndo: bulkRef.current && bulkRef.current.added.length > 0 && !bulkProgress?.inProgress ? () => {
+      undoBulk();
+    } : null,
+    undoInProgress: bulkUndoInProgress,
   };
 
   return { onCreated, referencesDialog, bulkCreation };

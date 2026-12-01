@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import React from 'react';
-import { act, screen } from '@testing-library/react';
+import { act, fireEvent, screen } from '@testing-library/react';
 import { MutationParameters } from 'relay-runtime';
 import { UseMutationConfig } from 'react-relay';
 import testRender, { testRenderHook } from '../tests/test-render';
 import useBulkCommit from './useBulkCommit';
-import { CreationFeedbackContext } from './useCreationFeedback';
+import { BulkCreationFeedback, CreationFeedbackContext } from './useCreationFeedback';
 
 interface FakeMutation extends MutationParameters {
   variables: { value: string };
@@ -39,6 +39,9 @@ describe('useBulkCommit', () => {
       containerType: 'Report',
       progress: null,
       resultMessage: null,
+      undoMessage: null,
+      onUndo: null,
+      undoInProgress: false,
     };
     let bulk: ReturnType<typeof useBulkCommit<FakeMutation>> | undefined;
     const Harness = () => {
@@ -91,6 +94,9 @@ describe('useBulkCommit', () => {
       containerType: 'Report',
       progress,
       resultMessage: '2 entities added to the Report',
+      undoMessage: null,
+      onUndo: null,
+      undoInProgress: false,
     });
     const Harness = () => {
       const { BulkResult } = useBulkCommit<FakeMutation>({ commit: vi.fn() });
@@ -115,5 +121,67 @@ describe('useBulkCommit', () => {
     expect(screen.queryByText('Entities added to the Report')).toBeNull();
     expect(screen.getByText('2/2')).toBeDefined();
     expect(screen.getByText('2 entities added to the Report')).toBeDefined();
+  });
+
+  describe('undo of the objects added to the container', () => {
+    const renderResult = (undo: Pick<BulkCreationFeedback, 'onUndo' | 'undoInProgress'> & Partial<Pick<BulkCreationFeedback, 'undoMessage'>>) => {
+      const bulkCreation: BulkCreationFeedback = {
+        onBulkStart: vi.fn(),
+        onBulkCompleted: vi.fn(),
+        onBulkEnd: vi.fn(),
+        containerType: 'Report',
+        progress: { done: 2, total: 2, inProgress: false },
+        resultMessage: '2 entities added to the Report',
+        undoMessage: null,
+        ...undo,
+      };
+      const Harness = () => {
+        const { BulkResult } = useBulkCommit<FakeMutation>({ commit: vi.fn() });
+        return <BulkResult variablesToString={(v) => v.value} />;
+      };
+      return testRender(
+        <CreationFeedbackContext.Provider value={{ silenceCreationSuccess: true, bulkCreation }}>
+          <Harness />
+        </CreationFeedbackContext.Provider>,
+      );
+    };
+
+    it('undoes the objects added from the result line', () => {
+      const onUndo = vi.fn();
+      renderResult({ onUndo, undoInProgress: false });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+
+      expect(onUndo).toHaveBeenCalledOnce();
+    });
+
+    it('centers the undo on the result line', () => {
+      renderResult({ onUndo: vi.fn(), undoInProgress: false });
+
+      // The action area of the line, around the button
+      const actionArea = screen.getByRole('button', { name: 'Undo' }).parentElement as HTMLElement;
+      expect(getComputedStyle(actionArea).alignItems).toBe('center');
+      expect(getComputedStyle(actionArea).paddingTop).toBe('0px');
+    });
+
+    it('disables the undo while it runs', () => {
+      renderResult({ onUndo: vi.fn(), undoInProgress: true });
+
+      expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled();
+    });
+
+    it('keeps the added line and adds the removed one once undone', () => {
+      renderResult({ onUndo: null, undoInProgress: false, undoMessage: 'Removed from the Report' });
+
+      expect(screen.getByText('2 entities added to the Report')).toBeDefined();
+      expect(screen.getByText('Removed from the Report')).toBeDefined();
+    });
+
+    it('offers no undo when there is nothing to undo', () => {
+      renderResult({ onUndo: null, undoInProgress: false });
+
+      expect(screen.getByText('2 entities added to the Report')).toBeDefined();
+      expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    });
   });
 });

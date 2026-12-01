@@ -3,6 +3,7 @@ import { MutationParameters, SelectorStoreUpdater } from 'relay-runtime';
 import { UseMutationConfig, VariablesOf } from 'react-relay';
 import { Alert, Box, Typography, List, ListItem, LinearProgress } from '@mui/material';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import Button from '@common/button/Button';
 import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../components/i18n';
 import type { Theme } from '../../components/Theme';
@@ -179,8 +180,29 @@ function useBulkCommit<M extends MutationParameters>({
         </Box>
       )}
       {bulkCreation?.resultMessage && !bulkCreation.progress?.inProgress && (
-        <Alert variant="outlined" sx={{ marginTop: 2 }}>
+        <Alert
+          variant="outlined"
+          sx={{ marginTop: 2 }}
+          // MUI aligns the action with the top of the line: the button is centered on it instead
+          slotProps={{ action: { sx: { alignItems: 'center', paddingTop: 0 } } }}
+          // As the message of a single creation: the objects added can be removed from the container
+          action={bulkCreation.onUndo && (
+            <Button
+              variant="secondary"
+              size="small"
+              disabled={bulkCreation.undoInProgress}
+              onClick={() => bulkCreation.onUndo?.()}
+            >
+              {t_i18n('Undo')}
+            </Button>
+          )}
+        >
           <Typography>{bulkCreation.resultMessage}</Typography>
+        </Alert>
+      )}
+      {bulkCreation?.undoMessage && (
+        <Alert variant="outlined" sx={{ marginTop: 2 }}>
+          <Typography>{bulkCreation.undoMessage}</Typography>
         </Alert>
       )}
     </>

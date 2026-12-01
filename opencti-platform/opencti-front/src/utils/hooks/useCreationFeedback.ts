@@ -17,6 +17,12 @@ export interface BulkCreationFeedback {
   progress: { done: number; total: number; inProgress: boolean } | null;
   // The line the view adds to the bulk result once done, e.g. "3 entities added to the Report"
   resultMessage: string | null;
+  // The line added once Undo removed all the objects added, e.g. "Removed from the Report": they were added, then removed
+  undoMessage: string | null;
+  // Removes from the container the objects the bulk creation added; null when there is nothing to undo
+  onUndo: (() => void) | null;
+  // The removal runs: its button is disabled
+  undoInProgress: boolean;
 }
 
 export interface CreationFeedback {

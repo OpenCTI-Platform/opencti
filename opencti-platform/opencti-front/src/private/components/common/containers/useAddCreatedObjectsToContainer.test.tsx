@@ -41,6 +41,7 @@ const baseArgs = () => ({
 type Args = Parameters<typeof useAddCreatedObjectsToContainer>[0];
 
 const renderAddHook = (args: Args) => testRenderHook(() => useAddCreatedObjectsToContainer(args)).hook;
+type AddHook = ReturnType<typeof renderAddHook>;
 
 // Lets the batch timer fire and the promises it starts settle
 const flushBatch = async () => {
@@ -52,10 +53,14 @@ const flushBatch = async () => {
 // "Update without references" needs this capability
 const canSkipReferences = createMockUserContext({ me: { capabilities: [{ name: KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE }] } });
 
-type ReferencesHandle = { onCreated: (o: CreatedObject) => void; onBulkStart: () => void };
+type ReferencesHandle = {
+  onCreated: (o: CreatedObject) => void;
+  onBulkStart: () => void;
+  bulkCreation: () => ReturnType<typeof useAddCreatedObjectsToContainer>['bulkCreation'];
+};
 const ReferencesHarness = forwardRef<ReferencesHandle, { args: Args }>(({ args }, ref) => {
   const { onCreated, referencesDialog, bulkCreation } = useAddCreatedObjectsToContainer(args);
-  useImperativeHandle(ref, () => ({ onCreated, onBulkStart: () => bulkCreation?.onBulkStart() }));
+  useImperativeHandle(ref, () => ({ onCreated, onBulkStart: () => bulkCreation?.onBulkStart(), bulkCreation: () => bulkCreation }));
   return <>{referencesDialog}</>;
 });
 ReferencesHarness.displayName = 'ReferencesHarness';
@@ -425,5 +430,141 @@ describe('useAddCreatedObjectsToContainer', () => {
 
     expect(addObjectToContainer).toHaveBeenCalledTimes(2);
     expect(vi.mocked(addObjectToContainer).mock.calls.map(([call]) => call.objectId)).toEqual(['o1', 'o2']);
+  });
+
+  describe('undo after a bulk creation', () => {
+    // A bulk creation of the given objects, until they are added to the container
+    const runBulk = async (hook: AddHook, ids: string[]) => {
+      act(() => hook.result.current.bulkCreation?.onBulkStart());
+      act(() => {
+        ids.forEach((id) => hook.result.current.onCreated(observable(id)));
+        hook.result.current.bulkCreation?.onBulkCompleted();
+      });
+      await flushBatch();
+    };
+    const clickUndo = async (hook: AddHook) => {
+      await act(async () => {
+        hook.result.current.bulkCreation?.onUndo?.();
+        await vi.runAllTimersAsync();
+      });
+    };
+    const removedIds = () => vi.mocked(removeObjectFromContainer).mock.calls.map(([call]) => call.objectId);
+
+    it('undoes the objects of a bulk creation from its result line', async () => {
+      const args = baseArgs();
+      const hook = renderAddHook(args);
+      await runBulk(hook, ['o1', 'o2']);
+      expect(hook.result.current.bulkCreation?.onUndo).toBeInstanceOf(Function);
+
+      await clickUndo(hook);
+
+      expect(removedIds()).toEqual(['o1', 'o2']);
+      expect(args.onRemoved).toHaveBeenCalledTimes(2);
+      // The result dialog says it, instead of a message: the objects were added, then removed
+      expect(notifySuccess).not.toHaveBeenCalled();
+      expect(hook.result.current.bulkCreation?.resultMessage).toContain('2 observables added to the');
+      expect(hook.result.current.bulkCreation?.undoMessage).toContain('Removed from the');
+      expect(hook.result.current.bulkCreation?.onUndo).toBeNull();
+      expect(hook.result.current.bulkCreation?.undoInProgress).toBe(false);
+    });
+
+    it('offers no undo while the objects are being added or when nothing was added', async () => {
+      const hook = renderAddHook(baseArgs());
+      act(() => hook.result.current.bulkCreation?.onBulkStart());
+      expect(hook.result.current.bulkCreation?.onUndo).toBeNull();
+      act(() => hook.result.current.bulkCreation?.onBulkEnd());
+
+      serverMemberIds.current = ['o1'];
+      await runBulk(hook, ['o1']);
+
+      expect(hook.result.current.bulkCreation?.resultMessage).toContain('Already in the');
+      expect(hook.result.current.bulkCreation?.onUndo).toBeNull();
+      expect(hook.result.current.bulkCreation?.undoMessage).toBeNull();
+    });
+
+    it('removes the objects once when undo is clicked twice', async () => {
+      const hook = renderAddHook(baseArgs());
+      await runBulk(hook, ['o1', 'o2']);
+
+      await act(async () => {
+        const onUndo = hook.result.current.bulkCreation?.onUndo;
+        onUndo?.();
+        onUndo?.();
+        await vi.runAllTimersAsync();
+      });
+
+      expect(removedIds()).toEqual(['o1', 'o2']);
+    });
+
+    it('keeps the undo when the references are cancelled', async () => {
+      const handle = React.createRef<ReferencesHandle>();
+      testRender(<ReferencesHarness ref={handle} args={{ ...baseArgs(), enableReferences: true }} />, { userContext: canSkipReferences });
+      act(() => handle.current?.onBulkStart());
+      act(() => {
+        handle.current?.onCreated(observable('o1'));
+        handle.current?.bulkCreation()?.onBulkCompleted();
+      });
+      await flushBatch();
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Update without references' }));
+        // Not runAllTimers: the references dialog keeps a recurring timer
+        await vi.advanceTimersByTimeAsync(CREATED_OBJECTS_BATCH_DELAY_MS);
+      });
+      expect(addObjectToContainer).toHaveBeenCalledOnce();
+
+      act(() => handle.current?.bulkCreation()?.onUndo?.());
+      // The references dialog has no cancel button: it is closed
+      await act(async () => {
+        fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+        await vi.advanceTimersByTimeAsync(CREATED_OBJECTS_BATCH_DELAY_MS);
+      });
+
+      expect(removeObjectFromContainer).not.toHaveBeenCalled();
+      expect(handle.current?.bulkCreation()?.onUndo).toBeInstanceOf(Function);
+    });
+
+    it('undoes again only the objects still added after a partial failure', async () => {
+      vi.mocked(removeObjectFromContainer)
+        .mockImplementationOnce(() => Promise.resolve())
+        .mockImplementationOnce(() => Promise.reject(new Error('denied')));
+      const hook = renderAddHook(baseArgs());
+      await runBulk(hook, ['o1', 'o2']);
+
+      await clickUndo(hook);
+
+      expect(hook.result.current.bulkCreation?.resultMessage).toContain('2 observables added to the');
+      expect(hook.result.current.bulkCreation?.undoMessage).toBeNull();
+      expect(hook.result.current.bulkCreation?.onUndo).toBeInstanceOf(Function);
+
+      vi.mocked(removeObjectFromContainer).mockClear();
+      await clickUndo(hook);
+
+      expect(removedIds()).toEqual(['o2']);
+      expect(hook.result.current.bulkCreation?.undoMessage).toContain('Removed from the');
+    });
+
+    it('confirms with a message, and does not touch the next bulk, when the dialog is closed during undo', async () => {
+      let release = () => {};
+      vi.mocked(removeObjectFromContainer).mockImplementation(() => new Promise<void>((resolve) => {
+        release = resolve;
+      }));
+      const hook = renderAddHook(baseArgs());
+      await runBulk(hook, ['o1']);
+
+      act(() => hook.result.current.bulkCreation?.onUndo?.());
+      expect(hook.result.current.bulkCreation?.undoInProgress).toBe(true);
+      act(() => hook.result.current.bulkCreation?.onBulkEnd());
+      await act(async () => {
+        release();
+        await vi.runAllTimersAsync();
+      });
+
+      expect(hook.result.current.bulkCreation?.resultMessage).toBeNull();
+      expect(hook.result.current.bulkCreation?.undoMessage).toBeNull();
+      expect(hook.result.current.bulkCreation?.onUndo).toBeNull();
+      expect(hook.result.current.bulkCreation?.undoInProgress).toBe(false);
+      expect(notifySuccess).toHaveBeenCalledOnce();
+      expect(notifySuccess.mock.calls[0][0]).toContain('Removed from the');
+    });
   });
 });
