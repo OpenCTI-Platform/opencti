@@ -1,12 +1,13 @@
 """OpenCTI Callback Executor module.
 
-This module runs a scheduled connector callback and collects the errors of the
-run: the errors the callback returns and the exceptions it raises.
+This module runs a connector callback and collects the errors of the run: the
+errors the callback returns and the exceptions it raises.
 """
 
 import builtins
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
@@ -76,6 +77,11 @@ class _ExceptionConverter:
     def message(self) -> str:
         return self._message(self.exc)
 
+    def text(self) -> str:
+        """str() of the exception, or its type name when str() raises."""
+        text = self._read(lambda: str(self.exc))
+        return type(self.exc).__name__ if text is None else text
+
     @classmethod
     def _flatten(cls, exc: BaseException) -> List[BaseException]:
         if _BASE_EXCEPTION_GROUP is not None and isinstance(exc, _BASE_EXCEPTION_GROUP):
@@ -137,6 +143,28 @@ class ErrorCollector(ABC):
         """Remove the errors of the previous run."""
 
 
+@dataclass(frozen=True)
+class CallbackResult:
+    """What a connector callback run gave back.
+
+    :ivar value: What the callback returned, its yielded items as a list for a
+        generator, None when it raised
+    :ivar error_message: ``str()`` of the exception the callback raised, None
+        when it raised nothing
+    :ivar succeeded: True when every error the run returned or raised is below
+        ``CONNECTOR_ERROR_BLOCKING_CRITICITY``
+    """
+
+    value: Any
+    error_message: Optional[str]
+    succeeded: bool
+
+    @property
+    def raised(self) -> bool:
+        """Whether the callback raised an exception."""
+        return self.error_message is not None
+
+
 class CallbackExecutor:
     """Runs a connector callback and reports its errors to an ErrorCollector.
 
@@ -180,14 +208,14 @@ class CallbackExecutor:
         self._reset_on_each_run = reset_on_each_run
         self._raise_exceptions = raise_exceptions
 
-    def execute(self, callback: Callable[[], Any]) -> bool:
+    def execute(self, callback: Callable[[], Any]) -> CallbackResult:
         """Run the callback and report its errors to the error collector.
 
         :param callback: The connector run
         :type callback: Callable
-        :return: True when the run succeeded: every error it returned or raised
-            is below ``CONNECTOR_ERROR_BLOCKING_CRITICITY``
-        :rtype: bool
+        :return: The value the callback returned, or the message of the exception
+            it raised, and whether the run succeeded
+        :rtype: CallbackResult
         :raises Exception: The exception the callback raised, with ``raise_exceptions``
         """
         # Errors belong to a run: reset before it so those added with add_error during it are kept
@@ -203,9 +231,16 @@ class CallbackExecutor:
             raise exception
         if exception is not None:
             errors = errors + self._report_exception(exception)
-        return all(
+        succeeded = all(
             error.criticity < CONNECTOR_ERROR_BLOCKING_CRITICITY for error in errors
         )
+        if exception is not None:
+            return CallbackResult(
+                value=None,
+                error_message=_ExceptionConverter(exception).text(),
+                succeeded=succeeded,
+            )
+        return CallbackResult(value=result, error_message=None, succeeded=succeeded)
 
     @staticmethod
     def _is_iterable_collection(value: Any) -> bool:

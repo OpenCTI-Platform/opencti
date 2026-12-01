@@ -166,7 +166,7 @@ def test_raise_exceptions_keeps_errors_yielded_before_the_exception():
 
 def test_raise_exceptions_returns_when_nothing_is_raised():
     executor, collector, _, _ = _raising_executor()
-    assert executor.execute(lambda: None) is True
+    assert executor.execute(lambda: None).succeeded is True
     assert collector.errors == [{"code": "PREVIOUS", "message": "", "criticity": 1}]
 
 
@@ -179,8 +179,10 @@ def test_base_exceptions_propagate():
 
 
 def _execute(callback) -> bool:
-    return CallbackExecutor(InMemoryErrorCollector(), MagicMock(), MagicMock()).execute(
-        callback
+    return (
+        CallbackExecutor(InMemoryErrorCollector(), MagicMock(), MagicMock())
+        .execute(callback)
+        .succeeded
     )
 
 
@@ -257,3 +259,73 @@ def test_run_raising_a_blocking_exception_after_advisory_errors_fails():
         raise ValueError("bad value")
 
     assert _execute(process) is False
+
+
+def _result(callback):
+    return CallbackExecutor(InMemoryErrorCollector(), MagicMock(), MagicMock()).execute(
+        callback
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [None, "Enrichment done", True, 3],
+    ids=["none", "status-string", "true", "int"],
+)
+def test_result_holds_the_value_the_callback_returned(value):
+    result = _result(lambda: value)
+    assert result.value == value
+    assert result.error_message is None
+    assert result.raised is False
+    assert result.succeeded is True
+
+
+def test_result_holds_the_errors_a_generator_yielded():
+    def process():
+        yield API_ERROR
+
+    assert _result(process).value == [API_ERROR]
+
+
+def test_result_holds_the_message_of_the_raised_exception():
+    def process():
+        raise ValueError("bad value")
+
+    result = _result(process)
+    assert result.value is None
+    # str() of the exception, as a listener reported it before errors were collected
+    assert result.error_message == "bad value"
+    assert result.raised is True
+    assert result.succeeded is False
+
+
+def test_result_of_an_exception_without_message_is_raised_with_an_empty_message():
+    def process():
+        raise ValueError()
+
+    result = _result(process)
+    assert result.error_message == ""
+    assert result.raised is True
+
+
+def test_result_of_an_exception_whose_str_raises_holds_its_type_name():
+    class Unprintable(Exception):
+        def __str__(self):
+            raise RuntimeError("cannot print")
+
+    def process():
+        raise Unprintable()
+
+    assert _result(process).error_message == "Unprintable"
+
+
+def test_result_of_an_advisory_exception_is_raised_but_succeeded():
+    exc = Exception("advisory")
+    exc.criticity = 10
+
+    def process():
+        raise exc
+
+    result = _result(process)
+    assert result.raised is True
+    assert result.succeeded is True

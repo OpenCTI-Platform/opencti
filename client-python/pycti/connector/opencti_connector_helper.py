@@ -56,6 +56,7 @@ from pycti.api.opencti_api_client import OpenCTIApiClient
 from pycti.connector import opencti_connector_build
 from pycti.connector.opencti_callback_executor import (
     CallbackExecutor,
+    CallbackResult,
     ErrorCollector,
     _ConnectorRunError,
 )
@@ -820,25 +821,55 @@ class ListenQueue(threading.Thread):
             if "configuration" in json_data:
                 event_data["configuration"] = json_data["configuration"]
             # Send the enriched to the callback
-            message = self.callback(event_data)
+            result = self._run_callback(event_data)
+            if result.raised:
+                self._close_work_in_error(work_id, result.error_message)
+                return
             if work_id:
-                self.helper.api.work.to_processed(work_id, message)
+                self.helper.api.work.to_processed(work_id, result.value)
             self._set_draft_id("")
 
         except Exception as e:  # pylint: disable=broad-except
+            # A failure outside the callback: not a connector error, not reported with the ping
             self.helper.metric.inc("error_count")
             self.helper.connector_logger.error(
                 "Error in message processing, reporting error to API"
             )
-            self._set_draft_id("")
-            if work_id:
-                try:
-                    self.helper.api.work.to_processed(work_id, str(e), True)
-                except Exception:  # pylint: disable=broad-except
-                    self.helper.metric.inc("error_count")
-                    self.helper.connector_logger.error(
-                        "Failing reporting the processing"
-                    )
+            self._close_work_in_error(work_id, str(e))
+
+    def _run_callback(self, event_data: Dict) -> CallbackResult:
+        """Run the callback, an exception it raises reported with the next ping.
+
+        The exception is logged and counted by the executor, and returned as an
+        error message: the work is closed in error and the next message processed.
+
+        :param event_data: The event data passed to the callback
+        :type event_data: Dict
+        :return: The message the callback returned, or the message of its exception
+        :rtype: CallbackResult
+        """
+        return CallbackExecutor(
+            ConnectorInfoErrorCollector(self.helper.connector_info),
+            self.helper.connector_logger,
+            self.helper.metric,
+            reset_on_each_run=False,
+        ).execute(functools.partial(self.callback, event_data))
+
+    def _close_work_in_error(self, work_id: Optional[str], message: str) -> None:
+        """Close the work of the message in error with the given message.
+
+        :param work_id: The work of the message, None when it was not read yet
+        :type work_id: str or None
+        :param message: The error message
+        :type message: str
+        """
+        self._set_draft_id("")
+        if work_id:
+            try:
+                self.helper.api.work.to_processed(work_id, message, True)
+            except Exception:  # pylint: disable=broad-except
+                self.helper.metric.inc("error_count")
+                self.helper.connector_logger.error("Failing reporting the processing")
 
     def is_token_valid(self, token):
         """
@@ -3433,11 +3464,15 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         :return: True when the run returned or raised no blocking error (criticity 40 or more)
         :rtype: bool
         """
-        succeeded = CallbackExecutor(
-            ConnectorInfoErrorCollector(self.connector_info),
-            self.connector_logger,
-            self.metric,
-        ).execute(message_callback)
+        succeeded = (
+            CallbackExecutor(
+                ConnectorInfoErrorCollector(self.connector_info),
+                self.connector_logger,
+                self.metric,
+            )
+            .execute(message_callback)
+            .succeeded
+        )
         # Logged here, not by the executor, to include the errors the connector added with add_error
         if self.connector_info.errors:
             self.connector_logger.info(
