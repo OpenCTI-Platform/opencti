@@ -302,7 +302,7 @@ describe('xtmHubClient.consumeProvisionedNewsFeedItems', () => {
     const { xtmHubClient } = await loadClient();
     mockPost.mockResolvedValueOnce({ data: { data: { consumeProvisionedNewsFeedItems: { news_feed_items: [], available_news_feed_types: ['GITHUB_RELEASE'] } } } });
 
-    const result = await xtmHubClient.consumeProvisionedNewsFeedItems('platform-id', 'platform-token');
+    const result = await xtmHubClient.consumeProvisionedNewsFeedItems('platform-id', TOKEN_CREDENTIALS);
 
     expect(result).toEqual({ news_feed_items: [], available_news_feed_types: ['GITHUB_RELEASE'] });
   });
@@ -311,7 +311,7 @@ describe('xtmHubClient.consumeProvisionedNewsFeedItems', () => {
     const { xtmHubClient } = await loadClient();
     mockPost.mockResolvedValueOnce(graphqlErrorResponse('boom'));
 
-    const result = await xtmHubClient.consumeProvisionedNewsFeedItems('platform-id', 'platform-token');
+    const result = await xtmHubClient.consumeProvisionedNewsFeedItems('platform-id', TOKEN_CREDENTIALS);
 
     expect(result).toEqual({ news_feed_items: [], available_news_feed_types: null });
   });
@@ -320,7 +320,7 @@ describe('xtmHubClient.consumeProvisionedNewsFeedItems', () => {
     const { xtmHubClient } = await loadClient();
     mockPost.mockRejectedValueOnce(new HttpClientError('connect ECONNREFUSED', 'ECONNREFUSED'));
 
-    const result = await xtmHubClient.consumeProvisionedNewsFeedItems('platform-id', 'platform-token');
+    const result = await xtmHubClient.consumeProvisionedNewsFeedItems('platform-id', TOKEN_CREDENTIALS);
 
     expect(result).toEqual({ news_feed_items: [], available_news_feed_types: null });
   });
