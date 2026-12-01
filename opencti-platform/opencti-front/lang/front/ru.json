@@ -7138,5 +7138,10 @@
   "Becomes the default fintel design of the platform.": "Становится дизайном Fintel по умолчанию для платформы.",
   "Becomes the default FINTEL template of its entity type.": "Становится шаблоном FINTEL по умолчанию для своего типа сущности.",
   "A template with the same name already exists in its entity type": "Для этого типа сущности уже существует шаблон с таким же именем",
-  "FINTEL templates are not available for this entity type": "Шаблоны FINTEL недоступны для этого типа сущности"
+  "FINTEL templates are not available for this entity type": "Шаблоны FINTEL недоступны для этого типа сущности",
+  "Overview layouts": "Макеты обзора",
+  "Widgets, order and width of the overview of the entity types": "Виджеты, порядок и ширина обзора типов сущностей",
+  "Export the overview layout": "Экспортировать макет обзора",
+  "Import an overview layout": "Импортировать макет обзора",
+  "overview layouts": "макеты обзора"
 }

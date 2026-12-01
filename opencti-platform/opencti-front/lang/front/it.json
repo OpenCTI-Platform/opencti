@@ -7138,5 +7138,10 @@
   "Becomes the default fintel design of the platform.": "Diventa il design Fintel predefinito della piattaforma.",
   "Becomes the default FINTEL template of its entity type.": "Diventa il template FINTEL predefinito del suo tipo di entità.",
   "A template with the same name already exists in its entity type": "Esiste già un template con lo stesso nome per il suo tipo di entità",
-  "FINTEL templates are not available for this entity type": "I template FINTEL non sono disponibili per questo tipo di entità"
+  "FINTEL templates are not available for this entity type": "I template FINTEL non sono disponibili per questo tipo di entità",
+  "Overview layouts": "Layout della panoramica",
+  "Widgets, order and width of the overview of the entity types": "Widget, ordine e larghezza della panoramica dei tipi di entità",
+  "Export the overview layout": "Esporta il layout della panoramica",
+  "Import an overview layout": "Importa un layout della panoramica",
+  "overview layouts": "layout della panoramica"
 }

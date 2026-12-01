@@ -7138,5 +7138,10 @@
   "{count} failed": "{count} failed",
   "{count} overwritten": "{count} overwritten",
   "{count} skipped": "{count} skipped",
-  "{count} up to date": "{count} up to date"
+  "{count} up to date": "{count} up to date",
+  "Overview layouts": "Overview layouts",
+  "Widgets, order and width of the overview of the entity types": "Widgets, order and width of the overview of the entity types",
+  "Export the overview layout": "Export the overview layout",
+  "Import an overview layout": "Import an overview layout",
+  "overview layouts": "overview layouts"
 }
