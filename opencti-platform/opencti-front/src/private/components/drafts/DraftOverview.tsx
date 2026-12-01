@@ -5,6 +5,7 @@ import useOverviewLayoutCustomization from '../../../utils/hooks/useOverviewLayo
 import DraftBasicInformation from './DraftBasicInformation';
 import DraftDetails from '@components/drafts/DraftDetails';
 import DraftEdition from '@components/drafts/DraftEdition';
+import DraftDelete from '@components/drafts/DraftDelete';
 import { useGetCurrentUserAccessRight } from '../../../utils/authorizedMembers';
 import useGranted, { KNOWLEDGE_KNUPDATE } from '../../../utils/hooks/useGranted';
 
@@ -24,8 +25,10 @@ const DraftOverview: FunctionComponent<DraftOverviewProps> = ({ draft }) => {
           direction="row"
           sx={{
             justifyContent: 'flex-end',
+            gap: 1,
           }}
         >
+          <DraftDelete draftId={draft.id} currentUserAccessRight={draft.currentUserAccessRight} />
           <DraftEdition draftId={draft.id} overviewData={draft} />
         </Stack>
       )}
