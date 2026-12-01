@@ -248,7 +248,7 @@ describe('Organization merge access rules', () => {
     const sourceAdministrator = await createMember('Merge deduplicated source administrator', source.id);
     await editAuthorizedAuthorities(testContext, ADMIN_USER, source.id, [sourceAdministrator.id]);
 
-    // The automatic deduplication at creation calls mergeEntities directly, with the connector user
+    // mergeEntities itself does not apply the access rules, but never gives the source administrators to the target
     await mergeEntities(testContext, knowledgeMerger, target.id, [source.id]);
 
     expect(await organizationExists(source.id)).toBe(false);
@@ -256,31 +256,58 @@ describe('Organization merge access rules', () => {
     expect(merged.authorized_authorities ?? []).not.toContain(sourceAdministrator.id);
   });
 
-  it('does not merge organizations when a creation gives the id of another organization', async () => {
+  it('merges organizations without members when a creation gives the id of another organization', async () => {
+    const existing = await createOrganization('Merge creation empty existing');
+    const other = await createOrganization('Merge creation empty other');
+
+    await addOrganization(testContext, knowledgeMerger, {
+      name: 'Merge creation empty existing',
+      stix_id: other.standard_id,
+    });
+
+    expect(await organizationExists(existing.id)).toBe(true);
+    expect(await organizationExists(other.id)).toBe(false);
+  });
+
+  it('refuses a knowledge merger when a creation gives the id of an organization with members', async () => {
     const existing = await createOrganization('Merge creation existing');
     const other = await createOrganization('Merge creation other');
     const otherMember = await createMember('Merge creation other member', other.id);
 
-    await addOrganization(testContext, ADMIN_USER, {
+    await expect(addOrganization(testContext, knowledgeMerger, {
       name: 'Merge creation existing',
       stix_id: other.standard_id,
-    });
+    })).rejects.toThrowError('You are not allowed to do this.');
 
     expect(await organizationExists(existing.id)).toBe(true);
     expect(await organizationExists(other.id)).toBe(true);
     expect(await memberOrganizationIds(otherMember.id)).toContain(other.internal_id);
   });
 
-  it('does not merge organizations when a forced creation matches several organizations', async () => {
+  it('refuses an access administrator when a creation gives the id of an organization with members', async () => {
+    const existing = await createOrganization('Merge creation kept existing');
+    const other = await createOrganization('Merge creation other with members');
+    await createMember('Merge creation other with members member', other.id);
+
+    await expect(addOrganization(testContext, accessAdmin, {
+      name: 'Merge creation kept existing',
+      stix_id: other.standard_id,
+    })).rejects.toThrowError('Cannot merge: the organization "Merge creation other with members" has users in it. Please ensure that this org does not have any members to merge.');
+
+    expect(await organizationExists(existing.id)).toBe(true);
+    expect(await organizationExists(other.id)).toBe(true);
+  });
+
+  it('refuses a knowledge merger when a forced creation matches organizations with members', async () => {
     const first = await createOrganization('Merge forced creation first');
     const second = await createOrganization('Merge forced creation second');
     const secondMember = await createMember('Merge forced creation second member', second.id);
 
-    await addOrganization(testContext, ADMIN_USER, {
+    await expect(addOrganization(testContext, knowledgeMerger, {
       name: 'Merge forced creation new name',
       x_opencti_stix_ids: [first.standard_id, second.standard_id],
       update: true,
-    });
+    })).rejects.toThrowError('You are not allowed to do this.');
 
     expect(await organizationExists(first.id)).toBe(true);
     expect(await organizationExists(second.id)).toBe(true);
