@@ -10,6 +10,7 @@ import { urlMiddleware, RelayNetworkLayer } from 'react-relay-network-modern';
 import type { SubscribeFunction } from 'react-relay-network-modern';
 import * as R from 'ramda';
 import { createClient } from 'graphql-ws';
+import type { EventClosedListener, EventPingListener, EventPongListener } from 'graphql-ws';
 import uploadMiddleware from './uploadMiddleware';
 import type { RelayError } from './relayTypes';
 
@@ -76,8 +77,35 @@ let subscriptionClient: ReturnType<typeof createClient> | undefined;
 const KEEP_ALIVE_INTERVAL = 10000;
 // Long enough not to drop a live socket while the tab is busy for a few seconds, short enough
 // to reconnect within the grace period (next ping + pong timeout + first retry: about 24 s)
-const PONG_TIMEOUT = 10000;
-let pongTimeout: ReturnType<typeof setTimeout> | undefined;
+export const PONG_TIMEOUT = 10000;
+
+/**
+ * Listeners of the subscription client that terminate the socket when the pong of a ping sent
+ * by the client does not come back within the timeout. The pings sent by the server, and the
+ * pongs that answer them, are left alone: they say nothing about the server being reachable.
+ */
+export const createPongWatchdog = (terminate: () => void, timeout = PONG_TIMEOUT): {
+  ping: EventPingListener;
+  pong: EventPongListener;
+  closed: EventClosedListener;
+} => {
+  let pongTimeout: ReturnType<typeof setTimeout> | undefined;
+  return {
+    ping: (received) => {
+      if (!received) {
+        clearTimeout(pongTimeout);
+        // Terminate rather than close: a close handshake would wait for a server that is gone
+        pongTimeout = setTimeout(terminate, timeout);
+      }
+    },
+    pong: (received) => {
+      if (received) {
+        clearTimeout(pongTimeout);
+      }
+    },
+    closed: () => clearTimeout(pongTimeout),
+  };
+};
 const loc = window.location;
 const isSecure = loc.protocol === 'https:' ? 's' : '';
 const subscriptionUrl = `ws${isSecure}://${loc.host}${APP_BASE_PATH}/graphql`;
@@ -94,21 +122,7 @@ const subscribeFn = (request: RequestParameters, variables: Variables) => {
         setTimeout(resolve, Math.min(1000 * 2 ** retries, 10000) + Math.floor(Math.random() * 2700 + 300));
       }),
       keepAlive: KEEP_ALIVE_INTERVAL,
-      on: {
-        ping: (received) => {
-          if (!received) {
-            clearTimeout(pongTimeout);
-            // Terminate rather than close: a close handshake would wait for a server that is gone
-            pongTimeout = setTimeout(() => subscriptionClient?.terminate(), PONG_TIMEOUT);
-          }
-        },
-        pong: (received) => {
-          if (received) {
-            clearTimeout(pongTimeout);
-          }
-        },
-        closed: () => clearTimeout(pongTimeout),
-      },
+      on: createPongWatchdog(() => subscriptionClient?.terminate()),
     });
   }
   const client = subscriptionClient;
