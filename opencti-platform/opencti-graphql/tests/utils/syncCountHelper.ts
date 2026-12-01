@@ -60,7 +60,8 @@ testCreatedCounter.iccid = 4;
 // Includes 1 by dataTableView-attributes-test (an author the green user cannot read)
 // Includes 2 created and deleted by the investigation status tests of investigation-enrichment-test (authors of an enriched entity)
 // +7 by change-type-inferences-test (opencti#3571)
-testCreatedCounter.identity = 75;
+// +31 by organization-merge-test (29 organizations, 2 sectors)
+testCreatedCounter.identity = 106;
 testCreatedCounter.imei = 3;
 testCreatedCounter.imsi = 1;
 testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-test
@@ -202,7 +203,8 @@ testUpdatedCounter.campaign = 7;
 // two administrators added then removed concurrently (3)
 // 2 by audit-test: an organization administrator added then removed
 // 1 author updated by the investigation status tests of investigation-enrichment-test
-testUpdatedCounter.identity = 41;
+// +6 by organization-merge-test (administrators set and cleared, 2 creations resolved to an existing organization)
+testUpdatedCounter.identity = 47;
 // 1 by ingestionDeduplication-domain-test (an edit in the platform), 1 by upsert-limit-dates-test (real dates upserted)
 // +1 by change-type-test (opencti#3571)
 // +1 by label-merge-test (a label added while a merge runs)
@@ -285,7 +287,8 @@ testMergedCounter.malware = 7;
 // +4 by change-type-test (opencti#3571)
 // +1 by change-type-preview-test (opencti#3571)
 testMergedCounter['threat-actor'] = 10;
-testMergedCounter.identity = 1;
+// +5 by organization-merge-test
+testMergedCounter.identity = 6;
 testMergedCounter.report = 3;
 testMergedCounter.file = 3;
 testMergedCounter.artifact = 1;
@@ -346,7 +349,8 @@ testDeletedCounter.grouping = 2;
 // Includes 1 by dataTableView-attributes-test
 // Includes 2 by the investigation status tests of investigation-enrichment-test
 // +7 by change-type-inferences-test (opencti#3571)
-testDeletedCounter.identity = 58;
+// +26 by organization-merge-test (cleanup of what was not merged away)
+testDeletedCounter.identity = 84;
 testDeletedCounter.incident = 8; // 2 by upsert-limit-dates-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
