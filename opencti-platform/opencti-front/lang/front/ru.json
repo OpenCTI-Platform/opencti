@@ -4332,6 +4332,7 @@
   "Only successful tests allow the ingestion edition.": "Только успешно пройденные тесты дают право на включение издания.",
   "Only the {limit} highest values are displayed.": "Показаны только {limit} наибольших значений.",
   "Only the {limit} lowest values are displayed.": "Показаны только {limit} наименьших значений.",
+  "Only the first problems of the import are kept.": "Сохраняются только первые проблемы импорта.",
   "Only yourself and service accounts can be selected": "Можно выбрать только себя и служебные учетные записи",
   "only_eq_to": "Равняется только",
   "Open": "Открыть ",

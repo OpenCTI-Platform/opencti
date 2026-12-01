@@ -951,6 +951,16 @@ describe('ConfigPresetImportWizard', () => {
         expect(screen.getByText('The report lists the items to check.')).toBeInTheDocument();
       });
 
+      it('says why a type of an interrupted import has no item to check listed', async () => {
+        const failures = [processed('messages', 'banner', 'FAILED', 'Bad value')];
+        // The problems of the type came after the first ones the session keeps
+        const counted = { ...progressOf(failures), problems: [] };
+        const rendered = await renderWizard(session({ status: 'INTERRUPTED', total: 3, results: [], ...counted }));
+        await open(rendered, 'Platform settings (0/1)');
+        await open(rendered, 'Messages (0/1)');
+        expect(screen.getByText('Only the first problems of the import are kept.')).toBeInTheDocument();
+      });
+
       it('shows the groups of an interrupted import the same way', async () => {
         const rendered = await renderWizard(session({ status: 'INTERRUPTED', total: 3, results: oneFailed.slice(0, 2) }));
         expect(screen.getByText('Items processed before the stop')).toBeInTheDocument();

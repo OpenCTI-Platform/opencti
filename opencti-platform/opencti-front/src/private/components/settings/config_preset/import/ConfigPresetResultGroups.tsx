@@ -169,8 +169,9 @@ const ResultType: FunctionComponent<ResultTypeProps> = ({ counts, problems, hasR
   const { done, total } = countDone(counts);
   const notListed = () => {
     if (problems.length === 0) {
-      // The session keeps the first problems of the whole import: the ones of this type came later
-      return hasReport ? t_i18n('The report lists the items to check.') : undefined;
+      // The session keeps the first problems of the whole import: the ones of this type came later. Without a report (an interrupted
+      // import), the type still says why it is orange or red with nothing below it
+      return hasReport ? t_i18n('The report lists the items to check.') : t_i18n('Only the first problems of the import are kept.');
     }
     return hasReport
       ? t_i18n('The first {shown} of {count} are listed. The report holds the complete list.', { values: { shown: problems.length, count: problemsCount } })

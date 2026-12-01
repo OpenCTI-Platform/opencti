@@ -4323,6 +4323,7 @@
   "Only successful tests allow the ingestion edition.": "Only successful tests allow the ingestion edition.",
   "Only the {limit} highest values are displayed.": "Only the {limit} highest values are displayed.",
   "Only the {limit} lowest values are displayed.": "Only the {limit} lowest values are displayed.",
+  "Only the first problems of the import are kept.": "Only the first problems of the import are kept.",
   "Only yourself and service accounts can be selected": "Only yourself and service accounts can be selected",
   "only_eq_to": "Only equal to",
   "Open": "Open",
