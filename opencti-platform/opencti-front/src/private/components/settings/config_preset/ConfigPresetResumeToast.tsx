@@ -1,0 +1,82 @@
+import React, { FunctionComponent, useRef } from 'react';
+import { graphql } from 'react-relay';
+import { Icon, Snackbar, SnackbarProvider, SnackbarViewport } from '@filigran/design-system';
+import Button from '@common/button/Button';
+import IconButton from '@common/button/IconButton';
+import { useTheme } from '@mui/material/styles';
+import { useFormatter } from '../../../../components/i18n';
+import type { Theme } from '../../../../components/Theme';
+import useApiMutation from '../../../../utils/hooks/useApiMutation';
+
+const configPresetResumeToastSkipMutation = graphql`
+  mutation ConfigPresetResumeToastSkipMutation($input: [EditInput]!) {
+    meEdit(input: $input) {
+      id
+      bootstrap_wizard_skipped
+    }
+  }
+`;
+
+interface ConfigPresetResumeToastProps {
+  // Resume set up: the wizard opens again
+  onResume: () => void;
+  // The X of the toast: the skip is stored, the wizard no longer opens by itself
+  onDismissed: () => void;
+}
+
+// What stays once the bootstrap wizard is closed before the platform is set up: a stray click outside the dialog no longer dismisses the
+// wizard for good. Only the X of this toast does, and the skip is stored on the user. The toast stays until it is used.
+const ConfigPresetResumeToast: FunctionComponent<ConfigPresetResumeToastProps> = ({ onResume, onDismissed }) => {
+  const { t_i18n } = useFormatter();
+  const theme = useTheme<Theme>();
+  const [commitSkip] = useApiMutation(configPresetResumeToastSkipMutation);
+  // The controls of the toast close it too (it is a toast action): the close that follows a click is not a second answer
+  const isAnswered = useRef(false);
+  const handleResume = () => {
+    isAnswered.current = true;
+    onResume();
+  };
+  const handleDismiss = () => {
+    if (isAnswered.current) {
+      return;
+    }
+    isAnswered.current = true;
+    // The global error toast is the notification when the write fails: the toast goes anyway
+    commitSkip({ variables: { input: { key: 'bootstrap_wizard_skipped', value: [true] } }, onError: () => undefined });
+    onDismissed();
+  };
+  return (
+    <SnackbarProvider duration={Infinity}>
+      <Snackbar
+        open
+        // Escape or a swipe on the toast: a dismissal, as its X
+        onOpenChange={(open) => {
+          if (!open) {
+            handleDismiss();
+          }
+        }}
+        severity="warning"
+        title={t_i18n('Finish setting up your platform.')}
+        description={t_i18n('Reopen the guided set up anytime from here. If you dismiss this, you can set up configuration manually.')}
+        action={(
+          <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
+            <Button size="small" onClick={handleResume}>{t_i18n('Resume set up')}</Button>
+            {/* FDS-WORKAROUND #98: the close control of a Snackbar is grey, the X of the product is blue — see fds-migration/LIBRARY-FEEDBACK.md #98 */}
+            <IconButton aria-label={t_i18n('Close')} onClick={handleDismiss}>
+              <Icon name="x" size={16} />
+            </IconButton>
+          </div>
+        )}
+        actionAltText={t_i18n('Resume set up')}
+        closable={false}
+      />
+      {/* At the top of the page, in its middle, as the messages of the platform; as wide as its message, so that the English one
+          holds on one line, and never wider than the window */}
+      <SnackbarViewport
+        style={{ left: '50%', right: 'auto', transform: 'translateX(-50%)', zIndex: 1300, width: 'max-content', maxWidth: 'calc(100vw - 48px)' }}
+      />
+    </SnackbarProvider>
+  );
+};
+
+export default ConfigPresetResumeToast;

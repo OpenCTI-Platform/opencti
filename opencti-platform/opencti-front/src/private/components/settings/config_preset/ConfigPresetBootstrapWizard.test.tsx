@@ -12,6 +12,16 @@ vi.mock('../../../../utils/hooks/useGranted', async (importOriginal) => ({
   default: vi.fn(),
 }));
 vi.mock('../../../../utils/hooks/useHelper', () => ({ default: vi.fn() }));
+// The dialog closed before the end (onClose) or on a finished import (onFinish): the steps are tested with the wizard
+vi.mock('./ConfigPresetWizard', () => ({
+  default: ({ onClose, onFinish }: { onClose: () => void; onFinish?: () => void }) => (
+    <div>
+      Quick Start - Platform Setup
+      <button type="button" onClick={onClose}>Close the wizard</button>
+      <button type="button" onClick={onFinish}>Close the finished import</button>
+    </div>
+  ),
+}));
 
 const pendingSettings = { platform_bootstrap_status: 'pending', platform_bootstrap_wizard_enabled: true } as unknown as RootSettings$data;
 
@@ -65,12 +75,46 @@ describe('ConfigPresetBootstrapWizard', () => {
     expect(screen.getByText('Quick Start - Platform Setup')).toBeInTheDocument();
   });
 
-  it('closes on Close and stores the skip', async () => {
+  const TOAST = 'Finish setting up your platform.';
+  const operationNames = (relayEnv: ReturnType<typeof renderWizard>['relayEnv']) => relayEnv.mock.getAllOperations().map((operation) => operation.request.node.operation.name);
+
+  it('leaves a toast to resume it when it is closed before the end, without storing the skip', async () => {
     const { user, relayEnv } = renderWizard();
-    await user.click(screen.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'Close the wizard' }));
     expect(screen.queryByText('Quick Start - Platform Setup')).not.toBeInTheDocument();
+    expect(await screen.findByText(TOAST)).toBeInTheDocument();
+    expect(operationNames(relayEnv)).not.toContain('ConfigPresetResumeToastSkipMutation');
+  });
+
+  it('opens again on Resume set up, and leaves the toast again when closed again', async () => {
+    const { user, relayEnv } = renderWizard();
+    await user.click(screen.getByRole('button', { name: 'Close the wizard' }));
+    await user.click(await screen.findByRole('button', { name: 'Resume set up' }));
+    expect(screen.getByText('Quick Start - Platform Setup')).toBeInTheDocument();
+    expect(screen.queryByText(TOAST)).not.toBeInTheDocument();
+    expect(operationNames(relayEnv)).not.toContain('ConfigPresetResumeToastSkipMutation');
+    await user.click(screen.getByRole('button', { name: 'Close the wizard' }));
+    expect(await screen.findByText(TOAST)).toBeInTheDocument();
+  });
+
+  it('stores the skip with the X of the toast, and shows nothing more', async () => {
+    const { user, relayEnv } = renderWizard();
+    await user.click(screen.getByRole('button', { name: 'Close the wizard' }));
+    await screen.findByText(TOAST);
+    await user.click(screen.getByRole('button', { name: 'Close' }));
     await act(async () => {
-      expect(relayEnv.mock.getAllOperations().map((operation) => operation.request.node.operation.name)).toContain('ConfigPresetWizardSkipMutation');
+      expect(relayEnv.mock.getMostRecentOperation().request.variables).toEqual({ input: { key: 'bootstrap_wizard_skipped', value: [true] } });
     });
+    expect(operationNames(relayEnv)).toContain('ConfigPresetResumeToastSkipMutation');
+    expect(screen.queryByText(TOAST)).not.toBeInTheDocument();
+    expect(screen.queryByText('Quick Start - Platform Setup')).not.toBeInTheDocument();
+  });
+
+  it('leaves nothing once a finished import is closed', async () => {
+    const { user, relayEnv } = renderWizard();
+    await user.click(screen.getByRole('button', { name: 'Close the finished import' }));
+    expect(screen.queryByText('Quick Start - Platform Setup')).not.toBeInTheDocument();
+    expect(screen.queryByText(TOAST)).not.toBeInTheDocument();
+    expect(relayEnv.mock.getAllOperations()).toHaveLength(0);
   });
 });

@@ -1124,8 +1124,11 @@ describe('ConfigPresetImportWizard', () => {
     });
 
     describe('the X of the dialog', () => {
+      // Closed before the end, as opposed to onFinish, a finished import closed
+      const onDialogClose = vi.fn();
+      beforeEach(() => onDialogClose.mockReset());
       const renderDialog = async (currentSession: unknown) => {
-        const rendered = testRender(<ConfigPresetWizard mode="auto" onClose={onFinish} />, { userContext });
+        const rendered = testRender(<ConfigPresetWizard onClose={onDialogClose} onFinish={onFinish} />, { userContext });
         await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: currentSession }) });
         return rendered;
       };
@@ -1137,10 +1140,10 @@ describe('ConfigPresetImportWizard', () => {
         expect(screen.getByText('Import finished')).toBeInTheDocument();
         await rendered.user.click(cross());
         expect(operation(rendered, 'ConfigPresetImportWizardClearMutation').request.variables).toEqual({ delete_file: false });
-        expect(operationNames(rendered)).not.toContain('ConfigPresetWizardSkipMutation');
         expect(onFinish).not.toHaveBeenCalled();
         await resolve(rendered, 'ConfigPresetImportWizardClearMutation', {});
         expect(onFinish).toHaveBeenCalledTimes(1);
+        expect(onDialogClose).not.toHaveBeenCalled();
       });
 
       it('is what Escape does on the result, as a click outside', async () => {
@@ -1152,7 +1155,7 @@ describe('ConfigPresetImportWizard', () => {
       });
 
       it('leaves the dialog open when Escape closes the options of a select', async () => {
-        const rendered = testRender(<ConfigPresetWizard mode="auto" onClose={onFinish} />, { userContext });
+        const rendered = testRender(<ConfigPresetWizard onClose={onDialogClose} onFinish={onFinish} />, { userContext });
         await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: session() }) });
         await resolve(rendered, 'ConfigPresetImportPreviewQuery', { Query: () => ({ configPresetImportPreview: preview }) });
         await screen.findByRole('button', { name: 'Apply' });
@@ -1161,17 +1164,16 @@ describe('ConfigPresetImportWizard', () => {
         expect(await screen.findByRole('option', { name: 'Add as a copy' })).toBeInTheDocument();
         await rendered.user.keyboard('{Escape}');
         await waitFor(() => expect(screen.queryByRole('option', { name: 'Add as a copy' })).not.toBeInTheDocument());
-        expect(onFinish).not.toHaveBeenCalled();
-        expect(operationNames(rendered)).not.toContain('ConfigPresetWizardSkipMutation');
+        expect(onDialogClose).not.toHaveBeenCalled();
         expect(screen.getByText('Quick Start - Platform Setup')).toBeInTheDocument();
       });
 
-      it('keeps the session of an import that is not finished, and stores the skip', async () => {
+      it('closes before the end, keeping the session of an import that is not finished', async () => {
         const rendered = await renderDialog(session({ status: 'INTERRUPTED', total: 3, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
         await rendered.user.click(screen.getByRole('button', { name: 'Close' }));
-        expect(operationNames(rendered)).toContain('ConfigPresetWizardSkipMutation');
         expect(operationNames(rendered)).not.toContain('ConfigPresetImportWizardClearMutation');
-        expect(onFinish).toHaveBeenCalledTimes(1);
+        expect(onDialogClose).toHaveBeenCalledTimes(1);
+        expect(onFinish).not.toHaveBeenCalled();
       });
     });
 

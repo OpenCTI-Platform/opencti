@@ -3503,3 +3503,25 @@ it, and keeps Escape to close.
 matrix toolbar, typing a platform name and moving the caret with ArrowLeft
 must work, Tab and Shift+Tab must move between the control's fields without
 leaving the menu, and Escape must still close the menu.
+
+## 98. `Snackbar` paints its close control grey, with no way to give it the product's blue
+
+**Where.** `private/components/settings/config_preset/ConfigPresetResumeToast.tsx`. When the bootstrap
+wizard is closed before the platform is set up, a toast offers to resume it ("Finish setting up your
+platform", Resume set up). Its X is the only control that dismisses the wizard for good, and the design
+asks for the blue X the product's dialogs have.
+
+**Gap.** The close control of `Snackbar` is a tertiary `IconButton` whose `x` icon is forced to
+`text-icon-default`. There is no prop or documented hook for its colour: `closable` only shows or hides it.
+
+**Workaround.** The toast sets `closable={false}` and puts its own X in the `action` slot, next to Resume set
+up: the same tertiary `IconButton` with the same `x` icon, left in the colour of the button (the brand
+blue). The X dismisses the toast itself; Escape and a swipe still dismiss it through `onOpenChange`. Marked
+`FDS-WORKAROUND #98`. Pinned by `ConfigPresetBootstrapWizard.test.tsx` (`stores the skip with the X of the
+toast, and shows nothing more`).
+
+**Ask.** A way to choose the tone of the close control of `Snackbar` (or a decision that the close of a
+toast is always grey, which the design of this toast would then follow).
+
+**Removal test.** Drop the X from the action slot and remove `closable={false}`: the X of the resume toast
+must be blue, and the toast test above must pass with the library's own close control.
