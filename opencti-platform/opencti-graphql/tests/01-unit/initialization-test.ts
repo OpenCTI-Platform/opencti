@@ -52,6 +52,18 @@ describe('checkHttpSecurity', () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it('should log and refuse an invalid trust_proxy_addresses at startup', () => {
+    // Given
+    vi.spyOn(httpConfig, 'getTrustProxyAddresses').mockReturnValue(['proxy.internal']);
+    const error = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+
+    // When / Then
+    expect(() => checkHttpSecurity()).toThrow('Invalid trust_proxy_addresses');
+    expect(error).toHaveBeenCalledWith('[OPENCTI] Trusted proxies configuration is invalid', { cause: expect.any(Error) });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('should warn at startup when the number of redirects is invalid', () => {
     // Given
     vi.spyOn(httpConfig, 'isHttpSecureByDefault').mockReturnValue(true);

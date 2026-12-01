@@ -26,6 +26,7 @@ import { initializeAdminUser } from './modules/user/user-domain';
 import { cleanUpPasswordHistoryWhenDisabled } from './modules/user/user-password-history';
 import { isAuthenticationSecureByDefault } from './modules/user/user-basic-auth';
 import { getHttpMaxRedirects, getInvalidHttpMaxRedirects, isHttpSecureByDefault, isTrustOnlyListedProxies } from './http/httpConfig';
+import { checkTrustedProxies } from './http/httpTrustProxy';
 import type { BasicStoreEntityMigrationStatus } from './types/store';
 import type { BasicStoreSettings } from './types/settings';
 import type { AuthContext } from './types/user';
@@ -55,6 +56,12 @@ export const checkGraphqlSecurity = () => {
 };
 
 export const checkHttpSecurity = () => {
+  try {
+    checkTrustedProxies();
+  } catch (trustedProxiesError) {
+    logApp.error('[OPENCTI] Trusted proxies configuration is invalid', { cause: trustedProxiesError });
+    throw trustedProxiesError;
+  }
   if (!isHttpSecureByDefault()) {
     logApp.warn('[OPENCTI] HTTP secure defaults are disabled for the protections that do not set their own option (app:http:secure_by_default=false). '
       + 'They will be enabled by default in an upcoming version: set APP__HTTP__SECURE_BY_DEFAULT=true to opt in now.');
