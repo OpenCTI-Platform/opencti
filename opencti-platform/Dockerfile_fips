@@ -50,6 +50,8 @@ WORKDIR /opt/opencti/opencti-platform/opencti-graphql
 
 # Copy all remaining sources
 COPY opencti-platform/opencti-graphql/ ./
+# Custom lint rules, a workspace this package depends on (only its package.json is copied above)
+COPY opencti-platform/eslint-plugin-custom-rules/lib/ /opt/opencti/opencti-platform/eslint-plugin-custom-rules/lib/
 RUN yarn build:prod
 
 ##############################

@@ -5,6 +5,7 @@
 !yarn.lock
 !patch
 !opencti-platform/eslint-plugin-custom-rules/package.json
+!opencti-platform/eslint-plugin-custom-rules/lib
 !opencti-platform/opencti-front
 !opencti-platform/opencti-graphql
 

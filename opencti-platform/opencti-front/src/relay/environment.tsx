@@ -20,9 +20,7 @@ interface ServiceMessage {
 }
 
 // Service bus
-const MESSENGER$ = new Subject<ServiceMessage[]>().pipe(
-  debounce(() => timer(500)),
-) as Subject<ServiceMessage[]>;
+const MESSENGER$ = new Subject<ServiceMessage[]>().pipe(debounce(() => timer(500))) as Subject<ServiceMessage[]>;
 export const MESSAGING$ = {
   messages: MESSENGER$,
   notifyError: (text: unknown) => MESSENGER$.next([{ type: 'error', text }]),
@@ -82,18 +80,22 @@ const subscribeFn = (request: RequestParameters, variables: Variables) => {
       // (logout when the last tab is closed), a tab without socket would silently stop being tracked.
       retryAttempts: Infinity,
       // Exponential backoff with jitter, capped to keep reconnecting promptly after a long outage
-      retryWait: (retries) => new Promise((resolve) => {
-        setTimeout(resolve, Math.min(1000 * 2 ** retries, 10000) + Math.floor(Math.random() * 2700 + 300));
-      }),
+      retryWait: (retries) =>
+        new Promise((resolve) => {
+          setTimeout(resolve, Math.min(1000 * 2 ** retries, 10000) + Math.floor(Math.random() * 2700 + 300));
+        }),
     });
   }
   const client = subscriptionClient;
   return Observable.create((sink) => {
-    return client.subscribe({
-      query: request.text as string,
-      operationName: request.name,
-      variables,
-    }, sink);
+    return client.subscribe(
+      {
+        query: request.text as string,
+        operationName: request.name,
+        variables,
+      },
+      sink,
+    );
   });
 };
 const fetchMiddleware = urlMiddleware({
@@ -137,12 +139,7 @@ interface QueryRendererProps {
 
 type FetchQueryOptions = NonNullable<Parameters<typeof FQ>[3]>;
 
-export const QueryRenderer = ({
-  variables,
-  query,
-  render,
-  fetchPolicy,
-}: QueryRendererProps) => {
+export const QueryRenderer = ({ variables, query, render, fetchPolicy }: QueryRendererProps) => {
   return (
     <QR
       environment={environment}
@@ -160,8 +157,8 @@ export const QueryRenderer = ({
   );
 };
 
-export const buildErrorMessages = (error: RelayError) => (error.res.errors ?? []).map(
-  (e) => ({
+export const buildErrorMessages = (error: RelayError) =>
+  (error.res.errors ?? []).map((e) => ({
     type: 'error',
     text: e?.data?.reason ?? e.message,
   }));
@@ -177,17 +174,11 @@ export const defaultCommitMutation = {
   setSubmitting: undefined,
 };
 
-export const relayErrorHandling = (
-  error: Error,
-  setSubmitting?: (submitted: boolean) => void,
-  onError?: (e: Error, messages: { type: string; text: unknown }[]) => void,
-) => {
+export const relayErrorHandling = (error: Error, setSubmitting?: (submitted: boolean) => void, onError?: (e: Error, messages: { type: string; text: unknown }[]) => void) => {
   if (setSubmitting) setSubmitting?.(false);
   const relayError = error as unknown as RelayError;
   if (relayError && relayError.res && relayError.res.errors) {
-    const passwordChangeRequired = relayError.res.errors.some(
-      (e) => e?.extensions?.code === 'PASSWORD_CHANGE_REQUIRED',
-    );
+    const passwordChangeRequired = relayError.res.errors.some((e) => e?.extensions?.code === 'PASSWORD_CHANGE_REQUIRED');
     if (passwordChangeRequired) {
       const alreadyOnForcePasswordChange = window.location.pathname.startsWith(FORCE_PASSWORD_CHANGE_ROUTE);
       if (!alreadyOnForcePasswordChange) {
@@ -195,9 +186,7 @@ export const relayErrorHandling = (
       }
       return;
     }
-    const authRequired = relayError.res.errors.filter(
-      (e) => (e?.data?.type ?? e.message) === 'authentication',
-    );
+    const authRequired = relayError.res.errors.filter((e) => (e?.data?.type ?? e.message) === 'authentication');
     if (authRequired.length > 0) {
       MESSAGING$.notifyError('Unauthorized action, please refresh your browser');
     } else if (onError) {
@@ -228,32 +217,20 @@ interface CommitMutationArgs {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-export const commitMutation = ({
-  mutation,
-  variables,
-  updater,
-  optimisticUpdater,
-  optimisticResponse,
-  onCompleted,
-  onError,
-  setSubmitting,
-}: CommitMutationArgs) => CM(environment, {
-  mutation,
-  variables,
-  updater,
-  optimisticUpdater,
-  optimisticResponse,
-  onCompleted,
-  onError: (error) => relayErrorHandling(error, setSubmitting, onError),
-});
+export const commitMutation = ({ mutation, variables, updater, optimisticUpdater, optimisticResponse, onCompleted, onError, setSubmitting }: CommitMutationArgs) =>
+  CM(environment, {
+    mutation,
+    variables,
+    updater,
+    optimisticUpdater,
+    optimisticResponse,
+    onCompleted,
+    onError: (error) => relayErrorHandling(error, setSubmitting, onError),
+  });
 
 export const requestSubscription = <T extends OperationType>(args: GraphQLSubscriptionConfig<T>) => RS<T>(environment, args);
 
-export const fetchQuery = <T extends OperationType>(
-  query: GraphQLTaggedNode,
-  args: T['variables'] = {},
-  options?: FetchQueryOptions,
-) => FQ<T>(environment, query, args, options);
+export const fetchQuery = <T extends OperationType>(query: GraphQLTaggedNode, args: T['variables'] = {}, options?: FetchQueryOptions) => FQ<T>(environment, query, args, options);
 
 export const commitLocalUpdate = (updater: SelectorStoreUpdater) => CLU(environment, updater);
 
@@ -266,16 +243,14 @@ export const handleErrorInForm = (
   const formattedError = R.head(error.res.errors ?? []);
   if (formattedError?.data && formattedError.data.field) {
     setErrors({
-      [formattedError.data.field]:
-        formattedError.data.message || formattedError.data.reason,
+      [formattedError.data.field]: formattedError.data.message || formattedError.data.reason,
     });
   } else {
-    const messages = (error.res.errors ?? []).map(
-      (e) => ({
-        type: 'error',
-        text: e?.data?.reason ?? e.message,
-        fullError: e,
-      }));
+    const messages = (error.res.errors ?? []).map((e) => ({
+      type: 'error',
+      text: e?.data?.reason ?? e.message,
+      fullError: e,
+    }));
     MESSAGING$.messages.next(messages);
   }
 };
@@ -284,12 +259,11 @@ export const handleErrorInForm = (
 export const handleError = (error: any) => {
   if (error && error.res && error.res.errors) {
     const errors: RelayError['res']['errors'] = error.res.errors ?? [];
-    const messages = errors.map(
-      (e) => ({
-        type: 'error',
-        text: e?.data?.message ?? e.message,
-        fullError: e,
-      }));
+    const messages = errors.map((e) => ({
+      type: 'error',
+      text: e?.data?.message ?? e.message,
+      fullError: e,
+    }));
     MESSAGING$.messages.next(messages);
   }
 };
