@@ -565,7 +565,13 @@ export const draftWorkspaceDeleteRelation = async (context: AuthContext, user: A
   return notify(BUS_TOPICS[ENTITY_TYPE_DRAFT_WORKSPACE].EDIT_TOPIC, draftUpdated, executionUser);
 };
 
+// Only validateDraftWorkspace writes them, when it publishes the draft
+const DRAFT_VALIDATION_KEYS = ['draft_status', 'validation_work_id'];
+
 export const draftWorkspaceEditField = async (context: AuthContext, user: AuthUser, draftId: string, input: EditInput[]) => {
+  if (input.some((i) => DRAFT_VALIDATION_KEYS.includes(i.key))) {
+    throw ForbiddenAccess('The draft status can only change by validating the draft');
+  }
   const executionContext = bypassDraftContext(context);
   const executionUser = executionContext.user ?? user;
   await checkAndReturnDraft(executionContext, executionUser, draftId);

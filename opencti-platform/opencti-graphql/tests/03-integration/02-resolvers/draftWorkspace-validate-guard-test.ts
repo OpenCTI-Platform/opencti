@@ -34,6 +34,12 @@ const DELETE_DRAFT = gql`
   }
 `;
 
+const PATCH_DRAFT = gql`
+  mutation DraftWorkspaceFieldPatch($id: ID!, $input: [EditInput!]!) {
+    draftWorkspaceFieldPatch(id: $id, input: $input) { id }
+  }
+`;
+
 const WORKFLOW_DEFINITION_SET = gql`
   mutation WorkflowDefinitionSet($entityType: String!, $definition: String!) {
     workflowDefinitionSet(entityType: $entityType, definition: $definition) { id }
@@ -165,6 +171,17 @@ describe('draftWorkspaceValidate guard', () => {
     it('should refuse a user without the delete capability', async () => {
       const draftId = await createTestDraft('validateGuardNoCapability');
       const result = await validateAs(USER_PARTICIPATE.email, draftId);
+      await expectRefusedAndUntouched(draftId, result.errors, 'FORBIDDEN_ACCESS');
+    });
+  });
+
+  describe('draft status edition', () => {
+    it('should refuse to set the draft status through a field patch', async () => {
+      const draftId = await createTestDraft('validateGuardStatusPatch');
+      const result = await queryAsAuthUser(await asUser(USER_EDITOR.email), {
+        query: PATCH_DRAFT,
+        variables: { id: draftId, input: [{ key: 'draft_status', value: [DRAFT_STATUS_VALIDATED] }] },
+      });
       await expectRefusedAndUntouched(draftId, result.errors, 'FORBIDDEN_ACCESS');
     });
   });
