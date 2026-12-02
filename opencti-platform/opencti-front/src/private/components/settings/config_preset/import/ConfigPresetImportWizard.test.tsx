@@ -1006,7 +1006,7 @@ describe('ConfigPresetImportWizard', () => {
       const details = screen.getByTestId('config-preset-progress-details');
       expect(within(details).getByText('1 to check')).toBeInTheDocument();
       expect(screen.queryByText('Items to check (1)')).not.toBeInTheDocument();
-      await rendered.user.click(within(details).getByRole('button', { name: 'Expand Details' }));
+      await rendered.user.click(within(details).getByRole('button', { name: 'Expand details' }));
       expect(screen.getByText('Items to check (1)')).toBeInTheDocument();
       expect(screen.getByText('Last items processed')).toBeInTheDocument();
       const [problem, ...recent] = screen.getAllByTestId('config-preset-processed-item');
@@ -1029,7 +1029,7 @@ describe('ConfigPresetImportWizard', () => {
       expect(screen.getByText('bundle.zip')).toBeInTheDocument();
       // The progress names the items, it does not show their keys, in details closed by default
       expect(screen.queryByText('Banner')).not.toBeInTheDocument();
-      fireEvent.click(screen.getByRole('button', { name: 'Expand Details' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Expand details' }));
       expect(screen.getByText('Banner')).toBeInTheDocument();
       await act(async () => {
         vi.advanceTimersByTime(5000);

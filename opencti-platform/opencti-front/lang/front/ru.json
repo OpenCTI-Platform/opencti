@@ -7167,6 +7167,8 @@
   "Zoom in": "Увеличить",
   "Zoom out": "Уменьшить масштаб",
   "{count} to check": "Проверить: {count}",
+  "Expand details": "Показать подробности",
+  "Collapse details": "Скрыть подробности",
   "Last items processed": "Последние обработанные элементы",
   "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{done} из {count, plural, one {# элемента} few {# элементов} many {# элементов} other {# элемента}} импортировано или уже актуально, в {groups, plural, one {# группе} few {# группах} many {# группах} other {# группы}}",
   "Check their configuration, then start them.": "Проверьте их конфигурацию, затем запустите их.",

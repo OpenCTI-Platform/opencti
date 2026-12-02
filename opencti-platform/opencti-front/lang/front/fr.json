@@ -7167,6 +7167,8 @@
   "Zoom in": "Zoomer",
   "Zoom out": "Zoom arrière",
   "{count} to check": "{count} à vérifier",
+  "Expand details": "Afficher les détails",
+  "Collapse details": "Masquer les détails",
   "Last items processed": "Derniers éléments traités",
   "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{done} sur {count, plural, one {# élément importé ou déjà à jour} other {# éléments importés ou déjà à jour}}, dans {groups, plural, one {# groupe} other {# groupes}}",
   "Check their configuration, then start them.": "Vérifiez leur configuration, puis démarrez-les.",

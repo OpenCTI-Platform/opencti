@@ -73,7 +73,7 @@ const ProgressDetails: FunctionComponent<ProgressDetailsProps> = ({ problems, pr
           {problemsCount > 0 && <Chip severity="medium" label={t_i18n('{count} to check', { values: { count: problemsCount } })} />}
         </div>
         <IconButton
-          aria-label={`${isOpen ? t_i18n('Collapse') : t_i18n('Expand')} ${label}`}
+          aria-label={isOpen ? t_i18n('Collapse details') : t_i18n('Expand details')}
           aria-expanded={isOpen}
           aria-controls={contentId}
           onClick={() => setOpen((current) => !current)}

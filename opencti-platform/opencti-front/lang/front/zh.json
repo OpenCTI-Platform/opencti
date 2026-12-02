@@ -7167,6 +7167,8 @@
   "Zoom in": "放大",
   "Zoom out": "缩小",
   "{count} to check": "{count} 项待检查",
+  "Expand details": "展开详情",
+  "Collapse details": "收起详情",
   "Last items processed": "最近处理的项目",
   "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "在 {groups} 个分组中，{count} 个项目中的 {done} 个已导入或已是最新",
   "Check their configuration, then start them.": "请检查其配置，然后启动它们。",

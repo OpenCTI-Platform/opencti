@@ -7180,5 +7180,7 @@
   "The connectors and feeds created are stopped": "The connectors and feeds created are stopped",
   "The report lists the items to check.": "The report lists the items to check.",
   "{count} to check": "{count} to check",
+  "Expand details": "Expand details",
+  "Collapse details": "Collapse details",
   "Last items processed": "Last items processed"
 }
