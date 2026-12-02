@@ -25810,7 +25810,6 @@ export type Query = {
   fintelTemplate?: Maybe<FintelTemplate>;
   form?: Maybe<Form>;
   forms?: Maybe<FormConnection>;
-  /** @deprecated Only returns STIX Core Objects. Use `globalSearchWithRelationships` to also search STIX Core Relationships (#12826). */
   globalSearch?: Maybe<StixCoreObjectConnection>;
   globalSearchWithRelationships?: Maybe<StixObjectOrStixRelationshipConnection>;
   group?: Maybe<Group>;
