@@ -120,6 +120,15 @@ describe('ConfigPresetBootstrapWizard', () => {
     expect(operationNames(relayEnv)).not.toContain('ConfigPresetResumeToastSkipMutation');
   });
 
+  it('leaves the toast up on a click between its buttons, without storing the skip', async () => {
+    const { user, relayEnv } = renderWizard();
+    await user.click(screen.getByRole('button', { name: 'Close the wizard' }));
+    await screen.findByText(TOAST);
+    await user.click(screen.getByTestId('config-preset-resume-toast-actions'));
+    expect(screen.getByText(TOAST)).toBeInTheDocument();
+    expect(operationNames(relayEnv)).not.toContain('ConfigPresetResumeToastSkipMutation');
+  });
+
   it('leaves nothing once a finished import is closed', async () => {
     const { user, relayEnv } = renderWizard();
     await user.click(screen.getByRole('button', { name: 'Close the finished import' }));

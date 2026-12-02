@@ -62,7 +62,17 @@ const ConfigPresetResumeToast: FunctionComponent<ConfigPresetResumeToastProps> =
         title={t_i18n('Finish setting up your platform.')}
         description={t_i18n('Reopen the guided set up anytime from here. If you dismiss this, you can set up configuration manually.')}
         action={(
-          <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
+          // The whole box is the action of the toast, a click on it closes the toast: a click between the two buttons answers nothing
+          <div
+            data-testid="config-preset-resume-toast-actions"
+            role="presentation"
+            style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                event.preventDefault();
+              }
+            }}
+          >
             <Button size="small" onClick={handleResume}>{t_i18n('Resume set up')}</Button>
             {/* FDS-WORKAROUND #100: the close control of a Snackbar is grey, the X of the product is blue — see fds-migration/LIBRARY-FEEDBACK.md #100 */}
             <IconButton aria-label={t_i18n('Close')} onClick={handleDismiss}>
