@@ -24,8 +24,9 @@ vi.mock('../../../src/listener/UserActionListener', () => ({
   publishUserAction: mockPublishUserAction,
 }));
 
-vi.mock('../../../src/database/cache', () => ({
-  getEntitiesMapFromCache: vi.fn(),
+vi.mock('../../../src/modules/user/user-domain', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/modules/user/user-domain')>()),
+  resolveSessionUser: vi.fn(),
 }));
 
 vi.mock('../../../src/http/httpAuthenticatedContext', () => ({
@@ -38,8 +39,51 @@ vi.mock('../../../src/http/httpPlatform', () => ({ default: vi.fn() }));
 vi.mock('../../../src/http/httpGraphqlContext', () => ({ createGraphqlContext: vi.fn() }));
 
 import { extractWsSessionContext } from '../../../src/http/httpServer';
-import { getEntitiesMapFromCache } from '../../../src/database/cache';
 import { getSessionMiddleware } from '../../../src/database/session';
+import { resolveSessionUser } from '../../../src/modules/user/user-domain';
+import type { AuthUser } from '../../../src/types/user';
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(resolveSessionUser).mockReset();
+  // The session of the socket is still stored, unless a test ends it
+  mockIsSessionStoredByRawId.mockResolvedValue(true);
+});
+
+describe('extractWsSessionContext: user of the session', () => {
+  // A session logged in a minute ago, well under its maximum lifetime
+  const sessionCreation = () => new Date(Date.now() - 60 * 1000).toISOString();
+  const buildWsContext = (sessionUser: unknown) => {
+    const session = { user: sessionUser, regenerate: vi.fn() };
+    const context = { extra: { request: { sessionID: 'session-id', session }, socket: { _socket: { remoteAddress: '::1' }, close: vi.fn() } } };
+    return { context, session };
+  };
+
+  it('builds the subscription context with the user resolved from the session', async () => {
+    const sessionUser = { id: 'user-id', otp_validated: true, session_creation: sessionCreation() };
+    const resolvedUser = { ...sessionUser, name: 'User', capabilities: [{ name: 'KNOWLEDGE' }] } as unknown as AuthUser;
+    vi.mocked(resolveSessionUser).mockResolvedValue(resolvedUser);
+    const { context, session } = buildWsContext(sessionUser);
+    const sessionContext = await extractWsSessionContext(context);
+    expect(resolveSessionUser).toHaveBeenCalledWith(expect.anything(), session, sessionUser);
+    expect(sessionContext.user?.name).toBe('User');
+    expect(sessionContext.user?.origin).toMatchObject({ socket: 'subscription', ip: '::1', user_id: 'user-id' });
+    expect(sessionContext.batch).toBeDefined();
+  });
+
+  it('refuses a subscription whose session user cannot be resolved', async () => {
+    vi.mocked(resolveSessionUser).mockResolvedValue(undefined);
+    const { context } = buildWsContext({ id: 'unknown-user-id', session_creation: sessionCreation() });
+    await expect(extractWsSessionContext(context)).rejects.toThrow('User must be authenticated');
+    expect(resolveSessionUser).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a subscription without a session user', async () => {
+    const { context } = buildWsContext(undefined);
+    await expect(extractWsSessionContext(context)).rejects.toThrow('User must be authenticated');
+    expect(resolveSessionUser).not.toHaveBeenCalled();
+  });
+});
 
 const USER = { id: 'user-1', internal_id: 'user-1', name: 'User 1', groups: [], organizations: [] };
 
@@ -54,13 +98,8 @@ const subscriptionContext = (loginTime: number) => ({
 });
 
 describe('extractWsSessionContext: maximum lifetime of a session', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(getEntitiesMapFromCache).mockResolvedValue(new Map([[USER.id, USER]]) as any);
-    mockIsSessionStoredByRawId.mockResolvedValue(true);
-  });
-
   it('should accept a subscription of a session under its maximum lifetime', async () => {
+    vi.mocked(resolveSessionUser).mockResolvedValue(USER as unknown as AuthUser);
     const context = subscriptionContext(Date.now() - TWELVE_HOURS + 60 * 1000);
     const sessionContext = await extractWsSessionContext(context);
     expect(sessionContext.user?.id).toEqual(USER.id);
@@ -73,17 +112,14 @@ describe('extractWsSessionContext: maximum lifetime of a session', () => {
     expect(mockEndSessionByRawId).not.toHaveBeenCalled();
     expect(mockPublishUserAction).not.toHaveBeenCalled();
     expect(context.extra.request.session).toBeDefined();
+    // Refused before the user of the session is resolved (no users cache or database lookup)
+    expect(resolveSessionUser).not.toHaveBeenCalled();
   });
 });
 
 describe('extractWsSessionContext: session read once per socket', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(getEntitiesMapFromCache).mockResolvedValue(new Map([[USER.id, USER]]) as any);
-  });
-
   it('should reuse the session of the socket, only checking that it is still stored', async () => {
-    mockIsSessionStoredByRawId.mockResolvedValue(true);
+    vi.mocked(resolveSessionUser).mockResolvedValue(USER as unknown as AuthUser);
     const context = subscriptionContext(Date.now());
     const sessionContext = await extractWsSessionContext(context);
     expect(sessionContext.user?.id).toEqual(USER.id);
@@ -91,13 +127,14 @@ describe('extractWsSessionContext: session read once per socket', () => {
     expect(mockIsSessionStoredByRawId).toHaveBeenCalledExactlyOnceWith('session-id');
   });
 
-  it('should read the user from the cache at each subscription', async () => {
-    mockIsSessionStoredByRawId.mockResolvedValue(true);
+  it('should resolve the user again at each subscription', async () => {
+    vi.mocked(resolveSessionUser).mockResolvedValue(USER as unknown as AuthUser);
     const context = subscriptionContext(Date.now());
     await extractWsSessionContext(context);
-    vi.mocked(getEntitiesMapFromCache).mockResolvedValue(new Map([[USER.id, { ...USER, name: 'Renamed' }]]) as any);
+    vi.mocked(resolveSessionUser).mockResolvedValue({ ...USER, name: 'Renamed' } as unknown as AuthUser);
     const sessionContext = await extractWsSessionContext(context);
     expect(sessionContext.user?.name).toEqual('Renamed');
+    expect(resolveSessionUser).toHaveBeenCalledTimes(2);
   });
 
   it('should refuse a subscription and close the socket with 4401 when the session has ended', async () => {
@@ -105,6 +142,6 @@ describe('extractWsSessionContext: session read once per socket', () => {
     const context = subscriptionContext(Date.now());
     await expect(extractWsSessionContext(context)).rejects.toThrow('User must be authenticated');
     expect(context.extra.socket.close).toHaveBeenCalledWith(4401, 'Unauthorized');
-    expect(getEntitiesMapFromCache).not.toHaveBeenCalled();
+    expect(resolveSessionUser).not.toHaveBeenCalled();
   });
 });
