@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react';
 import { Field, Form, Formik, useFormikContext } from 'formik';
 import * as Yup from 'yup';
-import { graphql, useLazyLoadQuery } from 'react-relay';
+import { graphql, useFragment, useLazyLoadQuery } from 'react-relay';
 import Grid from '@mui/material/Grid';
 import { Alert } from '@filigran/design-system';
 import SwitchField from '../../../../components/fields/SwitchField';
@@ -14,17 +14,21 @@ import Card from '../../../../components/common/card/Card';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import { AuthenticationGlobalSettingsQuery } from './__generated__/AuthenticationGlobalSettingsQuery.graphql';
 import { formatSessionMaxLifetime } from './sessionMaxLifetimeUtils';
-import { AuthenticationGlobalSettingsSessionPresenceQuery } from './__generated__/AuthenticationGlobalSettingsSessionPresenceQuery.graphql';
 import { AuthenticationGlobalSettingsSessionPresenceMutation } from './__generated__/AuthenticationGlobalSettingsSessionPresenceMutation.graphql';
+import { AuthenticationGlobalSettingsSessionPresence_settings$key } from './__generated__/AuthenticationGlobalSettingsSessionPresence_settings.graphql';
 
 const authenticationGlobalSettingsQuery = graphql`
-  query AuthenticationGlobalSettingsQuery {
+  query AuthenticationGlobalSettingsQuery($withSessionPresence: Boolean!) {
     settings {
       id
       otp_mandatory
       platform_session_max_concurrent
       platform_session_max_lifetime
       platform_login_history_count
+    }
+    # Not part of the platform settings, and only read while the feature flag is enabled: the field fails otherwise
+    sessionPresenceSettings @include(if: $withSessionPresence) {
+      ...AuthenticationGlobalSettingsSessionPresence_settings
     }
   }
 `;
@@ -43,22 +47,18 @@ const authenticationGlobalSettingsMutation = graphql`
 `;
 
 // Not part of the platform settings: read and edited with SETTINGS_SETAUTH, only while the feature flag is enabled
-const sessionPresenceSettingsQuery = graphql`
-  query AuthenticationGlobalSettingsSessionPresenceQuery {
-    sessionPresenceSettings {
-      enabled
-      manager_enabled
-      supported
-    }
+const sessionPresenceSettingsFragment = graphql`
+  fragment AuthenticationGlobalSettingsSessionPresence_settings on SessionPresenceSettings {
+    enabled
+    manager_enabled
+    supported
   }
 `;
 
 const sessionPresenceSettingsMutation = graphql`
   mutation AuthenticationGlobalSettingsSessionPresenceMutation($input: SessionPresenceSettingsInput!) {
     sessionPresenceSettingsEdit(input: $input) {
-      enabled
-      manager_enabled
-      supported
+      ...AuthenticationGlobalSettingsSessionPresence_settings
     }
   }
 `;
@@ -99,18 +99,15 @@ const SessionPresenceAlerts = ({ isManagerEnabled, isSupported }: { isManagerEna
   );
 };
 
-const SessionPresenceSettings = () => {
+const SessionPresenceSettings = ({ data }: { data: AuthenticationGlobalSettingsSessionPresence_settings$key }) => {
   const { t_i18n } = useFormatter();
-  const { sessionPresenceSettings } = useLazyLoadQuery<AuthenticationGlobalSettingsSessionPresenceQuery>(sessionPresenceSettingsQuery, {});
+  const sessionPresenceSettings = useFragment(sessionPresenceSettingsFragment, data);
   const [commitEdit] = useApiMutation<AuthenticationGlobalSettingsSessionPresenceMutation>(sessionPresenceSettingsMutation);
-  if (!sessionPresenceSettings) {
-    return null;
-  }
 
   const handleToggle = (enabled: boolean) => {
     commitEdit({
       variables: { input: { enabled } },
-      // The edition returns the settings under its own root field: link them to the one read by the query
+      // The edition returns the settings under its own root field: link them to the one read by the page query
       updater: (store) => {
         const edited = store.getRootField('sessionPresenceSettingsEdit');
         if (edited) store.getRoot().setLinkedRecord(edited, 'sessionPresenceSettings');
@@ -151,8 +148,11 @@ const AuthenticationGlobalSettingsContent = () => {
   const { isFeatureEnable } = useHelper();
   const isEnterpriseEdition = useEnterpriseEdition();
 
-  const data = useLazyLoadQuery<AuthenticationGlobalSettingsQuery>(authenticationGlobalSettingsQuery, {});
-  const settings = data.settings;
+  const data = useLazyLoadQuery<AuthenticationGlobalSettingsQuery>(
+    authenticationGlobalSettingsQuery,
+    { withSessionPresence: isFeatureEnable('SESSION_PRESENCE') },
+  );
+  const { settings, sessionPresenceSettings } = data;
 
   const [commitField] = useApiMutation(authenticationGlobalSettingsMutation);
 
@@ -226,11 +226,7 @@ const AuthenticationGlobalSettingsContent = () => {
                 style={{ marginTop: 20 }}
                 helperText={t_i18n('Set in the platform configuration (app:session_max_lifetime). When a session reaches it, its user must log in again, even when active.')}
               />
-              {isFeatureEnable('SESSION_PRESENCE') && (
-                <Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
-                  <SessionPresenceSettings />
-                </Suspense>
-              )}
+              {sessionPresenceSettings && <SessionPresenceSettings data={sessionPresenceSettings} />}
               {/* The margin stays on a wrapper: a style on the field would move it off the design-system Input */}
               <div style={{ marginTop: 20 }}>
                 <Field
