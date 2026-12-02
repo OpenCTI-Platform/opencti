@@ -172,9 +172,9 @@ The enrichment runs as a [background task](background-tasks.md) and the panel op
 
 The **Enrichment** panel lists the enrichments launched from this investigation, grouped by enriched entity, then by connector. While elements are selected, it lists only their enrichments. It shows up to 5000 enrichments. Three tabs sort them:
 
-- **To review**: the connector has finished and its results wait for your review.
+- **To review**: the connector has finished and brought something new for the graph, which waits for your review.
 - **In progress**: the connector is still running.
-- **Done**: the enrichment has finished and nothing waits for review.
+- **Done**: the enrichment has finished and nothing waits for review. An enrichment goes straight there when it brings nothing new for the graph: it changed nothing, only updated the properties of the enriched entity (labels, markings, author, external references, kill chain phases included), or touched only what is already on the graph.
 
 The cloud button of the toolbar carries a badge: the number of enrichments with results waiting, or, when none are waiting, the number in progress. Otherwise, a red dot means that an enrichment failed. The tooltip of the button spells the count out. The button is disabled while the investigation has no enrichment yet and you have nothing selected that you can enrich.
 
@@ -189,7 +189,7 @@ Each enrichment of the **To review** tab offers:
 - **Mark as reviewed**: moves the enrichment to **Done** without adding anything.
 - **Delete**: removes the enrichment from the list. The data it brought into the platform stays.
 
-**Review all** opens the results of every enrichment of the tab that has some, in one dialog. An enrichment that failed has no results to review; only **Mark as reviewed** and **Delete** apply to it.
+**Review all** opens the results of every enrichment of the tab that has some, in one dialog. The results of an enrichment that failed cannot be reviewed; only **Mark as reviewed** and **Delete** apply to it.
 
 ### Who can enrich
 
