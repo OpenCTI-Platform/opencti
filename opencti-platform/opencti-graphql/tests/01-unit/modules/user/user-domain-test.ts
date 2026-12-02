@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { addUserToken, revokeUserToken } from '../../../../src/modules/user/user-domain';
+import { addUserToken, addUserTokenByAdmin, revokeUserToken } from '../../../../src/modules/user/user-domain';
 import { updateAttribute } from '../../../../src/database/middleware';
 import { publishUserAction } from '../../../../src/listener/UserActionListener';
 import { ENTITY_TYPE_USER } from '../../../../src/schema/internalObject';
 import { TokenDuration } from '../../../../src/generated/graphql';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
-import { isUserHasCapability } from '../../../../src/utils/access';
+import { ENABLED_DEMO_MODE } from '../../../../src/config/conf';
+import { isUserHasCapability, REDACTED_USER } from '../../../../src/utils/access';
 
 vi.mock('../../../../src/utils/access', async () => {
   const actual: any = await vi.importActual('../../../../src/utils/access');
@@ -114,6 +115,44 @@ describe('User Domain', () => {
       expect(result.expires_at).toBeNull();
       expect(publishUserAction).toHaveBeenCalled();
       expect(publishUserAction).toHaveBeenCalled();
+    });
+  });
+
+  describe('addUserTokenByAdmin', () => {
+    it('uses the service account name in the audit message', async () => {
+      const serviceAccount = {
+        ...user,
+        name: 'Automation account',
+        user_service_account: true,
+      } as AuthUser;
+      (internalLoadById as any).mockResolvedValue(serviceAccount);
+
+      await addUserTokenByAdmin(context, user, serviceAccount.id, { name: 'Admin Token' });
+
+      expect(publishUserAction).toHaveBeenCalledWith(expect.objectContaining({
+        message: expect.stringContaining(`for user '${ENABLED_DEMO_MODE ? REDACTED_USER.user_email : 'Automation account'}'`),
+        context_data: expect.objectContaining({
+          entity_name: ENABLED_DEMO_MODE ? REDACTED_USER.name : 'Automation account',
+        }),
+      }));
+    });
+
+    it('keeps using the email in the audit message for regular users', async () => {
+      const regularUser = {
+        ...user,
+        name: 'Regular account',
+        user_service_account: false,
+      } as AuthUser;
+      (internalLoadById as any).mockResolvedValue(regularUser);
+
+      await addUserTokenByAdmin(context, user, regularUser.id, { name: 'Admin Token' });
+
+      expect(publishUserAction).toHaveBeenCalledWith(expect.objectContaining({
+        message: expect.stringContaining(`for user '${ENABLED_DEMO_MODE ? REDACTED_USER.user_email : regularUser.user_email}'`),
+        context_data: expect.objectContaining({
+          entity_name: ENABLED_DEMO_MODE ? REDACTED_USER.name : 'Regular account',
+        }),
+      }));
     });
   });
 

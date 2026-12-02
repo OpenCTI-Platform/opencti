@@ -170,6 +170,7 @@ export interface UserModificationAction extends BasicUserAction {
   context_data: {
     id: string;
     entity_type: string;
+    entity_name?: string;
     input: unknown;
   };
 }
