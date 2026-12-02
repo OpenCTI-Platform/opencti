@@ -81,6 +81,27 @@ describe('Config preset import: the logs of the preview and the dry run', () => 
     expect(warn.mock.calls[0][1]).toMatchObject({ cancelled: true, item_id: 'label--1', position: '2/3' });
   });
 
+  it('names no item when the request is cut between two items: the next one never started', async () => {
+    const warn = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+    vi.spyOn(labels, 'prepare').mockResolvedValue(undefined);
+    const controller = new AbortController();
+    vi.spyOn(labels, 'compute').mockImplementation(async (_context, _user, item) => {
+      if (item.id === 'label--1') {
+        // The proxy closes the request once this item is computed
+        controller.abort();
+      }
+      return created;
+    });
+    const context = { source: 'test', requestAbortSignal: controller.signal } as AuthContext;
+    const log = startConfigPresetImportLog(context, user, 'preview', FILE);
+    await expect(computeConfigPresetItems(context, user, labelItems(3), { log })).rejects.toThrow();
+    expect(warn).toHaveBeenCalledTimes(1);
+    const [message, meta] = warn.mock.calls[0] as [string, Record<string, unknown>];
+    expect(message).toBe('[CONFIG PRESET] The request was cut between two items of the bundle');
+    expect(meta).toMatchObject({ cancelled: true, computed_items: '2/3', compute_ms: expect.any(Number) });
+    expect(meta).not.toHaveProperty('item_id');
+  });
+
   it('names the family whose read ahead fails', async () => {
     const warn = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
     vi.spyOn(labels, 'prepare').mockRejectedValue(new Error('search timeout'));

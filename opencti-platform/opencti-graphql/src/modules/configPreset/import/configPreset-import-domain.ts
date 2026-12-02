@@ -306,10 +306,17 @@ export const computeConfigPresetItems = async (
     }
     const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === item.type)!;
     const mode = configPresetImportMode(modes, item.type, item.id, defaultMode);
+    try {
+      throwIfConfigPresetRequestAborted(context);
+    } catch (err) {
+      recordConfigPresetImportStep(log, 'compute_ms', computeStartedAt);
+      // Cut between two items: the next one never started, so none is named
+      logConfigPresetImportFailure(log, context, 'The request was cut between two items of the bundle', err, { computed_items: `${i}/${items.length}` });
+      throw err;
+    }
     const itemStartedAt = performance.now();
     let computed: ConfigPresetComputedItem;
     try {
-      throwIfConfigPresetRequestAborted(context);
       computed = await computeConfigPresetItem(context, user, family, item, plan, mode, familiesAvailability.get(family.id));
     } catch (err) {
       recordConfigPresetImportStep(log, 'compute_ms', computeStartedAt);
