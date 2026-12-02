@@ -310,7 +310,7 @@
         "opencti-platform/opencti-front/src/components/dataGrid/components/DataTableHeaders.tsx",
         "opencti-platform/opencti-front/src/components/filters/fields/FilterEntityOption.tsx",
         "opencti-platform/opencti-front/src/private/components/common/stix_core_objects/StixCoreObjectContainer.tsx",
-        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.jsx",
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx",
         "opencti-platform/opencti-front/src/private/components/data/forms/view/fieldRenderers/primitiveFieldRenderers.tsx",
         "opencti-platform/opencti-front/src/private/components/settings/groups/GroupEditionMarkings.tsx",
         "opencti-platform/opencti-front/src/private/components/widgets/WidgetCreationParameters.tsx",
@@ -1051,6 +1051,39 @@
         "opencti-platform/opencti-front/src/components/fields/RichTextField.tsx",
         "opencti-platform/opencti-front/src/private/components/common/stix_core_objects/StixCoreObjectContent.tsx",
         "opencti-platform/opencti-front/src/utils/ai/ResponseDialog.tsx"
+      ]
+    },
+    {
+      "component": "Switch",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Selection toolbar (DataTableToolBar): the value of the Detection field in the update drawer (with the library label), each connector of the enrichment drawer (named by the connector), and the Apply transition actions option of a status update.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
+      ]
+    },
+    {
+      "component": "Radio",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Selection toolbar (DataTableToolBar), merge drawer: the entity kept by the merge, one radio per selected entity named by the entity, in a RadioGroup named Merged entity around the list.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
+      ]
+    },
+    {
+      "component": "Input",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Selection toolbar (DataTableToolBar), update drawer: the typed value of a field without a picker (a text, or a number for the score and the confidence).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
       ]
     }
   ]

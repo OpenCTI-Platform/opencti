@@ -10,7 +10,7 @@ import type { GraphToolbarOption } from './components/useGraphToolbarActions';
 import useToolbarRovingFocus from './utils/useToolbarRovingFocus';
 import useToolbarRoom from './utils/useToolbarRoom';
 import useDockedToolbarPosition from './utils/useDockedToolbarPosition';
-import { planToolbarOverflow, TOOLBAR_GAP_UNITS, type ToolbarOverflowCandidate } from './utils/graphToolbarOverflow';
+import { planToolbarOverflow, TOOLBAR_GAP_PX, TOOLBAR_GAP_UNITS, type ToolbarOverflowCandidate } from './utils/graphToolbarOverflow';
 import { SURFACE_LAYER, layerInputVars } from '../../utils/fdsLayer';
 
 export interface ToolbarAction<G extends string = string> extends ToolbarOverflowCandidate {
@@ -19,6 +19,8 @@ export interface ToolbarAction<G extends string = string> extends ToolbarOverflo
   label: string;
   icon: ReactNode;
   shortcut?: string;
+  /** What the action does, shown under its name in the tooltip while it is available. */
+  description?: string;
   /** For a toggle: whether it is on. */
   pressed?: boolean;
   /** Set when the action is not available now. Says why. */
@@ -111,9 +113,10 @@ const ToolbarShell = <G extends string>({
   const position = useDockedToolbarPosition(fullscreen);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const roving = useToolbarRovingFocus(rowRef);
+  const rowPadding = parseFloat(theme.spacing(ROW_PADDING_UNITS));
 
   const { room, folded, wideWidths, observeWide } = useToolbarRoom(rowRef, {
-    padding: parseFloat(theme.spacing(ROW_PADDING_UNITS)) * 2,
+    padding: rowPadding * 2,
     hasFoldable: layout.some((slot) => slot.kind === 'pinned' && slot.foldable),
     onFoldChange,
   });
@@ -172,6 +175,8 @@ const ToolbarShell = <G extends string>({
           gap: theme.spacing(TOOLBAR_GAP_UNITS),
           padding: `0 ${theme.spacing(ROW_PADDING_UNITS)}`,
           overflow: 'hidden',
+          // The surface of the toolbar, for "More actions" to cover what it sticks over.
+          background: 'inherit',
         }}
       >
         <ToolbarSlots
@@ -184,7 +189,25 @@ const ToolbarShell = <G extends string>({
         />
         {/* Drawn only when it has content: an empty item would still take a gap and stop the last control short of the right edge. */}
         {overflowed.length > 0 && (
-          <Pinned style={pushMoreActionsRight ? { marginLeft: 'auto' } : undefined}>
+          <Pinned
+            style={{
+              marginLeft: pushMoreActionsRight ? 'auto' : undefined,
+              // Pinned parts wider than the row (a legend, a note) must not push the menu out of view:
+              // it sticks to the right edge, over them.
+              position: 'sticky',
+              right: 0,
+              zIndex: 1,
+              background: 'inherit',
+            }}
+          >
+            {/* Covers what it sticks over, gap and row padding included, only when the pinned parts overflow the row:
+                otherwise it would hide the focus ring of the control before it. Positioned, so the measured room stays the same. */}
+            {room < 0 && (
+              <span
+                aria-hidden
+                style={{ position: 'absolute', top: 0, bottom: 0, left: -TOOLBAR_GAP_PX, right: -rowPadding, background: 'inherit', zIndex: -1 }}
+              />
+            )}
             <GraphToolbarMoreActions actions={overflowed} groups={groups} groupLabels={groupLabels} />
           </Pinned>
         )}
