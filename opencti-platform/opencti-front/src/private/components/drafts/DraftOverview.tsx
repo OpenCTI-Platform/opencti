@@ -30,6 +30,7 @@ const DraftOverview: FunctionComponent<DraftOverviewProps> = ({ draft }) => {
         </Stack>
       )}
       <Grid
+        data-testid="draft-overview-panels"
         container={true}
         spacing={3}
         style={{ marginBottom: 20 }}
@@ -39,13 +40,13 @@ const DraftOverview: FunctionComponent<DraftOverviewProps> = ({ draft }) => {
             switch (key) {
               case 'details':
                 return (
-                  <Grid key={key} size={width}>
+                  <Grid key={key} size={width} data-testid="draft-overview-details">
                     <DraftDetails draft={draft} />
                   </Grid>
                 );
               case 'basicInformation':
                 return (
-                  <Grid key={key} size={width}>
+                  <Grid key={key} size={width} data-testid="draft-overview-basic-information">
                     <DraftBasicInformation draft={draft} />
                   </Grid>
                 );
