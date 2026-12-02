@@ -15,6 +15,7 @@ import { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import useAuth from '../../../../utils/hooks/useAuth';
 import { removeIdAndIncorrectKeysFromFilterGroupObject, serializeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import { buildContainerMembersTaskFilters } from './containerMembersTaskFilters';
+import useContainerMembersCount from './useContainerMembersCount';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { BackgroundTaskLaunchListTaskAddMutation } from './__generated__/BackgroundTaskLaunchListTaskAddMutation.graphql';
 import {
@@ -136,7 +137,7 @@ const BackgroundTaskLaunch = ({
   const selectedElementsList = Object.values(selectedElements || {});
   const filterKeysMap = new Map();
   (entityTypes ?? []).forEach((entityType) => {
-    const currentMap = schema.filterKeysSchema.get(entityType);
+    const currentMap = schema.filterKeysSchema?.get(entityType);
     currentMap?.forEach((value, key) => filterKeysMap.set(key, value));
   });
   const availableFilterKeys = Array.from(filterKeysMap.keys()).concat(['entity_type']);
@@ -196,12 +197,33 @@ const BackgroundTaskLaunch = ({
     );
   };
 
-  // Decided once per display, so that a selection changing meanwhile cannot relaunch or show the dialog
+  // Targets only the members of the container, so that the task never reports removals that cannot happen.
+  // Only when the task is nothing but the removal: other actions must also reach the rows that are not members.
+  // As an explicit selection cannot tell members from non-members, it goes through a query task on the selected ids.
+  const membersOnly = !!restrictRemoveToContainerMembers
+    && !!containerId
+    && actions.length > 0
+    && actions.every((a) => a.type === 'REMOVE' && a.context?.field === 'container-object');
+  const membersFilters = membersOnly && containerId
+    ? buildContainerMembersTaskFilters({
+        listFilters: removeIdAndIncorrectKeysFromFilterGroupObject(filters, availableFilterKeys),
+        containerId,
+        selectedIds: selectAll ? undefined : Object.keys(selectedElements),
+        entityTypes: entityTypes ?? [],
+      })
+    : undefined;
+  const membersCount = useContainerMembersCount(display ? membersFilters : undefined);
+  const totalMatching = selectAll ? numberOfSelectedElements + (excludedIds?.length ?? 0) : numberOfSelectedElements;
+  const skippedCount = membersCount === null ? 0 : Math.max(0, totalMatching - membersCount);
+
+  // Decided once per display, so that a selection changing meanwhile cannot relaunch or show the dialog.
+  // The dialog is always shown for a members-only task, as it tells which rows are left unchanged.
   const [displayed, setDisplayed] = useState(false);
   const [launchWithoutConfirmation, setLaunchWithoutConfirmation] = useState(false);
   if (display !== displayed) {
     setDisplayed(display);
     setLaunchWithoutConfirmation(display
+      && !membersOnly
       && confirmOnlyAboveLimit
       && numberOfSelectedElements > 0
       && numberOfSelectedElements <= MAX_ENTITIES);
@@ -220,16 +242,7 @@ const BackgroundTaskLaunch = ({
       ? getUserFinalActions()
       : getOtherActions();
     sentWithoutConfirmation.current = launchWithoutConfirmation;
-    // Targets only the members, so the task never reports removals that cannot happen. As an explicit selection
-    // cannot tell members from non-members, it goes through a query task on the selected ids.
-    const membersOnly = !!restrictRemoveToContainerMembers
-      && !!containerId
-      && actions.some((a) => a.type === 'REMOVE' && a.context?.field === 'container-object');
-    const jsonFilters = serializeFilterGroupForBackend(
-      membersOnly && containerId
-        ? buildContainerMembersTaskFilters(cleanedFilters, containerId, selectAll ? undefined : Object.keys(selectedElements))
-        : cleanedFilters,
-    );
+    const jsonFilters = serializeFilterGroupForBackend(membersFilters ?? cleanedFilters);
 
     if (selectAll || membersOnly) {
       queryMutation({
@@ -292,6 +305,12 @@ const BackgroundTaskLaunch = ({
         <Alert
           severity="warning"
           title={t_i18n('You\'re targeting more than 1000 entities with this background task, be sure of what you\'re doing!')}
+        />
+      )}
+      {membersOnly && skippedCount > 0 && (
+        <Alert
+          severity="warning"
+          title={t_i18n('{count, plural, one {# relationship is} other {# relationships are}} only linked to the container, not part of it, and will be left unchanged', { values: { count: skippedCount } })}
         />
       )}
       <TableContainer>
@@ -399,7 +418,7 @@ const BackgroundTaskLaunch = ({
         </Button>
         <Button
           onClick={launchTask}
-          disabled={processing}
+          disabled={processing || (membersOnly && membersCount === 0)}
         >
           {t_i18n('Launch')}
         </Button>

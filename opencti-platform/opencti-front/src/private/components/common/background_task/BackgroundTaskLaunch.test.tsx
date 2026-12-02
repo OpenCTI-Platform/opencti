@@ -6,12 +6,21 @@ import BackgroundTaskLaunch from './BackgroundTaskLaunch';
 
 const mocks = vi.hoisted(() => ({
   taskAdd: vi.fn(),
+  membersCount: vi.fn(),
+}));
+
+// The number of selected relationships that are members of the container
+vi.mock('./useContainerMembersCount', () => ({
+  default: (filters: unknown) => (filters ? mocks.membersCount() : null),
 }));
 
 // Both the task on selected elements and the task on all the elements matching the search use this mutation.
 vi.mock('../../../../utils/hooks/useApiMutation', () => ({
   default: () => [mocks.taskAdd],
 }));
+
+// Renders the filters of a select-all task, which needs the filter keys of the schema
+vi.mock('../../../../components/TasksFilterValueContainer', () => ({ default: () => null }));
 
 const enrichWithHygiene = {
   type: 'ENRICHMENT' as const,
@@ -45,6 +54,7 @@ const confirmationDialog = () => screen.queryByTestId('background-task-popup');
 describe('BackgroundTaskLaunch', () => {
   afterEach(() => {
     mocks.taskAdd.mockReset();
+    mocks.membersCount.mockReset();
   });
 
   it('shows the name of a value given as { id, value }, and sends only its id', () => {
@@ -181,6 +191,81 @@ describe('BackgroundTaskLaunch', () => {
     expect(sentInput()).toMatchObject({
       search: '8.8',
       actions: [{ type: 'ENRICHMENT', context: { values: ['connector-1'], options: { investigationId: 'investigation-1' } } }],
+    });
+  });
+
+  describe('removal from a container restricted to its members', () => {
+    const removeFromContainer = { type: 'REMOVE' as const, context: { field: 'container-object', values: [{ id: 'container-1' }] } };
+    const relationships = {
+      selectedElements: { 'rel-1': { id: 'rel-1' }, 'rel-2': { id: 'rel-2' } },
+      numberOfSelectedElements: 2,
+      entityTypes: ['stix-core-relationship'],
+      containerId: 'container-1',
+      restrictRemoveToContainerMembers: true,
+      actions: [removeFromContainer],
+    };
+    const topLevelKeys = (input: { filters: string }) => JSON.parse(input.filters).filters.map((f: { key: string[] }) => f.key[0]);
+
+    it('sends a query task on the members among the selected ids, with the entity type at the top level', () => {
+      mocks.membersCount.mockReturnValue(2);
+      testRender(launcher(relationships));
+      fireEvent.click(screen.getByRole('button', { name: 'Launch' }));
+
+      const input = sentInput();
+      expect(input.ids).toBeUndefined();
+      expect(topLevelKeys(input)).toEqual(['entity_type', 'objects', 'ids']);
+      expect(JSON.parse(input.filters).filterGroups).toEqual([]);
+    });
+
+    it('does not apply the list filters to a hand-picked selection', () => {
+      mocks.membersCount.mockReturnValue(2);
+      const filters = { mode: 'and' as const, filters: [{ key: 'entity_type', values: ['stix-core-relationship'], operator: 'eq' as const, mode: 'or' as const }], filterGroups: [] };
+      testRender(launcher({ ...relationships, filters }));
+      fireEvent.click(screen.getByRole('button', { name: 'Launch' }));
+
+      expect(JSON.parse(sentInput().filters).filterGroups).toEqual([]);
+    });
+
+    it('keeps the list filters and the exclusions when everything is selected', () => {
+      mocks.membersCount.mockReturnValue(3);
+      const filters = { mode: 'and' as const, filters: [{ key: 'entity_type', values: ['stix-core-relationship'], operator: 'eq' as const, mode: 'or' as const }], filterGroups: [] };
+      testRender(launcher({ ...relationships, selectAll: true, numberOfSelectedElements: 3, filters, excludedIds: ['rel-9'] }));
+      fireEvent.click(screen.getByRole('button', { name: 'Launch' }));
+
+      const input = sentInput();
+      expect(topLevelKeys(input)).toEqual(['entity_type', 'objects']);
+      expect(JSON.parse(input.filters).filterGroups).toHaveLength(1);
+      expect(input.excluded_ids).toEqual(['rel-9']);
+    });
+
+    it('tells how many selected relationships are only linked to the container', () => {
+      mocks.membersCount.mockReturnValue(1);
+      testRender(launcher(relationships));
+
+      expect(screen.getByText(/only linked to the container, not part of it/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Launch' })).toBeEnabled();
+    });
+
+    it('cannot be launched when none of the selected relationships is a member', () => {
+      mocks.membersCount.mockReturnValue(0);
+      testRender(launcher(relationships));
+
+      expect(screen.getByRole('button', { name: 'Launch' })).toBeDisabled();
+    });
+
+    it('does not restrict a task that combines the removal with another action', () => {
+      mocks.membersCount.mockReturnValue(2);
+      testRender(launcher({ ...relationships, actions: [removeFromContainer, enrichWithHygiene] }));
+      fireEvent.click(screen.getByRole('button', { name: 'Launch' }));
+
+      expect(sentInput().ids).toEqual(['rel-1', 'rel-2']);
+    });
+
+    it('keeps the task on the selected ids when the list is not restricted', () => {
+      testRender(launcher({ ...relationships, restrictRemoveToContainerMembers: false }));
+      fireEvent.click(screen.getByRole('button', { name: 'Launch' }));
+
+      expect(sentInput().ids).toEqual(['rel-1', 'rel-2']);
     });
   });
 });

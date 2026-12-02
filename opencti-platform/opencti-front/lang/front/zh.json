@@ -26,6 +26,7 @@
   "{count, plural, one {# more connection} other {# more connections}}": "{count, plural, other {另外 # 个连接}}",
   "{count, plural, one {# needs attention} other {# need attention}}": "{count, plural, other {# 个需要关注}}",
   "{count, plural, one {# object selected} other {# objects selected}}": "{count, plural, other {已选择 # 个对象}}",
+  "{count, plural, one {# relationship is} other {# relationships are}} only linked to the container, not part of it, and will be left unchanged": "{count, plural, one {# relationship is} other {# relationships are}} only linked to the container, not part of it, and will be left unchanged",
   "{count, plural, one {# relationship} other {# relationships}}": "{count, plural, other {# 个关系}}",
   "{count, plural, one {# restricted} other {# restricted}}": "{count, plural, other {# 个受限}}",
   "{count, plural, one {# shortest path} other {# shortest paths}} · {hops, plural, one {# hop} other {# hops}}": "{count, plural, other {# 条最短路径}} · {hops, plural, other {# 跳}}",
