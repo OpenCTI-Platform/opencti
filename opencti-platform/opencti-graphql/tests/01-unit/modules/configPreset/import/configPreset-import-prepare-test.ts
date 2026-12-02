@@ -1,6 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG_PRESET_FAMILIES } from '../../../../../src/modules/configPreset/configPreset-registry';
-import { buildConfigPresetImportTypes, computeConfigPresetItems, finalizeConfigPresetItems } from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
+import {
+  buildConfigPresetImportTypes,
+  computeConfigPresetItems,
+  finalizeConfigPresetItems,
+  prepareConfigPresetItems,
+} from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
 import type { ConfigPresetBundle, ConfigPresetBundleItem, ConfigPresetComputedItem } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
 import type { AuthContext, AuthUser } from '../../../../../src/types/user';
 
@@ -46,6 +51,19 @@ describe('Config preset compute: what the importers read ahead', () => {
     vi.spyOn(family('messages').importer!, 'compute').mockResolvedValue(computedItem);
     await computeConfigPresetItems(context, user, items, { availability: new Map([['labels', false], ['messages', true]]) });
     expect(prepare).not.toHaveBeenCalled();
+  });
+
+  it('prepares the next families when the read of one fails, so that none keeps an earlier read, then throws the first error', async () => {
+    const labels = vi.spyOn(family('labels').importer!, 'prepare').mockRejectedValue(new Error('labels: search timeout'));
+    const feeds = vi.spyOn(family('rssFeeds').importer!, 'prepare').mockRejectedValue(new Error('feeds: search timeout'));
+    const playbooks = vi.spyOn(family('playbooks').importer!, 'prepare').mockResolvedValue(undefined);
+    const plan = { created: new Set<string>() };
+    const preparedItems = [bundleItem('labels', 'a'), bundleItem('rssFeeds', 'News'), bundleItem('playbooks', 'Enrich')];
+    const availability = new Map([['labels', true], ['rssFeeds', true], ['playbooks', true]]);
+    await expect(prepareConfigPresetItems(context, user, preparedItems, plan, availability)).rejects.toThrow('labels: search timeout');
+    expect(labels).toHaveBeenCalledTimes(1);
+    expect(feeds).toHaveBeenCalledTimes(1);
+    expect(playbooks).toHaveBeenCalledWith(context, user, [preparedItems[2]], plan);
   });
 
   it('does not prepare a family that has no item', async () => {
