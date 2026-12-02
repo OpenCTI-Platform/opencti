@@ -329,3 +329,113 @@ def test_result_of_an_advisory_exception_is_raised_but_succeeded():
     result = _result(process)
     assert result.raised is True
     assert result.succeeded is True
+
+
+def _threshold_executor(threshold: int = 40):
+    collector = InMemoryErrorCollector()
+    logger = MagicMock()
+    metric = MagicMock()
+    executor = CallbackExecutor(
+        collector,
+        logger,
+        metric,
+        reset_on_each_run=False,
+        raise_exceptions=True,
+        re_raise_above_criticity=threshold,
+    )
+    return executor, collector, logger, metric
+
+
+def _exception(criticity=None) -> Exception:
+    exc = ValueError("bad value")
+    if criticity is not None:
+        exc.criticity = criticity
+    return exc
+
+
+def _raise(exc: BaseException):
+    def process():
+        raise exc
+
+    return process
+
+
+@pytest.mark.parametrize(
+    "criticity", [41, None, "50"], ids=["above", "missing", "invalid"]
+)
+def test_re_raise_above_criticity_raises_an_exception_above_it_or_without_criticity(
+    criticity,
+):
+    raised = _exception(criticity)
+    executor, collector, logger, metric = _threshold_executor()
+    with pytest.raises(ValueError) as caught:
+        executor.execute(_raise(raised))
+    assert caught.value is raised
+    assert collector.errors[-1]["message"] == "ValueError: bad value"
+    logger.error.assert_not_called()
+    metric.inc.assert_not_called()
+
+
+@pytest.mark.parametrize("criticity", [40, 0], ids=["equal", "below"])
+def test_re_raise_above_criticity_handles_an_exception_up_to_it(criticity):
+    executor, collector, logger, metric = _threshold_executor()
+    result = executor.execute(_raise(_exception(criticity)))
+    assert result.error_message == "bad value"
+    assert result.succeeded is (criticity < 40)
+    assert collector.errors[-1]["criticity"] == criticity
+    logger.error.assert_called_once()
+    metric.inc.assert_called_once_with("error_count")
+
+
+def test_re_raise_above_criticity_requires_raise_exceptions():
+    with pytest.raises(ValueError):
+        CallbackExecutor(
+            MagicMock(), MagicMock(), MagicMock(), re_raise_above_criticity=40
+        )
+
+
+@pytest.mark.parametrize("threshold", ["40", 40.0, True], ids=["str", "float", "bool"])
+def test_re_raise_above_criticity_must_be_an_int(threshold):
+    with pytest.raises(ValueError):
+        CallbackExecutor(
+            MagicMock(),
+            MagicMock(),
+            MagicMock(),
+            raise_exceptions=True,
+            re_raise_above_criticity=threshold,
+        )
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="ExceptionGroup is Python 3.11+")
+@pytest.mark.parametrize(
+    "criticities, raised",
+    [
+        ([10, 41], True),
+        ([10, None], True),
+        ([10, [20, 41]], True),
+        ([10, 40], False),
+        ([10, [20, 30]], False),
+    ],
+    ids=["one-above", "one-missing", "nested-above", "all-up-to", "nested-all-below"],
+)
+def test_re_raise_above_criticity_raises_a_group_when_one_exception_must_be(
+    criticities, raised
+):
+    def group(items):
+        return ExceptionGroup(  # noqa: F821 pylint: disable=undefined-variable
+            "run failed",
+            [
+                group(item) if isinstance(item, list) else _exception(item)
+                for item in items
+            ],
+        )
+
+    exc = group(criticities)
+    executor, _, _, _ = _threshold_executor()
+    if raised:
+        with pytest.raises(
+            ExceptionGroup
+        ):  # noqa: F821 pylint: disable=undefined-variable
+            executor.execute(_raise(exc))
+    else:
+        assert executor.execute(_raise(exc)).raised is True

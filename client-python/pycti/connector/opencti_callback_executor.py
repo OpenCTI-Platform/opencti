@@ -77,6 +77,15 @@ class _ExceptionConverter:
     def message(self) -> str:
         return self._message(self.exc)
 
+    def exceeds_criticity(self, threshold: int) -> bool:
+        """Whether one exception, of an ExceptionGroup too, has no valid criticity or one above the threshold."""
+        return any(
+            criticity is None or criticity > threshold
+            for criticity in (
+                self._read_criticity(exc) for exc in self._flatten(self.exc)
+            )
+        )
+
     def text(self) -> str:
         """str() of the exception, or its type name when str() raises."""
         text = self._read(lambda: str(self.exc))
@@ -108,13 +117,19 @@ class _ExceptionConverter:
 
     @classmethod
     def _criticity(cls, exc: BaseException) -> int:
+        criticity = cls._read_criticity(exc)
+        return CONNECTOR_UNKNOWN_ERROR_CRITICITY if criticity is None else criticity
+
+    @classmethod
+    def _read_criticity(cls, exc: BaseException) -> Optional[int]:
+        """The criticity of the exception, None when it carries no valid one."""
         try:
             # An IntEnum (Criticity of the connectors SDK) is sent as a plain int
             return int(
                 _CRITICITY_ADAPTER.validate_python(cls._read(lambda: exc.criticity))
             )
         except ValidationError:
-            return CONNECTOR_UNKNOWN_ERROR_CRITICITY
+            return None
 
     @classmethod
     def _message(cls, exc: BaseException) -> str:
@@ -179,6 +194,12 @@ class CallbackExecutor:
     With ``raise_exceptions``, a raised exception is reported to the error
     collector, then raised again, neither logged nor counted: the caller keeps
     handling it as it did before errors were reported.
+
+    With ``re_raise_above_criticity`` as well, only an exception whose
+    criticity is strictly above it, or that carries no valid criticity, is
+    raised again. An ``ExceptionGroup`` is raised again when at least one of
+    its exceptions is. Any other exception is handled as without
+    ``raise_exceptions``: reported, logged, counted, and returned.
     """
 
     def __init__(
@@ -188,6 +209,7 @@ class CallbackExecutor:
         metric,
         reset_on_each_run: bool = True,
         raise_exceptions: bool = False,
+        re_raise_above_criticity: Optional[int] = None,
     ):
         """Create the executor.
 
@@ -201,12 +223,23 @@ class CallbackExecutor:
         :type reset_on_each_run: bool
         :param raise_exceptions: Whether to raise a reported exception again, without logging or counting it
         :type raise_exceptions: bool
+        :param re_raise_above_criticity: With ``raise_exceptions``, raise again only an exception
+            whose criticity is above it or missing
+        :type re_raise_above_criticity: int or None
+        :raises ValueError: ``re_raise_above_criticity`` is not a valid criticity, or is set
+            without ``raise_exceptions``
         """
+        if re_raise_above_criticity is not None:
+            # A typo such as "40" or 40.0 would otherwise silently raise every exception again
+            _CRITICITY_ADAPTER.validate_python(re_raise_above_criticity)
+            if not raise_exceptions:
+                raise ValueError("re_raise_above_criticity requires raise_exceptions")
         self._error_collector = error_collector
         self._logger = logger
         self._metric = metric
         self._reset_on_each_run = reset_on_each_run
         self._raise_exceptions = raise_exceptions
+        self._re_raise_above_criticity = re_raise_above_criticity
 
     def execute(self, callback: Callable[[], Any]) -> CallbackResult:
         """Run the callback and report its errors to the error collector.
@@ -217,14 +250,15 @@ class CallbackExecutor:
             it raised, and whether the run succeeded
         :rtype: CallbackResult
         :raises Exception: The exception the callback raised, with ``raise_exceptions``
+            and, when set, above ``re_raise_above_criticity``
         """
         # Errors belong to a run: reset before it so those added with add_error during it are kept
         if self._reset_on_each_run:
             self._error_collector.reset()
-        result, exception = self._invoke(callback)
+        result, exception, raise_again = self._invoke(callback)
         errors = self._validate(result)
         self._error_collector.add_errors(errors)
-        if exception is not None and self._raise_exceptions:
+        if exception is not None and raise_again:
             self._error_collector.add_errors(
                 _ExceptionConverter(exception).to_error_list()
             )
@@ -249,25 +283,38 @@ class CallbackExecutor:
             value, (str, bytes, Mapping)
         )
 
-    def _invoke(self, callback: Callable[[], Any]) -> Tuple[Any, Optional[Exception]]:
+    def _should_raise_again(self, exception: Exception) -> bool:
+        if not self._raise_exceptions:
+            return False
+        if self._re_raise_above_criticity is None:
+            return True
+        return _ExceptionConverter(exception).exceeds_criticity(
+            self._re_raise_above_criticity
+        )
+
+    def _invoke(
+        self, callback: Callable[[], Any]
+    ) -> Tuple[Any, Optional[Exception], bool]:
         consumed_errors: List = []
         try:
             result = callback()
             if not self._is_iterable_collection(result):
-                return result, None
+                return result, None, False
             # A generator callback runs while it is consumed: consume it here so its exceptions are caught
             consumed_errors.extend(result)
-            return consumed_errors, None
+            return consumed_errors, None, False
         # A raised exception is reported like a returned error, and the next run is still scheduled
         except Exception as err:  # pylint: disable=broad-except
+            # Decided once: the criticity is read from a property that could change between two reads
+            raise_again = self._should_raise_again(err)
             # Logged here: AppLogger.error() attaches the traceback of the exception being handled
-            if not self._raise_exceptions:
+            if not raise_again:
                 self._logger.error(
                     "Connector run raised an exception",
                     {"reason": _ExceptionConverter(err).message()},
                 )
             # Errors a generator yielded before raising are kept
-            return consumed_errors, err
+            return consumed_errors, err, raise_again
 
     def _validate(self, result: Any) -> List[_ConnectorRunError]:
         if isinstance(result, Mapping):
