@@ -9,6 +9,16 @@ export const verifyIngestionUri = (uri: string): void => {
   verifyUriWithDenyList(uri, uriDenyList(), 'This URI is not allowed for ingestion.');
 };
 
+// beforeRedirect option of the feed HTTP clients: checks the redirect target against the deny list.
+// axios delegates redirect handling to the `follow-redirects` package, which enriches
+// the options object with a `href` field (in addition to protocol/hostname/port/path)
+// before invoking beforeRedirect. See follow-redirects `preservedUrlFields` / `spreadUrlObject`.
+export const verifyIngestionRedirect = (options: Record<string, any>): void => {
+  if (typeof options.href === 'string') {
+    verifyIngestionUri(options.href);
+  }
+};
+
 export const getIngestionKeyPair = memoize(async () => {
   const factory = await getPlatformCrypto();
   return factory.deriveAesKey(['ingestion', 'credentials'], 1);

@@ -17,7 +17,7 @@ import type { FileHandle } from 'fs/promises';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import { type BasicStoreEntityIngestionJson, type DataParam, ENTITY_TYPE_INGESTION_JSON, type StoreEntityIngestionJson } from './ingestion-types';
-import { addAuthenticationCredentials, verifyIngestionAuthenticationContent, verifyIngestionUri } from './ingestion-common';
+import { addAuthenticationCredentials, verifyIngestionAuthenticationContent, verifyIngestionRedirect, verifyIngestionUri } from './ingestion-common';
 import { createEntity, deleteElementById, patchAttribute, updateAttribute } from '../../database/middleware';
 import { connectorIdFromIngestId, registerConnectorForIngestion, unregisterConnectorForIngestion } from '../../domain/connector';
 import { publishUserAction } from '../../listener/UserActionListener';
@@ -152,14 +152,7 @@ export const executeJsonQuery = async (context: AuthContext, ingestion: BasicSto
     timeout,
     responseType: 'json',
     certificates,
-    beforeRedirect: (options) => {
-      // axios delegates redirect handling to the `follow-redirects` package, which enriches
-      // the options object with a `href` field (in addition to protocol/hostname/port/path)
-      // before invoking beforeRedirect. See follow-redirects `preservedUrlFields` / `spreadUrlObject`.
-      if (typeof options.href === 'string') {
-        verifyIngestionUri(options.href);
-      }
-    },
+    beforeRedirect: verifyIngestionRedirect,
   };
   const httpClient = getHttpClient(httpClientOptions);
   // Prepare query params
