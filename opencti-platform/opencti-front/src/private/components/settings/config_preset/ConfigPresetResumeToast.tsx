@@ -49,12 +49,15 @@ const ConfigPresetResumeToast: FunctionComponent<ConfigPresetResumeToastProps> =
     <SnackbarProvider duration={Infinity}>
       <Snackbar
         open
-        // Escape or a swipe on the toast: a dismissal, as its X
+        // A swipe on the toast: a dismissal, as its X
         onOpenChange={(open) => {
           if (!open) {
             handleDismiss();
           }
         }}
+        // Radix closes a toast on an Escape pressed anywhere on the page, the one that closes a dialog or a menu included: the toast stays
+        // up across the platform, so that Escape would store the skip. Only its X and a swipe dismiss it
+        onEscapeKeyDown={(event) => event.preventDefault()}
         severity="warning"
         title={t_i18n('Finish setting up your platform.')}
         description={t_i18n('Reopen the guided set up anytime from here. If you dismiss this, you can set up configuration manually.')}

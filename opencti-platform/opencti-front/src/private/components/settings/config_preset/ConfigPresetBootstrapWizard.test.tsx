@@ -110,6 +110,16 @@ describe('ConfigPresetBootstrapWizard', () => {
     expect(screen.queryByText('Quick Start - Platform Setup')).not.toBeInTheDocument();
   });
 
+  it('leaves the toast up on an Escape pressed elsewhere on the page, without storing the skip', async () => {
+    const { user, relayEnv } = renderWizard();
+    await user.click(screen.getByRole('button', { name: 'Close the wizard' }));
+    await screen.findByText(TOAST);
+    act(() => document.body.focus());
+    await user.keyboard('{Escape}');
+    expect(screen.getByText(TOAST)).toBeInTheDocument();
+    expect(operationNames(relayEnv)).not.toContain('ConfigPresetResumeToastSkipMutation');
+  });
+
   it('leaves nothing once a finished import is closed', async () => {
     const { user, relayEnv } = renderWizard();
     await user.click(screen.getByRole('button', { name: 'Close the finished import' }));
