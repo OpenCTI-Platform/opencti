@@ -1,6 +1,6 @@
-import React, { FunctionComponent, useCallback, useEffect, useState } from 'react';
+import React, { FunctionComponent, useCallback, useEffect, useRef, useState } from 'react';
 import { graphql } from 'react-relay';
-import { requestSubscription } from '../../../relay/environment';
+import { fetchQuery, requestSubscription } from '../../../relay/environment';
 import { Box, IconButton, Tooltip, Typography } from '@mui/material';
 import { Close, OpenInNewOutlined } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
@@ -11,6 +11,11 @@ import { buildNewsFeedBlogSeeAllUrl, NEWS_FEED_BLOG_POST_TYPE } from '../../../u
 import type { Theme } from '../../../components/Theme';
 import type { NewsFeedToastManagerSubscription, NewsFeedToastManagerSubscription$data } from './__generated__/NewsFeedToastManagerSubscription.graphql';
 import type { NewsFeedToastManagerDeleteSubscription, NewsFeedToastManagerDeleteSubscription$data } from './__generated__/NewsFeedToastManagerDeleteSubscription.graphql';
+import type {
+  NewsFeedToastManagerUnreadQuery,
+  NewsFeedToastManagerUnreadQuery$data,
+  NewsFeedToastManagerUnreadQuery$variables,
+} from './__generated__/NewsFeedToastManagerUnreadQuery.graphql';
 
 const newsFeedToastSubscription = graphql`
   subscription NewsFeedToastManagerSubscription {
@@ -32,13 +37,59 @@ const newsFeedToastDeleteSubscription = graphql`
   }
 `;
 
+const newsFeedToastUnreadQuery = graphql`
+  query NewsFeedToastManagerUnreadQuery($count: Int!, $filters: FilterGroup) {
+    myNewsFeeds(first: $count, orderBy: creation_date, orderMode: desc, filters: $filters) {
+      edges {
+        node {
+          id
+          title
+          news_feed_type
+          metadata {
+            key
+            value
+          }
+        }
+      }
+    }
+  }
+`;
+
 const MAX_VISIBLE_TOASTS = 5;
+// The unread items already there when the user logs in are shown once per browser session (tab).
+const UNREAD_TOASTS_SESSION_KEY_PREFIX = 'news-feed-unread-toasts-shown';
+const MAX_UNREAD_TOASTS_FETCHED = 50;
+const UNREAD_FILTERS: NewsFeedToastManagerUnreadQuery$variables['filters'] = {
+  mode: 'and',
+  filters: [{ key: ['is_read'], values: ['false'], operator: 'eq', mode: 'or' }],
+  filterGroups: [],
+};
+
+// The session storage can be unavailable or throw (private mode, blocked storage), the toasts must not depend on it.
+const hasShownUnreadToasts = (key: string): boolean => {
+  try {
+    return sessionStorage.getItem(key) === 'true';
+  } catch (_) {
+    return false;
+  }
+};
+
+const markUnreadToastsShown = (key: string) => {
+  try {
+    sessionStorage.setItem(key, 'true');
+  } catch (_) {
+    // nothing to do, the unread items will be shown again on the next load
+  }
+};
 
 const NewsFeedToastManager: FunctionComponent = () => {
   const { me, settings } = useAuth();
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const [toasts, setToasts] = useState<NewsFeedToastData[]>([]);
+  // Toasts removed by the user or by a deletion, which the unread items still being fetched must not bring back.
+  const deletedIdsRef = useRef<Set<string>>(new Set());
+  const isDismissedAllRef = useRef(false);
 
   const isXTMHubRegistered = settings.xtm_hub_registration_status === 'registered';
   const isAllNewsFeedUnsubscribed = me.unsubscribed_news_feed_types?.includes('*') ?? false;
@@ -56,6 +107,7 @@ const NewsFeedToastManager: FunctionComponent = () => {
   const handleNewsFeedItemDeleted = useCallback((data: NewsFeedToastManagerDeleteSubscription$data | null | undefined) => {
     const deletedId = data?.newsFeedItemDeleted;
     if (!deletedId) return;
+    deletedIdsRef.current.add(deletedId);
     setToasts((prev) => prev.filter((t) => t.id !== deletedId));
   }, []);
 
@@ -79,12 +131,45 @@ const NewsFeedToastManager: FunctionComponent = () => {
     return () => sub.dispose();
   }, [isEnabled, handleNewsFeedItemDeleted]);
 
+  useEffect(() => {
+    if (!isEnabled) return undefined;
+    const sessionKey = `${UNREAD_TOASTS_SESSION_KEY_PREFIX}-${me.id}`;
+    if (hasShownUnreadToasts(sessionKey)) return undefined;
+    let isCancelled = false;
+    deletedIdsRef.current.clear();
+    isDismissedAllRef.current = false;
+    fetchQuery<NewsFeedToastManagerUnreadQuery>(
+      newsFeedToastUnreadQuery,
+      { count: MAX_UNREAD_TOASTS_FETCHED, filters: UNREAD_FILTERS },
+    ).toPromise().then((data) => {
+      if (isCancelled) return;
+      markUnreadToastsShown(sessionKey);
+      if (isDismissedAllRef.current) return;
+      const items = ((data as NewsFeedToastManagerUnreadQuery$data | undefined)?.myNewsFeeds?.edges ?? [])
+        .map((edge) => edge.node)
+        .filter((node) => !deletedIdsRef.current.has(node.id));
+      if (items.length === 0) return;
+      setToasts((prev) => [
+        ...prev,
+        ...items.filter((item) => !prev.some((t) => t.id === item.id)),
+      ]);
+    }).catch(() => {
+      // the unread items will be shown on the next load, the subscriptions are not impacted
+    });
+    return () => {
+      isCancelled = true;
+    };
+  }, [isEnabled, me.id]);
+
   // The queued toasts must not come back, as if they were new, once the notifications are enabled again.
   useEffect(() => {
     if (!isEnabled) setToasts([]);
   }, [isEnabled]);
 
-  const handleDismissAll = useCallback(() => setToasts([]), []);
+  const handleDismissAll = useCallback(() => {
+    isDismissedAllRef.current = true;
+    setToasts([]);
+  }, []);
 
   if (!isEnabled || toasts.length === 0) return null;
 

@@ -16,7 +16,20 @@ interface CapturedSubscription {
 
 const capturedSubscriptions: CapturedSubscription[] = [];
 
+interface PendingFetch {
+  variables: unknown;
+  resolve: (data: unknown) => void;
+  reject: (error: Error) => void;
+}
+
+const pendingFetches: PendingFetch[] = [];
+
 vi.mock('../../../relay/environment', () => ({
+  fetchQuery: (_query: unknown, variables: unknown) => ({
+    toPromise: () => new Promise((resolve, reject) => {
+      pendingFetches.push({ variables, resolve, reject });
+    }),
+  }),
   requestSubscription: ({ subscription, onNext }: { subscription: unknown; onNext: (data: unknown) => void }) => {
     const dispose = vi.fn();
     capturedSubscriptions.push({ subscription, onNext, dispose });
@@ -51,6 +64,29 @@ const emitDeleted = (id: string | null) => act(() => {
   capturedSubscriptions[1].onNext({ newsFeedItemDeleted: id });
 });
 
+const unreadResponse = (ids: string[]) => ({
+  myNewsFeeds: {
+    edges: ids.map((id) => ({
+      node: { id, title: `Unread ${id}`, news_feed_type: 'RESOURCE_CUSTOM_DASHBOARD', metadata: [] },
+    })),
+  },
+});
+
+/** The unread items fetch is the first (and only) one of a mount, it stays pending until resolved. */
+const resolveUnread = async (ids: string[], fetchIndex = 0) => {
+  await act(async () => {
+    pendingFetches[fetchIndex].resolve(unreadResponse(ids));
+  });
+};
+
+const rejectUnread = async (fetchIndex = 0) => {
+  await act(async () => {
+    pendingFetches[fetchIndex].reject(new Error('network error'));
+  });
+};
+
+const SESSION_KEY = (userId: string) => `news-feed-unread-toasts-shown-${userId}`;
+
 const ENABLED_SETTINGS = {
   id: 'settings-id-1',
   xtm_hub_registration_status: 'registered',
@@ -70,6 +106,9 @@ const renderManager = (options?: { settings?: Record<string, unknown>; me?: Reco
 describe('NewsFeedToastManager', () => {
   beforeEach(() => {
     capturedSubscriptions.length = 0;
+    pendingFetches.length = 0;
+    vi.restoreAllMocks();
+    sessionStorage.clear();
   });
 
   it('renders nothing when the platform is not registered', () => {
@@ -85,6 +124,12 @@ describe('NewsFeedToastManager', () => {
   it('does not subscribe when it is disabled', () => {
     renderManager({ settings: { ...ENABLED_SETTINGS, xtm_hub_registration_status: 'not_registered' } });
     expect(capturedSubscriptions).toHaveLength(0);
+  });
+
+  it('does not fetch the unread news feed items when it is disabled', () => {
+    renderManager({ settings: { ...ENABLED_SETTINGS, xtm_hub_registration_status: 'not_registered' } });
+    renderManager({ me: { id: 'user-1', unsubscribed_news_feed_types: ['*'] } });
+    expect(pendingFetches).toHaveLength(0);
   });
 
   it('subscribes to added and deleted news feed items when it is enabled', () => {
@@ -252,6 +297,170 @@ describe('NewsFeedToastManager', () => {
     act(() => setUnsubscribed(false));
     expect(screen.queryByText('Stale blogpost')).not.toBeInTheDocument();
     expect(container).toBeEmptyDOMElement();
+  });
+
+  describe('unread news feed items of the session', () => {
+    it('fetches the first 50 unread news feed items, newest first', () => {
+      renderManager();
+      expect(pendingFetches).toHaveLength(1);
+      expect(pendingFetches[0].variables).toEqual({
+        count: 50,
+        filters: {
+          mode: 'and',
+          filters: [{ key: ['is_read'], values: ['false'], operator: 'eq', mode: 'or' }],
+          filterGroups: [],
+        },
+      });
+    });
+
+    it('renders a toast for each unread news feed item', async () => {
+      renderManager();
+      await resolveUnread(['item-1', 'item-2']);
+      expect(screen.getByText('Unread item-1')).toBeInTheDocument();
+      expect(screen.getByText('Unread item-2')).toBeInTheDocument();
+    });
+
+    it('renders nothing when there is no unread news feed item', async () => {
+      const { container } = renderManager();
+      await resolveUnread([]);
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('counts the unread news feed items in the overflow banner', async () => {
+      renderManager();
+      await resolveUnread(Array.from({ length: 7 }, (_, i) => `item-${i}`));
+      expect(screen.getAllByTestId('toast-item')).toHaveLength(5);
+      expect(screen.getByText('(+2) Click to view all the new resources on the Hub')).toBeInTheDocument();
+    });
+
+    it('does not fetch nor toast again once shown in the session', async () => {
+      const first = renderManager();
+      await resolveUnread(['item-1']);
+      first.unmount();
+
+      const { container } = renderManager();
+      expect(pendingFetches).toHaveLength(1);
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('stores the flag of the session once the fetch succeeded', async () => {
+      renderManager();
+      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBeNull();
+      await resolveUnread(['item-1']);
+      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBe('true');
+    });
+
+    it('fetches again for another user in the same session', async () => {
+      const first = renderManager();
+      await resolveUnread(['item-1']);
+      first.unmount();
+
+      renderManager({ me: { id: 'user-2' } });
+      expect(pendingFetches).toHaveLength(2);
+      await resolveUnread(['item-2'], 1);
+      expect(screen.getByText('Unread item-2')).toBeInTheDocument();
+      expect(sessionStorage.getItem(SESSION_KEY('user-2'))).toBe('true');
+    });
+
+    it('deduplicates an unread item already received by the subscription', async () => {
+      renderManager();
+      emitAdded({ id: 'item-1', title: 'Unread item-1' });
+      await resolveUnread(['item-1', 'item-2']);
+      expect(screen.getAllByTestId('toast-item')).toHaveLength(2);
+    });
+
+    it('keeps the items received by the subscription while the fetch is pending', async () => {
+      renderManager();
+      emitAdded({ id: 'item-new', title: 'Just created' });
+      await resolveUnread(['item-1']);
+      expect(screen.getByText('Just created')).toBeInTheDocument();
+      expect(screen.getByText('Unread item-1')).toBeInTheDocument();
+    });
+
+    it('does not bring back an item deleted before the fetch resolved', async () => {
+      renderManager();
+      emitDeleted('item-1');
+      await resolveUnread(['item-1', 'item-2']);
+      expect(screen.queryByText('Unread item-1')).not.toBeInTheDocument();
+      expect(screen.getByText('Unread item-2')).toBeInTheDocument();
+    });
+
+    it('removes an unread item deleted after the fetch resolved', async () => {
+      renderManager();
+      await resolveUnread(['item-1', 'item-2']);
+      emitDeleted('item-1');
+      expect(screen.queryByText('Unread item-1')).not.toBeInTheDocument();
+      expect(screen.getByText('Unread item-2')).toBeInTheDocument();
+    });
+
+    it('does not bring back the toasts dismissed before the fetch resolved', async () => {
+      const { user, container } = renderManager();
+      emitAdded({ id: 'item-new' });
+      await user.click(screen.getByRole('button', { name: 'Dismiss all' }));
+      await resolveUnread(['item-1']);
+      expect(container).toBeEmptyDOMElement();
+      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBe('true');
+    });
+
+    it('does not set the flag nor render when the manager unmounted before the fetch resolved', async () => {
+      const { unmount } = renderManager();
+      unmount();
+      await resolveUnread(['item-1']);
+      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBeNull();
+      expect(screen.queryByText('Unread item-1')).not.toBeInTheDocument();
+    });
+
+    it('does not render the fetched items when the manager got disabled before the fetch resolved', async () => {
+      let setUnsubscribed: (value: boolean) => void = () => {};
+      const Harness = () => {
+        const [unsubscribed, setValue] = useState(false);
+        setUnsubscribed = setValue;
+        return (
+          <UserContext.Provider
+            value={createMockUserContext({
+              settings: ENABLED_SETTINGS,
+              me: { id: 'user-1', unsubscribed_news_feed_types: unsubscribed ? ['*'] : [] },
+            })}
+          >
+            <NewsFeedToastManager />
+          </UserContext.Provider>
+        );
+      };
+      const { container } = testRender(<Harness />);
+      act(() => setUnsubscribed(true));
+      await resolveUnread(['item-1']);
+      expect(container).toBeEmptyDOMElement();
+      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBeNull();
+    });
+
+    it('still renders the toasts when the session storage throws', async () => {
+      vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+        throw new Error('storage unavailable');
+      });
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new Error('storage unavailable');
+      });
+      renderManager();
+      await resolveUnread(['item-1']);
+      expect(screen.getByText('Unread item-1')).toBeInTheDocument();
+    });
+
+    it('does not set the flag nor crash when the fetch fails', async () => {
+      const { container } = renderManager();
+      await rejectUnread();
+      expect(container).toBeEmptyDOMElement();
+      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBeNull();
+      emitAdded({ id: 'item-1' });
+      expect(screen.getByText('Title of item-1')).toBeInTheDocument();
+    });
+
+    it('fetches again on the next load after a failed fetch', async () => {
+      const first = renderManager();
+      await rejectUnread();
+      first.unmount();
+      renderManager();
+      expect(pendingFetches).toHaveLength(2);
+    });
   });
 
   it('disposes the subscriptions on unmount', () => {
