@@ -38,8 +38,9 @@ const MatrixLinkedEntityPanel = ({ options, selectedIds, onChange }: MatrixLinke
         )}
       >
         <ComboboxField>
-          <ComboboxChips aria-label={label} />
-          <ComboboxInput aria-label={label} placeholder={t_i18n('Search')} />
+          <ComboboxChips aria-label={t_i18n('Picked entities')} />
+          {/* Focused when the panel opens: the delete button of the last chip comes first, and a key would remove a pick. */}
+          <ComboboxInput aria-label={label} placeholder={t_i18n('Search')} data-autofocus="" />
           <ComboboxControls>
             <ComboboxClear />
             <ComboboxTrigger />

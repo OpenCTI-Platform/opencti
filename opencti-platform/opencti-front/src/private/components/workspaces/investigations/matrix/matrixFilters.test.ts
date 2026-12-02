@@ -314,6 +314,22 @@ describe('getMatrixFilterOptions', () => {
     ]);
   });
 
+  it('sorts the linked entities by the translated label of their type, then by name', () => {
+    const objects = [
+      AP1,
+      INTRUSION_SET,
+      entity('malware', 'Malware'),
+      entity('report', 'Report'),
+      USES,
+      CONTAINS,
+      rel('uses-malware', 'uses', 'malware', 'ap1'),
+    ];
+    // As in French: "Rapport", "Logiciel malveillant", "Mode opératoire".
+    const labels: Record<string, string> = { 'Intrusion-Set': 'Mode opératoire', Malware: 'Logiciel malveillant', Report: 'Rapport' };
+    const options = getMatrixFilterOptions(getScoringLinks(objects), 'Aucun', (type) => labels[type]);
+    expect(options.linkedEntities.map(({ entity_type }) => entity_type)).toEqual(['Malware', 'Intrusion-Set', 'Report']);
+  });
+
   it('labels the None entries with the given label', () => {
     const objects = [AP1, entity('report', 'Report'), CONTAINS];
     const options = getMatrixFilterOptions(getScoringLinks(objects), 'Aucun');

@@ -34,6 +34,8 @@ const MatrixFrequencyPanel = ({ value, max, onChange }: MatrixFrequencyPanelProp
       {/* Two distinct names: one name on both controls breaks getByLabel - see fds-migration/LIBRARY-FEEDBACK.md #48 */}
       <div style={{ flex: 1, minWidth: 0 }}>
         <Slider
+          // Focused when the panel opens: the toolbar goes on to its thumb.
+          data-autofocus=""
           aria-label={t_i18n('Minimum frequency')}
           min={1}
           max={disabled ? 2 : max}

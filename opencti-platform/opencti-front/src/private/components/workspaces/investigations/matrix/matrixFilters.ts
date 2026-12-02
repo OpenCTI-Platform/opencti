@@ -91,8 +91,15 @@ const uniqueById = <T extends { id: string }>(items: T[]) => {
   });
 };
 
-/** What the filter lists offer: only what the scoring links of the investigation hold. */
-export const getMatrixFilterOptions = (links: ScoringLink[], noneLabel: string): MatrixFilterOptions => {
+/**
+ * What the filter lists offer: only what the scoring links of the investigation hold.
+ * The linked entities are sorted as their list groups them: by the translated label of their type, then by name.
+ */
+export const getMatrixFilterOptions = (
+  links: ScoringLink[],
+  noneLabel: string,
+  typeLabel: (entityType: string) => string = (entityType) => entityType,
+): MatrixFilterOptions => {
   const relationshipTypes = new Set(links.map(({ relationship }) => relationship.relationship_type));
   return {
     entityTypes: [...new Set(links.map(({ entity }) => entity.entity_type))].sort(),
@@ -103,7 +110,7 @@ export const getMatrixFilterOptions = (links: ScoringLink[], noneLabel: string):
       .sort((a, b) => a.name.localeCompare(b.name)),
     linkedEntities: uniqueById(links.map(({ entity }) => entity).filter(isLinkedEntityOption))
       .map((entity) => ({ id: entity.id, name: getMainRepresentative(entity), entity_type: entity.entity_type }))
-      .sort((a, b) => a.entity_type.localeCompare(b.entity_type) || a.name.localeCompare(b.name)),
+      .sort((a, b) => typeLabel(a.entity_type).localeCompare(typeLabel(b.entity_type)) || a.name.localeCompare(b.name)),
     // One entry per relationship, even when it scores both of its ends.
     datedLinks: uniqueById(links.map(({ relationship }) => relationship))
       .map((relationship) => ({ parent_types: relationship.parent_types, defaultDate: relationshipDate(relationship) })),

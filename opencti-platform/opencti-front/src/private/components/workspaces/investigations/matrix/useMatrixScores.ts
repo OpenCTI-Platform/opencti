@@ -26,10 +26,17 @@ const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniq
   const { t_i18n } = useFormatter();
   const isEmpty = attackPatterns.length === 0;
 
-  const keptLinks = useMemo(() => filterScoringLinks(links, filters), [links, filters]);
-  const keptUsage = useMemo(() => scoreLinks(keptLinks), [keptLinks]);
-  // The usage before the filters: the same map when they drop no link.
-  const unfilteredUsage = useMemo(() => (keptLinks === links ? keptUsage : scoreLinks(links)), [links, keptLinks, keptUsage]);
+  // The usage before the filters, scored once per investigation load.
+  const unfilteredUsage = useMemo(() => scoreLinks(links), [links]);
+  // Filtered on every filter but the minimum frequency, which applies after scoring: moving the slider neither
+  // filters nor scores the links again. A new filter field must be added here.
+  const { disabledEntityTypes, disabledRelationshipTypes, disabledMarkings, disabledCreators, linkedEntityIds, timeRange } = filters;
+  const keptLinks = useMemo(
+    () => filterScoringLinks(links, { disabledEntityTypes, disabledRelationshipTypes, disabledMarkings, disabledCreators, linkedEntityIds, timeRange }),
+    [links, disabledEntityTypes, disabledRelationshipTypes, disabledMarkings, disabledCreators, linkedEntityIds, timeRange],
+  );
+  // The same map when the filters drop no link.
+  const keptUsage = useMemo(() => (keptLinks === links ? unfilteredUsage : scoreLinks(keptLinks)), [links, keptLinks, unfilteredUsage]);
   // The minimum frequency is counted after the other filters. Its maximum is the highest score they leave in the kill chain
   // shown, as for the heat scale. Stored above it, it applies as that score: the techniques linked to the most entities always stay.
   const frequencyMax = useMemo(() => computeHeatScale(keptUsage, techniqueIds).max, [keptUsage, techniqueIds]);

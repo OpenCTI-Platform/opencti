@@ -45,6 +45,8 @@ export const useInvestigationMatrixFilterActions = ({
   // Every scoring link lists its type, and at least "None" as marking and as author: without any link,
   // the type, linked entity, marking, author and time range filters have nothing to act on, for one same reason.
   const noLinkReason = entityTypes.length === 0 ? t_i18n('No attack pattern is linked to an entity in this investigation') : undefined;
+  // With every score at 1 at most, a minimum has nothing to hide.
+  const noFrequencyReason = frequency.max <= 1 ? t_i18n('No technique is linked to more than one entity') : undefined;
 
   const typeOptions = [
     ...entityTypes.map((type) => ({
@@ -114,7 +116,7 @@ export const useInvestigationMatrixFilterActions = ({
       description: t_i18n('Hide the techniques linked to fewer entities than the minimum you set, counted after the other filters.'),
       icon: <BarChartOutlined {...ICON} />,
       badge: frequency.value > 1 ? 1 : 0,
-      disabledReason: noLinkReason,
+      disabledReason: noLinkReason ?? noFrequencyReason,
       panel: () => (
         <MatrixFrequencyPanel
           value={frequency.value}

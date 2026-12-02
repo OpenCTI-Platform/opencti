@@ -595,6 +595,21 @@ describe('InvestigationMatrix', () => {
       expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').linkedEntityIds).toEqual(['is-a']);
     });
 
+    it('reopens on the search field, not on the chip of a picked entity', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ linkedEntityIds: ['is-a'] }));
+      const { user } = await renderFiltered();
+      await user.click(filterButton('Filter by linked entity'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      const picked = within(panel).getByRole('list', { name: 'Picked entities' });
+      expect(within(picked).getByText('APT A')).toBeInTheDocument();
+      const field = within(panel).getByRole('combobox', { name: 'Filter by linked entity' });
+      await vi.waitFor(() => expect(field).toHaveFocus());
+      // Backspace in the empty field would remove the last pick only from the chip.
+      await user.keyboard('A');
+      expect(field).toHaveValue('A');
+      expect(within(picked).getByText('APT A')).toBeInTheDocument();
+    });
+
     it('counts in its badge only the picked linked entities still in the investigation', async () => {
       localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ linkedEntityIds: ['is-b', 'intrusion-set--gone'] }));
       await renderFiltered();
@@ -648,12 +663,20 @@ describe('InvestigationMatrix', () => {
       // Applied as 1, the minimum hides nothing: only the marking filter shows a badge.
       expect(within(matrixToolbar()).getAllByText('1 in use')).toHaveLength(1);
 
-      await user.click(filterButton('Filter by frequency'));
-      const panel = await screen.findByRole('dialog', { name: 'Filter by frequency' });
-      expect(within(panel).getByRole('slider', { name: 'Minimum frequency' })).toHaveAttribute('aria-valuenow', '1');
-      expect(within(panel).getByRole('spinbutton', { name: 'Minimum frequency value' })).toHaveValue(1);
+      // Nothing left to hide: the frequency filter is disabled and says why.
+      expect(filterButton('Filter by frequency')).toHaveAttribute('aria-disabled', 'true');
+      await user.hover(filterButton('Filter by frequency'));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('No technique is linked to more than one entity');
+      await user.unhover(filterButton('Filter by frequency'));
       // The stored minimum is kept: it applies again once the other filters leave higher scores.
       expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').minFrequency).toBe(2);
+      // TLP:GREEN back: T1001 counts 2 entities again, and the minimum of 2 hides the sub-technique again.
+      await toggleOption(user, 'Filter by marking', 'TLP:GREEN');
+      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1002 - Parent, linked to/ })).toBeNull();
+      await user.click(filterButton('Filter by frequency'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by frequency' });
+      expect(within(panel).getByRole('slider', { name: 'Minimum frequency' })).toHaveAttribute('aria-valuenow', '2');
     });
 
     it('shows no badge for a stored minimum applied as 1, and still clears it', async () => {

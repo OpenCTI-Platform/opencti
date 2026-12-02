@@ -65,11 +65,15 @@ const WHOLE_YEAR = { interval: [new Date('2026-01-01T00:00:00.000Z'), new Date('
 const NO_FILTER_OPTIONS: MatrixFilterOptions = { entityTypes: [], relationshipTypes: [], markings: [], authors: [], linkedEntities: [], datedLinks: [] };
 
 // The filter buttons as the matrix builds them, drawn by the real toolbar.
-const FilteredToolbar = ({ options, filters = DEFAULT_MATRIX_FILTERS }: { options: MatrixFilterOptions; filters?: InvestigationMatrixFilters }) => {
+const FilteredToolbar = ({ options, filters = DEFAULT_MATRIX_FILTERS, frequencyMax = 4 }: {
+  options: MatrixFilterOptions;
+  filters?: InvestigationMatrixFilters;
+  frequencyMax?: number;
+}) => {
   const filterActions = useInvestigationMatrixFilterActions({
     options,
     timeRange: WHOLE_YEAR,
-    frequency: { value: 1, max: 4 },
+    frequency: { value: 1, max: frequencyMax },
     filters,
     onChange: vi.fn(),
     onClear: vi.fn(),
@@ -326,6 +330,19 @@ describe('InvestigationMatrixToolbar', () => {
     expect(await tooltipOf('Clear all filters')).toBe(`Clear all filters${CLEAR_DESCRIPTION}`);
     // Both ends moved inside the full range the matrix gives.
     expect(within(filters).getAllByText('2 in use')).toHaveLength(1);
+  });
+
+  it('disables the frequency filter while no technique is linked to more than one entity, and says why', async () => {
+    const options = { ...NO_FILTER_OPTIONS, entityTypes: ['Intrusion-Set'], relationshipTypes: ['uses' as const] };
+    const { user, rerender } = testRender(<FilteredToolbar options={options} frequencyMax={1} />);
+    const frequency = within(toolbar()).getByRole('button', { name: 'Filter by frequency' });
+    expect(frequency).toHaveAttribute('aria-disabled', 'true');
+    await user.hover(frequency);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Filter by frequencyNo technique is linked to more than one entity');
+    await user.unhover(frequency);
+
+    rerender(<FilteredToolbar options={options} frequencyMax={2} />);
+    expect(within(toolbar()).getByRole('button', { name: 'Filter by frequency' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('disables the image export while one runs', () => {
