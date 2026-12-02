@@ -1682,6 +1682,10 @@ class BatchCallbackWrapper:
             self.batch_callback.set_heartbeat_queue(q)
 
 
+# ERROR level: a stream callback exception above it, or without criticity, stops the stream
+STREAM_CALLBACK_RE_RAISE_ABOVE_CRITICITY = 40
+
+
 class ListenStream(threading.Thread):
     """Thread class for consuming events from OpenCTI SSE stream.
 
@@ -1765,13 +1769,15 @@ class ListenStream(threading.Thread):
         self.recover_iso_date = recover_iso_date
         self.with_inferences = with_inferences
         self.exit_event = threading.Event()
-        # Reported, then raised again: the stream stops on a failing callback as before
+        # Reported, then raised again above the ERROR level: the stream stops as before. At or
+        # below it, the exception is logged and counted, the event is acknowledged and the stream goes on
         self._callback_executor = CallbackExecutor(
             ConnectorInfoErrorCollector(helper.connector_info),
             helper.connector_logger,
             helper.metric,
             reset_on_each_run=False,
             raise_exceptions=True,
+            re_raise_above_criticity=STREAM_CALLBACK_RE_RAISE_ABOVE_CRITICITY,
         )
 
     def run(self) -> None:  # pylint: disable=too-many-branches

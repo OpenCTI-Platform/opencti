@@ -1,6 +1,9 @@
 """An exception raised by the callback of a stream connector is reported to
-the platform before the stream stops, as the errors of a scheduled run are.
-The stream still stops and the event is still not acknowledged."""
+the platform, as the errors of a scheduled run are.
+
+Above the ERROR level (40), or without criticity, it is sent by a ping before
+the stream stops, and the event is not acknowledged. At or below it, it is
+logged and counted, the event is acknowledged and the stream goes on."""
 
 import builtins
 from types import SimpleNamespace
@@ -19,6 +22,13 @@ class SdkError(Exception):
     """Like a ConnectorError of the connectors SDK: carries a code and a criticity."""
 
     code = "provider.api.authentication"
+    criticity = 50
+
+
+class SdkWarning(Exception):
+    """A ConnectorError of the connectors SDK at the ERROR level: the stream goes on."""
+
+    code = "provider.api.rate_limited"
     criticity = 40
 
 
@@ -107,7 +117,7 @@ def test_exception_code_and_criticity_are_reported():
         {
             "code": "provider.api.authentication",
             "message": "SdkError: credentials rejected",
-            "criticity": 40,
+            "criticity": 50,
         }
     ]
 
@@ -161,3 +171,58 @@ def test_failure_outside_the_callback_is_not_reported():
     assert "errors" not in helper.connector_info.all_details
     helper.force_ping.assert_not_called()
     excepthook.assert_called_once()
+
+
+def test_exception_up_to_the_error_level_does_not_stop_the_stream():
+    helper = _helper()
+    processed = []
+    events = (EVENT, SimpleNamespace(id="2-0", event="create", data="{}"))
+
+    def callback(msg):
+        processed.append(msg.id)
+        if msg.id == "1-0":
+            raise SdkWarning("slow down")
+
+    excepthook = _run_stream(helper, callback, events)
+
+    assert processed == ["1-0", "2-0"]
+    excepthook.assert_not_called()
+    helper.force_ping.assert_not_called()
+    assert helper.state["value"]["start_from"] == "2-0"
+
+
+def test_exception_up_to_the_error_level_is_kept_for_the_next_ping():
+    helper = _helper()
+    _run_stream(helper, _raise(SdkWarning("slow down")))
+
+    assert helper.connector_info.all_details["errors"] == [
+        {
+            "code": "provider.api.rate_limited",
+            "message": "SdkWarning: slow down",
+            "criticity": 40,
+        }
+    ]
+
+
+def test_exception_up_to_the_error_level_is_logged_and_counted():
+    helper = _helper()
+    _run_stream(helper, _raise(SdkWarning("slow down")))
+
+    assert [call.args[0] for call in helper.connector_logger.error.call_args_list] == [
+        "Connector run raised an exception"
+    ]
+    helper.metric.inc.assert_called_once_with("error_count")
+
+
+@pytest.mark.skipif(
+    not hasattr(builtins, "ExceptionGroup"), reason="ExceptionGroup is Python 3.11+"
+)
+def test_exception_group_up_to_the_error_level_does_not_stop_the_stream():
+    helper = _helper()
+    group = builtins.ExceptionGroup(
+        "two warnings", [SdkWarning("slow down"), SdkWarning("slow down again")]
+    )
+    excepthook = _run_stream(helper, _raise(group))
+
+    excepthook.assert_not_called()
+    assert helper.state["value"]["start_from"] == "1-0"
