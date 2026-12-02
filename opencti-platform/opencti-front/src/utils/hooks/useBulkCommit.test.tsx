@@ -42,6 +42,7 @@ describe('useBulkCommit', () => {
       undoMessage: null,
       onUndo: null,
       undoInProgress: false,
+      undoProgress: null,
     };
     let bulk: ReturnType<typeof useBulkCommit<FakeMutation>> | undefined;
     const Harness = () => {
@@ -97,6 +98,7 @@ describe('useBulkCommit', () => {
       undoMessage: null,
       onUndo: null,
       undoInProgress: false,
+      undoProgress: null,
     });
     const Harness = () => {
       const { BulkResult } = useBulkCommit<FakeMutation>({ commit: vi.fn() });
@@ -124,7 +126,7 @@ describe('useBulkCommit', () => {
   });
 
   describe('undo of the objects added to the container', () => {
-    const renderResult = (undo: Pick<BulkCreationFeedback, 'onUndo' | 'undoInProgress'> & Partial<Pick<BulkCreationFeedback, 'undoMessage'>>) => {
+    const renderResult = (undo: Pick<BulkCreationFeedback, 'onUndo' | 'undoInProgress'> & Partial<Pick<BulkCreationFeedback, 'undoMessage' | 'undoProgress'>>) => {
       const bulkCreation: BulkCreationFeedback = {
         onBulkStart: vi.fn(),
         onBulkCompleted: vi.fn(),
@@ -133,6 +135,7 @@ describe('useBulkCommit', () => {
         progress: { done: 2, total: 2, inProgress: false },
         resultMessage: '2 entities added to the Report',
         undoMessage: null,
+        undoProgress: null,
         ...undo,
       };
       const Harness = () => {
@@ -166,6 +169,33 @@ describe('useBulkCommit', () => {
 
       expect(screen.getByText('2 entities added to the Report')).toBeDefined();
       expect(screen.getByText('2 entities removed from the Report')).toBeDefined();
+    });
+
+    it('shows the removal in progress under the added line', () => {
+      renderResult({ onUndo: vi.fn(), undoInProgress: true, undoProgress: { done: 1, total: 3, inProgress: true } });
+
+      expect(screen.getByText('Entities removed from the Report')).toBeDefined();
+      expect(screen.getByRole('progressbar', { name: 'Entities removed from the Report' })).toBeDefined();
+      expect(screen.getByText('1/3')).toBeDefined();
+    });
+
+    it('keeps the full removal bar, without its label, once undone', () => {
+      renderResult({
+        onUndo: null,
+        undoInProgress: false,
+        undoProgress: { done: 3, total: 3, inProgress: false },
+        undoMessage: '3 entities removed from the Report',
+      });
+
+      expect(screen.queryByText('Entities removed from the Report')).toBeNull();
+      expect(screen.getByText('3/3')).toBeDefined();
+      expect(screen.getByText('3 entities removed from the Report')).toBeDefined();
+    });
+
+    it('shows no removal bar before undo', () => {
+      renderResult({ onUndo: vi.fn(), undoInProgress: false });
+
+      expect(screen.queryByRole('progressbar', { name: 'Entities removed from the Report' })).toBeNull();
     });
 
     it('offers no undo when there is nothing to undo', () => {

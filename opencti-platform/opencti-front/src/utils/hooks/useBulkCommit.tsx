@@ -109,6 +109,28 @@ function useBulkCommit<M extends MutationParameters>({
     ? t_i18n('Observables added to the {containerType}', { values: { containerType } })
     : t_i18n('Entities added to the {containerType}', { values: { containerType } }));
 
+  // Shown while Undo removes them from the container
+  const removingLabel = (containerType: string) => (type === 'observables'
+    ? t_i18n('Observables removed from the {containerType}', { values: { containerType } })
+    : t_i18n('Entities removed from the {containerType}', { values: { containerType } }));
+
+  // The label is shown while it runs; once done, the bar stays full under it with its count
+  const renderContainerProgress = (progress: { done: number; total: number; inProgress: boolean }, label: string) => (
+    <Box sx={{ marginTop: theme.spacing(2) }}>
+      {progress.inProgress && (
+        <Typography sx={{ color: 'text.disabled' }}>{label}</Typography>
+      )}
+      <Box sx={{ display: 'flex', gap: theme.spacing(1.5), alignItems: 'center' }}>
+        <ProgressBar
+          style={{ flex: 1 }}
+          aria-label={label}
+          value={progress.total > 0 ? (progress.done / progress.total) * 100 : 0}
+        />
+        <Typography style={{ flexShrink: 0 }}>{`${progress.done}/${progress.total}`}</Typography>
+      </Box>
+    </Box>
+  );
+
   const errorLabel: Record<ObjectType, string> = {
     entities: t_i18n('entities not created'),
     observables: t_i18n('observables not created'),
@@ -151,23 +173,8 @@ function useBulkCommit<M extends MutationParameters>({
         />
       )}
       {/* After the creation's own result: the created objects are then added to the container */}
-      {bulkCreation?.progress && (bulkCreation.progress.inProgress || bulkCreation.progress.total > 0) && (
-        <Box sx={{ marginTop: theme.spacing(2) }}>
-          {bulkCreation.progress.inProgress && (
-            <Typography sx={{ color: 'text.disabled' }}>
-              {addingLabel(bulkCreation.containerType)}
-            </Typography>
-          )}
-          <Box sx={{ display: 'flex', gap: theme.spacing(1.5), alignItems: 'center' }}>
-            <ProgressBar
-              style={{ flex: 1 }}
-              aria-label={addingLabel(bulkCreation.containerType)}
-              value={bulkCreation.progress.total > 0 ? (bulkCreation.progress.done / bulkCreation.progress.total) * 100 : 0}
-            />
-            <Typography style={{ flexShrink: 0 }}>{`${bulkCreation.progress.done}/${bulkCreation.progress.total}`}</Typography>
-          </Box>
-        </Box>
-      )}
+      {bulkCreation?.progress && (bulkCreation.progress.inProgress || bulkCreation.progress.total > 0)
+        && renderContainerProgress(bulkCreation.progress, addingLabel(bulkCreation.containerType))}
       {bulkCreation?.resultMessage && !bulkCreation.progress?.inProgress && (
         <Alert
           {...alertProps}
@@ -186,6 +193,9 @@ function useBulkCommit<M extends MutationParameters>({
           )}
         />
       )}
+      {/* Under the line of the add it undoes, from its first removal */}
+      {bulkCreation?.undoProgress && bulkCreation.undoProgress.total > 0
+        && renderContainerProgress(bulkCreation.undoProgress, removingLabel(bulkCreation.containerType))}
       {bulkCreation?.undoMessage && (
         <Alert {...alertProps} severity="success" title={bulkCreation.undoMessage} />
       )}

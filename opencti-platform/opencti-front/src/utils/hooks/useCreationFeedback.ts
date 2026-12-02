@@ -23,6 +23,8 @@ export interface BulkCreationFeedback {
   onUndo: (() => void) | null;
   // The removal runs: its button is disabled
   undoInProgress: boolean;
+  // Progress of the removal by Undo, from its first request; kept once done, until the next Undo or the dialog is closed
+  undoProgress: { done: number; total: number; inProgress: boolean } | null;
 }
 
 export interface CreationFeedback {

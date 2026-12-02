@@ -5,7 +5,7 @@ import testRender, { createMockUserContext, testRenderHook } from '../../../../u
 import { KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE } from '../../../../utils/hooks/capabilities';
 import { MESSAGING$ } from '../../../../relay/environment';
 import type { ContainerObjectMutationArgs, CreatedObject } from './useContainerObjects';
-import { CREATED_OBJECTS_BATCH_DELAY_MS, useAddCreatedObjectsToContainer } from './useAddCreatedObjectsToContainer';
+import { CONTAINER_REQUESTS_CONCURRENCY, CREATED_OBJECTS_BATCH_DELAY_MS, useAddCreatedObjectsToContainer } from './useAddCreatedObjectsToContainer';
 
 const { addObjectToContainer, removeObjectFromContainer } = vi.hoisted(() => ({
   addObjectToContainer: vi.fn<(args: ContainerObjectMutationArgs) => Promise<void>>(),
@@ -118,6 +118,62 @@ describe('useAddCreatedObjectsToContainer', () => {
     act(() => hook.result.current.bulkCreation?.onBulkEnd());
     expect(hook.result.current.bulkCreation?.progress).toBeNull();
     expect(hook.result.current.bulkCreation?.resultMessage).toBeNull();
+  });
+
+  describe('requests on the container, limited to a few at once', () => {
+    // Each request takes a while: the most running at the same time is recorded
+    const trackConcurrency = () => {
+      const tracked = { running: 0, max: 0 };
+      const slowRequest = () => {
+        tracked.running += 1;
+        tracked.max = Math.max(tracked.max, tracked.running);
+        return new Promise<void>((resolve) => {
+          setTimeout(() => {
+            tracked.running -= 1;
+            resolve();
+          }, 10);
+        });
+      };
+      return { tracked, slowRequest };
+    };
+
+    const bulkOf = async (hook: AddHook, count: number) => {
+      act(() => hook.result.current.bulkCreation?.onBulkStart());
+      act(() => {
+        Array.from({ length: count }, (_, i) => hook.result.current.onCreated(observable(`o${i}`)));
+        hook.result.current.bulkCreation?.onBulkCompleted();
+      });
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+    };
+
+    it('adds the objects of a large bulk a few at a time, and adds them all', async () => {
+      const { tracked, slowRequest } = trackConcurrency();
+      vi.mocked(addObjectToContainer).mockImplementation(slowRequest);
+      const hook = renderAddHook(baseArgs());
+
+      await bulkOf(hook, 12);
+
+      expect(tracked.max).toBe(CONTAINER_REQUESTS_CONCURRENCY);
+      expect(addObjectToContainer).toHaveBeenCalledTimes(12);
+      expect(hook.result.current.bulkCreation?.progress).toEqual({ done: 12, total: 12, inProgress: false });
+    });
+
+    it('removes the objects of a large bulk a few at a time on undo', async () => {
+      const { tracked, slowRequest } = trackConcurrency();
+      vi.mocked(removeObjectFromContainer).mockImplementation(slowRequest);
+      const hook = renderAddHook(baseArgs());
+      await bulkOf(hook, 12);
+
+      act(() => hook.result.current.bulkCreation?.onUndo?.());
+      await act(async () => {
+        await vi.runAllTimersAsync();
+      });
+
+      expect(tracked.max).toBe(CONTAINER_REQUESTS_CONCURRENCY);
+      expect(removeObjectFromContainer).toHaveBeenCalledTimes(12);
+    });
   });
 
   it('counts the objects added after a bulk creation, even a single one', async () => {
@@ -467,6 +523,36 @@ describe('useAddCreatedObjectsToContainer', () => {
       expect(hook.result.current.bulkCreation?.undoMessage).toBe('2 observables removed from the Report');
       expect(hook.result.current.bulkCreation?.onUndo).toBeNull();
       expect(hook.result.current.bulkCreation?.undoInProgress).toBe(false);
+      expect(hook.result.current.bulkCreation?.undoProgress).toEqual({ done: 2, total: 2, inProgress: false });
+    });
+
+    it('counts the removals of the undo as they are done', async () => {
+      const hook = renderAddHook(baseArgs());
+      await runBulk(hook, ['o1', 'o2']);
+      expect(hook.result.current.bulkCreation?.undoProgress).toBeNull();
+      const pending: (() => void)[] = [];
+      vi.mocked(removeObjectFromContainer).mockImplementation(() => new Promise<void>((resolve) => {
+        pending.push(resolve);
+      }));
+
+      await act(async () => {
+        hook.result.current.bulkCreation?.onUndo?.();
+      });
+      expect(hook.result.current.bulkCreation?.undoProgress).toEqual({ done: 0, total: 2, inProgress: true });
+
+      await act(async () => {
+        pending[0]();
+      });
+      expect(hook.result.current.bulkCreation?.undoProgress).toEqual({ done: 1, total: 2, inProgress: true });
+
+      await act(async () => {
+        pending[1]();
+      });
+      expect(hook.result.current.bulkCreation?.undoProgress).toEqual({ done: 2, total: 2, inProgress: false });
+
+      // The next bulk starts without it
+      act(() => hook.result.current.bulkCreation?.onBulkStart());
+      expect(hook.result.current.bulkCreation?.undoProgress).toBeNull();
     });
 
     it('offers no undo while the objects are being added or when nothing was added', async () => {

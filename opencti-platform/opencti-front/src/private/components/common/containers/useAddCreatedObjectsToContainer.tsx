@@ -8,6 +8,10 @@ import { ExternalReferencesValues } from '../form/ExternalReferencesField';
 import { CreatedObject, useContainerObjects } from './useContainerObjects';
 import { BulkCreationFeedback } from '../../../../utils/hooks/useCreationFeedback';
 import { useAddCreatedObjectsToContainerMembersQuery$data } from './__generated__/useAddCreatedObjectsToContainerMembersQuery.graphql';
+import settleWithConcurrency from '../../../../utils/settleWithConcurrency';
+
+// Each add or removal locks the container: a bulk of 150 objects sent at once runs some of them out of lock retries
+export const CONTAINER_REQUESTS_CONCURRENCY = 5;
 
 /** The objects created within this delay of each other are added together, with a single message. */
 export const CREATED_OBJECTS_BATCH_DELAY_MS = 1000;
@@ -117,6 +121,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
   const [bulkProgress, setBulkProgress] = useState<BulkCreationFeedback['progress']>(null);
   const [bulkResultMessage, setBulkResultMessage] = useState<string | null>(null);
   const [bulkUndoInProgress, setBulkUndoInProgress] = useState(false);
+  const [bulkUndoProgress, setBulkUndoProgress] = useState<BulkCreationFeedback['undoProgress']>(null);
   const [bulkUndoMessage, setBulkUndoMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -192,8 +197,12 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
 
   const removedMessage = () => t_i18n('Removed from the {containerType}', { values: { containerType: containerLabel() } });
 
-  // Returns the objects removed; without `notify`, the caller confirms it (the bulk result line)
-  const undo = async (added: CreatedObject[], { notify = true } = {}): Promise<CreatedObject[]> => {
+  // Returns the objects removed; without `notify`, the caller confirms it (the bulk result line).
+  // `onProgress` is called once the references are given, then each time a removal is done (removed or failed).
+  const undo = async (
+    added: CreatedObject[],
+    { notify = true, onProgress }: { notify?: boolean; onProgress?: (done: number, total: number) => void } = {},
+  ): Promise<CreatedObject[]> => {
     const { containerId, knowledgeGraph, paginationOptions, enableReferences } = argsRef.current;
     let references: References = { commitMessage: '', references: [] };
     if (enableReferences) {
@@ -206,13 +215,18 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       if (!given) return [];
       references = given;
     }
-    const results = await Promise.allSettled(added.map((object) => removeObjectFromContainer({
+    let done = 0;
+    onProgress?.(done, added.length);
+    const results = await settleWithConcurrency(added, CONTAINER_REQUESTS_CONCURRENCY, (object) => removeObjectFromContainer({
       containerId,
       objectId: object.id,
       knowledgeGraph,
       paginationOptions,
       ...references,
-    })));
+    }).finally(() => {
+      done += 1;
+      onProgress?.(done, added.length);
+    }));
     const removed = added.filter((_, index) => results[index].status === 'fulfilled');
     removed.forEach((object) => argsRef.current.onRemoved(object));
     // A failed removal is already reported by the mutation
@@ -228,7 +242,13 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     if (!bulk || bulk.undoing || bulk.added.length === 0) return;
     bulk.undoing = true;
     setBulkUndoInProgress(true);
-    const removed = await undo([...bulk.added], { notify: false });
+    const removed = await undo([...bulk.added], {
+      notify: false,
+      // Shown in the result dialog of this bulk only: once closed, a message confirms the removal instead
+      onProgress: (done, total) => {
+        if (bulkRef.current === bulk) setBulkUndoProgress({ done, total, inProgress: done < total });
+      },
+    });
     bulk.undoing = false;
     const removedIds = removed.map((object) => object.id);
     bulk.added = bulk.added.filter((object) => !removedIds.includes(object.id));
@@ -293,7 +313,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       bulk.total += toAdd.length;
       refreshBulkProgress();
     }
-    const results = await Promise.allSettled(toAdd.map((object) => addObjectToContainer({
+    const results = await settleWithConcurrency(toAdd, CONTAINER_REQUESTS_CONCURRENCY, (object) => addObjectToContainer({
       containerId,
       objectId: object.id,
       objectTypes: [object.entity_type, ...(object.parent_types ?? [])],
@@ -304,13 +324,15 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       if (!bulk) return;
       bulk.done += 1;
       refreshBulkProgress();
-    })));
+    }));
     const added: CreatedObject[] = [];
     const failed: CreatedObject[] = [];
     results.forEach((result, index) => (result.status === 'fulfilled' ? added : failed).push(toAdd[index]));
-    const resolvedAdded = await Promise.all(added.map((object) => (resolveObject
-      ? resolveObject(object.id).catch(() => object)
-      : Promise.resolve(object))));
+    // The graph loads each added object to draw it: the same limit, so its queries do not all go at once either
+    const resolvedResults = await settleWithConcurrency(added, CONTAINER_REQUESTS_CONCURRENCY, (object) => (resolveObject
+      ? resolveObject(object.id)
+      : Promise.resolve(object)));
+    const resolvedAdded = resolvedResults.map((result, index) => (result.status === 'fulfilled' ? result.value : added[index]));
     resolvedAdded.forEach((object) => argsRef.current.onAdded(object));
     // Read once the objects are added: if the bulk result dialog was closed meanwhile, the message below is shown
     const bulkAdded = bulkRef.current?.added;
@@ -404,6 +426,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       bulkRef.current = { creationsDone: false, flushing: 0, total: 0, done: 0, added: [], removed: [], undoing: false };
       setBulkResultMessage(null);
       setBulkUndoInProgress(false);
+      setBulkUndoProgress(null);
       setBulkUndoMessage(null);
       refreshBulkProgress();
     },
@@ -422,6 +445,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       setBulkProgress(null);
       setBulkResultMessage(null);
       setBulkUndoInProgress(false);
+      setBulkUndoProgress(null);
       setBulkUndoMessage(null);
       // Closed before all were created (e.g. the form is gone): what was created is still added, with a message
       flushHeldObjects();
@@ -435,6 +459,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       undoBulk();
     } : null,
     undoInProgress: bulkUndoInProgress,
+    undoProgress: bulkUndoProgress,
   };
 
   return { onCreated, referencesDialog, bulkCreation };

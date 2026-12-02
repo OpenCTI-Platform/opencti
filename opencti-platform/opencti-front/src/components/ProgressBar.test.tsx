@@ -19,6 +19,7 @@ const renderWithAdd = (inProgress: boolean) => testRender(
         undoMessage: null,
         onUndo: null,
         undoInProgress: false,
+        undoProgress: null,
       },
     }}
   >

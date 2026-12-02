@@ -16,6 +16,7 @@ const bulkCreation: BulkCreationFeedback = {
   undoMessage: null,
   onUndo: null,
   undoInProgress: false,
+  undoProgress: null,
 };
 
 const field = (bulkType?: 'entities' | 'observables') => (
