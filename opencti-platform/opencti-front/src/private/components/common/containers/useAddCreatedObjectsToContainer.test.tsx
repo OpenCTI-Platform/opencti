@@ -488,6 +488,20 @@ describe('useAddCreatedObjectsToContainer', () => {
     expect(vi.mocked(addObjectToContainer).mock.calls.map(([call]) => call.objectId)).toEqual(['o1', 'o2']);
   });
 
+  // The success messages of the creations are hidden while it is: its result dialog confirms them
+  it('is in a bulk creation from its start until its result dialog is closed', () => {
+    const hook = renderAddHook(baseArgs());
+    // Read from the feedback of an earlier render, as a creation completing after the bulk started does
+    const feedback = hook.result.current.bulkCreation;
+    expect(feedback?.isActive()).toBe(false);
+
+    act(() => hook.result.current.bulkCreation?.onBulkStart());
+    expect(feedback?.isActive()).toBe(true);
+
+    act(() => hook.result.current.bulkCreation?.onBulkEnd());
+    expect(feedback?.isActive()).toBe(false);
+  });
+
   describe('undo after a bulk creation', () => {
     // A bulk creation of the given objects, until they are added to the container
     const runBulk = async (hook: AddHook, ids: string[]) => {

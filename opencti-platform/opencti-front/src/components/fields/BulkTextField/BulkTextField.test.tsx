@@ -10,6 +10,7 @@ const bulkCreation: BulkCreationFeedback = {
   onBulkStart: vi.fn(),
   onBulkCompleted: vi.fn(),
   onBulkEnd: vi.fn(),
+  isActive: () => true,
   containerType: 'Report',
   progress: null,
   resultMessage: null,
@@ -33,7 +34,7 @@ describe('BulkTextField', () => {
 
   it('says they will also be added to the container in its add panel', () => {
     testRender(
-      <CreationFeedbackContext.Provider value={{ silenceCreationSuccess: true, bulkCreation }}>
+      <CreationFeedbackContext.Provider value={{ bulkCreation }}>
         {field()}
       </CreationFeedbackContext.Provider>,
     );
@@ -42,7 +43,7 @@ describe('BulkTextField', () => {
 
   it('says the same for observables', () => {
     testRender(
-      <CreationFeedbackContext.Provider value={{ silenceCreationSuccess: true, bulkCreation }}>
+      <CreationFeedbackContext.Provider value={{ bulkCreation }}>
         {field('observables')}
       </CreationFeedbackContext.Provider>,
     );

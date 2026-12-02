@@ -36,6 +36,7 @@ describe('useBulkCommit', () => {
       onBulkStart: vi.fn(),
       onBulkCompleted: vi.fn(),
       onBulkEnd: vi.fn(),
+      isActive: () => true,
       containerType: 'Report',
       progress: null,
       resultMessage: null,
@@ -50,7 +51,7 @@ describe('useBulkCommit', () => {
       return null;
     };
     testRender(
-      <CreationFeedbackContext.Provider value={{ silenceCreationSuccess: true, bulkCreation }}>
+      <CreationFeedbackContext.Provider value={{ bulkCreation }}>
         <Harness />
       </CreationFeedbackContext.Provider>,
     );
@@ -92,6 +93,7 @@ describe('useBulkCommit', () => {
       onBulkStart: vi.fn(),
       onBulkCompleted: vi.fn(),
       onBulkEnd: vi.fn(),
+      isActive: () => true,
       containerType: 'Report',
       progress,
       resultMessage: '2 entities added to the Report',
@@ -105,7 +107,7 @@ describe('useBulkCommit', () => {
       return <BulkResult variablesToString={(v) => v.value} />;
     };
     const { rerender } = testRender(
-      <CreationFeedbackContext.Provider value={{ silenceCreationSuccess: true, bulkCreation: feedback({ done: 1, total: 2, inProgress: true }) }}>
+      <CreationFeedbackContext.Provider value={{ bulkCreation: feedback({ done: 1, total: 2, inProgress: true }) }}>
         <Harness />
       </CreationFeedbackContext.Provider>,
     );
@@ -115,7 +117,7 @@ describe('useBulkCommit', () => {
     expect(screen.queryByText('2 entities added to the Report')).toBeNull();
 
     rerender(
-      <CreationFeedbackContext.Provider value={{ silenceCreationSuccess: true, bulkCreation: feedback({ done: 2, total: 2, inProgress: false }) }}>
+      <CreationFeedbackContext.Provider value={{ bulkCreation: feedback({ done: 2, total: 2, inProgress: false }) }}>
         <Harness />
       </CreationFeedbackContext.Provider>,
     );
@@ -131,6 +133,7 @@ describe('useBulkCommit', () => {
         onBulkStart: vi.fn(),
         onBulkCompleted: vi.fn(),
         onBulkEnd: vi.fn(),
+        isActive: () => true,
         containerType: 'Report',
         progress: { done: 2, total: 2, inProgress: false },
         resultMessage: '2 entities added to the Report',
@@ -143,7 +146,7 @@ describe('useBulkCommit', () => {
         return <BulkResult variablesToString={(v) => v.value} />;
       };
       return testRender(
-        <CreationFeedbackContext.Provider value={{ silenceCreationSuccess: true, bulkCreation }}>
+        <CreationFeedbackContext.Provider value={{ bulkCreation }}>
           <Harness />
         </CreationFeedbackContext.Provider>,
       );

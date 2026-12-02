@@ -11,6 +11,9 @@ export interface BulkCreationFeedback {
   onBulkCompleted: () => void;
   // Its result dialog is closed
   onBulkEnd: () => void;
+  // From its start until its result dialog is closed: the dialog confirms each creation, so `useApiMutation` does not show their
+  // success message. Read when each creation completes, after the render that started the bulk.
+  isActive: () => boolean;
   // Translated name of the container the objects are added to, e.g. "Report"
   containerType: string;
   // Progress of the objects' add to the container: the result dialog cannot be closed while it is in progress
@@ -28,12 +31,7 @@ export interface BulkCreationFeedback {
 }
 
 export interface CreationFeedback {
-  /**
-   * When true, a creation mutation (`<type>Add`) sent through `useApiMutation` does not show its own success message:
-   * the surrounding view (e.g. a container's add panel) gives a single confirmation instead.
-   */
-  silenceCreationSuccess: boolean;
   bulkCreation?: BulkCreationFeedback;
 }
 
-export const CreationFeedbackContext = createContext<CreationFeedback>({ silenceCreationSuccess: false });
+export const CreationFeedbackContext = createContext<CreationFeedback>({});

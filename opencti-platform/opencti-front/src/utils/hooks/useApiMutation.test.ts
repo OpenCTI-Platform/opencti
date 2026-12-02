@@ -4,7 +4,7 @@ import { renderHook } from '@testing-library/react';
 import { GraphQLTaggedNode } from 'relay-runtime';
 import useApiMutation from './useApiMutation';
 import * as useDeferredCreationModule from './useDeferredCreation';
-import { CreationFeedbackContext } from './useCreationFeedback';
+import { BulkCreationFeedback, CreationFeedbackContext } from './useCreationFeedback';
 import { MESSAGING$ } from '../../relay/environment';
 
 // ── Relay mocks ──────────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ describe('useApiMutation – deferred mode (isDeferredMode = true)', () => {
   });
 });
 
-describe('useApiMutation – creation feedback silenced by a container panel', () => {
+describe('useApiMutation – creation feedback silenced by a bulk creation of a container panel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.spyOn(useDeferredCreationModule, 'useDeferredCreation').mockReturnValue({
@@ -139,25 +139,30 @@ describe('useApiMutation – creation feedback silenced by a container panel', (
     mockCommit.mockImplementation((config: { onCompleted: (r: unknown, e: null) => void }) => config.onCompleted({}, null));
   });
 
-  const silenced = ({ children }: { children: ReactNode }) => React.createElement(
-    CreationFeedbackContext.Provider,
-    { value: { silenceCreationSuccess: true } },
-    children,
-  );
-  const renderSilencedCommit = (rootField: string) => {
-    const { result } = renderHook(() => useApiMutation(fakeQuery(rootField), undefined, { successMessage: 'Done' }), { wrapper: silenced });
+  // Inside a container's add panel, whose bulk creation is active or not
+  const renderPanelCommit = (rootField: string, bulkActive: boolean) => {
+    const bulkCreation = { isActive: () => bulkActive } as BulkCreationFeedback;
+    const inPanel = ({ children }: { children: ReactNode }) => React.createElement(CreationFeedbackContext.Provider, { value: { bulkCreation } }, children);
+    const { result } = renderHook(() => useApiMutation(fakeQuery(rootField), undefined, { successMessage: 'Done' }), { wrapper: inPanel });
     return result.current[0];
   };
 
-  it('does not notify the success message of a creation mutation when the creation feedback is silenced', () => {
-    const commit = renderSilencedCommit('malwareAdd');
+  it('does not notify the success message of a creation mutation during a bulk creation', () => {
+    const commit = renderPanelCommit('malwareAdd', true);
     commit({ variables: { input: { name: 'Silenced' } } } as Parameters<typeof commit>[0]);
 
     expect(MESSAGING$.notifySuccess).not.toHaveBeenCalled();
   });
 
-  it('still notifies the success message of a non-creation mutation when silenced', () => {
-    const commit = renderSilencedCommit('malwareEdit');
+  it('notifies the success message of a single creation', () => {
+    const commit = renderPanelCommit('malwareAdd', false);
+    commit({ variables: { input: { name: 'Shown' } } } as Parameters<typeof commit>[0]);
+
+    expect(MESSAGING$.notifySuccess).toHaveBeenCalledWith('Done');
+  });
+
+  it('still notifies the success message of a non-creation mutation during a bulk creation', () => {
+    const commit = renderPanelCommit('malwareEdit', true);
     commit({ variables: { id: 'm1' } } as Parameters<typeof commit>[0]);
 
     expect(MESSAGING$.notifySuccess).toHaveBeenCalledOnce();

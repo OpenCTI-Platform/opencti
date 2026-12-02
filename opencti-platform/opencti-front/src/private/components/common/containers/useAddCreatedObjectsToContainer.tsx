@@ -450,6 +450,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       // Closed before all were created (e.g. the form is gone): what was created is still added, with a message
       flushHeldObjects();
     },
+    isActive: () => bulkRef.current !== null,
     containerType: containerLabel(),
     progress: bulkProgress,
     resultMessage: bulkResultMessage,

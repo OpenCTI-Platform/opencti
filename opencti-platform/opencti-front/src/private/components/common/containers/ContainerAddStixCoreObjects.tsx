@@ -487,7 +487,7 @@ const ContainerAddStixCoreObjects: FunctionComponent<ContainerAddStixCoreObjects
   };
   // The panel confirms the creation and the add with a single message, except in content mapping
   const renderEntityCreation = (searchPaginationOptions: Omit<SearchPaginationOptions, 'count'>) => (
-    <CreationFeedbackContext.Provider value={{ silenceCreationSuccess: !mapping, bulkCreation }}>
+    <CreationFeedbackContext.Provider value={{ bulkCreation }}>
       {renderEntityCreationForms(searchPaginationOptions)}
     </CreationFeedbackContext.Provider>
   );

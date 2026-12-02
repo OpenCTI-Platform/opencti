@@ -195,7 +195,7 @@ const ContainerAddStixCoreObjectsInLine: FunctionComponent<ContainerAddStixCoreO
 
   // An element, not a component: a component declared here would be remounted, with the open creation form, at each render
   const header = (
-    <CreationFeedbackContext.Provider value={{ silenceCreationSuccess: true, bulkCreation }}>
+    <CreationFeedbackContext.Provider value={{ bulkCreation }}>
       <StixDomainObjectCreation
         display={false}
         inputValue=""

@@ -32,7 +32,7 @@ const useApiMutation = <T extends MutationParameters>(
   options?: UsiApiMutationOptions,
 ): [(args: UseMutationConfig<T>) => void, boolean] => {
   const { isDeferredMode, captureInput } = useDeferredCreation();
-  const { silenceCreationSuccess } = useContext(CreationFeedbackContext);
+  const { bulkCreation } = useContext(CreationFeedbackContext);
   const [commit, inFlight] = useMutation(query, fn);
   const commitWithError = useCallback((args: UseMutationConfig<T>) => {
     if (isDeferredMode && isCreationMutation(query)) {
@@ -66,11 +66,12 @@ const useApiMutation = <T extends MutationParameters>(
       },
       onCompleted: (response: T['response'], errors: PayloadError[] | null) => {
         if (args.onCompleted) args.onCompleted(response, errors);
-        const silenced = silenceCreationSuccess && isCreationMutation(query);
+        // In a bulk creation of a container's add panel, its result dialog confirms the creation instead
+        const silenced = !!bulkCreation?.isActive() && isCreationMutation(query);
         if (options?.successMessage && !silenced) MESSAGING$.notifySuccess(options.successMessage);
       },
     });
-  }, [commit, query, isDeferredMode, captureInput, silenceCreationSuccess]);
+  }, [commit, query, isDeferredMode, captureInput, bulkCreation]);
   return [commitWithError, inFlight];
 };
 
