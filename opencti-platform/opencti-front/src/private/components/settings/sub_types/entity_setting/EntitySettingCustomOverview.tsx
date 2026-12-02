@@ -12,6 +12,7 @@ import type { Theme } from '../../../../../components/Theme';
 import Card from '../../../../../components/common/card/Card';
 import { useFormatter } from '../../../../../components/i18n';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
+import useHelper from '../../../../../utils/hooks/useHelper';
 import { APP_BASE_PATH, fetchQuery } from '../../../../../relay/environment';
 import ConfigPresetPartialImportDialog from '../../config_preset/import/partial/ConfigPresetPartialImportDialog';
 import useConfigPresetPartialImportAccess from '../../config_preset/import/partial/useConfigPresetPartialImportAccess';
@@ -58,8 +59,10 @@ const EntitySettingCustomOverview = () => {
 
   const [commitReset] = useApiMutation((entitySettingsOverviewLayoutCustomizationEdit));
   const [commitExport, exporting] = useApiMutation<EntitySettingCustomOverviewExportMutation>(entitySettingCustomOverviewExportMutation);
-  const canExport = useConfigPresetExportAccess();
-  const canImport = useConfigPresetPartialImportAccess();
+  const { isFeatureEnable } = useHelper();
+  const isOverviewLayoutPresetEnabled = isFeatureEnable('CONFIG_PRESET_V2');
+  const canExport = useConfigPresetExportAccess() && isOverviewLayoutPresetEnabled;
+  const canImport = useConfigPresetPartialImportAccess() && isOverviewLayoutPresetEnabled;
   const [importDialogOpen, setImportDialogOpen] = useState(false);
 
   if (!subType) return <ErrorNotFound />;
