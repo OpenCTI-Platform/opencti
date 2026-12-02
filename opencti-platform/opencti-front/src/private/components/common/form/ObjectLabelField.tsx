@@ -92,7 +92,7 @@ const ObjectLabelField: FunctionComponent<ObjectLabelFieldProps> = ({
         name={name}
         required={required}
         multiple={true}
-        label={label ?? t_i18n('Labels')}
+        label={label || t_i18n('Labels')}
         helperText={helpertext}
 
         noOptionsText={t_i18n('No available options')}

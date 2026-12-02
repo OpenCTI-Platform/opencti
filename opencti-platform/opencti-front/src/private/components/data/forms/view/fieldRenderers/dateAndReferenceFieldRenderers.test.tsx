@@ -43,7 +43,7 @@ vi.mock('../../../../common/form/ObjectLabelField', () => ({
     values,
   }: {
     name: string;
-    label: string;
+    label?: string;
     required: boolean;
     values: unknown;
   }) => <div data-testid="object-label-field">{`${name}:${label}:${required}:${JSON.stringify(values)}`}</div>,
@@ -194,6 +194,19 @@ describe('date and reference field renderers', () => {
     expect(prefixedRender.getByTestId('object-label-field')).toHaveTextContent(
       `metadata.labels:Reference:false:${JSON.stringify(values)}`,
     );
+  });
+
+  it('leaves the objectLabel title to the field default when no field label is configured', () => {
+    renderField(
+      'objectLabel',
+      {
+        name: 'labels',
+        label: '',
+        attributeMapping: { entity: 'main_entity', attributeName: 'objectLabel' },
+      },
+      { values: { labels: [] } },
+    );
+    expect(screen.getByTestId('object-label-field')).toHaveTextContent('labels:undefined:false:[]');
   });
 
   it('passes external reference values and required state to the adapter', () => {
