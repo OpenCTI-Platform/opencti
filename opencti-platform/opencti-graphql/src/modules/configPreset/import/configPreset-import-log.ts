@@ -83,8 +83,10 @@ export const recordConfigPresetImportBundle = (log: ConfigPresetImportLog, bundl
   };
 };
 
-// The time of a step (read_ms, prepare_ms, compute_ms, build_ms) since it started
-export const recordConfigPresetImportStep = (log: ConfigPresetImportLog | undefined, step: string, startedAt: number) => {
+// The time of a step since it started
+type ConfigPresetImportLogStep = 'read_ms' | 'prepare_ms' | 'compute_ms' | 'build_ms';
+
+export const recordConfigPresetImportStep = (log: ConfigPresetImportLog | undefined, step: ConfigPresetImportLogStep, startedAt: number) => {
   if (log) {
     log.meta[step] = elapsedMs(startedAt);
   }
