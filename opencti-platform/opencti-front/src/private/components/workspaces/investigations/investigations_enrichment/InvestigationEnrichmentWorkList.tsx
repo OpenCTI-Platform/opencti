@@ -10,7 +10,10 @@ import useInvestigationEnrichmentRights from './useInvestigationEnrichmentRights
 import { getMainRepresentative } from '../../../../../utils/defaultRepresentatives';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
 import { InvestigationEnrichmentWorkListAskEnrichment } from './__generated__/InvestigationEnrichmentWorkListAskEnrichment.graphql';
-import { ChevronRight } from '@mui/icons-material';
+import { ChevronRight, OpenWithOutlined } from '@mui/icons-material';
+import IconButton from '@common/button/IconButton';
+import { useGraphContext } from '../../../../../components/graph/GraphContext';
+import useOpenGraphExpand from './useOpenGraphExpand';
 
 const askEnrichMutation = graphql`
   mutation InvestigationEnrichmentWorkListAskEnrichment($id: ID!, $connectorId: ID!, $investigationId: ID) {
@@ -31,6 +34,7 @@ interface InvestigationEnrichmentWorkListProps {
   onDimiss: (workId: string) => void;
   onReview: (work: InvestigationEnrichmentWork) => void;
   onAddAll: (work: InvestigationEnrichmentWork) => void;
+  onClose: () => void;
 }
 
 const InvestigationEnrichmentWorkList = ({
@@ -42,9 +46,12 @@ const InvestigationEnrichmentWorkList = ({
   onDimiss,
   onReview,
   onAddAll,
+  onClose,
 }: InvestigationEnrichmentWorkListProps) => {
   const { t_i18n } = useFormatter();
   const { canEdit } = useInvestigationEnrichmentRights(investigation.currentUserAccessRight);
+  const { readOnly } = useGraphContext();
+  const { isOnGraph, openGraphExpand } = useOpenGraphExpand();
 
   const [commitEnrichment] = useApiMutation<InvestigationEnrichmentWorkListAskEnrichment>(askEnrichMutation);
   const askEnrichment = (entityId: string, connectorId: string) => {
@@ -101,6 +108,8 @@ const InvestigationEnrichmentWorkList = ({
       {works.keys().map((entityId, index) => {
         const entityWorks = works.get(entityId)!;
         const entityName = getMainRepresentative(entityWorks[0].eventSource);
+        const sourceIds = entityWorks[0].eventSource?.id ? [entityWorks[0].eventSource.id] : [];
+        const canExpand = worksType === 'done' && !readOnly && isOnGraph(sourceIds);
 
         const worksByConnector = entityWorks.map(withOutcome).reduce((acc: ConnectorWorkListItem[], work) => {
           const connector = acc.find((el) => el.connector.id === work.connector?.id);
@@ -131,9 +140,22 @@ const InvestigationEnrichmentWorkList = ({
             key={entityId}
             defaultExpanded={index === 0}
           >
-            <AccordionSummary expandIcon={<ChevronRight />}>
-              {entityName}
-            </AccordionSummary>
+            {/* The icon sits next to the summary, not in it: a button cannot hold another button */}
+            <span className="flex items-center">
+              <AccordionSummary className="flex-1 min-w-0" expandIcon={<ChevronRight />}>
+                {entityName}
+              </AccordionSummary>
+              {canExpand && (
+                <IconButton
+                  className="mr-2"
+                  tooltip={t_i18n('Expand with knowledge')}
+                  aria-label={t_i18n('Expand with knowledge')}
+                  onClick={() => openGraphExpand(sourceIds, onClose)}
+                >
+                  <OpenWithOutlined fontSize="small" />
+                </IconButton>
+              )}
+            </span>
             <AccordionDetails>
               <ConnectorWorkList
                 items={worksByConnector}
