@@ -500,6 +500,31 @@ describe('ToolbarShell', () => {
       expect(screen.queryByRole('button', { name: 'Filter by linked entity' })).toBeNull();
     });
 
+    it('forgets a panel opened from the row once its action leaves the row, and does not bring it back with the room', async () => {
+      row.width = 200;
+      const shell = (noteWidth: number) => shellElement(
+        [panelAction()],
+        [
+          { kind: 'pinned', key: 'note', render: () => <span data-test-width={noteWidth}>Note</span> },
+          { kind: 'group', group: 'a' },
+        ],
+      );
+      const { user, rerender } = testRender(shell(0));
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+
+      // The pinned part takes more than the row: not even the open action fits.
+      rerender(shell(300));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Filter by linked entity' })).toBeNull();
+
+      rerender(shell(0));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Filter by linked entity' })).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('textbox', { name: 'Entity' })).toBeNull();
+      expect(document.body).toHaveFocus();
+    });
+
     it('becomes a submenu of "More actions" holding the panel when the row has no room for it', async () => {
       // The padding leaves 36 px: not enough for a button and its divider.
       row.width = 60;

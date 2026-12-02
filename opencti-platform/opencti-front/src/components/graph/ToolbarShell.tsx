@@ -1,4 +1,4 @@
-import React, { CSSProperties, ReactNode, Ref, useMemo, useRef } from 'react';
+import React, { CSSProperties, ReactNode, Ref, useEffect, useMemo, useRef } from 'react';
 import { Paper } from '@filigran/design-system';
 import { useTheme } from '@mui/material/styles';
 import LinearProgress from '@mui/material/LinearProgress';
@@ -154,6 +154,10 @@ const ToolbarShell = <G extends string>({
     const candidates = actions.map((action) => (action.render ? { ...action, width: wideWidths[action.id] ?? action.width } : action));
     return planToolbarOverflow(keepOpenPanelInPlace(candidates, openPanel), room);
   }, [actions, room, wideWidths, openPanel]);
+  // The row had no room left even for the open action: its button unmounted, so its panel is closed for good, not pending a return of the room.
+  useEffect(() => {
+    if (openPanel?.inRow && !shownIds.has(openPanel.id)) onPanelOpenChange(openPanel.id, true, false);
+  }, [openPanel, shownIds, onPanelOpenChange]);
   const overflowed = [
     ...actions.filter((action) => !shownIds.has(action.id) && (listInMoreActions?.(action) ?? true)),
     ...menuOnly,
