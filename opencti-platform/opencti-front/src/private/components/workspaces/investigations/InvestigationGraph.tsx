@@ -31,7 +31,7 @@ import { useGetCurrentUserAccessRight } from '../../../../utils/authorizedMember
 import useGranted, { EXPLORE_EXUPDATE, INVESTIGATION_INUPDATE } from '../../../../utils/hooks/useGranted';
 import InvestigationViewSwitcher, { INVESTIGATION_MATRIX_EXPORT_ID, useInvestigationView } from './InvestigationViewSwitcher';
 import InvestigationMatrix from './matrix/InvestigationMatrix';
-import { useInvestigationMatrixSettings } from './matrix/investigationMatrixSettings';
+import { useInvestigationMatrixFilters, useInvestigationMatrixSettings } from './matrix/investigationMatrixSettings';
 import prepareMatrixCapture from './matrix/prepareMatrixCapture';
 
 const investigationGraphDataFragment = graphql`
@@ -470,6 +470,7 @@ const InvestigationGraphComponent = ({
 
   // Held here, not in the matrix, which unmounts on the graph view: the toolbar settings survive a view switch.
   const [matrixSettings, changeMatrixSettings] = useInvestigationMatrixSettings(investigation.id);
+  const [matrixFilters, changeMatrixFilters, clearMatrixFilters] = useInvestigationMatrixFilters(investigation.id);
 
   const {
     addInvestigationOpInStack,
@@ -595,6 +596,9 @@ const InvestigationGraphComponent = ({
     addRelationInGraph(rel);
   };
 
+  // The image (matrix toolbar) and the PDF (header) of the matrix view share their name.
+  const matrixExportName = `${investigation.name} - ${t_i18n('Matrix view')}`;
+
   return (
     <div style={{ display: 'flex', flexFlow: 'column' }}>
       <WorkspaceHeader
@@ -603,7 +607,7 @@ const InvestigationGraphComponent = ({
         handleAddWidget={undefined}
         adjust={undefined}
         exportElementId={view === 'matrix' ? INVESTIGATION_MATRIX_EXPORT_ID : undefined}
-        exportName={view === 'matrix' ? `${investigation.name} - ${t_i18n('Tactics matrix')}` : undefined}
+        exportName={view === 'matrix' ? matrixExportName : undefined}
         prepareExportCapture={view === 'matrix' ? prepareMatrixCapture : undefined}
         viewSwitcher={<InvestigationViewSwitcher investigationId={investigation.id} />}
       />
@@ -625,7 +629,14 @@ const InvestigationGraphComponent = ({
         </div>
         {view === 'matrix' && (
           <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
-            <InvestigationMatrix settings={matrixSettings} onSettingsChange={changeMatrixSettings} />
+            <InvestigationMatrix
+              settings={matrixSettings}
+              onSettingsChange={changeMatrixSettings}
+              filters={matrixFilters}
+              onFiltersChange={changeMatrixFilters}
+              onFiltersClear={clearMatrixFilters}
+              exportName={matrixExportName}
+            />
           </div>
         )}
       </div>
