@@ -311,6 +311,28 @@ describe('importConfigPresetFeed with feeds of the same name', () => {
   });
 });
 
+describe('importConfigPresetFeed with the feeds read ahead', () => {
+  it('finds the feed of the same name among the feeds given, without reading the feeds', async () => {
+    const existingFeeds = [storedRss({ uri: 'https://old.example.com/rss' })] as never[];
+    expect(await importConfigPresetFeed(context, user, rss, rssConfiguration(), { ...overwrite, existingFeeds })).toMatchObject({ status: 'overwritten', exists: true });
+    expect(ingestionEditField).toHaveBeenCalledWith(context, user, 'rss-id', expect.anything());
+    expect(existingFeeds).toHaveLength(1);
+    expect(findAllRssIngestion).not.toHaveBeenCalled();
+  });
+
+  it('adds the feed it creates to the feeds given, so that the next copy takes the next free name, and nothing in a dry run', async () => {
+    vi.mocked(addIngestion).mockImplementation(async (_context, _user, input) => ({ id: `created-${input.name}`, name: input.name }) as never);
+    const existingFeeds = [storedRss()] as never[];
+    const options = { ...copy, existingFeeds };
+    expect(await importConfigPresetFeed(context, user, rss, rssConfiguration(), { ...options, dryRun: true })).toMatchObject({ name: 'Security news (1)' });
+    expect(existingFeeds).toHaveLength(1);
+    expect(await importConfigPresetFeed(context, user, rss, rssConfiguration(), options)).toMatchObject({ status: 'created', name: 'Security news (1)' });
+    expect(await importConfigPresetFeed(context, user, rss, rssConfiguration(), options)).toMatchObject({ status: 'created', name: 'Security news (2)' });
+    expect(existingFeeds.map(({ name }) => name)).toEqual(['Security news', 'Security news (1)', 'Security news (2)']);
+    expect(findAllRssIngestion).not.toHaveBeenCalled();
+  });
+});
+
 describe('importConfigPresetFeed credentials', () => {
   it('asks for the parts of the authentication of a created feed, and writes them', async () => {
     const result = await importConfigPresetFeed(context, user, taxii, taxiiConfiguration(), overwrite);

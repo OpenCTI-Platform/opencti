@@ -4,6 +4,7 @@ import { ConfigImportMode, type ConfigImportStatus } from '../../configImport/co
 import type { ConfigPresetConfiguration } from '../configPreset-types';
 import type { ConnectorImportLoaded } from '../../connector/connector-import';
 import type { BasicStoreEntityLabel } from '../../label/label-types';
+import type { StoredFeed } from '../../ingestion/ingestion-import';
 
 // Reasons of a refusal, read by the front in extensions.data.reason (the message is only for display)
 export const CONFIG_PRESET_REASON_FILE_MISSING = 'file_missing';
@@ -133,6 +134,9 @@ export interface ConfigPresetImportPlan {
   connectorsLoaded?: Promise<ConnectorImportLoaded>;
   // The feed names the earlier items of an import take, by family
   ingestionFeedNames?: Map<string, Set<string>>;
+  // The feeds of the platform, by family, read once by the feed importers (prepare): feeds are found by name, so each item would
+  // otherwise read every feed of its type. The feeds the import creates are added, so that the next items see them
+  existingFeeds?: Map<string, StoredFeed[]>;
   ingestionGroupPlanned?: boolean;
   // Whether the platform has no default group for the service accounts, read once per import
   ingestionGroupMissing?: Promise<boolean>;
