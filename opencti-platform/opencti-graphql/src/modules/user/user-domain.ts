@@ -202,7 +202,7 @@ const PLATFORM_ORGANIZATION = 'settings_platform_organization';
 const PROTECTED_USER_ATTRIBUTES = [apiTokens.name, 'external'];
 const PROTECTED_EXTERNAL_ATTRIBUTES = ['user_email', 'user_name'];
 
-type UserAuditTarget = Pick<BasicStoreEntityUser, 'name' | 'user_email' | 'user_service_account'>;
+type UserAuditTarget = Pick<AuthUser, 'name' | 'user_email' | 'user_service_account'>;
 
 const userAuditLabel = (targetUser: UserAuditTarget) => {
   if (ENABLED_DEMO_MODE) {
