@@ -8,7 +8,6 @@ import SwitchField from '../../../../components/fields/SwitchField';
 import TextField from '../../../../components/TextField';
 import { useFormatter } from '../../../../components/i18n';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
-import useHelper from '../../../../utils/hooks/useHelper';
 import useEnterpriseEdition from '../../../../utils/hooks/useEnterpriseEdition';
 import Card from '../../../../components/common/card/Card';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
@@ -18,7 +17,7 @@ import { AuthenticationGlobalSettingsSessionPresenceMutation } from './__generat
 import { AuthenticationGlobalSettingsSessionPresence_settings$key } from './__generated__/AuthenticationGlobalSettingsSessionPresence_settings.graphql';
 
 const authenticationGlobalSettingsQuery = graphql`
-  query AuthenticationGlobalSettingsQuery($withSessionPresence: Boolean!) {
+  query AuthenticationGlobalSettingsQuery {
     settings {
       id
       otp_mandatory
@@ -26,8 +25,8 @@ const authenticationGlobalSettingsQuery = graphql`
       platform_session_max_lifetime
       platform_login_history_count
     }
-    # Not part of the platform settings, and only read while the feature flag is enabled: the field fails otherwise
-    sessionPresenceSettings @include(if: $withSessionPresence) {
+    # Not part of the platform settings: read with SETTINGS_SETAUTH
+    sessionPresenceSettings {
       ...AuthenticationGlobalSettingsSessionPresence_settings
     }
   }
@@ -46,7 +45,7 @@ const authenticationGlobalSettingsMutation = graphql`
   }
 `;
 
-// Not part of the platform settings: read and edited with SETTINGS_SETAUTH, only while the feature flag is enabled
+// Not part of the platform settings: read and edited with SETTINGS_SETAUTH
 const sessionPresenceSettingsFragment = graphql`
   fragment AuthenticationGlobalSettingsSessionPresence_settings on SessionPresenceSettings {
     enabled
@@ -145,12 +144,11 @@ const SessionPresenceSettings = ({ data }: { data: AuthenticationGlobalSettingsS
 
 const AuthenticationGlobalSettingsContent = () => {
   const { t_i18n } = useFormatter();
-  const { isFeatureEnable } = useHelper();
   const isEnterpriseEdition = useEnterpriseEdition();
 
   const data = useLazyLoadQuery<AuthenticationGlobalSettingsQuery>(
     authenticationGlobalSettingsQuery,
-    { withSessionPresence: isFeatureEnable('SESSION_PRESENCE') },
+    {},
   );
   const { settings, sessionPresenceSettings } = data;
 

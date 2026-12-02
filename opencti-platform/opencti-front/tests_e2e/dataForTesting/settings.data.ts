@@ -54,7 +54,7 @@ export const patchSettings = async (
 
 /**
  * Turn the logout when the last tab is closed on or off. Not part of the platform settings:
- * it has its own mutation, behind the SESSION_PRESENCE feature flag.
+ * it has its own mutation.
  */
 export const setSessionPresenceEnabled = async (request: APIRequestContext, enabled: boolean) => {
   const { sessionPresenceSettingsEdit } = await executeGraphql<{ sessionPresenceSettingsEdit: { enabled: boolean } }>(

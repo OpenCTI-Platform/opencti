@@ -1,7 +1,7 @@
 import { promisify } from 'node:util';
 import type { Context } from 'graphql-ws';
 import type { Extra } from 'graphql-ws/use/ws';
-import { isFeatureEnabled, logApp, SESSION_PRESENCE_FEATURE_FLAG } from '../../config/conf';
+import { logApp } from '../../config/conf';
 import { getSessionMiddleware } from '../../database/session';
 import { userWithOrigin } from '../user/user-domain';
 import { registerSessionPresence, unregisterSessionPresence } from './session-presence-domain';
@@ -10,12 +10,8 @@ import type { PresenceConnection, SessionRequest } from './session-presence-type
 const socketConnections = new WeakMap<object, PresenceConnection>();
 
 // graphql-ws hooks, the presence must never prevent the socket from being used, except while its session is being logged out.
-// Nothing is tracked without the SESSION_PRESENCE feature flag. With it, every node tracks its sockets in memory,
-// and writes their leases to Redis only while the platform setting is on (see session-presence-domain).
+// Every node tracks its sockets in memory, and writes their leases to Redis only while the platform setting is on (see session-presence-domain).
 export const onSessionPresenceConnect = async (ctx: Context<Record<string, unknown> | undefined, Extra>) => {
-  if (!isFeatureEnabled(SESSION_PRESENCE_FEATURE_FLAG)) {
-    return;
-  }
   try {
     const { socket } = ctx.extra;
     const request = ctx.extra.request as SessionRequest;

@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import conf, { getStoppingState, isFeatureEnabled, logApp, SESSION_PRESENCE_FEATURE_FLAG } from '../../config/conf';
+import conf, { getStoppingState, logApp } from '../../config/conf';
 import { findSessionByRawId, killSessionByRawId } from '../../database/session';
 import { getClusterInstances } from '../../database/redis';
 import { isModuleActivated } from '../../database/cluster-module';
@@ -53,9 +53,6 @@ const readSessionPresenceSettings = (context: AuthContext, user: AuthUser) => {
 };
 
 const isSessionPresenceEnabled = async () => {
-  if (!isFeatureEnabled(SESSION_PRESENCE_FEATURE_FLAG)) {
-    return false;
-  }
   const context = executionContext('session_presence');
   const settings = await readSessionPresenceSettings(context, SYSTEM_USER);
   return settings?.enabled === true;
