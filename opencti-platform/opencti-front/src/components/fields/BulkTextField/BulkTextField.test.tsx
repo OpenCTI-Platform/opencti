@@ -10,7 +10,6 @@ const bulkCreation: BulkCreationFeedback = {
   onBulkStart: vi.fn(),
   onBulkCompleted: vi.fn(),
   onBulkEnd: vi.fn(),
-  isActive: () => true,
   containerType: 'Report',
   progress: null,
   resultMessage: null,

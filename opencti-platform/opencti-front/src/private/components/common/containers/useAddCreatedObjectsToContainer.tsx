@@ -118,6 +118,8 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
   const pendingReferencesRef = useRef<Promise<References | null> | null>(null);
   const [referencesDialogOpen, setReferencesDialogOpen] = useState(false);
   const bulkRef = useRef<BulkState | null>(null);
+  // The objects created from the panel whose creation message is not shown yet: the add confirms their creation instead
+  const toConfirmRef = useRef(new Set<string>());
   const [bulkProgress, setBulkProgress] = useState<BulkCreationFeedback['progress']>(null);
   const [bulkResultMessage, setBulkResultMessage] = useState<string | null>(null);
   const [bulkUndoInProgress, setBulkUndoInProgress] = useState(false);
@@ -373,6 +375,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
   const onCreated = (object: CreatedObject, options?: { indicator?: CreatedObject | null }) => {
     if (argsRef.current.disabled) return;
     batchRef.current.push({ object, indicator: options?.indicator ?? null });
+    toConfirmRef.current.add(object.id);
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
     // The objects of a bulk creation are added together once all are created: one add, one references dialog
@@ -450,7 +453,6 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
       // Closed before all were created (e.g. the form is gone): what was created is still added, with a message
       flushHeldObjects();
     },
-    isActive: () => bulkRef.current !== null,
     containerType: containerLabel(),
     progress: bulkProgress,
     resultMessage: bulkResultMessage,
@@ -463,5 +465,8 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     undoProgress: bulkUndoProgress,
   };
 
-  return { onCreated, referencesDialog, bulkCreation };
+  // Each object is confirmed once: an object created again later (upsert) from elsewhere keeps its own message
+  const confirmsCreation = (id: string) => toConfirmRef.current.delete(id);
+
+  return { onCreated, referencesDialog, bulkCreation, confirmsCreation };
 };

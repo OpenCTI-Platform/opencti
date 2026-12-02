@@ -12,6 +12,14 @@ const isCreationMutation = (query: GraphQLTaggedNode) => {
   return root !== undefined && 'name' in root && root.name.endsWith('Add');
 };
 
+// The id of the object a creation mutation returns, e.g. `channelAdd { id }`
+const createdObjectId = (query: GraphQLTaggedNode, response: unknown): string | undefined => {
+  const [root] = getRequest(query).operation.selections;
+  if (!root || !('name' in root)) return undefined;
+  const created = (response as Record<string, { id?: string } | null> | null)?.[root.alias ?? root.name];
+  return created?.id;
+};
+
 export interface UsiApiMutationOptions {
   errorMessage?: string | ReactNode;
   errorMessageMap?: Record<string, string | ReactNode>;
@@ -32,7 +40,7 @@ const useApiMutation = <T extends MutationParameters>(
   options?: UsiApiMutationOptions,
 ): [(args: UseMutationConfig<T>) => void, boolean] => {
   const { isDeferredMode, captureInput } = useDeferredCreation();
-  const { bulkCreation } = useContext(CreationFeedbackContext);
+  const { confirmsCreation } = useContext(CreationFeedbackContext);
   const [commit, inFlight] = useMutation(query, fn);
   const commitWithError = useCallback((args: UseMutationConfig<T>) => {
     if (isDeferredMode && isCreationMutation(query)) {
@@ -66,12 +74,20 @@ const useApiMutation = <T extends MutationParameters>(
       },
       onCompleted: (response: T['response'], errors: PayloadError[] | null) => {
         if (args.onCompleted) args.onCompleted(response, errors);
-        // In a bulk creation of a container's add panel, its result dialog confirms the creation instead
-        const silenced = !!bulkCreation?.isActive() && isCreationMutation(query);
-        if (options?.successMessage && !silenced) MESSAGING$.notifySuccess(options.successMessage);
+        const { successMessage } = options ?? {};
+        if (!successMessage) return;
+        const createdId = confirmsCreation && isCreationMutation(query) ? createdObjectId(query, response) : undefined;
+        if (!createdId) {
+          MESSAGING$.notifySuccess(successMessage);
+          return;
+        }
+        // The creation forms give the created object to the view after their updater: the view is asked once it has it
+        setTimeout(() => {
+          if (!confirmsCreation?.(createdId)) MESSAGING$.notifySuccess(successMessage);
+        }, 0);
       },
     });
-  }, [commit, query, isDeferredMode, captureInput, bulkCreation]);
+  }, [commit, query, isDeferredMode, captureInput, confirmsCreation]);
   return [commitWithError, inFlight];
 };
 

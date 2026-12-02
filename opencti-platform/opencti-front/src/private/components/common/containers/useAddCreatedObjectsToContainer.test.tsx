@@ -488,18 +488,23 @@ describe('useAddCreatedObjectsToContainer', () => {
     expect(vi.mocked(addObjectToContainer).mock.calls.map(([call]) => call.objectId)).toEqual(['o1', 'o2']);
   });
 
-  // The success messages of the creations are hidden while it is: its result dialog confirms them
-  it('is in a bulk creation from its start until its result dialog is closed', () => {
+  // Its add message replaces the success message of their creation, once each
+  it('confirms the creation of the objects created from the panel only', () => {
     const hook = renderAddHook(baseArgs());
-    // Read from the feedback of an earlier render, as a creation completing after the bulk started does
-    const feedback = hook.result.current.bulkCreation;
-    expect(feedback?.isActive()).toBe(false);
 
-    act(() => hook.result.current.bulkCreation?.onBulkStart());
-    expect(feedback?.isActive()).toBe(true);
+    act(() => hook.result.current.onCreated(observable('o1')));
 
-    act(() => hook.result.current.bulkCreation?.onBulkEnd());
-    expect(feedback?.isActive()).toBe(false);
+    expect(hook.result.current.confirmsCreation('o1')).toBe(true);
+    expect(hook.result.current.confirmsCreation('o1')).toBe(false);
+    expect(hook.result.current.confirmsCreation('other')).toBe(false);
+  });
+
+  it('confirms no creation in content mapping, where nothing is added', () => {
+    const hook = renderAddHook({ ...baseArgs(), disabled: true });
+
+    act(() => hook.result.current.onCreated(observable('o1')));
+
+    expect(hook.result.current.confirmsCreation('o1')).toBe(false);
   });
 
   describe('undo after a bulk creation', () => {

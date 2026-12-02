@@ -142,7 +142,7 @@ const ContainerAddStixCoreObjectsInLine: FunctionComponent<ContainerAddStixCoreO
     setSelectedElements((current) => current.filter((e) => e.node.id !== node.id));
     if (typeof onDelete === 'function') onDelete(node);
   };
-  const { onCreated, referencesDialog, bulkCreation } = useAddCreatedObjectsToContainer({
+  const { onCreated, referencesDialog, bulkCreation, confirmsCreation } = useAddCreatedObjectsToContainer({
     containerId,
     containerType,
     knowledgeGraph,
@@ -195,7 +195,7 @@ const ContainerAddStixCoreObjectsInLine: FunctionComponent<ContainerAddStixCoreO
 
   // An element, not a component: a component declared here would be remounted, with the open creation form, at each render
   const header = (
-    <CreationFeedbackContext.Provider value={{ bulkCreation }}>
+    <CreationFeedbackContext.Provider value={{ bulkCreation, confirmsCreation }}>
       <StixDomainObjectCreation
         display={false}
         inputValue=""

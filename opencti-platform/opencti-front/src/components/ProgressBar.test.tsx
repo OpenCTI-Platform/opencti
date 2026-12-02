@@ -12,7 +12,6 @@ const renderWithAdd = (inProgress: boolean) => testRender(
         onBulkStart: vi.fn(),
         onBulkCompleted: vi.fn(),
         onBulkEnd: vi.fn(),
-        isActive: () => true,
         containerType: 'Report',
         progress: { done: 1, total: 2, inProgress },
         resultMessage: null,
