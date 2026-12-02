@@ -1,15 +1,16 @@
 import { getEntityFromCache } from './cache';
 import { ForbiddenAccess, FunctionalError } from '../config/errors';
 import { FilterMode } from '../generated/graphql';
-import { countAllThings, fullRelationsList, internalFindByIds, internalLoadById, pageRegardingEntitiesConnection } from './middleware-loader';
+import { buildRelationsFilter, countAllThings, internalFindByIds, internalLoadById, pageRegardingEntitiesConnection } from './middleware-loader';
+import { elCount } from './engine';
 import { type BasicStoreEntityOrganization, ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
 import { ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { RELATION_PARTICIPATE_TO } from '../schema/internalRelationship';
 import { ENTITY_TYPE_IDENTITY_INDIVIDUAL } from '../schema/stixDomainObject';
 import type { AuthContext, AuthUser } from '../types/user';
-import type { BasicStoreEntity, BasicStoreObject, BasicStoreRelation, StoreObject } from '../types/store';
+import type { BasicStoreEntity, BasicStoreObject, StoreObject } from '../types/store';
 import type { BasicStoreSettings } from '../types/settings';
-import { isEmptyField, READ_INDEX_INTERNAL_OBJECTS } from './utils';
+import { isEmptyField, READ_INDEX_INTERNAL_OBJECTS, READ_INDEX_INTERNAL_RELATIONSHIPS } from './utils';
 import { isUserHasCapability, SETTINGS_SET_ACCESSES, SYSTEM_USER } from '../utils/access';
 
 export const isIndividualAssociatedToUser = async (context: AuthContext, individual: BasicStoreEntity) => {
@@ -97,10 +98,15 @@ export const verifyCanMergeOrganizations = async (context: AuthContext, user: Au
   const target = await internalLoadById<BasicStoreObject>(context, user, targetId);
 
   // Members are counted with the system user: the count must not depend on which users the user can see
-  const memberships = await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, RELATION_PARTICIPATE_TO, {
-    toId: organizations.map((organization) => organization.internal_id),
-  });
-  const organizationIdsWithMembers = new Set(memberships.map((membership) => membership.toId));
+  const membersCounts = await Promise.all(organizations.map((organization) => elCount(
+    context,
+    SYSTEM_USER,
+    READ_INDEX_INTERNAL_RELATIONSHIPS,
+    buildRelationsFilter(RELATION_PARTICIPATE_TO, { toId: organization.internal_id }),
+  )));
+  const organizationIdsWithMembers = new Set(organizations
+    .filter((_, index) => membersCounts[index] > 0)
+    .map((organization) => organization.internal_id));
   if (organizationIdsWithMembers.size > 0 && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
     throw ForbiddenAccess();
   }
