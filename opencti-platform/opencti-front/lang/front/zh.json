@@ -3019,6 +3019,7 @@
   "Help me create a new simulation scenario": "请帮我创建一个新的模拟场景",
   "here": "这里",
   "Hidden": "隐藏",
+  "Hidden by filters ({count})": "被筛选器隐藏 ({count})",
   "Hidden entity types": "隐藏的实体类型",
   "Hidden in ": "隐藏在",
   "Hidden in groups": "隐藏在群体中",

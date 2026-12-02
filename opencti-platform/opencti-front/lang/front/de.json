@@ -3019,6 +3019,7 @@
   "Help me create a new simulation scenario": "Hilf mir, ein neues Simulationsszenario zu erstellen",
   "here": "hier",
   "Hidden": "Versteckt",
+  "Hidden by filters ({count})": "Durch Filter ausgeblendet ({count})",
   "Hidden entity types": "Ausgeblendete Entitätstypen",
   "Hidden in ": "Versteckt in",
   "Hidden in groups": "Versteckt in Gruppen",

@@ -2,6 +2,7 @@ import type { AttackPatternsMatrixColumns_data$data } from '@components/techniqu
 import type { ObjectToParse } from '../../../../../components/graph/utils/useGraphParser';
 import { getMainRepresentative } from '../../../../../utils/defaultRepresentatives';
 import { getMatrixConfig } from '../../../techniques/attack_patterns/attack_patterns_matrix/attackPatternsMatrixConfig';
+import type { TechniqueUsage } from './matrixTypes';
 
 export type MatrixPhase = NonNullable<NonNullable<AttackPatternsMatrixColumns_data$data['attackPatternsMatrix']>['attackPatternsOfPhases']>[number];
 
@@ -58,4 +59,13 @@ export const getUnplacedAttackPatterns = (
   placedIds: Set<string>,
 ): InvestigationAttackPattern[] => {
   return investigationAps.filter(({ id }) => !placedIds.has(id));
+};
+
+/** Attack patterns linked to an entity before the filters and not after them (no link left, or below the frequency). */
+export const getHiddenByFilters = (
+  attackPatterns: InvestigationAttackPattern[],
+  usageBefore: Map<string, TechniqueUsage>,
+  usageAfter: Map<string, TechniqueUsage>,
+): InvestigationAttackPattern[] => {
+  return attackPatterns.filter(({ id }) => usageBefore.has(id) && !usageAfter.has(id));
 };

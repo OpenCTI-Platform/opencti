@@ -3019,6 +3019,7 @@
   "Help me create a new simulation scenario": "新しいシミュレーションシナリオの作成を手伝ってください",
   "here": "ここ",
   "Hidden": "隠された",
+  "Hidden by filters ({count})": "フィルターで非表示 ({count})",
   "Hidden entity types": "非表示のエンティティ種別",
   "Hidden in ": "に隠されています",
   "Hidden in groups": "グループに隠れている",

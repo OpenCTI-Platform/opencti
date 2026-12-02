@@ -145,6 +145,34 @@ describe('InvestigationMatrixToolbar', () => {
     expect(tooltip).toHaveTextContent('and 2 more');
   });
 
+  it('adds the attack patterns hidden by the filters to the note, as a count only on hover', async () => {
+    const { user } = renderToolbar({ outsideKillChain: outside(30), hiddenByFilters: 12 });
+    const note = within(toolbar()).getByText('42 attack patterns not shown');
+    await user.hover(note);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Outside the selected kill chain (30)');
+    expect(tooltip).toHaveTextContent('T1001 - A');
+    expect(tooltip).toHaveTextContent('and 20 more');
+    expect(tooltip).toHaveTextContent('Hidden by filters (12)');
+    // The filter group comes after the kill chain group and its names.
+    expect(tooltip.textContent?.indexOf('Hidden by filters')).toBeGreaterThan(tooltip.textContent?.indexOf('and 20 more') ?? Infinity);
+  });
+
+  it('shows the note for the attack patterns hidden by the filters alone', async () => {
+    const { user } = renderToolbar({ hiddenByFilters: 1 });
+    const note = within(toolbar()).getByText('1 attack pattern not shown');
+    await user.hover(note);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Hidden by filters (1)');
+    expect(tooltip).not.toHaveTextContent('Outside the selected kill chain');
+  });
+
+  it('leaves the filter group out of the note when the filters hide nothing', async () => {
+    const { user } = renderToolbar({ outsideKillChain: outside(2), hiddenByFilters: 0 });
+    await user.hover(within(toolbar()).getByText('2 attack patterns not shown'));
+    expect(await screen.findByRole('tooltip')).not.toHaveTextContent('Hidden by filters');
+  });
+
   it('shows no note when every attack pattern is in the kill chain', () => {
     renderToolbar();
     expect(screen.queryByText(/not shown/)).toBeNull();

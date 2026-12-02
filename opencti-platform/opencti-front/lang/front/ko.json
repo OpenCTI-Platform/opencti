@@ -3019,6 +3019,7 @@
   "Help me create a new simulation scenario": "새로운 시뮬레이션 시나리오를 만드는 데 도움을 주세요",
   "here": "여기",
   "Hidden": "숨겨져 있나요",
+  "Hidden by filters ({count})": "필터로 숨김 ({count})",
   "Hidden entity types": "숨겨진 엔터티 유형",
   "Hidden in ": "숨겨진 ",
   "Hidden in groups": "그룹에서 숨겨짐",

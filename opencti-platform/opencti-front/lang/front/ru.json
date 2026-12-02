@@ -3019,6 +3019,7 @@
   "Help me create a new simulation scenario": "Помогите мне создать новый сценарий симуляции",
   "here": "здесь",
   "Hidden": "Скрытый",
+  "Hidden by filters ({count})": "Скрыто фильтрами ({count})",
   "Hidden entity types": "Скрытые типы сущностей",
   "Hidden in ": "Скрыто в",
   "Hidden in groups": "Скрытые в группах",

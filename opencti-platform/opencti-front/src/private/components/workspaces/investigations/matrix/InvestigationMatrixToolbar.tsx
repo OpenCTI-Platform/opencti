@@ -1,8 +1,7 @@
 import React, { ReactNode } from 'react';
 import { ImageOutlined, LocalFireDepartmentOutlined, SecurityOutlined } from '@mui/icons-material';
-import { Icon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Icon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@filigran/design-system';
 import EntitySelect, { EntityOption } from '@components/common/form/EntitySelect';
-import { formatNameList } from '@components/techniques/attack_patterns/attack_patterns_matrix/attackPatternsMatrixCellDecoration';
 import ToolbarShell, { type ToolbarAction, type ToolbarSlot } from '../../../../../components/graph/ToolbarShell';
 import { GroupDivider } from '../../../../../components/graph/components/ToolbarParts';
 import GraphToolbarItem from '../../../../../components/graph/components/GraphToolbarItem';
@@ -13,7 +12,8 @@ import useGranted, { KNOWLEDGE_KNFRONTENDEXPORT } from '../../../../../utils/hoo
 import { INVESTIGATION_MATRIX_EXPORT_ID } from '../InvestigationViewSwitcher';
 import HeatmapLegend from './HeatmapLegend';
 import { useMatrixImageExport } from './useMatrixImageExport';
-import { formatAttackPatternLabel, type InvestigationAttackPattern } from './investigationMatrixUtils';
+import MatrixNotShownNote from './MatrixNotShownNote';
+import type { InvestigationAttackPattern } from './investigationMatrixUtils';
 import type { InvestigationMatrixSettings, InvestigationMatrixSettingsChange } from './investigationMatrixSettings';
 
 /** Groups of the matrix toolbar, in their order from left to right. */
@@ -22,6 +22,8 @@ export type MatrixToolbarGroup = typeof MATRIX_TOOLBAR_GROUPS[number];
 
 export interface InvestigationMatrixToolbarProps {
   outsideKillChain: InvestigationAttackPattern[];
+  /** Attack patterns of the kill chain hidden by the filters, counted in the "not shown" note. */
+  hiddenByFilters?: number;
   killChains: string[];
   killChain: string | undefined;
   settings: InvestigationMatrixSettings;
@@ -40,7 +42,6 @@ export interface InvestigationMatrixToolbarProps {
   timeRangePanel?: ReactNode;
 }
 
-const MAX_LISTED_NAMES = 10;
 const KILL_CHAIN_WIDTH = 180;
 const POSTURE_WIDTH = 300;
 const ICON = { fontSize: 'medium' } as const;
@@ -54,6 +55,7 @@ const NO_FILTER_ACTIONS: ToolbarAction<MatrixToolbarGroup>[] = [];
  */
 const InvestigationMatrixToolbar = ({
   outsideKillChain,
+  hiddenByFilters = 0,
   killChains,
   killChain,
   settings,
@@ -127,28 +129,11 @@ const InvestigationMatrixToolbar = ({
   if (!hasScores) heatmapReason = heatmapDisabledReason ?? t_i18n('No attack pattern is linked to an entity in this investigation');
 
   const layout: ToolbarSlot<MatrixToolbarGroup>[] = [
-    ...(outsideKillChain.length > 0 ? [
+    ...(outsideKillChain.length + hiddenByFilters > 0 ? [
       {
         kind: 'pinned' as const,
         key: 'not-shown',
-        render: () => (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              {/* Focusable, so the list of what is left out can be read from the keyboard too. */}
-              <Text variant="content-compact" tabIndex={0} style={{ whiteSpace: 'nowrap' }}>
-                {t_i18n(
-                  '{count, plural, one {# attack pattern not shown} other {# attack patterns not shown}}',
-                  { values: { count: outsideKillChain.length } },
-                )}
-              </Text>
-            </TooltipTrigger>
-            <TooltipContent side="top">
-              {t_i18n('Outside the selected kill chain ({count})', { values: { count: outsideKillChain.length } })}
-              <br />
-              {formatNameList(outsideKillChain.map(formatAttackPatternLabel), MAX_LISTED_NAMES, t_i18n)}
-            </TooltipContent>
-          </Tooltip>
-        ),
+        render: () => <MatrixNotShownNote outsideKillChain={outsideKillChain} hiddenByFilters={hiddenByFilters} />,
       },
       { kind: 'pinned' as const, key: 'not-shown-divider', render: () => <GroupDivider /> },
     ] : []),

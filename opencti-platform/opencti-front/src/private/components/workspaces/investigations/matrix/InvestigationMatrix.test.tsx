@@ -386,8 +386,9 @@ describe('InvestigationMatrix', () => {
       expect(within(matrixToolbar()).getByRole('img', { name: 'Technique usage scale, 1 to 2' })).toBeInTheDocument();
 
       await toggleOption(user, 'Filter by type', 'Intrusion Set');
-      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 0 entities' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'T1002 - Parent, linked to 1 entity' })).toBeInTheDocument();
+      // T1001 has no link left: hidden by the filters, it is drawn as a technique outside the investigation.
+      expect(await screen.findByRole('button', { name: 'T1002 - Parent, linked to 1 entity' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1001 - Placed, linked to/ })).toBeNull();
       expect(within(matrixToolbar()).getByRole('img', { name: 'Technique usage scale, 1 to 1' })).toBeInTheDocument();
       expect(filterButton('Filter by type')).toHaveAccessibleName('Filter by type');
       expect(within(matrixToolbar()).getByText('1 in use')).toBeInTheDocument();
@@ -400,6 +401,56 @@ describe('InvestigationMatrix', () => {
       expect(within(matrixToolbar()).getByRole('img', { name: 'Technique usage scale, 1 to 1' })).toBeInTheDocument();
       // The attack patterns stay those of the whole investigation.
       expect(screen.getByText('T1001 - Placed')).toBeInTheDocument();
+    });
+
+    const notShownTooltip = async (user: UserEvent, note: string) => {
+      await user.hover(within(matrixToolbar()).getByText(note));
+      const tooltip = await screen.findByRole('tooltip');
+      const text = tooltip.textContent;
+      await user.unhover(within(matrixToolbar()).getByText(note));
+      return text;
+    };
+
+    it('no longer highlights an attack pattern the filters leave with no link, and counts it in the note', async () => {
+      const { user } = await renderFiltered();
+      await user.click(screen.getByRole('button', { name: 'Display only used techniques' }));
+      expect(screen.getByText('T1001 - Placed')).toBeInTheDocument();
+      expect(screen.queryByText(/not shown/)).toBeNull();
+
+      await toggleOption(user, 'Filter by type', 'Intrusion Set');
+      // "Only used" draws the highlighted techniques alone.
+      await vi.waitFor(() => expect(screen.queryByText('T1001 - Placed')).toBeNull());
+      expect(await notShownTooltip(user, '1 attack pattern not shown')).toContain('Hidden by filters (1)');
+
+      await user.click(filterButton('Clear all filters'));
+      expect(await screen.findByText('T1001 - Placed')).toBeInTheDocument();
+      expect(screen.queryByText(/not shown/)).toBeNull();
+    });
+
+    it('hides an attack pattern below the minimum frequency and counts it in the note', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ minFrequency: 2 }));
+      const { user } = await renderFiltered();
+      await user.click(screen.getByRole('button', { name: 'Display only used techniques' }));
+      // The sub-technique is linked to one entity only: its parent is no longer drawn as covered by it.
+      expect(screen.getByText('T1001 - Placed')).toBeInTheDocument();
+      expect(screen.queryByText('T1002 - Parent')).toBeNull();
+      expect(await notShownTooltip(user, '1 attack pattern not shown')).toContain('Hidden by filters (1)');
+
+      await user.click(filterButton('Clear all filters'));
+      expect(await screen.findByText('T1002 - Parent')).toBeInTheDocument();
+      expect(screen.queryByText(/not shown/)).toBeNull();
+    });
+
+    it('counts an attack pattern outside the kill chain and hidden by the filters once, outside the kill chain', async () => {
+      const objects = [...FILTER_OBJECTS, attackPattern(REVOKED_ID, 'Revoked'), uses('rel-5', 'is-a', REVOKED_ID)];
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      expect(within(matrixToolbar()).getByText('1 attack pattern not shown')).toBeInTheDocument();
+
+      await toggleOption(user, 'Filter by type', 'Intrusion Set');
+      const tooltip = await notShownTooltip(user, '2 attack patterns not shown');
+      expect(tooltip).toContain('Outside the selected kill chain (1)');
+      expect(tooltip).toContain('Hidden by filters (1)');
     });
 
     it('turns the heatmap off when the filters leave no score, and back once cleared', async () => {
