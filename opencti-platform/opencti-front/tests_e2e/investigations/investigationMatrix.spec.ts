@@ -11,9 +11,10 @@ import { getMatrixConfig } from '../../src/private/components/techniques/attack_
  * real design-system stylesheet, the graph staying mounted behind the matrix, the "only used" toggle and the unplaced
  * note wired to the real matrix, the backend filters of the security posture, the layout of the exported image (no
  * cropped column, the legend only drawn in the capture), the header exports left to the matrix view, the matrix
- * filters reading the markings, authors, dates and types of real links and surviving a reload, and the shared matrix
- * component on a report page. The rendering rules (decorations, tooltips, accessible names, toggle labels, filter
- * lists and badges, empty states) are covered by the unit tests next to the components.
+ * filters reading the markings, authors, dates and types of real links and surviving a reload, the linked entity and
+ * frequency panels driven in the real toolbar and hiding what they leave unlinked, and the shared matrix component on a
+ * report page. The rendering rules (decorations, tooltips, accessible names, toggle labels, filter lists and badges,
+ * slider and field in step, hidden counts, expand all, empty states) are covered by the unit tests next to the components.
  */
 
 const INVESTIGATION_URL = '/dashboard/workspaces/investigations';
@@ -226,6 +227,49 @@ test.describe('Investigation tactics matrix', { tag: ['@ce'] }, () => {
     });
     await page.reload();
     await expect(investigationPage.getMatrixCellLinkedTo(ALPHA, 4)).toBeVisible();
+  });
+
+  test('The linked entity and frequency filters hide the techniques they leave unlinked, and survive a reload', async ({ page, request }) => {
+    // T9001 is linked to A, B, C, D and the report: 5. T9002 to A only: 1. Every seeded attack pattern is in the kill chain shown.
+    const { investigationId } = await seed(request, { withFilterData: true });
+    const investigationPage = new InvestigationDetailsPage(page);
+    await page.setViewportSize(WIDE_VIEWPORT);
+
+    await page.goto(`${INVESTIGATION_URL}/${investigationId}/matrix`);
+    await expect(investigationPage.getMatrixCellLinkedTo(ALPHA, 5)).toBeVisible();
+    await expect(investigationPage.getMatrixCell(BETA)).toHaveCSS('border-top-color', MATRIX_HIGHLIGHT_BORDER_COLOR);
+    await expect(investigationPage.getNotShownNote()).toHaveCount(0);
+
+    // Only C counts: T9001 keeps one entity, T9002 loses its only one and is hidden.
+    let panel = await investigationPage.openMatrixFilterPanel('Filter by linked entity');
+    await investigationPage.pickPanelOption(panel, 'Filter by linked entity', 'E2E Matrix IS C');
+    await investigationPage.closeMatrixFilterPanel(panel);
+    await expect(investigationPage.getMatrixCellLinkedTo(ALPHA, 1)).toBeVisible();
+    await expect(investigationPage.getMatrixCell(BETA)).toBeVisible();
+    await expect(investigationPage.getMatrixCell(BETA)).not.toHaveCSS('border-top-color', MATRIX_HIGHLIGHT_BORDER_COLOR);
+    await expect(investigationPage.getNotShownNote()).toHaveText('1 attack pattern not shown');
+
+    // C and A count: T9001 = 2, T9002 = 1 and shown again. The highest score, 2, is the most the frequency can ask.
+    panel = await investigationPage.openMatrixFilterPanel('Filter by linked entity');
+    await investigationPage.pickPanelOption(panel, 'Filter by linked entity', 'E2E Matrix A');
+    await investigationPage.closeMatrixFilterPanel(panel);
+    await expect(investigationPage.getMatrixCellLinkedTo(ALPHA, 2)).toBeVisible();
+    await expect(investigationPage.getMatrixCellLinkedTo(BETA, 1)).toBeVisible();
+    await expect(investigationPage.getNotShownNote()).toHaveCount(0);
+
+    // At least 2 entities: T9002 is hidden again, by the frequency this time.
+    panel = await investigationPage.openMatrixFilterPanel('Filter by frequency');
+    await panel.getByRole('spinbutton', { name: 'Minimum frequency value' }).fill('2');
+    await investigationPage.closeMatrixFilterPanel(panel);
+    await expect(investigationPage.getMatrixCell(BETA)).not.toHaveCSS('border-top-color', MATRIX_HIGHLIGHT_BORDER_COLOR);
+    await expect(investigationPage.getNotShownNote()).toHaveText('1 attack pattern not shown');
+
+    // Both are kept: without the linked entities T9001 would count 5, without the frequency T9002 would be shown.
+    await page.reload();
+    await expect(investigationPage.getMatrixCellLinkedTo(ALPHA, 2)).toBeVisible();
+    await expect(investigationPage.getMatrixCell(BETA)).toBeVisible();
+    await expect(investigationPage.getMatrixCell(BETA)).not.toHaveCSS('border-top-color', MATRIX_HIGHLIGHT_BORDER_COLOR);
+    await expect(investigationPage.getNotShownNote()).toHaveText('1 attack pattern not shown');
   });
 
   // The matrix component is shared: this guards the existing container pages against the investigation changes.
