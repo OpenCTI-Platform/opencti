@@ -22,7 +22,9 @@ Any client can send these headers, so the platform only accepts them from truste
 - the entries of `trust_proxy_addresses`: IP addresses, CIDR ranges or the `loopback`, `linklocal` and `uniquelocal` names;
 - every link-local and private address, while `app:http:trust_only_listed_proxies` is `false` (the default for now).
 
-Trusting every private address lets any machine of the internal network choose its client IP address, and sometimes external clients too, when the deployment translates their address (Docker userland proxy, Kubernetes `externalTrafficPolicy: Cluster`). It will be disabled by default in an upcoming version. Until then, the platform logs a warning naming each unlisted address whose `X-Forwarded-*` headers are used, at most once per address per hour. If the address is one of your reverse proxies, add it to `trust_proxy_addresses`.
+Trusting every private address lets any machine of the internal network choose its client IP address, and sometimes external clients too, when the deployment translates their address (Docker userland proxy, Kubernetes `externalTrafficPolicy: Cluster`). It will be disabled by default in an upcoming version. Until then, the platform logs a warning naming each unlisted address whose `X-Forwarded-*` headers are used, at most once per address per hour. If the address is one of your reverse proxies, add it to `trust_proxy_addresses`. Otherwise, do not list it: its headers will simply be ignored once only the listed proxies are trusted.
+
+Never list an address that every client comes through, such as the gateway of a Docker bridge network or the node addresses of a Kubernetes cluster with `externalTrafficPolicy: Cluster`: every client could then choose its IP address again, and the warning would stop. A reverse proxy is a service you run (nginx, Traefik, an ingress controller), with its own address.
 
 To opt in now, list your reverse proxies in `trust_proxy_addresses`, then set `app:http:trust_only_listed_proxies` to `true`. Without the proxy in the list, the platform ignores the headers of the proxy:
 

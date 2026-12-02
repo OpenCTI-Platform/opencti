@@ -98,8 +98,10 @@ export const createUnlistedProxyWarning = (listedProxies: string[]) => {
       if (shouldLog(unlistedProxy, now)) {
         logApp.warn('[HTTP] An address that is not listed in trust_proxy_addresses sets the client IP address, protocol or host '
           + '(X-Forwarded-For, X-Forwarded-Proto, X-Forwarded-Host). Only loopback and trust_proxy_addresses will be trusted by default '
-          + 'in an upcoming version, and these headers will then be ignored from this address: '
-          + 'if it is one of your reverse proxies, add it to TRUST_PROXY_ADDRESSES.', { proxy_address: unlistedProxy });
+          + 'in an upcoming version, and these headers will then be ignored from this address. '
+          + 'If it is one of your reverse proxies, add it to TRUST_PROXY_ADDRESSES. '
+          + 'Otherwise, do not list it: an address that every client comes through (a Docker bridge gateway, a Kubernetes node) '
+          + 'would let every client choose its IP address again.', { proxy_address: unlistedProxy });
       }
     });
     next();
