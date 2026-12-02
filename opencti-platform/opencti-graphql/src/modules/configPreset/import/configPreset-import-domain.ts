@@ -204,7 +204,9 @@ export const computeConfigPresetItem = async (
 };
 
 // Lets the importers that have a prepare read, in one query per family, what their items need: only the families the platform can use
-// (the importer of another one is never called), and only the ones that have items
+// (the importer of another one is never called), and only the ones that have items. A family whose read fails does not stop the others:
+// it leaves nothing read ahead (the contract of prepare), the next ones still read theirs, so that none keeps what an earlier call read
+// (a slice before, in a real import). The first error is thrown once every family is prepared.
 export const prepareConfigPresetItems = async (
   context: AuthContext,
   user: AuthUser,
@@ -217,6 +219,7 @@ export const prepareConfigPresetItems = async (
   log?: ConfigPresetImportLog,
 ) => {
   const families = CONFIG_PRESET_FAMILIES.filter((family) => family.importer?.prepare && availability.get(family.id));
+  let failure: { error: unknown } | undefined;
   for (let i = 0; i < families.length; i += 1) {
     const familyItems = items.filter((item) => item.type === families[i].id);
     if (familyItems.length > 0) {
@@ -224,17 +227,20 @@ export const prepareConfigPresetItems = async (
       const familyStartedAt = performance.now();
       try {
         await families[i].importer!.prepare!(context, user, familyItems, plan);
-      } catch (err) {
-        logConfigPresetImportFailure(log, context, 'The items of a family could not be read ahead', err, {
+      } catch (error) {
+        logConfigPresetImportFailure(log, context, 'The items of a family could not be read ahead', error, {
           family: families[i].id,
           family_items: familyItems.length,
           family_ms: Math.round(performance.now() - familyStartedAt),
         });
-        throw err;
+        failure ??= { error };
       } finally {
         plan.onPrepared = undefined;
       }
     }
+  }
+  if (failure) {
+    throw failure.error;
   }
 };
 

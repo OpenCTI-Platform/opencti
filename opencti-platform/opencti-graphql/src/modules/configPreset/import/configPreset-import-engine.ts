@@ -239,8 +239,8 @@ const realImport = async (
           try {
             await prepareConfigPresetItems(importContext, user, items.slice(i, i + CONFIG_PRESET_IMPORT_SLICE_SIZE), plan, availability);
           } catch (err) {
-            // A read ahead that fails (a search timeout) does not stop the import: it leaves nothing read ahead in the plan, and the items
-            // look up what they need one by one, as without it. An item whose lookup fails too fails alone.
+            // A read ahead that fails (a search timeout) does not stop the import: the families whose read failed have nothing read ahead
+            // in the plan, and their items look up what they need one by one, as without it. An item whose lookup fails too fails alone.
             logApp.warn('[CONFIG PRESET] The items of the import could not be read ahead, they are looked up one by one', { cause: err, from: i });
           }
         }
