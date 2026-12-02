@@ -18,6 +18,9 @@ interface ToolbarSlotsProps<G extends string> {
   folded: boolean;
   /** Ref callback that watches a wide control for size changes. */
   observeWide: (element: HTMLDivElement | null) => (() => void) | undefined;
+  /** The action whose panel is open from the row. */
+  openPanelId?: string;
+  onPanelOpenChange: (id: string, open: boolean) => void;
 }
 
 /**
@@ -26,7 +29,7 @@ interface ToolbarSlotsProps<G extends string> {
  * - A pinned slot is always drawn.
  * The first drawn slot gets no divider before it.
  */
-const ToolbarSlots = <G extends string>({ layout, actions, shownIds, groupLabels, folded, observeWide }: ToolbarSlotsProps<G>) => {
+const ToolbarSlots = <G extends string>({ layout, actions, shownIds, groupLabels, folded, observeWide, openPanelId, onPanelOpenChange }: ToolbarSlotsProps<G>) => {
   const renderAction = (action: ToolbarAction<G>) => {
     // A wide control (a select, a combobox) is drawn as is, and measured.
     if (action.render) {
@@ -53,6 +56,8 @@ const ToolbarSlots = <G extends string>({ layout, actions, shownIds, groupLabels
           disabledReason={action.disabledReason}
           badge={action.badge}
           panel={action.panel}
+          open={openPanelId === action.id}
+          onOpenChange={(open) => onPanelOpenChange(action.id, open)}
         />
       );
     }

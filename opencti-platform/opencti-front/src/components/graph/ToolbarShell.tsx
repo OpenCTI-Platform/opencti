@@ -10,7 +10,8 @@ import type { GraphToolbarOption } from './components/useGraphToolbarActions';
 import useToolbarRovingFocus from './utils/useToolbarRovingFocus';
 import useToolbarRoom from './utils/useToolbarRoom';
 import useDockedToolbarPosition from './utils/useDockedToolbarPosition';
-import { planToolbarOverflow, TOOLBAR_GAP_PX, TOOLBAR_GAP_UNITS, type ToolbarOverflowCandidate } from './utils/graphToolbarOverflow';
+import useOpenPanel from './utils/useOpenPanel';
+import { keepOpenPanelInPlace, planToolbarOverflow, TOOLBAR_GAP_PX, TOOLBAR_GAP_UNITS, type ToolbarOverflowCandidate } from './utils/graphToolbarOverflow';
 import { SURFACE_LAYER, layerInputVars } from '../../utils/fdsLayer';
 
 interface ToolbarActionBase<G extends string> extends ToolbarOverflowCandidate {
@@ -60,6 +61,7 @@ interface PanelFields {
   /**
    * A panel the icon button opens above itself (a field to search and pick from), out of the keyboard path of the row.
    * In "More actions", the submenu of the action holds it. As with `render`, keep its value in the caller's state.
+   * Opened, it focuses the field it marks with `data-autofocus`, or else its first field. While open, the action keeps its place.
    */
   panel: () => ReactNode;
   render?: never;
@@ -112,7 +114,7 @@ const ROW_PADDING_UNITS = 1.5;
  * The toolbar docked under a view, shared by the graph and the matrix.
  *
  * 1. `useToolbarRoom` measures the row and returns the room left for the actions.
- * 2. `planToolbarOverflow` picks the actions that fit in that room.
+ * 2. `planToolbarOverflow` picks the actions that fit in that room. An action whose panel is open keeps its place.
  * 3. `ToolbarSlots` draws them; the others go to "More actions".
  */
 const ToolbarShell = <G extends string>({
@@ -145,11 +147,13 @@ const ToolbarShell = <G extends string>({
     onFoldChange,
   });
 
+  const { openPanel, onPanelOpenChange } = useOpenPanel(actions);
+
   // A wide control is planned with its measured width, once it has one.
-  const shownIds = useMemo(
-    () => planToolbarOverflow(actions.map((action) => (action.render ? { ...action, width: wideWidths[action.id] ?? action.width } : action)), room),
-    [actions, room, wideWidths],
-  );
+  const shownIds = useMemo(() => {
+    const candidates = actions.map((action) => (action.render ? { ...action, width: wideWidths[action.id] ?? action.width } : action));
+    return planToolbarOverflow(keepOpenPanelInPlace(candidates, openPanel), room);
+  }, [actions, room, wideWidths, openPanel]);
   const overflowed = [
     ...actions.filter((action) => !shownIds.has(action.id) && (listInMoreActions?.(action) ?? true)),
     ...menuOnly,
@@ -210,6 +214,8 @@ const ToolbarShell = <G extends string>({
           groupLabels={groupLabels}
           folded={folded}
           observeWide={observeWide}
+          openPanelId={openPanel?.inRow ? openPanel.id : undefined}
+          onPanelOpenChange={(id, open) => onPanelOpenChange(id, true, open)}
         />
         {/* Drawn only when it has content: an empty item would still take a gap and stop the last control short of the right edge. */}
         {overflowed.length > 0 && (
@@ -232,7 +238,12 @@ const ToolbarShell = <G extends string>({
                 style={{ position: 'absolute', top: 0, bottom: 0, left: -TOOLBAR_GAP_PX, right: -rowPadding, background: 'inherit', zIndex: -1 }}
               />
             )}
-            <GraphToolbarMoreActions actions={overflowed} groups={groups} groupLabels={groupLabels} />
+            <GraphToolbarMoreActions
+              actions={overflowed}
+              groups={groups}
+              groupLabels={groupLabels}
+              onPanelOpenChange={(id, open) => onPanelOpenChange(id, false, open)}
+            />
           </Pinned>
         )}
       </div>

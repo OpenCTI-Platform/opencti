@@ -1,10 +1,10 @@
-import React, { ReactNode, SyntheticEvent, useRef, useState } from 'react';
+import React, { ReactNode, SyntheticEvent, useRef } from 'react';
 import Popover from '@mui/material/Popover';
 import { useTheme } from '@mui/material/styles';
 import type { Theme } from '../../Theme';
 import GraphToolbarItem from './GraphToolbarItem';
 import { RenderFunction } from './ToolbarParts';
-import { focusableFields } from '../utils/toolbarFields';
+import { initialField } from '../utils/toolbarFields';
 
 interface ToolbarPanelItemProps {
   label: string;
@@ -14,6 +14,9 @@ interface ToolbarPanelItemProps {
   disabledReason?: string;
   badge?: number;
   panel: () => ReactNode;
+  /** Held by the toolbar, which keeps the action in the row while its panel is open. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
 }
 
 /**
@@ -22,15 +25,14 @@ interface ToolbarPanelItemProps {
  * It traps no focus and locks no scroll. Escape closes it, unless a field inside took the key (a combobox closing its list),
  * and gives the focus back to the button.
  */
-const ToolbarPanelItem = ({ label, icon, shortcut, description, disabledReason, badge, panel }: ToolbarPanelItemProps) => {
+const ToolbarPanelItem = ({ label, icon, shortcut, description, disabledReason, badge, panel, open, onOpenChange }: ToolbarPanelItemProps) => {
   const theme = useTheme<Theme>();
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const [open, setOpen] = useState(false);
   const shown = open && !disabledReason;
 
   const close = (event: SyntheticEvent | object, reason: 'backdropClick' | 'escapeKeyDown') => {
     if (reason === 'escapeKeyDown' && (event as SyntheticEvent).defaultPrevented) return;
-    setOpen(false);
+    onOpenChange(false);
     // The button the panel opened from may have been drawn again since (its badge came or went): MUI would focus the old one.
     buttonRef.current?.focus();
   };
@@ -46,7 +48,7 @@ const ToolbarPanelItem = ({ label, icon, shortcut, description, disabledReason, 
         badge={badge}
         expanded={shown}
         buttonRef={buttonRef}
-        onClick={() => setOpen(true)}
+        onClick={() => onOpenChange(true)}
       />
       {/* FDS-WORKAROUND #24: the library has no popover yet - see fds-migration/LIBRARY-FEEDBACK.md #24 */}
       <Popover
@@ -61,9 +63,9 @@ const ToolbarPanelItem = ({ label, icon, shortcut, description, disabledReason, 
         onKeyDown={(event) => event.stopPropagation()}
         slotProps={{
           paper: { role: 'dialog', 'aria-label': label, style: { padding: theme.spacing(1.5) } },
-          // Opened, the panel takes the focus; once drawn, it goes on to the first field. Not sooner: MUI keeps the
-          // panel hidden from assistive technologies until then, and a hidden field is no focus target.
-          transition: { onEntered: (node: HTMLElement) => focusableFields(node)[0]?.focus() },
+          // Opened, the panel takes the focus; once drawn, it goes on to the field the panel marks, or its first one.
+          // Not sooner: MUI keeps the panel hidden from assistive technologies until then, and a hidden field is no focus target.
+          transition: { onEntered: (node: HTMLElement) => initialField(node)?.focus() },
         }}
       >
         <RenderFunction render={panel} />

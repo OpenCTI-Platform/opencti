@@ -23,7 +23,7 @@ import type { Theme } from '../../Theme';
 import type { GraphToolbarAction } from './useGraphToolbarActions';
 import type { ToolbarAction } from '../ToolbarShell';
 import { RenderFunction } from './ToolbarParts';
-import { focusableFields } from '../utils/toolbarFields';
+import { focusableFields, initialField } from '../utils/toolbarFields';
 import GraphToolbarOptionsList, { checkable } from './GraphToolbarOptionsList';
 
 /** The toolbar glyphs, brought down to the size of a menu item. */
@@ -56,21 +56,25 @@ const moveFocusWithin = (container: HTMLElement, step: 1 | -1, event: { preventD
   fields[next].focus();
 };
 
-export const GraphMenuActionItem = ({ action }: { action: GraphMenuAction }) => {
+export const GraphMenuActionItem = ({ action, onSubmenuOpenChange }: {
+  action: GraphMenuAction;
+  /** Told when the submenu of a wide control or a panel opens or closes, unmounted included. */
+  onSubmenuOpenChange?: (open: boolean) => void;
+}) => {
   const { options } = action;
   // A wide control without a submenu of its own shows the control itself in the submenu, a panel action its panel.
   const submenu = action.submenu ?? action.render ?? action.panel;
   if (submenu && !action.disabledReason) {
     return (
-      <MenuSub>
+      <MenuSub onOpenChange={onSubmenuOpenChange}>
         <MenuSubTrigger startIcon={<MenuGlyph>{action.icon}</MenuGlyph>}>
           <ActionLabel action={action} />
         </MenuSubTrigger>
         <MenuSubContent
           // Opened by keyboard, the submenu focuses its panel, which has no menu item to move to:
-          // the focus goes on to the first field of the control.
+          // the focus goes on to the field the control marks, or its first one.
           onFocus={(event) => {
-            if (event.target === event.currentTarget) focusableFields(event.currentTarget)[0]?.focus();
+            if (event.target === event.currentTarget) initialField(event.currentTarget)?.focus();
           }}
         >
           {/* FDS-WORKAROUND #97: a submenu takes the arrow and letter keys of a field inside it — see fds-migration/LIBRARY-FEEDBACK.md #97 */}
@@ -121,13 +125,15 @@ interface GraphToolbarMoreActionsProps<G extends string> {
   actions: readonly ToolbarAction<G>[];
   groups: readonly G[];
   groupLabels: Record<G, string>;
+  /** Told when the submenu of a panel action opens or closes. */
+  onPanelOpenChange?: (id: string, open: boolean) => void;
 }
 
 /**
  * The "More actions" menu closing a docked toolbar: the rare actions, and those the toolbar has
  * no room for, by group in the order of the toolbar.
  */
-const GraphToolbarMoreActions = <G extends string>({ actions, groups: groupOrder, groupLabels }: GraphToolbarMoreActionsProps<G>) => {
+const GraphToolbarMoreActions = <G extends string>({ actions, groups: groupOrder, groupLabels, onPanelOpenChange }: GraphToolbarMoreActionsProps<G>) => {
   const { t_i18n } = useFormatter();
   const [open, setOpen] = useState(false);
   const groups = groupOrder
@@ -150,7 +156,13 @@ const GraphToolbarMoreActions = <G extends string>({ actions, groups: groupOrder
           <Fragment key={group}>
             {index > 0 && <MenuSeparator />}
             <MenuLabel>{groupLabels[group]}</MenuLabel>
-            {items.map((action) => <GraphMenuActionItem key={action.id} action={action} />)}
+            {items.map((action) => (
+              <GraphMenuActionItem
+                key={action.id}
+                action={action}
+                onSubmenuOpenChange={action.panel && onPanelOpenChange ? (open) => onPanelOpenChange(action.id, open) : undefined}
+              />
+            ))}
           </Fragment>
         ))}
       </MenuContent>

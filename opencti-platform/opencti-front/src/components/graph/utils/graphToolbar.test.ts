@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planToolbarOverflow, shouldFoldCreationTools, TOOLBAR_ACTION_WIDTH, TOOLBAR_DIVIDER_WIDTH } from './graphToolbarOverflow';
+import { keepOpenPanelInPlace, planToolbarOverflow, shouldFoldCreationTools, TOOLBAR_ACTION_WIDTH, TOOLBAR_DIVIDER_WIDTH } from './graphToolbarOverflow';
 import { keepsKeyInField, nextToolbarIndex, toolbarControls } from './useToolbarRovingFocus';
 
 const candidates = [
@@ -54,6 +54,23 @@ describe('planToolbarOverflow', () => {
 
   it('sends everything to the menu when there is no room', () => {
     expect(planToolbarOverflow(candidates, 0).size).toBe(0);
+  });
+});
+
+describe('keepOpenPanelInPlace', () => {
+  it('plans the candidates as they are when no panel is open', () => {
+    expect(planToolbarOverflow(keepOpenPanelInPlace(candidates, null), room(2, 2))).toEqual(planToolbarOverflow(candidates, room(2, 2)));
+  });
+
+  it('keeps an action whose panel is open from the row first in the row', () => {
+    const shown = planToolbarOverflow(keepOpenPanelInPlace(candidates, { id: 'zoom-in', inRow: true }), room(1, 1));
+    expect([...shown]).toEqual(['zoom-in']);
+  });
+
+  it('keeps an action whose panel is open from "More actions" out of the row, whatever the room', () => {
+    const shown = planToolbarOverflow(keepOpenPanelInPlace(candidates, { id: 'fit', inRow: false }), Infinity);
+    expect(shown.has('fit')).toBe(false);
+    expect(shown.has('zoom-in')).toBe(true);
   });
 });
 
