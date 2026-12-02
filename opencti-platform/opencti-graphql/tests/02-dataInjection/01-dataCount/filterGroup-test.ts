@@ -97,23 +97,43 @@ const LIST_WITH_RELATIONSHIPS_QUERY = gql`
     query globalSearchWithRelationships(
         $types: [String]
         $filters: FilterGroup
+        $search: String
     ) {
         globalSearchWithRelationships(
             types: $types
             filters: $filters
+            search: $search
         ) {
             edges {
                 node {
                     ... on BasicObject {
                         id
+                        standard_id
                         entity_type
                     }
                     ... on BasicRelationship {
                         id
+                        standard_id
                         entity_type
                     }
                     ... on StixCoreRelationship {
                         relationship_type
+                        from {
+                            ... on BasicObject {
+                                id
+                                standard_id
+                            }
+                            ... on StixObject {
+                                representative {
+                                    main
+                                }
+                            }
+                        }
+                        to {
+                            ... on BasicObject {
+                                id
+                            }
+                        }
                     }
                 }
             }
@@ -1730,20 +1750,50 @@ describe('Complex filters combinations for elastic queries', () => {
     // globalSearch still returns only stix core objects: nothing for relationships
     const legacyResult = await queryAsAdmin({ query: LIST_QUERY, variables: { filters: relationshipsFilters } });
     expect(legacyResult.data?.globalSearch.edges.length).toEqual(0);
-    // globalSearchWithRelationships returns the 24 stix core relationships
-    const relationshipsResult = await queryAsAdmin({ query: LIST_WITH_RELATIONSHIPS_QUERY, variables: { filters: relationshipsFilters } });
-    const relationshipNodes = relationshipsResult.data?.globalSearchWithRelationships.edges.map((e: { node: { relationship_type: string } }) => e.node);
-    expect(relationshipNodes.length).toEqual(24);
-    expect(relationshipNodes.every((n: { relationship_type: string }) => !!n.relationship_type)).toEqual(true);
-    // without filter: the stix core objects of globalSearch + the stix core relationships
+    // without an id search nor explicit types, globalSearchWithRelationships returns the stix core objects of globalSearch only
+    const filteredResult = await queryAsAdmin({ query: LIST_WITH_RELATIONSHIPS_QUERY, variables: { filters: relationshipsFilters } });
+    expect(filteredResult.data?.globalSearchWithRelationships.edges.length).toEqual(0);
     const objectsResult = await queryAsAdmin({ query: LIST_QUERY, variables: { filters: undefined } });
     const allResult = await queryAsAdmin({ query: LIST_WITH_RELATIONSHIPS_QUERY, variables: { filters: undefined } });
-    expect(allResult.data?.globalSearchWithRelationships.edges.length).toEqual(objectsResult.data?.globalSearch.edges.length + 24);
-    // explicit types are still honored: 2 malwares, and the 24 relationships when asking for the abstract relationship type
+    expect(allResult.data?.globalSearchWithRelationships.edges.length).toEqual(objectsResult.data?.globalSearch.edges.length);
+    // explicit types are honored: 2 malwares, and the 24 relationships when asking for the abstract relationship type
     const malwaresResult = await queryAsAdmin({ query: LIST_WITH_RELATIONSHIPS_QUERY, variables: { types: [ENTITY_TYPE_MALWARE] } });
     expect(malwaresResult.data?.globalSearchWithRelationships.edges.length).toEqual(2);
     const typedRelationshipsResult = await queryAsAdmin({ query: LIST_WITH_RELATIONSHIPS_QUERY, variables: { types: [ABSTRACT_STIX_CORE_RELATIONSHIP] } });
-    expect(typedRelationshipsResult.data?.globalSearchWithRelationships.edges.length).toEqual(24);
+    const relationshipNodes = typedRelationshipsResult.data?.globalSearchWithRelationships.edges.map((e: { node: { relationship_type: string } }) => e.node);
+    expect(relationshipNodes.length).toEqual(24);
+    expect(relationshipNodes.every((n: { relationship_type: string }) => !!n.relationship_type)).toEqual(true);
+  });
+  it('should search a relationship by its id, without returning the relationships of an entity searched by id or name', async () => {
+    type SearchNode = {
+      id: string;
+      standard_id: string;
+      entity_type: string;
+      relationship_type?: string;
+      from?: { id: string; standard_id: string; representative: { main: string } };
+      to?: { id: string };
+    };
+    const search = async (searchTerm: string): Promise<SearchNode[]> => {
+      const result = await queryAsAdmin({ query: LIST_WITH_RELATIONSHIPS_QUERY, variables: { search: searchTerm } });
+      return result.data?.globalSearchWithRelationships.edges.map((e: { node: SearchNode }) => e.node);
+    };
+    const relationshipsResult = await queryAsAdmin({ query: LIST_WITH_RELATIONSHIPS_QUERY, variables: { types: [ABSTRACT_STIX_CORE_RELATIONSHIP] } });
+    const relationship: SearchNode = relationshipsResult.data?.globalSearchWithRelationships.edges
+      .map((e: { node: SearchNode }) => e.node)
+      .find((n: SearchNode) => !!n.from?.standard_id);
+    const entity = relationship.from as NonNullable<SearchNode['from']>;
+    const isConnectedToEntity = (n: SearchNode) => n.from?.id === entity.id || n.to?.id === entity.id;
+    // the STIX id or the internal id of a relationship: the relationship comes first
+    expect((await search(relationship.standard_id))[0].id).toEqual(relationship.id);
+    expect((await search(relationship.id))[0].id).toEqual(relationship.id);
+    // the STIX id of an entity: the entity comes first, its relationships are not returned through their connections
+    const entityIdResults = await search(entity.standard_id);
+    expect(entityIdResults[0].id).toEqual(entity.id);
+    expect(entityIdResults.some(isConnectedToEntity)).toEqual(false);
+    // a keyword (the entity name): no relationship at all
+    const nameResults = await search(entity.representative.main);
+    expect(nameResults.some((n) => n.id === entity.id)).toEqual(true);
+    expect(nameResults.some((n) => !!n.relationship_type)).toEqual(false);
   });
   it(`should list relationships according to filters: combinations of operators and modes with the special filter keys ${INSTANCE_RELATION_TYPES_FILTER}, ${RELATION_FROM_TYPES_FILTER}, ${RELATION_TO_TYPES_FILTER}`, async () => {
     // all stix core relationships

@@ -26,6 +26,7 @@ import conf, { BUS_TOPICS, logApp } from '../config/conf';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { isStixCoreObject, stixCoreObjectOptions } from '../schema/stixCoreObject';
 import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
+import { isAnId } from '../schema/schemaUtils';
 import {
   ABSTRACT_STIX_CORE_OBJECT,
   ABSTRACT_STIX_CORE_RELATIONSHIP,
@@ -180,7 +181,15 @@ export const globalSearchWithRelationshipsPaginated = async (context, user, args
   await publishSearchAction(user, args);
   // buildRelationsFilter overwrites args.types, so the requested types must be given as the types argument
   const types = (args.types ?? []).filter((type) => isStixCoreObject(type) || isStixCoreRelationship(type));
-  return pageEntitiesConnection(context, user, types.length > 0 ? types : [ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP], args);
+  if (types.length > 0) {
+    return pageEntitiesConnection(context, user, types, args);
+  }
+  // Relationships are only searched by id, on their own ids: a keyword or an entity id
+  // must not return all the relationships of the matching entities (through their connections)
+  if (isNotEmptyField(args.search) && isAnId(args.search.trim())) {
+    return pageEntitiesConnection(context, user, [ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP], { ...args, noConnectionsSearch: true });
+  }
+  return pageEntitiesConnection(context, user, [ABSTRACT_STIX_CORE_OBJECT], args);
 };
 
 export const findUnknownStixCoreObjects = async (context, user, args) => {

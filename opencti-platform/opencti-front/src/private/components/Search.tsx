@@ -19,6 +19,7 @@ import NavigationSearchResults from './search/NavigationSearchResults';
 
 const LOCAL_STORAGE_KEY = 'search';
 
+// The query can return relationships (searched by id), but only objects are offered in the filters
 const SEARCH_ENTITY_TYPES = ['Stix-Core-Object', 'stix-core-relationship'];
 
 const searchLineFragment = graphql`
@@ -255,7 +256,7 @@ const Search = () => {
     openExports: false,
     filters: {
       ...emptyFilterGroup,
-      filters: useGetDefaultFilterObject(['entity_type'], SEARCH_ENTITY_TYPES),
+      filters: useGetDefaultFilterObject(['entity_type'], ['Stix-Core-Object']),
     },
   };
   const { viewStorage, helpers: storageHelpers, paginationOptions } = usePaginationLocalStorage<SearchStixCoreObjectsLinesPaginationQuery$variables>(
@@ -344,8 +345,8 @@ const Search = () => {
           preloadedPaginationProps={preloadedPaginationOptions}
           exportContext={{ entity_type: 'Stix-Core-Object' }}
           exportMayContainRelationships={true}
-          availableEntityTypes={SEARCH_ENTITY_TYPES}
-          entityTypes={SEARCH_ENTITY_TYPES}
+          availableEntityTypes={['Stix-Core-Object']}
+          entityTypes={['Stix-Core-Object']}
           hideSearch={true}
         />
       )}

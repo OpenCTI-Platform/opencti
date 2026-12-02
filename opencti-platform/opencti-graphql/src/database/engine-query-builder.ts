@@ -503,6 +503,8 @@ const BASE_SEARCH_ATTRIBUTES = [
 type ProcessSearchArgs = {
   useWildcardPrefix?: boolean;
   historyFiltering?: boolean;
+  // Relationships only match on their own attributes, not on the denormalized attributes of their connected elements
+  noConnectionsSearch?: boolean;
 };
 type SearchConnectionsRestrictions = {
   // When defined, the search can only match on these connected elements, verified as accessible to the user
@@ -712,7 +714,9 @@ export const elGenerateFullTextSearchShould = (search: string, args: ProcessSear
       ]);
     }
     pushAll(shouldSearch, buildCustomFieldValuesSearchShould(cleanExactSearch, searchPhrase));
-    pushAll(shouldSearch, buildConnectionsSearchShould(elGenerateConnectionsSearchQueries(search, args), args));
+    if (!args.noConnectionsSearch) {
+      pushAll(shouldSearch, buildConnectionsSearchShould(elGenerateConnectionsSearchQueries(search, args), args));
+    }
   }
   return shouldSearch;
 };
@@ -1690,7 +1694,7 @@ export const elQueryBodyBuilder = async (context: AuthContext, user: AuthUser, o
   const orderCriterion = Array.isArray(orderConfiguration) ? orderConfiguration : [orderConfiguration];
   let scoreSearchOrder = orderMode;
   if (search !== null && search.length > 0) {
-    const connectionsRestrictions = !historyFiltering && isSearchingRelationships(types)
+    const connectionsRestrictions = !historyFiltering && !options.noConnectionsSearch && isSearchingRelationships(types)
       ? await elResolveSearchConnectionsRestrictions(context, user, search, markingRestrictions, mustFilters, options, deps)
       : {};
     const shouldSearch = elGenerateFullTextSearchShould(search, { ...options, ...connectionsRestrictions });
