@@ -1779,6 +1779,8 @@ class ListenStream(threading.Thread):
             reset_on_each_run=False,
             raise_exceptions=True,
             re_raise_above_criticity=STREAM_CALLBACK_RE_RAISE_ABOVE_CRITICITY,
+            # A stream callback is not meant to return anything, not even a message
+            return_message_on_success=False,
         )
 
     def run(self) -> None:  # pylint: disable=too-many-branches
