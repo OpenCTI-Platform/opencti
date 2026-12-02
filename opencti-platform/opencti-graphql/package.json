@@ -137,7 +137,7 @@
     "js-deep-equals": "2.1.1",
     "jsonpath-plus": "11.3.0",
     "jwt-decode": "4.0.0",
-    "lru-cache": "11.5.3",
+    "lru-cache": "11.5.4",
     "luxon": "3.7.2",
     "marked": "18.3.0",
     "migrate": "2.1.0",
