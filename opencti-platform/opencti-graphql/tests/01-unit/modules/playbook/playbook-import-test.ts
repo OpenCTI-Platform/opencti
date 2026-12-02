@@ -280,6 +280,29 @@ describe('Playbook import of a configuration preset', () => {
     expect(playbookAddFromImport).not.toHaveBeenCalled();
   });
 
+  it('finds the playbook of the same name among the playbooks given, without reading the playbooks', async () => {
+    withPlatform([]);
+    const existingPlaybooks = [storedPlaybook({ description: 'Old description' })] as never[];
+    const result = await importConfigPresetPlaybook(context, user, bundlePlaybook(), { mode: ConfigImportMode.Overwrite, existingPlaybooks });
+    expect(result).toMatchObject({ status: 'overwritten', exists: true });
+    expect(playbookEdit).toHaveBeenCalledWith(context, user, 'playbook-id', [{ key: 'description', value: ['Enrich the incoming reports'] }]);
+    expect(existingPlaybooks).toHaveLength(1);
+    expect(fullEntitiesList).not.toHaveBeenCalled();
+  });
+
+  it('adds the playbook it creates to the playbooks given, so that the next copy takes the next free name, and nothing in a dry run', async () => {
+    withPlatform([]);
+    vi.mocked(playbookAddFromImport).mockImplementation(async (_context, _user, input) => ({ id: `created-${input.name}`, name: input.name }) as never);
+    const existingPlaybooks = [storedPlaybook()] as never[];
+    const options = { mode: ConfigImportMode.Copy, existingPlaybooks };
+    expect(await importConfigPresetPlaybook(context, user, bundlePlaybook(), { ...options, dryRun: true })).toMatchObject({ name: 'Enrich reports (1)' });
+    expect(existingPlaybooks).toHaveLength(1);
+    expect(await importConfigPresetPlaybook(context, user, bundlePlaybook(), options)).toMatchObject({ status: 'created', name: 'Enrich reports (1)' });
+    expect(await importConfigPresetPlaybook(context, user, bundlePlaybook(), options)).toMatchObject({ status: 'created', name: 'Enrich reports (2)' });
+    expect(existingPlaybooks.map(({ name }) => name)).toEqual(['Enrich reports', 'Enrich reports (1)', 'Enrich reports (2)']);
+    expect(fullEntitiesList).not.toHaveBeenCalled();
+  });
+
   it('refuses a playbook that exists in add mode', async () => {
     withPlatform([storedPlaybook()]);
     expect(await importConfigPresetPlaybook(context, user, bundlePlaybook(), { mode: ConfigImportMode.Add })).toMatchObject({ status: 'failed', code: 'exists', exists: true });
