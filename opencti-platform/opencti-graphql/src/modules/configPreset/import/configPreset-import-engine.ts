@@ -176,8 +176,8 @@ const dryRun = async (
   return output;
 };
 
-// The items read ahead together by a real import: what a slice needs is read once, before its first item
-const CONFIG_PRESET_IMPORT_SLICE_SIZE = 500;
+// The items read ahead together by a real import (of the wizard, or partial): what a slice needs is read once, before its first item
+export const CONFIG_PRESET_IMPORT_SLICE_SIZE = 500;
 
 const realImport = async (
   context: AuthContext,
