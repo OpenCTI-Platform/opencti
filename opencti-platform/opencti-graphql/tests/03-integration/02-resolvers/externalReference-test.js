@@ -1,4 +1,4 @@
-import { expect, it, describe } from 'vitest';
+import { expect, it, describe, beforeAll, afterAll } from 'vitest';
 import gql from 'graphql-tag';
 import { ADMIN_USER, testContext, USER_SECURITY } from '../../utils/testQuery';
 import { queryAsAdmin } from '../../utils/testQueryHelper';
@@ -7,6 +7,13 @@ import { taskQuery } from '../../../src/manager/taskManager';
 import { pushAll } from '../../../src/utils/arrayUtil';
 import { BASE_TYPE_ENTITY } from '../../../src/schema/general';
 import { queryAsUser } from '../../utils/testQueryHelper';
+import { executionContext } from '../../../src/utils/access';
+import { deleteElementById } from '../../../src/database/middleware';
+import { addExternalReference, externalReferenceAddRelation, externalReferenceDelete } from '../../../src/domain/externalReference';
+import { addCampaign } from '../../../src/domain/campaign';
+import { addDraftWorkspace } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
+import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../../src/modules/draftWorkspace/draftWorkspace-types';
+import { createQueryTask, deleteTask } from '../../../src/domain/backgroundTask';
 
 const LIST_QUERY = gql`
   query externalReferences(
@@ -261,27 +268,6 @@ describe('ExternalReference resolver standard behavior', () => {
     });
     expect(queryResult.data.externalReferenceEdit.relationAdd.from.externalReferences.edges.length).toEqual(1);
   });
-  it('should not list external-reference relationships in background tasks', async () => {
-    // See https://github.com/OpenCTI-Platform/opencti/issues/12400
-    // The 'external-reference' relationship type only differs from the 'External-Reference' entity type by its case,
-    // and elastic normalizes types in lowercase: the task query must not return the relationships
-    const typeFilter = {
-      mode: 'and',
-      filters: [{ key: ['entity_type'], values: ['External-Reference'], operator: 'eq', mode: 'or' }],
-      filterGroups: [],
-    };
-    const task = {
-      task_filters: JSON.stringify(typeFilter),
-      type: 'QUERY',
-      scope: 'KNOWLEDGE',
-    };
-    const elements = [];
-    await taskQuery(testContext, ADMIN_USER, task, (results) => {
-      pushAll(elements, results);
-    });
-    expect(elements.map((e) => e.internal_id)).toContain(externalReferenceInternalId);
-    expect(elements.filter((e) => e.base_type !== BASE_TYPE_ENTITY).map((e) => e.entity_type)).toEqual([]);
-  });
   it('should delete relation in externalReference', async () => {
     const RELATION_DELETE_QUERY = gql`
       mutation ExternalReferenceEdit($id: ID!, $fromId: StixRef!, $relationship_type: String!) {
@@ -319,5 +305,74 @@ describe('ExternalReference resolver standard behavior', () => {
     const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: externalReferenceStixId } });
     expect(queryResult).not.toBeNull();
     expect(queryResult.data.externalReference).toBeNull();
+  });
+});
+
+// See https://github.com/OpenCTI-Platform/opencti/issues/12400
+// The 'external-reference' relationship type only differs from the 'External-Reference' entity type by its case,
+// and elastic normalizes types in lowercase: a task on external references must not target the relationships.
+describe('ExternalReference background tasks', () => {
+  const typeFilters = JSON.stringify({
+    mode: 'and',
+    filters: [{ key: ['entity_type'], values: ['External-Reference'], operator: 'eq', mode: 'or' }],
+    filterGroups: [],
+  });
+  const taskActions = [{ type: 'ADD', context: { field: 'objectLabel', type: 'RELATIONSHIP', values: [] } }];
+  let draftId;
+  let draftContext;
+  let liveReference;
+  let draftReference;
+  const campaignIds = [];
+
+  // Creates an external reference linked to a campaign in the given context, so the 'external-reference' relationship exists
+  const createReferenceWithRelation = async (context, name) => {
+    const reference = await addExternalReference(context, ADMIN_USER, { source_name: name, url: `https://example.com/${name}` });
+    const campaign = await addCampaign(context, ADMIN_USER, { name: `Campaign ${name}` });
+    campaignIds.push(campaign.internal_id);
+    await externalReferenceAddRelation(context, ADMIN_USER, reference.internal_id, { fromId: campaign.internal_id, relationship_type: 'external-reference' });
+    return reference;
+  };
+  const listTaskElements = async (context) => {
+    const elements = [];
+    const task = { task_filters: typeFilters, type: 'QUERY', scope: 'KNOWLEDGE' };
+    await taskQuery(context, ADMIN_USER, task, (results) => {
+      pushAll(elements, results);
+    });
+    return elements;
+  };
+  const expectTaskOnEntitiesOnly = async (context, reference) => {
+    const elements = await listTaskElements(context);
+    expect(elements.map((e) => e.internal_id)).toContain(reference.internal_id);
+    expect(elements.filter((e) => e.base_type !== BASE_TYPE_ENTITY).map((e) => e.entity_type)).toEqual([]);
+    // The expected number of the task matches the elements the task processes
+    const queryTask = await createQueryTask(context, ADMIN_USER, { filters: typeFilters, actions: taskActions, scope: 'KNOWLEDGE' });
+    try {
+      expect(queryTask.task_expected_number).toEqual(elements.length);
+    } finally {
+      await deleteTask(testContext, ADMIN_USER, queryTask.id);
+    }
+  };
+
+  beforeAll(async () => {
+    liveReference = await createReferenceWithRelation(testContext, 'ExternalReferenceTaskLive');
+    const draft = await addDraftWorkspace(testContext, ADMIN_USER, { name: 'External reference background task draft' });
+    draftId = draft.id;
+    draftContext = { ...executionContext('testing', ADMIN_USER), draft_context: draftId };
+    draftReference = await createReferenceWithRelation(draftContext, 'ExternalReferenceTaskDraft');
+  });
+  afterAll(async () => {
+    if (draftId) {
+      // Deleting the draft deletes everything created inside
+      await deleteElementById(testContext, ADMIN_USER, draftId, ENTITY_TYPE_DRAFT_WORKSPACE);
+    }
+    await externalReferenceDelete(testContext, ADMIN_USER, liveReference.internal_id);
+    await Promise.all(campaignIds.map((id) => deleteElementById(testContext, ADMIN_USER, id, 'Campaign').catch(() => undefined)));
+  });
+
+  it('should only target external references in a background task', async () => {
+    await expectTaskOnEntitiesOnly(testContext, liveReference);
+  });
+  it('should only target external references in a background task in a draft', async () => {
+    await expectTaskOnEntitiesOnly(draftContext, draftReference);
   });
 });

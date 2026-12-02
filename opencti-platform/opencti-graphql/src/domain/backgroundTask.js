@@ -150,8 +150,11 @@ export const createRuleTask = async (context, user, ruleDefinition, input) => {
 export const createQueryTask = async (context, user, input) => {
   const { actions, filters, excluded_ids = [], search = null, scope, orderMode } = input;
   await checkActionValidity(context, user, input, scope, TASK_TYPE_QUERY);
-  const impactsNumber = await countAllThings(context, context.user, { search, filters: excludeRefRelationships(JSON.parse(filters)) });
-  const countExpected = impactsNumber - excluded_ids.length;
+  // Count with the filters the task processes, so the expected number matches the elements returned by taskQuery
+  // (the excluded ids are part of these filters)
+  const queryOptions = await buildQueryFilters(context, user, filters, search, undefined, scope, orderMode, excluded_ids);
+  const { types, filters: queryFilters, search: querySearch, includeDeletedInDraft } = queryOptions;
+  const countExpected = await countAllThings(context, user, { types, filters: queryFilters, search: querySearch, includeDeletedInDraft });
   const task = await createDefaultTask(context, user, input, TASK_TYPE_QUERY, countExpected, scope);
   const queryTask = {
     ...task,
