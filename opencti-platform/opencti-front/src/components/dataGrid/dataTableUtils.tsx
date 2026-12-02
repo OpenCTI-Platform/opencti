@@ -32,6 +32,7 @@ import { useFormatter } from '../i18n';
 import Tag from '../common/tag/Tag';
 import { resolveLink } from '../../utils/Entity';
 import { typesWithNoAnalysesTab } from '../../utils/hooks/useAttributes';
+import { useComputeLink } from '../../utils/hooks/useAppData';
 import { useNavigate } from 'react-router';
 import TagsOverflow from '../common/tag/TagsOverflow';
 import { VocabularyDefinition } from '../../utils/hooks/useVocabularyCategory';
@@ -187,12 +188,24 @@ const defaultColumns: DataTableProps['dataColumns'] = {
     label: 'Analyses',
     percentWidth: 8,
     isSortable: false,
-    render: ({ id, entity_type, containersNumber }) => {
+    render: (data) => {
+      const { id, entity_type, containersNumber, relationship_type, containers } = data;
       const { n } = useFormatter();
       const navigate = useNavigate();
+      const computeLink = useComputeLink();
       const analysesNumber = containersNumber?.total;
-      const link = `${resolveLink(entity_type)}/${id}`;
-      const linkAnalyses = `${link}/analyses`;
+      let linkAnalyses: string | undefined;
+      if (relationship_type) {
+        // A relationship has no analyses tab: open its only analysis, or its page listing its latest analyses
+        const container = containers?.edges?.[0]?.node;
+        if (analysesNumber === 1 && container) {
+          linkAnalyses = `${resolveLink(container.entity_type)}/${container.id}`;
+        } else if (analysesNumber > 0) {
+          linkAnalyses = computeLink(data);
+        }
+      } else if (!typesWithNoAnalysesTab.includes(entity_type)) {
+        linkAnalyses = `${resolveLink(entity_type)}/${id}/analyses`;
+      }
       return (
         <Box
           component="span"
@@ -203,9 +216,7 @@ const defaultColumns: DataTableProps['dataColumns'] = {
             },
           }}
         >
-          {typesWithNoAnalysesTab.includes(entity_type) ? (
-            <Tag label={n(analysesNumber)} disableTooltip />
-          ) : (
+          {linkAnalyses ? (
             <Tag
               label={n(analysesNumber)}
               disableTooltip
@@ -215,6 +226,8 @@ const defaultColumns: DataTableProps['dataColumns'] = {
                 navigate(linkAnalyses);
               }}
             />
+          ) : (
+            <Tag label={n(analysesNumber)} disableTooltip />
           )}
         </Box>
       );
