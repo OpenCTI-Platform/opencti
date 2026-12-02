@@ -5,6 +5,7 @@ import { usePaginationLocalStorage } from '../../../../utils/hooks/useLocalStora
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { emptyFilterGroup, useBuildEntityTypeBasedFilterContext } from '../../../../utils/filters/filtersUtils';
 import ItemIcon from '../../../../components/ItemIcon';
+import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 
 const LOCAL_STORAGE_KEY = 'stixSightingRelationshipCreationFromEntity';
 
@@ -14,7 +15,7 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQue
     $types: [String]
     $count: Int!
     $cursor: ID
-    $orderBy: StixDomainObjectsOrdering
+    $orderBy: StixCoreObjectsOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
   ) {
@@ -38,11 +39,11 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFra
     types: { type: "[String]" }
     count: { type: "Int", defaultValue: 25 }
     cursor: { type: "ID" }
-    orderBy: { type: "StixDomainObjectsOrdering", defaultValue: name }
+    orderBy: { type: "StixCoreObjectsOrdering", defaultValue: name }
     orderMode: { type: "OrderingMode", defaultValue: asc }
     filters: { type: "FilterGroup" }
   ) @refetchable(queryName: "StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesRefetchQuery") {
-    stixDomainObjects(
+    stixCoreObjects(
       search: $search
       types: $types
       first: $count
@@ -50,7 +51,7 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFra
       orderBy: $orderBy
       orderMode: $orderMode
       filters: $filters
-    ) @connection(key: "Pagination_stixDomainObjects") {
+    ) @connection(key: "Pagination_stixCoreObjects") {
       edges {
         node {
           id
@@ -69,7 +70,7 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFra
 `;
 
 export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLineFragment = graphql`
-  fragment StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node on StixDomainObject {
+  fragment StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node on StixCoreObject {
     id
     entity_type
     parent_types
@@ -157,6 +158,9 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLineFrag
       name 
       description 
     }
+    ... on StixCyberObservable {
+      observable_value
+    }
   }
 `;
 
@@ -207,12 +211,12 @@ const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
           isSortable: false,
           render: (row) => (
             <span style={{ color: 'var(--text-default)', fontSize: 14, fontWeight: 500 }}>
-              {row.name}
+              {getMainRepresentative(row)}
             </span>
           ),
         },
       }}
-      resolvePath={(data) => data.stixDomainObjects?.edges?.map((edge) => edge?.node)}
+      resolvePath={(data) => data.stixCoreObjects?.edges?.map((edge) => edge?.node)}
       storageKey={storageKey}
       initialValues={initialValues}
       contextFilters={contextFilters}
@@ -220,7 +224,7 @@ const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
         linesQuery: stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery,
         linesFragment: stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFragment,
         queryRef,
-        nodePath: ['stixDomainObjects', 'pageInfo', 'globalCount'],
+        nodePath: ['stixCoreObjects', 'pageInfo', 'globalCount'],
         setNumberOfElements: helpers.handleSetNumberOfElements,
       }}
       lineFragment={stixSightingRelationshipCreationFromEntityStixDomainObjectsLineFragment}

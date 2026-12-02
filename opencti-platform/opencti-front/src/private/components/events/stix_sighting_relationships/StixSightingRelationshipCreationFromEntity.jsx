@@ -3,11 +3,6 @@ import { Add } from '@mui/icons-material';
 import { Stack } from '@mui/material';
 import Alert from '@mui/material/Alert';
 import CircularProgress from '@mui/material/CircularProgress';
-import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import ListItemText from '@mui/material/ListItemText';
-import Skeleton from '@mui/material/Skeleton';
 import { styled } from '@mui/material/styles';
 import * as R from 'ramda';
 import { assoc, pipe, pluck } from 'ramda';
@@ -22,9 +17,6 @@ import { dayStartDate, formatDate } from '../../../../utils/Time';
 import Drawer from '../../common/drawer/Drawer';
 import StixDomainObjectCreation from '../../common/stix_domain_objects/StixDomainObjectCreation';
 import StixSightingRelationshipCreationForm from './StixSightingRelationshipCreationForm';
-import StixSightingRelationshipCreationFromEntityStixCyberObservablesLines, {
-  stixSightingRelationshipCreationFromEntityStixCyberObservablesLinesQuery,
-} from './StixSightingRelationshipCreationFromEntityStixCyberObservablesLines';
 import StixSightingRelationshipCreationFromEntityStixDomainObjectsLines from './StixSightingRelationshipCreationFromEntityStixDomainObjectsLines';
 
 const CreateButton = styled(IconButton)({
@@ -202,46 +194,12 @@ const StixSightingRelationshipCreationFromEntity = ({
     setTargetEntity(stixDomainObject);
   };
 
-  const renderFakeList = () => {
-    return (
-      <List>
-        {Array.from(Array(20), (e, i) => (
-          <ListItem key={i} divider={true}>
-            <ListItemIcon>
-              <Skeleton
-                animation="wave"
-                variant="circular"
-                width={30}
-                height={30}
-              />
-            </ListItemIcon>
-            <ListItemText
-              primary={(
-                <Skeleton
-                  animation="wave"
-                  variant="rectangular"
-                  width="90%"
-                  height={15}
-                  style={{ marginBottom: 10 }}
-                />
-              )}
-              secondary={(
-                <Skeleton
-                  animation="wave"
-                  variant="rectangular"
-                  width="90%"
-                  height={15}
-                />
-              )}
-            />
-          </ListItem>
-        ))}
-      </List>
-    );
-  };
-
-  const renderDomainObjectSearchResults = () => {
-    if (!stixCoreObjectTypes || stixCoreObjectTypes.length === 0) {
+  const renderSearchResults = () => {
+    const types = [
+      ...(stixCoreObjectTypes ?? []),
+      ...(targetStixCyberObservableTypes ?? []),
+    ];
+    if (types.length === 0) {
       return null;
     }
 
@@ -249,57 +207,9 @@ const StixSightingRelationshipCreationFromEntity = ({
       <StixSightingRelationshipCreationFromEntityStixDomainObjectsLines
         handleSelect={handleSelectEntity}
         entityId={entityId}
-        stixCoreObjectTypes={stixCoreObjectTypes}
+        stixCoreObjectTypes={types}
         rootRef={tableRootRef ?? undefined}
       />
-    );
-  };
-
-  const renderObservableSearchResults = () => {
-    if (
-      !targetStixCyberObservableTypes
-      || targetStixCyberObservableTypes.length === 0
-    ) {
-      return null;
-    }
-
-    return (
-      <QueryRenderer
-        query={
-          stixSightingRelationshipCreationFromEntityStixCyberObservablesLinesQuery
-        }
-        variables={{
-          search: '',
-          types: targetStixCyberObservableTypes,
-          count: 50,
-          orderBy: 'created_at',
-          orderMode: 'desc',
-        }}
-        render={({ props }) => {
-          if (props) {
-            return (
-              <StixSightingRelationshipCreationFromEntityStixCyberObservablesLines
-                handleSelect={handleSelectEntity}
-                data={props}
-              />
-            );
-          }
-          return !stixCoreObjectTypes || stixCoreObjectTypes.length === 0 ? (
-            renderFakeList()
-          ) : (
-            <div> &nbsp; </div>
-          );
-        }}
-      />
-    );
-  };
-
-  const renderSearchResults = () => {
-    return (
-      <div>
-        {renderDomainObjectSearchResults()}
-        {renderObservableSearchResults()}
-      </div>
     );
   };
 
