@@ -2,6 +2,9 @@ import { DateTime } from 'luxon';
 import convert, { type Unit } from 'convert';
 import { FROM_START_STR, UNTIL_END_STR } from './format';
 
+// Dates written in the history and activity messages.
+const HISTORY_DATE_PATTERN = 'MMMM dd yyyy, h:mm:ss a';
+
 export type Formating = {
   locale: string;
   tz: string;
@@ -13,7 +16,7 @@ export const DefaultFormating: Formating = {
   locale: 'en',
   tz: 'UTC',
   unit_system: 'Metric',
-  date_format: 'MMMM dd yyyy, h:mm:ss a',
+  date_format: HISTORY_DATE_PATTERN,
 };
 
 export const humanizeWeight = (value: number, format: Formating = DefaultFormating) => {
@@ -37,5 +40,5 @@ export const humanizeDate = (value: string, format: Formating = DefaultFormating
   return isoDate
     .setZone(format.tz)
     .setLocale(format.locale)
-    .toFormat(format.date_format ?? 'MMMM dd yyyy, h:mm:ss a');
+    .toFormat(format.date_format ?? HISTORY_DATE_PATTERN);
 };

@@ -59,7 +59,7 @@ const locations = [
   'Position',
 ];
 
-const locationValidation = (t: (name: string | object) => string) => Yup.object().shape({
+const locationValidation = (t: (name: string) => string) => Yup.object().shape({
   name: Yup.string().trim().required(t('This field is required')),
   description: Yup.string().nullable(),
   type: Yup.string().trim().required(t('This field is required')),
