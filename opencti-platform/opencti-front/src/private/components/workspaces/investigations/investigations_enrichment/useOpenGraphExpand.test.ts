@@ -9,14 +9,16 @@ const mocks = vi.hoisted(() => ({
   setIsExpandOpen: vi.fn(),
 }));
 
-const ip = { id: 'ip-1' };
-const other = { id: 'domain-1' };
+const ip = { id: 'ip-1', parent_types: ['Stix-Cyber-Observable'] };
+const other = { id: 'domain-1', parent_types: ['Stix-Cyber-Observable'] };
 // Hidden through the legend, or folded into a group: still in the graph data, not drawn
-const hidden = { id: 'hidden-1' };
+const hidden = { id: 'hidden-1', parent_types: ['Stix-Cyber-Observable'] };
 const link = { id: 'rel-1' };
+// The end of another relationship: drawn as a node
+const relationshipNode = { id: 'rel-2', parent_types: ['basic-relationship', 'stix-relationship', 'stix-core-relationship'] };
 
 vi.mock('../../../../../components/graph/GraphContext', () => ({
-  useGraphContext: () => ({ graphData: mocks.hasGraphData ? { nodes: [ip, other, hidden], links: [link] } : undefined }),
+  useGraphContext: () => ({ graphData: mocks.hasGraphData ? { nodes: [ip, other, hidden, relationshipNode], links: [link] } : undefined }),
 }));
 
 vi.mock('../../../../../components/graph/utils/useGraphInteractions', () => ({
@@ -40,6 +42,7 @@ describe('useOpenGraphExpand', () => {
     expect(result.current.isOnGraph(['ip-1'])).toBe(true);
     expect(result.current.isOnGraph(['rel-1'])).toBe(false);
     expect(result.current.isOnGraph(['hidden-1'])).toBe(false);
+    expect(result.current.isOnGraph(['rel-2'])).toBe(false);
     expect(result.current.isOnGraph(['removed-1'])).toBe(false);
     expect(result.current.isOnGraph([])).toBe(false);
   });
@@ -55,7 +58,7 @@ describe('useOpenGraphExpand', () => {
     const onOpen = vi.fn();
     const { result } = renderHook(() => useOpenGraphExpand());
 
-    result.current.openGraphExpand(['ip-1', 'hidden-1', 'rel-1'], onOpen);
+    result.current.openGraphExpand(['ip-1', 'hidden-1', 'rel-1', 'rel-2'], onOpen);
 
     expect(mocks.setSelectedNodes).toHaveBeenCalledWith([ip]);
     expect(mocks.setSelectedLinks).toHaveBeenCalledWith([]);

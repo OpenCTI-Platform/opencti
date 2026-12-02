@@ -1,11 +1,11 @@
 import { useGraphContext } from '../../../../../components/graph/GraphContext';
 import useGraphInteractions from '../../../../../components/graph/utils/useGraphInteractions';
 
-// Opens the graph's expand on drawn entities only: it expands the selected nodes, never links or hidden ones
+// Opens the graph's expand on drawn entities only: never links, hidden ones, or relationships drawn as nodes
 const useOpenGraphExpand = () => {
   const { graphData } = useGraphContext();
   const { setSelectedNodes, setSelectedLinks, setIsExpandOpen, isNodeShown } = useGraphInteractions();
-  const shownNodes = (graphData?.nodes ?? []).filter(isNodeShown);
+  const shownNodes = (graphData?.nodes ?? []).filter((node) => isNodeShown(node) && !node.parent_types.includes('basic-relationship'));
   const shownIds = new Set(shownNodes.map((node) => node.id));
 
   const isOnGraph = (ids: string[]) => ids.some((id) => shownIds.has(id));
