@@ -10,7 +10,7 @@ import type { GraphToolbarOption } from './components/useGraphToolbarActions';
 import useToolbarRovingFocus from './utils/useToolbarRovingFocus';
 import useToolbarRoom from './utils/useToolbarRoom';
 import useDockedToolbarPosition from './utils/useDockedToolbarPosition';
-import { planToolbarOverflow, TOOLBAR_GAP_UNITS, type ToolbarOverflowCandidate } from './utils/graphToolbarOverflow';
+import { planToolbarOverflow, TOOLBAR_GAP_PX, TOOLBAR_GAP_UNITS, type ToolbarOverflowCandidate } from './utils/graphToolbarOverflow';
 import { SURFACE_LAYER, layerInputVars } from '../../utils/fdsLayer';
 
 export interface ToolbarAction<G extends string = string> extends ToolbarOverflowCandidate {
@@ -113,9 +113,10 @@ const ToolbarShell = <G extends string>({
   const position = useDockedToolbarPosition(fullscreen);
   const rowRef = useRef<HTMLDivElement | null>(null);
   const roving = useToolbarRovingFocus(rowRef);
+  const rowPadding = parseFloat(theme.spacing(ROW_PADDING_UNITS));
 
   const { room, folded, wideWidths, observeWide } = useToolbarRoom(rowRef, {
-    padding: parseFloat(theme.spacing(ROW_PADDING_UNITS)) * 2,
+    padding: rowPadding * 2,
     hasFoldable: layout.some((slot) => slot.kind === 'pinned' && slot.foldable),
     onFoldChange,
   });
@@ -174,6 +175,8 @@ const ToolbarShell = <G extends string>({
           gap: theme.spacing(TOOLBAR_GAP_UNITS),
           padding: `0 ${theme.spacing(ROW_PADDING_UNITS)}`,
           overflow: 'hidden',
+          // The surface of the toolbar, for "More actions" to cover what it sticks over.
+          background: 'inherit',
         }}
       >
         <ToolbarSlots
@@ -186,7 +189,20 @@ const ToolbarShell = <G extends string>({
         />
         {/* Drawn only when it has content: an empty item would still take a gap and stop the last control short of the right edge. */}
         {overflowed.length > 0 && (
-          <Pinned style={pushMoreActionsRight ? { marginLeft: 'auto' } : undefined}>
+          <Pinned
+            style={{
+              marginLeft: pushMoreActionsRight ? 'auto' : -TOOLBAR_GAP_PX,
+              // Pinned parts wider than the row (a legend, a note) must not push the menu out of view:
+              // it sticks to the right edge, over them, and covers the row padding too.
+              position: 'sticky',
+              right: -rowPadding,
+              zIndex: 1,
+              background: 'inherit',
+              paddingLeft: TOOLBAR_GAP_PX,
+              paddingRight: rowPadding,
+              marginRight: -rowPadding,
+            }}
+          >
             <GraphToolbarMoreActions actions={overflowed} groups={groups} groupLabels={groupLabels} />
           </Pinned>
         )}

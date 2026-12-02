@@ -117,6 +117,29 @@ describe('useMatrixImageExport', () => {
     expect(result.current.exporting).toBe(false);
   });
 
+  it('does not capture another matrix shown in its place during the wait', async () => {
+    const { result } = renderHook(() => useMatrixImageExport({ elementId: 'matrix-export', name: 'Case A - Matrix view' }), { wrapper });
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.exportImage('dark:bg');
+    });
+    // The user opens the matrix of another investigation, which has the same element id.
+    element.remove();
+    const other = document.createElement('div');
+    other.id = 'matrix-export';
+    document.body.appendChild(other);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+      await pending;
+    });
+    other.remove();
+
+    expect(exportImage).not.toHaveBeenCalled();
+    expect(setExportTheme).toHaveBeenLastCalledWith(null);
+    expect(result.current.exporting).toBe(false);
+  });
+
   it('notifies a failed capture and ends the export', async () => {
     vi.mocked(exportImage).mockRejectedValue(new Error('boom'));
     const { result } = renderHook(() => useMatrixImageExport({ elementId: 'matrix-export', name: 'Case - Matrix view' }), { wrapper });

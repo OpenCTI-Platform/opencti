@@ -39,15 +39,18 @@ export const useMatrixImageExport = ({ elementId, name }: { elementId: string; n
     const themeNode = themeNodes.find((node) => node.id === themeId);
     if (!themeNode) return;
 
+    // Every matrix has the same element id: the one shown now is the one to capture.
+    const container = document.getElementById(elementId);
+    if (!container) return;
     let undoPrepareCapture: (() => void) | null = null;
     try {
       setExporting(true);
       setExportTheme(themeNode);
       await wait(RENDER_DELAY);
 
-      // The user left the matrix view during the wait: nothing to capture, and nothing went wrong.
-      const container = document.getElementById(elementId);
-      if (!container) return;
+      // The user left this matrix during the wait (the graph view, or another investigation):
+      // nothing to capture, and nothing went wrong.
+      if (!container.isConnected) return;
       const { offsetWidth, offsetHeight } = container;
       undoPrepareCapture = prepareMatrixCapture(container);
 
