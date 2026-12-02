@@ -5,6 +5,7 @@ import {
   logoutAbandonedSessions,
   registerSessionPresence,
   SESSION_PRESENCE_MANAGER_ID,
+  sessionPresenceSettingsEdit,
   unregisterSessionPresence,
 } from '../../../../src/modules/session/session-presence-domain';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../../../../src/modules/session/session-presence-ws';
@@ -851,6 +852,31 @@ describe('session presence', () => {
       vi.mocked(session.getSessionMiddleware).mockRejectedValue(new Error('store unavailable'));
 
       await expect(onSessionPresenceConnect(buildContext())).resolves.toBeUndefined();
+    });
+  });
+
+  describe('settings edition', () => {
+    const context = { source: 'test' } as any;
+
+    it('should neither write nor audit an edition without any change', async () => {
+      await expect(sessionPresenceSettingsEdit(context, USER as any, {})).resolves.toMatchObject({ enabled: true });
+      await expect(sessionPresenceSettingsEdit(context, USER as any, { enabled: null })).resolves.toMatchObject({ enabled: true });
+
+      expect(settingsAttributes.editSettingsAttribute).not.toHaveBeenCalled();
+    });
+
+    it('should write and audit the changed fields only', async () => {
+      vi.mocked(settingsAttributes.editSettingsAttribute).mockResolvedValueOnce({ enabled: false });
+
+      await expect(sessionPresenceSettingsEdit(context, USER as any, { enabled: false })).resolves.toMatchObject({ enabled: false });
+
+      expect(settingsAttributes.editSettingsAttribute).toHaveBeenCalledExactlyOnceWith(
+        context,
+        USER,
+        'session_presence_settings',
+        expect.any(Function),
+        { message: 'updates `enabled` for `session presence settings`', input: { enabled: false } },
+      );
     });
   });
 });

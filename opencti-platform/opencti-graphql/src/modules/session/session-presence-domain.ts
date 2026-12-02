@@ -102,6 +102,10 @@ export const getSessionPresenceSettings = async (context: AuthContext, user: Aut
 export const sessionPresenceSettingsEdit = async (context: AuthContext, user: AuthUser, input: SessionPresenceSettingsInput) => {
   // Fields left out, or sent as null, are kept unchanged
   const changes = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null && value !== undefined));
+  // Nothing to change: neither written nor audited
+  if (Object.keys(changes).length === 0) {
+    return getSessionPresenceSettings(context, user);
+  }
   const edited = await editSettingsAttribute<SessionPresenceSettings>(
     context,
     user,
