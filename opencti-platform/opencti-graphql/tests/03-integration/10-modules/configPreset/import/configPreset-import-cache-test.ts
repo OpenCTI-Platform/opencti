@@ -7,6 +7,7 @@ import { ADMIN_USER, testContext } from '../../../../utils/testQuery';
 import { setPlatformBootstrapStatus } from '../../../../../src/domain/settings';
 import { findAllLabels, labelDelete } from '../../../../../src/domain/label';
 import { getLabelStandardId } from '../../../../../src/modules/label/label-import';
+import { PLATFORM_VERSION } from '../../../../../src/config/conf';
 
 // What the preview and the dry runs of the wizard read again and again is kept by the backend: these tests check when the zip is read from the
 // storage and when what was kept is forgotten, on a small bundle. They say nothing of the speed, which is not what an integration test measures.
@@ -42,7 +43,7 @@ const bundleFiles = (withAttachment = true) => ({
 });
 const exclusionListFiles = () => ({
   [`customization/exclusion_lists/${LIST_ID}.json`]: JSON.stringify({
-    openCTI_version: '0.0.1',
+    openCTI_version: PLATFORM_VERSION,
     type: 'customization.exclusionLists',
     id: LIST_ID,
     configuration: { name: 'Cache test DNS', exclusion_list_entity_types: ['IPv4-Addr'] },

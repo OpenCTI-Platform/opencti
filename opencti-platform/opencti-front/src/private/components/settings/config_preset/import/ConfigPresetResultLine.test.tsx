@@ -127,6 +127,9 @@ describe('ConfigPresetResultLine', () => {
     ['References not found: TLP:RED, ACME', 'References not found: TLP:RED, ACME'],
     ['Access restrictions left empty: Restrict to analysts', 'Access restrictions left empty: Restrict to analysts'],
     ['Run as reset to admin', 'Run as reset to admin'],
+    ['Exported from a more recent platform: 999.0.0', 'Exported from a more recent platform: 999.0.0'],
+    ['Exported from a version that is no longer supported: 6.0.0 (minimum 7.261021.0)', 'Exported from a version that is no longer supported: 6.0.0 (minimum 7.261021.0)'],
+    ['Unreadable version: not-a-version', 'Unreadable version: not-a-version'],
   ])('translates the reason %s', (reason, text) => {
     testRender(<ConfigPresetResultLine label="Theme" status="SKIPPED" reason={reason} />);
     expect(screen.getByText(text)).toBeInTheDocument();

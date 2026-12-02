@@ -5,7 +5,7 @@ import { graphql, useLazyLoadQuery } from 'react-relay';
 import Alert from '../../../../components/Alert';
 import ChangesTable, { Change } from '../../../../components/common/table/ChangesTable';
 import Loader from '../../../../components/Loader';
-import useAuth from '../../../../utils/hooks/useAuth';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import { HistoryDrawerQuery } from './__generated__/HistoryDrawerQuery.graphql';
 import MarkdownDisplay from '../../../../components/markdownDisplay/MarkdownDisplay';
 import { toPlainHistoryValue, toSingleLineHistoryMessage } from '../history/historyMessage';
@@ -42,8 +42,7 @@ interface HistoryDrawerContentProps {
 }
 
 const HistoryDrawerContent: FunctionComponent<HistoryDrawerContentProps> = ({ logId }) => {
-  const { locale, tz, unitSystem } = useAuth();
-  const variables = { id: logId, tz, locale: locale, unit_system: unitSystem };
+  const variables = { id: logId, ...useHistoryFormatting() };
   const data = useLazyLoadQuery<HistoryDrawerQuery>(historyDrawerQuery, variables);
 
   const changes = data?.log?.context_data?.changes;

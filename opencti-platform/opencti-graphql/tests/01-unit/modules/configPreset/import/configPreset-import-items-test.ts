@@ -10,6 +10,7 @@ import { __resetConfigPresetImportCacheForTests, setConfigPresetImportIndex } fr
 import { CONFIG_PRESET_FAMILIES } from '../../../../../src/modules/configPreset/configPreset-registry';
 import { getConfigPresetFamilyModes } from '../../../../../src/modules/configPreset/import/configPreset-import-utils';
 import type { ConfigPresetBundle, ConfigPresetBundleItem, ConfigPresetComputedItem } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
+import { CONFIG_PRESET_CODE_INCOMPATIBLE_VERSION } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
 import type { AuthContext, AuthUser } from '../../../../../src/types/user';
 
 const context = { source: 'test' } as AuthContext;
@@ -113,6 +114,13 @@ describe('Config preset import: the counts of a type', () => {
     expect(types[0].items).toHaveLength(3);
     expect(types[0].itemsPageInfo).toMatchObject({ globalCount: 3, hasNextPage: false });
     expect(types[0].conflictsCount).toBe(2);
+    expect(types[0].incompatibleCount).toBe(0);
+  });
+
+  it('counts the items skipped for the version they were exported with', () => {
+    const incompatible: ConfigPresetComputedItem = { ...computed(false), status: 'skipped', reason: 'Exported from a more recent platform: 999.0.0', code: CONFIG_PRESET_CODE_INCOMPATIBLE_VERSION };
+    const types = buildConfigPresetImportTypes(bundle, bundle.items.map((item, index) => ({ item, computed: index > 0 ? incompatible : computed(false) })), new Map([['labels', true]]));
+    expect(types[0].incompatibleCount).toBe(2);
   });
 
   it('counts nothing for a type the platform cannot import', () => {

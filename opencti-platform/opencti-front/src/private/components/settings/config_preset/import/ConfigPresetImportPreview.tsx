@@ -82,6 +82,7 @@ const configPresetImportPreviewQuery = graphql`
           exists
           conflict
           isEnabled
+          incompatibility
           fields {
             key
             value
@@ -109,6 +110,7 @@ const configPresetImportPreviewQuery = graphql`
           globalCount
         }
         conflictsCount
+        incompatibleCount
       }
     }
   }
@@ -532,6 +534,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     );
   }
   const itemsCount = preview.types.reduce((count, type) => count + type.itemsPageInfo.globalCount, 0);
+  const incompatibleCount = preview.types.reduce((count, type) => count + type.incompatibleCount, 0);
   // The row of an item, in the list of its type and in the sub-view of a type that is listed page by page
   const renderRow = (type: PreviewType, item: PreviewItem) => {
     // The choice is for an item that conflicts with the platform and is imported; the items that do not show nothing
@@ -539,9 +542,11 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     // The dry run does not return the items of a type listed page by page: the row of a selected one has its own expected result
     const modeKey = configImportModeKey(type.key, item.key);
     const isResultOfOtherMode = (resultsModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE) !== (importModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE);
-    const result = isResultOfOtherMode
+    const expectedResult = isResultOfOtherMode
       ? undefined
       : results?.[`${type.key}/${item.key}`] ?? (item.expected && isImportedItem(type.key, item.key) ? { type: type.key, key: item.key, ...item.expected } : undefined);
+    const result = expectedResult
+      ?? (item.incompatibility ? { type: type.key, key: item.key, status: 'SKIPPED', reason: item.incompatibility, code: 'incompatible_version' } : undefined);
     // The types the import hides: the row alone only says that the item is there
     // What the import does to the default of the platform (or of the entity type): a copy keeps it, any other import changes it.
     // Nothing changes for an item the platform already has as it is
@@ -704,6 +709,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
       <ConfigPresetStickyFooter>
         <ConfigPresetImportMessages
           itemsCount={itemsCount}
+          incompatibleCount={incompatibleCount}
           isOtherImportRunning={isOtherImportRunning}
           startedBy={startedBy}
         />

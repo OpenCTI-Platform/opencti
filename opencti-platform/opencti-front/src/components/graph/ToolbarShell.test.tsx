@@ -90,6 +90,13 @@ describe('ToolbarShell', () => {
     expect(screen.getByRole('button', { name: 'Kill chain' })).toBeInTheDocument();
   });
 
+  it('keeps "More actions" stuck to the right edge, over pinned parts wider than the row', () => {
+    row.width = 200;
+    renderShell([posture()]);
+
+    expect(screen.getByRole('button', { name: 'More actions' }).closest('[data-toolbar-pinned]')).toHaveStyle({ position: 'sticky' });
+  });
+
   it('measures a wide control and moves it to "More actions" as a submenu when it has no room', async () => {
     const { user, rerender, element } = renderShell([icon('one', 'a'), posture()]);
     expect(screen.getByRole('button', { name: 'Kill chain' })).toBeInTheDocument();

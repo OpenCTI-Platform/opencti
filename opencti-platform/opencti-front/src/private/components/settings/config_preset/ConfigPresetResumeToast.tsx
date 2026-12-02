@@ -74,7 +74,7 @@ const ConfigPresetResumeToast: FunctionComponent<ConfigPresetResumeToastProps> =
             }}
           >
             <Button size="small" onClick={handleResume}>{t_i18n('Resume set up')}</Button>
-            {/* FDS-WORKAROUND #98: the close control of a Snackbar is grey, the X of the product is blue — see fds-migration/LIBRARY-FEEDBACK.md #98 */}
+            {/* FDS-WORKAROUND #99: the close control of a Snackbar is grey, the X of the product is blue — see fds-migration/LIBRARY-FEEDBACK.md #99 */}
             <IconButton aria-label={t_i18n('Close')} onClick={handleDismiss}>
               <Icon name="x" size={16} />
             </IconButton>
