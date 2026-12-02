@@ -439,3 +439,49 @@ def test_re_raise_above_criticity_raises_a_group_when_one_exception_must_be(
             executor.execute(_raise(exc))
     else:
         assert executor.execute(_raise(exc)).raised is True
+
+
+def _message_executor():
+    collector = InMemoryErrorCollector()
+    logger = MagicMock()
+    executor = CallbackExecutor(
+        collector, logger, MagicMock(), return_message_on_success=True
+    )
+    return executor, collector, logger
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["Sending 3 bundles", [API_ERROR], {"code": "NOT_AN_ERROR"}, None],
+    ids=["string", "list", "mapping", "none"],
+)
+def test_return_message_on_success_returns_the_value_without_reading_errors(value):
+    executor, collector, logger = _message_executor()
+    result = executor.execute(lambda: value)
+    assert result.value == value
+    assert result.succeeded is True
+    assert collector.errors == []
+    logger.warning.assert_not_called()
+
+
+def test_return_message_on_success_does_not_consume_a_generator():
+    def process():
+        yield API_ERROR
+
+    executor, collector, _ = _message_executor()
+    generator = process()
+    result = executor.execute(lambda: generator)
+    assert result.value is generator
+    assert collector.errors == []
+
+
+def test_return_message_on_success_still_reports_a_raised_exception():
+    def process():
+        raise ValueError("bad value")
+
+    executor, collector, _ = _message_executor()
+    result = executor.execute(process)
+    assert result.raised is True
+    assert result.value is None
+    assert result.succeeded is False
+    assert collector.errors == [BAD_VALUE_ERROR]

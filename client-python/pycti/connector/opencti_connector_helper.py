@@ -853,6 +853,7 @@ class ListenQueue(threading.Thread):
             self.helper.connector_logger,
             self.helper.metric,
             reset_on_each_run=False,
+            return_message_on_success=True,
         ).execute(functools.partial(self.callback, event_data))
 
     def _close_work_in_error(self, work_id: Optional[str], message: str) -> None:

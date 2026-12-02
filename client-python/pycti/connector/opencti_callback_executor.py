@@ -200,6 +200,11 @@ class CallbackExecutor:
     raised again. An ``ExceptionGroup`` is raised again when at least one of
     its exceptions is. Any other exception is handled as without
     ``raise_exceptions``: reported, logged, counted, and returned.
+
+    With ``return_message_on_success``, the callback returns a message when it
+    succeeds, as internal-enrichment callbacks do, and reports its errors only
+    by raising them: what it returns is never read as errors, and is given back
+    as is, a list or a generator included.
     """
 
     def __init__(
@@ -210,6 +215,7 @@ class CallbackExecutor:
         reset_on_each_run: bool = True,
         raise_exceptions: bool = False,
         re_raise_above_criticity: Optional[int] = None,
+        return_message_on_success: bool = False,
     ):
         """Create the executor.
 
@@ -226,6 +232,9 @@ class CallbackExecutor:
         :param re_raise_above_criticity: With ``raise_exceptions``, raise again only an exception
             whose criticity is above it or missing
         :type re_raise_above_criticity: int or None
+        :param return_message_on_success: Whether the callback returns a message on success, its
+            errors being raised only: what it returns is never read as errors
+        :type return_message_on_success: bool
         :raises ValueError: ``re_raise_above_criticity`` is not a valid criticity, or is set
             without ``raise_exceptions``
         """
@@ -240,6 +249,7 @@ class CallbackExecutor:
         self._reset_on_each_run = reset_on_each_run
         self._raise_exceptions = raise_exceptions
         self._re_raise_above_criticity = re_raise_above_criticity
+        self._return_message_on_success = return_message_on_success
 
     def execute(self, callback: Callable[[], Any]) -> CallbackResult:
         """Run the callback and report its errors to the error collector.
@@ -256,7 +266,12 @@ class CallbackExecutor:
         if self._reset_on_each_run:
             self._error_collector.reset()
         result, exception, raise_again = self._invoke(callback)
-        errors = self._validate(result)
+        # A success message is not a list of errors: errors are only raised
+        errors = (
+            []
+            if self._return_message_on_success
+            else self._validate_error_formats(result)
+        )
         self._error_collector.add_errors(errors)
         if exception is not None and raise_again:
             self._error_collector.add_errors(
@@ -298,7 +313,9 @@ class CallbackExecutor:
         consumed_errors: List = []
         try:
             result = callback()
-            if not self._is_iterable_collection(result):
+            if self._return_message_on_success or not self._is_iterable_collection(
+                result
+            ):
                 return result, None, False
             # A generator callback runs while it is consumed: consume it here so its exceptions are caught
             consumed_errors.extend(result)
@@ -316,7 +333,8 @@ class CallbackExecutor:
             # Errors a generator yielded before raising are kept
             return consumed_errors, err, raise_again
 
-    def _validate(self, result: Any) -> List[_ConnectorRunError]:
+    def _validate_error_formats(self, result: Any) -> List[_ConnectorRunError]:
+        # Returning errors is going to be deprecated: every connector will have to raise them instead
         if isinstance(result, Mapping):
             self._logger.warning(
                 "Connector run returned a single error instead of a list, ignored",
