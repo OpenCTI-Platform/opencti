@@ -191,18 +191,23 @@ const ToolbarShell = <G extends string>({
         {overflowed.length > 0 && (
           <Pinned
             style={{
-              marginLeft: pushMoreActionsRight ? 'auto' : -TOOLBAR_GAP_PX,
+              marginLeft: pushMoreActionsRight ? 'auto' : undefined,
               // Pinned parts wider than the row (a legend, a note) must not push the menu out of view:
-              // it sticks to the right edge, over them, and covers the row padding too.
+              // it sticks to the right edge, over them.
               position: 'sticky',
-              right: -rowPadding,
+              right: 0,
               zIndex: 1,
               background: 'inherit',
-              paddingLeft: TOOLBAR_GAP_PX,
-              paddingRight: rowPadding,
-              marginRight: -rowPadding,
             }}
           >
+            {/* Covers what it sticks over, gap and row padding included, only when the pinned parts overflow the row:
+                otherwise it would hide the focus ring of the control before it. Positioned, so the measured room stays the same. */}
+            {room < 0 && (
+              <span
+                aria-hidden
+                style={{ position: 'absolute', top: 0, bottom: 0, left: -TOOLBAR_GAP_PX, right: -rowPadding, background: 'inherit', zIndex: -1 }}
+              />
+            )}
             <GraphToolbarMoreActions actions={overflowed} groups={groups} groupLabels={groupLabels} />
           </Pinned>
         )}
