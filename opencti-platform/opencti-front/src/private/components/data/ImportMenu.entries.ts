@@ -1,5 +1,5 @@
 import type { MenuEntry } from '../common/menus/menuEntry';
-import { KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNUPDATE } from '../../../utils/hooks/capabilities';
+import { KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNUPDATE, KNOWLEDGE } from '../../../utils/hooks/capabilities';
 
 // Pure data (no component import): collected by the pages search through its `*.entries.ts(x)` name.
 const menuEntries: MenuEntry[] = [
@@ -14,9 +14,9 @@ const menuEntries: MenuEntry[] = [
     path: '/dashboard/data/import/draft',
     label: 'Drafts',
     keywords: ['Pending', 'approval', 'quarantine', 'Preview', 'Staging', 'sandbox'],
-    // Same rule as the left nav (useNavMenu): KNASKIMPORT, or KNUPDATE in main or draft.
+    // KNASKIMPORT or KNUPDATE in main, or any KNOWLEDGE capability in draft (a read-only draft user can list drafts).
     requiredCapabilities: [KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNUPDATE],
-    capabilitiesInDraft: [KNOWLEDGE_KNUPDATE],
+    capabilitiesInDraft: [KNOWLEDGE],
   },
   {
     path: '/dashboard/data/import/workbench',
