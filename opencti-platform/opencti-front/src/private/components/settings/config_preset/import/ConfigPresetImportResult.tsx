@@ -1,15 +1,17 @@
-import React, { FunctionComponent } from 'react';
-import { DownloadOutlined } from '@mui/icons-material';
+import React, { FunctionComponent, useId, useState } from 'react';
+import { DownloadOutlined, ExpandLessOutlined, ExpandMoreOutlined } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
-import { Alert, ProgressBar, Text } from '@filigran/design-system';
+import { Alert, Chip, ProgressBar, Text } from '@filigran/design-system';
 import Button from '@common/button/Button';
+import IconButton from '@common/button/IconButton';
 import { useFormatter } from '../../../../../components/i18n';
 import type { Theme } from '../../../../../components/Theme';
 import { APP_BASE_PATH } from '../../../../../relay/environment';
 import ConfigPresetResultGroups, { countDone, resultLevelOf, sumCounts, useResultLabel } from './ConfigPresetResultGroups';
 import ConfigPresetImportBusyPanel from './ConfigPresetImportBusyPanel';
 import ConfigPresetImportUpload, { getConfigPresetImportFileName } from './ConfigPresetImportUpload';
-import ConfigPresetResultLine, { CODE_UNCHANGED } from './ConfigPresetResultLine';
+import ConfigPresetResultLine, { CODE_UNCHANGED, translateReasons } from './ConfigPresetResultLine';
+import { isConfigPresetRowToggleClick } from '../configPresetRowToggle';
 import type { ConfigPresetImportSession } from './ConfigPresetImportWizard';
 
 interface ConfigPresetImportProgressProps {
@@ -17,34 +19,91 @@ interface ConfigPresetImportProgressProps {
 }
 
 type TypeCounts = ConfigPresetImportSession['type_counts'][number];
-type Problem = ConfigPresetImportSession['problems'][number];
+type ProcessedItem = ConfigPresetImportSession['problems'][number];
 
-// The first problems of a run are listed, the rest is in the report: a bundle where every item fails stays as light as one where none does
-export const ProblemsList: FunctionComponent<{ problems: ReadonlyArray<Problem>; problemsCount: number; hasReport: boolean }> = ({ problems, problemsCount, hasReport }) => {
+const DETAILS_MAX_HEIGHT = 320;
+
+// An item processed by the import: its name, its type and the reason below it, its status on the right
+const ProcessedItemLine: FunctionComponent<{ item: ProcessedItem }> = ({ item }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const resultLabel = useResultLabel();
-  if (problems.length === 0) {
+  const detail = [t_i18n(item.type_label), item.reason ? translateReasons(t_i18n, item.reason) : undefined].filter(Boolean).join(' · ');
+  return (
+    <div data-testid="config-preset-processed-item" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing(2) }}>
+      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <Text variant="content-base">{resultLabel(item)}</Text>
+        <Text variant="content-compact" style={{ color: theme.palette.text.secondary }}>{detail}</Text>
+      </div>
+      <ConfigPresetResultLine status={item.status} code={item.code} withoutReason />
+    </div>
+  );
+};
+
+interface ProgressDetailsProps {
+  problems: ReadonlyArray<ProcessedItem>;
+  problemsCount: number;
+  recent: ReadonlyArray<ProcessedItem>;
+}
+
+// What the running import did so far, closed by default: the first items to check, then the last items processed
+const ProgressDetails: FunctionComponent<ProgressDetailsProps> = ({ problems, problemsCount, recent }) => {
+  const { t_i18n } = useFormatter();
+  const theme = useTheme<Theme>();
+  const [isOpen, setOpen] = useState(false);
+  const contentId = useId();
+  if (problems.length === 0 && recent.length === 0) {
     return null;
   }
+  const label = t_i18n('Details');
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1) }}>
-      <Text variant="title-sm">{t_i18n('Items to check ({count})', { values: { count: problemsCount } })}</Text>
-      {problems.map((problem) => (
-        <ConfigPresetResultLine
-          key={`${problem.type}/${problem.key}`}
-          label={`${t_i18n(problem.type_label)}: ${resultLabel(problem)}`}
-          status={problem.status}
-          reason={problem.reason}
-          code={problem.code}
-        />
-      ))}
-      {problemsCount > problems.length && (
-        <Text variant="content-base">
-          {hasReport
-            ? t_i18n('The first {shown} of {count} are listed. The report holds the complete list.', { values: { shown: problems.length, count: problemsCount } })
-            : t_i18n('The first {shown} of {count} are listed.', { values: { shown: problems.length, count: problemsCount } })}
-        </Text>
+    <div>
+      <div
+        data-testid="config-preset-progress-details"
+        role="presentation"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing(1), cursor: 'pointer' }}
+        onClick={(event) => {
+          if (isConfigPresetRowToggleClick(event)) {
+            setOpen((current) => !current);
+          }
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
+          <Text variant="title-sm">{label}</Text>
+          {problemsCount > 0 && <Chip severity="medium" label={t_i18n('{count} to check', { values: { count: problemsCount } })} />}
+        </div>
+        <IconButton
+          aria-label={`${isOpen ? t_i18n('Collapse') : t_i18n('Expand')} ${label}`}
+          aria-expanded={isOpen}
+          aria-controls={contentId}
+          onClick={() => setOpen((current) => !current)}
+        >
+          {isOpen ? <ExpandLessOutlined /> : <ExpandMoreOutlined />}
+        </IconButton>
+      </div>
+      {isOpen && (
+        <div
+          id={contentId}
+          style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5), maxHeight: DETAILS_MAX_HEIGHT, overflowY: 'auto', paddingTop: theme.spacing(1) }}
+        >
+          {problems.length > 0 && (
+            <>
+              <Text variant="content-base-medium">{t_i18n('Items to check ({count})', { values: { count: problemsCount } })}</Text>
+              {problems.map((problem) => <ProcessedItemLine key={`problem-${problem.type}/${problem.key}`} item={problem} />)}
+              {problemsCount > problems.length && (
+                <Text variant="content-compact" style={{ color: theme.palette.text.secondary }}>
+                  {t_i18n('The first {shown} of {count} are listed.', { values: { shown: problems.length, count: problemsCount } })}
+                </Text>
+              )}
+            </>
+          )}
+          {recent.length > 0 && (
+            <>
+              <Text variant="content-base-medium">{t_i18n('Last items processed')}</Text>
+              {recent.map((result) => <ProcessedItemLine key={`recent-${result.type}/${result.key}`} item={result} />)}
+            </>
+          )}
+        </div>
       )}
     </div>
   );
@@ -60,8 +119,6 @@ export const countProblems = (typeCounts: ReadonlyArray<TypeCounts>) => {
 // The field of the bundle stays on top, disabled: the progress is where the upload was.
 export const ConfigPresetImportProgress: FunctionComponent<ConfigPresetImportProgressProps> = ({ session }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme<Theme>();
-  const resultLabel = useResultLabel();
   const processed = session?.processed ?? 0;
   const total = session?.total ?? 0;
   const percent = total > 0 ? Math.min(100, Math.floor((processed / total) * 100)) : 0;
@@ -73,12 +130,7 @@ export const ConfigPresetImportProgress: FunctionComponent<ConfigPresetImportPro
           <Text variant="content-base">{t_i18n('{percent}% ({processed} of {total} items processed)', { values: { percent, processed, total } })}</Text>
         )}
       </ConfigPresetImportBusyPanel>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5) }}>
-        <ProblemsList problems={session?.problems ?? []} problemsCount={countProblems(session?.type_counts ?? [])} hasReport={false} />
-        {(session?.recent ?? []).map((result) => (
-          <ConfigPresetResultLine key={`${result.type}/${result.key}`} label={resultLabel(result)} status={result.status} reason={result.reason} code={result.code} />
-        ))}
-      </div>
+      <ProgressDetails problems={session?.problems ?? []} problemsCount={countProblems(session?.type_counts ?? [])} recent={session?.recent ?? []} />
     </ConfigPresetImportUpload>
   );
 };

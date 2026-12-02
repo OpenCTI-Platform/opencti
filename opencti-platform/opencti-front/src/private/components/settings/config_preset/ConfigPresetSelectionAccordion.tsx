@@ -13,6 +13,7 @@ import {
   ConfigPresetForcedItems,
   ConfigPresetSelection,
   countConfigPresetCheckedItems,
+  countConfigPresetItems,
   getConfigPresetCheckboxState,
   groupConfigPresetTypes,
   isSingletonConfigPresetType,
@@ -149,6 +150,8 @@ interface ConfigPresetSelectionAccordionProps<T extends ConfigPresetAccordionTyp
   onExpandedGroupsChange?: (expandedGroups: Record<string, boolean>) => void;
   // The tooltip of a type that needs the Enterprise Edition the platform does not have yet, which opens the license dialog
   lockedTitle?: string;
+  // The items that cannot be checked yet (a configuration to enter), by type key: a checkbox whose other items are all checked unchecks them
+  uncheckableItems?: ConfigPresetForcedItems;
 }
 
 // The groups, types and items of a bundle with their checkboxes, counts and chevrons: shared by the export drawer and the import preview
@@ -165,6 +168,7 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
   expandedGroups: controlledGroups,
   onExpandedGroupsChange,
   lockedTitle,
+  uncheckableItems,
 }: ConfigPresetSelectionAccordionProps<T>) => {
   const { t_i18n } = useFormatter();
   const isLocked = (type: T) => !!type.lockedByEnterpriseEdition;
@@ -177,7 +181,15 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
   const typeLabel = (type: T) => `${t_i18n(type.label)} (${countConfigPresetCheckedItems([type], selection, forced)}/${type.itemsPageInfo.globalCount})`;
   const typeState = (type: T) => getConfigPresetCheckboxState([type], selection, forced);
   const isEmpty = (type: T) => type.itemsPageInfo.globalCount === 0;
-  const toggleType = (type: T, checked: boolean) => onSelectionChange(toggleConfigPresetTypes(selection, [type], checked));
+  // An indeterminate checkbox checks its items on a click: when the ones left are the items that cannot be checked, it unchecks them instead
+  const isEveryCheckableChecked = (toggled: ReadonlyArray<T>) => {
+    const uncheckableCount = toggled.reduce((count, type) => count + (uncheckableItems?.[type.key]?.length ?? 0), 0);
+    return countConfigPresetCheckedItems(toggled, selection, forced) >= countConfigPresetItems(toggled) - uncheckableCount;
+  };
+  const toggleTypes = (toggled: ReadonlyArray<T>, checked: boolean) => {
+    onSelectionChange(toggleConfigPresetTypes(selection, toggled, checked && !isEveryCheckableChecked(toggled)));
+  };
+  const toggleType = (type: T, checked: boolean) => toggleTypes([type], checked);
   const theme = useTheme<Theme>();
   return (
     <div>
@@ -187,7 +199,7 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
             label={`${t_i18n(group.label)} (${countConfigPresetCheckedItems(group.types, selection, forced)}/${group.types.reduce((count, type) => count + type.itemsPageInfo.globalCount, 0)})`}
             checked={getConfigPresetCheckboxState(group.types, selection, forced)}
             disabled={disabled || group.types.every((type) => isLocked(type) || isEmpty(type))}
-            onCheckedChange={(checked) => onSelectionChange(toggleConfigPresetTypes(selection, group.types, checked))}
+            onCheckedChange={(checked) => toggleTypes(group.types, checked)}
             expanded={isGroupExpanded(group.key, group.types)}
             onToggleExpanded={() => setExpandedGroups({ ...expandedGroups, [group.key]: !isGroupExpanded(group.key, group.types) })}
           >

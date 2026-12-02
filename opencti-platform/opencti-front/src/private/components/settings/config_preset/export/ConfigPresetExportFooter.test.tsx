@@ -25,9 +25,21 @@ describe('ConfigPresetExportFooter', () => {
     expect(screen.queryByRole('separator')).not.toBeInTheDocument();
   });
 
+  it('offers to resume the import when one is pending, and to start one otherwise', async () => {
+    const { relayEnv } = testRender(<ConfigPresetExportFooter />);
+    expect(screen.getByRole('button', { name: 'Import Bootstrap Platform Bundle' })).toBeInTheDocument();
+    await act(async () => {
+      relayEnv.mock.resolveMostRecentOperation((operation) => MockPayloadGenerator.generate(operation, {
+        Query: () => ({ configPresetImportSession: { status: 'DRAFT' } }),
+      }));
+    });
+    expect(screen.getByRole('button', { name: 'Resume Bootstrap Platform Bundle import' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import Bootstrap Platform Bundle' })).not.toBeInTheDocument();
+  });
+
   it('opens the Platform Bundle drawer and loads the exportable types on click', async () => {
     const { user, relayEnv } = testRender(<ConfigPresetExportFooter />);
-    expect(relayEnv.mock.getAllOperations()).toHaveLength(0);
+    expect(relayEnv.mock.getAllOperations().map((operation) => operation.request.node.operation.name)).toEqual(['ConfigPresetExportFooterSessionQuery']);
 
     await user.click(screen.getByRole('button', { name: 'Export Bootstrap Platform Bundle' }));
     await act(async () => {
