@@ -212,10 +212,15 @@ export const prepareConfigPresetItems = async (
     const familyItems = items.filter((item) => item.type === families[i].id);
     if (familyItems.length > 0) {
       plan.onPrepared = (done, total) => onProgress?.((i + done / total) / families.length);
+      const familyStartedAt = performance.now();
       try {
         await families[i].importer!.prepare!(context, user, familyItems, plan);
       } catch (err) {
-        logConfigPresetImportFailure(log, context, 'The items of a family could not be read ahead', err, { family: families[i].id, family_items: familyItems.length });
+        logConfigPresetImportFailure(log, context, 'The items of a family could not be read ahead', err, {
+          family: families[i].id,
+          family_items: familyItems.length,
+          family_ms: Math.round(performance.now() - familyStartedAt),
+        });
         throw err;
       } finally {
         plan.onPrepared = undefined;
@@ -307,12 +312,14 @@ export const computeConfigPresetItems = async (
       throwIfConfigPresetRequestAborted(context);
       computed = await computeConfigPresetItem(context, user, family, item, plan, mode, familiesAvailability.get(family.id));
     } catch (err) {
+      recordConfigPresetImportStep(log, 'compute_ms', computeStartedAt);
       // The shape of the item, never its values: a configuration can hold credentials
       logConfigPresetImportFailure(log, context, 'An item of the bundle could not be computed', err, {
         item_type: item.type,
         item_id: item.id,
         item_path: item.path,
         item_mode: mode,
+        item_ms: Math.round(performance.now() - itemStartedAt),
         position: `${i + 1}/${items.length}`,
         item_shape: describeConfigPresetItemShape(item.configuration),
       });

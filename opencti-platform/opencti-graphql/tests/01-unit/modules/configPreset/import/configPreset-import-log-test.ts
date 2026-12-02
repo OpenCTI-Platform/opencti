@@ -55,7 +55,8 @@ describe('Config preset import: the logs of the preview and the dry run', () => 
       item_shape: '{ aliases: array(0), color: string, value: string }',
       cause: failure,
     });
-    expect(meta.prepare_ms).toEqual(expect.any(Number));
+    // How long the computation and the failing item ran before the failure
+    expect(meta).toMatchObject({ prepare_ms: expect.any(Number), compute_ms: expect.any(Number), item_ms: expect.any(Number) });
     // What was computed before the failure: the time per type up to it
     expect(meta).not.toHaveProperty('cancelled');
     expect(meta.types).toEqual([expect.stringMatching(/^labels: 2 items, 0 existing, /)]);
@@ -87,7 +88,7 @@ describe('Config preset import: the logs of the preview and the dry run', () => 
     const log = startConfigPresetImportLog(context, user, 'dry_run', FILE);
     await expect(computeConfigPresetItems(context, user, labelItems(3), { log })).rejects.toThrow('search timeout');
     expect(warn.mock.calls[0][0]).toBe('[CONFIG PRESET] The items of a family could not be read ahead');
-    expect(warn.mock.calls[0][1]).toMatchObject({ source: 'dry_run', family: 'labels', family_items: 3 });
+    expect(warn.mock.calls[0][1]).toMatchObject({ source: 'dry_run', family: 'labels', family_items: 3, family_ms: expect.any(Number) });
   });
 
   it('logs nothing for a computation that is not a preview or a dry run', async () => {
