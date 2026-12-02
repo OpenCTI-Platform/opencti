@@ -138,6 +138,7 @@ describe('notifierEdit', () => {
     ['a name without any character', { attribute: ' : ', value: 'key' }],
     ['a value with a new line', { attribute: 'X-API-Key', value: 'first\nsecond' }],
     ['a value with a character out of latin-1', { attribute: 'X-API-Key', value: 'k€y' }],
+    ['a long padded value with a character out of latin-1', { attribute: 'X-API-Key', value: `${' '.repeat(10000)}€` }],
   ])('should reject a webhook header with %s', async (_, header) => {
     const inputWithInvalidHeader: EditInput[] = [
       ...baseInput.filter((i) => i.key !== 'notifier_configuration'),
@@ -145,7 +146,7 @@ describe('notifierEdit', () => {
     ];
 
     await expect(notifierEdit(mockContext, mockUser, notifierId, inputWithInvalidHeader))
-      .rejects.toThrow('This configuration is invalid');
+      .rejects.toThrow('Invalid webhook header');
     expect(middleware.updateAttribute).not.toHaveBeenCalled();
   });
 });
