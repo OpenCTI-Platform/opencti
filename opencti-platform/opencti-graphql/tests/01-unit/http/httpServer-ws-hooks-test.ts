@@ -16,7 +16,7 @@ import { onWsClose, onWsConnection } from '../../../src/http/httpServer';
 import { trackSubscriptionSocket } from '../../../src/graphql/subscriptionSockets';
 
 describe('WebSocket server hooks', () => {
-  it('should give the upgrade request the express request API and track the socket until it closes', () => {
+  it('should give the upgrade request the express request API and track the socket until it closes', async () => {
     const requestPrototype = { get ip() {
       return '10.0.0.1';
     } };
@@ -29,7 +29,9 @@ describe('WebSocket server hooks', () => {
     expect(state.activeCount).toEqual(1);
 
     const ctx = { extra: { socket, request } };
-    onWsClose(ctx);
+    // graphql-ws waits for the close hook, the unregistration of the session presence included
+    mockSessionPresenceClose.mockResolvedValueOnce(undefined);
+    await expect(onWsClose(ctx)).resolves.toBeUndefined();
     expect(state.isClosed).toBe(true);
     expect(state.activeCount).toEqual(0);
     // The session presence keeps its own close hook

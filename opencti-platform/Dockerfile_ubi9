@@ -1,17 +1,7 @@
 # syntax=docker/dockerfile:1.29
-# Temporary: Node.js 22 is taken from Red Hat's Node.js image because the ubi9 AppStream repo
-# publishes nodejs:22 module metadata whose x86_64 RPM is missing, so dnf cannot install it.
-# Go back to `dnf module enable nodejs:22` + `dnf install nodejs` once the RPM is published.
-FROM registry.access.redhat.com/ubi9/nodejs-22-minimal AS node
-
 FROM registry.access.redhat.com/ubi9/ubi AS base
 
 ARG PYTHON_VERSION=3.12
-
-# npm-cli.js hard-codes /usr/bin/node-22 as its interpreter; /usr/bin/node is a symlink to it
-COPY --from=node /usr/bin/node /usr/bin/node-22 /usr/bin/
-COPY --from=node /usr/lib64/libnode.so.127 /usr/lib64/
-COPY --from=node /usr/share/node-22/ /usr/share/node-22/
 
 ##############################
 ### Build builder
@@ -19,13 +9,12 @@ COPY --from=node /usr/share/node-22/ /usr/share/node-22/
 
 FROM base AS builder
 
-COPY --from=node /usr/lib/node_modules/npm/ /usr/lib/node_modules/npm/
-
 # For layer optimisation, start by installing resources not dependant from source code
 RUN <<EOT
   set -euxo pipefail
 
-  dnf -y --setopt=install_weak_deps=0 install libbrotli python${PYTHON_VERSION} python${PYTHON_VERSION}-devel gcc-c++ make git-core
+  dnf -y module enable nodejs:22
+  dnf -y --setopt=install_weak_deps=0 install nodejs python${PYTHON_VERSION} python${PYTHON_VERSION}-devel gcc-c++ make git-core
   dnf clean all
   ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/bin/npm
   alternatives --install /usr/bin/python3 python3 /usr/bin/python${PYTHON_VERSION} 2
@@ -92,7 +81,8 @@ RUN <<EOT
   chmod +x /sbin/tini
 
   dnf -y upgrade --refresh
-  dnf -y --setopt=install_weak_deps=0 install libbrotli python${PYTHON_VERSION} python${PYTHON_VERSION}-devel
+  dnf -y module enable nodejs:22
+  dnf -y --setopt=install_weak_deps=0 install nodejs python${PYTHON_VERSION} python${PYTHON_VERSION}-devel
   alternatives --install /usr/bin/python3 python3 /usr/bin/python${PYTHON_VERSION} 2
   alternatives --install /usr/bin/python3-config python3-config /usr/bin/python${PYTHON_VERSION}-config 2
   dnf clean all

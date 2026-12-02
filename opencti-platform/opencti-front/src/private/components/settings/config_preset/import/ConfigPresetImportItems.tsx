@@ -50,6 +50,7 @@ const configPresetImportItemsFragment = graphql`
           exists
           conflict
           isEnabled
+          incompatibility
           fields {
             key
             value
