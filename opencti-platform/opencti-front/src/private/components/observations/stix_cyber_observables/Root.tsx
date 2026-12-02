@@ -159,6 +159,7 @@ const RootStixCyberObservable = ({ observableId, queryRef }: RootStixCyberObserv
                     'Organization',
                     'Individual',
                     'System',
+                    'SecurityPlatform',
                   ]}
                 />
               ),
