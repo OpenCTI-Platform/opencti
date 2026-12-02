@@ -155,6 +155,7 @@ const NewsFeedToastManager: FunctionComponent = () => {
     return () => {
       isCancelled = true;
     };
+  // The unsubscribed types are deliberately not a dependency: only read when the fetch starts, a change of `me` must not restart it.
   }, [isEnabled, me.id]);
 
   // The queued toasts must not come back, as if they were new, once the notifications are enabled again.
