@@ -3757,6 +3757,16 @@ describe('getWorkflowInstance', () => {
     expect(findStatusesByType).toHaveBeenCalledWith(mockContext, { ...mockUser, draft_context: undefined }, 'Incident');
   });
 
+  it('returns an empty history instead of throwing when the stored history is malformed JSON', async () => {
+    makeBaseSetup();
+    (loadEntity as any).mockResolvedValue({ id: 'inst-id', internal_id: 'inst-id', currentState: 'draft', history: '[{"state":"dra' });
+
+    const result = await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(result.history).toEqual([]);
+    expect(result.currentState).toBe('draft');
+  });
+
   it('returns null status mappings when no Status exists', async () => {
     makeBaseSetup();
     (loadEntity as any).mockResolvedValue({ id: 'inst-id', currentState: 'draft', history: '[]' });

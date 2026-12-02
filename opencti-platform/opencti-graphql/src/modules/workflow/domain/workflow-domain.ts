@@ -1944,7 +1944,7 @@ export const getWorkflowInstance = async (
     currentStatus,
     allowedTransitions,
     blockedTransitions,
-    history: JSON.parse(instanceEntity?.history || '[]'),
+    history: instanceEntity ? parseWorkflowHistory(instanceEntity) : [],
     pendingStatus: instanceEntity?.pendingStatus ?? null,
     pendingError: instanceEntity?.pendingError ?? null,
     pendingTransition: pendingTransitionData,
