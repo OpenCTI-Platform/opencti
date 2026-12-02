@@ -32,6 +32,8 @@ type DataTableInternalFiltersProps = Pick<DataTableProps,
     additionalHeaderToggleButtons?: ReactNode[];
     currentView?: string;
     exportContext?: { entity_type: string; entity_id?: string };
+    // The list can hold relationships, which the stix core objects export leaves out (UI only, not sent to the API)
+    exportMayContainRelationships?: boolean;
   };
 
 const DataTableInternalFilters = ({
@@ -47,6 +49,7 @@ const DataTableInternalFilters = ({
   additionalHeaderToggleButtons: additionalToggleButtons,
   currentView,
   exportContext,
+  exportMayContainRelationships,
   hideSavedFilters,
 }: DataTableInternalFiltersProps) => {
   const theme = useTheme<Theme>();
@@ -102,6 +105,7 @@ const DataTableInternalFilters = ({
               availableRelationshipTypes={availableRelationshipTypes}
               availableRelationFilterTypes={availableRelationFilterTypes}
               exportContext={extendedExportContext}
+              exportMayContainRelationships={exportMayContainRelationships}
               paginationOptions={paginationOptions}
               additionalHeaderButtons={additionalHeaderButtons}
               additionalHeaderToggleButtons={additionalToggleButtons}
@@ -250,6 +254,7 @@ const DataTable = (props: OCTIDataTableProps) => {
     additionalFilterKeys,
     lineFragment,
     exportContext,
+    exportMayContainRelationships,
     entityTypes,
     contextFilters,
     handleCopy,
@@ -311,6 +316,7 @@ const DataTable = (props: OCTIDataTableProps) => {
             availableRelationshipTypes={availableRelationshipTypes}
             currentView={currentView}
             exportContext={exportContext}
+            exportMayContainRelationships={exportMayContainRelationships}
             searchContextFinal={computedSearchContextFinal}
           />
         )}

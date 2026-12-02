@@ -5073,6 +5073,7 @@
   "Relationships view": "관계 보기",
   "Relationships will be created from the": "관계는 다음에서 생성됩니다.",
   "Relationships will be excluded from the produced export": "생성된 내보내기 파일에서 관계는 제외됩니다.",
+  "Relationships, if any, will be excluded from the produced export": "관계가 있는 경우 생성된 내보내기 파일에서 제외됩니다.",
   "Relative time": "상대 시간",
   "relay": "중계",
   "Release date": "릴리스 날짜",

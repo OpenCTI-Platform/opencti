@@ -85,6 +85,7 @@ const DataTableFilters = ({
   availableRelationFilterTypes,
   paginationOptions,
   exportContext,
+  exportMayContainRelationships,
   currentView,
   additionalHeaderButtons,
   additionalHeaderToggleButtons: additionalToggleButtons,
@@ -108,10 +109,11 @@ const DataTableFilters = ({
   const { selectedElements } = useEntityToggle(storageKey);
   const { isRelationship } = useSchema();
 
-  // The global search lists relationships too, but the stix core objects export cannot export them:
-  // they are not sent to the export connectors.
+  // A list declared as mixed (the global search) holds relationships too, but the stix core objects export
+  // cannot export them: they are not sent to the export connectors.
+  const mayContainRelationships = !!exportMayContainRelationships;
   const selectedIds = Object.keys(selectedElements);
-  const excludedIds = exportContext?.entity_type === 'Stix-Core-Object'
+  const excludedIds = mayContainRelationships
     ? selectedIds.filter((id) => {
         const entityType = selectedElements[id]?.entity_type;
         return !!entityType && isRelationship(entityType);
@@ -133,7 +135,12 @@ const DataTableFilters = ({
   };
 
   return (
-    <ExportContext.Provider value={{ selectedIds: exportedIds, excludedRelationshipsCount: excludedIds.length }}>
+    <ExportContext.Provider value={{
+      selectedIds: exportedIds,
+      excludedRelationshipsCount: excludedIds.length,
+      mayContainRelationships,
+    }}
+    >
       {/* `alignItems: center`: without it the row defaults to `stretch`, so the left group (which centres its own
           children) and the right group of 36px toggles resolved to different centre lines — measured 305 against
           303 on the entity Analyses tab, which is the 2px misalignment reported there. */}

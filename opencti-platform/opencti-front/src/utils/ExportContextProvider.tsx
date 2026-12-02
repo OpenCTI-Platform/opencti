@@ -5,6 +5,8 @@ export interface ExportContextType {
   setSelectedIds?: Dispatch<string[]>;
   // Number of selected relationships left out of selectedIds, because the export cannot handle them
   excludedRelationshipsCount?: number;
+  // The exported list can hold relationships (global search): a query export may leave some out
+  mayContainRelationships?: boolean;
 }
 
 const defaultContext = {

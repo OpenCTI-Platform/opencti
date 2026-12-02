@@ -1,13 +1,11 @@
 import { includes } from 'ramda';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP } from '../schema/general';
 import { onlyStableStixIds } from '../database/stix';
-import { isInferredIndex } from '../database/utils';
+import { isInferredIndex, RESTRICTED_INFORMATION } from '../database/utils';
 import { STIX_SIGHTING_RELATIONSHIP } from '../schema/stixSightingRelationship';
 import { ENTITY_TYPE_USER } from '../schema/internalObject';
 import { STIX_REF_RELATIONSHIP_TYPES } from '../schema/stixRefRelationship';
 import { extractRepresentative } from '../database/entity-representative';
-
-const RESTRICTED_NAME = 'Restricted';
 
 // A relationship denormalizes the names of its endpoints (fromName / toName) without their access rights.
 // Same check as the from / to resolvers: an endpoint the user cannot load is not accessible.
@@ -32,7 +30,7 @@ const stixObjectOrStixRelationshipOrCreatorResolvers = {
     is_inferred: (object) => isInferredIndex(object._index),
     x_opencti_stix_ids: (object) => onlyStableStixIds(object.x_opencti_stix_ids || []),
     representative: async (rel, _, context) => {
-      // the representative can already be given (internals set it to "Restricted")
+      // the representative can already be given (internals set it to "Restricted"): no need to check the endpoints
       if (rel.representative) {
         return rel.representative;
       }
@@ -42,8 +40,8 @@ const stixObjectOrStixRelationshipOrCreatorResolvers = {
       ]);
       return extractRepresentative({
         ...rel,
-        fromName: isFromAccessible ? rel.fromName : RESTRICTED_NAME,
-        toName: isToAccessible ? rel.toName : RESTRICTED_NAME,
+        fromName: isFromAccessible ? rel.fromName : RESTRICTED_INFORMATION,
+        toName: isToAccessible ? rel.toName : RESTRICTED_INFORMATION,
       });
     },
   },

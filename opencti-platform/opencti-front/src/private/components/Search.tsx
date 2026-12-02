@@ -343,6 +343,7 @@ const Search = () => {
           lineFragment={searchLineFragment}
           preloadedPaginationProps={preloadedPaginationOptions}
           exportContext={{ entity_type: 'Stix-Core-Object' }}
+          exportMayContainRelationships={true}
           availableEntityTypes={SEARCH_ENTITY_TYPES}
           entityTypes={SEARCH_ENTITY_TYPES}
           hideSearch={true}

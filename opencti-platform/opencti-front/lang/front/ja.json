@@ -5073,6 +5073,7 @@
   "Relationships view": "関係ビュー",
   "Relationships will be created from the": "関係はから作成されます",
   "Relationships will be excluded from the produced export": "生成されるエクスポートから関係は除外されます",
+  "Relationships, if any, will be excluded from the produced export": "関係が含まれる場合、生成されるエクスポートから除外されます",
   "Relative time": "相対時間",
   "relay": "リレー",
   "Release date": "リリース日",
