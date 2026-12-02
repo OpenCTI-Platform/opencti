@@ -18,6 +18,7 @@ import MarkdownDisplay from '../../../../components/markdownDisplay/MarkdownDisp
 import type { Theme } from '../../../../components/Theme';
 import { emptyFilterGroup, GqlFilterGroup } from '../../../../utils/filters/filtersUtils';
 import useGranted, { KNOWLEDGE, SETTINGS_SECURITYACTIVITY } from '../../../../utils/hooks/useGranted';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import { usePaginationLocalStorage } from '../../../../utils/hooks/useLocalStorage';
 import { UsePreloadedPaginationFragment } from '../../../../utils/hooks/usePreloadedPaginationFragment';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
@@ -71,6 +72,7 @@ const UserHistoryTab: FunctionComponent<UserHistoryTabProps> = ({
     LOCAL_STORAGE_KEY,
     initialValues,
   );
+  const historyFormatting = useHistoryFormatting();
   const isGrantedToAudit = useGranted([SETTINGS_SECURITYACTIVITY]);
   const isGrantedToKnowledge = useGranted([KNOWLEDGE]);
   let historyTypes = ['History'];
@@ -91,6 +93,7 @@ const UserHistoryTab: FunctionComponent<UserHistoryTabProps> = ({
       ],
     } as GqlFilterGroup,
     first: 25,
+    ...historyFormatting,
   } as unknown as UserHistoryLinesQuery$variables;
   const queryRef = useQueryLoading<UserHistoryLinesQuery>(
     userHistoryLinesQuery,

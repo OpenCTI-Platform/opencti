@@ -7,28 +7,7 @@ import { isNil } from 'ramda';
 import { PickerChangeHandlerContext } from '@mui/x-date-pickers/models';
 import { isAcceptedFromView, parse } from '../utils/Time';
 import DateTimePicker from './common/input/picker/BaseDateTimePicker';
-
-const dateTimeFormatsMap: Record<string, string> = {
-  'de-de': 'dd.MM.yyyy HH:mm',
-  'en-us': 'yyyy-MM-dd hh:mm a',
-  'es-es': 'dd/MM/yyyy HH:mm',
-  'fr-fr': 'dd/MM/yyyy HH:mm',
-  'it-it': 'dd/MM/yyyy HH:mm',
-  'ja-jp': 'yyyy/MM/dd hh:mm a',
-  'ko-kr': 'yyyy-MM-dd hh:mm a',
-  'zh-cn': 'yyyy-MM-dd hh:mm a',
-};
-
-const dateTimeFormatsMapWithSeconds: Record<string, string> = {
-  'de-de': 'dd.MM.yyyy HH:mm:ss',
-  'en-us': 'yyyy-MM-dd hh:mm:ss a',
-  'es-es': 'dd/MM/yyyy HH:mm:ss',
-  'fr-fr': 'dd/MM/yyyy HH:mm:ss',
-  'it-it': 'dd/MM/yyyy HH:mm:ss',
-  'ja-jp': 'yyyy/MM/dd hh:mm:ss a',
-  'ko-kr': 'yyyy-MM-dd hh:mm:ss a',
-  'zh-cn': 'yyyy-MM-dd hh:mm:ss a',
-};
+import { pickerDateTimeFormat } from '../utils/pickerFormats';
 
 type DateTimePickerFieldProps = FieldProps<string> & {
   onFocus?: (name: string) => void;
@@ -111,36 +90,6 @@ const DateTimePickerField = (props: DateTimePickerFieldProps) => {
     }
   }, [setFieldValue, onChange, name]);
 
-  if (withSeconds) {
-    return (
-      <DateTimePicker
-        {...fieldToDateTimePicker(props)}
-        value={pickerValue}
-        variant="inline"
-        required={required}
-        disableToolbar={false}
-        autoOk={true}
-        error={showError}
-        allowKeyboardControl={true}
-        onAccept={internalOnAccept}
-        onChange={internalOnChange}
-        views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-        format={
-          dateTimeFormatsMapWithSeconds[intl.locale] || 'yyyy-MM-dd hh:mm:ss a'
-        }
-        slotProps={{
-          field: { clearable: true, onClear: internalOnClear },
-          textField: {
-            ...textFieldProps,
-            onFocus: internalOnFocus,
-            onBlur: internalOnBlur,
-            error: showError,
-            helperText: showError ? meta.error : (textFieldProps.helperText ?? ''),
-          },
-        }}
-      />
-    );
-  }
   return (
     <DateTimePicker
       {...fieldToDateTimePicker(props)}
@@ -153,8 +102,8 @@ const DateTimePickerField = (props: DateTimePickerFieldProps) => {
       allowKeyboardControl={true}
       onAccept={internalOnAccept}
       onChange={internalOnChange}
-      views={['year', 'month', 'day', 'hours', 'minutes']}
-      format={dateTimeFormatsMap[intl.locale] || 'yyyy-MM-dd hh:mm a'}
+      views={withSeconds ? ['year', 'month', 'day', 'hours', 'minutes', 'seconds'] : ['year', 'month', 'day', 'hours', 'minutes']}
+      format={pickerDateTimeFormat(intl.locale, withSeconds)}
       slotProps={{
         field: { clearable: true, onClear: internalOnClear },
         textField: {
