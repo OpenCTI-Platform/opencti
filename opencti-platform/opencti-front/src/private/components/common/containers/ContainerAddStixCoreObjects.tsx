@@ -1,5 +1,4 @@
-import React, { FunctionComponent, ReactNode, useEffect, useRef, useState } from 'react';
-import * as R from 'ramda';
+import React, { FunctionComponent, ReactNode, useEffect, useState } from 'react';
 import { Form, Formik, FormikConfig } from 'formik';
 import IconButton from '@common/button/IconButton';
 import { Checkbox, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
@@ -43,6 +42,7 @@ import { UsePreloadedPaginationFragment } from '../../../../utils/hooks/usePrelo
 import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 import { useContainerObjects } from './useContainerObjects';
 import { useAddCreatedObjectsToContainer } from './useAddCreatedObjectsToContainer';
+import useAddedContainerObjects, { AddedStixCoreObjects, ContainerStixCoreObjects, MarkableObject } from './useAddedContainerObjects';
 import { CreationFeedbackContext } from '../../../../utils/hooks/useCreationFeedback';
 import CommitMessage from '../form/CommitMessage';
 import { ExternalReferencesValues } from '../form/ExternalReferencesField';
@@ -50,17 +50,7 @@ import { DefaultMarking } from '../../settings/marking_definitions/markingDefini
 
 export type ContainerAddStixCoreObjectsLine = StixCoreRelationshipCreationFromEntityStixCoreObjectsLine_node$data;
 
-// The mapping view gives standard_id instead of id
-type ContainerStixCoreObjects = ReadonlyArray<{ readonly node: { readonly id?: string } } | null | undefined>;
-
 type SearchPaginationOptions = StixCoreRelationshipCreationFromEntityStixCoreObjectsLinesQuery$variables;
-
-// The objects in the container, indexed by id, or by standard_id for the mapping view
-type AddedStixCoreObjects = Record<string, { id?: string }>;
-interface MarkableObject {
-  id: string;
-  standard_id?: string;
-}
 
 interface ReferencesFormValues {
   message: string;
@@ -286,21 +276,13 @@ const ContainerAddStixCoreObjects: FunctionComponent<ContainerAddStixCoreObjects
   const [openSpeedDial, setOpenSpeedDial] = useState(false);
   const [openCreateEntity, setOpenCreateEntity] = useState(false);
   const [openCreateObservable, setOpenCreateObservable] = useState(false);
-  const [addedStixCoreObjects, setAddedStixCoreObjects] = useState<AddedStixCoreObjects>(() => R.indexBy(
-    (n) => n.id ?? '',
-    (containerStixCoreObjects ?? []).flatMap((n) => (n?.node.id ? [n.node] : [])),
-  ));
-  // Read when the objects created from the panel are added, after a delay
-  const addedStixCoreObjectsRef = useRef(addedStixCoreObjects);
-  addedStixCoreObjectsRef.current = addedStixCoreObjects;
-  const markAsAdded = (stixCoreObject: MarkableObject) => setAddedStixCoreObjects((current) => ({
-    ...current,
-    [stixCoreObject.id]: stixCoreObject,
-  }));
-  const markAsRemoved = (stixCoreObject: MarkableObject) => setAddedStixCoreObjects((current) => R.omit(
-    [stixCoreObject.id, stixCoreObject.standard_id ?? stixCoreObject.id],
-    current,
-  ));
+  const drawerOpen = !!(mapping ? openDrawer : open);
+  const {
+    addedStixCoreObjects,
+    addedStixCoreObjectsRef,
+    markAsAdded,
+    markAsRemoved,
+  } = useAddedContainerObjects(containerStixCoreObjects, drawerOpen);
   // In content mapping, adding an object also maps the selected text: nothing is added automatically there
   const { onCreated, referencesDialog, bulkCreation } = useAddCreatedObjectsToContainer({
     containerId,
@@ -604,7 +586,7 @@ const ContainerAddStixCoreObjects: FunctionComponent<ContainerAddStixCoreObjects
     <>
       {!mapping && renderButton()}
       <Drawer
-        open={mapping ? openDrawer : open}
+        open={drawerOpen}
         onClose={() => {
           if (mapping) {
             handleClose?.();
