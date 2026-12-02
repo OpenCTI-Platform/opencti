@@ -32316,6 +32316,7 @@ export type SessionDetail = {
 export type SessionPresenceSettings = {
   __typename?: 'SessionPresenceSettings';
   enabled: Scalars['Boolean']['output'];
+  grace_period: Scalars['Int']['output'];
   manager_enabled: Scalars['Boolean']['output'];
   supported: Scalars['Boolean']['output'];
 };
@@ -54071,6 +54072,7 @@ export type SessionDetailResolvers<ContextType = any, ParentType extends Resolve
 
 export type SessionPresenceSettingsResolvers<ContextType = any, ParentType extends ResolversParentTypes['SessionPresenceSettings'] = ResolversParentTypes['SessionPresenceSettings']> = ResolversObject<{
   enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  grace_period?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   manager_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   supported?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;

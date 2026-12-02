@@ -1,5 +1,6 @@
 import gql from 'graphql-tag';
 import { afterAll, describe, expect, it } from 'vitest';
+import conf from '../../../src/config/conf';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../../../src/schema/internalObject';
 import { isSessionPresenceManagerEnabled, isSessionPresenceSupported } from '../../../src/modules/session/session-presence-domain';
@@ -12,6 +13,7 @@ const READ_QUERY = gql`
       enabled
       manager_enabled
       supported
+      grace_period
     }
   }
 `;
@@ -58,13 +60,14 @@ describe('Session presence settings resolver', () => {
     await queryAsAdminWithSuccess(editSettings({ enabled: false }));
   });
 
-  it('should be disabled when not configured, with the status of the cluster', async () => {
+  it('should be disabled when not configured, with the status of the cluster and the grace period of the configuration', async () => {
     resetCacheForEntity(ENTITY_TYPE_SETTINGS);
     const { data } = await queryAsAdminWithSuccess({ query: READ_QUERY, variables: {} });
     expect(data?.sessionPresenceSettings).toEqual({
       enabled: false,
       manager_enabled: await isSessionPresenceManagerEnabled(),
       supported: await isSessionPresenceSupported(),
+      grace_period: conf.get('app:session_presence:grace_period'),
     });
   });
 

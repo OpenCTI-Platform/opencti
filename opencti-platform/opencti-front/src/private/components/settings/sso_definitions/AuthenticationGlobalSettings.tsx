@@ -13,7 +13,7 @@ import useEnterpriseEdition from '../../../../utils/hooks/useEnterpriseEdition';
 import Card from '../../../../components/common/card/Card';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import { AuthenticationGlobalSettingsQuery } from './__generated__/AuthenticationGlobalSettingsQuery.graphql';
-import { formatSessionMaxLifetime } from './sessionMaxLifetimeUtils';
+import { formatConfigDuration, formatSessionMaxLifetime } from './sessionMaxLifetimeUtils';
 import { AuthenticationGlobalSettingsSessionPresenceMutation } from './__generated__/AuthenticationGlobalSettingsSessionPresenceMutation.graphql';
 import { AuthenticationGlobalSettingsSessionPresence_settings$key } from './__generated__/AuthenticationGlobalSettingsSessionPresence_settings.graphql';
 
@@ -52,6 +52,7 @@ const sessionPresenceSettingsFragment = graphql`
     enabled
     manager_enabled
     supported
+    grace_period
   }
 `;
 
@@ -119,7 +120,11 @@ const SessionPresenceSettings = ({ data }: { data: AuthenticationGlobalSettingsS
   return (
     <Formik
       enableReinitialize
-      initialValues={{ enabled: sessionPresenceSettings.enabled }}
+      initialValues={{
+        enabled: sessionPresenceSettings.enabled,
+        // Comes from the platform configuration: only displayed
+        grace_period: formatConfigDuration(sessionPresenceSettings.grace_period, t_i18n),
+      }}
       onSubmit={() => {}}
     >
       <>
@@ -134,6 +139,18 @@ const SessionPresenceSettings = ({ data }: { data: AuthenticationGlobalSettingsS
             'When enabled, a session is logged out shortly after its last browser tab has been closed.',
           )}
         />
+        {/* The margin stays on a wrapper: a style on the field would move it off the design-system Input */}
+        <div style={{ marginTop: 20 }}>
+          <Field
+            component={TextField}
+            variant="outlined"
+            name="grace_period"
+            label={t_i18n('Grace period before logout')}
+            disabled
+            fullWidth
+            helperText={t_i18n('Set in the platform configuration (app:session_presence:grace_period). Time left after the last tab is closed before its session is logged out: it covers page reloads and short network losses.')}
+          />
+        </div>
         <SessionPresenceAlerts
           isManagerEnabled={sessionPresenceSettings.manager_enabled}
           isSupported={sessionPresenceSettings.supported}
