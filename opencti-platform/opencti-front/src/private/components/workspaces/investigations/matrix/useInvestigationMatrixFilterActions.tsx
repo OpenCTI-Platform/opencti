@@ -31,7 +31,7 @@ export const useInvestigationMatrixFilterActions = ({
   options: MatrixFilterOptions;
   /** The full range the time range panel draws, computed once by the matrix for the panel and the badge. */
   timeRange: GraphTimeRange;
-  /** The minimum frequency applied, within [1, max], and the highest score left by the other filters. */
+  /** The minimum frequency applied, within [1, max], and the highest score left by the other filters in the kill chain shown. */
   frequency: { value: number; max: number };
   filters: InvestigationMatrixFilters;
   onChange: (change: Partial<InvestigationMatrixFilters>) => void;

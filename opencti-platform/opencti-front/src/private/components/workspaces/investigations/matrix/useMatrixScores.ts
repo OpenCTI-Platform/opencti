@@ -1,7 +1,6 @@
 import { useMemo } from 'react';
 import { useFormatter } from '../../../../../components/i18n';
 import { scoreLinks, type ScoringLink } from './ttpAnalyser';
-import type { TechniqueUsage } from './matrixTypes';
 import { computeHeatScale } from './heatScale';
 import { buildCellDecorations, type MatrixTechniqueNode } from './buildCellDecorations';
 import { getHiddenByFilters, type InvestigationAttackPattern } from './investigationMatrixUtils';
@@ -20,14 +19,6 @@ interface MatrixScoresInput {
 
 const NO_HIDDEN_IDS: ReadonlySet<string> = new Set();
 
-const highestScore = (usage: Map<string, TechniqueUsage>) => {
-  let max = 0;
-  usage.forEach(({ score }) => {
-    if (score > max) max = score;
-  });
-  return max;
-};
-
 /**
  * The scores of the matrix: links kept by the filters, scored, cut at the minimum frequency, put on the heat scale of the kill chain shown,
  * and turned into cell decorations. Also tells the toolbar whether the heatmap can be turned on, and which attack patterns the filters hide.
@@ -40,9 +31,9 @@ const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniq
   const keptUsage = useMemo(() => scoreLinks(keptLinks), [keptLinks]);
   // The usage before the filters: the same map when they drop no link.
   const unfilteredUsage = useMemo(() => (keptLinks === links ? keptUsage : scoreLinks(links)), [links, keptLinks, keptUsage]);
-  // The minimum frequency is counted after the other filters. Stored above the highest score they leave,
-  // it applies as that score: the techniques linked to the most entities always stay.
-  const frequencyMax = useMemo(() => highestScore(keptUsage), [keptUsage]);
+  // The minimum frequency is counted after the other filters. Its maximum is the highest score they leave in the kill chain
+  // shown, as for the heat scale. Stored above it, it applies as that score: the techniques linked to the most entities always stay.
+  const frequencyMax = useMemo(() => computeHeatScale(keptUsage, techniqueIds).max, [keptUsage, techniqueIds]);
   const minFrequency = clampFrequency(filters.minFrequency, frequencyMax);
   const usage = useMemo(() => applyFrequencyFilter(keptUsage, minFrequency), [keptUsage, minFrequency]);
 

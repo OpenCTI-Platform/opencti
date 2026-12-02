@@ -654,6 +654,29 @@ describe('InvestigationMatrix', () => {
       expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').minFrequency).toBe(2);
     });
 
+    it('takes the maximum frequency from the kill chain shown only', async () => {
+      // Outside the kill chain, the revoked attack pattern holds the top score: 3, above the 2 of T1001.
+      const objects = [
+        ...FILTER_OBJECTS,
+        attackPattern(REVOKED_ID, 'Revoked'),
+        uses('rel-5', 'is-a', REVOKED_ID),
+        uses('rel-6', 'is-b', REVOKED_ID),
+        uses('rel-7', MALWARE_ID, REVOKED_ID),
+      ];
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ minFrequency: 3 }));
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      // The stored minimum of 3 applies as 2: the matrix keeps its best technique, and its heatmap.
+      await user.click(heatmapToggle());
+      expect(screen.getByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1002 - Parent, linked to/ })).toBeNull();
+
+      await user.click(filterButton('Filter by frequency'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by frequency' });
+      expect(within(panel).getByRole('slider', { name: 'Minimum frequency' })).toHaveAttribute('aria-valuemax', '2');
+      expect(within(panel).getByRole('spinbutton', { name: 'Minimum frequency value' })).toHaveValue(2);
+    });
+
     it('stores no range when the real slider opens on the whole range', async () => {
       timeRangePanel.real = true;
       const consoleError = vi.spyOn(console, 'error');

@@ -11,7 +11,7 @@ interface MatrixFilterControlsInput {
   filters: InvestigationMatrixFilters;
   onFiltersChange: (change: Partial<InvestigationMatrixFilters>) => void;
   onFiltersClear: () => void;
-  /** The minimum frequency the matrix applies, within [1, max], and that max: the highest score left by the other filters. */
+  /** The minimum frequency the matrix applies, within [1, max], and that max: the highest score left by the other filters in the kill chain shown. */
   frequency: { value: number; max: number };
 }
 

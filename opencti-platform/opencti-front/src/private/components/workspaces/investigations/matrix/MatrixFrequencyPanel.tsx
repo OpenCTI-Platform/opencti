@@ -9,7 +9,7 @@ const FIELD_WIDTH = 80;
 interface MatrixFrequencyPanelProps {
   /** The minimum applied, already within [1, max]. */
   value: number;
-  /** The highest score left by the other filters. */
+  /** The highest score left by the other filters in the kill chain shown. */
   max: number;
   onChange: (value: number) => void;
 }
