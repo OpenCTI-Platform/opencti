@@ -14,6 +14,7 @@ import {
   findById as findUserById,
   isUserTheLastAdmin,
   loginFromProvider,
+  resolveUserByIdFromCache,
   userAddRelation,
   userDelete,
 } from '../../../src/modules/user/user-domain';
@@ -329,6 +330,30 @@ describe('loginFromProvider coverage', () => {
     const stored = await storeLoadById<BasicStoreEntity & { external?: boolean; password_history?: string[] }>(testContext, ADMIN_USER, user.id, ENTITY_TYPE_USER);
     expect(stored?.external).toBe(true);
     expect(stored?.password_history ?? []).toEqual([]);
+    await userDelete(testContext, ADMIN_USER, user.id);
+  });
+
+  it('should refresh a user cache when their profile is updated by SSO', async () => {
+    const email = 'local.profile.updated.by.sso@opencti.invalid';
+    const user = await addUser(testContext, ADMIN_USER, {
+      name: 'Old Name',
+      firstname: 'Old',
+      lastname: 'Local',
+      user_email: email,
+    });
+    const cachedBeforeLogin = await resolveUserByIdFromCache(testContext, user.id);
+    expect(cachedBeforeLogin).toMatchObject({ name: 'Old Name', firstname: 'Old', lastname: 'Local' });
+
+    const loggedInUser = await loginFromProvider({
+      email,
+      name: 'New Name',
+      firstname: 'New',
+      lastname: 'Sso',
+    });
+    const cachedAfterLogin = await resolveUserByIdFromCache(testContext, user.id);
+
+    expect(loggedInUser).toMatchObject({ name: 'New Name', firstname: 'New', lastname: 'Sso' });
+    expect(cachedAfterLogin).toMatchObject({ name: 'New Name', firstname: 'New', lastname: 'Sso' });
     await userDelete(testContext, ADMIN_USER, user.id);
   });
 });
