@@ -2,7 +2,10 @@ import { loadAssignees, loadCreators, loadParticipants } from '../../database/me
 import { findById as findWorkById, worksForDraft } from '../../domain/work';
 import type { Resolvers, StixRefRelationshipAddInput } from '../../generated/graphql';
 import { getAuthorizedMembers } from '../../utils/authorizedMembers';
-import { initializeEntityWorkflow } from '../workflow/domain/workflow-domain';
+import { hasPublishedWorkflowDefinition, initializeEntityWorkflow } from '../workflow/domain/workflow-domain';
+import { FunctionalError } from '../../config/errors';
+import { SYSTEM_USER } from '../../utils/access';
+import { ENTITY_TYPE_DRAFT_WORKSPACE } from './draftWorkspace-types';
 import {
   addDraftWorkspace,
   deleteDraftWorkspace,
@@ -86,7 +89,12 @@ const draftWorkspaceResolvers: Resolvers = {
     draftWorkspaceEditAuthorizedMembers: (_, { id, input }, context) => {
       return draftWorkspaceEditAuthorizedMembers(context, context.user, id, input);
     },
-    draftWorkspaceValidate: (_, { id }, context) => {
+    draftWorkspaceValidate: async (_, { id }, context) => {
+      // A published draft workflow owns publication (its validateDraft action calls validateDraftWorkspace directly).
+      // Checked as SYSTEM_USER so a read-rights change can never turn it into "no workflow".
+      if (await hasPublishedWorkflowDefinition(context, SYSTEM_USER, ENTITY_TYPE_DRAFT_WORKSPACE)) {
+        throw FunctionalError('This draft must be approved through the draft workflow', { draftId: id });
+      }
       return validateDraftWorkspace(context, context.user, id);
     },
     draftWorkspaceDelete: (_, { id }, context) => {

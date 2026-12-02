@@ -743,6 +743,11 @@ export const validateDraftWorkspace = async (context: AuthContext, user: AuthUse
   if (draftWorkspace.draft_status !== DRAFT_STATUS_OPEN) {
     throw FunctionalError('Draft workspace cannot be validated in this state', { draftId: draft_id, status: draftWorkspace.draft_status });
   }
+  // Validating a draft needs edit access on it
+  const userAccessRight = getUserAccessRight(user, draftWorkspace);
+  if (userAccessRight !== MEMBER_ACCESS_RIGHT_EDIT && userAccessRight !== MEMBER_ACCESS_RIGHT_ADMIN) {
+    throw ForbiddenAccess();
+  }
   const stixBundle = await buildDraftValidationBundle(context, user, draft_id);
   const jsonBundle = JSON.stringify(stixBundle);
   const content = Buffer.from(jsonBundle, 'utf-8').toString('base64');
