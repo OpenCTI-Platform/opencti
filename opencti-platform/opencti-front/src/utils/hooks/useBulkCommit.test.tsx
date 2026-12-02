@@ -155,15 +155,6 @@ describe('useBulkCommit', () => {
       expect(onUndo).toHaveBeenCalledOnce();
     });
 
-    it('centers the undo on the result line', () => {
-      renderResult({ onUndo: vi.fn(), undoInProgress: false });
-
-      // The action area of the line, around the button
-      const actionArea = screen.getByRole('button', { name: 'Undo' }).parentElement as HTMLElement;
-      expect(getComputedStyle(actionArea).alignItems).toBe('center');
-      expect(getComputedStyle(actionArea).paddingTop).toBe('0px');
-    });
-
     it('disables the undo while it runs', () => {
       renderResult({ onUndo: vi.fn(), undoInProgress: true });
 

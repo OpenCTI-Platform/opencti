@@ -1,8 +1,8 @@
 import React, { useContext, useEffect, useRef, useState } from 'react';
 import { MutationParameters, SelectorStoreUpdater } from 'relay-runtime';
 import { UseMutationConfig, VariablesOf } from 'react-relay';
-import { Alert, Box, Typography, List, ListItem, LinearProgress } from '@mui/material';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Box, Typography } from '@mui/material';
+import { Alert, ProgressBar, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import Button from '@common/button/Button';
 import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../components/i18n';
@@ -115,51 +115,40 @@ function useBulkCommit<M extends MutationParameters>({
     files: t_i18n('files not imported'),
   };
 
+  const alertProps = { elevation: 1, style: { marginTop: theme.spacing(2) } } as const;
+
   const BulkResult = ({ variablesToString, extraResults = [] }: BulkResultProps<M>) => (
     <>
       {currentCount === count && currentCount - inError.length > 0 && (
-        <Alert variant="outlined" sx={{ marginTop: 2 }}>
-          <Typography>
-            {currentCount - inError.length} {successLabel[type]}
-          </Typography>
-        </Alert>
+        <Alert {...alertProps} severity="success" title={`${currentCount - inError.length} ${successLabel[type]}`} />
       )}
       {count > 0 && currentCount === count && extraResults.map((result) => (
-        <Alert key={result} variant="outlined" sx={{ marginTop: 2 }}>
-          <Typography>{result}</Typography>
-        </Alert>
+        <Alert key={result} {...alertProps} severity="success" title={result} />
       ))}
       {inError.length > 0 && (
         <Alert
-          variant="outlined"
+          {...alertProps}
           severity="error"
-          sx={{
-            marginTop: 2,
-            '.MuiAlert-message': {
-              width: '100%',
-            },
-          }}
-        >
-          <Typography>
-            {inError.length} {errorLabel[type]}
-          </Typography>
-          <List dense>
-            {inError.map(([variables, error], index) => {
-              const message = getGraphQLResponseErrorsMessage(error);
-              return (
-                <ListItem key={index} divider sx={{ gap: theme.spacing(2) }}>
-                  <Typography sx={{ flexShrink: 0 }}>{variablesToString(variables)}</Typography>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Typography noWrap tabIndex={0} sx={{ color: 'error.main', minWidth: 0, marginLeft: 'auto' }}>{message}</Typography>
-                    </TooltipTrigger>
-                    <TooltipContent>{message}</TooltipContent>
-                  </Tooltip>
-                </ListItem>
-              );
-            })}
-          </List>
-        </Alert>
+          title={`${inError.length} ${errorLabel[type]}`}
+          description={inError.map(([variables, error], index) => {
+            const message = getGraphQLResponseErrorsMessage(error);
+            return (
+              <Box
+                key={index}
+                component="span"
+                sx={{ display: 'flex', gap: theme.spacing(2), paddingBlock: theme.spacing(0.5), borderBottom: `1px solid ${theme.palette.divider}` }}
+              >
+                <Box component="span" sx={{ flexShrink: 0 }}>{variablesToString(variables)}</Box>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Typography component="span" variant="inherit" noWrap tabIndex={0} sx={{ color: 'error.main', minWidth: 0, marginLeft: 'auto' }}>{message}</Typography>
+                  </TooltipTrigger>
+                  <TooltipContent>{message}</TooltipContent>
+                </Tooltip>
+              </Box>
+            );
+          })}
+        />
       )}
       {/* After the creation's own result: the created objects are then added to the container */}
       {bulkCreation?.progress && (bulkCreation.progress.inProgress || bulkCreation.progress.total > 0) && (
@@ -170,9 +159,9 @@ function useBulkCommit<M extends MutationParameters>({
             </Typography>
           )}
           <Box sx={{ display: 'flex', gap: theme.spacing(1.5), alignItems: 'center' }}>
-            <LinearProgress
+            <ProgressBar
               style={{ flex: 1 }}
-              variant="determinate"
+              aria-label={addingLabel(bulkCreation.containerType)}
               value={bulkCreation.progress.total > 0 ? (bulkCreation.progress.done / bulkCreation.progress.total) * 100 : 0}
             />
             <Typography style={{ flexShrink: 0 }}>{`${bulkCreation.progress.done}/${bulkCreation.progress.total}`}</Typography>
@@ -181,10 +170,9 @@ function useBulkCommit<M extends MutationParameters>({
       )}
       {bulkCreation?.resultMessage && !bulkCreation.progress?.inProgress && (
         <Alert
-          variant="outlined"
-          sx={{ marginTop: 2 }}
-          // MUI aligns the action with the top of the line: the button is centered on it instead
-          slotProps={{ action: { sx: { alignItems: 'center', paddingTop: 0 } } }}
+          {...alertProps}
+          severity="success"
+          title={bulkCreation.resultMessage}
           // As the message of a single creation: the objects added can be removed from the container
           action={bulkCreation.onUndo && (
             <Button
@@ -196,14 +184,10 @@ function useBulkCommit<M extends MutationParameters>({
               {t_i18n('Undo')}
             </Button>
           )}
-        >
-          <Typography>{bulkCreation.resultMessage}</Typography>
-        </Alert>
+        />
       )}
       {bulkCreation?.undoMessage && (
-        <Alert variant="outlined" sx={{ marginTop: 2 }}>
-          <Typography>{bulkCreation.undoMessage}</Typography>
-        </Alert>
+        <Alert {...alertProps} severity="success" title={bulkCreation.undoMessage} />
       )}
     </>
   );
