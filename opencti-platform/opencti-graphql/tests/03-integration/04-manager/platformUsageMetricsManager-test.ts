@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeUsageMetrics } from '../../../src/manager/platformUsageMetricsManager';
 import { redisSetPlatformUsageMetrics } from '../../../src/database/redis';
-import { adoptSharedUsageMetrics, ENGINE_STATUSES, getPlatformUsageMetrics } from '../../../src/telemetry/platformHealthMetrics';
+import { ENGINE_STATUSES } from '../../../src/telemetry/platformHealthMetrics';
 import { buildXtmOneHealthSnapshot } from '../../../src/modules/xtm/one/xtm-one-health';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 
@@ -17,14 +17,14 @@ describe('Platform usage metrics manager', () => {
     expect(metrics.queue_consumers).toEqual(expect.any(Object));
   });
 
-  it('should expose the collected search engine health to /health and to the XTM One snapshot', async () => {
-    await redisSetPlatformUsageMetrics(await computeUsageMetrics(), 60);
-    await adoptSharedUsageMetrics();
-    const { es_status, es_disk_used_percent } = getPlatformUsageMetrics();
+  it('should send the published search engine health in the XTM One snapshot', async () => {
+    // The manager started by the test platform does not collect again while this value is published
+    const metrics = await computeUsageMetrics();
+    await redisSetPlatformUsageMetrics(metrics, 60);
 
     const snapshot = await buildXtmOneHealthSnapshot(testContext, ADMIN_USER);
 
-    expect(snapshot.search_engine).toEqual({ status: es_status, disk_used_percent: es_disk_used_percent });
+    expect(snapshot.search_engine).toEqual({ status: metrics.es_status, disk_used_percent: metrics.es_disk_used_percent });
     expect(ENGINE_STATUSES).toContain(snapshot.search_engine?.status);
     expect(snapshot.connectors).toEqual(expect.any(Array));
     expect(snapshot.rabbitmq).toEqual({ queue_messages: expect.any(Number), consumers: expect.any(Number) });

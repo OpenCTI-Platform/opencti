@@ -176,7 +176,7 @@ export const parseCachedUsageMetrics = (cached: unknown): PlatformUsageMetrics |
   return { es_used_size, es_status, es_disk_used_percent, s3_used_size, queue_consumers: queue_consumers as Record<string, number> | null };
 };
 
-// Collection (full bucket scan, engine stats) is expensive and cluster wide, so it's owned by
+// Collection (engine stats, indexed files size, broker queues) is cluster wide, so it's owned by
 // `platformUsageMetricsManager` (one node computes and publishes it per interval through Redis).
 // This node only adopts whatever is currently published; if nothing has been published yet
 // (cold start, or between the TTL expiring and the manager's next tick), metrics stay empty rather

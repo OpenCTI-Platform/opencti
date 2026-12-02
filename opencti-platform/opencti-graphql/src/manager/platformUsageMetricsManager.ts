@@ -83,6 +83,8 @@ const PLATFORM_USAGE_METRICS_MANAGER_DEFINITION: ManagerDefinition = {
   cronSchedulerHandler: {
     handler: platformUsageMetricsHandler,
     interval: SCHEDULE_TIME,
+    // Collected at start: otherwise /health and the first XTM One registrations wait a whole interval for it
+    runOnStart: true,
     lockKey: PLATFORM_USAGE_METRICS_MANAGER_KEY,
   },
   enabledByConfig: PLATFORM_USAGE_METRICS_MANAGER_ENABLED && SCHEDULE_TIME > 0,
