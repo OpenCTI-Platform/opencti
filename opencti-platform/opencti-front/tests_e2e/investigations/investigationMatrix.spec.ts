@@ -240,9 +240,9 @@ test.describe('Investigation tactics matrix', { tag: ['@ce'] }, () => {
     await expect(investigationPage.getMatrixCell(BETA)).toHaveCSS('border-top-color', MATRIX_HIGHLIGHT_BORDER_COLOR);
     await expect(investigationPage.getNotShownNote()).toHaveCount(0);
 
-    // Only C counts: T9001 keeps one entity, T9002 loses its only one and is hidden.
+    // Only C counts: T9001 keeps one entity, T9002 loses its only one and is hidden. Picked with the pointer.
     let panel = await investigationPage.openMatrixFilterPanel('Filter by linked entity');
-    await investigationPage.pickPanelOption(panel, 'Filter by linked entity', 'E2E Matrix IS C');
+    await investigationPage.clickPanelOption(panel, 'Filter by linked entity', 'E2E Matrix IS C');
     await investigationPage.closeMatrixFilterPanel(panel);
     await expect(investigationPage.getMatrixCellLinkedTo(ALPHA, 1)).toBeVisible();
     await expect(investigationPage.getMatrixCell(BETA)).toBeVisible();
@@ -250,7 +250,10 @@ test.describe('Investigation tactics matrix', { tag: ['@ce'] }, () => {
     await expect(investigationPage.getNotShownNote()).toHaveText('1 attack pattern not shown');
 
     // C and A count: T9001 = 2, T9002 = 1 and shown again. The highest score, 2, is the most the frequency can ask.
+    // Reopened with a pick, the panel focuses its search field, not the chip of C. A is picked from the keyboard.
     panel = await investigationPage.openMatrixFilterPanel('Filter by linked entity');
+    await expect(panel.getByRole('combobox', { name: 'Filter by linked entity', exact: true })).toBeFocused();
+    await expect(panel.getByRole('list', { name: 'Picked entities', exact: true })).toContainText('E2E Matrix IS C');
     await investigationPage.pickPanelOption(panel, 'Filter by linked entity', 'E2E Matrix A');
     await investigationPage.closeMatrixFilterPanel(panel);
     await expect(investigationPage.getMatrixCellLinkedTo(ALPHA, 2)).toBeVisible();

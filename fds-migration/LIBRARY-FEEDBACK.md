@@ -2808,6 +2808,15 @@ already taken (`benign`, `benign (2)`).
 
 **Ask.** Key the chips by position, or by a `getOptionKey` the host provides.
 
+**Met again, 2026-12-02, not worked around:** the linked-entity filter of the
+investigation matrix (`MatrixLinkedEntityPanel.tsx`) picks entities by id and
+shows them by name. Two picked entities of the same name (an intrusion set and a
+threat actor both called `APT28`) get the same chip key: React warns, and may
+duplicate or drop a chip when the picks change. The filter itself stays right,
+since it keeps ids. Not numbered as `SelectionValuesInput.tsx` does:
+a label `APT28 (2)` would hide which entity is which, and the options already
+show the type beside the name. Closes with the same library fix.
+
 **Removal test.** Drop the numbering; select three labels, two of the same name,
 switch the restriction mode away and back: exactly three chips, no `Loading` chip
 left once the labels resolve.

@@ -211,7 +211,7 @@ export default class InvestigationDetailsPage {
     await this.getToolbarButton(label).click();
     const panel = this.page.getByRole('dialog', { name: label, exact: true });
     await expect(panel).toBeVisible();
-    // Once drawn, the panel moves the focus to its first field: wait for it, or it would move away from a field being typed in.
+    // Once drawn, the panel moves the focus to the field it marks, or its first one: wait for it, or it would move away from a field being typed in.
     await expect(panel.locator(':focus')).toHaveCount(1);
     return panel;
   }
@@ -222,23 +222,42 @@ export default class InvestigationDetailsPage {
     await expect(panel).toBeHidden();
   }
 
-  /**
-   * Picks one option of the searchable field `label` of an open panel, from the keyboard, then closes the list; the panel stays open.
-   * The pointer would have to reach a list drawn over the panel: the keyboard path does not depend on that.
-   */
-  async pickPanelOption(panel: Locator, label: string, name: string) {
+  /** The searchable field `label` of an open panel, its list, and the option `name` of that list. */
+  private panelOption(panel: Locator, label: string, name: string) {
     const field = panel.getByRole('combobox', { name: label, exact: true });
     const list = this.page.getByRole('listbox', { name: label, exact: true });
     // The name of an option starts with that of its type icon: it is matched on its text.
     const option = list.getByRole('option').filter({ has: this.page.getByText(name, { exact: true }) });
+    return { field, list, option };
+  }
+
+  /** A list open in the panel takes the first Escape: the panel stays open. */
+  private async closePanelList(field: Locator, list: Locator) {
+    await field.press('Escape');
+    await expect(list).toBeHidden();
+  }
+
+  /**
+   * Picks one option of the searchable field `label` of an open panel with a pointer click, then closes the list.
+   * The list is portalled over the backdrop of the panel: the click proves the pointer reaches it.
+   */
+  async clickPanelOption(panel: Locator, label: string, name: string) {
+    const { field, list, option } = this.panelOption(panel, label, name);
+    await field.fill(name);
+    await option.click();
+    await expect(option).toHaveAttribute('aria-selected', 'true');
+    await this.closePanelList(field, list);
+  }
+
+  /** Picks one option of the searchable field `label` of an open panel from the keyboard, then closes the list. */
+  async pickPanelOption(panel: Locator, label: string, name: string) {
+    const { field, list, option } = this.panelOption(panel, label, name);
     await field.fill(name);
     // Typing highlights the first option left, which Enter picks.
     await expect(option).toHaveAttribute('data-highlighted', '');
     await field.press('Enter');
     await expect(option).toHaveAttribute('aria-selected', 'true');
-    // A list open in the panel takes the first Escape.
-    await field.press('Escape');
-    await expect(list).toBeHidden();
+    await this.closePanelList(field, list);
   }
 
   /** Writes the filters the matrix keeps for an investigation, as it does itself. Call on a page of the platform; reload for the matrix to read it. */
