@@ -6,6 +6,13 @@ export interface SubscriptionSocketMetrics {
   wsSubscriptionsChanged: (delta: number) => void;
 }
 
+export interface SubscriptionCeilings {
+  // Active subscriptions and pending subscribe messages of one socket
+  maxSubscriptions: number;
+  // Subscribe messages of one socket still building their context
+  maxPendingSubscribe: number;
+}
+
 // The subscriptions of one GraphQL WebSocket.
 // Every method is synchronous: a check of the counters and a reservation made in the same tick
 // cannot interleave with another subscribe message of the socket.
@@ -53,6 +60,18 @@ export class SubscriptionSocket {
   startSubscribe() {
     this.pending += 1;
     this.maxPending = Math.max(this.maxPending, this.pending);
+  }
+
+  // Admission of a subscribe message: reserves a pending slot only when the socket is under both ceilings.
+  // Pending subscribes count against the total ceiling, as each of them can become active:
+  // the socket never exceeds maxSubscriptions, whatever the order in which their contexts are built.
+  // Synchronous, to call before the first await of onSubscribe. A refusal changes nothing.
+  tryStartSubscribe(ceilings: SubscriptionCeilings): boolean {
+    if (this.pending >= ceilings.maxPendingSubscribe || this.pending + this.active.size >= ceilings.maxSubscriptions) {
+      return false;
+    }
+    this.startSubscribe();
+    return true;
   }
 
   endSubscribe() {

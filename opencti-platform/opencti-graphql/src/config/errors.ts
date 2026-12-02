@@ -276,6 +276,14 @@ export const PasswordChangeThrottled = (data?: any) => error(PASSWORD_CHANGE_THR
   ...data,
 });
 
+// A WebSocket subscribe refused because its socket reached a ceiling of subscriptions.
+// Only this subscribe fails: the socket and its other subscriptions stay open.
+export const TOO_MANY_SUBSCRIPTIONS = 'TOO_MANY_SUBSCRIPTIONS';
+export const TooManySubscriptionsError = () => error(TOO_MANY_SUBSCRIPTIONS, 'Too many subscriptions on this connection', {
+  http_status: 429,
+  genre: CATEGORY_BUSINESS,
+});
+
 // The reset code ran out while the user was on the new-password step
 export const PASSWORD_RESET_EXPIRED = 'PASSWORD_RESET_EXPIRED';
 export const PasswordResetExpired = (data?: any) => error(PASSWORD_RESET_EXPIRED, 'Password reset code expired or not found. Please request a new one.', {
