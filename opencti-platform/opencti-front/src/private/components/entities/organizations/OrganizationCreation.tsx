@@ -28,6 +28,7 @@ import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import { splitMultilines } from '../../../../utils/String';
 import BulkTextModal from '../../../../components/fields/BulkTextField/BulkTextModal';
 import ProgressBar from '../../../../components/ProgressBar';
@@ -124,7 +125,7 @@ export const OrganizationCreationForm: FunctionComponent<OrganizationFormProps> 
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<OrganizationCreationMutation>({
     commit,
@@ -238,7 +239,7 @@ export const OrganizationCreationForm: FunctionComponent<OrganizationFormProps> 
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field

@@ -32,6 +32,7 @@ import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useAttributes from '../../../../utils/hooks/useAttributes';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useVocabularyCategory from '../../../../utils/hooks/useVocabularyCategory';
 import { useDeferredCreation } from '../../../../utils/hooks/useDeferredCreation';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
@@ -363,7 +364,7 @@ const StixCyberObservableCreation = ({
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<StixCyberObservableCreationMutation>({
     type: 'observables',
@@ -808,6 +809,7 @@ const StixCyberObservableCreation = ({
                             }}
                           >
                             <BulkResult
+                              {...bulkResultProps}
                               variablesToString={(v) => {
                                 const observableInput = (v as unknown as Record<string, Record<string, unknown> | undefined>)[inputObsType];
                                 return String(observableInput?.[bulkSelectedKey ?? ''] ?? '');

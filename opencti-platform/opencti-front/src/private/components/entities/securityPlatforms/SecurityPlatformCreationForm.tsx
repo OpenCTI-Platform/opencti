@@ -20,6 +20,7 @@ import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field
 import { useFormatter } from '../../../../components/i18n';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import { splitMultilines } from '../../../../utils/String';
 import { handleErrorInForm } from '../../../../relay/environment';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
@@ -77,7 +78,7 @@ const SecurityPlatformCreationForm: FunctionComponent<SecurityPlatformCreationFo
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<SecurityPlatformCreationMutation>({
     commit,
@@ -182,7 +183,7 @@ const SecurityPlatformCreationForm: FunctionComponent<SecurityPlatformCreationFo
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
