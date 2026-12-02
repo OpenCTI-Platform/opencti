@@ -13960,6 +13960,7 @@ type SessionDetail {
 
 type SessionPresenceSettings {
   enabled: Boolean!
+  grace_period: Int!
   manager_enabled: Boolean!
   supported: Boolean!
 }

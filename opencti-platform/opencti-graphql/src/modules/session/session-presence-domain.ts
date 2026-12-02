@@ -93,6 +93,7 @@ const toGraphqlSessionPresenceSettings = async (settings: SessionPresenceSetting
   enabled: settings?.enabled === true,
   manager_enabled: await isSessionPresenceManagerEnabled(),
   supported: await isSessionPresenceSupported(),
+  grace_period: SESSION_PRESENCE_GRACE_PERIOD,
 });
 
 export const getSessionPresenceSettings = async (context: AuthContext, user: AuthUser) => {
