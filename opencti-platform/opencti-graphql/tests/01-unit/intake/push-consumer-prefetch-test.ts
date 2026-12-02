@@ -264,6 +264,15 @@ describe('push consumer prefetch changes (task 0040)', () => {
     expect(channel.prefetch.mock.invocationCallOrder[1]).toBeLessThan(channel.consume.mock.invocationCallOrder[1]);
   });
 
+  it('should not keep the raw bytes of a message once parsed, and answer it by its delivery (task 0050 lead 42)', async () => {
+    const { channel } = await startRaised();
+    const message = channel.deliver(KB);
+    await flush();
+    expect(message.content.length).toBe(0);
+    await answer();
+    expect(channel.ack).toHaveBeenCalledWith(message);
+  });
+
   it('should answer the old consumer\'s messages on the same channel once, and create the new one on its cancel answer', async () => {
     const { consumer, channel } = await start();
     channel.settle();

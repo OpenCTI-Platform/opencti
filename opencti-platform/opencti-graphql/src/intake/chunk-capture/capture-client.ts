@@ -24,6 +24,20 @@ export interface CaptureWindow {
   readonly keys: Set<string>;
 }
 
+// The normalized text of a mutation document, one string shared by all its operations: the documents are constants
+// of the transformation, and a copy per operation held hundreds of MB while the operations wait for the sequencer
+// (task 0050 lead 42). Bounded in case a caller builds its documents.
+const NORMALIZED_DOCUMENTS_MAX = 1024;
+const normalizedDocuments = new Map<string, string>();
+const normalizedDocument = (document: string) => {
+  let text = normalizedDocuments.get(document);
+  if (text === undefined) {
+    text = document.split(/\s+/).filter((part) => part.length > 0).join(' ');
+    if (normalizedDocuments.size < NORMALIZED_DOCUMENTS_MAX) normalizedDocuments.set(document, text);
+  }
+  return text;
+};
+
 const isPlainObject = (value: unknown): value is Record<string, any> => value !== null && typeof value === 'object' && !Array.isArray(value);
 
 // A snapshot of the variables as the worker publishes them (its NOT_PROVIDED values dropped, an
@@ -66,7 +80,7 @@ export class ChunkCaptureClient implements ImportClient {
     // object's input. It gets a unique echo id and its operation is the PRODUCER of that id: the
     // manager executes producers first and substitutes the real ids.
     const echoId = stixId ? null : this.newEchoId();
-    const operation: ChunkOperation = { query: document.split(/\s+/).filter((part) => part.length > 0).join(' '), variables: captured, object_id: stixId ?? null };
+    const operation: ChunkOperation = { query: normalizedDocument(document), variables: captured, object_id: stixId ?? null };
     if (echoId) {
       this.window.echoes.add(echoId);
       operation.echo_id = echoId;

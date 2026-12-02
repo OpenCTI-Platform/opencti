@@ -14,6 +14,8 @@ import { heldToStart, initialPrefetch, nextPrefetch, planPrefetch, prefetchFor, 
 
 const LOG_PREFIX = '[OPENCTI-MODULE] Worker-less intake:';
 const REQUEUE_DELAY_MS = 2000;
+// The content of a parsed message: an ack or a nack reads its delivery tag only
+const NO_CONTENT = Buffer.alloc(0);
 // task 0040: a close lets the messages in flight be answered first (a message closed unanswered is
 // redelivered, possibly to another platform, while its chunks still commit here), up to this bound. At a
 // platform stop the caches no longer receive invalidations during the drain, and an orchestrator grace
@@ -162,8 +164,8 @@ export const consumePushQueues = async (
   // them all, a later event given back while an earlier one still commits could be written first by another
   // platform. On a closed channel the broker already redelivers them all: none is started, ordered or not.
   const givenBack = (queue: string, entry: ConsumedQueue) => !entry.open || (entry.stopping && !isOrderedQueue(queue, entry));
-  const handle = async (queue: string, entry: ConsumedQueue, channel: amqp.Channel, message: amqp.Message, data: Record<string, any> | null, deliveredAt: number) => {
-    const bytes = message.content.length;
+  const handle = async (queue: string, entry: ConsumedQueue, channel: amqp.Channel, message: amqp.Message, bytes: number, data: Record<string, any> | null,
+    deliveredAt: number) => {
     const stopped = () => givenBack(queue, entry);
     let outcome: PushOutcome = stoppedOutcome();
     const turn = performance.now();
@@ -271,7 +273,10 @@ export const consumePushQueues = async (
           entry.largest = Math.max(entry.largest, message.content.length);
           retarget(queue, entry, prefetchFor(inputOf(queue, entry), entry.shares, prefetchOptions), true);
         }
-        order.schedule(queue, isEvent, () => handle(queue, entry, channel, message, data, deliveredAt))
+        // Parsed: its raw bytes (MBs of external memory) are not kept while it waits for the budget and its operations
+        // are written (task 0050 lead 42)
+        message.content = NO_CONTENT;
+        order.schedule(queue, isEvent, () => handle(queue, entry, channel, message, bytes, data, deliveredAt))
           .catch((cause) => logApp.error(`${LOG_PREFIX} push message scheduling failed`, { queue, cause }))
           .finally(() => {
             deliveredBytes -= bytes;

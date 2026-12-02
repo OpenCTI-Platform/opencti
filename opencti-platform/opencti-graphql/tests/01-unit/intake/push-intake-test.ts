@@ -87,6 +87,17 @@ describe('Worker-less push message', () => {
     expect(h.reported).toHaveLength(1);
   });
 
+  it('should not keep the base64 content of a message while its operations run (task 0050 lead 42)', async () => {
+    const message = pushMessage(bundleOf(malware(1), malware(2)));
+    const contents: unknown[] = [];
+    const h = intake({ drive: async () => {
+      contents.push(message.content);
+      return {};
+    } });
+    expect(await handlePushMessage(message, 'queue-a', h.deps)).toMatchObject({ ack: true, operations: 2 });
+    expect(contents).toEqual([undefined, undefined]);
+  });
+
   it('should time each stage of a written message, in order (task 0040)', async () => {
     const h = intake();
     const stages: string[] = [];

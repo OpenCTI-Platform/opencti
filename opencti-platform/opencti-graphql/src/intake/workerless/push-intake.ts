@@ -220,6 +220,57 @@ const refused = (reason: PushReason, objects: number): PushOutcome => ({ ack: re
 // Given back unstarted, its queue stopping (lease moved, connector removed, close): nothing written yet
 export const stoppedOutcome = (objects = 0): PushOutcome => ({ ack: false, requeue: true, reason: 'stopped', operations: 0, objects });
 
+// The message decoded and its bundle transformed into operations. Only the operations outlive it: the base64
+// content (dropped from the message once decoded) and the decoded bundle weigh several times the message, and would
+// be held while its operations wait for the sequencer and are written (task 0050 lead 42)
+const captureMessage = async (
+  data: Record<string, any>,
+  queue: string,
+  deps: PushIntakeDeps,
+  stopped: () => boolean,
+  onDecoded: (objects: number) => void,
+): Promise<{ outcome: PushOutcome } | { operations: ChunkOperation[]; objects: number; envelope: IntakeEnvelope }> => {
+  let decoded: ReturnType<typeof decodeData>;
+  let bundle: Record<string, any>;
+  let update: boolean;
+  try {
+    decoded = decodeData(data);
+    ({ bundle, update } = bundleOf(decoded));
+  } catch {
+    return { outcome: { ack: false, reason: 'undecodable', operations: 0, objects: 0 } };
+  }
+  delete data.content;
+  const objects = Array.isArray(bundle.objects) ? bundle.objects.length : 0;
+  onDecoded(objects);
+  // The worker sends retry number 0 on the first attempt: worker origin (sequencer eligibility)
+  const envelope: IntakeEnvelope = { ...intakeEnvelopeOfMessage(data), retry_number: 0 };
+  try {
+    const context = { ...deps.contextFor(decoded.draftId), client: deps.readsClient(envelope) };
+    const queued = performance.now();
+    const captured = await deps.transformations.run(async () => {
+      deps.onStage?.('transform_wait', secondsSince(queued), queue);
+      if (stopped()) return null;
+      const start = performance.now();
+      try {
+        return await captureOperations(context, bundle, update, decoded.types);
+      } finally {
+        deps.onStage?.('transform', secondsSince(start), queue);
+      }
+    });
+    if (!captured) return { outcome: stoppedOutcome(objects) };
+    return { operations: captured.operations, objects, envelope };
+  } catch (error: any) {
+    // A read of the transformation refused by the context checks (the HTTP edge's)
+    const reason = refusalOf(error);
+    if (reason) return { outcome: refused(reason, objects) };
+    // Nothing written yet: run it again later (a read failing on a GraphQL error is an outcome of
+    // its object, as pycti's ValueError, and never reaches here)
+    if (deps.isTransient(error)) return { outcome: transient(objects) };
+    // The split fails (a malformed message) or the transformation has a defect: the worker nacks
+    return { outcome: { ack: false, reason: 'transformation_failed', operations: 0, objects } };
+  }
+};
+
 // `stopped`: the message is given back instead of started, checked until its operations are admitted (nothing is
 // written before): after its wait for a transformation slot, and before its write context
 // `onDecoded`: its object count once decoded, before its transformation and writes (task 0050 queue lease: the work of
@@ -234,45 +285,9 @@ export const handlePushMessage = async (
   if (!data) {
     return { ack: false, reason: 'undecodable', operations: 0, objects: 0 };
   }
-  let decoded: ReturnType<typeof decodeData>;
-  let bundle: Record<string, any>;
-  let update: boolean;
-  try {
-    decoded = decodeData(data);
-    ({ bundle, update } = bundleOf(decoded));
-  } catch {
-    return { ack: false, reason: 'undecodable', operations: 0, objects: 0 };
-  }
-  const objects = Array.isArray(bundle.objects) ? bundle.objects.length : 0;
-  onDecoded(objects);
-  // The worker sends retry number 0 on the first attempt: worker origin (sequencer eligibility)
-  const envelope: IntakeEnvelope = { ...intakeEnvelopeOfMessage(data), retry_number: 0 };
-  let operations: ChunkOperation[];
-  try {
-    const context = { ...deps.contextFor(decoded.draftId), client: deps.readsClient(envelope) };
-    const queued = performance.now();
-    const captured = await deps.transformations.run(async () => {
-      deps.onStage?.('transform_wait', secondsSince(queued), queue);
-      if (stopped()) return null;
-      const start = performance.now();
-      try {
-        return await captureOperations(context, bundle, update, decoded.types);
-      } finally {
-        deps.onStage?.('transform', secondsSince(start), queue);
-      }
-    });
-    if (!captured) return stoppedOutcome(objects);
-    ({ operations } = captured);
-  } catch (error: any) {
-    // A read of the transformation refused by the context checks (the HTTP edge's)
-    const reason = refusalOf(error);
-    if (reason) return refused(reason, objects);
-    // Nothing written yet: run it again later (a read failing on a GraphQL error is an outcome of
-    // its object, as pycti's ValueError, and never reaches here)
-    if (deps.isTransient(error)) return transient(objects);
-    // The split fails (a malformed message) or the transformation has a defect: the worker nacks
-    return { ack: false, reason: 'transformation_failed', operations: 0, objects };
-  }
+  const captured = await captureMessage(data, queue, deps, stopped, onDecoded);
+  if ('outcome' in captured) return captured.outcome;
+  const { operations, objects, envelope } = captured;
   // The graph is read from the operations as captured (echo ids, ||M|| marks), before the producer
   // ids are substituted and the marks stripped
   const graph = buildOperationGraph(operations);
