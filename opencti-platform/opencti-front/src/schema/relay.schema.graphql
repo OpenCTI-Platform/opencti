@@ -2316,6 +2316,7 @@ type ConfigPresetImportItem {
   existsAsDefault: Boolean!
   expected: ConfigPresetImportExpected
   fields: [ConfigPresetImportField!]!
+  incompatibility: String
   isDefault: Boolean!
   isEnabled: Boolean
   key: String!
@@ -2435,6 +2436,7 @@ type ConfigPresetImportType {
   conflictsCount: Int!
   description: String!
   group: ConfigPresetExportableGroup!
+  incompatibleCount: Int!
   items: [ConfigPresetImportItem!]!
   itemsPageInfo: PageInfo!
   key: String!

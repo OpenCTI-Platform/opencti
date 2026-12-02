@@ -40,6 +40,7 @@ const previewItem = (key: string, label: string, overrides: Record<string, unkno
   conflict: false,
   fields: [],
   credentials: [],
+  incompatibility: null,
   dependsOn: [],
   // Only the items of a type listed page by page have one
   expected: null,
@@ -56,6 +57,7 @@ const previewType = (key: string, label: string, items: unknown[], modes = ['OVE
   items,
   itemsPageInfo: { globalCount: items.length, hasNextPage: false },
   conflictsCount: items.filter((item) => (item as { conflict?: boolean }).conflict).length,
+  incompatibleCount: items.filter((item) => (item as { incompatibility?: string | null }).incompatibility).length,
 });
 const preview = {
   bundle_name: 'Test bundle',
@@ -446,6 +448,22 @@ describe('ConfigPresetImportWizard', () => {
         expect(whitemarkRow().getByRole('checkbox')).toHaveAttribute('data-state', 'checked');
         expect(await simulatedTypes(rendered)).toEqual(['platform', 'branding', 'messages', 'whitemark']);
       });
+    });
+
+    it('says why an item exported from an incompatible version is not imported, before any expected result', async () => {
+      const incompatible = {
+        ...preview,
+        types: [
+          ...preview.types.slice(0, 2),
+          previewType('messages', 'Messages', [previewItem('banner', 'Banner', { incompatibility: 'Exported from a more recent platform: 999.0.0' })]),
+        ],
+      };
+      await openPreview(session(), incompatible);
+      const banner = within(screen.getByTestId('config-preset-import-item-messages-banner'));
+      expect(banner.getByText('Skipped')).toBeInTheDocument();
+      expect(banner.getByText(/Exported from a more recent platform: 999.0.0/)).toBeInTheDocument();
+      expect(screen.getByText(/1 exported from an incompatible OpenCTI version will not be imported/)).toBeInTheDocument();
+      expect(screen.queryByText(/Compatible with your OpenCTI version/)).not.toBeInTheDocument();
     });
 
     it('disables Apply with nothing selected', async () => {

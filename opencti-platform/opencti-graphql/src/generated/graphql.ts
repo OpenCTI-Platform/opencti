@@ -4700,6 +4700,7 @@ export type ConfigPresetImportItem = {
   existsAsDefault: Scalars['Boolean']['output'];
   expected?: Maybe<ConfigPresetImportExpected>;
   fields: Array<ConfigPresetImportField>;
+  incompatibility?: Maybe<Scalars['String']['output']>;
   isDefault: Scalars['Boolean']['output'];
   isEnabled?: Maybe<Scalars['Boolean']['output']>;
   key: Scalars['String']['output'];
@@ -4829,6 +4830,7 @@ export type ConfigPresetImportType = {
   conflictsCount: Scalars['Int']['output'];
   description: Scalars['String']['output'];
   group: ConfigPresetExportableGroup;
+  incompatibleCount: Scalars['Int']['output'];
   items: Array<ConfigPresetImportItem>;
   itemsPageInfo: PageInfo;
   key: Scalars['String']['output'];
@@ -45934,6 +45936,7 @@ export type ConfigPresetImportItemResolvers<ContextType = any, ParentType extend
   existsAsDefault?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   expected?: Resolver<Maybe<ResolversTypes['ConfigPresetImportExpected']>, ParentType, ContextType>;
   fields?: Resolver<Array<ResolversTypes['ConfigPresetImportField']>, ParentType, ContextType>;
+  incompatibility?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   isDefault?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   isEnabled?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -46022,6 +46025,7 @@ export type ConfigPresetImportTypeResolvers<ContextType = any, ParentType extend
   conflictsCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   description?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   group?: Resolver<ResolversTypes['ConfigPresetExportableGroup'], ParentType, ContextType>;
+  incompatibleCount?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   items?: Resolver<Array<ResolversTypes['ConfigPresetImportItem']>, ParentType, ContextType>;
   itemsPageInfo?: Resolver<ResolversTypes['PageInfo'], ParentType, ContextType>;
   key?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
