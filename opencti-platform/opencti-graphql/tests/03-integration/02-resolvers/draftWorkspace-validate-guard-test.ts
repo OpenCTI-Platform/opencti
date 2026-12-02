@@ -1,13 +1,14 @@
 import gql from 'graphql-tag';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as ee from '../../../src/enterprise-edition/ee';
-import { ADMIN_USER, getUserIdByEmail, testContext, USER_EDITOR } from '../../utils/testQuery';
+import { ADMIN_USER, getUserIdByEmail, testContext, USER_EDITOR, USER_PARTICIPATE, USER_SECURITY } from '../../utils/testQuery';
 import { queryAsAdmin, queryAsAuthUser } from '../../utils/testQueryHelper';
 import { resolveUserById } from '../../../src/modules/user/user-domain';
 import type { AuthUser } from '../../../src/types/user';
 import { worksForConnector } from '../../../src/domain/work';
 import { DRAFT_VALIDATION_CONNECTOR_ID } from '../../../src/modules/draftWorkspace/draftWorkspace-connector';
 import { DRAFT_STATUS_OPEN, DRAFT_STATUS_VALIDATED } from '../../../src/modules/draftWorkspace/draftStatuses';
+import { MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_EDIT, MEMBER_ACCESS_RIGHT_VIEW } from '../../../src/utils/access';
 
 const CREATE_DRAFT = gql`
   mutation DraftWorkspaceAdd($input: DraftWorkspaceAddInput!) {
@@ -102,6 +103,22 @@ describe('draftWorkspaceValidate guard', () => {
   const draftIds: string[] = [];
   let userEditorId = '';
 
+  // Admin manages the draft, USER_EDITOR (who holds KNUPDATE_KNDELETE) gets editorAccess on it
+  const membersWithEditor = (editorAccess: string) => [
+    { id: ADMIN_USER.id, access_right: MEMBER_ACCESS_RIGHT_ADMIN },
+    { id: userEditorId, access_right: editorAccess },
+  ];
+
+  const createTestDraft = async (name: string, authorizedMembers?: { id: string; access_right: string }[]) => {
+    const draftId = await createDraft(name, authorizedMembers);
+    draftIds.push(draftId);
+    return draftId;
+  };
+
+  const validateAs = async (email: string, draftId: string) => {
+    return queryAsAuthUser(await asUser(email), { query: VALIDATE_DRAFT, variables: { id: draftId } });
+  };
+
   beforeAll(async () => {
     vi.spyOn(ee, 'checkEnterpriseEdition').mockResolvedValue();
     userEditorId = await getUserIdByEmail(USER_EDITOR.email);
@@ -117,34 +134,54 @@ describe('draftWorkspaceValidate guard', () => {
 
   describe('without a published draft workflow', () => {
     it('should publish for a member with edit access', async () => {
-      const draftId = await createDraft('validateGuardEditor', [
-        { id: ADMIN_USER.id, access_right: 'admin' },
-        { id: userEditorId, access_right: 'edit' },
-      ]);
-      draftIds.push(draftId);
-      const result = await queryAsAuthUser(await asUser(USER_EDITOR.email), { query: VALIDATE_DRAFT, variables: { id: draftId } });
+      const draftId = await createTestDraft('validateGuardEditor', membersWithEditor(MEMBER_ACCESS_RIGHT_EDIT));
+      const result = await validateAs(USER_EDITOR.email, draftId);
       expect(result.errors).toBeUndefined();
       expect((await readDraft(draftId)).draft_status).toBe(DRAFT_STATUS_VALIDATED);
       expect(await validationWorksOf(draftId)).toHaveLength(1);
+    });
+
+    it('should publish a draft without authorized members for a user with only the delete capability', async () => {
+      const draftId = await createTestDraft('validateGuardUnrestricted');
+      const result = await validateAs(USER_EDITOR.email, draftId);
+      expect(result.errors).toBeUndefined();
+      expect((await readDraft(draftId)).draft_status).toBe(DRAFT_STATUS_VALIDATED);
+      expect(await validationWorksOf(draftId)).toHaveLength(1);
+    });
+
+    it('should refuse a member with view access', async () => {
+      const draftId = await createTestDraft('validateGuardViewer', membersWithEditor(MEMBER_ACCESS_RIGHT_VIEW));
+      const result = await validateAs(USER_EDITOR.email, draftId);
+      await expectRefusedAndUntouched(draftId, result.errors, 'FORBIDDEN_ACCESS');
+    });
+
+    it('should refuse a user who is not a member of a restricted draft', async () => {
+      const draftId = await createTestDraft('validateGuardNonMember', membersWithEditor(MEMBER_ACCESS_RIGHT_EDIT));
+      const result = await validateAs(USER_SECURITY.email, draftId);
+      // A restricted draft is invisible to non-members: refused at the draft lookup
+      await expectRefusedAndUntouched(draftId, result.errors, 'FUNCTIONAL_ERROR');
+    });
+
+    it('should refuse a user without the delete capability', async () => {
+      const draftId = await createTestDraft('validateGuardNoCapability');
+      const result = await validateAs(USER_PARTICIPATE.email, draftId);
+      await expectRefusedAndUntouched(draftId, result.errors, 'FORBIDDEN_ACCESS');
     });
   });
 
   describe('with a published draft workflow', () => {
     let draftId = '';
 
-    it('should publish the draft workflow', async () => {
-      await queryAsAdmin({ query: WORKFLOW_DEFINITION_SET, variables: { entityType: 'DraftWorkspace', definition: APPROVE_WORKFLOW } });
+    beforeAll(async () => {
+      const set = await queryAsAdmin({ query: WORKFLOW_DEFINITION_SET, variables: { entityType: 'DraftWorkspace', definition: APPROVE_WORKFLOW } });
+      expect(set.errors).toBeUndefined();
       const published = await queryAsAdmin({ query: WORKFLOW_DEFINITION_PUBLISH, variables: { entityType: 'DraftWorkspace' } });
       expect(published.errors).toBeUndefined();
-      draftId = await createDraft('validateGuardWorkflow', [
-        { id: ADMIN_USER.id, access_right: 'admin' },
-        { id: userEditorId, access_right: 'edit' },
-      ]);
-      draftIds.push(draftId);
+      draftId = await createTestDraft('validateGuardWorkflow', membersWithEditor(MEMBER_ACCESS_RIGHT_EDIT));
     });
 
     it('should refuse a maker with edit access and the delete capability', async () => {
-      const result = await queryAsAuthUser(await asUser(USER_EDITOR.email), { query: VALIDATE_DRAFT, variables: { id: draftId } });
+      const result = await validateAs(USER_EDITOR.email, draftId);
       await expectRefusedAndUntouched(draftId, result.errors, 'FUNCTIONAL_ERROR');
       expect(result.errors?.[0].message).toBe('This draft must be approved through the draft workflow');
     });
@@ -163,8 +200,7 @@ describe('draftWorkspaceValidate guard', () => {
 
     it('should restore the direct publish once the workflow is removed', async () => {
       await queryAsAdmin({ query: WORKFLOW_DEFINITION_DELETE, variables: { entityType: 'DraftWorkspace' } });
-      const otherDraftId = await createDraft('validateGuardAfterWorkflow');
-      draftIds.push(otherDraftId);
+      const otherDraftId = await createTestDraft('validateGuardAfterWorkflow');
       const result = await queryAsAdmin({ query: VALIDATE_DRAFT, variables: { id: otherDraftId } });
       expect(result.errors).toBeUndefined();
       expect((await readDraft(otherDraftId)).draft_status).toBe(DRAFT_STATUS_VALIDATED);

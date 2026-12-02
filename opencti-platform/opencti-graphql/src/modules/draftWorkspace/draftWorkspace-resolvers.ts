@@ -2,10 +2,7 @@ import { loadAssignees, loadCreators, loadParticipants } from '../../database/me
 import { findById as findWorkById, worksForDraft } from '../../domain/work';
 import type { Resolvers, StixRefRelationshipAddInput } from '../../generated/graphql';
 import { getAuthorizedMembers } from '../../utils/authorizedMembers';
-import { hasPublishedWorkflowDefinition, initializeEntityWorkflow } from '../workflow/domain/workflow-domain';
-import { FunctionalError } from '../../config/errors';
-import { SYSTEM_USER } from '../../utils/access';
-import { ENTITY_TYPE_DRAFT_WORKSPACE } from './draftWorkspace-types';
+import { initializeEntityWorkflow } from '../workflow/domain/workflow-domain';
 import {
   addDraftWorkspace,
   deleteDraftWorkspace,
@@ -31,7 +28,7 @@ import {
   listDraftSightingRelations,
   listDraftContainerObjects,
   resolveIdRepresentatives,
-  validateDraftWorkspace,
+  validateDraftWorkspaceDirect,
 } from './draftWorkspace-domain';
 import { loadThroughDenormalized } from '../../resolvers/stix';
 import { INPUT_CREATED_BY } from '../../schema/general';
@@ -89,13 +86,8 @@ const draftWorkspaceResolvers: Resolvers = {
     draftWorkspaceEditAuthorizedMembers: (_, { id, input }, context) => {
       return draftWorkspaceEditAuthorizedMembers(context, context.user, id, input);
     },
-    draftWorkspaceValidate: async (_, { id }, context) => {
-      // A published draft workflow owns publication (its validateDraft action calls validateDraftWorkspace directly).
-      // Checked as SYSTEM_USER so a read-rights change can never turn it into "no workflow".
-      if (await hasPublishedWorkflowDefinition(context, SYSTEM_USER, ENTITY_TYPE_DRAFT_WORKSPACE)) {
-        throw FunctionalError('This draft must be approved through the draft workflow', { draftId: id });
-      }
-      return validateDraftWorkspace(context, context.user, id);
+    draftWorkspaceValidate: (_, { id }, context) => {
+      return validateDraftWorkspaceDirect(context, context.user, id);
     },
     draftWorkspaceDelete: (_, { id }, context) => {
       return deleteDraftWorkspace(context, context.user, id);
