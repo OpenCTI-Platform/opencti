@@ -108,7 +108,7 @@ export const onWsConnection = (requestPrototype) => (socket, request) => {
 // graphql-ws calls onClose for every connection, which ends the tracking of the socket
 export const onWsClose = (ctx) => {
   closeSubscriptionSocket(ctx.extra.socket);
-  onSessionPresenceClose(ctx);
+  return onSessionPresenceClose(ctx);
 };
 
 const createHttpServer = async () => {
