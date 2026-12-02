@@ -3044,7 +3044,7 @@ button.
 
 **Removal test.** At a pin where the icon exists: replace the
 `LocalFireDepartmentOutlined` import in
-`workspaces/investigations/matrix/InvestigationMatrix.tsx` by the library glyph
+`workspaces/investigations/matrix/InvestigationMatrixToolbar.tsx` by the library glyph
 and confirm that the heatmap toggle still shows it at the same size, in both
 themes, in the off, on and disabled states.
 
@@ -3503,3 +3503,28 @@ it, and keeps Escape to close.
 matrix toolbar, typing a platform name and moving the caret with ArrowLeft
 must work, Tab and Shift+Tab must move between the control's fields without
 leaving the menu, and Escape must still close the menu.
+
+## 98. `Header` is the only replacement for MUI `Toolbar`, but a toolbar that is not the page banner cannot use it
+
+**Where.** `private/components/data/DataTableToolBar.tsx`, the selection
+toolbar shown in the bottom drawer of the lists: the number of selected
+elements and the bulk actions.
+
+**Gap.** The regression policy maps `AppBar` and `Toolbar` to `Header`, which
+renders a `<header>` exposing the `banner` landmark; its own documentation
+forbids it for anything but the page banner (a page exposes one banner). MUI
+`Toolbar` there is no banner: it is a plain flex row (a `div` with no role).
+The library has no layout or toolbar container for such a row.
+
+**Workaround.** The MUI `Toolbar` is replaced by a `div` carrying the same
+inline style plus `position: relative`, which is all the MUI `Toolbar` added
+once its inline style overrides its height and gutters: the rendering is
+unchanged. Marked `FDS-WORKAROUND #98`.
+
+**Ask.** Either the policy maps only `AppBar` to `Header`, `Toolbar` being
+left to the product as layout, or the library ships a toolbar container
+(`role="toolbar"` with its arrow key navigation) for action rows.
+
+**Removal test.** With such a container, replace the `div`: the selection
+toolbar keeps its height, its padding and the alignment of its count and
+buttons, and `getByTestId('opencti-toolbar')` still finds it.

@@ -29,6 +29,16 @@ vi.mock('../../../src/modules/user/user-domain', async (importOriginal) => ({
   resolveSessionUser: vi.fn(),
 }));
 
+vi.mock('../../../src/http/httpWsSession', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/http/httpWsSession')>()),
+  onWsSessionConnect: vi.fn(),
+}));
+
+vi.mock('../../../src/modules/session/session-presence-ws', () => ({
+  onSessionPresenceConnect: vi.fn(),
+  onSessionPresenceClose: vi.fn(),
+}));
+
 vi.mock('../../../src/http/httpAuthenticatedContext', () => ({
   computeLoaders: vi.fn().mockReturnValue({}),
 }));
@@ -38,7 +48,9 @@ vi.mock('../../../src/graphql/graphql', () => ({ default: vi.fn(), createSubscri
 vi.mock('../../../src/http/httpPlatform', () => ({ default: vi.fn() }));
 vi.mock('../../../src/http/httpGraphqlContext', () => ({ createGraphqlContext: vi.fn() }));
 
-import { extractWsSessionContext } from '../../../src/http/httpServer';
+import { extractWsSessionContext, onWsConnect } from '../../../src/http/httpServer';
+import { onWsSessionConnect } from '../../../src/http/httpWsSession';
+import { onSessionPresenceConnect } from '../../../src/modules/session/session-presence-ws';
 import { getSessionMiddleware } from '../../../src/database/session';
 import { resolveSessionUser } from '../../../src/modules/user/user-domain';
 import type { AuthUser } from '../../../src/types/user';
@@ -143,5 +155,27 @@ describe('extractWsSessionContext: session read once per socket', () => {
     await expect(extractWsSessionContext(context)).rejects.toThrow('User must be authenticated');
     expect(context.extra.socket.close).toHaveBeenCalledWith(4401, 'Unauthorized');
     expect(resolveSessionUser).not.toHaveBeenCalled();
+  });
+});
+
+describe('onWsConnect', () => {
+  const ctx = { extra: { request: {}, socket: { close: vi.fn() } } } as any;
+
+  it('should accept a socket whose session is read and tracked', async () => {
+    vi.mocked(onWsSessionConnect).mockResolvedValue(true);
+    vi.mocked(onSessionPresenceConnect).mockResolvedValue(undefined);
+    await expect(onWsConnect(ctx)).resolves.toBe(true);
+  });
+
+  it('should refuse a socket without a valid session, before tracking it', async () => {
+    vi.mocked(onWsSessionConnect).mockResolvedValue(false);
+    await expect(onWsConnect(ctx)).resolves.toBe(false);
+    expect(onSessionPresenceConnect).not.toHaveBeenCalled();
+  });
+
+  it('should refuse a socket whose session is being logged out', async () => {
+    vi.mocked(onWsSessionConnect).mockResolvedValue(true);
+    vi.mocked(onSessionPresenceConnect).mockResolvedValue(false);
+    await expect(onWsConnect(ctx)).resolves.toBe(false);
   });
 });

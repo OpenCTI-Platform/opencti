@@ -95,6 +95,15 @@ export const extractWsSessionContext = async (context) => {
   throw ForbiddenAccess('User must be authenticated');
 };
 
+// graphql-ws onConnect: a socket without a valid session, or whose session is being logged out
+// (the presence refuses it), is closed before any subscription
+export const onWsConnect = async (ctx) => {
+  if (!(await onWsSessionConnect(ctx))) {
+    return false;
+  }
+  return (await onSessionPresenceConnect(ctx)) !== false;
+};
+
 const createHttpServer = async () => {
   logApp.info('[INIT] Configuring HTTP/HTTPS server');
   const app = express();
@@ -147,14 +156,7 @@ const createHttpServer = async () => {
   });
   const serverCleanup = useServer({
     ...createSubscriptionServerOptions({ schema, protection, context: extractWsSessionContext }),
-    // A socket without a valid session is closed before any subscription
-    onConnect: async (ctx) => {
-      if (!(await onWsSessionConnect(ctx))) {
-        return false;
-      }
-      await onSessionPresenceConnect(ctx);
-      return true;
-    },
+    onConnect: onWsConnect,
     onClose: onSessionPresenceClose,
   }, wsServer);
 
