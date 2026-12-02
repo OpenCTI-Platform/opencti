@@ -107,19 +107,15 @@ export const recordConfigPresetImportItem = (log: ConfigPresetImportLog | undefi
   log.types.set(item.type, stats);
 };
 
-// Everything known so far: the request, the bundle, the steps and the time per type
+// Everything known so far: the request, the bundle, the steps and the time per type. The logger keeps the first 100 keys of a line and
+// drops false and 0 (prepareLogMetadata): one string per type costs no key and keeps its zeros, whatever the number of types.
 const summaryOf = (log: ConfigPresetImportLog) => ({
   ...log.meta,
   duration_ms: elapsedMs(log.startedAt),
-  types: [...log.types.entries()].map(([type, stats]) => ({
-    type,
-    items: stats.items,
-    existing: stats.existing,
-    ms: Math.round(stats.ms),
-    avg_ms: Math.round((stats.ms / stats.items) * 10) / 10,
-    max_ms: Math.round(stats.max_ms),
-    slowest_id: stats.slowest_id,
-  })),
+  types: [...log.types.entries()].map(([type, stats]) => {
+    const avg = Math.round((stats.ms / stats.items) * 10) / 10;
+    return `${type}: ${stats.items} items, ${stats.existing} existing, ${Math.round(stats.ms)} ms, avg ${avg} ms, max ${Math.round(stats.max_ms)} ms (${stats.slowest_id})`;
+  }),
 });
 
 export const endConfigPresetImportLog = (log: ConfigPresetImportLog) => {
@@ -132,7 +128,8 @@ export const endConfigPresetImportLog = (log: ConfigPresetImportLog) => {
 };
 
 // A warning: the GraphQL line of the request records the failure already, this one says where it happened; the user can retry.
-// cancelled is read from the request, not from the error: a cut request fails as whatever database call was running.
+// cancelled is read from the request, not from the error: a cut request fails as whatever database call was running. It is written only
+// when true (the logger drops false). Where the failure happened and why come first: they are what the line is for.
 export const logConfigPresetImportFailure = (
   log: ConfigPresetImportLog | undefined,
   context: AuthContext,
@@ -141,6 +138,7 @@ export const logConfigPresetImportFailure = (
   details: Record<string, unknown>,
 ) => {
   if (log) {
-    logApp.warn(`[CONFIG PRESET] ${message}`, { ...summaryOf(log), ...details, cancelled: !!context.requestAbortSignal?.aborted, cause: err });
+    const cancelled = context.requestAbortSignal?.aborted ? { cancelled: true } : {};
+    logApp.warn(`[CONFIG PRESET] ${message}`, { ...details, ...cancelled, cause: err, ...summaryOf(log) });
   }
 };

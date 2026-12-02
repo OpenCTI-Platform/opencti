@@ -1,7 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { logApp } from '../../../../../src/config/conf';
+import { logApp, prepareLogMetadata } from '../../../../../src/config/conf';
 import { computeConfigPresetItems } from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
-import { describeConfigPresetItemShape, endConfigPresetImportLog, startConfigPresetImportLog } from '../../../../../src/modules/configPreset/import/configPreset-import-log';
+import {
+  describeConfigPresetItemShape,
+  endConfigPresetImportLog,
+  logConfigPresetImportFailure,
+  recordConfigPresetImportItem,
+  startConfigPresetImportLog,
+} from '../../../../../src/modules/configPreset/import/configPreset-import-log';
 import { CONFIG_PRESET_FAMILIES } from '../../../../../src/modules/configPreset/configPreset-registry';
 import type { ConfigPresetBundleItem } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
 import type { AuthContext, AuthUser } from '../../../../../src/types/user';
@@ -42,7 +48,6 @@ describe('Config preset import: the logs of the preview and the dry run', () => 
     expect(meta).toMatchObject({
       source: 'preview',
       file_id: FILE,
-      cancelled: false,
       item_type: 'labels',
       item_id: 'label--2',
       item_path: 'taxonomy/labels/label--2.json',
@@ -52,7 +57,8 @@ describe('Config preset import: the logs of the preview and the dry run', () => 
     });
     expect(meta.prepare_ms).toEqual(expect.any(Number));
     // What was computed before the failure: the time per type up to it
-    expect(meta.types).toEqual([expect.objectContaining({ type: 'labels', items: 2 })]);
+    expect(meta).not.toHaveProperty('cancelled');
+    expect(meta.types).toEqual([expect.stringMatching(/^labels: 2 items, 0 existing, /)]);
     expect(JSON.stringify(meta)).not.toContain('secret-value');
   });
 
@@ -81,7 +87,7 @@ describe('Config preset import: the logs of the preview and the dry run', () => 
     const log = startConfigPresetImportLog(context, user, 'dry_run', FILE);
     await expect(computeConfigPresetItems(context, user, labelItems(3), { log })).rejects.toThrow('search timeout');
     expect(warn.mock.calls[0][0]).toBe('[CONFIG PRESET] The items of a family could not be read ahead');
-    expect(warn.mock.calls[0][1]).toMatchObject({ source: 'dry_run', family: 'labels', family_items: 3, cancelled: false });
+    expect(warn.mock.calls[0][1]).toMatchObject({ source: 'dry_run', family: 'labels', family_items: 3 });
   });
 
   it('logs nothing for a computation that is not a preview or a dry run', async () => {
@@ -103,7 +109,7 @@ describe('Config preset import: the logs of the preview and the dry run', () => 
     const [message, meta] = info.mock.calls[0] as [string, Record<string, unknown>];
     expect(message).toBe('[CONFIG PRESET] Bundle items computed');
     expect(meta).toMatchObject({ source: 'preview', duration_ms: expect.any(Number), prepare_ms: expect.any(Number), compute_ms: expect.any(Number) });
-    expect(meta.types).toEqual([expect.objectContaining({ type: 'labels', items: 4, existing: 3, slowest_id: expect.any(String) })]);
+    expect(meta.types).toEqual([expect.stringMatching(/^labels: 4 items, 3 existing, \d+ ms, avg [\d.]+ ms, max \d+ ms \(label--\d\)$/)]);
   });
 
   it('keeps a quick dry run out of the info logs: it is sent after each change of the selection', async () => {
@@ -112,6 +118,32 @@ describe('Config preset import: the logs of the preview and the dry run', () => 
     endConfigPresetImportLog(startConfigPresetImportLog({ source: 'test' } as AuthContext, user, 'dry_run', FILE));
     expect(info).not.toHaveBeenCalled();
     expect(debug.mock.calls[0][0]).toBe('[CONFIG PRESET] Bundle items computed');
+  });
+});
+
+describe('Config preset import: the logs as the logger writes them', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('keeps where a failure happened and the zeros of each type, whatever the number of types', () => {
+    const warn = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+    const log = startConfigPresetImportLog({ source: 'test' } as AuthContext, user, 'preview', FILE);
+    // More types than the 100 keys the logger keeps would allow as objects
+    for (let i = 0; i < 30; i += 1) {
+      recordConfigPresetImportItem(log, { type: `type${i}`, id: `item--${i}`, path: `p/${i}.json`, configuration: {} }, 2, false);
+    }
+    const failure = new Error('boom');
+    logConfigPresetImportFailure(log, { source: 'test' } as AuthContext, 'An item of the bundle could not be computed', failure, {
+      item_type: 'type29',
+      item_id: 'item--29',
+      position: '30/30',
+    });
+    const written = prepareLogMetadata(warn.mock.calls[0][1]) as Record<string, unknown> & { types: string[]; cause: { message: string } };
+    expect(written).toMatchObject({ item_type: 'type29', item_id: 'item--29', position: '30/30', file_id: FILE });
+    expect(written.cause.message).toBe('boom');
+    expect(written.types).toHaveLength(30);
+    expect(written.types[0]).toMatch(/^type0: 1 items, 0 existing, 2 ms/);
   });
 });
 
