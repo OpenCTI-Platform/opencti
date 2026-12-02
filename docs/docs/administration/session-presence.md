@@ -23,7 +23,7 @@ With an Enterprise Edition license, every change of this setting is recorded in 
 3. If a tab of the session connects again before the end of the grace period, nothing happens. This covers a page reload, a navigation that opens a new tab, or a short network loss.
 4. At the end of the grace period, the session is logged out. The next request from this browser goes to the login page.
 
-With the default configuration, a session is logged out about 30 seconds after its last tab is closed, and at most 35 seconds after (the check runs every 5 seconds).
+With the default configuration, a session is usually logged out between 30 and 35 seconds after its last tab is closed (the check runs every 5 seconds). Each check logs out at most 100 sessions: when more sessions lose their last tab at the same time, the others are logged out at the next checks, 5 seconds later each.
 
 ### When the browser cannot close its tabs
 
@@ -61,7 +61,7 @@ When the manager is disabled, nothing is logged out: the abandoned sessions only
 
 With the shared session store, the tabs of a session can be connected to different nodes, and any node running the manager logs out any session. Only one node runs the manager at a time (Redis lock).
 
-When a node stops, during a rolling restart for instance, its tabs connect again to another node. The connections of the stopped node are kept for `app:session_presence:lease_ttl` (`30` seconds by default), which leaves the time for the tabs to come back: the users are not logged out by the restart.
+When a node stops, during a rolling restart for instance, its tabs connect again to another node. The connections of the stopped node are kept for `app:session_presence:lease_ttl` (`30` seconds by default), then the grace period starts. A session keeps going if one of its tabs connects again to another node within this time (about one minute with the default configuration). A session whose tabs cannot connect again in time, for instance because no other node is available, is logged out as if its tabs had been closed.
 
 ## Configuration
 
