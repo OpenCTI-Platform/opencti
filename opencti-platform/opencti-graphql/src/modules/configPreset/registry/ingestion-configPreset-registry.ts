@@ -105,7 +105,14 @@ const feedImporter = (familyId: string, kind: FeedKind): ConfigPresetImporter =>
     },
     apply: async (context, user, item, computed, mode, plan) => {
       const { feedAdapterOf, importConfigPresetFeed } = await loadFeedImport();
-      return toAppliedStatus(await importConfigPresetFeed(context, user, feedAdapterOf(kind), item.configuration, { mode, ...itemOptionsOf(plan, item.id) }), computed);
+      try {
+        return toAppliedStatus(await importConfigPresetFeed(context, user, feedAdapterOf(kind), item.configuration, { mode, ...itemOptionsOf(plan, item.id) }), computed);
+      } catch (err) {
+        // A write that fails can leave the feed stored (its connector queue not registered), and the list would miss its name: none,
+        // the next items read the feeds themselves until the next read ahead
+        plan.existingFeeds?.delete(familyId);
+        throw err;
+      }
     },
   };
 };

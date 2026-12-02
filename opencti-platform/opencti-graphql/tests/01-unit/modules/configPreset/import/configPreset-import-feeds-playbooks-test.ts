@@ -81,6 +81,19 @@ describe('Feeds import (registry): the feeds of the platform read once', () => {
     expect(feedOptions(0)).toMatchObject({ mode: ConfigImportMode.Copy, existingFeeds: rssFeeds });
   });
 
+  it('drops the feeds read ahead when a write fails, which can leave the feed stored: the next items read the feeds', async () => {
+    const plan: ConfigPresetImportPlan = { created: new Set() };
+    await family('rssFeeds').importer!.prepare!(context, user, [item('rssFeeds', 'A'), item('taxiiFeeds', 'B')], plan);
+    await family('taxiiFeeds').importer!.prepare!(context, user, [item('taxiiFeeds', 'B')], plan);
+    vi.mocked(importConfigPresetFeed).mockRejectedValueOnce(new Error('queue registration failed'));
+    await expect(family('rssFeeds').importer!.apply(context, user, item('rssFeeds', 'A'), computed, ConfigImportMode.Copy, plan)).rejects.toThrow('queue registration failed');
+    expect(plan.existingFeeds?.get('rssFeeds')).toBeUndefined();
+    // The feeds of another type are not touched
+    expect(plan.existingFeeds?.get('taxiiFeeds')).toEqual(taxiiFeeds);
+    await family('rssFeeds').importer!.compute(context, user, item('rssFeeds', 'C'), plan, ConfigImportMode.Copy);
+    expect(feedOptions(1).existingFeeds).toBeUndefined();
+  });
+
   it('keeps no feed read ahead when the read fails, not even the ones of an earlier read: each item reads them', async () => {
     const plan: ConfigPresetImportPlan = { created: new Set() };
     await family('rssFeeds').importer!.prepare!(context, user, [item('rssFeeds', 'A')], plan);
@@ -108,6 +121,16 @@ describe('Playbooks import (registry): the playbooks of the platform read once',
     await family('playbooks').importer!.prepare!(context, user, [item('playbooks', 'A')], plan);
     await family('playbooks').importer!.apply(context, user, item('playbooks', 'A'), computed, ConfigImportMode.Copy, plan);
     expect(playbookOptions(0)).toMatchObject({ mode: ConfigImportMode.Copy, existingPlaybooks: playbooks });
+  });
+
+  it('drops the playbooks read ahead when a write fails, which can leave the playbook stored: the next items read the playbooks', async () => {
+    const plan: ConfigPresetImportPlan = { created: new Set() };
+    await family('playbooks').importer!.prepare!(context, user, [item('playbooks', 'A')], plan);
+    vi.mocked(importConfigPresetPlaybook).mockRejectedValueOnce(new Error('queue registration failed'));
+    await expect(family('playbooks').importer!.apply(context, user, item('playbooks', 'A'), computed, ConfigImportMode.Copy, plan)).rejects.toThrow('queue registration failed');
+    expect(plan.existingPlaybooks).toBeUndefined();
+    await family('playbooks').importer!.compute(context, user, item('playbooks', 'B'), plan, ConfigImportMode.Copy);
+    expect(playbookOptions(1).existingPlaybooks).toBeUndefined();
   });
 
   it('keeps no playbook read ahead when the read fails, not even the ones of an earlier read: each item reads them', async () => {

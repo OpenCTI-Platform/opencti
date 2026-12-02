@@ -82,7 +82,14 @@ const playbooksImporter: ConfigPresetImporter = {
   },
   apply: async (context, user, item, computed, mode, plan) => {
     const { importConfigPresetPlaybook } = await loadPlaybookImport();
-    return toAppliedStatus(await importConfigPresetPlaybook(context, user, item.configuration, { mode, existingPlaybooks: plan.existingPlaybooks }), computed);
+    try {
+      return toAppliedStatus(await importConfigPresetPlaybook(context, user, item.configuration, { mode, existingPlaybooks: plan.existingPlaybooks }), computed);
+    } catch (err) {
+      // A write that fails can leave the playbook stored (its queue not registered), and the list would miss its name: none,
+      // the next items read the playbooks themselves until the next read ahead
+      plan.existingPlaybooks = undefined;
+      throw err;
+    }
   },
 };
 
