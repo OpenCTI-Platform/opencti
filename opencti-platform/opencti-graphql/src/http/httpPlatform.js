@@ -130,9 +130,38 @@ const sendStorageError = (res, e, message) => {
   res.status(503).send(errorBody(res, e));
 };
 
-// Express already percent-decodes the route params: decoding again would corrupt file names
+// Express already percent-decodes the route params: decoding them again would corrupt file names
 // that contain a literal percent sequence (e.g. "%22" in an exported file name).
-const storagePath = (fileParts = []) => fileParts.join('/');
+// But `file_fetch` (sent to connectors) and the sync uris are the stored id as is, so a name holding a
+// literal percent sequence reaches us as the HTTP client escaped it (space, accents), with that sequence
+// untouched: Express then decodes "%22" into '"'. When no file has the decoded name, fall back to the
+// wire segments where only what a client escapes on its own (space and non-ASCII characters) is decoded.
+const decodeClientEscapes = (segment) => segment.replace(/%20|(?:%[89A-F][0-9A-F])+/gi, (escaped) => {
+  try {
+    return decodeURIComponent(escaped);
+  } catch {
+    return escaped;
+  }
+});
+
+const rawStoragePath = (req, count) => {
+  const segments = (req.path ?? '').split('/').filter((segment) => segment !== '');
+  return count > 0 && segments.length >= count ? segments.slice(-count).map(decodeClientEscapes).join('/') : undefined;
+};
+
+const loadStorageFile = async (context, req) => {
+  const fileParts = req.params.file ?? [];
+  const file = fileParts.join('/');
+  try {
+    return await loadFile(context, context.user, file);
+  } catch (e) {
+    const rawFile = rawStoragePath(req, fileParts.length);
+    if (e?.extensions?.code === RESOURCE_NOT_FOUND_ERROR && rawFile && rawFile !== file) {
+      return loadFile(context, context.user, rawFile);
+    }
+    throw e;
+  }
+};
 
 // -- File download
 export const handleStorageGet = async (req, res) => {
@@ -147,8 +176,7 @@ export const handleStorageGet = async (req, res) => {
     // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
     // so validate the draft context explicitly before it is used to resolve the file.
     await checkDraftInContext(context);
-    const file = storagePath(req.params.file);
-    const data = await loadFile(context, context.user, file);
+    const data = await loadStorageFile(context, req);
     stream = await downloadFile(data.id);
     if (!stream) {
       sendMissingStorageFile(res, data.id);
@@ -156,7 +184,7 @@ export const handleStorageGet = async (req, res) => {
     }
     // If file is attach to a specific instance, we need to contr
     await publishFileDownload(context, context.user, data);
-    res.attachment(file);
+    res.attachment(data.id);
     stream.pipe(res);
   } catch (e) {
     stream?.destroy();
@@ -177,8 +205,7 @@ export const handleStorageView = async (req, res) => {
     // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
     // so validate the draft context explicitly before it is used to resolve the file.
     await checkDraftInContext(context);
-    const file = storagePath(req.params.file);
-    const data = await loadFile(context, context.user, file);
+    const data = await loadStorageFile(context, req);
     stream = await downloadFile(data.id);
     if (!stream) {
       sendMissingStorageFile(res, data.id);
@@ -206,15 +233,8 @@ export const handleStorageViewEmbedded = async (req, res) => {
   // Opened before the activity is published: release it if anything fails before it is consumed.
   let stream;
   try {
-    const [_, id, __, rawFilename] = Object.values(req.params);
-
-    // Embedded markdown links can carry percent-encoded filenames (spaces, parentheses, etc.).
-    let filename = rawFilename;
-    try {
-      filename = decodeURIComponent(rawFilename);
-    } catch {
-      // keep raw filename
-    }
+    // Express already percent-decodes the params: decoding again would corrupt a name with a literal "%22".
+    const [_, id, __, filename] = Object.values(req.params);
 
     const context = await createAuthenticatedContext(req, res, 'storage_view_embedded');
     if (!context.user) {
@@ -265,11 +285,10 @@ export const handleStorageHtml = async (req, res) => {
     // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
     // so validate the draft context explicitly before it is used to resolve the file.
     await checkDraftInContext(context);
-    const file = storagePath(req.params.file);
-    const data = await loadFile(context, context.user, file);
+    const data = await loadStorageFile(context, req);
     const { mimetype } = data.metaData;
     if (mimetype === 'text/markdown') {
-      const markDownData = await getFileContent(file);
+      const markDownData = await getFileContent(data.id);
       const html = marked(markDownData);
       await publishFileRead(context, context.user, data);
       res.set('Content-Security-Policy', 'sandbox');
@@ -296,12 +315,11 @@ export const handleStorageEncrypted = async (req, res) => {
     // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
     // so validate the draft context explicitly before it is used to resolve the file.
     await checkDraftInContext(context);
-    const file = storagePath(req.params.file);
-    const data = await loadFile(context, context.user, file);
+    const data = await loadStorageFile(context, req);
     const { metaData: { filename } } = data;
-    stream = await downloadFile(file);
+    stream = await downloadFile(data.id);
     if (!stream) {
-      sendMissingStorageFile(res, file);
+      sendMissingStorageFile(res, data.id);
       return;
     }
     await publishFileDownload(context, context.user, data);

@@ -22,7 +22,7 @@ import { createAuthenticatedContext } from '../../../src/http/httpAuthenticatedC
 import { checkDraftInContext } from '../../../src/http/httpServer-draft';
 import { checkIpWhitelistForRequest } from '../../../src/http/ipWhitelistMiddleware';
 import { downloadFile } from '../../../src/database/raw-file-storage';
-import { buildStorageFetchPath, loadFile } from '../../../src/database/file-storage';
+import { loadFile } from '../../../src/database/file-storage';
 import { internalLoadById } from '../../../src/database/middleware-loader';
 import { publishUserAction } from '../../../src/listener/UserActionListener';
 import { sessionAuthenticateUser } from '../../../src/modules/user/user-domain';
@@ -109,6 +109,14 @@ describe('httpPlatform: storage routes file path', () => {
     await handler(makeStorageReq({ file: ['import', 'Malware', 'id', fileName] }), makeStorageRes());
 
     expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, `import/Malware/id/${fileName}`);
+  });
+
+  it('handleStorageViewEmbedded loads the file with the filename param as received from Express', async () => {
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+
+    await handleStorageViewEmbedded(makeStorageReq({ 0: 'x', 1: 'entity-id', 2: 'y', 3: 'a%22b.png' }), makeStorageRes());
+
+    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, 'embedded/Report/entity-id/a%22b.png');
   });
 });
 
@@ -780,9 +788,11 @@ describe('storage routes: stream released on failure', () => {
   });
 });
 
-describe('httpPlatform: storage get route (through Express)', () => {
+describe('httpPlatform: storage routes (through Express)', () => {
   // The stored id contains a literal "%22", a space and an accent.
   const STORED_ID = 'import/Malware/id/malware-%22client%22 port-\u00e9cran.json';
+  const ENTITY_ID = '11111111-2222-4333-8444-555555555555';
+  const EMBEDDED_ID = `embedded/Report/${ENTITY_ID}/a%22b.png`;
   const CONTENT = '{"type":"bundle"}';
   const ALLOWED_CONTEXT = { user: { id: 'user-a' } };
   let server: http.Server;
@@ -792,15 +802,19 @@ describe('httpPlatform: storage get route (through Express)', () => {
     vi.clearAllMocks();
     vi.mocked(createAuthenticatedContext).mockResolvedValue(ALLOWED_CONTEXT as any);
     vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
-    vi.mocked(internalLoadById).mockResolvedValue(undefined as any);
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
     vi.mocked(publishUserAction).mockResolvedValue(undefined as any);
-    // Only the exact stored id exists: any altered lookup id is a missing file
+    // Only the exact stored ids exist: like the real loadFile, any other lookup id is a not found error
     vi.mocked(loadFile).mockImplementation(async (_context, _user, id) => {
-      return id === STORED_ID ? { id, name: 'malware.json', metaData: { mimetype: 'application/json' } } as any : undefined;
+      if (id === STORED_ID || id === EMBEDDED_ID) {
+        return { id, name: 'file', metaData: { mimetype: 'application/json' } } as any;
+      }
+      throw ResourceNotFoundError('File not found or restricted', { filename: id });
     });
     vi.mocked(downloadFile).mockImplementation(async () => Readable.from([CONTENT]) as any);
     const app = express();
     app.get('/storage/get/*file', handleStorageGet);
+    app.get(new RegExp(`/(.*)/(${ENTITY_ID})/(.*)embedded/(.*)$`, 'i'), handleStorageViewEmbedded);
     server = await new Promise<http.Server>((resolve) => {
       const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
     });
@@ -821,26 +835,37 @@ describe('httpPlatform: storage get route (through Express)', () => {
     }).on('error', reject);
   });
 
-  it('serves the file when the path is built by buildStorageFetchPath (connector fetch)', async () => {
-    const response = await get(buildStorageFetchPath(STORED_ID));
+  const lookedUpIds = () => vi.mocked(loadFile).mock.calls.map((call) => call[2]);
 
-    expect(vi.mocked(loadFile).mock.calls[0][2]).toBe(STORED_ID);
+  it('serves the file from its file_fetch path: the stored id with only the characters the HTTP client escapes', async () => {
+    // file_fetch is `/storage/get/<stored id>`, kept readable for the connectors
+    const response = await get('/storage/get/import/Malware/id/malware-%22client%22%20port-%C3%A9cran.json');
+
+    // Express decodes "%22" into '"': that name does not exist, so the wire segments are tried next
+    expect(lookedUpIds()).toEqual(['import/Malware/id/malware-"client" port-\u00e9cran.json', STORED_ID]);
     expect(response).toEqual({ status: 200, body: CONTENT });
   });
 
   it('serves the file when the whole id is encoded as one segment (UI download)', async () => {
     const response = await get(`/storage/get/${encodeURIComponent(STORED_ID)}`);
 
-    expect(vi.mocked(loadFile).mock.calls[0][2]).toBe(STORED_ID);
+    expect(lookedUpIds()).toEqual([STORED_ID]);
     expect(response).toEqual({ status: 200, body: CONTENT });
   });
 
-  it('does not serve the file when the literal percent sequence is sent unencoded', async () => {
-    // "%22" on the wire means '"': this is a different file name, which must not be found
-    const response = await get('/storage/get/import/Malware/id/malware-%22client%22%20port-%C3%A9cran.json');
+  it('answers 404 when neither the decoded nor the wire path matches a file', async () => {
+    const response = await get('/storage/get/import/Malware/id/unknown%22.json');
 
-    expect(vi.mocked(loadFile).mock.calls[0][2]).not.toBe(STORED_ID);
-    expect(response.status).toBe(503);
+    expect(lookedUpIds()).toEqual(['import/Malware/id/unknown".json', 'import/Malware/id/unknown%22.json']);
+    expect(response.status).toBe(404);
+  });
+
+  it('serves an embedded file whose name contains a percent sequence without decoding it twice', async () => {
+    // Markdown links hold the encoded name: "a%22b.png" is written "a%2522b.png"
+    const response = await get(`/Report/${ENTITY_ID}/embedded/a%2522b.png`);
+
+    expect(lookedUpIds()).toEqual([EMBEDDED_ID]);
+    expect(response).toEqual({ status: 200, body: CONTENT });
   });
 });
 

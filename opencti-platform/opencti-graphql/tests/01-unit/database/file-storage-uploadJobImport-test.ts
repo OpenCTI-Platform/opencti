@@ -58,17 +58,6 @@ describe('uploadJobImport', () => {
     }));
   });
 
-  it('should percent-encode each segment of the file path sent to the connector', async () => {
-    // A literal "%22" in the file name must stay "%22" once the server decodes the fetch path.
-    const specialFile = { ...file, id: 'import/Malware/id/malware-%22client%22 port.json' } as unknown as LoadedFile;
-
-    await uploadJobImport(context, user, specialFile, undefined);
-
-    expect(mockPushToConnector).toHaveBeenCalledWith('connector-1', expect.objectContaining({
-      event: expect.objectContaining({ file_fetch: '/storage/get/import/Malware/id/malware-%2522client%2522%20port.json' }),
-    }));
-  });
-
   it('should not ask any connector when the work of one of them cannot be created', async () => {
     mockCreateWork.mockImplementation(async (_context, _user, connector) => {
       return connector.id === 'connector-2' ? undefined : { id: `work-of-${connector.id}` };

@@ -170,15 +170,6 @@ interface FileNotFoundData { filename: string }
 const fileNotFoundError = (data?: FileNotFoundData) => ResourceNotFoundError(FILE_NOT_FOUND_MESSAGE, data);
 
 /**
- * Path a connector must request to fetch a stored file.
- * Each segment is percent-encoded: the server decodes the path once, so a file name that
- * contains a literal percent sequence (e.g. "%22") would otherwise be altered on the way.
- */
-export const buildStorageFetchPath = (fileId: string): string => {
-  return `/storage/get/${fileId.split('/').map((segment) => encodeURIComponent(segment)).join('/')}`;
-};
-
-/**
  * Get file metadata from database, or else from S3.
  */
 export const loadFile = async (
@@ -850,7 +841,7 @@ export const uploadJobImport = async (
           file_id: file.id,
           file_mime: file.metaData.mimetype ?? '',
           file_markings: file.metaData.file_markings ?? [],
-          file_fetch: buildStorageFetchPath(file.id), // Path to get the file
+          file_fetch: `/storage/get/${file.id}`, // Path to get the file
           entity_id: entityId, // Context of the upload*
           validation_mode: draftContext ? 'draft' : validationMode, // Force to draft if we are in draft
           bypass_validation: draftContext ? true : bypassValidation, // Force no validation: always force it when in draft
