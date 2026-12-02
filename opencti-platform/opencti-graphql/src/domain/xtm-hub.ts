@@ -195,8 +195,14 @@ const handleLostConnectivityEmail = async (context: AuthContext, settings: Basic
     && isEmailEnabled;
   const attributeUpdates: AttributeUpdate[] = [];
   if (shouldSendLostConnectivityEmail) {
-    await sendAdministratorsLostConnectivityEmail(context, settings);
-    attributeUpdates.push({ key: 'xtm_hub_should_send_connectivity_email', value: [false] });
+    try {
+      await sendAdministratorsLostConnectivityEmail(context, settings);
+      attributeUpdates.push({ key: 'xtm_hub_should_send_connectivity_email', value: [false] });
+    } catch (error) {
+      // A mail failure (a wrong SMTP configuration, for example) must not abort the connectivity check.
+      // The flag stays true, so the next connectivity check sends the email again.
+      logApp.warn('[XTMH] The lost connectivity email cannot be sent', { cause: error });
+    }
   }
 
   const shouldAllowConnectivityLostEmailAgain = isConnectivityActive && !settings.xtm_hub_should_send_connectivity_email;
@@ -219,16 +225,18 @@ export const loadAndSaveLatestNewsFeed = async (context: AuthContext, user: Auth
     available_news_feed_types: availableNewsFeedTypes,
   } = await xtmHubClient.consumeProvisionedNewsFeedItems(settings.id, settings.xtm_hub_token);
 
-  await updateAttribute(
-    context,
-    user,
-    settings.id,
-    ENTITY_TYPE_SETTINGS,
-    [{ key: 'xtm_hub_available_news_feed_types', value: availableNewsFeedTypes }],
-  );
+  if (availableNewsFeedTypes !== null) {
+    await updateAttribute(
+      context,
+      user,
+      settings.id,
+      ENTITY_TYPE_SETTINGS,
+      [{ key: 'xtm_hub_available_news_feed_types', value: availableNewsFeedTypes }],
+    );
 
-  const updatedSettings = await getSettings(context);
-  await notify(BUS_TOPICS.Settings.EDIT_TOPIC, updatedSettings, HUB_REGISTRATION_MANAGER_USER);
+    const updatedSettings = await getSettings(context);
+    await notify(BUS_TOPICS.Settings.EDIT_TOPIC, updatedSettings, HUB_REGISTRATION_MANAGER_USER);
+  }
 
   if (newsFeedItems.length === 0) {
     return;

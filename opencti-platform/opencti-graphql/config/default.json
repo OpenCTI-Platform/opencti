@@ -362,7 +362,15 @@
     "enabled": true,
     "lock_key": "sync_manager_lock",
     "interval": 10000,
-    "file_fetch_timeout": 300000
+    "file_fetch_timeout": 300000,
+    "file_reference_mode_enabled": false,
+    "file_reference_mode_size_threshold_kb": 5000,
+    "file_reference_mode_max_size_mb": 5120
+  },
+  "sync_inflight_cleanup_manager": {
+    "lock_key": "sync_inflight_cleanup_manager_lock",
+    "interval": 3600000,
+    "ttl": 604800000
   },
   "ingestion_manager": {
     "enabled": true,
@@ -428,6 +436,7 @@
   },
   "safe_ejs": {
     "idle_pool_size": 2,
+    "max_pool_size": 4,
     "max_renders_per_worker": 1000,
     "resource_limits": {
       "max_old_generation_size_mb": 50,
