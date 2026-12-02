@@ -147,6 +147,30 @@ describe('filterScoringLinks', () => {
     expect(scoresOf(objects).size).toBe(2);
     expect(keptIds(objects, filters({ disabledMarkings: ['tlp-red'] }))).toEqual([]);
   });
+
+  it('counts only the picked linked entities', () => {
+    const onlyReport = filters({ linkedEntityIds: ['report'] });
+    expect(keptIds(OBJECTS, onlyReport)).toEqual(['contains-1']);
+    expect(scoresOf(OBJECTS, onlyReport).get('ap1')?.linkedEntities.map(({ id }) => id)).toEqual(['report']);
+    expect(keptIds(OBJECTS, filters({ linkedEntityIds: ['report', 'is-a'] }))).toEqual(['uses-1', 'contains-1']);
+  });
+
+  it('counts every linked entity with none picked', () => {
+    const links = getScoringLinks(OBJECTS);
+    expect(filterScoringLinks(links, filters({ linkedEntityIds: [] }))).toBe(links);
+  });
+
+  it('ignores picked ids no longer linked, and keeps everything when none of them is', () => {
+    expect(keptIds(OBJECTS, filters({ linkedEntityIds: ['gone'] }))).toEqual(['uses-1', 'contains-1']);
+    expect(keptIds(OBJECTS, filters({ linkedEntityIds: ['gone', 'report'] }))).toEqual(['contains-1']);
+  });
+
+  it('drops a uses between two attack patterns when only one of its ends is picked', () => {
+    const ap2 = ap('ap2');
+    const objects = [AP1, ap2, INTRUSION_SET, USES, rel('ap-uses-ap', 'uses', 'ap1', 'ap2')];
+    expect(keptIds(objects, filters({ linkedEntityIds: ['ap2'] }))).toEqual([]);
+    expect(keptIds(objects, filters({ linkedEntityIds: ['ap1', 'ap2'] }))).toEqual(['ap-uses-ap']);
+  });
 });
 
 describe('hasActiveMatrixFilters', () => {
@@ -157,6 +181,7 @@ describe('hasActiveMatrixFilters', () => {
     expect(hasActiveMatrixFilters(filters({ disabledMarkings: ['tlp-red'] }))).toBe(true);
     expect(hasActiveMatrixFilters(filters({ disabledCreators: ['acme'] }))).toBe(true);
     expect(hasActiveMatrixFilters(filters({ timeRange: ['2024-01-01T00:00:00.000Z', '2024-02-01T00:00:00.000Z'] }))).toBe(true);
+    expect(hasActiveMatrixFilters(filters({ linkedEntityIds: ['report'] }))).toBe(true);
   });
 });
 
@@ -211,6 +236,31 @@ describe('getMatrixFilterOptions', () => {
     ]);
   });
 
+  it('lists each linked entity once, sorted by entity type then name', () => {
+    const malware = entity('malware', 'Malware');
+    const apt = { ...entity('is-z', 'Intrusion-Set'), name: 'APT Z' } as ObjectToParse;
+    const ap2 = ap('ap2');
+    const objects = [
+      AP1,
+      ap2,
+      INTRUSION_SET,
+      apt,
+      REPORT,
+      malware,
+      USES,
+      CONTAINS,
+      rel('uses-z', 'uses', 'is-z', 'ap1'),
+      rel('uses-again', 'uses', 'is-a', 'ap2'),
+      rel('uses-malware', 'uses', 'malware', 'ap2'),
+    ];
+    expect(getMatrixFilterOptions(getScoringLinks(objects), 'None').linkedEntities).toEqual([
+      { id: 'is-z', name: 'APT Z', entity_type: 'Intrusion-Set' },
+      { id: 'is-a', name: 'is-a', entity_type: 'Intrusion-Set' },
+      { id: 'malware', name: 'malware', entity_type: 'Malware' },
+      { id: 'report', name: 'report', entity_type: 'Report' },
+    ]);
+  });
+
   it('labels the None entries with the given label', () => {
     const objects = [AP1, entity('report', 'Report'), CONTAINS];
     const options = getMatrixFilterOptions(getScoringLinks(objects), 'Aucun');
@@ -225,6 +275,7 @@ describe('getMatrixFilterOptions', () => {
       relationshipTypes: [],
       markings: [],
       authors: [],
+      linkedEntities: [],
       datedLinks: [],
     });
   });

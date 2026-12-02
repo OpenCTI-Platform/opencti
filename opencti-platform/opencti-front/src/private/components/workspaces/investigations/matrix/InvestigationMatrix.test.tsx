@@ -490,6 +490,37 @@ describe('InvestigationMatrix', () => {
       expect(exportElement().parentElement?.style.paddingBottom).toBe('');
     });
 
+    it('narrows the linked entities as one types, and counts only the one picked', async () => {
+      const { user } = await renderFiltered();
+      await user.click(filterButton('Filter by linked entity'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      const field = within(panel).getByRole('combobox', { name: 'Filter by linked entity' });
+      await user.click(field);
+      await user.keyboard('APT');
+      const list = await screen.findByRole('listbox', { name: 'Filter by linked entity' });
+      expect(within(list).getByRole('option', { name: 'APT A' })).toBeInTheDocument();
+      expect(within(list).getByRole('option', { name: 'APT B' })).toBeInTheDocument();
+      expect(within(list).queryByRole('option', { name: 'Emotet' })).toBeNull();
+
+      await user.click(within(list).getByRole('option', { name: 'APT A' }));
+      // The first Escape closes the list, the second the panel.
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('dialog', { name: 'Filter by linked entity' })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 1 entity' })).toBeInTheDocument();
+      expect(within(matrixToolbar()).getByText('1 in use')).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').linkedEntityIds).toEqual(['is-a']);
+    });
+
+    it('counts in its badge only the picked linked entities still in the investigation', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ linkedEntityIds: ['is-b', 'intrusion-set--gone'] }));
+      await renderFiltered();
+      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 1 entity' })).toBeInTheDocument();
+      expect(within(matrixToolbar()).getByText('1 in use')).toBeInTheDocument();
+    });
+
     it('stores no range when the real slider opens on the whole range', async () => {
       timeRangePanel.real = true;
       const consoleError = vi.spyOn(console, 'error');

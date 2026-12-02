@@ -31,7 +31,7 @@ const MenuGlyph = ({ children }: { children: React.ReactNode }) => (
 );
 
 /** What a menu of the graph lists: a toolbar action, or an action of the context menu. */
-export type GraphMenuAction = Pick<GraphToolbarAction, 'id' | 'label' | 'icon' | 'shortcut' | 'pressed' | 'disabledReason' | 'badge' | 'onSelect' | 'options' | 'render' | 'submenu'>;
+export type GraphMenuAction = Pick<GraphToolbarAction, 'id' | 'label' | 'icon' | 'shortcut' | 'pressed' | 'disabledReason' | 'badge' | 'onSelect' | 'options' | 'render' | 'submenu' | 'panel'>;
 
 const ActionLabel = ({ action }: { action: GraphMenuAction }) => {
   const theme = useTheme<Theme>();
@@ -49,7 +49,7 @@ const FOCUSABLE = 'input:not([type="hidden"]), select, textarea, button, a[href]
 
 // What Tab reaches in a submenu: enabled, drawn, and left in the tab order by the control
 // (a clear button with tabindex="-1" stays out of it).
-const focusableFields = (container: HTMLElement) => Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE))
+export const focusableFields = (container: HTMLElement) => Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE))
   .filter((field) => !(field as HTMLButtonElement).disabled
     && field.getAttribute('tabindex') !== '-1'
     && !field.closest('[hidden], [aria-hidden="true"]'));
@@ -66,8 +66,8 @@ const moveFocusWithin = (container: HTMLElement, step: 1 | -1, event: { preventD
 
 export const GraphMenuActionItem = ({ action }: { action: GraphMenuAction }) => {
   const { options } = action;
-  // A wide control without a submenu of its own shows the control itself in the submenu.
-  const submenu = action.submenu ?? action.render;
+  // A wide control without a submenu of its own shows the control itself in the submenu, a panel action its panel.
+  const submenu = action.submenu ?? action.render ?? action.panel;
   if (submenu && !action.disabledReason) {
     return (
       <MenuSub>

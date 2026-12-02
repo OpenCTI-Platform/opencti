@@ -1,7 +1,7 @@
 import { NO_AUTHOR_ID, NO_MARKING_ID, type ObjectToParse } from '../../../../../components/graph/utils/useGraphParser';
 import { isOutsideTimeRange } from '../../../../../components/graph/utils/graphTimeRange';
 import type { GraphLink } from '../../../../../components/graph/graph.types';
-import { defaultDate } from '../../../../../utils/defaultRepresentatives';
+import { defaultDate, getMainRepresentative } from '../../../../../utils/defaultRepresentatives';
 import { jsDate } from '../../../../../utils/Time';
 import type { ScoringLink } from './ttpAnalyser';
 
@@ -14,6 +14,8 @@ export interface InvestigationMatrixFilters {
   disabledRelationshipTypes: MatrixRelationshipType[];
   disabledMarkings: string[];
   disabledCreators: string[];
+  /** The linked entities that count; none = all of them. */
+  linkedEntityIds: string[];
   /** ISO dates; undefined = the whole range. */
   timeRange?: [string, string];
 }
@@ -23,6 +25,7 @@ export const DEFAULT_MATRIX_FILTERS: InvestigationMatrixFilters = {
   disabledRelationshipTypes: [],
   disabledMarkings: [],
   disabledCreators: [],
+  linkedEntityIds: [],
 };
 
 export const hasActiveMatrixFilters = (filters: InvestigationMatrixFilters): boolean => {
@@ -30,14 +33,18 @@ export const hasActiveMatrixFilters = (filters: InvestigationMatrixFilters): boo
     || filters.disabledRelationshipTypes.length > 0
     || filters.disabledMarkings.length > 0
     || filters.disabledCreators.length > 0
+    || filters.linkedEntityIds.length > 0
     || !!filters.timeRange;
 };
+
+export interface MatrixLinkedEntity { id: string; name: string; entity_type: string }
 
 export interface MatrixFilterOptions {
   entityTypes: string[];
   relationshipTypes: MatrixRelationshipType[];
   markings: { id: string; definition: string }[];
   authors: { id: string; name: string }[];
+  linkedEntities: MatrixLinkedEntity[];
   /** Scoring links as the time range scale reads them. */
   datedLinks: Pick<GraphLink, 'parent_types' | 'defaultDate'>[];
 }
@@ -86,14 +93,18 @@ export const getMatrixFilterOptions = (links: ScoringLink[], noneLabel: string):
       .sort((a, b) => a.definition.localeCompare(b.definition)),
     authors: uniqueById(links.flatMap((link) => linkAuthors(link, noneLabel)))
       .sort((a, b) => a.name.localeCompare(b.name)),
+    linkedEntities: uniqueById(links.map(({ entity }) => entity))
+      .map((entity) => ({ id: entity.id, name: getMainRepresentative(entity), entity_type: entity.entity_type }))
+      .sort((a, b) => a.entity_type.localeCompare(b.entity_type) || a.name.localeCompare(b.name)),
     // One entry per relationship, even when it scores both of its ends.
     datedLinks: uniqueById(links.map(({ relationship }) => relationship))
       .map((relationship) => ({ parent_types: relationship.parent_types, defaultDate: relationshipDate(relationship) })),
   };
 };
 
-const isLinkKept = (link: ScoringLink, filters: InvestigationMatrixFilters, interval?: [Date, Date]) => {
-  return !filters.disabledRelationshipTypes.includes(link.relationship.relationship_type as MatrixRelationshipType)
+const isLinkKept = (link: ScoringLink, filters: InvestigationMatrixFilters, interval?: [Date, Date], pickedIds?: Set<string>) => {
+  return !(pickedIds && !pickedIds.has(link.entity.id))
+    && !filters.disabledRelationshipTypes.includes(link.relationship.relationship_type as MatrixRelationshipType)
     && !filters.disabledEntityTypes.includes(link.entity.entity_type)
     && !linkMarkings(link).some(({ id }) => filters.disabledMarkings.includes(id))
     && !linkAuthors(link).some(({ id }) => filters.disabledCreators.includes(id))
@@ -105,15 +116,24 @@ export const matrixFiltersInterval = (filters: InvestigationMatrixFilters): [Dat
   return filters.timeRange ? [jsDate(filters.timeRange[0]), jsDate(filters.timeRange[1])] : undefined;
 };
 
+// The picked linked entities still in the links: a stale id picks nothing. None left = every entity counts.
+const pickedEntityIds = (links: ScoringLink[], filters: InvestigationMatrixFilters): Set<string> | undefined => {
+  if (filters.linkedEntityIds.length === 0) return undefined;
+  const linked = new Set(links.map(({ entity }) => entity.id));
+  const picked = new Set(filters.linkedEntityIds.filter((id) => linked.has(id)));
+  return picked.size > 0 ? picked : undefined;
+};
+
 /** The scoring links the filters keep. */
 export const filterScoringLinks = (links: ScoringLink[], filters: InvestigationMatrixFilters): ScoringLink[] => {
   if (!hasActiveMatrixFilters(filters)) return links;
   const interval = matrixFiltersInterval(filters);
+  const pickedIds = pickedEntityIds(links, filters);
   // A "uses" between two attack patterns scores both ends: the relationship goes as soon as one of
   // its links is dropped, so a filtered-out entity never shows in a hover list.
   const dropped = new Set(
     links
-      .filter((link) => !isLinkKept(link, filters, interval))
+      .filter((link) => !isLinkKept(link, filters, interval, pickedIds))
       .map(({ relationship }) => relationship.id),
   );
   if (dropped.size === 0) return links;

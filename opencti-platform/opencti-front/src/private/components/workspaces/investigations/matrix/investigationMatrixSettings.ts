@@ -74,6 +74,8 @@ export const readMatrixFilters = (investigationId: string): InvestigationMatrixF
       disabledRelationshipTypes: stringsOf(record.disabledRelationshipTypes).filter(isRelationshipType),
       disabledMarkings: stringsOf(record.disabledMarkings),
       disabledCreators: stringsOf(record.disabledCreators),
+      // Absent from the filters stored before it existed: none picked.
+      linkedEntityIds: stringsOf(record.linkedEntityIds),
       ...(timeRange ? { timeRange } : {}),
     };
   } catch {

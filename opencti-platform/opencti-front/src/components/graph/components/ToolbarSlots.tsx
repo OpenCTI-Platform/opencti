@@ -1,6 +1,7 @@
 import React, { Fragment, ReactNode } from 'react';
 import GraphToolbarItem from './GraphToolbarItem';
 import GraphToolbarOptionsList from './GraphToolbarOptionsList';
+import ToolbarPanelItem from './ToolbarPanelItem';
 import { GroupDivider, Pinned, WideControl } from './ToolbarParts';
 import { TOOLBAR_GAP_PX } from '../utils/graphToolbarOverflow';
 import type { ToolbarAction, ToolbarSlot } from '../ToolbarShell';
@@ -37,6 +38,21 @@ const ToolbarSlots = <G extends string>({ layout, actions, shownIds, groupLabels
           disabledReason={action.disabledReason}
           render={action.render}
           observe={observeWide}
+        />
+      );
+    }
+    // A panel action opens its panel above its button.
+    if (action.panel) {
+      return (
+        <ToolbarPanelItem
+          key={action.id}
+          label={action.label}
+          icon={action.icon}
+          shortcut={action.shortcut}
+          description={action.description}
+          disabledReason={action.disabledReason}
+          badge={action.badge}
+          panel={action.panel}
         />
       );
     }

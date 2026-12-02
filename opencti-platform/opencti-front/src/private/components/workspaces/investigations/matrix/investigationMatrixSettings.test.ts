@@ -54,6 +54,7 @@ describe('useInvestigationMatrixFilters', () => {
       disabledRelationshipTypes: ['uses'],
       disabledMarkings: [],
       disabledCreators: [],
+      linkedEntityIds: [],
       timeRange: ['2024-01-01T00:00:00.000Z', '2024-02-01T00:00:00.000Z'],
     });
 
@@ -97,6 +98,20 @@ describe('useInvestigationMatrixFilters', () => {
       expect(readMatrixFilters('investigation-a')).toEqual(DEFAULT_MATRIX_FILTERS);
     });
     expect(readMatrixFilters('investigation-without-storage')).toEqual(DEFAULT_MATRIX_FILTERS);
+  });
+
+  it('loads the filters stored before the linked entity filter with no linked entity picked', () => {
+    store('investigation-a', { disabledEntityTypes: ['Malware'], disabledRelationshipTypes: [], disabledMarkings: [], disabledCreators: [] });
+    expect(readMatrixFilters('investigation-a')).toEqual({ ...DEFAULT_MATRIX_FILTERS, disabledEntityTypes: ['Malware'], linkedEntityIds: [] });
+    store('investigation-a', { linkedEntityIds: ['intrusion-set-1'] });
+    expect(readMatrixFilters('investigation-a').linkedEntityIds).toEqual(['intrusion-set-1']);
+  });
+
+  it('falls back to no linked entity picked when the stored value is malformed', () => {
+    store('investigation-a', { linkedEntityIds: 'intrusion-set-1' });
+    expect(readMatrixFilters('investigation-a')).toEqual(DEFAULT_MATRIX_FILTERS);
+    store('investigation-a', { linkedEntityIds: ['intrusion-set-1', 4, null] });
+    expect(readMatrixFilters('investigation-a').linkedEntityIds).toEqual(['intrusion-set-1']);
   });
 
   it('falls back to the defaults and keeps working when storage throws', () => {

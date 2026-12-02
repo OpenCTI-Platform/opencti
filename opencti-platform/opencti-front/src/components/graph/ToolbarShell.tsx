@@ -43,6 +43,11 @@ export interface ToolbarAction<G extends string = string> extends ToolbarOverflo
   render?: () => ReactNode;
   /** What "More actions" shows for this control when the row has no room for it. Default: `render`. */
   submenu?: () => ReactNode;
+  /**
+   * A panel the icon button opens above itself (a field to search and pick from), out of the keyboard path of the row.
+   * In "More actions", the submenu of the action holds it. As with `render`, keep its value in the caller's state.
+   */
+  panel?: () => ReactNode;
 }
 
 export type ToolbarSlot<G extends string> =

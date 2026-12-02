@@ -62,7 +62,7 @@ const renderToolbar = (props: Partial<InvestigationMatrixToolbarProps> = {}) => 
 const toolbar = () => screen.getByRole('toolbar', { name: 'Matrix toolbar' });
 
 const WHOLE_YEAR = { interval: [new Date('2026-01-01T00:00:00.000Z'), new Date('2027-01-01T00:00:00.000Z')] as [Date, Date], values: [] };
-const NO_FILTER_OPTIONS: MatrixFilterOptions = { entityTypes: [], relationshipTypes: [], markings: [], authors: [], datedLinks: [] };
+const NO_FILTER_OPTIONS: MatrixFilterOptions = { entityTypes: [], relationshipTypes: [], markings: [], authors: [], linkedEntities: [], datedLinks: [] };
 
 // The filter buttons as the matrix builds them, drawn by the real toolbar.
 const FilteredToolbar = ({ options, filters = DEFAULT_MATRIX_FILTERS }: { options: MatrixFilterOptions; filters?: InvestigationMatrixFilters }) => {
@@ -94,6 +94,7 @@ const FilteredToolbar = ({ options, filters = DEFAULT_MATRIX_FILTERS }: { option
 };
 
 const TYPE_DESCRIPTION = 'Choose which linked entity types and relationship types (uses, indicates, contains) count towards the heatmap.';
+const LINKED_ENTITY_DESCRIPTION = 'Count only the threat actors, intrusion sets, reports and other entities you pick. With none picked, all of them count.';
 const TIME_RANGE_DESCRIPTION = 'Count only the relationships dated within the range you set.';
 const MARKING_DESCRIPTION = 'Count only the data with the markings you keep.';
 const AUTHOR_DESCRIPTION = 'Count only the data from the authors you keep.';
@@ -245,10 +246,11 @@ describe('InvestigationMatrixToolbar', () => {
     };
 
     expect(within(filters).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Filter by type', 'Time range', 'Filter by marking', 'Filter by author', 'Clear all filters',
+      'Filter by type', 'Filter by linked entity', 'Time range', 'Filter by marking', 'Filter by author', 'Clear all filters',
     ]);
     // Enabled: the name, then what the filter does.
     expect(await tooltipOf('Filter by type')).toBe(`Filter by type${TYPE_DESCRIPTION}`);
+    expect(await tooltipOf('Filter by linked entity')).toBe(`Filter by linked entity${LINKED_ENTITY_DESCRIPTION}`);
     expect(await tooltipOf('Time range')).toBe(`Time range${TIME_RANGE_DESCRIPTION}`);
     expect(await tooltipOf('Filter by author')).toBe(`Filter by author${AUTHOR_DESCRIPTION}`);
     expect(await tooltipOf('Filter by marking')).toBe(`Filter by marking${MARKING_DESCRIPTION}`);
@@ -256,10 +258,10 @@ describe('InvestigationMatrixToolbar', () => {
     expect(within(filters).getByRole('button', { name: 'Clear all filters' })).toHaveAttribute('aria-disabled', 'true');
     expect(await tooltipOf('Clear all filters')).toBe('Clear all filtersNo filter is active');
 
-    // Without any scoring link, the four filters have nothing to act on, for one same reason.
+    // Without any scoring link, the five filters have nothing to act on, for one same reason.
     rerender(<FilteredToolbar options={NO_FILTER_OPTIONS} />);
     const noLink = 'No attack pattern is linked to an entity in this investigation';
-    for (const name of ['Filter by type', 'Time range', 'Filter by marking', 'Filter by author']) {
+    for (const name of ['Filter by type', 'Filter by linked entity', 'Time range', 'Filter by marking', 'Filter by author']) {
       expect(within(filters).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
       expect(await tooltipOf(name)).toBe(`${name}${noLink}`);
     }

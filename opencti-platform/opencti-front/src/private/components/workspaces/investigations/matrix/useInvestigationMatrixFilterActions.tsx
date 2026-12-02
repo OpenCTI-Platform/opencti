@@ -1,10 +1,11 @@
 import React from 'react';
-import { AccountBalanceOutlined, CenterFocusStrongOutlined, DateRangeOutlined, FilterAltOffOutlined, FilterListOutlined } from '@mui/icons-material';
+import { AccountBalanceOutlined, CenterFocusStrongOutlined, DateRangeOutlined, FilterAltOffOutlined, FilterListOutlined, HubOutlined } from '@mui/icons-material';
 import type { ToolbarAction } from '../../../../../components/graph/ToolbarShell';
 import { countTimeRangeFilters, type GraphTimeRange } from '../../../../../components/graph/utils/graphTimeRange';
 import { useFormatter } from '../../../../../components/i18n';
 import { hasActiveMatrixFilters, type InvestigationMatrixFilters, type MatrixFilterOptions, matrixFiltersInterval, type MatrixRelationshipType } from './matrixFilters';
 import type { MatrixToolbarGroup } from './InvestigationMatrixToolbar';
+import MatrixLinkedEntityPanel from './MatrixLinkedEntityPanel';
 
 const ICON = { fontSize: 'medium' } as const;
 
@@ -35,10 +36,10 @@ export const useInvestigationMatrixFilterActions = ({
   onToggleTimeRange: () => void;
 }): ToolbarAction<MatrixToolbarGroup>[] => {
   const { t_i18n } = useFormatter();
-  const { entityTypes, relationshipTypes, markings, authors } = options;
-  const { disabledEntityTypes, disabledRelationshipTypes, disabledMarkings, disabledCreators } = filters;
+  const { entityTypes, relationshipTypes, markings, authors, linkedEntities } = options;
+  const { disabledEntityTypes, disabledRelationshipTypes, disabledMarkings, disabledCreators, linkedEntityIds } = filters;
   // Every scoring link lists its type, and at least "None" as marking and as author: without any link,
-  // the type, marking, author and time range filters have nothing to act on, for one same reason.
+  // the type, linked entity, marking, author and time range filters have nothing to act on, for one same reason.
   const noLinkReason = entityTypes.length === 0 ? t_i18n('No attack pattern is linked to an entity in this investigation') : undefined;
 
   const typeOptions = [
@@ -60,6 +61,7 @@ export const useInvestigationMatrixFilterActions = ({
   const unselectedCount = (items: { selected: boolean }[]) => items.filter(({ selected }) => !selected).length;
   const markingOptions = markings.map(({ id, definition }) => ({ key: id, label: definition, selected: !disabledMarkings.includes(id) }));
   const authorOptions = authors.map(({ id, name }) => ({ key: id, label: name, selected: !disabledCreators.includes(id) }));
+  const pickedLinkedEntities = linkedEntities.filter(({ id }) => linkedEntityIds.includes(id)).length;
 
   return [
     {
@@ -81,6 +83,23 @@ export const useInvestigationMatrixFilterActions = ({
           else onChange({ disabledEntityTypes: toggle(disabledEntityTypes, type) });
         },
       },
+    },
+    {
+      id: 'filter-linked-entities',
+      group: 'filters',
+      priority: 80,
+      label: t_i18n('Filter by linked entity'),
+      description: t_i18n('Count only the threat actors, intrusion sets, reports and other entities you pick. With none picked, all of them count.'),
+      icon: <HubOutlined {...ICON} />,
+      badge: pickedLinkedEntities,
+      disabledReason: noLinkReason,
+      panel: () => (
+        <MatrixLinkedEntityPanel
+          options={linkedEntities}
+          selectedIds={linkedEntityIds}
+          onChange={(ids) => onChange({ linkedEntityIds: ids })}
+        />
+      ),
     },
     {
       id: 'time-range',

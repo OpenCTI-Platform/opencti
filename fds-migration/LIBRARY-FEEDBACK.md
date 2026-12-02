@@ -813,6 +813,18 @@ anchored to a toolbar button. Until the library has a popover, that panel is a
 MUI `Popover` too. It must not trap focus, and the keys typed in its fields must
 not reach the toolbar's roving focus.
 
+**Built, 2026-12-02:** the toolbar shell's `panel` action kind
+(`components/graph/components/ToolbarPanelItem.tsx`, used by the shared
+`ToolbarShell`) opens the panel in a MUI `Popover` anchored above its button,
+with `disableEnforceFocus` and `disableScrollLock`; the linked-entity filter of
+the matrix (`MatrixLinkedEntityPanel.tsx`) is its first panel. A library popover
+replacing it must offer what this one needed: an anchor read through a function
+(the button is redrawn when its badge appears), Escape left to a field that
+handles it first (a `Combobox` closing its list marks the key as handled), and
+no focus trap, since the `Combobox` list is portalled outside the panel. MUI
+still hides the rest of the page from assistive technologies while it is open
+(`ModalManager` has no opt-out in MUI 9): a library popover should not.
+
 **Not exempted, and now closed:** `Stack` and `Box` were still inside the NLQ
 toggle — MUI layout, not the control. Replaced by plain elements at the same
 geometry (4px caret margin and padding, unchanged 1px divider). The guard reads
