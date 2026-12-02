@@ -18305,6 +18305,7 @@ export type Mutation = {
   securityPlatformRelationDelete?: Maybe<SecurityPlatform>;
   sendUserMail?: Maybe<Scalars['Boolean']['output']>;
   sessionKill?: Maybe<Scalars['ID']['output']>;
+  sessionPresenceSettingsEdit?: Maybe<SessionPresenceSettings>;
   setWorkflowStatus: WorkflowTriggerResult;
   settingsEdit?: Maybe<SettingsEditMutations>;
   setupEnterpriseLicense?: Maybe<Settings>;
@@ -20612,6 +20613,11 @@ export type MutationSendUserMailArgs = {
 
 export type MutationSessionKillArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationSessionPresenceSettingsEditArgs = {
+  input: SessionPresenceSettingsInput;
 };
 
 
@@ -25980,6 +25986,7 @@ export type Query = {
   securityOrganizations?: Maybe<OrganizationConnection>;
   securityPlatform?: Maybe<SecurityPlatform>;
   securityPlatforms?: Maybe<SecurityPlatformConnection>;
+  sessionPresenceSettings?: Maybe<SessionPresenceSettings>;
   sessions?: Maybe<Array<Maybe<UserSession>>>;
   settings: Settings;
   smtpConfiguration?: Maybe<SmtpConfiguration>;
@@ -32306,6 +32313,17 @@ export type SessionDetail = {
   ttl?: Maybe<Scalars['Int']['output']>;
 };
 
+export type SessionPresenceSettings = {
+  __typename?: 'SessionPresenceSettings';
+  enabled: Scalars['Boolean']['output'];
+  manager_enabled: Scalars['Boolean']['output'];
+  supported: Scalars['Boolean']['output'];
+};
+
+export type SessionPresenceSettingsInput = {
+  enabled?: InputMaybe<Scalars['Boolean']['input']>;
+};
+
 export type Settings = BasicObject & InternalObject & IntlSettings & ThemeSettings & {
   __typename?: 'Settings';
   activity_listeners?: Maybe<Array<Member>>;
@@ -32389,9 +32407,6 @@ export type Settings = BasicObject & InternalObject & IntlSettings & ThemeSettin
   platform_session_idle_timeout?: Maybe<Scalars['Int']['output']>;
   platform_session_max_concurrent?: Maybe<Scalars['Int']['output']>;
   platform_session_max_lifetime?: Maybe<Scalars['Int']['output']>;
-  platform_session_presence_enabled: Scalars['Boolean']['output'];
-  platform_session_presence_manager_enabled: Scalars['Boolean']['output'];
-  platform_session_presence_supported: Scalars['Boolean']['output'];
   platform_session_timeout?: Maybe<Scalars['Int']['output']>;
   platform_theme?: Maybe<Theme>;
   platform_time_format?: Maybe<TimeFormat>;
@@ -42963,6 +42978,8 @@ export type ResolversTypes = ResolversObject<{
   SecurityPlatformOrdering: SecurityPlatformOrdering;
   SendUserMailInput: SendUserMailInput;
   SessionDetail: ResolverTypeWrapper<SessionDetail>;
+  SessionPresenceSettings: ResolverTypeWrapper<SessionPresenceSettings>;
+  SessionPresenceSettingsInput: SessionPresenceSettingsInput;
   Settings: ResolverTypeWrapper<Omit<Settings, 'activity_listeners' | 'editContext' | 'messages_administration' | 'platform_critical_alerts' | 'platform_ip_whitelist_exclusions' | 'platform_messages' | 'platform_organization' | 'platform_theme'> & { activity_listeners?: Maybe<Array<ResolversTypes['Member']>>, editContext?: Maybe<Array<ResolversTypes['EditUserContext']>>, messages_administration?: Maybe<Array<ResolversTypes['SettingsMessage']>>, platform_critical_alerts: Array<ResolversTypes['PlatformCriticalAlert']>, platform_ip_whitelist_exclusions?: Maybe<Array<ResolversTypes['Member']>>, platform_messages?: Maybe<Array<ResolversTypes['SettingsMessage']>>, platform_organization?: Maybe<ResolversTypes['Organization']>, platform_theme?: Maybe<ResolversTypes['Theme']> }>;
   SettingsEditMutations: ResolverTypeWrapper<Omit<SettingsEditMutations, 'contextClean' | 'contextPatch' | 'deleteCountriesCustomFile' | 'deleteMapCustomFile' | 'deleteMessage' | 'editMessage' | 'fieldPatch' | 'updateCertAuth' | 'updateHeaderAuth' | 'updateLocalAuth' | 'uploadCountriesCustomFile' | 'uploadMapCustomFile'> & { contextClean?: Maybe<ResolversTypes['Settings']>, contextPatch?: Maybe<ResolversTypes['Settings']>, deleteCountriesCustomFile?: Maybe<ResolversTypes['Settings']>, deleteMapCustomFile?: Maybe<ResolversTypes['Settings']>, deleteMessage?: Maybe<ResolversTypes['Settings']>, editMessage?: Maybe<ResolversTypes['Settings']>, fieldPatch?: Maybe<ResolversTypes['Settings']>, updateCertAuth?: Maybe<ResolversTypes['Settings']>, updateHeaderAuth?: Maybe<ResolversTypes['Settings']>, updateLocalAuth?: Maybe<ResolversTypes['Settings']>, uploadCountriesCustomFile?: Maybe<ResolversTypes['Settings']>, uploadMapCustomFile?: Maybe<ResolversTypes['Settings']> }>;
   SettingsMessage: ResolverTypeWrapper<Omit<SettingsMessage, 'recipients'> & { recipients?: Maybe<Array<ResolversTypes['Member']>> }>;
@@ -44108,6 +44125,8 @@ export type ResolversParentTypes = ResolversObject<{
   SecurityPlatformEdge: Omit<SecurityPlatformEdge, 'node'> & { node: ResolversParentTypes['SecurityPlatform'] };
   SendUserMailInput: SendUserMailInput;
   SessionDetail: SessionDetail;
+  SessionPresenceSettings: SessionPresenceSettings;
+  SessionPresenceSettingsInput: SessionPresenceSettingsInput;
   Settings: Omit<Settings, 'activity_listeners' | 'editContext' | 'messages_administration' | 'platform_critical_alerts' | 'platform_ip_whitelist_exclusions' | 'platform_messages' | 'platform_organization' | 'platform_theme'> & { activity_listeners?: Maybe<Array<ResolversParentTypes['Member']>>, editContext?: Maybe<Array<ResolversParentTypes['EditUserContext']>>, messages_administration?: Maybe<Array<ResolversParentTypes['SettingsMessage']>>, platform_critical_alerts: Array<ResolversParentTypes['PlatformCriticalAlert']>, platform_ip_whitelist_exclusions?: Maybe<Array<ResolversParentTypes['Member']>>, platform_messages?: Maybe<Array<ResolversParentTypes['SettingsMessage']>>, platform_organization?: Maybe<ResolversParentTypes['Organization']>, platform_theme?: Maybe<ResolversParentTypes['Theme']> };
   SettingsEditMutations: Omit<SettingsEditMutations, 'contextClean' | 'contextPatch' | 'deleteCountriesCustomFile' | 'deleteMapCustomFile' | 'deleteMessage' | 'editMessage' | 'fieldPatch' | 'updateCertAuth' | 'updateHeaderAuth' | 'updateLocalAuth' | 'uploadCountriesCustomFile' | 'uploadMapCustomFile'> & { contextClean?: Maybe<ResolversParentTypes['Settings']>, contextPatch?: Maybe<ResolversParentTypes['Settings']>, deleteCountriesCustomFile?: Maybe<ResolversParentTypes['Settings']>, deleteMapCustomFile?: Maybe<ResolversParentTypes['Settings']>, deleteMessage?: Maybe<ResolversParentTypes['Settings']>, editMessage?: Maybe<ResolversParentTypes['Settings']>, fieldPatch?: Maybe<ResolversParentTypes['Settings']>, updateCertAuth?: Maybe<ResolversParentTypes['Settings']>, updateHeaderAuth?: Maybe<ResolversParentTypes['Settings']>, updateLocalAuth?: Maybe<ResolversParentTypes['Settings']>, uploadCountriesCustomFile?: Maybe<ResolversParentTypes['Settings']>, uploadMapCustomFile?: Maybe<ResolversParentTypes['Settings']> };
   SettingsMessage: Omit<SettingsMessage, 'recipients'> & { recipients?: Maybe<Array<ResolversParentTypes['Member']>> };
@@ -51105,6 +51124,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   securityPlatformRelationDelete?: Resolver<Maybe<ResolversTypes['SecurityPlatform']>, ParentType, ContextType, RequireFields<MutationSecurityPlatformRelationDeleteArgs, 'id' | 'relationship_type' | 'toId'>>;
   sendUserMail?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType, RequireFields<MutationSendUserMailArgs, 'input'>>;
   sessionKill?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationSessionKillArgs, 'id'>>;
+  sessionPresenceSettingsEdit?: Resolver<Maybe<ResolversTypes['SessionPresenceSettings']>, ParentType, ContextType, RequireFields<MutationSessionPresenceSettingsEditArgs, 'input'>>;
   setWorkflowStatus?: Resolver<ResolversTypes['WorkflowTriggerResult'], ParentType, ContextType, RequireFields<MutationSetWorkflowStatusArgs, 'applyTransitionActions' | 'entityId' | 'targetStatusId'>>;
   settingsEdit?: Resolver<Maybe<ResolversTypes['SettingsEditMutations']>, ParentType, ContextType, RequireFields<MutationSettingsEditArgs, 'id'>>;
   setupEnterpriseLicense?: Resolver<Maybe<ResolversTypes['Settings']>, ParentType, ContextType, RequireFields<MutationSetupEnterpriseLicenseArgs, 'input'>>;
@@ -52993,6 +53013,7 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   securityOrganizations?: Resolver<Maybe<ResolversTypes['OrganizationConnection']>, ParentType, ContextType, Partial<QuerySecurityOrganizationsArgs>>;
   securityPlatform?: Resolver<Maybe<ResolversTypes['SecurityPlatform']>, ParentType, ContextType, RequireFields<QuerySecurityPlatformArgs, 'id'>>;
   securityPlatforms?: Resolver<Maybe<ResolversTypes['SecurityPlatformConnection']>, ParentType, ContextType, Partial<QuerySecurityPlatformsArgs>>;
+  sessionPresenceSettings?: Resolver<Maybe<ResolversTypes['SessionPresenceSettings']>, ParentType, ContextType>;
   sessions?: Resolver<Maybe<Array<Maybe<ResolversTypes['UserSession']>>>, ParentType, ContextType>;
   settings?: Resolver<ResolversTypes['Settings'], ParentType, ContextType>;
   smtpConfiguration?: Resolver<Maybe<ResolversTypes['SmtpConfiguration']>, ParentType, ContextType>;
@@ -54048,6 +54069,12 @@ export type SessionDetailResolvers<ContextType = any, ParentType extends Resolve
   ttl?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
 }>;
 
+export type SessionPresenceSettingsResolvers<ContextType = any, ParentType extends ResolversParentTypes['SessionPresenceSettings'] = ResolversParentTypes['SessionPresenceSettings']> = ResolversObject<{
+  enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  manager_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  supported?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+}>;
+
 export type SettingsResolvers<ContextType = any, ParentType extends ResolversParentTypes['Settings'] = ResolversParentTypes['Settings']> = ResolversObject<{
   activity_listeners?: Resolver<Maybe<Array<ResolversTypes['Member']>>, ParentType, ContextType>;
   analytics_google_analytics_v4?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
@@ -54127,9 +54154,6 @@ export type SettingsResolvers<ContextType = any, ParentType extends ResolversPar
   platform_session_idle_timeout?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   platform_session_max_concurrent?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   platform_session_max_lifetime?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
-  platform_session_presence_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  platform_session_presence_manager_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
-  platform_session_presence_supported?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   platform_session_timeout?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   platform_theme?: Resolver<Maybe<ResolversTypes['Theme']>, ParentType, ContextType>;
   platform_time_format?: Resolver<Maybe<ResolversTypes['TimeFormat']>, ParentType, ContextType>;
@@ -57726,6 +57750,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   SecurityPlatformConnection?: SecurityPlatformConnectionResolvers<ContextType>;
   SecurityPlatformEdge?: SecurityPlatformEdgeResolvers<ContextType>;
   SessionDetail?: SessionDetailResolvers<ContextType>;
+  SessionPresenceSettings?: SessionPresenceSettingsResolvers<ContextType>;
   Settings?: SettingsResolvers<ContextType>;
   SettingsEditMutations?: SettingsEditMutationsResolvers<ContextType>;
   SettingsMessage?: SettingsMessageResolvers<ContextType>;

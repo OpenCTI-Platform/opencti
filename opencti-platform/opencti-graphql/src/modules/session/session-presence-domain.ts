@@ -1,15 +1,16 @@
 import { v4 as uuidv4 } from 'uuid';
 import conf, { getStoppingState, isFeatureEnabled, logApp, SESSION_PRESENCE_FEATURE_FLAG } from '../../config/conf';
 import { findSessionByRawId, killSessionByRawId } from '../../database/session';
-import { getEntityFromCache } from '../../database/cache';
 import { getClusterInstances } from '../../database/redis';
 import { isModuleActivated } from '../../database/cluster-module';
-import { ENTITY_TYPE_SETTINGS } from '../../schema/internalObject';
 import { executionContext, SYSTEM_USER } from '../../utils/access';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { meterManager } from '../../config/tracing';
-import type { BasicStoreSettings } from '../../types/settings';
-import type { PresenceOrigin } from './session-presence-types';
+import type { SessionPresenceSettingsInput } from '../../generated/graphql';
+import type { AuthContext, AuthUser } from '../../types/user';
+import { editSettingsAttribute, readSettingsAttribute } from '../settings/settings-attributes';
+import { sessionPresenceSettingsAttribute } from './session-presence-attributes';
+import type { PresenceOrigin, SessionPresenceSettings } from './session-presence-types';
 import {
   checkSessionLeases,
   findDueSessions,
@@ -47,13 +48,17 @@ const nodeConnections = new Map<string, { sessionId: string; origin: PresenceOri
 let renewTimer: NodeJS.Timeout | undefined;
 let isMultiNodeWarned = false;
 
+const readSessionPresenceSettings = (context: AuthContext, user: AuthUser) => {
+  return readSettingsAttribute<SessionPresenceSettings>(context, user, sessionPresenceSettingsAttribute.name);
+};
+
 const isSessionPresenceEnabled = async () => {
   if (!isFeatureEnabled(SESSION_PRESENCE_FEATURE_FLAG)) {
     return false;
   }
   const context = executionContext('session_presence');
-  const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
-  return settings.platform_session_presence_enabled === true;
+  const settings = await readSessionPresenceSettings(context, SYSTEM_USER);
+  return settings?.enabled === true;
 };
 
 // With the shared session store (default), any node can logout any session.
@@ -81,6 +86,36 @@ const isLogoutSupported = async () => {
   }
   return isSupported;
 };
+
+// region settings
+// The setting, with the status of the cluster computed at read time: both tell whether a session is logged out
+const toGraphqlSessionPresenceSettings = async (settings: SessionPresenceSettings | null | undefined) => ({
+  enabled: settings?.enabled === true,
+  manager_enabled: await isSessionPresenceManagerEnabled(),
+  supported: await isSessionPresenceSupported(),
+});
+
+export const getSessionPresenceSettings = async (context: AuthContext, user: AuthUser) => {
+  return toGraphqlSessionPresenceSettings(await readSessionPresenceSettings(context, user));
+};
+
+export const sessionPresenceSettingsEdit = async (context: AuthContext, user: AuthUser, input: SessionPresenceSettingsInput) => {
+  // Fields left out, or sent as null, are kept unchanged
+  const changes = Object.fromEntries(Object.entries(input).filter(([, value]) => value !== null && value !== undefined));
+  // Nothing to change: neither written nor audited
+  if (Object.keys(changes).length === 0) {
+    return getSessionPresenceSettings(context, user);
+  }
+  const edited = await editSettingsAttribute<SessionPresenceSettings>(
+    context,
+    user,
+    sessionPresenceSettingsAttribute.name,
+    async (current) => ({ ...current, ...changes }),
+    { message: `updates \`${Object.keys(changes).join(', ')}\` for \`session presence settings\``, input: changes },
+  );
+  return toGraphqlSessionPresenceSettings(edited);
+};
+// endregion
 
 // region leases of the sockets of this node
 const markOriginSaved = (connectionIds: string[], isOriginSaved: boolean) => {

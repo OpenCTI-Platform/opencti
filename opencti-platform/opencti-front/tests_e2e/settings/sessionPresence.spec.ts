@@ -2,7 +2,7 @@ import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test';
 import { expect, prefixUrl, test } from '../fixtures/baseFixtures';
 import DashboardPage from '../model/dashboard.pageModel';
 import LoginFormPageModel from '../model/form/loginForm.pageModel';
-import { getSettings, patchSettings } from '../dataForTesting/settings.data';
+import { setSessionPresenceEnabled } from '../dataForTesting/settings.data';
 
 // Must match app:session_presence:grace_period of the tested platform
 const GRACE_PERIOD = 30000;
@@ -64,8 +64,6 @@ const isSessionAlive = async (context: BrowserContext) => {
 test.describe('Logout when the last tab is closed', { tag: ['@ce', '@groupff'] }, () => {
   test.describe.configure({ timeout: 5 * 60 * 1000 });
 
-  let settingsId: string;
-
   // The admin session stored for every spec must survive while the feature is on: `page` keeps a tab
   // open on it until the feature is turned off again, as Playwright closes `page` after `afterEach`.
   // Opening that tab also cancels the logout pending since the previous spec closed its last page.
@@ -74,12 +72,11 @@ test.describe('Logout when the last tab is closed', { tag: ['@ce', '@groupff'] }
     await page.goto('/dashboard');
     await expect(new DashboardPage(page).getPage()).toBeVisible();
     await presence;
-    settingsId = (await getSettings(request)).id;
-    await patchSettings(request, settingsId, 'platform_session_presence_enabled', 'true');
+    await setSessionPresenceEnabled(request, true);
   });
 
   test.afterEach(async ({ request }) => {
-    await patchSettings(request, settingsId, 'platform_session_presence_enabled', 'false');
+    await setSessionPresenceEnabled(request, false);
   });
 
   test('should logout a session only once all its tabs are closed', async ({ browser, page }, testInfo) => {
