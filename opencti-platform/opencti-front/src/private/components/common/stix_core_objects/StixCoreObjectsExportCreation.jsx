@@ -107,9 +107,18 @@ const StixCoreObjectsExportCreation = ({
 
   return (
     <ExportContext.Consumer>
-      {({ selectedIds, excludedRelationshipsCount = 0 }) => {
+      {({ selectedIds, excludedRelationshipsCount = 0, mayContainRelationships = false }) => {
         // An empty selection exports everything: when only relationships are selected, there is nothing to export.
         const hasNothingToExport = excludedRelationshipsCount > 0 && selectedIds.length === 0;
+        // Selected relationships: they are surely excluded.
+        // Query export (nothing selected) of a list that may hold relationships: the loaded rows are not the whole
+        // result, so we cannot tell if some are excluded.
+        let relationshipsWarning = null;
+        if (excludedRelationshipsCount > 0) {
+          relationshipsWarning = t_i18n('Relationships will be excluded from the produced export');
+        } else if (mayContainRelationships && selectedIds.length === 0) {
+          relationshipsWarning = t_i18n('Relationships, if any, will be excluded from the produced export');
+        }
         return (
           <Formik
             enableReinitialize={true}
@@ -135,10 +144,10 @@ const StixCoreObjectsExportCreation = ({
                   data-testid="StixCoreObjectsExportCreationDialog"
                   title={<GenerateExportTitle />}
                 >
-                  {excludedRelationshipsCount > 0 && (
+                  {relationshipsWarning && (
                     <Alert
                       style={{ marginBottom: 16 }}
-                      content={t_i18n('Relationships will be excluded from the produced export')}
+                      content={relationshipsWarning}
                     />
                   )}
                   <QueryRenderer

@@ -195,6 +195,7 @@ export interface DataTableFiltersProps {
   availableRelationshipTypes?: string[];
   searchContextFinal?: { entityTypes: string[]; elementId?: string[] | undefined } | undefined;
   exportContext?: { entity_type: string; entity_id?: string };
+  exportMayContainRelationships?: boolean;
   paginationOptions: any;
   currentView?: string;
   additionalHeaderButtons?: ReactNode[];

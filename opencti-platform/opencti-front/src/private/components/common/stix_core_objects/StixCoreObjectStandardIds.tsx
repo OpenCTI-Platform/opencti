@@ -49,21 +49,18 @@ export const StixCoreObjectStandardIds = ({ standardId, stixIds, deleteStixId }:
                 {t_i18n('In OpenCTI, a predictable STIX ID is generated based on one or multiple attributes of the entity.')}
               </TooltipContent>
             </Tooltip>
-            <Security needs={[KNOWLEDGE_KNUPDATE]}>
-              <IconButton
-                variant="tertiary"
-                aria-label={t_i18n('Other STIX IDs')}
-                size="small"
-                disabled={otherStixIds.length === 0}
-                onClick={handleToggleOpenStixIds}
-              >
-                <BrushOutlined
-                  fontSize="small"
-                  color={otherStixIds.length === 0 ? 'inherit' : 'primary'}
-                />
-              </IconButton>
-            </Security>
-
+            <IconButton
+              variant="tertiary"
+              aria-label={t_i18n('Other STIX IDs')}
+              size="small"
+              disabled={otherStixIds.length === 0}
+              onClick={handleToggleOpenStixIds}
+            >
+              <BrushOutlined
+                fontSize="small"
+                color={otherStixIds.length === 0 ? 'inherit' : 'primary'}
+              />
+            </IconButton>
           </>
         )}
       >
@@ -96,12 +93,14 @@ export const StixCoreObjectStandardIds = ({ standardId, stixIds, deleteStixId }:
                     disableGutters={true}
                     dense={true}
                     secondaryAction={deleteStixId && (
-                      <IconButton
-                        aria-label="delete"
-                        onClick={() => deleteStixId(stixId)}
-                      >
-                        <Delete />
-                      </IconButton>
+                      <Security needs={[KNOWLEDGE_KNUPDATE]}>
+                        <IconButton
+                          aria-label="delete"
+                          onClick={() => deleteStixId(stixId)}
+                        >
+                          <Delete />
+                        </IconButton>
+                      </Security>
                     )}
                   >
                     <ListItemText primary={stixId} />

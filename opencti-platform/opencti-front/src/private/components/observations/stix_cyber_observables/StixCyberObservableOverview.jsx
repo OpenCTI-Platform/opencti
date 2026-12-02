@@ -41,10 +41,6 @@ const stixCyberObservableMutation = graphql`
 `;
 
 class StixCyberObservableOverview extends Component {
-  constructor(props) {
-    super(props);
-  }
-
   deleteStixId(stixId) {
     const { stixCyberObservable } = this.props;
     const otherStixIds = stixCyberObservable.x_opencti_stix_ids || [];
