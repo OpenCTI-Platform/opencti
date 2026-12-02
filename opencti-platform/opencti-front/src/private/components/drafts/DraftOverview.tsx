@@ -28,7 +28,7 @@ const DraftOverview: FunctionComponent<DraftOverviewProps> = ({ draft }) => {
             gap: 1,
           }}
         >
-          <DraftDelete draftId={draft.id} currentUserAccessRight={draft.currentUserAccessRight} />
+          <DraftDelete draftId={draft.id} entityId={draft.entity_id} currentUserAccessRight={draft.currentUserAccessRight} />
           <DraftEdition draftId={draft.id} overviewData={draft} />
         </Stack>
       )}

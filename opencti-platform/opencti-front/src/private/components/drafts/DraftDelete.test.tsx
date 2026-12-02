@@ -9,30 +9,47 @@ const deleteDraft = vi.fn();
 vi.mock('./useDeleteDraft', () => ({ default: () => deleteDraft }));
 vi.mock('../../../components/i18n', () => ({ useFormatter: () => ({ t_i18n: (s: string) => s }) }));
 vi.mock('../../../components/DeleteDialog', () => ({
-  default: ({ deletion, submitDelete }: { deletion: { displayDelete: boolean }; submitDelete: (e: unknown) => void }) => (
-    deletion.displayDelete ? <button onClick={submitDelete}>Confirm</button> : null
+  default: ({ deletion, submitDelete, warning }: {
+    deletion: { displayDelete: boolean };
+    submitDelete: (e: unknown) => void;
+    warning?: { message: string };
+  }) => (
+    deletion.displayDelete ? (
+      <>
+        {warning && <p>{warning.message}</p>}
+        <button onClick={submitDelete}>Confirm</button>
+      </>
+    ) : null
   ),
 }));
 vi.mock('@common/button/Button', () => ({
   default: ({ children, onClick }: { children: string; onClick: () => void }) => <button onClick={onClick}>{children}</button>,
 }));
 
+const DRAFT_ID = 'draft-1';
+const OTHER_DRAFT_WARNING = 'You are working in another draft: it will be exited before this draft is deleted.';
+
 const caps = (...names: string[]) => names.map((name) => ({ name }));
 
-const mockMe = (me: { capabilities: string[]; capabilitiesInDraft?: string[]; inDraft: boolean }) => {
+const mockMe = (me: { capabilities: string[]; capabilitiesInDraft?: string[]; draftId?: string }) => {
   vi.mocked(useAuth).mockReturnValue({
     me: {
       id: 'user-1',
       capabilities: caps(...me.capabilities),
       capabilitiesInDraft: caps(...(me.capabilitiesInDraft ?? [])),
-      draftContext: me.inDraft ? { id: 'draft-1' } : null,
+      draftContext: me.draftId ? { id: me.draftId } : null,
     },
   } as unknown as ReturnType<typeof useAuth>);
 };
 
 const renderDelete = (currentUserAccessRight = 'admin') => render(
-  <DraftDelete draftId="draft-1" currentUserAccessRight={currentUserAccessRight} />,
+  <DraftDelete draftId={DRAFT_ID} entityId="entity-1" currentUserAccessRight={currentUserAccessRight} />,
 );
+
+const confirmDelete = () => {
+  fireEvent.click(screen.getByText('Delete'));
+  fireEvent.click(screen.getByText('Confirm'));
+};
 
 describe('DraftDelete', () => {
   beforeEach(() => {
@@ -40,38 +57,58 @@ describe('DraftDelete', () => {
   });
 
   it('is shown when the user can delete knowledge and edit the draft', () => {
-    mockMe({ capabilities: [KNOWLEDGE_KNUPDATE_KNDELETE], inDraft: true });
+    mockMe({ capabilities: [KNOWLEDGE_KNUPDATE_KNDELETE], draftId: DRAFT_ID });
     renderDelete();
     expect(screen.queryByText('Delete')).not.toBeNull();
   });
 
   it('is shown for a bypass user', () => {
-    mockMe({ capabilities: [BYPASS], inDraft: true });
+    mockMe({ capabilities: [BYPASS], draftId: DRAFT_ID });
     renderDelete();
     expect(screen.queryByText('Delete')).not.toBeNull();
   });
 
   it('is hidden when the user can only view the draft', () => {
-    mockMe({ capabilities: [KNOWLEDGE_KNUPDATE_KNDELETE], inDraft: true });
+    mockMe({ capabilities: [KNOWLEDGE_KNUPDATE_KNDELETE], draftId: DRAFT_ID });
     renderDelete('view');
     expect(screen.queryByText('Delete')).toBeNull();
   });
 
   // Deletion happens after exiting the draft, where draft-only capabilities no longer apply.
   it('is hidden when the delete capability is only granted in draft', () => {
-    mockMe({ capabilities: [], capabilitiesInDraft: [KNOWLEDGE_KNUPDATE_KNDELETE], inDraft: true });
+    mockMe({ capabilities: [], capabilitiesInDraft: [KNOWLEDGE_KNUPDATE_KNDELETE], draftId: DRAFT_ID });
     renderDelete();
     expect(screen.queryByText('Delete')).toBeNull();
   });
 
-  it.each(['onCompleted', 'onError'] as const)('deletes the draft on confirm and closes the dialog on %s', (callback) => {
-    mockMe({ capabilities: [KNOWLEDGE_KNUPDATE_KNDELETE], inDraft: true });
+  // Exiting this draft replaces its pages with a loader, which unmounts the dialog.
+  it('closes the dialog at once when deleting the draft the user is in', () => {
+    mockMe({ capabilities: [KNOWLEDGE_KNUPDATE_KNDELETE], draftId: DRAFT_ID });
+    renderDelete();
+
+    expect(screen.queryByText(OTHER_DRAFT_WARNING)).toBeNull();
+    confirmDelete();
+    expect(deleteDraft).toHaveBeenCalledWith({ id: DRAFT_ID, entityId: 'entity-1' });
+    expect(deleteDraft.mock.calls[0][1]).toBeUndefined();
+    expect(screen.queryByText('Confirm')).toBeNull();
+  });
+
+  it('warns that deleting a draft exits the other draft the user is in', () => {
+    mockMe({ capabilities: [KNOWLEDGE_KNUPDATE_KNDELETE], draftId: 'draft-2' });
     renderDelete();
 
     fireEvent.click(screen.getByText('Delete'));
-    fireEvent.click(screen.getByText('Confirm'));
+    expect(screen.queryByText(OTHER_DRAFT_WARNING)).not.toBeNull();
+  });
+
+  it.each(['onCompleted', 'onError'] as const)('keeps the dialog open until the deletion ends, then closes it on %s', (callback) => {
+    mockMe({ capabilities: [KNOWLEDGE_KNUPDATE_KNDELETE] });
+    renderDelete();
+
+    confirmDelete();
     expect(deleteDraft).toHaveBeenCalledTimes(1);
-    expect(deleteDraft.mock.calls[0][0]).toBe('draft-1');
+    expect(deleteDraft.mock.calls[0][0]).toEqual({ id: DRAFT_ID, entityId: 'entity-1' });
+    expect(screen.queryByText('Confirm')).not.toBeNull();
 
     act(() => deleteDraft.mock.calls[0][1][callback]());
     expect(screen.queryByText('Confirm')).toBeNull();

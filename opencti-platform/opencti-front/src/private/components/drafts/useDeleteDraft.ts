@@ -3,6 +3,7 @@ import { graphql } from 'react-relay';
 import { useNavigate } from 'react-router';
 import { useDeleteDraftMutation } from '@components/drafts/__generated__/useDeleteDraftMutation.graphql';
 import { useFormatter } from '../../../components/i18n';
+import { MESSAGING$ } from '../../../relay/environment';
 import useApiMutation from '../../../utils/hooks/useApiMutation';
 import useDraftContext from '../../../utils/hooks/useDraftContext';
 import useSwitchDraft from './useSwitchDraft';
@@ -15,13 +16,19 @@ const deleteDraftMutation = graphql`
 
 const DRAFT_LIST_PATH = '/dashboard/data/import/draft';
 
+export interface DraftToDelete {
+  id: string;
+  // Drafts created from an entity are listed on that entity, not in the global draft list.
+  entityId?: string | null;
+}
+
 interface DeleteDraftArgs {
   onCompleted?: () => void;
   onError?: (error: Error) => void;
 }
 
 /**
- * Deletes a draft from its own pages, then goes back to the draft list.
+ * Deletes a draft from its own pages, then leaves the draft pages, as DraftExit does.
  * The backend refuses draftWorkspaceDelete while the user has a draft context,
  * so when the user is in a draft it is exited first.
  */
@@ -42,16 +49,19 @@ const useDeleteDraft = () => {
 
   const isInDraft = !!draftContext?.id;
 
-  return useCallback((draftId: string, { onCompleted, onError }: DeleteDraftArgs = {}) => {
+  return useCallback(({ id, entityId }: DraftToDelete, { onCompleted, onError }: DeleteDraftArgs = {}) => {
+    const exitPath = entityId ? `/dashboard/id/${entityId}` : DRAFT_LIST_PATH;
     const deleteDraft = () => commitDeletion({
-      variables: { id: draftId },
+      variables: { id },
+      // Lists load store-and-network: drop the record so the deleted draft is not shown from the cache.
+      updater: (store) => store.delete(id),
       onCompleted: () => {
-        navigate(DRAFT_LIST_PATH);
+        navigate(exitPath);
         onCompleted?.();
       },
       onError: (error) => {
-        // If the draft was exited, the current page no longer applies: go to the list so the user can retry there.
-        if (isInDraft) navigate(DRAFT_LIST_PATH);
+        // If the draft was exited, the current page no longer applies: go where the draft is listed so the user can retry there.
+        if (isInDraft) navigate(exitPath);
         onError?.(error);
       },
     });
@@ -60,7 +70,16 @@ const useDeleteDraft = () => {
       return;
     }
     exitDraft({
-      onCompleted: deleteDraft,
+      // Relay calls onCompleted even when meEdit returns errors: only delete once the exit is confirmed.
+      onCompleted: (_response, errors) => {
+        if (errors?.length) {
+          const message = errors.map((e) => e.message).join(', ');
+          MESSAGING$.notifyError(message);
+          onError?.(new Error(message));
+          return;
+        }
+        deleteDraft();
+      },
       onError: (error) => onError?.(error),
     });
   }, [isInDraft, exitDraft, commitDeletion, navigate]);

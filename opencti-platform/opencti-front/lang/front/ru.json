@@ -7082,6 +7082,7 @@
   "You are not authorized to see this data.": "Вы не имеете права просматривать эти данные.",
   "You are now in Draft Mode": "Теперь вы находитесь в режиме черновика",
   "You are trying to check the security posture of your organization against this threat intelligence set of knowledge using the OpenBAS platform.": "С помощью платформы OpenBAS вы пытаетесь проверить уровень безопасности вашей организации на основе этого набора знаний об угрозах.",
+  "You are working in another draft: it will be exited before this draft is deleted.": "Вы работаете в другом черновике: перед удалением этого черновика вы выйдете из него.",
   "You can break this dataset down into one series per field value in the Parameters step.": "На шаге «Параметры» этот набор данных можно разбить на серии по значениям поля.",
   "You can configure your platform to consume OpenCTI Streams. A list of public and commercial native feeds is available in the": "Вы можете настроить свою платформу на потребление потоков OpenCTI. Список публичных и коммерческих нативных потоков доступен в разделе",
   "You can enable/disable default values for marking in the customization of each entity type.": "Вы можете включить/отключить значения по умолчанию для маркировки в настройке каждого типа сущности.",
