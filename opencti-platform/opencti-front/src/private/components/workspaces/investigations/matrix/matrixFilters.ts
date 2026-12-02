@@ -77,6 +77,10 @@ const linkAuthors = (link: ScoringLink, noneLabel = '') => linkElements(link).ma
 
 const relationshipDate = (relationship: ObjectToParse) => jsDate(defaultDate(relationship));
 
+// An attack pattern is a linked entity only through a "uses" between two of them. Picked, it would drop that relationship
+// and keep nothing else: it is not offered, and a stored id of one picks nothing.
+const isLinkedEntityOption = (entity: ObjectToParse) => entity.entity_type !== 'Attack-Pattern';
+
 // One pass, first occurrence kept: an investigation can hold thousands of scoring links.
 const uniqueById = <T extends { id: string }>(items: T[]) => {
   const seen = new Set<string>();
@@ -97,7 +101,7 @@ export const getMatrixFilterOptions = (links: ScoringLink[], noneLabel: string):
       .sort((a, b) => a.definition.localeCompare(b.definition)),
     authors: uniqueById(links.flatMap((link) => linkAuthors(link, noneLabel)))
       .sort((a, b) => a.name.localeCompare(b.name)),
-    linkedEntities: uniqueById(links.map(({ entity }) => entity))
+    linkedEntities: uniqueById(links.map(({ entity }) => entity).filter(isLinkedEntityOption))
       .map((entity) => ({ id: entity.id, name: getMainRepresentative(entity), entity_type: entity.entity_type }))
       .sort((a, b) => a.entity_type.localeCompare(b.entity_type) || a.name.localeCompare(b.name)),
     // One entry per relationship, even when it scores both of its ends.
@@ -120,10 +124,10 @@ export const matrixFiltersInterval = (filters: InvestigationMatrixFilters): [Dat
   return filters.timeRange ? [jsDate(filters.timeRange[0]), jsDate(filters.timeRange[1])] : undefined;
 };
 
-// The picked linked entities still in the links: a stale id picks nothing. None left = every entity counts.
+// The picked linked entities still offered: a stale id picks nothing. None left = every entity counts.
 const pickedEntityIds = (links: ScoringLink[], filters: InvestigationMatrixFilters): Set<string> | undefined => {
   if (filters.linkedEntityIds.length === 0) return undefined;
-  const linked = new Set(links.map(({ entity }) => entity.id));
+  const linked = new Set(links.filter(({ entity }) => isLinkedEntityOption(entity)).map(({ entity }) => entity.id));
   const picked = new Set(filters.linkedEntityIds.filter((id) => linked.has(id)));
   return picked.size > 0 ? picked : undefined;
 };

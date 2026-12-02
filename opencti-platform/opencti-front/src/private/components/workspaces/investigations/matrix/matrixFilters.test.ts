@@ -174,11 +174,12 @@ describe('filterScoringLinks', () => {
     expect(keptIds(OBJECTS, filters({ linkedEntityIds: ['gone', 'report'] }))).toEqual(['contains-1']);
   });
 
-  it('drops a uses between two attack patterns when only one of its ends is picked', () => {
+  it('ignores a picked attack pattern, which is not a linked entity option', () => {
     const ap2 = ap('ap2');
     const objects = [AP1, ap2, INTRUSION_SET, USES, rel('ap-uses-ap', 'uses', 'ap1', 'ap2')];
-    expect(keptIds(objects, filters({ linkedEntityIds: ['ap2'] }))).toEqual([]);
-    expect(keptIds(objects, filters({ linkedEntityIds: ['ap1', 'ap2'] }))).toEqual(['ap-uses-ap']);
+    expect(keptIds(objects, filters({ linkedEntityIds: ['ap2'] }))).toEqual(['uses-1', 'ap-uses-ap']);
+    // A picked intrusion set drops the uses between the two attack patterns: neither end is picked.
+    expect(keptIds(objects, filters({ linkedEntityIds: ['ap2', 'is-a'] }))).toEqual(['uses-1']);
   });
 });
 
@@ -286,7 +287,7 @@ describe('getMatrixFilterOptions', () => {
     ]);
   });
 
-  it('lists each linked entity once, sorted by entity type then name', () => {
+  it('lists each linked entity once, sorted by entity type then name, attack patterns left out', () => {
     const malware = entity('malware', 'Malware');
     const apt = { ...entity('is-z', 'Intrusion-Set'), name: 'APT Z' } as ObjectToParse;
     const ap2 = ap('ap2');
@@ -302,6 +303,8 @@ describe('getMatrixFilterOptions', () => {
       rel('uses-z', 'uses', 'is-z', 'ap1'),
       rel('uses-again', 'uses', 'is-a', 'ap2'),
       rel('uses-malware', 'uses', 'malware', 'ap2'),
+      // Each attack pattern is the linked entity of the other here: neither is offered.
+      rel('ap-uses-ap', 'uses', 'ap1', 'ap2'),
     ];
     expect(getMatrixFilterOptions(getScoringLinks(objects), 'None').linkedEntities).toEqual([
       { id: 'is-z', name: 'APT Z', entity_type: 'Intrusion-Set' },

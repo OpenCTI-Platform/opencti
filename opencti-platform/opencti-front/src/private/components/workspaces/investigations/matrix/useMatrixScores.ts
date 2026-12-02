@@ -3,8 +3,9 @@ import { useFormatter } from '../../../../../components/i18n';
 import { scoreLinks, type ScoringLink } from './ttpAnalyser';
 import { computeHeatScale } from './heatScale';
 import { buildCellDecorations, type MatrixTechniqueNode } from './buildCellDecorations';
-import { getHiddenByFilters, type InvestigationAttackPattern } from './investigationMatrixUtils';
+import type { InvestigationAttackPattern } from './investigationMatrixUtils';
 import { applyFrequencyFilter, clampFrequency, filterScoringLinks, hasActiveMatrixFilters, type InvestigationMatrixFilters } from './matrixFilters';
+import useHiddenByFilters from './useHiddenByFilters';
 
 interface MatrixScoresInput {
   /** Every scoring link of the investigation; the filters are applied here. */
@@ -16,8 +17,6 @@ interface MatrixScoresInput {
   techniques: MatrixTechniqueNode[];
   heatmapSelected: boolean;
 }
-
-const NO_HIDDEN_IDS: ReadonlySet<string> = new Set();
 
 /**
  * The scores of the matrix: links kept by the filters, scored, cut at the minimum frequency, put on the heat scale of the kill chain shown,
@@ -37,18 +36,7 @@ const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniq
   const minFrequency = clampFrequency(filters.minFrequency, frequencyMax);
   const usage = useMemo(() => applyFrequencyFilter(keptUsage, minFrequency), [keptUsage, minFrequency]);
 
-  // An attack pattern linked to an entity before the filters and not after them is hidden: not highlighted, counted in the note.
-  // One with no link at all is never hidden.
-  const hiddenIds = useMemo<ReadonlySet<string>>(() => {
-    if (usage === unfilteredUsage) return NO_HIDDEN_IDS;
-    return new Set(getHiddenByFilters(attackPatterns, unfilteredUsage, usage).map(({ id }) => id));
-  }, [attackPatterns, unfilteredUsage, usage]);
-  const shownAttackPatterns = useMemo(
-    () => (hiddenIds.size === 0 ? attackPatterns : attackPatterns.filter(({ id }) => !hiddenIds.has(id))),
-    [attackPatterns, hiddenIds],
-  );
-  // The hidden ones outside the kill chain are already counted as such in the note.
-  const hiddenByFilters = useMemo(() => [...hiddenIds].filter((id) => techniqueIds.has(id)).length, [hiddenIds, techniqueIds]);
+  const { shownAttackPatterns, hiddenByFilters } = useHiddenByFilters({ attackPatterns, unfilteredUsage, usage, techniqueIds });
 
   const heatScale = useMemo(() => computeHeatScale(usage, techniqueIds), [usage, techniqueIds]);
   const hasScores = !isEmpty && heatScale.max > 0;
@@ -84,7 +72,6 @@ const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniq
     cellDecorations,
     frequencyMax,
     appliedMinFrequency: minFrequency,
-    hiddenIds,
     shownAttackPatterns,
     hiddenByFilters,
   };

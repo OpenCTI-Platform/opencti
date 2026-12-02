@@ -15,8 +15,8 @@ const toggle = <T extends string>(list: T[], item: T): T[] => {
 };
 
 /**
- * The filters of the matrix toolbar, as the graph's: same ids, priorities and icons, but they act on
- * the matrix filters of the investigation and never on the graph state.
+ * The filters of the matrix toolbar. Those the graph also has keep its ids, priorities and icons; the linked entity
+ * and frequency filters are the matrix's own. All act on the matrix filters of the investigation, never on the graph state.
  */
 export const useInvestigationMatrixFilterActions = ({
   options,
@@ -61,7 +61,8 @@ export const useInvestigationMatrixFilterActions = ({
     })),
   ];
   // The badges count what is filtered out among what the investigation holds: a stored id of a marking
-  // or a type no longer in it filters nothing. "Clear all filters" still follows every stored filter.
+  // or a type no longer in it filters nothing, nor does a stored minimum frequency applied as 1.
+  // "Clear all filters" still follows every stored filter.
   const unselectedCount = (items: { selected: boolean }[]) => items.filter(({ selected }) => !selected).length;
   const markingOptions = markings.map(({ id, definition }) => ({ key: id, label: definition, selected: !disabledMarkings.includes(id) }));
   const authorOptions = authors.map(({ id, name }) => ({ key: id, label: name, selected: !disabledCreators.includes(id) }));
@@ -112,7 +113,7 @@ export const useInvestigationMatrixFilterActions = ({
       label: t_i18n('Filter by frequency'),
       description: t_i18n('Hide the techniques linked to fewer entities than the minimum you set, counted after the other filters.'),
       icon: <BarChartOutlined {...ICON} />,
-      badge: filters.minFrequency ? 1 : 0,
+      badge: frequency.value > 1 ? 1 : 0,
       disabledReason: noLinkReason,
       panel: () => (
         <MatrixFrequencyPanel

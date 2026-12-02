@@ -645,6 +645,8 @@ describe('InvestigationMatrix', () => {
       await toggleOption(user, 'Filter by marking', 'TLP:GREEN');
       expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 1 entity' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'T1002 - Parent, linked to 1 entity' })).toBeInTheDocument();
+      // Applied as 1, the minimum hides nothing: only the marking filter shows a badge.
+      expect(within(matrixToolbar()).getAllByText('1 in use')).toHaveLength(1);
 
       await user.click(filterButton('Filter by frequency'));
       const panel = await screen.findByRole('dialog', { name: 'Filter by frequency' });
@@ -652,6 +654,20 @@ describe('InvestigationMatrix', () => {
       expect(within(panel).getByRole('spinbutton', { name: 'Minimum frequency value' })).toHaveValue(1);
       // The stored minimum is kept: it applies again once the other filters leave higher scores.
       expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').minFrequency).toBe(2);
+    });
+
+    it('shows no badge for a stored minimum applied as 1, and still clears it', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ minFrequency: 2 }));
+      // One link: no technique counts more than one entity.
+      const objects = [attackPattern(PLACED_ID, 'Placed'), intrusionSet('is-a', 'APT A'), uses('rel-1', 'is-a', PLACED_ID)];
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      expect(within(matrixToolbar()).queryByText(/in use$/)).toBeNull();
+      // As for a stored marking no longer in the investigation, "Clear all filters" follows the stored filter.
+      expect(filterButton('Clear all filters')).not.toHaveAttribute('aria-disabled');
+      await user.click(filterButton('Clear all filters'));
+      expect(filterButton('Clear all filters')).toHaveAttribute('aria-disabled', 'true');
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').minFrequency).toBeUndefined();
     });
 
     it('takes the maximum frequency from the kill chain shown only', async () => {
