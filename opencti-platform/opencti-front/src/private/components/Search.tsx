@@ -128,6 +128,14 @@ const searchLineFragment = graphql`
       containersNumber {
         total
       }
+      containers(first: 1) {
+        edges {
+          node {
+            id
+            entity_type
+          }
+        }
+      }
     }
   }
 `;
