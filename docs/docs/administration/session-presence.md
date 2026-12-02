@@ -10,6 +10,8 @@ Go to **Settings > Security > Authentications**, and find **Logout when the last
 
 The setting is off by default. It applies to every user of the platform, from the moment it is turned on: the tabs already open are taken into account within about 10 seconds, without reloading them.
 
+Under the switch, **Grace period before logout** shows the grace period in use. It is read-only: change it with `app:session_presence:grace_period` in the platform configuration (see [Configuration](#configuration)).
+
 With an Enterprise Edition license, every change of this setting is recorded in the activity log.
 
 !!! warning "Upgrade every node first"
