@@ -67,7 +67,7 @@ const ConfigPresetExpandableRow: FunctionComponent<ConfigPresetExpandableRowProp
         <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
           {actions}
           <IconButton
-            aria-label={`${expanded ? t_i18n('Collapse') : t_i18n('Expand')} ${label}`}
+            aria-label={expanded ? t_i18n('Collapse {name}', { values: { name: label } }) : t_i18n('Expand {name}', { values: { name: label } })}
             aria-expanded={expanded}
             aria-controls={contentId}
             onClick={onToggleExpanded}

@@ -5,6 +5,7 @@ import { MockPayloadGenerator } from 'relay-test-utils';
 import testRender, { createMockUserContext } from '../../../../../utils/tests/test-render';
 import ConfigPresetImportWizard from './ConfigPresetImportWizard';
 import ConfigPresetWizard from '../ConfigPresetWizard';
+import { clearConfigPresetImportOptions } from './configPresetImportOptions';
 
 // The Enterprise Edition of the platform, which can change while the wizard is open (a license activated from it)
 const enterpriseEdition = vi.hoisted(() => {
@@ -236,6 +237,7 @@ describe('ConfigPresetImportWizard', () => {
   beforeEach(() => {
     onFinish.mockReset();
     enterpriseEdition.enabled = false;
+    clearConfigPresetImportOptions();
   });
   afterEach(() => {
     vi.useRealTimers();
@@ -1188,6 +1190,13 @@ describe('ConfigPresetImportWizard', () => {
         expect(onDialogClose).not.toHaveBeenCalled();
       });
 
+      it('closes the result even when the import cannot be ended', async () => {
+        const rendered = await renderDialog(session({ status: 'FINISHED', outcome: 'COMPLETED', total: 1, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
+        await rendered.user.click(cross());
+        await reject(rendered, 'ConfigPresetImportWizardClearMutation', 'redis down');
+        expect(onFinish).toHaveBeenCalledTimes(1);
+      });
+
       it('is what Escape does on the result, as a click outside', async () => {
         const rendered = await renderDialog(session({ status: 'FINISHED', outcome: 'COMPLETED', total: 1, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
         await rendered.user.keyboard('{Escape}');
@@ -1539,6 +1548,28 @@ describe('ConfigPresetImportWizard', () => {
       expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled();
     });
 
+    it('keeps the secrets entered when the wizard is closed and opened again on the same bundle', async () => {
+      const first = await openPreview(session(), previewWithConnector);
+      await enterCredentials(first);
+      await waitFor(() => expect(checkbox('MITRE')).toHaveAttribute('data-state', 'checked'));
+      first.unmount();
+      const second = await openPreview(session(), previewWithConnector);
+      expect(checkbox('MITRE')).toHaveAttribute('data-state', 'checked');
+      expect(screen.queryByText('Configuration required')).not.toBeInTheDocument();
+      await waitFor(() => expect(dryRuns(second).at(-1)!.request.variables.credentials).toEqual(credentials));
+    });
+
+    it('forgets the secrets entered once the import is closed', async () => {
+      const first = await openPreview(session(), previewWithConnector);
+      await enterCredentials(first);
+      first.unmount();
+      const finished = await renderWizard(session({ status: 'FINISHED', outcome: 'COMPLETED', total: 1, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
+      await finished.user.click(screen.getByRole('button', { name: 'Close' }));
+      finished.unmount();
+      await openPreview(session(), previewWithConnector);
+      expect(screen.getByText('Configuration required')).toBeInTheDocument();
+    });
+
     it('lets the secrets be changed once entered', async () => {
       const rendered = await openPreview(session(), previewWithConnector);
       await enterCredentials(rendered);
@@ -1879,6 +1910,7 @@ describe('ConfigPresetImportWizard: a type listed page by page', () => {
   beforeEach(() => {
     onFinish.mockReset();
     enterpriseEdition.enabled = false;
+    clearConfigPresetImportOptions();
     itemsVariables.length = 0;
   });
 

@@ -7169,6 +7169,8 @@
   "{count} to check": "{count} da verificare",
   "Expand details": "Mostra i dettagli",
   "Collapse details": "Nascondi i dettagli",
+  "Expand {name}": "Mostra {name}",
+  "Collapse {name}": "Nascondi {name}",
   "Last items processed": "Ultimi elementi elaborati",
   "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{done} di {count, plural, one {# elemento importato o già aggiornato} other {# elementi importati o già aggiornati}}, in {groups, plural, one {# gruppo} other {# gruppi}}",
   "Check their configuration, then start them.": "Verifica la loro configurazione, poi avviali.",

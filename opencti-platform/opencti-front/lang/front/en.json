@@ -7182,5 +7182,7 @@
   "{count} to check": "{count} to check",
   "Expand details": "Expand details",
   "Collapse details": "Collapse details",
+  "Expand {name}": "Expand {name}",
+  "Collapse {name}": "Collapse {name}",
   "Last items processed": "Last items processed"
 }

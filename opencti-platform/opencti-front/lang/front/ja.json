@@ -7169,6 +7169,8 @@
   "{count} to check": "確認が必要: {count}",
   "Expand details": "詳細を表示",
   "Collapse details": "詳細を隠す",
+  "Expand {name}": "{name}を展開",
+  "Collapse {name}": "{name}を折りたたむ",
   "Last items processed": "最後に処理された項目",
   "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{groups} 個のグループで、{count} 件中 {done} 件の項目をインポート済みまたは最新の状態です",
   "Check their configuration, then start them.": "設定を確認してから開始してください。",

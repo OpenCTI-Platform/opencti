@@ -47,6 +47,7 @@ import ConfigPresetResultLine, { CODE_UNCHANGED, translateReasons } from './Conf
 import ConfigPresetCredentialsDialog from './ConfigPresetCredentialsDialog';
 import ConfigPresetCredentialsItemRow from './ConfigPresetCredentialsItemRow';
 import ConfigPresetServiceAccountDialog from './ConfigPresetServiceAccountDialog';
+import { readConfigPresetImportOptions, writeConfigPresetImportOptions } from './configPresetImportOptions';
 import { translateConfigPresetEntityTypes } from '../configPresetEntityTypes';
 import useConfigPresetLockedTypes from '../useConfigPresetLockedTypes';
 import ConfigPresetSelectionAccordion, { describeEnabled, describeType } from '../ConfigPresetSelectionAccordion';
@@ -213,9 +214,9 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   // The type whose items are managed in the sub-view, when it is listed page by page
   const [managedTypeKey, setManagedTypeKey] = useState<string | null>(null);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
-  const [credentials, setCredentials] = useState<Record<string, Record<string, string>>>({});
+  const [credentials, setCredentials] = useState<Record<string, Record<string, string>>>(() => readConfigPresetImportOptions(session.file_id)?.credentials ?? {});
   const [credentialsItem, setCredentialsItem] = useState<{ typeKey: string; item: PreviewType['items'][number] } | null>(null);
-  const [serviceAccounts, setServiceAccounts] = useState<Record<string, FieldOption>>({});
+  const [serviceAccounts, setServiceAccounts] = useState<Record<string, FieldOption>>(() => readConfigPresetImportOptions(session.file_id)?.serviceAccounts ?? {});
   const [serviceAccountItem, setServiceAccountItem] = useState<{ typeKey: string; item: PreviewType['items'][number] } | null>(null);
   // The expected results, by `<type>/<key>`: held here only, never saved; computed again when the selection changes
   const [results, setResults] = useState<Record<string, SimulatedResult> | null>(null);
@@ -350,6 +351,10 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     });
     return answered;
   }, [session.file_id]);
+
+  useEffect(() => {
+    writeConfigPresetImportOptions(session.file_id, { credentials, serviceAccounts });
+  }, [session.file_id, credentials, serviceAccounts]);
 
   // A pending save is sent on close
   useEffect(() => () => {

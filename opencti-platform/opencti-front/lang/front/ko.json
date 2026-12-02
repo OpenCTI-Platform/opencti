@@ -7169,6 +7169,8 @@
   "{count} to check": "확인 필요: {count}",
   "Expand details": "세부 정보 펼치기",
   "Collapse details": "세부 정보 접기",
+  "Expand {name}": "{name} 펼치기",
+  "Collapse {name}": "{name} 접기",
   "Last items processed": "마지막으로 처리된 항목",
   "{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}": "{groups}개 그룹에서 항목 {count}개 중 {done}개를 가져왔거나 이미 최신 상태입니다",
   "Check their configuration, then start them.": "구성을 확인한 후 시작하세요.",
