@@ -372,7 +372,7 @@ jobs:
   # Wait for the connectors release
   # -----------------------
   # The platform build needs the connectors manifest of the tag (TAG_VERSION build-arg) and pycti on PyPI:
-  # the release script tags connectors only once pycti is available, so this job gates both.
+  # this job waits for the connectors tag, then for pycti on the PyPI index that pip reads, so it gates both.
   wait-connectors:
     name: Wait for connectors release
     runs-on: ubuntu-26.04
@@ -395,19 +395,20 @@ jobs:
         run: |
           set -euo pipefail
           WHEEL="pycti-${PYCTI_VERSION}-py3-none-any.whl"
-          for ATTEMPT in $(seq 1 60); do
-            # Same request as pip: the JSON simple index, revalidated by the CDN
-            if curl --connect-timeout 10 --max-time 30 -fsS \
-              -H 'Accept: application/vnd.pypi.simple.v1+json' -H 'Cache-Control: max-age=0' \
-              https://pypi.org/simple/pycti/ | jq -e --arg wheel "${WHEEL}" 'any(.files[]; .filename == $wheel)' > /dev/null; then
-              echo "${WHEEL} is on the PyPI index"
-              exit 0
+          DEADLINE=$((SECONDS + 900))
+          # Same headers as pip: the CDN caches the index per Accept value
+          until curl --connect-timeout 10 --max-time 30 -fsS \
+            -H 'Accept: application/vnd.pypi.simple.v1+json, application/vnd.pypi.simple.v1+html; q=0.1, text/html; q=0.01' \
+            -H 'Cache-Control: max-age=0' \
+            https://pypi.org/simple/pycti/ | jq -e --arg wheel "${WHEEL}" 'any(.files[]; .filename == $wheel)' > /dev/null; do
+            if [ "${SECONDS}" -ge "${DEADLINE}" ]; then
+              echo "::error::${WHEEL} is still not on the PyPI index after 15 minutes"
+              exit 1
             fi
-            echo "[attempt ${ATTEMPT}/60] ${WHEEL} is not on the PyPI index yet"
+            echo "${WHEEL} is not on the PyPI index yet"
             sleep 15
           done
-          echo "::error::${WHEEL} is still not on the PyPI index after 15 minutes"
-          exit 1
+          echo "${WHEEL} is on the PyPI index"
 
   # -----------------------
   # Docker images
