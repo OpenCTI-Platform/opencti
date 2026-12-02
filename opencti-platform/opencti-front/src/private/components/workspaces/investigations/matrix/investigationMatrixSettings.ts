@@ -11,6 +11,8 @@ export interface InvestigationMatrixSettings {
   killChain?: string;
   onlyUsed: boolean;
   heatmap: boolean;
+  // Every sub-technique list open.
+  expandAll: boolean;
   securityPlatforms: EntityOption[];
 }
 
@@ -20,6 +22,7 @@ export const DEFAULT_INVESTIGATION_MATRIX_SETTINGS: InvestigationMatrixSettings 
   killChain: undefined,
   onlyUsed: false,
   heatmap: false,
+  expandAll: false,
   securityPlatforms: [],
 };
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import { OperationDescriptor } from 'relay-runtime';
@@ -363,6 +363,34 @@ describe('InvestigationMatrix', () => {
       const parent = screen.getByRole('button', { name: 'T1002 - Parent, linked to 1 entity' });
       expect(within(parent).getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByText('T1002.001 - Sub')).toBeNull();
+    });
+  });
+
+  describe('expand all', () => {
+    it('expands every sub-technique list, then collapses them back', async () => {
+      const { user } = await renderMatrix({ rawObjects: SCORED_OBJECTS, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      expect(screen.queryByText('T1002.001 - Sub')).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Expand all' }));
+      expect(await screen.findByText('T1002.001 - Sub')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Collapse all' })).toHaveAttribute('aria-pressed', 'true');
+
+      await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+      await waitFor(() => expect(screen.queryByText('T1002.001 - Sub')).toBeNull());
+      expect(screen.getByRole('button', { name: 'Expand all' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('keeps the choice after a switch to the graph view and back', async () => {
+      const { user } = await renderMatrix({ rawObjects: SCORED_OBJECTS, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      await user.click(screen.getByRole('button', { name: 'Expand all' }));
+
+      await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
+      await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
+
+      expect(await screen.findByRole('button', { name: 'Collapse all' })).toBeInTheDocument();
+      expect(await screen.findByText('T1002.001 - Sub')).toBeInTheDocument();
     });
   });
 

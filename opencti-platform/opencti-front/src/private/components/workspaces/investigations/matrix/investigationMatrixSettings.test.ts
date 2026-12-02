@@ -12,16 +12,17 @@ import { DEFAULT_MATRIX_FILTERS } from './matrixFilters';
 const PLATFORM = { value: 'platform-1', label: 'EDR', type: 'SecurityPlatform' };
 
 describe('useInvestigationMatrixSettings', () => {
-  it('starts from the defaults', () => {
+  it('starts from the defaults, with the sub-technique lists collapsed', () => {
     const { result } = renderHook(() => useInvestigationMatrixSettings('investigation-a'));
     expect(result.current[0]).toEqual(DEFAULT_INVESTIGATION_MATRIX_SETTINGS);
+    expect(result.current[0].expandAll).toBe(false);
   });
 
   it('merges each change into the settings', () => {
     const { result } = renderHook(() => useInvestigationMatrixSettings('investigation-a'));
     act(() => result.current[1]({ heatmap: true }));
     act(() => result.current[1]({ killChain: 'mitre-attack', securityPlatforms: [PLATFORM] }));
-    expect(result.current[0]).toEqual({ killChain: 'mitre-attack', onlyUsed: false, heatmap: true, securityPlatforms: [PLATFORM] });
+    expect(result.current[0]).toEqual({ killChain: 'mitre-attack', onlyUsed: false, heatmap: true, expandAll: false, securityPlatforms: [PLATFORM] });
   });
 
   it('gives another investigation the defaults, not the settings of the previous one', () => {

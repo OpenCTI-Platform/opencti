@@ -1,5 +1,5 @@
 import React, { ReactNode } from 'react';
-import { ImageOutlined, LocalFireDepartmentOutlined, SecurityOutlined } from '@mui/icons-material';
+import { ImageOutlined, LocalFireDepartmentOutlined, SecurityOutlined, UnfoldLessOutlined, UnfoldMoreOutlined } from '@mui/icons-material';
 import { Icon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@filigran/design-system';
 import EntitySelect, { EntityOption } from '@components/common/form/EntitySelect';
 import ToolbarShell, { type ToolbarAction, type ToolbarSlot } from '../../../../../components/graph/ToolbarShell';
@@ -73,7 +73,7 @@ const InvestigationMatrixToolbar = ({
   const { t_i18n } = useFormatter();
   const canExport = useGranted([KNOWLEDGE_KNFRONTENDEXPORT]);
   const { options, exporting, exportImage } = useMatrixImageExport({ elementId: INVESTIGATION_MATRIX_EXPORT_ID, name: exportName });
-  const { onlyUsed, securityPlatforms } = settings;
+  const { onlyUsed, expandAll, securityPlatforms } = settings;
 
   const postureLabel = t_i18n('Compare with my security posture');
   // The same field in the row and in the "More actions" submenu: its value lives in the settings.
@@ -125,6 +125,7 @@ const InvestigationMatrixToolbar = ({
   }
 
   const onlyUsedLabel = onlyUsed ? t_i18n('Display the whole matrix') : t_i18n('Display only used techniques');
+  const expandAllLabel = expandAll ? t_i18n('Collapse all') : t_i18n('Expand all');
   let heatmapReason: string | undefined;
   if (!hasScores) heatmapReason = heatmapDisabledReason ?? t_i18n('No attack pattern is linked to an entity in this investigation');
 
@@ -163,6 +164,13 @@ const InvestigationMatrixToolbar = ({
             pressed={onlyUsed}
             disabled={isEmpty}
             onClick={() => onSettingsChange({ onlyUsed: !onlyUsed })}
+          />
+          <GraphToolbarItem
+            title={expandAllLabel}
+            Icon={expandAll ? <UnfoldLessOutlined {...ICON} /> : <UnfoldMoreOutlined {...ICON} />}
+            pressed={expandAll}
+            disabled={isEmpty}
+            onClick={() => onSettingsChange({ expandAll: !expandAll })}
           />
         </>
       ),

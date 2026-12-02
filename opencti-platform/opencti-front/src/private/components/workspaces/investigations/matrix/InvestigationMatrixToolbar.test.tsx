@@ -193,6 +193,26 @@ describe('InvestigationMatrixToolbar', () => {
     expect(onSettingsChange).toHaveBeenCalledWith({ heatmap: true });
   });
 
+  it('expands and collapses every sub-technique list from its toggle, after "only used"', async () => {
+    const onSettingsChange = vi.fn();
+    const { user } = renderToolbar({ onSettingsChange });
+    const expand = within(toolbar()).getByRole('button', { name: 'Expand all' });
+    expect(expand).toHaveAttribute('aria-pressed', 'false');
+    const onlyUsed = within(toolbar()).getByRole('button', { name: 'Display only used techniques' });
+    expect(onlyUsed.compareDocumentPosition(expand) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(expand);
+    expect(onSettingsChange).toHaveBeenCalledWith({ expandAll: true });
+  });
+
+  it('offers to collapse them all while they are expanded', async () => {
+    const onSettingsChange = vi.fn();
+    const { user } = renderToolbar({ onSettingsChange, settings: { ...DEFAULT_INVESTIGATION_MATRIX_SETTINGS, expandAll: true } });
+    const collapse = within(toolbar()).getByRole('button', { name: 'Collapse all' });
+    expect(collapse).toHaveAttribute('aria-pressed', 'true');
+    await user.click(collapse);
+    expect(onSettingsChange).toHaveBeenCalledWith({ expandAll: false });
+  });
+
   it('disables the heatmap without scores and says why', async () => {
     const { user } = renderToolbar({ hasScores: false });
     const toggle = within(toolbar()).getByRole('button', { name: HEATMAP_LABEL });

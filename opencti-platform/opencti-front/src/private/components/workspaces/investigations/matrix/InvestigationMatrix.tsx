@@ -120,6 +120,7 @@ const InvestigationMatrixContent = ({
                 attackPatterns={scores.shownAttackPatterns}
                 selectedKillChain={killChain}
                 isModeOnlyActive={settings.onlyUsed}
+                expandAll={settings.expandAll}
                 attackPatternIdsToOverlap={attackPatternIdsToOverlap}
                 entityType="Investigation"
                 cellDecorations={scores.cellDecorations}
