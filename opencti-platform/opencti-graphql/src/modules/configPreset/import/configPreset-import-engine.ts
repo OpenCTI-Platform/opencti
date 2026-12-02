@@ -29,6 +29,13 @@ import {
   readConfigPresetImportBundle,
 } from './configPreset-import-domain';
 import { resolveBundleDependencies } from './configPreset-import-bundle';
+import {
+  type ConfigPresetImportLog,
+  endConfigPresetImportLog,
+  recordConfigPresetImportBundle,
+  recordConfigPresetImportStep,
+  startConfigPresetImportLog,
+} from './configPreset-import-log';
 import { dropConfigPresetImportCacheOfUser } from './configPreset-import-cache';
 import { writeConfigPresetImportReport } from './configPreset-import-report';
 import { withConfigPresetImportLock } from './configPreset-import-lock';
@@ -156,12 +163,17 @@ const dryRun = async (
   items: ConfigPresetBundleItem[],
   modes: Map<string, ConfigImportMode>,
   itemOptions: ConfigPresetItemOptions,
+  log: ConfigPresetImportLog,
 ): Promise<ConfigPresetImportOutput> => {
   // Read once for the bundle: the items computed and the paged types agree on what the platform can use
   const availability = await getConfigPresetFamiliesAvailability(context, bundle.items);
-  const results = toOutput(await computeConfigPresetItems(context, user, items, { modes, availability, ...itemOptions }));
+  const computed = await computeConfigPresetItems(context, user, items, { modes, availability, log, ...itemOptions });
+  const buildStartedAt = performance.now();
+  const results = toOutput(computed);
   const pagedTypes = listPagedConfigPresetImportTypes(bundle, availability);
-  return { results: results.filter(({ type }) => !pagedTypes.has(type)), report_id: null, settings: null, entity_settings: null };
+  const output = { results: results.filter(({ type }) => !pagedTypes.has(type)), report_id: null, settings: null, entity_settings: null };
+  recordConfigPresetImportStep(log, 'build_ms', buildStartedAt);
+  return output;
 };
 
 // The items read ahead together by a real import: what a slice needs is read once, before its first item
@@ -327,8 +339,13 @@ export const configPresetImport = async (
   };
   if (isDryRun) {
     // No lock: a dry run writes nothing and runs even while an import is in progress
+    const log = startConfigPresetImportLog(engineContext, user, 'dry_run', fileId);
     const { bundle, items } = await prepare();
-    return dryRun(engineContext, user, bundle, items, configPresetImportModes(selections), itemOptions);
+    recordConfigPresetImportBundle(log, bundle);
+    recordConfigPresetImportStep(log, 'read_ms', log.startedAt);
+    const output = await dryRun(engineContext, user, bundle, items, configPresetImportModes(selections), itemOptions, log);
+    endConfigPresetImportLog(log);
+    return output;
   }
   // The lock is taken first, before the zip is read and before any session read: a second import is refused at once
   return withConfigPresetImportLock(engineContext, async (lock) => {

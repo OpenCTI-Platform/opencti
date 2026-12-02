@@ -49,6 +49,16 @@ import {
   type ConfigPresetImportIndex,
   type ConfigPresetImportPlan,
 } from './configPreset-import-types';
+import {
+  type ConfigPresetImportLog,
+  describeConfigPresetItemShape,
+  endConfigPresetImportLog,
+  logConfigPresetImportFailure,
+  recordConfigPresetImportBundle,
+  recordConfigPresetImportItem,
+  recordConfigPresetImportStep,
+  startConfigPresetImportLog,
+} from './configPreset-import-log';
 
 const fileMissing = () => FunctionalError('The uploaded file no longer exists', { reason: CONFIG_PRESET_REASON_FILE_MISSING });
 
@@ -194,6 +204,8 @@ export const prepareConfigPresetItems = async (
   availability: Map<string, boolean>,
   // How far the preparation has got, from 0 to 1, as the importers tell it
   onProgress?: (fraction: number) => void,
+  // The logs of a preview or a dry run: told which family failed
+  log?: ConfigPresetImportLog,
 ) => {
   const families = CONFIG_PRESET_FAMILIES.filter((family) => family.importer?.prepare && availability.get(family.id));
   for (let i = 0; i < families.length; i += 1) {
@@ -202,6 +214,9 @@ export const prepareConfigPresetItems = async (
       plan.onPrepared = (done, total) => onProgress?.((i + done / total) / families.length);
       try {
         await families[i].importer!.prepare!(context, user, familyItems, plan);
+      } catch (err) {
+        logConfigPresetImportFailure(log, context, 'The items of a family could not be read ahead', err, { family: families[i].id, family_items: familyItems.length });
+        throw err;
       } finally {
         plan.onPrepared = undefined;
       }
@@ -242,7 +257,7 @@ export const computeConfigPresetItems = async (
   context: AuthContext,
   user: AuthUser,
   items: ConfigPresetBundleItem[],
-  { modes = new Map(), availability, defaultMode, credentials = new Map(), serviceAccounts = new Map(), onProgress }: {
+  { modes = new Map(), availability, defaultMode, credentials = new Map(), serviceAccounts = new Map(), onProgress, log }: {
     modes?: Map<string, ConfigImportMode>;
     availability?: Map<string, boolean>;
     // How far the computation has got, from 0 to 1: the preparation is about two thirds of it, the items the rest
@@ -250,6 +265,8 @@ export const computeConfigPresetItems = async (
     defaultMode?: ConfigImportMode;
     credentials?: ConfigPresetImportCredentials;
     serviceAccounts?: Map<string, string>;
+    // The logs of a preview or a dry run: the time per type, and the item a failure comes from
+    log?: ConfigPresetImportLog;
   } = {},
 ): Promise<{ item: ConfigPresetBundleItem; computed: ConfigPresetComputedItem }[]> => {
   const familiesAvailability = availability ?? await getConfigPresetFamiliesAvailability(context, items);
@@ -271,18 +288,40 @@ export const computeConfigPresetItems = async (
     credentials,
     serviceAccounts,
   };
-  await prepareConfigPresetItems(context, user, items, plan, familiesAvailability, (fraction) => onProgress?.(fraction * COMPUTE_PREPARE_SHARE));
+  const prepareStartedAt = performance.now();
+  await prepareConfigPresetItems(context, user, items, plan, familiesAvailability, (fraction) => onProgress?.(fraction * COMPUTE_PREPARE_SHARE), log);
+  recordConfigPresetImportStep(log, 'prepare_ms', prepareStartedAt);
   onProgress?.(COMPUTE_PREPARE_SHARE);
+  const computeStartedAt = performance.now();
   const results: { item: ConfigPresetBundleItem; computed: ConfigPresetComputedItem }[] = [];
   for (let i = 0; i < items.length; i += 1) {
-    throwIfConfigPresetRequestAborted(context);
+    const item = items[i];
     if (i % PROGRESS_EVERY === 0) {
       onProgress?.(COMPUTE_PREPARE_SHARE + (1 - COMPUTE_PREPARE_SHARE) * (i / items.length));
     }
-    const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === items[i].type)!;
-    const mode = configPresetImportMode(modes, items[i].type, items[i].id, defaultMode);
-    results.push({ item: items[i], computed: await computeConfigPresetItem(context, user, family, items[i], plan, mode, familiesAvailability.get(family.id)) });
+    const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === item.type)!;
+    const mode = configPresetImportMode(modes, item.type, item.id, defaultMode);
+    const itemStartedAt = performance.now();
+    let computed: ConfigPresetComputedItem;
+    try {
+      throwIfConfigPresetRequestAborted(context);
+      computed = await computeConfigPresetItem(context, user, family, item, plan, mode, familiesAvailability.get(family.id));
+    } catch (err) {
+      // The shape of the item, never its values: a configuration can hold credentials
+      logConfigPresetImportFailure(log, context, 'An item of the bundle could not be computed', err, {
+        item_type: item.type,
+        item_id: item.id,
+        item_path: item.path,
+        item_mode: mode,
+        position: `${i + 1}/${items.length}`,
+        item_shape: describeConfigPresetItemShape(item.configuration),
+      });
+      throw err;
+    }
+    recordConfigPresetImportItem(log, item, performance.now() - itemStartedAt, computed.exists);
+    results.push({ item, computed });
   }
+  recordConfigPresetImportStep(log, 'compute_ms', computeStartedAt);
   return results;
 };
 
@@ -365,11 +404,18 @@ export const listPagedConfigPresetImportTypes = (bundle: ConfigPresetBundle, ava
 
 // The preview of a bundle: every type, a paged one with its first page only. The index holds all the items of the paged types.
 // Reads the platform for each item of the bundle once: this is what the preview costs.
-const computeConfigPresetImportPreviewTypes = async (context: AuthContext, user: AuthUser, bundle: ConfigPresetBundle, onProgress?: (fraction: number) => void) => {
+const computeConfigPresetImportPreviewTypes = async (
+  context: AuthContext,
+  user: AuthUser,
+  bundle: ConfigPresetBundle,
+  log: ConfigPresetImportLog,
+  onProgress?: (fraction: number) => void,
+) => {
   const keys: ConfigPresetItemKey[] = bundle.items;
   const ordered = resolveBundleDependencies(bundle, keys);
   const availability = await getConfigPresetFamiliesAvailability(context, ordered);
-  const results = await computeConfigPresetItems(context, user, ordered, { availability, onProgress });
+  const results = await computeConfigPresetItems(context, user, ordered, { availability, onProgress, log });
+  const buildStartedAt = performance.now();
   const pagedTypes = listPagedConfigPresetImportTypes(bundle, availability);
   const index: ConfigPresetImportIndex = new Map();
   // What the import would do with each item when everything is selected: the rows of a paged type show it, a dry run does not return it
@@ -382,6 +428,7 @@ const computeConfigPresetImportPreviewTypes = async (context: AuthContext, user:
     index.set(type.key, items);
     return { ...type, items: items.slice(0, CONFIG_PRESET_IMPORT_FIRST_PAGE_SIZE), itemsPageInfo: pageInfoOf(items.length, true) };
   });
+  recordConfigPresetImportStep(log, 'build_ms', buildStartedAt);
   return { types, index };
 };
 
@@ -390,12 +437,16 @@ const computeConfigPresetImportPreviewTypes = async (context: AuthContext, user:
 export const configPresetImportPreview = async (context: AuthContext, user: AuthUser, fileId: string): Promise<ConfigPresetImportPreview> => {
   // The dialog asks how far it is: reading the zip is the first quarter, checking the items against the platform the rest
   const progress = trackConfigPresetImportPreview(user.id, fileId);
+  const log = startConfigPresetImportLog(context, user, 'preview', fileId);
   try {
     const bundle = await readConfigPresetImportBundle(context, user, fileId);
+    recordConfigPresetImportBundle(log, bundle);
+    recordConfigPresetImportStep(log, 'read_ms', log.startedAt);
     progress.set(PREVIEW_READ_SHARE * 100);
-    const { types, index } = await computeConfigPresetImportPreviewTypes(context, user, bundle, (fraction) => {
+    const { types, index } = await computeConfigPresetImportPreviewTypes(context, user, bundle, log, (fraction) => {
       progress.set((PREVIEW_READ_SHARE + (1 - PREVIEW_READ_SHARE) * fraction) * 100);
     });
+    endConfigPresetImportLog(log);
     setConfigPresetImportIndex(user.id, fileId, Promise.resolve(index));
     return {
       bundle_name: bundle.metadata.bundle_name,
@@ -425,7 +476,15 @@ const loadConfigPresetImportIndex = (context: AuthContext, user: AuthUser, fileI
   // Kept at once, so the pages that ask while it is computed share it; a read that fails (a file that is gone, or not this user's) is not kept.
   // The index is not tied to the request that started it, which can be cancelled while another one waits for it.
   const shared = detachConfigPresetImportContext(context);
-  const computing = readConfigPresetImportBundle(shared, user, fileId).then(async (bundle) => (await computeConfigPresetImportPreviewTypes(shared, user, bundle)).index);
+  // Logged as the preview is: it costs the same, and nothing cancels it
+  const log = startConfigPresetImportLog(shared, user, 'index', fileId);
+  const computing = readConfigPresetImportBundle(shared, user, fileId).then(async (bundle) => {
+    recordConfigPresetImportBundle(log, bundle);
+    recordConfigPresetImportStep(log, 'read_ms', log.startedAt);
+    const { index } = await computeConfigPresetImportPreviewTypes(shared, user, bundle, log);
+    endConfigPresetImportLog(log);
+    return index;
+  });
   setConfigPresetImportIndex(user.id, fileId, computing);
   return computing;
 };
