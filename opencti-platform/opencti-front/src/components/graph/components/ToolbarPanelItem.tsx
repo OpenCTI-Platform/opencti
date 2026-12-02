@@ -3,7 +3,8 @@ import Popover from '@mui/material/Popover';
 import { useTheme } from '@mui/material/styles';
 import type { Theme } from '../../Theme';
 import GraphToolbarItem from './GraphToolbarItem';
-import { focusableFields, RenderFunction } from './ToolbarParts';
+import { RenderFunction } from './ToolbarParts';
+import { focusableFields } from '../utils/toolbarFields';
 
 interface ToolbarPanelItemProps {
   label: string;

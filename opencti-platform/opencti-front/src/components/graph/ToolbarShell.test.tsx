@@ -13,11 +13,14 @@ type Group = 'a' | 'b' | 'posture';
 const GROUPS: Group[] = ['a', 'b', 'posture'];
 const LABELS: Record<Group, string> = { a: 'Group A', b: 'Group B', posture: 'Security posture' };
 
+type WideControlAction = Extract<ToolbarAction<Group>, { render: unknown }>;
+type PanelAction = Extract<ToolbarAction<Group>, { panel: unknown }>;
+
 const icon = (id: string, group: Group, priority = 50): ToolbarAction<Group> => (
   { id, group, priority, label: id, icon: <span />, onSelect: vi.fn() }
 );
 
-const posture = (render = vi.fn(() => <button type="button">Kill chain</button>)): ToolbarAction<Group> => ({
+const posture = (render = vi.fn(() => <button type="button">Kill chain</button>)): WideControlAction => ({
   id: 'posture',
   group: 'posture',
   priority: 40,
@@ -161,7 +164,7 @@ describe('ToolbarShell', () => {
     // The caller holds the value: the control itself unmounts while it is in "More actions".
     const Caller = () => {
       const [count, setCount] = React.useState(0);
-      const action: ToolbarAction<Group> = {
+      const action: WideControlAction = {
         ...posture(),
         // A hook written in the render function itself, as a caller may do.
         render: () => {
@@ -268,7 +271,7 @@ describe('ToolbarShell', () => {
 
   it('moves Tab and Shift+Tab between the fields of a submenu, wrapping around, past what the control keeps out of the tab order', async () => {
     row.width = 200;
-    const action: ToolbarAction<Group> = {
+    const action: WideControlAction = {
       ...posture(),
       submenu: () => (
         <>
@@ -296,7 +299,7 @@ describe('ToolbarShell', () => {
   });
 
   describe('panel action', () => {
-    const panelAction = (patch: Partial<ToolbarAction<Group>> = {}): ToolbarAction<Group> => ({
+    const panelAction = (patch: Partial<PanelAction> = {}): PanelAction => ({
       id: 'linked',
       group: 'a',
       priority: 50,
@@ -309,6 +312,12 @@ describe('ToolbarShell', () => {
         </>
       ),
       ...patch,
+    });
+
+    it('takes a panel or a wide control, not both: the type refuses the pair', () => {
+      // @ts-expect-error `render` and `panel` are exclusive: one of them would be silently ignored.
+      const both: ToolbarAction<Group> = { ...panelAction(), render: () => <span /> };
+      expect(both.panel).toBeDefined();
     });
 
     it('opens a panel action in a popover anchored to its button, out of the row\'s keyboard path', async () => {

@@ -13,7 +13,7 @@ import useDockedToolbarPosition from './utils/useDockedToolbarPosition';
 import { planToolbarOverflow, TOOLBAR_GAP_PX, TOOLBAR_GAP_UNITS, type ToolbarOverflowCandidate } from './utils/graphToolbarOverflow';
 import { SURFACE_LAYER, layerInputVars } from '../../utils/fdsLayer';
 
-export interface ToolbarAction<G extends string = string> extends ToolbarOverflowCandidate {
+interface ToolbarActionBase<G extends string> extends ToolbarOverflowCandidate {
   group: G;
   /** Translated, sentence case. Stays the same when a toggle changes state. */
   label: string;
@@ -34,21 +34,40 @@ export interface ToolbarAction<G extends string = string> extends ToolbarOverflo
     multiple?: boolean;
     onSelect: (key: string) => void;
   };
+}
+
+/** An icon button. */
+interface ButtonFields {
+  render?: never;
+  submenu?: never;
+  panel?: never;
+}
+
+interface WideControlFields {
   /**
    * A wide control (a select, a combobox) drawn instead of an icon button. Measured once drawn; `width` is the estimate until then.
    * The control unmounts when it moves to "More actions": keep its value in the caller's state, not in the control.
    * The control gives its own accessible name. With a `disabledReason`, the toolbar names it by `label` and says why,
    * in the row and in "More actions": disable the field as well.
    */
-  render?: () => ReactNode;
+  render: () => ReactNode;
   /** What "More actions" shows for this control when the row has no room for it. Default: `render`. */
   submenu?: () => ReactNode;
+  panel?: never;
+}
+
+interface PanelFields {
   /**
    * A panel the icon button opens above itself (a field to search and pick from), out of the keyboard path of the row.
    * In "More actions", the submenu of the action holds it. As with `render`, keep its value in the caller's state.
    */
-  panel?: () => ReactNode;
+  panel: () => ReactNode;
+  render?: never;
+  submenu?: never;
 }
+
+/** An action of the toolbar: an icon button, a wide control (`render`) or a button opening a panel (`panel`), one at a time. */
+export type ToolbarAction<G extends string = string> = ToolbarActionBase<G> & (ButtonFields | WideControlFields | PanelFields);
 
 export type ToolbarSlot<G extends string> =
   | { kind: 'group'; group: G }

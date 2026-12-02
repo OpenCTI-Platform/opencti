@@ -22,7 +22,8 @@ import { useFormatter } from '../../i18n';
 import type { Theme } from '../../Theme';
 import type { GraphToolbarAction } from './useGraphToolbarActions';
 import type { ToolbarAction } from '../ToolbarShell';
-import { focusableFields, RenderFunction } from './ToolbarParts';
+import { RenderFunction } from './ToolbarParts';
+import { focusableFields } from '../utils/toolbarFields';
 import GraphToolbarOptionsList, { checkable } from './GraphToolbarOptionsList';
 
 /** The toolbar glyphs, brought down to the size of a menu item. */
