@@ -84,7 +84,13 @@ const InvestigationMatrixContent = ({
 
   const links = useMemo(() => getScoringLinks(rawObjects), [rawObjects]);
   const scores = useMatrixScores({ links, filters, attackPatterns, techniqueIds, techniques, heatmapSelected: settings.heatmap });
-  const filterControls = useMatrixFilterControls({ links, filters, onFiltersChange, onFiltersClear });
+  const filterControls = useMatrixFilterControls({
+    links,
+    filters,
+    onFiltersChange,
+    onFiltersClear,
+    frequency: { value: scores.appliedMinFrequency ?? 1, max: scores.frequencyMax },
+  });
 
   return (
     <>

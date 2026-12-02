@@ -11,13 +11,15 @@ interface MatrixFilterControlsInput {
   filters: InvestigationMatrixFilters;
   onFiltersChange: (change: Partial<InvestigationMatrixFilters>) => void;
   onFiltersClear: () => void;
+  /** The minimum frequency the matrix applies, within [1, max], and that max: the highest score left by the other filters. */
+  frequency: { value: number; max: number };
 }
 
 /**
  * The filters of the matrix toolbar: their actions, and the time range panel the toolbar draws under its row
  * while the time range is open.
  */
-const useMatrixFilterControls = ({ links, filters, onFiltersChange, onFiltersClear }: MatrixFilterControlsInput) => {
+const useMatrixFilterControls = ({ links, filters, onFiltersChange, onFiltersClear, frequency }: MatrixFilterControlsInput) => {
   const { t_i18n } = useFormatter();
   const [timeRangeOpen, setTimeRangeOpen] = useState(false);
   // The label string, not the translate function, which is a new one on each render: the options follow a language switch only.
@@ -35,6 +37,7 @@ const useMatrixFilterControls = ({ links, filters, onFiltersChange, onFiltersCle
   const actions = useInvestigationMatrixFilterActions({
     options,
     timeRange,
+    frequency,
     filters,
     onChange: onFiltersChange,
     onClear: onFiltersClear,

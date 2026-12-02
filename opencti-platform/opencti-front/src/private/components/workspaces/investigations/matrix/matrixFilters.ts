@@ -4,6 +4,7 @@ import type { GraphLink } from '../../../../../components/graph/graph.types';
 import { defaultDate, getMainRepresentative } from '../../../../../utils/defaultRepresentatives';
 import { jsDate } from '../../../../../utils/Time';
 import type { ScoringLink } from './ttpAnalyser';
+import type { TechniqueUsage } from './matrixTypes';
 
 export type MatrixRelationshipType = 'uses' | 'indicates' | 'object';
 
@@ -18,6 +19,8 @@ export interface InvestigationMatrixFilters {
   linkedEntityIds: string[];
   /** ISO dates; undefined = the whole range. */
   timeRange?: [string, string];
+  /** The fewest linked entities a technique needs to stay scored; undefined = no minimum. */
+  minFrequency?: number;
 }
 
 export const DEFAULT_MATRIX_FILTERS: InvestigationMatrixFilters = {
@@ -34,7 +37,8 @@ export const hasActiveMatrixFilters = (filters: InvestigationMatrixFilters): boo
     || filters.disabledMarkings.length > 0
     || filters.disabledCreators.length > 0
     || filters.linkedEntityIds.length > 0
-    || !!filters.timeRange;
+    || !!filters.timeRange
+    || filters.minFrequency !== undefined;
 };
 
 export interface MatrixLinkedEntity { id: string; name: string; entity_type: string }
@@ -138,4 +142,19 @@ export const filterScoringLinks = (links: ScoringLink[], filters: InvestigationM
   );
   if (dropped.size === 0) return links;
   return links.filter(({ relationship }) => !dropped.has(relationship.id));
+};
+
+/** Clamps a typed or stored value into [1, max]; undefined for an empty or non-numeric value. Decimals round to nearest. */
+export const clampFrequency = (value: number | string | undefined, max: number): number | undefined => {
+  if (value === undefined || String(value).trim() === '') return undefined;
+  const number = Number(value);
+  if (!Number.isFinite(number)) return undefined;
+  return Math.max(1, Math.min(max, Math.round(number)));
+};
+
+/** Usage without the techniques linked to fewer than `min` entities; unchanged when `min` is undefined. */
+export const applyFrequencyFilter = (usage: Map<string, TechniqueUsage>, min: number | undefined): Map<string, TechniqueUsage> => {
+  // Every scored technique is linked to one entity at least.
+  if (min === undefined || min <= 1) return usage;
+  return new Map([...usage].filter(([, { score }]) => score >= min));
 };

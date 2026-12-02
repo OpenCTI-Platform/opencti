@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_MATRIX_FILTERS, filterScoringLinks, getMatrixFilterOptions, hasActiveMatrixFilters, type InvestigationMatrixFilters } from './matrixFilters';
+import {
+  applyFrequencyFilter,
+  clampFrequency,
+  DEFAULT_MATRIX_FILTERS,
+  filterScoringLinks,
+  getMatrixFilterOptions,
+  hasActiveMatrixFilters,
+  type InvestigationMatrixFilters,
+} from './matrixFilters';
+import type { TechniqueUsage } from './matrixTypes';
 import { getScoringLinks, scoreLinks } from './ttpAnalyser';
 import { NO_AUTHOR_ID, NO_MARKING_ID, type ObjectToParse } from '../../../../../components/graph/utils/useGraphParser';
 
@@ -182,6 +191,47 @@ describe('hasActiveMatrixFilters', () => {
     expect(hasActiveMatrixFilters(filters({ disabledCreators: ['acme'] }))).toBe(true);
     expect(hasActiveMatrixFilters(filters({ timeRange: ['2024-01-01T00:00:00.000Z', '2024-02-01T00:00:00.000Z'] }))).toBe(true);
     expect(hasActiveMatrixFilters(filters({ linkedEntityIds: ['report'] }))).toBe(true);
+    expect(hasActiveMatrixFilters(filters({ minFrequency: 2 }))).toBe(true);
+  });
+});
+
+describe('applyFrequencyFilter', () => {
+  const usageOf = (scores: Record<string, number>) => new Map<string, TechniqueUsage>(
+    Object.entries(scores).map(([attackPatternId, score]) => [attackPatternId, { attackPatternId, score, linkedEntities: [] }]),
+  );
+  const USAGE = usageOf({ two: 2, three: 3, four: 4 });
+
+  it('keeps the techniques linked to the minimum or more, and drops the others', () => {
+    expect([...applyFrequencyFilter(USAGE, 3).keys()]).toEqual(['three', 'four']);
+  });
+
+  it('keeps every technique without a minimum', () => {
+    expect(applyFrequencyFilter(USAGE, undefined)).toBe(USAGE);
+  });
+});
+
+describe('clampFrequency', () => {
+  it('sets a value below 1 to 1, and a value above the maximum to the maximum', () => {
+    expect(clampFrequency('0', 5)).toBe(1);
+    expect(clampFrequency('-2', 5)).toBe(1);
+    expect(clampFrequency('99', 5)).toBe(5);
+    expect(clampFrequency(7, 5)).toBe(5);
+  });
+
+  it('rounds a decimal to the nearest integer', () => {
+    expect(clampFrequency('2.6', 5)).toBe(3);
+    expect(clampFrequency(2.4, 5)).toBe(2);
+  });
+
+  it('gives nothing for an empty or non-numeric value', () => {
+    expect(clampFrequency('', 5)).toBeUndefined();
+    expect(clampFrequency(' ', 5)).toBeUndefined();
+    expect(clampFrequency('abc', 5)).toBeUndefined();
+    expect(clampFrequency(undefined, 5)).toBeUndefined();
+  });
+
+  it('keeps an in-range value', () => {
+    expect(clampFrequency('3', 5)).toBe(3);
   });
 });
 

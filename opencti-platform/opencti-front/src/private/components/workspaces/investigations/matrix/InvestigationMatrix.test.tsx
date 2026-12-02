@@ -118,6 +118,8 @@ const FILTER_OBJECTS = [
   dated(uses('rel-2', 'is-b', PLACED_ID), '2026-03-10T00:00:00.000Z'),
   dated(uses('rel-3', MALWARE_ID, SUB_ID), '2026-01-20T00:00:00.000Z'),
 ];
+// As FILTER_OBJECTS, with the sub-technique also used by an intrusion set (score 2).
+const FREQUENCY_OBJECTS = [...FILTER_OBJECTS, uses('rel-4', 'is-a', SUB_ID)];
 const HEATMAP_LABEL = 'Displays heat map of attack pattern use';
 const NO_FILTERED_SCORE_LABEL = 'No attack pattern is left linked to an entity with these filters';
 const INVESTIGATION_ID = 'investigation--test';
@@ -519,6 +521,58 @@ describe('InvestigationMatrix', () => {
       await renderFiltered();
       expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 1 entity' })).toBeInTheDocument();
       expect(within(matrixToolbar()).getByText('1 in use')).toBeInTheDocument();
+    });
+
+    const setMinimumFrequency = async (user: UserEvent, value: string) => {
+      await user.click(filterButton('Filter by frequency'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by frequency' });
+      const field = within(panel).getByRole('spinbutton', { name: 'Minimum frequency value' });
+      await user.clear(field);
+      await user.type(field, value);
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+
+    it('stops scoring the techniques linked to fewer entities than the minimum, counted after the other filters', async () => {
+      const { user } = await renderMatrix({ rawObjects: FREQUENCY_OBJECTS, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      // The parent of a scored sub-technique, not in the investigation itself, is drawn with the heatmap on only.
+      await user.click(heatmapToggle());
+      expect(screen.getByRole('button', { name: 'T1002 - Parent, linked to 2 entities' })).toBeInTheDocument();
+
+      await toggleOption(user, 'Filter by type', 'Malware');
+      expect(await screen.findByRole('button', { name: 'T1002 - Parent, linked to 1 entity' })).toBeInTheDocument();
+
+      await setMinimumFrequency(user, '2');
+      expect(screen.getByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1002 - Parent, linked to/ })).toBeNull();
+      expect(screen.getByText('T1002 - Parent')).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').minFrequency).toBe(2);
+
+      // Without the type filter, the sub-technique is linked to two entities again: it reaches the minimum.
+      await toggleOption(user, 'Filter by type', 'Malware');
+      expect(await screen.findByRole('button', { name: 'T1002 - Parent, linked to 2 entities' })).toBeInTheDocument();
+    });
+
+    it('applies a stored minimum above the highest score left by the other filters as that score', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ minFrequency: 2 }));
+      const { user } = await renderFiltered();
+      await user.click(heatmapToggle());
+      expect(screen.getByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1002 - Parent, linked to/ })).toBeNull();
+      expect(within(matrixToolbar()).getByText('1 in use')).toBeInTheDocument();
+
+      // Without TLP:GREEN no technique is linked to more than one entity: the minimum of 2 is applied as 1.
+      await toggleOption(user, 'Filter by marking', 'TLP:GREEN');
+      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 1 entity' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'T1002 - Parent, linked to 1 entity' })).toBeInTheDocument();
+
+      await user.click(filterButton('Filter by frequency'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by frequency' });
+      expect(within(panel).getByRole('slider', { name: 'Minimum frequency' })).toHaveAttribute('aria-valuenow', '1');
+      expect(within(panel).getByRole('spinbutton', { name: 'Minimum frequency value' })).toHaveValue(1);
+      // The stored minimum is kept: it applies again once the other filters leave higher scores.
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').minFrequency).toBe(2);
     });
 
     it('stores no range when the real slider opens on the whole range', async () => {

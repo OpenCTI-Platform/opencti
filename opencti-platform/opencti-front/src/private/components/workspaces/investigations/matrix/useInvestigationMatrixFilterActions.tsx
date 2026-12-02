@@ -1,11 +1,12 @@
 import React from 'react';
-import { AccountBalanceOutlined, CenterFocusStrongOutlined, DateRangeOutlined, FilterAltOffOutlined, FilterListOutlined, HubOutlined } from '@mui/icons-material';
+import { AccountBalanceOutlined, BarChartOutlined, CenterFocusStrongOutlined, DateRangeOutlined, FilterAltOffOutlined, FilterListOutlined, HubOutlined } from '@mui/icons-material';
 import type { ToolbarAction } from '../../../../../components/graph/ToolbarShell';
 import { countTimeRangeFilters, type GraphTimeRange } from '../../../../../components/graph/utils/graphTimeRange';
 import { useFormatter } from '../../../../../components/i18n';
 import { hasActiveMatrixFilters, type InvestigationMatrixFilters, type MatrixFilterOptions, matrixFiltersInterval, type MatrixRelationshipType } from './matrixFilters';
 import type { MatrixToolbarGroup } from './InvestigationMatrixToolbar';
 import MatrixLinkedEntityPanel from './MatrixLinkedEntityPanel';
+import MatrixFrequencyPanel from './MatrixFrequencyPanel';
 
 const ICON = { fontSize: 'medium' } as const;
 
@@ -20,6 +21,7 @@ const toggle = <T extends string>(list: T[], item: T): T[] => {
 export const useInvestigationMatrixFilterActions = ({
   options,
   timeRange,
+  frequency,
   filters,
   onChange,
   onClear,
@@ -29,6 +31,8 @@ export const useInvestigationMatrixFilterActions = ({
   options: MatrixFilterOptions;
   /** The full range the time range panel draws, computed once by the matrix for the panel and the badge. */
   timeRange: GraphTimeRange;
+  /** The minimum frequency applied, within [1, max], and the highest score left by the other filters. */
+  frequency: { value: number; max: number };
   filters: InvestigationMatrixFilters;
   onChange: (change: Partial<InvestigationMatrixFilters>) => void;
   onClear: () => void;
@@ -98,6 +102,24 @@ export const useInvestigationMatrixFilterActions = ({
           options={linkedEntities}
           selectedIds={linkedEntityIds}
           onChange={(ids) => onChange({ linkedEntityIds: ids })}
+        />
+      ),
+    },
+    {
+      id: 'filter-frequency',
+      group: 'filters',
+      priority: 75,
+      label: t_i18n('Filter by frequency'),
+      description: t_i18n('Hide the techniques linked to fewer entities than the minimum you set, counted after the other filters.'),
+      icon: <BarChartOutlined {...ICON} />,
+      badge: filters.minFrequency ? 1 : 0,
+      disabledReason: noLinkReason,
+      panel: () => (
+        <MatrixFrequencyPanel
+          value={frequency.value}
+          max={frequency.max}
+          // A minimum of 1 hides nothing: stored as no minimum, it neither counts as a filter nor needs clearing.
+          onChange={(value) => onChange({ minFrequency: value > 1 ? value : undefined })}
         />
       ),
     },

@@ -114,6 +114,17 @@ describe('useInvestigationMatrixFilters', () => {
     expect(readMatrixFilters('investigation-a').linkedEntityIds).toEqual(['intrusion-set-1']);
   });
 
+  it('loads a stored minimum frequency, and drops one that is not a positive integer', () => {
+    store('investigation-a', { disabledEntityTypes: ['Malware'] });
+    expect(readMatrixFilters('investigation-a').minFrequency).toBeUndefined();
+    store('investigation-a', { minFrequency: 3 });
+    expect(readMatrixFilters('investigation-a')).toEqual({ ...DEFAULT_MATRIX_FILTERS, minFrequency: 3 });
+    [0, -2, 2.5, '3', null, Number.NaN].forEach((minFrequency) => {
+      store('investigation-a', { minFrequency });
+      expect(readMatrixFilters('investigation-a')).toEqual(DEFAULT_MATRIX_FILTERS);
+    });
+  });
+
   it('falls back to the defaults and keeps working when storage throws', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked');

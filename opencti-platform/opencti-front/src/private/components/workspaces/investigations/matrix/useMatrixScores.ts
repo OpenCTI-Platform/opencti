@@ -1,10 +1,11 @@
 import { useMemo } from 'react';
 import { useFormatter } from '../../../../../components/i18n';
 import { scoreLinks, type ScoringLink } from './ttpAnalyser';
+import type { TechniqueUsage } from './matrixTypes';
 import { computeHeatScale } from './heatScale';
 import { buildCellDecorations, type MatrixTechniqueNode } from './buildCellDecorations';
 import type { InvestigationAttackPattern } from './investigationMatrixUtils';
-import { filterScoringLinks, hasActiveMatrixFilters, type InvestigationMatrixFilters } from './matrixFilters';
+import { applyFrequencyFilter, clampFrequency, filterScoringLinks, hasActiveMatrixFilters, type InvestigationMatrixFilters } from './matrixFilters';
 
 interface MatrixScoresInput {
   /** Every scoring link of the investigation; the filters are applied here. */
@@ -17,8 +18,16 @@ interface MatrixScoresInput {
   heatmapSelected: boolean;
 }
 
+const highestScore = (usage: Map<string, TechniqueUsage>) => {
+  let max = 0;
+  usage.forEach(({ score }) => {
+    if (score > max) max = score;
+  });
+  return max;
+};
+
 /**
- * The scores of the matrix: links kept by the filters, scored, put on the heat scale of the kill chain shown,
+ * The scores of the matrix: links kept by the filters, scored, cut at the minimum frequency, put on the heat scale of the kill chain shown,
  * and turned into cell decorations. Also tells the toolbar whether the heatmap can be turned on.
  */
 const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniques, heatmapSelected }: MatrixScoresInput) => {
@@ -26,7 +35,12 @@ const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniq
   const isEmpty = attackPatterns.length === 0;
 
   const keptLinks = useMemo(() => filterScoringLinks(links, filters), [links, filters]);
-  const usage = useMemo(() => scoreLinks(keptLinks), [keptLinks]);
+  const keptUsage = useMemo(() => scoreLinks(keptLinks), [keptLinks]);
+  // The minimum frequency is counted after the other filters. Stored above the highest score they leave,
+  // it applies as that score: the techniques linked to the most entities always stay.
+  const frequencyMax = useMemo(() => highestScore(keptUsage), [keptUsage]);
+  const minFrequency = clampFrequency(filters.minFrequency, frequencyMax);
+  const usage = useMemo(() => applyFrequencyFilter(keptUsage, minFrequency), [keptUsage, minFrequency]);
   const heatScale = useMemo(() => computeHeatScale(usage, techniqueIds), [usage, techniqueIds]);
   const hasScores = !isEmpty && heatScale.max > 0;
 
@@ -52,7 +66,7 @@ const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniq
     [hasScores, usage, heatScale, techniques, investigationIds, heatmapOn],
   );
 
-  return { hasScores, heatmapOn, heatMax: heatScale.max, heatmapDisabledReason, cellDecorations };
+  return { hasScores, heatmapOn, heatMax: heatScale.max, heatmapDisabledReason, cellDecorations, frequencyMax, appliedMinFrequency: minFrequency };
 };
 
 export default useMatrixScores;

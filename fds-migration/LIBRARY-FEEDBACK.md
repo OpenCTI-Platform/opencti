@@ -825,6 +825,10 @@ no focus trap, since the `Combobox` list is portalled outside the panel. MUI
 still hides the rest of the page from assistive technologies while it is open
 (`ModalManager` has no opt-out in MUI 9): a library popover should not.
 
+**Second panel, 2026-12-02:** the frequency filter of the matrix
+(`MatrixFrequencyPanel.tsx`: a library `Slider` and a number `Input`) opens in
+the same `Popover`.
+
 **Not exempted, and now closed:** `Stack` and `Box` were still inside the NLQ
 toggle — MUI layout, not the control. Replaced by plain elements at the same
 geometry (4px caret margin and padding, unchanged 1px divider). The guard reads
@@ -1704,6 +1708,13 @@ unnamed combobox. That is Sandy's call, not a migration's.
 It is a change to the accessibility tree, and the accessibility tree is what the
 E2E suite queries. `aria-label` on a converted trigger must be checked against
 every other control in the same container, not just against the field it names.
+
+**Met again, 2026-12-02:** the frequency filter of the investigation matrix
+(`MatrixFrequencyPanel.tsx`) draws one minimum twice, a `Slider` and a number
+`Input`. With no visible label in the panel, both need a name, so they get two:
+`Minimum frequency` (slider) and `Minimum frequency value` (field). Playwright's
+`getByLabel` matches a substring by default: a spec must pass `exact: true` to
+reach the slider alone.
 
 ## 49. Select orphans its panel on Tab — and it is NOT the CI blocker
 

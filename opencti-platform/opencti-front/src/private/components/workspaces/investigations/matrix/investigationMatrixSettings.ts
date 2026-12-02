@@ -62,6 +62,11 @@ const timeRangeOf = (value: unknown): [string, string] | undefined => {
   return [start, end];
 };
 
+// A positive integer, or nothing.
+const minFrequencyOf = (value: unknown): number | undefined => {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : undefined;
+};
+
 /** Parsed and checked stored filters; defaults for anything missing or malformed. */
 export const readMatrixFilters = (investigationId: string): InvestigationMatrixFilters => {
   try {
@@ -69,6 +74,7 @@ export const readMatrixFilters = (investigationId: string): InvestigationMatrixF
     if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return DEFAULT_MATRIX_FILTERS;
     const record = stored as Record<string, unknown>;
     const timeRange = timeRangeOf(record.timeRange);
+    const minFrequency = minFrequencyOf(record.minFrequency);
     return {
       disabledEntityTypes: stringsOf(record.disabledEntityTypes),
       disabledRelationshipTypes: stringsOf(record.disabledRelationshipTypes).filter(isRelationshipType),
@@ -77,6 +83,7 @@ export const readMatrixFilters = (investigationId: string): InvestigationMatrixF
       // Absent from the filters stored before it existed: none picked.
       linkedEntityIds: stringsOf(record.linkedEntityIds),
       ...(timeRange ? { timeRange } : {}),
+      ...(minFrequency ? { minFrequency } : {}),
     };
   } catch {
     // Unreadable or unparsable storage: start from the defaults.
