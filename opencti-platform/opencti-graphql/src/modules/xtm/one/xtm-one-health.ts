@@ -1,9 +1,10 @@
 import { logApp } from '../../../config/conf';
 import { RABBIT_QUEUE_PREFIX } from '../../../database/utils';
 import { getCachedRabbitmqMetrics } from '../../../database/rabbitmq';
+import { redisGetPlatformUsageMetrics } from '../../../database/redis';
 import { getEntitiesListFromCache } from '../../../database/cache';
 import { ENTITY_TYPE_CONNECTOR } from '../../../schema/internalObject';
-import { getPlatformUsageMetrics, withTimeout } from '../../../telemetry/platformHealthMetrics';
+import { parseCachedUsageMetrics, withTimeout } from '../../../telemetry/platformHealthMetrics';
 import { findRegularlyPingingConnectors, isConnectorStopped, refreshConnectorsLiveness } from '../../connector/connector-domain';
 import type { CachedConnector } from '../../connector/connector-types';
 import type { AuthContext, AuthUser } from '../../../types/user';
@@ -101,12 +102,12 @@ export const buildXtmOneHealthSnapshot = async (context: AuthContext, user: Auth
   if (connectorsHealth) {
     snapshot.connectors = connectorsHealth;
   }
-  // The search engine health /health exposes, collected by the platform usage metrics manager
-  const { es_status, es_disk_used_percent } = getPlatformUsageMetrics();
-  if (es_status !== null || es_disk_used_percent !== null) {
+  // Read where the platform usage metrics manager publishes it, not from this node's last adoption: one interval less of delay
+  const usageMetrics = await collect('search_engine', async () => parseCachedUsageMetrics(await redisGetPlatformUsageMetrics()));
+  if (usageMetrics && (usageMetrics.es_status !== null || usageMetrics.es_disk_used_percent !== null)) {
     snapshot.search_engine = {
-      ...(es_status !== null ? { status: es_status } : {}),
-      ...(es_disk_used_percent !== null ? { disk_used_percent: es_disk_used_percent } : {}),
+      ...(usageMetrics.es_status !== null ? { status: usageMetrics.es_status } : {}),
+      ...(usageMetrics.es_disk_used_percent !== null ? { disk_used_percent: usageMetrics.es_disk_used_percent } : {}),
     };
   }
   return snapshot;

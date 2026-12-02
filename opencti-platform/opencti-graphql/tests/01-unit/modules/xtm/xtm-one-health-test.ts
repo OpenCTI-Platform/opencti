@@ -25,11 +25,6 @@ vi.mock('../../../../src/database/raw-file-storage', () => ({ isStorageAlive: vi
 vi.mock('../../../../src/config/tracing', () => ({ meterManager: {} }));
 vi.mock('../../../../src/database/cache', () => ({ getEntitiesListFromCache: vi.fn() }));
 
-vi.mock('../../../../src/telemetry/platformHealthMetrics', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../../src/telemetry/platformHealthMetrics')>()),
-  getPlatformUsageMetrics: vi.fn(),
-}));
-
 vi.mock('../../../../src/modules/connector/connector-domain', () => ({
   isConnectorStopped: (connector: any) => connector.manager_requested_status === 'stopped',
   refreshConnectorsLiveness: vi.fn(async (cachedConnectors: any[]) => cachedConnectors),
@@ -41,7 +36,8 @@ vi.mock('../../../../src/modules/connector/connector-domain', () => ({
 import { getCachedRabbitmqMetrics } from '../../../../src/database/rabbitmq';
 import { getEntitiesListFromCache } from '../../../../src/database/cache';
 import { findRegularlyPingingConnectors } from '../../../../src/modules/connector/connector-domain';
-import { getPlatformUsageMetrics, type PlatformUsageMetrics } from '../../../../src/telemetry/platformHealthMetrics';
+import { redisGetPlatformUsageMetrics } from '../../../../src/database/redis';
+import type { PlatformUsageMetrics } from '../../../../src/telemetry/platformHealthMetrics';
 import { buildConnectorsHealth, buildRabbitmqHealth, buildXtmOneHealthSnapshot } from '../../../../src/modules/xtm/one/xtm-one-health';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
 
@@ -88,14 +84,14 @@ describe('XTM One health snapshot', () => {
     ]);
   });
 
-  it('should not expect a heartbeat from a run-and-terminate connector, even followed by the ingestion health manager', async () => {
+  it('should mark active only the connectors pinging continuously', async () => {
     vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('broker unreachable'));
     vi.mocked(getEntitiesListFromCache).mockResolvedValue([
       { id: 'c1', internal_id: 'c1', name: 'Continuous', ingestion_health: { status: 'healthy' } },
       { id: 'c2', internal_id: 'c2', name: 'Daily run', ingestion_health: { status: 'healthy' } },
     ] as any);
     vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([{ internal_id: 'c1' }] as any);
-    vi.mocked(getPlatformUsageMetrics).mockReturnValue(noUsageMetrics);
+    vi.mocked(redisGetPlatformUsageMetrics).mockResolvedValue(null);
 
     expect((await buildXtmOneHealthSnapshot(context, user)).connectors).toEqual([
       { id: 'c1', name: 'Continuous', active: true, queue_messages: 0 },
@@ -103,11 +99,11 @@ describe('XTM One health snapshot', () => {
     ]);
   });
 
-  it('should read the search engine health collected by the platform usage metrics manager', async () => {
+  it('should send the search engine health the platform usage metrics manager published', async () => {
     vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('broker unreachable'));
     vi.mocked(getEntitiesListFromCache).mockResolvedValue([{ id: 'c1', internal_id: 'c1', name: 'MITRE' }] as any);
     vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([{ internal_id: 'c1' }] as any);
-    vi.mocked(getPlatformUsageMetrics).mockReturnValue({ ...noUsageMetrics, es_status: 'yellow', es_disk_used_percent: 87 });
+    vi.mocked(redisGetPlatformUsageMetrics).mockResolvedValue({ ...noUsageMetrics, es_status: 'yellow', es_disk_used_percent: 87 });
 
     expect(await buildXtmOneHealthSnapshot(context, user)).toEqual({
       schema_version: 1,
@@ -116,12 +112,20 @@ describe('XTM One health snapshot', () => {
     });
   });
 
+  it('should leave the search engine out when nothing is published', async () => {
+    vi.mocked(getCachedRabbitmqMetrics).mockResolvedValue({ consumers: 3, queues } as any);
+    vi.mocked(getEntitiesListFromCache).mockRejectedValue(new Error('down'));
+    vi.mocked(redisGetPlatformUsageMetrics).mockResolvedValue(null);
+
+    expect(await buildXtmOneHealthSnapshot(context, user)).toEqual({ schema_version: 1, rabbitmq: { queue_messages: 40, consumers: 3 } });
+  });
+
   it('should leave out a part that does not answer in time and still return the others', async () => {
     vi.useFakeTimers();
     vi.mocked(getCachedRabbitmqMetrics).mockResolvedValue({ consumers: 3, queues } as any);
     vi.mocked(getEntitiesListFromCache).mockReturnValue(new Promise(() => {}));
     vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([]);
-    vi.mocked(getPlatformUsageMetrics).mockReturnValue({ ...noUsageMetrics, es_status: 'green' });
+    vi.mocked(redisGetPlatformUsageMetrics).mockResolvedValue({ ...noUsageMetrics, es_status: 'green' });
 
     const pending = buildXtmOneHealthSnapshot(context, user);
     await vi.advanceTimersByTimeAsync(15_000);
@@ -133,7 +137,7 @@ describe('XTM One health snapshot', () => {
     vi.mocked(getCachedRabbitmqMetrics).mockRejectedValue(new Error('down'));
     vi.mocked(getEntitiesListFromCache).mockRejectedValue(new Error('down'));
     vi.mocked(findRegularlyPingingConnectors).mockResolvedValue([]);
-    vi.mocked(getPlatformUsageMetrics).mockReturnValue(noUsageMetrics);
+    vi.mocked(redisGetPlatformUsageMetrics).mockRejectedValue(new Error('down'));
 
     expect(await buildXtmOneHealthSnapshot(context, user)).toEqual({ schema_version: 1 });
   });
