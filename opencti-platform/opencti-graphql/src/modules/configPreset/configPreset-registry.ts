@@ -1,4 +1,4 @@
-import { PLATFORM_VERSION } from '../../config/conf';
+import { CONFIG_PRESET_V2_FEATURE_FLAG, isFeatureEnabled, PLATFORM_VERSION } from '../../config/conf';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { ConfigPresetFamilyDefinition, ConfigPresetItemDefinition, ConfigPresetItemFile, ConfigPresetItemAttachment } from './configPreset-types';
 import { platformFamily } from './registry/platform-configPreset-registry';
@@ -52,7 +52,7 @@ export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
   statusTemplatesFamily,
   caseTemplatesFamily,
   dashboardsFamily,
-  overviewLayoutsFamily,
+  ...(isFeatureEnabled(CONFIG_PRESET_V2_FEATURE_FLAG) ? [overviewLayoutsFamily] : []),
   customViewsFamily,
   connectorsFamily,
   rssFeedsFamily,

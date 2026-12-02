@@ -7,6 +7,7 @@ import EntitySettingCustomOverview from './EntitySettingCustomOverview';
 const mocks = vi.hoisted(() => ({
   canExport: false,
   canImport: false,
+  presetV2: true,
   commit: vi.fn(),
   fetchQuery: vi.fn(),
 }));
@@ -42,6 +43,10 @@ vi.mock('./EntitySettingsOverviewLayoutCustomization', async (importOriginal) =>
   default: () => null,
 }));
 
+vi.mock('../../../../../utils/hooks/useHelper', () => ({
+  default: () => ({ isFeatureEnable: (flag: string) => flag === 'CONFIG_PRESET_V2' && mocks.presetV2 }),
+}));
+
 vi.mock('../../config_preset/export/useConfigPresetExportAccess', () => ({ default: () => mocks.canExport }));
 vi.mock('../../config_preset/import/partial/useConfigPresetPartialImportAccess', () => ({ default: () => mocks.canImport }));
 
@@ -66,6 +71,7 @@ describe('EntitySettingCustomOverview, the export and import of the layout', () 
     vi.clearAllMocks();
     mocks.canExport = false;
     mocks.canImport = false;
+    mocks.presetV2 = true;
   });
 
   it('offers neither the export nor the import without the configuration preset', () => {
@@ -73,6 +79,15 @@ describe('EntitySettingCustomOverview, the export and import of the layout', () 
     expect(screen.queryByRole('button', { name: 'Export the overview layout' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Import an overview layout' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Reset to default layout' })).toBeInTheDocument();
+  });
+
+  it('offers neither the export nor the import without CONFIG_PRESET_V2', () => {
+    mocks.canExport = true;
+    mocks.canImport = true;
+    mocks.presetV2 = false;
+    testRender(<EntitySettingCustomOverview />);
+    expect(screen.queryByRole('button', { name: 'Export the overview layout' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Import an overview layout' })).not.toBeInTheDocument();
   });
 
   it('exports the layout of the entity type as a configuration bundle', async () => {
