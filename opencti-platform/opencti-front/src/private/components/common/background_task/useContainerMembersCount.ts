@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { graphql } from 'react-relay';
 import { fetchQuery } from '../../../../relay/environment';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
-import type { useContainerMembersCountQuery } from './__generated__/useContainerMembersCountQuery.graphql';
+import type { useContainerMembersCountQuery, useContainerMembersCountQuery$variables } from './__generated__/useContainerMembersCountQuery.graphql';
 
 const membersCountQuery = graphql`
   query useContainerMembersCountQuery($filters: FilterGroup) {
@@ -25,7 +25,7 @@ const useContainerMembersCount = (filters: FilterGroup | undefined): number | nu
   useEffect(() => {
     if (!filters || !key) return undefined;
     let cancelled = false;
-    fetchQuery<useContainerMembersCountQuery>(membersCountQuery, { filters })
+    fetchQuery<useContainerMembersCountQuery>(membersCountQuery, { filters } as unknown as useContainerMembersCountQuery$variables)
       .toPromise()
       .then((data) => {
         if (!cancelled) setResult({ key, count: data?.stixCoreRelationships?.pageInfo?.globalCount ?? 0 });
