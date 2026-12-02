@@ -18,6 +18,8 @@ import ToolbarShell, { type ToolbarSlot } from './ToolbarShell';
 import { GroupDivider } from './components/ToolbarParts';
 import { TOOLBAR_GAP_PX } from './utils/graphToolbarOverflow';
 import { useFormatter } from '../i18n';
+import useDraftContext from '../../utils/hooks/useDraftContext';
+import useGranted, { KNOWLEDGE_KNUPDATE } from '../../utils/hooks/useGranted';
 import { GRAPH_TOOLBAR_HEIGHT, GRAPH_TOOLBAR_HEIGHT_WITH_TIME_RANGE } from './utils/graphFraming';
 
 export type GraphToolbarProps = GraphToolbarContentToolsProps & GraphToolbarExpandToolsProps & {
@@ -65,6 +67,8 @@ const GraphToolbar = ({
   } = useGraphContext();
 
   const editable = context !== 'analyses';
+  // In a draft, without Create / Update knowledge, nothing of the "Creation and removal" section can be used
+  const lockedInDraft = !!useDraftContext() && !useGranted([KNOWLEDGE_KNUPDATE]);
   const [creationAnchor, setCreationAnchor] = useState<HTMLElement | null>(null);
 
   // In a 2D graph view the rare actions (priority 0) are in its context menu: "More actions" holds only what has no room.
@@ -110,7 +114,7 @@ const GraphToolbar = ({
     { kind: 'group', group: 'view' },
     { kind: 'group', group: 'layout' },
     { kind: 'group', group: 'selection' },
-    ...(editable ? [
+    ...(editable && !lockedInDraft ? [
       { kind: 'pinned' as const, key: 'creation-divider', foldable: true, render: () => <GroupDivider /> },
       {
         kind: 'pinned' as const,
@@ -174,7 +178,7 @@ const GraphToolbar = ({
       rootAttributes={{ 'data-graph-toolbar': '' }}
       onFoldChange={() => setCreationAnchor(null)}
       // Kept mounted while closed: the host of the creation tools lives in it while the row is folded.
-      renderAfterRow={({ folded }) => editable && folded && (
+      renderAfterRow={({ folded }) => editable && !lockedInDraft && folded && (
         <Popover
           open={!!creationAnchor}
           anchorEl={creationAnchor}
