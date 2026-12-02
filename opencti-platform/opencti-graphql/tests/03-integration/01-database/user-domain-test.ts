@@ -340,6 +340,7 @@ describe('loginFromProvider coverage', () => {
       firstname: 'Old',
       lastname: 'Local',
       user_email: email,
+      password: 'Local-Before-Sso-1!',
     });
     const cachedBeforeLogin = await resolveUserByIdFromCache(testContext, user.id);
     expect(cachedBeforeLogin).toMatchObject({ name: 'Old Name', firstname: 'Old', lastname: 'Local' });
