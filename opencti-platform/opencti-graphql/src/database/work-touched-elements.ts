@@ -43,7 +43,8 @@ export const trackWorkTouchedElement = async (context: AuthContext, event: BaseE
     const refIds = createdRefs
       .filter((ref) => isTrackedRef(ref, enrichedEntityId))
       .map((ref) => ref.internal_id);
-    await redisAddWorkTouchedElements(workId, [elementId, ...refIds]);
+    // The enriched entity always fits: the run outcome reads its absence as no change
+    await redisAddWorkTouchedElements(workId, [elementId, ...refIds], { reservedId: enrichedEntityId });
   } catch (err) {
     logApp.warn('[WORK] Unable to track touched element', { workId, cause: err });
   }

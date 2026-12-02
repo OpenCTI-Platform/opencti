@@ -180,6 +180,8 @@ The cloud button of the toolbar carries a badge: the number of enrichments with 
 
 Next to each connector, **Refresh the knowledge using this connector** runs that connector again on the entity.
 
+In the **Done** tab, hover the date of an enrichment to see whether it updated the enriched entity: **Entity updated** or **No change to the entity** shows in bold above its messages, and among them at the time the enrichment finished. A new label, marking or external reference on the entity is a change of the entity; a new relationship to it is not. Enrichments that ran before OpenCTI recorded what they changed show neither.
+
 ### Review the results
 
 Each enrichment of the **To review** tab offers:
