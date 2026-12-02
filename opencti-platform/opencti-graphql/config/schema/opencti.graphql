@@ -14537,7 +14537,7 @@ type Query {
     orderBy: StixCoreObjectsOrdering
     orderMode: OrderingMode
     filters: FilterGroup
-  ): StixCoreObjectConnection @auth(for: [KNOWLEDGE]) @deprecated(reason: "Only returns STIX Core Objects. Use `globalSearchWithRelationships` to also search STIX Core Relationships (#12826).")
+  ): StixCoreObjectConnection @auth(for: [KNOWLEDGE])
   globalSearchWithRelationships(
     first: Int
     after: ID
