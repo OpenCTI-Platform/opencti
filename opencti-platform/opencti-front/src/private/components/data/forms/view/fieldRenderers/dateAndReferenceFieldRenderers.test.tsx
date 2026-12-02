@@ -167,13 +167,13 @@ describe('date and reference field renderers', () => {
 
     const nonPrefixedRender = renderField(
       'objectLabel',
-      { name: 'labels', label: 'Labels (select ncc.report.threatpulse.monthly)' },
+      { name: 'labels', label: 'Labels (custom)' },
       {
         values: { labels: values },
       },
     );
     expect(nonPrefixedRender.getByTestId('object-label-field')).toHaveTextContent(
-      `labels:Labels (select ncc.report.threatpulse.monthly):false:${JSON.stringify(values)}`,
+      `labels:Labels (custom):false:${JSON.stringify(values)}`,
     );
 
     cleanup();
