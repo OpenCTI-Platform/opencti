@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ArticleOutlined, InsertChartOutlined, InsightsOutlined, IntegrationInstructionsOutlined, LibraryBooksOutlined, NotificationsOutlined } from '@mui/icons-material';
 import {
   buildNewsFeedBlogSeeAllUrl,
+  clearUnreadToastsShownFlags,
   getNewsFeedIcon,
   getNewsFeedLabel,
   getNewsFeedLinkLabel,
@@ -9,6 +10,7 @@ import {
   isKnownNewsFeedType,
   parseNewsFeedAuthorNames,
   parseNewsFeedReadMinutes,
+  UNREAD_TOASTS_SESSION_KEY_PREFIX,
 } from './NewsFeed';
 
 describe('isKnownNewsFeedType', () => {
@@ -160,5 +162,30 @@ describe('getNewsFeedLinkLabel', () => {
     ['toString', 'Open in XTM Hub'], // inherited Object property
   ])('returns the correct link label for %s', (type, expectedLabel) => {
     expect(getNewsFeedLinkLabel(type)).toBe(expectedLabel);
+  });
+});
+
+describe('clearUnreadToastsShownFlags', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    sessionStorage.clear();
+  });
+
+  it('clears the flag of every user and leaves the other keys untouched', () => {
+    sessionStorage.setItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-1`, 'true');
+    sessionStorage.setItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-2`, 'true');
+    sessionStorage.setItem('another-key', 'value');
+    clearUnreadToastsShownFlags();
+    expect(sessionStorage.getItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-1`)).toBeNull();
+    expect(sessionStorage.getItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-2`)).toBeNull();
+    expect(sessionStorage.getItem('another-key')).toBe('value');
+  });
+
+  it('does not throw when the session storage throws', () => {
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new Error('storage unavailable');
+    });
+    sessionStorage.setItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-1`, 'true');
+    expect(() => clearUnreadToastsShownFlags()).not.toThrow();
   });
 });

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, screen } from '@testing-library/react';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import { UserContext } from '../../../utils/hooks/useAuth';
@@ -107,7 +107,6 @@ describe('NewsFeedToastManager', () => {
   beforeEach(() => {
     capturedSubscriptions.length = 0;
     pendingFetches.length = 0;
-    vi.restoreAllMocks();
     sessionStorage.clear();
   });
 
@@ -300,6 +299,10 @@ describe('NewsFeedToastManager', () => {
   });
 
   describe('unread news feed items of the session', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
     it('fetches the first 50 unread news feed items, newest first', () => {
       renderManager();
       expect(pendingFetches).toHaveLength(1);
@@ -360,6 +363,23 @@ describe('NewsFeedToastManager', () => {
       await resolveUnread(['item-2'], 1);
       expect(screen.getByText('Unread item-2')).toBeInTheDocument();
       expect(sessionStorage.getItem(SESSION_KEY('user-2'))).toBe('true');
+    });
+
+    it('drops the unread items of a type the user unsubscribed from', async () => {
+      renderManager({ me: { id: 'user-1', unsubscribed_news_feed_types: ['BLOG_POST'] } });
+      await act(async () => {
+        pendingFetches[0].resolve({
+          myNewsFeeds: {
+            edges: [
+              { node: { id: 'blog-1', title: 'Unread blog-1', news_feed_type: 'BLOG_POST', metadata: [] } },
+              { node: { id: 'res-1', title: 'Unread res-1', news_feed_type: 'RESOURCE_PLAYBOOK', metadata: [] } },
+              { node: { id: 'blog-2', title: 'Unread blog-2', news_feed_type: 'BLOG_POST', metadata: [] } },
+            ],
+          },
+        });
+      });
+      expect(screen.getAllByTestId('toast-item')).toHaveLength(1);
+      expect(screen.getByText('Unread res-1')).toBeInTheDocument();
     });
 
     it('deduplicates an unread item already received by the subscription', async () => {
