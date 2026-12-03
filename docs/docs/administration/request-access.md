@@ -48,7 +48,7 @@ The validators are notified when the request is created.
 
 !!! tip "Enterprise edition"
 
-    The request access workflow requires the **OpenCTI Enterprise Edition**. Until a request access workflow is **published**, requests keep the legacy request access configuration.
+    The request access workflow requires the **OpenCTI Enterprise Edition**. New requests follow the published request access workflow.
 
 With [Entities workflow](../usage/entities-workflow.md), request access gets its own workflow, built in the same editor as other workflows. You choose the statuses and transitions, who can decide, and what happens when a request is approved.
 

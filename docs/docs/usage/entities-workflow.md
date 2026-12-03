@@ -14,8 +14,8 @@ For each entity type, a workflow lets administrators control:
 
 - **The order of statuses** (**Community Edition**): an entity can only move along the transitions you draw. An incident cannot jump from *New* to *Closed* if no transition links them.
 - **Who can move an entity forward** (**Enterprise Edition**): each transition can be restricted to groups, organizations, roles or users, and to entities matching filters.
-- **What happens during a transition** (**Enterprise Edition**): share or unshare with organizations, update or reset authorized members, ask for a comment.
-- **What happens when entering or leaving a status** (**Enterprise Edition**): update or reset authorized members automatically.
+- **What happens during a transition** (**Enterprise Edition**): share or unshare with organizations, update authorized members or remove the access restriction, ask for a comment.
+- **What happens when entering or leaving a status** (**Enterprise Edition**): update authorized members or remove the access restriction automatically.
 - **Why an entity was closed** (**Community Edition**): ask for a [closing reason](#closing-reason) on the transition into a final status, such as *true positive* or *false positive*.
 
 The goal is to make your methodology part of the platform: steps cannot be skipped, duties are segregated, and every status change is traced in the entity's workflow history.
@@ -142,7 +142,7 @@ The panel contains, from top to bottom:
 - **Transition name**: unique among the transitions leaving the same status.
 - **Conditions**: who can see and take the transition. See [Conditions on transitions](#conditions-on-transitions).
 - **Organization sharing**: share with or unshare from organizations.
-- **Authorized members**: replace the entity's authorized members, or remove the restriction (**Reset authorized members**).
+- **Authorized members**: replace the entity's authorized members, or remove the restriction (**Remove access restriction**).
 - **Comment**: ask analysts for a comment, optional or required.
 
 On a Community Edition platform, the sections that require Enterprise Edition are shown but disabled. On domain objects, a [Closing reason](#configure-a-closing-reason) section follows **Comment**.
@@ -185,8 +185,8 @@ Open the **Publish** menu to find two more actions.
 - Every transition has a name, a source and a target.
 - Transition names are unique among the transitions leaving the same status.
 - Conditions only use supported filters.
-- *Update authorized members* and *Reset authorized members* are only used on entity types that support authorized members: Organization, Report, Note, Grouping, Incident response, Request for takedown, Request for information, and Draft.
-- *Update authorized members* and *Reset authorized members* are never combined on the same transition, nor on the same side (enter or exit) of a status. The editor swaps one for the other when you turn it on, and publishing rejects a workflow that has both.
+- *Update authorized members* and *Remove access restriction* are only used on entity types that support authorized members: Organization, Report, Note, Grouping, Incident response, Request for takedown, Request for information, and Draft.
+- *Update authorized members* and *Remove access restriction* are never combined on the same transition, nor on the same side (enter or exit) of a status. The editor swaps one for the other when you turn it on, and publishing rejects a workflow that has both.
 - *Validate draft* is only used in the Draft workflow, which must contain at least one.
 - A [closing reason](#closing-reason) is only asked on domain objects, and only on a transition into a final status (a status no transition leaves).
 
@@ -209,7 +209,7 @@ Open the **Publish** menu to find two more actions.
 
 Conditions decide which users can see and take a transition. A user who does not match never sees the transition button. Conditions use the standard OpenCTI filter editor, so you can combine them with *and*/*or* and nested groups.
 
-A transition that is blocked only by a condition on the entity, for example *has an assignee*, is shown **disabled** with a tooltip that names the conditions that can still open it. It is shown again as soon as the entity matches: the allowed transitions are fetched again when the assignees or participants change, with no page refresh. A transition the user can never take because of who they are (user, group, organization or role) stays hidden.
+A transition that is blocked only by a condition on the entity, for example *has an assignee*, is shown **locked**, with a line that names the fields it depends on, for example *Depends on Assignees · Details*. Clicking it opens a dialog, for example *“Close” is not available yet*, that lists the conditions the entity must match. On the entity, the dialog also offers an **Edit** button, for example **Edit Incident response**, to open the edit panel and fix the entity, for example add an assignee. The transition becomes available as soon as the entity matches: the allowed transitions are fetched again when the assignees or participants change, with no page refresh. A transition the user can never take because of who they are (user, group, organization or role) stays hidden.
 
 | Filter on | Checked against | Example |
 |---|---|---|
@@ -227,7 +227,7 @@ A transition that is blocked only by a condition on the entity, for example *has
 | **Share with organizations** | Shares the entity with the selected organizations. Leave the list empty to let the analyst pick organizations when taking the transition. Runs as a background task. |
 | **Unshare from organizations** | Removes organization sharing. Same behavior as above. |
 | **Update authorized members** | *Replaces* the authorized members of the entity. Dynamic members are available: author, creators, assignees, participants. Only on the types that support authorized members: Organization, Report, Note, Grouping, Incident response, Request for takedown, Request for information, and Draft. Publishing is refused on any other type. |
-| **Reset authorized members** | Removes the authorized members restriction of the entity, so it is no longer restricted to specific members. Same entity types as *Update authorized members*, and not combined with it on the same transition. |
+| **Remove access restriction** | Removes the authorized members restriction of the entity, so it is no longer restricted to specific members. Same entity types as *Update authorized members*, and not combined with it on the same transition. |
 | **Comment** | Asks for a comment of up to 1,000 characters, optional or required. The comment is stored in the workflow history and notifies the entity's assignees and participants. A blank comment counts as no comment. A transition that does not ask for a comment refuses one sent through the API. |
 | **Validate draft** | Draft workflow only. See [Draft workflow](draft-workflow.md). |
 
@@ -235,7 +235,7 @@ A transition that is blocked only by a condition on the entity, for example *has
 
 - **On enter: update authorized members.** Applied each time an entity enters the status, for example to give edit rights to assignees when an incident goes *In progress*.
 - **On exit: update authorized members.** Applied each time an entity leaves the status.
-- **On enter or on exit: reset authorized members.** Removes the restriction instead of replacing it. A side of a status uses either *update* or *reset*, not both.
+- **On enter or on exit: remove access restriction.** Removes the restriction instead of replacing it. A side of a status uses either *update* or *remove*, not both.
 
 ### Order of execution
 
@@ -442,7 +442,7 @@ A [playbook](playbook-automation.md) component **Manipulate knowledge** can repl
 - Check the transition **conditions**: the analyst's groups, organizations or roles must match, and so must the entity if entity filters are used.
 - Check that the analyst has **edit access** to the entity. Authorized members restrictions apply.
 - Check that no transition is **running** on the entity.
-- A **disabled** button means a condition on the entity is not met yet. Read the tooltip, for example assign the entity.
+- A **locked** button means a condition on the entity is not met yet. Click it to see the conditions, then use its **Edit** button to fix the entity, for example assign it.
 - Check that you are not inside a **draft**: transitions are not available there.
 
 #### A transition stays in error
