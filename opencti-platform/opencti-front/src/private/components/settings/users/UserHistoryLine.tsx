@@ -69,7 +69,7 @@ export const userHistoryLineFragment = graphql`
     user {
       name
     }
-    context_data {
+    context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
       message
       commit
       external_references {

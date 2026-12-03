@@ -16,7 +16,7 @@ import { checkIpWhitelistForRequest } from './ipWhitelistMiddleware';
 import { getXtmJwks } from '../domain/xtm-auth';
 import { getXtmHubJwks } from '../modules/xtm/hub/xtm-hub-key';
 import { downloadFile, getFileContent } from '../database/raw-file-storage';
-import { loadFile } from '../database/file-storage';
+import { FILE_NOT_FOUND_MESSAGE, loadFile } from '../database/file-storage';
 import { DEFAULT_INVALID_CONF_VALUE, executionContext, SYSTEM_USER } from '../utils/access';
 import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
 import { getEntityFromCache } from '../database/cache';
@@ -70,8 +70,9 @@ import { AuthType, PROVIDERS } from '../modules/authenticationProvider/providers
 import { CERT_PROVIDER } from '../modules/authenticationProvider/provider-cert';
 import { HEADERS_PROVIDER } from '../modules/authenticationProvider/provider-headers';
 import { AuthenticationProviderError } from '../modules/authenticationProvider/providers-logger';
+import { findProviderStrategy, isSamlStrategy } from '../modules/authenticationProvider/providers-strategy';
 import { buildDefaultHelmetParameters, buildPublicHelmetParameters } from './httpUtils';
-import { AuthenticationFailure } from '../config/errors';
+import { AuthenticationFailure, RESOURCE_NOT_FOUND_ERROR, ResourceNotFoundError } from '../config/errors';
 import { getMaxPayloadBodySize } from './httpConfig';
 import { CATALOG_LOGO_VIEW_PATH, handleCatalogLogoViewRequest } from '../modules/catalog/catalog-http';
 
@@ -106,10 +107,27 @@ const publishFileRead = async (executeContext, auth, file) => {
   });
 };
 
+// One 404 body for every missing or restricted file, so the response does not reveal whether the file exists.
+const sendFileNotFound = (res) => {
+  res.status(404).send({ status: 'error', error: FILE_NOT_FOUND_MESSAGE, request_id: getRequestId(res) });
+};
+
 // The file is indexed but its content is missing from the object storage.
 const sendMissingStorageFile = (res, fileId) => {
   logApp.warn('[FILE STORAGE] Indexed file is missing from storage', { fileId });
-  res.type('json').status(404).send({ status: 'error', error: 'File not found' });
+  sendFileNotFound(res);
+};
+
+// A missing or restricted file is a 404, any other failure is a 503.
+const sendStorageError = (res, e, message) => {
+  if (e?.extensions?.code === RESOURCE_NOT_FOUND_ERROR) {
+    logApp.warn('[FILE STORAGE] File not found or restricted', { filename: e.extensions.data?.filename, request_id: getRequestId(res) });
+    sendFileNotFound(res);
+    return;
+  }
+  setCookieError(res, e.message);
+  logApp.error(message, { cause: e, request_id: getRequestId(res) });
+  res.status(503).send(errorBody(res, e));
 };
 
 export const decodeStoragePath = (fileParts = []) => fileParts
@@ -148,9 +166,7 @@ export const handleStorageGet = async (req, res) => {
     stream.pipe(res);
   } catch (e) {
     stream?.destroy();
-    setCookieError(res, e.message);
-    logApp.error('Error getting storage get file', { cause: e, request_id: getRequestId(res) });
-    res.status(503).send(errorBody(res, e));
+    sendStorageError(res, e, 'Error getting storage get file');
   }
 };
 
@@ -187,9 +203,7 @@ export const handleStorageView = async (req, res) => {
     stream.pipe(res);
   } catch (e) {
     stream?.destroy();
-    setCookieError(res, e.message);
-    logApp.error('Error getting storage view file', { cause: e, request_id: getRequestId(res) });
-    res.status(503).send(errorBody(res, e));
+    sendStorageError(res, e, 'Error getting storage view file');
   }
 };
 
@@ -217,6 +231,10 @@ export const handleStorageViewEmbedded = async (req, res) => {
     // so validate the draft context explicitly before it is used to resolve entities/files.
     await checkDraftInContext(context);
     const element = await internalLoadById(context, context.user, id);
+    // Undefined when the parent entity does not exist or is hidden by markings
+    if (!element) {
+      throw ResourceNotFoundError(FILE_NOT_FOUND_MESSAGE, { filename });
+    }
 
     const file = `embedded/${element.entity_type}/${id}/${filename}`;
     const data = await loadFile(context, context.user, file);
@@ -238,9 +256,7 @@ export const handleStorageViewEmbedded = async (req, res) => {
     stream.pipe(res);
   } catch (e) {
     stream?.destroy();
-    setCookieError(res, e.message);
-    logApp.error('Error getting storage view file', { cause: e, request_id: getRequestId(res) });
-    res.status(503).send(errorBody(res, e));
+    sendStorageError(res, e, 'Error getting storage view file');
   }
 };
 
@@ -269,9 +285,7 @@ export const handleStorageHtml = async (req, res) => {
       res.send('Unsupported file type');
     }
   } catch (e) {
-    setCookieError(res, e.message);
-    logApp.error('Error getting html file', { cause: e, request_id: getRequestId(res) });
-    res.status(503).send(errorBody(res, e));
+    sendStorageError(res, e, 'Error getting html file');
   }
 };
 
@@ -304,9 +318,7 @@ export const handleStorageEncrypted = async (req, res) => {
     archive.pipe(res);
   } catch (e) {
     stream?.destroy();
-    setCookieError(res, e.message);
-    logApp.error('Error getting encrypted file', { cause: e, request_id: getRequestId(res) });
-    res.status(503).send(errorBody(res, e));
+    sendStorageError(res, e, 'Error getting encrypted file');
   }
 };
 
@@ -405,7 +417,7 @@ const createApp = async (app, schema) => {
       res.sendStatus(403);
       return;
     }
-    res.set('Cache-Control', 'public, max-age=3600'); // 1 hour cache
+    res.set('Cache-Control', 'private, max-age=3600'); // 1 hour cache, client only: the response requires authentication
     res.set('Vary', 'X-OPENCTI-SCHEMA-VARY-CACHE'); // Way for client to invalidate cache
     res.json({ version: PLATFORM_VERSION, schema: printSchema(schema) });
   });
@@ -513,21 +525,26 @@ const createApp = async (app, schema) => {
     }
   });
 
+  // Unknown, disabled or form provider on the login route: a client-side outcome, the provider identifier comes from the URL
+  const rejectUnknownProvider = (res, provider) => {
+    setCookieError(res, `Unknown authentication provider '${provider}'`);
+    logApp.warn('Unknown authentication provider', { provider });
+    res.status(404).send({ status: 'error' });
+  };
+
   // -- Passport login
   app.get(`${basePath}/auth/:provider`, (req, res, next) => {
+    const { provider } = req.params;
     try {
-      const { provider } = req.params;
-      const strategy = isServedByPassportRoutes(provider) ? passport._strategy(provider) : undefined;
+      const strategy = isServedByPassportRoutes(provider) ? findProviderStrategy(provider) : undefined;
       if (!strategy) {
-        setCookieError(res, `Unknown authentication provider '${provider}'`);
-        logApp.info('Unknown authentication provider', { provider });
-        res.status(503).send({ status: 'error' });
+        rejectUnknownProvider(res, provider);
         return;
       }
 
       const referer = extractRefererPathFromReq(req);
 
-      const isSaml = strategy._saml;
+      const isSaml = isSamlStrategy(strategy);
 
       if (!isSaml) {
         // For openid / oauth, session is required so we can use it
@@ -551,7 +568,7 @@ const createApp = async (app, schema) => {
       )(req, res, next);
     } catch (e) {
       setCookieError(res, e.message);
-      logApp.error('Error auth provider', { cause: e, request_id: getRequestId(res) });
+      logApp.error('Error auth provider', { cause: e, provider, request_id: getRequestId(res) });
       res.status(503).send(errorBody(res, e));
     }
   });
@@ -561,7 +578,7 @@ const createApp = async (app, schema) => {
   const urlencodedParser = AUTH_PAYLOAD_BODY_SIZE ? bodyParser.urlencoded({ extended: true, limit: AUTH_PAYLOAD_BODY_SIZE }) : bodyParser.urlencoded({ extended: true });
   app.all(`${basePath}/auth/:provider/callback`, urlencodedParser, async (req, res, next) => {
     const { provider } = req.params;
-    const strategy = passport._strategy(provider);
+    const strategy = isServedByPassportRoutes(provider) ? findProviderStrategy(provider) : undefined;
 
     const callbackLogin = () => new Promise((accept, reject) => {
       passport.authenticate(
@@ -583,8 +600,9 @@ const createApp = async (app, schema) => {
     });
 
     try {
-      if (!isServedByPassportRoutes(provider)) {
-        logApp.info('Authentication provider not served by the callback route', { provider });
+      // Unknown, disabled or form provider: the browser comes back from the IdP, so it gets the login page with an error
+      if (!strategy) {
+        logApp.warn('Unknown authentication provider', { provider });
         throw AuthenticationFailure();
       }
       const context = executionContext(`${provider}_strategy`);

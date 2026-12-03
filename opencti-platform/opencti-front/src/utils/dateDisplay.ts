@@ -63,7 +63,7 @@ export type ColumnMonth = 'short' | 'long' | 'numeric';
  */
 export const formatTableDate = (
   intl: IntlShape,
-  date: string | Date,
+  date: string | number | Date,
   { dateFormat, timeFormat }: DateDisplay,
   columnTime: 'none' | 'seconds',
   columnMonth: ColumnMonth = 'short',

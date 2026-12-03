@@ -35,7 +35,7 @@
   },
   "dependencies": {
     "@analytics/google-analytics": "1.1.0",
-    "@cfworker/json-schema": "4.1.6",
+    "@cfworker/json-schema": "4.1.7",
     "@emotion/react": "11.14.0",
     "@emotion/styled": "11.14.1",
     "@filigran/chatbot": "11.0.0",
@@ -121,7 +121,7 @@
     "react-virtualized-auto-sizer": "2.0.4",
     "react-wordcloud": "1.2.7",
     "reactflow": "11.11.4",
-    "recharts": "3.11.1",
+    "recharts": "3.11.3",
     "relay-runtime": "21.0.1",
     "remark-breaks": "4.0.0",
     "remark-flexible-markers": "1.3.6",
