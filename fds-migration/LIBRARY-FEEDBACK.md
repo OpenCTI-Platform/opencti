@@ -3570,7 +3570,7 @@ asks for the blue X the product's dialogs have.
 
 **Workaround.** The toast sets `closable={false}` and puts its own X in the `action` slot, next to Resume set
 up: the same tertiary `IconButton` with the same `x` icon, left in the colour of the button (the brand
-blue). The X dismisses the toast itself; Escape and a swipe still dismiss it through `onOpenChange`. Marked
+blue). The X dismisses the toast itself; a swipe still dismisses it through `onOpenChange`. Marked
 `FDS-WORKAROUND #100`. Pinned by `ConfigPresetBootstrapWizard.test.tsx` (`stores the skip with the X of the
 toast, and shows nothing more`).
 
