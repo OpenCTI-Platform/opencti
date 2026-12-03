@@ -56,6 +56,13 @@ type DataTableAttributeRef {
     color: String
 }
 
+# An attribute of an entity type that a list can display in a column.
+type DataTableAttributeDefinition {
+    name: String!
+    # Whether the lists of the entity type can be sorted by this attribute (orderBy = the id of its column).
+    sortable: Boolean!
+}
+
 # The value of an attribute of a row: value for a value of its own, refs for references.
 type DataTableAttributeValue {
     name: String!
@@ -72,7 +79,7 @@ type DataTableRowAttributes {
 type Query {
     dataTableView(id: ID!): DataTableView @auth @ff(flags: ["DATATABLE_VIEWS"])
     # The attributes of an entity type that a list can display in its columns.
-    dataTableAttributes(entityType: String!): [String!]! @auth(for: [KNOWLEDGE]) @ff(flags: ["DATATABLE_VIEWS"])
+    dataTableAttributes(entityType: String!): [DataTableAttributeDefinition!]! @auth(for: [KNOWLEDGE]) @ff(flags: ["DATATABLE_VIEWS"])
     # The values of these attributes for these rows (the rows displayed of a list).
     dataTableAttributeValues(ids: [ID!]!, attributes: [String!]!): [DataTableRowAttributes!]! @auth(for: [KNOWLEDGE]) @ff(flags: ["DATATABLE_VIEWS"])
     dataTableViews(

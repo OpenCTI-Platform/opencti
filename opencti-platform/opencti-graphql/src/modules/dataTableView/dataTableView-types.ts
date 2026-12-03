@@ -51,6 +51,11 @@ export interface DataTableAttribute {
   members?: 'creators' | 'assignees' | 'participants';
   /** Set for a custom field: its value is one of the custom field values of the object. */
   customField?: boolean;
+  /**
+   * Set when the lists can be sorted by this attribute: the value of orderBy (the id of its column),
+   * and whether the search engine computes it with a script (runtime mappings, Elasticsearch only).
+   */
+  sortBy?: { value: string; runtime: boolean };
 }
 
 /** The value of an attribute of one row, resolved by the GraphQL resolvers of DataTableAttributeValue. */
