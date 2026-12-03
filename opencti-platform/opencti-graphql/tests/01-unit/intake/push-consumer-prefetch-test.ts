@@ -197,7 +197,7 @@ describe('push consumer prefetch changes (task 0040)', () => {
     vi.restoreAllMocks();
   });
 
-  it('should count the raw bytes it holds, delivered then handled, down to zero once answered (task 0040 memory)', async () => {
+  it('should count the bytes of its messages, delivered then handled, down to zero once answered (task 0040 memory)', async () => {
     const { consumer, channel } = await startRaised();
     channel.deliver(3 * KB);
     channel.deliver(KB);

@@ -102,10 +102,11 @@ const boundedConf = (key: string, fallback: number, min: number, max = Number.MA
 // regulator (the set point below is); 25 keeps mix140k's throughput of 100 with 20% less platform
 // memory, 10 halves it with half-full batches (2026-11-06 tuning runs). It is the start value, and the fixed
 // value of an ordered queue: the queues consumed here then share push_prefetch_total_messages (the batches)
-// and push_prefetch_total_bytes (the memory held delivered), each within push_prefetch_max (push-prefetch.ts).
+// and push_prefetch_total_bytes (the size of the messages delivered and not answered), each within push_prefetch_max
+// (push-prefetch.ts).
 // With 20 or 30 active queues a queue gets about 25, alone it gets the bound (misp split by the connector, one
 // object per message, one queue: 434 s at 25, 169 s at 600, 2026-11-17). Either total at 0 keeps it fixed.
-// The heap holds about twice the bytes of a message (its buffer and its base64 content).
+// A message waiting holds its base64 content in the heap (4/3 of its bytes) until decoded.
 const PUSH_PREFETCH = boundedConf('chunk_intake_manager:push_prefetch', 25, 1, PREFETCH_LIMIT);
 const PUSH_PREFETCH_MAX = boundedConf('chunk_intake_manager:push_prefetch_max', 400, 1, PREFETCH_LIMIT);
 const PUSH_PREFETCH_TOTAL_BYTES = boundedConf('chunk_intake_manager:push_prefetch_total_bytes', 268435456, 0);
@@ -963,7 +964,7 @@ const consumeWorkerlessIntake = async (): Promise<ChunkConsumer> => {
     });
     meterManager.meterProvider.getMeter('opencti-chunk-intake').createObservableGauge('opencti_workerless_intake_bytes', {
       valueType: ValueType.INT,
-      description: 'Raw bytes of the push messages held by the worker-less consumer (delivered: not answered yet, handling: admitted by the byte budget, largest_delivered: since the last collection)',
+      description: 'Size of the push messages in the worker-less consumer, their base64 content held until decoded (delivered: not answered yet, handling: admitted by the byte budget, largest_delivered: since the last collection)',
     }).addCallback((result) => {
       if (!workerlessConsumer) return;
       const memory = workerlessConsumer.memory();

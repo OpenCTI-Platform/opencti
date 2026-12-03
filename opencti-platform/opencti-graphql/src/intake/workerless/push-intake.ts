@@ -239,6 +239,7 @@ const captureMessage = async (
   } catch {
     return { outcome: { ack: false, reason: 'undecodable', operations: 0, objects: 0 } };
   }
+  // Never decoded again in process: a message run again is given back to the broker, which redelivers its content
   delete data.content;
   const objects = Array.isArray(bundle.objects) ? bundle.objects.length : 0;
   onDecoded(objects);

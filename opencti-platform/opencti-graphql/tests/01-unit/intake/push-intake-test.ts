@@ -1,4 +1,6 @@
 import { join } from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import { DraftLockedError, WorkNotALiveError } from '../../../src/config/errors';
 import type { ChunkOperation } from '../../../src/graphql/chunk-executor';
@@ -18,6 +20,20 @@ import { createImportContext } from '../../../src/intake/stix-import/context';
 import { RecordingClient } from '../import-conformance/import-conformance-client';
 import { FIXTURES_DIR } from '../import-conformance/import-conformance-utils';
 import { readFileSync } from 'node:fs';
+
+// The bundles given to the transformation and their objects, held weakly: a test checks the intake no longer holds them
+const transformed = vi.hoisted(() => [] as WeakRef<object>[][]);
+vi.mock('../../../src/intake/chunk-capture/capture-bundle', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../src/intake/chunk-capture/capture-bundle')>();
+  return {
+    ...original,
+    captureOperations: (...args: Parameters<typeof original.captureOperations>) => {
+      const bundle = args[1];
+      transformed.push([bundle, ...(bundle.objects ?? [])].map((value: object) => new WeakRef(value)));
+      return original.captureOperations(...args);
+    },
+  };
+});
 
 // The worker-less intake: a push message decoded as the worker decodes it, transformed with its
 // mutations captured, its operations released by the scheduler as their dependencies allow; the
@@ -96,6 +112,36 @@ describe('Worker-less push message', () => {
     } });
     expect(await handlePushMessage(message, 'queue-a', h.deps)).toMatchObject({ ack: true, operations: 2 });
     expect(contents).toEqual([undefined, undefined]);
+  });
+
+  it('should not keep the decoded bundle of a message while its operations run (task 0050 lead 42)', async () => {
+    setFlagsFromString('--expose-gc');
+    const gc: () => void = runInNewContext('gc');
+    const before = transformed.length;
+    let refs: WeakRef<object>[] = [];
+    const captured: boolean[] = [];
+    const held: boolean[][] = [];
+    const h = intake({
+      // Captured: the bundle and its objects given to the transformation, still there before any collection
+      writeContext: async () => {
+        refs = transformed[before] ?? [];
+        captured.push(...refs.map((ref) => ref.deref() !== undefined));
+        return { context: {} as any, user: {} as any };
+      },
+      drive: async () => {
+        // A weak reference keeps its target until the end of the job that read it
+        await new Promise((resolve) => {
+          setImmediate(resolve);
+        });
+        gc();
+        held.push(refs.map((ref) => ref.deref() !== undefined));
+        return {};
+      },
+    });
+    expect(await handlePushMessage(pushMessage(bundleOf(malware(1), malware(2))), 'queue-a', h.deps)).toMatchObject({ ack: true, operations: 2 });
+    expect(transformed).toHaveLength(before + 1);
+    expect(captured).toEqual([true, true, true]);
+    expect(held).toEqual([[false, false, false], [false, false, false]]);
   });
 
   it('should time each stage of a written message, in order (task 0040)', async () => {

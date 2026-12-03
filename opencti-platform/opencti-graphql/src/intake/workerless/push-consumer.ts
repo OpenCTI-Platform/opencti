@@ -51,7 +51,7 @@ export interface QueueSize {
 export interface PushConsumerOptions {
   // Unacked messages per queue at start, and the fixed value of an ordered queue (push-prefetch.ts)
   prefetch: number;
-  // Shared between the queues consumed here: bytes held delivered and messages delivered (0 for either: the
+  // Shared between the queues consumed here: bytes of the messages delivered and not answered, and their count (0 for either: the
   // prefetch stays fixed), and the bound of one queue
   prefetchTotalBytes: number;
   prefetchTotalMessages: number;
@@ -77,8 +77,8 @@ export interface PushConsumer {
   isStopping: (queue: string) => boolean;
   // Its messages delivered here, not answered yet (the queue lease: a platform holding them is not idle)
   inFlight: (queue: string) => number;
-  // task 0040 memory breakdown: the raw bytes held by the consumer, all queues, and the largest message delivered
-  // since the previous call
+  // task 0040 memory breakdown: the size of the messages delivered and not answered, all queues (a message waiting
+  // keeps its base64 content until decoded, not its raw bytes), and the largest message delivered since the previous call
   memory: () => PushConsumerMemory;
   takeLargestDelivered: () => number;
   close: () => Promise<void>;

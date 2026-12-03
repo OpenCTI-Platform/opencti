@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { LRUCache } from 'lru-cache';
 import type { ChunkOperation } from '../../graphql/chunk-executor';
 import { type ImportClient, UploadFile } from '../stix-import/types';
 
@@ -26,14 +27,14 @@ export interface CaptureWindow {
 
 // The normalized text of a mutation document, one string shared by all its operations: the documents are constants
 // of the transformation, and a copy per operation held hundreds of MB while the operations wait for the sequencer
-// (task 0050 lead 42). Bounded in case a caller builds its documents.
-const NORMALIZED_DOCUMENTS_MAX = 1024;
-const normalizedDocuments = new Map<string, string>();
+// (task 0050 lead 42). Bounded as the executor's documents (chunk-executor.ts) in case a caller builds its documents.
+// Exposed for tests.
+export const normalizedDocuments = new LRUCache<string, string>({ max: 200 });
 const normalizedDocument = (document: string) => {
   let text = normalizedDocuments.get(document);
   if (text === undefined) {
     text = document.split(/\s+/).filter((part) => part.length > 0).join(' ');
-    if (normalizedDocuments.size < NORMALIZED_DOCUMENTS_MAX) normalizedDocuments.set(document, text);
+    normalizedDocuments.set(document, text);
   }
   return text;
 };
