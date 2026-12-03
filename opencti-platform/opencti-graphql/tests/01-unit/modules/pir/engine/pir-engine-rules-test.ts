@@ -133,6 +133,27 @@ describe('Pir engine: buildRuleProfile()', () => {
     expect(buildRuleProfile(rule, testerKeys).payloadAnswerable).toBe(false);
   });
 
+  it.each(PIR_TEXT_OPERATORS)('profile: text operator %s sets hasTextOperator, equality does not', (operator) => {
+    const textRule = buildRule('entity', buildFilterGroup('description', ['text'], operator as FilterOperator));
+    const equalRule = buildRule('entity', buildFilterGroup('description', ['text'], FilterOperator.Eq));
+
+    expect(buildRuleProfile(textRule, testerKeys).hasTextOperator).toBe(true);
+    expect(buildRuleProfile(equalRule, testerKeys).hasTextOperator).toBe(false);
+  });
+
+  it('profile: a text operator in a nested group of a relationship rule with dynamicTo sets hasTextOperator', () => {
+    const rule = buildRule(
+      'relationship',
+      {
+        ...buildFilterGroup('dynamicTo', [buildFilterGroup('confidence', ['80'], FilterOperator.Gte)]),
+        filterGroups: [buildFilterGroup('description', ['text'], FilterOperator.Contains)],
+      },
+      'from',
+    );
+
+    expect(buildRuleProfile(rule, testerKeys).hasTextOperator).toBe(true);
+  });
+
   it('profile: ids-only entity rule is idsOnly', () => {
     const rule = buildRule('entity', buildAndFilterGroup([['ids', [MALWARE.id]], ['entity_type', ['Malware']]]));
     const profile = buildRuleProfile(rule, testerKeys);

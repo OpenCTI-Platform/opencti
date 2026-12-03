@@ -2,7 +2,8 @@ import * as R from 'ramda';
 import { type AttributeDefinition, authorizedAuthorities } from '../../schema/attribute-definition';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { RELATION_ALLOWED_BY, RELATION_IN_PIR, RELATION_PARTICIPATE_TO } from '../../schema/internalRelationship';
-import { ABSTRACT_STIX_CORE_RELATIONSHIP, ENTITY_TYPE_IDENTITY } from '../../schema/general';
+import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, ENTITY_TYPE_IDENTITY } from '../../schema/general';
+import { STIX_SIGHTING_RELATIONSHIP } from '../../schema/stixSightingRelationship';
 
 export const pirExplanation: AttributeDefinition = {
   name: 'pir_explanation',
@@ -42,7 +43,9 @@ export const pirExplanation: AttributeDefinition = {
           label: 'PIR explanations dependencies element ID',
           type: 'string',
           format: 'id',
-          entityTypes: [ABSTRACT_STIX_CORE_RELATIONSHIP],
+          // A relationship or sighting matching a relationship rule, a container matching a container rule, or the
+          // subject itself for an entity rule.
+          entityTypes: [ABSTRACT_STIX_CORE_RELATIONSHIP, STIX_SIGHTING_RELATIONSHIP, ABSTRACT_STIX_CORE_OBJECT],
           editDefault: false,
           mandatoryType: 'no',
           multiple: false,

@@ -103,7 +103,7 @@ const extractRegardingOfTypes = (filters: FilterGroup): string[] => {
  * @param filters The filter group.
  * @returns True if one filter uses a text operator.
  */
-const hasTextOperator = (filters: FilterGroup): boolean => {
+export const hasTextOperator = (filters: FilterGroup): boolean => {
   return filters.filters.some((filter) => PIR_TEXT_OPERATORS.includes(filter.operator ?? ''))
     || (filters.filterGroups ?? []).some((group) => hasTextOperator(group));
 };
@@ -121,8 +121,9 @@ const hasTextOperator = (filters: FilterGroup): boolean => {
 export const buildRuleProfile = (rule: ParsedPirRule, testerKeys: Set<string>): RuleProfile => {
   const keys = [...new Set(extractFilterKeys(rule.filters))];
 
+  const textOperator = hasTextOperator(rule.filters);
   const payloadAnswerable = keys.length > 0
-    && !hasTextOperator(rule.filters)
+    && !textOperator
     && keys.every((key) => testerKeys.has(key) && !NOT_PAYLOAD_KEYS.includes(key));
   const idsOnly = rule.kind === 'entity'
     && keys.length > 0
@@ -139,6 +140,7 @@ export const buildRuleProfile = (rule: ParsedPirRule, testerKeys: Set<string>): 
   return {
     keys,
     payloadAnswerable,
+    hasTextOperator: textOperator,
     idsOnly,
     relationshipTypes: rule.kind === 'relationship'
       ? extractRestrictingRelationshipTypes(rule.filters)
