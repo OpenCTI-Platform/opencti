@@ -3779,10 +3779,13 @@ describe('getWorkflowInstance', () => {
 
     await getWorkflowInstance(mockContext, mockUser, 'entity-id');
 
-    expect(logApp.warn).toHaveBeenCalledOnce();
-    const [message, meta] = vi.mocked(logApp.warn).mock.calls[0] as [string, object];
-    expect(meta).toEqual({ instanceId: 'inst-id' });
-    expect(message).not.toContain('secret');
+    // The history may be parsed more than once per read (e.g. by the read-repair path), so do not count the calls.
+    const warnCalls = vi.mocked(logApp.warn).mock.calls as unknown as [string, object][];
+    expect(warnCalls.length).toBeGreaterThan(0);
+    for (const [message, meta] of warnCalls) {
+      expect(meta).toEqual({ instanceId: 'inst-id' });
+      expect(message).not.toContain('secret');
+    }
   });
 
   it('keeps the valid entries of a history that also holds invalid ones', async () => {
