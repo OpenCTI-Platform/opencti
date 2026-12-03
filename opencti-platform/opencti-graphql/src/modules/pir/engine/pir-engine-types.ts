@@ -14,6 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import type { StixObject } from '../../../types/stix-2-1-common';
+import type { OtherEndReach, SecondStepTrigger } from './pir-engine-second-step';
 
 export type ElementKind = 'entity' | 'relationship' | 'sighting' | 'container';
 
@@ -68,6 +69,12 @@ export interface RuleProfile {
   dynamicEnds: Array<'from' | 'to'>;
   // Relationship types read by regardingOf / dynamicRegardingOf in an entity rule (absence, D9).
   regardingOfTypes: string[];
+  // Relationship rules: how the rule reaches its subjects from the end opposite the subject side, and the
+  // relationships of that end it reads (see readOtherEndReaches).
+  otherEndReaches: OtherEndReach[];
+  // Relationship rules: the relationships of the subject read by the dynamic group on the subject side
+  // (see readSubjectTriggers).
+  subjectTriggers: SecondStepTrigger[];
 }
 
 // A rule of a PIR, identified by its criterion and its position in the criterion.
