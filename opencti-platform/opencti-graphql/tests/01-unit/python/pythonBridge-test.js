@@ -71,6 +71,20 @@ it('Check yara indicator bad pattern', async () => {
   expect(check).toEqual(false);
 });
 
+it.each([
+  ['sigma', 'title: t\nlogsource:\n  product: windows\ndetection:\n  sel:\n    EventID: 1\n  condition: sel\n', true],
+  ['sigma', 'title: t\n', false],
+  ['snort', 'alert tcp any any -> any 80 (msg:"x"; sid:1;)', true],
+  ['snort', 'alert tcp', false],
+  ['suricata', 'alert http any any -> any any (msg:"x"; sid:1; rev:1;)', true],
+  ['suricata', 'alert (', false],
+  ['eql', 'process where process_name == "cmd.exe"', true],
+  ['eql', 'process where ==', false],
+])('Check %s indicator syntax of %j', async (patternType, pattern, expected) => {
+  const check = await checkIndicatorSyntax(testContext, ADMIN_USER, patternType, pattern);
+  expect(check).toEqual(expected);
+});
+
 it('Check child python execution ignores a shell set on the object prototype', async () => {
   Object.prototype.shell = '/nonexistent/shell';
   try {

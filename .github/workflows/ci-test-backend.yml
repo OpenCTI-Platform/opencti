@@ -95,6 +95,7 @@ jobs:
       run: |
         docker run --network runner-docker-network \
           --name api-tests \
+          -v ${{ github.workspace }}/client-python:/opt/opencti/client-python \
           -p 4010:4100 \
           --env-file ${{ github.workspace }}/scripts/ci/ci-common.env \
           -e APP__BASE_URL=http://api-tests:4010/ \
@@ -111,8 +112,7 @@ jobs:
             wget -O ../../opencti-connectors/stream/backup-files/src/backup-files.py https://raw.githubusercontent.com/OpenCTI-Platform/connectors/master/stream/backup-files/src/backup-files.py
             mkdir -p ../../opencti-connectors/external-import/restore-files/src
             wget -O ../../opencti-connectors/external-import/restore-files/src/restore-files.py https://raw.githubusercontent.com/OpenCTI-Platform/connectors/master/external-import/restore-files/src/restore-files.py
-            apk add --no-cache git # required by pip to install pycti from a git reference
-            yarn install:python
+            yarn install:python:test
             NODE_OPTIONS=--max_old_space_size=8192 yarn test:ci-integration-sync --coverage
         '
         docker cp api-tests:/opt/opencti/opencti-platform/opencti-graphql/coverage opencti-platform/opencti-graphql/
@@ -248,6 +248,7 @@ jobs:
       run: |
         docker run --network runner-docker-network \
           --name api-tests \
+          -v ${{ github.workspace }}/client-python:/opt/opencti/client-python \
           -p 4010:4100 \
           --env-file ${{ github.workspace }}/scripts/ci/ci-common.env \
           -e APP__BASE_URL=http://api-tests:4010/ \
@@ -260,8 +261,7 @@ jobs:
               wget -O ../../opencti-connectors/stream/backup-files/src/backup-files.py https://raw.githubusercontent.com/OpenCTI-Platform/connectors/master/stream/backup-files/src/backup-files.py
               mkdir -p ../../opencti-connectors/external-import/restore-files/src
               wget -O ../../opencti-connectors/external-import/restore-files/src/restore-files.py https://raw.githubusercontent.com/OpenCTI-Platform/connectors/master/external-import/restore-files/src/restore-files.py
-              apk add --no-cache git # required by pip to install pycti from a git reference
-              yarn install:python
+              yarn install:python:test
               NODE_OPTIONS=--max_old_space_size=8192 yarn test:ci-rules-and-others --coverage
           '
         docker cp api-tests:/opt/opencti/opencti-platform/opencti-graphql/coverage opencti-platform/opencti-graphql/
@@ -351,7 +351,6 @@ jobs:
           filigran/builder:${{ github.sha }} \
           sh -c 'set -eux
             cd /opt/opencti/opencti-platform/opencti-graphql
-            apk add --no-cache git # required by pip to install pycti from a git reference
             yarn install:python
             NODE_OPTIONS=--max_old_space_size=8192  yarn test:ci-unit --coverage
         '

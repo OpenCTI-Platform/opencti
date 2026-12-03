@@ -91,9 +91,9 @@ EOT
 RUN --mount=type=bind,source=opencti-platform/opencti-graphql/src/python/requirements.txt,target=/opt/opencti/src/python/requirements.txt <<EOT
   set -euxo pipefail
 
-  dnf -y --setopt=install_weak_deps=0 install python${PYTHON_VERSION}-pip git-core
+  dnf -y --setopt=install_weak_deps=0 install python${PYTHON_VERSION}-pip
   pip${PYTHON_VERSION} install --no-cache-dir --requirement /opt/opencti/src/python/requirements.txt
-  dnf -y remove python${PYTHON_VERSION}-pip git-core
+  dnf -y remove python${PYTHON_VERSION}-pip
   dnf clean all
 EOT
 

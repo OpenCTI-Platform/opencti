@@ -49,6 +49,7 @@ The `opencti-graphql` module is the core API server for the OpenCTI platform. It
 # Installation
 yarn install
 yarn install:python
+yarn install:python:test  # integration, sync and rules tests, and yarn insert:dev: adds pycti from ../../client-python
 
 # Build
 yarn build:prod    # Production build
@@ -99,6 +100,6 @@ JSON or Base64 payload is not caught by anything. Full checklist:
 [User References](backend/patterns/user-references.md).
 
 ## Common Issues
-- **Missing Python deps**: If you see errors about missing modules, run `yarn install:python`.
+- **Missing Python deps**: If you see errors about missing modules, run `yarn install:python`; `No module named 'pycti'` in a test or in `yarn insert:dev` needs `yarn install:python:test`.
 - **Heap Memory**: If build fails with OOM, use `NODE_OPTIONS=--max_old_space_size=8192`.
 - **Schema mismatch**: If types are out of sync, run `yarn build:schema`.
