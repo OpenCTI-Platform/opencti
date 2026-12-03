@@ -3,7 +3,7 @@ import { FilterMode, FilterOperator } from '../../../../../src/generated/graphql
 import { getFullFilterKeyTestersMap } from '../../../../../src/utils/filtering/filtering-stix/stix-testers';
 import { SYSTEM_USER } from '../../../../../src/utils/access';
 import { testContext } from '../../../../utils/testQuery';
-import { buildPirRuleProfiles, buildRuleProfile, PIR_TEXT_OPERATORS, rulesToRecheck } from '../../../../../src/modules/pir/engine/pir-engine-rules';
+import { buildPirRuleProfiles, buildRuleProfile, rulesToRecheck } from '../../../../../src/modules/pir/engine/pir-engine-rules';
 import type { BatchElement, Candidate } from '../../../../../src/modules/pir/engine/pir-engine-types';
 import type { ParsedPir } from '../../../../../src/modules/pir/pir-types';
 import {
@@ -21,6 +21,17 @@ import {
   REPORT,
   SECTOR,
 } from './pir-engine-fixtures';
+
+// The text operators, listed here rather than read from the engine: dropping one there must fail these tests.
+const TEXT_OPERATORS = [
+  'search',
+  'contains',
+  'not_contains',
+  'starts_with',
+  'not_starts_with',
+  'ends_with',
+  'not_ends_with',
+];
 
 // The custom field testers are read from the cache, not available in unit tests: no custom field is defined.
 vi.mock('../../../../../src/modules/customField/custom-field-stix-utils', async (importOriginal) => ({
@@ -115,7 +126,7 @@ describe('Pir engine: buildRuleProfile()', () => {
     expect(profile.idsOnly).toBe(false);
   });
 
-  it.each(PIR_TEXT_OPERATORS)('profile: text operator %s on description is not payloadAnswerable', (operator) => {
+  it.each(TEXT_OPERATORS)('profile: text operator %s on description is not payloadAnswerable', (operator) => {
     const textRule = buildRule('entity', buildFilterGroup('description', ['text'], operator as FilterOperator));
     const equalRule = buildRule('entity', buildFilterGroup('description', ['text'], FilterOperator.Eq));
 
@@ -133,7 +144,7 @@ describe('Pir engine: buildRuleProfile()', () => {
     expect(buildRuleProfile(rule, testerKeys).payloadAnswerable).toBe(false);
   });
 
-  it.each(PIR_TEXT_OPERATORS)('profile: text operator %s sets hasTextOperator, equality does not', (operator) => {
+  it.each(TEXT_OPERATORS)('profile: text operator %s sets hasTextOperator, equality does not', (operator) => {
     const textRule = buildRule('entity', buildFilterGroup('description', ['text'], operator as FilterOperator));
     const equalRule = buildRule('entity', buildFilterGroup('description', ['text'], FilterOperator.Eq));
 
@@ -163,7 +174,6 @@ describe('Pir engine: buildRuleProfile()', () => {
     const profile = buildRuleProfile(rule, testerKeys);
 
     expect(profile.otherEndReaches).toEqual([{
-      kind: 'relationship-rule',
       end: 'from',
       otherEndTypes: ['Threat-Actor-Group'],
       triggers: [{ relationshipTypes: ['targets'], ids: [SECTOR.id] }],
@@ -237,9 +247,36 @@ describe('Pir engine: buildRuleProfile()', () => {
     expect(profile.regardingOfTypes).toEqual(['uses']);
     expect(profile.payloadAnswerable).toBe(false);
   });
+
+  it('profile: regardingOf without relationship type reads every relationship', () => {
+    const rule = buildRule('entity', buildFilterGroup('regardingOf', [{ key: 'id', values: [ATTACK_PATTERN.id] }]));
+    const profile = buildRuleProfile(rule, testerKeys);
+
+    expect(profile.regardingOfTypes).toEqual(['stix-relationship']);
+  });
 });
 
 describe('Pir engine: rulesToRecheck()', () => {
+  it('throws when the profiles were not built for the PIR', () => {
+    const pir = buildPir([buildCriterion('c1', 'or', ['Malware'], [USES_TO_MALWARE, TARGETS_FROM])]);
+    const element = buildRelationshipElement('uses', INTRUSION_SET, MALWARE);
+
+    expect(() => rulesToRecheck(element, toCandidate(MALWARE), pir, new Map())).toThrow('Missing PIR rule profile');
+  });
+
+  it('a relationship the candidate is not an end of re-checks nothing', () => {
+    const pir = buildPir([buildCriterion('c1', 'and', ['Malware'], [MALWARE_TYPES, USES_TO_MALWARE])]);
+    const element = buildRelationshipElement('targets', INTRUSION_SET, SECTOR);
+
+    expect(recheck(element, toCandidate(MALWARE), pir)).toEqual([]);
+  });
+
+  it('an entity event re-checks nothing for another entity', () => {
+    const pir = buildPir([buildCriterion('c1', 'and', ['Malware'], [MALWARE_TYPES, USES_TO_MALWARE])]);
+
+    expect(recheck(buildEntityElement(INTRUSION_SET), toCandidate(MALWARE), pir)).toEqual([]);
+  });
+
   it('entity update with an OR criterion of relationship rules re-checks nothing', () => {
     const pir = buildPir([buildCriterion('c1', 'or', ['Malware'], [USES_TO_MALWARE, TARGETS_FROM])]);
 

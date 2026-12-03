@@ -176,7 +176,7 @@ const candidateOf = (entity: BasicStoreEntity): Candidate => ({
 });
 
 /**
- * Build the D24 rule "exploits ∧ dynamicTo{label}", subject on side from.
+ * Build the dynamic rule "exploits ∧ dynamicTo{label}", subject on side from.
  *
  * @param labelId The internal id of the label.
  * @returns The rule.
@@ -187,7 +187,7 @@ const buildExploitsLabelledRule = (labelId: string) => buildRule('relationship',
 ]), 'from');
 
 /**
- * Build the D24 rule "exploits ∧ (dynamicTo{label} ∨ confidence ≥ 90)", subject on side from.
+ * Build the dynamic rule "exploits ∧ (dynamicTo{label} ∨ confidence ≥ 90)", subject on side from.
  *
  * @param labelId The internal id of the label.
  * @returns The rule.
@@ -395,7 +395,7 @@ describe('Pir engine: evaluateRule()', () => {
 
     expect([...result.keys()]).toEqual([m1.id]);
     expect(result.get(m1.id)).toEqual([{ elementId: a1UsesM1.id, authorId: null }]);
-    // The payload is the gate, Elasticsearch collects the complete evidence (ruling R-T4-1).
+    // The payload is the gate, Elasticsearch collects the complete evidence.
     expect(metrics.rulesFromPayload).toBe(1);
     expect(metrics.rulesFromElastic).toBe(1);
     expect(metrics.elasticQueries).toBe(1);
@@ -542,12 +542,12 @@ describe('Pir engine: evaluateRule()', () => {
     expect(new Set(result.keys())).toEqual(new Set([m1.id, a1.id]));
     expect(result.get(a1.id)).toEqual([{ elementId: r1.id, authorId: o1.id }]);
     expect(metrics.rulesFromPayload).toBe(1);
-    // A1's standard id is not in the batch (one query), then one query collects the complete evidence (R-T4-1).
+    // A1's standard id is not in the batch (one query), then one query collects the complete evidence.
     expect(metrics.rulesFromElastic).toBe(1);
     expect(metrics.elasticQueries).toBe(2);
   });
 
-  it('D24 dynamicTo: exploits ∧ dynamicTo{label x} matches M2 with one lookup', async () => {
+  it('dynamicTo: exploits ∧ dynamicTo{label x} matches M2 with one lookup', async () => {
     const { pir } = buildPir(
       [ENTITY_TYPE_MALWARE],
       buildExploitsLabelledRule(label.id),
@@ -559,10 +559,10 @@ describe('Pir engine: evaluateRule()', () => {
     expect([...result.keys()]).toEqual([m2.id]);
     // The author is read from the relationship stored in Elasticsearch.
     expect(result.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
-    expect(metrics.d24Lookups).toBe(1);
+    expect(metrics.dynamicEndLookups).toBe(1);
   });
 
-  it('D24 dynamicTo from payload: the payload check and the evidence query share one lookup', async () => {
+  it('dynamicTo from payload: the payload check and the evidence query share one lookup', async () => {
     const { pir } = buildPir(
       [ENTITY_TYPE_MALWARE],
       buildExploitsLabelledRule(label.id),
@@ -574,12 +574,12 @@ describe('Pir engine: evaluateRule()', () => {
 
     expect([...result.keys()]).toEqual([m2.id]);
     expect(metrics.rulesFromPayload).toBe(1);
-    // Payload check: one lookup. Evidence: the relationships, whose end was already looked up (R-T4-1, R-T4-2).
-    expect(metrics.d24Lookups).toBe(1);
+    // Payload check: one lookup. Evidence: the relationships, whose end was already looked up.
+    expect(metrics.dynamicEndLookups).toBe(1);
     expect(metrics.elasticQueries).toBe(2);
   });
 
-  it('D24 key inside an or group: exploits ∧ (dynamicTo{label x} ∨ confidence ≥ 90)', async () => {
+  it('dynamicTo inside an or group: exploits ∧ (dynamicTo{label x} ∨ confidence ≥ 90)', async () => {
     const { pir } = buildPir(
       [ENTITY_TYPE_MALWARE],
       buildExploitsLabelledOrConfidentRule(label.id),
@@ -595,7 +595,42 @@ describe('Pir engine: evaluateRule()', () => {
     expect(payloadMetrics.rulesFromPayload).toBe(1);
   });
 
-  it('D24 after unlabel: V1 loses x then M2 no longer matches', async () => {
+  it('dynamicTo alone in a nested and group: exploits ∧ (dynamicTo{label x}) matches M2', async () => {
+    const rule = buildRule('relationship', {
+      mode: FilterMode.And,
+      filters: buildFilters([['entity_type', ['exploits']]]).filters,
+      filterGroups: [buildFilters([['dynamicTo', [buildFilters([['objectLabel', [label.id]]])]]])],
+    }, 'from');
+    const { pir } = buildPir([ENTITY_TYPE_MALWARE], rule);
+    const elasticMetrics = newPirEngineMetrics(pir.id);
+    const payloadMetrics = newPirEngineMetrics(pir.id);
+
+    const fromElastic = await evaluate(pir, [candidateOf(m2)], [], elasticMetrics);
+    const fromPayload = await evaluate(pir, [candidateOf(m2)], toElements([await loadStix(m2ExploitsV1.id)]), payloadMetrics);
+
+    expect(fromElastic.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
+    expect(fromPayload.get(m2.id)).toEqual([{ elementId: m2ExploitsV1.id, authorId: o1.id }]);
+    expect(payloadMetrics.rulesFromPayload).toBe(1);
+  });
+
+  it('dynamicTo negated: exploits ∧ dynamicTo not {label x} does not match M2', async () => {
+    const rule = buildRule('relationship', buildFilters([
+      ['entity_type', ['exploits']],
+      ['dynamicTo', [buildFilters([['objectLabel', [label.id]]])], FilterOperator.NotEq],
+    ]), 'from');
+    const { pir } = buildPir([ENTITY_TYPE_MALWARE], rule);
+    const metrics = newPirEngineMetrics(pir.id);
+
+    const fromElastic = await evaluate(pir, [candidateOf(m2)], [], metrics);
+    const fromPayload = await evaluate(pir, [candidateOf(m2)], toElements([await loadStix(m2ExploitsV1.id)]), metrics);
+
+    // V1, the target of M2 exploits V1, is labelled x.
+    expect(fromElastic.size).toBe(0);
+    expect(fromPayload.size).toBe(0);
+    expect(metrics.dynamicEndLookups).toBeGreaterThan(0);
+  });
+
+  it('dynamicTo after unlabel: V1 loses x then M2 no longer matches', async () => {
     await stixDomainObjectDeleteRelation(testContext, ADMIN_USER, v1.id, label.id, RELATION_OBJECT_LABEL);
     const { pir } = buildPir([ENTITY_TYPE_MALWARE], buildExploitsLabelledRule(label.id));
     const orPir = buildPir([ENTITY_TYPE_MALWARE], buildExploitsLabelledOrConfidentRule(label.id)).pir;
@@ -654,6 +689,42 @@ describe('Pir engine: evaluateRule()', () => {
     expect([...result.keys()]).toEqual([m2.id]);
     expect(metrics.rulesFromElastic).toBe(1);
     expect(m1UsesP1.toId).toBe(p1.id);
+  });
+
+  it('a candidate outside the subject types gives nothing, without querying', async () => {
+    const { pir } = buildPir([ENTITY_TYPE_MALWARE], buildRule('entity', buildFilters([['malware_types', ['spyware']]])));
+    const metrics = newPirEngineMetrics(pir.id);
+
+    const result = await evaluate(pir, [candidateOf(a1)], [], metrics);
+
+    expect(result.size).toBe(0);
+    expect(metrics.elasticQueries).toBe(0);
+  });
+
+  it('a rule missing from its criterion throws', async () => {
+    const {
+      pir,
+      criterion,
+    } = buildPir([ENTITY_TYPE_MALWARE], buildRule('entity', buildFilters([['malware_types', ['spyware']]])));
+    const metrics = newPirEngineMetrics(pir.id);
+
+    await expect(evaluateRule(
+      testContext,
+      pir,
+      criterion,
+      1,
+      buildRuleProfile(criterion.rules[0], testerKeys),
+      [candidateOf(m1)],
+      [],
+      metrics,
+    )).rejects.toThrow('Missing PIR rule');
+  });
+
+  it('a relationship rule without subject_side throws', async () => {
+    const { pir } = buildPir([ENTITY_TYPE_MALWARE], buildRule('relationship', buildFilters([['entity_type', ['uses']]])));
+    const metrics = newPirEngineMetrics(pir.id);
+
+    await expect(evaluate(pir, [candidateOf(m1)], [], metrics)).rejects.toThrow('PIR relationship rule without subject_side');
   });
 
   it('chunks candidate ids above PIR_ENGINE_IDS_CHUNK', async () => {
@@ -740,7 +811,11 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     const match = await createMalware(`${PREFIX} phrase match`, 'advances in quantum computing');
     const other = await createMalware(`${PREFIX} phrase other`, 'quantum of computing');
 
-    const { fromPayloads, fromIds, payloadMetrics } = await evaluateBothWays(
+    const {
+      fromPayloads,
+      fromIds,
+      payloadMetrics,
+    } = await evaluateBothWays(
       buildFilters([['description', ['"quantum computing"'], FilterOperator.Search]]),
       [match, other],
     );
@@ -754,7 +829,10 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     const match = await createMalware(`LockBit-${uuidv4()}`);
     const other = await createMalware(`BlackLock-${uuidv4()}`);
 
-    const { fromPayloads, fromIds } = await evaluateBothWays(
+    const {
+      fromPayloads,
+      fromIds,
+    } = await evaluateBothWays(
       buildFilters([['name', ['Lock'], FilterOperator.StartsWith]]),
       [match, other],
     );
@@ -767,7 +845,10 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     const match = await createMalware(`${PREFIX} words match`, 'a campaign of extortion');
     const other = await createMalware(`${PREFIX} words other`, 'a quiet campaign');
 
-    const { fromPayloads, fromIds } = await evaluateBothWays(
+    const {
+      fromPayloads,
+      fromIds,
+    } = await evaluateBothWays(
       buildFilters([['description', ['ransomware extortion'], FilterOperator.Search]]),
       [match, other],
     );
@@ -780,7 +861,10 @@ describe('Pir engine: evaluateRule() text conditions', () => {
     const match = await createMalware(`${PREFIX} short match`, 'new AI models');
     const other = await createMalware(`${PREFIX} short other`, 'send an email');
 
-    const { fromPayloads, fromIds } = await evaluateBothWays(
+    const {
+      fromPayloads,
+      fromIds,
+    } = await evaluateBothWays(
       buildFilters([['description', ['AI'], FilterOperator.Search]]),
       [match, other],
     );

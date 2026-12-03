@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { FilterMode, FilterOperator, type FilterGroup } from '../../../../../src/generated/graphql';
 import {
-  changedOtherEnds,
   changedOtherEndSources,
   dynamicFilterEndTypes,
   findDeeperCondition,
@@ -101,6 +100,30 @@ describe('Pir engine: dynamicFilterEndTypes()', () => {
       values: [group],
     })).toEqual(['Threat-Actor-Group']);
   });
+
+  it('a negated dynamic filter reads as any type', () => {
+    expect(dynamicFilterEndTypes({
+      key: ['dynamicFrom'],
+      values: [ACTOR_TARGETS_EU],
+      operator: FilterOperator.NotEq,
+    })).toBeNull();
+  });
+
+  it('an AND of dynamic groups reads the types of the first group restricting them', () => {
+    const anyType = buildAndFilterGroup([['objectLabel', [L]]]);
+    const intrusionSets = buildAndFilterGroup([['entity_type', ['Intrusion-Set']]]);
+
+    expect(dynamicFilterEndTypes({
+      key: ['dynamicFrom'],
+      values: [anyType, intrusionSets],
+      mode: FilterMode.And,
+    })).toEqual(['Intrusion-Set']);
+    expect(dynamicFilterEndTypes({
+      key: ['dynamicFrom'],
+      values: [anyType, anyType],
+      mode: FilterMode.And,
+    })).toBeNull();
+  });
 });
 
 describe('Pir engine: readOtherEndReaches()', () => {
@@ -112,7 +135,6 @@ describe('Pir engine: readOtherEndReaches()', () => {
     );
 
     expect(readOtherEndReaches(rule, 'to')).toEqual([{
-      kind: 'relationship-rule',
       end: 'from',
       otherEndTypes: ['Threat-Actor-Group'],
       triggers: [{ relationshipTypes: ['targets'], ids: [EU] }],
@@ -203,7 +225,6 @@ describe('Pir engine: readOtherEndReaches()', () => {
     const rule = buildRule('relationship', buildFilterGroup('dynamicFrom', [buildFilterGroup('entity_type', ['Threat-Actor-Group'])]), 'to');
 
     expect(readOtherEndReaches(rule, 'to')).toEqual([{
-      kind: 'relationship-rule',
       end: 'from',
       otherEndTypes: ['Threat-Actor-Group'],
       triggers: [],
@@ -402,7 +423,6 @@ const trigger = (relationshipTypes: string[], ids: string[] = []): SecondStepTri
  * @returns The reach.
  */
 const intrusionSetReach = (triggers: SecondStepTrigger[]): OtherEndReach => ({
-  kind: 'relationship-rule',
   end: 'from',
   otherEndTypes: [INTRUSION_SET.type],
   triggers,
@@ -594,11 +614,5 @@ describe('Pir engine: changedOtherEndSources()', () => {
     const containerObjects = new Map([[INTRUSION_SET.standardId, toCandidate(INTRUSION_SET)]]);
 
     expect(changedOtherEndSources(intrusionSetReach([trigger(['object'], [SECTOR.id])]), [report], containerObjects).size).toBe(0);
-  });
-
-  it('changedOtherEnds() lists the candidates', () => {
-    const targets = relationshipElement('targets', INTRUSION_SET, SECTOR);
-
-    expect(changedOtherEnds(intrusionSetReach([trigger(['targets'])]), [targets], new Map())).toEqual([toCandidate(INTRUSION_SET)]);
   });
 });

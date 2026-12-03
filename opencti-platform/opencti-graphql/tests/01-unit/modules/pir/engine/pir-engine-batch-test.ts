@@ -78,6 +78,19 @@ describe('Pir engine: prepareBatch()', () => {
     expect(elements.map((element) => element.id)).toEqual([MALWARE.id]);
   });
 
+  it('ignores a payload without the OpenCTI extension', () => {
+    const stix = buildEntityStix(MALWARE);
+    const elements = prepareBatch([
+      buildEvent('create', {
+        ...stix,
+        extensions: {},
+      } as unknown as typeof stix),
+      buildEvent('create', buildEntityStix(SECTOR)),
+    ]);
+
+    expect(elements.map((element) => element.id)).toEqual([SECTOR.id]);
+  });
+
   it('keeps inferred relationships', () => {
     const inferred = buildRelationshipStix('targets-internal-id', 'targets', INTRUSION_SET, SECTOR, { is_inferred: true });
     const elements = prepareBatch([buildEvent('create', inferred)]);
@@ -175,7 +188,10 @@ describe('Pir engine: collectCandidates()', () => {
       buildEvent('create', buildRelationshipStix('uses-internal-id', 'uses', INTRUSION_SET, MALWARE)),
       buildEvent('update', buildEntityStix(SECTOR)),
     ]);
-    const { direct, containerObjectStandardIds } = collectCandidates(elements, pir);
+    const {
+      direct,
+      containerObjectStandardIds,
+    } = collectCandidates(elements, pir);
 
     expect([...direct.values()]).toEqual([{ id: MALWARE.id, entityType: MALWARE.type }]);
     expect(containerObjectStandardIds.size).toBe(0);
@@ -196,7 +212,10 @@ describe('Pir engine: collectCandidates()', () => {
       { object_refs: [MALWARE.standardId, SECTOR.standardId] },
       { object_refs_inferred: [ATTACK_PATTERN.standardId] },
     );
-    const { direct, containerObjectStandardIds } = collectCandidates(prepareBatch([buildEvent('create', report)]), pir);
+    const {
+      direct,
+      containerObjectStandardIds,
+    } = collectCandidates(prepareBatch([buildEvent('create', report)]), pir);
 
     expect(direct.size).toBe(0);
     // The sector is dropped from its STIX id prefix (identity--), which no subject type fits.

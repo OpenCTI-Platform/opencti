@@ -51,9 +51,10 @@ const ABSTRACT_SUBJECT_TYPES = [
 ];
 
 /**
- * The only types a threat landscape PIR can flag.
+ * The subject types a criterion of a threat landscape PIR may list: the threats, threat actors as a whole or by
+ * concrete kind. The migrated criteria list the abstract kind only (see convertLegacyCriterion).
  */
-const THREAT_LANDSCAPE_SUBJECT_TYPES = [
+const THREAT_LANDSCAPE_ALLOWED_SUBJECT_TYPES = [
   ENTITY_TYPE_CAMPAIGN,
   ENTITY_TYPE_INTRUSION_SET,
   ENTITY_TYPE_THREAT_ACTOR,
@@ -113,6 +114,13 @@ const isTypeAllowedOnRelationshipSide = (relationshipType: string, side: 'from' 
     return true;
   }
   const sideIndex = side === 'from' ? 0 : 1;
+
+  /**
+   * Tell if the schema allows a concrete type on this side of the relationship type.
+   *
+   * @param exactType The concrete type to check.
+   * @returns True if a mapping of the relationship type has this type on this side.
+   */
   const isExactTypeAllowed = (exactType: string) => Object.entries(stixCoreRelationshipsMapping).some(([key, definitions]) => {
     const mappingEnd = key.split('_')[sideIndex];
 
@@ -125,6 +133,59 @@ const isTypeAllowedOnRelationshipSide = (relationshipType: string, side: 'from' 
 
   // An abstract type is allowed when at least one of its sub-types is.
   return listSubTypes(type).some(isExactTypeAllowed);
+};
+
+/**
+ * Check that the relationship types a relationship rule is restricted to fit its subject types on its subject side,
+ * throws on the first violation. Only the types the rule is restricted to are checked: a negated type or a type in an
+ * OR next to an untyped condition does not restrict the relationships the rule matches. Each relationship type must
+ * fit at least one subject type, and each subject type at least one relationship type: a pair that does not fit
+ * inside such a set is accepted, the rule simply matches nothing for it.
+ *
+ * @param filters The filters of the rule.
+ * @param subjectTypes The subject types of the criterion holding the rule.
+ * @param subjectSide The side of the relationship where the subject sits.
+ * @param criterionPosition The 1-based position of the criterion holding the rule.
+ */
+const validateRelationshipTypesOnSubjectSide = (
+  filters: PirRuleInput['filters'],
+  subjectTypes: string[],
+  subjectSide: 'from' | 'to',
+  criterionPosition: number,
+) => {
+  const relationshipTypes = extractRestrictingRelationshipTypes(filters)
+    .filter((type) => type !== ABSTRACT_STIX_CORE_RELATIONSHIP && isStixCoreRelationship(type) && !isStixSightingRelationship(type));
+  if (relationshipTypes.length === 0) {
+    return;
+  }
+
+  const unfitRelationshipType = relationshipTypes.find((relationshipType) => subjectTypes
+    .every((subjectType) => !isTypeAllowedOnRelationshipSide(relationshipType, subjectSide, subjectType)));
+  if (unfitRelationshipType) {
+    throw FunctionalError(
+      `Criterion ${criterionPosition}: the relationship type ${unfitRelationshipType} is not allowed with ${subjectTypes.join(' or ')} on the ${subjectSide} side`,
+      {
+        criterion: criterionPosition,
+        relationship_type: unfitRelationshipType,
+        subject_types: subjectTypes,
+        subject_side: subjectSide,
+      },
+    );
+  }
+
+  const unfitSubjectType = subjectTypes.find((subjectType) => relationshipTypes
+    .every((relationshipType) => !isTypeAllowedOnRelationshipSide(relationshipType, subjectSide, subjectType)));
+  if (unfitSubjectType) {
+    throw FunctionalError(
+      `Criterion ${criterionPosition}: the subject type ${unfitSubjectType} is allowed with none of the relationship types ${relationshipTypes.join(', ')} on the ${subjectSide} side`,
+      {
+        criterion: criterionPosition,
+        relationship_types: relationshipTypes,
+        subject_type: unfitSubjectType,
+        subject_side: subjectSide,
+      },
+    );
+  }
 };
 
 /**
@@ -143,7 +204,11 @@ const validatePirRule = async (
   subjectTypes: string[],
   criterionPosition: number,
 ) => {
-  const { kind, subject_side: subjectSide, filters } = rule;
+  const {
+    kind,
+    subject_side: subjectSide,
+    filters,
+  } = rule;
   if (kind === 'relationship' && !subjectSide) {
     throw FunctionalError(`Criterion ${criterionPosition} has a relationship rule without subject_side`, { criterion: criterionPosition });
   }
@@ -166,25 +231,7 @@ const validatePirRule = async (
     if (extractFilterKeyValues(TYPE_FILTER, filters).length === 0) {
       throw FunctionalError(`Criterion ${criterionPosition} has a relationship rule without a relationship type`, { criterion: criterionPosition });
     }
-    // Only the types the rule is restricted to must fit the subject side: a negated type or a type in an OR next to
-    // an untyped condition does not restrict the relationships the rule matches.
-    extractRestrictingRelationshipTypes(filters)
-      .filter((type) => type !== ABSTRACT_STIX_CORE_RELATIONSHIP && isStixCoreRelationship(type) && !isStixSightingRelationship(type))
-      .forEach((relationshipType) => {
-        subjectTypes.forEach((subjectType) => {
-          if (!isTypeAllowedOnRelationshipSide(relationshipType, subjectSide, subjectType)) {
-            throw FunctionalError(
-              `Criterion ${criterionPosition}: the relationship type ${relationshipType} is not allowed with ${subjectType} on the ${subjectSide} side`,
-              {
-                criterion: criterionPosition,
-                relationship_type: relationshipType,
-                subject_type: subjectType,
-                subject_side: subjectSide,
-              },
-            );
-          }
-        });
-      });
+    validateRelationshipTypesOnSubjectSide(filters, subjectTypes, subjectSide, criterionPosition);
   }
 };
 
@@ -223,7 +270,10 @@ const validatePirRuleDepth = (rule: PirRuleInput, criterionPosition: number) => 
 
   const deeperCondition = findDeeperCondition(rule as ParsedPirRule);
   if (deeperCondition) {
-    const { inner, outer } = deeperCondition;
+    const {
+      inner,
+      outer,
+    } = deeperCondition;
     throw FunctionalError(
       `Criterion ${criterionPosition} uses a condition more than one step away from the related entity (${inner} inside ${outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.`,
       {
@@ -241,8 +291,8 @@ const validatePirRuleDepth = (rule: PirRuleInput, criterionPosition: number) => 
  * - subject types are entity types only, and threats only for a threat landscape PIR;
  * - subject_side set on every relationship rule and on no other rule;
  * - no rule with an empty filter group, every filter group well formed and nested one level deep at most;
- * - every relationship rule names a relationship type, and the schema allows each
- *   subject type on the subject side of that relationship type (sightings are not restricted);
+ * - every relationship rule names a relationship type; on the subject side, each relationship type it is restricted
+ *   to fits at least one subject type and each subject type fits at least one of them (sightings are not restricted);
  * - no regardingOf or dynamicRegardingOf carrying a condition on the related entity, and no condition more than one
  *   step away from the related entity (a dynamicFrom / dynamicTo inside a dynamicFrom / dynamicTo).
  *
@@ -284,7 +334,7 @@ export const validatePirCriteria = async (
       );
     }
     if (pirType === PirType.ThreatLandscape) {
-      const nonThreatTypes = criterion.subject_types.filter((type) => !THREAT_LANDSCAPE_SUBJECT_TYPES.includes(type));
+      const nonThreatTypes = criterion.subject_types.filter((type) => !THREAT_LANDSCAPE_ALLOWED_SUBJECT_TYPES.includes(type));
       if (nonThreatTypes.length > 0) {
         throw FunctionalError(
           `Criterion ${position} of a threat landscape PIR can only flag campaigns, intrusion sets, threat actors and malware: ${nonThreatTypes.join(', ')}`,
