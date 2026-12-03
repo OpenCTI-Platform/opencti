@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import gql from 'graphql-tag';
 import { buildZip, CUSTOM_THEME_ID, validBundleFiles } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../../utils/testQueryHelper';
+import { previewConfigPresetAsAdmin } from '../../../../utils/configPresetPreview';
 import { ADMIN_USER, testContext, USER_EDITOR } from '../../../../utils/testQuery';
 import { getClientBase, lockResource, redisSetConfigPresetImportSession } from '../../../../../src/database/redis';
 import { CONFIG_PRESET_IMPORT_LOCK_KEY } from '../../../../../src/modules/configPreset/import/configPreset-import-lock';
@@ -22,7 +23,6 @@ const SAVE_MUTATION = gql(`
   }
 `);
 const CLEAR_MUTATION = gql`mutation ConfigPresetSessionClear($delete_file: Boolean) { configPresetImportSessionClear(delete_file: $delete_file) }`;
-const PREVIEW_QUERY = gql`query ConfigPresetSessionPreview($file_id: ID!) { configPresetImportPreview(file_id: $file_id) { openCTI_version } }`;
 
 const upload = async () => {
   const content = await buildZip(validBundleFiles());
@@ -30,7 +30,7 @@ const upload = async () => {
   return result.data?.configPresetImportUpload.id as string;
 };
 const readSession = async () => (await queryAsAdminWithSuccess({ query: SESSION_QUERY })).data?.configPresetImportSession;
-const zipExists = async (fileId: string) => (await queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } })).errors === undefined;
+const zipExists = async (fileId: string) => (await previewConfigPresetAsAdmin(fileId, 'openCTI_version')).errors === undefined;
 const selections = [{ type: 'messages', items: ['banner'] }, { type: 'branding', excluded_items: [CUSTOM_THEME_ID] }];
 
 describe('Config preset import session', () => {
@@ -322,7 +322,7 @@ describe('Config preset import session', () => {
   it('answers a missing file when the stored zip cannot be downloaded', async () => {
     const fileId = await upload();
     vi.spyOn(rawFileStorage, 'downloadFile').mockResolvedValueOnce(null as never);
-    const { errors } = await queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } });
+    const { errors } = await previewConfigPresetAsAdmin(fileId, 'openCTI_version');
     expect(errors?.[0].extensions?.data).toMatchObject({ reason: 'file_missing' });
   });
 

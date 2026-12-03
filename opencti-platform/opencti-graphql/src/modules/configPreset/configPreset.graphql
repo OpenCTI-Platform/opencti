@@ -132,6 +132,33 @@ type ConfigPresetImportType {
     modes: [ConfigImportMode!]!
 }
 
+# A computation of the wizard that runs in the background: the preview of the uploaded zip, or the dry run of a selection.
+enum ConfigPresetImportRunKind {
+    PREVIEW
+    DRY_RUN
+}
+
+# LOST: the run stopped telling it is alive (its node died or restarted); the wizard starts it again.
+enum ConfigPresetImportRunStatus {
+    RUNNING
+    DONE
+    FAILED
+    LOST
+}
+
+type ConfigPresetImportRun {
+    run_id: ID!
+    kind: ConfigPresetImportRunKind!
+    file_id: ID!
+    status: ConfigPresetImportRunStatus!
+    # 0 to 100, only goes up; 100 once the result is ready
+    percent: Int!
+    # A failed run: the reason (the same values as extensions.data.reason of an error, preview_too_large when the result is too large to be
+    # kept) and the message
+    error_reason: String
+    error_message: String
+}
+
 type ConfigPresetImportPreview {
     bundle_name: String
     openCTI_version: String!
@@ -326,12 +353,11 @@ extend type Query {
         excludedIds: [ID!]
         conflictsOnly: Boolean
     ): ConfigPresetImportItemConnection! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
-    # What the uploaded zip of the caller holds; reads only, never changes the import session.
-    configPresetImportPreview(file_id: ID!): ConfigPresetImportPreview! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
-
-    # How far the preview of the file has got, as a percentage, so that the dialog that waits for it can show a bar. Null when no preview of it
-    # runs on this node (it is over, or it is computed by another node); it never reads the file.
-    configPresetImportPreviewProgress(file_id: ID!): Int @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+    # The run of the kind followed for the file of the caller (the last one started), null when there is none: none started, expired, or
+    # replaced by a new upload. Asked every second while it runs; never reads the file.
+    configPresetImportRun(file_id: ID!, kind: ConfigPresetImportRunKind!): ConfigPresetImportRun @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+    # The preview computed by the run, once it is done; null when the run is not the one followed any more, is not done or expired.
+    configPresetImportPreviewResult(file_id: ID!, run_id: ID!): ConfigPresetImportPreview @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # The import session of the caller, null when there is none.
     configPresetImportSession: ConfigPresetImportSession @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     configPresetImportRunning: ConfigPresetImportRunning! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
@@ -378,6 +404,10 @@ extend type Mutation {
     configPresetExport(selections: [ConfigPresetSelectionInput!]!, bundle_name: String): File! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Stores the zip of a configuration bundle for the caller (one pending upload per user) and returns its file; the preview and the import only take its id.
     configPresetImportUpload(file: Upload!): File! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+    # Starts the preview of the uploaded zip of the caller in the background and answers within a few seconds with its run: done when it was
+    # quick, else followed with configPresetImportRun. The preview of the file that runs or is done is answered instead of starting another
+    # one, unless restart (what the platform can import changed: a license, an import that finished).
+    configPresetImportPreviewStart(file_id: ID!, restart: Boolean): ConfigPresetImportRun! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Saves the selection of the draft session, for its own file only; a revision lower than the stored one is ignored.
     configPresetImportSessionSave(file_id: ID!, selections: [ConfigPresetSelectionInput!]!, revision: Int!): ConfigPresetImportSession! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Start over (draft) or Close (finished): deletes the session, and the pending zip with delete_file.

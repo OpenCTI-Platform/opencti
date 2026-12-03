@@ -4,11 +4,11 @@ import { getRequestId } from '../../../http/httpUtils';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import type { ConfigPresetBundle, ConfigPresetBundleItem } from './configPreset-import-types';
 
-// What the preview, a dry run or the index of the paged types tells the logs: one line when the items are computed, with the time per
+// What the preview or a dry run tells the logs: one line when the items are computed, with the time per
 // type, and one warning naming the item (or the family read ahead) a failure comes from. Nothing per item: a bundle can hold tens of
 // thousands. Read with the GraphQL line of the same request (request_id).
 
-export type ConfigPresetImportLogSource = 'preview' | 'dry_run' | 'index';
+export type ConfigPresetImportLogSource = 'preview' | 'dry_run';
 
 // A dry run is sent after each change of the selection: its end is worth an info line only when it was slow
 const SLOW_DRY_RUN_MS = 5000;
@@ -65,10 +65,17 @@ const requestIdOf = (context: AuthContext) => {
   return res ? getRequestId(res) : undefined;
 };
 
-export const startConfigPresetImportLog = (context: AuthContext, user: AuthUser, source: ConfigPresetImportLogSource, fileId: string): ConfigPresetImportLog => ({
+// runId: the run of the wizard that computes it, which the lines of the run (started, done, read) carry too
+export const startConfigPresetImportLog = (
+  context: AuthContext,
+  user: AuthUser,
+  source: ConfigPresetImportLogSource,
+  fileId: string,
+  runId?: string,
+): ConfigPresetImportLog => ({
   source,
   startedAt: performance.now(),
-  meta: { source, request_id: requestIdOf(context), user_id: user.id, file_id: fileId },
+  meta: { source, request_id: requestIdOf(context), run_id: runId, user_id: user.id, file_id: fileId },
   types: new Map(),
 });
 

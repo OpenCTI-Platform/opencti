@@ -138,81 +138,83 @@ describe('Config preset import index cache', () => {
     vi.useRealTimers();
   });
 
-  it('keeps the index of the file, and gives it back to the same user and file only', async () => {
+  it('keeps the index of the file, and gives it back to the same user, file and run only', async () => {
     const index = Promise.resolve(indexOf());
-    setConfigPresetImportIndex('user', 'file', index);
-    expect(getConfigPresetImportIndex('user', 'file')).toBe(index);
-    expect(getConfigPresetImportIndex('other', 'file')).toBeUndefined();
-    expect(getConfigPresetImportIndex('user', 'another')).toBeUndefined();
+    setConfigPresetImportIndex('user', 'file', 'run', index);
+    expect(getConfigPresetImportIndex('user', 'file', 'run')).toBe(index);
+    expect(getConfigPresetImportIndex('other', 'file', 'run')).toBeUndefined();
+    expect(getConfigPresetImportIndex('user', 'another', 'run')).toBeUndefined();
+    // The index of another run of the file (a newer preview) is not this one
+    expect(getConfigPresetImportIndex('user', 'file', 'newer-run')).toBeUndefined();
   });
 
   it('keeps the index of a file whose snapshot is too big to be kept, and when its snapshot goes', async () => {
     await getConfigPresetImportSnapshot('user', 'huge', loaderOf(snapshot(CONFIG_PRESET_IMPORT_CACHE_MAX_BYTES + 1)));
     await settle();
     const index = Promise.resolve(indexOf());
-    setConfigPresetImportIndex('user', 'huge', index);
-    expect(getConfigPresetImportIndex('user', 'huge')).toBe(index);
+    setConfigPresetImportIndex('user', 'huge', 'run', index);
+    expect(getConfigPresetImportIndex('user', 'huge', 'run')).toBe(index);
     // Other snapshots push the one of the file out: the index stays
     await getConfigPresetImportSnapshot('user', 'file', loaderOf());
-    setConfigPresetImportIndex('user', 'file', Promise.resolve(indexOf()));
+    setConfigPresetImportIndex('user', 'file', 'run', Promise.resolve(indexOf()));
     for (let i = 0; i <= CONFIG_PRESET_IMPORT_CACHE_MAX_ENTRIES; i += 1) {
       await getConfigPresetImportSnapshot('user', `other-${i}`, loaderOf());
     }
-    expect(getConfigPresetImportIndex('user', 'file')).toBeDefined();
+    expect(getConfigPresetImportIndex('user', 'file', 'run')).toBeDefined();
   });
 
   it('keeps a few indexes only: the oldest one goes first, the one read again stays', () => {
-    setConfigPresetImportIndex('user', 'file-0', Promise.resolve(indexOf()));
-    setConfigPresetImportIndex('user', 'file-1', Promise.resolve(indexOf()));
+    setConfigPresetImportIndex('user', 'file-0', 'run', Promise.resolve(indexOf()));
+    setConfigPresetImportIndex('user', 'file-1', 'run', Promise.resolve(indexOf()));
     // file-0 is read again, so file-1 is the oldest
-    void getConfigPresetImportIndex('user', 'file-0');
+    void getConfigPresetImportIndex('user', 'file-0', 'run');
     for (let i = 2; i <= CONFIG_PRESET_IMPORT_CACHE_MAX_ENTRIES; i += 1) {
-      setConfigPresetImportIndex('user', `file-${i}`, Promise.resolve(indexOf()));
+      setConfigPresetImportIndex('user', `file-${i}`, 'run', Promise.resolve(indexOf()));
     }
-    expect(getConfigPresetImportIndex('user', 'file-0')).toBeDefined();
-    expect(getConfigPresetImportIndex('user', 'file-1')).toBeUndefined();
+    expect(getConfigPresetImportIndex('user', 'file-0', 'run')).toBeDefined();
+    expect(getConfigPresetImportIndex('user', 'file-1', 'run')).toBeUndefined();
   });
 
   it('replaces the index when another one is kept', async () => {
-    setConfigPresetImportIndex('user', 'file', Promise.resolve(indexOf(1)));
+    setConfigPresetImportIndex('user', 'file', 'run', Promise.resolve(indexOf(1)));
     const next = Promise.resolve(indexOf(2));
-    setConfigPresetImportIndex('user', 'file', next);
-    expect(getConfigPresetImportIndex('user', 'file')).toBe(next);
+    setConfigPresetImportIndex('user', 'file', 'run', next);
+    expect(getConfigPresetImportIndex('user', 'file', 'run')).toBe(next);
   });
 
   it('does not keep an index that could not be computed', async () => {
     const failed = Promise.reject(new Error('computation failed'));
-    setConfigPresetImportIndex('user', 'file', failed);
+    setConfigPresetImportIndex('user', 'file', 'run', failed);
     await expect(failed).rejects.toThrow('computation failed');
-    expect(getConfigPresetImportIndex('user', 'file')).toBeUndefined();
+    expect(getConfigPresetImportIndex('user', 'file', 'run')).toBeUndefined();
   });
 
   it('does not drop the index a later computation kept when an earlier one fails', async () => {
     const failed = Promise.reject(new Error('computation failed'));
-    setConfigPresetImportIndex('user', 'file', failed);
+    setConfigPresetImportIndex('user', 'file', 'run', failed);
     const next = Promise.resolve(indexOf());
-    setConfigPresetImportIndex('user', 'file', next);
+    setConfigPresetImportIndex('user', 'file', 'run', next);
     await expect(failed).rejects.toThrow();
-    expect(getConfigPresetImportIndex('user', 'file')).toBe(next);
+    expect(getConfigPresetImportIndex('user', 'file', 'run')).toBe(next);
   });
 
   it('forgets the index of a user, and only of this user, on a drop, and when it expires', async () => {
-    setConfigPresetImportIndex('user', 'file', Promise.resolve(indexOf()));
-    setConfigPresetImportIndex('other-user', 'file', Promise.resolve(indexOf()));
+    setConfigPresetImportIndex('user', 'file', 'run', Promise.resolve(indexOf()));
+    setConfigPresetImportIndex('other-user', 'file', 'run', Promise.resolve(indexOf()));
     dropConfigPresetImportCacheOfUser('user');
-    expect(getConfigPresetImportIndex('user', 'file')).toBeUndefined();
-    expect(getConfigPresetImportIndex('other-user', 'file')).toBeDefined();
+    expect(getConfigPresetImportIndex('user', 'file', 'run')).toBeUndefined();
+    expect(getConfigPresetImportIndex('other-user', 'file', 'run')).toBeDefined();
 
-    setConfigPresetImportIndex('user', 'file', Promise.resolve(indexOf()));
+    setConfigPresetImportIndex('user', 'file', 'run', Promise.resolve(indexOf()));
     await vi.advanceTimersByTimeAsync(CONFIG_PRESET_IMPORT_CACHE_TTL_MS + 1);
-    expect(getConfigPresetImportIndex('user', 'file')).toBeUndefined();
+    expect(getConfigPresetImportIndex('user', 'file', 'run')).toBeUndefined();
   });
 
   it('lives on while it is read: using the index extends its life', async () => {
-    setConfigPresetImportIndex('user', 'file', Promise.resolve(indexOf()));
+    setConfigPresetImportIndex('user', 'file', 'run', Promise.resolve(indexOf()));
     await vi.advanceTimersByTimeAsync(CONFIG_PRESET_IMPORT_CACHE_TTL_MS - 1000);
-    expect(getConfigPresetImportIndex('user', 'file')).toBeDefined();
+    expect(getConfigPresetImportIndex('user', 'file', 'run')).toBeDefined();
     await vi.advanceTimersByTimeAsync(CONFIG_PRESET_IMPORT_CACHE_TTL_MS - 1000);
-    expect(getConfigPresetImportIndex('user', 'file')).toBeDefined();
+    expect(getConfigPresetImportIndex('user', 'file', 'run')).toBeDefined();
   });
 });

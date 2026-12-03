@@ -4,6 +4,7 @@ import gql from 'graphql-tag';
 import { buildZip, itemFile, validBundleFiles } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess } from '../../../../utils/testQueryHelper';
 import { ADMIN_USER, testContext } from '../../../../utils/testQuery';
+import { previewConfigPresetAsAdmin } from '../../../../utils/configPresetPreview';
 import { setPlatformBootstrapStatus } from '../../../../../src/domain/settings';
 import { addLabel, findAllLabels, labelDelete } from '../../../../../src/domain/label';
 import { getLabelStandardId } from '../../../../../src/modules/label/label-import';
@@ -19,13 +20,7 @@ const LABELS = Array.from({ length: COUNT }, (_, i) => `${PREFIX}${String(i).pad
 const EXISTING = LABELS.slice(0, 1);
 
 const UPLOAD_MUTATION = gql`mutation ConfigPresetPagingUpload($file: Upload!) { configPresetImportUpload(file: $file) { id } }`;
-const PREVIEW_QUERY = gql`
-  query ConfigPresetPagingPreview($file_id: ID!) {
-    configPresetImportPreview(file_id: $file_id) {
-      types { key conflictsCount items { key expected { status } } itemsPageInfo { globalCount hasNextPage } }
-    }
-  }
-`;
+const PREVIEW_FIELDS = 'types { key conflictsCount items { key expected { status } } itemsPageInfo { globalCount hasNextPage } }';
 const ITEMS_QUERY = gql`
   query ConfigPresetPagingItems($file_id: ID!, $type: ID!, $first: Int, $after: ID, $search: String, $excludedIds: [ID!], $conflictsOnly: Boolean) {
     configPresetImportItems(file_id: $file_id, type: $type, first: $first, after: $after, search: $search, excludedIds: $excludedIds, conflictsOnly: $conflictsOnly) {
@@ -53,13 +48,13 @@ const upload = async (files: Record<string, string | Buffer> = bundleFiles(), na
   zipReads();
   return result.data?.configPresetImportUpload.id as string;
 };
-const preview = (fileId: string) => queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } });
+const preview = (fileId: string) => previewConfigPresetAsAdmin(fileId, PREVIEW_FIELDS);
 const items = (fileId: string, variables: Record<string, unknown> = {}) => {
   return queryAsAdmin({ query: ITEMS_QUERY, variables: { file_id: fileId, type: 'labels', ...variables } });
 };
 const keysOf = (response: Awaited<ReturnType<typeof items>>) => response.data?.configPresetImportItems.edges.map(({ node }: { node: { key: string } }) => node.key) as string[];
 const typeOf = (response: Awaited<ReturnType<typeof preview>>, key: string) => {
-  return response.data?.configPresetImportPreview.types.find((type: { key: string }) => type.key === key);
+  return response.preview.types.find((type: { key: string }) => type.key === key);
 };
 
 // How many times a zip of the import was downloaded from the storage since the last call
@@ -157,24 +152,6 @@ describe('Config preset import: a type listed page by page', () => {
     const page = await items(fileId, { search: EXISTING[0], first: 5 });
     expect(page.data?.configPresetImportItems.edges[0].node.expected).toMatchObject({ status: 'OVERWRITTEN' });
     expect(typeOf(response, 'messages').items.every(({ expected }: { expected: unknown }) => expected === null)).toBe(true);
-  });
-
-  it('tells how far the preview has got only while it runs, and nothing once it answered', async () => {
-    const fileId = await upload();
-    const progressQuery = gql`query ConfigPresetPagingProgress($file_id: ID!) { configPresetImportPreviewProgress(file_id: $file_id) }`;
-    const during = queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } });
-    const seen: unknown[] = [];
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      const progress = await queryAsAdmin({ query: progressQuery, variables: { file_id: fileId } });
-      expect(progress.errors).toBeUndefined();
-      seen.push(progress.data?.configPresetImportPreviewProgress);
-      if (progress.data?.configPresetImportPreviewProgress === null && seen.length > 1) break;
-    }
-    expect((await during).errors).toBeUndefined();
-    const after = await queryAsAdmin({ query: progressQuery, variables: { file_id: fileId } });
-    expect(after.data?.configPresetImportPreviewProgress).toBeNull();
-    // Whatever it said while the preview ran is a percentage, never a finished one
-    seen.filter((value) => value !== null).forEach((value) => expect(value as number).toBeLessThan(100));
   });
 
   it('computes the pages by itself when the preview did not keep them, and keeps them for the next ones', async () => {

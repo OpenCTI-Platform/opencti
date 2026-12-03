@@ -4768,6 +4768,29 @@ export enum ConfigPresetImportResultStatus {
   Skipped = 'SKIPPED'
 }
 
+export type ConfigPresetImportRun = {
+  __typename?: 'ConfigPresetImportRun';
+  error_message?: Maybe<Scalars['String']['output']>;
+  error_reason?: Maybe<Scalars['String']['output']>;
+  file_id: Scalars['ID']['output'];
+  kind: ConfigPresetImportRunKind;
+  percent: Scalars['Int']['output'];
+  run_id: Scalars['ID']['output'];
+  status: ConfigPresetImportRunStatus;
+};
+
+export enum ConfigPresetImportRunKind {
+  DryRun = 'DRY_RUN',
+  Preview = 'PREVIEW'
+}
+
+export enum ConfigPresetImportRunStatus {
+  Done = 'DONE',
+  Failed = 'FAILED',
+  Lost = 'LOST',
+  Running = 'RUNNING'
+}
+
 export type ConfigPresetImportRunning = {
   __typename?: 'ConfigPresetImportRunning';
   last_finished_at?: Maybe<Scalars['DateTime']['output']>;
@@ -18000,6 +18023,7 @@ export type Mutation = {
   clearWorkflowPendingState: WorkflowInstance;
   configPresetExport: File;
   configPresetImport: ConfigPresetImportOutput;
+  configPresetImportPreviewStart: ConfigPresetImportRun;
   configPresetImportSessionBackToSelection: ConfigPresetImportSession;
   configPresetImportSessionClear: Scalars['Boolean']['output'];
   configPresetImportSessionSave: ConfigPresetImportSession;
@@ -18830,6 +18854,12 @@ export type MutationConfigPresetImportArgs = {
   file_id: Scalars['ID']['input'];
   selections: Array<ConfigPresetSelectionInput>;
   service_accounts?: InputMaybe<Array<ConfigPresetItemServiceAccountInput>>;
+};
+
+
+export type MutationConfigPresetImportPreviewStartArgs = {
+  file_id: Scalars['ID']['input'];
+  restart?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 
@@ -25738,8 +25768,8 @@ export type Query = {
   configPresetExportableItems: ConfigPresetExportableItemConnection;
   configPresetExportableTypes: Array<ConfigPresetExportableType>;
   configPresetImportItems: ConfigPresetImportItemConnection;
-  configPresetImportPreview: ConfigPresetImportPreview;
-  configPresetImportPreviewProgress?: Maybe<Scalars['Int']['output']>;
+  configPresetImportPreviewResult?: Maybe<ConfigPresetImportPreview>;
+  configPresetImportRun?: Maybe<ConfigPresetImportRun>;
   configPresetImportRunning: ConfigPresetImportRunning;
   configPresetImportSession?: Maybe<ConfigPresetImportSession>;
   connector?: Maybe<Connector>;
@@ -26526,13 +26556,15 @@ export type QueryConfigPresetImportItemsArgs = {
 };
 
 
-export type QueryConfigPresetImportPreviewArgs = {
+export type QueryConfigPresetImportPreviewResultArgs = {
   file_id: Scalars['ID']['input'];
+  run_id: Scalars['ID']['input'];
 };
 
 
-export type QueryConfigPresetImportPreviewProgressArgs = {
+export type QueryConfigPresetImportRunArgs = {
   file_id: Scalars['ID']['input'];
+  kind: ConfigPresetImportRunKind;
 };
 
 
@@ -42232,6 +42264,9 @@ export type ResolversTypes = ResolversObject<{
   ConfigPresetImportPreview: ResolverTypeWrapper<ConfigPresetImportPreview>;
   ConfigPresetImportResult: ResolverTypeWrapper<ConfigPresetImportItemResult>;
   ConfigPresetImportResultStatus: ConfigPresetImportResultStatus;
+  ConfigPresetImportRun: ResolverTypeWrapper<ConfigPresetImportRun>;
+  ConfigPresetImportRunKind: ConfigPresetImportRunKind;
+  ConfigPresetImportRunStatus: ConfigPresetImportRunStatus;
   ConfigPresetImportRunning: ResolverTypeWrapper<ConfigPresetImportRunning>;
   ConfigPresetImportRunningDetails: ResolverTypeWrapper<ConfigPresetImportRunningDetails>;
   ConfigPresetImportSession: ResolverTypeWrapper<ConfigPresetImportGraphqlSession>;
@@ -43494,6 +43529,7 @@ export type ResolversParentTypes = ResolversObject<{
   ConfigPresetImportOutput: Omit<ConfigPresetImportOutput, 'entity_settings' | 'results' | 'settings'> & { entity_settings?: Maybe<Array<ResolversParentTypes['EntitySetting']>>, results: Array<ResolversParentTypes['ConfigPresetImportResult']>, settings?: Maybe<ResolversParentTypes['Settings']> };
   ConfigPresetImportPreview: ConfigPresetImportPreview;
   ConfigPresetImportResult: ConfigPresetImportItemResult;
+  ConfigPresetImportRun: ConfigPresetImportRun;
   ConfigPresetImportRunning: ConfigPresetImportRunning;
   ConfigPresetImportRunningDetails: ConfigPresetImportRunningDetails;
   ConfigPresetImportSession: ConfigPresetImportGraphqlSession;
@@ -46047,6 +46083,16 @@ export type ConfigPresetImportResultResolvers<ContextType = any, ParentType exte
   type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   type_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   type_label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type ConfigPresetImportRunResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportRun'] = ResolversParentTypes['ConfigPresetImportRun']> = ResolversObject<{
+  error_message?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  error_reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  file_id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['ConfigPresetImportRunKind'], ParentType, ContextType>;
+  percent?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  run_id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['ConfigPresetImportRunStatus'], ParentType, ContextType>;
 }>;
 
 export type ConfigPresetImportRunningResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportRunning'] = ResolversParentTypes['ConfigPresetImportRunning']> = ResolversObject<{
@@ -50865,6 +50911,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   clearWorkflowPendingState?: Resolver<ResolversTypes['WorkflowInstance'], ParentType, ContextType, RequireFields<MutationClearWorkflowPendingStateArgs, 'entityId'>>;
   configPresetExport?: Resolver<ResolversTypes['File'], ParentType, ContextType, RequireFields<MutationConfigPresetExportArgs, 'selections'>>;
   configPresetImport?: Resolver<ResolversTypes['ConfigPresetImportOutput'], ParentType, ContextType, RequireFields<MutationConfigPresetImportArgs, 'file_id' | 'selections'>>;
+  configPresetImportPreviewStart?: Resolver<ResolversTypes['ConfigPresetImportRun'], ParentType, ContextType, RequireFields<MutationConfigPresetImportPreviewStartArgs, 'file_id'>>;
   configPresetImportSessionBackToSelection?: Resolver<ResolversTypes['ConfigPresetImportSession'], ParentType, ContextType>;
   configPresetImportSessionClear?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, Partial<MutationConfigPresetImportSessionClearArgs>>;
   configPresetImportSessionSave?: Resolver<ResolversTypes['ConfigPresetImportSession'], ParentType, ContextType, RequireFields<MutationConfigPresetImportSessionSaveArgs, 'file_id' | 'revision' | 'selections'>>;
@@ -52809,8 +52856,8 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   configPresetExportableItems?: Resolver<ResolversTypes['ConfigPresetExportableItemConnection'], ParentType, ContextType, RequireFields<QueryConfigPresetExportableItemsArgs, 'type'>>;
   configPresetExportableTypes?: Resolver<Array<ResolversTypes['ConfigPresetExportableType']>, ParentType, ContextType>;
   configPresetImportItems?: Resolver<ResolversTypes['ConfigPresetImportItemConnection'], ParentType, ContextType, RequireFields<QueryConfigPresetImportItemsArgs, 'file_id' | 'type'>>;
-  configPresetImportPreview?: Resolver<ResolversTypes['ConfigPresetImportPreview'], ParentType, ContextType, RequireFields<QueryConfigPresetImportPreviewArgs, 'file_id'>>;
-  configPresetImportPreviewProgress?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType, RequireFields<QueryConfigPresetImportPreviewProgressArgs, 'file_id'>>;
+  configPresetImportPreviewResult?: Resolver<Maybe<ResolversTypes['ConfigPresetImportPreview']>, ParentType, ContextType, RequireFields<QueryConfigPresetImportPreviewResultArgs, 'file_id' | 'run_id'>>;
+  configPresetImportRun?: Resolver<Maybe<ResolversTypes['ConfigPresetImportRun']>, ParentType, ContextType, RequireFields<QueryConfigPresetImportRunArgs, 'file_id' | 'kind'>>;
   configPresetImportRunning?: Resolver<ResolversTypes['ConfigPresetImportRunning'], ParentType, ContextType>;
   configPresetImportSession?: Resolver<Maybe<ResolversTypes['ConfigPresetImportSession']>, ParentType, ContextType>;
   connector?: Resolver<Maybe<ResolversTypes['Connector']>, ParentType, ContextType, RequireFields<QueryConnectorArgs, 'id'>>;
@@ -57343,6 +57390,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   ConfigPresetImportOutput?: ConfigPresetImportOutputResolvers<ContextType>;
   ConfigPresetImportPreview?: ConfigPresetImportPreviewResolvers<ContextType>;
   ConfigPresetImportResult?: ConfigPresetImportResultResolvers<ContextType>;
+  ConfigPresetImportRun?: ConfigPresetImportRunResolvers<ContextType>;
   ConfigPresetImportRunning?: ConfigPresetImportRunningResolvers<ContextType>;
   ConfigPresetImportRunningDetails?: ConfigPresetImportRunningDetailsResolvers<ContextType>;
   ConfigPresetImportSession?: ConfigPresetImportSessionResolvers<ContextType>;
