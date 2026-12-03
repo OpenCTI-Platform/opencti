@@ -104,7 +104,7 @@ COPY --from=builder-back /opt/opencti/opencti-platform/opencti-graphql/static/ .
 COPY --from=builder-front /opt/opencti/opencti-platform/opencti-front/dist/ ./public/
 
 ENV PYTHONUNBUFFERED="1"
-ENV NODE_OPTIONS="--max_old_space_size=12288"
+ENV NODE_OPTIONS="--max_old_space_size=12288 --max-semi-space-size=64"
 ENV NODE_ENV="production"
 
 RUN <<EOT

@@ -13,7 +13,8 @@ const pool = createWorkerPool<JsonPathQuery, any>({
   // A worker that copied a large document keeps that memory while idle: it is given back after a quiet period
   idleTimeout: conf.get('json_path:idle_timeout') ?? 60000,
   // The worker heap is not capped: a document that fits in the main thread must also fit in its copy.
-  // A per-worker cap would be ignored anyway when the process runs with --max-old-space-size (NODE_OPTIONS in the images).
+  // A per-worker cap would be ignored anyway when the process runs with --max-old-space-size (NODE_OPTIONS in the images),
+  // as the young generation cap below is overridden by --max-semi-space-size (the Node 22 images).
   resourceLimits: {
     maxYoungGenerationSizeMb: conf.get('json_path:resource_limits:max_young_generation_size_mb') ?? 32,
     codeRangeSizeMb: conf.get('json_path:resource_limits:code_range_size_mb') ?? 10,

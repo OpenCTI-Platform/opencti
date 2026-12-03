@@ -428,11 +428,27 @@ location / {
 
 #### Platform
 
-OpenCTI platform is based on a NodeJS runtime, with a memory limit of **8GB by default**. If you encounter `OutOfMemory` exceptions, this limit could be changed:
+OpenCTI platform is based on a NodeJS runtime. The platform images set `--max_old_space_size=12288` in `NODE_OPTIONS`, a memory limit of **12GB** for the old generation.
 
-```yaml
-- NODE_OPTIONS=--max-old-space-size=8096
-```
+Starting from 7.26XXXX.0, the NodeJS 22 platform images (`opencti/platform`, `opencti/platform:*-ubi9`) also set `--max-semi-space-size=64`: a larger young generation (192MB instead of 48MB by default on NodeJS 22) that cuts the time spent in garbage collection under ingestion load. The FIPS image runs NodeJS 24, which has this young generation size by default: its `NODE_OPTIONS` does not set the option.
+
+If you encounter `OutOfMemory` exceptions, the old generation limit could be raised.
+
+!!! warning "Setting `NODE_OPTIONS` replaces the value of the image"
+
+    On the NodeJS 22 images, add `--max-semi-space-size=64` to keep the larger young generation:
+
+    ```yaml
+    - NODE_OPTIONS=--max-old-space-size=16384 --max-semi-space-size=64
+    ```
+
+    On the FIPS image, set the old generation limit only. NodeJS 24 already gives the main thread this young generation size, and the option would only remove the limits of the worker threads:
+
+    ```yaml
+    - NODE_OPTIONS=--max-old-space-size=16384
+    ```
+
+On the NodeJS 22 images, the young generation size applies to every part of the platform process: the main thread (192MB instead of 48MB), the child locking process (same) and the worker threads, where it takes precedence over their configured limits (`safe_ejs:resource_limits:max_young_generation_size_mb`, 10MB by default, one worker per concurrent notification rendering; `json_path:resource_limits:max_young_generation_size_mb`, 32MB by default, at most 4 workers): each worker can use up to 192MB of young generation.
 
 #### Workers and connectors
 
