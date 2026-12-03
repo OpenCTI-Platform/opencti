@@ -6,6 +6,7 @@ import { getWorkflowDefaultState } from '../../../src/modules/workflow/domain/wo
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../../src/modules/draftWorkspace/draftWorkspace-types';
 import { ENTITY_TYPE_WORKFLOW_INSTANCE } from '../../../src/modules/workflow/types/workflow-types';
 import { ENTITY_TYPE_STATUS } from '../../../src/schema/internalObject';
+import { PROJECTION_BATCH_SIZE } from '../../../src/modules/workflow/domain/workflow-draft-projection';
 
 vi.mock('../../../src/config/conf', async (importOriginal) => {
   const actual = await importOriginal<any>();
@@ -131,5 +132,23 @@ describe('migration project-draft-workflow-status', () => {
       { terms: { 'internal_id.keyword': ['draft-1'] } },
     ]);
     expect(body.script.source).toContain('x_opencti_workflow_id');
+  });
+
+  it('should look up instances and update drafts in sequential batches bounded by the batch size', async () => {
+    const drafts = Array.from({ length: PROJECTION_BATCH_SIZE * 2 + 1 }, (_, i) => ({ internal_id: `draft-${i}` }));
+    setData({ statuses: [status('status-new', 'template-new')], drafts });
+    await runMigration();
+    const lookups = vi.mocked(fullEntitiesList).mock.calls.filter(([, , types]) => types[0] === ENTITY_TYPE_WORKFLOW_INSTANCE);
+    const lookedUp = lookups.map(([, , , opts]) => opts?.filters?.filters[0].values ?? []);
+    expect(lookedUp.map((ids) => ids.length)).toEqual([PROJECTION_BATCH_SIZE, PROJECTION_BATCH_SIZE, 1]);
+    const bodies = vi.mocked(elUpdateByQueryForMigration).mock.calls.map(([, , body]) => body);
+    expect(bodies).toHaveLength(3);
+    bodies.forEach((body) => {
+      const ids = body.query.bool.must[1].terms['internal_id.keyword'];
+      expect(Object.keys(body.script.params.statusIdByDraftId)).toEqual(ids);
+      expect(Object.keys(body.script.params.previousStatusIdByDraftId)).toEqual(ids);
+      expect(body.script.source).toContain("ctx.op = 'noop'");
+    });
+    expect(bodies.flatMap((body) => body.query.bool.must[1].terms['internal_id.keyword'])).toEqual(drafts.map((draft) => draft.internal_id));
   });
 });

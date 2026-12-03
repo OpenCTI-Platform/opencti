@@ -1,3 +1,4 @@
+import * as R from 'ramda';
 import { fullEntitiesList } from '../../../database/middleware-loader';
 import { FilterMode } from '../../../generated/graphql';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../draftWorkspace/draftWorkspace-types';
@@ -6,6 +7,57 @@ import { ENTITY_TYPE_STATUS } from '../../../schema/internalObject';
 import type { BasicWorkflowStatus } from '../../../types/store';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { resolveProjectionScope } from './workflow-projection';
+
+// Bounds every lookup and update below the search clause limit, whatever the number of drafts.
+export const PROJECTION_BATCH_SIZE = 1000;
+
+interface DraftWorkflowInstance {
+  entity_id: string;
+  currentState?: string;
+  scope?: string;
+}
+
+interface DraftStatusProjection {
+  statusIdByDraftId: Record<string, string>;
+  previousStatusIdByDraftId: Record<string, string>;
+}
+
+const findInstancesOfDrafts = async (context: AuthContext, user: AuthUser, draftIds: string[]): Promise<DraftWorkflowInstance[]> => {
+  const instances: DraftWorkflowInstance[] = [];
+  for (const ids of R.splitEvery(PROJECTION_BATCH_SIZE, draftIds)) {
+    const batch = await fullEntitiesList<DraftWorkflowInstance>(context, user, [ENTITY_TYPE_WORKFLOW_INSTANCE], {
+      filters: { mode: FilterMode.And, filters: [{ key: ['entity_id'], values: ids }], filterGroups: [] },
+    });
+    instances.push(...batch);
+  }
+  return instances;
+};
+
+const buildProjectionUpdate = (draftIds: string[], projection: DraftStatusProjection): object => ({
+  script: {
+    params: {
+      statusIdByDraftId: R.pick(draftIds, projection.statusIdByDraftId),
+      previousStatusIdByDraftId: R.pick(draftIds, projection.previousStatusIdByDraftId),
+    },
+    source: `
+      def id = ctx._source.internal_id;
+      def current = ctx._source.x_opencti_workflow_id == null ? '' : ctx._source.x_opencti_workflow_id;
+      if (current == params.previousStatusIdByDraftId[id]) {
+        ctx._source.x_opencti_workflow_id = params.statusIdByDraftId[id];
+      } else {
+        ctx.op = 'noop';
+      }
+    `,
+  },
+  query: {
+    bool: {
+      must: [
+        { term: { 'entity_type.keyword': { value: ENTITY_TYPE_DRAFT_WORKSPACE } } },
+        { terms: { 'internal_id.keyword': draftIds } },
+      ],
+    },
+  },
+});
 
 /**
  * Projects the workflow state of every draft onto `x_opencti_workflow_id`: the Status of the current
@@ -30,10 +82,8 @@ export const projectDraftWorkflowStatuses = async (
   });
   const statusIdOf = new Map(statuses.map((status) => [`${status.scope}|${status.template_id}`, status.id]));
   const drafts = await fullEntitiesList<any>(context, user, [ENTITY_TYPE_DRAFT_WORKSPACE]);
-  const instances = drafts.length === 0 ? [] : await fullEntitiesList<any>(context, user, [ENTITY_TYPE_WORKFLOW_INSTANCE], {
-    filters: { mode: FilterMode.And, filters: [{ key: ['entity_id'], values: drafts.map((draft) => draft.internal_id) }], filterGroups: [] },
-  });
-  const instanceOf = new Map(instances.map((instance) => [instance.entity_id as string, instance]));
+  const instances = await findInstancesOfDrafts(context, user, drafts.map((draft) => draft.internal_id));
+  const instanceOf = new Map(instances.map((instance) => [instance.entity_id, instance]));
 
   const statusIdByDraftId: Record<string, string> = {};
   // Status each draft held when read: the update only applies if it still holds it, so a transition
@@ -50,29 +100,8 @@ export const projectDraftWorkflowStatuses = async (
     }
   }
   const draftIds = Object.keys(statusIdByDraftId);
-  if (draftIds.length > 0) {
-    await update({
-      script: {
-        params: { statusIdByDraftId, previousStatusIdByDraftId },
-        source: `
-          def id = ctx._source.internal_id;
-          def current = ctx._source.x_opencti_workflow_id == null ? '' : ctx._source.x_opencti_workflow_id;
-          if (current == params.previousStatusIdByDraftId[id]) {
-            ctx._source.x_opencti_workflow_id = params.statusIdByDraftId[id];
-          } else {
-            ctx.op = 'noop';
-          }
-        `,
-      },
-      query: {
-        bool: {
-          must: [
-            { term: { 'entity_type.keyword': { value: ENTITY_TYPE_DRAFT_WORKSPACE } } },
-            { terms: { 'internal_id.keyword': draftIds } },
-          ],
-        },
-      },
-    });
+  for (const ids of R.splitEvery(PROJECTION_BATCH_SIZE, draftIds)) {
+    await update(buildProjectionUpdate(ids, { statusIdByDraftId, previousStatusIdByDraftId }));
   }
   return { updated: draftIds.length, total: drafts.length };
 };
