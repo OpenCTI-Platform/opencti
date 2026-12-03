@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { up } from '../../../src/migrations/1795536000000-project-draft-workflow-status';
-import { elUpdateByQueryForMigration } from '../../../src/database/engine';
+import { elUpdateByQueryForMigration, MAX_BULK_OPERATIONS } from '../../../src/database/engine';
 import { fullEntitiesList } from '../../../src/database/middleware-loader';
 import { getWorkflowDefaultState } from '../../../src/modules/workflow/domain/workflow-domain';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../../src/modules/draftWorkspace/draftWorkspace-types';
 import { ENTITY_TYPE_WORKFLOW_INSTANCE } from '../../../src/modules/workflow/types/workflow-types';
 import { ENTITY_TYPE_STATUS } from '../../../src/schema/internalObject';
-import { PROJECTION_LOOKUP_BATCH_SIZE, PROJECTION_UPDATE_BATCH_SIZE } from '../../../src/modules/workflow/domain/workflow-draft-projection';
+import { PROJECTION_LOOKUP_BATCH_SIZE } from '../../../src/modules/workflow/domain/workflow-draft-projection';
 
 vi.mock('../../../src/config/conf', async (importOriginal) => {
   const actual = await importOriginal<any>();
@@ -16,7 +16,7 @@ vi.mock('../../../src/utils/access', async (importOriginal) => {
   const actual = await importOriginal<any>();
   return { ...actual, executionContext: vi.fn(() => ({ source: 'migration' })) };
 });
-vi.mock('../../../src/database/engine', () => ({ elUpdateByQueryForMigration: vi.fn() }));
+vi.mock('../../../src/database/engine', () => ({ elUpdateByQueryForMigration: vi.fn(), MAX_BULK_OPERATIONS: 5000 }));
 vi.mock('../../../src/database/middleware-loader', () => ({ fullEntitiesList: vi.fn() }));
 vi.mock('../../../src/modules/workflow/domain/workflow-domain', () => ({ getWorkflowDefaultState: vi.fn() }));
 
@@ -148,12 +148,12 @@ describe('migration project-draft-workflow-status', () => {
   });
 
   it('should update drafts in batches of the update size, each carrying only its own drafts', async () => {
-    const drafts = buildDrafts(PROJECTION_UPDATE_BATCH_SIZE + 1);
+    const drafts = buildDrafts(MAX_BULK_OPERATIONS + 1);
     setData({ statuses: [status('status-new', 'template-new')], drafts });
     await runMigration();
     const bodies = vi.mocked(elUpdateByQueryForMigration).mock.calls.map(([, , body]) => body);
     const updatedIds = bodies.map((body) => body.query.bool.must[1].terms['internal_id.keyword']);
-    expect(updatedIds.map((ids) => ids.length)).toEqual([PROJECTION_UPDATE_BATCH_SIZE, 1]);
+    expect(updatedIds.map((ids) => ids.length)).toEqual([MAX_BULK_OPERATIONS, 1]);
     bodies.forEach((body, i) => {
       expect(Object.keys(body.script.params.statusIdByDraftId)).toEqual(updatedIds[i]);
       expect(Object.keys(body.script.params.previousStatusIdByDraftId)).toEqual(updatedIds[i]);

@@ -1,5 +1,6 @@
 import * as R from 'ramda';
 import { fullEntitiesList } from '../../../database/middleware-loader';
+import { MAX_BULK_OPERATIONS } from '../../../database/engine';
 import { FilterMode } from '../../../generated/graphql';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../draftWorkspace/draftWorkspace-types';
 import { ENTITY_TYPE_WORKFLOW_INSTANCE } from '../types/workflow-types';
@@ -10,8 +11,6 @@ import { resolveProjectionScope } from './workflow-projection';
 
 // The lookup builds one clause per id: half the 1024 floor of the search clause limit.
 export const PROJECTION_LOOKUP_BATCH_SIZE = 500;
-// The update is one terms clause, so a batch only bounds the size of each update task.
-export const PROJECTION_UPDATE_BATCH_SIZE = 10000;
 
 interface DraftWorkflowInstance extends BasicStoreEntity {
   entity_id: string;
@@ -102,7 +101,7 @@ export const projectDraftWorkflowStatuses = async (
     }
   }
   const draftIds = Object.keys(statusIdByDraftId);
-  for (const ids of R.splitEvery(PROJECTION_UPDATE_BATCH_SIZE, draftIds)) {
+  for (const ids of R.splitEvery(MAX_BULK_OPERATIONS, draftIds)) {
     await update(buildProjectionUpdate(ids, { statusIdByDraftId, previousStatusIdByDraftId }));
   }
   return { updated: draftIds.length, total: drafts.length };
