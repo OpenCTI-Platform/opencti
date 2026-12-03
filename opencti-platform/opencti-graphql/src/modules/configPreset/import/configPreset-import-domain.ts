@@ -29,6 +29,7 @@ import {
 } from './configPreset-import-utils';
 import { applyConfigPresetImportEvent, checkConfigPresetImportNotApplying } from './configPreset-import-session-domain';
 import { dropConfigPresetImportCacheOfUser, getConfigPresetImportIndex, getConfigPresetImportSnapshot, setConfigPresetImportIndex } from './configPreset-import-cache';
+import { dropConfigPresetImportRunsOfUser } from './configPreset-import-run';
 import {
   CONFIG_PRESET_IMPORT_MAX_ZIP_SIZE,
   type ConfigPresetItemKey,
@@ -132,6 +133,7 @@ export const configPresetImportUpload = async (context: AuthContext, user: AuthU
   await deleteOtherUploads(context, user, upload.id);
   // What was kept of the previous zip is of no use any more
   dropConfigPresetImportCacheOfUser(user.id);
+  await dropConfigPresetImportRunsOfUser(user.id);
   return upload;
 };
 

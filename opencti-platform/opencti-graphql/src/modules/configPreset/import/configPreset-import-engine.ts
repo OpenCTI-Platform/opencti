@@ -37,6 +37,7 @@ import {
   startConfigPresetImportLog,
 } from './configPreset-import-log';
 import { dropConfigPresetImportCacheOfUser } from './configPreset-import-cache';
+import { dropConfigPresetImportRunsOfUser } from './configPreset-import-run';
 import { writeConfigPresetImportReport } from './configPreset-import-report';
 import { withConfigPresetImportLock } from './configPreset-import-lock';
 import { endConfigPresetImportRunning, findConfigPresetImportRunning, startConfigPresetImportRunning, updateConfigPresetImportRunning } from './configPreset-import-running';
@@ -355,6 +356,7 @@ export const configPresetImport = async (
     } finally {
       // What the import wrote changes what the preview says: the next one is computed again
       dropConfigPresetImportCacheOfUser(user.id);
+      await dropConfigPresetImportRunsOfUser(user.id);
     }
   }, async (ctx) => (await findConfigPresetImportRunning(ctx, user)).running?.name);
 };
