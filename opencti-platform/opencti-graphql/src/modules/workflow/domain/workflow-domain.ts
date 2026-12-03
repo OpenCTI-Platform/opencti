@@ -78,6 +78,7 @@ import {
   cancelPendingContainerTasks,
   closingReasonNotWrittenError,
   isClosingReasonLost,
+  parseWorkflowHistory,
   revokeRequestAccessDirectGrants,
   runWorkflowBypassActions,
 } from './workflow-async-completion';
@@ -1997,7 +1998,7 @@ export const getWorkflowInstance = async (
     currentStatus,
     allowedTransitions,
     blockedTransitions,
-    history: JSON.parse(instanceEntity?.history || '[]'),
+    history: instanceEntity ? parseWorkflowHistory(instanceEntity) : [],
     pendingStatus: instanceEntity?.pendingStatus ?? null,
     pendingError: instanceEntity?.pendingError ?? null,
     pendingTransition: pendingTransitionData,
@@ -2697,14 +2698,7 @@ export const triggerWorkflowEvent = async (
 
     // 6b. Sync-only transition: state already advanced by engine — persist the new state
     const newState = instance.getCurrentState();
-    let history: any[];
-    try {
-      history = JSON.parse(instanceEntity.history || '[]');
-    } catch {
-      history = [];
-    }
-
-    history = appendWorkflowHistoryEntry(history, {
+    const history = appendWorkflowHistoryEntry(parseWorkflowHistory(instanceEntity), {
       state: newState,
       user_id: user.id,
       timestamp: new Date().toISOString(),
@@ -2966,13 +2960,7 @@ const executeWorkflowBypass = async (
       ]);
       return { success: true, executionStatus: 'pending', entity: await reloadTransitionedEntity(context, user, entityId, entity) };
     }
-    let history;
-    try {
-      history = JSON.parse(instanceEntity.history || '[]');
-    } catch {
-      history = [];
-    }
-    history = appendWorkflowHistoryEntry(history, { state: targetStatus.template_id, user_id: user.id, timestamp: new Date().toISOString(), event: 'event_bypass', ...(normalizedComment ? { comment: normalizedComment } : {}) });
+    const history = appendWorkflowHistoryEntry(parseWorkflowHistory(instanceEntity), { state: targetStatus.template_id, user_id: user.id, timestamp: new Date().toISOString(), event: 'event_bypass', ...(normalizedComment ? { comment: normalizedComment } : {}) });
     await updateAttribute(executionContext, executionUser, instanceId, ENTITY_TYPE_WORKFLOW_INSTANCE, [
       { key: 'currentState', value: [targetStatus.template_id] },
       { key: 'history', value: [JSON.stringify(history)] },
@@ -3050,14 +3038,6 @@ export const initializeEntityWorkflow = async (
   const resolved = await resolveEntityDefinition(executionContext, executionUser, entity, entitySetting);
   if (!resolved.definitionData) return;
   await ensureWorkflowInstance(executionContext, executionUser, entity, resolved.definitionData, resolved);
-};
-
-const parseWorkflowHistory = (instanceEntity: WorkflowInstanceStoreEntity): any[] => {
-  try {
-    return JSON.parse(instanceEntity.history || '[]');
-  } catch {
-    return [];
-  }
 };
 
 const parsePendingTransition = (instanceEntity: WorkflowInstanceStoreEntity): WorkflowPendingTransition | null => {
@@ -3520,13 +3500,7 @@ export const clearWorkflowPendingState = async (
     const instanceEntity = await findWorkflowInstanceEntity(executionContext, executionUser, effectiveEntityId);
     if (!instanceEntity) throw FunctionalError('No workflow instance found for entity', { entityId });
 
-    let historyArr: any[];
-    try {
-      historyArr = JSON.parse(instanceEntity.history || '[]');
-    } catch {
-      historyArr = [];
-    }
-    historyArr = appendWorkflowHistoryEntry(historyArr, {
+    const historyArr = appendWorkflowHistoryEntry(parseWorkflowHistory(instanceEntity), {
       state: instanceEntity.currentState,
       user_id: user.id,
       timestamp: new Date().toISOString(),

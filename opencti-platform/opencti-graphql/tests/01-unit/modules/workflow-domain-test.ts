@@ -55,6 +55,7 @@ import {
   assertScopeAllowed,
   isStatusOrphaned,
 } from '../../../src/modules/workflow/domain/workflow-domain';
+import workflowResolvers from '../../../src/modules/workflow/api/workflow-resolvers';
 import { projectWorkflowState, resolveMappedStatusId } from '../../../src/modules/workflow/domain/workflow-projection';
 import { ENTITY_TYPE_WORKFLOW_INSTANCE } from '../../../src/modules/workflow/types/workflow-types';
 import { FilterMode } from '../../../src/generated/graphql';
@@ -3756,6 +3757,48 @@ describe('getWorkflowInstance', () => {
     expect(result.allowedTransitions[0].toStatus).toEqual(toStatus);
     expect(findStatusesByType).toHaveBeenCalledOnce();
     expect(findStatusesByType).toHaveBeenCalledWith(mockContext, { ...mockUser, draft_context: undefined }, 'Incident');
+  });
+
+  it.each([
+    ['truncated JSON', '[{"state":"dra'],
+    ['an object instead of an array', '{}'],
+    ['a string instead of an array', '"x"'],
+    ['an array holding only null', '[null]'],
+  ])('returns no last history entry instead of throwing when the stored history is %s', async (_label, history) => {
+    makeBaseSetup();
+    (loadEntity as any).mockResolvedValue({ id: 'inst-id', internal_id: 'inst-id', currentState: 'draft', history });
+
+    const result = await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(result.currentState).toBe('draft');
+    expect(workflowResolvers.WorkflowInstance.lastHistoryEntry(result)).toBeNull();
+  });
+
+  it('warns with the instance id, and without the history content, when the stored history is unusable', async () => {
+    makeBaseSetup();
+    (loadEntity as any).mockResolvedValue({ id: 'inst-id', internal_id: 'inst-id', currentState: 'draft', history: '[{"secret":"dra' });
+
+    await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    // The history may be parsed more than once per read (e.g. by the read-repair path), so do not count the calls.
+    const warnCalls = vi.mocked(logApp.warn).mock.calls as unknown as [string, object][];
+    expect(warnCalls.length).toBeGreaterThan(0);
+    for (const [message, meta] of warnCalls) {
+      expect(meta).toEqual({ instanceId: 'inst-id' });
+      expect(message).not.toContain('secret');
+    }
+  });
+
+  it('keeps the valid entries of a history that also holds invalid ones', async () => {
+    makeBaseSetup();
+    const valid = { state: 'draft', event: 'init', user_id: 'u1', timestamp: '2024-01-01T00:00:00Z' };
+    (loadEntity as any).mockResolvedValue({ id: 'inst-id', internal_id: 'inst-id', currentState: 'draft', history: JSON.stringify([null, valid, 'x']) });
+
+    const result = await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(result.history).toEqual([valid]);
+    expect(workflowResolvers.WorkflowInstance.lastHistoryEntry(result)).toEqual(valid);
+    expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), { instanceId: 'inst-id', dropped: 2 });
   });
 
   it('returns null status mappings when no Status exists', async () => {
