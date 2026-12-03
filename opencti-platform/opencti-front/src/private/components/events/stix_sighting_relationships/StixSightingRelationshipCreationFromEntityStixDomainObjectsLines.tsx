@@ -1,10 +1,21 @@
 import React from 'react';
+import {
+  StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node$data,
+} from '@components/events/stix_sighting_relationships/__generated__/StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node.graphql';
+import {
+  StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery,
+  StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery$variables,
+} from '@components/events/stix_sighting_relationships/__generated__/StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery.graphql';
+import {
+  StixSightingRelationshipCreationFromEntityStixDomainObjectsLines_data$data,
+} from '@components/events/stix_sighting_relationships/__generated__/StixSightingRelationshipCreationFromEntityStixDomainObjectsLines_data.graphql';
 import { graphql } from 'react-relay';
 import DataTable from '../../../../components/dataGrid/DataTable';
 import { usePaginationLocalStorage } from '../../../../utils/hooks/useLocalStorage';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import { emptyFilterGroup, useBuildEntityTypeBasedFilterContext } from '../../../../utils/filters/filtersUtils';
 import ItemIcon from '../../../../components/ItemIcon';
+import { UsePreloadedPaginationFragment } from '../../../../utils/hooks/usePreloadedPaginationFragment';
 
 const LOCAL_STORAGE_KEY = 'stixSightingRelationshipCreationFromEntity';
 
@@ -14,7 +25,7 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQue
     $types: [String]
     $count: Int!
     $cursor: ID
-    $orderBy: StixDomainObjectsOrdering
+    $orderBy: StixCoreObjectsOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
   ) {
@@ -38,11 +49,11 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFra
     types: { type: "[String]" }
     count: { type: "Int", defaultValue: 25 }
     cursor: { type: "ID" }
-    orderBy: { type: "StixDomainObjectsOrdering", defaultValue: name }
+    orderBy: { type: "StixCoreObjectsOrdering", defaultValue: name }
     orderMode: { type: "OrderingMode", defaultValue: asc }
     filters: { type: "FilterGroup" }
   ) @refetchable(queryName: "StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesRefetchQuery") {
-    stixDomainObjects(
+    stixCoreObjects(
       search: $search
       types: $types
       first: $count
@@ -50,7 +61,7 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFra
       orderBy: $orderBy
       orderMode: $orderMode
       filters: $filters
-    ) @connection(key: "Pagination_stixDomainObjects") {
+    ) @connection(key: "Pagination_stixCoreObjects") {
       edges {
         node {
           id
@@ -69,10 +80,13 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFra
 `;
 
 export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLineFragment = graphql`
-  fragment StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node on StixDomainObject {
+  fragment StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node on StixCoreObject {
     id
     entity_type
     parent_types
+    representative {
+      main
+    }
     ... on AttackPattern { 
       name 
       description 
@@ -157,8 +171,19 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLineFrag
       name 
       description 
     }
+    ... on StixCyberObservable {
+      observable_value
+    }
   }
 `;
+
+interface StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesProps {
+  handleSelect: (entity: StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node$data) => void;
+  search?: string;
+  stixCoreObjectTypes: string[];
+  entityId: string;
+  rootRef?: HTMLDivElement;
+}
 
 const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
   handleSelect,
@@ -166,7 +191,7 @@ const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
   stixCoreObjectTypes,
   entityId,
   rootRef,
-}) => {
+}: StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesProps) => {
   const storageKey = `${LOCAL_STORAGE_KEY}-${entityId ?? 'unknown'}-${stixCoreObjectTypes.join('-')}`;
   const initialValues = {
     filters: emptyFilterGroup,
@@ -175,7 +200,7 @@ const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
     orderAsc: true,
     openExports: false,
   };
-  const { viewStorage, helpers } = usePaginationLocalStorage(
+  const { viewStorage, helpers } = usePaginationLocalStorage<StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery$variables>(
     storageKey,
     initialValues,
     true,
@@ -184,7 +209,7 @@ const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
     stixCoreObjectTypes,
     viewStorage.filters,
   );
-  const queryRef = useQueryLoading(
+  const queryRef = useQueryLoading<StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery>(
     stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery,
     {
       search: search ?? viewStorage.searchTerm,
@@ -193,10 +218,18 @@ const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
       orderBy: viewStorage.sortBy,
       orderMode: viewStorage.orderAsc ? 'asc' : 'desc',
       filters: contextFilters,
-    },
+    } as unknown as StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery$variables,
   );
 
   if (!queryRef) return null;
+
+  const preloadedPaginationProps = {
+    linesQuery: stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery,
+    linesFragment: stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFragment,
+    queryRef,
+    nodePath: ['stixCoreObjects', 'pageInfo', 'globalCount'],
+    setNumberOfElements: helpers.handleSetNumberOfElements,
+  } as UsePreloadedPaginationFragment<StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery>;
 
   return (
     <DataTable
@@ -205,24 +238,18 @@ const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
           label: 'Name',
           percentWidth: 100,
           isSortable: false,
-          render: (row) => (
+          render: (row: StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node$data) => (
             <span style={{ color: 'var(--text-default)', fontSize: 14, fontWeight: 500 }}>
-              {row.name}
+              {row.representative?.main}
             </span>
           ),
         },
       }}
-      resolvePath={(data) => data.stixDomainObjects?.edges?.map((edge) => edge?.node)}
+      resolvePath={(data: StixSightingRelationshipCreationFromEntityStixDomainObjectsLines_data$data) => data.stixCoreObjects?.edges?.map((edge) => edge?.node)}
       storageKey={storageKey}
       initialValues={initialValues}
       contextFilters={contextFilters}
-      preloadedPaginationProps={{
-        linesQuery: stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery,
-        linesFragment: stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFragment,
-        queryRef,
-        nodePath: ['stixDomainObjects', 'pageInfo', 'globalCount'],
-        setNumberOfElements: helpers.handleSetNumberOfElements,
-      }}
+      preloadedPaginationProps={preloadedPaginationProps}
       lineFragment={stixSightingRelationshipCreationFromEntityStixDomainObjectsLineFragment}
       entityTypes={stixCoreObjectTypes}
       availableEntityTypes={stixCoreObjectTypes}
@@ -232,7 +259,7 @@ const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
       disableColumnMenu
       hideSavedFilters
       onLineClick={handleSelect}
-      icon={(row) => (
+      icon={(row: StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node$data) => (
         <span style={{ display: 'flex', marginLeft: 8, transform: 'scale(1.15)' }}>
           <ItemIcon type={row.entity_type} />
         </span>
