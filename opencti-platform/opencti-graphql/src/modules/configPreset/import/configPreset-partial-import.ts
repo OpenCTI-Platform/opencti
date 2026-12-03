@@ -6,8 +6,8 @@ import type { AuthContext, AuthUser } from '../../../types/user';
 import { ConfigImportMode } from '../../configImport/configImport-types';
 import type { ConfigPresetFamilyDefinition } from '../configPreset-types';
 import { bundleRefused, CONFIG_PRESET_IMPORT_MAX_ZIP_SIZE, readConfigPresetBundle, readStreamWithLimit, resolveBundleDependencies } from './configPreset-import-bundle';
-import { buildConfigPresetImportTypes, computeConfigPresetItems, getConfigPresetFamiliesAvailability } from './configPreset-import-domain';
-import { countConfigPresetImportResults, importConfigPresetItem, toConfigPresetImportResult } from './configPreset-import-engine';
+import { buildConfigPresetImportTypes, computeConfigPresetItems, getConfigPresetFamiliesAvailability, prepareConfigPresetItems } from './configPreset-import-domain';
+import { CONFIG_PRESET_IMPORT_SLICE_SIZE, countConfigPresetImportResults, importConfigPresetItem, toConfigPresetImportResult } from './configPreset-import-engine';
 import { withConfigPresetImportLock } from './configPreset-import-lock';
 import { endConfigPresetImportRunning, findConfigPresetImportRunning, startConfigPresetImportRunning, updateConfigPresetImportRunning } from './configPreset-import-running';
 import type { ConfigPresetImportCounts, ConfigPresetImportItemResult } from './configPreset-import-session';
@@ -176,6 +176,7 @@ export const configPresetPartialImport = async (
     const results: ConfigPresetImportItemResult[] = [];
     // Why the import stopped writing, when it did: the remaining items fail with it, the processed ones keep their result
     let stopReason: string | null = null;
+    let availability: Map<string, boolean> | undefined;
     try {
       for (let i = 0; i < items.length; i += 1) {
         const item = items[i];
@@ -196,6 +197,17 @@ export const configPresetPartialImport = async (
           // Not processed: the import stopped writing before it
           results.push(toConfigPresetImportResult(item, 'failed', stopReason ?? 'Import stopped'));
         } else {
+          // What the items of a slice need is read before the first of them, in one query per family, as by the real import of the wizard:
+          // a feed or a playbook does not read every one of its type twice (compute, then apply). A read ahead that fails does not stop the
+          // import: the families whose read failed have nothing read ahead, their items look up what they need one by one, as without it.
+          if (i % CONFIG_PRESET_IMPORT_SLICE_SIZE === 0) {
+            try {
+              availability ??= await getConfigPresetFamiliesAvailability(importContext, items);
+              await prepareConfigPresetItems(importContext, runUser, items.slice(i, i + CONFIG_PRESET_IMPORT_SLICE_SIZE), plan, availability);
+            } catch (err) {
+              logApp.warn('[CONFIG PRESET] The items of the partial import could not be read ahead, they are looked up one by one', { cause: err, type: family.id, from: i });
+            }
+          }
           try {
             results.push(await importConfigPresetItem(importContext, runUser, item, plan, configPresetImportMode(modes, item.type, item.id, defaultMode)));
           } catch (err) {

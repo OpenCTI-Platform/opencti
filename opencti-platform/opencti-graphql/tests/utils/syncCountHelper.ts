@@ -38,7 +38,7 @@ testCreatedCounter['data-source'] = 2;
 testCreatedCounter.directory = 3; // created and deleted by stixRefRelationships-test
 testCreatedCounter['email-addr'] = 1;
 testCreatedCounter.event = 2;
-testCreatedCounter['external-reference'] = 17;
+testCreatedCounter['external-reference'] = 18; // includes 1 created and deleted by publicDashboard-test (reference on an import file)
 testCreatedCounter.feedback = 2;
 testCreatedCounter.file = 11;
 testCreatedCounter.grouping = 2;
@@ -150,7 +150,7 @@ testUpdatedCounter.malware = 25; // and 1 org sharing by the request access work
 testUpdatedCounter.file = 27;
 testUpdatedCounter['intrusion-set'] = 23; // includes 5 by the investigation status tests of investigation-enrichment-test
 testUpdatedCounter['data-component'] = 7;
-testUpdatedCounter.location = 14;
+testUpdatedCounter.location = 17; // includes 3 by publicDashboard-test (an import file pushed then deleted, an external reference added)
 // 3 by ingestionDeduplication-test (a change at the source, an edit in the platform, the source content applied again)
 // +4 by middleware-test (renames keeping aliases)
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test (created-by added)
@@ -243,7 +243,7 @@ testDeletedCounter['data-source'] = 2;
 testDeletedCounter.directory = 3; // created and deleted by stixRefRelationships-test
 testDeletedCounter['email-addr'] = 1;
 testDeletedCounter.event = 2;
-testDeletedCounter['external-reference'] = 1;
+testDeletedCounter['external-reference'] = 2; // includes 1 created and deleted by publicDashboard-test (reference on an import file)
 testDeletedCounter.feedback = 2;
 testDeletedCounter.file = 7;
 testDeletedCounter.grouping = 2;
