@@ -14,6 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { logApp } from '../../../config/conf';
+import { meterManager } from '../../../config/tracing';
 
 // What the engine did for one PIR on one batch of stream events.
 export interface PirEngineMetrics {
@@ -139,10 +140,29 @@ export const setAsideRuleCounters = (metrics: PirEngineMetrics, snapshot: RuleCo
 };
 
 /**
- * Log the metrics of a batch.
+ * Report the metrics of a batch: a debug log, a warning when the batch failed or took longer than the manager
+ * interval, and the meter. Metrics hold only counts, durations and the PIR id.
  *
  * @param metrics The metrics of the batch.
+ * @param intervalMs The interval of the PIR manager, in milliseconds.
  */
-export const logPirEngineMetrics = (metrics: PirEngineMetrics) => {
-  logApp.info('[OPENCTI-MODULE] PIR manager batch', { pir_batch: metrics });
+export const reportPirBatchMetrics = (metrics: PirEngineMetrics, intervalMs: number): void => {
+  logApp.debug('[OPENCTI-MODULE] PIR manager batch', { pir_batch: metrics });
+  if (metrics.failed) {
+    logApp.warn('[OPENCTI-MODULE] PIR manager batch failed', { pir_batch: metrics });
+  } else if (metrics.totalMs > intervalMs) {
+    logApp.warn('[OPENCTI-MODULE] PIR manager batch slower than the manager interval', {
+      pir_batch: metrics,
+      intervalMs,
+    });
+  }
+  meterManager.pirManagerBatch({
+    pirId: metrics.pirId,
+    failed: !!metrics.failed,
+    events: metrics.events,
+    elasticQueries: metrics.elasticQueries,
+    flags: metrics.flags,
+    unflags: metrics.unflags,
+    durationMs: metrics.totalMs,
+  });
 };

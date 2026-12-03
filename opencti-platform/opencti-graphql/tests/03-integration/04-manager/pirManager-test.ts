@@ -1119,7 +1119,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       mockPirCache([storedPir]);
       const pushSpy = vi.spyOn(rabbitmq, 'pushBundleToWorker').mockResolvedValue(true as never);
       const updatePirSpy = vi.spyOn(pirDomain, 'updatePir').mockResolvedValue({} as never);
-      const infoSpy = vi.spyOn(logApp, 'info');
+      const debugSpy = vi.spyOn(logApp, 'debug');
       try {
         await pirManagerHandler();
 
@@ -1138,7 +1138,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
             }],
           },
         }]);
-        const batchLogs = infoSpy.mock.calls.filter(([message]) => message === '[OPENCTI-MODULE] PIR manager batch');
+        const batchLogs = debugSpy.mock.calls.filter(([message]) => message === '[OPENCTI-MODULE] PIR manager batch');
         expect(batchLogs).toHaveLength(1);
         expect((batchLogs[0][1] as { pir_batch: PirEngineMetrics }).pir_batch).toMatchObject({
           pirId: storedPir.id,
@@ -1152,7 +1152,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
         vi.mocked(cache.getEntitiesListFromCache).mockRestore();
         pushSpy.mockRestore();
         updatePirSpy.mockRestore();
-        infoSpy.mockRestore();
+        debugSpy.mockRestore();
       }
     });
 
@@ -1162,12 +1162,12 @@ describe('Pir manager: evaluatePirBatch()', () => {
       const evaluateSpy = vi.spyOn(evaluateModule, 'evaluateRule').mockRejectedValue(DatabaseError('Engine down for the test'));
       const updatePirSpy = vi.spyOn(pirDomain, 'updatePir').mockResolvedValue({} as never);
       const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
-      const infoSpy = vi.spyOn(logApp, 'info');
+      const debugSpy = vi.spyOn(logApp, 'debug');
       try {
         await pirManagerHandler();
 
         expect(updatePirSpy).not.toHaveBeenCalled();
-        const batchLogs = infoSpy.mock.calls.filter(([message]) => message === '[OPENCTI-MODULE] PIR manager batch');
+        const batchLogs = debugSpy.mock.calls.filter(([message]) => message === '[OPENCTI-MODULE] PIR manager batch');
         expect(batchLogs).toHaveLength(1);
         expect((batchLogs[0][1] as { pir_batch: PirEngineMetrics }).pir_batch).toMatchObject({
           pirId: storedPir.id,
@@ -1178,7 +1178,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
         evaluateSpy.mockRestore();
         updatePirSpy.mockRestore();
         errorSpy.mockRestore();
-        infoSpy.mockRestore();
+        debugSpy.mockRestore();
       }
     });
 
