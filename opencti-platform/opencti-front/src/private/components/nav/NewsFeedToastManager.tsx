@@ -53,11 +53,17 @@ const newsFeedToastUnreadQuery = graphql`
 
 const MAX_VISIBLE_TOASTS = 5;
 const MAX_UNREAD_TOASTS_FETCHED = 50;
-const UNREAD_FILTERS: NewsFeedToastManagerUnreadQuery$variables['filters'] = {
+// Unread items of the types the user did not opt out of, filtered server-side so the page limit is not eaten by opted-out items.
+const buildUnreadFilters = (unsubscribedTypes: readonly string[]): NewsFeedToastManagerUnreadQuery$variables['filters'] => ({
   mode: 'and',
-  filters: [{ key: ['is_read'], values: ['false'], operator: 'eq', mode: 'or' }],
+  filters: [
+    { key: ['is_read'], values: ['false'], operator: 'eq', mode: 'or' },
+    ...(unsubscribedTypes.length > 0
+      ? [{ key: ['news_feed_type'], values: [...unsubscribedTypes], operator: 'not_eq', mode: 'and' }]
+      : []),
+  ],
   filterGroups: [],
-};
+});
 
 // The session storage can be unavailable or throw (private mode, blocked storage), the toasts must not depend on it.
 const hasShownUnreadToasts = (key: string): boolean => {
@@ -85,6 +91,10 @@ const NewsFeedToastManager: FunctionComponent = () => {
   const deletedIdsRef = useRef<Set<string>>(new Set());
   // Set by "Dismiss all", the unread items still being fetched must not bring the toasts back.
   const isDismissedAllRef = useRef(false);
+  // Always the latest preferences, an opt-out made while the unread items are being fetched must still apply.
+  const unsubscribedTypesRef = useRef<readonly string[]>([]);
+  unsubscribedTypesRef.current = me.unsubscribed_news_feed_types ?? [];
+  const unreadSessionKey = `${UNREAD_TOASTS_SESSION_KEY_PREFIX}-${me.id}`;
 
   const isXTMHubRegistered = settings.xtm_hub_registration_status === 'registered';
   const isAllNewsFeedUnsubscribed = me.unsubscribed_news_feed_types?.includes('*') ?? false;
@@ -128,22 +138,20 @@ const NewsFeedToastManager: FunctionComponent = () => {
 
   useEffect(() => {
     if (!isEnabled) return undefined;
-    const unsubscribedTypes = me.unsubscribed_news_feed_types ?? [];
-    const sessionKey = `${UNREAD_TOASTS_SESSION_KEY_PREFIX}-${me.id}`;
-    if (hasShownUnreadToasts(sessionKey)) return undefined;
+    if (hasShownUnreadToasts(unreadSessionKey)) return undefined;
     let isCancelled = false;
     deletedIdsRef.current.clear();
     isDismissedAllRef.current = false;
     fetchQuery<NewsFeedToastManagerUnreadQuery>(
       newsFeedToastUnreadQuery,
-      { count: MAX_UNREAD_TOASTS_FETCHED, filters: UNREAD_FILTERS },
+      { count: MAX_UNREAD_TOASTS_FETCHED, filters: buildUnreadFilters(unsubscribedTypesRef.current) },
     ).toPromise().then((data) => {
       if (isCancelled) return;
-      markUnreadToastsShown(sessionKey);
+      markUnreadToastsShown(unreadSessionKey);
       if (isDismissedAllRef.current) return;
       const items = (data?.myNewsFeeds?.edges ?? [])
         .map((edge) => edge.node)
-        .filter((node) => !deletedIdsRef.current.has(node.id) && !unsubscribedTypes.includes(node.news_feed_type));
+        .filter((node) => !deletedIdsRef.current.has(node.id) && !unsubscribedTypesRef.current.includes(node.news_feed_type));
       if (items.length === 0) return;
       setToasts((prev) => [
         ...prev,
@@ -155,8 +163,8 @@ const NewsFeedToastManager: FunctionComponent = () => {
     return () => {
       isCancelled = true;
     };
-  // The unsubscribed types are deliberately not a dependency: only read when the fetch starts, a change of `me` must not restart it.
-  }, [isEnabled, me.id]);
+  // The unsubscribed types are read through a ref: a change of preferences must not restart the fetch.
+  }, [isEnabled, unreadSessionKey]);
 
   // The queued toasts must not come back, as if they were new, once the notifications are enabled again.
   useEffect(() => {
@@ -165,8 +173,10 @@ const NewsFeedToastManager: FunctionComponent = () => {
 
   const handleDismissAll = useCallback(() => {
     isDismissedAllRef.current = true;
+    // Persisted right away: a reload before the unread fetch settles must not bring the dismissed toasts back.
+    markUnreadToastsShown(unreadSessionKey);
     setToasts([]);
-  }, []);
+  }, [unreadSessionKey]);
 
   if (!isEnabled || toasts.length === 0) return null;
 
