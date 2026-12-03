@@ -35,7 +35,7 @@ const NewsFeedBlogPostCard: FunctionComponent<NewsFeedBlogPostCardProps> = ({ it
   const readMinutes = parseNewsFeedReadMinutes(getNewsFeedMetadataValue(item.metadata, 'read_minutes'));
   const tags = item.tags.filter((tag): tag is string => !!tag);
 
-  // FDS-WORKAROUND #99: the Card has no external link target. The article is on the Filigran blog: the card is a
+  // FDS-WORKAROUND #101: the Card has no external link target. The article is on the Filigran blog: the card is a
   // button that opens it in a new tab, never in the platform.
   // The link is already restricted to a relative path on the configured Hub; the one that is opened must also be http(s).
   const articleUrl = toSafeHttpUrl(href ?? null);
@@ -44,7 +44,7 @@ const NewsFeedBlogPostCard: FunctionComponent<NewsFeedBlogPostCardProps> = ({ it
   return (
     <Card onClick={openArticle}>
       {imageUrl && !isImageBroken && (
-        // FDS-WORKAROUND #100: CardMedia has no image error fallback, so the image is passed as a child to hide a
+        // FDS-WORKAROUND #102: CardMedia has no image error fallback, so the image is passed as a child to hide a
         // failing one. CardMedia puts its children above the title's stretched button, which carries the click and
         // the card hover state: pointer-events none (inherited by the image) lets the mouse through to that button.
         <CardMedia size="lg" style={{ pointerEvents: 'none' }}>

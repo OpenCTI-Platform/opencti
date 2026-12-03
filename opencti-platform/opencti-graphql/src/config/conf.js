@@ -650,13 +650,14 @@ export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
 
-// Logout a session once its last browser tab is closed, until its Phase 2 (shared presence) and Phase 3 (hardening)
-// (use isFeatureEnabled(SESSION_PRESENCE_FEATURE_FLAG) to check activation)
-export const SESSION_PRESENCE_FEATURE_FLAG = 'SESSION_PRESENCE';
-
 // XTM counterparts: the XTM emblem, its surface and the list-row marks, and every counterpart call to another product
 // (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
 export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
+
+// Asynchronous translog durability of the platform indices (use isFeatureEnabled(ES_TRANSLOG_ASYNC_FEATURE_FLAG)
+// to check activation): asks for 'async' instead of the Elasticsearch default 'request', which the platform
+// keeps otherwise. Elasticsearch only.
+export const ES_TRANSLOG_ASYNC_FEATURE_FLAG = 'ES_TRANSLOG_ASYNC';
 
 export const REDIS_PREFIX = nconf.get('redis:namespace') ? `${nconf.get('redis:namespace')}:` : '';
 export const TOPIC_PREFIX = `${REDIS_PREFIX}_OPENCTI_DATA_`;

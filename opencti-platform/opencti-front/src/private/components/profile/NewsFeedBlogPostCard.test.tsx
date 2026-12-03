@@ -113,7 +113,7 @@ describe('NewsFeedBlogPostCard', () => {
 
     it('is a single control named by the title, the external link icon being decorative', () => {
       const { container } = renderCard(buildItem());
-      // a link once the design system supports an external target (FDS-WORKAROUND #99)
+      // a link once the design system supports an external target (FDS-WORKAROUND #101)
       expect(screen.getAllByRole('button')).toHaveLength(1);
       expect(screen.getByRole('button', { name: TITLE })).toBeInTheDocument();
       // every icon of the card, not the first one of the document
