@@ -11,6 +11,7 @@ import { getMainRepresentative } from '../../../utils/defaultRepresentatives';
 import { SELECT_COLUMN_SIZE } from './DataTableHeader';
 import { useDataTableContext } from './DataTableContext';
 import { shouldOpenInNewTabMouseEvent } from 'src/utils/domEvent';
+import { useDataTableExtraColumnsContext } from '../extraColumns/DataTableExtraColumnsContext';
 
 const cellContainerStyle = (theme: Theme) => ({
   display: 'flex',
@@ -54,9 +55,22 @@ export const DataTableLinesDummy = ({ number = 10 }: { number?: number }) => (
   </>
 );
 
+/**
+ * Lines shown before the table is built (e.g. while the columns of a list are loading): unlike DataTableLinesDummy,
+ * they do not need the context of the table, so they can be rendered outside of it.
+ */
+export const DataTableLinesPlaceholder = ({ number = 10 }: { number?: number }) => (
+  <div data-testid="datatable-lines-placeholder">
+    {Array(Math.min(number, 25)).fill(0).map((_, idx) => (
+      <Skeleton key={idx} variant="text" height={35} />
+    ))}
+  </div>
+);
+
 const DataTableCell = ({
   cell,
   data,
+  isPending = false,
 }: DataTableCellProps) => {
   const theme = useTheme<Theme>();
   const { useDataCellHelpers, tableWidthState: [tableWidth] } = useDataTableContext();
@@ -82,7 +96,9 @@ const DataTableCell = ({
       }}
     >
       <div style={cellStyle}>
-        {cell.render?.(data, helpers) ?? (<div>-</div>)}
+        {isPending
+          ? <Skeleton variant="text" width="60%" />
+          : cell.render?.(data, helpers) ?? (<div>-</div>)}
       </div>
     </div>
   );
@@ -124,7 +140,13 @@ const DataTableLine = ({
     formatter: { t_i18n },
   } = useDataTableContext();
 
-  const data = useLineData(row);
+  const lineData = useLineData(row);
+  // The columns the query of the list does not fetch, once loaded by the table.
+  const extraColumns = useDataTableExtraColumnsContext()[lineData.id];
+  const data = useMemo(
+    () => (extraColumns ? { ...lineData, ...extraColumns.values } : lineData),
+    [lineData, extraColumns],
+  );
 
   // Memoize link to avoid recomputations
   let link = useMemo(() => getComputeLink(data), [data]);
@@ -239,6 +261,7 @@ const DataTableLine = ({
             key={column.id}
             cell={column}
             data={data}
+            isPending={!!column.onDemandField && !extraColumns?.fields.has(column.onDemandField)}
           />
         ))}
 
