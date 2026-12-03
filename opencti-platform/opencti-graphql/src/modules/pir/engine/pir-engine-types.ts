@@ -46,6 +46,8 @@ export interface Candidate {
   id: string;
   // OpenCTI type.
   entityType: string;
+  // STIX standard id, when known without a query (container objects are collected by it).
+  standardId?: string;
 }
 
 // What the engine needs to know about a rule to decide when and how to evaluate it.
@@ -54,6 +56,9 @@ export interface RuleProfile {
   keys: string[];
   // All keys have a STIX tester and none is dynamicFrom, dynamicTo, regardingOf or dynamicRegardingOf.
   payloadAnswerable: boolean;
+  // The rule uses a text operator (search, contains, starts_with...): it is never answered from a payload, whatever
+  // its other keys.
+  hasTextOperator: boolean;
   // Entity rule using only ids and entity_type: the candidate alone answers it (D19).
   idsOnly: boolean;
   // Values of entity_type in a relationship rule.
