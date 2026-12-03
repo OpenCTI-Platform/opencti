@@ -24693,9 +24693,10 @@ export type PirExplanationInput = {
 };
 
 export type PirFlagElementInput = {
-  matchingCriteria: Array<Scalars['ID']['input']>;
+  explanations?: InputMaybe<Array<PirExplanationInput>>;
+  matchingCriteria?: InputMaybe<Array<PirLegacyCriterionInput>>;
   relationshipAuthorId?: InputMaybe<Scalars['ID']['input']>;
-  relationshipId: Scalars['ID']['input'];
+  relationshipId?: InputMaybe<Scalars['ID']['input']>;
   sourceId: Scalars['ID']['input'];
 };
 
@@ -24704,6 +24705,11 @@ export type PirInformation = {
   last_pir_score_date: Scalars['DateTime']['output'];
   pir_explanation: Array<PirExplanation>;
   pir_score: Scalars['Int']['output'];
+};
+
+export type PirLegacyCriterionInput = {
+  filters: FilterGroup;
+  weight: Scalars['Int']['input'];
 };
 
 export enum PirOrdering {
@@ -24805,7 +24811,8 @@ export enum PirType {
 }
 
 export type PirUnflagElementInput = {
-  relationshipId: Scalars['ID']['input'];
+  criterionIds?: InputMaybe<Array<Scalars['ID']['input']>>;
+  relationshipId?: InputMaybe<Scalars['ID']['input']>;
   sourceId: Scalars['ID']['input'];
 };
 
@@ -42910,6 +42917,7 @@ export type ResolversTypes = ResolversObject<{
   PirExplanationInput: PirExplanationInput;
   PirFlagElementInput: PirFlagElementInput;
   PirInformation: ResolverTypeWrapper<PirInformation>;
+  PirLegacyCriterionInput: PirLegacyCriterionInput;
   PirOrdering: PirOrdering;
   PirRelationship: ResolverTypeWrapper<Omit<PirRelationship, 'creators' | 'from' | 'to'> & { creators?: Maybe<Array<ResolversTypes['Creator']>>, from?: Maybe<ResolversTypes['StixDomainObject']>, to?: Maybe<ResolversTypes['Pir']> }>;
   PirRelationshipConnection: ResolverTypeWrapper<Omit<PirRelationshipConnection, 'edges'> & { edges: Array<ResolversTypes['PirRelationshipEdge']> }>;
@@ -44086,6 +44094,7 @@ export type ResolversParentTypes = ResolversObject<{
   PirExplanationInput: PirExplanationInput;
   PirFlagElementInput: PirFlagElementInput;
   PirInformation: PirInformation;
+  PirLegacyCriterionInput: PirLegacyCriterionInput;
   PirRelationship: Omit<PirRelationship, 'creators' | 'from' | 'to'> & { creators?: Maybe<Array<ResolversParentTypes['Creator']>>, from?: Maybe<ResolversParentTypes['StixDomainObject']>, to?: Maybe<ResolversParentTypes['Pir']> };
   PirRelationshipConnection: Omit<PirRelationshipConnection, 'edges'> & { edges: Array<ResolversParentTypes['PirRelationshipEdge']> };
   PirRelationshipEdge: Omit<PirRelationshipEdge, 'node'> & { node: ResolversParentTypes['PirRelationship'] };
