@@ -4,14 +4,14 @@ import { FilterMode } from '../../../generated/graphql';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../draftWorkspace/draftWorkspace-types';
 import { ENTITY_TYPE_WORKFLOW_INSTANCE } from '../types/workflow-types';
 import { ENTITY_TYPE_STATUS } from '../../../schema/internalObject';
-import type { BasicWorkflowStatus } from '../../../types/store';
+import type { BasicStoreEntity, BasicWorkflowStatus } from '../../../types/store';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { resolveProjectionScope } from './workflow-projection';
 
 // Bounds every lookup and update below the search clause limit, whatever the number of drafts.
 export const PROJECTION_BATCH_SIZE = 1000;
 
-interface DraftWorkflowInstance {
+interface DraftWorkflowInstance extends BasicStoreEntity {
   entity_id: string;
   currentState?: string;
   scope?: string;

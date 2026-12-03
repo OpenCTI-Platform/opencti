@@ -138,7 +138,7 @@ describe('migration project-draft-workflow-status', () => {
     const drafts = Array.from({ length: PROJECTION_BATCH_SIZE * 2 + 1 }, (_, i) => ({ internal_id: `draft-${i}` }));
     setData({ statuses: [status('status-new', 'template-new')], drafts });
     await runMigration();
-    const lookups = vi.mocked(fullEntitiesList).mock.calls.filter(([, , types]) => types[0] === ENTITY_TYPE_WORKFLOW_INSTANCE);
+    const lookups = vi.mocked(fullEntitiesList).mock.calls.filter(([, , types]) => types?.[0] === ENTITY_TYPE_WORKFLOW_INSTANCE);
     const lookedUp = lookups.map(([, , , opts]) => opts?.filters?.filters[0].values ?? []);
     expect(lookedUp.map((ids) => ids.length)).toEqual([PROJECTION_BATCH_SIZE, PROJECTION_BATCH_SIZE, 1]);
     const bodies = vi.mocked(elUpdateByQueryForMigration).mock.calls.map(([, , body]) => body);
