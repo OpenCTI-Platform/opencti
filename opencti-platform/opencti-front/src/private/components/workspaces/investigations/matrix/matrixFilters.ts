@@ -117,6 +117,24 @@ export const getMatrixFilterOptions = (
   };
 };
 
+/**
+ * The label of each linked entity, by id: its name, with its type when another linked entity bears the same name,
+ * and a number when the type is the same too. No two labels are the same.
+ * FDS-WORKAROUND #72: the library keys the chips of a pick by label (fds-migration/LIBRARY-FEEDBACK.md).
+ */
+export const linkedEntityLabels = (entities: MatrixLinkedEntity[], typeLabel: (entityType: string) => string): Map<string, string> => {
+  const nameCount = new Map<string, number>();
+  entities.forEach(({ name }) => nameCount.set(name, (nameCount.get(name) ?? 0) + 1));
+  const used = new Set<string>();
+  return new Map(entities.map(({ id, name, entity_type }) => {
+    const base = (nameCount.get(name) ?? 0) > 1 ? `${name} (${typeLabel(entity_type)})` : name;
+    let label = base;
+    for (let count = 2; used.has(label); count += 1) label = `${base} (${count})`;
+    used.add(label);
+    return [id, label];
+  }));
+};
+
 const isLinkKept = (link: ScoringLink, filters: InvestigationMatrixFilters, interval?: [Date, Date], pickedIds?: Set<string>) => {
   return !(pickedIds && !pickedIds.has(link.entity.id))
     && !filters.disabledRelationshipTypes.includes(link.relationship.relationship_type as MatrixRelationshipType)

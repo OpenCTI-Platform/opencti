@@ -7,6 +7,7 @@ import {
   getMatrixFilterOptions,
   hasActiveMatrixFilters,
   type InvestigationMatrixFilters,
+  linkedEntityLabels,
 } from './matrixFilters';
 import type { TechniqueUsage } from './matrixTypes';
 import { getScoringLinks, scoreLinks } from './ttpAnalyser';
@@ -233,6 +234,35 @@ describe('clampFrequency', () => {
 
   it('keeps an in-range value', () => {
     expect(clampFrequency('3', 5)).toBe(3);
+  });
+});
+
+describe('linkedEntityLabels', () => {
+  const typeLabel = (entityType: string) => `T:${entityType}`;
+
+  it('labels an entity by its name alone while no other linked entity bears it', () => {
+    const labels = linkedEntityLabels([
+      { id: 'is-a', name: 'APT A', entity_type: 'Intrusion-Set' },
+      { id: 'mal', name: 'Emotet', entity_type: 'Malware' },
+    ], typeLabel);
+    expect([...labels]).toEqual([['is-a', 'APT A'], ['mal', 'Emotet']]);
+  });
+
+  it('adds the type to a shared name, and a number when the type is shared too: no two labels the same', () => {
+    const labels = linkedEntityLabels([
+      { id: 'is-1', name: 'APT28', entity_type: 'Intrusion-Set' },
+      { id: 'is-2', name: 'APT28', entity_type: 'Intrusion-Set' },
+      { id: 'ta', name: 'APT28', entity_type: 'Threat-Actor-Group' },
+      // A name that already reads as a disambiguated label.
+      { id: 'odd', name: 'APT28 (T:Intrusion-Set)', entity_type: 'Report' },
+    ], typeLabel);
+    expect([...labels]).toEqual([
+      ['is-1', 'APT28 (T:Intrusion-Set)'],
+      ['is-2', 'APT28 (T:Intrusion-Set) (2)'],
+      ['ta', 'APT28 (T:Threat-Actor-Group)'],
+      ['odd', 'APT28 (T:Intrusion-Set) (3)'],
+    ]);
+    expect(new Set(labels.values()).size).toBe(4);
   });
 });
 

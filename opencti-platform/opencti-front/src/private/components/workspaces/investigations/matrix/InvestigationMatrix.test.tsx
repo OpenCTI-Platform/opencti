@@ -610,6 +610,21 @@ describe('InvestigationMatrix', () => {
       expect(within(picked).getByText('APT A')).toBeInTheDocument();
     });
 
+    it('gives each picked entity its own chip, with its type when another linked entity bears the same name', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ linkedEntityIds: ['is-a', 'malware--apt-a'] }));
+      const objects = [...FILTER_OBJECTS, malware('malware--apt-a', 'APT A'), uses('rel-4', 'malware--apt-a', SUB_ID)];
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      await user.click(filterButton('Filter by linked entity'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      const picked = within(panel).getByRole('list', { name: 'Picked entities' });
+      expect(within(picked).getAllByRole('listitem').map((chip) => chip.textContent)).toEqual(['APT A (Intrusion Set)', 'APT A (Malware)']);
+
+      await user.click(within(picked).getByRole('button', { name: /APT A \(Malware\)/ }));
+      expect(within(picked).getAllByRole('listitem').map((chip) => chip.textContent)).toEqual(['APT A (Intrusion Set)']);
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').linkedEntityIds).toEqual(['is-a']);
+    });
+
     it('counts in its badge only the picked linked entities still in the investigation', async () => {
       localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ linkedEntityIds: ['is-b', 'intrusion-set--gone'] }));
       await renderFiltered();

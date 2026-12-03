@@ -2,7 +2,7 @@ import React from 'react';
 import { Combobox, ComboboxChips, ComboboxClear, ComboboxContent, ComboboxControls, ComboboxField, ComboboxInput, ComboboxTrigger } from '@filigran/design-system';
 import ItemIcon from '../../../../../components/ItemIcon';
 import { useFormatter } from '../../../../../components/i18n';
-import type { MatrixLinkedEntity } from './matrixFilters';
+import { linkedEntityLabels, type MatrixLinkedEntity } from './matrixFilters';
 
 const PANEL_WIDTH = 320;
 
@@ -17,6 +17,10 @@ interface MatrixLinkedEntityPanelProps {
 const MatrixLinkedEntityPanel = ({ options, selectedIds, onChange }: MatrixLinkedEntityPanelProps) => {
   const { t_i18n } = useFormatter();
   const label = t_i18n('Filter by linked entity');
+  const typeLabel = (entityType: string) => t_i18n(`entity_${entityType}`);
+  // Two entities of the same name (an intrusion set and a threat actor both called APT28) get their type in their chip.
+  // FDS-WORKAROUND #72: the library keys the chips by label (fds-migration/LIBRARY-FEEDBACK.md).
+  const labels = linkedEntityLabels(options, typeLabel);
   // A picked id no longer in the investigation shows no chip, and goes with the next change.
   const selected = options.filter(({ id }) => selectedIds.includes(id));
   return (
@@ -26,9 +30,9 @@ const MatrixLinkedEntityPanel = ({ options, selectedIds, onChange }: MatrixLinke
         labelPosition="none"
         options={options}
         value={selected}
-        getOptionLabel={(option) => option.name}
+        getOptionLabel={(option) => labels.get(option.id) ?? option.name}
         isOptionEqualToValue={(a, b) => a.id === b.id}
-        groupBy={(option) => t_i18n(`entity_${option.entity_type}`)}
+        groupBy={(option) => typeLabel(option.entity_type)}
         onValueChange={(next) => onChange(((next ?? []) as MatrixLinkedEntity[]).map(({ id }) => id))}
         renderOption={(option) => (
           <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
