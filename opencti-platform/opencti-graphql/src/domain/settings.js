@@ -37,13 +37,23 @@ import { completeXTMHubDataForRegistration } from '../utils/settings.helper';
 import { XTM_ONE_CHATBOT_URL } from '../http/httpChatbotProxy';
 import { findById as findThemeById } from '../modules/theme/theme-domain';
 import { buildAvailableProviders } from './setting-auth';
-import { LOCAL_AUTH_LOCKOUT_KEYS } from './local-auth-lockout';
+import { LOCAL_AUTH_LOCKOUT_KEYS } from './local-auth-lockout-defaults';
 import { CguStatus, PlatformEeSource } from '../generated/graphql';
 import { checkDateDisplayInput } from '../utils/dateDisplay';
+import { checkPolicyAcceptsAdminPassword } from '../modules/user/user-domain';
+import { checkLoginHistoryCountEdit, LOGIN_HISTORY_SETTING } from '../modules/user/user-login-history';
 import { getXtmOneRegistrationVersion, refreshXtmLicenseProof } from '../modules/xtm/one/xtm-one';
 
 export const getMemoryStatistics = () => {
   return { ...process.memoryUsage(), ...getHeapStatistics() };
+};
+
+// OpenCRQ instance URL (XTM__OPENCRQ_URL). XTM__OPENGRC_URL, the former product name, is read as a deprecated fallback.
+export const getOpenCrqUrl = () => {
+  const opencrqUrl = nconf.get('xtm:opencrq_url');
+  if (isNotEmptyField(opencrqUrl)) return opencrqUrl;
+  const deprecatedOpenGrcUrl = nconf.get('xtm:opengrc_url');
+  return isNotEmptyField(deprecatedOpenGrcUrl) ? deprecatedOpenGrcUrl : '';
 };
 
 export const getApplicationInfo = () => ({
@@ -150,7 +160,9 @@ export const getSettings = async (context) => {
     platform_map_tile_server_dark: null,
     platform_map_tile_server_light: null,
     platform_openaev_url: nconf.get('xtm:openaev_url'),
-    platform_opengrc_url: nconf.get('xtm:opengrc_url'),
+    platform_opencrq_url: getOpenCrqUrl(),
+    // Deprecated: OpenGRC is the former name of OpenCRQ, kept for API backward-compatibility.
+    platform_opengrc_url: getOpenCrqUrl(),
     platform_xtmhub_url: nconf.get('xtm:xtmhub_url'),
     platform_ai_type: `${getAIEndpointType()} ${nconf.get('ai:type')}`,
     platform_ai_model: nconf.get('ai:model'),
@@ -250,7 +262,7 @@ const SETTINGS_SET_PARAMETERS_KEYS = [
   'platform_session_idle_timeout',
   'platform_session_timeout',
   'platform_session_max_concurrent',
-  'platform_session_presence_enabled',
+  'platform_login_history_count',
   'analytics_google_analytics_v4',
   'enterprise_license',
   'platform_trash_enabled',
@@ -309,13 +321,24 @@ const buildAuthorizedSettingsKeys = (user) => {
 const PLATFORM_BOOTSTRAP_STATUS_KEY = 'platform_bootstrap_status';
 const PLATFORM_BOOTSTRAP_STATUSES = ['pending', 'completed'];
 
+// Only the XTM Hub enrollment writes them, whatever the capabilities of the caller:
+// another version would sign with a key XTM Hub does not hold
+const XTM_HUB_KEY_SETTINGS_KEYS = ['xtm_hub_key_version', 'xtm_hub_key_enrolled_at'];
+
 export const settingsEditField = async (context, user, settingsId, input) => {
   if (input.some((i) => i.key === PLATFORM_BOOTSTRAP_STATUS_KEY)) {
     throw ForbiddenAccess('The platform bootstrap status cannot be edited');
   }
+  if (input.some((i) => XTM_HUB_KEY_SETTINGS_KEYS.includes(i.key))) {
+    throw ForbiddenAccess('The XTM Hub key settings cannot be edited');
+  }
   // Only updateLocalAuth writes it: it checks the bounds and removes the hashes no longer needed
   if (input.some((i) => i.key === 'password_policy_history_count')) {
     throw FunctionalError('The password history count can only be changed with the local authentication settings');
+  }
+  // A removed value would read as enabled again: like the other local authentication settings, even BYPASS cannot patch it here
+  if (input.some((i) => i.key === 'api_basic_auth_enabled')) {
+    throw FunctionalError('The API Basic authentication can only be changed with the local authentication settings');
   }
   const hasBypassCapability = isUserHasCapability(user, BYPASS);
   const hasSetXTMHubCapability = isUserHasCapability(user, SETTINGS_SETMANAGEXTMHUB) || hasBypassCapability;
@@ -371,6 +394,8 @@ export const settingsEditField = async (context, user, settingsId, input) => {
 
   checkDateDisplayInput(data, 'platform_date_format', 'platform_time_format');
 
+  data.filter((inputData) => inputData.key === LOGIN_HISTORY_SETTING).forEach((inputData) => checkLoginHistoryCountEdit(inputData.value));
+
   const ipWhitelist = data.find((inputData) => inputData.key === 'platform_ip_whitelist');
   if (ipWhitelist && Array.isArray(ipWhitelist.value) && ipWhitelist.value.length > 0) {
     const invalidEntries = ipWhitelist.value.filter((entry) => {
@@ -389,6 +414,12 @@ export const settingsEditField = async (context, user, settingsId, input) => {
     if (invalidEntries.length > 0) {
       throw UnsupportedError(`Invalid IP address or CIDR entries in allow list: ${invalidEntries.join(', ')}`);
     }
+  }
+
+  // With app:admin:secure_by_default, a password policy that the configured admin password does not match would make the platform refuse to start
+  const passwordPolicyEdits = data.filter((inputData) => inputData.key.startsWith('password_policy_'));
+  if (passwordPolicyEdits.length > 0) {
+    checkPolicyAcceptsAdminPassword(context, { ...settings, ...Object.fromEntries(passwordPolicyEdits.map((inputData) => [inputData.key, inputData.value?.[0]])) });
   }
 
   await updateAttribute(context, user, settingsId, ENTITY_TYPE_SETTINGS, data);

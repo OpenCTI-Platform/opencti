@@ -12,8 +12,7 @@ import { APP_BASE_PATH, MESSAGING$ } from '../../../relay/environment';
 import { useSettingsMessagesBannerHeight } from '../settings/settings_messages/SettingsMessagesBanner';
 import useTopBanner from '../../../utils/hooks/useTopBanner';
 import FiligranIcon from '@components/common/FiligranIcon';
-
-const TOP_BAR_HEIGHT = 64;
+import { TOP_BAR_HEIGHT_FALLBACK } from '../nav/topBarConstants';
 
 interface AskArianePanelProps {
   mode: ChatMode;
@@ -64,7 +63,9 @@ const AskArianePanel: React.FC<AskArianePanelProps> = ({
   // Stack all the floating banners that sit above the top bar so the chatbot
   // panel sticks right under the actual top bar in every configuration.
   // See `TopBar.tsx` which uses the same sum to offset its toolbar.
-  const topOffset = TOP_BAR_HEIGHT
+  // `topOffset` is a number of pixels, so the bar height is the shared pixel
+  // value rather than the `TOP_BAR_HEIGHT` CSS expression.
+  const topOffset = TOP_BAR_HEIGHT_FALLBACK
     + bannerHeightNumber
     + topBannerHeight
     + settingsMessagesBannerHeight;

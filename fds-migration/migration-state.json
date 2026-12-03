@@ -310,7 +310,7 @@
         "opencti-platform/opencti-front/src/components/dataGrid/components/DataTableHeaders.tsx",
         "opencti-platform/opencti-front/src/components/filters/fields/FilterEntityOption.tsx",
         "opencti-platform/opencti-front/src/private/components/common/stix_core_objects/StixCoreObjectContainer.tsx",
-        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.jsx",
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx",
         "opencti-platform/opencti-front/src/private/components/data/forms/view/fieldRenderers/primitiveFieldRenderers.tsx",
         "opencti-platform/opencti-front/src/private/components/settings/groups/GroupEditionMarkings.tsx",
         "opencti-platform/opencti-front/src/private/components/widgets/WidgetCreationParameters.tsx",
@@ -348,9 +348,9 @@
         "imported-from-library",
         "no-hardcoded-padding"
       ],
-      "reason": "graph experience: the panels floating over the graph canvas (legend and its minimized pill, hover card, empty state) and the toolbar docked under it on the same surface, padding owned by the padding prop",
+      "reason": "graph experience: the panels floating over the graph canvas (legend and its minimized pill, hover card, empty state) and the toolbar docked under it (ToolbarShell, shared by the graph and matrix views) on the same surface, padding owned by the padding prop",
       "files": [
-        "opencti-platform/opencti-front/src/components/graph/GraphToolbar.tsx",
+        "opencti-platform/opencti-front/src/components/graph/ToolbarShell.tsx",
         "opencti-platform/opencti-front/src/components/graph/components/GraphLegend.tsx",
         "opencti-platform/opencti-front/src/components/graph/components/GraphHoverCard.tsx",
         "opencti-platform/opencti-front/src/components/graph/components/GraphEmptyState.tsx"
@@ -592,9 +592,9 @@
       "guards": [
         "imported-from-library"
       ],
-      "reason": "nested filter group support: the 'WITH' separator chip between the two stacked subfilter editors (relationship_type / id or dynamic) of a regardingOf/dynamicRegardingOf composite filter, shared by the root FilterChipPopover and the nested-group FilterRowCompositeValue popover. Also the selected-value tags of the entity autocomplete's renderTags: each holds its own onDelete, and the locked sole value of a disabled composite subfilter renders without one instead of a dead click. Also the 'Click to display filters' info chip of FilterGroupSummaryButton, which opens the read-only dialog showing the full filter content.",
+      "reason": "nested filter group support: the 'WITH' separator chip between the stacked subfilter editors of a composite filter (relationship_type / id or dynamic of regardingOf/dynamicRegardingOf, the sub-filters of a generic nested filter key such as coverage_information), shared by the root FilterChipPopover and the nested-group FilterRowCompositeValue popover. Also the selected-value tags of the entity autocomplete's renderTags: each holds its own onDelete, and the locked sole value of a disabled composite subfilter renders without one instead of a dead click. Also the 'Click to display filters' info chip of FilterGroupSummaryButton, which opens the read-only dialog showing the full filter content.",
       "files": [
-        "opencti-platform/opencti-front/src/components/filters/fields/CompositeRegardingOfFilterEditor.tsx",
+        "opencti-platform/opencti-front/src/components/filters/fields/CompositeNestedFilterEditor.tsx",
         "opencti-platform/opencti-front/src/components/filters/fields/FilterEntityAutocomplete.tsx",
         "opencti-platform/opencti-front/src/components/filters/FilterGroupSummaryButton.tsx"
       ]
@@ -1038,6 +1038,52 @@
       "files": [
         "opencti-platform/opencti-front/src/components/dashboard/variables/DashboardVariablesBar.tsx",
         "opencti-platform/opencti-front/src/components/dashboard/variables/DashboardVariableChip.tsx"
+      ]
+    },
+    {
+      "component": "RichTextField",
+      "importFrom": "@filigran/design-system/rich-text-field",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Every HTML rich text field: the Formik field (report, grouping, case and mappable content, workbench HTML attributes, default values, email and fintel templates), the HTML file editor and the AI response dialog. Replaces @filigran/rich-text-editor, whose colour popovers throw on MUI 9.5 (MenuItem outside a menu list, #19919). Ask AI stays OpenCTI's TextFieldAskAI, laid over the label row or the toolbar end: the library's Ask AI cannot show the EE upsell or the pending-terms tooltips.",
+      "files": [
+        "opencti-platform/opencti-front/src/components/fields/RichTextField.tsx",
+        "opencti-platform/opencti-front/src/private/components/common/stix_core_objects/StixCoreObjectContent.tsx",
+        "opencti-platform/opencti-front/src/utils/ai/ResponseDialog.tsx"
+      ]
+    },
+    {
+      "component": "Switch",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Selection toolbar (DataTableToolBar): the value of the Detection field in the update drawer (with the library label), each connector of the enrichment drawer (named by the connector), and the Apply transition actions option of a status update.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
+      ]
+    },
+    {
+      "component": "Radio",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Selection toolbar (DataTableToolBar), merge drawer: the entity kept by the merge, one radio per selected entity named by the entity, in a RadioGroup named Merged entity around the list.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
+      ]
+    },
+    {
+      "component": "Input",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Selection toolbar (DataTableToolBar), update drawer: the typed value of a field without a picker (a text, or a number for the score and the confidence).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
       ]
     }
   ]

@@ -74,14 +74,41 @@ type ConfigPresetImportItem {
     isDefault: Boolean!
     # The item already exists on the platform.
     exists: Boolean!
+    # The item already exists on the platform and is already its default (or the default of its entity type): importing it as the default changes
+    # nothing of the default. False for a type whose items have no default.
+    existsAsDefault: Boolean!
     # The item conflicts with one of the platform: it exists, or another one has its name. The dialog offers a choice of what to do with it.
     conflict: Boolean!
     fields: [ConfigPresetImportField!]!
     credentials: [ConfigPresetImportCredential!]!
+    # Created (a new item, or a copy), the item writes with a service account to choose: the platform has no default group for the service accounts.
+    serviceAccountRequired: Boolean!
     # A setting that is on or off: whether the bundle turns it on, shown under its label. Null for an item that is not one, or a setting the bundle does not set.
     isEnabled: Boolean
+    # Why the platform cannot import the item, from the version it was exported with; null when it can. Imported, it is skipped with this reason.
+    incompatibility: String
     # Items imported with this one, whatever the selection.
     dependsOn: [ConfigPresetItemReference!]!
+    # What the import would do with the item when everything is selected, for the items of a type that is listed page by page: a dry run does not
+    # return the results of those (tens of thousands), the rows of the page ask for their own. Null for the items of the other types.
+    expected: ConfigPresetImportExpected
+}
+
+# What the import would do with an item: the status, why in words, and why as a code the UI can rely on.
+type ConfigPresetImportExpected {
+    status: ConfigPresetImportResultStatus!
+    reason: String
+    code: String
+}
+
+type ConfigPresetImportItemEdge {
+    cursor: String!
+    node: ConfigPresetImportItem!
+}
+
+type ConfigPresetImportItemConnection {
+    pageInfo: PageInfo!
+    edges: [ConfigPresetImportItemEdge!]!
 }
 
 type ConfigPresetImportType {
@@ -92,7 +119,15 @@ type ConfigPresetImportType {
     # The category is part of the Enterprise Edition and the platform has not got it: the category has no item, and the dialog offers to
     # activate the license. False once the platform has the license, and for a category that is not part of the Enterprise Edition.
     lockedByEnterpriseEdition: Boolean!
+    # All the items of the type, or its first page when the type has thousands of items and nothing in it asks the user for anything
+    # (a credential, a service account, a mode): the next pages come from configPresetImportItems.
     items: [ConfigPresetImportItem!]!
+    # Page info of items: globalCount is the number of items of the type in the bundle, hasNextPage tells that the type is listed page by page.
+    itemsPageInfo: PageInfo!
+    # How many items of the type conflict with the platform, whatever page they are on.
+    conflictsCount: Int!
+    # How many items of the type are skipped for the version they were exported with, whatever page they are on.
+    incompatibleCount: Int!
     # The modes the type supports for an item in conflict; the dialog shows a choice on such an item when there is more than one.
     modes: [ConfigImportMode!]!
 }
@@ -174,6 +209,19 @@ type ConfigPresetImportCounts {
     failed: Int!
 }
 
+# The counts of the items of a type, by what the import did with them: unchanged are the items the platform had as the bundle says.
+type ConfigPresetImportTypeCounts {
+    type: String!
+    type_label: String!
+    type_index: Int!
+    group: ConfigPresetExportableGroup!
+    created: Int!
+    overwritten: Int!
+    unchanged: Int!
+    skipped: Int!
+    failed: Int!
+}
+
 type ConfigPresetImportSessionSelection {
     type: ID!
     items: [ID!]
@@ -195,6 +243,16 @@ type ConfigPresetImportSession {
     revision: Int!
     started_at: DateTime
     total: Int!
+    # The number of items processed so far.
+    processed: Int!
+    # The counts by type, of every item processed: what the progress and the result show, whatever the size of the bundle.
+    type_counts: [ConfigPresetImportTypeCounts!]!
+    # The first items that failed or were skipped for a reason, in the order of processing, a hundred at most: the counts cover every item.
+    problems: [ConfigPresetImportResult!]!
+    # The last items processed.
+    recent: [ConfigPresetImportResult!]!
+    # The result of every item: tens of thousands for a big bundle, and read only when it is asked for. A screen that shows the counts and
+    # the problems does not ask for it, the report holds the complete list.
     results: [ConfigPresetImportResult!]!
     outcome: ConfigPresetImportOutcome
     counts: ConfigPresetImportCounts
@@ -203,6 +261,7 @@ type ConfigPresetImportSession {
 }
 
 # The results of an import, one per processed item (the required dependencies included), and the settings so that the front store learns the new values; settings is null for a dry run.
+# A dry run leaves out the items of the types that are listed page by page (see ConfigPresetImportItem.expected): they are too many to be sent.
 type ConfigPresetImportOutput {
     results: [ConfigPresetImportResult!]!
     # The import report, null for a dry run or when it could not be written.
@@ -255,8 +314,24 @@ extend type Query {
         ids: [ID!]
         excludedIds: [ID!]
     ): ConfigPresetExportableItemConnection! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+    # Items of one type of the uploaded zip, by page (a type that the preview lists page by page); ids, the keys of the items, keeps only those
+    # items, excludedIds removes those, conflictsOnly keeps those that conflict with the platform. Reads only, never changes the import session.
+    configPresetImportItems(
+        file_id: ID!
+        type: ID!
+        first: Int
+        after: ID
+        search: String
+        ids: [ID!]
+        excludedIds: [ID!]
+        conflictsOnly: Boolean
+    ): ConfigPresetImportItemConnection! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # What the uploaded zip of the caller holds; reads only, never changes the import session.
     configPresetImportPreview(file_id: ID!): ConfigPresetImportPreview! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+
+    # How far the preview of the file has got, as a percentage, so that the dialog that waits for it can show a bar. Null when no preview of it
+    # runs on this node (it is over, or it is computed by another node); it never reads the file.
+    configPresetImportPreviewProgress(file_id: ID!): Int @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # The import session of the caller, null when there is none.
     configPresetImportSession: ConfigPresetImportSession @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     configPresetImportRunning: ConfigPresetImportRunning! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
@@ -307,14 +382,27 @@ extend type Mutation {
     configPresetImportSessionSave(file_id: ID!, selections: [ConfigPresetSelectionInput!]!, revision: Int!): ConfigPresetImportSession! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Start over (draft) or Close (finished): deletes the session, and the pending zip with delete_file.
     configPresetImportSessionClear(delete_file: Boolean): Boolean! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
-    # Applies the selected items of the pending zip of the caller (and the items they depend on); with dry_run nothing is written and the expected results are returned.
+    # Applies the selected items of the pending zip of the caller (and the items they depend on); with dry_run nothing is written and the expected results are returned,
+    # except those of the types listed page by page (see configPresetImportItems), whose rows carry their own expected result.
     configPresetImport(file_id: ID!, selections: [ConfigPresetSelectionInput!]!, dry_run: Boolean, credentials: [ConfigPresetItemCredentialsInput!], service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportOutput! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # From an interrupted import: back to the selection, with the file and the selection kept.
     configPresetImportSessionBackToSelection: ConfigPresetImportSession! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Partial import, from the screen of one type (the themes...): the full bundle is sent with each call, read in memory and never stored,
     # so the wizard session is never touched. Any type with an importer can be imported this way.
     # The preview reads only: the items of the type in the bundle.
-    configPresetPartialImportPreview(file: Upload!, type: ID!): ConfigPresetPartialImportPreview! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+    # With a scope (the entity type of the custom views), the items of the type that are not in it are neither shown nor imported.
+    # The type says which key of its items the scope is about: a type that cannot be scoped refuses it.
+    configPresetPartialImportPreview(file: Upload!, type: ID!, scope: String): ConfigPresetPartialImportPreview! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Imports the given items of the type, and the items of the same type they depend on; an item without mode takes the default_mode of the preview.
-    configPresetPartialImport(file: Upload!, type: ID!, items: [ID!]!, item_modes: [ConfigPresetItemModeInput!]): ConfigPresetPartialImportOutput! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+    # The credentials and the service accounts are the ones of the wizard import: never stored, only given to the items they name.
+    # With a scope (the entity type of the custom views), the items of the type that are not in it are neither shown nor imported.
+    configPresetPartialImport(
+        file: Upload!
+        type: ID!
+        items: [ID!]!
+        item_modes: [ConfigPresetItemModeInput!]
+        credentials: [ConfigPresetItemCredentialsInput!]
+        service_accounts: [ConfigPresetItemServiceAccountInput!]
+        scope: String
+    ): ConfigPresetPartialImportOutput! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
 }

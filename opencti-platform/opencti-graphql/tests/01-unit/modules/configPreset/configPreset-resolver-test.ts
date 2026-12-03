@@ -63,6 +63,11 @@ import { disarmKillChainPhase, killChainPhase, otherKillChainPhase } from './con
 import { customStatusTemplate, defaultStatusTemplate } from './configPreset-statusTemplates-fixtures';
 import { fraudCaseTemplate, phishingCaseTemplate } from './configPreset-caseTemplates-fixtures';
 import { customEmailTemplate, otherEmailTemplate } from './configPreset-emailTemplates-fixtures';
+import { defaultFintelDesign, nightFintelDesign } from './configPreset-fintelDesigns-fixtures';
+import { groupingFintelTemplate, reportFintelTemplate } from './configPreset-fintelTemplates-fixtures';
+import { executiveDashboard, socDashboard } from './configPreset-dashboards-fixtures';
+import { incidentForm, reportForm } from './configPreset-formIntakes-fixtures';
+import { executiveCustomView, malwareCustomView } from './configPreset-customViews-fixtures';
 
 const buildSchema = () => {
   const schema = makeExecutableSchema({
@@ -123,6 +128,13 @@ const vocabularyItem = (category: string) => ({
 const statusTemplateItem = (template: { standard_id: string; name: string }) => ({
   key: template.standard_id,
   label: template.name,
+  translatable: false,
+  dependsOn: [],
+  isDefault: false,
+});
+const formIntakeItem = (form: { standard_id: string; name: string }) => ({
+  key: form.standard_id,
+  label: form.name,
   translatable: false,
   dependsOn: [],
   isDefault: false,
@@ -291,12 +303,89 @@ describe('Config preset exportable types query', () => {
         itemsPageInfo: onePage(2),
       },
       {
+        key: 'dashboards',
+        label: 'Custom dashboards',
+        description: '',
+        group: { key: 'dashboards', label: 'Dashboards' },
+        // By name, the investigation is not a dashboard
+        items: [statusTemplateItem(executiveDashboard), statusTemplateItem(socDashboard)],
+        itemsPageInfo: onePage(2),
+      },
+      {
+        key: 'customViews',
+        label: 'Custom views',
+        description: 'Custom views of the entity types and their widgets',
+        group: { key: 'customization', label: 'Customization' },
+        // By name, with the entity type of the view in the label
+        items: [
+          { key: executiveCustomView.standard_id, label: 'Executive overview (Report)', translatable: false, dependsOn: [], isDefault: false },
+          { key: malwareCustomView.standard_id, label: 'Malware triage (Malware)', translatable: false, dependsOn: [], isDefault: false },
+        ],
+        itemsPageInfo: onePage(2),
+      },
+      {
         key: 'connectors',
         label: 'Connectors',
         description: 'Managed connectors and their parameters, without their secrets',
         group: { key: 'integrations', label: 'Integrations' },
         items: [{ key: 'mitre', label: 'MITRE', translatable: false, dependsOn: [], isDefault: false }],
         itemsPageInfo: onePage(1),
+      },
+      {
+        key: 'rssFeeds',
+        label: 'RSS feeds',
+        description: 'RSS feeds and their parameters, without their state',
+        group: { key: 'integrations', label: 'Integrations' },
+        items: [
+          { key: 'Security news', label: 'Security news', translatable: false, dependsOn: [{ type: 'markings', key: customMarking.standard_id }], isDefault: false },
+          { key: 'Security news (1)', label: 'Security news', translatable: false, dependsOn: [], isDefault: false },
+        ],
+        itemsPageInfo: onePage(2),
+      },
+      {
+        key: 'csvFeeds',
+        label: 'CSV feeds',
+        description: 'CSV feeds with their mapper, without their credentials',
+        group: { key: 'integrations', label: 'Integrations' },
+        items: [],
+        itemsPageInfo: onePage(0),
+      },
+      {
+        key: 'jsonFeeds',
+        label: 'JSON feeds',
+        description: 'JSON feeds with their mapper, without their credentials',
+        group: { key: 'integrations', label: 'Integrations' },
+        items: [],
+        itemsPageInfo: onePage(0),
+      },
+      {
+        key: 'taxiiFeeds',
+        label: 'TAXII feeds',
+        description: 'TAXII feeds and their parameters, without their credentials',
+        group: { key: 'integrations', label: 'Integrations' },
+        items: [{ key: 'Partner/TAXII', label: 'Partner/TAXII', translatable: false, dependsOn: [], isDefault: false }],
+        itemsPageInfo: onePage(1),
+      },
+      {
+        key: 'formIntakes',
+        label: 'Form intakes',
+        description: 'Form intakes and their schema',
+        group: { key: 'integrations', label: 'Integrations' },
+        // By name
+        items: [formIntakeItem(incidentForm), formIntakeItem(reportForm)],
+        itemsPageInfo: onePage(2),
+      },
+      {
+        key: 'playbooks',
+        label: 'Playbooks',
+        description: 'Playbook definitions, created stopped',
+        group: { key: 'automationRules', label: 'Automation & Rules' },
+        items: [
+          { key: 'Enrich reports', label: 'Enrich reports', translatable: false, dependsOn: [], isDefault: false },
+          { key: 'Enrich reports (1)', label: 'Enrich reports', translatable: false, dependsOn: [], isDefault: false },
+          { key: 'Triage/Phishing', label: 'Triage/Phishing', translatable: false, dependsOn: [], isDefault: false },
+        ],
+        itemsPageInfo: onePage(3),
       },
       {
         key: 'ruleEngine',
@@ -306,6 +395,36 @@ describe('Config preset exportable types query', () => {
         // The first page of the rules declared on the platform
         items: RULES_DECLARATION.slice(0, 10).map(({ id, name }) => staticItem(id, name)),
         itemsPageInfo: { hasNextPage: true, globalCount: RULES_DECLARATION.length },
+      },
+      {
+        key: 'fintelDesigns',
+        label: 'Fintel designs',
+        description: 'Fintel designs, their colors and logos',
+        group: { key: 'customization', label: 'Customization' },
+        // By name, the default design marked: no design depends on it
+        items: [
+          { key: defaultFintelDesign.standard_id, label: 'Filigran report', translatable: false, dependsOn: [], isDefault: true },
+          {
+            key: nightFintelDesign.standard_id,
+            label: 'Night briefing',
+            translatable: false,
+            dependsOn: [],
+            isDefault: false,
+          },
+        ],
+        itemsPageInfo: onePage(2),
+      },
+      {
+        key: 'fintelTemplates',
+        label: 'Fintel templates',
+        description: 'Fintel templates of the entity types and their widgets',
+        group: { key: 'customization', label: 'Customization' },
+        // By name, named with their entity type, the default of its type marked: no template depends on it
+        items: [
+          { key: reportFintelTemplate.standard_id, label: 'Executive Summary (Report)', translatable: false, dependsOn: [], isDefault: true },
+          { key: groupingFintelTemplate.standard_id, label: 'Incident brief (Grouping)', translatable: false, dependsOn: [], isDefault: false },
+        ],
+        itemsPageInfo: onePage(2),
       },
     ]);
   });
@@ -348,9 +467,12 @@ describe('Config preset exportable types query', () => {
     expect(types.map((type) => [type.key, type.lockedByEnterpriseEdition])).toEqual([
       ['platform', false], ['branding', false], ['messages', false], ['whitemark', true], ['hiddenEntityTypes', false],
       ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
-      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['connectors', true], ['ruleEngine', false],
+      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['customViews', false], ['connectors', true],
+      ['rssFeeds', false], ['csvFeeds', false], ['jsonFeeds', false], ['taxiiFeeds', false], ['formIntakes', false], ['playbooks', true], ['ruleEngine', false], ['fintelDesigns', true], ['fintelTemplates', true],
     ]);
     expect(types.find((type) => type.key === 'emailTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
+    expect(types.find((type) => type.key === 'fintelDesigns')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
+    expect(types.find((type) => type.key === 'fintelTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'whitemark')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     enterpriseEdition.enabled = true;
     const licensed = await graphql({ schema: buildSchema(), source, contextValue: { user: bypassUser } });
@@ -398,8 +520,18 @@ describe('Config preset exportable types query', () => {
       ['vocabularies', 'taxonomy'],
       ['statusTemplates', 'taxonomy'],
       ['caseTemplates', 'taxonomy'],
+      ['dashboards', 'dashboards'],
+      ['customViews', 'customization'],
       ['connectors', 'integrations'],
+      ['rssFeeds', 'integrations'],
+      ['csvFeeds', 'integrations'],
+      ['jsonFeeds', 'integrations'],
+      ['taxiiFeeds', 'integrations'],
+      ['formIntakes', 'integrations'],
+      ['playbooks', 'automationRules'],
       ['ruleEngine', 'automationRules'],
+      ['fintelDesigns', 'customization'],
+      ['fintelTemplates', 'customization'],
     ]);
     expect(types[0].items).toEqual([{ key: 'entity-id', label: 'User data label', translatable: false, dependsOn: [], isDefault: false, isEnabled: null }]);
     expect(types[0].itemsPageInfo.globalCount).toBe(25);
@@ -452,7 +584,7 @@ describe('Config preset exportable items query', () => {
   });
 
   it('rejects an unknown type', async () => {
-    const result = await queryItems({ type: 'dashboards' });
+    const result = await queryItems({ type: 'unknownType' });
     expect(result.errors?.[0].message).toBe('Unknown configuration preset type');
   });
 

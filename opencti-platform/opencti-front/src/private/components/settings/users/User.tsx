@@ -8,9 +8,8 @@ import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
-import { SimplePaletteColorOptions } from '@mui/material/styles';
+import { SimplePaletteColorOptions, useTheme } from '@mui/material/styles';
 import Tooltip from '@mui/material/Tooltip';
-import { useTheme } from '@mui/material/styles';
 import { ApexOptions } from 'apexcharts';
 import { FunctionComponent, useState } from 'react';
 import { graphql, useFragment } from 'react-relay';
@@ -392,7 +391,8 @@ const User: FunctionComponent<UserProps> = ({ data, refetch }) => {
                 }}
                 >
                   <Label
-                    action={(
+                    // Organization administrators can see the tokens but not generate them.
+                    action={userHasSettingsCapability && (
                       <Button
                         variant="tertiary"
                         size="small"

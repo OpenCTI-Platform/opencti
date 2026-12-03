@@ -28,6 +28,8 @@ export interface FilterSearchContext {
   elementId?: string[];
   connectorsScope?: boolean;
   elementType?: string;
+  // per filter key, the filters restricting the entities offered as its values (e.g. the entities of the current page)
+  searchFilters?: Record<string, GqlFilterGroup>;
 }
 
 export type FiltersRestrictions = {
@@ -319,11 +321,23 @@ export const getStixFiltersDisplayedKeys = (availableFilterKeys: string[], filte
   return unavailableCustomFieldKeys.size > 0 ? [...availableFilterKeys, ...unavailableCustomFieldKeys] : availableFilterKeys;
 };
 
+/**
+ * Whether the filter is on the key: a stored filter can hold its key as a list, as the API types it
+ * (older or imported widgets), the same key.
+ */
+export const isFilterOnKey = (filter: Filter, key: string): boolean => {
+  return ([filter.key] as (string | string[])[]).flat().includes(key);
+};
+
+/**
+ * Whether the top level type filter of the group only selects draft workspaces, its values being strings or
+ * { id, value } objects. Stored filters can miss their lists (older or imported widgets): they hold none.
+ */
 export const isDraftWorkspaceFilterGroup = (filters: FilterGroup | null | undefined): boolean => {
-  if (!filters) return false;
-  const entityTypeFilter = filters.filters.find((f) => f.key === 'entity_type');
-  if (!entityTypeFilter || entityTypeFilter.values.length === 0) return false;
-  return entityTypeFilter.values.every((v) => {
+  const entityTypeFilter = (filters?.filters ?? []).find((f) => isFilterOnKey(f, 'entity_type'));
+  const values = entityTypeFilter?.values ?? [];
+  if (values.length === 0) return false;
+  return values.every((v) => {
     const val = typeof v === 'string' ? v : (v?.value ?? v?.id);
     return val === 'DraftWorkspace';
   });
@@ -774,10 +788,12 @@ export const normalizeFilterGroupForFrontend = (
     id: (filterGroup as unknown as FilterGroup)?.id ?? uuid(),
     filters: filterGroup?.filters?.map((f) => {
       const key = Array.isArray(f.key) ? f.key[0] : f.key;
+      // A stored filter can miss its values (older or imported widgets): it holds none
+      const storedValues = f.values ?? [];
       // build values
       let values: FilterValue[];
       if (key === 'dynamicRegardingOf') { // add id in dynamic regarding of subfilter for React rendering purposes
-        values = f.values.map((dynamicRegardingOfValue) => {
+        values = storedValues.map((dynamicRegardingOfValue) => {
           if (dynamicRegardingOfValue.key === 'dynamic') { // values with 'dynamic' key contains filters
             return {
               ...dynamicRegardingOfValue,
@@ -788,9 +804,9 @@ export const normalizeFilterGroupForFrontend = (
           }
         });
       } else if (isStandaloneDynamicKey(key)) { // the value IS the nested filter group
-        values = f.values.map((nestedGroup: GqlFilterGroup) => normalizeFilterGroupForFrontend(nestedGroup));
+        values = storedValues.map((nestedGroup: GqlFilterGroup) => normalizeFilterGroupForFrontend(nestedGroup));
       } else {
-        values = f.values.map((v) => v || 'todo: delete this');
+        values = storedValues.map((v) => v || 'todo: delete this');
       }
       // return the filter with normalized key and values, and add an id
       return {
@@ -959,17 +975,31 @@ export const getDefaultOperatorFilter = (
 };
 
 /**
- * Get the possible operator for a given key/subkey.
+ * Generic nested keys (e.g. coverage_information) store one operator per sub-filter in their value objects.
+ * The backend gives them the 'nested_attribute' type: regardingOf and dynamicRegardingOf, of type 'nested',
+ * have their own dedicated editor.
+ */
+export const isGenericNestedFilterDefinition = (definition?: FilterDefinition): boolean => {
+  return definition?.type === 'nested_attribute';
+};
+
+/**
+ * Get the possible operator for a given nested filter definition/subkey.
  * Subkeys are nested inside special filter that combine several fields (filter values is not a string[] but object[])
  */
-export const getAvailableOperatorForFilterSubKey = (filterKey: string, subKey: string): string[] => {
-  if (filterKey === 'regardingOf' || filterKey === 'dynamicRegardingOf') {
+export const getAvailableOperatorForFilterSubKey = (filterDefinition: FilterDefinition, subKey: string): string[] => {
+  if (filterDefinition.filterKey === 'regardingOf' || filterDefinition.filterKey === 'dynamicRegardingOf') {
     if (subKey === 'relationship_type') { // As first element of the filter
       return ['eq', 'not_eq'];
     }
     return [];
   }
-
+  // A sub-filter of a generic nested key follows the rules of its own type. Empty / not empty tell whether
+  // the nested elements exist, so they belong to the nested filter itself (see FilterOperatorSelect).
+  if (isGenericNestedFilterDefinition(filterDefinition)) {
+    const subFilterDefinition = filterDefinition.subFilters?.find((subFilter) => subFilter.filterKey === subKey);
+    return getAvailableOperatorForFilterKey(subFilterDefinition).filter((op) => !NO_VALUES_FILTER_OPERATORS.includes(op));
+  }
   return ['eq', 'not_eq', 'nil', 'not_nil'];
 };
 
@@ -999,6 +1029,9 @@ export const getAvailableOperatorForFilterKey = (
   if (filterType === 'boolean') {
     return ['eq', 'not_eq', ...changeOperators];
   }
+  if (isGenericNestedFilterDefinition(filterDefinition)) { // each sub-filter carries its own operator, the nested filter only tells whether the nested elements exist
+    return ['eq', 'nil', 'not_nil', ...changeOperators];
+  }
   if (isBasicTextFilter(filterDefinition)) {
     if (filterDefinition.type === 'string' || opts?.isStixFiltering) { // all the string operators are available for short string or in stix filtering
       return ['eq', 'not_eq', 'nil', 'not_nil', 'contains', 'not_contains',
@@ -1026,7 +1059,7 @@ export const getAvailableOperatorForFilter = (
   opts?: { isStixFiltering?: boolean },
 ): string[] => {
   const isStixFiltering = opts?.isStixFiltering ?? false;
-  if (filterDefinition && subKey) return getAvailableOperatorForFilterSubKey(filterDefinition.filterKey, subKey);
+  if (filterDefinition && subKey) return getAvailableOperatorForFilterSubKey(filterDefinition, subKey);
   return getAvailableOperatorForFilterKey(filterDefinition, { isStixFiltering });
 };
 
@@ -1184,8 +1217,12 @@ export const useBuildEntityTypeBasedFilterContext = (
 export const getFilterDefinitionFromFilterKeysMap = (
   key: string | string[],
   filterKeysMap: Map<string, FilterDefinition>,
+  parentFilterKey?: string,
 ): FilterDefinition | undefined => {
   const filterKey = getStringFilterKey(key);
+  if (parentFilterKey) {
+    return filterKeysMap.get(parentFilterKey)?.subFilters?.find((subFilter) => subFilter.filterKey === filterKey);
+  }
   if (filterKey === PIR_SCORE_FILTER) {
     return pirScoreFilterDefinition;
   }

@@ -16,11 +16,9 @@ import conf, { basePath, booleanConf, loadCert, logApp, PORT } from '../config/c
 import rateLimit from 'express-rate-limit';
 import createApp from './httpPlatform';
 import createApolloServer, { createSubscriptionServerOptions } from '../graphql/graphql';
-import { getSessionMiddleware } from '../database/session';
-import { executionContext, SYSTEM_USER } from '../utils/access';
+import { getSessionMiddleware, isSessionOverMaxLifetime } from '../database/session';
+import { executionContext } from '../utils/access';
 import { ForbiddenAccess } from '../config/errors';
-import { getEntitiesMapFromCache } from '../database/cache';
-import { ENTITY_TYPE_USER } from '../schema/internalObject';
 import { getSettings } from '../domain/settings';
 import { computeLoaders } from './httpAuthenticatedContext';
 import { createGraphqlContext } from './httpGraphqlContext';
@@ -34,9 +32,12 @@ import {
   isClientRequestError,
   logMalformedRequest,
   normalizeUploadError,
+  requestIdMiddleware,
 } from './httpUtils';
+import { getMaxPayloadBodySize } from './httpConfig';
 import ipWhitelistMiddleware from './ipWhitelistMiddleware';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../modules/session/session-presence-ws';
+import { resolveSessionUser } from '../modules/user/user-domain';
 
 const MIN_20 = 20 * 60 * 1000;
 const REQ_TIMEOUT = conf.get('app:request_timeout');
@@ -75,11 +76,23 @@ export const extractWsSessionContext = async (context) => {
       group_ids: wsSession.user?.groups?.map((g) => g.internal_id) ?? [],
       organization_ids: wsSession.user?.organizations?.map((o) => o.internal_id) ?? [],
     };
-    const platformUsers = await getEntitiesMapFromCache(sessionContext, SYSTEM_USER, ENTITY_TYPE_USER);
-    const logged = platformUsers.get(wsSession?.user.id);
-    sessionContext.user = { ...wsSession?.user, ...logged, origin };
-    sessionContext.batch = computeLoaders(sessionContext, sessionContext.user);
-    return sessionContext;
+    // A subscription is authenticated by the session as well: its maximum lifetime applies.
+    // It is only checked when a subscription is requested: a subscription already open when the session reaches
+    // its maximum lifetime stays alive. This is accepted, as the next HTTP request of the front then fails and sends
+    // the user back to the login page, which closes the WebSocket. The check compares dates only, so it also works
+    // with the copy of the session this connection keeps from its first subscription request.
+    // The subscription is only refused here, the session is not ended: the activity listener ignores the actions
+    // of a subscription, so a logout published from here would never be recorded. The next HTTP request ends the
+    // session and records the logout.
+    if (isSessionOverMaxLifetime(wsSession.user)) {
+      throw ForbiddenAccess('User must be authenticated');
+    }
+    const logged = await resolveSessionUser(sessionContext, wsSession, wsSession.user);
+    if (logged) {
+      sessionContext.user = { ...logged, origin };
+      sessionContext.batch = computeLoaders(sessionContext, sessionContext.user);
+      return sessionContext;
+    }
   }
   throw ForbiddenAccess('User must be authenticated');
 };
@@ -89,7 +102,9 @@ const createHttpServer = async () => {
   const app = express();
   // Disable the X-Powered-By header to avoid leaking framework information.
   app.disable('x-powered-by');
-  // Rate limiter must be first registered so it applies to all requests including /graphql
+  // Request id first, so every response carries it, the rate limited ones included.
+  app.use(requestIdMiddleware);
+  // Rate limiter must be registered before the other middlewares so it applies to all requests including /graphql
   // Even before session so it avoid creating session on rate limited requests.
   app.use(rateLimit(buildRateLimiterOptions()));
   app.use(await getSessionMiddleware());
@@ -162,7 +177,7 @@ const createHttpServer = async () => {
   });
   await apolloServer.start();
 
-  const requestSizeLimit = nconf.get('app:max_payload_body_size') || '50mb';
+  const requestSizeLimit = getMaxPayloadBodySize();
   app.use(express.json({ limit: requestSizeLimit }));
   const uploadFileSizeLimit = nconf.get('app:max_upload_file_size') || DEFAULT_MAX_UPLOAD_FILE_SIZE;
   const uploadMaxFiles = nconf.get('app:max_upload_files') || DEFAULT_MAX_UPLOAD_FILES;

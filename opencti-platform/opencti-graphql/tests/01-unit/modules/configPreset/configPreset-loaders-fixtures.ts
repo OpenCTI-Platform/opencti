@@ -1,5 +1,12 @@
 import { vi } from 'vitest';
-import { fullEntitiesList, fullEntitiesThroughRelationsToList, fullRelationsList, pageEntitiesConnection, storeLoadById } from '../../../../src/database/middleware-loader';
+import {
+  fullEntitiesList,
+  fullEntitiesThroughRelationsToList,
+  fullRelationsList,
+  internalFindByIds,
+  pageEntitiesConnection,
+  storeLoadById,
+} from '../../../../src/database/middleware-loader';
 import { buildPagination } from '../../../../src/database/utils';
 import { ALL_THEMES } from './configPreset-themes-fixtures';
 import { ALL_ROLES } from './configPreset-roles-fixtures';
@@ -12,7 +19,14 @@ import { ALL_VOCABULARIES } from './configPreset-vocabularies-fixtures';
 import { ALL_STATUS_TEMPLATES } from './configPreset-statusTemplates-fixtures';
 import { ALL_CASE_TEMPLATES, ALL_TASK_TEMPLATES } from './configPreset-caseTemplates-fixtures';
 import { ALL_CONNECTORS } from './configPreset-connectors-fixtures';
+import { ALL_RSS_FEEDS, ALL_TAXII_FEEDS } from './configPreset-feeds-fixtures';
 import { ALL_EMAIL_TEMPLATES } from './configPreset-emailTemplates-fixtures';
+import { ALL_FINTEL_DESIGNS } from './configPreset-fintelDesigns-fixtures';
+import { ALL_FINTEL_TEMPLATES } from './configPreset-fintelTemplates-fixtures';
+import { ALL_DASHBOARDS } from './configPreset-dashboards-fixtures';
+import { ALL_FORM_INTAKES, FORM_REFERENCED_ENTITIES } from './configPreset-formIntakes-fixtures';
+import { ALL_PLAYBOOKS } from './configPreset-playbooks-fixtures';
+import { ALL_CUSTOM_VIEWS } from './configPreset-customViews-fixtures';
 
 interface ListingArgs {
   search?: string | null;
@@ -33,7 +47,17 @@ const FIXTURE_ENTITIES: Record<string, { id: string; name?: string; definition?:
   'Case-Template': ALL_CASE_TEMPLATES,
   'Task-Template': ALL_TASK_TEMPLATES,
   Connector: ALL_CONNECTORS,
+  Playbook: ALL_PLAYBOOKS,
+  IngestionRss: ALL_RSS_FEEDS,
+  IngestionCsv: [],
+  IngestionJson: [],
+  IngestionTaxii: ALL_TAXII_FEEDS,
   EmailTemplate: ALL_EMAIL_TEMPLATES,
+  FintelDesign: ALL_FINTEL_DESIGNS,
+  FintelTemplate: ALL_FINTEL_TEMPLATES,
+  Workspace: ALL_DASHBOARDS,
+  Form: ALL_FORM_INTAKES,
+  CustomView: ALL_CUSTOM_VIEWS,
 };
 const labelOf = (entity: { name?: string; definition?: string; value?: string }) => entity.name ?? entity.definition ?? entity.value ?? '';
 
@@ -92,6 +116,13 @@ export const mockConfigPresetLoaders = (otherEntities: unknown[] = []) => {
     vi.mocked(fullRelationsList).mockImplementation(async (_ctx, _user, _type, args) => {
       const fromIds = [args?.fromId ?? []].flat();
       return GROUP_ROLE_RELATIONS.filter(({ fromId }) => fromIds.includes(fromId)) as never;
+    });
+  }
+  // What the forms refer to, found by any of their ids like the engine does
+  if (vi.isMockFunction(internalFindByIds)) {
+    vi.mocked(internalFindByIds).mockImplementation(async (_ctx, _user, ids) => {
+      const found = FORM_REFERENCED_ENTITIES.flatMap((entity) => [[entity.id, entity], [entity.standard_id, entity]] as const).filter(([id]) => ids.includes(id));
+      return Object.fromEntries(found) as never;
     });
   }
   if (vi.isMockFunction(fullEntitiesThroughRelationsToList)) {

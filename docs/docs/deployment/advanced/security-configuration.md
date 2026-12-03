@@ -18,7 +18,15 @@ To prevent your public dashboards from being embedded in unauthorized websites, 
 
 ## Unsecure HTTP resources
 
-For a fully secure platform, you should disable the loading of unsecure (HTTP) resources by setting `app:allow_unsecure_http_resources` to `false`.
+For a fully secure platform, you should disable the loading of unsecure (HTTP) resources by setting `app:allow_unsecure_http_resources` to `false`, or `app:http:secure_by_default` to `true`.
+
+Setting `app:allow_unsecure_http_resources` to `false` explicitly also makes the browser upgrade every HTTP request of the platform to HTTPS (`upgrade-insecure-requests`): the platform must then be served over HTTPS, or its interface no longer loads. `app:http:secure_by_default` alone does not upgrade the requests.
+
+## Inline scripts
+
+The Content-Security-Policy of the platform blocks inline scripts (no `'unsafe-inline'` in `script-src`).
+
+The HTML of `app:script_snippet` is inline in the platform page. When this snippet is set, the Content-Security-Policy allows inline scripts again. For a strict Content-Security-Policy, leave `app:script_snippet` empty.
 
 ## Session timeout
 
@@ -31,6 +39,16 @@ More information can be found in the [dedicated documentation](../../administrat
 To avoid leaking sensitive information in your logs, you can configure the list of GraphQL input fields that should be redacted (`app:app_logs:logs_redacted_inputs`).
 
 More information can be found in the [configuration page](../configuration.md#errors).
+
+## Error messages and request id
+
+The error responses of the HTTP endpoints (files, authentication, health check, TAXII, CSV feeds, live streams, chatbot) do not expose internal details. A platform failure answers a generic message, and the full error is written in the platform logs. The messages written for the caller (authentication, access, validation, not found) are kept.
+
+Every response carries an `X-Request-ID` header, also given in the error bodies (`request_id`, or `error_id` for TAXII) and written in the error log line. To investigate an error, search the logs for this id. When the request already has a `X-Request-ID` header, for example set by a reverse proxy, the platform reuses it if it is at most 128 characters of letters, digits, `.`, `_` and `-`.
+
+The GraphQL errors carry the `request_id` in their `extensions`, on the HTTP and WebSocket endpoints, and keep their details by default. With `app:graphql:show_error_details` set to `false`, a platform failure answers only its code, a generic message and this `request_id`, and its full error is written in the platform logs with this id. The errors written for the caller keep their message and data.
+
+The health check (`/health`) only names the failing dependencies and their errors with the access key and `details=true`.
 
 ## Audit request headers
 

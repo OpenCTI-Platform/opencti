@@ -74,6 +74,7 @@ import {
   elAggregationRelationsCount,
   elConnection,
   type ConnectionSide,
+  elCompleteFilters,
   elConnectionTypesRanking,
   elDeleteElements,
   elFindByIds,
@@ -91,7 +92,6 @@ import {
   ES_MAX_CONCURRENCY,
   ES_MAX_PAGINATION,
   isImpactedTypeAndSide,
-  MAX_AGGREGATION_SIZE,
   MAX_BULK_OPERATIONS,
   type RepaginateOpts,
   ROLE_FROM,
@@ -187,7 +187,7 @@ import {
   resolveAliasesField,
   STIX_ORGANIZATIONS_UNRESTRICTED,
 } from '../schema/stixDomainObject';
-import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
+import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
 import conf, { BUS_TOPICS, ENTITIES_WORKFLOW_FEATURE_FLAG, extendedErrors, isFeatureEnabled, logApp } from '../config/conf';
@@ -209,6 +209,7 @@ import {
   KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE,
   KNOWLEDGE_ORGANIZATION_RESTRICT,
   RULE_MANAGER_USER,
+  SETTINGS_SETKILLCHAINPHASES,
   SYSTEM_USER,
   userFilterStoreElements,
   validateUserAccessOperation,
@@ -924,8 +925,6 @@ const BREAKDOWN_OTHER_LABEL = 'Other';
 // Values resolved beyond the limit in the first page, to replace the ones that cannot be resolved (like a deleted
 // user). Each next page doubles: the lowest values among thousands are resolved in a handful of rounds.
 const BREAKDOWN_RESOLUTION_MARGIN = 10;
-// From this many distinct values per series kept, the histogram uses one filter per value
-const BREAKDOWN_FILTER_PER_KEY_RATIO = 3;
 // Relation refs usable as a breakdown field. Any other ref (objects, externalReferences, killChainPhases...)
 // has an unbounded cardinality or is not a classification of the entity, and is refused.
 export const BREAKDOWN_ALLOWED_REFS = [INPUT_CREATED_BY, INPUT_LABELS, INPUT_MARKINGS, INPUT_ASSIGNEE, INPUT_PARTICIPANT];
@@ -1245,8 +1244,13 @@ const timeSeriesBreakdown = async (
       max: TIME_SERIES_BREAKDOWN_MAX_BUCKETS,
     });
   }
+  // The filters are resolved once for both requests below (up to thousands of entities for a dynamic source or
+  // target), so both see the same entities
+  const { filters, noFiltersChecking, noRegardingOfFilterIdsCheck } = args;
+  const completedFilters = await elCompleteFilters(context, user, { filters, noFiltersChecking, noRegardingOfFilterIdsCheck });
   const breakdownArgs = {
-    ...R.omit(['orderMode', 'includeOther'], args),
+    ...R.omit(['orderMode', 'includeOther', 'filters'], args),
+    completedFilters,
     dateAttribute,
     endDate,
     field: aggregationField,
@@ -1288,10 +1292,7 @@ const timeSeriesBreakdown = async (
   if (selected.length === 0 && !withOther) {
     return { truncated, dates: axis.dates, series: [] };
   }
-  // 3. Count every selected value, and the entities carrying none of them, over time in a single query.
-  // Many distinct values (as many as a full desc candidates page, or several times the limit) mean a field with many
-  // values per entity or a high cardinality, where one filter per value is much faster than a restricted terms
-  const filterPerKey = candidates.length >= MAX_AGGREGATION_SIZE || candidates.length >= BREAKDOWN_FILTER_PER_KEY_RATIO * seriesLimit;
+  // 3. Count every selected value, and the entities carrying none of them, over time in a single query
   const keys = selected.map((candidate) => candidate.key);
   // The names of the vocabularies are read during the histogram, only for the values kept
   const [{ histograms, other }, vocabularyLabels] = await Promise.all([
@@ -1300,7 +1301,6 @@ const timeSeriesBreakdown = async (
       interval,
       keys,
       withOther,
-      filterPerKey,
       connectionSide,
     }),
     vocabularyCategories && keys.length > 0 ? resolveVocabularyLabels(context, vocabularyCategories, keys) : Promise.resolve(new Map<string, string>()),
@@ -1838,9 +1838,10 @@ const indexCreatedElement = async (
   context: AuthContext,
   user: AuthUser,
   { element, relations }: { element: Record<string, any>; relations: Record<string, any>[] },
+  opts: { refresh?: boolean } = {},
 ) => {
   // Continue the creation of the element and the connected relations
-  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])]);
+  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])], opts);
   const taskPromise = createContainerSharingTask(context, ACTION_TYPE_SHARE, element, relations);
   await BluePromise.all([taskPromise, indexPromise]);
 };
@@ -2151,6 +2152,11 @@ export const filterTargetByExisting = async (
   return { deletions: markingTargetDeletions, redirects: filtered };
 };
 
+// Meta objects that can be merged besides the STIX core objects.
+// A kill chain phase is only referenced through its kill-chain-phase refs, which the merge redirects to the target;
+// the standard id of a source lands in the x_opencti_stix_ids of the target, so a later import of a source resolves to it.
+const MERGEABLE_META_OBJECT_TYPES = [ENTITY_TYPE_VOCABULARY, ENTITY_TYPE_KILL_CHAIN_PHASE];
+
 const mergeEntitiesRaw = async (
   context: AuthContext,
   user: AuthUser,
@@ -2188,7 +2194,7 @@ const mergeEntitiesRaw = async (
     throw FunctionalError('Cannot merge entities of different types', { dest: targetType, source: sourceTypes });
   }
   // Check supported entities
-  if (!isStixCoreObject(targetEntity.entity_type) && targetEntity.entity_type !== ENTITY_TYPE_VOCABULARY) {
+  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type)) {
     throw FunctionalError('Unsupported entity type for merging', { type: targetType });
   }
   // For vocabularies, extra elastic query is required
@@ -2558,6 +2564,11 @@ export const mergeEntities = async (
   if (mergedInstances.some((o) => o.entity_type === ENTITY_TYPE_VOCABULARY && Boolean((o as BasicStoreEntityVocabulary).builtIn))) {
     throw FunctionalError('Cannot merge builtin vocabularies');
   }
+  // Merging kill chain phases deletes the sources: it changes the taxonomy, so it needs the right to manage it, like editing a phase
+  const isKillChainPhaseMerge = mergedInstances.some((o) => o.entity_type === ENTITY_TYPE_KILL_CHAIN_PHASE);
+  if (isKillChainPhaseMerge && !isUserHasCapability(user, SETTINGS_SETKILLCHAINPHASES, { forceCapabilityInDraft: !!getDraftContext(context, user) })) {
+    throw ForbiddenAccess('You are not allowed to merge kill chain phases.', { capability: SETTINGS_SETKILLCHAINPHASES });
+  }
   // We need to lock all elements not locked yet.
   const { locks = [] } = opts;
   const participantIds = mergedIds.filter((e) => !locks.includes(e));
@@ -2658,6 +2669,8 @@ const prepareAttributesForUpdate = async (
 ) => {
   const instanceType = instance.entity_type;
   const platformStatuses = await getEntitiesListFromCache<BasicWorkflowStatus>(context, user, ENTITY_TYPE_STATUS);
+  const nameInput = elements.find((e) => e.key === NAME_FIELD);
+  const targetName = nameInput ? R.head(nameInput.value) : (instance as BasicStoreEntity).name;
   return elements.map((input) => {
     // Dynamic cases, attributes not defined in the schema
     if (input.key.startsWith(RULE_PREFIX) || input.key.startsWith(REL_INDEX_PREFIX)) {
@@ -2677,9 +2690,9 @@ const prepareAttributesForUpdate = async (
     }
     // Aliases can't have the same name as entity name and an already existing normalized alias
     if (input.key === ATTRIBUTE_ALIASES || input.key === ATTRIBUTE_ALIASES_OPENCTI) {
-      const filteredValues = input.value.filter((e) => normalizeName(e) !== normalizeName((instance as BasicStoreEntity).name));
+      const filteredValues = input.value.filter((e) => normalizeName(e) !== normalizeName(targetName));
       const uniqAliases = R.uniqBy((e) => normalizeName(e), filteredValues);
-      return { key: input.key, value: uniqAliases };
+      return { ...input, value: uniqAliases };
     }
     // For upsert or update, workflow cant be reset or setup on un-existing workflow
     if (input.key === X_WORKFLOW_ID) {
@@ -2759,6 +2772,23 @@ type UpdateAttribueRawOpts = {
   impactStandardId?: boolean;
   upsert?: boolean;
 };
+// Purge removed alias IDs from other stix IDS
+const purgeRemovedAliasesIdsFromStixIds = (instance: BasicStoreEntity, aliasesIds: string[], preparedElements: EditInput[]) => {
+  const removedAliasesIds = (instance[INTERNAL_IDS_ALIASES] ?? []).filter((aid) => !aliasesIds.includes(aid));
+  if (removedAliasesIds.length === 0) {
+    return;
+  }
+  const stixIdsInput = R.find((e) => e.key === IDS_STIX, preparedElements);
+  if (stixIdsInput) {
+    stixIdsInput.value = stixIdsInput.value.filter((sid) => !removedAliasesIds.includes(sid));
+  } else {
+    const currentStixIds = instance[IDS_STIX] ?? [];
+    const newStixIds = currentStixIds.filter((sid) => !removedAliasesIds.includes(sid));
+    if (newStixIds.length < currentStixIds.length) {
+      preparedElements.push({ key: IDS_STIX, value: newStixIds });
+    }
+  }
+};
 const updateAttributeRaw = async (
   context: AuthContext,
   user: AuthUser,
@@ -2799,14 +2829,20 @@ const updateAttributeRaw = async (
     const aliasField = resolveAliasesField(instanceType).name;
     const nameInput = R.find((e) => e.key === NAME_FIELD, preparedElements);
     const aliasesInput = R.find((e) => e.key === aliasField, preparedElements);
+    const currentAliases: string[] = (aliasedInstance as unknown as Record<string, string[] | undefined>)[aliasField] ?? [];
     if (nameInput || aliasesInput) {
       const askedModificationName = nameInput ? R.head(nameInput.value) : undefined;
+      const targetName = askedModificationName ?? aliasedInstance.name;
       // Cleanup the alias input.
       if (aliasesInput) {
-        const preparedAliases = (aliasesInput.value ?? [])
+        const isDeltaOperation = aliasesInput.operation === UPDATE_OPERATION_ADD || aliasesInput.operation === UPDATE_OPERATION_REMOVE;
+        const mergedAliases = isDeltaOperation
+          ? (rebuildAndMergeInputFromExistingData(aliasesInput, aliasedInstance) as Partial<EditInput>).value ?? currentAliases
+          : aliasesInput.value ?? [];
+        aliasesInput.operation = EditOperation.Replace;
+        const preparedAliases = mergedAliases
           .filter((a) => isNotEmptyField(a))
-          .filter((a) => normalizeName(a) !== normalizeName(aliasedInstance.name)
-            && normalizeName(a) !== normalizeName(askedModificationName))
+          .filter((a) => normalizeName(a) !== normalizeName(targetName))
           .map((a) => a.trim());
         aliasesInput.value = R.uniqBy((e) => normalizeName(e), preparedAliases);
       }
@@ -2816,7 +2852,7 @@ const updateAttributeRaw = async (
         // If name change, we need to add the old name in aliases
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
         // @ts-ignore
-        const aliases = [...(aliasedInstance[aliasField] ?? [])];
+        let aliases = [...(aliasedInstance[aliasField] ?? [])];
         if (upsert) {
           // For upsert, we concatenate everything to be none destructive
           pushAll(aliases, (aliasesInput ? aliasesInput.value : []));
@@ -2831,7 +2867,9 @@ const updateAttributeRaw = async (
             const generatedAliasesInput = { key: aliasField, value: uniqAliases };
             preparedElements.push(generatedAliasesInput);
           }
-        } else if (!aliasesInput) {
+        } else if (aliasesInput) {
+          aliases = aliasesInput.value;
+        } else {
           // Name change can create a duplicate with aliases
           // If it's the case aliases must be also patched.
           // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -2847,6 +2885,7 @@ const updateAttributeRaw = async (
         const aliasesId = generateAliasesId(aliases, aliasedInstance);
         const aliasInput = { key: INTERNAL_IDS_ALIASES, value: aliasesId };
         preparedElements.push(aliasInput);
+        purgeRemovedAliasesIdsFromStixIds(aliasedInstance, aliasesId, preparedElements);
       } else if (aliasesInput) {
         // No name change asked but aliases addition
         if (upsert) {
@@ -2859,19 +2898,7 @@ const updateAttributeRaw = async (
         const aliasesId = generateAliasesId(aliasesInput.value, aliasedInstance);
         const aliasIdsInput = { key: INTERNAL_IDS_ALIASES, value: aliasesId };
         preparedElements.push(aliasIdsInput);
-        // Purge removed alias IDs from other stix IDS
-        const currentStixIds = aliasedInstance[IDS_STIX] ?? [];
-        const removedAliasesIds = aliasedInstance[INTERNAL_IDS_ALIASES]?.filter((aid) => !aliasesId.includes(aid));
-        const stixIdsInput = R.find((e) => e.key === IDS_STIX, preparedElements);
-        if (stixIdsInput) {
-          stixIdsInput.value = stixIdsInput.value.filter((sid) => !removedAliasesIds?.includes(sid));
-        } else {
-          const newStixIds = currentStixIds.filter((sid) => !removedAliasesIds?.includes(sid));
-          if (newStixIds.length < currentStixIds.length) {
-            const newStixIdsInput = { key: IDS_STIX, value: newStixIds };
-            preparedElements.push(newStixIdsInput);
-          }
-        }
+        purgeRemovedAliasesIdsFromStixIds(aliasedInstance, aliasesId, preparedElements);
       }
     }
   }
@@ -4413,6 +4440,11 @@ type CreateEntityRawOpts = PatchAttributeOpts & CreateEventOpts & {
   bypassValidation?: boolean;
   bypassMandatoryAttributes?: boolean;
   onUnresolvedRefs?: (ids: string[]) => void;
+  // false: the entity is searchable at the next refresh of the index, not when the write returns. For a caller that creates many of
+  // them and refreshes the index once at the end (elRefreshIndices). Absent: refreshed at once, as every creation.
+  // Not a free speed-up: the lock of the creation is released before the entity is visible to the existence check (a search), so a
+  // concurrent creation of the same standard id in that window does not find it and creates a duplicate. Use it only where that is accepted.
+  refresh?: boolean;
 };
 const cleanEntityForIdsCollision = (
   input: Record<string, any>,
@@ -4760,7 +4792,7 @@ const internalCreateEntityRaw = async (
 
     // Index the created element
     lock.signal.throwIfAborted();
-    await indexCreatedElement(context, user, dataEntity);
+    await indexCreatedElement(context, user, dataEntity, { refresh: opts.refresh });
     // Push the input in the stream
     const createdElement = { ...resolvedInput, ...dataEntity.element };
     // In case we have created relation (like Marking for example) the input name is not the database name and the resolution might fail

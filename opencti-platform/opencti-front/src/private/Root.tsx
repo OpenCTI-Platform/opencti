@@ -55,7 +55,7 @@ const rootSettingsFragment = graphql`
     platform_date_format
     platform_time_format
     platform_openaev_url
-    platform_opengrc_url
+    platform_opencrq_url
     platform_xtmhub_url
     xtm_hub_registration_status
     xtm_hub_backend_is_reachable
@@ -487,7 +487,10 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
   const platformAnalyticsConfiguration = useMemo(() => generateAnalyticsConfig(settings), [settings]);
   const metricsDefinition = useMemo(() => Array.from(settings.metrics_definition || []), [settings.metrics_definition]);
 
-  const { isReachable } = useNetworkCheck(`${settings?.platform_xtmhub_url}/health`);
+  const xtmHubHealthUrl = isNotEmptyField(settings?.platform_xtmhub_url)
+    ? `${settings.platform_xtmhub_url}/health`
+    : null;
+  const { isReachable } = useNetworkCheck(xtmHubHealthUrl);
   useBaseHrefAbsolute();
 
   const platformLanguage = settings.platform_language ?? null;

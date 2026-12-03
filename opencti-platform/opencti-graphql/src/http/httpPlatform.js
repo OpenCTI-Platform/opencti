@@ -14,8 +14,9 @@ import { basePath, DEV_MODE, ENABLED_UI, logApp, OPENCTI_SESSION, PLATFORM_VERSI
 import { sessionAuthenticateUser, userWithOrigin } from '../modules/user/user-domain';
 import { checkIpWhitelistForRequest } from './ipWhitelistMiddleware';
 import { getXtmJwks } from '../domain/xtm-auth';
+import { getXtmHubJwks } from '../modules/xtm/hub/xtm-hub-key';
 import { downloadFile, getFileContent } from '../database/raw-file-storage';
-import { loadFile } from '../database/file-storage';
+import { FILE_NOT_FOUND_MESSAGE, loadFile } from '../database/file-storage';
 import { DEFAULT_INVALID_CONF_VALUE, executionContext, SYSTEM_USER } from '../utils/access';
 import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
 import { getEntityFromCache } from '../database/cache';
@@ -36,7 +37,9 @@ import {
   sanitizeReferer,
   setCookieError,
   decodeOidcState,
-  clientErrorResponse,
+  errorBody,
+  errorResponse,
+  getRequestId,
   isClientRequestError,
   logMalformedRequest,
   isResponseWorthCompressing,
@@ -63,14 +66,20 @@ import {
   postChatbotMessageFeedback,
   deleteChatbotMessageFeedback,
 } from './httpChatbotProxy';
-import { PROVIDERS } from '../modules/authenticationProvider/providers-configuration';
+import { AuthType, PROVIDERS } from '../modules/authenticationProvider/providers-configuration';
 import { CERT_PROVIDER } from '../modules/authenticationProvider/provider-cert';
 import { HEADERS_PROVIDER } from '../modules/authenticationProvider/provider-headers';
 import { AuthenticationProviderError } from '../modules/authenticationProvider/providers-logger';
+import { findProviderStrategy, isSamlStrategy } from '../modules/authenticationProvider/providers-strategy';
 import { buildDefaultHelmetParameters, buildPublicHelmetParameters } from './httpUtils';
+import { AuthenticationFailure, RESOURCE_NOT_FOUND_ERROR, ResourceNotFoundError } from '../config/errors';
+import { getMaxPayloadBodySize } from './httpConfig';
 import { CATALOG_LOGO_VIEW_PATH, handleCatalogLogoViewRequest } from '../modules/catalog/catalog-http';
 
 const publicDir = DEV_MODE ? '../opencti-front/dist' : 'public';
+
+// The passport routes serve the redirect-based providers (SSO) only: the form providers are served by the login form
+const isServedByPassportRoutes = (provider) => PROVIDERS.some((p) => p.provider === provider && p.type === AuthType.AUTH_SSO);
 
 const publishFileDownload = async (executeContext, auth, file) => {
   const { filename, entity_id } = file.metaData;
@@ -98,6 +107,29 @@ const publishFileRead = async (executeContext, auth, file) => {
   });
 };
 
+// One 404 body for every missing or restricted file, so the response does not reveal whether the file exists.
+const sendFileNotFound = (res) => {
+  res.status(404).send({ status: 'error', error: FILE_NOT_FOUND_MESSAGE, request_id: getRequestId(res) });
+};
+
+// The file is indexed but its content is missing from the object storage.
+const sendMissingStorageFile = (res, fileId) => {
+  logApp.warn('[FILE STORAGE] Indexed file is missing from storage', { fileId });
+  sendFileNotFound(res);
+};
+
+// A missing or restricted file is a 404, any other failure is a 503.
+const sendStorageError = (res, e, message) => {
+  if (e?.extensions?.code === RESOURCE_NOT_FOUND_ERROR) {
+    logApp.warn('[FILE STORAGE] File not found or restricted', { filename: e.extensions.data?.filename, request_id: getRequestId(res) });
+    sendFileNotFound(res);
+    return;
+  }
+  setCookieError(res, e.message);
+  logApp.error(message, { cause: e, request_id: getRequestId(res) });
+  res.status(503).send(errorBody(res, e));
+};
+
 export const decodeStoragePath = (fileParts = []) => fileParts
   .map((part) => {
     try {
@@ -110,6 +142,8 @@ export const decodeStoragePath = (fileParts = []) => fileParts
 
 // -- File download
 export const handleStorageGet = async (req, res) => {
+  // Opened before the activity is published: release it if anything fails before it is consumed.
+  let stream;
   try {
     const context = await createAuthenticatedContext(req, res, 'storage_get');
     if (!context.user) {
@@ -121,20 +155,25 @@ export const handleStorageGet = async (req, res) => {
     await checkDraftInContext(context);
     const file = decodeStoragePath(req.params.file);
     const data = await loadFile(context, context.user, file);
+    stream = await downloadFile(data.id);
+    if (!stream) {
+      sendMissingStorageFile(res, data.id);
+      return;
+    }
     // If file is attach to a specific instance, we need to contr
     await publishFileDownload(context, context.user, data);
-    const stream = await downloadFile(data.id);
     res.attachment(file);
     stream.pipe(res);
   } catch (e) {
-    setCookieError(res, e.message);
-    logApp.error('Error getting storage get file', { cause: e });
-    res.status(503).send({ status: 'error', error: e.message });
+    stream?.destroy();
+    sendStorageError(res, e, 'Error getting storage get file');
   }
 };
 
 // -- File view
 export const handleStorageView = async (req, res) => {
+  // Opened before the activity is published: release it if anything fails before it is consumed.
+  let stream;
   try {
     const context = await createAuthenticatedContext(req, res, 'storage_view');
     if (!context.user) {
@@ -146,6 +185,11 @@ export const handleStorageView = async (req, res) => {
     await checkDraftInContext(context);
     const file = decodeStoragePath(req.params.file);
     const data = await loadFile(context, context.user, file);
+    stream = await downloadFile(data.id);
+    if (!stream) {
+      sendMissingStorageFile(res, data.id);
+      return;
+    }
     await publishFileRead(context, context.user, data);
     res.set('Content-disposition', createContentDisposition(data.name, { type: 'inline' }));
     res.set('Content-Security-Policy', 'sandbox');
@@ -156,17 +200,17 @@ export const handleStorageView = async (req, res) => {
     } else {
       res.set('Content-type', data.metaData.mimetype);
     }
-    const stream = await downloadFile(data.id);
     stream.pipe(res);
   } catch (e) {
-    setCookieError(res, e.message);
-    logApp.error('Error getting storage view file', { cause: e });
-    res.status(503).send({ status: 'error', error: e.message });
+    stream?.destroy();
+    sendStorageError(res, e, 'Error getting storage view file');
   }
 };
 
 // -- Embedded file loader
 export const handleStorageViewEmbedded = async (req, res) => {
+  // Opened before the activity is published: release it if anything fails before it is consumed.
+  let stream;
   try {
     const [_, id, __, rawFilename] = Object.values(req.params);
 
@@ -187,9 +231,18 @@ export const handleStorageViewEmbedded = async (req, res) => {
     // so validate the draft context explicitly before it is used to resolve entities/files.
     await checkDraftInContext(context);
     const element = await internalLoadById(context, context.user, id);
+    // Undefined when the parent entity does not exist or is hidden by markings
+    if (!element) {
+      throw ResourceNotFoundError(FILE_NOT_FOUND_MESSAGE, { filename });
+    }
 
     const file = `embedded/${element.entity_type}/${id}/${filename}`;
     const data = await loadFile(context, context.user, file);
+    stream = await downloadFile(data.id);
+    if (!stream) {
+      sendMissingStorageFile(res, data.id);
+      return;
+    }
     await publishFileRead(context, context.user, data);
     res.set('Content-disposition', createContentDisposition(data.name, { type: 'inline' }));
     res.set('Content-Security-Policy', 'sandbox');
@@ -200,13 +253,10 @@ export const handleStorageViewEmbedded = async (req, res) => {
     } else {
       res.set('Content-type', data.metaData.mimetype);
     }
-
-    const stream = await downloadFile(data.id);
     stream.pipe(res);
   } catch (e) {
-    setCookieError(res, e.message);
-    logApp.error('Error getting storage view file', { cause: e });
-    res.status(503).send({ status: 'error', error: e.message });
+    stream?.destroy();
+    sendStorageError(res, e, 'Error getting storage view file');
   }
 };
 
@@ -235,14 +285,14 @@ export const handleStorageHtml = async (req, res) => {
       res.send('Unsupported file type');
     }
   } catch (e) {
-    setCookieError(res, e.message);
-    logApp.error('Error getting html file', { cause: e });
-    res.status(503).send({ status: 'error', error: e.message });
+    sendStorageError(res, e, 'Error getting html file');
   }
 };
 
 // -- Encrypted view
 export const handleStorageEncrypted = async (req, res) => {
+  // Opened before the activity is published: release it if anything fails before it is consumed.
+  let stream;
   try {
     const context = await createAuthenticatedContext(req, res, 'storage_encrypted');
     if (!context.user) {
@@ -255,16 +305,20 @@ export const handleStorageEncrypted = async (req, res) => {
     const file = decodeStoragePath(req.params.file);
     const data = await loadFile(context, context.user, file);
     const { metaData: { filename } } = data;
+    stream = await downloadFile(file);
+    if (!stream) {
+      sendMissingStorageFile(res, file);
+      return;
+    }
     await publishFileDownload(context, context.user, data);
     const archive = ZipEncrypted({ zlib: { level: 8 }, encryptionMethod: 'aes256', password: nconf.get('app:artifact_zip_password') });
-    archive.append(await downloadFile(file), { name: filename });
+    archive.append(stream, { name: filename });
     await archive.finalize();
     res.attachment(`${filename}.zip`);
     archive.pipe(res);
   } catch (e) {
-    setCookieError(res, e.message);
-    logApp.error('Error getting encrypted file', { cause: e });
-    res.status(503).send({ status: 'error', error: e.message });
+    stream?.destroy();
+    sendStorageError(res, e, 'Error getting encrypted file');
   }
 };
 
@@ -319,7 +373,7 @@ const createApp = async (app, schema) => {
     initHttpMaps(app);
   }
 
-  const requestSizeLimit = nconf.get('app:max_payload_body_size') || '50mb';
+  const requestSizeLimit = getMaxPayloadBodySize();
   app.use(express.json({ limit: requestSizeLimit }));
 
   const sseMiddleware = createSseMiddleware();
@@ -344,6 +398,18 @@ const createApp = async (app, schema) => {
     }
   });
 
+  app.get(`${basePath}/xtm/hub/jwks`, async (_req, res) => {
+    try {
+      const jwks = await getXtmHubJwks();
+      res.set('Content-Type', 'application/json');
+      res.set('Cache-Control', 'public, max-age=300'); // 5 minutes cache
+      res.json(jwks);
+    } catch (e) {
+      logApp.error('[XTM_HUB] Error serving JWKS', { cause: e });
+      res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   // -- API schema
   app.get(`${basePath}/schema`, async (req, res) => {
     const context = await createAuthenticatedContext(req, res, 'schema_get');
@@ -351,7 +417,7 @@ const createApp = async (app, schema) => {
       res.sendStatus(403);
       return;
     }
-    res.set('Cache-Control', 'public, max-age=3600'); // 1 hour cache
+    res.set('Cache-Control', 'private, max-age=3600'); // 1 hour cache, client only: the response requires authentication
     res.set('Vary', 'X-OPENCTI-SCHEMA-VARY-CACHE'); // Way for client to invalidate cache
     res.json({ version: PLATFORM_VERSION, schema: printSchema(schema) });
   });
@@ -382,8 +448,8 @@ const createApp = async (app, schema) => {
       await CERT_PROVIDER.reqLoginHandler(req, res);
     } catch (e) {
       setCookieError(res, e.message);
-      logApp.error('Error auth by cert', { cause: e });
-      res.status(503).send({ status: 'error', error: e.message });
+      logApp.error('Error auth by cert', { cause: e, request_id: getRequestId(res) });
+      res.status(503).send(errorBody(res, e));
     }
   });
 
@@ -393,8 +459,8 @@ const createApp = async (app, schema) => {
       await HEADERS_PROVIDER.reqLoginHandler(req, res);
     } catch (e) {
       setCookieError(res, e.message);
-      logApp.error('Error auth by headers', { cause: e });
-      res.status(503).send({ status: 'error', error: e.message });
+      logApp.error('Error auth by headers', { cause: e, request_id: getRequestId(res) });
+      res.status(503).send(errorBody(res, e));
     }
   });
 
@@ -428,7 +494,8 @@ const createApp = async (app, schema) => {
                   // When logout is implemented for strategy
                   if (error) {
                     setCookieError(res, 'Error generating logout uri');
-                    res.status(503).send({ status: 'error', error: error.message });
+                    logApp.error('Error generating logout uri', { cause: error, request_id: getRequestId(res) });
+                    res.status(503).send(errorBody(res, error));
                   } else {
                     logApp.debug('[LOGOUT] Remote logout ok');
                     res.redirect(request);
@@ -453,26 +520,31 @@ const createApp = async (app, schema) => {
       }
     } catch (e) {
       setCookieError(res, e.message);
-      logApp.error('Error logout', { cause: e });
-      res.status(503).send({ status: 'error', error: e.message });
+      logApp.error('Error logout', { cause: e, request_id: getRequestId(res) });
+      res.status(503).send(errorBody(res, e));
     }
   });
 
+  // Unknown, disabled or form provider on the login route: a client-side outcome, the provider identifier comes from the URL
+  const rejectUnknownProvider = (res, provider) => {
+    setCookieError(res, `Unknown authentication provider '${provider}'`);
+    logApp.warn('Unknown authentication provider', { provider });
+    res.status(404).send({ status: 'error' });
+  };
+
   // -- Passport login
   app.get(`${basePath}/auth/:provider`, (req, res, next) => {
+    const { provider } = req.params;
     try {
-      const { provider } = req.params;
-      const strategy = passport._strategy(provider);
+      const strategy = isServedByPassportRoutes(provider) ? findProviderStrategy(provider) : undefined;
       if (!strategy) {
-        setCookieError(res, `Unknown authentication provider '${provider}'`);
-        logApp.info('Unknown authentication provider', { provider });
-        res.status(503).send({ status: 'error' });
+        rejectUnknownProvider(res, provider);
         return;
       }
 
       const referer = extractRefererPathFromReq(req);
 
-      const isSaml = strategy._saml;
+      const isSaml = isSamlStrategy(strategy);
 
       if (!isSaml) {
         // For openid / oauth, session is required so we can use it
@@ -496,8 +568,8 @@ const createApp = async (app, schema) => {
       )(req, res, next);
     } catch (e) {
       setCookieError(res, e.message);
-      logApp.error('Error auth provider', { cause: e });
-      res.status(503).send({ status: 'error', error: e.message });
+      logApp.error('Error auth provider', { cause: e, provider, request_id: getRequestId(res) });
+      res.status(503).send(errorBody(res, e));
     }
   });
 
@@ -506,7 +578,7 @@ const createApp = async (app, schema) => {
   const urlencodedParser = AUTH_PAYLOAD_BODY_SIZE ? bodyParser.urlencoded({ extended: true, limit: AUTH_PAYLOAD_BODY_SIZE }) : bodyParser.urlencoded({ extended: true });
   app.all(`${basePath}/auth/:provider/callback`, urlencodedParser, async (req, res, next) => {
     const { provider } = req.params;
-    const strategy = passport._strategy(provider);
+    const strategy = isServedByPassportRoutes(provider) ? findProviderStrategy(provider) : undefined;
 
     const callbackLogin = () => new Promise((accept, reject) => {
       passport.authenticate(
@@ -528,6 +600,11 @@ const createApp = async (app, schema) => {
     });
 
     try {
+      // Unknown, disabled or form provider: the browser comes back from the IdP, so it gets the login page with an error
+      if (!strategy) {
+        logApp.warn('Unknown authentication provider', { provider });
+        throw AuthenticationFailure();
+      }
       const context = executionContext(`${provider}_strategy`);
       const logged = await callbackLogin();
       // Check the IP whitelist before the session login: a rejected login must never be authenticated,
@@ -572,7 +649,10 @@ const createApp = async (app, schema) => {
           if (!initialized) {
             res.status(503).send({ status: 'error', error: 'Health monitoring not initialized yet' });
           } else if (!isHealthy) {
-            res.status(503).send({ status: 'error', error: failures.join(', '), ...(withDetails ? { dependencies } : {}) });
+            // The failures carry the raw error of each dependency (hosts, ports): only the operator asking
+            // for the details with the access key gets them, the health monitor logs them anyway.
+            const error = withDetails ? failures.join(', ') : 'Some dependencies are unavailable';
+            res.status(503).send({ status: 'error', error, ...(withDetails ? { dependencies } : {}) });
           } else if (withDetails) {
             const { es_used_size, s3_used_size, queue_consumers } = getPlatformUsageMetrics();
             res.status(200).send({ status: 'success', dependencies, es_used_size, s3_used_size, queue_consumers });
@@ -584,8 +664,8 @@ const createApp = async (app, schema) => {
         }
       }
     } catch (e) {
-      logApp.error('Error in health check', { cause: e });
-      res.status(503).send({ status: 'error', error: e.message });
+      logApp.error('Error in health check', { cause: e, request_id: getRequestId(res) });
+      res.status(503).send(errorBody(res, e));
     }
   });
 
@@ -656,14 +736,15 @@ const createApp = async (app, schema) => {
     // graphql-upload patches res.send to wait for the request to close; no-op otherwise. Must
     // cover the 500 below too, or an unread multipart body holds that answer back the same way.
     req.resume();
+    const requestId = getRequestId(res);
+    const { status, body } = errorResponse(err, requestId);
     if (isClientRequestError(err)) {
       logMalformedRequest(req, err);
-      const { status, body } = clientErrorResponse(err);
-      res.status(status).send(body);
-      return;
+    } else {
+      logApp.error('Http call interceptor fail', { cause: err, referer: req.headers?.referer, request_id: requestId });
     }
-    logApp.error('Http call interceptor fail', { cause: err, referer: req.headers?.referer });
-    res.status(500).send({ status: 'error', error: DEV_MODE ? err.stack : err.message });
+    // The stack only helps a developer running the platform locally.
+    res.status(status).send(DEV_MODE && status === 500 ? { ...body, error: err.stack } : body);
   });
 
   return { sseMiddleware };

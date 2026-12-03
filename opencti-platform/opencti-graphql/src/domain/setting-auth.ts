@@ -20,14 +20,14 @@ import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
 import type { BasicStoreSettings } from '../types/settings';
 import type { AuthContext, AuthUser } from '../types/user';
 import { notify } from '../database/redis';
-import { BUS_TOPICS, isFeatureEnabled, LOCAL_AUTH_LOCKOUT_FEATURE_FLAG } from '../config/conf';
+import { BUS_TOPICS } from '../config/conf';
 import { FunctionalError } from '../config/errors';
 import type { CertAuthConfigInput, HeadersAuthConfigInput, LocalAuthConfigInput } from '../generated/graphql';
 import { getEntityFromCache } from '../database/cache';
 import { SYSTEM_USER } from '../utils/access';
-import { propagatePasswordValidityChange } from '../modules/user/user-domain';
+import { checkPolicyAcceptsAdminPassword, propagatePasswordValidityChange } from '../modules/user/user-domain';
 import { isValidPasswordHistoryCount, PASSWORD_HISTORY_MAX_COUNT, readPasswordHistoryCount, trimAllUsersPasswordHistory } from '../modules/user/user-password-history';
-import { LOCAL_AUTH_LOCKOUT_DEFAULTS, LOCAL_AUTH_LOCKOUT_KEYS, type LocalAuthLockoutKey } from './local-auth-lockout';
+import { LOCAL_AUTH_LOCKOUT_DEFAULTS, LOCAL_AUTH_LOCKOUT_KEYS, type LocalAuthLockoutKey } from './local-auth-lockout-defaults';
 
 // The password history count sent with the local settings, once validated; undefined when it is not sent.
 export const resolvePasswordHistoryCount = (input: Pick<LocalAuthConfigInput, 'password_policy_history_count'>): number | undefined => {
@@ -77,9 +77,6 @@ export const LOCAL_AUTH_LOCKOUT_WINDOW_LIMIT = 1440; // minutes, the window is c
 export const LOCAL_AUTH_LOCKOUT_DURATION_LIMIT = 1440;
 
 const buildLocalAuthLockoutPatch = async (context: AuthContext, input: LocalAuthConfigInput) => {
-  if (!isFeatureEnabled(LOCAL_AUTH_LOCKOUT_FEATURE_FLAG)) {
-    return {};
-  }
   const patch: Partial<Pick<LocalAuthConfigInput, LocalAuthLockoutKey>> = Object.fromEntries(
     LOCAL_AUTH_LOCKOUT_KEYS.filter((key) => input[key] !== undefined).map((key) => [key, input[key]]),
   );
@@ -147,7 +144,10 @@ export const updateLocalAuth = async (context: AuthContext, user: AuthUser, sett
     ...(input.password_policy_validity_days !== undefined && { password_policy_validity_days: input.password_policy_validity_days }),
     ...(newHistoryCount !== undefined && { password_policy_history_count: newHistoryCount }),
     ...(await buildLocalAuthLockoutPatch(context, input)),
+    ...(input.api_basic_auth_enabled !== undefined && input.api_basic_auth_enabled !== null && { api_basic_auth_enabled: input.api_basic_auth_enabled }),
   };
+  // With app:admin:secure_by_default, a password policy that the configured admin password does not match would make the platform refuse to start
+  checkPolicyAcceptsAdminPassword(context, { ...storedSettings, ...patch } as BasicStoreSettings);
   const { element } = await patchAttribute(context, user, settingsId, ENTITY_TYPE_SETTINGS, patch);
 
   // A lower count drops the hashes no longer needed at once; 0 deletes every password history

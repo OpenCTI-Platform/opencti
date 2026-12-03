@@ -33,6 +33,7 @@ const redisOptions = async (provider: string, autoReconnect = false, tlsServerna
   return {
     connectionName: connectionName(provider),
     keyPrefix: REDIS_PREFIX,
+    protocol: 2,
     ...userPasswordAuth,
     tls: USE_SSL ? { ...configureCA(REDIS_CA), ...(tlsServername ? { servername: tlsServername } : {}) } : undefined,
     retryStrategy: /* v8 ignore next */ (times) => {
@@ -101,6 +102,7 @@ const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelA
     connectionName: connectionName(provider),
     ...passwordAuth,
     keyPrefix: REDIS_PREFIX,
+    protocol: 2,
     name: conf.get('redis:sentinel_master_name'),
     role: conf.get('redis:sentinel_role'),
     preferredSlaves: conf.get('redis:sentinel_preferred_slaves'),
@@ -226,10 +228,12 @@ const setInList = async (listId: string, keyId: string, expirationTime: number, 
     await deleteOldestKeysFromList(listId, maxLength);
   }
 };
+// Returns the number of deleted keys: 1 only for the call that actually deleted it, as DEL is atomic
 const delKeyWithList = async (keyId: string, listIds: string[]) => {
   const keyPromise = getClientBase().del(keyId);
   const listsPromise = listIds.map((listId) => getClientBase().zrem(listId, keyId));
-  await Promise.all([keyPromise, ...listsPromise]);
+  const [deletedKeys] = await Promise.all([keyPromise, ...listsPromise]);
+  return deletedKeys;
 };
 const setKeyWithList = async (keyId: string, listIds: string[], keyData: any, expirationTime: number, maxLength?: number) => {
   const keyPromise = getClientBase().set(keyId, JSON.stringify(keyData), 'EX', expirationTime);
@@ -288,10 +292,11 @@ export const getSessionTtl = (key: string) => {
 export const setSession = (key: string, value: any, expirationTime: number) => {
   return setKeyWithList(key, ['platform_sessions'], value, expirationTime);
 };
+// `deleted` is true only for the call that removed the session, even when several nodes kill it at the same time
 export const killSession = async (key: string) => {
   const currentSession = await getSession(key);
-  await delKeyWithList(key, ['platform_sessions']);
-  return { sessionId: key, session: currentSession };
+  const deletedKeys = await delKeyWithList(key, ['platform_sessions']);
+  return { sessionId: key, session: currentSession, deleted: deletedKeys === 1 };
 };
 export const getSessionKeys = () => {
   return getClientBase().zrange('platform_sessions', 0, -1);
@@ -912,6 +917,8 @@ export const redisConsumePasswordChangeAttempt = async (targetUserId: string, su
 export const localAuthLockoutKeys = (emailHash: string) => ({
   failures: `local_auth_lockout:{${emailHash}}:attempts`,
   lock: `local_auth_lockout:{${emailHash}}:lock`,
+  // Set when the administrators get the email of a lock: no other email for this account until it expires
+  emailed: `local_auth_lockout:{${emailHash}}:emailed`,
 });
 
 export type LocalAuthLockType = 'temporary' | 'permanent';
@@ -994,7 +1001,14 @@ export const redisReleaseLocalAuthAttempt = async (emailHash: string, attempt: {
 
 export const redisClearLocalAuthLockout = async (emailHash: string) => {
   const keys = localAuthLockoutKeys(emailHash);
-  await getClientBase().del(keys.failures, keys.lock);
+  await getClientBase().del(keys.failures, keys.lock, keys.emailed);
+};
+
+// Claims the email of a lock for this account, once for all the nodes: false while an email of a previous lock
+// is more recent than the cooldown. A login accepted or an account set back to Active ends the cooldown (redisClearLocalAuthLockout)
+export const redisClaimLocalAuthLockEmail = async (emailHash: string, cooldownMs: number) => {
+  const result = await getClientBase().set(localAuthLockoutKeys(emailHash).emailed, '1', 'PX', cooldownMs, 'NX');
+  return result === 'OK';
 };
 // endregion - local authentication lockout
 
@@ -1376,6 +1390,71 @@ export const redisGetConfigPresetImportSession = async (userId: string): Promise
 
 export const redisDeleteConfigPresetImportSession = async (userId: string) => {
   await getClientBase().del(configPresetImportSessionKey(userId));
+};
+
+// The results of the items of an import run, one list per user and run (its start date). The session keeps only its small fields:
+// a result is appended with one command, so the cost of a write does not grow with the number of results already stored.
+// The keys of a run share the hash tag between braces, so they are in the same slot of a Redis cluster: one transaction writes them all
+const configPresetImportRunKey = (userId: string, startedAt: string, name: string) => `config_preset_import_{${userId}_${startedAt}}_${name}`;
+const configPresetImportResultsKey = (userId: string, startedAt: string) => configPresetImportRunKey(userId, startedAt, 'results');
+// The results that need a look (failed, skipped for a reason), and the counts by type and outcome: what a screen shows of a run of any size
+const configPresetImportProblemsKey = (userId: string, startedAt: string) => configPresetImportRunKey(userId, startedAt, 'problems');
+const configPresetImportCountsKey = (userId: string, startedAt: string) => configPresetImportRunKey(userId, startedAt, 'counts');
+
+// counter: the field of the counts hash the result is counted in; isProblem: the result is also kept in the list of the problems
+export const redisAppendConfigPresetImportResult = async (
+  userId: string,
+  startedAt: string,
+  result: object,
+  { counter, isProblem }: { counter: string; isProblem: boolean },
+) => {
+  const results = configPresetImportResultsKey(userId, startedAt);
+  const problems = configPresetImportProblemsKey(userId, startedAt);
+  const counts = configPresetImportCountsKey(userId, startedAt);
+  const json = JSON.stringify(result);
+  const tx = getClientBase().multi().rpush(results, json).hincrby(counts, counter, 1);
+  if (isProblem) {
+    tx.rpush(problems, json);
+  }
+  await tx.expire(results, CONFIG_PRESET_IMPORT_SESSION_TTL).expire(counts, CONFIG_PRESET_IMPORT_SESSION_TTL).expire(problems, CONFIG_PRESET_IMPORT_SESSION_TTL).exec();
+};
+
+const parseConfigPresetImportResults = (userId: string, raws: string[]): object[] => {
+  const results: object[] = [];
+  raws.forEach((raw) => {
+    try {
+      results.push(JSON.parse(raw));
+    } catch {
+      logApp.warn('[CONFIG PRESET] A result of the import could not be parsed', { user_id: userId });
+    }
+  });
+  return results;
+};
+
+// What a screen shows of a run, in one round trip whatever its number of results: how many, the counts, the first problems, the last results
+export const redisReadConfigPresetImportProgress = async (userId: string, startedAt: string, problemsLimit: number, recentLimit: number) => {
+  const answers = await getClientBase().multi()
+    .llen(configPresetImportResultsKey(userId, startedAt))
+    .hgetall(configPresetImportCountsKey(userId, startedAt))
+    .lrange(configPresetImportProblemsKey(userId, startedAt), 0, problemsLimit - 1)
+    .lrange(configPresetImportResultsKey(userId, startedAt), -recentLimit, -1)
+    .exec();
+  const [processed, counters, problems, recent] = (answers ?? []).map(([, answer]) => answer) as [number, Record<string, string>, string[], string[]];
+  return {
+    processed: processed ?? 0,
+    counters: counters ?? {},
+    problems: parseConfigPresetImportResults(userId, problems ?? []),
+    recent: parseConfigPresetImportResults(userId, recent ?? []),
+  };
+};
+
+// The results of a run in the order they were appended; an entry that cannot be parsed is skipped
+export const redisReadConfigPresetImportResults = async (userId: string, startedAt: string): Promise<object[]> => {
+  return parseConfigPresetImportResults(userId, await getClientBase().lrange(configPresetImportResultsKey(userId, startedAt), 0, -1));
+};
+
+export const redisDeleteConfigPresetImportResults = async (userId: string, startedAt: string) => {
+  await getClientBase().del(configPresetImportResultsKey(userId, startedAt), configPresetImportProblemsKey(userId, startedAt), configPresetImportCountsKey(userId, startedAt));
 };
 
 // The running record of a real import: who, since when, how far. The other administrators read their banner from it.

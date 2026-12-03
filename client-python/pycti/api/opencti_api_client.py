@@ -357,6 +357,9 @@ class OpenCTIApiClient:
         # Keep track of draft context
         self.draft_id = ""
 
+        # Sync whose queue is being processed, sent when attaching staged sync files
+        self.sync_id = None
+
         # Check if openCTI is available
         if perform_health_check and not self.health_check():
             raise ValueError(
@@ -765,6 +768,9 @@ class OpenCTIApiClient:
                     "name": error_name,
                     "error_message": main_error["message"],
                 }
+                # Leads to the full error in the platform logs when the platform hides its details
+                if extensions.get("request_id"):
+                    error_detail["request_id"] = extensions["request_id"]
                 # Contextual attributes of the error (type, doc_code, ...) are
                 # carried in the GraphQL extensions, keep the top level lookup
                 # for backward compatibility with older platforms.

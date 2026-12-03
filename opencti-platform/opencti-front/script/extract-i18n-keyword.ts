@@ -1,11 +1,10 @@
 import { readdir, stat, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { extractFrontendKeys, extractMenuKeys, menuDataFilePattern } from './i18n-patterns.ts';
 
 const srcDirectory = 'src';
 const englishTranslationFiles = 'lang/front/en.json';
 const jsxTsxFileExtensions = ['.jsx', '.tsx'];
-const t_i18nPatternSource = String.raw`t_i18n\((['"])((?:\\.|(?!\1).)*)\1\s*[,)]`;
-const searchPattern = new RegExp(t_i18nPatternSource, 'g');
 const labelSearchPattern = /label:\s'(\w+)',/g;
 const extractedValues: Record<string, string> = {};
 
@@ -21,19 +20,20 @@ const extractI18nValues = async (directory: string) => {
 
       if (stats.isDirectory()) {
         await extractI18nValues(filePath); // Recursively call the function for directories
-      } else if (stats.isFile() && jsxTsxFileExtensions.includes(path.extname(filePath))) {
+      } else if (stats.isFile() && (jsxTsxFileExtensions.includes(path.extname(filePath)) || menuDataFilePattern.test(filePath))) {
         const data = await readFile(filePath, 'utf8');
+        if (menuDataFilePattern.test(filePath)) {
+          for (const value of extractMenuKeys(data)) {
+            extractedValues[value] = value;
+          }
+        }
         if (filePath === 'src\\components\\dataGrid\\dataTableUtils.tsx') {
           for (const [, value] of data.matchAll(labelSearchPattern)) {
             extractedValues[value] = value;
           }
         }
-        for (const [, quote, captured] of data.matchAll(searchPattern)) {
-          // unescape the quote char that was escaped for JS syntax reasons only
-          const value = captured.replace(new RegExp(`\\\\${quote}`, 'g'), quote);
-          if (value) {
-            extractedValues[value] = value;
-          }
+        for (const value of extractFrontendKeys(data)) {
+          extractedValues[value] = value;
         }
       }
     }

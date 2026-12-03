@@ -62,7 +62,7 @@ export async function processNotificationData(
   notificationMap: Map<string, BasicStoreEntityTrigger>,
   user: NotificationUser,
   data: NotificationData[],
-  usersMap: Map<string, AuthUser>,
+  usersMap: ReadonlyMap<string, AuthUser>,
 ) {
   // Keyed by element names: without prototype, a name such as constructor or __proto__ does not resolve to an inherited property
   const generatedContent: Record<string, NotificationContentEvent[]> = Object.create(null);
@@ -107,7 +107,7 @@ export type NotificationTemplateMarking = Pick<StoreMarkingDefinition, 'id' | 's
 **/
 export function resolveNotificationDataMarkings(
   data: NotificationData[],
-  markingsMap: Map<string, StoreMarkingDefinition>,
+  markingsMap: ReadonlyMap<string, StoreMarkingDefinition>,
   user: AuthUser | undefined,
 ): NotificationData[] {
   const canSeeAllMarkings = !!user && isBypassUser(user);
@@ -270,6 +270,17 @@ export async function handleSimplifiedEmailNotification(
   }
 }
 
+// Header names are typed by users, often copied from a curl command ("Authorization:"),
+// node rejects such names as invalid HTTP tokens.
+export const normalizeWebhookHeaderName = (name: string) => (name ?? '').trim().replace(/:+$/, '').trim();
+
+// Values are often pasted with a trailing new line: trim them so the stored value is the one fetch sends (it strips them too).
+export const normalizeWebhookHeaders = (headers: NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE['headers'] | undefined) => {
+  return (headers ?? [])
+    .map((header) => ({ attribute: normalizeWebhookHeaderName(header.attribute), value: (header.value ?? '').trim() }))
+    .filter((header) => header.attribute);
+};
+
 export async function handleWebhookNotification(configurationString: string | undefined, templateData: object) {
   const { url, template, verb, params, headers } = JSON.parse(configurationString ?? '{}') as NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE;
 
@@ -279,13 +290,14 @@ export async function handleWebhookNotification(configurationString: string | un
   });
   const webhookPayload = JSON.parse(renderedWebhookTemplate);
 
-  const headersObject = Object.fromEntries((headers ?? []).map((header) => [header.attribute, header.value]));
+  const headersObject = Object.fromEntries(normalizeWebhookHeaders(headers).map((header) => [header.attribute, header.value]));
   const paramsObject = Object.fromEntries((params ?? []).map((param) => [param.attribute, param.value]));
 
-  const httpClientOptions: GetHttpClient = { responseType: 'json', headers: headersObject, timeout: WEBHOOK_TIMEOUT };
+  const httpClientOptions: GetHttpClient = { responseType: 'json', headers: headersObject, timeout: WEBHOOK_TIMEOUT, feature: 'Webhook' };
   const httpClient = getHttpClient(httpClientOptions);
 
-  await httpClient.call({ url, method: verb, params: paramsObject, data: webhookPayload });
+  // Notifiers saved before the verb enum was fixed can hold ' DELETE'
+  await httpClient.call({ url, method: verb.trim(), params: paramsObject, data: webhookPayload });
 }
 
 export const internalProcessNotification = async (
@@ -296,7 +308,7 @@ export const internalProcessNotification = async (
   notifier: BasicStoreEntityNotifier | NotifierTestInput,
   notificationData: NotificationData[],
   triggerList: BasicStoreEntityTrigger[],
-  usersMap: Map<string, AuthUser>,
+  usersMap: ReadonlyMap<string, AuthUser>,
 ): Promise<void> => {
   // A service account has no mailbox and no UI: it is reached through a webhook notifier only.
   if (notificationUser.user_service_account && notifier.notifier_connector_id !== NOTIFIER_CONNECTOR_WEBHOOK) {
@@ -347,7 +359,7 @@ export const processNotificationEvent = async (
   notificationId: string,
   user: NotificationUser,
   notificationData: NotificationData[],
-  usersMap: Map<string, AuthUser>,
+  usersMap: ReadonlyMap<string, AuthUser>,
 ): Promise<void> => {
   const storeSettings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
 
@@ -388,7 +400,7 @@ export const processNotificationEvent = async (
 
 const createFullNotificationMessage = (
   notificationMessage: string,
-  usersMap: Map<string, AuthUser>,
+  usersMap: ReadonlyMap<string, AuthUser>,
   streamMessage?: string,
   origin?: Partial<UserOrigin>,
   eventType?: string,

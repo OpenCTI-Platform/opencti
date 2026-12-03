@@ -25,6 +25,7 @@ import PirOverviewTopSources from './PirOverviewTopSources';
 import PirOverviewDetails from './PirOverviewDetails';
 import PirOverviewHistory from './PirOverviewHistory';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import { PirOverviewFragment$data, PirOverviewFragment$key } from './__generated__/PirOverviewFragment.graphql';
 import { PirOverviewRedisStreamQuery } from './__generated__/PirOverviewRedisStreamQuery.graphql';
 import { PirOverviewHistoryQuery } from './__generated__/PirOverviewHistoryQuery.graphql';
@@ -61,6 +62,9 @@ const pirHistoryQuery = graphql`
     $orderMode: OrderingMode
     $filters: FilterGroup
     $search: String
+    $tz: String
+    $locale: String
+    $unit_system: String
   ) {
     ...PirOverviewHistoryFragment
   }
@@ -114,6 +118,7 @@ interface PirOverviewProps {
 const PirOverview = ({ data }: PirOverviewProps) => {
   const pir = useFragment(overviewFragment, data);
 
+  const historyFormatting = useHistoryFormatting();
   const redisQueryRef = useQueryLoading<PirOverviewRedisStreamQuery>(redisStreamQuery);
   const pirHistoryQueryRef = useQueryLoading<PirOverviewHistoryQuery>(pirHistoryQuery, {
     first: 20,
@@ -121,6 +126,7 @@ const PirOverview = ({ data }: PirOverviewProps) => {
     orderMode: 'desc',
     filters: pirHistoryFilterGroup,
     pirId: pir.id,
+    ...historyFormatting,
   });
   const threatMapQueryRef = useQueryLoading<PirOverviewThreatMapQuery>(threatMapQuery, {
     pirId: pir.id,

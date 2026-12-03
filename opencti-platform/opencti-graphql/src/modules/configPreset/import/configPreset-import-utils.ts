@@ -1,17 +1,33 @@
 import { getEntityFromCache } from '../../../database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../../../schema/internalObject';
 import type { BasicStoreSettings } from '../../../types/settings';
-import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../../../config/errors';
+import { ClientAbortError, ForbiddenAccess, FunctionalError, UnsupportedError } from '../../../config/errors';
 import { BYPASS, isUserHasCapability, SYSTEM_USER } from '../../../utils/access';
 import { getDraftContext } from '../../../utils/draftContext';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { logApp } from '../../../config/conf';
 import { publishUserAction, type UserConfigPresetImportActionContextData } from '../../../listener/UserActionListener';
-import type { ConfigImportMode } from '../../configImport/configImport-types';
+import type { ConfigImportMode, ConfigImportStatus } from '../../configImport/configImport-types';
+import type { ConfigPresetImportResultStatus } from './configPreset-import-session';
 import { resolveUserByIdFromCache } from '../../user/user-domain';
 import { CONFIG_PRESET_FAMILIES } from '../configPreset-registry';
 import type { ConfigPresetFamilyDefinition } from '../configPreset-types';
-import { CONFIG_PRESET_DEFAULT_IMPORT_MODE, type ConfigPresetBundle, type ConfigPresetBundleItem, configPresetPlanKey } from './configPreset-import-types';
+import type { ConfigPresetItemCredentialsInput, ConfigPresetItemServiceAccountInput } from '../../../generated/graphql';
+import {
+  CONFIG_PRESET_DEFAULT_IMPORT_MODE,
+  type ConfigPresetBundle,
+  type ConfigPresetBundleItem,
+  type ConfigPresetItemOptions,
+  configPresetPlanKey,
+} from './configPreset-import-types';
+
+// The status of a result, from the one an importer computes
+export const CONFIG_PRESET_RESULT_STATUSES: Record<ConfigImportStatus, ConfigPresetImportResultStatus> = {
+  created: 'CREATED',
+  overwritten: 'OVERWRITTEN',
+  skipped: 'SKIPPED',
+  failed: 'FAILED',
+};
 
 // The family of a type of a selection: the type sent by the frontend is not trusted
 export const findConfigPresetFamily = (type: string): ConfigPresetFamilyDefinition => {
@@ -69,6 +85,18 @@ export const configPresetImportModes = (selections: { type: string; item_modes?:
   return new Map(selections.flatMap(({ type, item_modes: itemModes }) => (itemModes ?? []).map(({ key, mode }) => [configPresetPlanKey(type, key), mode] as const)));
 };
 
+// The credentials and the service accounts given by the user, by `<type>/<bundle id>`: held for the import only, never stored
+export const toConfigPresetItemOptions = (
+  itemCredentials: ConfigPresetItemCredentialsInput[],
+  itemServiceAccounts: ConfigPresetItemServiceAccountInput[],
+): ConfigPresetItemOptions => ({
+  credentials: new Map(itemCredentials.map(({ type, key, values }) => [
+    configPresetPlanKey(type, key),
+    Object.fromEntries(values.map((credential) => [credential.key, credential.secret])),
+  ])),
+  serviceAccounts: new Map(itemServiceAccounts.map(({ type, key, user_id: userId }) => [configPresetPlanKey(type, key), userId])),
+});
+
 // The mode of an item, the default one when it has none: OVERWRITE for the wizard, COPY for a partial import of a type that offers it
 export const configPresetImportMode = (modes: Map<string, ConfigImportMode>, type: string, id: string, defaultMode: ConfigImportMode = CONFIG_PRESET_DEFAULT_IMPORT_MODE) => {
   return modes.get(configPresetPlanKey(type, id)) ?? defaultMode;
@@ -82,6 +110,18 @@ export const publishConfigPresetImportAction = async (user: AuthUser, contextDat
     logApp.warn('[CONFIG PRESET] The activity event of the import could not be published', { cause: err });
   }
 };
+
+// A preview or a dry run whose caller went away (the browser cancelled the request) stops at the next item, instead of computing for nobody.
+// A real import is detached from its request, its context has no signal: it never stops here.
+export const throwIfConfigPresetRequestAborted = (context: AuthContext) => {
+  if (context.requestAbortSignal?.aborted) {
+    throw ClientAbortError('The preview was cancelled');
+  }
+};
+
+// The context of what several requests share (the zip read for the snapshot, the index of a file): it is not tied to the request that started it.
+// A request that goes away (the browser cancelled it) must not make the request that joined the same read fail with it.
+export const detachConfigPresetImportContext = (context: AuthContext): AuthContext => ({ ...context, requestAbortSignal: undefined });
 
 // The upload, the preview and the import are BYPASS only and refused in a draft context
 export const checkConfigPresetImportAccess = (context: AuthContext, user: AuthUser) => {

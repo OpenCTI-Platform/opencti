@@ -30,7 +30,8 @@ import {
 } from '../../config/errors';
 import { checkDateDisplayInput } from '../../utils/dateDisplay';
 import { ipMatchesWhitelist, isUserExcluded } from '../../http/ipWhitelistMiddleware';
-import { getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
+import { addCacheForEntity, getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
+import { checkApiBasicAuthAllowed, checkApiBasicAuthTwoFactor, warnApiBasicAuthTwoFactor } from './user-basic-auth';
 import { elLoadBy, elRawDeleteByQuery, elRawUpdateByQuery } from '../../database/engine';
 import { createEntity, createRelation, deleteElementById, deleteRelationsByFromAndTo, patchAttribute, updateAttribute, updatedInputsToData } from '../../database/middleware';
 import {
@@ -48,7 +49,7 @@ import {
   storeLoadById,
 } from '../../database/middleware-loader';
 import { delEditContext, notify, publishCacheResetEvent, setEditContext } from '../../database/redis';
-import { killOtherUserSessions, killUserSessions, killUserSessionsOverLimit } from '../../database/session';
+import { endSessionByRawId, isSessionOverMaxLifetime, killOtherUserSessions, killUserSessions, killUserSessionsOverLimit } from '../../database/session';
 import {
   buildPagination,
   isEmptyField,
@@ -162,14 +163,13 @@ import type { ProviderUserInfo } from '../authenticationProvider/providers-confi
 import { DRAFT_STATUS_OPEN } from '../draftWorkspace/draftStatuses';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../draftWorkspace/draftWorkspace-types';
 import { addCapabilitiesInDraftUpdatedCount, addServiceAccountIntoUserCount, addUserEmailSendCount, addUserIntoServiceAccountCount } from '../../manager/telemetryManager';
-import { sendMail, smtpComputeFrom } from '../../database/smtp';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { ENTITY_TYPE_EMAIL_TEMPLATE } from '../emailTemplate/emailTemplate-types';
 import { doYield } from '../../utils/eventloop-utils';
 import { disablePublicSharingForDeletedUser } from '../dataSharing/dataSharing-utils';
 import { deleteAllIngestionDeduplicationRulesForUser } from '../ingestionDeduplication/ingestionDeduplicationRule-domain';
-import { sanitizeUser } from '../../utils/templateContextSanitizer';
-import { type LockedUserEmailData, renderEmailTemplate } from '../emailTemplate/emailTemplate-render';
+import type { LockedUserEmailData } from '../emailTemplate/emailTemplate-render';
+import { sendEmailTemplateToRecipient } from '../emailTemplate/emailTemplate-send';
 import { totp } from '../../utils/totp';
 import { pushAll } from '../../utils/arrayUtil';
 import { USER_MERGED_INTO_FIELD } from '../userMerge/userMerge-types';
@@ -181,11 +181,13 @@ import {
   getConfigurationAdminEmail,
   getConfigurationAdminPassword,
   getConfigurationAdminToken,
+  isAdminExternallyManaged,
+  isAdminSecureByDefault,
   isLocalAuthForcedEnabledFromEnv,
   LOCAL_STRATEGY_IDENTIFIER,
   PROVIDERS,
 } from '../authenticationProvider/providers-configuration';
-import { addOrganization } from '../organization/organization-domain';
+import { addOrganization, organizationAdminRemoveDeletedUser } from '../organization/organization-domain';
 import { logAuthInfo } from '../authenticationProvider/providers-logger';
 import { hashSHA256 } from '../../utils/hash';
 import { normalizeEmail } from '../../utils/email';
@@ -431,14 +433,23 @@ type RoleSortKey = (role: BasicStoreEntity) => R.Ord;
 export const userRoles = async (context: AuthContext, _user: AuthUser, userId: string, opts: UserRolesArgs) => {
   const { orderBy, orderMode } = opts;
   const platformUsers = await getEntitiesMapFromCache<UserWithStoreRoles>(context, SYSTEM_USER, ENTITY_TYPE_USER);
-  const userLoaded = platformUsers.get(userId)!;
+  const userLoaded = platformUsers.get(userId);
+  let roles: BasicStoreEntity[];
+  if (userLoaded) {
+    roles = userLoaded.roles ?? [];
+  } else {
+    // The users cache can miss the user while it is rebuilt (after a group membership change):
+    // resolve the roles from the database instead of failing the whole query
+    const [userRolesFromDb] = await batchRolesForUsers(context, SYSTEM_USER, [userId]);
+    roles = userRolesFromDb ?? [];
+  }
   if (orderBy) {
     if (orderMode === 'desc') {
-      return R.sortWith<BasicStoreEntity>([R.descend(R.prop(orderBy) as RoleSortKey)])(userLoaded.roles);
+      return R.sortWith<BasicStoreEntity>([R.descend(R.prop(orderBy) as RoleSortKey)])(roles);
     }
-    return R.sortWith<BasicStoreEntity>([R.ascend(R.prop(orderBy) as RoleSortKey)])(userLoaded.roles);
+    return R.sortWith<BasicStoreEntity>([R.ascend(R.prop(orderBy) as RoleSortKey)])(roles);
   }
-  return userLoaded.roles;
+  return roles;
 };
 
 export const userGroupsPaginated = async (context: AuthContext, user: AuthUser, userId: string, opts: EntityOptions<BasicGroupEntity>) => {
@@ -857,6 +868,40 @@ export const generatePasswordMatchingPolicy = async (context: AuthContext) => {
   return password;
 };
 
+// Check the configured admin password against the local password policy, without ever logging the password:
+// a warning while app:admin:secure_by_default is false, a startup failure once it is true
+export const checkAdminPasswordPolicy = (context: AuthContext, policy: PasswordInlinePolicy, password: string) => {
+  const failedRules = checkPasswordInlinePolicy(context, policy, password);
+  if (failedRules.length === 0) {
+    return;
+  }
+  if (isAdminSecureByDefault()) {
+    throw ConfigurationError('The admin password (app:admin:password) does not match the local password policy', { failed_rules: failedRules });
+  }
+  logApp.warn('[OPENCTI] The admin password (app:admin:password) does not match the local password policy (app:admin:secure_by_default=false). '
+    + 'The platform will refuse to start in an upcoming version: change the admin password, then set APP__ADMIN__SECURE_BY_DEFAULT=true to opt in now.', { failed_rules: failedRules });
+};
+
+export const ADMIN_PASSWORD_POLICY_MISMATCH_REASON = 'The configured admin password (app:admin:password) does not match this password policy, '
+  + 'and app:admin:secure_by_default is enabled: the platform would refuse to start. Change the admin password first';
+
+// The rules of a new local password policy that the configured admin password fails, once app:admin:secure_by_default is enabled:
+// such a policy would make the platform refuse to start on the next restart. Empty when the switch is off or the admin is externally managed
+export const adminPasswordPolicyFailedRules = (context: AuthContext, policy: PasswordInlinePolicy) => {
+  if (!isAdminSecureByDefault() || isAdminExternallyManaged()) {
+    return [];
+  }
+  return checkPasswordInlinePolicy(context, policy, String(getConfigurationAdminPassword() ?? ''));
+};
+
+// Refuse a new local password policy that the configured admin password does not match, once app:admin:secure_by_default is enabled
+export const checkPolicyAcceptsAdminPassword = (context: AuthContext, policy: PasswordInlinePolicy) => {
+  const failedRules = adminPasswordPolicyFailedRules(context, policy);
+  if (failedRules.length > 0) {
+    throw FunctionalError(ADMIN_PASSWORD_POLICY_MISMATCH_REASON, { failed_rules: failedRules });
+  }
+};
+
 export const checkPasswordFromPolicy = async (context: AuthContext, password: string) => {
   const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   const errors = checkPasswordInlinePolicy(context, settings, password);
@@ -1020,7 +1065,8 @@ type MailTargetUser = Omit<AuthUser, 'organizations' | 'account_lock_after_date'
   account_lock_after_date: string | undefined;
 };
 
-// lockedUserData: the account locked by the local authentication lockout, for its $locked_user and $lock variables
+// lockedUserData: the values of the $locked_user and $lock variables. Only the "Send test email" button of a template
+// passes them, with an example lock, so that the administrator sees what the email of a lock looks like
 export const sendEmailToUser = async (context: AuthContext, user: AuthUser, input: SendUserMailInput, lockedUserData?: LockedUserEmailData) => {
   await checkEnterpriseEdition(context);
   const settings = await getEntityFromCache<BasicStoreSettings>(context, user, ENTITY_TYPE_SETTINGS);
@@ -1032,45 +1078,20 @@ export const sendEmailToUser = async (context: AuthContext, user: AuthUser, inpu
     throw UnsupportedError('Target user not found', { id: input.target_user_id });
   }
 
-  const organizationNames = (targetUser.organizations ?? []).map((org) => org.name);
-
   const emailTemplate = await internalLoadById<BasicStoreEntityEmailTemplate>(context, user, input.email_template_id);
   if (!emailTemplate || emailTemplate.entity_type !== ENTITY_TYPE_EMAIL_TEMPLATE) {
     throw UnsupportedError('Invalid email template', { id: input.email_template_id });
   }
 
-  const templateUser = {
-    ...sanitizeUser(targetUser),
-    api_token: '', // empty token by default
-    account_lock_after_date: targetUser.account_lock_after_date
-      ? DateTime.fromISO(targetUser.account_lock_after_date).toFormat('yyyy-MM-dd') : '',
-  };
-
   // If the template asks for a user token, we need to generate a new one.
+  let apiToken: string | undefined;
   if (emailTemplate.template_body.includes('$user.api_token')) {
     const inputToken: TokenAddInput = { name: 'Template generated token' };
     const token = await addUserTokenByAdmin(context, user, input.target_user_id, inputToken);
-    templateUser.api_token = token.plaintext_token;
+    apiToken = token.plaintext_token;
   }
 
-  const renderedHtml = await renderEmailTemplate(emailTemplate.template_body, {
-    platformUrl: settings.platform_url,
-    user: templateUser,
-    organizationNames,
-    lockedUserData,
-  });
-
-  const sendMailArgs = {
-    from: await smtpComputeFrom(emailTemplate.sender_email),
-    to: targetUser.user_email,
-    subject: emailTemplate.email_object,
-    html: renderedHtml,
-  };
-
-  await sendMail(sendMailArgs, {
-    identifier: `user-${targetUser.id}`,
-    category: 'user-notification',
-  });
+  await sendEmailTemplateToRecipient(emailTemplate, targetUser, { platformUrl: settings.platform_url, category: 'user-notification', apiToken, lockedUserData });
   await addUserEmailSendCount();
   await publishUserAction({
     user,
@@ -1091,8 +1112,11 @@ export const sendEmailToUser = async (context: AuthContext, user: AuthUser, inpu
 };
 
 type AddUserInput = UserAddInput & { external?: boolean; internal_id?: string; api_token?: string };
+// skipPasswordPolicy: only for the admin initialization, which checks the password policy itself following app:admin:secure_by_default
+type CreateUserOptions = { skipPasswordPolicy?: boolean };
 
-export const addUser = async (context: AuthContext, user: AuthUser, newUser: AddUserInput) => {
+// Not exported: addUser is the entry point, without the options
+const createUser = async (context: AuthContext, user: AuthUser, newUser: AddUserInput, opts: CreateUserOptions = {}) => {
   const userServiceAccount = newUser.user_service_account;
   if (!newUser.user_email && !userServiceAccount) {
     throw FunctionalError('User cannot be created without email');
@@ -1129,7 +1153,7 @@ export const addUser = async (context: AuthContext, user: AuthUser, newUser: Add
   // If user is external and password is not specified, associate a random password
   if ((newUser.external === true && isEmptyField(userPassword)) || userServiceAccount) {
     userPassword = uuid();
-  } else { // If local user, check the password policy
+  } else if (!opts.skipPasswordPolicy) { // If local user, check the password policy
     await checkPasswordFromPolicy(context, userPassword!);
   }
   const passwordValidUntil = await computePasswordValidUntilFromPolicy(context);
@@ -1221,6 +1245,10 @@ export const addUser = async (context: AuthContext, user: AuthUser, newUser: Add
     }
   }
   return element;
+};
+
+export const addUser = async (context: AuthContext, user: AuthUser, newUser: AddUserInput) => {
+  return createUser(context, user, newUser);
 };
 
 export const roleEditField = async (context: AuthContext, user: AuthUser, roleId: string, input: EditInput[]) => {
@@ -1745,7 +1773,17 @@ export const userDelete = async (context: AuthContext, user: AuthUser, userId: s
     context_data: { id: userId, entity_type: ENTITY_TYPE_USER, input: deleted },
   });
   await killUserSessions(userId);
-  return notify(BUS_TOPICS[ENTITY_TYPE_USER].DELETE_TOPIC, deleted, user).then(() => userId);
+  await notify(BUS_TOPICS[ENTITY_TYPE_USER].DELETE_TOPIC, deleted, user);
+  // Last, once the user is deleted and its sessions are gone: a refused deletion never strips a
+  // live user of its administration, and a failed clean-up never leaves a session alive. The user
+  // is deleted either way, so a failure is logged rather than reported as a failed deletion.
+  // Administrators are stored by internal id, whichever id the caller deleted the user with.
+  try {
+    await organizationAdminRemoveDeletedUser(context, deleted.internal_id);
+  } catch (err) {
+    logApp.error('Failed to remove a deleted user from the administrators of its organizations', { cause: err, userId });
+  }
+  return userId;
 };
 
 // Organization admins can only manage groups grantable by, and organizations of, their administrated organizations
@@ -2056,13 +2094,19 @@ export const lockAccountAfterFailedAttempts = async (user: Pick<BasicStoreEntity
 // countsAttempt is false for the login form when the local auth is disabled: the password cannot log in,
 // so its attempts must neither be counted nor lock an account that logs in with another provider
 // source tells where the attempt comes from (login form or Basic auth), for the activity event of a lock
+// checkAccount can refuse the account as soon as it is loaded: neither counted nor its password checked
 export const login = async (
   email: string,
   password: string,
   sourceIp?: string,
-  { countsAttempt = true, source = 'form' }: { countsAttempt?: boolean; source?: UserLockSource } = {},
+  { countsAttempt = true, source = 'form', checkAccount }: {
+    countsAttempt?: boolean;
+    source?: UserLockSource;
+    checkAccount?: (user: BasicStoreEntityUser | undefined) => void;
+  } = {},
 ) => {
   const user = await getUserByEmail(email);
+  checkAccount?.(user);
   // Undefined when the local authentication lockout is disabled, and for the built-in admin
   const lockout = countsAttempt ? await loadLocalAuthLockout(email, user?.id) : undefined;
   // An IP that the whitelist blocks is rejected before the attempt is counted, so that it cannot lock any account.
@@ -2469,8 +2513,14 @@ export const resolveUserById = async (context: AuthContext, id: string) => {
 };
 
 export const authenticateUserByBasicAuth = async (context: AuthContext, req: OriginRequest, basicAuth: { username: string; password: string }) => {
+  // Refused before login(): the password is never checked and the attempt is never counted
+  const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+  checkApiBasicAuthAllowed(settings);
   const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
-  const loggedUser = await login(basicAuth.username, basicAuth.password, req.ip, { source: 'basic_auth' });
+  const loggedUser = await login(basicAuth.username, basicAuth.password, req.ip, {
+    source: 'basic_auth',
+    checkAccount: (account) => checkApiBasicAuthTwoFactor(settings, account),
+  });
   const user = platformUsers.get(loggedUser.id);
   if (user) {
     if (!isUserHasCapability(user, 'APIACCESS_USEBASICAUTH')) {
@@ -2478,7 +2528,10 @@ export const authenticateUserByBasicAuth = async (context: AuthContext, req: Ori
       throw ForbiddenAccess('You are not allowed to use API basic auth');
     }
     await clearLocalAuthLockout(basicAuth.username);
-    return internalAuthenticateUser(context, req, user);
+    const authenticatedUser = await internalAuthenticateUser(context, req, user);
+    // After a successful login only, from the account just loaded by login() rather than from the cache
+    warnApiBasicAuthTwoFactor(loggedUser, settings);
+    return authenticatedUser;
   }
   throw FunctionalError('Cannot identify user with basic auth');
 };
@@ -2672,7 +2725,116 @@ export const sessionAuthenticateUser = async (context: AuthContext, req: Express
 };
 
 export const JWT_TOKEN_PREFIX = 'ey';
-type SessionAuthRequest = OriginRequest & { session?: { user?: { id: string } } };
+type SessionEndRequest = { sessionID?: string; session?: { user?: unknown; regenerate?: (callback: (err?: unknown) => void) => void } };
+type RequestSession = { regenerate: (callback: (err?: unknown) => void) => void };
+type SessionAuthRequest = OriginRequest & { session?: RequestSession & { user?: { id: string; session_creation?: string } } };
+
+// The ended session must not stay on the request: the end of the request would save it again.
+// The request gets a new empty session instead, as the rest of the request may still use one: a login
+// mutation sent with the cookie of the ended session binds the user to the session of its request.
+// req.session.regenerate() is the public API of express-session for this: it deletes the session from the store
+// (already done, so a no-op) and gives the request a new one, neither saved nor sent as a cookie unless something
+// is put in it (saveUninitialized: false). Without it, or when it fails, the session is only removed from the
+// request, as req.session.destroy() does.
+const renewRequestSession = async (req: SessionEndRequest) => {
+  const { session } = req;
+  if (session?.regenerate) {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        session.regenerate!((err) => (err ? reject(err) : resolve()));
+      });
+      return;
+    } catch (err) {
+      logApp.warn('Fail to give a new session to a request whose session is over its maximum lifetime', { cause: err });
+    }
+  }
+  delete req.session;
+};
+
+// End a session that reached its maximum lifetime (app:session_max_lifetime): the session is deleted,
+// so its user must log in again, and the logout is recorded in the activity log.
+// Several requests of the same session can reach it at once, possibly on several nodes (a page sends its
+// queries in parallel): each one ends the session, but only the one that actually deleted it records the logout.
+const endSessionOverMaxLifetime = async (req: SessionEndRequest, user: AuthUser) => {
+  const { sessionID } = req;
+  let isDeletedByThisRequest = false;
+  if (sessionID) {
+    try {
+      isDeletedByThisRequest = await endSessionByRawId(sessionID);
+    } catch (err) {
+      logApp.error('Fail to delete a session over its maximum lifetime', { cause: err, user_id: user.id });
+    }
+  }
+  await renewRequestSession(req);
+  if (isDeletedByThisRequest) {
+    await publishUserAction({
+      user,
+      event_type: 'authentication',
+      event_access: 'administration',
+      event_scope: 'logout',
+      context_data: { reason: 'max_lifetime' },
+    });
+  }
+};
+
+// A stream is authenticated once, when it opens, then serves events for a long time: the maximum lifetime of
+// its session is checked again before each batch of events. Only a stream authenticated by its session is
+// concerned: a bearer token is used before the session cookie the request may also carry (as in
+// authenticateUserFromRequest), so an unrelated session must not close a stream authenticated by a token.
+// When the session is over its maximum lifetime, it is ended and the logout recorded, as for any other request.
+// Returns true when the stream must be closed.
+export const endStreamSessionOverMaxLifetime = async (context: AuthContext, req: SessionAuthRequest & SessionEndRequest) => {
+  const sessionUser = req.session?.user;
+  if (!sessionUser || extractTokenFromBearer(req.headers.authorization) || !isSessionOverMaxLifetime(sessionUser)) {
+    return false;
+  }
+  const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+  const logged = platformUsers.get(sessionUser.id);
+  await endSessionOverMaxLifetime(req, userWithOrigin(req, { ...sessionUser, ...logged }) as AuthUser);
+  return true;
+};
+
+// Destroys the session in the store and gives the request a new empty one (even when the destroy fails),
+// so that the rest of the request, a login for instance, still has a session to work with.
+const regenerateRequestSession = async (session: RequestSession) => {
+  await new Promise<void>((resolve) => {
+    session.regenerate((err) => {
+      if (err) {
+        logApp.warn('[AUTH] Fail to regenerate the session', { cause: err });
+      }
+      resolve();
+    });
+  });
+};
+
+// Resolves the platform user bound to an existing session, for the http requests and the websocket subscriptions.
+// The session content alone is not an identity (no name, capabilities, groups or markings): it is only completed
+// with the user of the users cache. A user missing from the cache of this node may only be late to reach it
+// (created or changed on another node): it is then loaded from the database and added to the cache.
+// Only a user that no longer exists (deleted, merged, data reset...) ends the session.
+export const resolveSessionUser = async <T extends { id: string }>(context: AuthContext, session: RequestSession, sessionUser: T) => {
+  const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+  const cachedUser = platformUsers.get(sessionUser.id);
+  if (cachedUser) {
+    return { ...sessionUser, ...cachedUser };
+  }
+  const storedUser = await internalLoadById<BasicStoreEntityUser>(context, SYSTEM_USER, sessionUser.id, { type: ENTITY_TYPE_USER });
+  if (!storedUser) {
+    logApp.warn('[AUTH] Session user no longer exists, session destroyed', { user_id: sessionUser.id });
+    await regenerateRequestSession(session);
+    return undefined;
+  }
+  logApp.warn('[AUTH] Session user missing from the users cache, adding it', { user_id: sessionUser.id });
+  await addCacheForEntity(storedUser);
+  const refreshedUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+  const refreshedUser = refreshedUsers.get(sessionUser.id);
+  if (!refreshedUser) {
+    // The user exists: the session is kept, the next request tries again
+    logApp.warn('[AUTH] Session user cannot be added to the users cache', { user_id: sessionUser.id });
+    return undefined;
+  }
+  return { ...sessionUser, ...refreshedUser };
+};
 // This method can only be used in createAuthenticatedContext
 // If you need to check auth and create context, use directly createAuthenticatedContext method
 export const authenticateUserFromRequest = async (context: AuthContext, req: SessionAuthRequest) => {
@@ -2699,10 +2861,16 @@ export const authenticateUserFromRequest = async (context: AuthContext, req: Ses
   const sessionUser = req.session?.user;
   // region If user already have a session
   if (sessionUser) {
-    const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
-    const logged = platformUsers.get(sessionUser.id);
-    const authUser = { ...sessionUser, ...logged };
-    return userWithOrigin(req, authUser);
+    // The maximum lifetime is counted from the login: the activity of the user never extends it
+    if (isSessionOverMaxLifetime(sessionUser)) {
+      // The user of the session may no longer be in the cache: the logout is recorded with its session identity
+      const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+      const logged = platformUsers.get(sessionUser.id);
+      await endSessionOverMaxLifetime(req, userWithOrigin(req, { ...sessionUser, ...logged }) as AuthUser);
+      return undefined;
+    }
+    const authUser = await resolveSessionUser(context, req.session!, sessionUser);
+    return authUser ? userWithOrigin(req, authUser) : undefined;
   }
   // endregion
   // region Direct authentication
@@ -2722,7 +2890,12 @@ export const authenticateUserFromRequest = async (context: AuthContext, req: Ses
 };
 
 const initAdmin = async (context: AuthContext, email: string, password: string, tokenValue: string) => {
-  const isExternallyManaged = conf.get('app:admin:externally_managed') === true;
+  const isExternallyManaged = isAdminExternallyManaged();
+  // An externally managed admin account is locked: its local password is never used, so it is not checked
+  if (!isExternallyManaged) {
+    const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+    checkAdminPasswordPolicy(context, settings, password.toString());
+  }
   let existingAdmin: Pick<BasicStoreEntityUser, 'id' | 'api_tokens'> | undefined = await findById(context, SYSTEM_USER, OPENCTI_ADMIN_UUID);
   if (existingAdmin) {
     // If admin user exists, just patch the fields
@@ -2750,7 +2923,8 @@ const initAdmin = async (context: AuthContext, email: string, password: string, 
         overrides: [],
       },
     };
-    existingAdmin = await addUser(context, SYSTEM_USER, userToCreate);
+    // The password policy is checked above, following app:admin:secure_by_default
+    existingAdmin = await createUser(context, SYSTEM_USER, userToCreate, { skipPasswordPolicy: true });
   }
   // Create base token if needed
   const tokenId = 'base_token_' + OPENCTI_ADMIN_UUID;
@@ -2816,7 +2990,7 @@ export const userEditContext = async (context: AuthContext, user: AuthUser, user
 };
 // endregion
 
-const buildCompleteUserFromCacheOrDb = async (context: AuthContext, user: AuthUser, userToLoad: Pick<BasicStoreEntityUser, 'id'>, cachedUsers: Map<string, AuthUser>) => {
+const buildCompleteUserFromCacheOrDb = async (context: AuthContext, user: AuthUser, userToLoad: Pick<BasicStoreEntityUser, 'id'>, cachedUsers: ReadonlyMap<string, AuthUser>) => {
   const cachedUser = cachedUsers.get(userToLoad.id);
   let completeUser;
   if (cachedUser) {
@@ -2914,7 +3088,19 @@ export interface GeneratedToken {
 
 // Add token
 type TokenAddInput = Omit<UserTokenAddInput, 'duration'> & Partial<Pick<UserTokenAddInput, 'duration'>>;
-const addToken = async (context: AuthContext, user: AuthUser, targetUser: AuthUser, input: TokenAddInput, auditMessage: (token: UserApiToken) => string) => {
+// The entity a platform-issued token belongs to: never part of a GraphQL input, so no user can tag a token
+export interface TokenManagedBy {
+  type: string;
+  id: string;
+}
+const addToken = async (
+  context: AuthContext,
+  user: AuthUser,
+  targetUser: AuthUser,
+  input: TokenAddInput,
+  auditMessage: (token: UserApiToken) => string,
+  managedBy?: TokenManagedBy,
+) => {
   const { duration, name } = input;
   let expires_at = null;
   if (duration && duration !== TokenDuration.Unlimited) {
@@ -2940,6 +3126,7 @@ const addToken = async (context: AuthContext, user: AuthUser, targetUser: AuthUs
     created_at: now,
     expires_at,
     masked_token,
+    ...(managedBy ? { managed_by_type: managedBy.type, managed_by_id: managedBy.id } : {}),
   };
   const updates = [{ key: apiTokens.name, value: [newToken], operation: UPDATE_OPERATION_ADD as EditOperation }];
   const { element } = await updateAttribute(context, user, targetUser.id, ENTITY_TYPE_USER, updates);
@@ -2971,13 +3158,13 @@ const addToken = async (context: AuthContext, user: AuthUser, targetUser: AuthUs
 export const addUserToken = async (context: AuthContext, user: AuthUser, input: UserTokenAddInput) => {
   return await addToken(context, user, user, input, (token) => `generated a new API token '${token.name}'`);
 };
-export const addUserTokenByAdmin = async (context: AuthContext, user: AuthUser, userId: string, input: TokenAddInput) => {
+export const addUserTokenByAdmin = async (context: AuthContext, user: AuthUser, userId: string, input: TokenAddInput, managedBy?: TokenManagedBy) => {
   // Load target user
   const userToEdit = await internalLoadById(context, user, userId) as unknown as AuthUser;
   if (!userToEdit) {
     throw FunctionalError('User not found', { userId });
   }
-  return await addToken(context, user, userToEdit, input, (token) => `generated a new API token '${token.name}' for user '${userToEdit.user_email}'`);
+  return await addToken(context, user, userToEdit, input, (token) => `generated a new API token '${token.name}' for user '${userToEdit.user_email}'`, managedBy);
 };
 
 // Revoke token
