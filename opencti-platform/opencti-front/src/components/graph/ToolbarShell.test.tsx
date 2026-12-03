@@ -500,6 +500,25 @@ describe('ToolbarShell', () => {
       expect(screen.queryByRole('button', { name: 'Filter by linked entity' })).toBeNull();
     });
 
+    it('keeps the toolbar one tab stop after a pick in the panel changed the row and Escape closed it', async () => {
+      // While the panel is open, MUI hides the rest of the page from assistive technologies, the toolbar with it.
+      const { user } = testRender(<NoteCaller noteShown={false} />);
+      const button = screen.getByRole('button', { name: 'Filter by linked entity' });
+      await user.click(button);
+      const dialog = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      await user.click(within(dialog).getByRole('button', { name: 'Pick' }));
+      expect(screen.getByText('Note')).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(button).toHaveFocus();
+      expect(button).toHaveAttribute('tabindex', '0');
+
+      // Out of the toolbar and back: the keyboard comes back to the button.
+      act(() => button.blur());
+      await user.tab();
+      expect(button).toHaveFocus();
+    });
+
     it('forgets a panel opened from the row once its action leaves the row, and does not bring it back with the room', async () => {
       row.width = 200;
       const shell = (noteWidth: number) => shellElement(

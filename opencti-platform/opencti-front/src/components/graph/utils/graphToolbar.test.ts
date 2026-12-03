@@ -106,6 +106,15 @@ describe('toolbar roving focus', () => {
     expect(toolbarControls(root).map((control) => control.textContent || control.getAttribute('aria-label'))).toEqual(['A', 'D', 'E']);
   });
 
+  it('keeps the controls of a toolbar that a modal open elsewhere hides with the rest of the page', () => {
+    const page = document.createElement('div');
+    page.setAttribute('aria-hidden', 'true');
+    const root = document.createElement('div');
+    root.innerHTML = '<button>A</button><span hidden><button>B</button></span>';
+    page.appendChild(root);
+    expect(toolbarControls(root).map((control) => control.textContent)).toEqual(['A']);
+  });
+
   it('leaves Home and End to a native select, the arrow keys moving on', () => {
     const select = document.createElement('select');
     expect(keepsKeyInField(select, 'Home')).toBe(true);
