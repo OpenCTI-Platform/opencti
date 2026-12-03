@@ -370,6 +370,65 @@ describe('Pir engine: rulesToRecheck()', () => {
     ]);
   });
 
+  it('a relationship of the subject read by the dynamic group on the subject side re-checks that rule (second step)', () => {
+    const software: FixtureElement = {
+      id: 'software-internal-id',
+      type: 'Software',
+      standardId: 'software--5a91274b-6c2c-4ab0-b4db-8d5f2f416f06',
+    };
+    const vulnerability: FixtureElement = {
+      id: 'vulnerability-internal-id',
+      type: 'Vulnerability',
+      standardId: 'vulnerability--6ba2385c-7d3e-4bc1-85ec-9e306a527a07',
+    };
+    const targetsVulnerabilityOfSoftware = buildRule(
+      'relationship',
+      buildAndFilterGroup([
+        ['entity_type', ['targets']],
+        ['dynamicTo', [buildFilterGroup('regardingOf', [
+          { key: 'relationship_type', values: ['has'] },
+          { key: 'id', values: [software.id] },
+        ])]],
+      ]),
+      'to',
+    );
+    const pir = buildPir([buildCriterion('c1', 'and', ['Vulnerability'], [targetsVulnerabilityOfSoftware, MALWARE_TYPES])]);
+
+    expect(recheck(buildRelationshipElement('has', software, vulnerability), toCandidate(vulnerability), pir)).toEqual([
+      { criterionId: 'c1', ruleIndex: 0 },
+      { criterionId: 'c1', ruleIndex: 1 },
+    ]);
+    expect(recheck(buildRelationshipElement('has', MALWARE, vulnerability), toCandidate(vulnerability), pir)).toEqual([]);
+  });
+
+  it('a container read by the dynamic group on the subject side re-checks that rule for its objects (second step)', () => {
+    const usedFromReport = buildRule(
+      'relationship',
+      buildAndFilterGroup([
+        ['entity_type', ['uses']],
+        ['dynamicTo', [buildFilterGroup('regardingOf', [
+          { key: 'relationship_type', values: ['object'] },
+          { key: 'id', values: [REPORT.id] },
+        ])]],
+      ]),
+      'to',
+    );
+    const orPir = buildPir([buildCriterion('c1', 'or', ['Malware'], [usedFromReport, MALWARE_TYPES])]);
+    const andPir = buildPir([buildCriterion('c1', 'and', ['Malware'], [usedFromReport, MALWARE_TYPES])]);
+    const otherReport = buildEntityElement({
+      ...REPORT,
+      id: 'other-report-internal-id',
+      standardId: 'report--7cb3496d-8e4f-4cd2-96fd-af417b638b08',
+    });
+
+    expect(recheck(buildEntityElement(REPORT), toCandidate(MALWARE), orPir)).toEqual([{ criterionId: 'c1', ruleIndex: 0 }]);
+    expect(recheck(buildEntityElement(REPORT), toCandidate(MALWARE), andPir)).toEqual([
+      { criterionId: 'c1', ruleIndex: 0 },
+      { criterionId: 'c1', ruleIndex: 1 },
+    ]);
+    expect(recheck(otherReport, toCandidate(MALWARE), orPir)).toEqual([]);
+  });
+
   it('skips the criteria whose subject_types do not include the candidate', () => {
     const pir = buildPir([buildCriterion('c1', 'and', ['Intrusion-Set'], [MALWARE_TYPES])]);
 

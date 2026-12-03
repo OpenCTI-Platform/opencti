@@ -23,7 +23,8 @@ import { type Filter, type FilterGroup, FilterMode, FilterOperator } from '../..
 import type { ParsedPir, ParsedPirCriterion, ParsedPirRule, PirSubjectSide } from '../pir-types';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
 import { type PirEngineMetrics, timeElastic } from './pir-engine-metrics';
-import { hasTextOperator, isTypeMatching } from './pir-engine-rules';
+import { hasTextOperator } from './pir-engine-rules';
+import { isTypeMatching } from './pir-engine-type-matching';
 import { listObjectRefs } from './pir-engine-batch';
 import { PIR_MANAGER_USER } from '../../../utils/access';
 import { isStixMatchFilterGroup } from '../../../utils/filtering/filtering-stix/stix-filtering';

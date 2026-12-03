@@ -15,7 +15,12 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { type Filter, type FilterGroup, FilterMode, FilterOperator } from '../../../generated/graphql';
 import type { ParsedPirRule, PirSubjectSide } from '../pir-types';
+import type { StixRelation, StixSighting } from '../../../types/stix-2-1-sro';
+import type { BatchElement, Candidate } from './pir-engine-types';
+import { containerMembershipChangedObjectIds } from './pir-engine-batch';
+import { isTypeMatching } from './pir-engine-type-matching';
 import { extractFiltersFromGroup } from '../../../utils/filtering/filtering-utils';
+import { RELATION_OBJECT } from '../../../schema/stixRefRelationship';
 import {
   ID_SUBFILTER,
   INSTANCE_DYNAMIC_REGARDING_OF,
@@ -310,4 +315,177 @@ export const findDeeperCondition = (rule: ParsedPirRule): { inner: string; outer
   }
 
   return null;
+};
+
+// A changed other end, and the batch element that changed it.
+export interface ChangedOtherEnd {
+  candidate: Candidate;
+  element: BatchElement;
+}
+
+/**
+ * Tell if a trigger reads relationships of a type: any type when it names none.
+ *
+ * @param trigger The trigger.
+ * @param relationshipType The relationship type.
+ * @returns True when the trigger reads that type.
+ */
+const isTriggerType = (trigger: SecondStepTrigger, relationshipType: string): boolean => {
+  return trigger.relationshipTypes.length === 0
+    || isTypeMatching(relationshipType, trigger.relationshipTypes);
+};
+
+/**
+ * Tell if an entity is among the ids of a trigger, by internal or standard id.
+ *
+ * @param trigger The trigger.
+ * @param entity The entity.
+ * @returns True when the trigger names the entity.
+ */
+const isTriggerId = (trigger: SecondStepTrigger, entity: Candidate): boolean => {
+  return trigger.ids.includes(entity.id)
+    || (!!entity.standardId && trigger.ids.includes(entity.standardId));
+};
+
+/**
+ * Read both ends of a relationship or sighting element, with their standard ids from the payload.
+ *
+ * @param element The relationship or sighting element.
+ * @returns The source and the target, null when an end is unknown.
+ */
+const relationshipEnds = (element: BatchElement): [Candidate, Candidate] | null => {
+  if (!element.fromId || !element.fromType || !element.toId || !element.toType) {
+    return null;
+  }
+  const sighting = element.stix as StixSighting;
+  const relation = element.stix as StixRelation;
+  const [fromStandardId, toStandardId] = element.kind === 'sighting'
+    ? [sighting.sighting_of_ref, sighting.where_sighted_refs?.[0]]
+    : [relation.source_ref, relation.target_ref];
+
+  return [
+    {
+      id: element.fromId,
+      entityType: element.fromType,
+      standardId: fromStandardId,
+    },
+    {
+      id: element.toId,
+      entityType: element.toType,
+      standardId: toStandardId,
+    },
+  ];
+};
+
+/**
+ * Read the ends of a relationship or sighting element (created, updated or deleted) whose relationships a trigger
+ * reads: none when the type does not fit the trigger; both ends when the trigger names no id; otherwise the end
+ * opposite each end the trigger names.
+ *
+ * @param trigger The trigger.
+ * @param element The relationship or sighting element.
+ * @returns The ends the element changes for the trigger.
+ */
+export const triggeredEnds = (trigger: SecondStepTrigger, element: BatchElement): Candidate[] => {
+  const ends = relationshipEnds(element);
+  if (!ends || !isTriggerType(trigger, element.relationshipType ?? element.entityType)) {
+    return [];
+  }
+  const [from, to] = ends;
+  if (trigger.ids.length === 0) {
+    return [from, to];
+  }
+
+  return [
+    ...(isTriggerId(trigger, to) ? [from] : []),
+    ...(isTriggerId(trigger, from) ? [to] : []),
+  ];
+};
+
+/**
+ * Tell if a trigger reads the membership of a container: it reads the object relationship type (or any type) and
+ * names the container (or no id).
+ *
+ * @param trigger The trigger.
+ * @param container The container element.
+ * @returns True when the changed objects of the container are changed for the trigger.
+ */
+export const isContainerTrigger = (trigger: SecondStepTrigger, container: BatchElement): boolean => {
+  const containerEnd: Candidate = {
+    id: container.id,
+    entityType: container.entityType,
+    standardId: container.stix.id,
+  };
+
+  return isTriggerType(trigger, RELATION_OBJECT)
+    && (trigger.ids.length === 0 || isTriggerId(trigger, containerEnd));
+};
+
+/**
+ * List the changed other ends of a reach in a batch, each with the element that changed it (the first one found):
+ * - the ends of the relationship and sighting elements a trigger reads (see triggeredEnds);
+ * - the objects whose membership changed in the container elements a trigger reads (see isContainerTrigger and
+ *   containerMembershipChangedObjectIds: an attribute-only update of the container changes none), resolved through
+ *   containerObjects (objects left unresolved are skipped).
+ * Only the ends whose type fits the other-end types of the reach are kept.
+ *
+ * @param reach The reach.
+ * @param elements The batch elements.
+ * @param containerObjects The objects of the containers of the batch, by standard id.
+ * @returns The changed other ends, by internal id.
+ */
+export const changedOtherEndSources = (
+  reach: OtherEndReach,
+  elements: BatchElement[],
+  containerObjects: Map<string, Candidate>,
+): Map<string, ChangedOtherEnd> => {
+  const changed = new Map<string, ChangedOtherEnd>();
+
+  /**
+   * Keep a changed end if its type fits the reach and it was not found yet.
+   *
+   * @param candidate The end.
+   * @param element The element that changed it.
+   */
+  const addEnd = (candidate: Candidate, element: BatchElement) => {
+    const fitsType = !reach.otherEndTypes
+      || isTypeMatching(candidate.entityType, reach.otherEndTypes);
+    if (fitsType && !changed.has(candidate.id)) {
+      changed.set(candidate.id, {
+        candidate,
+        element,
+      });
+    }
+  };
+
+  elements.forEach((element) => {
+    reach.triggers.forEach((trigger) => {
+      if (element.kind === 'relationship' || element.kind === 'sighting') {
+        triggeredEnds(trigger, element).forEach((end) => addEnd(end, element));
+      } else if (element.kind === 'container' && isContainerTrigger(trigger, element)) {
+        containerMembershipChangedObjectIds(element)
+          .map((standardId) => containerObjects.get(standardId))
+          .filter((object): object is Candidate => !!object && object.id !== element.id)
+          .forEach((object) => addEnd(object, element));
+      }
+    });
+  });
+
+  return changed;
+};
+
+/**
+ * List the changed other ends of a reach in a batch (see changedOtherEndSources).
+ *
+ * @param reach The reach.
+ * @param elements The batch elements.
+ * @param containerObjects The objects of the containers of the batch, by standard id.
+ * @returns The changed other ends, without duplicates.
+ */
+export const changedOtherEnds = (
+  reach: OtherEndReach,
+  elements: BatchElement[],
+  containerObjects: Map<string, Candidate>,
+): Candidate[] => {
+  return [...changedOtherEndSources(reach, elements, containerObjects).values()].map(({ candidate }) => candidate);
 };
