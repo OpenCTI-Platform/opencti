@@ -36,6 +36,8 @@ import { elFindByIds } from '../../database/engine';
 import { checkAndConvertFilters, extractFilterKeyValues, type FiltersIdsFinder, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
 import { TYPE_FILTER } from '../../utils/filtering/filtering-constants';
 import { extractRestrictingRelationshipTypes } from './pir-relationship-types';
+import { findDeeperCondition, hasDynamicRegardingOfWithCondition, hasRegardingOfWithCondition } from './engine/pir-engine-second-step';
+import type { ParsedPirRule } from './pir-types';
 
 /**
  * Abstract types of the core object tree, a criterion can flag them as a whole.
@@ -187,13 +189,62 @@ const validatePirRule = async (
 };
 
 /**
+ * Refuse, in this order so that a shape gets the most specific message, a rule holding:
+ * - a regardingOf with a condition on the related entity (an API-only shape: a relationship rule reading the related
+ *   entity with dynamicFrom / dynamicTo is the one to use);
+ * - a dynamicRegardingOf with a condition on the related entity (the PIR does not follow it, a relationship rule
+ *   reading the related entity with dynamicFrom / dynamicTo says the same and is followed);
+ * - a condition more than one step away from the related entity (a dynamicFrom / dynamicTo inside a dynamicFrom /
+ *   dynamicTo): the PIR could not keep it up to date.
+ *
+ * @param rule The rule to check.
+ * @param criterionPosition The 1-based position of the criterion holding the rule.
+ */
+const validatePirRuleDepth = (rule: PirRuleInput, criterionPosition: number) => {
+  if (hasRegardingOfWithCondition(rule.filters)) {
+    throw FunctionalError(
+      `Criterion ${criterionPosition} uses regardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.`,
+      {
+        criterion: criterionPosition,
+        key: 'regardingOf',
+      },
+    );
+  }
+
+  if (hasDynamicRegardingOfWithCondition(rule.filters)) {
+    throw FunctionalError(
+      `Criterion ${criterionPosition} uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.`,
+      {
+        criterion: criterionPosition,
+        key: 'dynamicRegardingOf',
+      },
+    );
+  }
+
+  const deeperCondition = findDeeperCondition(rule as ParsedPirRule);
+  if (deeperCondition) {
+    const { inner, outer } = deeperCondition;
+    throw FunctionalError(
+      `Criterion ${criterionPosition} uses a condition more than one step away from the related entity (${inner} inside ${outer}): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.`,
+      {
+        criterion: criterionPosition,
+        inner,
+        outer,
+      },
+    );
+  }
+};
+
+/**
  * Validate the criteria of a PIR at creation, throws a FunctionalError on the first violation:
  * - at least one criterion, each with a name, a weight of at least 1, at least one rule and one subject type;
  * - subject types are entity types only, and threats only for a threat landscape PIR;
  * - subject_side set on every relationship rule and on no other rule;
  * - no rule with an empty filter group, every filter group well formed and nested one level deep at most;
  * - every relationship rule names a relationship type, and the schema allows each
- *   subject type on the subject side of that relationship type (sightings are not restricted).
+ *   subject type on the subject side of that relationship type (sightings are not restricted);
+ * - no regardingOf or dynamicRegardingOf carrying a condition on the related entity, and no condition more than one
+ *   step away from the related entity (a dynamicFrom / dynamicTo inside a dynamicFrom / dynamicTo).
  *
  * @param context To call internal stuff.
  * @param user The user creating the PIR.
@@ -243,6 +294,7 @@ export const validatePirCriteria = async (
     }
     for (let ruleIndex = 0; ruleIndex < criterion.rules.length; ruleIndex += 1) {
       await validatePirRule(context, user, criterion.rules[ruleIndex], criterion.subject_types, position);
+      validatePirRuleDepth(criterion.rules[ruleIndex], position);
     }
   }
 };

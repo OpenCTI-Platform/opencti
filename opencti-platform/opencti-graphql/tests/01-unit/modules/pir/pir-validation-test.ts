@@ -288,4 +288,127 @@ describe('validatePirCriteria', () => {
       expect(await validationMessage([criterion], PirType.ThreatLandscape)).toBeUndefined();
     });
   });
+
+  describe('conditions on the related entity and conditions more than one step away', () => {
+    const REGARDING_OF_MESSAGE = 'Criterion 2 uses regardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.';
+    const DYNAMIC_REGARDING_OF_MESSAGE = 'Criterion 2 uses dynamicRegardingOf with a condition on the related entity: use a relationship rule with dynamicFrom or dynamicTo instead.';
+
+    /**
+     * Build a filter whose values are composite (regardingOf, dynamicRegardingOf) or nested groups (dynamicFrom, dynamicTo).
+     *
+     * @param key The filter key.
+     * @param values The composite values or the nested groups.
+     * @returns A filter.
+     */
+    const buildCompositeFilter = (key: string, values: unknown[]): Filter => ({
+      key: [key],
+      values: values as string[],
+      operator: FilterOperator.Eq,
+      mode: FilterMode.Or,
+    });
+
+    /**
+     * Build the values of a regardingOf filter.
+     *
+     * @param ids The ids of the related entities.
+     * @param dynamic The filter group of the related entity, none when absent.
+     * @returns The regardingOf values.
+     */
+    const regardingOfValues = (ids: string[], dynamic?: FilterGroup) => [
+      { key: 'relationship_type', values: ['targets'] },
+      ...(ids.length > 0 ? [{ key: 'id', values: ids }] : []),
+      ...(dynamic ? [{ key: 'dynamic', values: [dynamic] }] : []),
+    ];
+
+    /**
+     * Build the values of a dynamicRegardingOf filter.
+     *
+     * @param dynamic The filter group of the related entity, none when absent.
+     * @returns The dynamicRegardingOf values.
+     */
+    const dynamicRegardingOfValues = (dynamic?: FilterGroup) => [
+      { key: 'relationship_type', values: ['targets'] },
+      ...(dynamic ? [{ key: 'dynamic', values: [dynamic] }] : []),
+    ];
+
+    /**
+     * Build a group reading a Threat-Actor-Group with one more filter.
+     *
+     * @param inner The more filter.
+     * @returns A filter group.
+     */
+    const actorWith = (inner: Filter): FilterGroup => buildGroup([buildFilter('entity_type', ['Threat-Actor-Group']), inner]);
+
+    /**
+     * Build a criterion flagging vulnerabilities with a targets rule on the to side, reading its actors with dynamicFrom.
+     *
+     * @param actor The group read by dynamicFrom.
+     * @returns A criterion.
+     */
+    const targetsCriterion = (actor: FilterGroup): PirCriterionInput => buildCriterion({
+      subject_types: ['Vulnerability'],
+      rules: [relationshipRule(
+        [buildFilter('entity_type', ['targets']), buildCompositeFilter('dynamicFrom', [actor])],
+        PirSubjectSide.To,
+      )],
+    });
+
+    /**
+     * Build a criterion flagging vulnerabilities with an entity rule.
+     *
+     * @param filters The filters of the rule.
+     * @returns A criterion.
+     */
+    const entityCriterion = (filters: Filter[]): PirCriterionInput => buildCriterion({
+      subject_types: ['Vulnerability'],
+      rules: [entityRule(filters)],
+    });
+
+    const labelGroup = buildGroup([buildFilter('objectLabel', [LABEL_ID])]);
+
+    it('should reject a dynamicTo inside a dynamicFrom, numbering the criterion', async () => {
+      const deeper = actorWith(buildCompositeFilter('dynamicTo', [buildGroup([buildFilter('entity_type', ['Country'])])]));
+
+      expect(await validationMessage([buildCriterion(), targetsCriterion(deeper)])).toEqual(
+        'Criterion 2 uses a condition more than one step away from the related entity (dynamicTo inside dynamicFrom): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.',
+      );
+    });
+
+    it('should reject a regardingOf with a condition on the related entity', async () => {
+      const criterion = entityCriterion([buildCompositeFilter('regardingOf', regardingOfValues([], labelGroup))]);
+
+      expect(await validationMessage([buildCriterion(), criterion])).toEqual(REGARDING_OF_MESSAGE);
+    });
+
+    it('should reject a regardingOf with a condition inside a dynamicFrom, before the deeper check', async () => {
+      const actor = actorWith(buildCompositeFilter('regardingOf', regardingOfValues([], labelGroup)));
+
+      expect(await validationMessage([buildCriterion(), targetsCriterion(actor)])).toEqual(REGARDING_OF_MESSAGE);
+    });
+
+    it('should reject a dynamicRegardingOf with a condition on the related entity', async () => {
+      const criterion = entityCriterion([buildCompositeFilter('dynamicRegardingOf', dynamicRegardingOfValues(labelGroup))]);
+
+      expect(await validationMessage([buildCriterion(), criterion])).toEqual(DYNAMIC_REGARDING_OF_MESSAGE);
+    });
+
+    it('should reject a dynamicRegardingOf with a condition inside a dynamicFrom', async () => {
+      const actor = actorWith(buildCompositeFilter('dynamicRegardingOf', dynamicRegardingOfValues(labelGroup)));
+
+      expect(await validationMessage([buildCriterion(), targetsCriterion(actor)])).toEqual(DYNAMIC_REGARDING_OF_MESSAGE);
+    });
+
+    it('should accept a dynamicRegardingOf with an empty or missing dynamic group', async () => {
+      const empty = buildGroup([]);
+
+      expect(await validationMessage([entityCriterion([buildCompositeFilter('dynamicRegardingOf', dynamicRegardingOfValues(empty))])])).toBeUndefined();
+      expect(await validationMessage([entityCriterion([buildCompositeFilter('dynamicRegardingOf', dynamicRegardingOfValues())])])).toBeUndefined();
+    });
+
+    it('should accept a dynamicFrom reading a regardingOf on a related entity id', async () => {
+      const actor = actorWith(buildCompositeFilter('regardingOf', regardingOfValues([LABEL_ID])));
+
+      expect(await validationMessage([targetsCriterion(actor)])).toBeUndefined();
+    });
+  });
 });
