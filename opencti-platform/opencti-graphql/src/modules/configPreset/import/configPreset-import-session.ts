@@ -54,6 +54,15 @@ export interface ConfigPresetImportSession {
   outcome: ConfigPresetImportOutcome | null;
   counts: ConfigPresetImportCounts | null;
   report_id: string | null;
+  // Why the last import went back to the draft before its first item (the session of an older version has none): the wizard shows it,
+  // as the import answers once it is applying and the error never reaches it. Cleared by the next start or upload.
+  abort_error?: ConfigPresetImportAbortError | null;
+}
+
+export interface ConfigPresetImportAbortError {
+  // extensions.data.reason of the error, when it has one
+  reason: string | null;
+  message: string;
 }
 
 // The code an importer gives to an item that is already as the bundle says: counted apart, it is not a problem
@@ -135,7 +144,7 @@ export interface ConfigPresetImportSessionPayloads {
   START: { started_at: string; total: number; selections: ConfigPresetImportSelection[] };
   ITEM_PROCESSED: { result: ConfigPresetImportItemResult };
   FINISH: { outcome: ConfigPresetImportOutcome; counts: ConfigPresetImportCounts; report_id: string | null };
-  ABORT: undefined;
+  ABORT: ConfigPresetImportAbortError;
   BACK_TO_SELECTION: undefined;
   CLOSE: undefined;
 }
@@ -167,6 +176,7 @@ const newDraft = ({ platform_id, file_id }: ConfigPresetImportSessionPayloads['U
   outcome: null,
   counts: null,
   report_id: null,
+  abort_error: null,
 });
 
 const save = (session: ConfigPresetImportSession | null, payload: ConfigPresetImportSessionPayloads['SAVE']) => {
@@ -190,7 +200,7 @@ const TRANSITIONS: ConfigPresetImportTransition[] = [
     event: 'START',
     from: 'DRAFT',
     to: 'APPLYING',
-    apply: (session, { started_at, total, selections }) => ({ ...session!, status: 'APPLYING', started_at, total, selections, results: [] }),
+    apply: (session, { started_at, total, selections }) => ({ ...session!, status: 'APPLYING', started_at, total, selections, results: [], abort_error: null }),
   },
   // The result of an item is appended to the list of its run (applyConfigPresetImportRunEvent): the session does not change
   { event: 'ITEM_PROCESSED', from: 'APPLYING', to: 'APPLYING', apply: (session) => session },
@@ -200,8 +210,13 @@ const TRANSITIONS: ConfigPresetImportTransition[] = [
     to: 'FINISHED',
     apply: (session, { outcome, counts, report_id }) => ({ ...session!, status: 'FINISHED', outcome, counts, report_id }),
   },
-  // An error before the first item: back to the draft, the file and the selection are kept
-  { event: 'ABORT', from: 'APPLYING', to: 'DRAFT', apply: (session) => ({ ...session!, status: 'DRAFT', started_at: null, total: 0, results: [] }) },
+  // An error before the first item: back to the draft, the file and the selection are kept, with the error
+  {
+    event: 'ABORT',
+    from: 'APPLYING',
+    to: 'DRAFT',
+    apply: (session, abortError) => ({ ...session!, status: 'DRAFT', started_at: null, total: 0, results: [], abort_error: abortError }),
+  },
   // From an interrupted import: the file and the selection are kept, the progress and the item results are dropped
   { event: 'BACK_TO_SELECTION', from: 'INTERRUPTED', to: 'DRAFT', apply: (session) => ({ ...session!, status: 'DRAFT', started_at: null, total: 0, results: [] }) },
   { event: 'CLOSE', from: 'FINISHED', to: 'NONE', apply: () => null },

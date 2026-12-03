@@ -240,7 +240,7 @@ describe('Config preset import session', () => {
       it('are deleted with the results when the run goes away', async () => {
         await startRun();
         await append('labels', 'a', 'FAILED');
-        await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', undefined);
+        await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', { reason: null, message: 'test' });
         const tag = `{${ADMIN_USER.id}_${startedAt}}`;
         expect(await getClientBase().exists(`config_preset_import_${tag}_results`, `config_preset_import_${tag}_problems`, `config_preset_import_${tag}_counts`)).toBe(0);
       });
@@ -274,7 +274,7 @@ describe('Config preset import session', () => {
     it('are deleted with the session, when it is closed, and when the import goes back to the draft', async () => {
       await startRun();
       await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { result: result('a') });
-      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', undefined);
+      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', { reason: null, message: 'test' });
       expect(await getClientBase().exists(resultsKey())).toBe(0);
       expect(await readSession()).toMatchObject({ status: 'DRAFT', started_at: null, results: [] });
       await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: startedAt, total: 1, selections: [] });

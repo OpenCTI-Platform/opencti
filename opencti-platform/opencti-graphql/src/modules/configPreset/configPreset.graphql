@@ -285,7 +285,15 @@ type ConfigPresetImportSession {
     outcome: ConfigPresetImportOutcome
     counts: ConfigPresetImportCounts
     report_id: String
+    # Why the last import went back to the draft before its first item: shown by the wizard, cleared by the next start or upload.
+    abort_error: ConfigPresetImportAbortError
     available_events: [ConfigPresetImportSessionEvent!]!
+}
+
+type ConfigPresetImportAbortError {
+    # The reason of the error (extensions.data.reason), when it has one
+    reason: String
+    message: String!
 }
 
 # The results of an import, one per processed item (the required dependencies included), and the settings so that the front store learns the new values; settings is null for a dry run.
@@ -428,6 +436,15 @@ extend type Mutation {
     # except those of the types listed page by page (see configPresetImportItems), whose rows carry their own expected result.
     # Holds the request as long as the import or the dry run lasts: the wizard uses configPresetImportDryRunStart and configPresetImportStart.
     configPresetImport(file_id: ID!, selections: [ConfigPresetSelectionInput!]!, dry_run: Boolean, credentials: [ConfigPresetItemCredentialsInput!], service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportOutput! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+    # Starts the import of the selected items of the pending zip of the caller, and answers with the session once it is applying: within
+    # seconds, whatever the size of the bundle. The wizard then follows the session. A refusal (an import that runs, a file that is gone) is an
+    # error of this mutation; what fails later is in the session (abort_error, the results, or interrupted).
+    configPresetImportStart(
+        file_id: ID!
+        selections: [ConfigPresetSelectionInput!]!
+        credentials: [ConfigPresetItemCredentialsInput!]
+        service_accounts: [ConfigPresetItemServiceAccountInput!]
+    ): ConfigPresetImportSession @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # From an interrupted import: back to the selection, with the file and the selection kept.
     configPresetImportSessionBackToSelection: ConfigPresetImportSession! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Partial import, from the screen of one type (the themes...): the full bundle is sent with each call, read in memory and never stored,

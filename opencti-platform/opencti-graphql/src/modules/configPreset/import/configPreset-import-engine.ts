@@ -48,7 +48,13 @@ import {
 import { writeConfigPresetImportReport } from './configPreset-import-report';
 import { withConfigPresetImportLock } from './configPreset-import-lock';
 import { endConfigPresetImportRunning, findConfigPresetImportRunning, startConfigPresetImportRunning, updateConfigPresetImportRunning } from './configPreset-import-running';
-import { applyConfigPresetImportEvent, applyConfigPresetImportRunEvent, readConfigPresetImportSession, toSessionSelections } from './configPreset-import-session-domain';
+import {
+  applyConfigPresetImportEvent,
+  applyConfigPresetImportRunEvent,
+  findConfigPresetImportSession,
+  readConfigPresetImportSession,
+  toSessionSelections,
+} from './configPreset-import-session-domain';
 import type { ConfigPresetImportCounts, ConfigPresetImportItemResult, ConfigPresetImportResultStatus } from './configPreset-import-session';
 import {
   CONFIG_PRESET_REASON_BUNDLE_REFUSED,
@@ -251,6 +257,8 @@ const realImport = async (
   items: ConfigPresetBundleItem[],
   selections: ConfigPresetSelectionInput[],
   itemOptions: ConfigPresetItemOptions,
+  // Called once the session is applying: what fails from then on is told by the session, not thrown to the caller
+  onStarted?: () => void,
 ): Promise<ConfigPresetImportOutput> => {
   const session = await readConfigPresetImportSession(context, user);
   // The import is on the pending zip of the session: another upload since (another tab) made this file missing
@@ -280,6 +288,7 @@ const realImport = async (
     throw err;
   }
   logApp.info('[CONFIG PRESET] Import started', { user_id: user.id, file_id: fileId, total: items.length });
+  onStarted?.();
   const importContext = context;
   // deferRefresh: the importers write without waiting for the search index to refresh, and refresh it once at the end (finalize below)
   const plan: ConfigPresetImportPlan = { created: new Set(), targets: new Map(), emailTemplateNames: new Set(), deferRefresh: true, ...itemOptions };
@@ -317,8 +326,11 @@ const realImport = async (
     }
   } catch (err) {
     if (results.length === 0) {
-      // An error before the first item: back to the draft, the error is returned. A failure here is only logged.
-      await applyConfigPresetImportRunEvent(importContext, user, startedAt, 'ABORT', undefined)
+      // An error before the first item: back to the draft, with the error, which the wizard shows (the import answered once it was applying).
+      // A failure here is only logged.
+      const reason = (err as { extensions?: { data?: { reason?: unknown } } })?.extensions?.data?.reason;
+      const abortError = { reason: typeof reason === 'string' ? reason : null, message: err instanceof Error ? err.message : String(err) };
+      await applyConfigPresetImportRunEvent(importContext, user, startedAt, 'ABORT', abortError)
         .catch((abortErr) => logApp.error('[CONFIG PRESET] The import session could not go back to the draft', { cause: abortErr }));
       await endConfigPresetImportRunning(user, startedAt, false);
       throw err;
@@ -380,8 +392,34 @@ const realImport = async (
   }
 };
 
+// The real import of the selection, under the platform-wide lock. It goes on if the browser disconnects: its context is detached from the request.
+const runConfigPresetImport = (
+  context: AuthContext,
+  user: AuthUser,
+  fileId: string,
+  selections: ConfigPresetSelectionInput[],
+  itemOptions: ConfigPresetItemOptions,
+  onStarted?: () => void,
+): Promise<ConfigPresetImportOutput> => {
+  const engineContext: AuthContext = { ...context, requestAbortSignal: undefined };
+  // The lock is taken first, before the zip is read and before any session read: a second import is refused at once
+  return withConfigPresetImportLock(engineContext, async (lock) => {
+    try {
+      // The import reads the zip itself, never the snapshot the preview kept: it writes what the file holds
+      const bundle = await readConfigPresetImportBundle(engineContext, user, fileId, { fresh: true });
+      const items = resolveImportItems(bundle, selections);
+      return await realImport(engineContext, user, lock, fileId, bundle, items, selections, itemOptions, onStarted);
+    } finally {
+      // What the import wrote changes what the preview says: the next one is computed again
+      dropConfigPresetImportCacheOfUser(user.id);
+      await dropConfigPresetImportRunsOfUser(user.id);
+    }
+  }, async (ctx) => (await findConfigPresetImportRunning(ctx, user)).running?.name);
+};
+
 // Applies the selected items of the pending zip one by one, required dependencies first, and returns the result of each:
 // the expected result for a dry run. A failed item never stops the next one. A real import runs under a platform-wide lock.
+// Holds the request as long as the import lasts: the wizard uses startConfigPresetImport.
 export const configPresetImport = async (
   context: AuthContext,
   user: AuthUser,
@@ -396,19 +434,38 @@ export const configPresetImport = async (
   if (isDryRun) {
     return computeConfigPresetImportDryRun(context, user, fileId, selections, itemOptions);
   }
-  // A real import goes on if the browser disconnects: its context is detached from the request
-  const engineContext: AuthContext = { ...context, requestAbortSignal: undefined };
-  // The lock is taken first, before the zip is read and before any session read: a second import is refused at once
-  return withConfigPresetImportLock(engineContext, async (lock) => {
-    try {
-      // The import reads the zip itself, never the snapshot the preview kept: it writes what the file holds
-      const bundle = await readConfigPresetImportBundle(engineContext, user, fileId, { fresh: true });
-      const items = resolveImportItems(bundle, selections);
-      return await realImport(engineContext, user, lock, fileId, bundle, items, selections, itemOptions);
-    } finally {
-      // What the import wrote changes what the preview says: the next one is computed again
-      dropConfigPresetImportCacheOfUser(user.id);
-      await dropConfigPresetImportRunsOfUser(user.id);
+  return runConfigPresetImport(context, user, fileId, selections, itemOptions);
+};
+
+// Starts the real import and answers once the session is applying, within seconds whatever the size of the bundle: the wizard follows the
+// session. What is refused before (an import that runs, a file that is gone, a selection that cannot be imported) is thrown here. What fails
+// after is in the session: back to the draft with its abort_error before the first item, else finished with the items that failed, or
+// interrupted when the node dies.
+export const startConfigPresetImport = async (
+  context: AuthContext,
+  user: AuthUser,
+  fileId: string,
+  selections: ConfigPresetSelectionInput[],
+  itemCredentials: ConfigPresetItemCredentialsInput[],
+  itemServiceAccounts: ConfigPresetItemServiceAccountInput[],
+) => {
+  checkConfigPresetImportAccess(context, user);
+  const itemOptions = toConfigPresetItemOptions(itemCredentials, itemServiceAccounts);
+  let isStarted = false;
+  let markStarted!: () => void;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  const running = runConfigPresetImport(context, user, fileId, selections, itemOptions, () => {
+    isStarted = true;
+    markStarted();
+  });
+  // Once started, nobody waits for it any more: an error is logged, the session holds the outcome
+  running.catch((err) => {
+    if (isStarted) {
+      logApp.error('[CONFIG PRESET] The import failed after it started', { cause: err, user_id: user.id, file_id: fileId });
     }
-  }, async (ctx) => (await findConfigPresetImportRunning(ctx, user)).running?.name);
+  });
+  await Promise.race([started, running]);
+  return findConfigPresetImportSession(context, user);
 };

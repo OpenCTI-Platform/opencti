@@ -4664,6 +4664,12 @@ export type ConfigPresetExportableType = {
   lockedByEnterpriseEdition: Scalars['Boolean']['output'];
 };
 
+export type ConfigPresetImportAbortError = {
+  __typename?: 'ConfigPresetImportAbortError';
+  message: Scalars['String']['output'];
+  reason?: Maybe<Scalars['String']['output']>;
+};
+
 export type ConfigPresetImportCounts = {
   __typename?: 'ConfigPresetImportCounts';
   created: Scalars['Int']['output'];
@@ -4808,6 +4814,7 @@ export type ConfigPresetImportRunningDetails = {
 
 export type ConfigPresetImportSession = {
   __typename?: 'ConfigPresetImportSession';
+  abort_error?: Maybe<ConfigPresetImportAbortError>;
   available_events: Array<ConfigPresetImportSessionEvent>;
   counts?: Maybe<ConfigPresetImportCounts>;
   file_id: Scalars['ID']['output'];
@@ -18028,6 +18035,7 @@ export type Mutation = {
   configPresetImportSessionBackToSelection: ConfigPresetImportSession;
   configPresetImportSessionClear: Scalars['Boolean']['output'];
   configPresetImportSessionSave: ConfigPresetImportSession;
+  configPresetImportStart?: Maybe<ConfigPresetImportSession>;
   configPresetImportUpload: File;
   configPresetPartialImport: ConfigPresetPartialImportOutput;
   configPresetPartialImportPreview: ConfigPresetPartialImportPreview;
@@ -18881,6 +18889,14 @@ export type MutationConfigPresetImportSessionSaveArgs = {
   file_id: Scalars['ID']['input'];
   revision: Scalars['Int']['input'];
   selections: Array<ConfigPresetSelectionInput>;
+};
+
+
+export type MutationConfigPresetImportStartArgs = {
+  credentials?: InputMaybe<Array<ConfigPresetItemCredentialsInput>>;
+  file_id: Scalars['ID']['input'];
+  selections: Array<ConfigPresetSelectionInput>;
+  service_accounts?: InputMaybe<Array<ConfigPresetItemServiceAccountInput>>;
 };
 
 
@@ -42268,6 +42284,7 @@ export type ResolversTypes = ResolversObject<{
   ConfigPresetExportableItemConnection: ResolverTypeWrapper<ConfigPresetExportableItemConnection>;
   ConfigPresetExportableItemEdge: ResolverTypeWrapper<ConfigPresetExportableItemEdge>;
   ConfigPresetExportableType: ResolverTypeWrapper<ConfigPresetExportableType>;
+  ConfigPresetImportAbortError: ResolverTypeWrapper<ConfigPresetImportAbortError>;
   ConfigPresetImportCounts: ResolverTypeWrapper<ConfigPresetImportCounts>;
   ConfigPresetImportCredential: ResolverTypeWrapper<ConfigPresetImportCredential>;
   ConfigPresetImportExpected: ResolverTypeWrapper<ConfigPresetImportExpected>;
@@ -43535,6 +43552,7 @@ export type ResolversParentTypes = ResolversObject<{
   ConfigPresetExportableItemConnection: ConfigPresetExportableItemConnection;
   ConfigPresetExportableItemEdge: ConfigPresetExportableItemEdge;
   ConfigPresetExportableType: ConfigPresetExportableType;
+  ConfigPresetImportAbortError: ConfigPresetImportAbortError;
   ConfigPresetImportCounts: ConfigPresetImportCounts;
   ConfigPresetImportCredential: ConfigPresetImportCredential;
   ConfigPresetImportExpected: ConfigPresetImportExpected;
@@ -46019,6 +46037,11 @@ export type ConfigPresetExportableTypeResolvers<ContextType = any, ParentType ex
   lockedByEnterpriseEdition?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
+export type ConfigPresetImportAbortErrorResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportAbortError'] = ResolversParentTypes['ConfigPresetImportAbortError']> = ResolversObject<{
+  message?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  reason?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
 export type ConfigPresetImportCountsResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportCounts'] = ResolversParentTypes['ConfigPresetImportCounts']> = ResolversObject<{
   created?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   failed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
@@ -46125,6 +46148,7 @@ export type ConfigPresetImportRunningDetailsResolvers<ContextType = any, ParentT
 }>;
 
 export type ConfigPresetImportSessionResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportSession'] = ResolversParentTypes['ConfigPresetImportSession']> = ResolversObject<{
+  abort_error?: Resolver<Maybe<ResolversTypes['ConfigPresetImportAbortError']>, ParentType, ContextType>;
   available_events?: Resolver<Array<ResolversTypes['ConfigPresetImportSessionEvent']>, ParentType, ContextType>;
   counts?: Resolver<Maybe<ResolversTypes['ConfigPresetImportCounts']>, ParentType, ContextType>;
   file_id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
@@ -50932,6 +50956,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   configPresetImportSessionBackToSelection?: Resolver<ResolversTypes['ConfigPresetImportSession'], ParentType, ContextType>;
   configPresetImportSessionClear?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType, Partial<MutationConfigPresetImportSessionClearArgs>>;
   configPresetImportSessionSave?: Resolver<ResolversTypes['ConfigPresetImportSession'], ParentType, ContextType, RequireFields<MutationConfigPresetImportSessionSaveArgs, 'file_id' | 'revision' | 'selections'>>;
+  configPresetImportStart?: Resolver<Maybe<ResolversTypes['ConfigPresetImportSession']>, ParentType, ContextType, RequireFields<MutationConfigPresetImportStartArgs, 'file_id' | 'selections'>>;
   configPresetImportUpload?: Resolver<ResolversTypes['File'], ParentType, ContextType, RequireFields<MutationConfigPresetImportUploadArgs, 'file'>>;
   configPresetPartialImport?: Resolver<ResolversTypes['ConfigPresetPartialImportOutput'], ParentType, ContextType, RequireFields<MutationConfigPresetPartialImportArgs, 'file' | 'items' | 'type'>>;
   configPresetPartialImportPreview?: Resolver<ResolversTypes['ConfigPresetPartialImportPreview'], ParentType, ContextType, RequireFields<MutationConfigPresetPartialImportPreviewArgs, 'file' | 'type'>>;
@@ -57398,6 +57423,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   ConfigPresetExportableItemConnection?: ConfigPresetExportableItemConnectionResolvers<ContextType>;
   ConfigPresetExportableItemEdge?: ConfigPresetExportableItemEdgeResolvers<ContextType>;
   ConfigPresetExportableType?: ConfigPresetExportableTypeResolvers<ContextType>;
+  ConfigPresetImportAbortError?: ConfigPresetImportAbortErrorResolvers<ContextType>;
   ConfigPresetImportCounts?: ConfigPresetImportCountsResolvers<ContextType>;
   ConfigPresetImportCredential?: ConfigPresetImportCredentialResolvers<ContextType>;
   ConfigPresetImportExpected?: ConfigPresetImportExpectedResolvers<ContextType>;

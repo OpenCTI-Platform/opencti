@@ -7,7 +7,7 @@ import {
   findConfigPresetImportRun,
   configPresetImportPreviewStart,
 } from './import/configPreset-import-domain';
-import { configPresetImport, findConfigPresetImportDryRunResult, startConfigPresetImportDryRun } from './import/configPreset-import-engine';
+import { configPresetImport, findConfigPresetImportDryRunResult, startConfigPresetImport, startConfigPresetImportDryRun } from './import/configPreset-import-engine';
 import {
   backToConfigPresetImportSelection,
   clearConfigPresetImportSession,
@@ -67,6 +67,9 @@ const configPresetResolvers: Resolvers = {
     },
     configPresetImportPreviewStart: (_, { file_id, restart }, context) => {
       return configPresetImportPreviewStart(context, context.user!, file_id, restart ?? false);
+    },
+    configPresetImportStart: (_, { file_id, selections, credentials, service_accounts }, context) => {
+      return startConfigPresetImport(context, context.user!, file_id, selections, credentials ?? [], service_accounts ?? []);
     },
     configPresetImportDryRunStart: (_, { file_id, selections, credentials, service_accounts }, context) => {
       return startConfigPresetImportDryRun(context, context.user!, file_id, selections, credentials ?? [], service_accounts ?? []);

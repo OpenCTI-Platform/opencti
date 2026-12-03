@@ -2285,6 +2285,11 @@ type ConfigPresetExportableType {
   lockedByEnterpriseEdition: Boolean!
 }
 
+type ConfigPresetImportAbortError {
+  message: String!
+  reason: String
+}
+
 type ConfigPresetImportCounts {
   created: Int!
   failed: Int!
@@ -2415,6 +2420,7 @@ type ConfigPresetImportRunningDetails {
 }
 
 type ConfigPresetImportSession {
+  abort_error: ConfigPresetImportAbortError
   available_events: [ConfigPresetImportSessionEvent!]!
   counts: ConfigPresetImportCounts
   file_id: ID!
@@ -9467,6 +9473,7 @@ type Mutation {
   configPresetImportSessionBackToSelection: ConfigPresetImportSession!
   configPresetImportSessionClear(delete_file: Boolean): Boolean!
   configPresetImportSessionSave(file_id: ID!, revision: Int!, selections: [ConfigPresetSelectionInput!]!): ConfigPresetImportSession!
+  configPresetImportStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportSession
   configPresetImportUpload(file: Upload!): File!
   configPresetPartialImport(credentials: [ConfigPresetItemCredentialsInput!], file: Upload!, item_modes: [ConfigPresetItemModeInput!], items: [ID!]!, scope: String, service_accounts: [ConfigPresetItemServiceAccountInput!], type: ID!): ConfigPresetPartialImportOutput!
   configPresetPartialImportPreview(file: Upload!, scope: String, type: ID!): ConfigPresetPartialImportPreview!
