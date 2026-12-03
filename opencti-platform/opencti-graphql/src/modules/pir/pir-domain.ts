@@ -49,6 +49,7 @@ import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
 import { createPirRelation, serializePir, updatePirExplanations } from './pir-utils';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
+import { validatePirCriteria } from './pir-validation';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
 import { ABSTRACT_STIX_REF_RELATIONSHIP, ENTITY_TYPE_CONTAINER } from '../../schema/general';
 import { addDynamicFromAndToToFilters, addFilter, extractFilterKeyValues, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
@@ -198,6 +199,8 @@ export const findPirContainers = async (
 
 export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAddInput) => {
   await checkEnterpriseEdition(context);
+  // Criteria must be valid before anything else is checked or created
+  await validatePirCriteria(context, user, input.pir_type, input.pir_criteria);
   // Pir filters are evaluated on stream events, they must be compatible with stix matching
   await validateFilterGroupForStixMatch(context, user, input.pir_filters);
   // -- create Pir --
