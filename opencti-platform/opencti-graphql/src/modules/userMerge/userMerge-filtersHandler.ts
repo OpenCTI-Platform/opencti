@@ -18,9 +18,20 @@ import {
 
 export const USER_MERGE_FILTERS_HANDLER = 'filter-user-references';
 
-interface PirCriterion {
+/** A rule of a stored PIR criterion, its filter group is a serialized string. */
+interface PirRule {
+  kind?: string;
+  subject_side?: string;
   filters: string;
-  weight: number;
+}
+
+/** A stored PIR criterion: only its rules hold filters, the other fields are kept as they are. */
+interface PirCriterion {
+  id?: string;
+  weight?: number;
+  subject_types?: string[];
+  mode?: string;
+  rules: PirRule[];
 }
 
 /**
@@ -36,8 +47,6 @@ type RewriteRejection = 'unparsable' | 'textual';
 interface TargetRewrite {
   candidate: UserMergeRewriteCandidate;
   doc: Record<string, unknown>;
-  /** PIR criteria that became identical once remapped and were folded into one. */
-  mergedCriteria: number;
 }
 
 export type { TargetRewrite };
@@ -80,32 +89,11 @@ const isActive = (target: UserMergeFilterTarget, source: Record<string, any>): b
 };
 
 /**
- * Fold the criteria a remap made identical, keeping the highest weight.
+ * The PIR criteria path: remap the filters of every rule of every criterion.
  *
- * `computePirScore` counts a match once per distinct filter string but divides by the sum of
- * every criterion weight, so two criteria that differed only by the user they named would
- * deflate every score of that PIR once merged into the same string. Keeping the highest weight
- * rather than the sum leaves the PIR's scale untouched; the operator is alerted either way,
- * because no arithmetic here can guess what the two criteria were meant to weigh together.
- */
-const foldCriteria = (criteria: PirCriterion[]): { criteria: PirCriterion[]; merged: number } => {
-  const byFilters = new Map<string, PirCriterion>();
-  let merged = 0;
-  criteria.forEach((criterion) => {
-    const existing = byFilters.get(criterion.filters);
-    if (!existing) {
-      byFilters.set(criterion.filters, criterion);
-      return;
-    }
-    merged += 1;
-    byFilters.set(criterion.filters, { ...existing, weight: Math.max(existing.weight, criterion.weight) });
-  });
-  return { criteria: Array.from(byFilters.values()), merged };
-};
-
-/**
- * The PIR criteria path: remap each criterion's own filter, then fold the ones a remap made
- * identical. Exported because this is where the merge can silently change a PIR's scoring.
+ * Criteria that became identical once remapped are deliberately not folded: each criterion is
+ * scored by its own id, so two identical criteria cannot deflate a score, and dropping one would
+ * orphan the explanations that point to its id.
  */
 export const rewriteUserInPirCriteria = (
   candidate: UserMergeRewriteCandidate,
@@ -120,23 +108,33 @@ export const rewriteUserInPirCriteria = (
   let changed = false;
   let rejection: RewriteRejection | undefined;
   const remapped: PirCriterion[] = criteria.map((criterion: PirCriterion) => {
-    const raw = criterion?.filters;
-    if (typeof raw !== 'string' || !raw.includes(sourceId)) {
+    if (!Array.isArray(criterion?.rules)) {
       return criterion;
     }
-    const result = remapUserInJsonString(raw, sourceId, targetId);
-    if (!result.changed) {
-      rejection = result.parsed ? 'textual' : 'unparsable';
-      return criterion;
-    }
-    changed = true;
-    return { ...criterion, filters: result.json };
+
+    return {
+      ...criterion,
+      rules: criterion.rules.map((rule: PirRule) => {
+        const raw = rule?.filters;
+        if (typeof raw !== 'string' || !raw.includes(sourceId)) {
+          return rule;
+        }
+        const result = remapUserInJsonString(raw, sourceId, targetId);
+        if (!result.changed) {
+          rejection = result.parsed ? 'textual' : 'unparsable';
+          return rule;
+        }
+        changed = true;
+
+        return { ...rule, filters: result.json };
+      }),
+    };
   });
   if (!changed) {
     return rejection;
   }
-  const folded = foldCriteria(remapped);
-  return { candidate, doc: { [target.path]: folded.criteria }, mergedCriteria: folded.merged };
+
+  return { candidate, doc: { [target.path]: remapped } };
 };
 
 const rewriteField = (
@@ -153,7 +151,7 @@ const rewriteField = (
   if (!result.changed) {
     return result.parsed ? 'textual' : 'unparsable';
   }
-  return { candidate, doc: { [target.path]: result.json }, mergedCriteria: 0 };
+  return { candidate, doc: { [target.path]: result.json } };
 };
 
 /**
@@ -213,14 +211,6 @@ const alertsForTarget = (target: UserMergeFilterTarget, outcome: TargetOutcome):
       register_row_id: target.registerRow,
       kind: 'rights',
       message: `${outcome.textual} ${target.entityType}(s) mention the source id inside a ${target.path} value rather than as one, and were left untouched: review them by hand`,
-    });
-  }
-  const mergedCriteria = outcome.rewrites.reduce((total, rewrite) => total + rewrite.mergedCriteria, 0);
-  if (mergedCriteria > 0) {
-    alerts.push({
-      register_row_id: target.registerRow,
-      kind: 'rights',
-      message: `${mergedCriteria} PIR criteria became identical once remapped and were folded into one, keeping the highest weight: review the PIR weighting`,
     });
   }
   return alerts;

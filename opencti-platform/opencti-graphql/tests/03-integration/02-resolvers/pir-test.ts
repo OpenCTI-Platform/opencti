@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { now } from 'moment';
 import { ADMIN_USER, buildStandardUser, ONE_MINUTE, testContext } from '../../utils/testQuery';
 import { queryAsAdmin } from '../../utils/testQueryHelper';
-import { FilterMode, FilterOperator, PirType, StatsOperation } from '../../../src/generated/graphql';
+import { FilterMode, FilterOperator, PirRuleKind, PirSubjectSide, PirType, StatsOperation } from '../../../src/generated/graphql';
 import { SYSTEM_USER } from '../../../src/utils/access';
 import { internalLoadById, pageEntitiesConnection, pageRelationsConnection } from '../../../src/database/middleware-loader';
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
@@ -38,8 +38,16 @@ const LIST_QUERY = gql`
           pir_type
           pir_filters
           pir_criteria {
+            id
+            name
             weight
-            filters
+            subject_types
+            mode
+            rules {
+              kind
+              subject_side
+              filters
+            }
           }
         }
       }
@@ -72,8 +80,7 @@ const LIST_RELS_QUERY = gql`
                 author_id
               }
               criterion {
-                filters
-                weight
+                id
               }
             }
             pir_score
@@ -92,8 +99,16 @@ const READ_QUERY = gql`
       name
       pir_type
       pir_criteria {
+        id
+        name
         weight
-        filters
+        subject_types
+        mode
+        rules {
+          kind
+          subject_side
+          filters
+        }
       }
       pir_filters
     }
@@ -111,7 +126,7 @@ const MALWARE_QUERY = gql`
         last_pir_score_date
         pir_explanation {
           criterion {
-            filters
+            id
           }
         }
       }
@@ -119,7 +134,11 @@ const MALWARE_QUERY = gql`
   }
 `;
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
 describe('PIR resolver standard behavior', () => {
+  let pirCriteria1: Array<{ id: string }> = [];
+  let pirCriteria2: Array<{ id: string }> = [];
   let pirInternalId1: string = '';
   let pirInternalId2: string = '';
   let flaggedElementId: string = '';
@@ -146,6 +165,19 @@ describe('PIR resolver standard behavior', () => {
           id
           standard_id
           name
+          pir_type
+          pir_criteria {
+            id
+            name
+            weight
+            subject_types
+            mode
+            rules {
+              kind
+              subject_side
+              filters
+            }
+          }
         }
       }
     `;
@@ -153,7 +185,7 @@ describe('PIR resolver standard behavior', () => {
     const PIR_TO_CREATE_1 = {
       input: {
         name: 'MyPir1',
-        pir_type: PirType.ThreatLandscape,
+        pir_type: PirType.ThreatCustom,
         pir_rescan_days: 30,
         pir_filters: {
           mode: FilterMode.And,
@@ -164,24 +196,41 @@ describe('PIR resolver standard behavior', () => {
         },
         pir_criteria: [
           {
+            name: 'Ransomware',
             weight: 2,
-            filters: {
-              mode: FilterMode.And,
-              filterGroups: [],
-              filters: [
-                { key: ['toId'], values: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] },
-              ],
-            },
+            subject_types: ['Malware'],
+            mode: FilterMode.And,
+            rules: [
+              {
+                kind: PirRuleKind.Entity,
+                filters: {
+                  mode: FilterMode.And,
+                  filterGroups: [],
+                  filters: [
+                    { key: ['entity_type'], values: ['Malware'] },
+                  ],
+                },
+              },
+            ],
           },
           {
+            name: 'Targets finance',
             weight: 1,
-            filters: {
-              mode: FilterMode.And,
-              filterGroups: [],
-              filters: [
-                { key: ['toId'], values: ['d17360d5-0b58-4a21-bebc-84aa5a3f32b4'] },
-              ],
-            },
+            subject_types: ['Malware'],
+            mode: FilterMode.And,
+            rules: [
+              {
+                kind: PirRuleKind.Relationship,
+                subject_side: PirSubjectSide.From,
+                filters: {
+                  mode: FilterMode.And,
+                  filterGroups: [],
+                  filters: [
+                    { key: ['toId'], values: ['d17360d5-0b58-4a21-bebc-84aa5a3f32b4'] },
+                  ],
+                },
+              },
+            ],
           },
         ],
       },
@@ -200,24 +249,42 @@ describe('PIR resolver standard behavior', () => {
         },
         pir_criteria: [
           {
+            name: 'Targets finance',
             weight: 1,
-            filters: {
-              mode: FilterMode.And,
-              filterGroups: [],
-              filters: [
-                { key: ['toId'], values: ['d17360d5-0b58-4a21-bebc-84aa5a3f32b4'] }, // this id is also present in pir1 criteria
-              ],
-            },
+            subject_types: ['Malware'],
+            mode: FilterMode.And,
+            rules: [
+              {
+                kind: PirRuleKind.Relationship,
+                subject_side: PirSubjectSide.From,
+                filters: {
+                  mode: FilterMode.And,
+                  filterGroups: [],
+                  filters: [
+                    { key: ['toId'], values: ['d17360d5-0b58-4a21-bebc-84aa5a3f32b4'] }, // this id is also present in pir1 criteria
+                  ],
+                },
+              },
+            ],
           },
           {
+            name: 'Targets energy',
             weight: 1,
-            filters: {
-              mode: FilterMode.And,
-              filterGroups: [],
-              filters: [
-                { key: ['toId'], values: ['527e5e30-02c5-4ba9-a698-45954d1f3763'] },
-              ],
-            },
+            subject_types: ['Malware'],
+            mode: FilterMode.And,
+            rules: [
+              {
+                kind: PirRuleKind.Relationship,
+                subject_side: PirSubjectSide.From,
+                filters: {
+                  mode: FilterMode.And,
+                  filterGroups: [],
+                  filters: [
+                    { key: ['toId'], values: ['527e5e30-02c5-4ba9-a698-45954d1f3763'] },
+                  ],
+                },
+              },
+            ],
           },
         ],
       },
@@ -234,8 +301,28 @@ describe('PIR resolver standard behavior', () => {
     expect(pir1.data?.pirAdd).not.toBeNull();
     expect(pir1.data?.pirAdd.name).toEqual('MyPir1');
     pirInternalId1 = pir1.data?.pirAdd.id;
+    // each criterion has its own generated id and keeps its name, weight, subject types, mode and rules
+    const [criterion1, criterion2] = pir1.data?.pirAdd.pir_criteria ?? [];
+    expect(pir1.data?.pirAdd.pir_type).toEqual(PirType.ThreatCustom);
+    expect(criterion1.id).toMatch(UUID_REGEX);
+    expect(criterion2.id).toMatch(UUID_REGEX);
+    expect(criterion1.id).not.toEqual(criterion2.id);
+    expect(criterion1.name).toEqual('Ransomware');
+    expect(criterion1.weight).toEqual(2);
+    expect(criterion1.subject_types).toEqual(['Malware']);
+    expect(criterion1.mode).toEqual(FilterMode.And);
+    expect(criterion1.rules.length).toEqual(1);
+    expect(criterion1.rules[0].kind).toEqual(PirRuleKind.Entity);
+    expect(criterion1.rules[0].subject_side).toBeNull();
+    expect(JSON.parse(criterion1.rules[0].filters)).toEqual(PIR_TO_CREATE_1.input.pir_criteria[0].rules[0].filters);
+    expect(criterion2.name).toEqual('Targets finance');
+    expect(criterion2.rules[0].kind).toEqual(PirRuleKind.Relationship);
+    expect(criterion2.rules[0].subject_side).toEqual(PirSubjectSide.From);
+    expect(JSON.parse(criterion2.rules[0].filters)).toEqual(PIR_TO_CREATE_1.input.pir_criteria[1].rules[0].filters);
+    pirCriteria1 = pir1.data?.pirAdd.pir_criteria;
     expect(pir2.data?.pirAdd.name).toEqual('MyPir2');
     pirInternalId2 = pir2.data?.pirAdd.id;
+    pirCriteria2 = pir2.data?.pirAdd.pir_criteria;
     // reset cache for Pir
     resetCacheForEntity(ENTITY_TYPE_PIR);
   });
@@ -258,7 +345,7 @@ describe('PIR resolver standard behavior', () => {
       filterGroups: [],
       filters: [{ key: ['regardingOf'], values: [{ key: 'id', values: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] }] }],
     };
-    const addPir = (pirFilters: typeof validFilters | typeof invalidFilters, criterionFilters: typeof validFilters | typeof invalidFilters) => queryAsAdmin({
+    const addPir = (pirFilters: typeof validFilters | typeof invalidFilters, criterionFilters: typeof validFilters) => queryAsAdmin({
       query: CREATE_QUERY,
       variables: {
         input: {
@@ -266,16 +353,19 @@ describe('PIR resolver standard behavior', () => {
           pir_type: PirType.ThreatLandscape,
           pir_rescan_days: 0,
           pir_filters: pirFilters,
-          pir_criteria: [{ weight: 1, filters: criterionFilters }],
+          pir_criteria: [{
+            name: 'Invalid',
+            weight: 1,
+            subject_types: ['Malware'],
+            mode: FilterMode.And,
+            rules: [{ kind: PirRuleKind.Relationship, subject_side: PirSubjectSide.From, filters: criterionFilters }],
+          }],
         },
       },
     });
     // Invalid Pir filters
     const pirFiltersResult = await addPir(invalidFilters, validFilters);
     expect(pirFiltersResult.errors?.[0].message).toEqual('Stix filtering is not compatible with the provided filter key');
-    // Invalid criterion filters
-    const criterionResult = await addPir({ ...validFilters, filters: [] }, invalidFilters);
-    expect(criterionResult.errors?.[0].message).toEqual('Stix filtering is not compatible with the provided filter key');
   });
 
   it('should pir loaded by internal id', async () => {
@@ -283,10 +373,13 @@ describe('PIR resolver standard behavior', () => {
     expect(queryResult).not.toBeNull();
     expect(queryResult.data?.pir).not.toBeNull();
     expect(queryResult.data?.pir.id).toEqual(pirInternalId1);
-    expect(queryResult.data?.pir.pir_type).toEqual(PirType.ThreatLandscape);
+    expect(queryResult.data?.pir.pir_type).toEqual(PirType.ThreatCustom);
     expect(queryResult.data?.pir.pir_criteria.length).toEqual(2);
+    expect(queryResult.data?.pir.pir_criteria[0].id).toEqual(pirCriteria1[0].id);
+    expect(queryResult.data?.pir.pir_criteria[0].name).toEqual('Ransomware');
     expect(queryResult.data?.pir.pir_criteria[0].weight).toEqual(2);
-    expect(JSON.parse(queryResult.data?.pir.pir_criteria[0].filters).filters[0].key[0]).toEqual('toId');
+    expect(queryResult.data?.pir.pir_criteria[1].name).toEqual('Targets finance');
+    expect(JSON.parse(queryResult.data?.pir.pir_criteria[1].rules[0].filters).filters[0].key[0]).toEqual('toId');
   });
 
   it('should list pirs', async () => {
@@ -362,16 +455,8 @@ describe('PIR resolver standard behavior', () => {
       }
     `;
     const relationshipId = 'relationship1';
-    const matchingCriteria = {
-      filters: {
-        mode: FilterMode.And,
-        filters: [
-          { key: ['toId'], values: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] },
-        ],
-        filterGroups: [],
-      },
-      weight: 2,
-    };
+    // the criterion "Ransomware" of the first Pir, weight 2 out of 3
+    const matchingCriteria = [pirCriteria1[0].id];
     await queryAsAdmin({
       query: FLAG_QUERY,
       variables: { id: pirInternalId1, input: { relationshipId, sourceId: flaggedElementId, matchingCriteria, relationshipAuthorId } },
@@ -412,7 +497,7 @@ describe('PIR resolver standard behavior', () => {
     expect(flagStartDatetime < malwareQueryResult.data?.malware.refreshed_at).toBeTruthy();
     expect(malwareQueryResult.data?.malware.pirInformation.pir_score).toEqual(67);
     expect(malwareQueryResult.data?.malware.pirInformation.pir_explanation.length).toEqual(1);
-    expect(malwareQueryResult.data?.malware.pirInformation.pir_explanation[0].criterion.filters).toEqual(JSON.stringify(matchingCriteria.filters));
+    expect(malwareQueryResult.data?.malware.pirInformation.pir_explanation[0].criterion.id).toEqual(pirCriteria1[0].id);
   });
 
   it('should display top sources distribution for in-pir relationships', async () => {
@@ -608,25 +693,15 @@ describe('PIR resolver standard behavior', () => {
       }
     `;
     const relationshipId = 'relationship2';
-    // a criteria matching both Pir1 and Pir2
-    const matchingCriteria = {
-      filters: {
-        mode: FilterMode.And,
-        filterGroups: [],
-        filters: [
-          { key: ['toId'], values: ['d17360d5-0b58-4a21-bebc-84aa5a3f32b4'] },
-        ],
-      },
-      weight: 1,
-    };
+    // the "Targets finance" criterion of each Pir, both on the same target
     await Promise.all([
       queryAsAdmin({
         query: FLAG_QUERY,
-        variables: { id: pirInternalId1, input: { relationshipId, sourceId: flaggedElementId, matchingCriteria } },
+        variables: { id: pirInternalId1, input: { relationshipId, sourceId: flaggedElementId, matchingCriteria: [pirCriteria1[1].id] } },
       }),
       queryAsAdmin({
         query: FLAG_QUERY,
-        variables: { id: pirInternalId2, input: { relationshipId, sourceId: flaggedElementId, matchingCriteria } },
+        variables: { id: pirInternalId2, input: { relationshipId, sourceId: flaggedElementId, matchingCriteria: [pirCriteria2[0].id] } },
       }),
     ]);
     // Verify the in-pir rel has been updated

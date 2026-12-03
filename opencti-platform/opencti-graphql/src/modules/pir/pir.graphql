@@ -1,6 +1,27 @@
-type PirCriterion {
+enum PirRuleKind {
+    entity
+    relationship
+    container
+}
+
+enum PirSubjectSide {
+    from
+    to
+}
+
+type PirRule {
+    kind: PirRuleKind!
+    subject_side: PirSubjectSide
     filters: String!
+}
+
+type PirCriterion {
+    id: ID!
+    name: String!
     weight: Int!
+    subject_types: [String!]!
+    mode: FilterMode!
+    rules: [PirRule!]!
 }
 
 type PirScore {
@@ -19,9 +40,12 @@ type PirDependency {
     element_id: ID!
     author_id: ID
 }
+type PirExplanationCriterion {
+    id: ID!
+}
 type PirExplanation {
     dependencies: [PirDependency!]!
-    criterion: PirCriterion!
+    criterion: PirExplanationCriterion!
 }
 type PirInformation {
     pir_score: Int!
@@ -195,9 +219,18 @@ type Query {
 }
 
 # Mutations inputs
-input PirCriterionInput {
-    weight: Int!
+input PirRuleInput {
+    kind: PirRuleKind!
+    subject_side: PirSubjectSide
     filters: FilterGroup!
+}
+
+input PirCriterionInput {
+    name: String!
+    weight: Int!
+    subject_types: [String!]!
+    mode: FilterMode!
+    rules: [PirRuleInput!]!
 }
 
 # Used in StixRefRelationshipAddInput
@@ -206,8 +239,8 @@ input PirDependencyInput {
     author_id: ID
 }
 input PirExplanationInput {
+    criterion_id: ID!
     dependencies: [PirDependencyInput!]!
-    criterion: PirCriterionInput!
 }
 
 input PirAddInput {
@@ -223,7 +256,7 @@ input PirAddInput {
 input PirFlagElementInput {
     relationshipId: ID!
     sourceId: ID!
-    matchingCriteria: [PirCriterionInput!]!
+    matchingCriteria: [ID!]!
     relationshipAuthorId: ID
 }
 

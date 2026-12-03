@@ -116,13 +116,20 @@ describe('userMerge filters handler', () => {
       expect(alertsAbout(plan.alerts, 'at rest')).toHaveLength(0);
     });
 
-    // computePirScore divides by the sum of every criterion weight, so a fold changes the scale
-    // of every score of that PIR: the operator has to know.
-    it('should report the PIR criteria a remap folded into one', async () => {
+    it('should plan the rewrite of a user id held by a PIR rule filter', async () => {
       const pir = targetNamed('pir-criteria-filters');
-      stage(pir, [{ pir_criteria: [{ filters: filterGroup([SOURCE]), weight: 2 }, { filters: filterGroup([TARGET]), weight: 5 }] }]);
+      stage(pir, [{
+        pir_criteria: [{
+          id: 'c1',
+          weight: 2,
+          subject_types: ['Malware'],
+          mode: 'and',
+          rules: [{ kind: 'entity', filters: filterGroup([SOURCE]) }],
+        }],
+      }]);
       const plan = await userMergeFiltersHandler.compute(handlerContext);
-      expect(alertsAbout(plan.alerts, 'folded into one')).toHaveLength(1);
+      expect(changeFor(plan, pir.registerRow).count).toEqual(1);
+      expect(plan.alerts).toEqual([]);
     });
 
     it('should leave a PIR whose criteria are not a list alone', async () => {
