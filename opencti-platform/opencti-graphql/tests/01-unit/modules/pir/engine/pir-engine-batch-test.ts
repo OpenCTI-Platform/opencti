@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { collectCandidates, prepareBatch } from '../../../../../src/modules/pir/engine/pir-engine-batch';
+import { collectCandidates, containerChangedObjectIds, containerMembershipChangedObjectIds, prepareBatch } from '../../../../../src/modules/pir/engine/pir-engine-batch';
 import { STIX_EXT_OCTI } from '../../../../../src/types/stix-2-1-extensions';
 import { logApp } from '../../../../../src/config/conf';
 import {
@@ -226,5 +226,175 @@ describe('Pir engine: collectCandidates()', () => {
     const { containerObjectStandardIds } = collectCandidates(prepareBatch([buildEvent('create', report)]), pir);
 
     expect(containerObjectStandardIds.size).toBe(0);
+  });
+});
+
+describe('Pir engine: containerMembershipChangedObjectIds()', () => {
+  const previous = buildEntityStix(
+    REPORT,
+    {
+      description: 'before',
+      object_refs: [MALWARE.standardId],
+    },
+  );
+
+  it('a description-only update changes no membership', () => {
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId],
+      },
+    );
+    const [report] = prepareBatch([buildUpdateEvent(previous, current)]);
+
+    expect(report.membershipKnown).toBe(true);
+    expect(containerMembershipChangedObjectIds(report)).toEqual([]);
+  });
+
+  it('an update with an object patch changes only the patched objects, even with an attribute change', () => {
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId, SECTOR.standardId],
+      },
+    );
+    const [report] = prepareBatch([buildUpdateEvent(previous, current)]);
+
+    expect(containerMembershipChangedObjectIds(report)).toEqual([SECTOR.standardId]);
+  });
+
+  it('a create changes all the objects, inferred included', () => {
+    const report = buildEntityStix(
+      REPORT,
+      { object_refs: [MALWARE.standardId] },
+      { object_refs_inferred: [ATTACK_PATTERN.standardId] },
+    );
+    const [element] = prepareBatch([buildEvent('create', report)]);
+
+    expect(element.membershipKnown).toBe(false);
+    expect(containerMembershipChangedObjectIds(element).sort()).toEqual([ATTACK_PATTERN.standardId, MALWARE.standardId].sort());
+  });
+
+  it('a delete changes all the objects', () => {
+    const [report] = prepareBatch([buildEvent('delete', previous)]);
+
+    expect(containerMembershipChangedObjectIds(report)).toEqual([MALWARE.standardId]);
+  });
+
+  it('an update without patches changes all the objects (membership unknown)', () => {
+    const [report] = prepareBatch([buildEvent('update', previous)]);
+
+    expect(report.membershipKnown).toBe(false);
+    expect(containerMembershipChangedObjectIds(report)).toEqual([MALWARE.standardId]);
+  });
+
+  it('an update whose reverse patch cannot be replayed changes all the objects (membership unknown)', () => {
+    const warn = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+    const event = buildEvent(
+      'update',
+      previous,
+      {
+        patch: [{
+          op: 'replace',
+          path: '/description',
+          value: 'before',
+        }],
+        reverse_patch: [{
+          op: 'remove',
+          path: '/missing/path',
+        }],
+      },
+    );
+    const [report] = prepareBatch([event]);
+    warn.mockRestore();
+
+    expect(report.membershipKnown).toBe(false);
+    expect(containerMembershipChangedObjectIds(report)).toEqual([MALWARE.standardId]);
+  });
+
+  it('a create then an update in one batch changes all the objects', () => {
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId],
+      },
+    );
+    const [report] = prepareBatch([
+      buildEvent('create', previous),
+      buildUpdateEvent(previous, current),
+    ]);
+
+    expect(report.membershipKnown).toBe(false);
+    expect(containerMembershipChangedObjectIds(report)).toEqual([MALWARE.standardId]);
+  });
+
+  it('two updates with patches in one batch keep the membership known', () => {
+    const middle = buildEntityStix(
+      REPORT,
+      {
+        description: 'before',
+        object_refs: [MALWARE.standardId, SECTOR.standardId],
+      },
+    );
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId, SECTOR.standardId],
+      },
+    );
+    const [report] = prepareBatch([
+      buildUpdateEvent(previous, middle),
+      buildUpdateEvent(middle, current),
+    ]);
+
+    expect(report.membershipKnown).toBe(true);
+    expect(containerMembershipChangedObjectIds(report)).toEqual([SECTOR.standardId]);
+  });
+
+  it('a non-container element has no membership', () => {
+    const [malware] = prepareBatch([buildEvent('create', buildEntityStix(MALWARE))]);
+
+    expect(malware.membershipKnown).toBeUndefined();
+  });
+});
+
+describe('Pir engine: containerChangedObjectIds()', () => {
+  const previous = buildEntityStix(
+    REPORT,
+    {
+      description: 'before',
+      object_refs: [MALWARE.standardId],
+    },
+  );
+
+  it('a description-only update changes all the objects (container rules read the attributes)', () => {
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'after',
+        object_refs: [MALWARE.standardId],
+      },
+    );
+    const [report] = prepareBatch([buildUpdateEvent(previous, current)]);
+
+    expect(containerChangedObjectIds(report)).toEqual([MALWARE.standardId]);
+  });
+
+  it('an objects-only update changes the added and removed objects, without duplicates', () => {
+    const current = buildEntityStix(
+      REPORT,
+      {
+        description: 'before',
+        object_refs: [SECTOR.standardId],
+      },
+    );
+    const [report] = prepareBatch([buildUpdateEvent(previous, current)]);
+
+    expect(report.attributesChanged).toBe(false);
+    expect(containerChangedObjectIds(report).sort()).toEqual([MALWARE.standardId, SECTOR.standardId].sort());
   });
 });

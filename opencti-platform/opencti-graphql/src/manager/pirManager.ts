@@ -258,19 +258,19 @@ export const forgetDeletedPirsStreamMatchability = (existingPirIds: string[]) =>
 const pirPendingDecisions = createPirPendingDecisions();
 
 /**
- * Forget the pending decisions of a PIR once its queue is drained: the worker has applied them, Elasticsearch is
- * current. When the queue size cannot be read, they are kept.
+ * Forget the pending decisions of a PIR the worker has applied: with its queue empty, the ones pushed long enough
+ * ago (see forgetApplied). When the queue size cannot be read, they are all kept.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
  */
-const clearDrainedPendingDecisions = async (context: AuthContext, pir: BasicStoreEntityPir) => {
+const forgetAppliedPendingDecisions = async (context: AuthContext, pir: BasicStoreEntityPir) => {
   if (!pirPendingDecisions.get(pir.id)) {
     return;
   }
   try {
     const queueSize = await getConnectorQueueSize(context, PIR_MANAGER_USER, pir.id);
-    pirPendingDecisions.clearIfDrained(pir.id, queueSize);
+    pirPendingDecisions.forgetApplied(pir.id, queueSize);
   } catch (err) {
     logApp.warn('[OPENCTI-MODULE] Queue size of the Pir not available, its pending decisions are kept', {
       cause: err,
@@ -298,7 +298,7 @@ export const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreE
     const start = Date.now();
     const metrics = newPirEngineMetrics(pir.id);
     try {
-      await clearDrainedPendingDecisions(context, pir);
+      await forgetAppliedPendingDecisions(context, pir);
       const decisions = await evaluatePirBatch(
         context,
         parsedPir,
