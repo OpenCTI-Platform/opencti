@@ -218,10 +218,9 @@ describe('xtmHubClient.enrollPlatformKey', () => {
     { status: 'enrolled', outcome: 'enrolled' },
     { status: 'conflict', outcome: 'conflict' },
     { status: 'not_found', outcome: 'not_found' },
-    { status: 'key_mismatch', outcome: 'key_mismatch' },
-    { status: 'not_available', outcome: 'not_available' },
     { status: 'ENROLLED', outcome: 'enrolled' },
-    { status: 'NOT_AVAILABLE', outcome: 'not_available' },
+    { status: 'key_mismatch', outcome: 'refused' },
+    { status: 'not_available', outcome: 'refused' },
     { status: 'something_new', outcome: 'refused' },
     { status: null, outcome: 'refused' },
   ])('should read the answer $status as $outcome', async ({ status, outcome }) => {
@@ -257,7 +256,7 @@ describe('xtmHubClient.enrollPlatformKey', () => {
     {
       answer: 'PLATFORM_KEY_MISMATCH',
       mockAnswer: () => mockPost.mockResolvedValueOnce(httpResponse(graphqlErrors({ message: 'Refused', code: 'PLATFORM_KEY_MISMATCH' }))),
-      outcome: 'key_mismatch',
+      outcome: 'refused',
     },
     {
       answer: 'PLATFORM_TOKEN_REFUSED',

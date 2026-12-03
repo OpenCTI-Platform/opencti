@@ -70,15 +70,13 @@ const PLATFORM_REFUSALS: Record<string, XtmHubPlatformRefusal> = {
 // enrolled: the key is stored (again, for a retry): the token can go.
 // conflict: another key is enrolled for this registration.
 // not_found: no registration matches the token.
-// key_mismatch: the key that signed the assertion is not the public key sent.
-// not_available: XTM Hub does not enroll keys yet.
 // unknown_operation: XTM Hub is older than the enrollment.
 // unreachable: a network failure, a timeout or a 5xx.
-// refused: any other refusal or answer.
-// not_available, unknown_operation and unreachable keep the token for a later try.
-export type XtmHubEnrollmentOutcome = 'enrolled' | 'conflict' | 'not_found' | 'key_mismatch' | 'not_available'
-  | 'unknown_operation' | 'unreachable' | 'refused';
-const ENROLLMENT_STATUSES: XtmHubEnrollmentOutcome[] = ['enrolled', 'conflict', 'not_found', 'key_mismatch', 'not_available'];
+// refused: any other refusal or answer, among them PLATFORM_ASSERTION_INVALID (the key that signed the assertion
+// is not the public key sent).
+// unknown_operation, unreachable and refused keep the token for a later try.
+export type XtmHubEnrollmentOutcome = 'enrolled' | 'conflict' | 'not_found' | 'unknown_operation' | 'unreachable' | 'refused';
+const ENROLLMENT_STATUSES: XtmHubEnrollmentOutcome[] = ['enrolled', 'conflict', 'not_found'];
 
 // The one place the enrollment request is written: XTM Hub's enrollPlatformKey answers this document.
 // The call carries the token headers, which name the registration, and an assertion signed with the key
@@ -131,9 +129,6 @@ const toEnrollmentRefusal = (errors: HubGraphQLError[]): XtmHubEnrollmentOutcome
     return 'unknown_operation';
   }
   const refusal = toPlatformRefusal(errors);
-  if (refusal === 'key_mismatch') {
-    return 'key_mismatch';
-  }
   // No registration the token still opens: the same answer as a token XTM Hub does not know.
   if (refusal === 'token_refused' || refusal === 'token_path_closed') {
     return 'not_found';
