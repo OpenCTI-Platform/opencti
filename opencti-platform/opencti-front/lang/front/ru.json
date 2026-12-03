@@ -5627,6 +5627,7 @@
   "Smartphone": "Смартфон",
   "SMTP": "SMTP",
   "SMTP configuration": "Настройки SMTP",
+  "SMTP configuration | Security | Settings": "Настройки SMTP | Безопасность | Настройки",
   "SMTP configuration created": "Конфигурация SMTP создана",
   "SMTP configuration deleted": "Конфигурация SMTP удалена",
   "SMTP configuration saved": "Конфигурация SMTP сохранена",
