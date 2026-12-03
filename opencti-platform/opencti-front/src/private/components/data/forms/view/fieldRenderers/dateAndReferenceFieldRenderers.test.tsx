@@ -206,7 +206,7 @@ describe('date and reference field renderers', () => {
       },
       { values: { labels: [] } },
     );
-    expect(screen.getByTestId('object-label-field')).toHaveTextContent('labels:undefined:false:[]');
+    expect(screen.getByTestId('object-label-field')).toHaveTextContent('labels::false:[]');
   });
 
   it('passes external reference values and required state to the adapter', () => {

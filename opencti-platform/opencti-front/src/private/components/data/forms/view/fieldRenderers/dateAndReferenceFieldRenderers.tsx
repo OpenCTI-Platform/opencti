@@ -109,7 +109,7 @@ const renderObjectLabelField = ({
   return (
     <ObjectLabelField
       name={fieldName}
-      label={field.label || undefined}
+      label={field.label}
       style={fieldSpacingContainerStyle}
       required={field.isMandatory}
       setFieldValue={setFieldValue}
