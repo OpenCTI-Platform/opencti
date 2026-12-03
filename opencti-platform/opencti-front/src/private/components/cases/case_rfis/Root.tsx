@@ -173,6 +173,7 @@ const RootCaseRfiComponent = ({ queryRef, caseId }: RootCaseRfiComponentProps) =
           relationships: (
             <ContainerStixCoreRelationships
               containerId={caseData.id}
+              containerName={caseData.name}
             />
           ),
           files: (

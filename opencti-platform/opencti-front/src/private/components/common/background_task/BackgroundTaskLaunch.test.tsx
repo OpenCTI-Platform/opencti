@@ -11,7 +11,7 @@ const mocks = vi.hoisted(() => ({
 
 // The number of selected relationships that are members of the container
 vi.mock('./useContainerMembersCount', () => ({
-  default: (filters: unknown) => (filters ? mocks.membersCount() : null),
+  default: (filters: unknown, search?: string) => (filters ? mocks.membersCount(search) : null),
 }));
 
 // Both the task on selected elements and the task on all the elements matching the search use this mutation.
@@ -236,6 +236,20 @@ describe('BackgroundTaskLaunch', () => {
       expect(topLevelKeys(input)).toEqual(['entity_type', 'objects']);
       expect(JSON.parse(input.filters).filterGroups).toHaveLength(1);
       expect(input.excluded_ids).toEqual(['rel-9']);
+    });
+
+    it('counts the members within the search when everything is selected', () => {
+      mocks.membersCount.mockReturnValue(1);
+      testRender(launcher({ ...relationships, selectAll: true, search: 'malware' }));
+
+      expect(mocks.membersCount).toHaveBeenCalledWith('malware');
+    });
+
+    it('does not use the search for a hand-picked selection', () => {
+      mocks.membersCount.mockReturnValue(2);
+      testRender(launcher({ ...relationships, search: 'malware' }));
+
+      expect(mocks.membersCount).toHaveBeenCalledWith(undefined);
     });
 
     it('tells how many selected relationships are only linked to the container', () => {

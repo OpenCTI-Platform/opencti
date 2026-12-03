@@ -26,6 +26,8 @@ import type { Theme } from '../../../../components/Theme';
 
 interface ContainerStixCoreRelationshipsProps {
   containerId: string;
+  // Shown in the launch dialog of the removal from the container
+  containerName?: string | null;
 }
 
 /**
@@ -55,7 +57,7 @@ export const buildContainerRelationshipsContextFilters = (
   ],
 });
 
-const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelationshipsProps> = ({ containerId }) => {
+const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelationshipsProps> = ({ containerId, containerName }) => {
   const theme = useTheme<Theme>();
   const {
     platformModuleHelpers: { isRuntimeFieldEnable },
@@ -146,7 +148,7 @@ const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelatio
           entityTypes={['stix-core-relationship']}
           // The list also holds relationships directly linked to the container (not members): "Remove from the
           // container" is restricted to the members, as it only edits the container's `objects`.
-          container={{ id: containerId, restrictRemoveToMembers: true }}
+          container={{ id: containerId, name: containerName, restrictRemoveToMembers: true }}
         />
       )}
     </div>

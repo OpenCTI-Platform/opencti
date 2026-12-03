@@ -276,7 +276,7 @@ test('Report relationships tab - relationship linked to the container', { tag: [
     await reportDetailsPage.tabs.goToRelationshipsTab();
     // Both the contained relationship and the one only linked to the Report are listed.
     await expect(page.getByText('targets', { exact: true })).toBeVisible();
-    await expect(page.getByText('related-to', { exact: true })).toBeVisible();
+    await expect(page.getByText('related to', { exact: true })).toBeVisible();
 
     await page.getByRole('checkbox', { name: 'Select all' }).click();
     const toolbar = page.getByTestId('opencti-toolbar');
@@ -301,7 +301,7 @@ test('Report relationships tab - relationship linked to the container', { tag: [
     await reportDetailsPage.tabs.goToRelationshipsTab();
     // The contained relationship left the Report, the linked one is left alone.
     await expect(page.getByText('targets', { exact: true })).toBeHidden();
-    await expect(page.getByText('related-to', { exact: true })).toBeVisible();
+    await expect(page.getByText('related to', { exact: true })).toBeVisible();
 
     const survivingRelationship = await graphqlQuery(request, `
       query {

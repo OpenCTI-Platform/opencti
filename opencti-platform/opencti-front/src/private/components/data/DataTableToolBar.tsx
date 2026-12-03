@@ -449,7 +449,7 @@ interface DataTableToolBarProps {
   handleClearSelectedElements: () => void;
   variant?: string;
   // restrictRemoveToMembers: the list holds rows that are not members, "remove from the container" only targets members
-  container?: { id: string; restrictRemoveToMembers?: boolean } | null;
+  container?: { id: string; name?: string | null; restrictRemoveToMembers?: boolean } | null;
   type?: string;
   types?: string[];
   handleCopy?: () => void;

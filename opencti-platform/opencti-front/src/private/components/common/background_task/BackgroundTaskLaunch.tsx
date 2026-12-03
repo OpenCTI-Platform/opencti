@@ -212,7 +212,7 @@ const BackgroundTaskLaunch = ({
         entityTypes: entityTypes ?? [],
       })
     : undefined;
-  const membersCount = useContainerMembersCount(display ? membersFilters : undefined);
+  const membersCount = useContainerMembersCount(display ? membersFilters : undefined, selectAll ? search : undefined);
   const totalMatching = selectAll ? numberOfSelectedElements + (excludedIds?.length ?? 0) : numberOfSelectedElements;
   const skippedCount = membersCount === null ? 0 : Math.max(0, totalMatching - membersCount);
 
