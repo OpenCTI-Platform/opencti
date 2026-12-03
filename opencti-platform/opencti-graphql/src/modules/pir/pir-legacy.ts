@@ -13,9 +13,38 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import type { FilterGroup, PirFlagElementInput } from '../../generated/graphql';
-import type { ParsedPir, ParsedPirCriterion, PirExplanation } from './pir-types';
+import { v4 as uuidv4 } from 'uuid';
+import { type FilterGroup, type PirFlagElementInput, PirType } from '../../generated/graphql';
+import type { ParsedPir, ParsedPirCriterion, PirCriterion, PirDependency, PirExplanation } from './pir-types';
 import { extractRestrictingRelationshipTypes } from './pir-relationship-types';
+import { ABSTRACT_STIX_CORE_OBJECT, ENTITY_TYPE_THREAT_ACTOR } from '../../schema/general';
+import { ENTITY_TYPE_CAMPAIGN, ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE } from '../../schema/stixDomainObject';
+import { extractFilterKeyValues } from '../../utils/filtering/filtering-utils';
+
+// A criterion of the previous version, as stored: a filter group saved as a JSON string, and a weight.
+export interface LegacyPirCriterion {
+  filters: string;
+  weight: number;
+}
+
+// An explanation as stored by the previous version (a copy of the criterion), or by this one (the criterion id).
+export interface LegacyPirExplanation {
+  dependencies: PirDependency[];
+  criterion: {
+    id?: string;
+    filters?: string;
+    weight?: number;
+  };
+}
+
+// The subject types given to a migrated criterion of a threat landscape PIR: the types the previous version could
+// flag, threat actors as a whole. A subset of the types the validation allows for such a PIR.
+const LEGACY_THREAT_LANDSCAPE_SUBJECT_TYPES = [
+  ENTITY_TYPE_CAMPAIGN,
+  ENTITY_TYPE_INTRUSION_SET,
+  ENTITY_TYPE_THREAT_ACTOR,
+  ENTITY_TYPE_MALWARE,
+];
 
 /**
  * Sort the keys of every object in a value, recursively. Arrays keep their order.
@@ -106,7 +135,11 @@ export const toLegacyFlagExplanations = (
   pir: ParsedPir,
   input: PirFlagElementInput,
 ): { explanations: PirExplanation[]; unmatched: number } => {
-  const { relationshipId, relationshipAuthorId, matchingCriteria } = input;
+  const {
+    relationshipId,
+    relationshipAuthorId,
+    matchingCriteria,
+  } = input;
   const criterionIds = new Set<string>();
   let unmatched = 0;
 
@@ -124,4 +157,152 @@ export const toLegacyFlagExplanations = (
     dependencies: [{ element_id: relationshipId as string, author_id: relationshipAuthorId }],
   }));
   return { explanations, unmatched };
+};
+
+/**
+ * Tell if a stored criterion has the shape of the previous version: filters, without rules.
+ *
+ * @param criterion The criterion as stored.
+ * @returns True if the criterion must be converted.
+ */
+export const isLegacyCriterion = (criterion: unknown): criterion is LegacyPirCriterion => {
+  return typeof criterion === 'object'
+    && criterion !== null
+    && 'filters' in criterion
+    && !('rules' in criterion);
+};
+
+/**
+ * Read the values of a filter key in the filters of a criterion of the previous version, nested groups included.
+ *
+ * @param filters The filters of the criterion.
+ * @param key The filter key.
+ * @returns The distinct values.
+ */
+const extractLegacyValues = (filters: FilterGroup, key: string): string[] => {
+  const group = {
+    ...filters,
+    filterGroups: filters.filterGroups ?? [],
+  };
+  return [...new Set(extractFilterKeyValues(key, group))];
+};
+
+/**
+ * Read the ids of the targets of the relationships a criterion of the previous version matches.
+ *
+ * @param filters The filters of the criterion.
+ * @returns The distinct target ids.
+ */
+export const extractLegacyTargetIds = (filters: FilterGroup): string[] => extractLegacyValues(filters, 'toId');
+
+/**
+ * Name a criterion of the previous version after its relationship type and the names of its targets,
+ * for example `targets France, Spain`.
+ *
+ * @param filters The filters of the criterion.
+ * @param targetNames The names of the targets, by id.
+ * @param position The 1-based position of the criterion, for the name used when the type or every name is missing.
+ * @returns The name of the criterion.
+ */
+export const legacyCriterionName = (filters: FilterGroup, targetNames: Map<string, string>, position: number): string => {
+  const relationshipTypes = extractLegacyValues(filters, 'entity_type');
+  const names = [...new Set(extractLegacyTargetIds(filters)
+    .map((id) => targetNames.get(id))
+    .filter((name): name is string => !!name))];
+
+  if (relationshipTypes.length === 0 || names.length === 0) {
+    return `Criterion ${position}`;
+  }
+  return `${relationshipTypes.join(', ')} ${names.join(', ')}`;
+};
+
+/**
+ * Convert a criterion of the previous version: its filters become a single relationship rule on the source of the
+ * relationship, its subject types are the ones the previous version could flag for the type of the PIR.
+ *
+ * @param criterion The criterion of the previous version.
+ * @param pirType The type of the PIR.
+ * @param name The name of the criterion.
+ * @returns The criterion to store, with a new id.
+ */
+export const convertLegacyCriterion = (criterion: LegacyPirCriterion, pirType: PirType, name: string): PirCriterion => ({
+  id: uuidv4(),
+  name,
+  weight: criterion.weight,
+  subject_types: pirType === PirType.ThreatLandscape
+    ? [...LEGACY_THREAT_LANDSCAPE_SUBJECT_TYPES]
+    : [ABSTRACT_STIX_CORE_OBJECT],
+  mode: 'and',
+  rules: [{
+    kind: 'relationship',
+    subject_side: 'from',
+    filters: criterion.filters,
+  }],
+});
+
+/**
+ * Find the criterion explained by an explanation: its criterion id, else the criterion its copy of the filters of a
+ * criterion of the previous version became.
+ *
+ * @param pir The parsed PIR, criteria already converted.
+ * @param explanation The explanation as stored.
+ * @returns The criterion id, null when there is none, it is ambiguous or the copy cannot be read.
+ */
+const findExplainedCriterionId = (pir: ParsedPir, explanation: LegacyPirExplanation): string | null => {
+  if (explanation.criterion.id) {
+    return explanation.criterion.id;
+  }
+  const legacyFilters = explanation.criterion.filters;
+  if (typeof legacyFilters !== 'string') {
+    return null;
+  }
+  try {
+    return findCriterionForLegacyFilters(pir, legacyFilters);
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Convert the explanations of an in-pir relationship stored by the previous version: each copy of the filters of a
+ * criterion becomes the id of the criterion it became, the explanations of the same criterion are merged (their
+ * dependencies joined, each element once), the ones whose criterion is not found are dropped.
+ *
+ * @param pir The parsed PIR, criteria already converted.
+ * @param explanations The explanations as stored on the in-pir relationship.
+ * @returns The explanations by criterion id and the number dropped, null when every explanation already holds
+ * a criterion id.
+ */
+export const convertLegacyExplanations = (
+  pir: ParsedPir,
+  explanations: LegacyPirExplanation[],
+): { explanations: PirExplanation[]; dropped: number } | null => {
+  if (explanations.every((explanation) => !!explanation.criterion.id)) {
+    return null;
+  }
+
+  const dependenciesByCriterionId = new Map<string, PirDependency[]>();
+  let dropped = 0;
+  explanations.forEach((explanation) => {
+    const criterionId = findExplainedCriterionId(pir, explanation);
+    if (!criterionId) {
+      dropped += 1;
+      return;
+    }
+    const dependencies = dependenciesByCriterionId.get(criterionId) ?? [];
+    explanation.dependencies.forEach((dependency) => {
+      if (!dependencies.some((existing) => existing.element_id === dependency.element_id)) {
+        dependencies.push(dependency);
+      }
+    });
+    dependenciesByCriterionId.set(criterionId, dependencies);
+  });
+
+  return {
+    explanations: [...dependenciesByCriterionId].map(([criterionId, dependencies]) => ({
+      criterion: { id: criterionId },
+      dependencies,
+    })),
+    dropped,
+  };
 };
