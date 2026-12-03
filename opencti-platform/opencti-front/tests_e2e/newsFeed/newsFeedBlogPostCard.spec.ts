@@ -104,14 +104,15 @@ test.describe('News feed blogpost cards', () => {
   const getCards = (page: Page) => page.getByTestId('news-feed-blog-posts').locator('> *');
 
   test('open the article in a new tab when the cover is clicked', async ({ page }) => {
-    // only a real browser computes which element gets the click: the cover is above the title's stretched button
+    // only a real browser computes which element gets the click: the cover lets the pointer through to the title's
+    // stretched button (pointer-events none), so it is not a click target itself: the click is forced at its position
     // The hub is not reachable from the CI environment: its answer is irrelevant, the new tab is what is checked
     await page.context().route('**/redirect/blog-post/**', (route) => route.fulfill({ body: '' }));
     const cards = getCards(page);
     await expect(cards).toHaveCount(BLOG_POSTS.length);
 
     const popupPromise = page.waitForEvent('popup');
-    await cards.first().getByRole('img', { name: COVER_ALT }).click();
+    await cards.first().getByRole('img', { name: COVER_ALT }).click({ force: true });
     const popup = await popupPromise;
     expect(new URL(popup.url()).pathname).toBe('/redirect/blog-post/0');
   });

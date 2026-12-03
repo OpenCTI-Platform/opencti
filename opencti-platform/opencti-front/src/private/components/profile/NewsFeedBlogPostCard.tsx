@@ -45,18 +45,15 @@ const NewsFeedBlogPostCard: FunctionComponent<NewsFeedBlogPostCardProps> = ({ it
     <Card onClick={openArticle}>
       {imageUrl && !isImageBroken && (
         // FDS-WORKAROUND #100: CardMedia has no image error fallback, so the image is passed as a child to hide a
-        // failing one. CardMedia puts its children above the title's stretched button: the click on the cover is
-        // handled by the image itself. The keyboard goes through the title button, the image is not focusable.
-        <CardMedia size="lg">
-          {/* mouse only on purpose: the keyboard goes through the title button, the image is not focusable */}
-          {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-noninteractive-element-interactions */}
+        // failing one. CardMedia puts its children above the title's stretched button, which carries the click and
+        // the card hover state: pointer-events none (inherited by the image) lets the mouse through to that button.
+        <CardMedia size="lg" style={{ pointerEvents: 'none' }}>
           <img
             src={imageUrl}
             alt={imageAlt}
             loading="lazy"
-            onClick={openArticle}
             onError={() => setBrokenImageUrl(imageUrl)}
-            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover', cursor: openArticle ? 'pointer' : undefined }}
+            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
           />
         </CardMedia>
       )}

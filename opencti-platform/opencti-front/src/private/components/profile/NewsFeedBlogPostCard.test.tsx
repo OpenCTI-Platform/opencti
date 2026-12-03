@@ -138,23 +138,12 @@ describe('NewsFeedBlogPostCard', () => {
       expect(features).toBe('noopener,noreferrer');
     });
 
-    it('opens the hub redirect once when the cover is clicked', async () => {
-      // CardMedia puts its children above the title's stretched button: the cover handles its own click
-      const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
-      const { user } = renderCard(buildItem());
-      await user.click(screen.getByRole('img', { name: 'Cover of the article' }));
-      expect(windowOpen).toHaveBeenCalledTimes(1);
-      const [href, target, features] = windowOpen.mock.calls[0];
-      expect(new URL(href as string).pathname).toBe('/redirect/blog-post/1');
-      expect(target).toBe('_blank');
-      expect(features).toBe('noopener,noreferrer');
-    });
-
-    it('does not open anything when the cover is clicked and the article has no url path', async () => {
-      const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
-      const { user } = renderCard(buildItem({ metadata: withoutMetadata('url_path') }));
-      await user.click(screen.getByRole('img', { name: 'Cover of the article' }));
-      expect(windowOpen).not.toHaveBeenCalled();
+    it('lets the mouse through the cover to the title button, which carries the click and the card hover', () => {
+      // CardMedia puts its children above the title's stretched button: only a real browser computes the click
+      // (see the e2e test), here the cover must simply not capture the pointer.
+      renderCard(buildItem());
+      const image = screen.getByRole('img', { name: 'Cover of the article' });
+      expect(image.parentElement?.parentElement).toHaveStyle({ pointerEvents: 'none' });
     });
 
     it.each([
@@ -171,7 +160,6 @@ describe('NewsFeedBlogPostCard', () => {
       const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
       const { user } = renderCard(buildItem(), { id: SETTINGS_ID, platform_xtmhub_url: 'ftp://hub.example.com' });
       await user.click(screen.getByText(TITLE));
-      await user.click(screen.getByRole('img', { name: 'Cover of the article' }));
       expect(windowOpen).not.toHaveBeenCalled();
     });
 
