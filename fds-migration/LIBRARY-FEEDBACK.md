@@ -3529,8 +3529,6 @@ left to the product as layout, or the library ships a toolbar container
 toolbar keeps its height, its padding and the alignment of its count and
 buttons, and `getByTestId('opencti-toolbar')` still finds it.
 
----
-
 ## 99. No Snackbar / Toast with an action button
 
 **Needed.** An object created from a container's add panel (Report, Grouping,
@@ -3579,3 +3577,83 @@ toast is always grey, which the design of this toast would then follow).
 
 **Removal test.** Drop the X from the action slot and remove `closable={false}`: the X of the resume toast
 must be blue, and the toast test above must pass with the library's own close control.
+
+## 101. `Card` has no external link target, so a card that opens another site is a button
+
+**Where.** `private/components/profile/NewsFeedBlogPostCard.tsx`, the cards of
+the news feed Blogpost tab (#20474).
+
+**Needed.** A card that opens an article of the Filigran blog in a new tab, as
+a link to the user: Ctrl/Cmd-click, middle-click and "open in new tab" work,
+and a screen reader announces a link, not a button.
+
+**Today.** An interactive `Card` is a button: the title renders the stretched
+`<button>` and the card takes an `onClick`. There is no `href` / `target` prop
+and no `asChild` on `Card` or `CardTitle`.
+
+**Workaround.** FDS-WORKAROUND #101 in `NewsFeedBlogPostCard.tsx`: `onClick`
+calls `window.open(href, '_blank', 'noopener,noreferrer')`. The card is exposed
+as one button named by its title. The link clicks (middle-click, "open in new
+tab") stay unavailable.
+
+**Ask.** An external link target on `Card` (`href` with `target` and `rel`, or
+`asChild` on the title), rendering a real anchor under the stretched-link
+pattern, with the card's hover and focus states.
+
+**Removal test.** At a pin where `Card` can render an anchor: give the card the
+link, delete the `onClick` and the marker, and confirm the card is a `link` role
+named by its title, whose `href` is the Hub redirect.
+
+## 102. `CardMedia` has no image fallback, and its children sit above the card's stretched button
+
+**Where.** `private/components/profile/NewsFeedBlogPostCard.tsx`, the cover of
+the news feed blogposts (#20474).
+
+**Needed.** A cover that disappears when its image cannot be loaded (the url
+comes from an external feed), and that opens the article when it is clicked,
+like the rest of the card.
+
+**Today.** `CardMedia` takes `src` / `alt`, which stays under the title's
+stretched button but has no error state: a broken image leaves a broken icon.
+The only way to hide it is to pass an `<img>` as a child, which `CardMedia`
+wraps in a `relative z-10` element on purpose (a `<video>` keeps its own
+controls). That puts the child above the stretched button: a click on the cover
+does nothing and the card's hover state is lost there.
+
+**Workaround.** FDS-WORKAROUND #102 in `NewsFeedBlogPostCard.tsx`: the `<img>`
+is passed as a child, hidden on `onError`, and carries the card's click handler
+and a pointer cursor. The keyboard already goes through the title button and the
+image is not focusable. The card's hover highlight is still lost over the cover.
+
+**Ask.** An error fallback on `CardMedia` `src` (a hidden media, or a
+`fallback` slot / `onError` prop), so the image can stay under the stretched
+link.
+
+**Removal test.** At a pin where `CardMedia` hides or replaces a broken `src`:
+pass `src` / `alt`, delete the `onClick` and the error state of the image and the
+marker, and confirm the cover opens the article (the e2e test of the cover click)
+and the hover highlight covers it.
+
+## 103. `AvatarGroup` avatars are focusable and take the click, so a group inside an interactive card breaks it
+
+**Where.** `private/components/profile/NewsFeedBlogPostCard.tsx`, the authors
+of the footer (#20474).
+
+**Needed.** Avatars that only illustrate names already written next to them,
+inside a card that is itself the only control.
+
+**Today.** Each avatar of `AvatarGroup` has `tabIndex={0}`, for its tooltip.
+Inside an interactive `CardFooter`, a `[tabindex]` element gets
+`pointer-events-auto`. A click on an avatar does not open the card's link, and
+every card adds one tab stop per author (plus the overflow one past four).
+
+**Consequence.** No workaround: this is a known limitation of the card, marked
+by a comment in `NewsFeedBlogPostCard.tsx`. The "single control" unit test counts
+`role=button` only and does not see the tab stops.
+
+**Ask.** A non-interactive `AvatarGroup` (no tooltip, no tab stop, no pointer
+events), for the groups whose names are written next to them.
+
+**Removal test.** At a pin with a non-interactive `AvatarGroup`: use it in the
+card footer, delete the comment, and confirm a click on an avatar opens the
+article and the card has a single tab stop.
