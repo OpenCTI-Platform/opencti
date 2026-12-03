@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPongWatchdog, getDataID, handleError, handleErrorInForm, MESSAGING$, PONG_TIMEOUT } from './environment';
+import { createPongWatchdog, createSubscriptionClient, getDataID, handleError, handleErrorInForm, MESSAGING$, PONG_TIMEOUT } from './environment';
 
 describe('getDataID', () => {
   it('does not collide a Connector with a Synchronizer sharing the same id (sync twin connector)', () => {
@@ -102,5 +102,55 @@ describe('pong watchdog of the subscription socket', () => {
     watchdog.pong(SENT, undefined);
     vi.advanceTimersByTime(PONG_TIMEOUT);
     expect(terminate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('subscription client', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('keeps reconnecting while the connection cannot open (node down, network lost)', async () => {
+    vi.useFakeTimers();
+    let sockets = 0;
+    // A socket that never opens: the browser fires an error event, then a close event
+    class UnreachableSocket {
+      static CONNECTING = 0;
+
+      static OPEN = 1;
+
+      static CLOSING = 2;
+
+      static CLOSED = 3;
+
+      readyState = UnreachableSocket.CONNECTING;
+
+      onerror: ((event: Event) => void) | null = null;
+
+      onclose: ((event: CloseEvent) => void) | null = null;
+
+      constructor() {
+        sockets += 1;
+        setTimeout(() => {
+          this.readyState = UnreachableSocket.CLOSED;
+          this.onerror?.(new Event('error'));
+          this.onclose?.(new CloseEvent('close', { code: 1006 }));
+        }, 0);
+      }
+
+      close() {}
+
+      send() {}
+    }
+    const client = createSubscriptionClient('ws://localhost/graphql', UnreachableSocket);
+    const error = vi.fn();
+    const unsubscribe = client.subscribe({ query: 'subscription { me { id } }' }, { next: () => {}, error, complete: () => {} });
+    await vi.advanceTimersByTimeAsync(30000);
+    unsubscribe();
+    // Not awaited: it waits for the pending reconnection
+    client.dispose();
+    // The subscription is never failed, and the socket is opened again and again
+    expect(error).not.toHaveBeenCalled();
+    expect(sockets).toBeGreaterThan(2);
   });
 });
