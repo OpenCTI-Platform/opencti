@@ -41,7 +41,7 @@ import type { BasicStoreEntityDraftWorkspace } from '../modules/draftWorkspace/d
 import type { BasicStoreEntityExclusionList } from '../modules/exclusionList/exclusionList-types';
 import type { BasicStoreEntityFintelTemplate } from '../modules/fintelTemplate/fintelTemplate-types';
 import type { BasicStoreEntitySavedFilter } from '../modules/savedFilter/savedFilter-types';
-import type { BasicStoreEntityDataTableView } from '../modules/dataTableView/dataTableView-types';
+import type { BasicStoreEntityDataTableView, DataTableAttributeValueSource } from '../modules/dataTableView/dataTableView-types';
 import type { BasicStoreEntityFintelDesign } from '../modules/fintelDesign/fintelDesign-types';
 import type { BasicStoreEntityPir } from '../modules/pir/pir-types';
 import type { BasicStoreEntitySecurityPlatform } from '../modules/securityPlatform/securityPlatform-types';
@@ -7714,6 +7714,27 @@ export enum DataSourcesOrdering {
   UpdatedAt = 'updated_at',
   XOpenctiWorkflowId = 'x_opencti_workflow_id'
 }
+
+export type DataTableAttributeRef = {
+  __typename?: 'DataTableAttributeRef';
+  color?: Maybe<Scalars['String']['output']>;
+  entity_type: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  ref_id: Scalars['ID']['output'];
+};
+
+export type DataTableAttributeValue = {
+  __typename?: 'DataTableAttributeValue';
+  name: Scalars['String']['output'];
+  refs?: Maybe<Array<DataTableAttributeRef>>;
+  value?: Maybe<Scalars['JSON']['output']>;
+};
+
+export type DataTableRowAttributes = {
+  __typename?: 'DataTableRowAttributes';
+  entity_id: Scalars['ID']['output'];
+  values: Array<DataTableAttributeValue>;
+};
 
 export type DataTableView = BasicObject & InternalObject & {
   __typename?: 'DataTableView';
@@ -25860,6 +25881,8 @@ export type Query = {
   dataSanityOperations: Array<DataSanityOperation>;
   dataSource?: Maybe<DataSource>;
   dataSources?: Maybe<DataSourceConnection>;
+  dataTableAttributeValues: Array<DataTableRowAttributes>;
+  dataTableAttributes: Array<Scalars['String']['output']>;
   dataTableView?: Maybe<DataTableView>;
   dataTableViews?: Maybe<DataTableViewConnection>;
   decayExclusionRule?: Maybe<DecayExclusionRule>;
@@ -26838,6 +26861,17 @@ export type QueryDataSourcesArgs = {
   orderBy?: InputMaybe<DataSourcesOrdering>;
   orderMode?: InputMaybe<OrderingMode>;
   search?: InputMaybe<Scalars['String']['input']>;
+};
+
+
+export type QueryDataTableAttributeValuesArgs = {
+  attributes: Array<Scalars['String']['input']>;
+  ids: Array<Scalars['ID']['input']>;
+};
+
+
+export type QueryDataTableAttributesArgs = {
+  entityType: Scalars['String']['input'];
 };
 
 
@@ -42454,6 +42488,9 @@ export type ResolversTypes = ResolversObject<{
   DataSourceConnection: ResolverTypeWrapper<Omit<DataSourceConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversTypes['DataSourceEdge']>>> }>;
   DataSourceEdge: ResolverTypeWrapper<Omit<DataSourceEdge, 'node'> & { node: ResolversTypes['DataSource'] }>;
   DataSourcesOrdering: DataSourcesOrdering;
+  DataTableAttributeRef: ResolverTypeWrapper<DataTableAttributeRef>;
+  DataTableAttributeValue: ResolverTypeWrapper<DataTableAttributeValueSource>;
+  DataTableRowAttributes: ResolverTypeWrapper<Omit<DataTableRowAttributes, 'values'> & { values: Array<ResolversTypes['DataTableAttributeValue']> }>;
   DataTableView: ResolverTypeWrapper<BasicStoreEntityDataTableView>;
   DataTableViewAddInput: DataTableViewAddInput;
   DataTableViewConnection: ResolverTypeWrapper<Omit<DataTableViewConnection, 'edges'> & { edges?: Maybe<Array<ResolversTypes['DataTableViewEdge']>> }>;
@@ -43703,6 +43740,9 @@ export type ResolversParentTypes = ResolversObject<{
   DataSourceAddInput: DataSourceAddInput;
   DataSourceConnection: Omit<DataSourceConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversParentTypes['DataSourceEdge']>>> };
   DataSourceEdge: Omit<DataSourceEdge, 'node'> & { node: ResolversParentTypes['DataSource'] };
+  DataTableAttributeRef: DataTableAttributeRef;
+  DataTableAttributeValue: DataTableAttributeValueSource;
+  DataTableRowAttributes: Omit<DataTableRowAttributes, 'values'> & { values: Array<ResolversParentTypes['DataTableAttributeValue']> };
   DataTableView: BasicStoreEntityDataTableView;
   DataTableViewAddInput: DataTableViewAddInput;
   DataTableViewConnection: Omit<DataTableViewConnection, 'edges'> & { edges?: Maybe<Array<ResolversParentTypes['DataTableViewEdge']>> };
@@ -47228,6 +47268,24 @@ export type DataSourceConnectionResolvers<ContextType = any, ParentType extends 
 export type DataSourceEdgeResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataSourceEdge'] = ResolversParentTypes['DataSourceEdge']> = ResolversObject<{
   cursor?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   node?: Resolver<ResolversTypes['DataSource'], ParentType, ContextType>;
+}>;
+
+export type DataTableAttributeRefResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableAttributeRef'] = ResolversParentTypes['DataTableAttributeRef']> = ResolversObject<{
+  color?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  ref_id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+}>;
+
+export type DataTableAttributeValueResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableAttributeValue'] = ResolversParentTypes['DataTableAttributeValue']> = ResolversObject<{
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  refs?: Resolver<Maybe<Array<ResolversTypes['DataTableAttributeRef']>>, ParentType, ContextType>;
+  value?: Resolver<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
+}>;
+
+export type DataTableRowAttributesResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableRowAttributes'] = ResolversParentTypes['DataTableRowAttributes']> = ResolversObject<{
+  entity_id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  values?: Resolver<Array<ResolversTypes['DataTableAttributeValue']>, ParentType, ContextType>;
 }>;
 
 export type DataTableViewResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableView'] = ResolversParentTypes['DataTableView']> = ResolversObject<{
@@ -52993,6 +53051,8 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   dataSanityOperations?: Resolver<Array<ResolversTypes['DataSanityOperation']>, ParentType, ContextType>;
   dataSource?: Resolver<Maybe<ResolversTypes['DataSource']>, ParentType, ContextType, RequireFields<QueryDataSourceArgs, 'id'>>;
   dataSources?: Resolver<Maybe<ResolversTypes['DataSourceConnection']>, ParentType, ContextType, Partial<QueryDataSourcesArgs>>;
+  dataTableAttributeValues?: Resolver<Array<ResolversTypes['DataTableRowAttributes']>, ParentType, ContextType, RequireFields<QueryDataTableAttributeValuesArgs, 'attributes' | 'ids'>>;
+  dataTableAttributes?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType, RequireFields<QueryDataTableAttributesArgs, 'entityType'>>;
   dataTableView?: Resolver<Maybe<ResolversTypes['DataTableView']>, ParentType, ContextType, RequireFields<QueryDataTableViewArgs, 'id'>>;
   dataTableViews?: Resolver<Maybe<ResolversTypes['DataTableViewConnection']>, ParentType, ContextType, Partial<QueryDataTableViewsArgs>>;
   decayExclusionRule?: Resolver<Maybe<ResolversTypes['DecayExclusionRule']>, ParentType, ContextType, RequireFields<QueryDecayExclusionRuleArgs, 'id'>>;
@@ -57559,6 +57619,9 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   DataSource?: DataSourceResolvers<ContextType>;
   DataSourceConnection?: DataSourceConnectionResolvers<ContextType>;
   DataSourceEdge?: DataSourceEdgeResolvers<ContextType>;
+  DataTableAttributeRef?: DataTableAttributeRefResolvers<ContextType>;
+  DataTableAttributeValue?: DataTableAttributeValueResolvers<ContextType>;
+  DataTableRowAttributes?: DataTableRowAttributesResolvers<ContextType>;
   DataTableView?: DataTableViewResolvers<ContextType>;
   DataTableViewConnection?: DataTableViewConnectionResolvers<ContextType>;
   DataTableViewEdge?: DataTableViewEdgeResolvers<ContextType>;
