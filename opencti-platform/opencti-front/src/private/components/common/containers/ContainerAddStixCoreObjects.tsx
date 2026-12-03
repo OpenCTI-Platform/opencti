@@ -279,7 +279,6 @@ const ContainerAddStixCoreObjects: FunctionComponent<ContainerAddStixCoreObjects
   const drawerOpen = !!(mapping ? openDrawer : open);
   const {
     addedStixCoreObjects,
-    addedStixCoreObjectsRef,
     markAsAdded,
     markAsRemoved,
   } = useAddedContainerObjects(containerStixCoreObjects, drawerOpen);
@@ -291,7 +290,6 @@ const ContainerAddStixCoreObjects: FunctionComponent<ContainerAddStixCoreObjects
     paginationOptions,
     enableReferences,
     disabled: !!mapping,
-    isInContainer: (id) => id in addedStixCoreObjectsRef.current,
     onAdded: (object) => {
       markAsAdded(object);
       onAdd?.(object as unknown as ContainerAddStixCoreObjectsLine);

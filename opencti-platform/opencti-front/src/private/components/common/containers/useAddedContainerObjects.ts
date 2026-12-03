@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import * as R from 'ramda';
 
 // The mapping view gives standard_id instead of id
@@ -29,8 +29,6 @@ const indexContainerObjects = (containerStixCoreObjects: ContainerStixCoreObject
  * @param drawerOpen Whether the drawer is open. Each change from closed to open rebuilds the list.
  * @returns
  * - `addedStixCoreObjects`: the objects shown as added, indexed by id.
- * - `addedStixCoreObjectsRef`: the same list, for callbacks that run later, such as adding the created objects
- *   after a delay.
  * - `markAsAdded` / `markAsRemoved`: record a toggle made in the drawer. `markAsRemoved` drops both the `id` and
  *   the `standard_id` keys.
  */
@@ -42,9 +40,6 @@ const useAddedContainerObjects = (containerStixCoreObjects: ContainerStixCoreObj
     setWasOpen(drawerOpen);
     if (drawerOpen) setAddedStixCoreObjects(indexContainerObjects(containerStixCoreObjects));
   }
-  // Read when the objects created from the panel are added, after a delay
-  const addedStixCoreObjectsRef = useRef(addedStixCoreObjects);
-  addedStixCoreObjectsRef.current = addedStixCoreObjects;
 
   const markAsAdded = (stixCoreObject: MarkableObject) => setAddedStixCoreObjects((current) => ({
     ...current,
@@ -55,7 +50,7 @@ const useAddedContainerObjects = (containerStixCoreObjects: ContainerStixCoreObj
     current,
   ));
 
-  return { addedStixCoreObjects, addedStixCoreObjectsRef, markAsAdded, markAsRemoved };
+  return { addedStixCoreObjects, markAsAdded, markAsRemoved };
 };
 
 export default useAddedContainerObjects;

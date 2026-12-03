@@ -12354,7 +12354,7 @@ type Query {
   reportsNumber(authorId: String, endDate: DateTime, filters: FilterGroup, objectId: String, reportType: String, search: String): Number
   reportsTimeSeries(authorId: String, endDate: DateTime!, field: String!, filters: FilterGroup, interval: String!, objectId: String, operation: StatsOperation!, reportType: String, search: String, startDate: DateTime!): [TimeSeries]
   retentionRule(id: String!): RetentionRule
-  retentionRules(after: ID, first: Int, orderBy: RetentionRuleOrdering, orderMode: OrderingMode, search: String): RetentionRuleConnection
+  retentionRules(after: ID, filters: FilterGroup, first: Int, orderBy: RetentionRuleOrdering, orderMode: OrderingMode, search: String): RetentionRuleConnection
   role(id: String!): Role
   roles(after: ID, first: Int, orderBy: RolesOrdering, orderMode: OrderingMode, search: String): RoleConnection
   rule(id: String!): Rule
@@ -13033,6 +13033,25 @@ type ResolvedInstanceFilter {
   value: String
 }
 
+type RetentionRule {
+  active: Boolean
+  filters: String!
+  id: ID!
+  last_deleted_count: Int
+
+  """
+  Message of the last delete that failed in the last execution, empty when the last execution had no error
+  """
+  last_error: String
+  last_execution_date: DateTime
+  max_retention: Int!
+  name: String!
+  remaining_count: Int
+  retention_unit: RetentionUnit!
+  scope: RetentionRuleScope!
+  standard_id: String!
+}
+
 input RetentionRuleAddInput {
   active: Boolean
   filters: String
@@ -13044,25 +13063,6 @@ input RetentionRuleAddInput {
   name: String!
   retention_unit: RetentionUnit
   scope: RetentionRuleScope!
-}
-
-type RetentionRule {
-  id: ID!
-  standard_id: String!
-  name: String!
-  filters: String!
-  max_retention: Int!
-  retention_unit: RetentionUnit!
-  last_execution_date: DateTime
-  last_deleted_count: Int
-
-  """
-  Message of the last delete that failed in the last execution, empty when the last execution had no error
-  """
-  last_error: String
-  remaining_count: Int
-  scope: RetentionRuleScope!
-  active: Boolean
 }
 
 type RetentionRuleConnection {
@@ -13092,11 +13092,11 @@ enum RetentionRuleOrdering {
 
 enum RetentionRuleScope {
   activity
+  draft
   file
   history
   knowledge
   workbench
-  draft
 }
 
 enum RetentionUnit {

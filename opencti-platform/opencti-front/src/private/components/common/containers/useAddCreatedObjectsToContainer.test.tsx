@@ -34,7 +34,6 @@ const observable = (id: string): CreatedObject => ({ id, entity_type: 'IPv4-Addr
 const baseArgs = () => ({
   containerId: 'c1',
   containerType: 'Report',
-  isInContainer: vi.fn(() => false),
   onAdded: vi.fn(),
   onRemoved: vi.fn(),
 });
@@ -278,8 +277,8 @@ describe('useAddCreatedObjectsToContainer', () => {
   });
 
   it('skips objects already in the container', async () => {
-    const args = { ...baseArgs(), isInContainer: vi.fn((id: string) => id === 'o1') };
-    const hook = renderAddHook(args);
+    serverMemberIds.current = ['o1'];
+    const hook = renderAddHook(baseArgs());
 
     act(() => hook.result.current.onCreated(observable('o1')));
     await flushBatch();
@@ -291,8 +290,21 @@ describe('useAddCreatedObjectsToContainer', () => {
     expect(options).toBeUndefined();
   });
 
+  // The panel listed o1, but a removal made elsewhere (e.g. the row menu of the container's objects) does not update its list:
+  // only the server knows o1 is no longer in the container
+  it('adds back an object created again after its removal elsewhere', async () => {
+    const hook = renderAddHook(baseArgs());
+
+    act(() => hook.result.current.onCreated(observable('o1')));
+    await flushBatch();
+
+    expect(addObjectToContainer).toHaveBeenCalledWith(expect.objectContaining({ objectId: 'o1' }));
+    expect(notifySuccess.mock.calls[0][0]).toContain('created and added to the');
+  });
+
   it('undo removes only the objects added by the batch', async () => {
-    const args = { ...baseArgs(), isInContainer: vi.fn((id: string) => id === 'o1') };
+    serverMemberIds.current = ['o1'];
+    const args = baseArgs();
     const hook = renderAddHook(args);
 
     act(() => {
@@ -324,29 +336,6 @@ describe('useAddCreatedObjectsToContainer', () => {
     const [text, options] = notifySuccess.mock.calls[0];
     expect(text).toContain('created and added to the');
     expect(options).toBeUndefined();
-  });
-
-  it('neither adds nor undoes an object already in the container but not loaded by the panel', async () => {
-    // The panel loads only the first objects of the container: it does not know o1
-    serverMemberIds.current = ['o1'];
-    const args = baseArgs();
-    const hook = renderAddHook(args);
-
-    act(() => {
-      hook.result.current.onCreated(observable('o1'));
-      hook.result.current.onCreated(observable('o2'));
-    });
-    await flushBatch();
-
-    expect(addObjectToContainer).toHaveBeenCalledOnce();
-    expect(addObjectToContainer).toHaveBeenCalledWith(expect.objectContaining({ objectId: 'o2' }));
-    const { action } = notifySuccess.mock.calls[0][1];
-    await act(async () => {
-      action.onClick();
-      await vi.runAllTimersAsync();
-    });
-    expect(removeObjectFromContainer).toHaveBeenCalledOnce();
-    expect(removeObjectFromContainer).toHaveBeenCalledWith(expect.objectContaining({ objectId: 'o2' }));
   });
 
   it('adds the indicator created with an observable, and only that one', async () => {

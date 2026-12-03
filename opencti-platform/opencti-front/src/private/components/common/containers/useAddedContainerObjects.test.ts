@@ -52,6 +52,5 @@ describe('useAddedContainerObjects', () => {
 
     expect(result.current.addedStixCoreObjects).toHaveProperty('x');
     expect(result.current.addedStixCoreObjects).not.toHaveProperty('y');
-    expect(result.current.addedStixCoreObjectsRef.current).toBe(result.current.addedStixCoreObjects);
   });
 });

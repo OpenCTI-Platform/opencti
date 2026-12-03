@@ -45,7 +45,6 @@ interface UseAddCreatedObjectsToContainerArgs {
   enableReferences?: boolean;
   // True in content mapping, where nothing is added automatically
   disabled?: boolean;
-  isInContainer: (id: string) => boolean;
   // Called for each object added, to tick it in the panel and update the parent view (e.g. the graph)
   onAdded: (object: CreatedObject) => void;
   // Called for each object removed by Undo
@@ -282,25 +281,24 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     const bulk = bulkRef.current;
     const batch = batchRef.current;
     batchRef.current = [];
-    const { containerId, knowledgeGraph, paginationOptions, enableReferences, isInContainer, resolveObject } = argsRef.current;
+    const { containerId, knowledgeGraph, paginationOptions, enableReferences, resolveObject } = argsRef.current;
     // The indicator created with an observable ("Create indicator") is added too
     const indicators = batch.flatMap((item) => (item.indicator ? [item.indicator] : []));
     const created = [...batch.map((item) => item.object), ...indicators]
       .filter((object, index, all) => all.findIndex((o) => o.id === object.id) === index);
     // An existing object returned by the creation (upsert) may already be in the container: it is neither added nor undone.
-    // The panel knows only the first objects of the container: the server is asked for the others.
-    const unknown = created.filter((object) => !isInContainer(object.id));
+    // Only the server knows: the panel loads the first objects of the container, and its list misses the removals made elsewhere.
     // Without the server's answer, every object is added: an object already in the container (upsert) cannot be told apart,
     // so no Undo is offered, as it could remove an object that was there before
     let undoable = true;
-    const memberIds = unknown.length > 0
-      ? await fetchContainerMemberIds(containerId, unknown.map((object) => object.id)).catch(() => {
+    const memberIds = created.length > 0
+      ? await fetchContainerMemberIds(containerId, created.map((object) => object.id)).catch(() => {
         undoable = false;
         return [];
       })
       : [];
     if (bulk && !undoable) bulk.undoable = false;
-    const toAdd = unknown.filter((object) => !memberIds.includes(object.id));
+    const toAdd = created.filter((object) => !memberIds.includes(object.id));
     if (toAdd.length === 0) {
       const alreadyIn = t_i18n('Already in the {containerType}', { values: { containerType: containerLabel() } });
       if (created.length > 0 && bulkRef.current) {

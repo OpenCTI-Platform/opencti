@@ -2,7 +2,7 @@ import Button from '@common/button/Button';
 import { Add } from '@mui/icons-material';
 import { Stack, Tooltip } from '@mui/material';
 import { IconButton } from '@filigran/design-system';
-import { FunctionComponent, Suspense, useRef, useState } from 'react';
+import { FunctionComponent, Suspense, useState } from 'react';
 import { useFormatter } from '../../../../components/i18n';
 import ListLines from '../../../../components/list_lines/ListLines';
 import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
@@ -127,9 +127,6 @@ const ContainerAddStixCoreObjectsInLine: FunctionComponent<ContainerAddStixCoreO
   } = viewStorage;
   const [containerRef, setRef] = useState<HTMLDivElement | null>(null);
   const [selectedElements, setSelectedElements] = useState<scoEdge[]>(containerStixCoreObjects as scoEdge[]);
-  // Read when the objects created from the panel are added, after a delay
-  const selectedElementsRef = useRef(selectedElements);
-  selectedElementsRef.current = selectedElements;
   // Functional updates: several objects can be added at once
   const handleSelect = (node: { id: string }) => {
     setSelectedElements((current) => [
@@ -148,7 +145,6 @@ const ContainerAddStixCoreObjectsInLine: FunctionComponent<ContainerAddStixCoreO
     knowledgeGraph,
     paginationOptions: linesPaginationOptions,
     enableReferences,
-    isInContainer: (id) => selectedElementsRef.current.some((e) => e.node.id === id),
     onAdded: handleSelect,
     onRemoved: handleDeselect,
     resolveObject,
