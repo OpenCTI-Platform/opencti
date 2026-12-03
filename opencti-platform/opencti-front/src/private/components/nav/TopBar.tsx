@@ -12,14 +12,17 @@ import ItemBoolean from '../../../components/ItemBoolean';
 import SearchInput from '../../../components/SearchInput';
 import type { Theme } from '../../../components/Theme';
 import UploadImport from '../../../components/UploadImport';
-import { APP_BASE_PATH, MESSAGING$, requestSubscription } from '../../../relay/environment';
+import { APP_BASE_PATH, fetchQuery, MESSAGING$, requestSubscription } from '../../../relay/environment';
 import { isFilterGroupNotEmpty } from '../../../utils/filters/filtersUtils';
 import useAuth from '../../../utils/hooks/useAuth';
 import useDraftContext from '../../../utils/hooks/useDraftContext';
 import useEnterpriseEdition from '../../../utils/hooks/useEnterpriseEdition';
 import useGranted, { KNOWLEDGE, KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE } from '../../../utils/hooks/useGranted';
 import useQueryLoading from '../../../utils/hooks/useQueryLoading';
-import { decodeSearchKeyword, handleSearchByFilter, handleSearchByKeyword } from '../../../utils/SearchUtils';
+import { decodeSearchKeyword, handleSearchByFilter, handleSearchByKeyword, isAnId } from '../../../utils/SearchUtils';
+import { useComputeLink } from '../../../utils/hooks/useAppData';
+import { stixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery } from '../StixObjectOrStixRelationship';
+import { StixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery$data } from '../__generated__/StixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery.graphql';
 import Security from '../../../utils/Security';
 import FeedbackCreation from '../cases/feedbacks/FeedbackCreation';
 import AskArianeButton from '../chatbox/AskArianeButton';
@@ -71,6 +74,7 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
 }) => {
   const theme = useTheme<Theme>();
   const navigate = useNavigate();
+  const computeLink = useComputeLink();
   const location = useLocation();
   const isEnterpriseEdition = useEnterpriseEdition();
   const { t_i18n } = useFormatter();
@@ -180,12 +184,25 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
     setMenuOpen(false);
   };
 
-  const handleSearch = (searchKeyword: string, askAI = false, agentSlug?: string) => {
+  const handleSearch = async (searchKeyword: string, askAI = false, agentSlug?: string, openPage?: (path: string) => void) => {
     if (askAI && isEnterpriseEdition) {
       nlqSearch(searchKeyword, agentSlug);
-    } else {
-      handleSearchByKeyword(searchKeyword, 'knowledge', navigate);
+      return;
     }
+    // An id is opened directly when found (exact match), otherwise it is searched as any keyword
+    const id = searchKeyword.trim();
+    if (isAnId(id)) {
+      const data = await fetchQuery(stixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery, { id })
+        .toPromise()
+        .catch(() => null) as StixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery$data | null;
+      const node = data?.stixObjectOrStixRelationship;
+      const link = node ? computeLink(node) : undefined;
+      if (link && openPage) {
+        openPage(link);
+        return;
+      }
+    }
+    handleSearchByKeyword(searchKeyword, 'knowledge', navigate);
   };
   const handleOpenDrawer = () => {
     setOpenDrawer(true);

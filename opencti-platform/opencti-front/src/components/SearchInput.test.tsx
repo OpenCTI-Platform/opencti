@@ -52,7 +52,7 @@ describe('SearchInput (top bar) pages dropdown', () => {
     expect(screen.queryAllByRole('option')).toHaveLength(0);
 
     await user.type(screen.getByRole('combobox'), '{Enter}');
-    expect(onSubmit).toHaveBeenCalledWith('i', false, undefined);
+    expect(onSubmit).toHaveBeenCalledWith('i', false, undefined, expect.any(Function));
   });
 
   it('names the list and keeps the rows out of the tab order (focus stays in the input)', async () => {
@@ -77,7 +77,7 @@ describe('SearchInput (top bar) pages dropdown', () => {
     const { onSubmit, user } = setup();
     await user.type(screen.getByRole('combobox'), 'imp{Enter}');
 
-    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined);
+    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined, expect.any(Function));
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(screen.queryAllByRole('option')).toHaveLength(0);
   });
@@ -102,7 +102,7 @@ describe('SearchInput (top bar) pages dropdown', () => {
 
     // the same keys outside a composition still work
     await user.keyboard('{Enter}');
-    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined);
+    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined, expect.any(Function));
   });
 
   it('navigates to the highlighted page with the arrow keys, or searches from the first row', async () => {
@@ -116,7 +116,7 @@ describe('SearchInput (top bar) pages dropdown', () => {
 
     // typing again, the first ArrowDown highlights the "Search" row
     await user.type(screen.getByRole('combobox'), 'imp{ArrowDown}{Enter}');
-    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined);
+    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined, expect.any(Function));
     // a classic search keeps its keyword visible
     expect(screen.getByRole('combobox')).toHaveValue('imp');
   });

@@ -226,7 +226,8 @@ const SearchInput = (props) => {
 
   const handleSearchRow = () => {
     closeSuggestions();
-    if (typeof onSubmit === 'function') onSubmit(searchValue, false, undefined);
+    // A search can open a page directly (an id found), as a picked page
+    if (typeof onSubmit === 'function') onSubmit(searchValue, false, undefined, handleSelectPage);
   };
   // A page was picked: the field did its job, so it is emptied (a classic search keeps its keyword visible instead).
   // Not through handleValueChange: it would re-submit an empty search and fight with the navigation.
@@ -288,7 +289,7 @@ const SearchInput = (props) => {
       } else {
         // Pass agentSlug only if it's a non-empty string (XTM One mode),
         // otherwise pass undefined so AINLQ falls back to legacy
-        onSubmit(value, isNLQActivated, selectedAgentSlug || undefined);
+        onSubmit(value, isNLQActivated, selectedAgentSlug || undefined, handleSelectPage);
       }
     }
   };
