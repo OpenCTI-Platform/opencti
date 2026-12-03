@@ -650,10 +650,6 @@ export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
 
-// Logout a session once its last browser tab is closed, until its Phase 2 (shared presence) and Phase 3 (hardening)
-// (use isFeatureEnabled(SESSION_PRESENCE_FEATURE_FLAG) to check activation)
-export const SESSION_PRESENCE_FEATURE_FLAG = 'SESSION_PRESENCE';
-
 // XTM counterparts: the XTM emblem, its surface and the list-row marks, and every counterpart call to another product
 // (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
 export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';

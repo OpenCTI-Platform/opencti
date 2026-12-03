@@ -53,7 +53,6 @@ const readEnabled = async (): Promise<boolean> => {
 };
 const editSettings = (input: Record<string, unknown>) => ({ query: EDIT_QUERY, variables: { input } });
 
-// The feature flag is on for the integration tests (`enabled_dev_features: ["*"]`)
 describe('Session presence settings resolver', () => {
   afterAll(async () => {
     // Back to the default of a platform never configured, for the next test files

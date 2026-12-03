@@ -15,7 +15,9 @@ import { deleteFile, loadFile } from '../../../src/database/file-storage';
 import { deleteElementById, patchAttribute } from '../../../src/database/middleware';
 import { RETENTION_MANAGER_USER } from '../../../src/utils/access';
 import { ENTITY_TYPE_RETENTION_RULE } from '../../../src/modules/retentionRules/retentionRules-types';
-import { retentionRuleEditField } from '../../../src/modules/retentionRules/retentionRules-domain';
+import { checkRetentionRule, retentionRuleEditField } from '../../../src/modules/retentionRules/retentionRules-domain';
+import type { RetentionRuleAddInput } from '../../../src/generated/graphql';
+import { createStatusTemplate } from '../../../src/domain/status';
 import { canDeleteElement } from '../../../src/database/data-consistency';
 import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_IDENTITY_INDIVIDUAL } from '../../../src/schema/stixDomainObject';
 import type { BasicStoreEntityRetentionRule } from '../../../src/modules/retentionRules/retentionRules-types';
@@ -91,6 +93,30 @@ describe('Retention Manager tests ', () => {
               }
           }
       }
+  `;
+
+  const WORKFLOW_DEFINITION_SET_MUTATION = gql`
+    mutation WorkflowDefinitionSet($entityType: String!, $definition: String!) {
+      workflowDefinitionSet(entityType: $entityType, definition: $definition) {
+        id
+      }
+    }
+  `;
+
+  const WORKFLOW_DEFINITION_PUBLISH_MUTATION = gql`
+    mutation WorkflowDefinitionPublish($entityType: String!) {
+      workflowDefinitionPublish(entityType: $entityType) {
+        id
+      }
+    }
+  `;
+
+  const WORKFLOW_DEFINITION_DELETE_MUTATION = gql`
+    mutation WorkflowDefinitionDelete($entityType: String!) {
+      workflowDefinitionDelete(entityType: $entityType) {
+        id
+      }
+    }
   `;
 
   const emptyStringFilters = JSON.stringify(emptyFilterGroup);
@@ -804,5 +830,55 @@ describe('Retention Manager tests ', () => {
     expect(kept).toBeDefined();
     // Cleanup
     await deleteElement(context, 'draft', otherDraftId, { forceRefresh: true });
+  });
+  it('should match drafts on their workflow status, with workflow_id or its deprecated alias', async () => {
+    const initialTemplate = await createStatusTemplate(testContext, ADMIN_USER, { name: `Retention draft initial ${Date.now()}`, color: '#000000' });
+    const otherTemplate = await createStatusTemplate(testContext, ADMIN_USER, { name: `Retention draft other ${Date.now()}`, color: '#ffffff' });
+    const finalTemplate = await createStatusTemplate(testContext, ADMIN_USER, { name: `Retention draft final ${Date.now()}`, color: '#ff0000' });
+    // A DraftWorkspace workflow can only be published with a validateDraft action
+    const definition = JSON.stringify({
+      id: 'retention-draft-status-workflow',
+      name: 'Retention draft status workflow',
+      initialState: initialTemplate.id,
+      states: [{ statusId: initialTemplate.id }, { statusId: otherTemplate.id }, { statusId: finalTemplate.id }],
+      transitions: [
+        { from: initialTemplate.id, to: otherTemplate.id, event: 'other_event' },
+        { from: otherTemplate.id, to: finalTemplate.id, event: 'validate_event', syncActions: [{ type: 'validateDraft' }] },
+      ],
+    });
+    const draft = await queryAsAdmin({
+      query: CREATE_DRAFT_WORKSPACE_QUERY,
+      variables: { input: { name: 'retentionWorkflowStatusDraft', entity_id: 'retentionWorkflowStatusId' } },
+    });
+    const draftId = draft.data?.draftWorkspaceAdd.id;
+    expect(draftId).toBeDefined();
+    try {
+      const setResult = await queryAsAdmin({ query: WORKFLOW_DEFINITION_SET_MUTATION, variables: { entityType: 'DraftWorkspace', definition } });
+      expect(setResult.errors).toBeUndefined();
+      // Publishing projects the initial status onto the existing draft
+      const publishResult = await queryAsAdmin({ query: WORKFLOW_DEFINITION_PUBLISH_MUTATION, variables: { entityType: 'DraftWorkspace' } });
+      expect(publishResult.errors).toBeUndefined();
+
+      const statusFilters = (key: string, templateId: string) => JSON.stringify({
+        mode: 'and',
+        filters: [{ key: [key], values: [templateId], operator: 'eq', mode: 'or' }],
+        filterGroups: [],
+      });
+      const checkInput = (filters: string) => ({ name: 'check draft status', filters, max_retention: 0, retention_unit: 'days', scope: 'draft' }) as RetentionRuleAddInput;
+      const before = utcDate();
+      for (const key of ['workflow_id', 'workflowInstanceCurrentState']) {
+        // Deletion path: the draft in the initial status is selected, not with another status
+        const matching = await getElementsToDelete(context, 'draft', before, statusFilters(key, initialTemplate.id));
+        expect(matching.edges.map((e: any) => e.node.id)).toContain(draftId);
+        const other = await getElementsToDelete(context, 'draft', before, statusFilters(key, otherTemplate.id));
+        expect(other.edges.map((e: any) => e.node.id)).not.toContain(draftId);
+        // Rule check path (retentionRuleCheck)
+        expect(await checkRetentionRule(context, checkInput(statusFilters(key, initialTemplate.id)))).toBeGreaterThanOrEqual(1);
+        expect(await checkRetentionRule(context, checkInput(statusFilters(key, otherTemplate.id)))).toBe(0);
+      }
+    } finally {
+      await queryAsAdmin({ query: WORKFLOW_DEFINITION_DELETE_MUTATION, variables: { entityType: 'DraftWorkspace' } });
+      await deleteElement(context, 'draft', draftId, { forceRefresh: true });
+    }
   });
 });

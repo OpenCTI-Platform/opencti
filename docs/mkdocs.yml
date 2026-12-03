@@ -260,6 +260,7 @@ nav:
         - Account lockout policy: administration/local-auth-lockout.md
         - SMTP configuration: administration/smtp-configuration.md
         - Cookies: administration/cookies.md
+        - Logout when the last tab is closed: administration/session-presence.md
         - Policies: administration/policies.md
         - Users and RBAC:
           - Users and RBAC: administration/users.md

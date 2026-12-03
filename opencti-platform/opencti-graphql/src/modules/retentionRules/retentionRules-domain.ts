@@ -18,7 +18,6 @@ import type { EditInput, QueryRetentionRulesArgs, RetentionRuleAddInput } from '
 import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY } from '../../schema/internalObject';
 import { emptyFilterGroup } from '../../utils/filtering/filtering-utils';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../draftWorkspace/draftWorkspace-types';
-import { resolveWorkflowStatusFilter } from '../../utils/filtering/workflow-status-filter';
 
 export const checkRetentionRule = async (context: AuthContext, input: RetentionRuleAddInput) => {
   const { filters, max_retention: maxDays, scope, retention_unit: unit } = input;
@@ -49,8 +48,7 @@ export const checkRetentionRule = async (context: AuthContext, input: RetentionR
     return result.pageInfo.globalCount;
   } else if (scope === 'draft') {
     const jsonFilters = filters ? JSON.parse(filters) : null;
-    const resolved = await resolveWorkflowStatusFilter(context, { filters: jsonFilters }, ENTITY_TYPE_DRAFT_WORKSPACE);
-    const queryOptions = await convertFiltersToQueryOptions(resolved.filters, { before, field: 'created_at' });
+    const queryOptions = await convertFiltersToQueryOptions(jsonFilters, { before, field: 'created_at' });
     result = await elPaginate(context, RETENTION_MANAGER_USER, READ_INDEX_INTERNAL_OBJECTS, { ...queryOptions, types: [ENTITY_TYPE_DRAFT_WORKSPACE], first: 1 });
     return result.pageInfo.globalCount;
   } else {

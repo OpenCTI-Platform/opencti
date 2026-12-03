@@ -17,9 +17,9 @@ input SessionPresenceSettingsInput {
 }
 
 extend type Query {
-  sessionPresenceSettings: SessionPresenceSettings @auth(for: [SETTINGS_SETAUTH]) @ff(flags: ["SESSION_PRESENCE"])
+  sessionPresenceSettings: SessionPresenceSettings @auth(for: [SETTINGS_SETAUTH])
 }
 
 extend type Mutation {
-  sessionPresenceSettingsEdit(input: SessionPresenceSettingsInput!): SessionPresenceSettings @auth(for: [SETTINGS_SETAUTH]) @ff(flags: ["SESSION_PRESENCE"])
+  sessionPresenceSettingsEdit(input: SessionPresenceSettingsInput!): SessionPresenceSettings @auth(for: [SETTINGS_SETAUTH])
 }
