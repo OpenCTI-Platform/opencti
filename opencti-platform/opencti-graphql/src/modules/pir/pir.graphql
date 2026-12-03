@@ -253,16 +253,27 @@ input PirAddInput {
     authorized_members: [MemberAccessInput!]
 }
 
+# Criterion of the previous version of the PIR: accepted for one release,
+# for the messages queued before the upgrade.
+input PirLegacyCriterionInput {
+    weight: Int!
+    filters: FilterGroup!
+}
+
 input PirFlagElementInput {
-    relationshipId: ID!
     sourceId: ID!
-    matchingCriteria: [ID!]!
+    explanations: [PirExplanationInput!]
+    # Deprecated, accepted for one release: the fields below are only sent by messages queued before the upgrade.
+    relationshipId: ID
+    matchingCriteria: [PirLegacyCriterionInput!]
     relationshipAuthorId: ID
 }
 
 input PirUnflagElementInput {
-    relationshipId: ID!
     sourceId: ID!
+    criterionIds: [ID!]
+    # Deprecated, accepted for one release: only sent by messages queued before the upgrade.
+    relationshipId: ID
 }
 
 input PirRelationshipsTimeSeriesParameters {
