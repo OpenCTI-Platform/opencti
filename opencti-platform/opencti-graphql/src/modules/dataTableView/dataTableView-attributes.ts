@@ -1,6 +1,8 @@
 import { DATATABLE_VIEWS_FEATURE_FLAG } from '../../config/conf';
 import { FunctionalError, ValidationError } from '../../config/errors';
 import { internalFindByIdsMapped } from '../../database/middleware-loader';
+import { isRuntimeSortEnable } from '../../database/engine';
+import { RUNTIME_ATTRIBUTES } from '../../database/engine-query-builder';
 import type { AttributeDefinition } from '../../schema/attribute-definition';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
@@ -25,6 +27,8 @@ const DISPLAYABLE_NOT_FILTERABLE_ATTRIBUTES = ['aliases', 'x_opencti_aliases'];
 // Users referenced by an object: the API filters them by organization, so they are loaded as the API does.
 const MEMBERS_REFS: Record<string, DataTableAttribute['members']> = { [INPUT_ASSIGNEE]: 'assignees', [INPUT_PARTICIPANT]: 'participants' };
 const CREATOR_ATTRIBUTE = 'creator_id';
+// The creators are sorted by their names, under the id of their column.
+const CREATOR_SORT = 'creator';
 
 // The attributes users can filter on are the ones they can see: the others are internal (ids, JSON, technical data).
 // A column shows a value, so a value of its own (text, number, date, boolean, a list of them) or references.
@@ -43,6 +47,13 @@ const isDisplayableAttribute = (attribute: AttributeDefinition) => {
   }
 };
 
+// A value of its own is sorted by the search engine, except a long text: it is not indexed as a keyword.
+const isSortableValue = (attribute: AttributeDefinition) => attribute.type !== 'string' || attribute.format !== 'text';
+
+// References are sorted by the names of the objects referenced, computed by a script of the search engine
+// (runtime mappings): only the references that have one, and only on Elasticsearch (not OpenSearch).
+const runtimeSort = (name: string): DataTableAttribute['sortBy'] => (RUNTIME_ATTRIBUTES[name] ? { value: name, runtime: true } : undefined);
+
 const attributesByType = new Map<string, Map<string, DataTableAttribute>>();
 
 /**
@@ -55,14 +66,15 @@ export const getDataTableAttributes = (entityType: string): Map<string, DataTabl
   const attributes = new Map<string, DataTableAttribute>();
   schemaAttributesDefinition.getAttributes(entityType).forEach((attribute) => {
     if (attribute.name === CREATOR_ATTRIBUTE) {
-      attributes.set(attribute.name, { name: attribute.name, members: 'creators' });
+      attributes.set(attribute.name, { name: attribute.name, members: 'creators', sortBy: runtimeSort(CREATOR_SORT) });
     } else if (isDisplayableAttribute(attribute)) {
-      attributes.set(attribute.name, { name: attribute.name });
+      const sortBy = isSortableValue(attribute) ? { value: attribute.name, runtime: false } : undefined;
+      attributes.set(attribute.name, { name: attribute.name, sortBy });
     }
   });
   schemaRelationsRefDefinition.getRelationsRef(entityType).forEach((ref) => {
     if (ref.isFilterable && !NOT_DISPLAYABLE_REFS.includes(ref.name)) {
-      attributes.set(ref.name, { name: ref.name, ref, members: MEMBERS_REFS[ref.name] });
+      attributes.set(ref.name, { name: ref.name, ref, members: MEMBERS_REFS[ref.name], sortBy: runtimeSort(ref.name) });
     }
   });
   attributesByType.set(entityType, attributes);
@@ -77,13 +89,27 @@ const getDataTableAttributesWithCustomFields = async (context: AuthContext, user
   return attributes;
 };
 
-export const findDataTableAttributeNames = async (context: AuthContext, user: AuthUser, entityType: string): Promise<string[]> => {
+/** The values the lists of an entity type can be sorted by (orderBy), whatever the search engine. */
+export const getDataTableSortValues = (entityType: string): string[] => {
+  const values: string[] = [];
+  getDataTableAttributes(entityType).forEach(({ sortBy }) => {
+    if (sortBy) values.push(sortBy.value);
+  });
+  return values;
+};
+
+/** Whether a list can be sorted by this attribute on this platform. */
+export const isDataTableAttributeSortable = (attribute: DataTableAttribute) => (
+  !!attribute.sortBy && (!attribute.sortBy.runtime || isRuntimeSortEnable())
+);
+
+export const findDataTableAttributes = async (context: AuthContext, user: AuthUser, entityType: string) => {
   enforceEnableFeatureFlag(DATATABLE_VIEWS_FEATURE_FLAG);
   if (!schemaAttributesDefinition.getRegisteredTypes().includes(entityType)) {
     throw FunctionalError('Unknown entity type', { entityType });
   }
   const attributes = await getDataTableAttributesWithCustomFields(context, user, entityType);
-  return Array.from(attributes.keys());
+  return Array.from(attributes.values()).map((attribute) => ({ name: attribute.name, sortable: isDataTableAttributeSortable(attribute) }));
 };
 
 type StoredCustomFieldValue = {
