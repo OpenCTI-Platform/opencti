@@ -13,7 +13,7 @@ import { ENTITY_TYPE_SAVED_FILTER } from '../savedFilter/savedFilter-types';
  * How the filter string sits on the document.
  *
  * `field` is a plain serialized field. `criteria-array` is the PIR criteria list, an array of
- * weighted objects each holding its own serialized filter.
+ * weighted objects each holding rules, every rule holding its own serialized filter.
  */
 export type UserMergeFilterShape = 'field' | 'criteria-array';
 

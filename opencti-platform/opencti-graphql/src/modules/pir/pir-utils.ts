@@ -13,17 +13,14 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import { type BasicStoreEntityPir, type BasicStoreRelationPir, type ParsedPir, type PirExplanation } from './pir-types';
+import { v4 as uuidv4 } from 'uuid';
+import { type BasicStoreEntityPir, type BasicStoreRelationPir, type ParsedPir, type PirCriterion, type PirExplanation } from './pir-types';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { internalLoadById, pageRelationsConnection } from '../../database/middleware-loader';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 import { FunctionalError } from '../../config/errors';
 import { createRelation, patchAttribute } from '../../database/middleware';
-import { type FilterGroup, type PirAddInput, PirType } from '../../generated/graphql';
-import { addFilter } from '../../utils/filtering/filtering-utils';
-import { ENTITY_TYPE_CAMPAIGN, ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE } from '../../schema/stixDomainObject';
-import { ENTITY_TYPE_THREAT_ACTOR } from '../../schema/general';
-import { RELATION_FROM_TYPES_FILTER } from '../../utils/filtering/filtering-constants';
+import type { FilterGroup, PirAddInput } from '../../generated/graphql';
 import { elUpdate } from '../../database/engine';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
 
@@ -37,46 +34,42 @@ export const parsePir = (pir: BasicStoreEntityPir): ParsedPir => {
   return {
     ...pir,
     pir_filters: JSON.parse(pir.pir_filters),
-    pir_criteria: pir.pir_criteria.map((c) => ({
-      ...c,
-      filters: JSON.parse(c.filters),
+    pir_criteria: pir.pir_criteria.map((criterion) => ({
+      ...criterion,
+      rules: criterion.rules.map((rule) => ({
+        ...rule,
+        filters: JSON.parse(rule.filters) as FilterGroup,
+      })),
     })),
   };
 };
 
 /**
- * Helper function to parse filters that are saved as string in elastic.
+ * Helper function to serialize a Pir input before saving it: filters are saved as string
+ * and every criterion gets an id.
  *
- * @param pir The Pir to parse.
- * @returns Pir with parsed filters.
+ * @param pir The Pir input to serialize.
+ * @returns The Pir input ready to be stored.
  */
 export const serializePir = (pir: PirAddInput) => {
+  const pirCriteria: PirCriterion[] = pir.pir_criteria.map((criterion) => ({
+    id: uuidv4(),
+    name: criterion.name.trim(),
+    weight: criterion.weight,
+    subject_types: criterion.subject_types,
+    mode: criterion.mode,
+    rules: criterion.rules.map((rule) => ({
+      kind: rule.kind,
+      ...(rule.subject_side ? { subject_side: rule.subject_side } : {}),
+      filters: JSON.stringify(rule.filters),
+    })),
+  }));
+
   return {
     ...pir,
     pir_filters: JSON.stringify(pir.pir_filters),
-    pir_criteria: pir.pir_criteria.map((c) => ({
-      ...c,
-      filters: JSON.stringify(c.filters),
-    })),
+    pir_criteria: pirCriteria,
   };
-};
-
-/**
- * Helper function to construct final pir filters that the entity of the stream events should match.
- *
- * @param pirType The PIR type
- * @param pirFilters the PIR filters
- * @returns filters applied on the entity of the stream events
- */
-export const constructFinalPirFilters = (pirType: PirType, pirFilters: FilterGroup) => {
-  if (pirType === PirType.ThreatLandscape) {
-    return addFilter(
-      pirFilters,
-      RELATION_FROM_TYPES_FILTER,
-      [ENTITY_TYPE_CAMPAIGN, ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_THREAT_ACTOR, ENTITY_TYPE_MALWARE],
-    );
-  }
-  return pirFilters;
 };
 
 /**
@@ -90,17 +83,12 @@ export const constructFinalPirFilters = (pirType: PirType, pirFilters: FilterGro
  */
 export const computePirScore = async (context: AuthContext, user: AuthUser, pirId: string, explanations: PirExplanation[]) => {
   const pir = await getPirWithAccessCheck(context, user, pirId);
-  // Used to keep only one explanation for a given filter.
-  const uniqueFilters = new Set<string>();
-  // List of criteria matching by at least one explanation.
-  const uniqueCriteria = explanations.flatMap((explanation) => {
-    const filter = explanation.criterion.filters;
-    const shouldKeep = !uniqueFilters.has(filter);
-    if (shouldKeep) uniqueFilters.add(filter);
-    return shouldKeep ? explanation.criterion : [];
-  });
+  // Ids of the criteria matching by at least one explanation.
+  const matchingCriteriaIds = new Set(explanations.map((explanation) => explanation.criterion.id));
   const maxScore = pir.pir_criteria.reduce((acc, val) => acc + val.weight, 0);
-  const criteriaCount = uniqueCriteria.reduce((acc, val) => acc + val.weight, 0);
+  const criteriaCount = pir.pir_criteria
+    .filter((criterion) => matchingCriteriaIds.has(criterion.id))
+    .reduce((acc, val) => acc + val.weight, 0);
   if (maxScore <= 0) return 0;
   return Math.round((criteriaCount / maxScore) * 100);
 };
@@ -147,9 +135,8 @@ export const arePirExplanationsEqual = (
     .every((d) => explanation2.dependencies.map((d2) => d2.element_id).includes(d));
   const sameRelationshipsAuthors = explanation1.dependencies.map((d1) => d1.author_id)
     .every((d) => explanation2.dependencies.map((d2) => d2.author_id).includes(d));
-  const sameCriteriaWeight = explanation1.criterion.weight === explanation2.criterion.weight;
-  const sameCriteriaFilters = explanation1.criterion.filters === explanation2.criterion.filters;
-  return sameRelationships && sameRelationshipsAuthors && sameCriteriaWeight && sameCriteriaFilters;
+  const sameCriterion = explanation1.criterion.id === explanation2.criterion.id;
+  return sameRelationships && sameRelationshipsAuthors && sameCriterion;
 };
 
 /**
