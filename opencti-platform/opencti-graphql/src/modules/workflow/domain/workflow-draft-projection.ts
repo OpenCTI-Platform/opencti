@@ -8,8 +8,10 @@ import type { BasicStoreEntity, BasicWorkflowStatus } from '../../../types/store
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { resolveProjectionScope } from './workflow-projection';
 
-// Bounds every lookup and update below the search clause limit, whatever the number of drafts.
-export const PROJECTION_BATCH_SIZE = 1000;
+// The lookup builds one clause per id: half the 1024 floor of the search clause limit.
+export const PROJECTION_LOOKUP_BATCH_SIZE = 500;
+// The update is one terms clause, so a batch only bounds the size of each update task.
+export const PROJECTION_UPDATE_BATCH_SIZE = 10000;
 
 interface DraftWorkflowInstance extends BasicStoreEntity {
   entity_id: string;
@@ -24,7 +26,7 @@ interface DraftStatusProjection {
 
 const findInstancesOfDrafts = async (context: AuthContext, user: AuthUser, draftIds: string[]): Promise<DraftWorkflowInstance[]> => {
   const instances: DraftWorkflowInstance[] = [];
-  for (const ids of R.splitEvery(PROJECTION_BATCH_SIZE, draftIds)) {
+  for (const ids of R.splitEvery(PROJECTION_LOOKUP_BATCH_SIZE, draftIds)) {
     const batch = await fullEntitiesList<DraftWorkflowInstance>(context, user, [ENTITY_TYPE_WORKFLOW_INSTANCE], {
       filters: { mode: FilterMode.And, filters: [{ key: ['entity_id'], values: ids }], filterGroups: [] },
     });
@@ -100,7 +102,7 @@ export const projectDraftWorkflowStatuses = async (
     }
   }
   const draftIds = Object.keys(statusIdByDraftId);
-  for (const ids of R.splitEvery(PROJECTION_BATCH_SIZE, draftIds)) {
+  for (const ids of R.splitEvery(PROJECTION_UPDATE_BATCH_SIZE, draftIds)) {
     await update(buildProjectionUpdate(ids, { statusIdByDraftId, previousStatusIdByDraftId }));
   }
   return { updated: draftIds.length, total: drafts.length };
