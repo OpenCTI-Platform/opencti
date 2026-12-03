@@ -96,7 +96,7 @@ export interface ParsedPir {
   pir_filters: FilterGroup;
 }
 
-interface PirDependency {
+export interface PirDependency {
   element_id: string;
   author_id?: string | null;
 }
