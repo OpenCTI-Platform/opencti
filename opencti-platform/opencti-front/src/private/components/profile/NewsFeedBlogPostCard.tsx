@@ -1,6 +1,5 @@
-import { Card, CardContent, CardFooter, CardHeader, CardSubtitle, CardTitle, Text } from '@filigran/design-system';
-import { Box } from '@mui/material';
-import React, { FunctionComponent, useState } from 'react';
+import { AvatarGroup, Card, CardDescription, CardFooter, CardHeader, CardMedia, CardTitle, Icon, Text } from '@filigran/design-system';
+import React, { FunctionComponent, useId, useState } from 'react';
 import { useFormatter } from '../../../components/i18n';
 import { useXTMHubResourceLink } from '../../../utils/hooks/useXTMHubResourceLink';
 import NewsFeedTags from './NewsFeedTags';
@@ -19,22 +18,9 @@ interface NewsFeedBlogPostCardProps {
   item: NewsFeedBlogPostData;
 }
 
-// Blog titles can be long: the design system truncates the card title on one line, here it is
-// entirely displayed instead, in a smaller size so it stays compact.
-const titleSx = {
-  '& .truncate': {
-    overflow: 'visible',
-    whiteSpace: 'normal',
-    textOverflow: 'clip',
-    overflowWrap: 'anywhere',
-    fontSize: 'var(--text-title-xs)',
-    lineHeight: 'var(--leading-title-xs)',
-    fontWeight: 'var(--font-weight-title-xs)',
-  },
-};
-
 const NewsFeedBlogPostCard: FunctionComponent<NewsFeedBlogPostCardProps> = ({ item }) => {
   const { t_i18n, fsd } = useFormatter();
+  const authorsId = useId();
   // The url of the image that failed to load: a corrected url sent later by the Hub gets a new chance.
   const [brokenImageUrl, setBrokenImageUrl] = useState<string | null>(null);
 
@@ -44,60 +30,66 @@ const NewsFeedBlogPostCard: FunctionComponent<NewsFeedBlogPostCardProps> = ({ it
   const isImageBroken = imageUrl !== null && imageUrl === brokenImageUrl;
   const imageAlt = getNewsFeedMetadataValue(item.metadata, 'image_alt') ?? '';
   const description = getNewsFeedMetadataValue(item.metadata, 'description');
-  const authors = parseNewsFeedAuthorNames(getNewsFeedMetadataValue(item.metadata, 'author_names'));
+  // The authors are the identity keys of the avatars: a name sent twice is displayed once.
+  const authors = Array.from(new Set(parseNewsFeedAuthorNames(getNewsFeedMetadataValue(item.metadata, 'author_names'))));
   const readMinutes = parseNewsFeedReadMinutes(getNewsFeedMetadataValue(item.metadata, 'read_minutes'));
   const tags = item.tags.filter((tag): tag is string => !!tag);
 
-  const hasSubtitle = authors.length > 0 || readMinutes !== undefined;
+  // FDS-WORKAROUND #101: the Card has no external link target. The article is on the Filigran blog: the card is a
+  // button that opens it in a new tab, never in the platform.
+  // The link is already restricted to a relative path on the configured Hub; the one that is opened must also be http(s).
+  const articleUrl = toSafeHttpUrl(href ?? null);
+  const openArticle = articleUrl ? () => window.open(articleUrl, '_blank', 'noopener,noreferrer') : undefined;
 
   return (
-    <Card
-      padding={0}
-      gap={0}
-      // clips the image to the rounded corners of the card
-      style={{ overflow: 'hidden' }}
-      // The article is on the Filigran blog: it opens in a new tab, never in the platform.
-      onClick={href ? () => window.open(href, '_blank', 'noopener,noreferrer') : undefined}
-    >
+    <Card onClick={openArticle}>
       {imageUrl && !isImageBroken && (
-        <img
-          src={imageUrl}
-          alt={imageAlt}
-          loading="lazy"
-          onError={() => setBrokenImageUrl(imageUrl)}
-          style={{ display: 'block', width: '100%', height: 150, objectFit: 'cover' }}
-        />
+        // FDS-WORKAROUND #102: CardMedia has no image error fallback, so the image is passed as a child to hide a
+        // failing one. CardMedia puts its children above the title's stretched button, which carries the click and
+        // the card hover state: pointer-events none (inherited by the image) lets the mouse through to that button.
+        <CardMedia size="lg" style={{ pointerEvents: 'none' }}>
+          <img
+            src={imageUrl}
+            alt={imageAlt}
+            loading="lazy"
+            onError={() => setBrokenImageUrl(imageUrl)}
+            style={{ display: 'block', width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+        </CardMedia>
       )}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16, padding: 24 }}>
-        <CardHeader>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0, flex: 1 }}>
-            <Box sx={titleSx}>
-              <CardTitle as="h3">{item.title}</CardTitle>
-            </Box>
-            {hasSubtitle && (
-              // the read time sticks to the right of the card, the authors take the remaining space
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
-                <div style={{ minWidth: 0, flex: 1 }}>
-                  {authors.length > 0 && <CardSubtitle>{authors.join(', ')}</CardSubtitle>}
-                </div>
-                {readMinutes !== undefined && (
-                  <Text variant="content-compact" className="text-default-secondary" style={{ whiteSpace: 'nowrap' }}>
-                    {t_i18n('{count} min read', { values: { count: readMinutes } })}
-                  </Text>
-                )}
-              </div>
+      <CardHeader>
+        <CardTitle as="h3">{item.title}</CardTitle>
+      </CardHeader>
+      {/* the tags that do not fit are hidden behind a "+N" tag, with a tooltip */}
+      <NewsFeedTags tags={tags} />
+      {description && <CardDescription>{description}</CardDescription>}
+      <CardFooter
+        start={(
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0, flex: 1 }}>
+            {authors.length > 0 && (
+              <>
+                {/* the names are written next to the avatars: they name the group */}
+                {/* Known limitation, see library feedback entry 101: each avatar is focusable and takes the click. */}
+                <AvatarGroup
+                  aria-labelledby={authorsId}
+                  items={authors.map((name) => ({ id: name, name }))}
+                />
+                <Text id={authorsId} variant="content-compact-bold" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {authors.join(', ')}
+                </Text>
+              </>
             )}
+            {readMinutes !== undefined && (
+              <Text variant="content-compact-medium" className="text-default-secondary" style={{ whiteSpace: 'nowrap' }}>
+                {t_i18n('{count} min read', { values: { count: readMinutes } })}
+              </Text>
+            )}
+            <Text as="time" variant="content-compact" dateTime={item.creation_date} style={{ whiteSpace: 'nowrap' }}>{fsd(item.creation_date)}</Text>
           </div>
-        </CardHeader>
-        {description && <CardContent>{description}</CardContent>}
-        <CardFooter>
-          {/* the tags that do not fit are hidden behind a "+N" tag, with a tooltip */}
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <NewsFeedTags tags={tags} />
-          </div>
-          <time dateTime={item.creation_date} style={{ whiteSpace: 'nowrap' }}>{fsd(item.creation_date)}</time>
-        </CardFooter>
-      </div>
+        )}
+        // Decorative: the whole card is the link, this only tells it opens the blog in a new tab.
+        end={<Icon name="external-link" size={16} className="text-filigran-brand-primary" />}
+      />
     </Card>
   );
 };

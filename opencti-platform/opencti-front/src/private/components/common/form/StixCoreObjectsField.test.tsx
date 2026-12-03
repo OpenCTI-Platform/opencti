@@ -1,9 +1,11 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Formik, useFormikContext } from 'formik';
+import { useContext } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import testRender from '../../../../utils/tests/test-render';
 import { DeferredCreationContext, useDeferredCreation } from '../../../../utils/hooks/useDeferredCreation';
+import { BulkCreationFeedback, CreationFeedbackContext } from '../../../../utils/hooks/useCreationFeedback';
 import StixCoreObjectsField from './StixCoreObjectsField';
 import searchQuery from './__generated__/StixCoreObjectsFieldSearchQuery.graphql';
 
@@ -18,6 +20,7 @@ vi.mock('../stix_domain_objects/StixDomainObjectCreation', () => ({
   __esModule: true,
   default: ({ open, handleClose }: { open: boolean; handleClose: () => void }) => {
     const { isDeferredMode, captureInput } = useDeferredCreation();
+    const { bulkCreation } = useContext(CreationFeedbackContext);
     if (!open) return null;
     const submit = () => {
       // useApiMutation only captures the creation in deferred mode
@@ -25,7 +28,12 @@ vi.mock('../stix_domain_objects/StixDomainObjectCreation', () => ({
       handleClose();
       handleClose();
     };
-    return <button type="button" onClick={submit}>Submit creation</button>;
+    return (
+      <>
+        <button type="button" onClick={submit}>Submit creation</button>
+        <span data-testid="creation-feedback">{bulkCreation ? 'the view' : 'its own'}</span>
+      </>
+    );
   },
 }));
 
@@ -112,6 +120,23 @@ describe('StixCoreObjectsField - deferred creation', () => {
       </Formik>,
     );
     expect(!!screen.queryByRole('button', { name: 'Create' })).toBe(expected);
+  });
+});
+
+describe('StixCoreObjectsField - creation feedback', () => {
+  // E.g. an Observed-Data created from a container's add panel: the objects created from its field are not added to the container
+  it('should give its own feedback to the creation opened from the field, not the one of the surrounding view', async () => {
+    testRender(
+      <CreationFeedbackContext.Provider value={{ bulkCreation: {} as BulkCreationFeedback }}>
+        <Formik initialValues={{ ttps: [] }} onSubmit={() => {}}>
+          <StixCoreObjectsField name="ttps" types={['Attack-Pattern']} multiple />
+        </Formik>
+      </CreationFeedbackContext.Provider>,
+    );
+    await userEvent.type(screen.getByRole('combobox'), 'New TTP');
+    fireEvent.click(await screen.findByRole('option', { name: /Create/ }));
+
+    expect(screen.getByTestId('creation-feedback')).toHaveTextContent('its own');
   });
 });
 

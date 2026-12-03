@@ -62,8 +62,22 @@ const feedImporter = (familyId: string, kind: FeedKind): ConfigPresetImporter =>
   const itemOptionsOf = (plan: ConfigPresetImportPlan, id: string) => ({
     credentials: plan.credentials?.get(configPresetPlanKey(familyId, id)),
     serviceAccountId: plan.serviceAccounts?.get(configPresetPlanKey(familyId, id)),
+    existingFeeds: plan.existingFeeds?.get(familyId),
   });
   return {
+    // Feeds are found by name, and a copy takes a name that is not in the bundle (`name (1)`): every feed of the type is read, once
+    prepare: async (context, user, _items, plan) => {
+      const { feedAdapterOf } = await loadFeedImport();
+      plan.existingFeeds ??= new Map();
+      try {
+        plan.existingFeeds.set(familyId, [...await feedAdapterOf(kind).list(context, user)]);
+      } catch (err) {
+        // A list kept from an earlier read could miss what was written since: none, each feed reads the feeds itself
+        plan.existingFeeds.delete(familyId);
+        throw err;
+      }
+      plan.onPrepared?.(1, 1);
+    },
     compute: async (context, user, item, plan, mode): Promise<ConfigPresetComputedItem> => {
       const { name } = item.configuration;
       const label = { label: typeof name === 'string' && name.trim() ? name : item.id, translatable: false };
@@ -91,7 +105,14 @@ const feedImporter = (familyId: string, kind: FeedKind): ConfigPresetImporter =>
     },
     apply: async (context, user, item, computed, mode, plan) => {
       const { feedAdapterOf, importConfigPresetFeed } = await loadFeedImport();
-      return toAppliedStatus(await importConfigPresetFeed(context, user, feedAdapterOf(kind), item.configuration, { mode, ...itemOptionsOf(plan, item.id) }), computed);
+      try {
+        return toAppliedStatus(await importConfigPresetFeed(context, user, feedAdapterOf(kind), item.configuration, { mode, ...itemOptionsOf(plan, item.id) }), computed);
+      } catch (err) {
+        // A write that fails can leave the feed stored (its connector queue not registered), and the list would miss its name: none,
+        // the next items read the feeds themselves until the next read ahead
+        plan.existingFeeds?.delete(familyId);
+        throw err;
+      }
     },
   };
 };

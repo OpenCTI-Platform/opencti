@@ -59,6 +59,8 @@ Cookies are removed in the following scenarios:
 
 - **Session expiry**: Once the server-side session is gone, the cookie is effectively invalid — the next request returns an authentication error and the frontend redirects to the login page.
 
+- **Last tab closed**: when [Logout when the last tab is closed](session-presence.md) is enabled, the session is logged out shortly after its last browser tab is closed.
+
 - **Administrative session kill**: administrators can forcefully terminate user sessions from the platform UI or API. This destroys the server-side session, making the cookie invalid on the next request.
 
 - **Browser window or tab closed**: when the `session_cookie: true` configuration is enabled, the cookie is only removed when the user closes the browser window or tab.
