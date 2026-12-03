@@ -34,9 +34,24 @@ export const findById = async (context: AuthContext, user: AuthUser, logId: stri
   return storeLoadById<StoreHistory>(context, user, logId, ENTITY_TYPE_HISTORY, { historyFiltering: true });
 };
 
+const AUDIT_TYPES = [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY];
+
+/**
+ * Keeps only the audit types (Activity and History) among the types a caller requested, as they are registered.
+ * The requested types are read whatever their case, like the engine reads them.
+ *
+ * @param requestedTypes The types the caller requested, in any case.
+ * @returns The audit types requested, in the order requested, each once. Any other type (e.g. Report,
+ *   Internal-Object, or a type that does not exist) is removed, so the result can be empty.
+ */
+const toAuditTypes = (requestedTypes: string[]): string[] => {
+  const types = requestedTypes.flatMap((requested) => AUDIT_TYPES.filter((type) => type.toLowerCase() === requested.toLowerCase()));
+  return R.uniq(types);
+};
+
 export const computeAuditTypes = (user: AuthUser, requestedTypes?: string[] | null): string[] => {
   let types = requestedTypes && requestedTypes.length > 0
-    ? requestedTypes
+    ? toAuditTypes(requestedTypes)
     : (isUserHasCapability(user, SETTINGS_SECURITYACTIVITY) ? [ENTITY_TYPE_ACTIVITY] : [ENTITY_TYPE_HISTORY]);
   if (!isUserHasCapability(user, KNOWLEDGE)) {
     types = types.filter((t) => t !== ENTITY_TYPE_HISTORY);

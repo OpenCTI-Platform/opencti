@@ -125,7 +125,35 @@ describe('computeAuditTypes — audit log-type authorization', () => {
 
   it('ignores unknown requested types but keeps allowed ones', () => {
     expect(computeAuditTypes(knowledgeAndSecurityUser, ['Unknown', ENTITY_TYPE_ACTIVITY]))
-      .toEqual(['Unknown', ENTITY_TYPE_ACTIVITY]);
+      .toEqual([ENTITY_TYPE_ACTIVITY]);
+  });
+
+  it('reads the requested types whatever their case', () => {
+    expect(() => computeAuditTypes(orgAdmin, ['activity'])).toThrowError();
+    expect(() => computeAuditTypes(orgAdmin, ['ACTIVITY'])).toThrowError();
+    expect(() => computeAuditTypes(orgAdmin, ['aCtIvItY'])).toThrowError();
+    expect(computeAuditTypes(orgAdmin, ['history', 'activity'])).toEqual([ENTITY_TYPE_HISTORY]);
+  });
+
+  it('reads History whatever its case for a user without knowledge access', () => {
+    expect(() => computeAuditTypes(securityUser, ['history'])).toThrowError();
+  });
+
+  it('does not accept abstract types in place of the log types', () => {
+    expect(() => computeAuditTypes(orgAdmin, ['Internal-Object'])).toThrowError();
+    expect(() => computeAuditTypes(orgAdmin, ['basic-object'])).toThrowError();
+    expect(computeAuditTypes(knowledgeAndSecurityUser, ['Internal-Object', ENTITY_TYPE_HISTORY])).toEqual([ENTITY_TYPE_HISTORY]);
+  });
+
+  it('removes the types that are not audit types', () => {
+    expect(computeAuditTypes(knowledgeAndSecurityUser, ['test', 'Report', ENTITY_TYPE_HISTORY])).toEqual([ENTITY_TYPE_HISTORY]);
+    // Nothing left to query
+    expect(() => computeAuditTypes(knowledgeAndSecurityUser, ['test', 'Report'])).toThrowError();
+  });
+
+  it('gives back the log types as registered, once each', () => {
+    expect(computeAuditTypes(knowledgeAndSecurityUser, ['activity', 'HISTORY', 'Activity']))
+      .toEqual([ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY]);
   });
 });
 
@@ -162,6 +190,11 @@ describe('findById', () => {
 describe('findAudits — applies computeAuditTypes', () => {
   it('THE BUG: org admin requesting Activity is denied and does not query', () => {
     expect(() => findAudits(context, orgAdmin, { types: [ENTITY_TYPE_ACTIVITY] } as any)).toThrowError();
+    expect(elPaginate).not.toHaveBeenCalled();
+  });
+
+  it('reads the requested types whatever their case before querying', () => {
+    expect(() => findAudits(context, orgAdmin, { types: ['activity'] } as any)).toThrowError();
     expect(elPaginate).not.toHaveBeenCalled();
   });
 
