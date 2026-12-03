@@ -61,8 +61,7 @@ const isSessionAlive = async (context: BrowserContext) => {
   return !!result.data?.me?.id;
 };
 
-// The feature needs the SESSION_PRESENCE flag, on for the `@groupff` e2e group (`dev_features: '["*"]'`).
-test.describe('Logout when the last tab is closed', { tag: ['@ce', '@groupff'] }, () => {
+test.describe('Logout when the last tab is closed', { tag: ['@ce'] }, () => {
   test.describe.configure({ timeout: 5 * 60 * 1000 });
 
   // The admin session stored for every spec must survive while the feature is on: `page` keeps a tab
