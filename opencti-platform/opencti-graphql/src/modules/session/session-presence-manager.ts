@@ -1,4 +1,4 @@
-import conf, { booleanConf, ENABLED_API, isFeatureEnabled, SESSION_PRESENCE_FEATURE_FLAG } from '../../config/conf';
+import conf, { booleanConf, ENABLED_API } from '../../config/conf';
 import { type ManagerDefinition, registerManager } from '../../manager/managerModule';
 import { IS_SHARED_SESSION_STORE, logoutAbandonedSessions, SESSION_PRESENCE_MANAGER_ID } from './session-presence-domain';
 
@@ -27,6 +27,4 @@ const SESSION_PRESENCE_MANAGER_DEFINITION: ManagerDefinition = {
   },
 };
 
-if (isFeatureEnabled(SESSION_PRESENCE_FEATURE_FLAG)) {
-  registerManager(SESSION_PRESENCE_MANAGER_DEFINITION);
-}
+registerManager(SESSION_PRESENCE_MANAGER_DEFINITION);

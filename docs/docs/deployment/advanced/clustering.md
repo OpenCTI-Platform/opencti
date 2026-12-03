@@ -22,6 +22,10 @@ In the ElasticSearch configuration of OpenCTI, it is possible to declare all nod
 - "ELASTICSEARCH__URL=[\"https://user:pass@node1:9200\", \"https://user:pass@node2:9200\", ...]"
 ```
 
+!!! warning "Replication"
+
+    Filigran strongly recommends running the platform indices with at least one replica on a separate node. Declaring several nodes is not enough on its own: without replicas, each shard exists only once, and a node failure can lead to potential data loss.
+
 !!! note "Compatibility"
     
     OpenCTI is also compatible with OpenSearch and AWS / GCP / Azure native search services based on the ElasticSearch query language.

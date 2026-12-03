@@ -2316,6 +2316,7 @@ type ConfigPresetImportItem {
   existsAsDefault: Boolean!
   expected: ConfigPresetImportExpected
   fields: [ConfigPresetImportField!]!
+  incompatibility: String
   isDefault: Boolean!
   isEnabled: Boolean
   key: String!
@@ -2435,6 +2436,7 @@ type ConfigPresetImportType {
   conflictsCount: Int!
   description: String!
   group: ConfigPresetExportableGroup!
+  incompatibleCount: Int!
   items: [ConfigPresetImportItem!]!
   itemsPageInfo: PageInfo!
   key: String!
@@ -9748,6 +9750,7 @@ type Mutation {
   securityPlatformRelationDelete(id: ID!, relationship_type: String!, toId: StixRef!): SecurityPlatform
   sendUserMail(input: SendUserMailInput!): Boolean
   sessionKill(id: ID!): ID
+  sessionPresenceSettingsEdit(input: SessionPresenceSettingsInput!): SessionPresenceSettings
   setWorkflowStatus(applyTransitionActions: Boolean!, comment: String, entityId: String!, runtimeParams: JSON, targetStatusId: String!): WorkflowTriggerResult!
   settingsEdit(id: ID!): SettingsEditMutations
   setupEnterpriseLicense(input: LicenseActivationInput!): Settings
@@ -12346,6 +12349,7 @@ type Query {
   securityOrganizations(after: ID, filters: FilterGroup, first: Int, orderBy: OrganizationsOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): OrganizationConnection
   securityPlatform(id: String!): SecurityPlatform
   securityPlatforms(after: ID, filters: FilterGroup, first: Int, orderBy: SecurityPlatformOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): SecurityPlatformConnection
+  sessionPresenceSettings: SessionPresenceSettings
   sessions: [UserSession]
   settings: Settings!
   smtpConfiguration: SmtpConfiguration
@@ -13002,25 +13006,6 @@ type ResolvedInstanceFilter {
   value: String
 }
 
-type RetentionRule {
-  active: Boolean
-  filters: String!
-  id: ID!
-  last_deleted_count: Int
-
-  """
-  Message of the last delete that failed in the last execution, empty when the last execution had no error
-  """
-  last_error: String
-  last_execution_date: DateTime
-  max_retention: Int!
-  name: String!
-  remaining_count: Int
-  retention_unit: RetentionUnit!
-  scope: RetentionRuleScope!
-  standard_id: String!
-}
-
 input RetentionRuleAddInput {
   active: Boolean
   filters: String
@@ -13032,6 +13017,25 @@ input RetentionRuleAddInput {
   name: String!
   retention_unit: RetentionUnit
   scope: RetentionRuleScope!
+}
+
+type RetentionRule {
+  id: ID!
+  standard_id: String!
+  name: String!
+  filters: String!
+  max_retention: Int!
+  retention_unit: RetentionUnit!
+  last_execution_date: DateTime
+  last_deleted_count: Int
+
+  """
+  Message of the last delete that failed in the last execution, empty when the last execution had no error
+  """
+  last_error: String
+  remaining_count: Int
+  scope: RetentionRuleScope!
+  active: Boolean
 }
 
 type RetentionRuleConnection {
@@ -13065,6 +13069,7 @@ enum RetentionRuleScope {
   history
   knowledge
   workbench
+  draft
 }
 
 enum RetentionUnit {
@@ -13954,6 +13959,17 @@ type SessionDetail {
   ttl: Int
 }
 
+type SessionPresenceSettings {
+  enabled: Boolean!
+  grace_period: Int!
+  manager_enabled: Boolean!
+  supported: Boolean!
+}
+
+input SessionPresenceSettingsInput {
+  enabled: Boolean
+}
+
 type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSettings {
   activity_listeners: [Member!]
   analytics_google_analytics_v4: String
@@ -14033,9 +14049,6 @@ type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSett
   platform_session_idle_timeout: Int
   platform_session_max_concurrent: Int
   platform_session_max_lifetime: Int
-  platform_session_presence_enabled: Boolean!
-  platform_session_presence_manager_enabled: Boolean!
-  platform_session_presence_supported: Boolean!
   platform_session_timeout: Int
   platform_theme: Theme
   platform_time_format: TimeFormat

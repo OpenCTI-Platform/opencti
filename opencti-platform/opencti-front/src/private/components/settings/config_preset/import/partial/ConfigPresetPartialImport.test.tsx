@@ -92,11 +92,11 @@ describe('ConfigPresetPartialImport', () => {
           modes: ['OVERWRITE', 'COPY'],
           items: [
             // The default template of another platform: it does not exist here, a copy of it is the template itself
-            { key: 'finteltemplate--a', label: 'Executive Summary (Report)', translatable: false, isDefault: true, existsAsDefault: false, exists: false, conflict: false, ...noAccount },
-            { key: 'finteltemplate--b', label: 'Brief (Report)', translatable: false, isDefault: true, existsAsDefault: false, exists: true, conflict: true, ...noAccount },
-            { key: 'finteltemplate--c', label: 'Other (Report)', translatable: false, isDefault: false, existsAsDefault: false, exists: false, conflict: false, ...noAccount },
+            { key: 'finteltemplate--a', label: 'Executive Summary (Report)', translatable: false, isDefault: true, existsAsDefault: false, exists: false, conflict: false, incompatibility: null, ...noAccount },
+            { key: 'finteltemplate--b', label: 'Brief (Report)', translatable: false, isDefault: true, existsAsDefault: false, exists: true, conflict: true, incompatibility: null, ...noAccount },
+            { key: 'finteltemplate--c', label: 'Other (Report)', translatable: false, isDefault: false, existsAsDefault: false, exists: false, conflict: false, incompatibility: null, ...noAccount },
             // The same bundle imported again: this one is already the default here
-            { key: 'finteltemplate--d', label: 'Same (Report)', translatable: false, isDefault: true, exists: true, existsAsDefault: true, conflict: true, ...noAccount },
+            { key: 'finteltemplate--d', label: 'Same (Report)', translatable: false, isDefault: true, exists: true, existsAsDefault: true, conflict: true, incompatibility: null, ...noAccount },
           ],
         },
       }),

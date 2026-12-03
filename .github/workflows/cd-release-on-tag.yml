@@ -372,11 +372,11 @@ jobs:
   # Wait for the connectors release
   # -----------------------
   # The platform build needs the connectors manifest of the tag (TAG_VERSION build-arg) and pycti on PyPI:
-  # the release script tags connectors only once pycti is available, so this job gates both.
+  # this job waits for the connectors tag, then for pycti on the PyPI index that pip reads, so it gates both.
   wait-connectors:
     name: Wait for connectors release
     runs-on: ubuntu-26.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     needs: [validate]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -387,6 +387,28 @@ jobs:
         env:
           TAG: ${{ needs.validate.outputs.tag }}
         run: ./scripts/ci/wait-for-url-200.sh "https://raw.githubusercontent.com/OpenCTI-Platform/connectors/refs/tags/${TAG}/manifest.json" 1800 30
+
+      - name: Wait for pycti on the PyPI index
+        # The release script waits on the PyPI JSON API, but pip reads the simple index, which can lag minutes behind
+        env:
+          PYCTI_VERSION: ${{ needs.validate.outputs.pycti_version }}
+        run: |
+          set -euo pipefail
+          WHEEL="pycti-${PYCTI_VERSION}-py3-none-any.whl"
+          DEADLINE=$((SECONDS + 900))
+          # Same headers as pip: the CDN caches the index per Accept value
+          until curl --connect-timeout 10 --max-time 30 -fsS \
+            -H 'Accept: application/vnd.pypi.simple.v1+json, application/vnd.pypi.simple.v1+html; q=0.1, text/html; q=0.01' \
+            -H 'Cache-Control: max-age=0' \
+            https://pypi.org/simple/pycti/ | jq -e --arg wheel "${WHEEL}" 'any(.files[]; .filename == $wheel)' > /dev/null; do
+            if [ "${SECONDS}" -ge "${DEADLINE}" ]; then
+              echo "::error::${WHEEL} is still not on the PyPI index after 15 minutes"
+              exit 1
+            fi
+            echo "${WHEEL} is not on the PyPI index yet"
+            sleep 15
+          done
+          echo "${WHEEL} is on the PyPI index"
 
   # -----------------------
   # Docker images

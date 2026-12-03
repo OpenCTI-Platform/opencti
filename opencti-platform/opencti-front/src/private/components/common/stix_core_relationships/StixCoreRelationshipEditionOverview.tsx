@@ -378,7 +378,6 @@ export const StixCoreRelationshipEditionOverviewComponent: FunctionComponent<
                 component={CoverageInformationField}
                 name="coverage_information"
                 id={stixCoreRelationship.id}
-                mode="relation"
                 editContext={editContext}
               />
             )}
