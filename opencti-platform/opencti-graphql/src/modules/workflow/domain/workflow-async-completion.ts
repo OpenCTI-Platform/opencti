@@ -48,6 +48,29 @@ export const appendWorkflowHistoryEntry = (history: any[], entry: any): any[] =>
   return [...history, entry].slice(-MAX_WORKFLOW_HISTORY_ENTRIES);
 };
 
+// The stored history is a JSON text field: never trust its content. Anything that is not an array
+// of objects is dropped, so readers and the next appended entry always get a well-formed array.
+// The history content is never logged, only the instance id.
+export const parseWorkflowHistory = (instanceEntity: { id?: string; internal_id?: string; history?: string | null }): any[] => {
+  const instanceId = instanceEntity.internal_id ?? instanceEntity.id;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(instanceEntity.history || '[]');
+  } catch {
+    logApp.warn('[workflow] Malformed workflow instance history ignored, the audit trail of this instance is lost', { instanceId });
+    return [];
+  }
+  if (!Array.isArray(parsed)) {
+    logApp.warn('[workflow] Workflow instance history is not an array, ignored', { instanceId });
+    return [];
+  }
+  const entries = parsed.filter((entry) => entry !== null && typeof entry === 'object' && !Array.isArray(entry));
+  if (entries.length !== parsed.length) {
+    logApp.warn('[workflow] Invalid entries dropped from workflow instance history', { instanceId, dropped: parsed.length - entries.length });
+  }
+  return entries;
+};
+
 const resolveTriggeringUser = async (context: AuthContext, userId: string): Promise<AuthUser | undefined> => {
   try {
     const { resolveUserById } = await import('../../user/user-domain');
@@ -368,14 +391,7 @@ const completeWorkflowAsyncActionResult = async (
   }
 
   // All phases complete — advance state and clear pending
-  const previousHistory = (() => {
-    try {
-      return JSON.parse(instanceEntity.history || '[]');
-    } catch {
-      return [];
-    }
-  })();
-  const history = appendWorkflowHistoryEntry(previousHistory, {
+  const history = appendWorkflowHistoryEntry(parseWorkflowHistory(instanceEntity), {
     state: pendingTransition.toState,
     user_id: pendingTransition.triggeredBy,
     timestamp: new Date().toISOString(),
