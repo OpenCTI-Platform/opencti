@@ -220,6 +220,24 @@ const replaceDynamicFilters = (group: FilterGroup, replace: (filter: Filter) => 
 });
 
 /**
+ * Build the filter group a payload is matched with in memory for a relationship rule once its dynamic filters are
+ * looked up (see gateRelationshipPayloads): every dynamicFrom / dynamicTo filter replaced by a filter on the entity
+ * type. It holds every filter of the rule that stix matching reads, the relaxed check included, so stix matching
+ * must accept it.
+ *
+ * @param filters The filters of the rule.
+ * @returns The filter group matched in memory.
+ */
+export const payloadMatchedFilters = (filters: FilterGroup): FilterGroup => {
+  return replaceDynamicFilters(filters, (filter) => ({
+    key: [TYPE_FILTER],
+    values: [NO_MATCH_VALUE],
+    operator: filter.operator ?? FilterOperator.Eq,
+    mode: FilterMode.Or,
+  }));
+};
+
+/**
  * Tell if an end id passes a dynamic filter, given the ids its lookup found.
  *
  * @param filter The dynamic filter.

@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetDeletedPirsStreamMatchability, isPirMatchableOnStream, PIR_NOT_MATCHABLE_WARNING_INTERVAL } from '../../../src/manager/pirManager';
-import type { ParsedPir } from '../../../src/modules/pir/pir-types';
+import {
+  forgetDeletedPirsStreamMatchability,
+  isPirMatchableOnStream,
+  parsePirForStream,
+  PIR_NOT_MATCHABLE_WARNING_INTERVAL,
+  pirManagerHandler,
+} from '../../../src/manager/pirManager';
+import { type BasicStoreEntityPir, ENTITY_TYPE_PIR, type ParsedPir } from '../../../src/modules/pir/pir-types';
 import { PirType } from '../../../src/generated/graphql';
 import { testContext } from '../../utils/testQuery';
 import { logApp } from '../../../src/config/conf';
 import { checkSavedFilterGroupForStixMatch } from '../../../src/utils/filtering/filtering-stix/stix-filtering';
+import { getEntitiesListFromCache } from '../../../src/database/cache';
+import { fetchStreamEventsRangeFromEventId } from '../../../src/database/stream/stream-handler';
 
 // The custom field testers are read from the cache, not available in unit tests: no custom field is defined.
 vi.mock('../../../src/modules/customField/custom-field-stix-utils', async (importOriginal) => ({
@@ -15,17 +23,37 @@ vi.mock('../../../src/modules/customField/custom-field-stix-utils', async (impor
 // Spy on the filters check, to count the checks and to make it fail with another error than an invalid filter.
 vi.mock('../../../src/utils/filtering/filtering-stix/stix-filtering', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../src/utils/filtering/filtering-stix/stix-filtering')>();
-  return { ...original, checkSavedFilterGroupForStixMatch: vi.fn(original.checkSavedFilterGroupForStixMatch) };
+  return {
+    ...original,
+    checkSavedFilterGroupForStixMatch: vi.fn(original.checkSavedFilterGroupForStixMatch),
+  };
+});
+
+// The PIRs are read from the cache, the stream is not read: both are spied on in the pirManagerHandler tests.
+vi.mock('../../../src/database/cache', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../src/database/cache')>();
+  return {
+    ...original,
+    getEntitiesListFromCache: vi.fn(original.getEntitiesListFromCache),
+  };
+});
+vi.mock('../../../src/database/stream/stream-handler', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../src/database/stream/stream-handler')>();
+  return {
+    ...original,
+    fetchStreamEventsRangeFromEventId: vi.fn(original.fetchStreamEventsRangeFromEventId),
+  };
 });
 
 /**
- * Build a Pir whose only stream-evaluated filters are its Pir filters, with one relationship criterion.
+ * Build a parsed PIR with one criterion holding one relationship rule.
  *
- * @param pirId The id of the Pir.
- * @param pirFilterKey The key of the single Pir filter.
- * @returns The parsed Pir.
+ * @param pirId The id of the PIR.
+ * @param pirFilterKey The key of its single global filter.
+ * @param ruleFilters The filters of its rule, a payload-answerable rule (targets and toId) by default.
+ * @returns The parsed PIR.
  */
-const buildPir = (pirId: string, pirFilterKey = 'confidence') => ({
+const buildPir = (pirId: string, pirFilterKey = 'confidence', ruleFilters?: unknown) => ({
   id: pirId,
   pir_type: PirType.ThreatLandscape,
   pir_filters: {
@@ -42,7 +70,7 @@ const buildPir = (pirId: string, pirFilterKey = 'confidence') => ({
     rules: [{
       kind: 'relationship',
       subject_side: 'from',
-      filters: {
+      filters: ruleFilters ?? {
         mode: 'and',
         filters: [
           { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
@@ -53,6 +81,44 @@ const buildPir = (pirId: string, pirFilterKey = 'confidence') => ({
     }],
   }],
 } as unknown as ParsedPir);
+
+/**
+ * Turn a parsed PIR into a stored PIR, its filters serialized.
+ *
+ * @param pir The parsed PIR.
+ * @returns The PIR, as stored.
+ */
+const toStoredPir = (pir: ParsedPir) => ({
+  ...pir,
+  internal_id: pir.id,
+  lastEventId: '1000-0',
+  pir_filters: JSON.stringify(pir.pir_filters),
+  pir_criteria: pir.pir_criteria.map((criterion) => ({
+    ...criterion,
+    rules: criterion.rules.map((rule) => ({
+      ...rule,
+      filters: JSON.stringify(rule.filters),
+    })),
+  })),
+} as unknown as BasicStoreEntityPir);
+
+/**
+ * Build a stored PIR whose criteria are in the old shape: filters and weight, without rules.
+ *
+ * @param pirId The id of the PIR.
+ * @returns The PIR, as stored.
+ */
+const buildOldShapePir = (pirId: string) => ({
+  ...toStoredPir(buildPir(pirId)),
+  pir_criteria: [{
+    filters: JSON.stringify({
+      mode: 'and',
+      filters: [],
+      filterGroups: [],
+    }),
+    weight: 1,
+  }],
+} as unknown as BasicStoreEntityPir);
 
 describe('Pir manager', () => {
   describe('Function isPirMatchableOnStream()', () => {
@@ -69,9 +135,94 @@ describe('Pir manager', () => {
       forgetDeletedPirsStreamMatchability([]);
     });
 
-    it('should accept a Pir built like the UI does, its criteria rules are not stix filters', async () => {
+    it('should check the Pir filters and the rules answered from the payload', async () => {
       expect(await isPirMatchableOnStream(testContext, buildPir('pir-ui'))).toBe(true);
       expect(warnSpy).not.toHaveBeenCalled();
+      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(2);
+    });
+
+    it('should not check the rules answered from Elasticsearch', async () => {
+      const regardingOfRule = {
+        mode: 'and',
+        filters: [{
+          key: ['regardingOf'],
+          values: [{ key: 'relationship_type', values: ['uses'] }],
+          operator: 'eq',
+          mode: 'or',
+        }],
+        filterGroups: [],
+      };
+      expect(await isPirMatchableOnStream(testContext, buildPir('pir-elastic-rule', 'confidence', regardingOfRule))).toBe(true);
+      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(1);
+    });
+
+    it('should reject a Pir with a payload rule not supported in stix matching', async () => {
+      const multipleKeysRule = {
+        mode: 'and',
+        filters: [{ key: ['entity_type', 'toId'], values: ['targets'], operator: 'eq', mode: 'or' }],
+        filterGroups: [],
+      };
+      expect(await isPirMatchableOnStream(testContext, buildPir('pir-rule', 'confidence', multipleKeysRule))).toBe(false);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0][1]).toMatchObject({
+        pirId: 'pir-rule',
+        filtersLocation: 'pir_criteria[0].rules[0]',
+      });
+    });
+
+    it('should check a relationship rule with dynamicTo as the engine matches it on the payload', async () => {
+      const dynamicToRule = {
+        mode: 'and',
+        filters: [
+          { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
+          {
+            key: ['dynamicTo'],
+            values: [{
+              mode: 'and',
+              filters: [{ key: ['entity_type'], values: ['Sector'], operator: 'eq', mode: 'or' }],
+              filterGroups: [],
+            }],
+            operator: 'eq',
+            mode: 'or',
+          },
+        ],
+        filterGroups: [],
+      };
+      expect(await isPirMatchableOnStream(testContext, buildPir('pir-dynamic-rule', 'confidence', dynamicToRule))).toBe(true);
+      expect(warnSpy).not.toHaveBeenCalled();
+      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(2);
+      // The dynamic filter is replaced by a filter on the entity type, as once its end is looked up.
+      const checkedRule = vi.mocked(checkSavedFilterGroupForStixMatch).mock.calls[1][2];
+      expect(checkedRule.filters.map((filter) => filter.key)).toEqual([['entity_type'], ['entity_type']]);
+    });
+
+    it('should reject a Pir with a dynamicTo relationship rule holding a filter not supported in stix matching', async () => {
+      const multipleKeysDynamicToRule = {
+        mode: 'and',
+        filters: [
+          { key: ['entity_type', 'toId'], values: ['targets'], operator: 'eq', mode: 'or' },
+          {
+            key: ['dynamicTo'],
+            values: [{
+              mode: 'and',
+              filters: [{ key: ['entity_type'], values: ['Sector'], operator: 'eq', mode: 'or' }],
+              filterGroups: [],
+            }],
+            operator: 'eq',
+            mode: 'or',
+          },
+        ],
+        filterGroups: [],
+      };
+      expect(await isPirMatchableOnStream(testContext, buildPir('pir-dynamic-rule-multiple-keys', 'confidence', multipleKeysDynamicToRule))).toBe(false);
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      const [, meta] = warnSpy.mock.calls[0] as [string, { cause: { extensions: Record<string, unknown> }; pirId: string; filtersLocation: string }];
+      expect(meta).toMatchObject({
+        pirId: 'pir-dynamic-rule-multiple-keys',
+        filtersLocation: 'pir_criteria[0].rules[0]',
+      });
+      // Only the key is kept in the cause, never the filter values.
+      expect(meta.cause.extensions).toEqual({ code: 'UNSUPPORTED_ERROR', data: { key: '["entity_type","toId"]' } });
     });
 
     it('should accept a Pir with a filter on a deleted custom field, as stix matching does', async () => {
@@ -93,7 +244,7 @@ describe('Pir manager', () => {
       const pir = buildPir('pir-checked-once');
       expect(await isPirMatchableOnStream(testContext, pir)).toBe(true);
       expect(await isPirMatchableOnStream(testContext, pir)).toBe(true);
-      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(1);
+      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(2);
     });
 
     it('should check the filters of a Pir again once the Pir has been forgotten', async () => {
@@ -101,10 +252,10 @@ describe('Pir manager', () => {
       expect(await isPirMatchableOnStream(testContext, pir)).toBe(true);
       forgetDeletedPirsStreamMatchability(['pir-forgotten']);
       expect(await isPirMatchableOnStream(testContext, pir)).toBe(true);
-      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(1);
+      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(2);
       forgetDeletedPirsStreamMatchability(['another-pir']);
       expect(await isPirMatchableOnStream(testContext, pir)).toBe(true);
-      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(2);
+      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(4);
     });
 
     it('should warn again about a skipped Pir only after the warning interval', async () => {
@@ -125,6 +276,110 @@ describe('Pir manager', () => {
       await expect(isPirMatchableOnStream(testContext, pir)).rejects.toThrow('Cache not available');
       expect(warnSpy).not.toHaveBeenCalled();
       expect(await isPirMatchableOnStream(testContext, pir)).toBe(true);
+    });
+  });
+
+  describe('Function parsePirForStream()', () => {
+    let warnSpy: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      warnSpy.mockRestore();
+      vi.useRealTimers();
+      forgetDeletedPirsStreamMatchability([]);
+    });
+
+    it('should parse a Pir whose criteria are in the rules shape', () => {
+      const pir = buildPir('pir-parsed');
+
+      expect(parsePirForStream(toStoredPir(pir))).toMatchObject({
+        id: 'pir-parsed',
+        pir_filters: pir.pir_filters,
+        pir_criteria: pir.pir_criteria,
+      });
+      expect(warnSpy).not.toHaveBeenCalled();
+    });
+
+    it('should skip a Pir whose criteria are in the old shape, and warn again only after the warning interval', () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      const oldShapePir = buildOldShapePir('pir-old-shape-interval');
+
+      expect(parsePirForStream(oldShapePir)).toBeNull();
+      vi.advanceTimersByTime(PIR_NOT_MATCHABLE_WARNING_INTERVAL - 1);
+      expect(parsePirForStream(oldShapePir)).toBeNull();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      expect(warnSpy.mock.calls[0]).toEqual([
+        '[OPENCTI-MODULE] Pir criteria are not in the rules shape, Pir skipped',
+        {
+          pirId: 'pir-old-shape-interval',
+          reason: 'criteria without rules (old shape)',
+        },
+      ]);
+      vi.advanceTimersByTime(1);
+      expect(parsePirForStream(oldShapePir)).toBeNull();
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('should warn again about a skipped Pir once it has been forgotten', () => {
+      const oldShapePir = buildOldShapePir('pir-old-shape-forgotten');
+
+      expect(parsePirForStream(oldShapePir)).toBeNull();
+      forgetDeletedPirsStreamMatchability(['pir-old-shape-forgotten']);
+      expect(parsePirForStream(oldShapePir)).toBeNull();
+      expect(warnSpy).toHaveBeenCalledTimes(1);
+      forgetDeletedPirsStreamMatchability(['another-pir']);
+      expect(parsePirForStream(oldShapePir)).toBeNull();
+      expect(warnSpy).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('Function pirManagerHandler()', () => {
+    let warnSpy: ReturnType<typeof vi.spyOn>;
+
+    beforeEach(() => {
+      warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+      vi.mocked(fetchStreamEventsRangeFromEventId).mockImplementation(async (startEventId) => ({ lastEventId: startEventId }));
+    });
+
+    afterEach(() => {
+      warnSpy.mockRestore();
+      vi.mocked(getEntitiesListFromCache).mockReset();
+      vi.mocked(fetchStreamEventsRangeFromEventId).mockReset();
+      forgetDeletedPirsStreamMatchability([]);
+    });
+
+    it('should skip, with a warning, a Pir whose criteria are not in the rules shape or cannot be parsed', async () => {
+      const rulesPir = toStoredPir(buildPir('pir-rules-shape'));
+      const oldShapePir = buildOldShapePir('pir-old-shape');
+      const unparsablePir = toStoredPir(buildPir('pir-unparsable'));
+      unparsablePir.pir_criteria[0].rules[0].filters = 'not a filter group';
+      vi.mocked(getEntitiesListFromCache).mockImplementation(async (_context, _user, type) => {
+        return (type === ENTITY_TYPE_PIR ? [oldShapePir, rulesPir, unparsablePir] : []) as never;
+      });
+
+      await pirManagerHandler();
+      await pirManagerHandler();
+
+      // Only the Pir of the rules shape reads the stream, on each run.
+      expect(fetchStreamEventsRangeFromEventId).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(fetchStreamEventsRangeFromEventId).mock.calls.map(([startEventId]) => startEventId)).toEqual([
+        rulesPir.lastEventId,
+        rulesPir.lastEventId,
+      ]);
+      // The skipped Pirs are reported once, not on every run.
+      const warnings = (warnSpy.mock.calls as unknown[][]).map((call) => call[1] as { pirId?: string; reason?: string });
+      expect(warnings.map((warning) => warning.pirId).sort()).toEqual(['pir-old-shape', 'pir-unparsable']);
+      expect(warnings.find((warning) => warning.pirId === 'pir-old-shape')).toEqual({
+        pirId: 'pir-old-shape',
+        reason: 'criteria without rules (old shape)',
+      });
+      expect(warnings.find((warning) => warning.pirId === 'pir-unparsable')).toEqual({
+        pirId: 'pir-unparsable',
+        reason: 'filters cannot be parsed',
+      });
     });
   });
 });
