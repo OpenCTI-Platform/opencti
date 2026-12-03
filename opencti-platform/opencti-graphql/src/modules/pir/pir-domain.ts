@@ -154,7 +154,8 @@ export const findPirContainers = async (
 ) => {
   await checkEnterpriseEdition(context);
   // fetch filters entities ids
-  const pirFilters: FilterGroup[] = pir.pir_criteria.map((c) => JSON.parse(c.filters));
+  // The ids come from the filters of every rule of every criterion.
+  const pirFilters: FilterGroup[] = pir.pir_criteria.flatMap((c) => c.rules.map((rule) => JSON.parse(rule.filters)));
   const pirToIdFilterIds = pirFilters.flatMap((f) => extractFilterKeyValues(RELATION_TO_FILTER, f));
   // fetch the containers containing those ids or containing flagged entities ids
   const flaggedEntitiesFilter = {
@@ -199,9 +200,6 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
   await checkEnterpriseEdition(context);
   // Pir filters are evaluated on stream events, they must be compatible with stix matching
   await validateFilterGroupForStixMatch(context, user, input.pir_filters);
-  for (const criterion of input.pir_criteria) {
-    await validateFilterGroupForStixMatch(context, user, criterion.filters);
-  }
   // -- create Pir --
   const rescanStartDate = now() - (input.pir_rescan_days * 24 * 3600 * 1000); // rescan start date in milliseconds
   const authorized_members = input.authorized_members ?? [
@@ -298,12 +296,9 @@ export const pirFlagElement = async (
     if (source) { // if element still exist
       const sourceFlagged = (source[RELATION_IN_PIR] ?? []).includes(pir.id);
       // build dependencies
-      const pirDependencies = matchingCriteria.map((criterion) => ({
+      const pirDependencies = matchingCriteria.map((criterionId) => ({
         dependencies: [{ element_id: relationshipId, author_id: relationshipAuthorId }],
-        criterion: {
-          ...criterion,
-          filters: JSON.stringify(criterion.filters),
-        },
+        criterion: { id: criterionId },
       }));
 
       // create or update the pir relation
