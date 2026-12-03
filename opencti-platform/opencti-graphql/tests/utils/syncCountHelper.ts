@@ -47,7 +47,7 @@ testCreatedCounter.iccid = 4;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 2 by ingestionDeduplication-domain-test (authors of imported malware)
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test (author of a created-by test)
-testCreatedCounter.identity = 64;
+testCreatedCounter.identity = 99; // +35 by organization-merge-test (33 organizations, 2 sectors)
 testCreatedCounter.imei = 3;
 testCreatedCounter.imsi = 1;
 testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-test
@@ -145,7 +145,7 @@ testUpdatedCounter.relationship = 9;
 testUpdatedCounter.campaign = 7;
 // 5 by user-test: an organization administrator added then removed by the deletion of the user (2),
 // two administrators added then removed concurrently (3)
-testUpdatedCounter.identity = 38;
+testUpdatedCounter.identity = 42; // +4 by organization-merge-test (administrators set and cleared)
 // 1 by ingestionDeduplication-domain-test (an edit in the platform), 1 by upsert-limit-dates-test (real dates upserted)
 testUpdatedCounter.malware = 25; // and 1 org sharing by the request access workflow tests
 testUpdatedCounter.file = 27;
@@ -211,7 +211,7 @@ testUpdatedCounter['security-coverage-result'] = 4;
 
 export const testMergedCounter: Record<string, number> = {};
 testMergedCounter['threat-actor'] = 5;
-testMergedCounter.identity = 1;
+testMergedCounter.identity = 7; // +6 by organization-merge-test
 testMergedCounter.report = 3;
 testMergedCounter.file = 3;
 testMergedCounter.artifact = 1;
@@ -252,7 +252,7 @@ testDeletedCounter.grouping = 2;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 2 by ingestionDeduplication-domain-test
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter.identity = 47;
+testDeletedCounter.identity = 76; // +29 by organization-merge-test (cleanup of what was not merged away)
 testDeletedCounter.incident = 8; // 2 by upsert-limit-dates-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)

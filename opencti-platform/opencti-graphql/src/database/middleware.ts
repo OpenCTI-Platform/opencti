@@ -259,6 +259,7 @@ import { buildChanges, generateCreateMessage, generateRestoreMessage } from './d
 import {
   type AttributeDefinition,
   authorizedMembers,
+  authorizedAuthorities,
   authorizedMembersActivationDate,
   confidence,
   customFieldValues,
@@ -283,7 +284,7 @@ import {
   shouldCheckConfidenceOnRefRelationship,
 } from '../utils/confidence-level';
 import { buildEntityData, buildInnerRelation, buildRelationData } from './data-builder';
-import { isIndividualAssociatedToUser, verifyCanDeleteIndividual, verifyCanDeleteOrganization } from './data-consistency';
+import { isIndividualAssociatedToUser, verifyCanDeleteIndividual, verifyCanDeleteOrganization, verifyCanMergeOrganizations } from './data-consistency';
 import { deleteAllObjectFiles, deleteFile, moveAllFilesFromEntityToAnother, storeFileConverter, uploadToStorage } from './file-storage';
 import { getFileContent } from './raw-file-storage';
 import { getDraftContext } from '../utils/draftContext';
@@ -2402,7 +2403,10 @@ const mergeEntitiesRaw = async (
   // 1. Update all possible attributes
   const attributes = schemaAttributesDefinition.getAttributeNames(targetType);
   // The closing reason follows the target's own workflow state: never take it from a source
-  const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX) && s !== X_CLOSING_REASON);
+  const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX)
+    && s !== X_CLOSING_REASON
+    // An organization keeps its own administrators: they are managed with the access rights, never taken from a source
+    && !(targetType === ENTITY_TYPE_IDENTITY_ORGANIZATION && s === authorizedAuthorities.name));
   for (let fieldIndex = 0; fieldIndex < targetFields.length; fieldIndex += 1) {
     const targetFieldKey = targetFields[fieldIndex];
     const mergedEntityCurrentFieldValue = (targetEntity as Record<string, any>)[targetFieldKey];
@@ -4607,6 +4611,14 @@ const internalCreateEntityRaw = async (
         }
         return upsertElement(context, user, element, type, resolvedInput, upsertEntityOpts);
       }
+      /**
+       * Applies to a merge of organizations at creation the same rules as to a merge started by a user.
+       */
+      const verifyCanMergeAtCreation = async (targetId: string, sourceIds: string[]) => {
+        if (type === ENTITY_TYPE_IDENTITY_ORGANIZATION) {
+          await verifyCanMergeOrganizations(context, user, targetId, sourceIds);
+        }
+      };
       // If creation is not by a reference
       // We can in best effort try to merge a common stix_id
       const existingByStandard = R.find((e) => e.standard_id === standardId, filteredEntities);
@@ -4659,6 +4671,7 @@ const internalCreateEntityRaw = async (
               merge_source: mergeSource,
               merge_target: mergeTarget,
             };
+            await verifyCanMergeAtCreation(mergeTarget, [mergeSource]);
             logApp.info('[OPENCTI] [MERGE] Auto merging during creation', mergeInformation);
             await mergeEntities(context, user, mergeTarget, [mergeSource], { locks: participantIds });
           }
@@ -4675,6 +4688,7 @@ const internalCreateEntityRaw = async (
         const sources = R.filter((e) => e.internal_id !== target.internal_id, filteredEntities);
         hashMergeValidation([target, ...sources]);
         const sourceEntityIds = sources.map((s) => s.internal_id);
+        await verifyCanMergeAtCreation(target.internal_id, sourceEntityIds);
         logApp.info('[OPENCTI] [MERGE] Force merging (update=true) during creation', { target: target.internal_id, sources: sourceEntityIds });
         await mergeEntities(context, user, target.internal_id, sourceEntityIds, { locks: participantIds });
         return upsertElement(context, user, target, type, resolvedInput, { ...opts, locks: participantIds });
