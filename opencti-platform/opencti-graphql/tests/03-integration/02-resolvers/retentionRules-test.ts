@@ -546,6 +546,49 @@ describe('RetentionRules module – integration tests', () => {
       expect(count).toBeGreaterThanOrEqual(0);
     });
 
+    it('should return a count for draft scope', async () => {
+      const input: RetentionRuleAddInput = {
+        name: 'check draft',
+        filters: jsonEmptyFilters,
+        max_retention: 3650,
+        retention_unit: RetentionUnit.Days,
+        scope: RetentionRuleScope.Draft,
+      };
+
+      const response = await queryAsAdminWithSuccess({
+        query: CHECK_RETENTION_RULE,
+        variables: { input },
+      });
+
+      const count = response.data?.retentionRuleCheck;
+      expect(typeof count).toBe('number');
+      expect(count).toBeGreaterThanOrEqual(0);
+    });
+
+    it('should resolve workflow status filters for draft scope', async () => {
+      // workflow_id and its deprecated alias are resolved by the engine, as on the drafts list
+      for (const key of ['workflow_id', 'workflowInstanceCurrentState']) {
+        const input: RetentionRuleAddInput = {
+          name: `check draft ${key}`,
+          filters: JSON.stringify({
+            mode: 'and',
+            filters: [{ key: [key], values: ['non-existent-status-template-id'], operator: 'eq', mode: 'or' }],
+            filterGroups: [],
+          }),
+          max_retention: 1,
+          retention_unit: RetentionUnit.Minutes,
+          scope: RetentionRuleScope.Draft,
+        };
+
+        const response = await queryAsAdminWithSuccess({
+          query: CHECK_RETENTION_RULE,
+          variables: { input },
+        });
+
+        expect(response.data?.retentionRuleCheck).toBe(0);
+      }
+    });
+
     it('should return a number for activity scope with a short retention window', async () => {
       const input: RetentionRuleAddInput = {
         name: 'check activity short window',
