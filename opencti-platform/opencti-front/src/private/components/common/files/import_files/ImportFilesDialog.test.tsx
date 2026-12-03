@@ -139,7 +139,7 @@ vi.mock('../../../../../utils/hooks/useBulkCommit', () => ({
     bulkCommit: mockBulkCommit,
     bulkCount: 0,
     bulkCurrentCount: 0,
-    BulkResult: () => null,
+    bulkResultProps: { count: 0, currentCount: 0, inError: [], type: 'files' },
   }),
 }));
 

@@ -340,7 +340,7 @@ const ConfigPresetPartialImport: FunctionComponent<ConfigPresetPartialImportProp
                         )}
                         {item.credentials.length > 0 && (
                           <Button variant="secondary" size="small" disabled={importing} onClick={() => setCredentialsItem(item)}>
-                            {t_i18n('Configuration')}
+                            {t_i18n('Edit configuration')}
                           </Button>
                         )}
                         {modeSelect}
