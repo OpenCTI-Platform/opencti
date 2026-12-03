@@ -24,7 +24,6 @@ import { publishUserAction } from '../listener/UserActionListener';
 import { buildRetentionAuditInput, buildRetentionAuditMessage, newRetentionRunSummary, recordRetentionDeleted, recordRetentionFailure } from './retentionManager-utils';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../modules/draftWorkspace/draftWorkspace-types';
 import { deleteDraftWorkspace } from '../modules/draftWorkspace/draftWorkspace-domain';
-import { resolveWorkflowStatusFilter } from '../utils/filtering/workflow-status-filter';
 
 const RETENTION_MANAGER_ENABLED = booleanConf('retention_manager:enabled', false);
 const RETENTION_MANAGER_START_ENABLED = booleanConf('retention_manager:enabled', true);
@@ -85,8 +84,7 @@ export const getElementsToDelete = async (context: AuthContext, scope: string, b
     result = await elPaginate(context, RETENTION_MANAGER_USER, READ_INDEX_HISTORY, { ...queryOptions, types: [ENTITY_TYPE_ACTIVITY], first: RETENTION_BATCH_SIZE }) as any;
   } else if (scope === 'draft') {
     const jsonFilters = filters ? JSON.parse(filters) : null;
-    const resolved = await resolveWorkflowStatusFilter(context, { filters: jsonFilters }, ENTITY_TYPE_DRAFT_WORKSPACE);
-    const queryOptions = await convertFiltersToQueryOptions(resolved.filters, { before, field: 'created_at' });
+    const queryOptions = await convertFiltersToQueryOptions(jsonFilters, { before, field: 'created_at' });
     result = await elPaginate(
       context, RETENTION_MANAGER_USER, READ_INDEX_INTERNAL_OBJECTS, { ...queryOptions, types: [ENTITY_TYPE_DRAFT_WORKSPACE], first: RETENTION_BATCH_SIZE }) as any;
   } else {
