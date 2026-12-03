@@ -6,17 +6,21 @@ import { queryAsAdmin, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden, 
 import { connectorDelete, registerConnector } from '../../../src/modules/connector/connector-domain';
 import { askElementEnrichmentForConnectors } from '../../../src/domain/stixCoreObject';
 import { addIntrusionSet } from '../../../src/domain/intrusionSet';
-import { deleteElementById, mergeEntities } from '../../../src/database/middleware';
+import { deleteElementById, mergeEntities, patchAttribute } from '../../../src/database/middleware';
 import { deleteWork, loadWorkById, reportExpectation, updateExpectationsNumber, updateProcessedTime } from '../../../src/domain/work';
 import { editWorkInvestigationStatus } from '../../../src/modules/workspace/investigation-enrichment';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_WORK } from '../../../src/schema/internalObject';
-import { elBulk, elDeleteInstances, ES_DEFAULT_PAGINATION, ES_MAX_PAGINATION } from '../../../src/database/engine';
+import { elBulk, elDeleteInstances, elUpdate, ES_DEFAULT_PAGINATION, ES_MAX_PAGINATION } from '../../../src/database/engine';
 import { INDEX_HISTORY } from '../../../src/database/utils';
 import { ENTITY_TYPE_INTRUSION_SET } from '../../../src/schema/stixDomainObject';
 import { ConnectorType } from '../../../src/generated/graphql';
 import { buildWorkerContext } from '../../utils/workContextHelper';
+import { addOrganization } from '../../../src/modules/organization/organization-domain';
+import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
+import { buildEnrichmentCompletion } from '../../../src/database/work-touched-elements';
 
+const TLP_RED = 'marking-definition--5e57c739-391a-4eb3-b6be-7d15ca92d5ed';
 const INV_CONNECTOR_A = 'cc6d8f3a-1b2c-4d5e-8f90-111111111111';
 const INV_CONNECTOR_B = 'cc6d8f3a-1b2c-4d5e-8f90-222222222222';
 
@@ -246,7 +250,6 @@ describe('Enrichments linked to an investigation', () => {
         }
       }
     `;
-    const TLP_RED = 'marking-definition--5e57c739-391a-4eb3-b6be-7d15ca92d5ed';
     let otherInvestigationId: string;
     const tagged: string[] = [];
     // Dedicated to single tests, so that the expectations on otherInvestigationId stay unchanged
@@ -578,20 +581,31 @@ describe('Enrichments linked to an investigation', () => {
       }
     `;
     const statusIntrusionSetIds: string[] = [];
+    const statusOrganizationIds: string[] = [];
 
     afterAll(async () => {
       for (const id of statusIntrusionSetIds) {
         await deleteElementById(testContext, ADMIN_USER, id, ENTITY_TYPE_INTRUSION_SET);
       }
+      for (const id of statusOrganizationIds) {
+        await deleteElementById(testContext, ADMIN_USER, id, ENTITY_TYPE_IDENTITY_ORGANIZATION);
+      }
     });
 
     /**
-     * Start an enrichment of the enriched entity, as admin, optionally linked to an investigation.
+     * Start an enrichment of the given entity (the shared enriched entity by default), as admin, optionally linked to an investigation.
      */
-    const startEnrichment = async (investigationId?: string) => {
-      const [work]: any[] = await askElementEnrichmentForConnectors(testContext, ADMIN_USER, enriched.id, [INV_CONNECTOR_A], { investigationId });
+    const startEnrichment = async (investigationId?: string, entityId?: string) => {
+      const [work]: any[] = await askElementEnrichmentForConnectors(testContext, ADMIN_USER, entityId ?? enriched.id, [INV_CONNECTOR_A], { investigationId });
       workIds.push(work.id);
       return work.id as string;
+    };
+
+    // One intrusion set per test, so that its changes leave the shared enriched entity as it is
+    const createStatusTarget = async () => {
+      const target = await addIntrusionSet(testContext, ADMIN_USER, { name: `Investigation status target ${Date.now()}` });
+      statusIntrusionSetIds.push(target.id);
+      return target;
     };
 
     /**
@@ -623,7 +637,7 @@ describe('Enrichments linked to an investigation', () => {
       variables: { id: workId, status },
     });
 
-    it('should put a work of an investigation to review when it completes', async () => {
+    it('should put a work to review when it created an entity that is not on the graph, even unlinked', async () => {
       const workId = await startEnrichment(editableInvestigationId);
       expect(await statusOf(workId)).toBeUndefined();
       await touchUnderWork(workId);
@@ -631,10 +645,94 @@ describe('Enrichments linked to an investigation', () => {
       expect(await statusOf(workId)).toEqual('TO_REVIEW');
     });
 
-    it('should put a work to review even when the enrichment touched nothing', async () => {
+    it('should put a work straight to done when the enrichment touched nothing', async () => {
       const workId = await startEnrichment(editableInvestigationId);
       await completeWork(workId);
+      expect(await statusOf(workId)).toEqual('DONE');
+    });
+
+    it('should put a work straight to done when the enrichment only updated the enriched entity', async () => {
+      const target = await createStatusTarget();
+      const workId = await startEnrichment(editableInvestigationId, target.id);
+      await patchAttribute(await buildWorkerContext(workId), ADMIN_USER, target.id, ENTITY_TYPE_INTRUSION_SET, { description: 'enriched' });
+      await completeWork(workId);
+      expect(await statusOf(workId)).toEqual('DONE');
+    });
+
+    it('should put a work straight to done when the enrichment only added a marking to the enriched entity', async () => {
+      const target = await createStatusTarget();
+      const workId = await startEnrichment(editableInvestigationId, target.id);
+      await patchAttribute(await buildWorkerContext(workId), ADMIN_USER, target.id, ENTITY_TYPE_INTRUSION_SET, { objectMarking: [TLP_RED] });
+      await completeWork(workId);
+      expect(await statusOf(workId)).toEqual('DONE');
+      // The entity and its new marking ref were both touched, so the ref really went through the check
+      expect(((await loadWorkById(testContext, ADMIN_USER, workId)) as any).touched_ids).toHaveLength(2);
+    });
+
+    it('should put a work straight to done when what it touched is already on the graph', async () => {
+      const onGraph = await createStatusTarget();
+      await addToInvestigation(editableInvestigationId, [onGraph.id]);
+      const workId = await startEnrichment(editableInvestigationId);
+      await patchAttribute(await buildWorkerContext(workId), ADMIN_USER, onGraph.id, ENTITY_TYPE_INTRUSION_SET, { description: 'already on the graph' });
+      await completeWork(workId);
+      expect(await statusOf(workId)).toEqual('DONE');
+    });
+
+    it('should put a work straight to done when the enrichment only set an author it created', async () => {
+      const target = await createStatusTarget();
+      const workId = await startEnrichment(editableInvestigationId, target.id);
+      const workerContext = await buildWorkerContext(workId);
+      const author = await addOrganization(workerContext, ADMIN_USER, { name: `Investigation status author ${Date.now()}` });
+      statusOrganizationIds.push(author.id);
+      await patchAttribute(workerContext, ADMIN_USER, target.id, ENTITY_TYPE_INTRUSION_SET, { createdBy: author.id });
+      await completeWork(workId);
+      expect(await statusOf(workId)).toEqual('DONE');
+    });
+
+    it('should put a work straight to done when the enrichment only updated the author the entity already had', async () => {
+      const author = await addOrganization(testContext, ADMIN_USER, { name: `Investigation status existing author ${Date.now()}` });
+      statusOrganizationIds.push(author.id);
+      const target = await createStatusTarget();
+      await patchAttribute(testContext, ADMIN_USER, target.id, ENTITY_TYPE_INTRUSION_SET, { createdBy: author.id });
+      const workId = await startEnrichment(editableInvestigationId, target.id);
+      await patchAttribute(await buildWorkerContext(workId), ADMIN_USER, author.id, ENTITY_TYPE_IDENTITY_ORGANIZATION, { description: 'updated by the enrichment' });
+      await completeWork(workId);
+      expect(await statusOf(workId)).toEqual('DONE');
+    });
+
+    it('should put a failed run that touched nothing straight to done, keeping its error', async () => {
+      const workId = await startEnrichment(editableInvestigationId);
+      await updateProcessedTime(testContext, ADMIN_USER, workId, 'domain not found', true);
+      const work: any = await loadWorkById(testContext, ADMIN_USER, workId);
+      expect(work.status).toEqual('complete');
+      expect(work.investigation_status).toEqual('DONE');
+      expect(work.errors.map((e: any) => e.message)).toEqual(['domain not found']);
+    });
+
+    it('should put a failed run to review when it brought something new before failing', async () => {
+      const workId = await startEnrichment(editableInvestigationId);
+      await touchUnderWork(workId);
+      await updateExpectationsNumber(testContext, ADMIN_USER, workId, 1);
+      await reportExpectation(testContext, ADMIN_USER, workId, { error: 'partial failure', source: 'bundle' });
+      const work: any = await loadWorkById(testContext, ADMIN_USER, workId);
+      expect(work.status).toEqual('complete');
+      expect(work.investigation_status).toEqual('TO_REVIEW');
+      expect(work.errors.map((e: any) => e.message)).toEqual(['partial failure']);
+    });
+
+    it('should not let a concurrent completion that found nothing new overwrite the review status or the touched ids', async () => {
+      const workId = await startEnrichment(editableInvestigationId);
+      // A completion that loaded the work and read the touched ids before the other one wrote
+      const staleWork: any = await loadWorkById(testContext, ADMIN_USER, workId);
+      const nothingNew = await buildEnrichmentCompletion(testContext, staleWork);
+      expect(nothingNew.params).toMatchObject({ investigation_status: 'DONE' });
+      await touchUnderWork(workId);
+      await completeWork(workId);
       expect(await statusOf(workId)).toEqual('TO_REVIEW');
+      await elUpdate(testContext, staleWork._index, workId, { script: { source: nothingNew.source, lang: 'painless', params: nothingNew.params } });
+      const work: any = await loadWorkById(testContext, ADMIN_USER, workId);
+      expect(work.investigation_status).toEqual('TO_REVIEW');
+      expect(work.touched_ids).toHaveLength(1);
     });
 
     it('should leave a work outside any investigation without status', async () => {
@@ -646,7 +744,9 @@ describe('Enrichments linked to an investigation', () => {
 
     it('should let an editor of the investigation change the status both ways', async () => {
       const workId = await startEnrichment(editableInvestigationId);
+      await touchUnderWork(workId);
       await completeWork(workId);
+      expect(await statusOf(workId)).toEqual('TO_REVIEW');
       const done = await editAsAnalyst(workId, 'DONE');
       expect(done.data?.workInvestigationStatusEdit).toEqual({ id: workId, investigation_status: 'DONE' });
       await editAsAnalyst(workId, 'TO_REVIEW');
@@ -675,8 +775,8 @@ describe('Enrichments linked to an investigation', () => {
     it('should refuse a view-only member of the investigation', async () => {
       const workId = await startEnrichment(viewOnlyInvestigationId);
       await completeWork(workId);
-      await queryAsUserIsExpectedForbidden(USER_DISINFORMATION_ANALYST, { query: EDIT_STATUS, variables: { id: workId, status: 'DONE' } });
-      expect(await statusOf(workId)).toEqual('TO_REVIEW');
+      await queryAsUserIsExpectedForbidden(USER_DISINFORMATION_ANALYST, { query: EDIT_STATUS, variables: { id: workId, status: 'TO_REVIEW' } });
+      expect(await statusOf(workId)).toEqual('DONE');
     });
 
     it('should refuse a work outside any investigation', async () => {
