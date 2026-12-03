@@ -97,6 +97,10 @@ const useTopModalPortalHost = (active: boolean) => {
     // Style changes can come at every frame on a busy page: place once per frame, before paint.
     let frame: number | null = null;
     const schedule = () => {
+      // Removed along with the modal it was in: put back at once, not a frame later with nothing shown.
+      if (!host.isConnected) {
+        placeHost(host);
+      }
       if (frame === null) {
         frame = window.requestAnimationFrame(() => {
           frame = null;

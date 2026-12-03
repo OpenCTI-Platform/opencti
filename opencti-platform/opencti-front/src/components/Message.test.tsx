@@ -67,7 +67,7 @@ describe('Message', () => {
     await user.click(screen.getByRole('button', { name: 'Close panel' }));
 
     await waitFor(() => expect(document.querySelector('.MuiDrawer-paper')).toBeNull());
-    const alertAfterClose = screen.getByRole('alert');
+    const alertAfterClose = await screen.findByRole('alert');
     expect(alertAfterClose).toHaveTextContent('Observable is not correctly formatted');
     expect(alertAfterClose.closest('[aria-hidden="true"]')).toBeNull();
   });
