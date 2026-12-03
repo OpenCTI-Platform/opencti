@@ -2,7 +2,7 @@ import * as R from 'ramda';
 import { elCount, elPaginate, type PaginateOpts, elCardinalityCount } from '../database/engine';
 import { distributionHistory, timeSeriesBreakdownHistory, timeSeriesHistory } from '../database/middleware';
 import { READ_INDEX_HISTORY } from '../database/utils';
-import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY } from '../schema/internalObject';
+import { AUDIT_TYPES, ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY } from '../schema/internalObject';
 import type { AuthContext, AuthUser } from '../types/user';
 import { OrderingMode, type QueryAuditsArgs, type QueryAuditsTimeSeriesBreakdownArgs, type QueryLogsArgs } from '../generated/graphql';
 import { addFilter } from '../utils/filtering/filtering-utils';
@@ -33,8 +33,6 @@ export const findHistory = async (context: AuthContext, user: AuthUser, args: Qu
 export const findById = async (context: AuthContext, user: AuthUser, logId: string) => {
   return storeLoadById<StoreHistory>(context, user, logId, ENTITY_TYPE_HISTORY, { historyFiltering: true });
 };
-
-const AUDIT_TYPES = [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY];
 
 /**
  * Keeps only the audit types (Activity and History) among the types a caller requested, as they are registered.
@@ -87,7 +85,7 @@ export const findAudits = (context: AuthContext, user: AuthUser, args: QueryAudi
 };
 
 export const findAuditById = async (context: AuthContext, user: AuthUser, auditId: string) => {
-  const types = computeAuditTypes(user, [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY]);
+  const types = computeAuditTypes(user, AUDIT_TYPES);
   return storeLoadById(context, user, auditId, types, { historyFiltering: true });
 };
 
