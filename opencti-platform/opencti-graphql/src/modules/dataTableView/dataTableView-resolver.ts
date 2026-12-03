@@ -9,7 +9,7 @@ import {
   dataTableViewEditAuthorizedMembers,
 } from './dataTableView-domain';
 import { getAuthorizedMembers } from '../../utils/authorizedMembers';
-import { findDataTableAttributeNames, findDataTableAttributeValues, getCustomFieldValue } from './dataTableView-attributes';
+import { findDataTableAttributes, findDataTableAttributeValues, getCustomFieldValue } from './dataTableView-attributes';
 import { loadAssignees, loadCreators, loadParticipants } from '../../database/members';
 import { loadThroughDenormalized } from '../../resolvers/stix';
 import { extractEntityRepresentativeName } from '../../database/entity-representative';
@@ -19,7 +19,7 @@ const dataTableViewResolver: Resolvers = {
   Query: {
     dataTableView: (_, { id }, context) => findDataTableView(context, context.user, id),
     dataTableViews: (_, args, context) => findDataTableViewPaginated(context, context.user, args),
-    dataTableAttributes: (_, { entityType }, context) => findDataTableAttributeNames(context, context.user, entityType),
+    dataTableAttributes: (_, { entityType }, context) => findDataTableAttributes(context, context.user, entityType),
     dataTableAttributeValues: (_, { ids, attributes }, context) => findDataTableAttributeValues(context, context.user, ids, attributes),
   },
   DataTableAttributeValue: {

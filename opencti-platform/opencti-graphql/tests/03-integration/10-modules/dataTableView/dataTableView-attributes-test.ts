@@ -7,7 +7,7 @@ import { MAX_ROWS } from '../../../../src/modules/dataTableView/dataTableView-at
 
 const ATTRIBUTES_QUERY = gql`
   query dataTableAttributes($entityType: String!) {
-    dataTableAttributes(entityType: $entityType)
+    dataTableAttributes(entityType: $entityType) { name sortable }
   }
 `;
 const VALUES_QUERY = gql`
@@ -30,6 +30,13 @@ const VALUES_QUERY = gql`
 const ORGANIZATION_ADD = gql`mutation organizationAdd($input: OrganizationAddInput!) { organizationAdd(input: $input) { id } }`;
 const ORGANIZATION_DELETE = gql`mutation organizationDelete($id: ID!) { organizationDelete(id: $id) }`;
 const KILL_CHAIN_PHASE_ADD = gql`mutation killChainPhaseAdd($input: KillChainPhaseAddInput!) { killChainPhaseAdd(input: $input) { id } }`;
+// A list sorted by attributes its query did not accept before the data table views (see dataTableView-ordering).
+const MALWARES_SORTED_QUERY = gql`
+  query malwaresSorted($orderBy: MalwaresOrdering, $orderMode: OrderingMode, $search: String) {
+    malwares(orderBy: $orderBy, orderMode: $orderMode, search: $search, first: 10) { edges { node { name } } }
+  }
+`;
+
 const KILL_CHAIN_PHASE_DELETE = gql`mutation killChainPhaseDelete($id: ID!) { killChainPhaseEdit(id: $id) { delete } }`;
 const MALWARE_ADD = gql`mutation malwareAdd($input: MalwareAddInput!) { malwareAdd(input: $input) { id } }`;
 const MALWARE_DELETE = gql`mutation malwareDelete($id: ID!) { malwareEdit(id: $id) { delete } }`;
@@ -81,10 +88,36 @@ describe('DataTableView attributes of the rows', () => {
 
   it('should give the attributes of an entity type a list can display', async () => {
     const result = await queryAsUserWithSuccess(USER_PARTICIPATE, { query: ATTRIBUTES_QUERY, variables: { entityType: 'Malware' } });
-    const attributes: string[] = result.data?.dataTableAttributes;
+    const attributes: string[] = result.data?.dataTableAttributes.map(({ name }: { name: string }) => name);
     expect(attributes).toEqual(expect.arrayContaining(['capabilities', 'first_seen', 'implementation_languages', 'killChainPhases', 'createdBy']));
     expect(attributes).not.toContain('authorized_members');
     expect(attributes).not.toContain('internal_id');
+  });
+
+  it('should say which attributes the lists can be sorted by', async () => {
+    const result = await queryAsUserWithSuccess(USER_PARTICIPATE, { query: ATTRIBUTES_QUERY, variables: { entityType: 'Malware' } });
+    const sortable = Object.fromEntries(result.data?.dataTableAttributes.map(({ name, sortable: isSortable }: { name: string; sortable: boolean }) => [name, isSortable]));
+    expect(sortable.first_seen).toBe(true);
+    expect(sortable.capabilities).toBe(true);
+    // Sorted by a script of Elasticsearch, the search engine of the tests.
+    expect(sortable.createdBy).toBe(true);
+    expect(sortable.description).toBe(false);
+    expect(sortable.objectLabel).toBe(false);
+  });
+
+  it('should sort a list by an attribute its query did not accept before', async () => {
+    const sorted = async (orderBy: string, orderMode: string) => {
+      const result = await queryAsAdminWithSuccess({ query: MALWARES_SORTED_QUERY, variables: { orderBy, orderMode, search: 'dtv-attr' } });
+      return result.data?.malwares.edges.map(({ node }: { node: { name: string } }) => node.name);
+    };
+    // Only the first malware has a first seen date: the other one comes last, newest first.
+    expect(await sorted('first_seen', 'desc')).toEqual(['dtv-attr-malware', 'dtv-attr-amber-malware']);
+    expect(await sorted('first_seen', 'asc')).toEqual(['dtv-attr-amber-malware', 'dtv-attr-malware']);
+    // Sorted by the name of the author (a script of the search engine): no author is an empty name.
+    expect(await sorted('createdBy', 'desc')).toEqual(['dtv-attr-malware', 'dtv-attr-amber-malware']);
+    expect(await sorted('createdBy', 'asc')).toEqual(['dtv-attr-amber-malware', 'dtv-attr-malware']);
+    // Multiple values: sorted by the smallest one ascending, by the largest one descending.
+    expect(await sorted('capabilities', 'asc')).toHaveLength(2);
   });
 
   it('should refuse an unknown entity type', async () => {

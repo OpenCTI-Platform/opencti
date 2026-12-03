@@ -25,21 +25,32 @@ const definitions = new Map([
   ['x_opencti_cf_review', { filterKey: 'x_opencti_cf_review', type: 'boolean', multiple: false, label: 'Needs review' }],
 ]) as never;
 const defaultColumns: DataTableProps['dataColumns'] = { name: { percentWidth: 25, isSortable: true } };
+// The attributes as the backend gives them: the lists can be sorted by some of them.
+const attributes = (names: string[], sortable: string[] = []) => names.map((name) => ({ name, sortable: sortable.includes(name) }));
 const helpers = { t_i18n: (s: string) => s, ftd: (d: string) => `day ${d}` };
 
 describe('buildAvailableColumns', () => {
   const columns = buildAvailableColumns(
-    ['name', 'capabilities', 'first_seen', 'killChainPhases', 'objectLabel', 'creator_id', 'x_opencti_cf_review'],
+    attributes(['name', 'capabilities', 'first_seen', 'killChainPhases', 'objectLabel', 'creator_id', 'x_opencti_cf_review'], ['capabilities', 'first_seen', 'creator_id']),
     defaultColumns,
     definitions,
   );
 
-  it('offers every attribute the backend gives but the default columns, loaded on demand and not sortable', () => {
+  it('offers every attribute the backend gives but the default columns, loaded on demand', () => {
     expect(Object.keys(columns).sort()).toEqual(['capabilities', 'creator', 'first_seen', 'killChainPhases', 'objectLabel', 'x_opencti_cf_review']);
-    Object.values(columns).forEach((column) => expect(column.isSortable).toBe(false));
     expect(columns.capabilities).toMatchObject({ label: 'Capabilities', typeLabel: 'Enum', onDemandField: 'capabilities' });
     // The creators column reads the creator_id attribute.
     expect(columns.creator?.onDemandField).toBe('creator_id');
+  });
+
+  it('lets the list be sorted by a column only when the backend says the list can be sorted by its attribute', () => {
+    expect(columns.capabilities?.isSortable).toBe(true);
+    expect(columns.first_seen?.isSortable).toBe(true);
+    // Sorted under the id of the column (creator), as the default columns are.
+    expect(columns.creator?.isSortable).toBe(true);
+    expect(columns.objectLabel?.isSortable).toBe(false);
+    expect(columns.killChainPhases?.isSortable).toBe(false);
+    expect(columns.x_opencti_cf_review?.isSortable).toBe(false);
   });
 
   it('keeps the registered column of an attribute: the table merges it in', () => {
@@ -58,7 +69,7 @@ describe('buildAvailableColumns', () => {
   });
 
   it('does not offer twice an attribute the list shows in a default column of another id', () => {
-    const withPhaseColumn = buildAvailableColumns(['killChainPhases'], { killChainPhase: { percentWidth: 10 } }, definitions);
+    const withPhaseColumn = buildAvailableColumns(attributes(['killChainPhases']), { killChainPhase: { percentWidth: 10 } }, definitions);
     expect(withPhaseColumn).toEqual({});
   });
 });
@@ -89,10 +100,11 @@ describe('useDataTableAvailableColumns', () => {
     expect(operation.request.variables).toEqual({ entityType: 'Malware' });
 
     await act(async () => {
-      environment.mock.resolve(operation, { data: { dataTableAttributes: ['name', 'capabilities'] } });
+      environment.mock.resolve(operation, { data: { dataTableAttributes: attributes(['name', 'capabilities'], ['capabilities']) } });
     });
     expect(result.current.isLoading).toBe(false);
     expect(Object.keys(result.current.availableColumns ?? {})).toEqual(['capabilities']);
+    expect(result.current.availableColumns?.capabilities?.isSortable).toBe(true);
   });
 
   it('keeps the default columns only when the backend cannot give the attributes', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../../../../src/modules/index';
-import { getCustomFieldValue, getDataTableAttributes } from '../../../../src/modules/dataTableView/dataTableView-attributes';
+import { getCustomFieldValue, getDataTableAttributes, getDataTableSortValues, isDataTableAttributeSortable } from '../../../../src/modules/dataTableView/dataTableView-attributes';
 
 const names = (type: string) => [...getDataTableAttributes(type).keys()];
 
@@ -45,6 +45,35 @@ describe('getDataTableAttributes, users', () => {
     expect(report.get('objectAssignee')?.members).toBe('assignees');
     expect(report.get('objectParticipant')?.members).toBe('participants');
     expect(report.get('createdBy')?.members).toBeUndefined();
+  });
+});
+
+describe('getDataTableAttributes, sorting', () => {
+  it('should sort by every value of its own, multiple ones included, except a long text', () => {
+    const intrusionSet = getDataTableAttributes('Intrusion-Set');
+    ['first_seen', 'confidence', 'goals', 'aliases', 'secondary_motivations', 'primary_motivation'].forEach((name) => {
+      expect(intrusionSet.get(name)?.sortBy).toEqual({ value: name, runtime: false });
+    });
+    // Not indexed as a keyword by the search engine.
+    expect(intrusionSet.get('description')?.sortBy).toBeUndefined();
+  });
+
+  it('should sort by the references that have a sort script, under the id of their column', () => {
+    const intrusionSet = getDataTableAttributes('Intrusion-Set');
+    expect(intrusionSet.get('createdBy')?.sortBy).toEqual({ value: 'createdBy', runtime: true });
+    expect(intrusionSet.get('objectMarking')?.sortBy).toEqual({ value: 'objectMarking', runtime: true });
+    expect(intrusionSet.get('creator_id')?.sortBy).toEqual({ value: 'creator', runtime: true });
+    expect(intrusionSet.get('objectLabel')?.sortBy).toBeUndefined();
+    expect(intrusionSet.get('externalReferences')?.sortBy).toBeUndefined();
+    expect(getDataTableSortValues('Intrusion-Set')).not.toContain('objectLabel');
+  });
+
+  it('should only say a reference is sortable when the search engine runs sort scripts', () => {
+    // Unit tests run without search engine: runtime sorting is disabled, as on OpenSearch.
+    const intrusionSet = getDataTableAttributes('Intrusion-Set');
+    expect(isDataTableAttributeSortable(intrusionSet.get('createdBy')!)).toBe(false);
+    expect(isDataTableAttributeSortable(intrusionSet.get('goals')!)).toBe(true);
+    expect(isDataTableAttributeSortable(intrusionSet.get('description')!)).toBe(false);
   });
 });
 

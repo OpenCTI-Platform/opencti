@@ -10,7 +10,10 @@ import type { useDataTableAvailableColumnsQuery } from './__generated__/useDataT
 // The attributes of an entity type a list can display, its custom fields included, as the backend decides.
 const dataTableAttributesQuery = graphql`
   query useDataTableAvailableColumnsQuery($entityType: String!) {
-    dataTableAttributes(entityType: $entityType)
+    dataTableAttributes(entityType: $entityType) {
+      name
+      sortable
+    }
   }
 `;
 
@@ -71,20 +74,23 @@ const renderReferences = (value: unknown) => {
   return defaultRender(names);
 };
 
+export type DataTableAttribute = { readonly name: string; readonly sortable: boolean };
+
 /**
  * The columns a user can add to the list of an entity type: every attribute the backend gives for the type
  * (dataTableAttributes), its custom fields included, except the default columns of the list.
  * They are loaded by the table for the rows displayed (see DataTableExtraColumns), so the query of the list
- * stays as it is, and they cannot be sorted on: the list can only sort on what its query accepts.
+ * stays as it is. They can be sorted on when the backend says so: the lists accept every attribute of their
+ * entities the search engine can sort, under the id of its column.
  * An attribute is rendered by its registered column when it has one, otherwise from its type (references by their names).
  */
 export const buildAvailableColumns = (
-  attributes: readonly string[],
+  attributes: readonly DataTableAttribute[],
   dataColumns: DataTableProps['dataColumns'],
   definitions: Map<string, FilterDefinition> | undefined,
 ): DataTableProps['dataColumns'] => {
   const availableColumns: DataTableProps['dataColumns'] = {};
-  attributes.forEach((attribute) => {
+  attributes.forEach(({ name: attribute, sortable }) => {
     const id = ATTRIBUTE_TO_COLUMN[attribute] ?? attribute;
     if (dataColumns[id] || (ATTRIBUTE_DEFAULT_COLUMNS[attribute] && dataColumns[ATTRIBUTE_DEFAULT_COLUMNS[attribute]])) return;
     const definition = definitions?.get(attribute);
@@ -97,7 +103,7 @@ export const buildAvailableColumns = (
       label: definition?.label ?? registeredColumn?.label ?? attribute,
       percentWidth: registeredColumn?.percentWidth ?? 12,
       typeLabel: getTypeLabel(attribute, definition),
-      isSortable: false,
+      isSortable: sortable,
       onDemandField: attribute,
     };
     if (!isRegisteredRender) {
@@ -119,7 +125,7 @@ const useDataTableAvailableColumns = (entityType: string | undefined, dataColumn
   const environment = useRelayEnvironment();
   const { schema } = useContext(UserContext);
   const isEnabled = useDataTableViewsEnabled() && !!entityType;
-  const [catalog, setCatalog] = useState<{ entityType: string; attributes: readonly string[] | null }>();
+  const [catalog, setCatalog] = useState<{ entityType: string; attributes: readonly DataTableAttribute[] | null }>();
 
   useEffect(() => {
     if (!isEnabled || !entityType) return undefined;
