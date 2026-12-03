@@ -133,7 +133,7 @@
     "https-proxy-agent": "9.1.0",
     "ioredis": "6.1.0",
     "ipaddr.js": "2.5.0",
-    "jose": "6.2.18",
+    "jose": "6.2.19",
     "js-deep-equals": "2.1.1",
     "jsonpath-plus": "11.3.0",
     "jwt-decode": "4.0.0",
