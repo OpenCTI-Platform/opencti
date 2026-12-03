@@ -19,123 +19,45 @@ import NavigationSearchResults from './search/NavigationSearchResults';
 
 const LOCAL_STORAGE_KEY = 'search';
 
-// The query can return relationships (searched by id), but only objects are offered in the filters
-const SEARCH_ENTITY_TYPES = ['Stix-Core-Object', 'stix-core-relationship'];
-
 const searchLineFragment = graphql`
-  fragment SearchStixCoreObjectLine_node on StixObjectOrStixRelationship {
-    ... on BasicObject {
-      id
-      entity_type
-      parent_types
+  fragment SearchStixCoreObjectLine_node on StixCoreObject {
+    id
+    draftVersion {
+      draft_id
+      draft_operation
     }
-    ... on BasicRelationship {
-      id
-      entity_type
-      parent_types
-    }
+    parent_types
+    entity_type
+    created_at
     ... on StixObject {
       representative {
         main
         secondary
       }
-      created_at
     }
-    ... on StixRelationship {
-      representative {
-        main
-        secondary
-      }
-      created_at
-      createdBy {
-        ... on Identity {
-          name
-        }
-      }
-      objectMarking {
-        id
-        definition_type
-        definition
-        x_opencti_order
-        x_opencti_color
-      }
-      creators {
-        id
+    createdBy {
+      ... on Identity {
         name
       }
-      draftVersion {
-        draft_id
-        draft_operation
-      }
     }
-    ... on StixCoreObject {
-      draftVersion {
-        draft_id
-        draft_operation
-      }
-      createdBy {
-        ... on Identity {
-          name
-        }
-      }
-      objectMarking {
-        id
-        definition_type
-        definition
-        x_opencti_order
-        x_opencti_color
-      }
-      objectLabel {
-        id
-        value
-        color
-      }
-      creators {
-        id
-        name
-      }
-      containersNumber {
-        total
-      }
+    objectMarking {
+      id
+      definition_type
+      definition
+      x_opencti_order
+      x_opencti_color
     }
-    ... on StixCoreRelationship {
-      relationship_type
-      from {
-        ... on BasicObject {
-          id
-          entity_type
-        }
-        ... on BasicRelationship {
-          id
-          entity_type
-        }
-      }
-      to {
-        ... on BasicObject {
-          id
-          entity_type
-        }
-        ... on BasicRelationship {
-          id
-          entity_type
-        }
-      }
-      objectLabel {
-        id
-        value
-        color
-      }
-      containersNumber {
-        total
-      }
-      containers(first: 1) {
-        edges {
-          node {
-            id
-            entity_type
-          }
-        }
-      }
+    objectLabel {
+      id
+      value
+      color
+    }
+    creators {
+      id
+      name
+    }
+    containersNumber {
+      total
     }
   }
 `;
@@ -175,7 +97,7 @@ export const searchStixCoreObjectsLinesFragment = graphql`
     filters: { type: "FilterGroup" }
   )
   @refetchable(queryName: "SearchStixCoreObjectsLinesRefetchQuery") {
-    globalSearchWithRelationships(
+    globalSearch(
       types: $types
       search: $search
       first: $count
@@ -183,57 +105,27 @@ export const searchStixCoreObjectsLinesFragment = graphql`
       orderBy: $orderBy
       orderMode: $orderMode
       filters: $filters
-    ) @connection(key: "Pagination_globalSearchWithRelationships") {
+    ) @connection(key: "Pagination_globalSearch") {
       edges {
         node {
-          ... on BasicObject {
-            id
-            entity_type
-          }
-          ... on BasicRelationship {
-            id
-            entity_type
-          }
-          ... on StixObject {
-            created_at
-          }
-          ... on StixRelationship {
-            created_at
-            createdBy {
-              ... on Identity {
-                name
-              }
-            }
-            creators {
-              id
+          id
+          entity_type
+          created_at
+          createdBy {
+            ... on Identity {
               name
             }
-            objectMarking {
-              id
-              definition_type
-              definition
-              x_opencti_order
-              x_opencti_color
-            }
           }
-          ... on StixCoreObject {
-            created_at
-            createdBy {
-              ... on Identity {
-                name
-              }
-            }
-            creators {
-              id
-              name
-            }
-            objectMarking {
-              id
-              definition_type
-              definition
-              x_opencti_order
-              x_opencti_color
-            }
+          creators {
+            id
+            name
+          }
+          objectMarking {
+            id
+            definition_type
+            definition
+            x_opencti_order
+            x_opencti_color
           }
           ...SearchStixCoreObjectLine_node
         }
@@ -277,7 +169,7 @@ const Search = () => {
     }
   }, [paramsFilters]);
 
-  const contextFilters = useBuildEntityTypeBasedFilterContext(SEARCH_ENTITY_TYPES, viewStorage.filters);
+  const contextFilters = useBuildEntityTypeBasedFilterContext('Stix-Core-Object', viewStorage.filters);
   const queryPaginationOptions = {
     ...paginationOptions,
     filters: contextFilters,
@@ -334,7 +226,7 @@ const Search = () => {
     linesQuery: searchStixCoreObjectsLinesQuery,
     linesFragment: searchStixCoreObjectsLinesFragment,
     queryRef,
-    nodePath: ['globalSearchWithRelationships', 'pageInfo', 'globalCount'],
+    nodePath: ['globalSearch', 'pageInfo', 'globalCount'],
     setNumberOfElements: storageHelpers.handleSetNumberOfElements,
   } as UsePreloadedPaginationFragment<SearchStixCoreObjectsLinesPaginationQuery>;
 
@@ -344,7 +236,7 @@ const Search = () => {
       {queryRef && (
         <DataTable
           dataColumns={dataColumns}
-          resolvePath={(data: SearchStixCoreObjectsLines_data$data) => data.globalSearchWithRelationships?.edges?.map((n) => n?.node)}
+          resolvePath={(data: SearchStixCoreObjectsLines_data$data) => data.globalSearch?.edges?.map((n) => n?.node)}
           storageKey={LOCAL_STORAGE_KEY}
           initialValues={initialValues}
           contextFilters={contextFilters}
@@ -352,7 +244,6 @@ const Search = () => {
           lineFragment={searchLineFragment}
           preloadedPaginationProps={preloadedPaginationOptions}
           exportContext={{ entity_type: 'Stix-Core-Object' }}
-          exportMayContainRelationships={true}
           availableEntityTypes={['Stix-Core-Object']}
           entityTypes={['Stix-Core-Object']}
           hideSearch={true}
