@@ -227,6 +227,7 @@ describe('PIR resolver standard behavior', () => {
                   filterGroups: [],
                   filters: [
                     { key: ['toId'], values: ['d17360d5-0b58-4a21-bebc-84aa5a3f32b4'] },
+                    { key: ['entity_type'], values: ['targets'] },
                   ],
                 },
               },
@@ -262,6 +263,7 @@ describe('PIR resolver standard behavior', () => {
                   filterGroups: [],
                   filters: [
                     { key: ['toId'], values: ['d17360d5-0b58-4a21-bebc-84aa5a3f32b4'] }, // this id is also present in pir1 criteria
+                    { key: ['entity_type'], values: ['targets'] },
                   ],
                 },
               },
@@ -281,6 +283,7 @@ describe('PIR resolver standard behavior', () => {
                   filterGroups: [],
                   filters: [
                     { key: ['toId'], values: ['527e5e30-02c5-4ba9-a698-45954d1f3763'] },
+                    { key: ['entity_type'], values: ['targets'] },
                   ],
                 },
               },
@@ -338,7 +341,10 @@ describe('PIR resolver standard behavior', () => {
     const validFilters = {
       mode: FilterMode.And,
       filterGroups: [],
-      filters: [{ key: ['toId'], values: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] }],
+      filters: [
+        { key: ['toId'], values: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] },
+        { key: ['entity_type'], values: ['targets'] },
+      ],
     };
     const invalidFilters = {
       mode: FilterMode.And,
@@ -366,6 +372,59 @@ describe('PIR resolver standard behavior', () => {
     // Invalid Pir filters
     const pirFiltersResult = await addPir(invalidFilters, validFilters);
     expect(pirFiltersResult.errors?.[0].message).toEqual('Stix filtering is not compatible with the provided filter key');
+  });
+
+  it('should not create a pir with an invalid criterion', async () => {
+    const CREATE_QUERY = gql`
+      mutation PirAdd($input: PirAddInput!) {
+        pirAdd(input: $input) {
+          id
+        }
+      }
+    `;
+    const entityRule = {
+      kind: PirRuleKind.Entity,
+      filters: {
+        mode: FilterMode.And,
+        filterGroups: [],
+        filters: [{ key: ['entity_type'], values: ['Malware'] }],
+      },
+    };
+    const result = await queryAsAdmin({
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          name: 'MyPirWithInvalidCriterion',
+          pir_type: PirType.ThreatCustom,
+          pir_rescan_days: 0,
+          pir_filters: {
+            mode: FilterMode.And,
+            filterGroups: [],
+            filters: [{ key: ['confidence'], values: ['60'], operator: FilterOperator.Gt }],
+          },
+          pir_criteria: [
+            {
+              name: 'Valid',
+              weight: 1,
+              subject_types: ['Malware'],
+              mode: FilterMode.And,
+              rules: [entityRule],
+            },
+            {
+              name: 'Without rule',
+              weight: 1,
+              subject_types: ['Malware'],
+              mode: FilterMode.And,
+              rules: [],
+            },
+          ],
+        },
+      },
+    });
+    expect(result.errors?.[0].message).toEqual('Criterion 2 must have at least one rule');
+    // nothing has been created
+    const pirs = await queryAsAdmin({ query: LIST_QUERY, variables: { first: 10 } });
+    expect(pirs.data?.pirs.edges.length).toEqual(2);
   });
 
   it('should pir loaded by internal id', async () => {
