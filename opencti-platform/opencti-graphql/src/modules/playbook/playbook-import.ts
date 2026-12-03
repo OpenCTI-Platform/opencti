@@ -18,6 +18,9 @@ import { type BasicStoreEntityPlaybook, type ComponentDefinition, ENTITY_TYPE_PL
 
 export interface PlaybookImportOptions extends ConfigImportOptions {
   reservedNames?: Set<string>;
+  // The playbooks of the platform, read once by the caller for all the items of an import: without it, each playbook reads them all.
+  // A playbook this import creates is added to it, so that the next items see its name
+  existingPlaybooks?: BasicStoreEntityPlaybook[];
 }
 
 export type PlaybookImportCode = 'invalid' | 'exists' | 'ambiguous' | 'name_conflict' | 'unchanged';
@@ -73,13 +76,13 @@ export const importConfigPresetPlaybook = async (
   configuration: unknown,
   options: PlaybookImportOptions,
 ): Promise<PlaybookImportResult> => {
-  const { mode, dryRun = false, reservedNames } = options;
+  const { mode, dryRun = false, reservedNames, existingPlaybooks } = options;
   const parsed = playbookImportSchema.safeParse(configuration);
   if (!parsed.success) {
     return refused('invalid', configImportValidationReason(parsed.error), false);
   }
   const bundlePlaybook = parsed.data;
-  const playbooks = await findPlaybooks(context, user);
+  const playbooks = existingPlaybooks ?? await findPlaybooks(context, user);
   const sameName = playbooks.filter(({ name }) => name === bundlePlaybook.name);
   const exists = sameName.length > 0;
   if (exists && mode === ConfigImportMode.Add) {
@@ -142,5 +145,6 @@ export const importConfigPresetPlaybook = async (
     playbook_definition: fields.playbook_definition,
     playbook_running: false,
   });
+  existingPlaybooks?.push(created as unknown as BasicStoreEntityPlaybook);
   return { ...result, playbook: created as unknown as BasicStoreEntityPlaybook };
 };

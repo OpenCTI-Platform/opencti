@@ -9464,10 +9464,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"amqplib@npm:2.4.2":
-  version: 2.4.2
-  resolution: "amqplib@npm:2.4.2"
-  checksum: 10c0/29813b79621b259851afc3b165ccf45ceb49f1cfdd716691ed77136826e4037816a01107c8e156824b89f5c8d25aa20cc61f742617b7cb0c8882d60f892e65e1
+"amqplib@npm:2.4.3":
+  version: 2.4.3
+  resolution: "amqplib@npm:2.4.3"
+  checksum: 10c0/db9a85602134697f625eae910b8b102afd5a4d5168fb2c2b2e6bce1769f09f9bebdef28ca240bcfb23f688d522c27fe987eee1de0e55b2d26014fc9c9796419d
   languageName: node
   linkType: hard
 
@@ -12865,12 +12865,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eventsource@npm:5.1.5":
-  version: 5.1.5
-  resolution: "eventsource@npm:5.1.5"
+"eventsource@npm:5.1.6":
+  version: 5.1.6
+  resolution: "eventsource@npm:5.1.6"
   dependencies:
     eventsource-parser: "npm:^4.1.3"
-  checksum: 10c0/eaaaa1b36f0637b802b476c2a17b18d0b462a663a76205999f3ad359847eb3d4b3ce6a9cfc333f30fb9466f8ea85f5e62ab1cd71828dadf489b04913a272b91c
+  checksum: 10c0/de25e3bffa0e54c003ed2c958d5b877a0f4188e98f20931f278df7f9e0e91f489016be2c6214e5ced3437e62c9f398db3f50a7ab04b2ca17e26f32f84b059a3d
   languageName: node
   linkType: hard
 
@@ -16370,10 +16370,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lru-cache@npm:11.5.3, lru-cache@npm:^11.0.0, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.5.3":
-  version: 11.5.3
-  resolution: "lru-cache@npm:11.5.3"
-  checksum: 10c0/2ad9bce6343a3544a1fd15364d8b35609aa52b2593d21fdc4877cabfe003b0f3deca4f9d6e9d13262f06e9e3d159de45c0a2f3edfc3adb46192333b5f146d8ed
+"lru-cache@npm:11.5.4, lru-cache@npm:^11.0.0, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.5.3":
+  version: 11.5.4
+  resolution: "lru-cache@npm:11.5.4"
+  checksum: 10c0/695efc15b42b4e2bf7871dc4b326bad1d85b87c05a32175ccfa2813685db417a2b65fe4677c410d0cd86954c0673cab658c0228b4509890b8157dfa2de02e95f
   languageName: node
   linkType: hard
 
@@ -18533,7 +18533,7 @@ __metadata:
     react-virtualized-auto-sizer: "npm:2.0.4"
     react-wordcloud: "npm:1.2.7"
     reactflow: "npm:11.11.4"
-    recharts: "npm:3.11.1"
+    recharts: "npm:3.11.3"
     relay-compiler: "npm:21.0.1"
     relay-runtime: "npm:21.0.1"
     relay-test-utils: "npm:21.0.1"
@@ -18629,7 +18629,7 @@ __metadata:
     ae-cvss-calculator: "npm:1.0.13"
     ajv: "npm:8.20.0"
     ajv-formats: "npm:3.0.1"
-    amqplib: "npm:2.4.2"
+    amqplib: "npm:2.4.3"
     antlr4: "npm:4.13.2"
     archiver: "npm:8.0.0"
     archiver-zip-encrypted: "npm:2.0.0"
@@ -18657,7 +18657,7 @@ __metadata:
     eslint-import-resolver-typescript: "npm:4.4.5"
     eslint-plugin-import: "npm:2.32.0"
     eslint-plugin-import-newlines: "npm:2.1.0"
-    eventsource: "npm:5.1.5"
+    eventsource: "npm:5.1.6"
     eventsource-parser: "npm:4.1.3"
     express: "npm:5.3.0"
     express-rate-limit: "npm:8.7.5"
@@ -18689,7 +18689,7 @@ __metadata:
     jwt-decode: "npm:4.0.0"
     knip: "npm:6.48.0"
     license-checker-rseidelsohn: "npm:5.0.1"
-    lru-cache: "npm:11.5.3"
+    lru-cache: "npm:11.5.4"
     luxon: "npm:3.7.2"
     marked: "npm:18.3.0"
     migrate: "npm:2.1.0"
@@ -18714,7 +18714,7 @@ __metadata:
     passport-local: "npm:1.0.0"
     python-shell: "npm:5.0.0"
     ramda: "npm:0.32.0"
-    rate-limiter-flexible: "npm:11.6.1"
+    rate-limiter-flexible: "npm:11.6.2"
     re2: "npm:1.27.2"
     sanitize-html: "npm:2.18.2"
     semver: "npm:7.8.6"
@@ -20041,10 +20041,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"rate-limiter-flexible@npm:11.6.1":
-  version: 11.6.1
-  resolution: "rate-limiter-flexible@npm:11.6.1"
-  checksum: 10c0/08c7d3ba83befc2dac5bc3bc6b193af9f2b6f323fd490e3263a51be7207f4ea380e68aebc3adbf428af3551cd246440dd6a642ffe66eda2e7b8b75a735845e69
+"rate-limiter-flexible@npm:11.6.2":
+  version: 11.6.2
+  resolution: "rate-limiter-flexible@npm:11.6.2"
+  checksum: 10c0/ad63a435e62b674fcb68d7e2115d6b6c77eb67fb6adc778e59f66bb994cfbf63eb205edb70fd25dde806205261dc561aff719288271e79096f66628a0e3137fc
   languageName: node
   linkType: hard
 
@@ -20727,12 +20727,11 @@ __metadata:
   languageName: node
   linkType: hard
 
-"recharts@npm:3.11.1":
-  version: 3.11.1
-  resolution: "recharts@npm:3.11.1"
+"recharts@npm:3.11.3":
+  version: 3.11.3
+  resolution: "recharts@npm:3.11.3"
   dependencies:
     "@reduxjs/toolkit": "npm:^1.9.0 || 2.x.x"
-    clsx: "npm:^2.1.1"
     decimal.js-light: "npm:^2.5.1"
     es-toolkit: "npm:^1.39.3"
     eventemitter3: "npm:^5.0.1"
@@ -20741,7 +20740,7 @@ __metadata:
     reselect: "npm:5.2.0"
     tiny-invariant: "npm:^1.3.3"
     use-sync-external-store: "npm:^1.2.2"
-    victory-vendor: "npm:^37.0.2"
+    victory-vendor: "npm:^38.1.1"
   peerDependencies:
     "@types/react": "*"
     react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
@@ -20750,7 +20749,7 @@ __metadata:
   peerDependenciesMeta:
     "@types/react":
       optional: true
-  checksum: 10c0/cd9002234d0dc64969ccadac3e2f89f02ebafa8d9b0e405d7433c41f75a5a6d97b68bb075baa9631804874727d2cf53ed8e6e20d3c920704d1246b4d5fdbb19b
+  checksum: 10c0/11259ba79dda8b96f5602cbf683d9b0f97bf84c4d7d4396a1814b97dbfff4998df239992717ca14f8a418bbdb40bd6e8f84631708fe6b34cf32a93f5b4808c68
   languageName: node
   linkType: hard
 
@@ -23442,9 +23441,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"victory-vendor@npm:^37.0.2":
-  version: 37.4.1
-  resolution: "victory-vendor@npm:37.4.1"
+"victory-vendor@npm:^38.1.1":
+  version: 38.1.1
+  resolution: "victory-vendor@npm:38.1.1"
   dependencies:
     "@types/d3-array": "npm:^3.0.3"
     "@types/d3-ease": "npm:^3.0.0"
@@ -23460,7 +23459,7 @@ __metadata:
     d3-shape: "npm:^3.1.0"
     d3-time: "npm:^3.0.0"
     d3-timer: "npm:^3.0.1"
-  checksum: 10c0/040f0302ed8f6d949e29e07af9433937d3610f0e9abd1ab4f51a1a566c28c3e42ce7c2263ab6a8bc96b6dfda2a9d099946fe93114d63e7b714a292b8129669c5
+  checksum: 10c0/bcb9eaa4d0ca5d9267fadb7dffef6af3664ba8394a057c54dddd220237be6d8af4f76bfffbaff88c4799908dd45c30a9fc5db712e90a3f201347e3f25f0a9a55
   languageName: node
   linkType: hard
 

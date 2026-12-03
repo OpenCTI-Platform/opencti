@@ -262,7 +262,6 @@ const SETTINGS_SET_PARAMETERS_KEYS = [
   'platform_session_idle_timeout',
   'platform_session_timeout',
   'platform_session_max_concurrent',
-  'platform_session_presence_enabled',
   'platform_login_history_count',
   'analytics_google_analytics_v4',
   'enterprise_license',

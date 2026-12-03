@@ -30,6 +30,7 @@ type AIPrompt implements BasicObject & StixCoreObject & StixCyberObservable & St
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -325,6 +326,7 @@ type Artifact implements BasicObject & HashedObservable & StixCoreObject & StixC
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -785,6 +787,7 @@ type AutonomousSystem implements BasicObject & StixCoreObject & StixCyberObserva
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -990,6 +993,7 @@ type BankAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -3094,6 +3098,7 @@ type Credential implements BasicObject & StixCoreObject & StixCyberObservable & 
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -3155,6 +3160,7 @@ type CryptocurrencyWallet implements BasicObject & StixCoreObject & StixCyberObs
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -3216,6 +3222,7 @@ type CryptographicKey implements BasicObject & StixCoreObject & StixCyberObserva
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4161,6 +4168,7 @@ type Directory implements BasicObject & StixCoreObject & StixCyberObservable & S
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   ctime: DateTime
@@ -4302,6 +4310,7 @@ type DomainName implements BasicObject & StixCoreObject & StixCyberObservable & 
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4563,6 +4572,7 @@ type EmailAddr implements BasicObject & StixCoreObject & StixCyberObservable & S
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4629,6 +4639,7 @@ type EmailMessage implements BasicObject & StixCoreObject & StixCyberObservable 
   containersNumber: Number
   content_type: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4702,6 +4713,7 @@ type EmailMimePartType implements BasicObject & StixCoreObject & StixCyberObserv
   content_disposition: String
   content_type: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -5947,6 +5959,7 @@ interface HashedObservable {
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6036,6 +6049,7 @@ type Hostname implements BasicObject & StixCoreObject & StixCyberObservable & St
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6097,6 +6111,7 @@ type ICCID implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6152,6 +6167,7 @@ type IMEI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6207,6 +6223,7 @@ type IMSI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6263,6 +6280,7 @@ type IPv4Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   containersNumber: Number
   countries: CountryConnection
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6327,6 +6345,7 @@ type IPv6Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   containersNumber: Number
   countries: CountryConnection
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -8554,6 +8573,7 @@ type MacAddr implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -9172,6 +9192,7 @@ type MediaContent implements BasicObject & StixCoreObject & StixCyberObservable 
   containersNumber: Number
   content: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -9750,6 +9771,7 @@ type Mutation {
   securityPlatformRelationDelete(id: ID!, relationship_type: String!, toId: StixRef!): SecurityPlatform
   sendUserMail(input: SendUserMailInput!): Boolean
   sessionKill(id: ID!): ID
+  sessionPresenceSettingsEdit(input: SessionPresenceSettingsInput!): SessionPresenceSettings
   setWorkflowStatus(applyTransitionActions: Boolean!, comment: String, entityId: String!, runtimeParams: JSON, targetStatusId: String!): WorkflowTriggerResult!
   settingsEdit(id: ID!): SettingsEditMutations
   setupEnterpriseLicense(input: LicenseActivationInput!): Settings
@@ -9891,6 +9913,7 @@ type Mutex implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -10082,6 +10105,7 @@ type NetworkTraffic implements BasicObject & StixCoreObject & StixCyberObservabl
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11090,6 +11114,7 @@ type PaymentCard implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11156,6 +11181,7 @@ type Persona implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11221,6 +11247,7 @@ type PhoneNumber implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11784,6 +11811,7 @@ type Process implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   created_time: DateTime
   creators: [Creator!]
@@ -12326,7 +12354,7 @@ type Query {
   reportsNumber(authorId: String, endDate: DateTime, filters: FilterGroup, objectId: String, reportType: String, search: String): Number
   reportsTimeSeries(authorId: String, endDate: DateTime!, field: String!, filters: FilterGroup, interval: String!, objectId: String, operation: StatsOperation!, reportType: String, search: String, startDate: DateTime!): [TimeSeries]
   retentionRule(id: String!): RetentionRule
-  retentionRules(after: ID, first: Int, orderBy: RetentionRuleOrdering, orderMode: OrderingMode, search: String): RetentionRuleConnection
+  retentionRules(after: ID, filters: FilterGroup, first: Int, orderBy: RetentionRuleOrdering, orderMode: OrderingMode, search: String): RetentionRuleConnection
   role(id: String!): Role
   roles(after: ID, first: Int, orderBy: RolesOrdering, orderMode: OrderingMode, search: String): RoleConnection
   rule(id: String!): Rule
@@ -12348,6 +12376,7 @@ type Query {
   securityOrganizations(after: ID, filters: FilterGroup, first: Int, orderBy: OrganizationsOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): OrganizationConnection
   securityPlatform(id: String!): SecurityPlatform
   securityPlatforms(after: ID, filters: FilterGroup, first: Int, orderBy: SecurityPlatformOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): SecurityPlatformConnection
+  sessionPresenceSettings: SessionPresenceSettings
   sessions: [UserSession]
   settings: Settings!
   smtpConfiguration: SmtpConfiguration
@@ -13063,6 +13092,7 @@ enum RetentionRuleOrdering {
 
 enum RetentionRuleScope {
   activity
+  draft
   file
   history
   knowledge
@@ -13190,6 +13220,7 @@ type SSHKey implements BasicObject & StixCoreObject & StixCyberObservable & Stix
   containersNumber: Number
   created: DateTime
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -13956,6 +13987,17 @@ type SessionDetail {
   ttl: Int
 }
 
+type SessionPresenceSettings {
+  enabled: Boolean!
+  grace_period: Int!
+  manager_enabled: Boolean!
+  supported: Boolean!
+}
+
+input SessionPresenceSettingsInput {
+  enabled: Boolean
+}
+
 type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSettings {
   activity_listeners: [Member!]
   analytics_google_analytics_v4: String
@@ -14035,9 +14077,6 @@ type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSett
   platform_session_idle_timeout: Int
   platform_session_max_concurrent: Int
   platform_session_max_lifetime: Int
-  platform_session_presence_enabled: Boolean!
-  platform_session_presence_manager_enabled: Boolean!
-  platform_session_presence_supported: Boolean!
   platform_session_timeout: Int
   platform_theme: Theme
   platform_time_format: TimeFormat
@@ -14158,6 +14197,7 @@ type Software implements BasicObject & StixCoreObject & StixCyberObservable & St
   containersNumber: Number
   cpe: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -14671,6 +14711,11 @@ interface StixCyberObservable {
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+
+  """
+  Only in the response of stixCyberObservableAdd with createIndicator: the indicator it created or upserted. Null everywhere else
+  """
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -14948,6 +14993,7 @@ type StixFile implements BasicObject & HashedObservable & StixCoreObject & StixC
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   ctime: DateTime
@@ -16131,6 +16177,7 @@ type Text implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -16887,6 +16934,7 @@ type TrackingNumber implements BasicObject & StixCoreObject & StixCyberObservabl
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -17092,6 +17140,7 @@ type Url implements BasicObject & StixCoreObject & StixCyberObservable & StixObj
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -17213,6 +17262,7 @@ type UserAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   credential: String
@@ -17322,6 +17372,7 @@ type UserAgent implements BasicObject & StixCoreObject & StixCyberObservable & S
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -18042,6 +18093,7 @@ type WindowsRegistryKey implements BasicObject & StixCoreObject & StixCyberObser
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -18106,6 +18158,7 @@ type WindowsRegistryValueType implements BasicObject & StixCoreObject & StixCybe
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -18508,6 +18561,7 @@ type X509Certificate implements BasicObject & HashedObservable & StixCoreObject 
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   crl_distribution_points: String

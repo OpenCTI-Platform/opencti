@@ -3529,7 +3529,36 @@ left to the product as layout, or the library ships a toolbar container
 toolbar keeps its height, its padding and the alignment of its count and
 buttons, and `getByTestId('opencti-toolbar')` still finds it.
 
-## 99. `Snackbar` paints its close control grey, with no way to give it the product's blue
+---
+
+## 99. No Snackbar / Toast with an action button
+
+**Needed.** An object created from a container's add panel (Report, Grouping,
+Case) is now added to the container at once. The user is told so by a
+transient message — "Observable created and added to the Report" — that
+carries an **Undo** button and a **Close** button, stays at least 8 s, does not
+hide while hovered or focused, and is announced as a status.
+
+**Today.** The library ships no Snackbar, Toast or transient notification.
+`--explain` does not list one, and the census classes `Snackbar` as
+"no-lib-equivalent — feedback".
+
+**Consequence.** OpenCTI keeps its global message,
+`opencti-front/src/components/Message.tsx` (MUI `Snackbar` + `Alert`, fed by
+`MESSAGING$`). A message may now carry an `action`; the Undo button is the
+library `Button` (`@common/button/Button`), the close button the library
+`IconButton`. The auto-hide pause on focus is done by hand.
+
+**Ask.** A `Toast` / `Snackbar` component with: a severity, an optional action
+button, a close button, an auto-hide duration paused while hovered or focused,
+and `role="status"` (or `alert` for errors).
+
+**Removal test.** Replace the MUI `Snackbar` + `Alert` in `Message.tsx` by the
+library component: a success message with an action shows Undo and Close,
+clicking Undo calls the action and closes the message, focusing Undo keeps the
+message open, and `Message.test.tsx` passes unchanged.
+
+## 100. `Snackbar` paints its close control grey, with no way to give it the product's blue
 
 **Where.** `private/components/settings/config_preset/ConfigPresetResumeToast.tsx`. When the bootstrap
 wizard is closed before the platform is set up, a toast offers to resume it ("Finish setting up your
@@ -3541,8 +3570,8 @@ asks for the blue X the product's dialogs have.
 
 **Workaround.** The toast sets `closable={false}` and puts its own X in the `action` slot, next to Resume set
 up: the same tertiary `IconButton` with the same `x` icon, left in the colour of the button (the brand
-blue). The X dismisses the toast itself; Escape and a swipe still dismiss it through `onOpenChange`. Marked
-`FDS-WORKAROUND #99`. Pinned by `ConfigPresetBootstrapWizard.test.tsx` (`stores the skip with the X of the
+blue). The X dismisses the toast itself; a swipe still dismisses it through `onOpenChange`. Marked
+`FDS-WORKAROUND #100`. Pinned by `ConfigPresetBootstrapWizard.test.tsx` (`stores the skip with the X of the
 toast, and shows nothing more`).
 
 **Ask.** A way to choose the tone of the close control of `Snackbar` (or a decision that the close of a

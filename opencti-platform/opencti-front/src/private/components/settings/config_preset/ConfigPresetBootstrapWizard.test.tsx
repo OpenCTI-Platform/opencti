@@ -110,12 +110,23 @@ describe('ConfigPresetBootstrapWizard', () => {
     expect(screen.queryByText('Quick Start - Platform Setup')).not.toBeInTheDocument();
   });
 
-  it('leaves the toast up on an Escape pressed elsewhere on the page, without storing the skip', async () => {
+  it('leaves the toast up on an Escape pressed elsewhere on the page, without storing the skip nor taking the key from the page', async () => {
     const { user, relayEnv } = renderWizard();
     await user.click(screen.getByRole('button', { name: 'Close the wizard' }));
     await screen.findByText(TOAST);
-    act(() => document.body.focus());
-    await user.keyboard('{Escape}');
+    // The graph and some dialogs ignore an Escape someone already handled
+    const escapes: boolean[] = [];
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') escapes.push(event.defaultPrevented);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    try {
+      act(() => document.body.focus());
+      await user.keyboard('{Escape}');
+    } finally {
+      document.removeEventListener('keydown', onKeyDown);
+    }
+    expect(escapes).toEqual([false]);
     expect(screen.getByText(TOAST)).toBeInTheDocument();
     expect(operationNames(relayEnv)).not.toContain('ConfigPresetResumeToastSkipMutation');
   });

@@ -32,6 +32,8 @@ const ConfigPresetResumeToast: FunctionComponent<ConfigPresetResumeToastProps> =
   const [commitSkip] = useApiMutation(configPresetResumeToastSkipMutation);
   // The controls of the toast close it too (it is a toast action): the close that follows a click is not a second answer
   const isAnswered = useRef(false);
+  // Radix closes the toast right after an Escape (the toast is controlled, its onOpenChange is called at once): that close is not a dismissal
+  const isClosedByEscape = useRef(false);
   const handleResume = () => {
     isAnswered.current = true;
     onResume();
@@ -51,13 +53,21 @@ const ConfigPresetResumeToast: FunctionComponent<ConfigPresetResumeToastProps> =
         open
         // A swipe on the toast: a dismissal, as its X
         onOpenChange={(open) => {
-          if (!open) {
-            handleDismiss();
+          if (open) {
+            return;
           }
+          if (isClosedByEscape.current) {
+            isClosedByEscape.current = false;
+            return;
+          }
+          handleDismiss();
         }}
         // Radix closes a toast on an Escape pressed anywhere on the page, the one that closes a dialog or a menu included: the toast stays
-        // up across the platform, so that Escape would store the skip. Only its X and a swipe dismiss it
-        onEscapeKeyDown={(event) => event.preventDefault()}
+        // up across the platform, so that Escape would store the skip. Its close is ignored instead, and the Escape is not marked as
+        // handled (no preventDefault): the rest of the page (the graph, a dialog) still gets it. Only its X and a swipe dismiss it
+        onEscapeKeyDown={() => {
+          isClosedByEscape.current = true;
+        }}
         severity="warning"
         title={t_i18n('Finish setting up your platform.')}
         description={t_i18n('Reopen the guided set up anytime from here. If you dismiss this, you can set up configuration manually.')}
@@ -74,7 +84,7 @@ const ConfigPresetResumeToast: FunctionComponent<ConfigPresetResumeToastProps> =
             }}
           >
             <Button size="small" onClick={handleResume}>{t_i18n('Resume set up')}</Button>
-            {/* FDS-WORKAROUND #99: the close control of a Snackbar is grey, the X of the product is blue — see fds-migration/LIBRARY-FEEDBACK.md #99 */}
+            {/* FDS-WORKAROUND #100: the close control of a Snackbar is grey, the X of the product is blue — see fds-migration/LIBRARY-FEEDBACK.md #100 */}
             <IconButton aria-label={t_i18n('Close')} onClick={handleDismiss}>
               <Icon name="x" size={16} />
             </IconButton>
