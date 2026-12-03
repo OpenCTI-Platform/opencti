@@ -508,10 +508,9 @@ export const getPlatformHttpProxies = () => {
   const exclusions = (nconf.get('no_proxy') ?? '').split(',');
   const proxyCA = nconf.get('https_proxy_ca').map((caPath) => loadCert(caPath));
   // To prevent any configuration clash with node, we reset the proxy env variables
-  // Deleted, not emptied: a child process inherits an empty one, and its nconf reads it as an empty http_proxy over the configuration
-  delete process.env.HTTP_PROXY;
-  delete process.env.HTTPS_PROXY;
-  delete process.env.NO_PROXY;
+  process.env.HTTP_PROXY = '';
+  process.env.HTTPS_PROXY = '';
+  process.env.NO_PROXY = '';
   const agents = {};
   const dispatchers = {};
   if (https) {
