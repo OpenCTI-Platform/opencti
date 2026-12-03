@@ -144,10 +144,12 @@ type ConfigPresetImportRunning = ConfigPresetImportWizardRunningQuery$data['conf
 interface ConfigPresetImportWizardProps {
   // Closes the wizard once a finished import is closed
   onFinish: () => void;
+  // Hands the close of the result to the dialog, null on the other steps: the X of the dialog ends the import as Close does
+  onStepCloseChange?: (close: (() => void) | null) => void;
 }
 
 // The import steps of the wizard: the step is derived from the import session of the user, kept on the backend
-const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps> = ({ onFinish }) => {
+const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps> = ({ onFinish, onStepCloseChange }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const environment = useRelayEnvironment();
@@ -265,6 +267,14 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
     commitClear({ variables: { delete_file: false }, onCompleted: onFinish });
   };
 
+  useEffect(() => {
+    if (step !== 'result' || !onStepCloseChange) {
+      return undefined;
+    }
+    onStepCloseChange(handleClose);
+    return () => onStepCloseChange(null);
+  });
+
   const renderStep = () => {
     if (session === undefined) {
       return <Spinner label={t_i18n('Loading')} />;
@@ -276,7 +286,7 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(2) }}>
           {isFileMissing && (
-            <Alert severity="warning" title={t_i18n('The uploaded file no longer exists')} description={t_i18n('Upload the configuration bundle again.')} />
+            <Alert severity="warning" elevation={1} title={t_i18n('The uploaded file no longer exists')} description={t_i18n('Upload the configuration bundle again.')} />
           )}
           <ConfigPresetImportUpload onUploaded={handleUploaded} />
         </div>
