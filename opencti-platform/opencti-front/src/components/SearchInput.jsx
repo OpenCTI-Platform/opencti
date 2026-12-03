@@ -226,7 +226,8 @@ const SearchInput = (props) => {
 
   const handleSearchRow = () => {
     closeSuggestions();
-    if (typeof onSubmit === 'function') onSubmit(searchValue, false, undefined);
+    // A search can open a page directly (an id found), as a picked page
+    if (typeof onSubmit === 'function') onSubmit(searchValue, false, undefined, handleSelectPage);
   };
   // A page was picked: the field did its job, so it is emptied (a classic search keeps its keyword visible instead).
   // Not through handleValueChange: it would re-submit an empty search and fight with the navigation.
@@ -276,6 +277,7 @@ const SearchInput = (props) => {
     } else if (event.key === 'ArrowDown' && canSuggest) {
       event.preventDefault();
       setSuggestionsOpen(true);
+      setActiveIndex(0);
       return;
     }
     // Pages only: Enter without a highlighted page does nothing.
@@ -288,7 +290,7 @@ const SearchInput = (props) => {
       } else {
         // Pass agentSlug only if it's a non-empty string (XTM One mode),
         // otherwise pass undefined so AINLQ falls back to legacy
-        onSubmit(value, isNLQActivated, selectedAgentSlug || undefined);
+        onSubmit(value, isNLQActivated, selectedAgentSlug || undefined, handleSelectPage);
       }
     }
   };
@@ -298,7 +300,8 @@ const SearchInput = (props) => {
   const handleValueChange = (value) => {
     setSearchValue(value);
     setSuggestionsOpen(value.trim() !== '');
-    setActiveIndex(-1);
+    // The first row is pre-selected: Enter runs it, ArrowDown goes to the second one
+    setActiveIndex(0);
     if (value === '' && keyword && typeof onSubmit === 'function') {
       onSubmit('');
     }

@@ -52,7 +52,7 @@ describe('SearchInput (top bar) pages dropdown', () => {
     expect(screen.queryAllByRole('option')).toHaveLength(0);
 
     await user.type(screen.getByRole('combobox'), '{Enter}');
-    expect(onSubmit).toHaveBeenCalledWith('i', false, undefined);
+    expect(onSubmit).toHaveBeenCalledWith('i', false, undefined, expect.any(Function));
   });
 
   it('names the list and keeps the rows out of the tab order (focus stays in the input)', async () => {
@@ -73,11 +73,13 @@ describe('SearchInput (top bar) pages dropdown', () => {
     expect(screen.queryAllByRole('option')).toHaveLength(0);
   });
 
-  it('runs the classic search on Enter when no row is highlighted', async () => {
+  it('pre-selects the "Search" row: Enter runs the classic search', async () => {
     const { onSubmit, user } = setup();
-    await user.type(screen.getByRole('combobox'), 'imp{Enter}');
+    await user.type(screen.getByRole('combobox'), 'imp');
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', 'nav-search-suggestions-option-0');
+    await user.type(screen.getByRole('combobox'), '{Enter}');
 
-    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined);
+    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined, expect.any(Function));
     expect(mockNavigate).not.toHaveBeenCalled();
     expect(screen.queryAllByRole('option')).toHaveLength(0);
   });
@@ -90,7 +92,8 @@ describe('SearchInput (top bar) pages dropdown', () => {
     [{ isComposing: true }, { keyCode: 229 }].forEach((composition) => {
       // the arrows are not cancelled (fireEvent returns false when preventDefault was called): the IME gets them
       expect(fireEvent.keyDown(input, { key: 'ArrowDown', ...composition })).toBe(true);
-      expect(input).not.toHaveAttribute('aria-activedescendant');
+      // the highlight stays on the pre-selected first row
+      expect(input).toHaveAttribute('aria-activedescendant', 'nav-search-suggestions-option-0');
       // Escape only cancels the composition: it must not empty the field nor close the list
       fireEvent.keyDown(input, { key: 'Escape', ...composition });
       expect(input).toHaveValue('imp');
@@ -102,21 +105,21 @@ describe('SearchInput (top bar) pages dropdown', () => {
 
     // the same keys outside a composition still work
     await user.keyboard('{Enter}');
-    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined);
+    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined, expect.any(Function));
   });
 
   it('navigates to the highlighted page with the arrow keys, or searches from the first row', async () => {
     const { onSubmit, user } = setup();
-    // first ArrowDown highlights the "Search" row, the second the page
-    await user.type(screen.getByRole('combobox'), 'imp{ArrowDown}{ArrowDown}{Enter}');
+    // the "Search" row is pre-selected: the first ArrowDown highlights the page
+    await user.type(screen.getByRole('combobox'), 'imp{ArrowDown}{Enter}');
     expect(mockNavigate).toHaveBeenCalledWith('/dashboard/data/import');
     expect(onSubmit).not.toHaveBeenCalled();
     // the page is reached: the field is emptied
     expect(screen.getByRole('combobox')).toHaveValue('');
 
-    // typing again, the first ArrowDown highlights the "Search" row
-    await user.type(screen.getByRole('combobox'), 'imp{ArrowDown}{Enter}');
-    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined);
+    // typing again pre-selects the "Search" row again, even after an ArrowDown
+    await user.type(screen.getByRole('combobox'), 'im{ArrowDown}p{Enter}');
+    expect(onSubmit).toHaveBeenCalledWith('imp', false, undefined, expect.any(Function));
     // a classic search keeps its keyword visible
     expect(screen.getByRole('combobox')).toHaveValue('imp');
   });
@@ -160,17 +163,9 @@ describe('SearchInput (top bar) pages only', () => {
     expect(options[0]).toHaveTextContent('Import');
   });
 
-  it('does nothing on Enter when no page is highlighted', async () => {
+  it('pre-selects the first page: Enter opens it', async () => {
     const { onSubmit, user } = setup();
-    await user.type(screen.getByRole('combobox'), 'imp{Enter}');
-
-    expect(onSubmit).not.toHaveBeenCalled();
-    expect(mockNavigate).not.toHaveBeenCalled();
-  });
-
-  it('navigates to the page highlighted with the arrow keys, which start at the first page', async () => {
-    const { onSubmit, user } = setup();
-    await user.type(screen.getByRole('combobox'), 'imp{ArrowDown}');
+    await user.type(screen.getByRole('combobox'), 'imp');
     expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', 'nav-search-suggestions-option-0');
 
     await user.type(screen.getByRole('combobox'), '{Enter}');
