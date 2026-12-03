@@ -65,13 +65,14 @@ export const PIR_ENGINE_IDS_CHUNK = 1000;
 // A value no element has: a filter on it matches nothing, its negation matches everything.
 const NO_MATCH_VALUE = '<pir-engine-no-match>';
 
-const DYNAMIC_KEYS = [RELATION_DYNAMIC_FROM_FILTER, RELATION_DYNAMIC_TO_FILTER];
+// Keys reading the entity at one end of a relationship.
+const DYNAMIC_END_KEYS = [RELATION_DYNAMIC_FROM_FILTER, RELATION_DYNAMIC_TO_FILTER];
 const REGARDING_OF_KEYS = [INSTANCE_REGARDING_OF, INSTANCE_DYNAMIC_REGARDING_OF];
 
 // Relationship rules read STIX core relationships and sightings: the rule's entity_type filter narrows them.
-const RELATIONSHIP_QUERY_TYPES = [ABSTRACT_STIX_CORE_RELATIONSHIP, STIX_SIGHTING_RELATIONSHIP];
+export const RELATIONSHIP_QUERY_TYPES = [ABSTRACT_STIX_CORE_RELATIONSHIP, STIX_SIGHTING_RELATIONSHIP];
 
-// False-positive sightings are always ignored (D21). The field does not exist on other relationships.
+// False-positive sightings are never evidence. The field does not exist on other relationships.
 const NOT_NEGATIVE_FILTERS: FilterGroup = {
   mode: FilterMode.And,
   filters: [{
@@ -91,7 +92,7 @@ interface RelationshipRecord {
   authorId: string | null;
 }
 
-// A dynamicFrom / dynamicTo filter of a relationship rule (D24).
+// A dynamicFrom / dynamicTo filter of a relationship rule: a condition on the entity at one end of the relationship.
 interface DynamicFilter {
   filter: Filter;
   // The end the filter reads: 'from' for dynamicFrom, 'to' for dynamicTo.
@@ -153,7 +154,7 @@ const singleFilterGroup = (key: string, values: string[]): FilterGroup => ({
  * @param filter The filter.
  * @returns True for a dynamic filter.
  */
-const isDynamicFilter = (filter: Filter) => DYNAMIC_KEYS.includes(filter.key[0]);
+const isDynamicFilter = (filter: Filter) => DYNAMIC_END_KEYS.includes(filter.key[0]);
 
 /**
  * List the dynamicFrom / dynamicTo filters of a filter group, nested groups included.
@@ -266,7 +267,7 @@ const endIdOf = (relationship: RelationshipRecord, end: PirSubjectSide) => {
 };
 
 /**
- * D24: look up the ends read by each dynamic filter, one query per filter and chunk of end ids, with the filter's
+ * Look up the ends read by each dynamic filter, one query per filter and chunk of end ids, with the filter's
  * inner filter group (its values, combined with the filter mode). The lookup is bounded by the relationships of
  * the batch, so it has no 5,000 cap. End ids already looked up in this evaluation are not looked up again.
  *
@@ -283,7 +284,10 @@ const lookupDynamicFilters = async (
   lookups: DynamicLookups,
   metrics: PirEngineMetrics,
 ) => {
-  for (const { filter, end } of dynamicFilters) {
+  for (const {
+    filter,
+    end,
+  } of dynamicFilters) {
     const lookup = lookups.get(filter) ?? {
       checked: new Set<string>(),
       found: new Set<string>(),
@@ -310,7 +314,7 @@ const lookupDynamicFilters = async (
           baseData: true,
         },
       ));
-      metrics.d24Lookups += 1;
+      metrics.dynamicEndLookups += 1;
       entities.forEach((entity) => lookup.found.add(entity.internal_id));
     }
   }
@@ -396,7 +400,7 @@ const elementToRelationshipRecord = (element: BatchElement): RelationshipRecord 
 });
 
 /**
- * Entity rule answered from the candidate alone (D19): its ids and entity_type filters are tested on the
+ * Entity rule answered from the candidate alone: its ids and entity_type filters are tested on the
  * candidate's ids and type. ids values are compared with the internal id, and with the standard id when the
  * batch holds it.
  *
@@ -514,19 +518,19 @@ export const isRelationshipPayloadAnswerable = async (context: AuthContext, prof
   }
   const testerKeys = Object.keys(await getFullFilterKeyTestersMap(context, PIR_MANAGER_USER));
 
-  return profile.keys.every((key) => DYNAMIC_KEYS.includes(key)
+  return profile.keys.every((key) => DYNAMIC_END_KEYS.includes(key)
     || (testerKeys.includes(key) && !REGARDING_OF_KEYS.includes(key)));
 };
 
 /**
  * Relationship rule, payload gate: test the relationships of the batch whose subject_side end is a subject.
- * Without dynamic filter, the rule (AND pir_filters) is tested on each payload. With dynamic filters (D24), the
+ * Without dynamic filter, the rule (AND pir_filters) is tested on each payload. With dynamic filters, the
  * rule without them is tested first, the ends of the survivors are looked up, then the whole rule is tested with
  * each dynamic filter replaced by a filter known to be true or false for that payload (entity_type equal to its
  * own type, or to a value no element has).
  * The gate only tells which subjects a payload satisfies (counted in metrics.rulesFromPayload): a payload that does
  * not satisfy the rule (or a deleted relationship) says nothing about the subject's other relationships, and one
- * that satisfies it does not list them either, so it never gives complete evidence (ruling R-T4-1).
+ * that satisfies it does not list them either, so it never gives complete evidence.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
@@ -535,7 +539,7 @@ export const isRelationshipPayloadAnswerable = async (context: AuthContext, prof
  * @param dynamicFilters The dynamic filters of the rule.
  * @param subjects The candidates whose type fits the criterion.
  * @param elements The batch elements.
- * @param lookups The D24 lookups of this evaluation, shared with the Elasticsearch path.
+ * @param lookups The lookups of the dynamic filter ends in this evaluation, shared with the Elasticsearch path.
  * @param metrics The metrics of the batch.
  * @returns The ids of the subjects a payload of the batch satisfies.
  */
@@ -596,8 +600,8 @@ const gateRelationshipPayloads = async (
 
 /**
  * Relationship rule, Elasticsearch path: list the relationships whose subject_side end is a subject, typed as one
- * of the subject types, matching the rule (dynamic filters left aside), pir_filters (D13) and not negative (D21).
- * With dynamic filters (D24), the ends of those relationships are looked up, then the relationships are kept
+ * of the subject types, matching the rule (dynamic filters left aside), pir_filters and not negative.
+ * With dynamic filters, the ends of those relationships are looked up, then the relationships are kept
  * when their ends pass the filters: in memory when every dynamic filter is AND-ed with the rest, otherwise by
  * querying the relationships again with each dynamic filter replaced by fromId / toId in the lookup result.
  *
@@ -608,7 +612,7 @@ const gateRelationshipPayloads = async (
  * @param subjectSide The subject side of the rule.
  * @param dynamicFilters The dynamic filters of the rule.
  * @param subjects The candidates to query.
- * @param lookups The D24 lookups of this evaluation, shared with the payload check.
+ * @param lookups The lookups of the dynamic filter ends in this evaluation, shared with the payload check.
  * @param metrics The metrics of the batch.
  * @returns The relationships satisfying the rule.
  */
@@ -693,10 +697,10 @@ const subjectsToQuery = (subjects: Candidate[], passed: Set<string>, payloadDeci
 
 /**
  * Relationship rule: a subject satisfies it when one of its relationships has the subject on subject_side and
- * matches the rule. A subject on the other end of a relationship gets nothing from it (Review Focus 1).
+ * matches the rule. A subject on the other end of a relationship gets nothing from it.
  * The payloads of the batch are a gate only (gateRelationshipPayloads). The explanation of a criterion is replaced
- * as a whole (D7), so the evidence must list every matching relationship of the subject, older ones included
- * (ruling R-T4-1): the subjects the gate passes are sent to Elasticsearch to collect them, together with the
+ * as a whole on each check, so the evidence must list every matching relationship of the subject, older ones
+ * included: the subjects the gate passes are sent to Elasticsearch to collect them, together with the
  * subjects it could not answer, in one query per chunk. A subject in payloadDecidesNo that the gate does not pass
  * is not satisfied, without query.
  *
@@ -788,11 +792,11 @@ const resolveStandardIds = async (
 };
 
 /**
- * Container rule: a subject satisfies it when a container holding it (inferred references included, D20) matches
- * the rule and pir_filters (D13). The containers of the batch are a gate only: those matching are attributed to the
- * subjects among their objects (counted in metrics.rulesFromPayload). The explanation is replaced as a whole (D7),
- * so every subject, passed by the gate or not, is sent to Elasticsearch to collect all its containers, older ones
- * included (ruling R-T4-1), in one query per chunk. A subject in payloadDecidesNo that the gate does not pass is
+ * Container rule: a subject satisfies it when a container holding it (inferred references included) matches
+ * the rule and pir_filters. The containers of the batch are a gate only: those matching are attributed to the
+ * subjects among their objects (counted in metrics.rulesFromPayload). The explanation is replaced as a whole on
+ * each check, so every subject, passed by the gate or not, is sent to Elasticsearch to collect all its containers,
+ * older ones included, in one query per chunk. A subject in payloadDecidesNo that the gate does not pass is
  * not satisfied, without query.
  *
  * @param context To call internal stuff.
@@ -879,12 +883,13 @@ const evaluateContainerRule = async (
 /**
  * Evaluate one rule of a criterion for a set of candidates, as PIR_MANAGER_USER. Only the candidates whose type
  * fits the criterion's subject_types (parent types followed) are subjects; the others never satisfy the rule.
- * - ids-only entity rule: answered from the candidate alone (D19), no query.
+ * - ids-only entity rule: answered from the candidate alone, no query.
  * - payload: when every key has an in-memory tester and the batch holds the rule's own object for a subject
  *   (the subject for an entity rule, a relationship on its subject_side for a relationship rule, a container
  *   holding it for a container rule). An entity payload answers yes or no, with complete evidence (the subject).
  *   A relationship or container payload is a gate only: the evidence must list every matching relationship or
- *   container of the subject (D7, ruling R-T4-1), so those rules always collect it from Elasticsearch.
+ *   container of the subject (the explanation is replaced as a whole), so those rules always collect it from
+ *   Elasticsearch.
  * - Elasticsearch otherwise, candidate ids sent by chunks of PIR_ENGINE_IDS_CHUNK.
  * Every candidate reported as satisfying the rule comes with its complete evidence.
  *
@@ -896,9 +901,10 @@ const evaluateContainerRule = async (
  * - the candidate is not currently flagged for the criterion (no older evidence can still hold), and
  * - the only batch elements that made it a candidate for this rule are this rule's own objects in the batch
  *   (relationships on its subject_side, or containers holding it).
- * The D24 lookups are shared by the payload check and the Elasticsearch path: no end id is looked up twice.
- * - dynamicFrom / dynamicTo (D24): never sent to Elasticsearch, see listMatchingRelationships.
- * pir_filters applies to the relationships and containers, never to the subject (D13).
+ * The lookups of the dynamic filter ends are shared by the payload check and the Elasticsearch path: no end id is
+ * looked up twice.
+ * - dynamicFrom / dynamicTo: never sent to Elasticsearch, see listMatchingRelationships.
+ * pir_filters applies to the relationships and containers, never to the subject.
  * metrics.rulesFrom* count this rule once per path that answered at least one candidate.
  * metrics.payloadDecidedNo counts the candidates a failed payload check decided "not satisfied" without a query.
  *

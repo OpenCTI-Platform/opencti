@@ -475,9 +475,9 @@ describe('Pir manager: evaluatePirBatch()', () => {
   it('E9: or criterion flags M1 by type and by behaviour in one explanation', async () => {
     const { decisions } = await evaluate(pirE9, firstBatch);
 
-    // Under or, every rule is evaluated and the evidence of all the satisfied rules makes one explanation (D7).
+    // Under or, every rule is evaluated and the evidence of all the satisfied rules makes one explanation.
     expect(new Set(decisions.map((decision) => decision.sourceId))).toEqual(new Set([m1.id, m2.id, m3.id, m4.id]));
-    // M1 is a spyware (by type) that uses P1, in the collection phase (by behaviour, D24 lookup on P1).
+    // M1 is a spyware (by type) that uses P1, in the collection phase (by behaviour, dynamic end lookup on P1).
     expect(decisionOf(decisions, m1.id)?.flag[0].criterion.id).toBe(pirE9.pir_criteria[0].id);
     expect(flaggedElementIds(decisionOf(decisions, m1.id))).toEqual(new Set([m1.id, m1UsesP1.id]));
     // By behaviour only: M2 is a trojan, M4 also uses P2, not in the phase.
@@ -664,7 +664,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
     expect(flaggedElementIds(decisionOf(firstDecisions, m4.id))).toEqual(new Set([m4UsesP1.id, m4UsesP2.id]));
     await applyDecisions(pirUses, firstDecisions);
 
-    // M4 still uses P2: the criterion stays flagged, its explanation is replaced (D7).
+    // M4 still uses P2: the criterion stays flagged, its explanation is replaced.
     const secondCursor = await currentCursor();
     await deleteElementById(testContext, ADMIN_USER, m4UsesP1.id, 'uses');
     const { decisions: secondDecisions } = await evaluate(pirUses, await readEventsSince(secondCursor));
@@ -819,7 +819,47 @@ describe('Pir manager: evaluatePirBatch()', () => {
     }
   });
 
-  describe('decisions still in the queue (ruling R-T5-2)', () => {
+  it('AND criterion: an entity rule using regardingOf keeps a relationship rule from deciding no from the payload', async () => {
+    const sector = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} regarding of sector` }, ENTITY_TYPE_IDENTITY_SECTOR);
+    const mRegarding = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} M regarding of` }, ENTITY_TYPE_MALWARE);
+    try {
+      const pirRegardingOf = await addPir('and regarding of', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [
+        {
+          kind: PirRuleKind.Entity,
+          filters: buildFilters([['regardingOf', [{ key: 'id', values: [p1.id] }, { key: 'relationship_type', values: ['uses'] }]]]),
+        },
+        {
+          kind: PirRuleKind.Relationship,
+          subject_side: PirSubjectSide.From,
+          filters: buildFilters([['entity_type', ['targets']], ['toId', [sector.id]]]),
+        },
+      ])]);
+      resetCacheForEntity(ENTITY_TYPE_PIR);
+      // An earlier batch: the targets relationship alone, the malware does not use P1 yet.
+      const mRegardingTargetsSector = await createRelation(testContext, ADMIN_USER, {
+        fromId: mRegarding.id,
+        toId: sector.id,
+        relationship_type: 'targets',
+      });
+
+      // This batch only holds the uses relationship: the targets rule must be read from Elasticsearch.
+      const cursor = await currentCursor();
+      await createRelation(testContext, ADMIN_USER, {
+        fromId: mRegarding.id,
+        toId: p1.id,
+        relationship_type: 'uses',
+      });
+      const { decisions } = await evaluate(pirRegardingOf, await readEventsSince(cursor));
+
+      expect(decisions.map((decision) => decision.sourceId)).toEqual([mRegarding.id]);
+      expect(flaggedElementIds(decisionOf(decisions, mRegarding.id))).toEqual(new Set([mRegarding.id, mRegardingTargetsSector.id]));
+    } finally {
+      await deleteElementById(testContext, ADMIN_USER, mRegarding.id, ENTITY_TYPE_MALWARE);
+      await deleteElementById(testContext, ADMIN_USER, sector.id, ENTITY_TYPE_IDENTITY_SECTOR);
+    }
+  });
+
+  describe('decisions still in the queue', () => {
     /**
      * Build the batch handler of the manager for a PIR, as pirManagerHandler does.
      *
@@ -842,7 +882,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       queueSpy: vi.spyOn(connectorRabbitmq, 'getConnectorQueueSize').mockResolvedValue(1),
     });
 
-    it('failure A: a queued flag is unflagged when its only relationship is deleted in the next batch', async () => {
+    it('a queued flag is unflagged when its only relationship is deleted in the next batch', async () => {
       const [criterion] = pirPending.pir_criteria;
       const m8 = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} M8` }, ENTITY_TYPE_MALWARE);
       const {
@@ -896,7 +936,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       }
     });
 
-    it('failure B: a queued unflag is flagged again when the same explanation matches in the next batch', async () => {
+    it('a queued unflag is flagged again when the same explanation matches in the next batch', async () => {
       const [criterion] = pirPending.pir_criteria;
       const m9 = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} M9` }, ENTITY_TYPE_MALWARE);
       const {
@@ -960,6 +1000,136 @@ describe('Pir manager: evaluatePirBatch()', () => {
         await deleteElementById(testContext, ADMIN_USER, m9.id, ENTITY_TYPE_MALWARE);
       }
     });
+
+    it('a queued flag is kept when a relationship that does not match comes in the next batch', async () => {
+      const sector = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} queued sector` }, ENTITY_TYPE_IDENTITY_SECTOR);
+      const m10 = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} M10` }, ENTITY_TYPE_MALWARE);
+      const pirQueued = await addPir('queued flag', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
+        kind: PirRuleKind.Relationship,
+        subject_side: PirSubjectSide.From,
+        filters: buildFilters([['entity_type', ['targets']], ['toId', [sector.id]]]),
+      }])]);
+      resetCacheForEntity(ENTITY_TYPE_PIR);
+      const [criterion] = pirQueued.pir_criteria;
+      const {
+        pushSpy,
+        queueSpy,
+      } = mockLateWorker();
+      try {
+        const handleBatch = managerBatchHandler(pirQueued);
+
+        // Batch N: M10 targets the sector, the flag stays in the queue.
+        const firstCursorQ = await currentCursor();
+        const m10TargetsSector = await createRelation(testContext, ADMIN_USER, {
+          fromId: m10.id,
+          toId: sector.id,
+          relationship_type: 'targets',
+        });
+        await handleBatch(await readEventsSince(firstCursorQ));
+        expect(pushedOperations(pushSpy)).toEqual([{
+          operation: 'pir_flag_element',
+          input: {
+            sourceId: m10.id,
+            explanations: [{
+              criterion_id: criterion.id,
+              dependencies: [{
+                element_id: m10TargetsSector.id,
+                author_id: null,
+              }],
+            }],
+          },
+        }]);
+        pushSpy.mockClear();
+
+        // Batch N+1: M10 targets O1, which does not match. Elasticsearch has no in-pir yet, but the queued flag
+        // makes M10 flagged: its payload alone cannot say no, the flag is still explained by the first relationship.
+        const secondCursorQ = await currentCursor();
+        await createRelation(testContext, ADMIN_USER, {
+          fromId: m10.id,
+          toId: o1.id,
+          relationship_type: 'targets',
+        });
+        await handleBatch(await readEventsSince(secondCursorQ));
+
+        expect(pushSpy).not.toHaveBeenCalled();
+      } finally {
+        pushSpy.mockRestore();
+        queueSpy.mockRestore();
+        await deleteElementById(testContext, ADMIN_USER, m10.id, ENTITY_TYPE_MALWARE);
+        await deleteElementById(testContext, ADMIN_USER, sector.id, ENTITY_TYPE_IDENTITY_SECTOR);
+      }
+    });
+
+    it('a decision holding a flag and an unflag pushes both and stays pending', async () => {
+      const pirTwoCriteria = await addPir('flag and unflag', [
+        buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
+          kind: PirRuleKind.Entity,
+          filters: buildFilters([['malware_types', ['trojan']]]),
+        }]),
+        buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
+          kind: PirRuleKind.Entity,
+          filters: buildFilters([['malware_types', ['spyware']]]),
+        }]),
+      ]);
+      resetCacheForEntity(ENTITY_TYPE_PIR);
+      const [trojanCriterion, spywareCriterion] = pirTwoCriteria.pir_criteria;
+      const flagCursor = await currentCursor();
+      const m11 = await createEntity(testContext, ADMIN_USER, {
+        name: `${PREFIX} M11`,
+        malware_types: ['spyware'],
+      }, ENTITY_TYPE_MALWARE);
+      const {
+        pushSpy,
+        queueSpy,
+      } = mockLateWorker();
+      try {
+        // M11 is flagged as a spyware, and the worker has applied it.
+        const { decisions } = await evaluate(pirTwoCriteria, await readEventsSince(flagCursor));
+        await applyDecisions(pirTwoCriteria, decisions);
+        const handleBatch = managerBatchHandler(pirTwoCriteria);
+
+        // Batch N: M11 becomes a trojan. The trojan criterion starts matching, the spyware one stops.
+        const cursor = await currentCursor();
+        await updateAttribute(testContext, ADMIN_USER, m11.id, ENTITY_TYPE_MALWARE, [{
+          key: 'malware_types',
+          value: ['trojan'],
+        }]);
+        const events = await readEventsSince(cursor);
+        await handleBatch(events);
+        expect(pushedOperations(pushSpy)).toEqual([
+          {
+            operation: 'pir_flag_element',
+            input: {
+              sourceId: m11.id,
+              explanations: [{
+                criterion_id: trojanCriterion.id,
+                dependencies: [{
+                  element_id: m11.id,
+                  author_id: null,
+                }],
+              }],
+            },
+          },
+          {
+            operation: 'pir_unflag_element',
+            input: {
+              sourceId: m11.id,
+              criterionIds: [spywareCriterion.id],
+            },
+          },
+        ]);
+        pushSpy.mockClear();
+
+        // Batch N+1: the same events again. Both operations are still in the queue: nothing is sent again.
+        await handleBatch(events);
+
+        expect(pushSpy).not.toHaveBeenCalled();
+      } finally {
+        pushSpy.mockRestore();
+        queueSpy.mockRestore();
+        await deleteElementById(testContext, ADMIN_USER, m11.id, ENTITY_TYPE_MALWARE);
+      }
+    });
   });
 
   it('an entity deleted in the batch is not evaluated', async () => {
@@ -977,7 +1147,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       metrics,
     } = await evaluate(pirE8, await readEventsSince(cursor));
 
-    // Deleting an entity deletes its in-pir relationship: nothing to evaluate, nothing to send (spec §2.3.2).
+    // Deleting an entity deletes its in-pir relationship: nothing to evaluate, nothing to send.
     expect(decisions).toEqual([]);
     expect(metrics.candidates).toBe(0);
     expect(metrics.elasticQueries).toBe(0);
@@ -1015,12 +1185,91 @@ describe('Pir manager: evaluatePirBatch()', () => {
     }
   });
 
+  it('an evaluation error on a flagged candidate keeps its flag', async () => {
+    const pirFlaggedFailing = await addPir('flagged then failing', [buildCriterion([ENTITY_TYPE_MALWARE], FilterMode.And, [{
+      kind: PirRuleKind.Entity,
+      filters: buildFilters([['malware_types', ['rootkit']]]),
+    }])]);
+    resetCacheForEntity(ENTITY_TYPE_PIR);
+    const flagCursor = await currentCursor();
+    const mFailing = await createEntity(testContext, ADMIN_USER, {
+      name: `${PREFIX} M failing`,
+      malware_types: ['rootkit'],
+    }, ENTITY_TYPE_MALWARE);
+    const mHealthy = await createEntity(testContext, ADMIN_USER, {
+      name: `${PREFIX} M healthy`,
+      malware_types: ['rootkit'],
+    }, ENTITY_TYPE_MALWARE);
+    const originalEvaluateRule = evaluateModule.evaluateRule;
+    const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+    try {
+      // Both malware are flagged, and the worker has applied it.
+      const { decisions: flagDecisions } = await evaluate(pirFlaggedFailing, await readEventsSince(flagCursor));
+      expect(new Set(flagDecisions.map((decision) => decision.sourceId))).toEqual(new Set([mFailing.id, mHealthy.id]));
+      await applyDecisions(pirFlaggedFailing, flagDecisions);
+
+      // Both are updated, the evaluation of one of them fails: it is not unflagged.
+      const updateCursor = await currentCursor();
+      for (const malware of [mFailing, mHealthy]) {
+        await updateAttribute(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE, [{
+          key: 'description',
+          value: [`${PREFIX} updated`],
+        }]);
+      }
+      const evaluateSpy = vi.spyOn(evaluateModule, 'evaluateRule').mockImplementation(async (...args) => {
+        const [, , , , , candidates] = args;
+        if (candidates.some((candidate) => candidate.id === mFailing.id)) {
+          throw FunctionalError('Evaluation failure for the test');
+        }
+
+        return originalEvaluateRule(...args);
+      });
+      try {
+        const {
+          decisions,
+          metrics,
+        } = await evaluate(pirFlaggedFailing, await readEventsSince(updateCursor));
+
+        expect(decisions).toEqual([]);
+        expect(metrics.candidateErrors).toBe(1);
+        expect(metrics.unflags).toBe(0);
+      } finally {
+        evaluateSpy.mockRestore();
+      }
+    } finally {
+      errorSpy.mockRestore();
+      await deleteElementById(testContext, ADMIN_USER, mFailing.id, ENTITY_TYPE_MALWARE);
+      await deleteElementById(testContext, ADMIN_USER, mHealthy.id, ENTITY_TYPE_MALWARE);
+    }
+  });
+
   it('a database error fails the whole batch', async () => {
     const evaluateSpy = vi.spyOn(evaluateModule, 'evaluateRule').mockRejectedValue(DatabaseError('Engine down for the test'));
     try {
       await expect(evaluate(pirE9, firstBatch)).rejects.toThrow('Engine down for the test');
     } finally {
       evaluateSpy.mockRestore();
+    }
+  });
+
+  it('a database error while running a failed criterion again candidate by candidate fails the whole batch', async () => {
+    // The first run, over several candidates, fails with a functional error: the criterion is run again candidate by
+    // candidate, and the database fails then.
+    const evaluateSpy = vi.spyOn(evaluateModule, 'evaluateRule').mockImplementation(async (...args) => {
+      const [, , , , , candidates] = args;
+      if (candidates.length > 1) {
+        throw FunctionalError('First run failure for the test');
+      }
+
+      throw DatabaseError('Engine down during the retry for the test');
+    });
+    const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+    try {
+      await expect(evaluate(pirE9, firstBatch)).rejects.toThrow('Engine down during the retry for the test');
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      evaluateSpy.mockRestore();
+      errorSpy.mockRestore();
     }
   });
 
@@ -1257,6 +1506,66 @@ describe('Pir manager: evaluatePirBatch()', () => {
         queueSpy.mockRestore();
         updatePirSpy.mockRestore();
         warnSpy.mockRestore();
+      }
+    });
+
+    it('a PIR whose batch fails does not stop the other PIRs', async () => {
+      /**
+       * Build the criterion of threats targeting the sector S1.
+       *
+       * @returns The criterion input.
+       */
+      const targetsS1Criterion = () => buildCriterion([ENTITY_TYPE_INTRUSION_SET], FilterMode.And, [{
+        kind: PirRuleKind.Relationship,
+        subject_side: PirSubjectSide.From,
+        filters: buildFilters([['entity_type', ['targets']], ['toId', [s1.id]]]),
+      }]);
+      const failingPir = await addPir('handler failing', [targetsS1Criterion()]);
+      const servedPir = await addPir('handler served', [targetsS1Criterion()]);
+      resetCacheForEntity(ENTITY_TYPE_PIR);
+      const storedFailingPir = storedPirOf(failingPir);
+      const storedServedPir = storedPirOf(servedPir);
+      mockPirCache([storedFailingPir, storedServedPir]);
+      const [failingCriterion] = failingPir.pir_criteria;
+      const originalEvaluateRule = evaluateModule.evaluateRule;
+      const evaluateSpy = vi.spyOn(evaluateModule, 'evaluateRule').mockImplementation(async (...args) => {
+        const [, , evaluatedCriterion] = args;
+        if (evaluatedCriterion.id === failingCriterion.id) {
+          throw DatabaseError('Engine down for one PIR for the test');
+        }
+
+        return originalEvaluateRule(...args);
+      });
+      const pushSpy = vi.spyOn(rabbitmq, 'pushBundleToWorker').mockResolvedValue(true as never);
+      const queueSpy = vi.spyOn(connectorRabbitmq, 'getConnectorQueueSize').mockResolvedValue(1);
+      const updatePirSpy = vi.spyOn(pirDomain, 'updatePir').mockResolvedValue({} as never);
+      const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+      try {
+        await pirManagerHandler();
+
+        // The served PIR flags A1 and moves its cursor, the failing one does neither.
+        expect(pushedOperations(pushSpy)).toEqual([{
+          operation: 'pir_flag_element',
+          input: {
+            sourceId: a1.id,
+            explanations: [{
+              criterion_id: servedPir.pir_criteria[0].id,
+              dependencies: [{
+                element_id: a1TargetsS1.id,
+                author_id: null,
+              }],
+            }],
+          },
+        }]);
+        expect(pushSpy.mock.calls.map(([, , queueId]) => queueId)).toEqual([storedServedPir.internal_id]);
+        expect(updatePirSpy.mock.calls.map(([, , pirId]) => pirId)).toEqual([storedServedPir.id]);
+      } finally {
+        vi.mocked(cache.getEntitiesListFromCache).mockRestore();
+        evaluateSpy.mockRestore();
+        pushSpy.mockRestore();
+        queueSpy.mockRestore();
+        updatePirSpy.mockRestore();
+        errorSpy.mockRestore();
       }
     });
   });

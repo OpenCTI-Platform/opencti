@@ -5,6 +5,7 @@ import {
   parsePirForStream,
   PIR_NOT_MATCHABLE_WARNING_INTERVAL,
   pirManagerHandler,
+  processStreamEventsForPir,
 } from '../../../src/manager/pirManager';
 import { type BasicStoreEntityPir, ENTITY_TYPE_PIR, type ParsedPir } from '../../../src/modules/pir/pir-types';
 import { PirType } from '../../../src/generated/graphql';
@@ -13,6 +14,7 @@ import { logApp } from '../../../src/config/conf';
 import { checkSavedFilterGroupForStixMatch } from '../../../src/utils/filtering/filtering-stix/stix-filtering';
 import { getEntitiesListFromCache } from '../../../src/database/cache';
 import { fetchStreamEventsRangeFromEventId } from '../../../src/database/stream/stream-handler';
+import type { DataEvent, SseEvent } from '../../../src/types/event';
 
 // The custom field testers are read from the cache, not available in unit tests: no custom field is defined.
 vi.mock('../../../src/modules/customField/custom-field-stix-utils', async (importOriginal) => ({
@@ -139,6 +141,23 @@ describe('Pir manager', () => {
       expect(await isPirMatchableOnStream(testContext, buildPir('pir-ui'))).toBe(true);
       expect(warnSpy).not.toHaveBeenCalled();
       expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(2);
+    });
+
+    it('should check an entity rule answered from the payload', async () => {
+      const labelRule = {
+        mode: 'and',
+        filters: [{ key: ['objectLabel'], values: ['label-id'], operator: 'eq', mode: 'or' }],
+        filterGroups: [],
+      };
+      const pir = buildPir('pir-entity-rule', 'confidence', labelRule);
+      pir.pir_criteria[0].rules[0] = {
+        kind: 'entity',
+        filters: pir.pir_criteria[0].rules[0].filters,
+      };
+
+      expect(await isPirMatchableOnStream(testContext, pir)).toBe(true);
+      expect(checkSavedFilterGroupForStixMatch).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(checkSavedFilterGroupForStixMatch).mock.calls[1][2]).toEqual(labelRule);
     });
 
     it('should not check the rules answered from Elasticsearch', async () => {
@@ -380,6 +399,66 @@ describe('Pir manager', () => {
         pirId: 'pir-unparsable',
         reason: 'filters cannot be parsed',
       });
+    });
+  });
+
+  describe('Function processStreamEventsForPir()', () => {
+    let debugSpy: ReturnType<typeof vi.spyOn>;
+
+    /**
+     * List the batch logs of the manager.
+     *
+     * @returns The metrics of each logged batch.
+     */
+    const batchLogs = () => (debugSpy.mock.calls as unknown[][])
+      .filter(([message]) => message === '[OPENCTI-MODULE] PIR manager batch')
+      .map(([, meta]) => (meta as { pir_batch: Record<string, unknown> }).pir_batch);
+
+    beforeEach(() => {
+      debugSpy = vi.spyOn(logApp, 'debug').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      debugSpy.mockRestore();
+    });
+
+    it('should do nothing for an empty batch', async () => {
+      const pir = buildPir('pir-empty-batch');
+
+      await processStreamEventsForPir(testContext, toStoredPir(pir), pir)([]);
+
+      expect(batchLogs()).toEqual([]);
+    });
+
+    it('should log a batch whose events the engine ignores, without evaluating anything', async () => {
+      const pir = buildPir('pir-ignored-batch');
+      // A payload without the OpenCTI extension cannot be turned into a batch element.
+      const event = {
+        id: '1000-0',
+        event: 'create',
+        data: {
+          version: '4',
+          type: 'create',
+          scope: 'external',
+          origin: {},
+          message: 'test',
+          data: {
+            id: 'malware--5a0b6b48-1bd3-4f19-8a5f-4ccf38b1d3c4',
+            type: 'malware',
+          },
+        },
+      } as unknown as SseEvent<DataEvent>;
+
+      await processStreamEventsForPir(testContext, toStoredPir(pir), pir)([event]);
+
+      expect(batchLogs()).toEqual([expect.objectContaining({
+        pirId: 'pir-ignored-batch',
+        events: 1,
+        elements: 0,
+        candidates: 0,
+        flags: 0,
+        unflags: 0,
+      })]);
     });
   });
 });

@@ -30,12 +30,12 @@ export interface PirEngineMetrics {
   rulesFromElastic: number;
   // Candidates a failed payload check decided "not satisfied" without an Elasticsearch query (payloadDecidesNo).
   payloadDecidedNo: number;
-  // Logical Elasticsearch list calls (D24 lookups included) and the time spent in them. Not Elasticsearch requests:
+  // Logical Elasticsearch list calls (dynamic end lookups included) and the time spent in them. Not Elasticsearch requests:
   // one call to fullEntitiesList / fullRelationsList / internalFindByIds pages internally, so it may send several.
   elasticQueries: number;
   elasticMs: number;
-  // D24: lookups by ids on the ends read by dynamicFrom / dynamicTo, and other-end expansion queries.
-  d24Lookups: number;
+  // Lookups by ids on the ends read by dynamicFrom / dynamicTo, and other-end expansion queries.
+  dynamicEndLookups: number;
   otherEndExpansions: number;
   // Second step: changed other ends found (ends whose relationships or container membership read by a rule changed,
   // counted once per rule), and the other-end expansion queries holding at least one of them (one listing per rule
@@ -46,7 +46,7 @@ export interface PirEngineMetrics {
   // candidate of the criterion failed: the batch then fails).
   candidateErrors: number;
   // Rule evaluations (rulesFrom*) of a criterion run that failed and was run again candidate by candidate: set aside,
-  // so that rulesFrom* only count the retry. Its Elasticsearch calls stay in elasticQueries / elasticMs / d24Lookups.
+  // so that rulesFrom* only count the retry. Its Elasticsearch calls stay in elasticQueries / elasticMs / dynamicEndLookups.
   retriedRuleEvaluations: number;
   // Decisions, per (candidate, criterion): flagged with a new explanation, unflagged, or left as is.
   flags: number;
@@ -75,7 +75,7 @@ export const newPirEngineMetrics = (pirId: string): PirEngineMetrics => ({
   payloadDecidedNo: 0,
   elasticQueries: 0,
   elasticMs: 0,
-  d24Lookups: 0,
+  dynamicEndLookups: 0,
   otherEndExpansions: 0,
   secondStepTriggers: 0,
   secondStepExpansions: 0,

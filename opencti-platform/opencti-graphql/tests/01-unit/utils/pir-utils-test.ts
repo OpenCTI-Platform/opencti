@@ -40,6 +40,12 @@ describe('Pir utilities: computePirScore()', () => {
     expect(computePirScore(pir, [])).toEqual(0);
   });
 
+  it('is 0 for a PIR without weight', () => {
+    const pirWithoutCriteria = { pir_criteria: [] } as unknown as ParsedPir;
+
+    expect(computePirScore(pirWithoutCriteria, [buildExplanation('criterion-A', [relationshipId1])])).toEqual(0);
+  });
+
   it('sums the weights of the distinct criteria and rounds the result', () => {
     expect(computePirScore(pir, [buildExplanation('criterion-B', [relationshipId1])])).toEqual(75);
     expect(computePirScore(pir, [
@@ -116,6 +122,12 @@ describe('Pir utilities: replacePirExplanations()', () => {
 });
 
 describe('Pir utilities: serializePir() and parsePir()', () => {
+  /**
+   * Build filters on a target.
+   *
+   * @param id The id of the target.
+   * @returns A filter group.
+   */
   const buildFilters = (id: string) => ({
     mode: FilterMode.And,
     filterGroups: [],

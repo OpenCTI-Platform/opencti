@@ -206,6 +206,24 @@ describe('validatePirCriteria', () => {
       expect(await secondCriterionMessage({ rules: [rule] }))
         .toEqual('Criterion 2: the relationship type authored-by is not allowed with Malware on the to side');
     });
+
+    it('should reject a relationship type allowed with none of the subject types', async () => {
+      const rule = relationshipRule([buildFilter('entity_type', ['targets', 'located-at'])]);
+      expect(await secondCriterionMessage({
+        subject_types: ['Intrusion-Set', 'Malware'],
+        rules: [rule],
+      }))
+        .toEqual('Criterion 2: the relationship type located-at is not allowed with Intrusion-Set or Malware on the from side');
+    });
+
+    it('should reject a subject type allowed with none of the relationship types', async () => {
+      const rule = relationshipRule([buildFilter('entity_type', ['targets', 'uses'])]);
+      expect(await secondCriterionMessage({
+        subject_types: ['Malware', 'Sector'],
+        rules: [rule],
+      }))
+        .toEqual('Criterion 2: the subject type Sector is allowed with none of the relationship types targets, uses on the from side');
+    });
   });
 
   describe('abstract subject types on a relationship rule', () => {
@@ -243,6 +261,50 @@ describe('validatePirCriteria', () => {
     it('should accept a relationship rule on the to side with targets', async () => {
       const rule = relationshipRule([buildFilter('entity_type', ['targets'])], PirSubjectSide.To);
       expect(await validationMessage([buildCriterion({ subject_types: ['Sector'], rules: [rule] })])).toBeUndefined();
+    });
+
+    it('should accept an observable on the observable end of a relationship type', async () => {
+      const rule = relationshipRule([buildFilter('entity_type', ['based-on'])], PirSubjectSide.To);
+      expect(await validationMessage([buildCriterion({ subject_types: ['IPv4-Addr'], rules: [rule] })], PirType.ThreatCustom)).toBeUndefined();
+    });
+
+    it('should accept relationship types each allowed with some of the subject types, not with all of them', async () => {
+      // Threats that target, exploit or use a system: an intrusion set cannot exploit, the engine matches nothing for it.
+      const rule = relationshipRule([buildFilter('entity_type', ['targets', 'exploits', 'uses'])]);
+      expect(await validationMessage([buildCriterion({
+        subject_types: ['Intrusion-Set', 'Malware'],
+        rules: [rule],
+      })])).toBeUndefined();
+    });
+
+    it('should accept related-to and revoked-by whatever the subject type', async () => {
+      const rule = relationshipRule([buildFilter('entity_type', ['related-to', 'revoked-by'])]);
+      expect(await validationMessage([buildCriterion({ subject_types: ['Note'], rules: [rule] })], PirType.ThreatCustom)).toBeUndefined();
+    });
+
+    // located-at is not allowed with Malware on the from side: the rules below are accepted because they are not
+    // restricted to it.
+    it('should accept a relationship rule whose only relationship type is negated', async () => {
+      const notLocatedAt = {
+        ...buildFilter('entity_type', ['located-at']),
+        operator: FilterOperator.NotEq,
+      };
+      const rule = relationshipRule([notLocatedAt, buildFilter('toId', ['id'])]);
+      expect(await validationMessage([buildCriterion({ rules: [rule] })])).toBeUndefined();
+    });
+
+    it('should accept a relationship type in an OR next to a condition without type', async () => {
+      const rule = {
+        kind: PirRuleKind.Relationship,
+        subject_side: PirSubjectSide.From,
+        filters: buildGroup([buildFilter('entity_type', ['located-at']), buildFilter('toId', ['id'])], [], FilterMode.Or),
+      };
+      expect(await validationMessage([buildCriterion({ rules: [rule] })])).toBeUndefined();
+    });
+
+    it('should accept the abstract stix-core-relationship type whatever the subject type', async () => {
+      const rule = relationshipRule([buildFilter('entity_type', ['stix-core-relationship']), buildFilter('toId', ['id'])]);
+      expect(await validationMessage([buildCriterion({ subject_types: ['Note'], rules: [rule] })])).toBeUndefined();
     });
 
     it('should accept a container rule with objectAssignee', async () => {
