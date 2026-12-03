@@ -121,6 +121,10 @@ export const createReleaseScheduler = (deps: SchedulerDeps) => {
   const inFlight = new Map<string, Operation>();
   let waiting = 0;
   let pumping = false;
+  // Admitted and not settled yet: the operations a platform holds (push-intake.ts operations budget), told on
+  // each settle
+  let held = 0;
+  const settledListeners = new Set<() => void>();
 
   const reached = (operation: Operation, settled: boolean) => (settled ? operation.state === 'settled' : operation.state === 'queued' || operation.state === 'settled');
 
@@ -189,8 +193,10 @@ export const createReleaseScheduler = (deps: SchedulerDeps) => {
     const { message } = operation;
     message.results[operation.index] = result;
     message.remaining -= 1;
+    held -= 1;
     if (message.remaining === 0) message.done(message.results);
     pump();
+    settledListeners.forEach((listener) => listener());
   };
 
   const release = (operation: Operation) => {
@@ -246,6 +252,7 @@ export const createReleaseScheduler = (deps: SchedulerDeps) => {
     }
     admitted.operations = message.nodes.map((node, index) => ({ message: admitted, index, node, state: 'waiting' as State, pending: 0, dependents: [] }));
     waiting += admitted.operations.length;
+    held += admitted.operations.length;
     admitted.operations.forEach((operation) => {
       const settledFor = (producer: Operation) => operation.node.kind === 'direct' || !!producer.node.answerNeeded || producer.message.lane !== admitted.lane;
       const producers = new Map<Operation, boolean>();
@@ -272,6 +279,13 @@ export const createReleaseScheduler = (deps: SchedulerDeps) => {
     admit,
     // The sequencer took intents from its queue: room to release more
     notify: () => pump(),
+    held: () => held,
+    onSettled: (listener: () => void) => {
+      settledListeners.add(listener);
+      return () => {
+        settledListeners.delete(listener);
+      };
+    },
     stats: () => ({
       waiting,
       ready: [...ready.values()].reduce((total, queue) => total + readyLength(queue), 0),

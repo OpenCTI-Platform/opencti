@@ -375,6 +375,7 @@
     "push_prefetch_total_bytes": 268435456,
     "push_prefetch_total_messages": 600,
     "push_max_in_flight_bytes": 268435456,
+    "push_max_in_flight_operations": 0,
     "push_ready_depth_factor": 2,
     "push_release_quantum": 1,
     "push_transform_concurrency": 16,

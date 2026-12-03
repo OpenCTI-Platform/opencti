@@ -72,7 +72,7 @@ export interface PushIntakeDeps {
   onStage?: (stage: PushStage, seconds: number, queue: string) => void;
 }
 
-// scheduled: from its delivery to its turn (queue order); budget: waiting for the byte budget (push-consumer.ts);
+// scheduled: from its delivery to its turn (queue order); budget: waiting for the byte and operations budgets (push-consumer.ts);
 // transform_wait: waiting for a transformation slot; transform: the bundle to operations; write_context: the intake
 // context rules; operations: admitted until all its operations are terminal; report: outcomes and work
 export type PushStage = 'scheduled' | 'budget' | 'transform_wait' | 'transform' | 'write_context' | 'operations' | 'report';
@@ -276,12 +276,14 @@ const captureMessage = async (
 // written before): after its wait for a transformation slot, and before its write context
 // `onDecoded`: its object count once decoded, before its transformation and writes (task 0050 queue lease: the work of
 // a message long to write is known from its start; told again if it runs again, a sample of the queue each time)
+// `onAdmitted`: its operations admitted to the scheduler, counted there from now on (the operations budget)
 export const handlePushMessage = async (
   data: Record<string, any> | null,
   queue: string,
   deps: PushIntakeDeps,
   stopped: () => boolean = () => false,
   onDecoded: (objects: number) => void = () => {},
+  onAdmitted: () => void = () => {},
 ): Promise<PushOutcome> => {
   if (!data) {
     return { ack: false, reason: 'undecodable', operations: 0, objects: 0 };
@@ -317,7 +319,7 @@ export const handlePushMessage = async (
   const { context, user } = written;
   const key = randomUUID();
   const admitted = performance.now();
-  const outcomes = await deps.scheduler.admit<PushOperationOutcome>({
+  const scheduled = deps.scheduler.admit<PushOperationOutcome>({
     source: queue,
     lane: intentSourceOf(user),
     nodes: graph.nodes.map(({ operation, kind, deps: operationDeps, creates, external }) => ({
@@ -332,6 +334,8 @@ export const handlePushMessage = async (
       return outcome;
     },
   });
+  onAdmitted();
+  const outcomes = await scheduled;
   deps.onStage?.('operations', secondsSince(admitted), queue);
   const reportStart = performance.now();
   await deps.report(key, context, user, envelope, operations, outcomes);
@@ -372,6 +376,49 @@ export const createByteBudget = (maxBytes: number) => {
     waiting: () => waiting.length,
   };
 };
+
+// The operations admitted to the release scheduler and not settled yet (task 0050 leads 42, 48): the byte budget
+// alone let 256 MiB of messages turn into 110k-271k operations waiting for their release (the set point bounds
+// the released ones only), the bulk of the heap, and the drain of a queue given back to another platform. A
+// message starts while the operations held are under `maxOperations` and fewer than `maxStarting` started
+// messages are not admitted yet (their operations are counted from their admission): a start overshoots the
+// bound by at most `maxStarting` messages. Alone (nothing held, nothing starting), a message always starts.
+// A starter leaves once its operations are admitted, or once its handling ends without them. 0: no bound.
+export const createOperationBudget = (maxOperations: number, maxStarting: number, held: () => number) => {
+  const bounded = maxOperations > 0;
+  const startingMax = Math.max(1, maxStarting);
+  let starting = 0;
+  const waiting: { owner: unknown; start: (acquired: boolean) => void }[] = [];
+  const room = () => !bounded || (starting < startingMax && held() < maxOperations);
+  const startWaiting = () => {
+    while (waiting.length > 0 && room()) {
+      const next = waiting.shift() as (typeof waiting)[number];
+      if (bounded) starting += 1;
+      next.start(true);
+    }
+  };
+  return {
+    acquire: (owner?: unknown) => new Promise<boolean>((resolve) => {
+      waiting.push({ owner, start: resolve });
+      startWaiting();
+    }),
+    abandon: (owner: unknown) => {
+      for (let i = waiting.length - 1; i >= 0; i -= 1) {
+        if (waiting[i].owner === owner) waiting.splice(i, 1)[0].start(false);
+      }
+      startWaiting();
+    },
+    leave: () => {
+      if (bounded) starting -= 1;
+      startWaiting();
+    },
+    // operations settled: room for the next ones
+    wake: () => startWaiting(),
+    starting: () => starting,
+    waiting: () => waiting.length,
+  };
+};
+export type OperationBudget = ReturnType<typeof createOperationBudget>;
 
 // The order of a queue: the messages of a queue that carries stream events (create, update, delete,
 // merge of the same entities) run one at a time, each once the previous one is written, as a single

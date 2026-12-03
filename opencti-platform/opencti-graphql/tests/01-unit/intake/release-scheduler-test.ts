@@ -93,6 +93,26 @@ describe('Release scheduler', () => {
     expect(h.scheduler.stats()).toMatchObject({ waiting: 0, ready: 0, pre_loop: 2 });
   });
 
+  it('should count the operations admitted and not settled, queued ones included, telling each settle (task 0050)', async () => {
+    const h = harness();
+    let told = 0;
+    const stop = h.scheduler.onSettled(() => {
+      told += 1;
+    });
+    void h.scheduler.admit({ source: 'a', lane: 'w', nodes: [node('sequenced'), node('sequenced', [0])], run: h.runOf('m') });
+    void h.scheduler.admit({ source: 'b', lane: 'w', nodes: [], run: h.runOf('empty') });
+    await flush();
+    expect(h.scheduler.held()).toBe(2);
+    await h.queue('m:0');
+    await h.queue('m:1');
+    expect(h.scheduler.held()).toBe(2); // queued, not written yet
+    await h.settle('m:0');
+    expect([h.scheduler.held(), told]).toEqual([1, 1]);
+    stop();
+    await h.settle('m:1');
+    expect([h.scheduler.held(), told]).toEqual([0, 1]);
+  });
+
   it('should serve the sources in turn', async () => {
     const h = harness(0);
     void h.scheduler.admit({ source: 'a', lane: 'w', nodes: [node('sequenced'), node('sequenced'), node('sequenced')], run: h.runOf('a') });

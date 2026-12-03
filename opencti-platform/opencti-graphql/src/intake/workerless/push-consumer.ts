@@ -2,7 +2,17 @@ import { performance } from 'node:perf_hooks';
 import amqp from 'amqplib/callback_api';
 import { logApp } from '../../config/conf';
 import { rabbitmqConnectionOptions, rabbitmqUri } from '../../database/rabbitmq';
-import { createByteBudget, createQueueOrder, handlePushMessage, isEventMessage, parsePushMessage, type PushIntakeDeps, type PushOutcome, stoppedOutcome } from './push-intake';
+import {
+  createByteBudget,
+  createOperationBudget,
+  createQueueOrder,
+  handlePushMessage,
+  isEventMessage,
+  parsePushMessage,
+  type PushIntakeDeps,
+  type PushOutcome,
+  stoppedOutcome,
+} from './push-intake';
 import { heldToStart, initialPrefetch, nextPrefetch, planPrefetch, prefetchFor, type QueuePrefetchInput } from './push-prefetch';
 
 // The broker side of the worker-less intake (POC): one connection, one channel per push queue as
@@ -58,6 +68,10 @@ export interface PushConsumerOptions {
   maxPrefetch: number;
   // Bytes of the messages in flight
   maxInFlightBytes: number;
+  // Operations admitted and not settled, and the messages started and not admitted yet (push-intake.ts
+  // createOperationBudget); 0 or absent: no bound
+  maxInFlightOperations?: number;
+  maxStartingMessages?: number;
   // The messages ready of each queue and their bytes, read on each refresh to plan the prefetches
   readSizes?: () => Promise<Map<string, QueueSize>>;
   // The queues known to be consumed in order before their first event (the synchronizations')
@@ -80,6 +94,8 @@ export interface PushConsumer {
   // task 0040 memory breakdown: the size of the messages delivered and not answered, all queues (a message waiting
   // keeps its base64 content until decoded, not its raw bytes), and the largest message delivered since the previous call
   memory: () => PushConsumerMemory;
+  // The messages started and not admitted yet, and the ones waiting for room in the operations budget
+  operationsBudget: () => { starting: number; waiting: number };
   takeLargestDelivered: () => number;
   close: () => Promise<void>;
 }
@@ -134,6 +150,9 @@ export const consumePushQueues = async (
   onDecoded: (queue: string, objects: number, bytes: number) => void = () => {},
 ): Promise<PushConsumer> => {
   const budget = createByteBudget(options.maxInFlightBytes);
+  const operationsBounded = (options.maxInFlightOperations ?? 0) > 0;
+  const operations = createOperationBudget(options.maxInFlightOperations ?? 0, options.maxStartingMessages ?? 1, () => deps.scheduler.held());
+  const stopSettledWake = operationsBounded ? deps.scheduler.onSettled(operations.wake) : () => {};
   const prefetchOptions = { initial: options.prefetch, totalBytes: options.prefetchTotalBytes, totalMessages: options.prefetchTotalMessages, max: options.maxPrefetch };
   const prefetchPlanned = options.prefetchTotalBytes > 0 && options.prefetchTotalMessages > 0;
   const initial = initialPrefetch(prefetchOptions);
@@ -170,14 +189,26 @@ export const consumePushQueues = async (
     let outcome: PushOutcome = stoppedOutcome();
     const turn = performance.now();
     deps.onStage?.('scheduled', (turn - deliveredAt) / 1000, queue);
-    // a waiter for the bytes is abandoned when its queue stops (stopQueue)
+    // a waiter for the bytes or for the operations is abandoned when its queue stops (stopQueue)
     if (!stopped() && await budget.acquire(bytes, entry)) {
-      deps.onStage?.('budget', (performance.now() - turn) / 1000, queue);
       try {
-        outcome = await handlePushMessage(data, queue, deps, stopped, (objects) => onDecoded(queue, objects, bytes));
-      } catch (cause) {
-        logApp.error(`${LOG_PREFIX} push message handling failed`, { queue, cause });
-        outcome = { ack: false, reason: 'transformation_failed', operations: 0, objects: 0 };
+        if (!stopped() && await operations.acquire(entry)) {
+          deps.onStage?.('budget', (performance.now() - turn) / 1000, queue);
+          let left = false;
+          const leave = () => {
+            if (left) return;
+            left = true;
+            operations.leave();
+          };
+          try {
+            outcome = await handlePushMessage(data, queue, deps, stopped, (objects) => onDecoded(queue, objects, bytes), leave);
+          } catch (cause) {
+            logApp.error(`${LOG_PREFIX} push message handling failed`, { queue, cause });
+            outcome = { ack: false, reason: 'transformation_failed', operations: 0, objects: 0 };
+          } finally {
+            leave();
+          }
+        }
       } finally {
         budget.release(bytes);
       }
@@ -214,7 +245,10 @@ export const consumePushQueues = async (
   // Cancelled first, so the broker delivers no more; closed once the messages in flight are answered
   const stopQueue = (queue: string, entry: ConsumedQueue) => {
     entry.stopping = true;
-    if (!isOrderedQueue(queue, entry)) budget.abandon(entry);
+    if (!isOrderedQueue(queue, entry)) {
+      budget.abandon(entry);
+      operations.abandon(entry);
+    }
     const { channel, consumerTag } = entry;
     // no channel yet, or starting or cancelling: stopped when the broker answers; waiting (no consumer, some
     // messages in flight): closed once they are answered
@@ -376,6 +410,7 @@ export const consumePushQueues = async (
       channel.on('close', () => {
         entry.open = false;
         budget.abandon(entry);
+        operations.abandon(entry);
         if (consumed.get(queue) === entry) consumed.delete(queue);
       });
       // stopped while its channel opened: no consumer
@@ -440,7 +475,7 @@ export const consumePushQueues = async (
     }
     throw cause;
   }
-  logApp.info(`${LOG_PREFIX} consuming`, { queues: consumed.size, prefetch: options.prefetch, prefetch_total_bytes: options.prefetchTotalBytes, prefetch_total_messages: options.prefetchTotalMessages, max_prefetch: options.maxPrefetch, max_in_flight_bytes: options.maxInFlightBytes });
+  logApp.info(`${LOG_PREFIX} consuming`, { queues: consumed.size, prefetch: options.prefetch, prefetch_total_bytes: options.prefetchTotalBytes, prefetch_total_messages: options.prefetchTotalMessages, max_prefetch: options.maxPrefetch, max_in_flight_bytes: options.maxInFlightBytes, max_in_flight_operations: options.maxInFlightOperations ?? 0 });
   return {
     queue: 'push queues',
     alive: () => alive,
@@ -450,6 +485,7 @@ export const consumePushQueues = async (
     isStopping: (queue) => consumed.get(queue)?.stopping ?? false,
     inFlight: (queue) => consumed.get(queue)?.inFlight ?? 0,
     memory: () => ({ deliveredBytes, deliveredMessages, handlingBytes: budget.inFlight(), waitingMessages: budget.waiting() }),
+    operationsBudget: () => ({ starting: operations.starting(), waiting: operations.waiting() }),
     takeLargestDelivered: () => {
       const largest = largestDeliveredBytes;
       largestDeliveredBytes = 0;
@@ -461,6 +497,7 @@ export const consumePushQueues = async (
       if (!await waitDrained(() => consumed.size, CLOSE_DRAIN_MAX_MS, CLOSE_DRAIN_POLL_MS)) {
         logApp.warn(`${LOG_PREFIX} closed with messages still in flight, the broker redelivers them`, { queues: consumed.size });
       }
+      stopSettledWake();
       try {
         connection.close();
       } catch {

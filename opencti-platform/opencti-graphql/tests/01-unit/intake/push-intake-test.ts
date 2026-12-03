@@ -8,6 +8,7 @@ import { describeOperation } from '../../../src/intake/dry-intake/simulated-answ
 import {
   createByteBudget,
   createLimiter,
+  createOperationBudget,
   createQueueOrder,
   handlePushMessage,
   type PushIntakeDeps,
@@ -370,6 +371,67 @@ describe('Worker-less intake flow control', () => {
     budget.release(80);
     expect(await kept).toBe(true);
     expect(budget.inFlight()).toBe(60);
+  });
+
+  it('should start a message while the operations held are under the bound and few messages are starting (task 0050)', async () => {
+    let held = 0;
+    const budget = createOperationBudget(10, 2, () => held);
+    const started: string[] = [];
+    const start = (name: string) => budget.acquire().then((acquired) => {
+      if (acquired) started.push(name);
+    });
+    void start('a');
+    void start('b');
+    void start('c');
+    await Promise.resolve();
+    expect(started).toEqual(['a', 'b']); // two starting, not admitted yet
+    held = 10; // a admitted its operations: at the bound
+    budget.leave();
+    await Promise.resolve();
+    expect(started).toEqual(['a', 'b']);
+    held = 9; // one settled
+    budget.wake();
+    await Promise.resolve();
+    expect(started).toEqual(['a', 'b', 'c']);
+    expect([budget.starting(), budget.waiting()]).toEqual([2, 0]);
+    budget.leave();
+    budget.leave();
+    // alone (nothing held, nothing starting), a message starts whatever its size
+    held = 0;
+    await budget.acquire();
+    expect(budget.starting()).toBe(1);
+  });
+
+  it('should let an owner abandon its waiters for the operations budget, and bound nothing at 0 (task 0050)', async () => {
+    const budget = createOperationBudget(1, 1, () => 1);
+    const stopping = {};
+    const abandoned = budget.acquire(stopping);
+    const kept = budget.acquire({});
+    budget.abandon(stopping);
+    expect(await abandoned).toBe(false);
+    expect(budget.waiting()).toBe(1);
+    const off = createOperationBudget(0, 1, () => Number.MAX_SAFE_INTEGER);
+    expect(await off.acquire()).toBe(true);
+    expect(await off.acquire()).toBe(true);
+    expect(off.starting()).toBe(0);
+    void kept;
+  });
+
+  it('should tell the admission of its operations once they are counted by the scheduler, before its outcome (task 0050)', async () => {
+    const atAdmission: [number, number][] = [];
+    const h = intake();
+    const outcome = await handlePushMessage(pushMessage(bundleOf(malware(1), malware(2))), 'queue-a', h.deps, () => false, () => {}, () => {
+      atAdmission.push([h.deps.scheduler.held(), h.reported.length]);
+    });
+    expect(outcome.reason).toBe('written');
+    expect(atAdmission).toEqual([[2, 0]]); // both counted, the message not reported yet
+    expect(h.deps.scheduler.held()).toBe(0);
+    // ended before any admission: not told
+    let told = false;
+    await handlePushMessage({ type: 'bundle', content: '%%%' }, 'queue-a', h.deps, () => false, () => {}, () => {
+      told = true;
+    });
+    expect(told).toBe(false);
   });
 
   it('should run the messages of an event queue one at a time, in order, other queues concurrently', async () => {

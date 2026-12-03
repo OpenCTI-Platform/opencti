@@ -242,6 +242,103 @@ describe('push consumer prefetch changes (task 0040)', () => {
     await consumer.close();
   });
 
+  // task 0050 leads 42, 48: the operations budget, the scheduler faked by its held count and its settle listener
+  const startBounded = async (maxInFlightOperations: number, maxStartingMessages: number) => {
+    const scheduler = { held: 0, wake: () => {} };
+    const deps = { scheduler: { held: () => scheduler.held, onSettled: (listener: () => void) => {
+      scheduler.wake = listener;
+      return () => {};
+    } } };
+    const options = { ...baseOptions, readSizes: undefined, maxInFlightOperations, maxStartingMessages };
+    const consumer = await consumePushQueues(async () => queues, deps as any, options, (outcome) => outcomes.push(outcome.reason));
+    await flush();
+    const channel = connection.channels.get(0) as FakeChannel;
+    channel.settle();
+    return { consumer, channel, scheduler };
+  };
+  const admitLast = () => (vi.mocked(handlePushMessage).mock.calls.at(-1) as unknown as unknown[])[5] as () => void;
+
+  it('should not start a message while the operations held are at the bound, and start it once they settle (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(10, 16);
+    scheduler.held = 10;
+    channel.deliver(KB);
+    await flush();
+    expect(handlePushMessage).not.toHaveBeenCalled(); // not decoded nor transformed
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, waiting: 1 });
+    scheduler.held = 9;
+    scheduler.wake();
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(1);
+    expect(consumer.operationsBudget()).toEqual({ starting: 1, waiting: 0 });
+    await answer();
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, waiting: 0 });
+  });
+
+  it('should start a message alone whatever its size, and at most the bound of messages not admitted yet (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(1, 2);
+    channel.deliver(KB);
+    channel.deliver(KB);
+    channel.deliver(KB);
+    await flush();
+    // nothing held: two start, the third waits for one of them to be admitted
+    expect(handlePushMessage).toHaveBeenCalledTimes(2);
+    scheduler.held = 5000; // the first one admitted its operations, far over the bound
+    admitLast()();
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(2);
+    expect(consumer.operationsBudget()).toEqual({ starting: 1, waiting: 1 });
+    admitLast()(); // told twice: counted once
+    await flush();
+    expect(consumer.operationsBudget()).toEqual({ starting: 1, waiting: 1 });
+    scheduler.held = 0;
+    scheduler.wake();
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(3);
+  });
+
+  it('should leave the operations budget when a message ends without admitting its operations (task 0050)', async () => {
+    const { consumer, channel } = await startBounded(10, 1);
+    channel.deliver(KB);
+    channel.deliver(KB);
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(1);
+    // ended before any admission (undecodable, refused, transient, stopped...): its place goes to the next one
+    intake.pending.shift()?.({ ack: false, reason: 'undecodable', operations: 0, objects: 0 });
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(2);
+    await answer();
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, waiting: 0 });
+  });
+
+  it('should give back at once a message waiting for the operations budget when its queue stops (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(10, 16);
+    scheduler.held = 10;
+    const waiting = channel.deliver(KB);
+    await flush();
+    queues = [];
+    await consumer.refresh();
+    await flush();
+    // given back without waiting for the operations held to settle: the queue's drain is not lengthened
+    expect(channel.nack).toHaveBeenCalledWith(waiting, false, true);
+    expect(handlePushMessage).not.toHaveBeenCalled();
+    expect(outcomes).toEqual(['stopped']);
+    channel.settle();
+    await flush();
+    expect(channel.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('should give back a message waiting for the operations budget when the broker closes its channel (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(10, 16);
+    scheduler.held = 10;
+    channel.deliver(KB);
+    await flush();
+    channel.brokerCloses();
+    await flush();
+    expect(handlePushMessage).not.toHaveBeenCalled();
+    expect(outcomes).toEqual(['channel_closed']);
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, waiting: 0 });
+  });
+
   it('should create the first consumer with the prefetch planned while its channel opened', async () => {
     const { channel } = await start();
     expect(channel.credits()).toEqual([50]); // 25 raised x2 by the first plan, before the channel answered
