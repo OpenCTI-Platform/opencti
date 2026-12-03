@@ -277,6 +277,7 @@ const SearchInput = (props) => {
     } else if (event.key === 'ArrowDown' && canSuggest) {
       event.preventDefault();
       setSuggestionsOpen(true);
+      setActiveIndex(0);
       return;
     }
     // Pages only: Enter without a highlighted page does nothing.
@@ -299,7 +300,8 @@ const SearchInput = (props) => {
   const handleValueChange = (value) => {
     setSearchValue(value);
     setSuggestionsOpen(value.trim() !== '');
-    setActiveIndex(-1);
+    // The first row is pre-selected: Enter runs it, ArrowDown goes to the second one
+    setActiveIndex(0);
     if (value === '' && keyword && typeof onSubmit === 'function') {
       onSubmit('');
     }
