@@ -9,6 +9,8 @@ interface ConfigPresetImportMessagesProps {
   incompatibleCount: number;
   isOtherImportRunning: boolean;
   startedBy?: string | null;
+  // Why the last import went back to the selection before its first item: Apply tries again
+  abortError?: { readonly message: string } | null;
 }
 
 // What the admin reads above the actions of the preview: the compatibility of the bundle and who blocks Apply
@@ -17,11 +19,15 @@ const ConfigPresetImportMessages: FunctionComponent<ConfigPresetImportMessagesPr
   incompatibleCount,
   isOtherImportRunning,
   startedBy,
+  abortError,
 }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(2) }}>
+      {abortError && (
+        <Alert severity="error" elevation={1} title={t_i18n('The import stopped before its first item')} description={`${abortError.message} ${t_i18n('Nothing was written. Apply to try again.')}`} />
+      )}
       {incompatibleCount > 0 ? (
         <Alert
           severity="warning"
