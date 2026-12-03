@@ -475,9 +475,9 @@ describe('Pir manager: evaluatePirBatch()', () => {
   it('E9: or criterion flags M1 by type and by behaviour in one explanation', async () => {
     const { decisions } = await evaluate(pirE9, firstBatch);
 
-    // Under or, every rule is evaluated and the evidence of all the satisfied rules makes one explanation (D7).
+    // Under or, every rule is evaluated and the evidence of all the satisfied rules makes one explanation.
     expect(new Set(decisions.map((decision) => decision.sourceId))).toEqual(new Set([m1.id, m2.id, m3.id, m4.id]));
-    // M1 is a spyware (by type) that uses P1, in the collection phase (by behaviour, D24 lookup on P1).
+    // M1 is a spyware (by type) that uses P1, in the collection phase (by behaviour, dynamic end lookup on P1).
     expect(decisionOf(decisions, m1.id)?.flag[0].criterion.id).toBe(pirE9.pir_criteria[0].id);
     expect(flaggedElementIds(decisionOf(decisions, m1.id))).toEqual(new Set([m1.id, m1UsesP1.id]));
     // By behaviour only: M2 is a trojan, M4 also uses P2, not in the phase.
@@ -664,7 +664,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
     expect(flaggedElementIds(decisionOf(firstDecisions, m4.id))).toEqual(new Set([m4UsesP1.id, m4UsesP2.id]));
     await applyDecisions(pirUses, firstDecisions);
 
-    // M4 still uses P2: the criterion stays flagged, its explanation is replaced (D7).
+    // M4 still uses P2: the criterion stays flagged, its explanation is replaced.
     const secondCursor = await currentCursor();
     await deleteElementById(testContext, ADMIN_USER, m4UsesP1.id, 'uses');
     const { decisions: secondDecisions } = await evaluate(pirUses, await readEventsSince(secondCursor));
@@ -819,7 +819,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
     }
   });
 
-  describe('decisions still in the queue (ruling R-T5-2)', () => {
+  describe('decisions still in the queue', () => {
     /**
      * Build the batch handler of the manager for a PIR, as pirManagerHandler does.
      *
@@ -842,7 +842,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       queueSpy: vi.spyOn(connectorRabbitmq, 'getConnectorQueueSize').mockResolvedValue(1),
     });
 
-    it('failure A: a queued flag is unflagged when its only relationship is deleted in the next batch', async () => {
+    it('a queued flag is unflagged when its only relationship is deleted in the next batch', async () => {
       const [criterion] = pirPending.pir_criteria;
       const m8 = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} M8` }, ENTITY_TYPE_MALWARE);
       const {
@@ -896,7 +896,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       }
     });
 
-    it('failure B: a queued unflag is flagged again when the same explanation matches in the next batch', async () => {
+    it('a queued unflag is flagged again when the same explanation matches in the next batch', async () => {
       const [criterion] = pirPending.pir_criteria;
       const m9 = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} M9` }, ENTITY_TYPE_MALWARE);
       const {
@@ -977,7 +977,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       metrics,
     } = await evaluate(pirE8, await readEventsSince(cursor));
 
-    // Deleting an entity deletes its in-pir relationship: nothing to evaluate, nothing to send (spec §2.3.2).
+    // Deleting an entity deletes its in-pir relationship: nothing to evaluate, nothing to send.
     expect(decisions).toEqual([]);
     expect(metrics.candidates).toBe(0);
     expect(metrics.elasticQueries).toBe(0);
@@ -1021,6 +1021,27 @@ describe('Pir manager: evaluatePirBatch()', () => {
       await expect(evaluate(pirE9, firstBatch)).rejects.toThrow('Engine down for the test');
     } finally {
       evaluateSpy.mockRestore();
+    }
+  });
+
+  it('a database error while running a failed criterion again candidate by candidate fails the whole batch', async () => {
+    // The first run, over several candidates, fails with a functional error: the criterion is run again candidate by
+    // candidate, and the database fails then.
+    const evaluateSpy = vi.spyOn(evaluateModule, 'evaluateRule').mockImplementation(async (...args) => {
+      const [, , , , , candidates] = args;
+      if (candidates.length > 1) {
+        throw FunctionalError('First run failure for the test');
+      }
+
+      throw DatabaseError('Engine down during the retry for the test');
+    });
+    const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+    try {
+      await expect(evaluate(pirE9, firstBatch)).rejects.toThrow('Engine down during the retry for the test');
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      evaluateSpy.mockRestore();
+      errorSpy.mockRestore();
     }
   });
 

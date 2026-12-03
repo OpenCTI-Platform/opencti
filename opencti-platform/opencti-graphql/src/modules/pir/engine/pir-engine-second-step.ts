@@ -43,14 +43,13 @@ export interface SecondStepTrigger {
 // otherEndTypes are the types the related entity may have, null for any type. triggers are its own relationships
 // read by the rule.
 export interface OtherEndReach {
-  kind: 'relationship-rule';
   end: 'from' | 'to';
   otherEndTypes: string[] | null;
   triggers: SecondStepTrigger[];
 }
 
 // Keys reading another element through a dynamic filter group.
-const DYNAMIC_KEYS = [
+const DYNAMIC_GROUP_KEYS = [
   RELATION_DYNAMIC_FROM_FILTER,
   RELATION_DYNAMIC_TO_FILTER,
   INSTANCE_DYNAMIC_REGARDING_OF,
@@ -218,7 +217,6 @@ export const readOtherEndReaches = (
   const endTypes = endFilters.map(dynamicFilterEndTypes);
 
   return [{
-    kind: 'relationship-rule',
     end,
     otherEndTypes: endTypes.some((types) => types === null)
       ? null
@@ -255,7 +253,7 @@ const hasRelatedEntityCondition = (group: FilterGroup, key: string): boolean => 
     .some((filter) => !(subFilterValues(filter, RELATION_DYNAMIC_SUBFILTER) as FilterGroup[]).every(isGroupEmpty));
 
   return hasCondition
-    || extractFiltersFromGroup(group, DYNAMIC_KEYS)
+    || extractFiltersFromGroup(group, DYNAMIC_GROUP_KEYS)
       .some((filter) => dynamicGroups(filter).some((dynamicGroup) => hasRelatedEntityCondition(dynamicGroup, key)));
 };
 
@@ -472,20 +470,4 @@ export const changedOtherEndSources = (
   });
 
   return changed;
-};
-
-/**
- * List the changed other ends of a reach in a batch (see changedOtherEndSources).
- *
- * @param reach The reach.
- * @param elements The batch elements.
- * @param containerObjects The objects of the containers of the batch, by standard id.
- * @returns The changed other ends, without duplicates.
- */
-export const changedOtherEnds = (
-  reach: OtherEndReach,
-  elements: BatchElement[],
-  containerObjects: Map<string, Candidate>,
-): Candidate[] => {
-  return [...changedOtherEndSources(reach, elements, containerObjects).values()].map(({ candidate }) => candidate);
 };

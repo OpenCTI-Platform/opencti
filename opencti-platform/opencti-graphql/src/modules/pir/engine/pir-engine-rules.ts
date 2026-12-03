@@ -40,7 +40,7 @@ const NOT_PAYLOAD_KEYS = [
 ];
 
 // Text operators are never evaluated from an event payload: the stored text may differ from the indexed one.
-export const PIR_TEXT_OPERATORS: string[] = [
+const PIR_TEXT_OPERATORS: string[] = [
   'search',
   'contains',
   'not_contains',
@@ -50,7 +50,7 @@ export const PIR_TEXT_OPERATORS: string[] = [
   'not_ends_with',
 ];
 
-// Keys answered by the id and the type of a candidate alone (D19).
+// Keys answered by the id and the type of a candidate alone.
 const IDS_ONLY_KEYS = [IDS_FILTER, TYPE_FILTER];
 
 /**
@@ -99,7 +99,7 @@ export const hasTextOperator = (filters: FilterGroup): boolean => {
 /**
  * Describe a rule for the engine: its keys, how it can be answered, and which events can affect it.
  * dynamicEnds lists every end a relationship rule reads through dynamicFrom ('from') or dynamicTo ('to'),
- * both when the rule holds both keys, on the subject side or not (D24). otherEndReaches and subjectTriggers give the
+ * both when the rule holds both keys, on the subject side or not. otherEndReaches and subjectTriggers give the
  * second step of a relationship rule: the related entity the rule reads, and the relationships of that entity or of
  * the subject it reads.
  * A rule using a text operator is never payload answerable.
@@ -170,7 +170,7 @@ export const buildPirRuleProfiles = (pir: ParsedPir, testerKeys: Set<string>): M
  * @param ruleIndex The position of the rule in the criterion.
  * @returns The profile of the rule.
  */
-const getRuleProfile = (profiles: Map<string, RuleProfile>, criterionId: string, ruleIndex: number): RuleProfile => {
+export const getRuleProfile = (profiles: Map<string, RuleProfile>, criterionId: string, ruleIndex: number): RuleProfile => {
   const profile = profiles.get(ruleProfileKey(criterionId, ruleIndex));
   if (!profile) {
     throw UnknownError('Missing PIR rule profile', { criterion_id: criterionId, rule_index: ruleIndex });
@@ -191,7 +191,7 @@ const ruleIndexesOfKind = (criterion: ParsedPirCriterion, kind: ParsedPirRule['k
 };
 
 /**
- * Rows "Entity create / update" and "Container ..., candidate among its objects" of spec §2.3.2:
+ * An entity created or updated, or a container event for a candidate among its objects:
  * the event affects the rules of one kind; if the criterion has some, an AND criterion re-checks
  * all its rules (the candidate may now satisfy the missing part), an OR criterion only those.
  *
@@ -230,8 +230,7 @@ const rulesOfSubjectTriggers = (
 };
 
 /**
- * Rows "Relationship or sighting ..., candidate on that rule's side" and "Other relationship events
- * touching the candidate" of spec §2.3.2.
+ * A relationship or sighting event touching the candidate, on the subject side of a rule or not.
  * - A relationship rule is re-checked when the relationship type is one of its types (or it names none)
  *   and the candidate sits on its subject_side end, or when the relationship is one of the candidate's own
  *   relationships its dynamic group on the subject side reads (a subject trigger with the candidate among the
@@ -287,7 +286,7 @@ const rulesOfRelationshipEvent = (
 };
 
 /**
- * Row "Container ..., candidate among its objects" of spec §2.3.2, with the second step: the container rules (see
+ * A container event for a candidate among its objects, with the second step: the container rules (see
  * rulesOfAffectedKind), and the relationship rules whose dynamic group on the subject side reads the membership of
  * the container (a subject trigger fired by the container). An AND criterion re-checks all its rules when one of
  * these is.
@@ -315,18 +314,18 @@ const rulesOfContainerEvent = (
 };
 
 /**
- * List the rules a batch element can affect for one candidate, per spec §2.3.2. Only the criteria whose
+ * List the rules a batch element can affect for one candidate. Only the criteria whose
  * subject_types include the candidate's type (parent types followed) are considered.
  *
  * The candidate is the entity considered, the element is the batch element that made it a candidate:
  * - element is the candidate itself (entity or container event): entity rules, plus every rule of an AND
  *   criterion holding an entity rule; nothing when the element is deleted (its in-pir goes with it);
  * - element is a relationship or sighting: see rulesOfRelationshipEvent. A candidate on the other end of
- *   a relationship rule gets nothing from it (Review Focus 1);
+ *   a relationship rule gets nothing from it;
  * - element is a container, candidate among its (added or removed) objects: see rulesOfContainerEvent.
  *
- * The row "Entity create / update, entity on the other end of a relationship rule with dynamicFrom /
- * dynamicTo" (D24) is not handled here: the entity is not the subject of that rule, so this function returns
+ * An entity created or updated on the other end of a relationship rule with dynamicFrom / dynamicTo is not
+ * handled here: the entity is not the subject of that rule, so this function returns
  * nothing for it. The batch engine expands it (the subject ends of the entity's relationships of the rule's
  * type become candidates, re-checked through their relationship rule).
  *

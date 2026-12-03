@@ -22,14 +22,15 @@ import type { BasicStoreObject, BasicStoreRelation } from '../../../types/store'
 import { FilterMode, type PirFlagElementInput, type PirUnflagElementInput } from '../../../generated/graphql';
 import type { BasicStoreRelationPir, ParsedPir, ParsedPirCriterion, ParsedPirRule, PirExplanation, PirSubjectSide } from '../pir-types';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
+import { isSameExplanation } from '../pir-utils';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
 import { type PirEngineMetrics, setAsideRuleCounters, snapshotRuleCounters, timeElastic } from './pir-engine-metrics';
 import { collectCandidates, containerChangedObjectIds, containerMembershipChangedObjectIds, prepareBatch } from './pir-engine-batch';
-import { buildPirRuleProfiles, ruleProfileKey, rulesToRecheck } from './pir-engine-rules';
+import { buildPirRuleProfiles, getRuleProfile, rulesToRecheck } from './pir-engine-rules';
 import { isTypeMatching } from './pir-engine-type-matching';
 import { changedOtherEndSources, isContainerTrigger, type OtherEndReach } from './pir-engine-second-step';
 import { mergePendingExplanations, type PendingDecisions } from './pir-engine-pending';
-import { type Evidence, evaluateRule, isRelationshipPayloadAnswerable, PIR_ENGINE_IDS_CHUNK, type RuleResult } from './pir-engine-evaluate';
+import { type Evidence, evaluateRule, isRelationshipPayloadAnswerable, PIR_ENGINE_IDS_CHUNK, RELATIONSHIP_QUERY_TYPES, type RuleResult } from './pir-engine-evaluate';
 import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../utils/access';
 import { getFullFilterKeyTestersMap } from '../../../utils/filtering/filtering-stix/stix-testers';
 import { STIX_RESOLUTION_MAP_PATHS } from '../../../utils/filtering/filtering-resolution';
@@ -37,8 +38,6 @@ import { extractFilterGroupValues } from '../../../utils/filtering/filtering-uti
 import { fullRelationsList, internalFindByIds } from '../../../database/middleware-loader';
 import { getEntitiesMapFromCache } from '../../../database/cache';
 import { ENTITY_TYPE_RESOLVED_FILTERS } from '../../../schema/stixDomainObject';
-import { ABSTRACT_STIX_CORE_RELATIONSHIP } from '../../../schema/general';
-import { STIX_SIGHTING_RELATIONSHIP } from '../../../schema/stixSightingRelationship';
 import { RELATION_IN_PIR } from '../../../schema/internalRelationship';
 import { DATABASE_ERROR } from '../../../config/errors';
 import { logApp } from '../../../config/conf';
@@ -52,7 +51,7 @@ export interface PirDecision {
 }
 
 // Why a candidate is one: the entity's own event, a relationship or sighting touching it, a container holding it,
-// or an entity on the other end of one of its relationships, read by dynamicFrom / dynamicTo (D24).
+// or an entity on the other end of one of its relationships, read by dynamicFrom / dynamicTo.
 type CandidateSourceKind = 'self' | 'relationship' | 'container' | 'other-end';
 
 interface CandidateSource {
@@ -67,14 +66,11 @@ interface CandidateEntry {
   criterionIds: Set<string>;
 }
 
-// Rule evaluation order inside a criterion (spec §2.3.1): from the candidate alone, then from the payload, then
+// Rule evaluation order inside a criterion, cheapest first: from the candidate alone, then from the payload, then
 // from Elasticsearch.
 const RANK_CANDIDATE = 0;
 const RANK_PAYLOAD = 1;
 const RANK_ELASTIC = 2;
-
-// Relationship rules read STIX core relationships and sightings.
-const RELATIONSHIP_QUERY_TYPES = [ABSTRACT_STIX_CORE_RELATIONSHIP, STIX_SIGHTING_RELATIONSHIP];
 
 // Filter keys whose values the payload check resolves through the resolved-filters cache.
 const CACHE_RESOLVED_KEYS = Object.keys(STIX_RESOLUTION_MAP_PATHS);
@@ -114,18 +110,6 @@ export const toPirUnflagElementInput = (decision: PirDecision): PirUnflagElement
 const elementEndId = (element: BatchElement, side: PirSubjectSide) => (side === 'from' ? element.fromId : element.toId);
 
 /**
- * Get the profile of a rule, built for the PIR of the batch.
- *
- * @param profiles The profiles by rule key.
- * @param criterion The criterion.
- * @param ruleIndex The position of the rule in the criterion.
- * @returns The profile.
- */
-const profileOf = (profiles: Map<string, RuleProfile>, criterion: ParsedPirCriterion, ruleIndex: number) => {
-  return profiles.get(ruleProfileKey(criterion.id, ruleIndex)) as RuleProfile;
-};
-
-/**
  * Step 1: resolve the objects of the containers of the batch, collected as standard ids, one query per chunk.
  *
  * @param context To call internal stuff.
@@ -159,7 +143,7 @@ const resolveContainerObjects = async (
 
 /**
  * Step 1: collect the candidates of the batch and why each one is a candidate. Entities deleted in the batch are
- * left out: deleting an entity deletes its in-pir relationships (spec §2.3.2).
+ * left out: deleting an entity deletes its in-pir relationships.
  * The changed objects of a container are candidates when some criterion has a container rule (see
  * containerChangedObjectIds), or else the objects whose membership changed when the container fires a subject trigger
  * (second step: a relationship rule reading the membership of its subject in that container, see
@@ -305,7 +289,7 @@ const ruleQueryTypes = (rule: ParsedPirRule): string[] => {
 };
 
 /**
- * Step 2, expansion of one reach of a rule (D24 and second step): the related entities the rule reads may change its
+ * Step 2, expansion of one reach of a rule (first and second step): the related entities the rule reads may change its
  * answer for the subjects linked to them. Those related entities (the ends) are:
  * - the entities of the batch (not deleted) whose type fits the other-end types of the reach: their own attributes
  *   and references changed (first step);
@@ -387,7 +371,7 @@ const expandReach = async (
 };
 
 /**
- * Step 2, other-end expansion of relationship rules (D24 and second step): the related entity is the end of a
+ * Step 2, other-end expansion of relationship rules (first and second step): the related entity is the end of a
  * relationship rule read by dynamicFrom / dynamicTo, opposite the subject side. The rule's relationships are listed
  * (see expandReach), the subject on its subject side.
  *
@@ -411,7 +395,7 @@ const expandOtherEnds = async (
   for (const criterion of pir.pir_criteria) {
     for (const [ruleIndex, rule] of criterion.rules.entries()) {
       const subjectSide = rule.subject_side;
-      const [reach] = profileOf(profiles, criterion, ruleIndex).otherEndReaches;
+      const [reach] = getRuleProfile(profiles, criterion.id, ruleIndex).otherEndReaches;
       if (rule.kind !== 'relationship' || !subjectSide || !reach) {
         continue;
       }
@@ -432,8 +416,8 @@ const expandOtherEnds = async (
 
 /**
  * Step 3: select the criteria to re-check per candidate. A criterion is re-checked when the batch can affect at
- * least one of its rules for the candidate (spec §2.3.2). All its rules are then evaluated, so that its explanation
- * is complete (D7). Other-end sources already selected their criterion (step 2).
+ * least one of its rules for the candidate. All its rules are then evaluated, so that its explanation, replaced as
+ * a whole, is complete. Other-end sources already selected their criterion (step 2).
  *
  * @param pir The PIR.
  * @param profiles The rule profiles.
@@ -506,7 +490,7 @@ const ruleRank = async (context: AuthContext, rule: ParsedPirRule, profile: Rule
 };
 
 /**
- * Order the rules of a criterion cheap-first (spec §2.3.1), ties kept in rule order.
+ * Order the rules of a criterion cheap-first, ties kept in rule order.
  *
  * @param context To call internal stuff.
  * @param criterion The criterion.
@@ -519,7 +503,7 @@ const ruleOrderOf = async (
   profiles: Map<string, RuleProfile>,
 ): Promise<number[]> => {
   const ranks = await Promise.all(criterion.rules.map((rule, ruleIndex) => {
-    return ruleRank(context, rule, profileOf(profiles, criterion, ruleIndex));
+    return ruleRank(context, rule, getRuleProfile(profiles, criterion.id, ruleIndex));
   }));
 
   return criterion.rules
@@ -528,8 +512,8 @@ const ruleOrderOf = async (
 };
 
 /**
- * Tell if a rule's payload check can decide "not satisfied" for a criterion (ruling R-T4-2), apart from the
- * candidate's own state:
+ * Tell if a rule's payload check can decide "not satisfied" for a criterion without an Elasticsearch query, apart
+ * from the candidate's own state:
  * - it is a relationship or container rule (an entity payload answers exactly anyway);
  * - neither the rule nor, in an AND criterion, another rule reads relationships of the subject through its dynamic
  *   group on the subject side (subject triggers, second step): a relationship or container of the batch can then
@@ -561,7 +545,7 @@ const canPayloadDecideNo = (
   }
   const hasSubjectTriggers = criterion.rules.some((_, index) => {
     return (index === ruleIndex || criterion.mode === 'and')
-      && profileOf(profiles, criterion, index).subjectTriggers.length > 0;
+      && getRuleProfile(profiles, criterion.id, index).subjectTriggers.length > 0;
   });
   if (hasSubjectTriggers) {
     return false;
@@ -586,7 +570,7 @@ const canPayloadDecideNo = (
       return true;
     }
     if (other.kind === 'entity') {
-      return profileOf(profiles, criterion, otherIndex).regardingOfTypes.length === 0;
+      return getRuleProfile(profiles, criterion.id, otherIndex).regardingOfTypes.length === 0;
     }
 
     return other.kind !== rule.kind
@@ -631,36 +615,12 @@ export const toExplanation = (criterionId: string, evidence: Evidence[]): PirExp
 });
 
 /**
- * Tell if two explanations of a criterion hold the same dependencies (elements and authors), in any order.
- *
- * @param explanation The new explanation.
- * @param current The current explanation.
- * @returns True if nothing changed.
- */
-export const isSameExplanation = (explanation: PirExplanation, current: PirExplanation) => {
-  /**
-   * Turn the dependencies of an explanation into comparable keys.
-   *
-   * @param item The explanation.
-   * @returns The keys, as a set.
-   */
-  const keysOf = (item: PirExplanation) => new Set(item.dependencies.map((dependency) => {
-    return `${dependency.element_id}|${dependency.author_id ?? ''}`;
-  }));
-  const keys = keysOf(explanation);
-  const currentKeys = keysOf(current);
-
-  return keys.size === currentKeys.size
-    && [...keys].every((key) => currentKeys.has(key));
-};
-
-/**
- * Step 4: evaluate one criterion for its candidates, its rules in cheap-first order (spec §2.3.1).
+ * Step 4: evaluate one criterion for its candidates, its rules in cheap-first order.
  * - Under AND (short-circuit): each rule only runs for the candidates every previous rule satisfied, so a candidate
  *   failing a cheap rule is not sent to Elasticsearch for the others. A matched candidate has the evidence of all
  *   the rules.
  * - Under OR: every rule runs for every candidate, and the evidence of all the satisfied rules is merged. The
- *   explanation is rebuilt whole on each check (D7), whichever rules the batch affected and whichever path answered
+ *   explanation is rebuilt whole on each check, whichever rules the batch affected and whichever path answered
  *   them, so it does not change from one batch to the next when the data does not.
  *
  * @param context To call internal stuff.
@@ -696,7 +656,7 @@ const evaluateCriterion = async (
       pir,
       criterion,
       ruleIndex,
-      profileOf(profiles, criterion, ruleIndex),
+      getRuleProfile(profiles, criterion.id, ruleIndex),
       pending,
       elements,
       metrics,
@@ -833,22 +793,22 @@ const evaluateCriterionIsolatingErrors = async (
 };
 
 /**
- * Evaluate a batch of stream events for a PIR, and decide what to flag and unflag (spec §2.3.1).
+ * Evaluate a batch of stream events for a PIR, and decide what to flag and unflag.
  * 1. Prepare the batch and collect the candidates; resolve the container objects.
- * 2. Other-end expansion (D24 and second step): the subjects linked, through a relationship rule reading that end
+ * 2. Other-end expansion (first and second step): the subjects linked, through a relationship rule reading that end
  *    with dynamicFrom / dynamicTo, to an entity of the batch or to an end whose relationships the rule reads changed
  *    in the batch, become candidates for that rule's criterion.
- * 3. Select the criteria to re-check per candidate (spec §2.3.2); all rules of a selected criterion are evaluated.
+ * 3. Select the criteria to re-check per candidate; all rules of a selected criterion are evaluated.
  * 5. Read the current explanations of the candidates (before step 4, which uses them to gate payload checks): those
  *    stored in Elasticsearch, with the decisions already pushed to the queue and maybe not applied yet on top
- *    (options.pending, ruling R-T5-2). Both the decisions and the gate read this merged view.
+ *    (options.pending). Both the decisions and the gate read this merged view.
  * 4. Evaluate each criterion once over all its candidates, rules in cheap-first order (short-circuit under AND only,
  *    every rule under OR), and build one explanation per matched (candidate, criterion) from the evidence of all its
  *    satisfied rules, dependencies deduplicated by element.
  * 6. Decide per candidate: flag a matched criterion whose explanation changed (unchanged ones are only counted),
  *    unflag a criterion that no longer matches and is in the current explanations.
  *
- * payloadDecidesNo (ruling R-T4-2) is set for a (criterion, rule, candidate) when the rule allows it (see
+ * payloadDecidesNo is set for a (criterion, rule, candidate) when the rule allows it (see
  * canPayloadDecideNo), the candidate is not currently flagged for the criterion, and every source of the candidate
  * is one of the rule's own objects in the batch.
  *

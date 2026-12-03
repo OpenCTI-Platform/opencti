@@ -98,4 +98,29 @@ describe('extractRestrictingRelationshipTypes', () => {
 
     expect(extractRestrictingRelationshipTypes(group)).toEqual([]);
   });
+
+  it('keeps the types of the first member when the AND members have no type in common', () => {
+    const group = buildGroup(FilterMode.And, [buildFilter('entity_type', ['uses'])], [
+      buildGroup(FilterMode.And, [buildFilter('entity_type', ['targets'])]),
+    ]);
+
+    expect(extractRestrictingRelationshipTypes(group)).toEqual(['uses']);
+  });
+
+  it('reads a filter whose key is stored as a string', () => {
+    const group = buildGroup(FilterMode.And, [{
+      ...buildFilter('entity_type', ['uses']),
+      key: 'entity_type',
+    } as unknown as Filter]);
+
+    expect(extractRestrictingRelationshipTypes(group)).toEqual(['uses']);
+  });
+
+  it('reads an empty nested group as no condition', () => {
+    const group = buildGroup(FilterMode.And, [buildFilter('entity_type', ['uses'])], [
+      buildGroup(FilterMode.And, []),
+    ]);
+
+    expect(extractRestrictingRelationshipTypes(group)).toEqual(['uses']);
+  });
 });

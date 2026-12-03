@@ -153,6 +153,15 @@ describe('userMerge filter remapping', () => {
 describe('userMerge PIR criteria remapping', () => {
   const target = USER_MERGE_FILTER_TARGETS.find((entry) => entry.shape === 'criteria-array')!;
   const candidateOf = (criteria: unknown[]) => ({ id: 'pir-1', index: 'opencti_internal_objects', source: { [target.path]: criteria } });
+
+  /**
+   * Build a stored criterion.
+   *
+   * @param id The id of the criterion.
+   * @param rules The rules of the criterion.
+   * @param weight The weight of the criterion.
+   * @returns The criterion.
+   */
   const criterionOf = (id: string, rules: PirRule[], weight = 1): PirCriterion => ({
     id,
     name: `Criterion ${id}`,
@@ -161,6 +170,13 @@ describe('userMerge PIR criteria remapping', () => {
     mode: 'and',
     rules,
   });
+
+  /**
+   * Read the criteria written by a remapping.
+   *
+   * @param result The update the remapping returned.
+   * @returns The criteria of the update.
+   */
   const rulesOf = (result: unknown) => (result as { doc: Record<string, PirCriterion[]> }).doc[target.path];
 
   it('should remap the user id held by the filters of every rule, whatever its kind', () => {
@@ -196,6 +212,22 @@ describe('userMerge PIR criteria remapping', () => {
   it('should report an unreadable rule filter instead of rewriting it', () => {
     const criterion = criterionOf('c1', [{ kind: 'entity', filters: `{ broken ${SOURCE}` }]);
     expect(rewriteUserInPirCriteria(candidateOf([criterion]), target, SOURCE, TARGET)).toEqual('unparsable');
+  });
+
+  it('should report a rule filter mentioning the id as free text instead of rewriting it', () => {
+    const criterion = criterionOf('c1', [{ kind: 'entity', filters: filterGroup([`created by ${SOURCE}`], 'name') }]);
+    expect(rewriteUserInPirCriteria(candidateOf([criterion]), target, SOURCE, TARGET)).toEqual('textual');
+  });
+
+  it('should keep a criterion without rules as it is', () => {
+    const oldShape = {
+      filters: filterGroup([SOURCE]),
+      weight: 1,
+    };
+    const candidate = candidateOf([oldShape, criterionOf('c1', [{ kind: 'entity', filters: filterGroup([SOURCE]) }])]);
+    const criteria = rulesOf(rewriteUserInPirCriteria(candidate, target, SOURCE, TARGET));
+    expect(criteria[0]).toEqual(oldShape);
+    expect(criteria[1]).toEqual(criterionOf('c1', [{ kind: 'entity', filters: filterGroup([TARGET]) }]));
   });
 
   it('should leave a PIR that does not name the source alone', () => {

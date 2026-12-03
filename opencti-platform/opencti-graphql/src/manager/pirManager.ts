@@ -34,10 +34,9 @@ import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
 import type { PirFlagElementInput, PirUnflagElementInput } from '../generated/graphql';
 import { evaluatePirBatch, toPirFlagElementInput, toPirUnflagElementInput } from '../modules/pir/engine/pir-engine';
 import { newPirEngineMetrics, reportPirBatchMetrics } from '../modules/pir/engine/pir-engine-metrics';
-import { buildPirRuleProfiles, ruleProfileKey } from '../modules/pir/engine/pir-engine-rules';
+import { buildPirRuleProfiles, getRuleProfile } from '../modules/pir/engine/pir-engine-rules';
 import { createPirPendingDecisions } from '../modules/pir/engine/pir-engine-pending';
 import { isRelationshipPayloadAnswerable, payloadMatchedFilters } from '../modules/pir/engine/pir-engine-evaluate';
-import type { RuleProfile } from '../modules/pir/engine/pir-engine-types';
 import { getConnectorQueueSize } from '../modules/connector/connector-rabbitmq';
 import conf, { booleanConf, logApp } from '../config/conf';
 
@@ -139,7 +138,7 @@ const checkPirStreamMatchability = async (context: AuthContext, pir: ParsedPir):
   }];
   for (const [criterionIndex, criterion] of pir.pir_criteria.entries()) {
     for (const [ruleIndex, rule] of criterion.rules.entries()) {
-      const profile = profiles.get(ruleProfileKey(criterion.id, ruleIndex)) as RuleProfile;
+      const profile = getRuleProfile(profiles, criterion.id, ruleIndex);
       // The same test as the engine: a relationship rule with dynamicFrom / dynamicTo is answered from the payload
       // too, matched with its dynamic filters replaced once they are looked up.
       const payloadAnswerable = rule.kind === 'relationship'
@@ -282,7 +281,7 @@ const forgetAppliedPendingDecisions = async (context: AuthContext, pir: BasicSto
 /**
  * Stream events handler of a PIR: evaluate the batch (evaluatePirBatch), push the flags and unflags to the queue of
  * the PIR, then log the metrics of the batch (with failed: true when it fails). Every pushed decision is kept as
- * pending until the queue of the PIR is drained, and the next batches evaluate on top of it (ruling R-T5-2).
+ * pending until the worker has applied it, and the next batches evaluate on top of it.
  * An error fails the batch: the PIR cursor does not move, and the batch is read again on the next run.
  *
  * @param context To call internal stuff.

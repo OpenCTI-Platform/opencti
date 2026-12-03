@@ -25,7 +25,7 @@ export interface BatchElement {
   kind: ElementKind;
   // OpenCTI type, from the OpenCTI extension of the payload.
   entityType: string;
-  // Delete event, or negative (false positive) sighting (D21).
+  // Delete event, or negative (false positive) sighting: never evidence.
   deleted: boolean;
   // Payload of the last event of the element in the batch.
   stix: StixObject;
@@ -63,14 +63,15 @@ export interface RuleProfile {
   // The rule uses a text operator (search, contains, starts_with...): it is never answered from a payload, whatever
   // its other keys.
   hasTextOperator: boolean;
-  // Entity rule using only ids and entity_type: the candidate alone answers it (D19).
+  // Entity rule using only ids and entity_type: the candidate alone answers it.
   idsOnly: boolean;
   // Values of entity_type in a relationship rule.
   relationshipTypes: string[];
-  // Relationship rules: every end read by a dynamic key, 'from' for dynamicFrom and 'to' for dynamicTo (D24).
+  // Relationship rules: every end read by a dynamic key, 'from' for dynamicFrom and 'to' for dynamicTo.
   // An end may be the subject side: its lookup is then on the subject end.
   dynamicEnds: Array<'from' | 'to'>;
-  // Relationship types read by regardingOf / dynamicRegardingOf in an entity rule (absence, D9).
+  // Relationship types read by regardingOf / dynamicRegardingOf in an entity rule: a relationship of such a type
+  // touching the candidate, created or deleted, re-checks the rule.
   regardingOfTypes: string[];
   // Relationship rules: how the rule reaches its subjects from the end opposite the subject side, and the
   // relationships of that end it reads (see readOtherEndReaches).

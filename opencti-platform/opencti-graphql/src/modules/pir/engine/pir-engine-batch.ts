@@ -64,7 +64,7 @@ const elementKindOf = (entityType: string): ElementKind | null => {
 };
 
 /**
- * List the objects of a container payload, inferred references included (D20).
+ * List the objects of a container payload, inferred references included: the container holds those objects too.
  *
  * @param stix The container payload.
  * @returns The standard ids of its objects.
@@ -135,7 +135,10 @@ const isPathUnder = (path: string, root: string) => path === root || path.starts
  * known (the reverse patch of a container was replayed).
  */
 const readUpdateChanges = (stix: StixObject, event: UpdateEvent, kind: ElementKind) => {
-  const { patch, reverse_patch: reversePatch } = event.context ?? {};
+  const {
+    patch,
+    reverse_patch: reversePatch,
+  } = event.context ?? {};
   if (!patch || !reversePatch) {
     return {
       objectIdsChanged: [],
@@ -186,7 +189,7 @@ const readUpdateChanges = (stix: StixObject, event: UpdateEvent, kind: ElementKi
 
 /**
  * Turn a stream event into a batch element, or null if the engine ignores it.
- * A negative sighting (false positive) is a deleted element (D21).
+ * A negative sighting (false positive) is a deleted element: it never counts as evidence.
  *
  * @param event The stream event.
  * @returns The batch element of the event.
