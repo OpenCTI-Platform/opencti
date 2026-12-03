@@ -145,6 +145,12 @@ describe('computeAuditTypes — audit log-type authorization', () => {
     expect(computeAuditTypes(knowledgeAndSecurityUser, ['Internal-Object', ENTITY_TYPE_HISTORY])).toEqual([ENTITY_TYPE_HISTORY]);
   });
 
+  // The aggregations accept null entries in their types ([String])
+  it('ignores the null requested types', () => {
+    expect(computeAuditTypes(securityUser, [null, ENTITY_TYPE_ACTIVITY])).toEqual([ENTITY_TYPE_ACTIVITY]);
+    expect(computeAuditTypes(orgAdmin, [null, undefined])).toEqual([ENTITY_TYPE_HISTORY]);
+  });
+
   it('removes the types that are not audit types', () => {
     expect(computeAuditTypes(knowledgeAndSecurityUser, ['test', 'Report', ENTITY_TYPE_HISTORY])).toEqual([ENTITY_TYPE_HISTORY]);
     // Nothing left to query
@@ -244,6 +250,11 @@ describe('auditsNumber — applies computeAuditTypes', () => {
     expect(() => auditsNumber(context, orgAdmin, { unique: true, field: 'context_data.message', types: [ENTITY_TYPE_ACTIVITY] }))
       .toThrowError();
     expect(elCardinalityCount).not.toHaveBeenCalled();
+  });
+
+  it('counts the requested types, ignoring the null ones', async () => {
+    await auditsNumber(context, securityUser, { field: 'context_data.message', types: [null, ENTITY_TYPE_ACTIVITY] });
+    expect(elCount.mock.calls[0][3].types).toEqual([ENTITY_TYPE_ACTIVITY]);
   });
 
   it('forwards Activity to elCardinalityCount for an authorized security user', async () => {

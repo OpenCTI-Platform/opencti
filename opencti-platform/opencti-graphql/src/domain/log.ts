@@ -49,9 +49,24 @@ const toAuditTypes = (requestedTypes: string[]): string[] => {
   return R.uniq(types);
 };
 
-export const computeAuditTypes = (user: AuthUser, requestedTypes?: string[] | null): string[] => {
-  let types = requestedTypes && requestedTypes.length > 0
-    ? toAuditTypes(requestedTypes)
+/**
+ * Gives the log types an audit query reads: the requested ones, narrowed to the ones the user can see.
+ *
+ * - History needs the knowledge capability (`KNOWLEDGE`), Activity the security activity one (`SETTINGS_SECURITYACTIVITY`).
+ * - The requested types are read as `toAuditTypes` reads them: whatever their case, keeping only the audit types.
+ * - Null entries are ignored: the aggregations accept them in their types (`[String]`).
+ * - Without any type requested, the default is Activity for a user with the security activity capability,
+ *   History otherwise.
+ *
+ * @param user The user making the query.
+ * @param requestedTypes The types requested by the query, if any.
+ * @returns The log types to query, as registered, never empty.
+ * @throws ForbiddenAccess When none of the requested types (or of the default ones) can be seen by the user.
+ */
+export const computeAuditTypes = (user: AuthUser, requestedTypes?: (string | null | undefined)[] | null): string[] => {
+  const requested = (requestedTypes ?? []).filter((type): type is string => !!type);
+  let types = requested.length > 0
+    ? toAuditTypes(requested)
     : (isUserHasCapability(user, SETTINGS_SECURITYACTIVITY) ? [ENTITY_TYPE_ACTIVITY] : [ENTITY_TYPE_HISTORY]);
   if (!isUserHasCapability(user, KNOWLEDGE)) {
     types = types.filter((t) => t !== ENTITY_TYPE_HISTORY);
@@ -107,7 +122,7 @@ export const auditsMultiTimeSeries = (context: AuthContext, user: AuthUser, args
 
 // Same capabilities and restrictions as auditsMultiTimeSeries: the types the user can see, with the history filtering
 export const auditsTimeSeriesBreakdown = (context: AuthContext, user: AuthUser, args: QueryAuditsTimeSeriesBreakdownArgs) => {
-  const types = computeAuditTypes(user, args.types?.filter((type): type is string => !!type));
+  const types = computeAuditTypes(user, args.types);
   return timeSeriesBreakdownHistory(context, user, { ...args, types, historyFiltering: true });
 };
 
