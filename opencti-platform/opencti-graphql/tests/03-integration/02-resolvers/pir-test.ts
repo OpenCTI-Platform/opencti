@@ -134,6 +134,52 @@ const MALWARE_QUERY = gql`
   }
 `;
 
+const ADD_MALWARE_QUERY = gql`
+  mutation malwareAdd($input: MalwareAddInput!) {
+    malwareAdd(input: $input) {
+      id
+    }
+  }
+`;
+
+const DELETE_MALWARE_QUERY = gql`
+  mutation malwareDelete($id: ID!) {
+    malwareEdit(id: $id) {
+      delete
+    }
+  }
+`;
+
+const ADD_REPORT_QUERY = gql`
+  mutation reportAdd($input: ReportAddInput!) {
+    reportAdd(input: $input) {
+      id
+    }
+  }
+`;
+
+const DELETE_REPORT_QUERY = gql`
+  mutation reportDelete($id: ID!) {
+    reportEdit(id: $id) {
+      delete
+    }
+  }
+`;
+
+const PIR_CONTAINERS_QUERY = gql`
+  query pirContainers($id: ID!) {
+    pir(id: $id) {
+      pirContainers {
+        edges {
+          node {
+            id
+          }
+        }
+      }
+    }
+  }
+`;
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 describe('PIR resolver standard behavior', () => {
@@ -351,6 +397,14 @@ describe('PIR resolver standard behavior', () => {
       filterGroups: [],
       filters: [{ key: ['regardingOf'], values: [{ key: 'id', values: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] }] }],
     };
+
+    /**
+     * Create a threat landscape PIR through the API.
+     *
+     * @param pirFilters The filters of the PIR.
+     * @param criterionFilters The filters of the rule of its only criterion.
+     * @returns The result of the mutation.
+     */
     const addPir = (pirFilters: typeof validFilters | typeof invalidFilters, criterionFilters: typeof validFilters) => queryAsAdmin({
       query: CREATE_QUERY,
       variables: {
@@ -1138,6 +1192,178 @@ describe('PIR resolver standard behavior', () => {
         `,
         variables: { id: legacyPirId },
       });
+    });
+  });
+
+  describe('pir analyses', () => {
+    const PIR_DELETE_QUERY = gql`
+      mutation pirDelete($id: ID!) {
+        pirDelete(id: $id)
+      }
+    `;
+    const PIR_FLAG_QUERY = gql`
+      mutation pirFlagElement($id: ID!, $input: PirFlagElementInput!) {
+        pirFlagElement(id: $id, input: $input)
+      }
+    `;
+
+    /**
+     * Create a malware.
+     *
+     * @param name The name of the malware.
+     * @returns The id of the malware.
+     */
+    const addMalware = async (name: string): Promise<string> => {
+      const result = await queryAsAdmin({
+        query: ADD_MALWARE_QUERY,
+        variables: { input: { name } },
+      });
+      return result.data?.malwareAdd.id;
+    };
+
+    /**
+     * Create a report containing the given entities.
+     *
+     * @param name The name of the report.
+     * @param objects The ids of the entities the report contains.
+     * @returns The id of the report.
+     */
+    const addReport = async (name: string, objects: string[]): Promise<string> => {
+      const result = await queryAsAdmin({
+        query: ADD_REPORT_QUERY,
+        variables: {
+          input: {
+            name,
+            published: '2026-01-01T00:00:00.000Z',
+            report_types: ['threat-report'],
+            objects,
+          },
+        },
+      });
+      return result.data?.reportAdd.id;
+    };
+
+    /**
+     * Create a PIR whose only criterion is an entity rule on the given filters.
+     *
+     * @param name The name of the PIR.
+     * @param filters The filters of the rule.
+     * @returns The id of the PIR and the id of its criterion.
+     */
+    const addPirWithRule = async (name: string, filters: object) => {
+      const result = await queryAsAdmin({
+        query: gql`
+          mutation PirAdd($input: PirAddInput!) {
+            pirAdd(input: $input) {
+              id
+              pir_criteria {
+                id
+              }
+            }
+          }
+        `,
+        variables: {
+          input: {
+            name,
+            pir_type: PirType.ThreatCustom,
+            pir_rescan_days: 0,
+            pir_filters: { mode: FilterMode.And, filterGroups: [], filters: [] },
+            pir_criteria: [{
+              name: `${name} criterion`,
+              weight: 1,
+              subject_types: ['Malware'],
+              mode: FilterMode.And,
+              rules: [{ kind: PirRuleKind.Entity, filters }],
+            }],
+          },
+        },
+      });
+      expect(result.errors).toBeUndefined();
+      resetCacheForEntity(ENTITY_TYPE_PIR);
+      return {
+        pirId: result.data?.pirAdd.id as string,
+        criterionId: result.data?.pirAdd.pir_criteria[0].id as string,
+      };
+    };
+
+    /**
+     * List the ids of the containers of a PIR.
+     *
+     * @param pirId The id of the PIR.
+     * @returns The ids of its containers.
+     */
+    const listContainerIds = async (pirId: string): Promise<string[]> => {
+      const result = await queryAsAdmin({
+        query: PIR_CONTAINERS_QUERY,
+        variables: { id: pirId },
+      });
+      expect(result.errors).toBeUndefined();
+      return result.data?.pir.pirContainers.edges.map((edge: { node: { id: string } }) => edge.node.id);
+    };
+
+    it('lists the report containing an entity referenced through regardingOf', async () => {
+      const referencedId = await addMalware('PIR analyses referenced malware');
+      const reportId = await addReport('PIR analyses referencing report', [referencedId]);
+      const otherReportId = await addReport('PIR analyses unrelated report', []);
+      const { pirId } = await addPirWithRule('PIR analyses regardingOf pir', {
+        mode: FilterMode.And,
+        filterGroups: [],
+        filters: [{
+          key: ['regardingOf'],
+          values: [
+            { key: 'relationship_type', values: ['uses'] },
+            { key: 'id', values: [referencedId] },
+          ],
+          operator: FilterOperator.Eq,
+          mode: FilterMode.Or,
+        }],
+      });
+      try {
+        const containerIds = await listContainerIds(pirId);
+        expect(containerIds).toContain(reportId);
+        expect(containerIds).not.toContain(otherReportId);
+      } finally {
+        await queryAsAdmin({ query: PIR_DELETE_QUERY, variables: { id: pirId } });
+        await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: reportId } });
+        await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: otherReportId } });
+        await queryAsAdmin({ query: DELETE_MALWARE_QUERY, variables: { id: referencedId } });
+      }
+    });
+
+    it('lists the report containing a flagged entity', async () => {
+      const flaggedId = await addMalware('PIR analyses flagged malware');
+      const reportId = await addReport('PIR analyses flagged report', [flaggedId]);
+      const otherReportId = await addReport('PIR analyses other flagged report', []);
+      const {
+        pirId,
+        criterionId,
+      } = await addPirWithRule('PIR analyses flagged pir', {
+        mode: FilterMode.And,
+        filterGroups: [],
+        filters: [{ key: ['entity_type'], values: ['Malware'], operator: FilterOperator.Eq, mode: FilterMode.Or }],
+      });
+      try {
+        expect(await listContainerIds(pirId)).not.toContain(reportId);
+        const flag = await queryAsAdmin({
+          query: PIR_FLAG_QUERY,
+          variables: {
+            id: pirId,
+            input: {
+              sourceId: flaggedId,
+              explanations: [{ criterion_id: criterionId, dependencies: [{ element_id: 'analyses-dependency' }] }],
+            },
+          },
+        });
+        expect(flag.errors).toBeUndefined();
+        const containerIds = await listContainerIds(pirId);
+        expect(containerIds).toContain(reportId);
+        expect(containerIds).not.toContain(otherReportId);
+      } finally {
+        await queryAsAdmin({ query: PIR_DELETE_QUERY, variables: { id: pirId } });
+        await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: reportId } });
+        await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: otherReportId } });
+        await queryAsAdmin({ query: DELETE_MALWARE_QUERY, variables: { id: flaggedId } });
+      }
     });
   });
 

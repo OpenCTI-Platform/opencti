@@ -28,7 +28,6 @@ import {
 import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type PirExplanation, type StoreEntityPir } from './pir-types';
 import {
   type EditInput,
-  type FilterGroup,
   FilterMode,
   type MemberAccessInput,
   type PirAddInput,
@@ -46,21 +45,15 @@ import { BUS_TOPICS, logApp } from '../../config/conf';
 import { deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
-import { computePirScore, parsePir, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
+import { computePirScore, extractPirReferencedIds, isSameExplanation, parsePir, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
 import { toLegacyFlagExplanations } from './pir-legacy';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
 import { validatePirCriteria } from './pir-validation';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
 import { ABSTRACT_STIX_REF_RELATIONSHIP, ENTITY_TYPE_CONTAINER } from '../../schema/general';
-import { addDynamicFromAndToToFilters, addFilter, extractFilterKeyValues, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
+import { addDynamicFromAndToToFilters, addFilter, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
 import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
-import {
-  INSTANCE_DYNAMIC_REGARDING_OF,
-  INSTANCE_REGARDING_OF,
-  OBJECT_CONTAINS_FILTER,
-  RELATION_TO_FILTER,
-  RELATION_TYPE_SUBFILTER,
-} from '../../utils/filtering/filtering-constants';
+import { INSTANCE_DYNAMIC_REGARDING_OF, INSTANCE_REGARDING_OF, OBJECT_CONTAINS_FILTER, RELATION_TYPE_SUBFILTER } from '../../utils/filtering/filtering-constants';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { editAuthorizedMembers } from '../../utils/authorizedMembers';
 import { isBypassUser, MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW } from '../../utils/access';
@@ -154,10 +147,8 @@ export const findPirContainers = async (
   opts?: EntityOptions<BasicStoreObject>,
 ) => {
   await checkEnterpriseEdition(context);
-  // fetch filters entities ids
-  // The ids come from the filters of every rule of every criterion.
-  const pirFilters: FilterGroup[] = pir.pir_criteria.flatMap((c) => c.rules.map((rule) => JSON.parse(rule.filters)));
-  const pirToIdFilterIds = pirFilters.flatMap((f) => extractFilterKeyValues(RELATION_TO_FILTER, f));
+  // fetch the ids referenced by the rules of every criterion
+  const pirReferencedIds = extractPirReferencedIds(parsePir(pir));
   // fetch the containers containing those ids or containing flagged entities ids
   const flaggedEntitiesFilter = {
     mode: FilterMode.And,
@@ -173,10 +164,13 @@ export const findPirContainers = async (
   const containsFilter = {
     mode: FilterMode.Or,
     filters: [
-      {
-        key: [OBJECT_CONTAINS_FILTER],
-        values: pirToIdFilterIds,
-      },
+      // a filter without value is invalid: skipped when the rules reference no id
+      ...(pirReferencedIds.length > 0
+        ? [{
+            key: [OBJECT_CONTAINS_FILTER],
+            values: pirReferencedIds,
+          }]
+        : []),
       {
         key: [INSTANCE_DYNAMIC_REGARDING_OF],
         values: [
@@ -272,23 +266,12 @@ export const updatePir = async (context: AuthContext, user: AuthUser, pirId: str
  * @returns True when storing next would change nothing.
  */
 const arePirExplanationsUnchanged = (current: PirExplanation[], next: PirExplanation[]): boolean => {
-  /**
-   * Stable string of a list of explanations.
-   *
-   * @param explanations The explanations to serialize.
-   * @returns A string identical for identical content.
-   */
-  const toKey = (explanations: PirExplanation[]) => JSON.stringify(
-    explanations
-      .map((explanation) => [
-        explanation.criterion.id,
-        explanation.dependencies
-          .map((dependency) => `${dependency.element_id}|${dependency.author_id ?? ''}`)
-          .sort(),
-      ] as const)
-      .sort(([id1], [id2]) => id1.localeCompare(id2)),
-  );
-  return toKey(current) === toKey(next);
+  return current.length === next.length
+    && next.every((explanation) => {
+      const currentExplanation = current.find((item) => item.criterion.id === explanation.criterion.id);
+
+      return !!currentExplanation && isSameExplanation(explanation, currentExplanation);
+    });
 };
 
 /**
@@ -408,7 +391,12 @@ export const pirFlagElement = async (
   }
   const pir = await getPirWithAccessCheck(context, user, pirStandardId);
 
-  const { sourceId, explanations: explanationInputs, relationshipId, matchingCriteria } = input;
+  const {
+    sourceId,
+    explanations: explanationInputs,
+    relationshipId,
+    matchingCriteria,
+  } = input;
   const isLegacy = !explanationInputs && !!relationshipId && !!matchingCriteria;
   if (!explanationInputs && !isLegacy) {
     throw FunctionalError('PIR flag input must have explanations', { pirId: pir.id });
@@ -492,7 +480,11 @@ export const pirUnflagElement = async (
   }
   const pir = await getPirWithAccessCheck(context, user, pirStandardId);
 
-  const { sourceId, criterionIds, relationshipId } = input;
+  const {
+    sourceId,
+    criterionIds,
+    relationshipId,
+  } = input;
   if (!criterionIds && !relationshipId) {
     throw FunctionalError('PIR unflag input must have criterionIds', { pirId: pir.id });
   }
