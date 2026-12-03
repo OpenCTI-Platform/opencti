@@ -37,7 +37,8 @@ const MatrixLinkedEntityPanel = ({ options, selectedIds, onChange }: MatrixLinke
         renderOption={(option) => (
           <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
             <ItemIcon type={option.entity_type} size="small" />
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{option.name}</span>
+            {/* The chip label: under one type heading, two entities of the same name differ only by their number. */}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{labels.get(option.id) ?? option.name}</span>
           </span>
         )}
       >

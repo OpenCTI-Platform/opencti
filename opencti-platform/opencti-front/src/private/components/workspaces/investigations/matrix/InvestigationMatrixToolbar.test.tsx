@@ -208,12 +208,12 @@ describe('InvestigationMatrixToolbar', () => {
     expect(onSettingsChange).toHaveBeenCalledWith({ expandAll: true });
   });
 
-  it('offers to collapse them all while they are expanded', async () => {
+  it('keeps its label and shows as pressed while they are expanded', async () => {
     const onSettingsChange = vi.fn();
     const { user } = renderToolbar({ onSettingsChange, settings: { ...DEFAULT_INVESTIGATION_MATRIX_SETTINGS, expandAll: true } });
-    const collapse = within(toolbar()).getByRole('button', { name: 'Collapse all' });
-    expect(collapse).toHaveAttribute('aria-pressed', 'true');
-    await user.click(collapse);
+    const expand = within(toolbar()).getByRole('button', { name: 'Expand all' });
+    expect(expand).toHaveAttribute('aria-pressed', 'true');
+    await user.click(expand);
     expect(onSettingsChange).toHaveBeenCalledWith({ expandAll: false });
   });
 

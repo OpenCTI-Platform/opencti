@@ -348,7 +348,7 @@ describe('InvestigationMatrix', () => {
       await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
 
       expect(await screen.findByRole('img', { name: 'Technique usage scale, 1 to 2' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Display the whole matrix' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Display only used techniques' })).toHaveAttribute('aria-pressed', 'true');
     });
 
     it('names scored cells after their linked entities', async () => {
@@ -374,9 +374,9 @@ describe('InvestigationMatrix', () => {
 
       await user.click(screen.getByRole('button', { name: 'Expand all' }));
       expect(await screen.findByText('T1002.001 - Sub')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Collapse all' })).toHaveAttribute('aria-pressed', 'true');
+      expect(screen.getByRole('button', { name: 'Expand all' })).toHaveAttribute('aria-pressed', 'true');
 
-      await user.click(screen.getByRole('button', { name: 'Collapse all' }));
+      await user.click(screen.getByRole('button', { name: 'Expand all' }));
       await waitFor(() => expect(screen.queryByText('T1002.001 - Sub')).toBeNull());
       expect(screen.getByRole('button', { name: 'Expand all' })).toHaveAttribute('aria-pressed', 'false');
     });
@@ -389,7 +389,7 @@ describe('InvestigationMatrix', () => {
       await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
       await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
 
-      expect(await screen.findByRole('button', { name: 'Collapse all' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Expand all' })).toHaveAttribute('aria-pressed', 'true');
       expect(await screen.findByText('T1002.001 - Sub')).toBeInTheDocument();
     });
   });
@@ -623,6 +623,25 @@ describe('InvestigationMatrix', () => {
       await user.click(within(picked).getByRole('button', { name: /APT A \(Malware\)/ }));
       expect(within(picked).getAllByRole('listitem').map((chip) => chip.textContent)).toEqual(['APT A (Intrusion Set)']);
       expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').linkedEntityIds).toEqual(['is-a']);
+    });
+
+    it('tells apart in the list two entities of the same name and type, as their chips do', async () => {
+      const objects = [
+        ...FILTER_OBJECTS,
+        malware('malware--apt-a', 'APT A'),
+        malware('malware--apt-a-2', 'APT A'),
+        uses('rel-4', 'malware--apt-a', SUB_ID),
+        uses('rel-5', 'malware--apt-a-2', SUB_ID),
+      ];
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      await user.click(filterButton('Filter by linked entity'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      await user.click(within(panel).getByRole('combobox', { name: 'Filter by linked entity' }));
+      await user.keyboard('APT A');
+      const list = await screen.findByRole('listbox', { name: 'Filter by linked entity' });
+      expect(within(list).getAllByRole('option').map((option) => option.textContent))
+        .toEqual(['APT A (Intrusion Set)', 'APT A (Malware)', 'APT A (Malware) (2)']);
     });
 
     it('counts in its badge only the picked linked entities still in the investigation', async () => {

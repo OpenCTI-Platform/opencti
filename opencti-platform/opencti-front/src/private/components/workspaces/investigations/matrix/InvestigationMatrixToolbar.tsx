@@ -124,8 +124,6 @@ const InvestigationMatrixToolbar = ({
     });
   }
 
-  const onlyUsedLabel = onlyUsed ? t_i18n('Display the whole matrix') : t_i18n('Display only used techniques');
-  const expandAllLabel = expandAll ? t_i18n('Collapse all') : t_i18n('Expand all');
   let heatmapReason: string | undefined;
   if (!hasScores) heatmapReason = heatmapDisabledReason ?? t_i18n('No attack pattern is linked to an entity in this investigation');
 
@@ -159,14 +157,14 @@ const InvestigationMatrixToolbar = ({
             </Select>
           </div>
           <GraphToolbarItem
-            title={onlyUsedLabel}
+            title={t_i18n('Display only used techniques')}
             Icon={<Icon name="eye" />}
             pressed={onlyUsed}
             disabled={isEmpty}
             onClick={() => onSettingsChange({ onlyUsed: !onlyUsed })}
           />
           <GraphToolbarItem
-            title={expandAllLabel}
+            title={t_i18n('Expand all')}
             Icon={expandAll ? <UnfoldLessOutlined {...ICON} /> : <UnfoldMoreOutlined {...ICON} />}
             pressed={expandAll}
             disabled={isEmpty}

@@ -29,10 +29,17 @@ const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniq
   // The usage before the filters, scored once per investigation load.
   const unfilteredUsage = useMemo(() => scoreLinks(links), [links]);
   // Filtered on every filter but the minimum frequency, which applies after scoring: moving the slider neither
-  // filters nor scores the links again. A new filter field must be added here.
+  // filters nor scores the links again. The compiler asks for any new filter field here, optional ones too.
   const { disabledEntityTypes, disabledRelationshipTypes, disabledMarkings, disabledCreators, linkedEntityIds, timeRange } = filters;
   const keptLinks = useMemo(
-    () => filterScoringLinks(links, { disabledEntityTypes, disabledRelationshipTypes, disabledMarkings, disabledCreators, linkedEntityIds, timeRange }),
+    () => filterScoringLinks(links, {
+      disabledEntityTypes,
+      disabledRelationshipTypes,
+      disabledMarkings,
+      disabledCreators,
+      linkedEntityIds,
+      timeRange,
+    } satisfies Record<Exclude<keyof InvestigationMatrixFilters, 'minFrequency'>, unknown>),
     [links, disabledEntityTypes, disabledRelationshipTypes, disabledMarkings, disabledCreators, linkedEntityIds, timeRange],
   );
   // The same map when the filters drop no link.
