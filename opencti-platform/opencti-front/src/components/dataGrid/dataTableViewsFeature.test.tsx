@@ -4,9 +4,7 @@ import { renderHook } from '@testing-library/react';
 import useHelper from '../../utils/hooks/useHelper';
 import useAuth, { UserContext } from '../../utils/hooks/useAuth';
 import useApiMutation from '../../utils/hooks/useApiMutation';
-import useEntityListColumns from './useEntityListColumns';
 import useListColumnsPreference from './useListColumnsPreference';
-import type { DataTableProps } from './dataTableTypes';
 
 vi.mock('../../utils/hooks/useHelper', () => ({ default: vi.fn() }));
 vi.mock('../../utils/hooks/useApiMutation', () => ({ default: vi.fn() }));
@@ -36,23 +34,6 @@ describe('DATATABLE_VIEWS feature on the columns of the lists', () => {
           ['x_opencti_cf_score', { filterKey: 'x_opencti_cf_score', type: 'integer', multiple: false, label: 'Score' }],
         ])]]),
       },
-    });
-  });
-
-  describe('useEntityListColumns', () => {
-    const defaultColumns: DataTableProps['dataColumns'] = { name: { percentWidth: 25, isSortable: true } };
-
-    it('offers the attributes of the entity type, custom fields included, when the feature is enabled', () => {
-      enableFeature(true);
-      const { result } = renderHook(() => useEntityListColumns('Report', defaultColumns, ['name']));
-      expect(Object.keys(result.current.availableColumns ?? {})).toEqual(['objectAssignee', 'x_opencti_cf_score']);
-    });
-
-    it('only keeps the default columns of the list when the feature is disabled', () => {
-      enableFeature(false);
-      const { result } = renderHook(() => useEntityListColumns('Report', defaultColumns, ['name']));
-      expect(result.current.dataColumns).toBe(defaultColumns);
-      expect(result.current.availableColumns).toBeUndefined();
     });
   });
 

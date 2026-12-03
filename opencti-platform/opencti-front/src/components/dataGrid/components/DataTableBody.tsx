@@ -10,6 +10,8 @@ import { useDataTable } from '../dataTableHooks';
 import DataTableEmptyState from './DataTableEmptyState';
 import DataTableSearchEmptyState from './DataTableSearchEmptyState';
 import { removeEmptyFiltersFromList } from 'src/utils/filters/filtersUtils';
+import DataTableExtraColumns from '../extraColumns/DataTableExtraColumns';
+import { getOnDemandAttributes } from '../extraColumns/extraColumnsValues';
 
 const DataTableBody = ({
   settingsMessagesBannerHeight = 0,
@@ -60,6 +62,13 @@ const DataTableBody = ({
     }
     return resolvePath(queryData).slice(pageStart, pageStart + pageSize);
   }, [queryData, pageStart, pageSize, enableInfiniteScroll]);
+
+  // The columns the query of the list does not fetch are loaded for the rows displayed, only while they are displayed.
+  const extraFields = useMemo(() => getOnDemandAttributes(columns), [columns]);
+  const extraRowIds = useMemo(
+    () => (extraFields.length > 0 ? resolvedData.map((row: { id: string }) => row.id) : []),
+    [resolvedData, extraFields],
+  );
 
   useEffect(() => {
     if (resolvePath(queryData).length < pageStart + pageSize && hasMore?.()) {
@@ -191,7 +200,7 @@ const DataTableBody = ({
     || removeEmptyFiltersFromList(filters?.filters ?? []).length > 0;
 
   return (
-    <>
+    <DataTableExtraColumns rowIds={extraRowIds} fields={extraFields} chunkSize={pageSize}>
       <div style={{ width: rowWidth }}>
         {!hideHeaders && (
           <DataTableHeaders dataTableToolBarComponent={dataTableToolBarComponent} />
@@ -254,7 +263,7 @@ const DataTableBody = ({
           </>
         )}
       </div>
-    </>
+    </DataTableExtraColumns>
   );
 };
 
