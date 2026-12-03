@@ -25,8 +25,6 @@ import { storeUpdateEvent } from '../database/stream/stream-handler';
 import conf, { BUS_TOPICS, logApp } from '../config/conf';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { isStixCoreObject, stixCoreObjectOptions } from '../schema/stixCoreObject';
-import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
-import { isAnId } from '../schema/schemaUtils';
 import {
   ABSTRACT_STIX_CORE_OBJECT,
   ABSTRACT_STIX_CORE_RELATIONSHIP,
@@ -167,29 +165,10 @@ export const findStixCoreObjectPaginated = async (context, user, args) => {
   return pageEntitiesConnection(context, user, types, args);
 };
 
-const publishSearchAction = async (user, args) => {
+export const globalSearchPaginated = async (context, user, args) => {
   const context_data = { input: args, search: args.search };
   await publishUserAction({ user, event_type: 'command', event_scope: 'search', event_access: 'extended', context_data });
-};
-
-export const globalSearchPaginated = async (context, user, args) => {
-  await publishSearchAction(user, args);
   return findStixCoreObjectPaginated(context, user, args);
-};
-
-export const globalSearchWithRelationshipsPaginated = async (context, user, args) => {
-  await publishSearchAction(user, args);
-  // buildRelationsFilter overwrites args.types, so the requested types must be given as the types argument
-  const types = (args.types ?? []).filter((type) => isStixCoreObject(type) || isStixCoreRelationship(type));
-  if (types.length > 0) {
-    return pageEntitiesConnection(context, user, types, args);
-  }
-  // Relationships are only searched by id, on their own ids: a keyword or an entity id
-  // must not return all the relationships of the matching entities (through their connections)
-  if (isNotEmptyField(args.search) && isAnId(args.search.trim())) {
-    return pageEntitiesConnection(context, user, [ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP], { ...args, noConnectionsSearch: true });
-  }
-  return pageEntitiesConnection(context, user, [ABSTRACT_STIX_CORE_OBJECT], args);
 };
 
 export const findUnknownStixCoreObjects = async (context, user, args) => {

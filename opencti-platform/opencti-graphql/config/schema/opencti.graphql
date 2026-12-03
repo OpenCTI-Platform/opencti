@@ -14498,15 +14498,6 @@ type Query {
     orderMode: OrderingMode
     filters: FilterGroup
   ): StixCoreObjectConnection @auth(for: [KNOWLEDGE])
-  globalSearchWithRelationships(
-    first: Int
-    after: ID
-    search: String
-    types: [String]
-    orderBy: StixCoreObjectsOrdering
-    orderMode: OrderingMode
-    filters: FilterGroup
-  ): StixObjectOrStixRelationshipConnection @auth(for: [KNOWLEDGE])
   unknownStixCoreObjects(
     values: [String!]!
     orderBy: UnknownStixCoreObjectsOrdering
