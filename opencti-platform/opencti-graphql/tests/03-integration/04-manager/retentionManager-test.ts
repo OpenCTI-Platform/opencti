@@ -834,12 +834,17 @@ describe('Retention Manager tests ', () => {
   it('should match drafts on their workflow status, with workflow_id or its deprecated alias', async () => {
     const initialTemplate = await createStatusTemplate(testContext, ADMIN_USER, { name: `Retention draft initial ${Date.now()}`, color: '#000000' });
     const otherTemplate = await createStatusTemplate(testContext, ADMIN_USER, { name: `Retention draft other ${Date.now()}`, color: '#ffffff' });
+    const finalTemplate = await createStatusTemplate(testContext, ADMIN_USER, { name: `Retention draft final ${Date.now()}`, color: '#ff0000' });
+    // A DraftWorkspace workflow can only be published with a validateDraft action
     const definition = JSON.stringify({
       id: 'retention-draft-status-workflow',
       name: 'Retention draft status workflow',
       initialState: initialTemplate.id,
-      states: [{ statusId: initialTemplate.id }, { statusId: otherTemplate.id }],
-      transitions: [{ from: initialTemplate.id, to: otherTemplate.id, event: 'other_event' }],
+      states: [{ statusId: initialTemplate.id }, { statusId: otherTemplate.id }, { statusId: finalTemplate.id }],
+      transitions: [
+        { from: initialTemplate.id, to: otherTemplate.id, event: 'other_event' },
+        { from: otherTemplate.id, to: finalTemplate.id, event: 'validate_event', syncActions: [{ type: 'validateDraft' }] },
+      ],
     });
     const draft = await queryAsAdmin({
       query: CREATE_DRAFT_WORKSPACE_QUERY,
