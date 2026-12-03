@@ -659,34 +659,35 @@ describe('Enrichments linked to an investigation', () => {
       expect(await statusOf(workId)).toEqual('DONE');
     });
 
-    it('should put a work straight to done when the enrichment only added a marking to the enriched entity', async () => {
+    it('should put a work to review when the enrichment added a marking to the enriched entity', async () => {
       const target = await createStatusTarget();
       const workId = await startEnrichment(editableInvestigationId, target.id);
       await patchAttribute(await buildWorkerContext(workId), ADMIN_USER, target.id, ENTITY_TYPE_INTRUSION_SET, { objectMarking: [TLP_RED] });
       await completeWork(workId);
-      expect(await statusOf(workId)).toEqual('DONE');
-      // The entity and its new marking ref were both touched, so the ref really went through the check
+      expect(await statusOf(workId)).toEqual('TO_REVIEW');
+      // The entity and its new marking ref were both touched: the ref is what put the work to review
       expect(((await loadWorkById(testContext, ADMIN_USER, workId)) as any).touched_ids).toHaveLength(2);
     });
 
-    it('should put a work straight to done when what it touched is already on the graph', async () => {
-      const onGraph = await createStatusTarget();
-      await addToInvestigation(editableInvestigationId, [onGraph.id]);
+    it('should put a work straight to done when what it created is already on the graph', async () => {
       const workId = await startEnrichment(editableInvestigationId);
-      await patchAttribute(await buildWorkerContext(workId), ADMIN_USER, onGraph.id, ENTITY_TYPE_INTRUSION_SET, { description: 'already on the graph' });
+      const workerContext = await buildWorkerContext(workId);
+      const onGraph = await addIntrusionSet(workerContext, ADMIN_USER, { name: `Investigation status on graph ${Date.now()}` });
+      statusIntrusionSetIds.push(onGraph.id);
+      await addToInvestigation(editableInvestigationId, [onGraph.id]);
+      await patchAttribute(workerContext, ADMIN_USER, onGraph.id, ENTITY_TYPE_INTRUSION_SET, { description: 'already on the graph' });
       await completeWork(workId);
       expect(await statusOf(workId)).toEqual('DONE');
     });
 
-    it('should put a work straight to done when the enrichment only set an author it created', async () => {
+    it('should put a work to review when the enrichment set an existing author that is not on the graph', async () => {
+      const author = await addOrganization(testContext, ADMIN_USER, { name: `Investigation status author ${Date.now()}` });
+      statusOrganizationIds.push(author.id);
       const target = await createStatusTarget();
       const workId = await startEnrichment(editableInvestigationId, target.id);
-      const workerContext = await buildWorkerContext(workId);
-      const author = await addOrganization(workerContext, ADMIN_USER, { name: `Investigation status author ${Date.now()}` });
-      statusOrganizationIds.push(author.id);
-      await patchAttribute(workerContext, ADMIN_USER, target.id, ENTITY_TYPE_INTRUSION_SET, { createdBy: author.id });
+      await patchAttribute(await buildWorkerContext(workId), ADMIN_USER, target.id, ENTITY_TYPE_INTRUSION_SET, { createdBy: author.id });
       await completeWork(workId);
-      expect(await statusOf(workId)).toEqual('DONE');
+      expect(await statusOf(workId)).toEqual('TO_REVIEW');
     });
 
     it('should put a work straight to done when the enrichment only updated the author the entity already had', async () => {
