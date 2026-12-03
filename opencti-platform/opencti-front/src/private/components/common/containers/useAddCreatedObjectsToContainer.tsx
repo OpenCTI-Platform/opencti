@@ -74,6 +74,8 @@ interface BulkState {
   removed: CreatedObject[];
   // Its Undo runs
   undoing: boolean;
+  // False once the server could not say which of its objects were already in the container: its Undo could remove one of them
+  undoable: boolean;
 }
 
 interface References {
@@ -288,9 +290,16 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     // An existing object returned by the creation (upsert) may already be in the container: it is neither added nor undone.
     // The panel knows only the first objects of the container: the server is asked for the others.
     const unknown = created.filter((object) => !isInContainer(object.id));
+    // Without the server's answer, every object is added: an object already in the container (upsert) cannot be told apart,
+    // so no Undo is offered, as it could remove an object that was there before
+    let undoable = true;
     const memberIds = unknown.length > 0
-      ? await fetchContainerMemberIds(containerId, unknown.map((object) => object.id)).catch(() => [])
+      ? await fetchContainerMemberIds(containerId, unknown.map((object) => object.id)).catch(() => {
+        undoable = false;
+        return [];
+      })
       : [];
+    if (bulk && !undoable) bulk.undoable = false;
     const toAdd = unknown.filter((object) => !memberIds.includes(object.id));
     if (toAdd.length === 0) {
       const alreadyIn = t_i18n('Already in the {containerType}', { values: { containerType: containerLabel() } });
@@ -351,14 +360,14 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     }
     // The bulk result dialog already confirms the creation: its line replaces the message
     if (bulkAdded) return;
-    MESSAGING$.notifySuccess(addedMessage(added), {
+    MESSAGING$.notifySuccess(addedMessage(added), undoable ? {
       action: {
         label: 'Undo',
         onClick: () => {
           undo(added);
         },
       },
-    });
+    } : undefined);
   };
 
   const runFlush = async () => {
@@ -426,7 +435,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
   // Nothing is added automatically when disabled: the bulk result keeps its own lines
   const bulkCreation: BulkCreationFeedback | undefined = args.disabled ? undefined : {
     onBulkStart: () => {
-      bulkRef.current = { creationsDone: false, flushing: 0, total: 0, done: 0, added: [], removed: [], undoing: false };
+      bulkRef.current = { creationsDone: false, flushing: 0, total: 0, done: 0, added: [], removed: [], undoing: false, undoable: true };
       setBulkResultMessage(null);
       setBulkUndoInProgress(false);
       setBulkUndoProgress(null);
@@ -458,7 +467,7 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     resultMessage: bulkResultMessage,
     undoMessage: bulkUndoMessage,
     // Once all the objects are added, while some are still in the container
-    onUndo: bulkRef.current && bulkRef.current.added.length > 0 && !bulkProgress?.inProgress ? () => {
+    onUndo: bulkRef.current && bulkRef.current.undoable && bulkRef.current.added.length > 0 && !bulkProgress?.inProgress ? () => {
       undoBulk();
     } : null,
     undoInProgress: bulkUndoInProgress,

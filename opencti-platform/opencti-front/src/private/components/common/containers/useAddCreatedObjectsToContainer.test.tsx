@@ -17,14 +17,15 @@ vi.mock('./useContainerObjects', () => ({
 }));
 
 // The objects of the container the server knows, whatever the panel loaded
-const { serverMemberIds } = vi.hoisted(() => ({ serverMemberIds: { current: [] as string[] } }));
+// `failing`: the server cannot be asked
+const { serverMemberIds } = vi.hoisted(() => ({ serverMemberIds: { current: [] as string[], failing: false } }));
 
 vi.mock('../../../../relay/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../relay/environment')>()),
   fetchQuery: () => ({
-    toPromise: () => Promise.resolve({
+    toPromise: () => (serverMemberIds.failing ? Promise.reject(new Error('Network error')) : Promise.resolve({
       container: { objects: { edges: serverMemberIds.current.map((id) => ({ node: { id } })) } },
-    }),
+    })),
   }),
 }));
 
@@ -72,6 +73,7 @@ describe('useAddCreatedObjectsToContainer', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     serverMemberIds.current = [];
+    serverMemberIds.failing = false;
     vi.mocked(addObjectToContainer).mockReset().mockResolvedValue(undefined);
     vi.mocked(removeObjectFromContainer).mockReset().mockResolvedValue(undefined);
     notifySuccess = vi.spyOn(MESSAGING$, 'notifySuccess').mockImplementation(() => {});
@@ -310,6 +312,20 @@ describe('useAddCreatedObjectsToContainer', () => {
     expect(notifySuccess.mock.calls[1][0]).toContain('Removed from the');
   });
 
+  // An object it returns may have been in the container already (upsert): Undo would remove it
+  it('adds the objects without offering Undo when the server cannot say which are in the container', async () => {
+    serverMemberIds.failing = true;
+    const hook = renderAddHook(baseArgs());
+
+    act(() => hook.result.current.onCreated(observable('o1')));
+    await flushBatch();
+
+    expect(addObjectToContainer).toHaveBeenCalledOnce();
+    const [text, options] = notifySuccess.mock.calls[0];
+    expect(text).toContain('created and added to the');
+    expect(options).toBeUndefined();
+  });
+
   it('neither adds nor undoes an object already in the container but not loaded by the panel', async () => {
     // The panel loads only the first objects of the container: it does not know o1
     serverMemberIds.current = ['o1'];
@@ -524,6 +540,15 @@ describe('useAddCreatedObjectsToContainer', () => {
       });
     };
     const removedIds = () => vi.mocked(removeObjectFromContainer).mock.calls.map(([call]) => call.objectId);
+
+    it('offers no undo of a bulk creation when the server cannot say which objects are in the container', async () => {
+      serverMemberIds.failing = true;
+      const hook = renderAddHook(baseArgs());
+      await runBulk(hook, ['o1', 'o2']);
+
+      expect(hook.result.current.bulkCreation?.resultMessage).toContain('2 observables added to the');
+      expect(hook.result.current.bulkCreation?.onUndo).toBeNull();
+    });
 
     it('undoes the objects of a bulk creation from its result line', async () => {
       const args = baseArgs();
