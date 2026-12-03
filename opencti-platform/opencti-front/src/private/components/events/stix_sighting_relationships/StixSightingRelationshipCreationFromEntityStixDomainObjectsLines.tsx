@@ -49,8 +49,8 @@ export const stixSightingRelationshipCreationFromEntityStixDomainObjectsLinesFra
     types: { type: "[String]" }
     count: { type: "Int", defaultValue: 25 }
     cursor: { type: "ID" }
-    orderBy: { type: "StixCoreObjectsOrdering", defaultValue: name }
-    orderMode: { type: "OrderingMode", defaultValue: asc }
+    orderBy: { type: "StixCoreObjectsOrdering", defaultValue: created_at }
+    orderMode: { type: "OrderingMode", defaultValue: desc }
     filters: { type: "FilterGroup" }
   ) @refetchable(queryName: "StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesRefetchQuery") {
     stixCoreObjects(
@@ -196,8 +196,8 @@ const StixSightingRelationshipCreationFromEntityStixDomainObjectsLines = ({
   const initialValues = {
     filters: emptyFilterGroup,
     searchTerm: '',
-    sortBy: 'name',
-    orderAsc: true,
+    sortBy: 'created_at',
+    orderAsc: false,
     openExports: false,
   };
   const { viewStorage, helpers } = usePaginationLocalStorage<StixSightingRelationshipCreationFromEntityStixDomainObjectsLinesQuery$variables>(
