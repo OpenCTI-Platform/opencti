@@ -279,6 +279,8 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
       // The import answered once it is applying. The progress stays until the session is read: the session in hand is still the draft,
       // and its preview would ask for the zip the import deleted
       onCompleted: () => {
+        // It was applying when it answered: a small import is already finished when the session is read
+        wasApplyingRef.current = true;
         refresh().finally(() => setIsApplying(false));
       },
       onError: (error) => {

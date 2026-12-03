@@ -633,6 +633,24 @@ describe('ConfigPresetImportWizard', () => {
       expect(screen.getByText('Reading your configuration bundle')).toBeInTheDocument();
     });
 
+    it('follows the run that replaced its own when its result is gone, and computes it again when it is the same run', async () => {
+      const rendered = await renderWizard(session());
+      const starts = () => rendered.relayEnv.mock.getAllOperations().filter((candidate) => candidate.request.node.operation.name === 'ConfigPresetImportPreviewStartMutation');
+      await resolveRun(rendered, 'ConfigPresetImportPreviewStartMutation', doneRun('preview-first'));
+      // Replaced by another start: the newer run is followed, nothing is started
+      await resolve(rendered, 'ConfigPresetImportPreviewResultQuery', { Query: () => ({ configPresetImportPreviewResult: null }) });
+      await resolveRun(rendered, 'ConfigPresetImportPreviewRunQuery', doneRun('preview-newer'));
+      await waitFor(() => expect(operation(rendered, 'ConfigPresetImportPreviewResultQuery').request.variables.run_id).toBe('preview-newer'));
+      expect(starts()).toHaveLength(0);
+      // Still the run followed, but its result is gone: computed again, the backend would answer the same run
+      await resolve(rendered, 'ConfigPresetImportPreviewResultQuery', { Query: () => ({ configPresetImportPreviewResult: null }) });
+      await resolveRun(rendered, 'ConfigPresetImportPreviewRunQuery', doneRun('preview-newer'));
+      await waitFor(() => expect(starts()).toHaveLength(1));
+      expect(starts()[0].request.variables.restart).toBe(true);
+      await resolvePreview(rendered, preview);
+      expect(await screen.findByRole('button', { name: 'Apply' })).toBeInTheDocument();
+    });
+
     it('says what to do with a bundle too large to be previewed', async () => {
       const rendered = await renderWizard(session());
       await resolveRun(rendered, 'ConfigPresetImportPreviewStartMutation', { ...runningRun(100), status: 'FAILED', error_reason: 'preview_too_large', error_message: 'too large' });
@@ -899,6 +917,15 @@ describe('ConfigPresetImportWizard', () => {
       await rendered.user.click(screen.getByRole('button', { name: 'Apply' }));
       await reject(rendered, 'ConfigPresetImportWizardStartMutation', 'file_missing');
       expect(await screen.findByText('The uploaded file no longer exists')).toBeInTheDocument();
+    });
+
+    it('reads the settings after an import already finished when its session is first read', async () => {
+      const rendered = await renderPreview();
+      await rendered.user.click(screen.getByRole('button', { name: 'Apply' }));
+      await resolve(rendered, 'ConfigPresetImportWizardStartMutation', { ConfigPresetImportSession: () => ({ status: 'APPLYING' }) });
+      // A small import: never read as applying
+      await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: session({ status: 'FINISHED', total: 1, outcome: 'COMPLETED' }) }) });
+      await waitFor(() => expect(operationNames(rendered)).toContain('ConfigPresetImportWizardSettingsQuery'));
     });
 
     it('reads the settings and the entity settings once its import is finished, so that the hidden entity types need no refresh', async () => {

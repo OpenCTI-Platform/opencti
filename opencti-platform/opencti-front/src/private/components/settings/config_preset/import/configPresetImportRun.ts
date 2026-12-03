@@ -82,8 +82,13 @@ export const followConfigPresetImportRun = <T>(
           resolve(result);
           return;
         }
-        // Gone between its state and its result: started again, which is not a loss
-        run = await start(false);
+        // No result: the run was replaced (followed as it is), or it is still the one followed but its result is gone (computed again, or
+        // the backend would answer the same run without its result). Neither is a loss
+        const current = await readRun();
+        if (cancel.cancelled) {
+          return;
+        }
+        run = current?.run_id === run.run_id ? await start(true) : current ?? await start(false);
       } else {
         onProgress?.(run.percent);
         await wait(CONFIG_PRESET_IMPORT_RUN_POLL_MS);
