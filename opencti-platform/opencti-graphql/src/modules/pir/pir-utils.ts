@@ -19,6 +19,9 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { internalLoadById } from '../../database/middleware-loader';
 import type { FilterGroup, PirAddInput } from '../../generated/graphql';
 import { elUpdate } from '../../database/engine';
+import { extractFilterGroupValues } from '../../utils/filtering/filtering-utils';
+import { RESOLUTION_FILTERS } from '../../utils/filtering/filtering-resolution';
+import { CREATOR_FILTER, IDS_FILTER, INSTANCE_DYNAMIC_REGARDING_OF, RELATION_DYNAMIC_FROM_FILTER, RELATION_DYNAMIC_TO_FILTER } from '../../utils/filtering/filtering-constants';
 
 /**
  * Helper function to parse filters that are saved as string in elastic.
@@ -38,6 +41,36 @@ export const parsePir = (pir: BasicStoreEntityPir): ParsedPir => {
       })),
     })),
   };
+};
+
+// Filter keys whose values are entity ids: the keys the resolved filters cache resolves, plus the ids and
+// technical creator filters and the dynamic ones, whose groups are searched too.
+const PIR_ID_FILTER_KEYS = [
+  ...RESOLUTION_FILTERS,
+  IDS_FILTER,
+  CREATOR_FILTER,
+  INSTANCE_DYNAMIC_REGARDING_OF,
+  RELATION_DYNAMIC_FROM_FILTER,
+  RELATION_DYNAMIC_TO_FILTER,
+];
+
+/**
+ * Collect every entity id the rules of a PIR reference, whatever the rule kind and the filter key:
+ * the values of every filter holding ids (ids, fromId, toId, objects, objectLabel, createdBy, objectMarking,
+ * objectAssignee, objectParticipant, creator_id...), the ids of the regardingOf filters, and the ones found in
+ * the groups of the dynamic filters, nested groups included. Values of other keys (confidence, name...) are ignored.
+ *
+ * @param pir The parsed PIR.
+ * @returns The distinct ids referenced by the rules of the PIR.
+ */
+export const extractPirReferencedIds = (pir: ParsedPir): string[] => {
+  const ids = pir.pir_criteria
+    .flatMap((criterion) => criterion.rules)
+    .flatMap((rule) => extractFilterGroupValues(rule.filters, PIR_ID_FILTER_KEYS))
+    // extractFilterGroupValues marks the presence of a dynamic group with a 'dynamic' placeholder.
+    .filter((id) => id !== 'dynamic');
+
+  return [...new Set(ids)];
 };
 
 /**
@@ -113,6 +146,30 @@ export const updatePirInformationOnEntity = async (context: AuthContext, user: A
     `;
   // call elUpdate directly to avoid generating stream events and modifying the updated_at of the entity
   return elUpdate(context, stixDomainObject._index, entityId, { script: { source, lang: 'painless', params } });
+};
+
+/**
+ * Tell if two explanations of a criterion hold the same dependencies (elements and authors), in any order.
+ *
+ * @param explanation The new explanation.
+ * @param current The current explanation.
+ * @returns True if nothing changed.
+ */
+export const isSameExplanation = (explanation: PirExplanation, current: PirExplanation) => {
+  /**
+   * Turn the dependencies of an explanation into comparable keys.
+   *
+   * @param item The explanation.
+   * @returns The keys, as a set.
+   */
+  const keysOf = (item: PirExplanation) => new Set(item.dependencies.map((dependency) => {
+    return `${dependency.element_id}|${dependency.author_id ?? ''}`;
+  }));
+  const keys = keysOf(explanation);
+  const currentKeys = keysOf(current);
+
+  return keys.size === currentKeys.size
+    && [...keys].every((key) => currentKeys.has(key));
 };
 
 /**
