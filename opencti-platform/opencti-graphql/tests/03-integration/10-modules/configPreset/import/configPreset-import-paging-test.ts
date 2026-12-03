@@ -143,7 +143,7 @@ describe('Config preset import: a type listed page by page', () => {
     expect(results.some(({ type }) => type === 'messages')).toBe(true);
   });
 
-  it('gives each item of a page what the import would do with it, in the preview and in the next pages, and none to the other types', async () => {
+  it('gives each item of a page what the import would do with it, in the preview and in the next pages, and to the items of the other types', async () => {
     const fileId = await upload();
     const response = await preview(fileId);
     const labels = typeOf(response, 'labels');
@@ -151,7 +151,7 @@ describe('Config preset import: a type listed page by page', () => {
     expect(firstPage.every(({ key, expected }) => expected?.status === (EXISTING.some((value) => getLabelStandardId(value) === key) ? 'OVERWRITTEN' : 'CREATED'))).toBe(true);
     const page = await items(fileId, { search: EXISTING[0], first: 5 });
     expect(page.data?.configPresetImportItems.edges[0].node.expected).toMatchObject({ status: 'OVERWRITTEN' });
-    expect(typeOf(response, 'messages').items.every(({ expected }: { expected: unknown }) => expected === null)).toBe(true);
+    expect(typeOf(response, 'messages').items.every(({ expected }: { expected: unknown }) => expected !== null)).toBe(true);
   });
 
   it('computes the pages by itself when the preview did not keep them, and keeps them for the next ones', async () => {

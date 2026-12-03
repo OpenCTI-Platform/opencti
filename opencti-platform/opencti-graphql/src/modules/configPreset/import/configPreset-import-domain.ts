@@ -462,13 +462,16 @@ const computeConfigPresetImportPreviewTypes = async (
   const buildStartedAt = performance.now();
   const pagedTypes = listPagedConfigPresetImportTypes(bundle, availability);
   const index: ConfigPresetImportIndex = new Map();
-  // What the import would do with each item when everything is selected: the rows of a paged type show it, a dry run does not return it
+  // What the import would do with each item when everything is selected, with the default modes and no credential: the rows of a paged type
+  // show it (a dry run does not return them), and for the other types it is the result of the first dry run of a new upload, which the
+  // wizard does not need to send
   const expected = new Map(results.map(({ item, computed }) => [`${item.type}/${item.id}`, { status: CONFIG_PRESET_RESULT_STATUSES[computed.status] as ConfigPresetImportExpected['status'], reason: computed.reason ?? null, code: computed.code ?? null }]));
-  const types = buildConfigPresetImportTypes(bundle, results, availability).map((type) => {
+  const types = buildConfigPresetImportTypes(bundle, results, availability).map((built) => {
+    const items = built.items.map((item) => ({ ...item, expected: expected.get(`${built.key}/${item.key}`) ?? null }));
+    const type = { ...built, items };
     if (!pagedTypes.has(type.key)) {
       return type;
     }
-    const items = type.items.map((item) => ({ ...item, expected: expected.get(`${type.key}/${item.key}`) ?? null }));
     index.set(type.key, items);
     return { ...type, items: items.slice(0, CONFIG_PRESET_IMPORT_FIRST_PAGE_SIZE), itemsPageInfo: pageInfoOf(items.length, true) };
   });
@@ -516,7 +519,7 @@ export const computeConfigPresetImportPreview = async (
 };
 
 // The state of a run as the API gives it: the same values, typed with the enums of the schema
-const toGraphqlRun = (state: ConfigPresetImportRunState): ConfigPresetImportRun => ({
+export const toGraphqlRun = (state: ConfigPresetImportRunState): ConfigPresetImportRun => ({
   ...state,
   kind: state.kind as GraphqlRunKind,
   status: state.status as GraphqlRunStatus,

@@ -9462,6 +9462,7 @@ type Mutation {
   clearWorkflowPendingState(entityId: String!): WorkflowInstance!
   configPresetExport(bundle_name: String, selections: [ConfigPresetSelectionInput!]!): File!
   configPresetImport(credentials: [ConfigPresetItemCredentialsInput!], dry_run: Boolean, file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportOutput!
+  configPresetImportDryRunStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportRun!
   configPresetImportPreviewStart(file_id: ID!, restart: Boolean): ConfigPresetImportRun!
   configPresetImportSessionBackToSelection: ConfigPresetImportSession!
   configPresetImportSessionClear(delete_file: Boolean): Boolean!
@@ -12124,6 +12125,7 @@ type Query {
   city(id: String): City
   configPresetExportableItems(after: ID, excludedIds: [ID!], first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetExportableItemConnection!
   configPresetExportableTypes: [ConfigPresetExportableType!]!
+  configPresetImportDryRunResult(file_id: ID!, run_id: ID!): [ConfigPresetImportResult!]
   configPresetImportItems(after: ID, conflictsOnly: Boolean, excludedIds: [ID!], file_id: ID!, first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetImportItemConnection!
   configPresetImportPreviewResult(file_id: ID!, run_id: ID!): ConfigPresetImportPreview
   configPresetImportRun(file_id: ID!, kind: ConfigPresetImportRunKind!): ConfigPresetImportRun

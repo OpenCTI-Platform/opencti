@@ -89,8 +89,9 @@ type ConfigPresetImportItem {
     incompatibility: String
     # Items imported with this one, whatever the selection.
     dependsOn: [ConfigPresetItemReference!]!
-    # What the import would do with the item when everything is selected, for the items of a type that is listed page by page: a dry run does not
-    # return the results of those (tens of thousands), the rows of the page ask for their own. Null for the items of the other types.
+    # What the import would do with the item when everything is selected, with the default modes and no credential. A dry run does not return
+    # the results of a type listed page by page (tens of thousands): its rows show this one. For the other types it is the result of the first
+    # dry run of a new upload. Null in the preview of a partial import.
     expected: ConfigPresetImportExpected
 }
 
@@ -358,6 +359,8 @@ extend type Query {
     configPresetImportRun(file_id: ID!, kind: ConfigPresetImportRunKind!): ConfigPresetImportRun @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # The preview computed by the run, once it is done; null when the run is not the one followed any more, is not done or expired.
     configPresetImportPreviewResult(file_id: ID!, run_id: ID!): ConfigPresetImportPreview @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+    # The expected results of the dry run, as configPresetImport with dry_run returns them, once the run is done; null as for the preview.
+    configPresetImportDryRunResult(file_id: ID!, run_id: ID!): [ConfigPresetImportResult!] @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # The import session of the caller, null when there is none.
     configPresetImportSession: ConfigPresetImportSession @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     configPresetImportRunning: ConfigPresetImportRunning! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
@@ -408,12 +411,22 @@ extend type Mutation {
     # quick, else followed with configPresetImportRun. The preview of the file that runs or is done is answered instead of starting another
     # one, unless restart (what the platform can import changed: a license, an import that finished).
     configPresetImportPreviewStart(file_id: ID!, restart: Boolean): ConfigPresetImportRun! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
+    # Starts the dry run of the selection in the background, replacing the one followed for the file, and answers within a few seconds with its
+    # run, as configPresetImportPreviewStart does. The results are read with configPresetImportDryRunResult. The credentials and the service
+    # accounts are only given to the computation, never stored.
+    configPresetImportDryRunStart(
+        file_id: ID!
+        selections: [ConfigPresetSelectionInput!]!
+        credentials: [ConfigPresetItemCredentialsInput!]
+        service_accounts: [ConfigPresetItemServiceAccountInput!]
+    ): ConfigPresetImportRun! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Saves the selection of the draft session, for its own file only; a revision lower than the stored one is ignored.
     configPresetImportSessionSave(file_id: ID!, selections: [ConfigPresetSelectionInput!]!, revision: Int!): ConfigPresetImportSession! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Start over (draft) or Close (finished): deletes the session, and the pending zip with delete_file.
     configPresetImportSessionClear(delete_file: Boolean): Boolean! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Applies the selected items of the pending zip of the caller (and the items they depend on); with dry_run nothing is written and the expected results are returned,
     # except those of the types listed page by page (see configPresetImportItems), whose rows carry their own expected result.
+    # Holds the request as long as the import or the dry run lasts: the wizard uses configPresetImportDryRunStart and configPresetImportStart.
     configPresetImport(file_id: ID!, selections: [ConfigPresetSelectionInput!]!, dry_run: Boolean, credentials: [ConfigPresetItemCredentialsInput!], service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportOutput! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # From an interrupted import: back to the selection, with the file and the selection kept.
     configPresetImportSessionBackToSelection: ConfigPresetImportSession! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])

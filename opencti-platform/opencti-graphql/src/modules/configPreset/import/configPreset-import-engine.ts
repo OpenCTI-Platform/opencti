@@ -27,6 +27,7 @@ import {
   listPagedConfigPresetImportTypes,
   prepareConfigPresetItems,
   readConfigPresetImportBundle,
+  toGraphqlRun,
 } from './configPreset-import-domain';
 import { resolveBundleDependencies } from './configPreset-import-bundle';
 import {
@@ -37,7 +38,13 @@ import {
   startConfigPresetImportLog,
 } from './configPreset-import-log';
 import { dropConfigPresetImportCacheOfUser } from './configPreset-import-cache';
-import { dropConfigPresetImportRunsOfUser } from './configPreset-import-run';
+import {
+  type ConfigPresetImportRunTools,
+  dropConfigPresetImportRunsOfUser,
+  readConfigPresetImportRunResult,
+  readConfigPresetImportRunState,
+  startConfigPresetImportRun,
+} from './configPreset-import-run';
 import { writeConfigPresetImportReport } from './configPreset-import-report';
 import { withConfigPresetImportLock } from './configPreset-import-lock';
 import { endConfigPresetImportRunning, findConfigPresetImportRunning, startConfigPresetImportRunning, updateConfigPresetImportRunning } from './configPreset-import-running';
@@ -165,16 +172,71 @@ const dryRun = async (
   modes: Map<string, ConfigImportMode>,
   itemOptions: ConfigPresetItemOptions,
   log: ConfigPresetImportLog,
+  onProgress?: (fraction: number) => void,
 ): Promise<ConfigPresetImportOutput> => {
   // Read once for the bundle: the items computed and the paged types agree on what the platform can use
   const availability = await getConfigPresetFamiliesAvailability(context, bundle.items);
-  const computed = await computeConfigPresetItems(context, user, items, { modes, availability, log, ...itemOptions });
+  const computed = await computeConfigPresetItems(context, user, items, { modes, availability, log, onProgress, ...itemOptions });
   const buildStartedAt = performance.now();
   const results = toOutput(computed);
   const pagedTypes = listPagedConfigPresetImportTypes(bundle, availability);
   const output = { results: results.filter(({ type }) => !pagedTypes.has(type)), report_id: null, settings: null, entity_settings: null };
   recordConfigPresetImportStep(log, 'build_ms', buildStartedAt);
   return output;
+};
+
+// The dry run of a selection: reads the bundle through the snapshot the preview kept. No lock: a dry run writes nothing and runs even while
+// an import is in progress. tools: the run of the wizard that computes it, when it is one
+const computeConfigPresetImportDryRun = async (
+  context: AuthContext,
+  user: AuthUser,
+  fileId: string,
+  selections: ConfigPresetSelectionInput[],
+  itemOptions: ConfigPresetItemOptions,
+  tools?: ConfigPresetImportRunTools,
+): Promise<ConfigPresetImportOutput> => {
+  const log = startConfigPresetImportLog(context, user, 'dry_run', fileId, tools?.runId);
+  const bundle = await readConfigPresetImportBundle(context, user, fileId, { fresh: false });
+  const items = resolveImportItems(bundle, selections);
+  recordConfigPresetImportBundle(log, bundle);
+  recordConfigPresetImportStep(log, 'read_ms', log.startedAt);
+  const output = await dryRun(context, user, bundle, items, configPresetImportModes(selections), itemOptions, log, tools?.onProgress);
+  endConfigPresetImportLog(log);
+  return output;
+};
+
+// Starts the dry run of the selection in the background, replacing the one followed for the file: each change of the selection is a new
+// one. The credentials and the service accounts are given to the computation only: neither the state nor the result in Redis holds them.
+export const startConfigPresetImportDryRun = async (
+  context: AuthContext,
+  user: AuthUser,
+  fileId: string,
+  selections: ConfigPresetSelectionInput[],
+  itemCredentials: ConfigPresetItemCredentialsInput[],
+  itemServiceAccounts: ConfigPresetItemServiceAccountInput[],
+) => {
+  checkConfigPresetImportAccess(context, user);
+  const itemOptions = toConfigPresetItemOptions(itemCredentials, itemServiceAccounts);
+  // The preview of the file lives as long as its selection changes: the pages of its paged types are read from it, and a user who works on
+  // the selection for more than its TTL would otherwise find it gone. Reading it renews it.
+  await readConfigPresetImportRunState(context, user, 'PREVIEW', fileId)
+    .catch((err) => logApp.warn('[CONFIG PRESET] The preview of the file could not be renewed', { cause: err, user_id: user.id, file_id: fileId }));
+  const state = await startConfigPresetImportRun(context, user, {
+    kind: 'DRY_RUN',
+    fileId,
+    meta: { selected_types: selections.length },
+    compute: async (runContext, tools) => {
+      const output = await computeConfigPresetImportDryRun(runContext, user, fileId, selections, itemOptions, tools);
+      return output.results;
+    },
+  });
+  return toGraphqlRun(state);
+};
+
+// The expected results of the dry run, once it is done; null when it is not the one followed any more, is not done or expired
+export const findConfigPresetImportDryRunResult = async (context: AuthContext, user: AuthUser, fileId: string, runId: string) => {
+  checkConfigPresetImportAccess(context, user);
+  return readConfigPresetImportRunResult<ConfigPresetImportItemResult[]>(context, user, 'DRY_RUN', fileId, runId);
 };
 
 // The items read ahead together by a real import (of the wizard, or partial): what a slice needs is read once, before its first item
@@ -331,27 +393,17 @@ export const configPresetImport = async (
 ): Promise<ConfigPresetImportOutput> => {
   checkConfigPresetImportAccess(context, user);
   const itemOptions = toConfigPresetItemOptions(itemCredentials, itemServiceAccounts);
-  // A real import goes on if the browser disconnects: its context is detached from the request
-  const engineContext: AuthContext = isDryRun ? context : { ...context, requestAbortSignal: undefined };
-  // A dry run reads the bundle through the snapshot the preview kept, the import reads the zip: it writes what the file holds
-  const prepare = async () => {
-    const bundle = await readConfigPresetImportBundle(engineContext, user, fileId, { fresh: !isDryRun });
-    return { bundle, items: resolveImportItems(bundle, selections) };
-  };
   if (isDryRun) {
-    // No lock: a dry run writes nothing and runs even while an import is in progress
-    const log = startConfigPresetImportLog(engineContext, user, 'dry_run', fileId);
-    const { bundle, items } = await prepare();
-    recordConfigPresetImportBundle(log, bundle);
-    recordConfigPresetImportStep(log, 'read_ms', log.startedAt);
-    const output = await dryRun(engineContext, user, bundle, items, configPresetImportModes(selections), itemOptions, log);
-    endConfigPresetImportLog(log);
-    return output;
+    return computeConfigPresetImportDryRun(context, user, fileId, selections, itemOptions);
   }
+  // A real import goes on if the browser disconnects: its context is detached from the request
+  const engineContext: AuthContext = { ...context, requestAbortSignal: undefined };
   // The lock is taken first, before the zip is read and before any session read: a second import is refused at once
   return withConfigPresetImportLock(engineContext, async (lock) => {
     try {
-      const { bundle, items } = await prepare();
+      // The import reads the zip itself, never the snapshot the preview kept: it writes what the file holds
+      const bundle = await readConfigPresetImportBundle(engineContext, user, fileId, { fresh: true });
+      const items = resolveImportItems(bundle, selections);
       return await realImport(engineContext, user, lock, fileId, bundle, items, selections, itemOptions);
     } finally {
       // What the import wrote changes what the preview says: the next one is computed again

@@ -7,7 +7,7 @@ import {
   findConfigPresetImportRun,
   configPresetImportPreviewStart,
 } from './import/configPreset-import-domain';
-import { configPresetImport } from './import/configPreset-import-engine';
+import { configPresetImport, findConfigPresetImportDryRunResult, startConfigPresetImportDryRun } from './import/configPreset-import-engine';
 import {
   backToConfigPresetImportSelection,
   clearConfigPresetImportSession,
@@ -44,6 +44,7 @@ const configPresetResolvers: Resolvers = {
     configPresetImportItems: (_, args, context) => findConfigPresetImportItems(context, context.user!, args),
     configPresetImportRun: (_, { file_id, kind }, context) => findConfigPresetImportRun(context, context.user!, file_id, kind),
     configPresetImportPreviewResult: (_, { file_id, run_id }, context) => findConfigPresetImportPreviewResult(context, context.user!, file_id, run_id),
+    configPresetImportDryRunResult: (_, { file_id, run_id }, context) => findConfigPresetImportDryRunResult(context, context.user!, file_id, run_id),
     configPresetImportSession: (_, __, context) => findConfigPresetImportSession(context, context.user!),
     configPresetImportRunning: (_, __, context) => findConfigPresetImportRunning(context, context.user!),
   },
@@ -66,6 +67,9 @@ const configPresetResolvers: Resolvers = {
     },
     configPresetImportPreviewStart: (_, { file_id, restart }, context) => {
       return configPresetImportPreviewStart(context, context.user!, file_id, restart ?? false);
+    },
+    configPresetImportDryRunStart: (_, { file_id, selections, credentials, service_accounts }, context) => {
+      return startConfigPresetImportDryRun(context, context.user!, file_id, selections, credentials ?? [], service_accounts ?? []);
     },
     configPresetImportUpload: async (_, { file }, context) => {
       const upload = await configPresetImportUpload(context, context.user!, file);
