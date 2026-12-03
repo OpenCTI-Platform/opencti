@@ -1445,9 +1445,14 @@ class StixCoreRelationship:
                     )
                 )
 
-            raw_coverages = (
-                stix_relation["coverage"] if "coverage" in stix_relation else []
-            )
+            # Scores of a has-covered: x_opencti_coverage (platform export),
+            # coverage kept for compatibility with older bundles and platforms
+            if "x_opencti_coverage" in stix_relation:
+                raw_coverages = stix_relation["x_opencti_coverage"]
+            elif "coverage" in stix_relation:
+                raw_coverages = stix_relation["coverage"]
+            else:
+                raw_coverages = []
             external_uri = (
                 stix_relation["external_uri"]
                 if "external_uri" in stix_relation
