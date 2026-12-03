@@ -8,7 +8,7 @@ import {
   queryAsUserWithSuccess,
   queryUnauthenticatedIsExpectedForbidden,
 } from '../../utils/testQueryHelper';
-import { ADMIN_USER, testContext, USER_PARTICIPATE, USER_SECURITY } from '../../utils/testQuery';
+import { ADMIN_USER, testContext, USER_EDITOR, USER_PARTICIPATE, USER_SECURITY } from '../../utils/testQuery';
 import { SYSTEM_USER } from '../../../src/utils/access';
 import { addReport } from '../../../src/domain/report';
 import { stixDomainObjectDelete, stixDomainObjectEditField } from '../../../src/domain/stixDomainObject';
@@ -112,6 +112,40 @@ describe('audits query', () => {
         first: 10,
       },
     });
+  });
+
+  it('should read the requested types whatever their case', async () => {
+    const { data } = await queryAsUserWithSuccess(USER_SECURITY, {
+      query: AUDIT_QUERY,
+      variables: {
+        types: ['activity'],
+        first: 10,
+      },
+    });
+    data?.audits.edges.forEach(({ node }: { node: { entity_type: string } }) => expect(node.entity_type).toEqual('Activity'));
+  });
+
+  it('should Editor user get only the log types allowed, among the types requested', async () => {
+    const { data } = await queryAsUserWithSuccess(USER_EDITOR, {
+      query: AUDIT_QUERY,
+      variables: {
+        types: ['history', 'ACTIVITY', 'Report'],
+        first: 50,
+      },
+    });
+    data?.audits.edges.forEach(({ node }: { node: { entity_type: string } }) => expect(node.entity_type).toEqual('History'));
+  });
+
+  it('should Editor user not be allowed to request Activity data, whatever the types requested', async () => {
+    for (const types of [['Activity'], ['activity'], ['Internal-Object']]) {
+      await queryAsUserIsExpectedForbidden(USER_EDITOR, {
+        query: AUDIT_QUERY,
+        variables: {
+          types,
+          first: 10,
+        },
+      });
+    }
   });
 
   it('Should user cannot access audit and knowledge data if not authenticated', async () => {
