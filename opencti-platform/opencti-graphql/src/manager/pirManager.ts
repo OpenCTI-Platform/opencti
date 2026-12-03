@@ -33,7 +33,7 @@ import { buildStixBundle } from '../database/stix-2-1-converter';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
 import type { PirFlagElementInput, PirUnflagElementInput } from '../generated/graphql';
 import { evaluatePirBatch, toPirFlagElementInput, toPirUnflagElementInput } from '../modules/pir/engine/pir-engine';
-import { logPirEngineMetrics, newPirEngineMetrics } from '../modules/pir/engine/pir-engine-metrics';
+import { newPirEngineMetrics, reportPirBatchMetrics } from '../modules/pir/engine/pir-engine-metrics';
 import { buildPirRuleProfiles, ruleProfileKey } from '../modules/pir/engine/pir-engine-rules';
 import { createPirPendingDecisions } from '../modules/pir/engine/pir-engine-pending';
 import { isRelationshipPayloadAnswerable, payloadMatchedFilters } from '../modules/pir/engine/pir-engine-evaluate';
@@ -318,7 +318,7 @@ export const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreE
     } catch (err) {
       metrics.totalMs = Date.now() - start;
       metrics.failed = true;
-      logPirEngineMetrics(metrics);
+      reportPirBatchMetrics(metrics, PIR_MANAGER_INTERVAL);
       logApp.error('[OPENCTI-MODULE] Pir batch evaluation failed, the Pir cursor does not move', {
         cause: err,
         pirId: pir.id,
@@ -326,7 +326,7 @@ export const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreE
       throw err;
     }
     metrics.totalMs = Date.now() - start;
-    logPirEngineMetrics(metrics);
+    reportPirBatchMetrics(metrics, PIR_MANAGER_INTERVAL);
   };
 };
 
