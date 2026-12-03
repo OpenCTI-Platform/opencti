@@ -291,12 +291,14 @@ export const useAddCreatedObjectsToContainer = (args: UseAddCreatedObjectsToCont
     // Without the server's answer, every object is added: an object already in the container (upsert) cannot be told apart,
     // so no Undo is offered, as it could remove an object that was there before
     let undoable = true;
-    const memberIds = created.length > 0
-      ? await fetchContainerMemberIds(containerId, created.map((object) => object.id)).catch(() => {
+    let memberIds: string[] = [];
+    if (created.length > 0) {
+      try {
+        memberIds = await fetchContainerMemberIds(containerId, created.map((object) => object.id));
+      } catch {
         undoable = false;
-        return [];
-      })
-      : [];
+      }
+    }
     if (bulk && !undoable) bulk.undoable = false;
     const toAdd = created.filter((object) => !memberIds.includes(object.id));
     if (toAdd.length === 0) {
