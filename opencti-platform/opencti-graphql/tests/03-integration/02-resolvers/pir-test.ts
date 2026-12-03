@@ -427,6 +427,70 @@ describe('PIR resolver standard behavior', () => {
     expect(pirs.data?.pirs.edges.length).toEqual(2);
   });
 
+  it('should not create a pir with a dynamicFrom nested in a dynamicTo', async () => {
+    const CREATE_QUERY = gql`
+      mutation PirAdd($input: PirAddInput!) {
+        pirAdd(input: $input) {
+          id
+        }
+      }
+    `;
+    const nestedDynamicFrom = {
+      mode: FilterMode.And,
+      filterGroups: [],
+      filters: [
+        { key: ['entity_type'], values: ['Vulnerability'] },
+        {
+          key: ['dynamicFrom'],
+          values: [{
+            mode: FilterMode.And,
+            filterGroups: [],
+            filters: [{ key: ['entity_type'], values: ['Malware'] }],
+          }],
+        },
+      ],
+    };
+    const result = await queryAsAdmin({
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          name: 'MyPirWithDeeperCriterion',
+          pir_type: PirType.ThreatCustom,
+          pir_rescan_days: 0,
+          pir_filters: {
+            mode: FilterMode.And,
+            filterGroups: [],
+            filters: [{ key: ['confidence'], values: ['60'], operator: FilterOperator.Gt }],
+          },
+          pir_criteria: [{
+            name: 'Deeper condition',
+            weight: 1,
+            subject_types: ['Malware'],
+            mode: FilterMode.And,
+            rules: [{
+              kind: PirRuleKind.Relationship,
+              subject_side: PirSubjectSide.From,
+              filters: {
+                mode: FilterMode.And,
+                filterGroups: [],
+                filters: [
+                  { key: ['entity_type'], values: ['uses'] },
+                  { key: ['dynamicTo'], values: [nestedDynamicFrom] },
+                ],
+              },
+            }],
+          }],
+        },
+      },
+    });
+    expect(result.errors?.[0].message).toEqual(
+      'Criterion 1 uses a condition more than one step away from the related entity (dynamicFrom inside dynamicTo): the PIR cannot keep it up to date. Use a condition on the related entity or on its own relationships.',
+    );
+    // nothing has been created
+    const pirs = await queryAsAdmin({ query: LIST_QUERY, variables: { first: 10 } });
+    expect(pirs.data?.pirs.edges.length).toEqual(2);
+  });
+
   it('should pir loaded by internal id', async () => {
     const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: pirInternalId1 } });
     expect(queryResult).not.toBeNull();
