@@ -5,18 +5,17 @@ import { ListItem, ListItemText, Stack, Switch } from '@mui/material';
 import Alert from '@mui/material/Alert';
 import Dialog from '@common/dialog/Dialog';
 import { useTheme } from '@mui/material/styles';
-import { Field, Form, Formik } from 'formik';
-import * as PropTypes from 'prop-types';
+import { Field, Form, Formik, FormikHelpers } from 'formik';
 import qrcode from 'qrcode';
 import { pick } from 'ramda';
-import { useEffect, useState } from 'react';
-import { createFragmentContainer, graphql } from 'react-relay';
+import React, { FunctionComponent, useEffect, useState } from 'react';
+import { graphql, useFragment } from 'react-relay';
 import { Link } from 'react-router';
 import * as Yup from 'yup';
 import { availableLanguage } from '../../../components/AppIntlProvider';
 import Label from '../../../components/common/label/Label';
 import SelectFieldFds, { SelectItem } from '../../../components/fields/SelectFieldFds';
-import inject18n, { useFormatter } from '../../../components/i18n';
+import { Translate, useFormatter } from '../../../components/i18n';
 import Loader from '../../../components/Loader';
 import TextField from '../../../components/TextField';
 import OtpInputField, { OTP_CODE_SIZE } from '../../../public/components/login/OtpInputField';
@@ -39,6 +38,13 @@ import ProfileOverviewXtmOneMcp from './ProfileOverviewXtmOneMcp';
 import ProfileLoginHistory from './ProfileLoginHistory';
 import TextareaField from '../../../components/TextareaField';
 import { dateFormatOptions, timeFormatOptions } from '../../../utils/dateDisplay';
+import type { ProfileOverview_me$key } from './__generated__/ProfileOverview_me.graphql';
+import type { ProfileOverview_about$key } from './__generated__/ProfileOverview_about.graphql';
+import type { ProfileOverview_settings$key } from './__generated__/ProfileOverview_settings.graphql';
+import type { ProfileOverviewOTPQuery$data } from './__generated__/ProfileOverviewOTPQuery.graphql';
+import type { ProfileQuery$data } from './__generated__/ProfileQuery.graphql';
+import type { FieldOption } from '../../../utils/field';
+
 
 const profileOverviewFieldPatch = graphql`
   mutation ProfileOverviewFieldPatchMutation(
@@ -76,7 +82,7 @@ const disableOtpPatch = graphql`
   }
 `;
 
-const userValidation = (t) => Yup.object().shape({
+const userValidation = (t: Translate) => Yup.object().shape({
   name: Yup.string().required(t('This field is required')),
   user_email: Yup.string()
     .required(t('This field is required'))
@@ -97,22 +103,34 @@ const userValidation = (t) => Yup.object().shape({
   unsubscribed_news_feed_types: Yup.array().of(Yup.string()),
 });
 
-const passwordValidation = (t) => Yup.object().shape({
+const passwordValidation = (t: Translate) => Yup.object().shape({
   current_password: Yup.string().required(t('This field is required')),
   password: Yup.string().required(t('This field is required')),
   confirmation: Yup.string()
-    .oneOf([Yup.ref('password'), null], t('The values do not match'))
+    .oneOf([Yup.ref('password'), undefined], t('The values do not match'))
     .required(t('This field is required')),
 });
 
-const Otp = ({ closeFunction, secret, uri }) => {
+interface PasswordFormValues {
+  current_password: string;
+  password: string;
+  confirmation: string;
+}
+
+interface OtpProps {
+  closeFunction: () => void;
+  secret: string;
+  uri: string;
+}
+
+const Otp: FunctionComponent<OtpProps> = ({ closeFunction, secret, uri }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme();
   const [otpQrImage, setOtpQrImage] = useState('');
   const [code, setCode] = useState('');
-  const [error, setError] = useState(null);
+  const [error, setError] = useState<string | null>(null);
   const [inputDisable, setInputDisable] = useState(false);
-  const handleChange = (data) => setCode(data);
+  const handleChange = (data: string) => setCode(data);
   if (code.length === OTP_CODE_SIZE && !inputDisable) {
     setInputDisable(true);
     commitMutation({
@@ -132,7 +150,7 @@ const Otp = ({ closeFunction, secret, uri }) => {
   useEffect(() => {
     qrcode.toDataURL(
       uri,
-      (err, imageUrl) => {
+      (err: Error | null | undefined, imageUrl: string) => {
         if (err) {
           setOtpQrImage('');
           return;
@@ -170,11 +188,11 @@ const Otp = ({ closeFunction, secret, uri }) => {
   );
 };
 
-const OtpComponent = ({ closeFunction }) => (
+const OtpComponent: FunctionComponent<{ closeFunction: () => void }> = ({ closeFunction }) => (
   <QueryRenderer
     query={generateOTP}
-    render={({ props }) => {
-      if (props) {
+    render={({ props }: { props: ProfileOverviewOTPQuery$data | null }) => {
+      if (props?.otpGeneration) {
         return (
           <Otp
             closeFunction={closeFunction}
@@ -188,10 +206,68 @@ const OtpComponent = ({ closeFunction }) => (
   />
 );
 
-const ProfileOverviewComponent = (props) => {
-  const { t, me, about, settings, themes } = props;
-  const { external, otp_activated: useOtp } = me;
+const profileOverviewMeFragment = graphql`
+  fragment ProfileOverview_me on MeUser {
+    id
+    name
+    user_email
+    external
+    firstname
+    lastname
+    language
+    theme
+    otp_activated
+    description
+    unit_system
+    date_format
+    time_format
+    submenu_show_icons
+    submenu_auto_collapse
+    monochrome_labels
+    unsubscribed_news_feed_types
+    personal_notifiers {
+      id
+      name
+    }
+    objectOrganization {
+      edges {
+        node {
+          name
+        }
+      }
+    }
+    ...TokenList_node
+    ...ProfileLoginHistory_me
+  }
+`;
+
+const profileOverviewAboutFragment = graphql`
+  fragment ProfileOverview_about on AppInfo {
+    version
+  }
+`;
+
+const profileOverviewSettingsFragment = graphql`
+  fragment ProfileOverview_settings on Settings {
+    otp_mandatory
+    platform_notifier_auto_trigger_assignee
+    ...ProfileLoginHistory_settings
+  }
+`;
+
+interface ProfileOverviewProps {
+  me: ProfileOverview_me$key;
+  about: ProfileOverview_about$key | null | undefined;
+  settings: ProfileOverview_settings$key;
+  themes: ProfileQuery$data['themes'];
+}
+
+const ProfileOverview: FunctionComponent<ProfileOverviewProps> = ({ me: meKey, about: aboutKey, settings: settingsKey, themes }) => {
   const { t_i18n } = useFormatter();
+  const me = useFragment(profileOverviewMeFragment, meKey);
+  const about = useFragment(profileOverviewAboutFragment, aboutKey);
+  const settings = useFragment(profileOverviewSettingsFragment, settingsKey);
+  const { external, otp_activated: useOtp } = me;
   const { isPlaygroundEnable } = useHelper();
   const { setTitle } = useConnectedDocumentModifier();
   setTitle(t_i18n('Profile'));
@@ -201,7 +277,7 @@ const ProfileOverviewComponent = (props) => {
   const hasAccessTokenCapability = useGranted([APIACCESS_USETOKEN]);
   const [displayTokenCreation, setDisplayTokenCreation] = useState(false);
 
-  const fieldNames = [
+  const fieldNames: (keyof typeof me)[] = [
     'name',
     'description',
     'user_email',
@@ -227,11 +303,12 @@ const ProfileOverviewComponent = (props) => {
   const disableOtp = () => {
     commitMutation({
       mutation: disableOtpPatch,
+      variables: {},
     });
   };
 
-  const handleSubmitField = (name, value) => {
-    userValidation(t)
+  const handleSubmitField = (name: string, value: unknown) => {
+    userValidation(t_i18n)
       .validateAt(name, { [name]: value })
       .then(() => {
         commitMutation({
@@ -242,7 +319,10 @@ const ProfileOverviewComponent = (props) => {
       .catch(() => false);
   };
 
-  const handleSubmitPasswords = (values, { setSubmitting, resetForm, setFieldValue, setFieldTouched, setFieldError }) => {
+  const handleSubmitPasswords = (
+    values: PasswordFormValues,
+    { setSubmitting, resetForm, setFieldValue, setFieldTouched, setFieldError }: FormikHelpers<PasswordFormValues>,
+  ) => {
     const field = { key: 'password', value: values.password };
     commitMutation({
       mutation: profileOverviewFieldPatch,
@@ -256,7 +336,7 @@ const ProfileOverviewComponent = (props) => {
         MESSAGING$.notifySuccess('The password has been updated');
         resetForm();
       },
-      onError: (error) => {
+      onError: (error: Error) => {
         if (passwordChangeErrorCode(error) === PASSWORD_REUSED) {
           // The current password stays filled: only the new one has to change
           showPasswordFieldError(
@@ -271,8 +351,7 @@ const ProfileOverviewComponent = (props) => {
   };
 
   const themeList = themes?.edges
-    ?.filter((node) => !!node)
-    .map((node) => node.node)
+    ?.flatMap((edge) => (edge?.node ? [edge.node] : []))
     ?? [];
 
   return (
@@ -291,16 +370,17 @@ const ProfileOverviewComponent = (props) => {
       <Dialog
         open={display2FA}
         onClose={() => setDisplay2FA(false)}
-        title={t('Enable two-factor authentication')}
+        title={t_i18n('Enable two-factor authentication')}
         size="small"
       >
         <OtpComponent closeFunction={() => setDisplay2FA(false)} />
       </Dialog>
-      <Card title={`${t('Profile')} ${external && `(${t('external')})`}`}>
+      <Card title={`${t_i18n('Profile')} ${external && `(${t_i18n('external')})`}`}>
         <Formik
           enableReinitialize={true}
           initialValues={initialValues}
-          validationSchema={userValidation(t)}
+          validationSchema={userValidation(t_i18n)}
+          onSubmit={() => {}}
         >
           {() => (
             <Form>
@@ -309,7 +389,7 @@ const ProfileOverviewComponent = (props) => {
                 variant="outlined"
                 name="name"
                 disabled={external}
-                label={t('Name')}
+                label={t_i18n('Name')}
                 fullWidth={true}
                 onSubmit={handleSubmitField}
               />
@@ -318,7 +398,7 @@ const ProfileOverviewComponent = (props) => {
                 variant="outlined"
                 name="user_email"
                 disabled={external}
-                label={t('Email address')}
+                label={t_i18n('Email address')}
                 fullWidth={true}
                 className="mt-4"
                 onSubmit={handleSubmitField}
@@ -334,7 +414,7 @@ const ProfileOverviewComponent = (props) => {
                 component={TextField}
                 variant="outlined"
                 name="firstname"
-                label={t('Firstname')}
+                label={t_i18n('Firstname')}
                 fullWidth={true}
                 className="mt-4"
                 onSubmit={handleSubmitField}
@@ -343,7 +423,7 @@ const ProfileOverviewComponent = (props) => {
                 component={TextField}
                 variant="outlined"
                 name="lastname"
-                label={t('Lastname')}
+                label={t_i18n('Lastname')}
                 fullWidth={true}
                 className="mt-4"
                 onSubmit={handleSubmitField}
@@ -352,7 +432,7 @@ const ProfileOverviewComponent = (props) => {
                 component={TextareaField}
                 variant="outlined"
                 name="description"
-                label={t('Description')}
+                label={t_i18n('Description')}
                 fullWidth={true}
                 multiline={true}
                 rows={4}
@@ -364,11 +444,12 @@ const ProfileOverviewComponent = (props) => {
           )}
         </Formik>
       </Card>
-      <Card title={t('User experience')}>
+      <Card title={t_i18n('User experience')}>
         <Formik
           enableReinitialize={true}
           initialValues={initialValues}
-          validationSchema={userValidation(t)}
+          validationSchema={userValidation(t_i18n)}
+          onSubmit={() => {}}
         >
           {() => (
             <Form>
@@ -376,7 +457,7 @@ const ProfileOverviewComponent = (props) => {
                 component={SelectFieldFds}
                 variant="outlined"
                 name="theme"
-                label={t('Theme')}
+                label={t_i18n('Theme')}
                 fullWidth={true}
                 inputProps={{
                   name: 'theme',
@@ -385,7 +466,7 @@ const ProfileOverviewComponent = (props) => {
                 containerstyle={{ width: '100%' }}
                 onChange={handleSubmitField}
               >
-                <SelectItem value="default">{t('Default')}</SelectItem>
+                <SelectItem value="default">{t_i18n('Default')}</SelectItem>
                 {themeList.map(({ id, name }) => (
                   <SelectItem key={id} value={id}>{name}</SelectItem>
                 ))}
@@ -394,7 +475,7 @@ const ProfileOverviewComponent = (props) => {
                 component={SelectFieldFds}
                 variant="outlined"
                 name="language"
-                label={t('Language')}
+                label={t_i18n('Language')}
                 fullWidth={true}
                 inputProps={{
                   name: 'language',
@@ -403,7 +484,7 @@ const ProfileOverviewComponent = (props) => {
                 containerstyle={fieldSpacingContainerStyle}
                 onChange={handleSubmitField}
               >
-                <SelectItem value="auto"><em>{t('Automatic')}</em></SelectItem>
+                <SelectItem value="auto"><em>{t_i18n('Automatic')}</em></SelectItem>
                 {
                   availableLanguage.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)
                 }
@@ -412,67 +493,67 @@ const ProfileOverviewComponent = (props) => {
                 component={SelectFieldFds}
                 variant="outlined"
                 name="unit_system"
-                label={t('Unit system')}
+                label={t_i18n('Unit system')}
                 fullWidth={true}
                 inputProps={{ name: 'unit_system', id: 'unit_system' }}
                 containerstyle={fieldSpacingContainerStyle}
                 onChange={handleSubmitField}
               >
-                <SelectItem value="auto"><em>{t('Automatic')}</em></SelectItem>
-                <SelectItem value="Imperial">{t('Imperial')}</SelectItem>
-                <SelectItem value="Metric">{t('Metric')}</SelectItem>
+                <SelectItem value="auto"><em>{t_i18n('Automatic')}</em></SelectItem>
+                <SelectItem value="Imperial">{t_i18n('Imperial')}</SelectItem>
+                <SelectItem value="Metric">{t_i18n('Metric')}</SelectItem>
               </Field>
               <Field
                 component={SelectFieldFds}
                 variant="outlined"
                 name="date_format"
-                label={t('Date format in tables')}
+                label={t_i18n('Date format in tables')}
                 fullWidth={true}
                 inputProps={{ name: 'date_format', id: 'date_format' }}
                 containerstyle={fieldSpacingContainerStyle}
                 onChange={handleSubmitField}
               >
-                {dateFormatOptions(t, 'user').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                {dateFormatOptions(t_i18n, 'user').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
               </Field>
               <Field
                 component={SelectFieldFds}
                 variant="outlined"
                 name="time_format"
-                label={t('Time in tables')}
+                label={t_i18n('Time in tables')}
                 fullWidth={true}
                 inputProps={{ name: 'time_format', id: 'time_format' }}
                 containerstyle={fieldSpacingContainerStyle}
                 onChange={handleSubmitField}
               >
-                {timeFormatOptions(t, 'user').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+                {timeFormatOptions(t_i18n, 'user').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
               </Field>
               <ListItem style={{ padding: '20px 0 0 0' }}>
                 <ListItemText
-                  primary={t('Show left navigation submenu icons')}
+                  primary={t_i18n('Show left navigation submenu icons')}
                 />
                 <Field
                   component={Switch}
                   variant="outlined"
                   name="submenu_show_icons"
                   checked={initialValues.submenu_show_icons}
-                  onChange={(_, value) => handleSubmitField('submenu_show_icons', value)}
+                  onChange={(_: React.ChangeEvent, value: boolean) => handleSubmitField('submenu_show_icons', value)}
                 />
               </ListItem>
               <ListItem style={{ padding: '10px 0 0 0' }}>
                 <ListItemText
-                  primary={t('Auto collapse submenus in left navigation')}
+                  primary={t_i18n('Auto collapse submenus in left navigation')}
                 />
                 <Field
                   component={Switch}
                   variant="outlined"
                   name="submenu_auto_collapse"
                   checked={initialValues.submenu_auto_collapse}
-                  onChange={(_, value) => handleSubmitField('submenu_auto_collapse', value)}
+                  onChange={(_: React.ChangeEvent, value: boolean) => handleSubmitField('submenu_auto_collapse', value)}
                 />
               </ListItem>
               {/* <ListItem style={{ padding: '10px 0 0 0' }}>
                 <ListItemText
-                  primary={t('Monochrome labels and entity types')}
+                  primary={t_i18n('Monochrome labels and entity types')}
                 />
                 <Field
                   component={Switch}
@@ -494,9 +575,9 @@ const ProfileOverviewComponent = (props) => {
               </Alert>
               {settings.platform_notifier_auto_trigger_assignee && (
                 <NotifierField
-                  label={t('Personal notifiers')}
+                  label={t_i18n('Personal notifiers')}
                   name="personal_notifiers"
-                  onChange={(name, values) => handleSubmitField(name, values.map(({ value }) => value))}
+                  onChange={(name: string, values: FieldOption[]) => handleSubmitField(name, values.map(({ value }) => value))}
                 />
               )}
             </Form>
@@ -505,11 +586,11 @@ const ProfileOverviewComponent = (props) => {
         <ProfileSearchShortcut />
       </Card>
       {hasKnowledgeAccess ? (
-        <Card title={t('Dashboard settings')}>
+        <Card title={t_i18n('Dashboard settings')}>
           <HomeDashboardSettings />
         </Card>
       ) : null}
-      <Card title={t('Authentication')}>
+      <Card title={t_i18n('Authentication')}>
         <div style={{ float: 'right', marginTop: -5 }}>
           {useOtp && (
             <Button
@@ -517,9 +598,9 @@ const ProfileOverviewComponent = (props) => {
               startIcon={<NoEncryptionOutlined />}
               onClick={disableOtp}
               keepMui
-              disabled={settings.otp_mandatory}
+              disabled={settings.otp_mandatory === true}
             >
-              {t('Disable two-factor authentication')}
+              {t_i18n('Disable two-factor authentication')}
             </Button>
           )}
           {!useOtp && (
@@ -530,7 +611,7 @@ const ProfileOverviewComponent = (props) => {
               onClick={() => setDisplay2FA(true)}
               keepMui
             >
-              {t('Enable two-factor authentication')}
+              {t_i18n('Enable two-factor authentication')}
             </Button>
           )}
         </div>
@@ -543,7 +624,7 @@ const ProfileOverviewComponent = (props) => {
               password: '',
               confirmation: '',
             }}
-            validationSchema={passwordValidation(t)}
+            validationSchema={passwordValidation(t_i18n)}
             onSubmit={handleSubmitPasswords}
           >
             {({ submitForm, isSubmitting, values }) => (
@@ -556,7 +637,7 @@ const ProfileOverviewComponent = (props) => {
                     component={TextField}
                     variant="outlined"
                     name="current_password"
-                    label={t('Current password')}
+                    label={t_i18n('Current password')}
                     type="password"
                     fullWidth={true}
                     disabled={external}
@@ -566,7 +647,7 @@ const ProfileOverviewComponent = (props) => {
                     component={TextField}
                     variant="outlined"
                     name="password"
-                    label={t('New password')}
+                    label={t_i18n('New password')}
                     type="password"
                     fullWidth={true}
                     disabled={external}
@@ -575,7 +656,7 @@ const ProfileOverviewComponent = (props) => {
                     component={TextField}
                     variant="outlined"
                     name="confirmation"
-                    label={t('Confirmation')}
+                    label={t_i18n('Confirmation')}
                     type="password"
                     fullWidth={true}
                     disabled={external}
@@ -588,7 +669,7 @@ const ProfileOverviewComponent = (props) => {
                     disabled={external || isSubmitting}
                     keepMui
                   >
-                    {t('Update')}
+                    {t_i18n('Update')}
                   </Button>
                 </div>
               </Form>
@@ -597,10 +678,10 @@ const ProfileOverviewComponent = (props) => {
         )}
       </Card>
       <ProfileLoginHistory me={me} settings={settings} />
-      <Card title={t('API access')}>
+      <Card title={t_i18n('API access')}>
         <div>
-          <Label>{t('OpenCTI version')}</Label>
-          <pre>{about.version}</pre>
+          <Label>{t_i18n('OpenCTI version')}</Label>
+          <pre>{about?.version}</pre>
           <Stack sx={{
             gap: 2,
           }}
@@ -619,14 +700,14 @@ const ProfileOverviewComponent = (props) => {
                   to="/public/graphql"
                   target="_blank"
                 >
-                  {t('Playground')}
+                  {t_i18n('Playground')}
                 </Button>
               )}
               {hasAccessTokenCapability && (
                 <Button
                   onClick={() => setDisplayTokenCreation(true)}
                 >
-                  {t('Generate Token')}
+                  {t_i18n('Generate Token')}
                 </Button>
               )}
             </Stack>
@@ -640,61 +721,4 @@ const ProfileOverviewComponent = (props) => {
   );
 };
 
-ProfileOverviewComponent.propTypes = {
-  t: PropTypes.func,
-  me: PropTypes.object,
-  about: PropTypes.object,
-  settings: PropTypes.object,
-  themes: PropTypes.object,
-};
-
-const ProfileOverview = createFragmentContainer(ProfileOverviewComponent, {
-  me: graphql`
-    fragment ProfileOverview_me on MeUser {
-      id
-      name
-      user_email
-      external
-      firstname
-      lastname
-      language
-      theme
-      otp_activated
-      description
-      unit_system
-      date_format
-      time_format
-      submenu_show_icons
-      submenu_auto_collapse
-      monochrome_labels
-      unsubscribed_news_feed_types
-      personal_notifiers {
-        id
-        name
-      }
-      objectOrganization {
-        edges {
-          node {
-            name
-          }
-        }
-      }
-      ...TokenList_node
-      ...ProfileLoginHistory_me
-    }
-  `,
-  about: graphql`
-    fragment ProfileOverview_about on AppInfo {
-      version
-    }
-  `,
-  settings: graphql`
-    fragment ProfileOverview_settings on Settings {
-      otp_mandatory
-      platform_notifier_auto_trigger_assignee
-      ...ProfileLoginHistory_settings
-    }
-  `,
-});
-
-export default inject18n(ProfileOverview);
+export default ProfileOverview;
