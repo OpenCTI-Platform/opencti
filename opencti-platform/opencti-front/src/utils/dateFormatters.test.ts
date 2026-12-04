@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createIntl, IntlShape } from 'react-intl';
 import { buildDateFormatters, DateFormatters } from './dateFormatters';
-import { DEFAULT_DATE_DISPLAY, formatTableDate } from './dateDisplay';
+import { DEFAULT_DATE_DISPLAY } from './dateDisplay';
 import { EMPTY_VALUE } from './String';
 
 const intl = createIntl({ locale: 'en-us', messages: {} });
@@ -27,8 +27,8 @@ const expectedDisplays: [keyof DateFormatters, string][] = [
   ['mtdy', intl.formatDate(date, { month: 'long', year: 'numeric' })],
   ['yd', intl.formatDate(date, { year: 'numeric' })],
   ['nt', intl.formatDate(date, WITH_SECONDS)],
-  ['ftd', formatTableDate(intl, date, DEFAULT_DATE_DISPLAY, 'none')],
-  ['ftdt', formatTableDate(intl, date, DEFAULT_DATE_DISPLAY, 'seconds')],
+  ['ftd', intl.formatDate(date, { ...DATE_ONLY, month: 'short' })],
+  ['ftdt', intl.formatDate(date, { ...DATE_ONLY, month: 'short', ...WITH_SECONDS })],
   ['mhd', intl.formatDate(date, { ...DATE_ONLY, month: 'short', ...WITH_MINUTES })],
   ['smhd', intl.formatDate(date, { ...DATE_ONLY, month: 'numeric', ...WITH_MINUTES }).replace(',', '')],
 ];
@@ -43,8 +43,8 @@ describe('dateFormatters', () => {
   });
 
   it('should keep the month given to the table helpers', () => {
-    expect(formatters.ftd(date, 'long')).toEqual(formatTableDate(intl, date, DEFAULT_DATE_DISPLAY, 'none', 'long'));
-    expect(formatters.ftdt(date, 'numeric')).toEqual(formatTableDate(intl, date, DEFAULT_DATE_DISPLAY, 'seconds', 'numeric'));
+    expect(formatters.ftd(date, 'long')).toEqual(intl.formatDate(date, { ...DATE_ONLY, month: 'long' }));
+    expect(formatters.ftdt(date, 'numeric')).toEqual(intl.formatDate(date, { ...DATE_ONLY, month: 'numeric', ...WITH_SECONDS }));
   });
 
   it('should write a date relative to now', () => {
