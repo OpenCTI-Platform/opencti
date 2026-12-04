@@ -25,7 +25,7 @@ interface AuditDrawerProps {
 const CONFIG_PRESET_HISTORY_PATH = 'config_preset/history/';
 
 const auditDrawerQuery = graphql`
-  query AuditDrawerQuery($id: ID!, $tz: String, $locale: String, $unit_system: String) {
+  query AuditDrawerQuery($id: ID!, $tz: String, $locale: String, $unit_system: String, $date_format: DateFormat, $time_format: TimeFormat) {
     audit(id: $id) {
       id
       entity_type
@@ -39,7 +39,7 @@ const auditDrawerQuery = graphql`
         name
       }
       raw_data
-      context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
+      context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
         file_id
         entity_id
         entity_type
