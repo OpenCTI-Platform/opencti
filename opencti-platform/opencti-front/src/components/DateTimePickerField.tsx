@@ -2,14 +2,10 @@ import React from 'react';
 import { TextFieldProps } from '@mui/material/TextField';
 import { fieldToDateTimePicker } from 'formik-mui-lab';
 import { FieldProps, useField } from 'formik';
-import { useIntl } from 'react-intl';
 import { isNil } from 'ramda';
 import { PickerChangeHandlerContext } from '@mui/x-date-pickers/models';
 import { isAcceptedFromView, parse } from '../utils/Time';
 import DateTimePicker from './common/input/picker/BaseDateTimePicker';
-import { pickerDateTimeFormat } from '../utils/pickerFormats';
-import { displayClock } from '../utils/dateDisplay';
-import { useDateDisplay } from './i18n';
 
 type DateTimePickerFieldProps = FieldProps<string> & {
   onFocus?: (name: string) => void;
@@ -31,8 +27,6 @@ const DateTimePickerField = (props: DateTimePickerFieldProps) => {
     withSeconds = false,
     required = false,
   } = props;
-  const intl = useIntl();
-  const dateDisplay = useDateDisplay();
   const [, meta] = useField(name);
   const parsedValue = typeof value === 'string' ? new Date(value) : value; // Convert string to Date (MUI v6)
   const defaultEmpty = null;
@@ -106,8 +100,6 @@ const DateTimePickerField = (props: DateTimePickerFieldProps) => {
       onAccept={internalOnAccept}
       onChange={internalOnChange}
       views={withSeconds ? ['year', 'month', 'day', 'hours', 'minutes', 'seconds'] : ['year', 'month', 'day', 'hours', 'minutes']}
-      format={pickerDateTimeFormat(intl.locale, withSeconds, dateDisplay)}
-      ampm={displayClock(dateDisplay)}
       slotProps={{
         field: { clearable: true, onClear: internalOnClear },
         textField: {

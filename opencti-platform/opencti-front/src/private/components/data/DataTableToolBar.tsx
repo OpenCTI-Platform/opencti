@@ -2093,7 +2093,6 @@ const DataTableToolBar = ({
             onChange={(value) => handleChangeDate(i, value)}
             onAccept={(value) => handleAcceptDate(i, value)}
             views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-            format="yyyy-MM-dd hh:mm:ss a"
           />
         );
       case 'start_time':
@@ -2104,7 +2103,6 @@ const DataTableToolBar = ({
             onChange={(value) => handleChangeDate(i, value)}
             onAccept={(value) => handleAcceptDate(i, value)}
             views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-            format="yyyy-MM-dd hh:mm:ss a"
           />
         );
       case 'password_valid_until':
@@ -2114,7 +2112,6 @@ const DataTableToolBar = ({
               onChange={(value) => handleChangeDate(i, value)}
               onAccept={(value) => handleAcceptDate(i, value)}
               views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-              format="yyyy-MM-dd hh:mm:ss a"
             />
           </>
         );
