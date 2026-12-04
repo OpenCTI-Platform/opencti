@@ -237,7 +237,7 @@ const PirKnowledgeEntities = ({
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {lines.map((line) => (
                   <div key={line.id}>
-                    <div>{t_i18n('{name} (weight {weight})', { values: { name: line.name, weight: line.weight } })}</div>
+                    <div>{t_i18n('{name} (score {score})', { values: { name: line.name, score: line.weight } })}</div>
                     {line.scoringRules.map((rule) => (
                       <div key={rule.id} style={{ paddingLeft: 12 }}>
                         {`${signedPoints(rule.points)} ${scoringRulePhrase(rule)}`}

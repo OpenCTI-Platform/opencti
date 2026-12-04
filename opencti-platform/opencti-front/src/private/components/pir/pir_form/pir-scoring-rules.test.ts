@@ -184,20 +184,20 @@ describe('input to scoring rule', () => {
 describe('scoring rule sentence', () => {
   it('reads a direct link', () => {
     const rule = linked({ points: 10, appliesTo: 'Intrusion-Set', hops: 'direct', rel1: 'targets', dir1: 'outgoing', ends: [financial] });
-    expect(scoringRuleSentence(rule, t, typeLabel)).toBe('Adjusts the weighting by 10 for each intrusion set that targets Financial services');
+    expect(scoringRuleSentence(rule, t, typeLabel)).toBe('Adjusts the score by 10 for each intrusion set that targets Financial services');
   });
   it('reads any flagged entity, a path and several entities', () => {
     const rule = linked({ points: -5, hops: 'two', rel1: 'uses', dir1: 'incoming', inter: 'Intrusion-Set', rel2: 'targets', ends: [europe, financial] });
     expect(scoringRuleSentence(rule, t, typeLabel))
-      .toBe('Adjusts the weighting by -5 for each flagged entity that is used by an intrusion set that targets Europe or Financial services');
+      .toBe('Adjusts the score by -5 for each flagged entity that is used by an intrusion set that targets Europe or Financial services');
   });
   it('reads both directions of a relationship', () => {
     const rule = linked({ points: 3, appliesTo: 'Malware', hops: 'direct', rel1: 'uses', dir1: 'outgoing', bi1: true, ends: [europe] });
-    expect(scoringRuleSentence(rule, t, typeLabel)).toBe('Adjusts the weighting by 3 for each malware that uses or is used by Europe');
+    expect(scoringRuleSentence(rule, t, typeLabel)).toBe('Adjusts the score by 3 for each malware that uses or is used by Europe');
   });
   it('reads a property with its summary', () => {
     const rule = { ...emptyScoringRule(), points: 4, appliesTo: 'Malware', kind: 'property' as const };
-    expect(scoringRuleSentence(rule, t, typeLabel, () => 'CISA KEV: true')).toBe('Adjusts the weighting by 4 for each malware that has CISA KEV: true');
+    expect(scoringRuleSentence(rule, t, typeLabel, () => 'CISA KEV: true')).toBe('Adjusts the score by 4 for each malware that has CISA KEV: true');
   });
   it('reads the entity a rule matches, without its points, for the explanation of a match', () => {
     const rule = linked({ points: -5, hops: 'two', rel1: 'uses', dir1: 'incoming', inter: 'Intrusion-Set', rel2: 'targets', ends: [europe, financial] });

@@ -125,7 +125,7 @@ const PirCriteriaDisplay = ({
                 label={t_i18n(`entity_${type}`)}
               />
             ))}
-            <Chip label={`${t_i18n('Weight')}: ${criterion.weight}`} />
+            <Chip label={`${t_i18n('Score')}: ${criterion.weight}`} />
           </div>
 
           {!hasPirRules(criterion) && (

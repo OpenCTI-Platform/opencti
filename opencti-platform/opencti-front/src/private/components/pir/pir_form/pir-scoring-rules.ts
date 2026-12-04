@@ -13,7 +13,7 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-// A scoring rule of a criterion: the weighting of the entities the criterion flags changes by some points when they
+// A scoring rule of a criterion: the score of the entities the criterion flags changes by some points when they
 // also have a property (filters) or are linked to chosen entities, directly or through one entity in between.
 // Pure data and conversions: the words are English keys, translated by the caller.
 import { v4 as uuid } from 'uuid';
@@ -343,7 +343,7 @@ const scoringRuleParts = (
 };
 
 /**
- * The sentence a scoring rule reads as: "Adjusts the weighting by 10 for each intrusion set that targets Financial
+ * The sentence a scoring rule reads as: "Adjusts the score by 10 for each intrusion set that targets Financial
  * services".
  *
  * @param rule The rule.
@@ -359,7 +359,7 @@ export const scoringRuleSentence = (
   describeFilters?: (filters: FilterGroup | null) => string,
 ): string => {
   const { subject, condition } = scoringRuleParts(rule, t, typeLabel, describeFilters);
-  return t('Adjusts the weighting by {points} for each {subject} {condition}', { values: { points: rule.points, subject, condition } });
+  return t('Adjusts the score by {points} for each {subject} {condition}', { values: { points: rule.points, subject, condition } });
 };
 
 /**
