@@ -16,6 +16,7 @@ import ConfigPresetImportInterrupted from './ConfigPresetImportInterrupted';
 import ConfigPresetImportPreview, { ConfigPresetImportPreviewProps, type ImportItemOptions } from './ConfigPresetImportPreview';
 import { ConfigPresetImportProgress, ConfigPresetImportResult } from './ConfigPresetImportResult';
 import ConfigPresetImportUpload from './ConfigPresetImportUpload';
+import { clearConfigPresetImportOptions } from './configPresetImportOptions';
 import ConfigPresetWizardStepper from '../ConfigPresetWizardStepper';
 import ConfigPresetWizardWelcome from '../ConfigPresetWizardWelcome';
 
@@ -242,6 +243,7 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
     commitClear({
       variables: { delete_file: true },
       onCompleted: () => {
+        clearConfigPresetImportOptions();
         setSession(null);
         setIsFileMissing(false);
         setHasChosenImport(true);
@@ -263,8 +265,10 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
     });
   };
 
+  // A clear that fails is notified by the global error toast: the wizard closes anyway, the next opening shows the result again
   const handleClose = () => {
-    commitClear({ variables: { delete_file: false }, onCompleted: onFinish });
+    clearConfigPresetImportOptions();
+    commitClear({ variables: { delete_file: false }, onCompleted: onFinish, onError: onFinish });
   };
 
   useEffect(() => {
