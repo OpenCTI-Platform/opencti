@@ -20,4 +20,10 @@ describe('ErrorObservabilityIndicator', () => {
     testRender(<ErrorObservabilityIndicator errorObservability />);
     expect(screen.getByRole('img', { name: 'Error observability supported' })).toBeInTheDocument();
   });
+
+  it('lets keyboard users reach the indicator to open its tooltip', async () => {
+    const { user } = testRender(<ErrorObservabilityIndicator errorObservability />);
+    await user.tab();
+    expect(screen.getByRole('img', { name: 'Error observability supported' })).toHaveFocus();
+  });
 });

@@ -44,8 +44,12 @@ const getFiligranCatalogRemoteUri = (): string | undefined => {
   return `${normalized}/opencti/${encodeURIComponent(PLATFORM_VERSION)}/connector/manifests/latest`;
 };
 
+// Part of the catalog revision and of every contract content hash. Bump it when the mapping of the source contracts
+// changes, so that an upgrade re-syncs the contracts whose source did not change (2: error_observability)
+const CATALOG_SYNC_MAPPING_VERSION = '2';
+
 const computeCatalogRevision = (rawManifest: unknown): string => {
-  return createHash('sha256').update(JSON.stringify(rawManifest)).digest('hex');
+  return createHash('sha256').update(CATALOG_SYNC_MAPPING_VERSION).update(JSON.stringify(rawManifest)).digest('hex');
 };
 
 const buildCatalogContractIds = (catalogId: string, contractId: string) => {
@@ -72,7 +76,7 @@ export const computeContractContentHash = (contract: CatalogContractSyncSource) 
           return sorted;
         }, {} as Record<string, unknown>)
       : value;
-  return createHash('sha256').update(JSON.stringify(contract, replacer)).digest('hex');
+  return createHash('sha256').update(CATALOG_SYNC_MAPPING_VERSION).update(JSON.stringify(contract, replacer)).digest('hex');
 };
 
 const computeCatalogLogosSyncOps = (
