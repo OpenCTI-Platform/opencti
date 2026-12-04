@@ -26,6 +26,8 @@ export const ENTITY_TYPE_CONNECTOR_MANAGER = 'ConnectorManager';
 export const ENTITY_TYPE_HISTORY = 'History';
 export const ENTITY_TYPE_PIR_HISTORY = 'PirHistory';
 export const ENTITY_TYPE_ACTIVITY = 'Activity';
+// The types of the audit logs, in the history index: the knowledge history and the platform activity
+export const AUDIT_TYPES = [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY];
 export const ENTITY_TYPE_WORK = 'work';
 export const ENTITY_TYPE_BACKGROUND_TASK = 'BackgroundTask';
 export const ENTITY_TYPE_RETENTION_RULE = 'RetentionRule';
