@@ -59,7 +59,7 @@ const buildUnreadFilters = (unsubscribedTypes: readonly string[]): NewsFeedToast
   filters: [
     { key: ['is_read'], values: ['false'], operator: 'eq', mode: 'or' },
     ...(unsubscribedTypes.length > 0
-      ? [{ key: ['news_feed_type'], values: [...unsubscribedTypes], operator: 'not_eq', mode: 'and' }]
+      ? [{ key: ['news_feed_type'], values: [...unsubscribedTypes], operator: 'not_eq' as const, mode: 'and' as const }]
       : []),
   ],
   filterGroups: [],
