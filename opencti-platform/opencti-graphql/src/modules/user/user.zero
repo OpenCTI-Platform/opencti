@@ -1,0 +1,16 @@
+opencti-platform/opencti-graphql/src/modules/user in OpenCTI-Platform/opencti
+
+What must hold:
+
+1. After a token is revoked, whether by its owner, by an administrator or by a merge, the edit is announced so
+   that every node's user cache drops the token. A merge that revokes nothing announces nothing.
+
+What we assume:
+
+2. The user cache on each node is refreshed when a user edit notification or a cache reset event arrives.
+   Until then, it may still list a revoked token.
+3. Elasticsearch returns the current list of a user's API tokens when it is read by id, not a stale copy.
+4. Each node keeps its own in-memory copy of the user cache. Another node only sees a token revocation after
+   the edit notification reaches it, so it can keep authenticating a revoked token for a short time.
+5. A node can crash between any two awaited calls: between dropping the usage keys and revoking the tokens,
+   between two handlers of a merge, or between opening and closing a journal entry.

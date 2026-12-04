@@ -152,8 +152,16 @@ describe('User Domain', () => {
     });
 
     it('should throw if token not found', async () => {
-      await expect(revokeUserToken(context, user, 'non-existent')).rejects.toThrow('Token not found');
-      await expect(revokeUserToken(context, user, 'non-existent')).rejects.toThrow('Token not found');
+      await expect(revokeUserToken(context, user, 'token-id'))
+        .rejects.toThrow('Token not found');
+    });
+
+    it('should re-send cache invalidation before throwing if token already removed from storage', async () => {
+      await expect(revokeUserToken(context, user, 'token-id'))
+        .rejects.toThrow('Token not found');
+
+      expect(updateAttribute).not.toHaveBeenCalled();
+      expect(notify).toHaveBeenCalledWith(expect.anything(), user, user);
     });
   });
 });

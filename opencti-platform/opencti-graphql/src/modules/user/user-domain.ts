@@ -3172,10 +3172,14 @@ const revokeToken = async (context: AuthContext, user: AuthUser, targetUser: Aut
   const tokens = targetUser.api_tokens || [];
   const tokenToRemove = tokens.find((t) => t.id === tokenId);
   if (!tokenToRemove) {
+    // Token may already be removed from storage by an interrupted revocation: re-send the cache invalidation
+    await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, targetUser, user);
     throw FunctionalError('Token not found', { tokenId });
   }
   const updates = [{ key: apiTokens.name, value: [tokenToRemove], operation: UPDATE_OPERATION_REMOVE as EditOperation }];
   const { element } = await updateAttribute(context, user, targetUser.id, ENTITY_TYPE_USER, updates);
+  // Notify for cache invalidation
+  await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, user);
   await publishUserAction({
     user,
     event_type: 'mutation',
@@ -3190,8 +3194,6 @@ const revokeToken = async (context: AuthContext, user: AuthUser, targetUser: Aut
       },
     },
   });
-  // Notify for cache invalidation
-  await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, user);
   return tokenId;
 };
 export const revokeUserToken = async (context: AuthContext, user: AuthUser, tokenId: string) => {
