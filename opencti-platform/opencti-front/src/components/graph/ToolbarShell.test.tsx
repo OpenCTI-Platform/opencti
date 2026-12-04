@@ -500,6 +500,24 @@ describe('ToolbarShell', () => {
       expect(screen.queryByRole('button', { name: 'Filter by linked entity' })).toBeNull();
     });
 
+    it('keeps the panel where it opened while a pick in it moves its button along the row', async () => {
+      // The note a pick shows pushes the button 200 px to the right.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: HTMLElement) {
+        const isButton = this.getAttribute('aria-label') === 'Filter by linked entity' && this.tagName === 'BUTTON';
+        const left = isButton && screen.queryByText('Note') ? 300 : 100;
+        return { left, top: 500, right: left + 32, bottom: 532, width: isButton ? 32 : 0, height: isButton ? 32 : 0, x: left, y: 500, toJSON: () => ({}) } as DOMRect;
+      });
+      const { user } = testRender(<NoteCaller noteShown={false} />);
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      await vi.waitFor(() => expect(dialog.style.left).not.toBe(''));
+      const openedAt = dialog.style.left;
+
+      await user.click(within(dialog).getByRole('button', { name: 'Pick' }));
+      expect(screen.getByText('Note')).toBeInTheDocument();
+      expect(dialog.style.left).toBe(openedAt);
+    });
+
     it('keeps the toolbar one tab stop after a pick in the panel changed the row and Escape closed it', async () => {
       // While the panel is open, MUI hides the rest of the page from assistive technologies, the toolbar with it.
       const { user } = testRender(<NoteCaller noteShown={false} />);

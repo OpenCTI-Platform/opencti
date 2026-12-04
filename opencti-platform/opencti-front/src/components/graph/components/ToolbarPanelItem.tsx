@@ -1,4 +1,4 @@
-import React, { ReactNode, SyntheticEvent, useRef } from 'react';
+import React, { ReactNode, SyntheticEvent, useLayoutEffect, useRef, useState } from 'react';
 import Popover from '@mui/material/Popover';
 import { useTheme } from '@mui/material/styles';
 import type { Theme } from '../../Theme';
@@ -24,11 +24,25 @@ interface ToolbarPanelItemProps {
  * The panel is portalled out of the row, and the keys typed in it stop there: the roving focus of the row never sees them.
  * It traps no focus and locks no scroll. Escape closes it, unless a field inside took the key (a combobox closing its list),
  * and gives the focus back to the button.
+ * It stays where it opened: a pick in it can move the button along the row (a note or a badge comes or goes).
  */
 const ToolbarPanelItem = ({ label, icon, shortcut, description, disabledReason, badge, panel, open, onOpenChange }: ToolbarPanelItemProps) => {
   const theme = useTheme<Theme>();
   const buttonRef = useRef<HTMLButtonElement>(null);
   const shown = open && !disabledReason;
+  // Where the button was when the panel opened: MUI places a popover again after every render, and would follow the button.
+  const [anchorPosition, setAnchorPosition] = useState<{ top: number; left: number }>();
+  useLayoutEffect(() => {
+    const place = () => {
+      const rect = buttonRef.current?.getBoundingClientRect();
+      if (rect) setAnchorPosition({ top: rect.top, left: rect.left + rect.width / 2 });
+    };
+    if (!shown) return undefined;
+    place();
+    // A resized window moves the row: the panel goes back above its button.
+    window.addEventListener('resize', place);
+    return () => window.removeEventListener('resize', place);
+  }, [shown]);
 
   const close = (event: SyntheticEvent | object, reason: 'backdropClick' | 'escapeKeyDown') => {
     if (reason === 'escapeKeyDown' && (event as SyntheticEvent).defaultPrevented) return;
@@ -52,9 +66,9 @@ const ToolbarPanelItem = ({ label, icon, shortcut, description, disabledReason, 
       />
       {/* FDS-WORKAROUND #24: the library has no popover yet - see fds-migration/LIBRARY-FEEDBACK.md #24 */}
       <Popover
-        open={shown}
-        anchorEl={() => buttonRef.current}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+        open={shown && !!anchorPosition}
+        anchorReference="anchorPosition"
+        anchorPosition={anchorPosition}
         transformOrigin={{ vertical: 'bottom', horizontal: 'center' }}
         onClose={close}
         disableEnforceFocus
