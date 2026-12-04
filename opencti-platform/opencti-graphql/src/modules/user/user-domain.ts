@@ -1434,7 +1434,7 @@ export const userEditField = async (context: AuthContext, user: AuthUser, userId
     if (input.key === 'unit_system') {
       const unit = R.head(input.value)!.toString();
       if (!Object.keys(UnitSystem).map((option) => option.toLowerCase()).includes(unit.toLowerCase())) {
-        throw UnsupportedError('Unsupported unit system', { unit });
+        throw BadUserInputError('Unsupported unit system', { unit });
       }
     }
     // Check language is valid in case of language change

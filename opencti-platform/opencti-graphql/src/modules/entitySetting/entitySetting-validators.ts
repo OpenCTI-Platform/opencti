@@ -1,6 +1,6 @@
 import * as R from 'ramda';
 import { ATTR_DB_NAMESPACE, ATTR_DB_OPERATION_NAME, SEMATTRS_DB_NAME, SEMATTRS_DB_OPERATION } from '@opentelemetry/semantic-conventions';
-import { UnsupportedError, ValidationError } from '../../config/errors';
+import { BadUserInputError, ValidationError } from '../../config/errors';
 import type { BasicStoreEntityEntitySetting, Scale } from './entitySetting-types';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
@@ -21,7 +21,7 @@ const optionsValidation = async (targetType: string, input: BasicStoreEntityEnti
   const inputSettings = Object.entries(input);
   inputSettings.forEach(([key]) => {
     if (keyAvailableSetting.includes(key) && !settings.includes(key)) {
-      throw UnsupportedError('This setting is not available for this entity', {
+      throw BadUserInputError('This setting is not available for this entity', {
         setting: key,
         entity: targetType,
       });
@@ -32,7 +32,7 @@ const optionsValidation = async (targetType: string, input: BasicStoreEntityEnti
 export const validateSetting = (typeId: string, setting: string) => {
   const settings = getAvailableSettings(typeId);
   if (!settings.includes(setting)) {
-    throw UnsupportedError('This setting is not available for this entity', {
+    throw BadUserInputError('This setting is not available for this entity', {
       setting,
       entity: typeId,
     });

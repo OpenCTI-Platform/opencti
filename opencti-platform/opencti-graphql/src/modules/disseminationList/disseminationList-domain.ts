@@ -20,7 +20,7 @@ import { type DisseminationListAddInput, type DisseminationListSendInput, type E
 import { type BasicStoreEntityDisseminationList, ENTITY_TYPE_DISSEMINATION_LIST, type StoreEntityDisseminationList } from './disseminationList-types';
 import { completeContextDataForEntity, publishUserAction, type UserDisseminateActionContextData } from '../../listener/UserActionListener';
 import conf, { logApp } from '../../config/conf';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { BadUserInputError, FunctionalError, UnsupportedError } from '../../config/errors';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { createInternalObject, deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import { downloadFile, getFileContent } from '../../database/raw-file-storage';
@@ -85,7 +85,7 @@ export const sendDisseminationEmail = async (
     const file = await loadFile(context, user, attachFileId);
     const canBeDisseminated = file && file.metaData.mimetype && allowedTypesInAttachment.includes(file.metaData.mimetype);
     if (!canBeDisseminated) {
-      throw UnsupportedError('File cant be disseminate', { id: attachFileId });
+      throw BadUserInputError('File cant be disseminate', { id: attachFileId });
     }
     sentFiles.push(file);
     try {
@@ -103,7 +103,7 @@ export const sendDisseminationEmail = async (
     const bodyFile = await loadFile(context, user, opts.htmlToBodyFileId);
     const canBeInBody = bodyFile && bodyFile.metaData.mimetype && allowedTypesInBody.includes(bodyFile.metaData.mimetype);
     if (!canBeInBody) {
-      throw UnsupportedError(`File type in the body must be ${allowedTypesInBody}`, { id: opts.htmlToBodyFileId });
+      throw BadUserInputError(`File type in the body must be ${allowedTypesInBody}`, { id: opts.htmlToBodyFileId });
     }
     const fileContent = await getFileContent(bodyFile.id);
     generatedEmailBody = await safeRender(emailTemplate, { settings: sanitizeSettings(settings), body: sanitizeHtml(fileContent ?? '') });
@@ -176,11 +176,11 @@ export const sendToDisseminationList = async (context: AuthContext, user: AuthUs
 const validationEmails = (emails: string[]) => {
   // check the limit of emails
   if (emails.length > MAX_DISSEMINATION_LIST_SIZE) {
-    throw UnsupportedError(`You cannot have more than ${MAX_DISSEMINATION_LIST_SIZE} e-mail addresses`);
+    throw BadUserInputError(`You cannot have more than ${MAX_DISSEMINATION_LIST_SIZE} e-mail addresses`);
   }
   // check email validity
   if (emails.some((email) => !emailChecker.test(email))) {
-    throw UnsupportedError('Emails are not correctly formatted');
+    throw BadUserInputError('Emails are not correctly formatted');
   }
 };
 

@@ -156,7 +156,7 @@ describe('validateIngestionHealthSettingsInput', () => {
     ['a string', '300000'],
     ['null', null],
   ])('should reject a delay %s', async (_, delay) => {
-    await expect(validate({ notification_delay: delay })).rejects.toThrow('Invalid ingestion health notification delay');
+    await expect(validate({ notification_delay: delay })).rejects.toMatchObject({ message: expect.stringContaining('Invalid ingestion health notification delay'), extensions: { code: 'BAD_USER_INPUT_ERROR' } });
   });
 
   it.each([
