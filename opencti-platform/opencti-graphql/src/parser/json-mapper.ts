@@ -16,7 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import { v4 as uuidv4 } from 'uuid';
 import type { StixObject } from '../types/stix-2-1-common';
 import { logApp } from '../config/conf';
-import { UnsupportedError } from '../config/errors';
+import { BadUserInputError, UnsupportedError } from '../config/errors';
 import { isNotEmptyField } from '../database/utils';
 import { handleInnerType } from '../domain/stixDomainObject';
 import '../modules';
@@ -450,7 +450,7 @@ const jsonMappingExecution = async (
                   await handleDirectAttribute(mappingBase, dataVars, attribute, input, baseDatum, attributeDef, []);
                 }
               } else {
-                throw UnsupportedError('Unknown schema for attribute:', { attribute });
+                throw BadUserInputError('Unknown schema for attribute:', { attribute });
               }
             } else if (attribute.mode === 'base') {
               if (refDef) {
@@ -460,10 +460,10 @@ const jsonMappingExecution = async (
               } else if (attribute.key === 'to') {
                 await handleBasedOnAttribute(context, user, mappingBase, attribute, input, baseDatum, toRef, results, refEntities, representation, chosenMarkings);
               } else {
-                throw UnsupportedError('Unknown schema for attribute:', { attribute });
+                throw BadUserInputError('Unknown schema for attribute:', { attribute });
               }
             } else {
-              throw UnsupportedError('Unknown schema for attribute:', { attribute });
+              throw BadUserInputError('Unknown schema for attribute:', { attribute });
             }
           }
           await moveCustomFieldValuesToInput(context, user, input, customFieldAttributes, entity_type);
