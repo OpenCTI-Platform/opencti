@@ -518,6 +518,19 @@ describe('ToolbarShell', () => {
       expect(dialog.style.left).toBe(openedAt);
     });
 
+    it('opens the panel above the toolbar, not over it', async () => {
+      // The toolbar starts 20 px above its buttons.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: HTMLElement) {
+        const top = this.getAttribute('role') === 'toolbar' ? 480 : 500;
+        return { left: 100, top, right: 132, bottom: top + 32, width: 32, height: 32, x: 100, y: top, toJSON: () => ({}) } as DOMRect;
+      });
+      const { user } = renderShell([panelAction()]);
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      // The panel ends 8 px above the toolbar: jsdom gives it no height, so its top is its bottom.
+      await vi.waitFor(() => expect(dialog.style.top).toBe('472px'));
+    });
+
     it('keeps the toolbar one tab stop after a pick in the panel changed the row and Escape closed it', async () => {
       // While the panel is open, MUI hides the rest of the page from assistive technologies, the toolbar with it.
       const { user } = testRender(<NoteCaller noteShown={false} />);

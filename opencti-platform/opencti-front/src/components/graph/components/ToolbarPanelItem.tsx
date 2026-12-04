@@ -6,6 +6,8 @@ import GraphToolbarItem from './GraphToolbarItem';
 import { RenderFunction } from './ToolbarParts';
 import { initialField } from '../utils/toolbarFields';
 
+const PANEL_GAP = 8;
+
 interface ToolbarPanelItemProps {
   label: string;
   icon: ReactNode;
@@ -31,11 +33,15 @@ const ToolbarPanelItem = ({ label, icon, shortcut, description, disabledReason, 
   const buttonRef = useRef<HTMLButtonElement>(null);
   const shown = open && !disabledReason;
   // Where the button was when the panel opened: MUI places a popover again after every render, and would follow the button.
+  // The panel ends a gap above the toolbar, not above the button, which sits inside the toolbar's padding.
   const [anchorPosition, setAnchorPosition] = useState<{ top: number; left: number }>();
   useLayoutEffect(() => {
     const place = () => {
-      const rect = buttonRef.current?.getBoundingClientRect();
-      if (rect) setAnchorPosition({ top: rect.top, left: rect.left + rect.width / 2 });
+      const button = buttonRef.current;
+      if (!button) return;
+      const rect = button.getBoundingClientRect();
+      const toolbarTop = (button.closest('[role="toolbar"]') ?? button).getBoundingClientRect().top;
+      setAnchorPosition({ top: toolbarTop - PANEL_GAP, left: rect.left + rect.width / 2 });
     };
     if (!shown) return undefined;
     place();
