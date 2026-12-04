@@ -25,6 +25,7 @@ import {
 import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import CreatorField from '../../common/form/CreatorField';
+import PublicSharingUserMissingAlert from '../PublicSharingUserMissingAlert';
 import { convertAuthorizedMembers, convertUser } from '../../../../utils/edition';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import useGranted, { SETTINGS_SETACCESSES } from '../../../../utils/hooks/useGranted';
@@ -236,6 +237,9 @@ const StreamCollectionEditionContainer: FunctionComponent<{ streamCollection: St
                       optimisticUpdater: undefined,
                       updater: undefined,
                     });
+                  } else if (!userId) {
+                    // A public collection keeps its public user: the backend refuses to clear it, so the stored one is shown back
+                    setFieldValue('stream_public_user_id', initialValues.stream_public_user_id);
                   } else {
                     handleSubmitField('stream_public_user_id', userId);
                   }
@@ -243,6 +247,7 @@ const StreamCollectionEditionContainer: FunctionComponent<{ streamCollection: St
               />
             )}
           </Alert>
+          {streamCollection.stream_public && !streamCollection.stream_public_user_id && <PublicSharingUserMissingAlert />}
           <FiltersWithIconButton
             filters={filters}
             helpers={helpers}
@@ -299,6 +304,7 @@ const StreamCollectionEditionFragment = createFragmentContainer(
                 origin_filters
                 stream_live
                 stream_public
+                stream_public_user_id
                 stream_public_user {
                     id
                     entity_type
