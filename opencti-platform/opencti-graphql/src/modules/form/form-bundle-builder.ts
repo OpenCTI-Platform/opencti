@@ -462,7 +462,9 @@ const stixRefsOf = (object: Record<string, any>): string[] => Object.entries(obj
 const withReferencingIds = (ids: string[], objects: Record<string, any>[]): Set<string> => {
   const referencedBy = new Map<string, string[]>();
   objects.forEach((object) => stixRefsOf(object).forEach((ref) => {
-    referencedBy.set(ref, [...(referencedBy.get(ref) ?? []), object.id]);
+    const referencing = referencedBy.get(ref);
+    if (referencing) referencing.push(object.id);
+    else referencedBy.set(ref, [object.id]);
   }));
   const found = new Set(ids);
   const queue = [...ids];

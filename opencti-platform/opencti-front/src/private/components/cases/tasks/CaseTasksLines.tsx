@@ -1,5 +1,4 @@
 import Button from '@common/button/Button';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import Dialog from '@common/dialog/Dialog';
 import Drawer from '@components/common/drawer/Drawer';
 import { AddOutlined, ContentPasteGoOutlined } from '@mui/icons-material';
@@ -185,32 +184,12 @@ const CaseTasksLines: FunctionComponent<CaseTasksLinesProps> = ({
         title={t_i18n('Tasks')}
         action={(
           <>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span>
-                  <IconButton
-                    onClick={handleOpen}
-                    aria-label={t_i18n('Add a task to this container')}
-                  >
-                    <AddOutlined fontSize="small" />
-                  </IconButton>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{t_i18n('Add a task to this container')}</TooltipContent>
-            </Tooltip>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span>
-                  <IconButton
-                    onClick={() => setOpenCaseTemplate(true)}
-                    aria-label={t_i18n('Apply a new case template')}
-                  >
-                    <ContentPasteGoOutlined fontSize="small" />
-                  </IconButton>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent>{t_i18n('Apply a new case template')}</TooltipContent>
-            </Tooltip>
+            <IconButton tooltip={t_i18n('Add a task to this container')} onClick={handleOpen}>
+              <AddOutlined fontSize="small" />
+            </IconButton>
+            <IconButton tooltip={t_i18n('Apply a new case template')} onClick={() => setOpenCaseTemplate(true)}>
+              <ContentPasteGoOutlined fontSize="small" />
+            </IconButton>
           </>
         )}
       >
