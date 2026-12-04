@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { FilterMode, type PirAddInput } from '../../../src/generated/graphql';
-import { computePirScore, computePirTypeMax, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir } from '../../../src/modules/pir/pir-utils';
+import { computePirScore, computePirTypeMax, extractPirReferencedIds, keepCurrentPirExplanations, parsePir, replacePirExplanations, serializePir } from '../../../src/modules/pir/pir-utils';
 import type { BasicStoreEntityPir, ParsedPir, PirCriterion, PirExplanation } from '../../../src/modules/pir/pir-types';
 
 const relationshipId1 = '95ee60cf-8aa8-4cd5-8c7d-11e76798d04e';
@@ -442,5 +442,26 @@ describe('Pir utilities: extractPirReferencedIds()', () => {
     const pir = buildPir(buildGroup([{ key: ['entity_type'], values: ['Malware'] }]));
 
     expect(extractPirReferencedIds(pir)).toEqual([]);
+  });
+});
+
+describe('Pir utilities: keepCurrentPirExplanations()', () => {
+  const pir = {
+    pir_criteria: [{ id: 'criterion-A', weight: 1, subject_types: ['Malware'], scoring_rules: [{ id: 'rule-kept', points: 1, applies_to_type: null }] }],
+  } as unknown as BasicStoreEntityPir;
+
+  it('drops the criteria and scoring rules no longer on the PIR', () => {
+    const explanations = [
+      { ...buildExplanation('criterion-A', [relationshipId1]), scoring_rule_ids: ['rule-kept', 'rule-gone'] },
+      buildExplanation('criterion-gone', [relationshipId2]),
+    ];
+    expect(keepCurrentPirExplanations(pir, explanations)).toEqual([
+      { ...buildExplanation('criterion-A', [relationshipId1]), scoring_rule_ids: ['rule-kept'] },
+    ]);
+  });
+
+  it('keeps an explanation stored before scoring rules existed as it is', () => {
+    const legacy = { criterion: { id: 'criterion-A' }, dependencies: [] } as unknown as PirExplanation;
+    expect(keepCurrentPirExplanations(pir, [legacy])).toEqual([legacy]);
   });
 });

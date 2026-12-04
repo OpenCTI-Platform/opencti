@@ -319,3 +319,28 @@ export const replacePirExplanations = (
   const kept = current.filter((explanation) => !touchedCriterionIds.has(explanation.criterion.id));
   return [...kept, ...replacing];
 };
+
+/**
+ * Keep only the explanations of the criteria still on the PIR, and in them only the scoring rules
+ * still on their criterion. A decision computed before an edit of the criteria may be applied after
+ * it: what the edit removed must not come back on the in-pir relationship.
+ *
+ * @param pir The PIR as loaded when the explanations are written, parsed or not.
+ * @param explanations The explanations to write.
+ * @returns The explanations of the current criteria.
+ */
+export const keepCurrentPirExplanations = (pir: ParsedPir | BasicStoreEntityPir, explanations: PirExplanation[]): PirExplanation[] => {
+  const ruleIdsByCriterion = new Map<string, Set<string>>(
+    (pir.pir_criteria as PirScoredCriterion[]).map((criterion) => [
+      criterion.id,
+      new Set((criterion.scoring_rules ?? []).map((scoringRule) => scoringRule.id)),
+    ]),
+  );
+  return explanations
+    .filter((explanation) => ruleIdsByCriterion.has(explanation.criterion.id))
+    .map((explanation) => {
+      if (!explanation.scoring_rule_ids) return explanation;
+      const ruleIds = ruleIdsByCriterion.get(explanation.criterion.id) as Set<string>;
+      return { ...explanation, scoring_rule_ids: explanation.scoring_rule_ids.filter((ruleId) => ruleIds.has(ruleId)) };
+    });
+};

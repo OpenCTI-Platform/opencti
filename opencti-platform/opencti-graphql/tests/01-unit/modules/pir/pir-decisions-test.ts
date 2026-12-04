@@ -166,4 +166,24 @@ describe('Pir decisions: planPirDecisionWrites()', () => {
       score: 100,
     }]);
   });
+
+  it('drops the explanations of criteria and scoring rules no longer on the PIR', () => {
+    // A decision queued before an edit removed criterion-gone and rule-gone, applied after it.
+    const s1 = buildRelation('S1', [buildExplanation('criterion-gone', 'e0')]);
+    const s2 = buildRelation('S2', [buildExplanation('criterion-gone', 'e0')]);
+    const entries: PirDecisionInput[] = [
+      { sourceId: 'S1', explanations: [buildInputExplanation('criterion-gone', 'e1')], unflagCriterionIds: [] },
+      { sourceId: 'S2', explanations: [{ ...buildInputExplanation(C2, 'e2'), scoring_rule_ids: ['rule-1', 'rule-gone'] }], unflagCriterionIds: [] },
+      { sourceId: 'S3', explanations: [buildInputExplanation('criterion-gone', 'e3')], unflagCriterionIds: [] },
+    ];
+
+    const plan = planPirDecisionWrites(PIR, entries, new Map([['S1', s1], ['S2', s2]]), ENTITY_TYPES);
+
+    expect(plan.deletes).toEqual([{ relation: s1 }]);
+    expect(plan.updates).toEqual([
+      { relation: s2, explanations: [{ ...buildExplanation(C2, 'e2'), scoring_rule_ids: ['rule-1'] }], score: 88 },
+    ]);
+    expect(plan.creates).toEqual([]);
+    expect(plan.noops).toEqual(['S3']);
+  });
 });

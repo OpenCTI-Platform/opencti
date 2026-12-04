@@ -15,7 +15,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import type { PirDecisionInput, PirExplanationInput } from '../../generated/graphql';
 import type { PirDecision } from './engine/pir-engine';
-import { computePirScore, replacePirExplanations } from './pir-utils';
+import { computePirScore, keepCurrentPirExplanations, replacePirExplanations } from './pir-utils';
 import type { BasicStoreEntityPir, BasicStoreRelationPir, PirExplanation } from './pir-types';
 
 // The decision of one entity for a PIR: the explanations to set and the criteria to drop.
@@ -111,11 +111,12 @@ export const planPirDecisionWrites = (
       dependencies: explanation.dependencies,
       scoring_rule_ids: explanation.scoring_rule_ids ?? [],
     }));
-    const explanations = replacePirExplanations(
+    // The criteria and scoring rules removed by an edit since the decision was taken are dropped.
+    const explanations = keepCurrentPirExplanations(pir, replacePirExplanations(
       relation?.pir_explanation ?? [],
       replacing,
       entry.unflagCriterionIds,
-    );
+    ));
 
     if (explanations.length === 0) {
       if (relation) {

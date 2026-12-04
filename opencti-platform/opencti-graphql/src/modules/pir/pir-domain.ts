@@ -46,7 +46,7 @@ import { BUS_TOPICS, logApp } from '../../config/conf';
 import { deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
-import { computePirScore, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir, serializePirCriteria, updatePirInformationOnEntity } from './pir-utils';
+import { computePirScore, extractPirReferencedIds, keepCurrentPirExplanations, parsePir, replacePirExplanations, serializePir, serializePirCriteria, updatePirInformationOnEntity } from './pir-utils';
 import { validatePirCriteria } from './pir-validation';
 import { buildPirEditHistoryEntry, pirChangedFields, writePirHistoryEntry } from './pir-history';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
@@ -540,14 +540,19 @@ export const pirFlagElement = async (
     }
 
     const inPirRels = await topRelationsList<BasicStoreRelationPir>(context, user, RELATION_IN_PIR, { fromId: sourceId, toId: pir.id });
+    // The criteria and scoring rules removed by an edit since the decision was taken are dropped.
     if (inPirRels.length === 0) {
+      const created = keepCurrentPirExplanations(pir, replacing);
+      if (created.length === 0) {
+        return pir.id;
+      }
       // create the in-pir relationship
-      const pirScore = computePirScore(pir, source.entity_type, replacing);
+      const pirScore = computePirScore(pir, source.entity_type, created);
       const addRelationshipInput = {
         relationship_type: RELATION_IN_PIR,
         fromId: sourceId,
         toId: pir.id,
-        pir_explanation: replacing,
+        pir_explanation: created,
         pir_score: pirScore,
       };
       await createRelation(context, user, addRelationshipInput, { locks: lockIds });
@@ -555,7 +560,12 @@ export const pirFlagElement = async (
     } else {
       // replace the explanations of the criteria re-checked
       const inPirRel = inPirRels[0];
-      const explanations = replacePirExplanations(inPirRel.pir_explanation, replacing, []);
+      const explanations = keepCurrentPirExplanations(pir, replacePirExplanations(inPirRel.pir_explanation, replacing, []));
+      if (explanations.length === 0) {
+        await deleteRelationsByFromAndTo(context, user, sourceId, pir.id, RELATION_IN_PIR, ABSTRACT_STIX_REF_RELATIONSHIP);
+        await updatePirInformationOnEntity(context, user, sourceId, pir.id, 0);
+        return pir.id;
+      }
       const pirScore = computePirScore(pir, source.entity_type, explanations);
       await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score: pirScore }, { locks: lockIds });
       await updatePirInformationOnEntity(context, user, sourceId, pir.id, pirScore);
@@ -616,7 +626,7 @@ export const pirUnflagElement = async (
     }
 
     const inPirRel = inPirRels[0];
-    const explanations = replacePirExplanations(inPirRel.pir_explanation, [], criterionIds);
+    const explanations = keepCurrentPirExplanations(pir, replacePirExplanations(inPirRel.pir_explanation, [], criterionIds));
     if (explanations.length === 0) {
       // nothing left: delete the in-pir relationship between source and PIR
       await deleteRelationsByFromAndTo(context, user, sourceId, pir.id, RELATION_IN_PIR, ABSTRACT_STIX_REF_RELATIONSHIP);
