@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { FilterMode, type PirAddInput } from '../../../src/generated/graphql';
-import { computePirScore, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir } from '../../../src/modules/pir/pir-utils';
-import type { BasicStoreEntityPir, ParsedPir, PirExplanation } from '../../../src/modules/pir/pir-types';
+import { computePirScore, computePirTypeMax, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir } from '../../../src/modules/pir/pir-utils';
+import type { BasicStoreEntityPir, ParsedPir, PirCriterion, PirExplanation } from '../../../src/modules/pir/pir-types';
 
 const relationshipId1 = '95ee60cf-8aa8-4cd5-8c7d-11e76798d04e';
 const relationshipId2 = '69e78b70-97c5-4db0-859d-2221f8e87fe9';
@@ -23,8 +23,8 @@ const buildExplanation = (criterionId: string, elementIds: string[]): PirExplana
 describe('Pir utilities: computePirScore()', () => {
   const pir = {
     pir_criteria: [
-      { id: 'criterion-A', weight: 1 },
-      { id: 'criterion-B', weight: 3 },
+      { id: 'criterion-A', weight: 1, subject_types: ['Malware'], scoring_rules: [] },
+      { id: 'criterion-B', weight: 3, subject_types: ['Malware'], scoring_rules: [] },
     ],
   } as unknown as ParsedPir;
 
@@ -33,23 +33,108 @@ describe('Pir utilities: computePirScore()', () => {
       buildExplanation('criterion-A', [relationshipId1]),
       buildExplanation('criterion-A', [relationshipId2]),
     ];
-    expect(computePirScore(pir, explanations)).toEqual(25);
+    expect(computePirScore(pir, 'Malware', explanations)).toEqual(25);
   });
 
   it('is 0 without explanations', () => {
-    expect(computePirScore(pir, [])).toEqual(0);
+    expect(computePirScore(pir, 'Malware', [])).toEqual(0);
   });
 
   it('sums the weights of the distinct criteria and rounds the result', () => {
-    expect(computePirScore(pir, [buildExplanation('criterion-B', [relationshipId1])])).toEqual(75);
-    expect(computePirScore(pir, [
+    expect(computePirScore(pir, 'Malware', [buildExplanation('criterion-B', [relationshipId1])])).toEqual(75);
+    expect(computePirScore(pir, 'Malware', [
       buildExplanation('criterion-A', [relationshipId1]),
       buildExplanation('criterion-B', [relationshipId1]),
     ])).toEqual(100);
   });
 
   it('ignores explanations of unknown criteria', () => {
-    expect(computePirScore(pir, [buildExplanation('criterion-unknown', [relationshipId1])])).toEqual(0);
+    expect(computePirScore(pir, 'Malware', [buildExplanation('criterion-unknown', [relationshipId1])])).toEqual(0);
+  });
+});
+
+// The TAS-1478 US.5 example: A (50, Intrusion-Set and Malware, +20 for an Intrusion-Set) and B (50, -60 for any type).
+describe('Pir utilities: scoring rules and the maximum per entity type', () => {
+  const property = { kind: 'property', filters: '{"mode":"and","filters":[],"filterGroups":[]}' };
+  const criteria = [
+    {
+      id: 'criterion-A',
+      name: 'A',
+      weight: 50,
+      subject_types: ['Intrusion-Set', 'Malware'],
+      mode: 'and',
+      rules: [],
+      scoring_rules: [{ id: 'rule-plus-20', points: 20, applies_to_type: 'Intrusion-Set', condition: property }],
+    },
+    {
+      id: 'criterion-B',
+      name: 'B',
+      weight: 50,
+      subject_types: ['Intrusion-Set', 'Malware'],
+      mode: 'and',
+      rules: [],
+      scoring_rules: [{ id: 'rule-minus-60', points: -60, applies_to_type: null, condition: property }],
+    },
+  ] as unknown as PirCriterion[];
+  const pir = { pir_criteria: criteria } as unknown as BasicStoreEntityPir;
+  const explain = (criterionId: string, scoringRuleIds: string[]): PirExplanation => ({
+    ...buildExplanation(criterionId, [relationshipId1]),
+    scoring_rule_ids: scoringRuleIds,
+  });
+
+  it('adds the positive points of the rules applying to the type to the weights of the criteria flagging it', () => {
+    expect(computePirTypeMax(criteria, 'Intrusion-Set')).toEqual(120);
+    expect(computePirTypeMax(criteria, 'Malware')).toEqual(100);
+  });
+
+  it('is 0 for a type flagged by no criterion', () => {
+    expect(computePirTypeMax(criteria, 'Campaign')).toEqual(0);
+    expect(computePirScore(pir, 'Campaign', [explain('criterion-A', [])])).toEqual(0);
+  });
+
+  it('scores an Intrusion-Set matching A with its +20 out of 120', () => {
+    expect(computePirScore(pir, 'Intrusion-Set', [explain('criterion-A', ['rule-plus-20'])])).toEqual(58);
+  });
+
+  it('scores an Intrusion-Set matching A with its +20 and B at 100', () => {
+    expect(computePirScore(pir, 'Intrusion-Set', [explain('criterion-A', ['rule-plus-20']), explain('criterion-B', [])])).toEqual(100);
+  });
+
+  it('scores a Malware matching A and B at 100', () => {
+    expect(computePirScore(pir, 'Malware', [explain('criterion-A', []), explain('criterion-B', [])])).toEqual(100);
+  });
+
+  it('never goes below 0: a Malware matching B with its -60 scores 0', () => {
+    expect(computePirScore(pir, 'Malware', [explain('criterion-B', ['rule-minus-60'])])).toEqual(0);
+  });
+
+  it('ignores a scoring rule applying to another type, or no longer on its criterion', () => {
+    expect(computePirScore(pir, 'Malware', [explain('criterion-A', ['rule-plus-20'])])).toEqual(50);
+    expect(computePirScore(pir, 'Intrusion-Set', [explain('criterion-A', ['rule-removed'])])).toEqual(42);
+  });
+
+  it('counts a scoring rule once per entity', () => {
+    expect(computePirScore(pir, 'Intrusion-Set', [
+      explain('criterion-A', ['rule-plus-20', 'rule-plus-20']),
+      explain('criterion-A', ['rule-plus-20']),
+    ])).toEqual(58);
+  });
+
+  it('reads explanations stored before scoring rules existed', () => {
+    const legacy = { criterion: { id: 'criterion-A' }, dependencies: [] } as unknown as PirExplanation;
+    expect(computePirScore(pir, 'Malware', [legacy])).toEqual(50);
+  });
+
+  it('gives the score of the weights only for a PIR without scoring rules', () => {
+    const plain = {
+      pir_criteria: ['A', 'B', 'C'].map((id) => ({ id, weight: 1, subject_types: ['Malware'], scoring_rules: [] })),
+    } as unknown as ParsedPir;
+    expect(computePirScore(plain, 'Malware', [explain('A', []), explain('B', [])])).toEqual(67);
+  });
+
+  it('matches the subject types as the engine does, abstract types included', () => {
+    const abstract = [{ ...criteria[0], subject_types: ['Stix-Domain-Object'] }] as PirCriterion[];
+    expect(computePirTypeMax(abstract, 'Intrusion-Set')).toEqual(70);
   });
 });
 

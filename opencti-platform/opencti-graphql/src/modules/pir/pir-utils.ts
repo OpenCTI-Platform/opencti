@@ -25,6 +25,7 @@ import {
 } from './pir-types';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { internalLoadById } from '../../database/middleware-loader';
+import { isTypeMatching } from './engine/pir-engine-type-matching';
 import { type FilterGroup, type PirAddInput, type PirScoringConditionInput, PirType } from '../../generated/graphql';
 import { elUpdate } from '../../database/engine';
 import { extractFilterGroupValues } from '../../utils/filtering/filtering-utils';
@@ -174,24 +175,81 @@ export const serializePir = (pir: PirAddInput) => {
   };
 };
 
+// What the score reads of a criterion, stored or parsed.
+interface PirScoredCriterion {
+  id: string;
+  weight: number;
+  subject_types: string[];
+  scoring_rules?: { id: string; points: number; applies_to_type: string | null }[];
+}
+
 /**
- * Determines the score of a list of explanations against a PIR: the weights of the distinct
- * criteria explained, divided by the total weight of the criteria of the PIR.
+ * Tell if a scoring rule applies to an entity type: a rule for any type, or for this type (parent types followed).
  *
- * @param pir The PIR, parsed or not: only the id and the weight of its criteria are read.
+ * @param appliesToType The type the rule applies to, null for any type.
+ * @param entityType The type of the entity.
+ * @returns True if the rule applies.
+ */
+const isScoringRuleApplying = (appliesToType: string | null, entityType: string) => {
+  return appliesToType === null || isTypeMatching(entityType, [appliesToType]);
+};
+
+/**
+ * Determines the maximum points an entity of a type can get from criteria: the weights of the criteria
+ * whose subject types include the type (parent types followed, as the engine matches them), plus the
+ * positive points of their scoring rules applying to the type.
+ *
+ * @param criteria The criteria of the PIR, parsed or not.
+ * @param entityType The type of the entity.
+ * @returns The maximum, 0 when no criterion flags the type.
+ */
+export const computePirTypeMax = (criteria: PirScoredCriterion[], entityType: string): number => {
+  return criteria
+    .filter((criterion) => isTypeMatching(entityType, criterion.subject_types))
+    .reduce((acc, criterion) => {
+      const positivePoints = (criterion.scoring_rules ?? [])
+        .filter((scoringRule) => scoringRule.points > 0 && isScoringRuleApplying(scoringRule.applies_to_type, entityType))
+        .reduce((sum, scoringRule) => sum + scoringRule.points, 0);
+      return acc + criterion.weight + positivePoints;
+    }, 0);
+};
+
+/**
+ * Determines the score of an entity for a PIR from its explanations: the weights of the distinct
+ * criteria explained plus the points of the scoring rules they applied, floored at 0, out of the
+ * maximum of the entity type and capped at 100. Only the criteria flagging the entity type count; a
+ * scoring rule counts once, and only if it is still on its criterion and applies to the entity type.
+ *
+ * @param pir The PIR, parsed or not: only its criteria are read.
+ * @param entityType The type of the entity.
  * @param explanations List of explanations used to compute the score.
  * @returns An integer between 0 and 100.
  */
-export const computePirScore = (pir: ParsedPir | BasicStoreEntityPir, explanations: PirExplanation[]): number => {
-  const criteria: { id: string; weight: number }[] = pir.pir_criteria;
-  // Ids of the criteria explained by at least one explanation.
-  const explainedCriteriaIds = new Set(explanations.map((explanation) => explanation.criterion.id));
-  const totalWeight = criteria.reduce((acc, criterion) => acc + criterion.weight, 0);
-  if (totalWeight <= 0) return 0;
-  const explainedWeight = criteria
-    .filter((criterion) => explainedCriteriaIds.has(criterion.id))
-    .reduce((acc, criterion) => acc + criterion.weight, 0);
-  return Math.round((explainedWeight / totalWeight) * 100);
+export const computePirScore = (pir: ParsedPir | BasicStoreEntityPir, entityType: string, explanations: PirExplanation[]): number => {
+  const criteria: PirScoredCriterion[] = pir.pir_criteria;
+  const max = computePirTypeMax(criteria, entityType);
+  if (max <= 0) return 0;
+
+  // Ids of the scoring rules applied, by id of the criterion explained. The explanations stored before
+  // scoring rules existed have none.
+  const appliedRuleIds = new Map<string, Set<string>>();
+  explanations.forEach((explanation) => {
+    const ruleIds = appliedRuleIds.get(explanation.criterion.id) ?? new Set<string>();
+    (explanation.scoring_rule_ids ?? []).forEach((ruleId) => ruleIds.add(ruleId));
+    appliedRuleIds.set(explanation.criterion.id, ruleIds);
+  });
+
+  const points = criteria
+    .filter((criterion) => appliedRuleIds.has(criterion.id) && isTypeMatching(entityType, criterion.subject_types))
+    .reduce((acc, criterion) => {
+      const ruleIds = appliedRuleIds.get(criterion.id) as Set<string>;
+      const rulePoints = (criterion.scoring_rules ?? [])
+        .filter((scoringRule) => ruleIds.has(scoringRule.id) && isScoringRuleApplying(scoringRule.applies_to_type, entityType))
+        .reduce((sum, scoringRule) => sum + scoringRule.points, 0);
+      return acc + criterion.weight + rulePoints;
+    }, 0);
+
+  return Math.min(100, Math.round((Math.max(0, points) / max) * 100));
 };
 
 // Replaces the PIR information of the PIRs in params.pir_ids by params.new_pir_information.

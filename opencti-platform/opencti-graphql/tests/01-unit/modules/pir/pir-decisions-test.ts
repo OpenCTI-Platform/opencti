@@ -6,12 +6,13 @@ import type { PirDecision } from '../../../../src/modules/pir/engine/pir-engine'
 const C1 = 'criterion-1';
 const C2 = 'criterion-2';
 
-// A PIR of two criteria: C1 weighs 1 and C2 weighs 3, hence 25 and 75 out of 100.
+// A PIR of two criteria flagging malwares: C1 weighs 1 and C2 weighs 3, C2 has a scoring rule of +4.
+// Out of 8: C1 alone is 13, C2 alone 38, C1 and C2 50, C1 and C2 with the rule 100.
 const PIR = {
   id: 'pir-id',
   pir_criteria: [
-    { id: C1, weight: 1, subject_types: [], mode: 'and', rules: [] },
-    { id: C2, weight: 3, subject_types: [], mode: 'and', rules: [] },
+    { id: C1, weight: 1, subject_types: ['Malware'], mode: 'and', rules: [], scoring_rules: [] },
+    { id: C2, weight: 3, subject_types: ['Malware'], mode: 'and', rules: [], scoring_rules: [{ id: 'rule-1', points: 4, applies_to_type: 'Malware', condition: { kind: 'property', filters: '{}' } }] },
   ],
 } as unknown as BasicStoreEntityPir;
 
@@ -40,6 +41,9 @@ const buildExplanation = (criterionId: string, elementId: string): PirExplanatio
   scoring_rule_ids: [],
   dependencies: [{ element_id: elementId }],
 });
+
+// The type of every source.
+const ENTITY_TYPES = new Map(['S1', 'S2', 'S3', 'S4', 'S5', 'S6'].map((id) => [id, 'Malware']));
 
 /**
  * Build a stored in-pir relationship.
@@ -124,11 +128,11 @@ describe('Pir decisions: planPirDecisionWrites()', () => {
     const s3 = buildRelation('S3', [buildExplanation(C1, 'e1')]);
     const current = new Map([['S2', s2], ['S3', s3]]);
 
-    const plan = planPirDecisionWrites(PIR, entries, current);
+    const plan = planPirDecisionWrites(PIR, entries, current, ENTITY_TYPES);
 
-    expect(plan.creates).toEqual([{ sourceId: 'S1', explanations: [buildExplanation(C1, 'e1')], score: 25 }]);
+    expect(plan.creates).toEqual([{ sourceId: 'S1', explanations: [buildExplanation(C1, 'e1')], score: 13 }]);
     expect(plan.updates).toEqual([
-      { relation: s2, explanations: [buildExplanation(C1, 'e1'), buildExplanation(C2, 'e2')], score: 100 },
+      { relation: s2, explanations: [buildExplanation(C1, 'e1'), buildExplanation(C2, 'e2')], score: 50 },
     ]);
     expect(plan.deletes).toEqual([{ relation: s3 }]);
     expect(plan.noops).toEqual(['S4']);
@@ -140,10 +144,26 @@ describe('Pir decisions: planPirDecisionWrites()', () => {
       { sourceId: 'S5', explanations: [buildInputExplanation(C1, 'e1')], unflagCriterionIds: [] },
     ];
 
-    const plan = planPirDecisionWrites(PIR, entries, new Map([['S5', s5]]));
+    const plan = planPirDecisionWrites(PIR, entries, new Map([['S5', s5]]), ENTITY_TYPES);
 
     expect(plan.creates).toEqual([]);
     expect(plan.deletes).toEqual([]);
-    expect(plan.updates).toEqual([{ relation: s5, explanations: [buildExplanation(C1, 'e1')], score: 25 }]);
+    expect(plan.updates).toEqual([{ relation: s5, explanations: [buildExplanation(C1, 'e1')], score: 13 }]);
+  });
+
+  it('scores with the scoring rules of the decision', () => {
+    const entries: PirDecisionInput[] = [{
+      sourceId: 'S6',
+      explanations: [buildInputExplanation(C1, 'e1'), { ...buildInputExplanation(C2, 'e2'), scoring_rule_ids: ['rule-1'] }],
+      unflagCriterionIds: [],
+    }];
+
+    const plan = planPirDecisionWrites(PIR, entries, new Map(), ENTITY_TYPES);
+
+    expect(plan.creates).toEqual([{
+      sourceId: 'S6',
+      explanations: [buildExplanation(C1, 'e1'), { ...buildExplanation(C2, 'e2'), scoring_rule_ids: ['rule-1'] }],
+      score: 100,
+    }]);
   });
 });

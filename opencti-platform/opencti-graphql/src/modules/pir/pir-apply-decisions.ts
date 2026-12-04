@@ -441,7 +441,8 @@ const applyPirDecisionGroup = async (
     const { entries: present, skipped, sources } = await keepExistingSources(context, user, entries);
     outcome.skipped = skipped;
     const current = await loadInPirRelationships(context, user, pir, present.map((entry) => entry.sourceId));
-    const plan = planPirDecisionWrites(pir, present, current);
+    const entityTypes = new Map([...sources.values()].map((source) => [source.internal_id, source.entity_type]));
+    const plan = planPirDecisionWrites(pir, present, current, entityTypes);
 
     const written = plan.creates.length + plan.updates.length + plan.deletes.length;
     const updatedAt = now();

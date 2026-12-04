@@ -93,12 +93,14 @@ export const mergePirDecisionInputs = (inputs: PirDecisionInput[]): PirDecisionI
  * @param pir The PIR the entries are for.
  * @param entries The entries, one per entity.
  * @param current The stored in-pir relationships, by id of the entity.
+ * @param entityTypes The type of each entity, by id: the score is out of the maximum of the type.
  * @returns The creations, updates, deletions and the entities left untouched.
  */
 export const planPirDecisionWrites = (
   pir: BasicStoreEntityPir,
   entries: PirDecisionInput[],
   current: Map<string, BasicStoreRelationPir>,
+  entityTypes: Map<string, string>,
 ): PirDecisionWritePlan => {
   const plan: PirDecisionWritePlan = { creates: [], updates: [], deletes: [], noops: [] };
 
@@ -124,7 +126,7 @@ export const planPirDecisionWrites = (
       return;
     }
 
-    const score = computePirScore(pir, explanations);
+    const score = computePirScore(pir, entityTypes.get(entry.sourceId) ?? '', explanations);
     if (relation) {
       plan.updates.push({ relation, explanations, score });
     } else {

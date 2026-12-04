@@ -433,7 +433,7 @@ export const pirFlagElement = async (
     const inPirRels = await topRelationsList<BasicStoreRelationPir>(context, user, RELATION_IN_PIR, { fromId: sourceId, toId: pir.id });
     if (inPirRels.length === 0) {
       // create the in-pir relationship
-      const pirScore = computePirScore(pir, replacing);
+      const pirScore = computePirScore(pir, source.entity_type, replacing);
       const addRelationshipInput = {
         relationship_type: RELATION_IN_PIR,
         fromId: sourceId,
@@ -447,7 +447,7 @@ export const pirFlagElement = async (
       // replace the explanations of the criteria re-checked
       const inPirRel = inPirRels[0];
       const explanations = replacePirExplanations(inPirRel.pir_explanation, replacing, []);
-      const pirScore = computePirScore(pir, explanations);
+      const pirScore = computePirScore(pir, source.entity_type, explanations);
       await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score: pirScore }, { locks: lockIds });
       await updatePirInformationOnEntity(context, user, sourceId, pir.id, pirScore);
     }
@@ -489,7 +489,8 @@ export const pirUnflagElement = async (
 
   // The source may have been deleted, and with it its in-pir relationships. This check is done
   // before locking: the lock of an entity deleted in the last seconds is refused.
-  if (!await internalLoadById<BasicStoreCommon>(context, user, sourceId)) {
+  const source = await internalLoadById<BasicStoreCommon>(context, user, sourceId);
+  if (!source) {
     return pir.id;
   }
 
@@ -512,7 +513,7 @@ export const pirUnflagElement = async (
       await deleteRelationsByFromAndTo(context, user, sourceId, pir.id, RELATION_IN_PIR, ABSTRACT_STIX_REF_RELATIONSHIP);
       await updatePirInformationOnEntity(context, user, sourceId, pir.id, 0);
     } else {
-      const pirScore = computePirScore(pir, explanations);
+      const pirScore = computePirScore(pir, source.entity_type, explanations);
       await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score: pirScore }, { locks: lockIds });
       await updatePirInformationOnEntity(context, user, sourceId, pir.id, pirScore);
     }
