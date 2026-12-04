@@ -16,7 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import { v4 as uuidv4 } from 'uuid';
 import type { StixObject } from '../types/stix-2-1-common';
 import { logApp } from '../config/conf';
-import { UnsupportedError } from '../config/errors';
+import { BadUserInputError, UnsupportedError } from '../config/errors';
 import { isNotEmptyField } from '../database/utils';
 import { handleInnerType } from '../domain/stixDomainObject';
 import '../modules';
@@ -66,7 +66,7 @@ const format = (value: string | string[], def: AttributeDefinition, attribute: S
       return value.map((val) => formatValue(val, def.type, attribute));
     }
     if (value.length > 1) {
-      throw UnsupportedError('Only one value expected as attribute definition is not multiple', { value });
+      throw BadUserInputError('Only one value expected as attribute definition is not multiple', { value });
     }
     return formatValue(value[0], def.type, attribute);
   }
@@ -315,7 +315,7 @@ const handleBasedOnAttribute = async (
         // Is relation ref
       } else if (definition) {
         if (!definition.multiple && entities.length > 1) {
-          throw UnsupportedError('Too many entities found for the mapping');
+          throw BadUserInputError('Too many entities found for the mapping');
         }
         const refs = definition.multiple ? entities : entities[0];
         if (isNotEmptyField(refs)) {

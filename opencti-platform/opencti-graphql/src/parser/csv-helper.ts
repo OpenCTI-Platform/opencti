@@ -1,4 +1,4 @@
-import { UnsupportedError } from '../config/errors';
+import { BadUserInputError } from '../config/errors';
 
 export const columnNameToIdx = (columnName: string) => {
   const split = columnName.split('');
@@ -23,7 +23,7 @@ export const columnNameToIdx = (columnName: string) => {
 export const extractValueFromCsv = (record: string[], columnName: string): string | undefined => {
   const idx = columnNameToIdx(columnName); // Handle letter to idx here & remove headers
   if (idx < 0) {
-    throw UnsupportedError('Unknown column name', { name: columnName });
+    throw BadUserInputError('Unknown column name', { name: columnName });
   } else {
     return record[idx];
   }
