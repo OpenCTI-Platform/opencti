@@ -1163,4 +1163,95 @@ describe('Stix filter testers', () => {
       expect(testers.testClosingReason(stixClosed, filter)).toEqual(false);
     });
   });
+
+  describe('by Coverage information (key=coverage_information)', () => {
+    // has-covered relationship: scores in x_opencti_coverage
+    const hasCovered = {
+      type: 'relationship',
+      relationship_type: 'has-covered',
+      x_opencti_coverage: [{ name: 'detection', score: 15 }, { name: 'prevention', score: 80 }],
+    };
+    // security coverage result: scores in coverage
+    const securityCoverageResult = {
+      type: 'security-coverage-result',
+      coverage: [{ name: 'Detection', score: 90 }],
+    };
+    const withoutCoverage = { type: 'relationship', relationship_type: 'has-covered' };
+    const coverageFilter = (subFilters: { key: string; values: string[]; operator?: string }[], operator = 'eq') => ({
+      key: ['coverage_information'],
+      mode: 'or',
+      operator,
+      values: subFilters,
+    } as unknown as Filter);
+
+    it('should match a has-covered with a coverage name and score on the same element', () => {
+      const filter = coverageFilter([
+        { key: 'coverage_name', values: ['detection'], operator: 'eq' },
+        { key: 'coverage_score', values: ['20'], operator: 'lt' },
+      ]);
+      expect(testers.testCoverageInformation(hasCovered, filter)).toEqual(true);
+      expect(testers.testCoverageInformation(withoutCoverage, filter)).toEqual(false);
+    });
+
+    it('should not match when the name and the score match on different elements', () => {
+      // detection is 15 and prevention is 80: no single element has detection > 50
+      const filter = coverageFilter([
+        { key: 'coverage_name', values: ['detection'], operator: 'eq' },
+        { key: 'coverage_score', values: ['50'], operator: 'gt' },
+      ]);
+      expect(testers.testCoverageInformation(hasCovered, filter)).toEqual(false);
+    });
+
+    it('should match a security coverage result on its coverage key, case insensitive on the name', () => {
+      const filter = coverageFilter([
+        { key: 'coverage_name', values: ['detection'], operator: 'eq' },
+        { key: 'coverage_score', values: ['80'], operator: 'gte' },
+      ]);
+      expect(testers.testCoverageInformation(securityCoverageResult, filter)).toEqual(true);
+    });
+
+    it('should match any coverage element with a score sub-filter only', () => {
+      const filter = coverageFilter([{ key: 'coverage_score', values: ['70'], operator: 'gt' }]);
+      expect(testers.testCoverageInformation(hasCovered, filter)).toEqual(true);
+      expect(testers.testCoverageInformation(securityCoverageResult, filter)).toEqual(true);
+    });
+
+    it('should not filter when no sub-filter has a value', () => {
+      const filter = coverageFilter([{ key: 'coverage_name', values: [] }, { key: 'coverage_score', values: [] }]);
+      expect(testers.testCoverageInformation(hasCovered, filter)).toEqual(true);
+      expect(testers.testCoverageInformation(withoutCoverage, filter)).toEqual(true);
+    });
+
+    it('should never match an unknown sub-filter or an unsupported operator', () => {
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([{ key: 'unknown', values: ['15'] }]))).toEqual(false);
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([{ key: 'coverage_score', values: ['15'] }], 'not_eq'))).toEqual(false);
+    });
+
+    it('should test nil and not_nil on the coverage list', () => {
+      expect(testers.testCoverageInformation(withoutCoverage, coverageFilter([], 'nil'))).toEqual(true);
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'nil'))).toEqual(false);
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'not_nil'))).toEqual(true);
+      expect(testers.testCoverageInformation(withoutCoverage, coverageFilter([], 'not_nil'))).toEqual(false);
+    });
+
+    it('should test has_changed and not_has_changed on an update event', () => {
+      const changed = { filterKey: 'coverage_information', eventContext: { changedAttributes: ['coverage_information'] } };
+      const notChanged = { filterKey: 'coverage_information', eventContext: { changedAttributes: ['description'] } };
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'has_changed'), changed)).toEqual(true);
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'has_changed'), notChanged)).toEqual(false);
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'not_has_changed'), changed)).toEqual(false);
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'not_has_changed'), notChanged)).toEqual(true);
+    });
+
+    it('should test has_changed on a creation event, depending on the presence of scores', () => {
+      const creation = { filterKey: 'coverage_information', eventContext: { changedAttributes: [], isCreation: true } };
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'has_changed'), creation)).toEqual(true);
+      expect(testers.testCoverageInformation(withoutCoverage, coverageFilter([], 'has_changed'), creation)).toEqual(false);
+    });
+
+    it('should not match has_changed without an event', () => {
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'has_changed'))).toEqual(false);
+      expect(testers.testCoverageInformation(hasCovered, coverageFilter([], 'not_has_changed'))).toEqual(true);
+    });
+  });
 });
