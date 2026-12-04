@@ -3624,6 +3624,7 @@
   "Longitude": "Längengrad",
   "Longitude is required when latitude is provided": "Der Längengrad ist erforderlich, wenn der Breitengrad angegeben wird",
   "Longitude must be between -180 and 180 degrees": "Der Längengrad muss zwischen -180 und 180 Grad liegen",
+  "Look-back period (days)": "Look-back period (days)",
   "lotl": "LOTL",
   "LOW": "NIEDRIG",
   "Low": "Niedrig",

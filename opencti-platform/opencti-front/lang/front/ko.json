@@ -3624,6 +3624,7 @@
   "Longitude": "경도",
   "Longitude is required when latitude is provided": "위도 제공 시 경도 필수",
   "Longitude must be between -180 and 180 degrees": "경도는 -180도에서 180도 사이여야 합니다",
+  "Look-back period (days)": "Look-back period (days)",
   "lotl": "LOTL",
   "LOW": "낮음",
   "Low": "낮음",

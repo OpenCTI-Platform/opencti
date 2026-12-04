@@ -15,7 +15,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import Button from '@common/button/Button';
 import { Box, Stack } from '@mui/material';
-import { Form, Formik, FormikErrors } from 'formik';
+import { Form, Formik, FormikErrors, FormikHelpers } from 'formik';
 import React, { useState } from 'react';
 import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
@@ -62,7 +62,7 @@ const stepFields = (step: PirCreationStep, pirType: PirFormType): (keyof PirCrea
 
 interface PirCreationFormProps {
   onCancel: () => void;
-  onSubmit: (data: PirCreationFormData) => void;
+  onSubmit: (data: PirCreationFormData, helpers: FormikHelpers<PirCreationFormData>) => void;
 }
 
 /**
@@ -212,7 +212,7 @@ const PirCreationForm = ({
       validateOnBlur={false}
       validateOnChange={showErrors}
     >
-      {({ values, validateForm, setTouched, setFieldValue, submitForm }) => {
+      {({ values, isSubmitting, validateForm, setTouched, setFieldValue, submitForm }) => {
         const steps = PIR_STEPS[values.pir_type];
         const currentStep = steps[step];
         const isLastStep = step === steps.length - 1;
@@ -285,7 +285,7 @@ const PirCreationForm = ({
               )}
               {isLastStep
                 ? (
-                    <Button onClick={create}>
+                    <Button onClick={create} disabled={isSubmitting}>
                       {t_i18n('Create')}
                     </Button>
                   )

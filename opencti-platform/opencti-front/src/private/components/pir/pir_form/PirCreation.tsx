@@ -14,6 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import Drawer from '@components/common/drawer/Drawer';
+import { FormikHelpers } from 'formik';
 import { useState } from 'react';
 import { graphql } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
@@ -50,15 +51,17 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
   const handleOpenDrawer = () => setDrawerOpen(true);
   const handleCloseDrawer = () => setDrawerOpen(false);
 
-  const submit = (data: PirCreationFormData) => {
+  const submit = (data: PirCreationFormData, { setSubmitting }: FormikHelpers<PirCreationFormData>) => {
     const input = pirFormDataToMutationInput(data);
     createMutation({
       variables: { input },
       onCompleted: () => {
+        setSubmitting(false);
         setDrawerOpen(false);
       },
+      // The error is notified by useApiMutation: the drawer stays open with the input, Create can be tried again.
       onError: () => {
-        setDrawerOpen(false);
+        setSubmitting(false);
       },
       updater: (store: RecordSourceSelectorProxy) => insertNode(
         store,

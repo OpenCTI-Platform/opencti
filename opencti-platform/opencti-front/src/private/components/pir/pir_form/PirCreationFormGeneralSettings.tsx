@@ -70,7 +70,7 @@ const PirCreationFormGeneralSettings = ({ pirType }: PirCreationFormGeneralSetti
         required
         variant="outlined"
         name="pir_rescan_days"
-        label={t_i18n('Rescan period (days)')}
+        label={t_i18n('Look-back period (days)')}
         fullWidth={true}
         containerstyle={{ marginTop: 20, width: '100%' }}
         helpertext={t_i18n('Entities whose matching data changed in this period are flagged at creation.')}

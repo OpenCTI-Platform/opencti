@@ -3624,6 +3624,7 @@
   "Longitude": "Longitudine",
   "Longitude is required when latitude is provided": "La longitudine è richiesta quando viene fornita la latitudine",
   "Longitude must be between -180 and 180 degrees": "La longitudine deve essere compresa tra -180 e 180 gradi",
+  "Look-back period (days)": "Look-back period (days)",
   "lotl": "lotl",
   "LOW": "BASSO",
   "Low": "Basso",
