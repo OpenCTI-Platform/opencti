@@ -19,7 +19,7 @@ import {
   isStixDomainObject,
   isStixDomainObjectContainer,
 } from '../../schema/stixDomainObject';
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 import type { AttributeConfiguration, BasicStoreEntityEntitySetting } from './entitySetting-types';
 import { ENTITY_TYPE_ENTITY_SETTING } from './entitySetting-types';
 import { getEntitiesListFromCache } from '../../database/cache';
@@ -127,7 +127,7 @@ export const getAvailableSettings = (targetType: string) => {
   }
 
   if (!settings) {
-    throw UnsupportedError('This entity type is not support for entity settings', { target_type: targetType });
+    throw InternalError('This entity type is not support for entity settings', { target_type: targetType });
   }
 
   return settings;

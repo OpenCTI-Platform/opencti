@@ -1,4 +1,4 @@
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import { rule_definitions } from '../rules/rules-definition';
 import {
   type AttributeDefinition,
@@ -30,7 +30,7 @@ const attributeMappingGenerator = (entityAttribute: AttributeDefinition, isElk: 
     if (longStringFormats.includes(entityAttribute.format)) {
       return textMapping;
     }
-    throw UnsupportedError('Cant generated string mapping', { format: entityAttribute.format });
+    throw InternalError('Cant generated string mapping', { format: entityAttribute.format });
   }
   if (entityAttribute.type === 'date') {
     return dateMapping;
@@ -63,7 +63,7 @@ const attributeMappingGenerator = (entityAttribute: AttributeDefinition, isElk: 
     }
     return config;
   }
-  throw UnsupportedError('Cant generated mapping', { type: entityAttribute.type });
+  throw InternalError('Cant generated mapping', { type: entityAttribute.type });
 };
 const ruleMappingGenerator = (isElk: boolean): Record<string, { dynamic: string; properties: any }> => {
   const schemaProperties: Record<string, { dynamic: string; properties: any }> = {};

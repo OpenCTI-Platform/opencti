@@ -45,6 +45,7 @@ import {
   DatabaseError,
   EngineShardsError,
   FunctionalError,
+  InternalError,
   isClientAbortError,
   LockTimeoutError,
   TYPE_LOCK_ERROR,
@@ -1708,7 +1709,7 @@ export const elLoadBy = async <T extends BasicStoreBase>(
   const opts = { filters, connectionFormat: false, types: type ? [type] : [] };
   const hits = await elPaginate<T>(context, user, indices, opts) as T[];
   if (hits.length > 1) {
-    throw UnsupportedError('Id loading expected only one response', { size: hits.length });
+    throw InternalError('Id loading expected only one response', { size: hits.length });
   }
   return R.head(hits);
 };

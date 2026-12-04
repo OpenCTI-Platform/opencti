@@ -25,7 +25,7 @@ import { computeQueryIndices } from './engine-indices';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_OBJECT, ABSTRACT_STIX_RELATIONSHIP, buildRefRelationKey, isAbstract } from '../schema/general';
 import type { AuthContext, AuthUser } from '../types/user';
 import type { BasicStoreBase, BasicStoreCommon, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicConnection, StoreProxyRelation } from '../types/store';
-import { FunctionalError, InternalError, UnsupportedError } from '../config/errors';
+import { FunctionalError, InternalError } from '../config/errors';
 import { type Filter, type FilterGroup, FilterMode, FilterOperator, type InputMaybe, OrderingMode } from '../generated/graphql';
 import {
   ASSIGNEE_FILTER,
@@ -504,7 +504,7 @@ export const pageRegardingEntitiesConnection = async <T extends BasicStoreEntity
 ): Promise<BasicConnection<T>> => {
   const entityTypes = Array.isArray(entityType) ? entityType : [entityType];
   if (UNIMPACTED_ENTITIES_ROLE.includes(`${relationType}_to`)) {
-    throw UnsupportedError('List connected entities paginated cant be used', { type: entityType });
+    throw InternalError('List connected entities paginated cant be used', { type: entityType });
   }
   const connectedFilters: FilterGroup = {
     mode: FilterMode.And,

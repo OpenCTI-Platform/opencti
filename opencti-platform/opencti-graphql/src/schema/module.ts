@@ -16,7 +16,7 @@ import {
   ENTITY_TYPE_LOCATION,
   ENTITY_TYPE_THREAT_ACTOR,
 } from './general';
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import { type AttributeDefinition, iAliasedIds, type RefAttribute, standardId } from './attribute-definition';
 import { depsKeysRegister, schemaAttributesDefinition } from './schema-attributes';
 import { STIX_CORE_RELATIONSHIPS } from './stixCoreRelationship';
@@ -122,7 +122,7 @@ export const registerDefinition = <T extends StoreEntity, Z extends StixObject, 
         schemaTypesDefinition.add(ABSTRACT_INTERNAL_OBJECT, definition.type.name);
         break;
       default:
-        throw UnsupportedError('Unsupported category', { category: definition.type.category });
+        throw InternalError('Unsupported category', { category: definition.type.category });
     }
     if (definition.type.aliased) {
       registerStixDomainAliased(definition.type.name);

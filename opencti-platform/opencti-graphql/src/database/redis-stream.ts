@@ -14,7 +14,7 @@ import {
 import { createRedisClient, getClientBase, getClientXRANGE } from './redis';
 import { isEmptyField, wait, waitInSec } from './utils';
 import { streamEventId, utcDate } from '../utils/format';
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import { asyncMap } from '../utils/data-processing';
 import { doYield } from '../utils/eventloop-utils';
 import { roundRate } from '../utils/consumer-metrics';
@@ -31,7 +31,7 @@ const streamMaxEventFileKey = 'event_file_id';
 const STREAM_NAMES = [LIVE_STREAM_NAME, NOTIFICATION_STREAM_NAME, ACTIVITY_STREAM_NAME];
 const checkStreamName = (streamName = LIVE_STREAM_NAME) => {
   if (!STREAM_NAMES.includes(streamName)) {
-    throw UnsupportedError('Cannot recognize stream name', streamName);
+    throw InternalError('Cannot recognize stream name', streamName);
   }
   return streamName;
 };

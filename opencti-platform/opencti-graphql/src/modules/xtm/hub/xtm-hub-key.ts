@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { type JWK, type JWTHeaderParameters, SignJWT } from 'jose';
 import { type createCryptoKeyFactory, getPlatformCrypto } from '../../../utils/platformCrypto';
 import { memoizeAsync } from '../../../utils/memoize';
-import { UnsupportedError } from '../../../config/errors';
+import { InternalError } from '../../../config/errors';
 import { getEntityFromCache } from '../../../database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../../../schema/internalObject';
 import { executionContext, SYSTEM_USER } from '../../../utils/access';
@@ -49,7 +49,7 @@ class XtmHubAssertionJWT extends SignJWT {
 
 const assertXtmHubKeyVersion = (version: unknown): number => {
   if (typeof version !== 'number' || !Number.isSafeInteger(version) || version < 1) {
-    throw UnsupportedError('Invalid XTM Hub key version', { version });
+    throw InternalError('Invalid XTM Hub key version', { version });
   }
   return version;
 };
@@ -73,7 +73,7 @@ export const deriveXtmHubKey = async (factory: CryptoKeyFactory, version: number
 
   const signAssertion = async ({ platformId, htu }: XtmHubAssertionInput) => {
     if (!platformId) {
-      throw UnsupportedError('An XTM Hub assertion needs the platform id');
+      throw InternalError('An XTM Hub assertion needs the platform id');
     }
     const issuedAt = Math.floor(Date.now() / 1000);
     const claims: Record<string, string> = { identifier: HUB_OPENCTI_IDENTIFIER };

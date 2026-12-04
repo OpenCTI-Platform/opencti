@@ -6,7 +6,7 @@ import type { JWTVerifyOptions, JWTVerifyGetKey } from 'jose';
 import { importJWK, type JWK, jwtVerify, SignJWT } from 'jose';
 import { enrichWithRemoteCredentials } from '../config/credentials';
 import { confNameToEnvName } from '../config/conf';
-import { ConfigurationError, UnsupportedError } from '../config/errors';
+import { ConfigurationError, InternalError, UnsupportedError } from '../config/errors';
 import { memoize } from './memoize';
 
 const hkdfAsync = promisify(crypto.hkdf);
@@ -24,15 +24,15 @@ export const createCryptoKeyFactory = (seed: Buffer) => {
     length: number,
   ): Promise<Buffer> => {
     if (!(derivationPath.length > 0 && derivationPath.every((s) => s !== '' && !s.includes(':')))) {
-      throw UnsupportedError('Invalid derivation path', { derivationPath });
+      throw InternalError('Invalid derivation path', { derivationPath });
     }
 
     if (derivationPathVersion <= 0) {
-      throw UnsupportedError('Version must be positive', { version: derivationPathVersion });
+      throw InternalError('Version must be positive', { version: derivationPathVersion });
     }
 
     if (length <= 0) {
-      throw UnsupportedError('Length must be positive', { length });
+      throw InternalError('Length must be positive', { length });
     }
 
     const fullDerivationPath = `${derivationPath.join(':')}::v${derivationPathVersion}`;

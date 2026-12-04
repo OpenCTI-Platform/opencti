@@ -1,5 +1,5 @@
 import { getParentTypes } from './schemaUtils';
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import { STIX_CORE_RELATIONSHIPS } from './stixCoreRelationship';
 import type { RefAttribute } from './attribute-definition';
 import { isBasicRelationship } from './stixRelationship';
@@ -26,7 +26,7 @@ export const schemaRelationsRefDefinition = {
 
   registerRelationsRef(entityType: string, relationsRefDefinition: RefAttribute[]) {
     if (usageProtection) {
-      throw UnsupportedError('Register relations refs use after usage, please check your imports');
+      throw InternalError('Register relations refs use after usage, please check your imports');
     }
     this.registeredTypes.push(entityType);
     const directRefs = this.relationsRef[entityType] ?? new Map<string, RefAttribute>();
@@ -35,13 +35,13 @@ export const schemaRelationsRefDefinition = {
     relationsRefDefinition.forEach((relationRefDefinition) => {
       // Check name collision with STIX_CORE_RELATIONSHIP
       if (STIX_CORE_RELATIONSHIPS.includes(relationRefDefinition.name)) {
-        throw UnsupportedError('You can\'t register a relations ref with an existing stix-core-relationship name', {
+        throw InternalError('You can\'t register a relations ref with an existing stix-core-relationship name', {
           relationRef: relationRefDefinition.name,
         });
       }
       // Check duplicate relations ref
       if (directRefs.has(relationRefDefinition.name)) {
-        throw UnsupportedError('You can\'t register two relations ref with the same name on an entity', {
+        throw InternalError('You can\'t register two relations ref with the same name on an entity', {
           relationRef: relationRefDefinition.name,
           entityType,
         });
@@ -54,14 +54,14 @@ export const schemaRelationsRefDefinition = {
           refsWithSameLabelAndDifferentName = refDefinitionsList.filter((ref) => (ref.label === relationRefDefinition.label) && (ref.name !== relationRefDefinition.name));
         });
       if (refsWithSameLabelAndDifferentName.length > 0) {
-        throw UnsupportedError('You can\'t have two relations ref with the same label and a different name in the platform', {
+        throw InternalError('You can\'t have two relations ref with the same label and a different name in the platform', {
           refsWithSameLabelAndDifferentName,
           relationRefDefinition,
         });
       }
       // check name and databaseName are different
       if (relationRefDefinition.name === relationRefDefinition.databaseName) {
-        throw UnsupportedError('You can\'t register a relations ref with equal name and databaseName', {
+        throw InternalError('You can\'t register a relations ref with equal name and databaseName', {
           relationRef: relationRefDefinition.name,
           entityType,
         });
@@ -103,7 +103,7 @@ export const schemaRelationsRefDefinition = {
         return type;
       }
     }
-    throw UnsupportedError('Register relations has no registration for type', { type: entityType });
+    throw InternalError('Register relations has no registration for type', { type: entityType });
   },
 
   getRelationsRef(entityType: string): RefAttribute[] {
@@ -157,7 +157,7 @@ export const schemaRelationsRefDefinition = {
   isDatable(entityType: string, databaseName: string): boolean | undefined {
     const name = this.convertDatabaseNameToInputName(entityType, databaseName);
     if (!name) {
-      throw UnsupportedError('Relation Ref not found');
+      throw InternalError('Relation Ref not found');
     }
     return this.getRelationRef(entityType, name)?.datable;
   },

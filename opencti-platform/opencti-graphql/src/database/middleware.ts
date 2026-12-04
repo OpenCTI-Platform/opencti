@@ -558,7 +558,7 @@ const loadElementMetaDependencies = async (
         const inputKey = schemaRelationsRefDefinition.convertDatabaseNameToInputName(element.entity_type, key);
         const metaRefKey = schemaRelationsRefDefinition.getRelationRef(element.entity_type, inputKey);
         if (isEmptyField(metaRefKey)) {
-          throw UnsupportedError('Schema validation failure when loading dependencies', { key, inputKey, type: element.entity_type });
+          throw InternalError('Schema validation failure when loading dependencies', { key, inputKey, type: element.entity_type });
         }
         const definedMetaRefKey = metaRefKey as RefAttribute;
         data[key] = !definedMetaRefKey.multiple ? R.head(resolvedElementsWithRelation)?.internal_id : resolvedElementsWithRelation.map((r) => r.internal_id);
@@ -2679,7 +2679,7 @@ const prepareAttributesForUpdate = async (
     // Fixed cases in schema definition
     const def = schemaAttributesDefinition.getAttribute(instance.entity_type, input.key);
     if (!def) {
-      throw UnsupportedError('Cant prepare attribute for update', { type: instance.entity_type, name: input.key });
+      throw InternalError('Cant prepare attribute for update', { type: instance.entity_type, name: input.key });
     }
     // Specific case for Label
     if (input.key === VALUE_FIELD && instanceType === ENTITY_TYPE_LABEL) {
@@ -3719,13 +3719,13 @@ const createRuleDataPatch = (instance: Record<string, any>) => {
       const { operation } = supportedAttribute;
       if (operation === RULES_ATTRIBUTES_BEHAVIOR.OPERATIONS.AVG) {
         if (!isNumericAttribute(attribute)) {
-          throw UnsupportedError('Can apply avg on non numeric attribute');
+          throw InternalError('Can apply avg on non numeric attribute');
         }
         patch[attribute] = computeAverage(values);
       }
       if (operation === RULES_ATTRIBUTES_BEHAVIOR.OPERATIONS.SUM) {
         if (!isNumericAttribute(attribute)) {
-          throw UnsupportedError('Can apply sum on non numeric attribute');
+          throw InternalError('Can apply sum on non numeric attribute');
         }
         patch[attribute] = R.sum(values);
       }
@@ -3739,7 +3739,7 @@ const createRuleDataPatch = (instance: Record<string, any>) => {
           const timeValues = convertRulesTimeValues(values);
           patch[attribute] = moment.min(timeValues).utc().toISOString();
         } else {
-          throw UnsupportedError('Can apply min on non numeric or date attribute');
+          throw InternalError('Can apply min on non numeric or date attribute');
         }
       }
       if (operation === RULES_ATTRIBUTES_BEHAVIOR.OPERATIONS.MAX) {
@@ -3752,7 +3752,7 @@ const createRuleDataPatch = (instance: Record<string, any>) => {
           const timeValues = convertRulesTimeValues(values);
           patch[attribute] = moment.max(timeValues).utc().toISOString();
         } else {
-          throw UnsupportedError('Can apply max on non numeric or date attribute');
+          throw InternalError('Can apply max on non numeric or date attribute');
         }
       }
       if (operation === RULES_ATTRIBUTES_BEHAVIOR.OPERATIONS.AGG) {
@@ -5106,14 +5106,14 @@ export const deleteInferredRuleElement = async (
   // Check if deletion is really targeting an inference
   const isInferred = isInferredIndex(instance._index);
   if (!isInferred) {
-    throw UnsupportedError('Instance is not inferred, cant be deleted', { id: instance.id });
+    throw InternalError('Instance is not inferred, cant be deleted', { id: instance.id });
   }
   // Delete inference
   const fromRule = RULE_PREFIX + rule;
   const rules = Object.keys(instance).filter((k) => k.startsWith(RULE_PREFIX));
   const completeRuleName = RULE_PREFIX + rule;
   if (!rules.includes(completeRuleName)) {
-    throw UnsupportedError('Cant ask a deletion on element not inferred by this rule', { rule });
+    throw InternalError('Cant ask a deletion on element not inferred by this rule', { rule });
   }
   const monoRule = rules.length === 1;
   // Cleanup all explanation that match the dependency id

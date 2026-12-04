@@ -10,7 +10,7 @@ import { getCustomFieldDefinitionsForEntityType, getDynamicTypeAttributeForEntit
 import { type EntitySettingSchemaAttribute, getEntitySettingFromCache } from '../modules/entitySetting/entitySetting-utils';
 import type { BasicStoreEntityEntitySetting } from '../modules/entitySetting/entitySetting-types';
 import { getEntitySettingSchemaAttributes } from '../modules/entitySetting/entitySetting-attributeUtils';
-import { FunctionalError, UNSUPPORTED_ERROR } from '../config/errors';
+import { FunctionalError, INTERNAL_ERROR } from '../config/errors';
 import type { RefAttribute } from '../schema/attribute-definition';
 import { INPUT_EXTERNAL_REFS, INPUT_MARKINGS } from '../schema/general';
 import { resolveAttributeDescription } from '../schema/attribute-descriptions';
@@ -109,7 +109,7 @@ export const getSchemaAttributes = async (context: AuthContext, user: AuthUser, 
       refs = schemaRelationsRefDefinition.getRelationsRef(type);
     } catch (error) {
       const code = (error as { extensions?: { code?: string } })?.extensions?.code;
-      if (code !== UNSUPPORTED_ERROR) throw error;
+      if (code !== INTERNAL_ERROR) throw error;
       refs = [];
     }
     for (const ref of refs) {
