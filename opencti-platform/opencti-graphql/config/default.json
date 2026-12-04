@@ -104,6 +104,9 @@
     "authentication": {
       "secure_by_default": false
     },
+    "data_sharing": {
+      "secure_by_default": false
+    },
     "concurrency": {
       "retry_count": 100,
       "retry_delay": 250,
