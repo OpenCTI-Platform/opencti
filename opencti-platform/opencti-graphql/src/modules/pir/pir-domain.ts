@@ -240,6 +240,20 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
   return notify(BUS_TOPICS[ENTITY_TYPE_PIR].ADDED_TOPIC, created, user);
 };
 
+/**
+ * Run a function while holding the configuration lock of a PIR, serialising the writes of its rescan state.
+ * The key is not the PIR id itself: the write of an attribute takes that lock.
+ */
+const withPirConfigurationLock = async <T>(pirId: string, run: () => Promise<T>): Promise<T> => {
+  let lock;
+  try {
+    lock = await lockResources([`pir-configuration-${pirId}`]);
+    return await run();
+  } finally {
+    if (lock) await lock.unlock();
+  }
+};
+
 const assertUniqueIds = (ids: (string | null | undefined)[], message: string) => {
   const sent = ids.filter((id): id is string => !!id);
   if (new Set(sent).size !== sent.length) {
@@ -266,10 +280,7 @@ export const updatePirConfiguration = async (context: AuthContext, user: AuthUse
   if (input.pir_criteria) {
     await validatePirCriteria(context, user, input.pir_criteria);
   }
-  let lock;
-  try {
-    // Not the PIR id itself: the write below takes that lock.
-    lock = await lockResources([`pir-configuration-${id}`]);
+  return withPirConfigurationLock(id, async () => {
     const pir = await loadPirForRescan(context, user, id);
     const rescan = parsePirRescanState(pir);
     if (rescan?.status === 'pending' || rescan?.status === 'running') {
@@ -309,10 +320,8 @@ export const updatePirConfiguration = async (context: AuthContext, user: AuthUse
     if (edits.length === 0) {
       return pir;
     }
-    return await editInternalObject<StoreEntityPir>(context, user, id, ENTITY_TYPE_PIR, edits);
-  } finally {
-    if (lock) await lock.unlock();
-  }
+    return editInternalObject<StoreEntityPir>(context, user, id, ENTITY_TYPE_PIR, edits);
+  });
 };
 
 export const deletePir = async (context: AuthContext, user: AuthUser, pirId: string) => {
@@ -398,18 +407,20 @@ export const requestPirRescan = async (
   pirId: string,
   options: { start_date?: string | null; recheck_flagged: boolean },
 ) => {
-  const pir = await loadPirForRescan(context, user, pirId);
-  const current = parsePirRescanState(pir);
-  if (current?.status === 'pending' || current?.status === 'running') {
-    throw FunctionalError('A rescan is already pending or running for this PIR', { pirId });
-  }
+  return withPirConfigurationLock(pirId, async () => {
+    const pir = await loadPirForRescan(context, user, pirId);
+    const current = parsePirRescanState(pir);
+    if (current?.status === 'pending' || current?.status === 'running') {
+      throw FunctionalError('A rescan is already pending or running for this PIR', { pirId });
+    }
 
-  return writePirRescanState(
-    context,
-    user,
-    pirId,
-    newPirRescanState(options.start_date ?? null, options.recheck_flagged ? 'recheck' : 'flag'),
-  );
+    return writePirRescanState(
+      context,
+      user,
+      pirId,
+      newPirRescanState(options.start_date ?? null, options.recheck_flagged ? 'recheck' : 'flag'),
+    );
+  });
 };
 
 /**
@@ -425,22 +436,24 @@ export const cancelPirRescan = async (
   user: AuthUser,
   pirId: string,
 ) => {
-  const pir = await loadPirForRescan(context, user, pirId);
-  const current = parsePirRescanState(pir);
-  if (current?.status !== 'pending' && current?.status !== 'running') {
-    throw FunctionalError('No rescan to cancel for this PIR', { pirId });
-  }
+  return withPirConfigurationLock(pirId, async () => {
+    const pir = await loadPirForRescan(context, user, pirId);
+    const current = parsePirRescanState(pir);
+    if (current?.status !== 'pending' && current?.status !== 'running') {
+      throw FunctionalError('No rescan to cancel for this PIR', { pirId });
+    }
 
-  return writePirRescanState(
-    context,
-    user,
-    pirId,
-    {
-      ...current,
-      status: 'cancelled',
-      ended_at: new Date().toISOString(),
-    },
-  );
+    return writePirRescanState(
+      context,
+      user,
+      pirId,
+      {
+        ...current,
+        status: 'cancelled',
+        ended_at: new Date().toISOString(),
+      },
+    );
+  });
 };
 
 /**

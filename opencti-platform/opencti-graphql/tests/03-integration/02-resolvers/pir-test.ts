@@ -1286,6 +1286,19 @@ describe('PIR resolver standard behavior', () => {
       });
     });
 
+    it('should refuse a manual rescan while a recheck is pending and keep the recheck mode', async () => {
+      await withPir(0, async (pir) => {
+        const updated = await queryAsAdmin({ query: UPDATE_QUERY, variables: { id: pir.id, input: { pir_rescan_days: 5 } } });
+        expect(updated.errors).toBeUndefined();
+        const refused = await queryAsAdmin({
+          query: gql`mutation PirManualRescan($id: ID!) { pirRescan(id: $id) { id } }`,
+          variables: { id: pir.id },
+        });
+        expect(refused.errors?.[0].message).toEqual('A rescan is already pending or running for this PIR');
+        await expectRecheckMode(pir.id);
+      });
+    });
+
     it('should refuse an update while the look-back check is pending', async () => {
       await withPir(30, async (pir) => {
         const result = await queryAsAdmin({ query: UPDATE_QUERY, variables: { id: pir.id, input: { name: 'Other name' } } });
