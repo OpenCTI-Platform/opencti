@@ -86,8 +86,20 @@ const ruleToInput = (rule: PirRuleFormData, name: string | undefined): PirRuleIn
 });
 
 /**
+ * The name an item is sent with: its own, or, while it has none, its kind and position ("Rule 1", "Group 2").
+ *
+ * @param item The item.
+ * @param index The position of the item.
+ * @returns The name, never empty.
+ */
+const sentItemName = (item: PirItemFormData, index: number): string => {
+  return item.name.trim() || `${item.kind === 'group' ? 'Group' : 'Rule'} ${index + 1}`;
+};
+
+/**
  * Converts the items of the criteria step to the criteria of the API: one criterion per item, its rules all needed
- * (AND), flagging the flagged types of the PIR. A rule takes the name of its item, the rules of a group keep their own.
+ * (AND, or the mode of a stored criterion), flagging the flagged types of the PIR. A rule takes the name of its item,
+ * the rules of a group keep their own. No criterion is sent without a name.
  *
  * @param items The items of the criteria step.
  * @param subjectTypes The flagged entity types of the PIR.
@@ -96,13 +108,13 @@ const ruleToInput = (rule: PirRuleFormData, name: string | undefined): PirRuleIn
 export const itemsToCriteria = (
   items: PirItemFormData[],
   subjectTypes: string[],
-): PirCriterionInput[] => items.map((item) => ({
+): PirCriterionInput[] => items.map((item, index) => ({
   id: item.id,
-  name: item.name,
+  name: sentItemName(item, index),
   weight: Number(item.weight),
   subject_types: subjectTypes,
-  mode: 'and',
-  rules: item.rules.map((rule) => ruleToInput(rule, item.kind === 'rule' ? item.name : rule.name)),
+  mode: item.mode ?? 'and',
+  rules: item.rules.map((rule) => ruleToInput(rule, item.kind === 'rule' ? sentItemName(item, index) : rule.name)),
   ...(item.scoring_rules.length > 0
     ? { scoring_rules: item.scoring_rules as unknown as PirCriterionInput['scoring_rules'] }
     : {}),
@@ -121,6 +133,7 @@ export interface PirCriterionData {
   readonly id?: string | null;
   readonly name?: string | null;
   readonly weight: number;
+  readonly mode?: string | null;
   readonly rules: readonly PirRuleData[];
   readonly scoring_rules?: readonly unknown[] | null;
 }
@@ -138,6 +151,7 @@ export const criteriaToItems = (criteria: readonly PirCriterionData[]): PirItemF
   name: criterion.name ?? '',
   renamed: !!criterion.name,
   weight: criterion.weight,
+  mode: criterion.mode === 'or' ? 'or' : 'and',
   rules: criterion.rules.map((rule) => ({
     kind: rule.kind as PirRuleFormData['kind'],
     ...(rule.name && criterion.rules.length > 1

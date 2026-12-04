@@ -15,9 +15,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import React from 'react';
 import { useFormikContext } from 'formik';
-import { Button as FdsButton, Icon, Text } from '@filigran/design-system';
+import { Button, Icon, Text } from '@filigran/design-system';
 import { Box } from '@mui/material';
-import Button from '@common/button/Button';
 import { useFormatter } from '../../../../components/i18n';
 import type { PirCreationFormData, PirItemFormData } from './pir-form-utils';
 import { newPirItem } from './pir-items';
@@ -91,7 +90,7 @@ const PirCriteriaStep = ({ showErrors }: PirCriteriaStepProps) => {
         </React.Fragment>
       ))}
       <Box sx={{ display: 'flex', gap: 1, mt: 2 }}>
-        <FdsButton
+        <Button
           type="button"
           priority="secondary"
           size="sm"
@@ -99,10 +98,11 @@ const PirCriteriaStep = ({ showErrors }: PirCriteriaStepProps) => {
           onClick={() => setItems([...items, newPirItem('rule')])}
         >
           {t_i18n('Add rule')}
-        </FdsButton>
+        </Button>
         <Button
-          variant="tertiary"
-          size="small"
+          type="button"
+          priority="tertiary"
+          size="sm"
           startIcon={<Icon name="plus" size={16} />}
           onClick={() => setItems([...items, newPirItem('group')])}
         >

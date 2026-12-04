@@ -108,6 +108,18 @@ describe('PIR items', () => {
       expect(criteria.map((criterion) => criterion.subject_types)).toEqual([['Malware', 'Tool'], ['Malware', 'Tool']]);
       expect(criteria.map((criterion) => criterion.weight)).toEqual([1, 3]);
     });
+    it('never sends an empty name: an unnamed item is named after its position', () => {
+      const criteria = itemsToCriteria([{ ...e11, name: '' }, { ...e3, name: '  ' }], ['Malware']);
+
+      expect(criteria.map((criterion) => criterion.name)).toEqual(['Rule 1', 'Group 2']);
+      expect(criteria[0].rules[0].name).toEqual('Rule 1');
+    });
+
+    it('keeps the mode of an item, AND by default', () => {
+      const criteria = itemsToCriteria([e11, { ...e3, mode: 'or' }], ['Malware']);
+
+      expect(criteria.map((criterion) => criterion.mode)).toEqual(['and', 'or']);
+    });
   });
 
   describe('criteriaToItems()', () => {
@@ -121,6 +133,13 @@ describe('PIR items', () => {
       expect(items[1].rules.map((rule) => rule.name)).toEqual(['Trojan or RAT', 'Targets financial services']);
       expect(items[1].rules[1].subject_side).toEqual('from');
       expect(items[0].rules[0].filters.filters.map((filter) => filter.key)).toEqual(['malware_types', 'regardingOf']);
+    });
+
+    it('keeps the mode of a stored criterion', () => {
+      const items = criteriaToItems(itemsToCriteria([{ ...e3, mode: 'or' }, e11], ['Malware']));
+
+      expect(items.map((current) => current.mode)).toEqual(['or', 'and']);
+      expect(itemsToCriteria(items, ['Malware']).map((criterion) => criterion.mode)).toEqual(['or', 'and']);
     });
 
     it('reads the stored filters, JSON strings', () => {

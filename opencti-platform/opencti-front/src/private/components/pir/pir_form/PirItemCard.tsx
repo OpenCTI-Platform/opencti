@@ -15,11 +15,9 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useLazyLoadQuery } from 'react-relay';
-import { Button as FdsButton, Icon, Input, Separator, Text } from '@filigran/design-system';
+import { Button, Icon, IconButton, Input, Separator, Text } from '@filigran/design-system';
 import { Box } from '@mui/material';
 import { alpha } from '@mui/material/styles';
-import Button from '@common/button/Button';
-import IconButton from '@common/button/IconButton';
 import { useFormatter } from '../../../../components/i18n';
 import { filterValuesContentQuery } from '../../../../components/FilterValuesContent';
 import { FilterValuesContentQuery } from '../../../../components/__generated__/FilterValuesContentQuery.graphql';
@@ -124,12 +122,13 @@ const PirItemName = ({ name, onRename }: { name: string; onRename: (name: string
 
   return (
     <Button
-      variant="tertiary"
-      size="small"
+      type="button"
+      priority="tertiary"
+      size="sm"
       title={t_i18n('Rename')}
       endIcon={<Icon name="pencil" size={16} />}
       onClick={() => setEditing(name)}
-      sx={{ minWidth: 0, maxWidth: '100%' }}
+      style={{ minWidth: 0, maxWidth: '100%' }}
     >
       <Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{name}</Box>
     </Button>
@@ -154,7 +153,8 @@ interface PirItemDefaultNameProps {
 
 /**
  * Keeps the default names of an item in step with its rules: the name of an item the user did not rename, and the
- * names of the rules of a group. The values of the filters read as their labels, the entities fetched by their ids.
+ * names of the rules of a group that are empty or still the default this component gave them (a stored or renamed
+ * rule name stays). The values of the filters read as their labels, the entities fetched by their ids.
  * Renders nothing.
  *
  * @param props.item The item.
@@ -185,15 +185,26 @@ const PirItemDefaultName = ({ item, subjectTypes, onNames }: PirItemDefaultNameP
   };
   const summarize = (rule: PirRuleFormData) => filterSummary(rule.filters, labels);
   const name = item.renamed ? item.name : defaultItemName(item, t_i18n, summarize);
-  const ruleNames = item.kind === 'group' ? item.rules.map((rule) => capItemName(summarize(rule))) : [];
+  // The default name each rule of the group was last given, by rule position.
+  const lastRuleDefaults = useRef<string[]>([]);
+  const ruleDefaults = item.kind === 'group' ? item.rules.map((rule) => capItemName(summarize(rule))) : [];
   const nameChange = name !== item.name ? name : null;
-  const ruleNameChanges = ruleNames.map((ruleName, index) => (ruleName !== (item.rules[index].name ?? '') ? ruleName : null));
+  const ruleNameChanges = ruleDefaults.map((ruleDefault, index) => {
+    const current = item.rules[index].name ?? '';
+    const followsDefault = current === '' || current === lastRuleDefaults.current[index];
+    return followsDefault && current !== ruleDefault ? ruleDefault : null;
+  });
 
   useEffect(() => {
     if (nameChange !== null || ruleNameChanges.some((ruleName) => ruleName !== null)) {
       onNames(nameChange, ruleNameChanges);
     }
   }, [nameChange, ruleNameChanges.join('\n')]);
+
+  // After every render: the defaults just computed are the ones the next render compares with.
+  useEffect(() => {
+    lastRuleDefaults.current = ruleDefaults;
+  });
 
   return null;
 };
@@ -207,6 +218,15 @@ interface PirItemCardProps {
   onNames: (name: string | null, ruleNames: (string | null)[]) => void;
   onRemove: () => void;
 }
+
+/**
+ * Renames a rule of a group; an emptied name goes back to the default one.
+ *
+ * @param rule The rule.
+ * @param name The new name.
+ * @returns The renamed rule.
+ */
+const renameRule = (rule: PirRuleFormData, name: string): PirRuleFormData => ({ ...rule, name: name.trim() });
 
 /**
  * One item of the criteria step: a rule, or a group of rules all needed (AND). Its name can be changed with the
@@ -275,9 +295,13 @@ export const PirItemCard = ({ item, index, subjectTypes, showErrors, onChange, o
           </Text>
         )}
         <Box sx={{ flex: 1 }} />
-        <IconButton aria-label={isGroup ? t_i18n('Remove group') : t_i18n('Remove rule')} onClick={onRemove}>
-          <Icon name="x" size={16} />
-        </IconButton>
+        <IconButton
+          variant="default"
+          priority="tertiary"
+          aria-label={isGroup ? t_i18n('Remove group') : t_i18n('Remove rule')}
+          onClick={onRemove}
+          icon={<Icon name="x" size={16} aria-hidden />}
+        />
       </Box>
       {!isGroup && item.rules[0] && (
         <PirRuleField
@@ -293,9 +317,15 @@ export const PirItemCard = ({ item, index, subjectTypes, showErrors, onChange, o
             <React.Fragment key={ruleKeys[ruleIndex]}>
               {ruleIndex > 0 && <PirJoinDivider label={t_i18n('and')} primary />}
               <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5, bgcolor: 'background.paper' }}>
-                {rule.name && (
-                  <Text as="div" variant="content-compact-bold" style={{ marginBottom: 8 }}>{rule.name}</Text>
-                )}
+                <Box sx={{ mb: 1 }}>
+                  <PirItemName
+                    name={rule.name ?? ''}
+                    onRename={(name) => onChange({
+                      ...item,
+                      rules: item.rules.map((current, position) => (position === ruleIndex ? renameRule(current, name) : current)),
+                    })}
+                  />
+                </Box>
                 <PirRuleField
                   name={`items.${index}.rules.${ruleIndex}`}
                   subjectTypes={subjectTypes}
@@ -306,9 +336,9 @@ export const PirItemCard = ({ item, index, subjectTypes, showErrors, onChange, o
             </React.Fragment>
           ))}
           <Box sx={{ mt: 1 }}>
-            <FdsButton type="button" priority="tertiary" size="sm" startIcon={<Icon name="plus" size={16} />} onClick={addGroupRule}>
+            <Button type="button" priority="tertiary" size="sm" startIcon={<Icon name="plus" size={16} />} onClick={addGroupRule}>
               {t_i18n('Add rule to group')}
-            </FdsButton>
+            </Button>
           </Box>
         </>
       )}

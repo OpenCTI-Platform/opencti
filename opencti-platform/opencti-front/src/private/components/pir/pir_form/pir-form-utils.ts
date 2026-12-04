@@ -43,6 +43,8 @@ export interface PirItemFormData {
   // The user renamed the item: its name no longer follows its rules.
   renamed: boolean;
   weight: number;
+  // How the rules combine: AND for the items made here, a stored criterion may be OR.
+  mode?: 'and' | 'or';
   rules: PirRuleFormData[];
   scoring_rules: PirScoringRuleFormData[];
 }
