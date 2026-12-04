@@ -32,12 +32,14 @@ import {
   useStixFilters,
   getStixFiltersDisplayedKeys,
   GqlFilterGroup,
+  filterValue,
 } from './filtersUtils';
 import { createMockUserContext, testRenderHook } from '../tests/test-render';
 import { expectNoFrontendIds } from '../tests/filtersTestHelpers';
 import filterKeysSchema from '../tests/FilterUtilsConstants';
 import { Filter, FilterGroup } from './filtersHelpers-types';
 import { FilterDefinition } from '../hooks/useAuth';
+import type { DateDisplay } from '../dateDisplay';
 
 describe('Filters utils', () => {
   describe('removeEmptyFiltersFromList', () => {
@@ -2596,5 +2598,32 @@ describe('getSelectedOptions with dashboard variable tokens', () => {
       const map = new Map([['coverage_information', coverageDefinition]]);
       expect(getFilterDefinitionFromFilterKeysMap('coverage_name', map, 'coverage_information')?.type).toEqual('vocabulary');
     });
+  });
+});
+
+describe('filterValue of a date', () => {
+  const dateValue = (value: string, operator: string, dateDisplay: DateDisplay) => {
+    const { hook } = testRenderHook(
+      () => filterValue('created', value, 'date', operator),
+      { userContext: { ...createMockUserContext(), dateDisplay } },
+    );
+    return hook.result.current;
+  };
+  // Dates in the time zone of the browser, as the pickers of the filters give them.
+  const midnight = new Date(2024, 1, 6).toISOString();
+  const afternoon = new Date(2024, 1, 6, 14, 30).toISOString();
+
+  it('leaves out the time of a date picked without one', () => {
+    expect(dateValue(midnight, 'within', { dateFormat: 'dmy_slash', timeFormat: 'minutes' })).toEqual('06/02/2024');
+    expect(dateValue(midnight, 'gte', { dateFormat: 'dmy_slash', timeFormat: 'seconds' })).toEqual('06/02/2024');
+  });
+
+  it('keeps the time of a date picked with one', () => {
+    expect(dateValue(afternoon, 'within', { dateFormat: 'dmy_slash', timeFormat: 'minutes' })).toEqual('06/02/2024 14:30');
+    expect(dateValue(afternoon, 'gte', { dateFormat: 'dmy_slash', timeFormat: 'seconds' })).toEqual('06/02/2024 14:30:00');
+  });
+
+  it('shows the last day included of a strict lower bound', () => {
+    expect(dateValue(midnight, 'gt', { dateFormat: 'dmy_slash', timeFormat: 'seconds' })).toEqual('05/02/2024');
   });
 });
