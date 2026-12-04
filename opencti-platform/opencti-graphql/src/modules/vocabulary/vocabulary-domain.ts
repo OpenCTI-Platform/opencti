@@ -10,7 +10,7 @@ import { elRawUpdateByQuery } from '../../database/engine';
 import { READ_ENTITIES_INDICES } from '../../database/utils';
 import { getVocabulariesCategories, getVocabularyCategory, openVocabularies, systemSubcategoryParentFromDescription, updateElasticVocabularyValue } from './vocabulary-utils';
 import type { DomainFindById } from '../../domain/domainTypes';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { FunctionalError, InternalError } from '../../config/errors';
 import { normalizeName } from '../../schema/identifier';
 import { addFilter } from '../../utils/filtering/filtering-utils';
 
@@ -53,7 +53,7 @@ export const findVocabularyPaginated = (context: AuthContext, user: AuthUser, op
 export const getVocabularyUsages = async (context: AuthContext, user: AuthUser, vocabulary: BasicStoreEntityVocabulary) => {
   const categoryDefinition = getVocabularyCategory(vocabulary.category);
   if (!categoryDefinition) {
-    throw UnsupportedError(`Cant find category for vocabulary ${vocabulary.name}`);
+    throw InternalError(`Cant find category for vocabulary ${vocabulary.name}`);
   }
   // A composite field stores the vocabulary value in a sub-attribute of a nested attribute: it needs a nested filter
   // (the generated category type does not expose `composite`, the definition does)

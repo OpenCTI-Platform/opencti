@@ -1,4 +1,4 @@
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 import { type DiscoveredUserAttribute, discoverUserIdAttributes } from './userMerge-scalarDiscovery';
 import { USER_MERGE_SCALAR_DISPOSITIONS, type UserMergeScalarExclusion } from './userMerge-scalarRules';
 
@@ -65,7 +65,7 @@ const shapeFor = (attribute: DiscoveredUserAttribute): UserMergeScalarShape => {
   }
   const leaf = attribute.name.slice(attribute.arrayRoot.length + 1);
   if (attribute.multiple || leaf.includes('.')) {
-    throw UnsupportedError('User reference held in an object array cannot be rewritten by the user merge', {
+    throw InternalError('User reference held in an object array cannot be rewritten by the user merge', {
       attribute: attribute.name,
       array: attribute.arrayRoot,
     });

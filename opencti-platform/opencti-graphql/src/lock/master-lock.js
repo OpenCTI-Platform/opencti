@@ -1,6 +1,6 @@
 import { fork } from 'child_process';
 import * as crypto from 'crypto';
-import { TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
+import { InternalError, TYPE_LOCK_ERROR } from '../config/errors';
 import conf, { booleanConf, logApp } from '../config/conf';
 import { lockResource } from '../database/redis';
 import { meterManager } from '../config/tracing';
@@ -114,7 +114,7 @@ const childUnlockResources = async (operation) => {
 // Lock resources definition
 const childLockResources = async (ids, args = {}) => {
   if (!lockProcess.forked) {
-    throw UnsupportedError('Lock child fork not initialize');
+    throw InternalError('Lock child fork not initialize');
   }
   const operation = crypto.randomUUID(); // Use crypto to fast ramdom generation
   const callerStack = captureCallerStack();

@@ -112,7 +112,7 @@ import { ENTITY_TYPE_CONTAINER_CASE_RFT } from '../modules/case/case-rft/case-rf
 import { ENTITY_TYPE_CONTAINER_FEEDBACK } from '../modules/case/feedback/feedback-types';
 import { isBasicObject } from '../schema/stixCoreObject';
 import { isBasicRelationship } from '../schema/stixRelationship';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { FunctionalError, InternalError } from '../config/errors';
 import { isEmptyField, isNotEmptyField } from './utils';
 import type * as SRO from '../types/stix-2-0-sro';
 
@@ -240,7 +240,7 @@ const buildStixRelationship = (instance: StoreRelation): S.StixRelationshipObjec
 
 export const convertLocationToStix = (instance: StoreEntity, type: string): SDO.StixLocation => {
   if (!isStixDomainObjectLocation(type)) {
-    throw UnsupportedError('Type not compatible with location', { entity_type: type });
+    throw InternalError('Type not compatible with location', { entity_type: type });
   }
   const location = buildStixDomain(instance);
   return {
@@ -263,7 +263,7 @@ export const convertLocationToStix = (instance: StoreEntity, type: string): SDO.
 
 export const convertIdentityToStix = (instance: StoreEntity, type: string): SDO.StixIdentity => {
   if (!isStixDomainObjectIdentity(type)) {
-    throw UnsupportedError('Type not compatible with identity', { entity_type: type });
+    throw InternalError('Type not compatible with identity', { entity_type: type });
   }
   const identity = buildStixDomain(instance);
   return {
@@ -567,7 +567,7 @@ export const registerStixMetaConverter_2_0 = <T extends StoreEntity, Z extends S
 const convertToStix_2_0 = (instance: StoreCommon): S.StixObject => {
   const type = instance.entity_type;
   if (!isBasicObject(type) && !isBasicRelationship(type)) {
-    throw UnsupportedError('Type cannot be converted to Stix', { type });
+    throw InternalError('Type cannot be converted to Stix', { type });
   }
   if (isStixDomainObject(type)) {
     const basic = instance as StoreEntity;
@@ -575,7 +575,7 @@ const convertToStix_2_0 = (instance: StoreCommon): S.StixObject => {
     if (stixDomainConverters.has(type)) {
       const externalConverter = stixDomainConverters.get(type);
       if (!externalConverter) {
-        throw UnsupportedError('Converter was declared without a conversion function', { type });
+        throw InternalError('Converter was declared without a conversion function', { type });
       }
       return externalConverter(basic);
     }
@@ -625,7 +625,7 @@ const convertToStix_2_0 = (instance: StoreCommon): S.StixObject => {
       return convertOpinionToStix(basic);
     }
     // No converter_2_0 found
-    throw UnsupportedError(`No entity stix 2.0 converter available for ${type}`);
+    throw InternalError(`No entity stix 2.0 converter available for ${type}`);
   }
   // SRO
   if (isBasicRelationship(type)) {
@@ -639,7 +639,7 @@ const convertToStix_2_0 = (instance: StoreCommon): S.StixObject => {
     if (isStixSightingRelationship(type)) {
       return convertSightingToStix(basicRel);
     }
-    throw UnsupportedError('No relation converter_2_0 available', { type });
+    throw InternalError('No relation converter_2_0 available', { type });
   }
   if (isStixMetaObject(type)) {
     const basic = instance as StoreEntity;
@@ -657,7 +657,7 @@ const convertToStix_2_0 = (instance: StoreCommon): S.StixObject => {
       case ENTITY_TYPE_EXTERNAL_REFERENCE:
         return convertExternalReferenceToStix(basic);
       default:
-        throw UnsupportedError(`No meta stix 2.0 converter available for ${type}`);
+        throw InternalError(`No meta stix 2.0 converter available for ${type}`);
     }
   }
   if (isStixCyberObservable(type)) {
@@ -699,14 +699,14 @@ const convertToStix_2_0 = (instance: StoreCommon): S.StixObject => {
     if (ENTITY_HASHED_OBSERVABLE_X509_CERTIFICATE === type) return convertX509CertificateToStix(cyber);
     if (ENTITY_SSH_KEY === type) return convertSSHKeyToStix(cyber);
     if (ENTITY_AI_PROMPT === type) return convertAIPromptToStix(cyber);
-    throw UnsupportedError(`No SCO stix 2.0 converter available for ${type}`);
+    throw InternalError(`No SCO stix 2.0 converter available for ${type}`);
   }
-  throw UnsupportedError(`No entity stix 2.0 converter available for ${type}`);
+  throw InternalError(`No entity stix 2.0 converter available for ${type}`);
 };
 
 export const convertStoreToStix_2_0 = (instance: StoreCommon): S.StixObject => {
   if (isEmptyField(instance.standard_id) || isEmptyField(instance.entity_type)) {
-    throw UnsupportedError('convertInstanceToStix must be used with opencti fully loaded instance');
+    throw InternalError('convertInstanceToStix must be used with opencti fully loaded instance');
   }
   const converted = convertToStix_2_0(instance);
   const stix = cleanObject(converted);

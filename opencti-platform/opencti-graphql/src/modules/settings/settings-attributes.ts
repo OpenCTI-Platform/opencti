@@ -1,5 +1,5 @@
 import { BUS_TOPICS } from '../../config/conf';
-import { InternalError, LockTimeoutError, TYPE_LOCK_ERROR, UnsupportedError } from '../../config/errors';
+import { InternalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
 import { getEntityFromCache } from '../../database/cache';
 import { patchAttributeFromLoadedWithRefs, storeLoadByIdWithRefs } from '../../database/middleware';
 import { notify } from '../../database/redis';
@@ -20,7 +20,7 @@ const moduleSettingsAttributes = new Set<string>();
 
 const checkModuleSettingsAttribute = (name: string) => {
   if (!moduleSettingsAttributes.has(name)) {
-    throw UnsupportedError('Settings attribute not registered by a module', { name });
+    throw InternalError('Settings attribute not registered by a module', { name });
   }
 };
 

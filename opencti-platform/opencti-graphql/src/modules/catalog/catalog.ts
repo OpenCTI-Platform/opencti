@@ -9,7 +9,7 @@ import {
   type StoreEntityCatalog,
 } from './catalog-types';
 import type { AttributeDefinition } from '../../schema/attribute-definition';
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 
 export const CATALOG_CONTRACT_MAPPINGS: AttributeDefinition[] = [
   { name: 'catalog_id', label: 'Catalog ID', type: 'string', format: 'short', mandatoryType: 'external', editDefault: false, multiple: false, upsert: false, isFilterable: true },
@@ -61,10 +61,10 @@ const CATALOG_CONTRACT_DEFINITION: ModuleDefinition<StoreEntityCatalogContract, 
   // Irrelevant as no corresponding Stix object.
   // To remove once entity/module definition helper is reworked.
   representative: () => {
-    throw UnsupportedError('Catalog contract representative should not be called');
+    throw InternalError('Catalog contract representative should not be called');
   },
   converter_2_1: () => {
-    throw UnsupportedError('Catalog contract converter_2_1 should not be called');
+    throw InternalError('Catalog contract converter_2_1 should not be called');
   },
 };
 
@@ -95,10 +95,10 @@ const CATALOG_DEFINITION: ModuleDefinition<StoreEntityCatalog, any> = {
   // Irrelevant as no corresponding Stix object.
   // To remove once entity/module definition helper is reworked.
   representative: () => {
-    throw UnsupportedError('Catalog representative should not be called');
+    throw InternalError('Catalog representative should not be called');
   },
   converter_2_1: () => {
-    throw UnsupportedError('Catalog converter_2_1 should not be called');
+    throw InternalError('Catalog converter_2_1 should not be called');
   },
 };
 

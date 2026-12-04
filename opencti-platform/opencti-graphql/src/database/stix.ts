@@ -99,7 +99,7 @@ import type { StoreRelation } from '../types/store';
 import { isInternalRelationship } from '../schema/internalRelationship';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { ENTITY_TYPE_CHANNEL } from '../modules/channel/channel-types';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { FunctionalError, InternalError } from '../config/errors';
 import { ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL } from '../modules/threatActorIndividual/threatActorIndividual-types';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
 import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
@@ -1380,7 +1380,7 @@ export const isRelationBuiltin = (instance: StoreRelation): boolean => {
   }
   // Definition not found, throw exception
   const meta = { from: instance.fromType, type: instance.entity_type, to: instance.toType };
-  throw UnsupportedError('[STIX] Missing relation definition', meta);
+  throw InternalError('[STIX] Missing relation definition', meta);
 };
 
 export const checkRelationshipRef = (fromType: string, toType: string, relationshipType: string) => {

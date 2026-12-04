@@ -7,7 +7,7 @@ import { RELATION_BASED_ON, RELATION_USES } from '../../../src/schema/stixCoreRe
 import { RELATION_MEMBER_OF } from '../../../src/schema/internalRelationship';
 import { RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
 import { STIX_SIGHTING_RELATIONSHIP } from '../../../src/schema/stixSightingRelationship';
-import { UnsupportedError } from '../../../src/config/errors';
+import { INTERNAL_ERROR } from '../../../src/config/errors';
 
 it('should report ids stable', () => {
   const data = {
@@ -87,5 +87,5 @@ it('should throw an error on unrecognized object type', () => {
   const fn = () => {
     generateStandardId('FooBar', data);
   };
-  expect(fn).toThrow(UnsupportedError('FooBar is not supported by the platform'));
+  expect(fn).toThrow(expect.objectContaining({ message: 'FooBar is not supported by the platform', extensions: expect.objectContaining({ code: INTERNAL_ERROR }) }));
 });
