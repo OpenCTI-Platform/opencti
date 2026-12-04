@@ -8,7 +8,7 @@ import { IngestionAuthType } from '../../generated/graphql';
 import type { StixIndicator } from '../indicator/indicator-types';
 import type { BasicStoreEntityIngestionTaxii, BasicStoreEntityIngestionTaxiiCollection } from './ingestion-types';
 import type { TaxiiIngestionPatch } from './ingestion-taxii-domain';
-import { decryptIngestionCredential, FEED_REQUEST_TIMEOUT } from './ingestion-common';
+import { decryptIngestionCredential, FEED_MAX_RESPONSE_SIZE, FEED_REQUEST_TIMEOUT } from './ingestion-common';
 
 const INGESTION_MANAGER_TAXII_FEED_LIMIT_PER_REQUEST = conf.get('ingestion_manager:taxii_feed:limit_per_request') || 0;
 
@@ -68,6 +68,7 @@ export const buildTaxiiHttpClientOptions = async (ingestion: BasicStoreEntityIng
     responseType: 'json',
     certificates,
     feature: 'TAXII feed',
+    maxContentLength: FEED_MAX_RESPONSE_SIZE,
   };
   return httpClientOptions;
 };

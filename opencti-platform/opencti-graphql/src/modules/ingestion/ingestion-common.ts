@@ -1,3 +1,4 @@
+import { constants as bufferConstants } from 'node:buffer';
 import { IngestionAuthType, IngestionLogLevel } from '../../generated/graphql';
 import { DatabaseError, FunctionalError } from '../../config/errors';
 import { decryptValue, encryptValue, getPlatformCrypto } from '../../utils/platformCrypto';
@@ -10,6 +11,25 @@ import conf from '../../config/conf';
 
 // Timeout in ms of the HTTP requests sent to a feed source (RSS, TAXII, CSV, JSON), 5 minutes by default
 export const FEED_REQUEST_TIMEOUT = conf.get('ingestion_manager:feed:request_timeout') || 300000;
+
+// Largest response of a feed source read in memory: a larger one cannot be decoded as text, so its download stops as soon as it goes over
+export const FEED_MAX_RESPONSE_SIZE = bufferConstants.MAX_STRING_LENGTH;
+
+// Feed tests running at the same time on this node: each one reads a feed response in memory
+export const MAX_CONCURRENT_FEED_TESTS = 2;
+let runningFeedTests = 0;
+
+export const runFeedTest = async <T>(test: () => Promise<T>): Promise<T> => {
+  if (runningFeedTests >= MAX_CONCURRENT_FEED_TESTS) {
+    throw FunctionalError('Too many feed tests are running, try again in a moment', { max: MAX_CONCURRENT_FEED_TESTS });
+  }
+  runningFeedTests += 1;
+  try {
+    return await test();
+  } finally {
+    runningFeedTests -= 1;
+  }
+};
 
 // Only a feed explicitly started is processed: polled by the ingestion manager, accepting pushes on the TAXII endpoint
 export const isIngestionRunning = (ingestion: { ingestion_running?: boolean | null }) => ingestion.ingestion_running === true;

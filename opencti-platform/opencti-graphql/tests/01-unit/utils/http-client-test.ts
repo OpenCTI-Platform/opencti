@@ -9,7 +9,7 @@ import { ProxyAgent } from 'undici';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { getPlatformHttpProxyAgent, logApp } from '../../../src/config/conf';
 import * as httpConfig from '../../../src/http/httpConfig';
-import { getHttpClient, getResponseError, HttpClientError } from '../../../src/utils/http-client';
+import { CONTENT_LENGTH_EXCEEDED_ERROR_CODE, getHttpClient, getResponseError, HttpClientError } from '../../../src/utils/http-client';
 import { INTERNAL_DESTINATION_ERROR_CODE } from '../../../src/utils/internal-destination';
 import { buildSelfSignedCertificate } from '../../utils/selfSignedCertificate';
 
@@ -104,6 +104,20 @@ const routes: Record<string, (req: http.IncomingMessage, res: http.ServerRespons
         res.end();
       }
     }, 20);
+  },
+  '/three-kilobytes': (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.write('a'.repeat(1000));
+    res.write('b'.repeat(1000));
+    res.end('c'.repeat(1000));
+  },
+  '/never-ends-after-two-kilobytes': (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain' });
+    res.write('a'.repeat(2000));
+  },
+  '/declared-five-kilobytes': (_req, res) => {
+    res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': '5000' });
+    res.write('a');
   },
   '/client-certificate': (req, res) => {
     const peerCertificate = (req.socket as TLSSocket).getPeerCertificate();
@@ -587,6 +601,40 @@ describe('getHttpClient', () => {
     const response = await getHttpClient({ baseURL, responseType: 'text', timeout: 100 }).get('/gzip-trickle');
 
     expect(response.data).toBe('compressed trickle content');
+  });
+
+  it('should read a body up to maxContentLength', async () => {
+    const response = await getHttpClient({ baseURL, responseType: 'text', maxContentLength: 3000 }).get('/three-kilobytes');
+    const error = await getHttpClient({ baseURL, responseType: 'arraybuffer', maxContentLength: 2999 }).get('/three-kilobytes').catch((e) => e);
+
+    expect(response.data).toHaveLength(3000);
+    expect(error).toBeInstanceOf(HttpClientError);
+    expect(error.code).toBe(CONTENT_LENGTH_EXCEEDED_ERROR_CODE);
+  });
+
+  it('should stop reading a body as soon as it goes over maxContentLength', async () => {
+    const error = await getHttpClient({ baseURL, responseType: 'json', maxContentLength: 1000 }).get('/never-ends-after-two-kilobytes').catch((e) => e);
+
+    expect(error).toBeInstanceOf(HttpClientError);
+    expect(error.code).toBe(CONTENT_LENGTH_EXCEEDED_ERROR_CODE);
+    expect(error.message).toBe('Response body larger than 1000 bytes');
+  });
+
+  it('should reject a declared content length over maxContentLength without reading the body', async () => {
+    const error = await getHttpClient({ baseURL, responseType: 'text', maxContentLength: 1000 }).get('/declared-five-kilobytes').catch((e) => e);
+
+    expect(error).toBeInstanceOf(HttpClientError);
+    expect(error.code).toBe(CONTENT_LENGTH_EXCEEDED_ERROR_CODE);
+  });
+
+  it('should not limit a stream response', async () => {
+    const response = await getHttpClient({ baseURL, responseType: 'stream', maxContentLength: 1000 }).get('/three-kilobytes');
+    const chunks: Buffer[] = [];
+    for await (const chunk of response.data) {
+      chunks.push(Buffer.from(chunk));
+    }
+
+    expect(Buffer.concat(chunks)).toHaveLength(3000);
   });
 
   it('should read an error response with the requested response type', async () => {

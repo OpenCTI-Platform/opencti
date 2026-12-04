@@ -34,6 +34,8 @@ export interface GetHttpClient {
   trusted?: boolean;
   // Feature named in the logs and errors when the destination is an internal network address
   feature?: string;
+  // Largest body read in memory, in bytes received after content decoding: no limit when not set. A stream response is not limited
+  maxContentLength?: number;
 }
 
 export interface HttpRequestOptions {
@@ -292,6 +294,16 @@ const toHeaderRecord = (method: string, response: Response) => {
   return record;
 };
 
+// Length of the body to read as announced by the server, unknown when fetch decodes the content
+const declaredBodyLength = (method: string, response: Response) => {
+  const contentLength = response.headers.get('content-length');
+  if (contentLength === null || isBodyDecodedByFetch(method, response)) {
+    return undefined;
+  }
+  const length = Number(contentLength);
+  return Number.isSafeInteger(length) && length >= 0 ? length : undefined;
+};
+
 interface BodyWatcher {
   onEnd: () => void;
   toError: (error: unknown) => Error;
@@ -310,16 +322,39 @@ const watchBody = (response: Response, { onEnd, toError }: BodyWatcher) => {
   return watched;
 };
 
-const readData = async (response: Response, responseType: HttpResponseType, watcher: BodyWatcher) => {
+export const CONTENT_LENGTH_EXCEEDED_ERROR_CODE = 'ERR_CONTENT_LENGTH_EXCEEDED';
+
+export const contentLengthExceededError = (maxContentLength: number) => {
+  return new HttpClientError(`Response body larger than ${maxContentLength} bytes`, CONTENT_LENGTH_EXCEEDED_ERROR_CODE);
+};
+
+interface BodyLimit {
+  maxContentLength?: number;
+  // Length announced by the server, when it is the length of the body read (no content decoding)
+  declaredLength?: number;
+}
+
+const readData = async (response: Response, responseType: HttpResponseType, watcher: BodyWatcher, { maxContentLength, declaredLength }: BodyLimit = {}) => {
   const body = watchBody(response, watcher);
   if (responseType === 'stream') {
     return body;
   }
-  const chunks: Buffer[] = [];
-  for await (const chunk of body) {
-    chunks.push(Buffer.from(chunk));
+  if (maxContentLength !== undefined && declaredLength !== undefined && declaredLength > maxContentLength) {
+    body.destroy();
+    throw contentLengthExceededError(maxContentLength);
   }
-  const buffer = Buffer.concat(chunks);
+  const chunks: Buffer[] = [];
+  let length = 0;
+  for await (const chunk of body) {
+    const data = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+    length += data.length;
+    if (maxContentLength !== undefined && length > maxContentLength) {
+      body.destroy();
+      throw contentLengthExceededError(maxContentLength);
+    }
+    chunks.push(data);
+  }
+  const buffer = Buffer.concat(chunks, length);
   if (responseType === 'arraybuffer') {
     return buffer;
   }
@@ -457,7 +492,9 @@ const toTransportError = (error: unknown, timeout: number, timeoutSignal: AbortS
   return new HttpClientError(message, cause?.code ?? 'ERR_NETWORK', undefined, { cause: error });
 };
 
-export const getHttpClient = ({ baseURL, headers, rejectUnauthorized, timeout, responseType, certificates, auth, beforeRedirect, trusted, feature }: GetHttpClient) => {
+export const getHttpClient = ({
+  baseURL, headers, rejectUnauthorized, timeout, responseType, certificates, auth, beforeRedirect, trusted, feature, maxContentLength,
+}: GetHttpClient) => {
   const guard: DestinationGuard = trusted ? undefined : (feature ?? DEFAULT_FEATURE);
   const clientAgent = getAgent(rejectUnauthorized ?? TLS_REJECT_UNAUTHORIZED, certificates, guard);
   const defaultAgent = getAgent(true, undefined, guard);
@@ -545,7 +582,7 @@ export const getHttpClient = ({ baseURL, headers, rejectUnauthorized, timeout, r
         return readData(finalResponse, responseType, {
           onEnd: () => watchdog?.disarm(),
           toError: (error) => toTransportError(error, requestTimeout, watchdog?.signal, config.signal),
-        });
+        }, { maxContentLength, declaredLength: declaredBodyLength(currentMethod, finalResponse) });
       }),
     };
     if (!ok) {
