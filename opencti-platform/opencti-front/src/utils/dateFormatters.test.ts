@@ -31,7 +31,12 @@ const expectedDisplays: [keyof DateFormatters, string][] = [
   ['ftdt', intl.formatDate(date, { ...DATE_ONLY, month: 'short', ...WITH_SECONDS })],
   ['mhd', intl.formatDate(date, { ...DATE_ONLY, month: 'short', ...WITH_MINUTES })],
   ['smhd', intl.formatDate(date, { ...DATE_ONLY, month: 'numeric', ...WITH_MINUTES }).replace(',', '')],
+  ['idd', '2024-02-06'],
 ];
+
+// Helpers that write a date, as opposed to a month, a year, a time or a relative date.
+const DATE_HELPERS: (keyof DateFormatters)[] = ['fld', 'fldt', 'fsd', 'nsd', 'nsdt', 'fndt', 'fd', 'mhd', 'smhd', 'ftd', 'ftdt', 'idd'];
+const UNCHANGED_HELPERS: (keyof DateFormatters)[] = ['md', 'mtd', 'mtdy', 'yd'];
 
 describe('dateFormatters', () => {
   afterEach(() => {
@@ -45,6 +50,34 @@ describe('dateFormatters', () => {
   it('should keep the month given to the table helpers', () => {
     expect(formatters.ftd(date, 'long')).toEqual(intl.formatDate(date, { ...DATE_ONLY, month: 'long' }));
     expect(formatters.ftdt(date, 'numeric')).toEqual(intl.formatDate(date, { ...DATE_ONLY, month: 'numeric', ...WITH_SECONDS }));
+  });
+
+  it.each(DATE_HELPERS)('should write %s with the chosen date and time formats', (helper) => {
+    const chosen = buildDateFormatters(intl, { dateFormat: 'dmy_slash', timeFormat: 'minutes' });
+    expect(chosen[helper](date)).toEqual('06/02/2024 11:54');
+  });
+
+  it('should write the time alone with the chosen time format', () => {
+    expect(buildDateFormatters(intl, { dateFormat: 'dmy_slash', timeFormat: 'minutes' }).nt(date)).toEqual('11:54');
+  });
+
+  it('should keep the time of each helper when only the date format is chosen', () => {
+    const chosen = buildDateFormatters(intl, { dateFormat: 'dmy_dot', timeFormat: 'auto' });
+    expect(chosen.fd(date)).toEqual('06.02.2024');
+    expect(chosen.fldt(date)).toEqual(`06.02.2024 ${intl.formatDate(date, WITH_SECONDS)}`);
+    expect(chosen.mhd(date)).toEqual(`06.02.2024 ${intl.formatDate(date, WITH_MINUTES)}`);
+  });
+
+  it('should remove the comma of smhd only from a date written in the language', () => {
+    const chosen = buildDateFormatters(intl, { dateFormat: 'auto', timeFormat: 'minutes' });
+    expect(chosen.smhd(date)).toEqual(
+      intl.formatDate(date, { ...DATE_ONLY, month: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).replace(',', ''),
+    );
+  });
+
+  it.each(UNCHANGED_HELPERS)('should not apply the date display to %s', (helper) => {
+    const chosen = buildDateFormatters(intl, { dateFormat: 'iso', timeFormat: 'seconds_12h' });
+    expect(chosen[helper](date)).toEqual(formatters[helper](date));
   });
 
   it('should write a date relative to now', () => {
