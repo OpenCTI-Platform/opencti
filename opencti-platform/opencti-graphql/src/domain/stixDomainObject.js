@@ -22,7 +22,7 @@ import {
 } from '../database/middleware-loader';
 import { elCount, elFindByIds } from '../database/engine';
 import { workToExportFile } from './work';
-import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
+import { BadUserInputError, ForbiddenAccess, FunctionalError, ValidationError } from '../config/errors';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
 import { isEmptyField, isNotEmptyField, READ_INDEX_INFERRED_ENTITIES, READ_INDEX_STIX_DOMAIN_OBJECTS, UPDATE_OPERATION_REMOVE } from '../database/utils';
 import {
@@ -226,7 +226,7 @@ export const handleInnerType = (data, innerType) => {
 export const addStixDomainObject = async (context, user, stixDomainObject) => {
   const innerType = stixDomainObject.type;
   if (!isStixDomainObject(innerType)) {
-    throw UnsupportedError('This method can only create Stix domain');
+    throw BadUserInputError('This method can only create Stix domain');
   }
   let data = stixDomainObject;
   data = handleInnerType(data, innerType);
@@ -236,12 +236,12 @@ export const addStixDomainObject = async (context, user, stixDomainObject) => {
   }
   if (innerType === ENTITY_TYPE_CONTAINER_GROUPING) {
     if (isEmptyField(stixDomainObject.context)) {
-      throw UnsupportedError('You need to specify a context to create an grouping');
+      throw ValidationError('You need to specify a context to create an grouping', 'context');
     }
   }
   if (innerType === ENTITY_TYPE_INDICATOR) {
     if (isEmptyField(stixDomainObject.pattern) || isEmptyField(stixDomainObject.pattern_type)) {
-      throw UnsupportedError('You need to specify a pattern/pattern_type to create an indicator');
+      throw ValidationError('You need to specify a pattern/pattern_type to create an indicator', isEmptyField(stixDomainObject.pattern) ? 'pattern' : 'pattern_type');
     }
   }
   if (innerType === ENTITY_TYPE_CONTAINER_NOTE) {

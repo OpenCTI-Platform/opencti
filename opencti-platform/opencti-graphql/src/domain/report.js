@@ -11,7 +11,7 @@ import { isEmptyField, READ_DATA_INDICES_WITHOUT_INFERRED, READ_INDEX_STIX_DOMAI
 import { isStixId } from '../schema/schemaUtils';
 import { stixDomainObjectDelete } from './stixDomainObject';
 import { addFilter } from '../utils/filtering/filtering-utils';
-import { UnsupportedError } from '../config/errors';
+import { BadUserInputError } from '../config/errors';
 
 export const findById = (context, user, reportId) => {
   return storeLoadById(context, user, reportId, ENTITY_TYPE_CONTAINER_REPORT);
@@ -119,7 +119,7 @@ export const reportsDistributionByEntity = async (context, user, args) => {
 // region mutations
 export const addReport = async (context, user, report) => {
   if (isEmptyField(report.name) || isEmptyField(report.published)) {
-    throw UnsupportedError('Report creation required name and published', { name: report.name, published: report.published });
+    throw BadUserInputError('Report creation required name and published', { name: report.name, published: report.published });
   }
   const finalReport = R.assoc('created', report.published, report);
   const created = await createEntity(context, user, finalReport, ENTITY_TYPE_CONTAINER_REPORT);

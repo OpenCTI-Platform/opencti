@@ -23,7 +23,7 @@ import { findStixCoreRelationshipsPaginated } from './stixCoreRelationship';
 import { delEditContext, notify, setEditContext } from '../database/redis';
 import { storeUpdateEvent } from '../database/stream/stream-handler';
 import conf, { BUS_TOPICS, logApp } from '../config/conf';
-import { ForbiddenAccess, FunctionalError, LockTimeoutError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
+import { BadUserInputError, ForbiddenAccess, FunctionalError, LockTimeoutError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { isStixCoreObject, stixCoreObjectOptions } from '../schema/stixCoreObject';
 import {
   ABSTRACT_STIX_CORE_OBJECT,
@@ -1072,7 +1072,7 @@ export const stixCoreObjectImportDelete = async (context, user, fileId) => {
     throw UnsupportedError('Cannot delete non draft imports in draft');
   }
   if (!draftContext && !fileId.startsWith('import')) {
-    throw UnsupportedError('Cant delete an exported file with this method');
+    throw BadUserInputError('Cant delete an exported file with this method');
   }
   // Get the context
   const baseDocument = await documentFindById(context, user, fileId);

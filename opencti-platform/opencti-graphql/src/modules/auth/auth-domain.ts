@@ -126,7 +126,7 @@ export const verifyOtp = async (context: AuthContext, input: VerifyOtpInput) => 
       context_data: undefined,
       message: `Password reset code is expired or not found for ${input.transactionId}`,
     });
-    throw UnsupportedError('Password reset code expired or not found. Please request a new one.');
+    throw AuthenticationFailure('Password reset code expired or not found. Please request a new one.');
   }
   const { hashedOtp, email, mfa_activated } = transaction;
   const isMatch = bcrypt.compareSync(input.otp, hashedOtp);
@@ -139,7 +139,7 @@ export const verifyOtp = async (context: AuthContext, input: VerifyOtpInput) => 
       context_data: undefined,
       message: `Password reset code is invalid for ${email}`,
     });
-    throw UnsupportedError('Invalid password reset code. Please check the code and try again.');
+    throw AuthenticationFailure('Invalid password reset code. Please check the code and try again.');
   }
   await publishUserAction({
     user: forgotPasswordActor(context),
@@ -207,7 +207,7 @@ export const changePassword = async (context: AuthContext, input: ChangePassword
       context_data: undefined,
       message: `Password reset code is invalid for ${transaction.email}`,
     });
-    throw UnsupportedError('Invalid password reset code. Please check the code and try again.');
+    throw AuthenticationFailure('Invalid password reset code. Please check the code and try again.');
   }
   const { email, userId } = transaction;
   try {
