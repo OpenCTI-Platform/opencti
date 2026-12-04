@@ -336,6 +336,13 @@ input PirAddInput {
     authorized_members: [MemberAccessInput!]
 }
 
+input PirUpdateInput {
+    name: String @constraint(minLength: 2, format: "not-blank")
+    description: String
+    pir_rescan_days: Int
+    pir_criteria: [PirCriterionInput!]
+}
+
 # One explanation per re-checked matching criterion, it replaces the explanation stored for that criterion
 input PirFlagElementInput {
     sourceId: ID!
@@ -380,6 +387,7 @@ input PirRelationshipsTimeSeriesParameters {
 type Mutation {
     pirAdd(input: PirAddInput!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirFieldPatch(id: ID!, input: [EditInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
+    pirUpdate(id: ID!, input: PirUpdateInput!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirEditAuthorizedMembers(id: ID!, input:[MemberAccessInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirDelete(id: ID!): ID @auth(for: [PIRAPI_PIRUPDATE])
     pirRescan(id: ID!, start_date: DateTime): Pir @auth(for: [PIRAPI_PIRUPDATE])

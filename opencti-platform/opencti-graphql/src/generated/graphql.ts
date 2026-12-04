@@ -18190,6 +18190,7 @@ export type Mutation = {
   pirRescan?: Maybe<Pir>;
   pirRescanCancel?: Maybe<Pir>;
   pirUnflagElement?: Maybe<Scalars['ID']['output']>;
+  pirUpdate?: Maybe<Pir>;
   playbookAdd?: Maybe<Playbook>;
   playbookAddLink: Scalars['String']['output'];
   playbookAddNode: Scalars['String']['output'];
@@ -20159,6 +20160,12 @@ export type MutationPirRescanCancelArgs = {
 export type MutationPirUnflagElementArgs = {
   id: Scalars['ID']['input'];
   input: PirUnflagElementInput;
+};
+
+
+export type MutationPirUpdateArgs = {
+  id: Scalars['ID']['input'];
+  input: PirUpdateInput;
 };
 
 
@@ -24842,6 +24849,13 @@ export enum PirType {
 export type PirUnflagElementInput = {
   criterionIds: Array<Scalars['ID']['input']>;
   sourceId: Scalars['ID']['input'];
+};
+
+export type PirUpdateInput = {
+  description?: InputMaybe<Scalars['String']['input']>;
+  name?: InputMaybe<Scalars['String']['input']>;
+  pir_criteria?: InputMaybe<Array<PirCriterionInput>>;
+  pir_rescan_days?: InputMaybe<Scalars['Int']['input']>;
 };
 
 export enum PlatformBootstrapStatus {
@@ -42916,6 +42930,7 @@ export type ResolversTypes = ResolversObject<{
   PirSubjectSide: PirSubjectSide;
   PirType: PirType;
   PirUnflagElementInput: PirUnflagElementInput;
+  PirUpdateInput: PirUpdateInput;
   PlatformBootstrapStatus: PlatformBootstrapStatus;
   PlatformCriticalAlert: ResolverTypeWrapper<Omit<PlatformCriticalAlert, 'details'> & { details?: Maybe<ResolversTypes['PlatformCriticalAlertDetails']> }>;
   PlatformCriticalAlertDetails: ResolverTypeWrapper<Omit<PlatformCriticalAlertDetails, 'groups'> & { groups: Array<ResolversTypes['Group']> }>;
@@ -44088,6 +44103,7 @@ export type ResolversParentTypes = ResolversObject<{
   PirScoringRule: PirScoringRule;
   PirScoringRuleInput: PirScoringRuleInput;
   PirUnflagElementInput: PirUnflagElementInput;
+  PirUpdateInput: PirUpdateInput;
   PlatformCriticalAlert: Omit<PlatformCriticalAlert, 'details'> & { details?: Maybe<ResolversParentTypes['PlatformCriticalAlertDetails']> };
   PlatformCriticalAlertDetails: Omit<PlatformCriticalAlertDetails, 'groups'> & { groups: Array<ResolversParentTypes['Group']> };
   PlatformEE: PlatformEe;
@@ -51094,6 +51110,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   pirRescan?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirRescanArgs, 'id'>>;
   pirRescanCancel?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirRescanCancelArgs, 'id'>>;
   pirUnflagElement?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationPirUnflagElementArgs, 'id' | 'input'>>;
+  pirUpdate?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirUpdateArgs, 'id' | 'input'>>;
   playbookAdd?: Resolver<Maybe<ResolversTypes['Playbook']>, ParentType, ContextType, RequireFields<MutationPlaybookAddArgs, 'input'>>;
   playbookAddLink?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationPlaybookAddLinkArgs, 'id' | 'input'>>;
   playbookAddNode?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationPlaybookAddNodeArgs, 'id' | 'input'>>;

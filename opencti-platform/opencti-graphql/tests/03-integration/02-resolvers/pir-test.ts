@@ -1160,6 +1160,155 @@ describe('PIR resolver standard behavior', () => {
     });
   });
 
+  describe('update of a pir', () => {
+    const UPDATE_QUERY = gql`
+      mutation PirUpdate($id: ID!, $input: PirUpdateInput!) {
+        pirUpdate(id: $id, input: $input) {
+          id
+          name
+          pir_rescan_days
+          pir_criteria { id name weight subject_types }
+          pir_rescan { status start_date }
+        }
+      }
+    `;
+    const CANCEL_QUERY = gql`
+      mutation PirUpdateCancel($id: ID!) {
+        pirRescanCancel(id: $id) { id }
+      }
+    `;
+    const DELETE_UPDATE_PIR_QUERY = gql`
+      mutation pirDeleteUpdate($id: ID!) {
+        pirDelete(id: $id)
+      }
+    `;
+    const addUpdatablePir = async (pirRescanDays: number) => {
+      const added = await queryAsAdmin({
+        query: gql`
+          mutation PirAddForUpdate($input: PirAddInput!) {
+            pirAdd(input: $input) { id pir_criteria { id } }
+          }
+        `,
+        variables: {
+          input: {
+            name: 'MyUpdatablePir',
+            pir_rescan_days: pirRescanDays,
+            pir_filters: { mode: FilterMode.And, filterGroups: [], filters: [] },
+            pir_criteria: [buildCriterion()],
+          },
+        },
+      });
+      return added.data?.pirAdd;
+    };
+    const withPir = async (pirRescanDays: number, run: (pir: { id: string; pir_criteria: { id: string }[] }) => Promise<void>) => {
+      const pir = await addUpdatablePir(pirRescanDays);
+      try {
+        await run(pir);
+      } finally {
+        await queryAsAdmin({ query: DELETE_UPDATE_PIR_QUERY, variables: { id: pir.id } });
+      }
+    };
+
+    it('should update the criteria, keep the ids sent and start a rescan', async () => {
+      await withPir(0, async (pir) => {
+        const criterionId = pir.pir_criteria[0].id;
+        const result = await queryAsAdmin({
+          query: UPDATE_QUERY,
+          variables: {
+            id: pir.id,
+            input: {
+              pir_rescan_days: 7,
+              pir_criteria: [
+                { ...buildCriterion(), id: criterionId, name: 'Renamed', weight: 3 },
+                { ...buildCriterion(), name: 'Second', weight: 2 },
+              ],
+            },
+          },
+        });
+        expect(result.errors).toBeUndefined();
+        const updated = result.data?.pirUpdate;
+        expect(updated.pir_rescan_days).toEqual(7);
+        expect(updated.pir_criteria.length).toEqual(2);
+        const kept = updated.pir_criteria.find((c: { id: string }) => c.id === criterionId);
+        expect(kept.name).toEqual('Renamed');
+        expect(kept.weight).toEqual(3);
+        expect(updated.pir_rescan.status).toEqual('pending');
+        const expectedStart = Date.now() - (7 * 24 * 3600 * 1000);
+        expect(Math.abs(new Date(updated.pir_rescan.start_date).getTime() - expectedStart)).toBeLessThan(ONE_MINUTE);
+      });
+    });
+
+    it('should refuse an update while the look-back check is pending', async () => {
+      await withPir(30, async (pir) => {
+        const result = await queryAsAdmin({ query: UPDATE_QUERY, variables: { id: pir.id, input: { name: 'Other name' } } });
+        expect(result.errors?.[0].message).toEqual('The PIR is checking its look-back period, update it once the check finishes');
+      });
+    });
+
+    it('should not start a rescan for a name-only update', async () => {
+      await withPir(0, async (pir) => {
+        const result = await queryAsAdmin({ query: UPDATE_QUERY, variables: { id: pir.id, input: { name: 'Only a name' } } });
+        expect(result.errors).toBeUndefined();
+        expect(result.data?.pirUpdate.name).toEqual('Only a name');
+        expect(result.data?.pirUpdate.pir_rescan).toBeNull();
+      });
+    });
+
+    it('should not start a rescan when the criteria are sent unchanged', async () => {
+      await withPir(0, async (pir) => {
+        const result = await queryAsAdmin({
+          query: UPDATE_QUERY,
+          variables: { id: pir.id, input: { pir_criteria: [{ ...buildCriterion(), id: pir.pir_criteria[0].id }] } },
+        });
+        expect(result.errors).toBeUndefined();
+        expect(result.data?.pirUpdate.pir_rescan).toBeNull();
+      });
+    });
+
+    it('should allow a new update once the rescan is cancelled', async () => {
+      await withPir(30, async (pir) => {
+        await queryAsAdmin({ query: CANCEL_QUERY, variables: { id: pir.id } });
+        const result = await queryAsAdmin({ query: UPDATE_QUERY, variables: { id: pir.id, input: { name: 'Again' } } });
+        expect(result.errors).toBeUndefined();
+        expect(result.data?.pirUpdate.name).toEqual('Again');
+      });
+    });
+
+    it('should refuse duplicate criterion ids and duplicate scoring rule ids', async () => {
+      await withPir(0, async (pir) => {
+        const id = pir.pir_criteria[0].id;
+        const dup = await queryAsAdmin({
+          query: UPDATE_QUERY,
+          variables: { id: pir.id, input: { pir_criteria: [{ ...buildCriterion(), id }, { ...buildCriterion(), id }] } },
+        });
+        expect(dup.errors?.[0].message).toEqual('Criterion ids must be unique');
+        const scoringRule = {
+          id: 'same-rule',
+          points: 5,
+          condition: { kind: 'link', relationship_type: 'targets', direction: 'from', target_ids: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] },
+        };
+        const dupRules = await queryAsAdmin({
+          query: UPDATE_QUERY,
+          variables: {
+            id: pir.id,
+            input: { pir_criteria: [{ ...buildCriterion(), scoring_rules: [scoringRule, scoringRule] }] },
+          },
+        });
+        expect(dupRules.errors?.[0].message).toEqual('Scoring rule ids must be unique');
+      });
+    });
+
+    it('should refuse to change the flagged entity types of a threat landscape PIR', async () => {
+      await withPir(0, async (pir) => {
+        const result = await queryAsAdmin({
+          query: UPDATE_QUERY,
+          variables: { id: pir.id, input: { pir_criteria: [{ ...buildCriterion(), id: pir.pir_criteria[0].id, subject_types: ['Malware', 'Tool'] }] } },
+        });
+        expect(result.errors?.[0].message).toEqual("Flagged entity types can't be changed for this PIR type");
+      });
+    });
+  });
+
   it('should pir deleted', async () => {
     const DELETE_QUERY = gql`
       mutation pirDelete($id: ID!) {

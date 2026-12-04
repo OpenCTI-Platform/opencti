@@ -31,7 +31,9 @@ import {
   type MemberAccessInput,
   type PirAddInput,
   type PirFlagElementInput,
+  PirType,
   type PirUnflagElementInput,
+  type PirUpdateInput,
   type QueryPirLogsArgs,
   type QueryPirRelationshipsArgs,
   type QueryPirRelationshipsDistributionArgs,
@@ -44,7 +46,7 @@ import { BUS_TOPICS, logApp } from '../../config/conf';
 import { deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
-import { computePirScore, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
+import { computePirScore, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir, serializePirCriteria, updatePirInformationOnEntity } from './pir-utils';
 import { validatePirCriteria } from './pir-validation';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
@@ -188,6 +190,8 @@ export const findPirContainers = async (
   return pageEntitiesConnection(context, user, [ENTITY_TYPE_CONTAINER], { ...opts, filters });
 };
 
+const computeRescanStartDate = (now: number, rescanDays: number) => new Date(now - (rescanDays * 24 * 3600 * 1000)).toISOString();
+
 export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAddInput) => {
   await checkEnterpriseEdition(context);
   // Criteria rules are checked structurally, rules filters can be evaluated by the engine.
@@ -197,7 +201,7 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
   // -- create Pir --
   // The live engine starts at the creation of the PIR, the past is covered by the rescan (if any).
   const creationTime = Date.now();
-  const rescanStartDate = new Date(creationTime - (input.pir_rescan_days * 24 * 3600 * 1000)).toISOString();
+  const rescanStartDate = computeRescanStartDate(creationTime, input.pir_rescan_days);
   const authorized_members = input.authorized_members ?? [
     {
       id: user.id,
@@ -234,6 +238,73 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
   await registerConnectorQueues(pirId, `Pir ${pirId} queue`, 'internal', 'pir');
   // notify the Pir creation
   return notify(BUS_TOPICS[ENTITY_TYPE_PIR].ADDED_TOPIC, created, user);
+};
+
+const assertUniqueIds = (ids: (string | null | undefined)[], message: string) => {
+  const sent = ids.filter((id): id is string => !!id);
+  if (new Set(sent).size !== sent.length) {
+    throw FunctionalError(message);
+  }
+};
+
+/**
+ * Update the configuration of a PIR: name, description, look-back period and criteria.
+ * An edit of the criteria or of the period re-checks the flagged entities in a new rescan.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param id The id of the PIR.
+ * @param input The fields to update, the absent ones are kept.
+ * @returns The updated PIR.
+ */
+export const updatePirConfiguration = async (context: AuthContext, user: AuthUser, id: string, input: PirUpdateInput) => {
+  await checkEnterpriseEdition(context);
+  const pir = await getPirWithAccessCheck(context, user, id);
+  const rescan = parsePirRescanState(pir);
+  if (rescan?.status === 'pending' || rescan?.status === 'running') {
+    throw FunctionalError('The PIR is checking its look-back period, update it once the check finishes', { pirId: id });
+  }
+  const edits: EditInput[] = [];
+  if (input.name !== undefined && input.name !== null) {
+    edits.push({ key: 'name', value: [input.name] });
+  }
+  if (input.description !== undefined) {
+    edits.push({ key: 'description', value: [input.description] });
+  }
+  let rescanNeeded = false;
+  if (input.pir_criteria) {
+    await validatePirCriteria(context, user, input.pir_criteria);
+    assertUniqueIds(input.pir_criteria.map((c) => c.id), 'Criterion ids must be unique');
+    assertUniqueIds(input.pir_criteria.flatMap((c) => (c.scoring_rules ?? []).map((r) => r.id)), 'Scoring rule ids must be unique');
+    const criteria = serializePirCriteria(input.pir_criteria);
+    if (pir.pir_type === PirType.ThreatLandscape) {
+      const types = (list: { subject_types: string[] }[]) => [...new Set(list.flatMap((c) => c.subject_types))].sort();
+      if (!R.equals(types(criteria), types(pir.pir_criteria))) {
+        throw FunctionalError("Flagged entity types can't be changed for this PIR type", { pirId: id });
+      }
+    }
+    if (!R.equals(JSON.parse(JSON.stringify(criteria)), JSON.parse(JSON.stringify(pir.pir_criteria)))) {
+      rescanNeeded = true;
+      edits.push({ key: 'pir_criteria', value: criteria });
+    }
+  }
+  if (input.pir_rescan_days !== undefined && input.pir_rescan_days !== null && input.pir_rescan_days !== pir.pir_rescan_days) {
+    rescanNeeded = true;
+    edits.push({ key: 'pir_rescan_days', value: [input.pir_rescan_days] });
+  }
+  let updated: StoreEntityPir | BasicStoreEntityPir = pir;
+  if (edits.length > 0) {
+    updated = await editInternalObject<StoreEntityPir>(context, user, id, ENTITY_TYPE_PIR, edits);
+  }
+  if (rescanNeeded) {
+    // Re-check what is flagged and rescan the look-back period, with no period when it is 0.
+    const days = input.pir_rescan_days ?? pir.pir_rescan_days;
+    updated = await requestPirRescan(context, user, id, {
+      start_date: computeRescanStartDate(Date.now(), days),
+      recheck_flagged: true,
+    });
+  }
+  return updated;
 };
 
 export const deletePir = async (context: AuthContext, user: AuthUser, pirId: string) => {

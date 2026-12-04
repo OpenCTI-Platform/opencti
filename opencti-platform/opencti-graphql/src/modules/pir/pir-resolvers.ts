@@ -29,6 +29,7 @@ import {
   pirRelationshipsMultiTimeSeries,
   pirUnflagElement,
   requestPirRescan,
+  updatePirConfiguration,
   updatePir,
 } from './pir-domain';
 import { getAuthorizedMembers } from '../../utils/authorizedMembers';
@@ -83,6 +84,7 @@ const pirResolvers: Resolvers = {
   Mutation: {
     pirAdd: (_, { input }, context) => pirAdd(context, context.user, input),
     pirFieldPatch: (_, { id, input }, context) => updatePir(context, context.user, id, input),
+    pirUpdate: (_, { id, input }, context) => updatePirConfiguration(context, context.user, id, input),
     pirEditAuthorizedMembers: (_, { id, input }, context) => pirEditAuthorizedMembers(context, context.user, id, input),
     pirDelete: (_, { id }, context) => deletePir(context, context.user, id),
     // A manual rescan only adds flags, as before: the re-check of the flagged entities follows an edit of the criteria.

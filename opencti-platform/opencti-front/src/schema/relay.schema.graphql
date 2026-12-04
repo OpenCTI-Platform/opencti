@@ -9633,6 +9633,7 @@ type Mutation {
   pirRescan(id: ID!, start_date: DateTime): Pir
   pirRescanCancel(id: ID!): Pir
   pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID
+  pirUpdate(id: ID!, input: PirUpdateInput!): Pir
   playbookAdd(input: PlaybookAddInput!): Playbook
   playbookAddLink(id: ID!, input: PlaybookAddLinkInput!): String!
   playbookAddNode(id: ID!, input: PlaybookAddNodeInput!): String!
@@ -11522,6 +11523,15 @@ enum PirType {
 input PirUnflagElementInput {
   criterionIds: [ID!]!
   sourceId: ID!
+}
+
+input PirUpdateInput {
+  description: String
+
+  "*Constraints:*\n* Minimal length: `2`\n* Must match format: `not-blank`\n"
+  name: String
+  pir_criteria: [PirCriterionInput!]
+  pir_rescan_days: Int
 }
 
 enum PlatformBootstrapStatus {

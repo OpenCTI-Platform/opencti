@@ -26,7 +26,7 @@ import {
 import type { AuthContext, AuthUser } from '../../types/user';
 import { internalLoadById } from '../../database/middleware-loader';
 import { isTypeMatching } from './engine/pir-engine-type-matching';
-import { type FilterGroup, type PirAddInput, type PirScoringConditionInput, PirType } from '../../generated/graphql';
+import { type FilterGroup, type PirAddInput, type PirCriterionInput, type PirScoringConditionInput, PirType } from '../../generated/graphql';
 import { elUpdate } from '../../database/engine';
 import { extractFilterGroupValues } from '../../utils/filtering/filtering-utils';
 import {
@@ -146,26 +146,31 @@ const serializePirScoringCondition = (condition: PirScoringConditionInput): PirS
  * @param pir The Pir input to serialize.
  * @returns The Pir input ready to be stored.
  */
+/**
+ * Serialize criteria inputs to be stored, ids are kept when sent and generated otherwise.
+ */
+export const serializePirCriteria = (criteria: PirCriterionInput[]): PirCriterion[] => criteria.map((criterion) => ({
+  id: criterion.id ?? uuidv4(),
+  name: criterion.name ?? '',
+  weight: criterion.weight,
+  subject_types: criterion.subject_types,
+  mode: criterion.mode,
+  rules: criterion.rules.map((rule) => ({
+    ...(rule.name ? { name: rule.name } : {}),
+    kind: rule.kind,
+    ...(rule.subject_side ? { subject_side: rule.subject_side } : {}),
+    filters: JSON.stringify(rule.filters),
+  })),
+  scoring_rules: (criterion.scoring_rules ?? []).map((scoringRule) => ({
+    id: scoringRule.id ?? uuidv4(),
+    points: scoringRule.points,
+    applies_to_type: scoringRule.applies_to_type ?? null,
+    condition: serializePirScoringCondition(scoringRule.condition),
+  })),
+}));
+
 export const serializePir = (pir: PirAddInput) => {
-  const pirCriteria: PirCriterion[] = pir.pir_criteria.map((criterion) => ({
-    id: criterion.id ?? uuidv4(),
-    name: criterion.name ?? '',
-    weight: criterion.weight,
-    subject_types: criterion.subject_types,
-    mode: criterion.mode,
-    rules: criterion.rules.map((rule) => ({
-      ...(rule.name ? { name: rule.name } : {}),
-      kind: rule.kind,
-      ...(rule.subject_side ? { subject_side: rule.subject_side } : {}),
-      filters: JSON.stringify(rule.filters),
-    })),
-    scoring_rules: (criterion.scoring_rules ?? []).map((scoringRule) => ({
-      id: scoringRule.id ?? uuidv4(),
-      points: scoringRule.points,
-      applies_to_type: scoringRule.applies_to_type ?? null,
-      condition: serializePirScoringCondition(scoringRule.condition),
-    })),
-  }));
+  const pirCriteria = serializePirCriteria(pir.pir_criteria);
 
   return {
     ...pir,
