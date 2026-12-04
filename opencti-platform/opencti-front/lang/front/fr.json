@@ -7227,5 +7227,16 @@
   "Flagged entity types can't be changed for this PIR type": "Les types d'entités signalés ne peuvent pas être modifiés pour ce type de PIR",
   "Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.": "L'enregistrement analysera les {n} derniers jours pour trouver des correspondances et retirera celles qui ne s'appliquent plus.",
   "This rule uses filters the flagged entity types no longer offer: edit or remove them.": "Cette règle utilise des filtres que les types d'entités signalés ne proposent plus : modifiez-les ou supprimez-les.",
-  "Saving will check for matches from now on, and remove matches that no longer apply.": "L'enregistrement recherchera les correspondances à partir de maintenant et retirera celles qui ne s'appliquent plus."
+  "Saving will check for matches from now on, and remove matches that no longer apply.": "L'enregistrement recherchera les correspondances à partir de maintenant et retirera celles qui ne s'appliquent plus.",
+  "Checking the last {n} days for matches. Started {time}.": "Vérification des {n} derniers jours pour trouver des correspondances. Commencée le {time}.",
+  "Checking for matches. Started {time}.": "Recherche de correspondances. Commencée le {time}.",
+  "You can update the PIR once the check finishes": "Vous pourrez modifier le PIR une fois la vérification terminée",
+  "Last updated {date}": "Dernière modification le {date}",
+  "{name} (weight {weight})": "{name} (poids {weight})",
+  "updated the PIR: {fields}": "a modifié le PIR : {fields}",
+  "Look-back check finished: {n} entities removed": "Vérification de la période terminée : {n} entités retirées",
+  "Look-back check finished: no entities removed": "Vérification de la période terminée : aucune entité retirée",
+  "Look-back check finished: 1 entity removed": "Vérification de la période terminée : 1 entité retirée",
+  "Removed: {names} and {n} more": "Retirées : {names} et {n} autres",
+  "Removed: {names}": "Retirées : {names}"
 }

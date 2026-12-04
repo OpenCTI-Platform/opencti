@@ -2752,8 +2752,11 @@ type ContextData {
   file_id: String
   from_id: String
   message: String!
+  pir_changed_fields: [String!]
   pir_ids: [String!]
   pir_match_from: Boolean
+  pir_removed_count: Int
+  pir_removed_ids: [String!]
   pir_score: Int
   to_id: String
   workspace_type: String

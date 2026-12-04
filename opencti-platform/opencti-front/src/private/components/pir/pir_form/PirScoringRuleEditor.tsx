@@ -65,6 +65,7 @@ import {
   type PirRelationMapping,
   type PirScoringRuleFormData,
   type PirScoringTarget,
+  scoringRulePhrase,
   scoringRuleSentence,
   secondHopOptions,
   verbKey,
@@ -87,11 +88,11 @@ export const usePirRelationSchema = (): { allTypes: string[]; mapping: PirRelati
 };
 
 /**
- * Reads scoring rules as sentences, the filters of a property summed up with the labels of the platform.
+ * Sums up the filters of a property rule with the filter labels of the platform.
  *
- * @returns The function giving the sentence of a rule.
+ * @returns The function giving the summary of filters.
  */
-export const usePirScoringRuleSentence = () => {
+const usePirFilterSummary = () => {
   const { t_i18n } = useFormatter();
   const filterKeysMap = useBuildFilterKeysMapFromEntityType(['Stix-Core-Object']);
   const labels = {
@@ -103,12 +104,29 @@ export const usePirScoringRuleSentence = () => {
       return value;
     },
   };
-  return (rule: PirScoringRuleFormData) => scoringRuleSentence(
-    rule,
-    t_i18n,
-    (type) => t_i18n(`entity_${type}`),
-    (filters: FilterGroup | null) => filterSummary(filters ?? undefined, labels),
-  );
+  return (filters: FilterGroup | null) => filterSummary(filters ?? undefined, labels);
+};
+
+/**
+ * Reads scoring rules as sentences, the filters of a property summed up with the labels of the platform.
+ *
+ * @returns The function giving the sentence of a rule.
+ */
+export const usePirScoringRuleSentence = () => {
+  const { t_i18n } = useFormatter();
+  const summary = usePirFilterSummary();
+  return (rule: PirScoringRuleFormData) => scoringRuleSentence(rule, t_i18n, (type) => t_i18n(`entity_${type}`), summary);
+};
+
+/**
+ * Reads what a scoring rule matches, without its points, for the explanation of a match.
+ *
+ * @returns The function giving the phrase of a rule.
+ */
+export const usePirScoringRulePhrase = () => {
+  const { t_i18n } = useFormatter();
+  const summary = usePirFilterSummary();
+  return (rule: PirScoringRuleFormData) => scoringRulePhrase(rule, t_i18n, (type) => t_i18n(`entity_${type}`), summary);
 };
 
 const entitySearchQuery = graphql`

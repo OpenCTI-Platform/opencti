@@ -16,7 +16,6 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import { graphql } from 'react-relay';
 import React, { ReactNode } from 'react';
 import PirRadialScore from '@components/pir/pir_knowledge/PirRadialScore';
-import PirCriteriaDisplay, { PirCriterionDisplayData } from '@components/pir/PirCriteriaDisplay';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import { PirKnowledgeEntities_SourcesFlaggedFragment$data } from './__generated__/PirKnowledgeEntities_SourcesFlaggedFragment.graphql';
 import {
@@ -36,6 +35,9 @@ import { LocalStorage } from '../../../../utils/hooks/useLocalStorageModel';
 import { defaultRender } from '../../../../components/dataGrid/dataTableUtils';
 import { useFormatter } from '../../../../components/i18n';
 import { useComputeLink } from '../../../../utils/hooks/useAppData';
+import { pirExplanationLines, signedPoints } from '../pir-page-utils';
+import type { PirScoringRuleFormData } from '../pir_form/pir-scoring-rules';
+import { usePirScoringRulePhrase } from '../pir_form/PirScoringRuleEditor';
 
 const sourceFlaggedFragment = graphql`
   fragment PirKnowledgeEntities_SourceFlaggedFragment on StixDomainObject
@@ -75,6 +77,7 @@ const sourceFlaggedFragment = graphql`
         criterion {
           id
         }
+        scoring_rule_ids
       }
     }
   }
@@ -142,9 +145,17 @@ const sourcesFlaggedListQuery = graphql`
   }
 `;
 
+// A criterion as the explanations read it, its scoring rules with their entities named.
+export interface PirKnowledgeCriterion {
+  id: string;
+  name: string;
+  weight: number;
+  scoring_rules: PirScoringRuleFormData[];
+}
+
 interface PirKnowledgeEntitiesProps {
   pirId: string;
-  criteria: ReadonlyArray<PirCriterionDisplayData>;
+  criteria: ReadonlyArray<PirKnowledgeCriterion>;
   localStorage: PaginationLocalStorage<PaginationOptions>;
   initialValues: LocalStorage;
   additionalHeaderButtons: ReactNode[];
@@ -159,8 +170,9 @@ const PirKnowledgeEntities = ({
   initialValues,
   additionalHeaderButtons,
 }: PirKnowledgeEntitiesProps) => {
-  const { ftd } = useFormatter();
+  const { ftd, t_i18n } = useFormatter();
   const computeLink = useComputeLink();
+  const scoringRulePhrase = usePirScoringRulePhrase();
 
   const {
     viewStorage,
@@ -210,10 +222,9 @@ const PirKnowledgeEntities = ({
       percentWidth: 6,
       isSortable: true,
       render: ({ pirInformation }: { pirInformation: PirInformation }) => {
-        // The criteria that explain the score, each one found by its id in the criteria of the PIR.
-        const explainedIds = new Set(pirInformation.pir_explanation.map((e) => e.criterion.id));
-        const explainedCriteria = criteria.filter((c) => explainedIds.has(c.id));
-        if (explainedCriteria.length === 0) return <PirRadialScore value={pirInformation.pir_score} />;
+        // The matched criteria and the scoring rules that applied, found by their ids in the criteria of the PIR.
+        const lines = pirExplanationLines(pirInformation.pir_explanation, criteria);
+        if (lines.length === 0) return <PirRadialScore value={pirInformation.pir_score} />;
 
         return (
           <Tooltip>
@@ -223,7 +234,18 @@ const PirKnowledgeEntities = ({
               </div>
             </TooltipTrigger>
             <TooltipContent>
-              <PirCriteriaDisplay criteria={explainedCriteria} />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {lines.map((line) => (
+                  <div key={line.id}>
+                    <div>{t_i18n('{name} (weight {weight})', { values: { name: line.name, weight: line.weight } })}</div>
+                    {line.scoringRules.map((rule) => (
+                      <div key={rule.id} style={{ paddingLeft: 12 }}>
+                        {`${signedPoints(rule.points)} ${scoringRulePhrase(rule)}`}
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </div>
             </TooltipContent>
           </Tooltip>
         );

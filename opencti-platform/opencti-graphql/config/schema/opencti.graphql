@@ -634,6 +634,9 @@ type ContextData {
   pir_ids: [String!] @auth(for: [PIRAPI])
   pir_score: Int @auth(for: [PIRAPI])
   pir_match_from: Boolean @auth(for: [PIRAPI])
+  pir_changed_fields: [String!] @auth(for: [PIRAPI])
+  pir_removed_ids: [String!] @auth(for: [PIRAPI])
+  pir_removed_count: Int @auth(for: [PIRAPI])
   changes: [HistoryChange]
 }
 type Log {

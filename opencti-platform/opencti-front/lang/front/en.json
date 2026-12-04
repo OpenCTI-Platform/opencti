@@ -7240,5 +7240,16 @@
   "Flagged entity types can't be changed for this PIR type": "Flagged entity types can't be changed for this PIR type",
   "Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.": "Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.",
   "This rule uses filters the flagged entity types no longer offer: edit or remove them.": "This rule uses filters the flagged entity types no longer offer: edit or remove them.",
-  "Saving will check for matches from now on, and remove matches that no longer apply.": "Saving will check for matches from now on, and remove matches that no longer apply."
+  "Saving will check for matches from now on, and remove matches that no longer apply.": "Saving will check for matches from now on, and remove matches that no longer apply.",
+  "Checking the last {n} days for matches. Started {time}.": "Checking the last {n} days for matches. Started {time}.",
+  "Checking for matches. Started {time}.": "Checking for matches. Started {time}.",
+  "You can update the PIR once the check finishes": "You can update the PIR once the check finishes",
+  "Last updated {date}": "Last updated {date}",
+  "{name} (weight {weight})": "{name} (weight {weight})",
+  "updated the PIR: {fields}": "updated the PIR: {fields}",
+  "Look-back check finished: {n} entities removed": "Look-back check finished: {n} entities removed",
+  "Look-back check finished: no entities removed": "Look-back check finished: no entities removed",
+  "Look-back check finished: 1 entity removed": "Look-back check finished: 1 entity removed",
+  "Removed: {names} and {n} more": "Removed: {names} and {n} more",
+  "Removed: {names}": "Removed: {names}"
 }

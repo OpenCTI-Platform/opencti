@@ -11,6 +11,7 @@ import {
   parseScoringPoints,
   type PirRelationMapping,
   type PirScoringRuleFormData,
+  scoringRulePhrase,
   scoringRuleSentence,
   scoringRuleToInput,
   secondHopOptions,
@@ -197,6 +198,12 @@ describe('scoring rule sentence', () => {
   it('reads a property with its summary', () => {
     const rule = { ...emptyScoringRule(), points: 4, appliesTo: 'Malware', kind: 'property' as const };
     expect(scoringRuleSentence(rule, t, typeLabel, () => 'CISA KEV: true')).toBe('Adjusts the weighting by 4 for each malware that has CISA KEV: true');
+  });
+  it('reads the entity a rule matches, without its points, for the explanation of a match', () => {
+    const rule = linked({ points: -5, hops: 'two', rel1: 'uses', dir1: 'incoming', inter: 'Intrusion-Set', rel2: 'targets', ends: [europe, financial] });
+    expect(scoringRulePhrase(rule, t, typeLabel)).toBe('Flagged entity that is used by an intrusion set that targets Europe or Financial services');
+    const malware = { ...emptyScoringRule(), points: 4, appliesTo: 'Malware', kind: 'property' as const };
+    expect(scoringRulePhrase(malware, t, typeLabel, () => 'CISA KEV: true')).toBe('Malware that has CISA KEV: true');
   });
 });
 

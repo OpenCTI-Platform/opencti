@@ -152,6 +152,10 @@ const HistoryDefinition: AttributeDefinition[] = [
       { name: 'pir_ids', label: 'PIR IDS', type: 'string', format: 'id', entityTypes: [ENTITY_TYPE_PIR], editDefault: false, mandatoryType: 'no', multiple: true, upsert: true, isFilterable: true },
       { name: 'pir_score', label: 'PIR Score', type: 'numeric', precision: 'integer', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: true },
       { name: 'pir_match_from', label: 'Match Pir with source of relationship', type: 'boolean', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
+      // History entries of a PIR itself: the fields an edit changed, and the entities a re-check removed (count and first ids)
+      { name: 'pir_changed_fields', label: 'PIR changed fields', type: 'string', format: 'short', editDefault: false, mandatoryType: 'no', multiple: true, upsert: true, isFilterable: false },
+      { name: 'pir_removed_ids', label: 'PIR removed entities', type: 'string', format: 'short', editDefault: false, mandatoryType: 'no', multiple: true, upsert: true, isFilterable: false },
+      { name: 'pir_removed_count', label: 'PIR removed entities count', type: 'numeric', precision: 'integer', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
       // Automatic lock of the local authentication lockout: the type of lock, the duration of a temporary lock in minutes,
       // the max attempts reached and where the last failed attempt came from (login form, Basic auth, MFA code, forgotten password)
       { name: 'lock_type', label: 'Lock type', type: 'string', format: 'short', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },

@@ -1315,6 +1315,29 @@ describe('PIR resolver standard behavior', () => {
       });
     });
 
+    it('should write the changed fields to the history of the pir', async () => {
+      await withPir(0, async (pir) => {
+        const result = await queryAsAdmin({ query: UPDATE_QUERY, variables: { id: pir.id, input: { name: 'Renamed', pir_rescan_days: 7 } } });
+        expect(result.errors).toBeUndefined();
+        const logs = await queryAsAdmin({
+          query: gql`
+            query PirUpdateLogs($pirId: ID!) {
+              pirLogs(pirId: $pirId, first: 10) {
+                edges { node { event_scope context_data { entity_type entity_name pir_changed_fields } } }
+              }
+            }
+          `,
+          variables: { pirId: pir.id },
+        });
+        expect(logs.errors).toBeUndefined();
+        const entries = logs.data?.pirLogs.edges.map((e: { node: unknown }) => e.node);
+        expect(entries).toContainEqual({
+          event_scope: 'update',
+          context_data: { entity_type: 'Pir', entity_name: 'Renamed', pir_changed_fields: ['name', 'pir_rescan_days'] },
+        });
+      });
+    });
+
     it('should not start a rescan when the criteria are sent unchanged', async () => {
       await withPir(0, async (pir) => {
         const result = await queryAsAdmin({

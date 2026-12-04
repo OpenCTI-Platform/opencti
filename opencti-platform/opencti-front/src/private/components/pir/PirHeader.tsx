@@ -14,9 +14,10 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { graphql, useFragment } from 'react-relay';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { interval } from 'rxjs';
 import { Stack } from '@mui/material';
-import Button from '@common/button/Button';
+import { Alert, Button, Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import FormAuthorizedMembersDialog from '@components/common/form/FormAuthorizedMembersDialog';
 import PirPopover from './PirPopover';
 import PirEdition from './pir_form/PirEdition';
@@ -28,11 +29,22 @@ import { authorizedMembersToOptions, useGetCurrentUserAccessRight } from '../../
 import { PIRAPI_PIRUPDATE, SETTINGS_SETACCESSES } from '../../../utils/hooks/useGranted';
 import Security from '../../../utils/Security';
 import TitleMainEntity from '../../../components/common/typography/TitleMainEntity';
+import { fetchQuery } from '../../../relay/environment';
+import { TEN_SECONDS } from '../../../utils/Time';
+import { isPirCheckActive, pirCheckBannerText } from './pir-page-utils';
+import { PirHeaderCheckQuery } from './__generated__/PirHeaderCheckQuery.graphql';
 
 const headerFragment = graphql`
   fragment PirHeaderFragment on Pir {
     id
     name
+    updated_at
+    pir_rescan_days
+    pir_rescan {
+      status
+      requested_at
+      started_at
+    }
     creators {
       id
       name
@@ -54,6 +66,16 @@ const headerFragment = graphql`
   }
 `;
 
+// Reads the PIR again while it checks its look-back period, so the banner and the Update button follow the check.
+const pirHeaderCheckQuery = graphql`
+  query PirHeaderCheckQuery($id: ID!) {
+    pir(id: $id) {
+      id
+      ...PirHeaderFragment
+    }
+  }
+`;
+
 const pirHeaderEditAuthorizedMembersMutation = graphql`
   mutation PirHeaderEditAuthorizedMembersMutation($id: ID!, $input: [MemberAccessInput!]!) {
     pirEditAuthorizedMembers(id: $id, input: $input) {
@@ -68,12 +90,23 @@ interface PirHeaderProps {
 }
 
 const PirHeader = ({ data, editionData }: PirHeaderProps) => {
-  const { t_i18n } = useFormatter();
+  const { t_i18n, nsdt } = useFormatter();
   const pir = useFragment(headerFragment, data);
   const { name, id, authorizedMembers, creators, currentUserAccessRight } = pir;
   const { canManage, canEdit } = useGetCurrentUserAccessRight(currentUserAccessRight);
 
   const [isEditionOpen, setIsEditionOpen] = useState(false);
+
+  // Updating the PIR waits for the end of its look-back check, read again every 10 seconds until then.
+  const isChecking = isPirCheckActive(pir.pir_rescan?.status);
+  const checkBanner = pirCheckBannerText(pir.pir_rescan, pir.pir_rescan_days, t_i18n, nsdt);
+  useEffect(() => {
+    if (!isChecking) return undefined;
+    const subscription = interval(TEN_SECONDS).subscribe(() => {
+      fetchQuery<PirHeaderCheckQuery>(pirHeaderCheckQuery, { id }, { fetchPolicy: 'network-only' }).toPromise();
+    });
+    return () => subscription.unsubscribe();
+  }, [isChecking, id]);
 
   const breadcrumb = [
     { label: t_i18n('PIR'), link: '/dashboard/pirs' },
@@ -117,16 +150,41 @@ const PirHeader = ({ data, editionData }: PirHeaderProps) => {
               </Security>
             </div>
 
-            <Button
-              onClick={() => setIsEditionOpen(true)}
-              aria-label={t_i18n('Update')}
-              title={t_i18n('Update')}
-            >
-              {t_i18n('Update')}
-            </Button>
+            {isChecking
+              ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span>
+                        <Button disabled aria-label={t_i18n('Update')}>
+                          {t_i18n('Update')}
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>
+                      {t_i18n('You can update the PIR once the check finishes')}
+                    </TooltipContent>
+                  </Tooltip>
+                )
+              : (
+                  <>
+                    <Text as="span" variant="content-caption">
+                      {t_i18n('Last updated {date}', { values: { date: nsdt(pir.updated_at) } })}
+                    </Text>
+                    <Button
+                      onClick={() => setIsEditionOpen(true)}
+                      aria-label={t_i18n('Update')}
+                    >
+                      {t_i18n('Update')}
+                    </Button>
+                  </>
+                )}
           </>
         </Security>
       </Stack>
+
+      {checkBanner && (
+        <Alert severity="info" title={checkBanner} style={{ marginBottom: 16 }} />
+      )}
 
       <PirEdition
         isOpen={isEditionOpen}

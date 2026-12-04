@@ -21,6 +21,7 @@ import { getEntitiesListFromCache } from '../database/cache';
 import { internalLoadById } from '../database/middleware-loader';
 import { type BasicStoreEntityPir, ENTITY_TYPE_PIR } from '../modules/pir/pir-types';
 import { savePirRescanState } from '../modules/pir/pir-domain';
+import { buildPirRecheckHistoryEntry, writePirHistoryEntry } from '../modules/pir/pir-history';
 import { parsePirRescanState } from '../modules/pir/rescan/pir-rescan-state';
 import { type PirScanHooks, runPirScan } from '../modules/pir/rescan/pir-rescan';
 import type { PirRescanState } from '../modules/pir/rescan/pir-rescan-types';
@@ -205,6 +206,15 @@ const scanPir = async (context: AuthContext, pir: BasicStoreEntityPir, requested
       status,
       ended_at: new Date().toISOString(),
     });
+  }
+
+  // The end of a re-check after an edit goes to the history of the PIR, with the entities it removed.
+  if (!stopped && !ending && status === 'completed' && last.mode === 'recheck') {
+    try {
+      await writePirHistoryEntry(context, buildPirRecheckHistoryEntry(pir, PIR_MANAGER_USER.id, last, new Date()));
+    } catch (err) {
+      logApp.error('[PIR-POC] Rescan history entry not written', { cause: err, pirId: pir.id });
+    }
   }
 
   let finalStatus: PirRescanState['status'] | 'deleted' = status;

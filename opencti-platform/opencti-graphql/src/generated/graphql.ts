@@ -5338,8 +5338,11 @@ export type ContextData = {
   file_id?: Maybe<Scalars['String']['output']>;
   from_id?: Maybe<Scalars['String']['output']>;
   message: Scalars['String']['output'];
+  pir_changed_fields?: Maybe<Array<Scalars['String']['output']>>;
   pir_ids?: Maybe<Array<Scalars['String']['output']>>;
   pir_match_from?: Maybe<Scalars['Boolean']['output']>;
+  pir_removed_count?: Maybe<Scalars['Int']['output']>;
+  pir_removed_ids?: Maybe<Array<Scalars['String']['output']>>;
   pir_score?: Maybe<Scalars['Int']['output']>;
   to_id?: Maybe<Scalars['String']['output']>;
   workspace_type?: Maybe<Scalars['String']['output']>;
@@ -46372,8 +46375,11 @@ export type ContextDataResolvers<ContextType = any, ParentType extends Resolvers
   file_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   from_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   message?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  pir_changed_fields?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
   pir_ids?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
   pir_match_from?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
+  pir_removed_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  pir_removed_ids?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
   pir_score?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   to_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   workspace_type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;

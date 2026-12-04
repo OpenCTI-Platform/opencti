@@ -95,7 +95,7 @@ const PirOverviewDetails = ({ data, dataStream }: PirOverviewDetailsProps) => {
           }}
           >
             <div>
-              <Label>{t_i18n('Rescan period (days)')}</Label>
+              <Label>{t_i18n('Look-back period (days)')}</Label>
               <Typography variant="body2" gutterBottom>
                 {pir.pir_rescan_days}
               </Typography>

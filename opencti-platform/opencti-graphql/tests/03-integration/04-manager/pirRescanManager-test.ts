@@ -7,7 +7,7 @@ import * as cache from '../../../src/database/cache';
 import * as rabbitmq from '../../../src/database/rabbitmq';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
 import * as pirDomain from '../../../src/modules/pir/pir-domain';
-import { cancelPirRescan, deletePir, pirAdd, requestPirRescan } from '../../../src/modules/pir/pir-domain';
+import { cancelPirRescan, deletePir, findPirHistory, pirAdd, requestPirRescan } from '../../../src/modules/pir/pir-domain';
 import { pirApplyDecisions } from '../../../src/modules/pir/pir-apply-decisions';
 import { parsePirRescanState } from '../../../src/modules/pir/rescan/pir-rescan-state';
 import * as pirRescan from '../../../src/modules/pir/rescan/pir-rescan';
@@ -312,6 +312,22 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
       expect(state?.published).toBe(0);
       expect(state?.unchanged).toBeGreaterThanOrEqual(2);
     });
+  });
+
+  it('a completed re-check writes the entities it removed to the history of the PIR', async () => {
+    const pir = await addPir('recheck history', 0);
+    await requestPirRescan(testContext, ADMIN_USER, pir.id, { start_date: null, recheck_flagged: true });
+    resetCacheForEntity(ENTITY_TYPE_PIR);
+    const { scans } = await runHandler(pir.id);
+    expect(scans[0]).toMatchObject({ status: 'completed', mode: 'recheck' });
+    const logs = await findPirHistory(testContext, ADMIN_USER, { pirId: pir.id, first: 10 });
+    const entries = logs.edges.map((edge: { node: { context_data?: unknown } }) => edge.node.context_data);
+    expect(entries).toContainEqual(expect.objectContaining({
+      entity_type: ENTITY_TYPE_PIR,
+      pir_ids: [pir.id],
+      pir_removed_count: 0,
+      pir_removed_ids: [],
+    }));
   });
 
   it('a rescan cancelled before the handler runs is not scanned', async () => {

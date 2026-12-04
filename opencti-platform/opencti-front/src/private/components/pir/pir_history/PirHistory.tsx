@@ -47,6 +47,9 @@ const pirHistoryLogFragment = graphql`
       message
       pir_score
       pir_match_from
+      pir_changed_fields
+      pir_removed_count
+      pir_removed_ids
       from_id
       to_id
     }

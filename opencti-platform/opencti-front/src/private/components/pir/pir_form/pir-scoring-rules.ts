@@ -297,21 +297,21 @@ export const inputToScoringRule = (
 const startsWithVowel = (text: string) => /^[aeiou]/i.test(text);
 
 /**
- * The sentence a scoring rule reads as: "Adjusts the weighting by 10 for each intrusion set that targets Financial
+ * The entity a scoring rule is about and the condition it must meet: "intrusion set" and "that targets Financial
  * services".
  *
  * @param rule The rule.
  * @param t Translates the words.
  * @param typeLabel The label of an entity type.
  * @param describeFilters Sums up the filters of a property, "these properties" when not given.
- * @returns The sentence.
+ * @returns The subject and the condition.
  */
-export const scoringRuleSentence = (
+const scoringRuleParts = (
   rule: PirScoringRuleFormData,
   t: Translate,
   typeLabel: (type: string) => string,
   describeFilters?: (filters: FilterGroup | null) => string,
-): string => {
+): { subject: string; condition: string } => {
   const lower = (type: string) => typeLabel(type).toLowerCase();
   const subject = rule.appliesTo ? lower(rule.appliesTo) : t('flagged entity');
   const names = rule.ends.map(({ label }) => label);
@@ -339,7 +339,48 @@ export const scoringRuleSentence = (
       values: { relationship: firstText, type, relationship2: t(verbKey(rule.rel2, 'outgoing')), targets },
     });
   }
+  return { subject, condition };
+};
+
+/**
+ * The sentence a scoring rule reads as: "Adjusts the weighting by 10 for each intrusion set that targets Financial
+ * services".
+ *
+ * @param rule The rule.
+ * @param t Translates the words.
+ * @param typeLabel The label of an entity type.
+ * @param describeFilters Sums up the filters of a property, "these properties" when not given.
+ * @returns The sentence.
+ */
+export const scoringRuleSentence = (
+  rule: PirScoringRuleFormData,
+  t: Translate,
+  typeLabel: (type: string) => string,
+  describeFilters?: (filters: FilterGroup | null) => string,
+): string => {
+  const { subject, condition } = scoringRuleParts(rule, t, typeLabel, describeFilters);
   return t('Adjusts the weighting by {points} for each {subject} {condition}', { values: { points: rule.points, subject, condition } });
+};
+
+/**
+ * What a scoring rule matches, without its points, for the explanation of a match: "Intrusion set that targets
+ * Financial services".
+ *
+ * @param rule The rule.
+ * @param t Translates the words.
+ * @param typeLabel The label of an entity type.
+ * @param describeFilters Sums up the filters of a property, "these properties" when not given.
+ * @returns The phrase, starting with a capital letter.
+ */
+export const scoringRulePhrase = (
+  rule: PirScoringRuleFormData,
+  t: Translate,
+  typeLabel: (type: string) => string,
+  describeFilters?: (filters: FilterGroup | null) => string,
+): string => {
+  const { subject, condition } = scoringRuleParts(rule, t, typeLabel, describeFilters);
+  const phrase = `${subject} ${condition}`.trim();
+  return phrase.charAt(0).toUpperCase() + phrase.slice(1);
 };
 
 /**

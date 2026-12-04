@@ -48,6 +48,7 @@ import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
 import { computePirScore, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir, serializePirCriteria, updatePirInformationOnEntity } from './pir-utils';
 import { validatePirCriteria } from './pir-validation';
+import { buildPirEditHistoryEntry, pirChangedFields, writePirHistoryEntry } from './pir-history';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
 import { ABSTRACT_STIX_REF_RELATIONSHIP, ENTITY_TYPE_CONTAINER } from '../../schema/general';
@@ -320,7 +321,14 @@ export const updatePirConfiguration = async (context: AuthContext, user: AuthUse
     if (edits.length === 0) {
       return pir;
     }
-    return editInternalObject<StoreEntityPir>(context, user, id, ENTITY_TYPE_PIR, edits);
+    const updated = await editInternalObject<StoreEntityPir>(context, user, id, ENTITY_TYPE_PIR, edits);
+    // The history of the PIR tells what the edit changed.
+    const changedFields = pirChangedFields(edits.map(({ key }) => key));
+    if (changedFields.length > 0) {
+      const name = input.name ?? pir.name;
+      await writePirHistoryEntry(context, buildPirEditHistoryEntry({ ...pir, name }, user.id, changedFields, new Date()));
+    }
+    return updated;
   });
 };
 
