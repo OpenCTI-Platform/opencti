@@ -148,7 +148,7 @@ export const reloadConfigPresetImportUser = async (context: AuthContext, user: A
     throw FunctionalError('The user who started the import no longer exists');
   }
   if (!isUserHasCapability(cachedUser, BYPASS)) {
-    throw FunctionalError('The user who started the import no longer has the right to import');
+    throw ForbiddenAccess('The user who started the import no longer has the right to import');
   }
   return { ...cachedUser, origin: user.origin } as AuthUser;
 };

@@ -44,7 +44,7 @@ import { lockResources } from '../../../src/lock/master-lock';
 import { connectorsForImport } from '../../../src/modules/connector/connector-domain';
 import { copyFileFromSyncReference, upload, type LoadedFile, type SyncFileReferenceCopyProps } from '../../../src/database/file-storage';
 import { logApp } from '../../../src/config/conf';
-import { TYPE_LOCK_ERROR } from '../../../src/config/errors';
+import { FORBIDDEN_ACCESS, TYPE_LOCK_ERROR } from '../../../src/config/errors';
 import { OPENCTI_SYSTEM_UUID } from '../../../src/schema/general';
 import { ENTITY_TYPE_SYNC } from '../../../src/schema/internalObject';
 import { SYSTEM_USER } from '../../../src/utils/access';
@@ -179,7 +179,10 @@ describe('copyFileFromSyncReference', () => {
   it('rejects a marking the user does not hold before anything is copied, same as a direct upload', async () => {
     const copy = copyFileFromSyncReference(context, buildUser('user-1', []), buildCopyProps({ fileMarkings: [TLP_AMBER.standard_id] }));
 
-    await expect(copy).rejects.toThrow('User trying to create the data has missing markings');
+    await expect(copy).rejects.toMatchObject({
+      message: 'User trying to create the data has missing markings',
+      extensions: { code: FORBIDDEN_ACCESS, data: { http_status: 403 } },
+    });
     expect(rawCopyFile).not.toHaveBeenCalled();
     expect(indexFileToDocument).not.toHaveBeenCalled();
   });
