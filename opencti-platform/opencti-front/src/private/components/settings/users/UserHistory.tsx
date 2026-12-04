@@ -14,6 +14,7 @@ import Loader, { LoaderVariant } from '../../../../components/Loader';
 import SearchInput from '../../../../components/SearchInput';
 import UserHistoryLines, { userHistoryLinesQuery } from './UserHistoryLines';
 import useGranted, { KNOWLEDGE, SETTINGS_SECURITYACTIVITY } from '../../../../utils/hooks/useGranted';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import Card from '../../../../components/common/card/Card';
 
 // The library item declares a 16x16 glyph.
@@ -34,6 +35,7 @@ const UserHistory: FunctionComponent<UserHistoryProps> = ({
     setEntitySearchTerm(value);
   };
   const [queryRef, loadQuery] = useQueryLoader<UserHistoryLinesQuery>(userHistoryLinesQuery);
+  const historyFormatting = useHistoryFormatting();
   let historyTypes = ['History'];
   if (isGrantedToAudit && !isGrantedToKnowledge) {
     historyTypes = ['Activity'];
@@ -54,6 +56,7 @@ const UserHistory: FunctionComponent<UserHistoryProps> = ({
     orderBy: 'timestamp' as LogsOrdering,
     orderMode: 'desc' as OrderingMode,
     search: entitySearchTerm,
+    ...historyFormatting,
   };
 
   // Entities and relationships redirection filters

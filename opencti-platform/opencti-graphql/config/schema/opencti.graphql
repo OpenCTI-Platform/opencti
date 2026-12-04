@@ -1565,12 +1565,12 @@ type Settings implements InternalObject & BasicObject & ThemeSettings & IntlSett
   password_policy_min_uppercase: Int
   password_policy_validity_days: Int
   password_policy_history_count: Int
-  local_auth_lockout_enabled: Boolean @ff(flags: ["LOCAL_AUTH_LOCKOUT"], softFail: true, defaultValue: "false")
-  local_auth_lockout_max_attempts: Int @ff(flags: ["LOCAL_AUTH_LOCKOUT"], softFail: true, defaultValue: "10")
-  local_auth_lockout_admin_max_attempts: Int @ff(flags: ["LOCAL_AUTH_LOCKOUT"], softFail: true, defaultValue: "3")
-  local_auth_lockout_final_action: LocalAuthLockoutFinalAction @ff(flags: ["LOCAL_AUTH_LOCKOUT"], softFail: true, defaultValue: "\"temporary\"")
-  local_auth_lockout_window: Int @ff(flags: ["LOCAL_AUTH_LOCKOUT"], softFail: true, defaultValue: "15")
-  local_auth_lockout_duration: Int @ff(flags: ["LOCAL_AUTH_LOCKOUT"], softFail: true, defaultValue: "15")
+  local_auth_lockout_enabled: Boolean
+  local_auth_lockout_max_attempts: Int
+  local_auth_lockout_admin_max_attempts: Int
+  local_auth_lockout_final_action: LocalAuthLockoutFinalAction
+  local_auth_lockout_window: Int
+  local_auth_lockout_duration: Int
   # Off on the platforms created since it exists, on for the older ones that never set it
   api_basic_auth_enabled: Boolean!
   # Built-in authentication strategies
@@ -1581,9 +1581,7 @@ type Settings implements InternalObject & BasicObject & ThemeSettings & IntlSett
   caller_ip: String
   platform_messages: [SettingsMessage!]
   platform_session_max_concurrent: Int
-  platform_session_presence_enabled: Boolean! @ff(flags: ["SESSION_PRESENCE"], softFail: true, defaultValue: "false")
-  # False while several nodes serve the API: no session is then logged out when its last tab is closed
-  platform_session_presence_supported: Boolean! @ff(flags: ["SESSION_PRESENCE"], softFail: true, defaultValue: "false")
+  platform_login_history_count: Int
   messages_administration: [SettingsMessage!] @auth(for: [SETTINGS_SETPARAMETERS])
   analytics_google_analytics_v4: String
   playground_enabled: Boolean!
@@ -1602,6 +1600,7 @@ type Settings implements InternalObject & BasicObject & ThemeSettings & IntlSett
   xtm_hub_backend_is_reachable: Boolean
   xtm_hub_available_news_feed_types: [String!]
   xtm_hub_commercial_model: XTMHubCommercialModel
+  xtm_hub_organization_name: String
   # Notifiers
   platform_notifier_auto_trigger_assignee: Boolean!
   # AI insight
@@ -7954,6 +7953,8 @@ interface StixCyberObservable {
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  "Only in the response of stixCyberObservableAdd with createIndicator: the indicator it created or upserted. Null everywhere else"
+  createdIndicator: Indicator
   # Technical
   creators: [Creator!]
   toStix(version: Version): String
@@ -8076,6 +8077,7 @@ type AutonomousSystem implements BasicObject & StixObject & StixCoreObject & Sti
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # AutonomousSystem
   number: Int
   name: String
@@ -8214,6 +8216,7 @@ type Directory implements BasicObject & StixObject & StixCoreObject & StixCyberO
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # Directory
   path: String!
   path_enc: String
@@ -8356,6 +8359,7 @@ type DomainName implements BasicObject & StixObject & StixCoreObject & StixCyber
   x_opencti_score: Int
   x_opencti_description: String
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # DomainName
   value: String
   # Technical
@@ -8490,6 +8494,7 @@ type EmailAddr implements BasicObject & StixObject & StixCoreObject & StixCyberO
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # EmailAddr
   value: String
   display_name: String
@@ -8626,6 +8631,7 @@ type EmailMessage implements BasicObject & StixObject & StixCoreObject & StixCyb
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # EmailMessage
   is_multipart: Boolean
   attribute_date: DateTime
@@ -8772,6 +8778,7 @@ type EmailMimePartType implements BasicObject & StixObject & StixCoreObject & St
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # EmailMimePartType
   body: String
   content_type: String
@@ -8927,6 +8934,7 @@ interface HashedObservable {
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # HashedObservable
   hashes: [Hash]
   # Technical
@@ -9051,6 +9059,7 @@ type Artifact implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # HashedObservable
   hashes: [Hash]
   # Artifact
@@ -9198,6 +9207,7 @@ type StixFile implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # HashedObservable
   hashes: [Hash]
   # File
@@ -9364,6 +9374,7 @@ type X509Certificate implements BasicObject & StixObject & StixCoreObject & Stix
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # HashedObservable
   hashes: [Hash]
   # X509Certificate
@@ -9555,6 +9566,7 @@ type IPv4Addr implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # IPv4Addr
   value: String
   countries: CountryConnection
@@ -9692,6 +9704,7 @@ type IPv6Addr implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # IPv4Addr
   value: String
   countries: CountryConnection
@@ -9827,6 +9840,7 @@ type MacAddr implements BasicObject & StixObject & StixCoreObject & StixCyberObs
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # MacAddr
   value: String
   # Technical
@@ -9961,6 +9975,7 @@ type Mutex implements BasicObject & StixObject & StixCoreObject & StixCyberObser
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # Mutex
   name: String
   # Technical
@@ -10095,6 +10110,7 @@ type NetworkTraffic implements BasicObject & StixObject & StixCoreObject & StixC
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # NetworkTraffic
   extensions: String
   start: DateTime
@@ -10252,6 +10268,7 @@ type Process implements BasicObject & StixObject & StixCoreObject & StixCyberObs
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # Process
   extensions: String
   is_hidden: Boolean
@@ -10432,6 +10449,7 @@ type Software implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # Software
   name: String
   cpe: String
@@ -10589,6 +10607,7 @@ type Url implements BasicObject & StixObject & StixCoreObject & StixCyberObserva
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # Url
   value: String
   # Technical
@@ -10723,6 +10742,7 @@ type UserAccount implements BasicObject & StixObject & StixCoreObject & StixCybe
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # UserAccount
   extensions: String
   user_id: String
@@ -10884,6 +10904,7 @@ type WindowsRegistryKey implements BasicObject & StixObject & StixCoreObject & S
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # WindowsRegistryKey
   attribute_key: String
   modified_time: DateTime
@@ -11022,6 +11043,7 @@ type WindowsRegistryValueType implements BasicObject & StixObject & StixCoreObje
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # WindowsRegistryKey
   name: String
   data: String
@@ -11160,6 +11182,7 @@ type CryptographicKey implements BasicObject & StixObject & StixCoreObject & Sti
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # CryptographicKey
   value: String
   # Technical
@@ -11294,6 +11317,7 @@ type CryptocurrencyWallet implements BasicObject & StixObject & StixCoreObject &
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # CryptocurrencyWallet
   value: String
   # Technical
@@ -11428,6 +11452,7 @@ type Hostname implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # Hostname
   value: String
   # Technical
@@ -11562,6 +11587,7 @@ type Text implements BasicObject & StixObject & StixCoreObject & StixCyberObserv
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # Text
   value: String
   # Technical
@@ -11696,6 +11722,7 @@ type UserAgent implements BasicObject & StixObject & StixCoreObject & StixCyberO
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # UserAgent
   value: String
   # Technical
@@ -11831,6 +11858,7 @@ type BankAccount implements BasicObject & StixObject & StixCoreObject & StixCybe
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # BankAccount
   iban: String
   bic: String
@@ -11972,6 +12000,7 @@ type TrackingNumber implements BasicObject & StixObject & StixCoreObject & StixC
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # TrackingNumber
   value: String
   # Technical
@@ -12109,6 +12138,7 @@ type Credential implements BasicObject & StixObject & StixCoreObject & StixCyber
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # Credential
   value: String
   # Technical
@@ -12243,6 +12273,7 @@ type PhoneNumber implements BasicObject & StixObject & StixCoreObject & StixCybe
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # PhoneNumber
   value: String
   # Technical
@@ -12377,6 +12408,7 @@ type PaymentCard implements BasicObject & StixObject & StixCoreObject & StixCybe
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # CreditCard
   card_number: String
   expiration_date: DateTime
@@ -12517,6 +12549,7 @@ type MediaContent implements BasicObject & StixObject & StixCoreObject & StixCyb
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # MediaContent
   title: String
   description: String
@@ -12660,6 +12693,7 @@ type Persona implements BasicObject & StixObject & StixCoreObject & StixCyberObs
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # Persona
   persona_name: String!
   persona_type: String!
@@ -12797,6 +12831,7 @@ type SSHKey implements BasicObject & StixObject & StixCoreObject & StixCyberObse
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # SSHKey
   key_type: String
   public_key: String
@@ -12945,6 +12980,7 @@ type AIPrompt implements BasicObject & StixObject & StixCoreObject & StixCyberOb
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # AIPrompt
   value: String
   # Technical
@@ -13081,6 +13117,7 @@ type IMEI implements BasicObject & StixObject & StixCoreObject & StixCyberObserv
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # IMEI Number
   value: String
   # Technical
@@ -13212,6 +13249,7 @@ type ICCID implements BasicObject & StixObject & StixCoreObject & StixCyberObser
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # ICCID Number
   value: String
   # Technical
@@ -13343,6 +13381,7 @@ type IMSI implements BasicObject & StixObject & StixCoreObject & StixCyberObserv
   x_opencti_description: String
   observable_value: String!
   indicators(first: Int): IndicatorConnection
+  createdIndicator: Indicator
   # IMSI Number
   value: String
   # Technical

@@ -23,6 +23,7 @@ import Card from '../../../../components/common/card/Card';
 import TitleMainEntity from '../../../../components/common/typography/TitleMainEntity';
 import Label from '../../../../components/common/label/Label';
 import FilterIconButton from 'src/components/FilterIconButton';
+import { isFilterGroupNotEmpty } from '../../../../utils/filters/filtersUtils';
 
 const decayRuleQuery = graphql`
   query DecayRuleQuery($id: String!) {
@@ -133,7 +134,7 @@ const DecayRuleComponent = ({ queryRef }: DecayRuleComponentProps) => {
                 >
                   {t_i18n('Decay indicator filter')}
                 </Label>
-                <FieldOrEmpty source={decayRule.decay_filters}>
+                <FieldOrEmpty source={isFilterGroupNotEmpty(decayFilters) ? decayFilters : null}>
                   <Box
                     sx={{
                       '& > div': {
@@ -143,7 +144,7 @@ const DecayRuleComponent = ({ queryRef }: DecayRuleComponentProps) => {
                       },
                     }}
                   >
-                    <FilterIconButton filters={decayFilters} />
+                    <FilterIconButton filters={decayFilters} showGroupsSummaryButtonOnReadOnly />
                   </Box>
                 </FieldOrEmpty>
               </Grid>

@@ -74,6 +74,7 @@ import {
   elAggregationRelationsCount,
   elConnection,
   type ConnectionSide,
+  elCompleteFilters,
   elConnectionTypesRanking,
   elDeleteElements,
   elFindByIds,
@@ -91,7 +92,6 @@ import {
   ES_MAX_CONCURRENCY,
   ES_MAX_PAGINATION,
   isImpactedTypeAndSide,
-  MAX_AGGREGATION_SIZE,
   MAX_BULK_OPERATIONS,
   type RepaginateOpts,
   ROLE_FROM,
@@ -161,7 +161,7 @@ import {
   RELATION_OBJECT_MARKING,
   STIX_REF_RELATIONSHIP_TYPES,
 } from '../schema/stixRefRelationship';
-import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
+import { AUDIT_TYPES, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { isStixCoreObject } from '../schema/stixCoreObject';
 import { isBasicRelationship, isStixRelationship } from '../schema/stixRelationship';
 import { schemaTypesDefinition } from '../schema/schema-types';
@@ -925,8 +925,6 @@ const BREAKDOWN_OTHER_LABEL = 'Other';
 // Values resolved beyond the limit in the first page, to replace the ones that cannot be resolved (like a deleted
 // user). Each next page doubles: the lowest values among thousands are resolved in a handful of rounds.
 const BREAKDOWN_RESOLUTION_MARGIN = 10;
-// From this many distinct values per series kept, the histogram uses one filter per value
-const BREAKDOWN_FILTER_PER_KEY_RATIO = 3;
 // Relation refs usable as a breakdown field. Any other ref (objects, externalReferences, killChainPhases...)
 // has an unbounded cardinality or is not a classification of the entity, and is refused.
 export const BREAKDOWN_ALLOWED_REFS = [INPUT_CREATED_BY, INPUT_LABELS, INPUT_MARKINGS, INPUT_ASSIGNEE, INPUT_PARTICIPANT];
@@ -1097,7 +1095,6 @@ export const timeSeriesBreakdownFields = (perspective: WidgetPerspective, types?
   const entityTypes = typesOrDefault(requestedTypes.filter((type) => isStixCoreObject(type)), ABSTRACT_STIX_CORE_OBJECT);
   return listBreakdownFields(ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS, entityTypes);
 };
-const HISTORY_TYPES = [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY];
 export const resolveHistoryBreakdownField = (field: string): BreakdownField => {
   const breakdownField = HISTORY_BREAKDOWN_FIELDS.get(field);
   if (!breakdownField) {
@@ -1246,8 +1243,13 @@ const timeSeriesBreakdown = async (
       max: TIME_SERIES_BREAKDOWN_MAX_BUCKETS,
     });
   }
+  // The filters are resolved once for both requests below (up to thousands of entities for a dynamic source or
+  // target), so both see the same entities
+  const { filters, noFiltersChecking, noRegardingOfFilterIdsCheck } = args;
+  const completedFilters = await elCompleteFilters(context, user, { filters, noFiltersChecking, noRegardingOfFilterIdsCheck });
   const breakdownArgs = {
-    ...R.omit(['orderMode', 'includeOther'], args),
+    ...R.omit(['orderMode', 'includeOther', 'filters'], args),
+    completedFilters,
     dateAttribute,
     endDate,
     field: aggregationField,
@@ -1289,10 +1291,7 @@ const timeSeriesBreakdown = async (
   if (selected.length === 0 && !withOther) {
     return { truncated, dates: axis.dates, series: [] };
   }
-  // 3. Count every selected value, and the entities carrying none of them, over time in a single query.
-  // Many distinct values (as many as a full desc candidates page, or several times the limit) mean a field with many
-  // values per entity or a high cardinality, where one filter per value is much faster than a restricted terms
-  const filterPerKey = candidates.length >= MAX_AGGREGATION_SIZE || candidates.length >= BREAKDOWN_FILTER_PER_KEY_RATIO * seriesLimit;
+  // 3. Count every selected value, and the entities carrying none of them, over time in a single query
   const keys = selected.map((candidate) => candidate.key);
   // The names of the vocabularies are read during the histogram, only for the values kept
   const [{ histograms, other }, vocabularyLabels] = await Promise.all([
@@ -1301,7 +1300,6 @@ const timeSeriesBreakdown = async (
       interval,
       keys,
       withOther,
-      filterPerKey,
       connectionSide,
     }),
     vocabularyCategories && keys.length > 0 ? resolveVocabularyLabels(context, vocabularyCategories, keys) : Promise.resolve(new Map<string, string>()),
@@ -1343,7 +1341,7 @@ type TimeSeriesBreakdownHistoryArgs = TimeSeriesBreakdownArgs & {
 export const timeSeriesBreakdownHistory = async (context: AuthContext, user: AuthUser, args: TimeSeriesBreakdownHistoryArgs) => {
   const breakdownField = resolveHistoryBreakdownField(args.field);
   // The dates of the logs, whatever the types requested
-  const source = { indices: READ_INDEX_HISTORY, breakdownField, dateAttributeTypes: HISTORY_TYPES, defaultDateAttribute: 'timestamp' };
+  const source = { indices: READ_INDEX_HISTORY, breakdownField, dateAttributeTypes: AUDIT_TYPES, defaultDateAttribute: 'timestamp' };
   return timeSeriesBreakdown(context, user, source, { ...args, types: args.types ?? [ENTITY_TYPE_HISTORY], historyFiltering: true });
 };
 export const timeSeriesBreakdownRelations = async (
@@ -1839,9 +1837,10 @@ const indexCreatedElement = async (
   context: AuthContext,
   user: AuthUser,
   { element, relations }: { element: Record<string, any>; relations: Record<string, any>[] },
+  opts: { refresh?: boolean } = {},
 ) => {
   // Continue the creation of the element and the connected relations
-  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])]);
+  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])], opts);
   const taskPromise = createContainerSharingTask(context, ACTION_TYPE_SHARE, element, relations);
   await BluePromise.all([taskPromise, indexPromise]);
 };
@@ -4440,6 +4439,11 @@ type CreateEntityRawOpts = PatchAttributeOpts & CreateEventOpts & {
   bypassValidation?: boolean;
   bypassMandatoryAttributes?: boolean;
   onUnresolvedRefs?: (ids: string[]) => void;
+  // false: the entity is searchable at the next refresh of the index, not when the write returns. For a caller that creates many of
+  // them and refreshes the index once at the end (elRefreshIndices). Absent: refreshed at once, as every creation.
+  // Not a free speed-up: the lock of the creation is released before the entity is visible to the existence check (a search), so a
+  // concurrent creation of the same standard id in that window does not find it and creates a duplicate. Use it only where that is accepted.
+  refresh?: boolean;
 };
 const cleanEntityForIdsCollision = (
   input: Record<string, any>,
@@ -4787,7 +4791,7 @@ const internalCreateEntityRaw = async (
 
     // Index the created element
     lock.signal.throwIfAborted();
-    await indexCreatedElement(context, user, dataEntity);
+    await indexCreatedElement(context, user, dataEntity, { refresh: opts.refresh });
     // Push the input in the stream
     const createdElement = { ...resolvedInput, ...dataEntity.element };
     // In case we have created relation (like Marking for example) the input name is not the database name and the resolution might fail

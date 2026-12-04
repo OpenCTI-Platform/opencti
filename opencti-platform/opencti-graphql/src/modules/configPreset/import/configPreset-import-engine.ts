@@ -10,6 +10,7 @@ import { CONFIG_PRESET_FAMILIES } from '../configPreset-registry';
 import {
   checkConfigPresetImportAccess,
   checkConfigPresetItemModes,
+  CONFIG_PRESET_RESULT_STATUSES,
   configPresetImportMode,
   configPresetImportModes,
   findConfigPresetFamily,
@@ -18,8 +19,24 @@ import {
   reloadConfigPresetImportUser,
   toConfigPresetItemOptions,
 } from './configPreset-import-utils';
-import { computeConfigPresetItem, computeConfigPresetItems, loadConfigPresetImportZip } from './configPreset-import-domain';
-import { readConfigPresetBundle, resolveBundleDependencies } from './configPreset-import-bundle';
+import {
+  computeConfigPresetItem,
+  computeConfigPresetItems,
+  finalizeConfigPresetItems,
+  getConfigPresetFamiliesAvailability,
+  listPagedConfigPresetImportTypes,
+  prepareConfigPresetItems,
+  readConfigPresetImportBundle,
+} from './configPreset-import-domain';
+import { resolveBundleDependencies } from './configPreset-import-bundle';
+import {
+  type ConfigPresetImportLog,
+  endConfigPresetImportLog,
+  recordConfigPresetImportBundle,
+  recordConfigPresetImportStep,
+  startConfigPresetImportLog,
+} from './configPreset-import-log';
+import { dropConfigPresetImportCacheOfUser } from './configPreset-import-cache';
 import { writeConfigPresetImportReport } from './configPreset-import-report';
 import { withConfigPresetImportLock } from './configPreset-import-lock';
 import { endConfigPresetImportRunning, findConfigPresetImportRunning, startConfigPresetImportRunning, updateConfigPresetImportRunning } from './configPreset-import-running';
@@ -44,13 +61,6 @@ export interface ConfigPresetImportOutput {
 }
 
 // naming: the label of the item as its importer computed it; an item that was not computed (a stopped import) is named by its key
-const RESULT_STATUSES: Record<ConfigImportStatus, ConfigPresetImportResultStatus> = {
-  created: 'CREATED',
-  overwritten: 'OVERWRITTEN',
-  skipped: 'SKIPPED',
-  failed: 'FAILED',
-};
-
 // The result of an item, as the import and the session store it; a failed one without naming is named after its key
 export const toConfigPresetImportResult = (
   item: ConfigPresetBundleItem,
@@ -60,7 +70,7 @@ export const toConfigPresetImportResult = (
 ): ConfigPresetImportItemResult => ({
   type: item.type,
   key: item.id,
-  status: RESULT_STATUSES[status],
+  status: CONFIG_PRESET_RESULT_STATUSES[status],
   reason: reason ?? null,
   code: naming?.code ?? null,
   label: naming?.label ?? item.id,
@@ -142,16 +152,32 @@ const toOutput = (results: { item: ConfigPresetBundleItem; computed: ConfigPrese
   return results.map(({ item, computed }) => toConfigPresetImportResult(item, computed.status, computed.reason, computed));
 };
 
-// Reads only: what the import would do, nothing is written, no session change, no audit event
+// Reads only: what the import would do, nothing is written, no session change, no audit event.
+// The items of the types that are listed page by page are computed, and not returned: there can be tens of thousands, and the rows of a page
+// carry their own expected result (see ConfigPresetImportItem.expected). Which types they are is decided from the bundle, as the preview
+// does: nothing the preview kept is needed, a dry run on another node or after the cache expired computes its selection only.
 const dryRun = async (
   context: AuthContext,
   user: AuthUser,
+  bundle: ConfigPresetBundle,
   items: ConfigPresetBundleItem[],
   modes: Map<string, ConfigImportMode>,
   itemOptions: ConfigPresetItemOptions,
+  log: ConfigPresetImportLog,
 ): Promise<ConfigPresetImportOutput> => {
-  return { results: toOutput(await computeConfigPresetItems(context, user, items, { modes, ...itemOptions })), report_id: null, settings: null, entity_settings: null };
+  // Read once for the bundle: the items computed and the paged types agree on what the platform can use
+  const availability = await getConfigPresetFamiliesAvailability(context, bundle.items);
+  const computed = await computeConfigPresetItems(context, user, items, { modes, availability, log, ...itemOptions });
+  const buildStartedAt = performance.now();
+  const results = toOutput(computed);
+  const pagedTypes = listPagedConfigPresetImportTypes(bundle, availability);
+  const output = { results: results.filter(({ type }) => !pagedTypes.has(type)), report_id: null, settings: null, entity_settings: null };
+  recordConfigPresetImportStep(log, 'build_ms', buildStartedAt);
+  return output;
 };
+
+// The items read ahead together by a real import (of the wizard, or partial): what a slice needs is read once, before its first item
+export const CONFIG_PRESET_IMPORT_SLICE_SIZE = 500;
 
 const realImport = async (
   context: AuthContext,
@@ -192,18 +218,32 @@ const realImport = async (
   }
   logApp.info('[CONFIG PRESET] Import started', { user_id: user.id, file_id: fileId, total: items.length });
   const importContext = context;
-  const plan: ConfigPresetImportPlan = { created: new Set(), targets: new Map(), emailTemplateNames: new Set(), ...itemOptions };
+  // deferRefresh: the importers write without waiting for the search index to refresh, and refresh it once at the end (finalize below)
+  const plan: ConfigPresetImportPlan = { created: new Set(), targets: new Map(), emailTemplateNames: new Set(), deferRefresh: true, ...itemOptions };
   const modes = configPresetImportModes(selections);
   const results: ConfigPresetImportItemResult[] = [];
   // Why the import stopped before the end, when it did: a lost lock, or an unexpected error between two items
   let stopReason: string | null = null;
+  let availability: Map<string, boolean> | undefined;
   try {
+    availability = await getConfigPresetFamiliesAvailability(importContext, items);
     for (let i = 0; i < items.length && !stopReason; i += 1) {
       const item = items[i];
       // A lost lock aborts its signal and throws nothing: checked before each item, the item in progress finishes
       if (lock.signal.aborted) {
         stopReason = 'Import stopped: lock lost';
       } else {
+        // What the items of a slice need is read before the first of them, in one query per family, not one per item. The platform is
+        // read as late as the slice, so what the earlier slices wrote is in it.
+        if (i % CONFIG_PRESET_IMPORT_SLICE_SIZE === 0) {
+          try {
+            await prepareConfigPresetItems(importContext, user, items.slice(i, i + CONFIG_PRESET_IMPORT_SLICE_SIZE), plan, availability);
+          } catch (err) {
+            // A read ahead that fails (a search timeout) does not stop the import: the families whose read failed have nothing read ahead
+            // in the plan, and their items look up what they need one by one, as without it. An item whose lookup fails too fails alone.
+            logApp.warn('[CONFIG PRESET] The items of the import could not be read ahead, they are looked up one by one', { cause: err, from: i });
+          }
+        }
         // Re-read before each item: losing BYPASS, or the account, stops the import
         const runUser = await reloadConfigPresetImportUser(importContext, user);
         const result = await importConfigPresetItem(importContext, runUser, item, plan, configPresetImportMode(modes, item.type, item.id));
@@ -222,6 +262,10 @@ const realImport = async (
     }
     logApp.error('[CONFIG PRESET] The import was stopped by an unexpected error', { cause: err });
     stopReason = err instanceof Error ? err.message : String(err);
+  }
+  // Whether it ended or stopped: what the items wrote with a deferred refresh is made searchable once, before the report and the end
+  if (availability) {
+    await finalizeConfigPresetItems(importContext, user, items, plan, availability);
   }
   if (stopReason) {
     // The remaining items are failed with the reason, in the results and, best effort, in the session
@@ -288,17 +332,29 @@ export const configPresetImport = async (
   const itemOptions = toConfigPresetItemOptions(itemCredentials, itemServiceAccounts);
   // A real import goes on if the browser disconnects: its context is detached from the request
   const engineContext: AuthContext = isDryRun ? context : { ...context, requestAbortSignal: undefined };
+  // A dry run reads the bundle through the snapshot the preview kept, the import reads the zip: it writes what the file holds
   const prepare = async () => {
-    const bundle = await readConfigPresetBundle(await loadConfigPresetImportZip(engineContext, user, fileId));
+    const bundle = await readConfigPresetImportBundle(engineContext, user, fileId, { fresh: !isDryRun });
     return { bundle, items: resolveImportItems(bundle, selections) };
   };
   if (isDryRun) {
     // No lock: a dry run writes nothing and runs even while an import is in progress
-    return dryRun(engineContext, user, (await prepare()).items, configPresetImportModes(selections), itemOptions);
+    const log = startConfigPresetImportLog(engineContext, user, 'dry_run', fileId);
+    const { bundle, items } = await prepare();
+    recordConfigPresetImportBundle(log, bundle);
+    recordConfigPresetImportStep(log, 'read_ms', log.startedAt);
+    const output = await dryRun(engineContext, user, bundle, items, configPresetImportModes(selections), itemOptions, log);
+    endConfigPresetImportLog(log);
+    return output;
   }
   // The lock is taken first, before the zip is read and before any session read: a second import is refused at once
   return withConfigPresetImportLock(engineContext, async (lock) => {
-    const { bundle, items } = await prepare();
-    return realImport(engineContext, user, lock, fileId, bundle, items, selections, itemOptions);
+    try {
+      const { bundle, items } = await prepare();
+      return await realImport(engineContext, user, lock, fileId, bundle, items, selections, itemOptions);
+    } finally {
+      // What the import wrote changes what the preview says: the next one is computed again
+      dropConfigPresetImportCacheOfUser(user.id);
+    }
   }, async (ctx) => (await findConfigPresetImportRunning(ctx, user)).running?.name);
 };

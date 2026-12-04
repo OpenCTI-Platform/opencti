@@ -10,6 +10,14 @@ To access investigations, navigate to the top right corner of the toolbar:
 
     When an investigation is created, it is initially visible only to the creator, allowing them to work on the investigation before deciding to share it. The sharing mechanism is akin to that of dashboards. For further details, refer to the [Access control section](dashboards.md#access-control-section) in the dashboard documentation page.
 
+!!! note "Who can change an investigation"
+
+    With view access to an investigation, you can explore its graph (select, search, hide, lay out and export it) but not change it: the actions adding entities, expanding them, rolling back an expansion, removing elements and creating relationships, sightings or nested relationships are hidden. A double click on an entity selects it without opening the expansion, and the entities you move keep their place in your view only.
+
+    The same applies with edit access but without the `Create / Update investigations` capability.
+
+    Editing the selected entity or relationship changes the knowledge itself, not the investigation: it follows the `Update knowledge` capability, as on the entity's page, whatever your access to the investigation.
+
 
 ## Perform investigation
 
@@ -74,19 +82,51 @@ The matrix view displays only what is on the investigation graph and can be swit
 
 ### Read the matrix
 
-The matrix shows the techniques of one kill chain (e.g. MITRE ATT&CK 20), grouped in columns by tactic. The attack patterns of the investigation are highlighted, active Graph filters are ignored by the matrix view.
+The matrix shows the techniques of one kill chain (e.g. MITRE ATT&CK 20), grouped in columns by tactic. The attack patterns of the investigation are highlighted. Active graph filters are ignored by the matrix view, which has its own [filters](#filter-the-matrix).
 
 Hover a technique, or focus it with the keyboard, to see the entities of the investigation linked to it, under **Linked entities**. The list shows the first 10 names.
 
 ### Use the toolbar
 
+The matrix view has its own toolbar, docked under the matrix. It holds everything the matrix view does. The tools of the graph, such as zoom or layout, are not in it.
+
+The toolbar moved these tools from the page header and from the top of the matrix: the kill chain, the display of used techniques, the heatmap, the security posture and the image export. Filters are new.
+
+Hover a tool to see what it does. In a narrow window, some tools move to the **More actions** menu at the end of the toolbar. The export goes first, then the security posture, then the filters.
+
 | Control | What it does |
 |:---|:---|
 | **Kill chain** | Selects the kill chain to show. The matrix opens on `mitre-attack` when it exists, otherwise on the first kill chain in alphabetical order. |
-| **N attack patterns in this investigation aren't shown in this kill chain** (note) | These attack patterns are on the graph but not in the selected kill chain: they belong to another kill chain, have no kill chain phase, or are revoked. Hover the note to see their names. |
+| **N attack patterns not shown** (note) | These attack patterns are on the graph but not in the selected kill chain: they belong to another kill chain, have no kill chain phase, or are revoked. Hover or focus the note to see them under **Outside the selected kill chain (N)**, each as its ID and name, such as `T1059 - Command and Scripting Interpreter`. |
 | **Display only used techniques** (eye icon) | Hides the techniques that are not in the investigation. Click it again to display the whole matrix. |
-| **Displays heat map of attack pattern use** (flame icon) | Turns the heatmap on or off. See [Read the heatmap](#read-the-heatmap). |
-| **Compare with my security posture** | Select one or more security platforms. The techniques of the investigation then show whether these security platforms cover them (`should-cover` relationships). |
+| **Displays heat map of attack pattern use** (flame icon) | Turns the heatmap on or off. The legend of the heatmap sits next to it. See [Read the heatmap](#read-the-heatmap). |
+| **Filters** | Five tools that change what the heatmap counts. See [Filter the matrix](#filter-the-matrix). |
+| **Compare with my security posture** | Select one or more security platforms. The techniques of the investigation then show whether these security platforms cover them (`should-cover` relationships). Disabled while the investigation has no attack pattern. |
+| **Export to image** | Saves the whole matrix as an image, in a light or a dark theme, with or without background. The image includes the legend when the heatmap is on. |
+
+### Filter the matrix
+
+Filters drop relationships before the matrix scores the techniques. A technique then counts fewer entities, or none. Use them to answer questions such as "what did this actor do in the last six months?".
+
+Each filter shows a number on its button when it is in use. Hover a filter to read what it does.
+
+| Filter | What it says | What it does |
+|:---|:---|:---|
+| **Filter by type** | Choose which linked entity types and relationship types (uses, indicates, contains) count towards the heatmap. | Lists the linked entity types under **Entities**, and the relationship types under **Relationships**. Uncheck a type to stop counting it. |
+| **Time range** | Count only the relationships dated within the range you set. | Opens a slider. A relationship counts when its start date is in the range. Without a start date, the first seen date, then the creation date, are used. A relationship with no date at all always counts. The button is disabled when no attack pattern is linked to an entity. |
+| **Filter by marking** | Count only the data with the markings you keep. | Lists the markings in the investigation. Uncheck a marking to stop counting the data that carries it. Data without marking is listed as **None**. The button is disabled when no attack pattern is linked to an entity: otherwise it lists at least **None**. |
+| **Filter by author** | Count only the data from the authors you keep. | Lists the authors in the investigation. Uncheck an author to stop counting the data they created. Data without author is listed as **None**. The button is disabled when no attack pattern is linked to an entity: otherwise it lists at least **None**. |
+| **Clear all filters** | Remove every filter set on the Matrix view and show the whole matrix again. | Resets the five filters. Unlike the other filters, it shows no number. The button is disabled when no filter is active. |
+
+The marking and author filters read the relationship and the linked entity. They do not read the attack pattern. A report, a grouping or a case that contains an attack pattern counts with its own marking and author.
+
+!!! note "Filters apply to the matrix only"
+
+    The filters of the matrix view do not change the graph, and the filters of the graph do not change the matrix.
+
+The platform keeps the filters of each investigation in your browser. They stay when you switch between the graph and the matrix, and when you reload the page. They are not shared with other users or other browsers.
+
+If no attack pattern is left linked to an entity with your filters, the heatmap button is disabled and its legend is hidden. Your heatmap choice comes back when you clear a filter.
 
 ### Read the heatmap
 
@@ -130,7 +170,7 @@ The enrichment runs as a [background task](background-tasks.md) and the panel op
 
 ### Follow enrichments
 
-The **Enrichment** panel lists the enrichments launched from this investigation, grouped by enriched entity, then by connector. While elements are selected, it lists only their enrichments. Three tabs sort them:
+The **Enrichment** panel lists the enrichments launched from this investigation, grouped by enriched entity, then by connector. While elements are selected, it lists only their enrichments. It shows up to 5000 enrichments. Three tabs sort them:
 
 - **To review**: the connector has finished and its results wait for your review.
 - **In progress**: the connector is still running.
@@ -158,10 +198,14 @@ Each enrichment of the **To review** tab offers:
 | See the **Enrichment** panel and the enrichments of the investigation | The `Access knowledge` capability. |
 | Launch an enrichment, from the panel or the context menu | Edit or manage access to the investigation, and the `Create / Update investigations`, `Ask for knowledge enrichment` and `Create / Update knowledge` capabilities. |
 | Run a connector again on an entity | Edit or manage access to the investigation, and the `Create / Update investigations` and `Ask for knowledge enrichment` capabilities. |
-| Open the results of an enrichment, or delete it | The `Manage connector state` or `Connectors API usage` capability. |
-| Add results to the graph or mark them as reviewed | What opening the results needs, plus edit or manage access to the investigation and the `Create / Update investigations` and `Ask for knowledge enrichment` capabilities. |
+| Open the results of an enrichment | The `Manage connector state` or `Connectors API usage` capability. |
+| Add results to the graph, mark them as reviewed, or delete an enrichment | What opening the results needs, plus edit or manage access to the investigation and the `Create / Update investigations` and `Ask for knowledge enrichment` capabilities. Deleting an enrichment of the investigation from the connector's page needs the same rights. |
 
-With view access to the investigation and the capability to open results, you can open the results of an enrichment but not add them or mark them as reviewed; the dialog says so. See [Access control](dashboards.md#access-control) for the levels of access and [Users and roles](../administration/users.md) for the capabilities.
+With view access to the investigation and the capability to open results, you can open the results of an enrichment but not add them or mark them as reviewed; the dialog says so. **Add all to graph**, **Mark as reviewed** and **Delete** are hidden.
+
+The same applies with edit access but without the `Ask for knowledge enrichment` or the `Create / Update investigations` capability.
+
+See [Access control](dashboards.md#access-control) for the levels of access and [Users and roles](../administration/users.md) for the capabilities.
 
 
 ## Capitalize on an investigation
@@ -172,7 +216,7 @@ With view access to the investigation and the capability to open results, you ca
 Users have the capability to export investigations, providing a way to share, document, or archive their findings.
 
 - PDF and image formats: the header of the investigation exports it as a PDF, and the toolbar of its graph as a high-resolution image (see [Work with graphs](graphs.md#export)).
-- Matrix view: exports the whole matrix as a PDF or an image, with the heatmap when it is on, not only the visible area.
+- Matrix view: the header exports the whole matrix as a PDF, and the matrix toolbar exports it as an image. Both show the heatmap and its legend when the heatmap is on, and the filtered matrix when filters are set, not only the visible area.
 - STIX bundle: The platform allows the export of the entire content of an investigation graph as a STIX bundle. In the STIX format, all objects within the investigation graph are automatically aggregated into a Report object.
 
 ![Investigation export](assets/investigation-export.png)

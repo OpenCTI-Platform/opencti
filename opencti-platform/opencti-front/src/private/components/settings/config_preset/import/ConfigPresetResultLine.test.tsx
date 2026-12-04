@@ -42,6 +42,13 @@ describe('ConfigPresetResultLine', () => {
     ['Fintel design name already exists', 'Fintel design name already exists'],
     ['The logo of the fintel design is too large', 'The logo of the fintel design is too large'],
     ['The logo of the fintel design is not a supported image', 'The logo of the fintel design is not a supported image'],
+    ['The standard id of the fintel template does not match its id', 'The standard id of the fintel template does not match its id'],
+    ['Fintel template already exists', 'Fintel template already exists'],
+    ['Fintel template name already exists', 'Fintel template name already exists'],
+    ['A template with the same name already exists in its entity type', 'A template with the same name already exists in its entity type'],
+    ['The entity type of the fintel template cannot change', 'The entity type of the fintel template cannot change'],
+    ['FINTEL templates are not available for this entity type', 'FINTEL templates are not available for this entity type'],
+    ['The filters of the widgets are malformed', 'The filters of the widgets are malformed'],
     ['Added as "Dark (1)"', 'Added as "Dark (1)"'],
     ['Default theme Dark could not be imported', 'Default theme Dark could not be imported'],
     ['Entity types that cannot be hidden: Foo, Bar', 'Entity types that cannot be hidden: Foo, Bar'],
@@ -120,6 +127,9 @@ describe('ConfigPresetResultLine', () => {
     ['References not found: TLP:RED, ACME', 'References not found: TLP:RED, ACME'],
     ['Access restrictions left empty: Restrict to analysts', 'Access restrictions left empty: Restrict to analysts'],
     ['Run as reset to admin', 'Run as reset to admin'],
+    ['Exported from a more recent platform: 999.0.0', 'Exported from a more recent platform: 999.0.0'],
+    ['Exported from a version that is no longer supported: 6.0.0 (minimum 7.261021.0)', 'Exported from a version that is no longer supported: 6.0.0 (minimum 7.261021.0)'],
+    ['Unreadable version: not-a-version', 'Unreadable version: not-a-version'],
   ])('translates the reason %s', (reason, text) => {
     testRender(<ConfigPresetResultLine label="Theme" status="SKIPPED" reason={reason} />);
     expect(screen.getByText(text)).toBeInTheDocument();

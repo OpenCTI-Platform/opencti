@@ -4,6 +4,7 @@ import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { MockPayloadGenerator } from 'relay-test-utils';
 import testRender, { createMockUserContext } from '../../../../../utils/tests/test-render';
 import ConfigPresetImportWizard from './ConfigPresetImportWizard';
+import ConfigPresetWizard from '../ConfigPresetWizard';
 
 // The Enterprise Edition of the platform, which can change while the wizard is open (a license activated from it)
 const enterpriseEdition = vi.hoisted(() => {
@@ -36,12 +37,17 @@ const previewItem = (key: string, label: string, overrides: Record<string, unkno
   translatable: true,
   isDefault: false,
   exists: true,
+  existsAsDefault: false,
   conflict: false,
   fields: [],
   credentials: [],
+  incompatibility: null,
   dependsOn: [],
+  // Only the items of a type listed page by page have one
+  expected: null,
   ...overrides,
 });
+// A type listed whole, as the API does for all but the types of thousands of items: its page is all of its items
 const previewType = (key: string, label: string, items: unknown[], modes = ['OVERWRITE'], lockedByEnterpriseEdition = false) => ({
   key,
   label,
@@ -50,6 +56,9 @@ const previewType = (key: string, label: string, items: unknown[], modes = ['OVE
   lockedByEnterpriseEdition,
   modes,
   items,
+  itemsPageInfo: { globalCount: items.length, hasNextPage: false },
+  conflictsCount: items.filter((item) => (item as { conflict?: boolean }).conflict).length,
+  incompatibleCount: items.filter((item) => (item as { incompatibility?: string | null }).incompatibility).length,
 });
 const preview = {
   bundle_name: 'Test bundle',
@@ -94,14 +103,15 @@ const PROCESSED = {
   platform: { label: 'Platform configuration', translatable: true, type_label: 'Platform configuration', type_index: 0 },
   branding: { label: 'Import theme', translatable: false, type_label: 'Branding', type_index: 1 },
   messages: { label: 'Banner', translatable: true, type_label: 'Messages', type_index: 2 },
+  connectors: { label: 'MITRE', translatable: false, type_label: 'Connectors', type_index: 3, group: { key: 'integrations', label: 'Integrations' } },
 };
 const processed = (type: keyof typeof PROCESSED, key: string, status: string, reason: string | null = null) => ({
   type,
   key,
   status,
   reason,
-  ...PROCESSED[type],
   group: platformSettings,
+  ...PROCESSED[type],
 });
 // Two themes that are on the platform already, so that the choice can be made for the type
 const previewWithTwoConflicts = {
@@ -122,15 +132,33 @@ const previewWithConnector = {
     ], ['OVERWRITE', 'COPY']),
   ],
 };
-const session = (overrides: Record<string, unknown> = {}) => ({
+// What the session says of a run, as the backend gives it: counts by type, the first problems, the last items. The tests state the results
+// of the run, and this is what the screens get of them.
+const progressOf = (results: ReturnType<typeof processed>[]) => {
+  const counts = new Map<string, Record<string, unknown>>();
+  const bucket = (result: { status: string; code?: string | null }) => (result.status === 'SKIPPED' && result.code === 'unchanged' ? 'unchanged' : result.status.toLowerCase());
+  results.forEach((result) => {
+    const known = counts.get(result.type) ?? {
+      type: result.type, type_label: result.type_label, type_index: result.type_index, group: result.group, created: 0, overwritten: 0, unchanged: 0, skipped: 0, failed: 0,
+    };
+    known[bucket(result)] = (known[bucket(result)] as number) + 1;
+    counts.set(result.type, known);
+  });
+  return {
+    processed: results.length,
+    type_counts: [...counts.values()],
+    problems: results.filter((result) => ['failed', 'skipped'].includes(bucket(result))).slice(0, 100),
+    recent: results.slice(-10),
+  };
+};
+const session = ({ results = [], ...overrides }: Record<string, unknown> = {}) => ({
   status: 'DRAFT',
   file_id: 'config_preset/import/id/bundle.zip',
   revision: 0,
   selections: [],
   total: 0,
-  results: [],
+  ...progressOf(results as ReturnType<typeof processed>[]),
   outcome: null,
-  counts: null,
   report_id: null,
   available_events: [],
   ...overrides,
@@ -424,6 +452,22 @@ describe('ConfigPresetImportWizard', () => {
       });
     });
 
+    it('says why an item exported from an incompatible version is not imported, before any expected result', async () => {
+      const incompatible = {
+        ...preview,
+        types: [
+          ...preview.types.slice(0, 2),
+          previewType('messages', 'Messages', [previewItem('banner', 'Banner', { incompatibility: 'Exported from a more recent platform: 999.0.0' })]),
+        ],
+      };
+      await openPreview(session(), incompatible);
+      const banner = within(screen.getByTestId('config-preset-import-item-messages-banner'));
+      expect(banner.getByText('Skipped')).toBeInTheDocument();
+      expect(banner.getByText(/Exported from a more recent platform: 999.0.0/)).toBeInTheDocument();
+      expect(screen.getByText(/1 exported from an incompatible OpenCTI version will not be imported/)).toBeInTheDocument();
+      expect(screen.queryByText(/Compatible with your OpenCTI version/)).not.toBeInTheDocument();
+    });
+
     it('disables Apply with nothing selected', async () => {
       const { user } = await renderPreview();
       await user.click(checkbox('Platform configuration'));
@@ -479,14 +523,62 @@ describe('ConfigPresetImportWizard', () => {
       });
     });
 
-    it('shows a refused bundle with Start over as the exit', async () => {
+    it('shows a refused bundle under the upload field, which is free again to pick another one', async () => {
       const rendered = await renderWizard(session());
       await reject(rendered, 'ConfigPresetImportPreviewQuery', 'bundle_refused');
       expect(await screen.findByText('This configuration bundle cannot be imported')).toBeInTheDocument();
-      await rendered.user.click(screen.getByRole('button', { name: 'Start over' }));
+      expect(screen.getByRole('button', { name: 'Upload a configuration bundle' })).toBeEnabled();
+      expect(screen.queryByRole('button', { name: 'Start over' })).not.toBeInTheDocument();
+    });
+
+    it('shows the bundle in the disabled upload field, and its reading as a panel under it with a bar, while the preview loads', async () => {
+      await renderWizard(session());
+      expect(await screen.findByText('Reading your configuration bundle')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Upload a configuration bundle' })).toBeDisabled();
+      expect(screen.getByText('bundle.zip')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Reading progress' })).toHaveAttribute('aria-valuenow', '0');
+    });
+
+    it('moves the bar with what the backend says of the preview every second, and never back', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rendered = await renderWizard(session());
+      const progressQueries = () => rendered.relayEnv.mock.getAllOperations().filter((candidate) => candidate.request.node.operation.name === 'ConfigPresetImportPreviewProgressQuery');
+      const answer = async (percent: number | null) => {
+        await act(async () => {
+          vi.advanceTimersByTime(1000);
+        });
+        await waitFor(() => expect(progressQueries().length).toBeGreaterThan(0));
+        await act(async () => {
+          const pending = progressQueries().at(-1)!;
+          rendered.relayEnv.mock.resolve(pending, MockPayloadGenerator.generate(pending, { Query: () => ({ configPresetImportPreviewProgress: percent }) }));
+        });
+      };
+      await answer(40);
+      await waitFor(() => expect(screen.getByRole('progressbar', { name: 'Reading progress' })).toHaveAttribute('aria-valuenow', '40'));
+      expect(screen.getByText(/40%/)).toBeInTheDocument();
+      // A late or empty answer does not send the bar back
+      await answer(10);
+      await answer(null);
+      expect(screen.getByRole('progressbar', { name: 'Reading progress' })).toHaveAttribute('aria-valuenow', '40');
+    });
+
+    it('cancels a preview that is loading: the request is aborted, the zip is deleted and the upload comes back', async () => {
+      const rendered = await renderWizard(session());
+      // Nothing answered yet: the loader has a way out
+      expect(operationNames(rendered)).toContain('ConfigPresetImportPreviewQuery');
+      await rendered.user.click(await screen.findByRole('button', { name: 'Cancel' }));
+      // No confirmation: nothing was selected. The preview request is no longer pending, and the session is cleared with its file
+      expect(operationNames(rendered)).not.toContain('ConfigPresetImportPreviewQuery');
       expect(operation(rendered, 'ConfigPresetImportWizardClearMutation').request.variables).toEqual({ delete_file: true });
       await resolve(rendered, 'ConfigPresetImportWizardClearMutation', {});
       expect(await screen.findByRole('button', { name: 'Upload a configuration bundle' })).toBeInTheDocument();
+    });
+
+    it('aborts the preview request when the wizard is closed while it loads', async () => {
+      const rendered = await renderWizard(session());
+      expect(operationNames(rendered)).toContain('ConfigPresetImportPreviewQuery');
+      rendered.unmount();
+      expect(operationNames(rendered)).not.toContain('ConfigPresetImportPreviewQuery');
     });
 
     it('goes back to the upload step when the file is missing', async () => {
@@ -624,6 +716,45 @@ describe('ConfigPresetImportWizard', () => {
     });
   });
 
+  describe('the row of a group or a type', () => {
+    const chevron = (name: string) => screen.getByRole('button', { name: new RegExp(`^(Expand|Collapse) ${name} \\(`) });
+    const isOpen = (name: string) => chevron(name).getAttribute('aria-expanded') === 'true';
+    const row = (name: string) => chevron(name).closest('[data-testid="config-preset-expandable-row"]') as HTMLElement;
+
+    it('opens and closes on a click on the row, its description included', async () => {
+      const rendered = await openPreview(session(), preview, false);
+      const wasOpen = isOpen('Platform settings');
+      await rendered.user.click(row('Platform settings'));
+      expect(isOpen('Platform settings')).toBe(!wasOpen);
+      if (!isOpen('Platform settings')) {
+        await rendered.user.click(row('Platform settings'));
+      }
+      const typeWasOpen = isOpen('Branding');
+      await rendered.user.click(screen.getByText('Branding description'));
+      expect(isOpen('Branding')).toBe(!typeWasOpen);
+    });
+
+    it('checks with its label and chooses with its select, without opening or closing', async () => {
+      const rendered = await openPreview(session(), preview, false);
+      if (!isOpen('Platform settings')) {
+        await rendered.user.click(chevron('Platform settings'));
+      }
+      const typeWasOpen = isOpen('Branding');
+      const brandingState = () => screen.getByRole('checkbox', { name: /^Branding \(/ }).getAttribute('data-state');
+      const stateBefore = brandingState();
+      await rendered.user.click(screen.getByText(/^Branding \(/));
+      // Unchecked but for the theme the platform configuration depends on
+      expect(brandingState()).not.toBe(stateBefore);
+      expect(isOpen('Branding')).toBe(typeWasOpen);
+      await rendered.user.click(screen.getByText(/^Branding \(/));
+      await rendered.user.click(screen.getByRole('combobox', { name: 'Branding: Apply to all' }));
+      await rendered.user.click(await screen.findByRole('option', { name: 'Add as a copy' }));
+      expect(screen.getByRole('combobox', { name: 'Branding: Apply to all' })).toHaveTextContent('Add as a copy');
+      expect(isOpen('Branding')).toBe(typeWasOpen);
+      expect(isOpen('Platform settings')).toBe(true);
+    });
+  });
+
   describe('preview, what is not imported', () => {
     it('lists the files of the bundle that cannot be imported', async () => {
       await renderPreview(session(), [], { ...preview, ignored: ['README.txt', 'other/unknown.json'] });
@@ -647,19 +778,18 @@ describe('ConfigPresetImportWizard', () => {
     it('shows the progress while the import runs, then the result with the report', async () => {
       const rendered = await renderPreview();
       await rendered.user.click(screen.getByRole('button', { name: 'Apply' }));
-      expect(await screen.findByText('Import in progress')).toBeInTheDocument();
+      expect(await screen.findByText('Applying your configuration')).toBeInTheDocument();
       await resolve(rendered, 'ConfigPresetImportWizardApplyMutation', {});
       const finished = session({
         status: 'FINISHED',
         outcome: 'COMPLETED',
         total: 2,
         report_id: 'config_preset/history/id/import-report.json',
-        counts: { created: 0, overwritten: 1, skipped: 0, failed: 1 },
         results: [processed('messages', 'banner', 'OVERWRITTEN'), processed('branding', 'theme--1', 'FAILED', 'Theme name already exists')],
       });
       await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: finished }) });
       expect(await screen.findByText('Import finished')).toBeInTheDocument();
-      expect(screen.getByText('Theme name already exists')).toBeInTheDocument();
+      expect(screen.getByText('Platform settings (1/2)')).toBeInTheDocument();
       expect(screen.getByText('0 created, 1 overwritten, 0 up to date, 0 skipped, 1 failed')).toBeInTheDocument();
       expect(screen.getByRole('link', { name: 'Download report' })).toHaveAttribute('href', expect.stringContaining(encodeURIComponent('config_preset/history/id/import-report.json')));
     });
@@ -676,10 +806,10 @@ describe('ConfigPresetImportWizard', () => {
       await rendered.user.click(screen.getByRole('button', { name: 'Apply' }));
       await resolve(rendered, 'ConfigPresetImportWizardApplyMutation', {});
       // The session in hand is still the draft: the preview would ask for the zip that the import deleted
-      expect(screen.getByText('Import in progress')).toBeInTheDocument();
+      expect(screen.getByText('Applying your configuration')).toBeInTheDocument();
       expect(operationNames(rendered)).not.toContain('ConfigPresetImportPreviewQuery');
       await resolve(rendered, 'ConfigPresetImportWizardQuery', {
-        Query: () => ({ configPresetImportSession: session({ status: 'FINISHED', outcome: 'COMPLETED', total: 1, counts: { created: 0, overwritten: 1, skipped: 0, failed: 0 }, results: [processed('messages', 'banner', 'OVERWRITTEN')] }) }),
+        Query: () => ({ configPresetImportSession: session({ status: 'FINISHED', outcome: 'COMPLETED', total: 1, results: [processed('messages', 'banner', 'OVERWRITTEN')] }) }),
       });
       expect(await screen.findByText('Import finished')).toBeInTheDocument();
       expect(operationNames(rendered)).not.toContain('ConfigPresetImportPreviewQuery');
@@ -702,114 +832,186 @@ describe('ConfigPresetImportWizard', () => {
       expect(rendered.relayEnv.getStore().getSource().get('entity-setting-1')).toMatchObject({ platform_hidden_type: true });
     });
 
-    describe('result groups', () => {
-      const finished = (results: unknown[]) => session({
+    describe('result', () => {
+      const finished = (results: unknown[], overrides: Record<string, unknown> = {}) => session({
         status: 'FINISHED',
         outcome: 'COMPLETED',
         total: results.length,
-        counts: { created: 0, overwritten: results.length, skipped: 0, failed: 0 },
         results,
+        ...overrides,
       });
       // The items come in the order they were processed: the theme the platform depends on first
       const allImported = [processed('branding', 'theme--1', 'CREATED'), processed('platform', 'platform', 'OVERWRITTEN'), processed('messages', 'banner', 'OVERWRITTEN')];
       const oneFailed = [processed('branding', 'theme--1', 'FAILED', 'Theme name already exists'), processed('platform', 'platform', 'OVERWRITTEN'), processed('messages', 'banner', 'OVERWRITTEN')];
 
-      it('keeps the groups closed when every item was imported, with what was imported out of all in the headers', async () => {
+      const row = (label: string) => screen.getByText(label).closest('[data-testid="config-preset-result-row"]') as HTMLElement;
+      const open = async (rendered: Rendered, label: string) => {
+        await rendered.user.click(screen.getByRole('button', { name: `Expand ${label}` }));
+      };
+
+      it('shows every group closed, with what went well out of all its items and a tick when nothing needs a look', async () => {
         await renderWizard(finished(allImported));
-        expect(screen.getByText('Platform settings (3/3)')).toBeInTheDocument();
-        expect(screen.queryByText('Branding (1/1)')).not.toBeInTheDocument();
-        expect(screen.queryByText('Created')).not.toBeInTheDocument();
+        const chevron = screen.getByRole('button', { name: 'Expand Platform settings (3/3)' });
+        expect(chevron).toHaveAttribute('aria-expanded', 'false');
+        expect(within(row('Platform settings (3/3)')).getByTestId('config-preset-result-success')).toBeInTheDocument();
+        // Closed: the types are not shown
+        expect(screen.queryByText('Messages (1/1)')).not.toBeInTheDocument();
+        expect(screen.getByText('3 of 3 items imported or already up to date, in 1 group')).toBeInTheDocument();
+        expect(screen.getByText('1 created, 2 overwritten, 0 up to date, 0 skipped, 0 failed')).toBeInTheDocument();
       });
 
-      it('shows the types in the order of the selection, closed, and the names of the items once a type is opened', async () => {
-        const { user } = await renderWizard(finished(allImported));
-        await user.click(screen.getByRole('button', { name: /^Expand/ }));
-        const headers = ['Platform configuration (1/1)', 'Branding (1/1)', 'Messages (1/1)'].map((name) => screen.getByText(name));
-        headers.slice(1).forEach((header, index) => expect(headers[index].compareDocumentPosition(header) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
-        expect(screen.queryByText('Import theme')).not.toBeInTheDocument();
-        await user.click(screen.getAllByRole('button', { name: /^Expand/ })[1]);
-        expect(screen.getByText('Import theme')).toBeInTheDocument();
-        expect(screen.getByText('Created')).toBeInTheDocument();
-        expect(screen.queryByText('theme--1')).not.toBeInTheDocument();
-      });
-
-      it('opens the group and the type that have a failed item, and only them', async () => {
-        await renderWizard(finished(oneFailed));
-        expect(screen.getByText('Platform settings (2/3)')).toBeInTheDocument();
-        expect(screen.getByText('Branding (0/1)')).toBeInTheDocument();
-        expect(screen.getByText('Import theme')).toBeInTheDocument();
-        expect(screen.getByText('Failed')).toBeInTheDocument();
+      it('opens and closes a group or a type on a click anywhere on its row', async () => {
+        const rendered = await renderWizard(finished(oneFailed));
+        await rendered.user.click(screen.getByText('Platform settings (2/3)'));
+        expect(screen.getByRole('button', { name: 'Collapse Platform settings (2/3)' })).toHaveAttribute('aria-expanded', 'true');
+        await rendered.user.click(within(row('Branding (0/1)')).getByText('1 failed'));
         expect(screen.getByText('Theme name already exists')).toBeInTheDocument();
-        // What went well in the same group stays closed
-        expect(screen.getByText('Platform configuration (1/1)')).toBeInTheDocument();
-        expect(screen.getByText('Messages (1/1)')).toBeInTheDocument();
+        await rendered.user.click(row('Platform settings (2/3)'));
+        expect(screen.queryByText('Branding (0/1)')).not.toBeInTheDocument();
+      });
+
+      it('shows the types of an opened group in the order of the selection, without listing the items that went well', async () => {
+        const rendered = await renderWizard(finished(allImported));
+        await open(rendered, 'Platform settings (3/3)');
+        expect(screen.getByRole('button', { name: 'Collapse Platform settings (3/3)' })).toHaveAttribute('aria-expanded', 'true');
+        const lines = ['Platform configuration (1/1)', 'Branding (1/1)', 'Messages (1/1)'].map((name) => screen.getByText(name));
+        lines.slice(1).forEach((line, index) => expect(lines[index].compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+        // What the import did, as the description of the type
+        expect(within(row('Branding (1/1)')).getByText('1 created')).toBeInTheDocument();
+        expect(screen.getAllByTestId('config-preset-result-success')).toHaveLength(4);
+        // Nothing below a type where all went well: no chevron
+        expect(within(row('Branding (1/1)')).queryByRole('button')).not.toBeInTheDocument();
+        expect(screen.queryByText('Import theme')).not.toBeInTheDocument();
         expect(screen.queryByText('Banner')).not.toBeInTheDocument();
       });
 
-      describe('ticks', () => {
-        const ticks = () => screen.queryAllByTestId('config-preset-result-tick');
-
-        it('lead the header of a group and of a type that went well, and each item that was imported', async () => {
-          const { user } = await renderWizard(finished(allImported));
-          // The group only: its types and its items are closed
-          expect(ticks()).toHaveLength(1);
-          await user.click(screen.getByRole('button', { name: /^Expand/ }));
-          expect(ticks()).toHaveLength(4);
-          await user.click(screen.getAllByRole('button', { name: /^Expand/ })[1]);
-          expect(ticks()).toHaveLength(5);
-          expect(within(screen.getByText('Import theme').parentElement!).getByTestId('config-preset-result-tick')).toBeInTheDocument();
-        });
-
-        it('are not shown for what failed, nor on the header that holds it, but are for the types that went well', async () => {
-          await renderWizard(finished(oneFailed));
-          // The group has a failure, the failed item has none: the types of the platform and of the messages went well
-          expect(ticks()).toHaveLength(2);
-          expect(within(screen.getByText('Import theme').parentElement!).queryByTestId('config-preset-result-tick')).not.toBeInTheDocument();
-        });
-
-        it('are not shown for what was skipped, and a header that only holds skipped items has none', async () => {
-          const { user } = await renderWizard(finished([processed('platform', 'platform', 'SKIPPED', 'Nothing to import')]));
-          expect(ticks()).toHaveLength(0);
-          await user.click(screen.getByRole('button', { name: /^Expand/ }));
-          await user.click(screen.getByRole('button', { name: /^Expand/ }));
-          expect(screen.getByText('Skipped')).toBeInTheDocument();
-          expect(ticks()).toHaveLength(0);
-        });
+      it('marks in red the group and the type of a failure, and lists the failed item under its type', async () => {
+        const rendered = await renderWizard(finished(oneFailed));
+        expect(within(row('Platform settings (2/3)')).getByTestId('config-preset-result-error')).toBeInTheDocument();
+        await open(rendered, 'Platform settings (2/3)');
+        expect(within(row('Branding (0/1)')).getByTestId('config-preset-result-error')).toBeInTheDocument();
+        expect(within(row('Branding (0/1)')).getByText('1 failed')).toBeInTheDocument();
+        // The type is closed too: its items are below its chevron
+        expect(screen.queryByText('Import theme')).not.toBeInTheDocument();
+        await open(rendered, 'Branding (0/1)');
+        expect(screen.getByText('Import theme')).toBeInTheDocument();
+        expect(screen.getByText('Failed')).toBeInTheDocument();
+        expect(screen.getByText('Theme name already exists')).toBeInTheDocument();
+        // What went well is not listed
+        expect(screen.queryByText('Banner')).not.toBeInTheDocument();
       });
 
-      it('lets a type that failed be closed, and a type that went well be opened', async () => {
-        const { user } = await renderWizard(finished(oneFailed));
-        await user.click(screen.getAllByRole('button', { name: /^Collapse/ })[1]);
-        expect(screen.queryByText('Theme name already exists')).not.toBeInTheDocument();
-        await user.click(screen.getAllByRole('button', { name: /^Expand/ }).at(-1)!);
-        expect(screen.getByText('Banner')).toBeInTheDocument();
+      it('marks in orange what was skipped for a reason, and leaves what the platform had as it is as a success', async () => {
+        const rendered = await renderWizard(finished([
+          { ...processed('messages', 'banner', 'SKIPPED', 'Already up to date'), code: 'unchanged' },
+          processed('platform', 'platform', 'SKIPPED', 'Nothing to import'),
+        ]));
+        expect(within(row('Platform settings (1/2)')).getByTestId('config-preset-result-warning')).toBeInTheDocument();
+        await open(rendered, 'Platform settings (1/2)');
+        expect(within(row('Platform configuration (0/1)')).getByTestId('config-preset-result-warning')).toBeInTheDocument();
+        expect(within(row('Messages (1/1)')).getByTestId('config-preset-result-success')).toBeInTheDocument();
+        expect(within(row('Messages (1/1)')).getByText('1 up to date')).toBeInTheDocument();
+        await open(rendered, 'Platform configuration (0/1)');
+        expect(screen.getByText('Nothing to import')).toBeInTheDocument();
+        expect(screen.queryByText('Already up to date')).not.toBeInTheDocument();
       });
 
-      it('does not open a group for an item that was skipped', async () => {
-        await renderWizard(finished([processed('platform', 'platform', 'SKIPPED', 'Nothing to import'), ...allImported.slice(2)]));
-        expect(screen.getByText('Platform settings (2/2)')).toBeInTheDocument();
-        expect(screen.queryByText('Nothing to import')).not.toBeInTheDocument();
+      it('gives a red failure precedence over an orange skip on the group', async () => {
+        await renderWizard(finished([...oneFailed, processed('platform', 'platform-2', 'SKIPPED', 'Nothing to import')]));
+        expect(within(row('Platform settings (2/4)')).getByTestId('config-preset-result-error')).toBeInTheDocument();
       });
 
-      it('groups the results of an interrupted import the same way', async () => {
-        await renderWizard(session({ status: 'INTERRUPTED', total: 3, results: oneFailed.slice(0, 2) }));
-        expect(screen.getByText('Platform settings (1/2)')).toBeInTheDocument();
+      it('puts the connectors under their group, and says that the ones created are stopped', async () => {
+        const rendered = await renderWizard(finished([...allImported, processed('connectors', 'mitre', 'CREATED')]));
+        expect(screen.getByText('Integrations (1/1)')).toBeInTheDocument();
+        expect(screen.queryByText('MITRE')).not.toBeInTheDocument();
+        await open(rendered, 'Integrations (1/1)');
+        expect(within(row('Connectors (1/1)')).getByText('1 created')).toBeInTheDocument();
+        expect(screen.getByText('4 of 4 items imported or already up to date, in 2 groups')).toBeInTheDocument();
+        expect(screen.getByText('The connectors and feeds created are stopped')).toBeInTheDocument();
+      });
+
+      it('says one item and one group in the singular', async () => {
+        await renderWizard(finished([processed('messages', 'banner', 'OVERWRITTEN')]));
+        expect(screen.getByText('1 of 1 item imported or already up to date, in 1 group')).toBeInTheDocument();
+      });
+
+      it('does not say the connectors are stopped when none was created', async () => {
+        await renderWizard(finished(allImported));
+        expect(screen.queryByText('The connectors and feeds created are stopped')).not.toBeInTheDocument();
+      });
+
+      it('lists the first problems only, and sends to the report for the rest', async () => {
+        const failures = Array.from({ length: 100 }, (_, index) => processed('messages', `banner-${index}`, 'FAILED', 'Bad value'));
+        const counted = { ...progressOf(failures), type_counts: [{ ...progressOf(failures).type_counts[0], failed: 150 }] };
+        const rendered = await renderWizard(finished([], { ...counted, report_id: 'config_preset/history/id/import-report.json' }));
+        await open(rendered, 'Platform settings (0/150)');
+        await open(rendered, 'Messages (0/150)');
+        expect(screen.getAllByText('Bad value')).toHaveLength(100);
+        expect(screen.getByText('The first 100 of 150 are listed. The report holds the complete list.')).toBeInTheDocument();
+      });
+
+      it('does not send to a report that was not written', async () => {
+        const failures = Array.from({ length: 3 }, (_, index) => processed('messages', `banner-${index}`, 'FAILED', 'Bad value'));
+        const counted = { ...progressOf(failures), type_counts: [{ ...progressOf(failures).type_counts[0], failed: 5 }] };
+        const rendered = await renderWizard(finished([], counted));
+        await open(rendered, 'Platform settings (0/5)');
+        await open(rendered, 'Messages (0/5)');
+        expect(screen.getByText('The first 3 of 5 are listed.')).toBeInTheDocument();
+      });
+
+      it('sends to the report for a type whose problems came after the first ones of the import', async () => {
+        const failures = [processed('messages', 'banner', 'FAILED', 'Bad value')];
+        const counted = { ...progressOf(failures), problems: [] };
+        const rendered = await renderWizard(finished([], { ...counted, report_id: 'config_preset/history/id/import-report.json' }));
+        await open(rendered, 'Platform settings (0/1)');
+        await open(rendered, 'Messages (0/1)');
+        expect(screen.getByText('The report lists the items to check.')).toBeInTheDocument();
+      });
+
+      it('says why a type of an interrupted import has no item to check listed', async () => {
+        const failures = [processed('messages', 'banner', 'FAILED', 'Bad value')];
+        // The problems of the type came after the first ones the session keeps
+        const counted = { ...progressOf(failures), problems: [] };
+        const rendered = await renderWizard(session({ status: 'INTERRUPTED', total: 3, results: [], ...counted }));
+        await open(rendered, 'Platform settings (0/1)');
+        await open(rendered, 'Messages (0/1)');
+        expect(screen.getByText('Only the first problems of the import are kept.')).toBeInTheDocument();
+      });
+
+      it('shows the groups of an interrupted import the same way', async () => {
+        const rendered = await renderWizard(session({ status: 'INTERRUPTED', total: 3, results: oneFailed.slice(0, 2) }));
+        expect(screen.getByText('Items processed before the stop')).toBeInTheDocument();
+        await open(rendered, 'Platform settings (1/2)');
+        expect(within(row('Platform configuration (1/1)')).getByText('1 overwritten')).toBeInTheDocument();
+        await open(rendered, 'Branding (0/1)');
         expect(screen.getByText('Theme name already exists')).toBeInTheDocument();
       });
+    });
+
+    it('does not ask for the result of every item when the import is real, only when it is simulated', async () => {
+      const rendered = await renderPreview();
+      await rendered.user.click(screen.getByRole('button', { name: 'Apply' }));
+      expect(realApplies(rendered)).toHaveLength(1);
+      // The same document applies and simulates, and only the simulation reads the results of the items
+      expect(realApplies(rendered)[0].request.node.params.text).toContain('@include(if: $dry_run)');
     });
 
     it('resumes on the progress screen when the session is applying, and polls every five seconds until it changes', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const applying = session({ status: 'APPLYING', total: 4, results: [processed('messages', 'banner', 'OVERWRITTEN')] });
       const rendered = await renderWizard(applying);
-      expect(screen.getByText('1 of 4 items processed')).toBeInTheDocument();
+      expect(screen.getByText('25% (1 of 4 items processed)')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Import progress' })).toHaveAttribute('aria-valuenow', '25');
+      expect(screen.getByRole('button', { name: 'Upload a configuration bundle' })).toBeDisabled();
+      expect(screen.getByText('bundle.zip')).toBeInTheDocument();
       // The progress names the items, it does not show their keys
       expect(screen.getByText('Banner')).toBeInTheDocument();
       await act(async () => {
         vi.advanceTimersByTime(5000);
       });
       expect(operationNames(rendered)).toContain('ConfigPresetImportWizardQuery');
-      await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: session({ status: 'FINISHED', total: 4, counts: { created: 0, overwritten: 4, skipped: 0, failed: 0 } }) }) });
+      await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: session({ status: 'FINISHED', total: 4 }) }) });
       expect(await screen.findByText('Import finished')).toBeInTheDocument();
       await act(async () => {
         vi.advanceTimersByTime(10000);
@@ -818,7 +1020,7 @@ describe('ConfigPresetImportWizard', () => {
     });
 
     it('shows the result of a finished import without report link when there is no report', async () => {
-      await renderWizard(session({ status: 'FINISHED', outcome: 'COMPLETED', counts: { created: 1, overwritten: 0, skipped: 0, failed: 0 }, results: [processed('messages', 'banner', 'CREATED')] }));
+      await renderWizard(session({ status: 'FINISHED', outcome: 'COMPLETED', results: [processed('messages', 'banner', 'CREATED')] }));
       expect(screen.getByText('Platform settings (1/1)')).toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Download report' })).not.toBeInTheDocument();
     });
@@ -827,7 +1029,6 @@ describe('ConfigPresetImportWizard', () => {
       await renderWizard(session({
         status: 'FINISHED',
         outcome: 'COMPLETED',
-        counts: { created: 0, overwritten: 0, skipped: 2, failed: 0 },
         results: [
           { ...processed('messages', 'banner', 'SKIPPED', 'Already up to date'), code: 'unchanged' },
           processed('branding', 'theme--1', 'SKIPPED', 'Theme name already exists'),
@@ -836,13 +1037,8 @@ describe('ConfigPresetImportWizard', () => {
       expect(screen.getByText('0 created, 0 overwritten, 1 up to date, 1 skipped, 0 failed')).toBeInTheDocument();
     });
 
-    it('counts nothing as up to date when the results do not say so', async () => {
-      await renderWizard(session({ status: 'FINISHED', outcome: 'COMPLETED', counts: { created: 0, overwritten: 0, skipped: 3, failed: 0 }, results: [] }));
-      expect(screen.getByText('0 created, 0 overwritten, 0 up to date, 3 skipped, 0 failed')).toBeInTheDocument();
-    });
-
     it('clears the session and closes the wizard on Close of the result', async () => {
-      const rendered = await renderWizard(session({ status: 'FINISHED', outcome: 'COMPLETED', counts: { created: 0, overwritten: 0, skipped: 0, failed: 0 } }));
+      const rendered = await renderWizard(session({ status: 'FINISHED', outcome: 'COMPLETED' }));
       await rendered.user.click(screen.getByRole('button', { name: 'Close' }));
       expect(operation(rendered, 'ConfigPresetImportWizardClearMutation').request.variables).toEqual({ delete_file: false });
       expect(onFinish).not.toHaveBeenCalled();
@@ -924,19 +1120,79 @@ describe('ConfigPresetImportWizard', () => {
       expect(screen.queryByText(/Started by/)).not.toBeInTheDocument();
     });
 
-    it('computes the expected results again when another import ended', async () => {
+    it('reads the preview again when another import ended, then computes the expected results again with it', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const rendered = await renderPreview(session(), [{ type: 'messages', key: 'banner', status: 'OVERWRITTEN', reason: null }]);
       expect(await screen.findByText('Overwritten')).toBeInTheDocument();
+      const previewReads = () => operationNames(rendered).filter((name) => name === 'ConfigPresetImportPreviewQuery').length;
       // The first date that is read is not a change
       await resolveRunning(rendered, running({ running: null, last_finished_at: '2026-10-27T10:00:00.000Z' }));
+      expect(previewReads()).toBe(0);
       expect(dryRuns(rendered)).toHaveLength(0);
       await act(async () => {
         vi.advanceTimersByTime(5000);
       });
       await resolveRunning(rendered, running({ running: null, last_finished_at: '2026-10-27T10:05:00.000Z' }));
+      await waitFor(() => expect(previewReads()).toBe(1));
+      // The preview shown stays while it is read again
+      expect(screen.getByText('Overwritten')).toBeInTheDocument();
+      await resolve(rendered, 'ConfigPresetImportPreviewQuery', { Query: () => ({ configPresetImportPreview: preview }) });
       await resolveSimulation(rendered, []);
       await waitFor(() => expect(screen.queryByText('Overwritten')).not.toBeInTheDocument());
+    });
+
+    describe('the X of the dialog', () => {
+      // Closed before the end, as opposed to onFinish, a finished import closed
+      const onDialogClose = vi.fn();
+      beforeEach(() => onDialogClose.mockReset());
+      const renderDialog = async (currentSession: unknown) => {
+        const rendered = testRender(<ConfigPresetWizard onClose={onDialogClose} onFinish={onFinish} />, { userContext });
+        await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: currentSession }) });
+        return rendered;
+      };
+      // The X is in the title of the dialog, before the Close of the step
+      const cross = () => screen.getAllByRole('button', { name: 'Close' })[0];
+
+      it('ends a finished import as Close does, so that the next opening does not show its result again', async () => {
+        const rendered = await renderDialog(session({ status: 'FINISHED', outcome: 'COMPLETED', total: 1, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
+        expect(screen.getByText('Import finished')).toBeInTheDocument();
+        await rendered.user.click(cross());
+        expect(operation(rendered, 'ConfigPresetImportWizardClearMutation').request.variables).toEqual({ delete_file: false });
+        expect(onFinish).not.toHaveBeenCalled();
+        await resolve(rendered, 'ConfigPresetImportWizardClearMutation', {});
+        expect(onFinish).toHaveBeenCalledTimes(1);
+        expect(onDialogClose).not.toHaveBeenCalled();
+      });
+
+      it('is what Escape does on the result, as a click outside', async () => {
+        const rendered = await renderDialog(session({ status: 'FINISHED', outcome: 'COMPLETED', total: 1, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
+        await rendered.user.keyboard('{Escape}');
+        expect(operation(rendered, 'ConfigPresetImportWizardClearMutation').request.variables).toEqual({ delete_file: false });
+        await resolve(rendered, 'ConfigPresetImportWizardClearMutation', {});
+        expect(onFinish).toHaveBeenCalledTimes(1);
+      });
+
+      it('leaves the dialog open when Escape closes the options of a select', async () => {
+        const rendered = testRender(<ConfigPresetWizard onClose={onDialogClose} onFinish={onFinish} />, { userContext });
+        await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: session() }) });
+        await resolve(rendered, 'ConfigPresetImportPreviewQuery', { Query: () => ({ configPresetImportPreview: preview }) });
+        await screen.findByRole('button', { name: 'Apply' });
+        await expandAll(rendered);
+        await rendered.user.click(screen.getByRole('combobox', { name: 'Existing theme: When it already exists' }));
+        expect(await screen.findByRole('option', { name: 'Add as a copy' })).toBeInTheDocument();
+        await rendered.user.keyboard('{Escape}');
+        await waitFor(() => expect(screen.queryByRole('option', { name: 'Add as a copy' })).not.toBeInTheDocument());
+        expect(onDialogClose).not.toHaveBeenCalled();
+        expect(screen.getByText('Quick Start - Platform Setup')).toBeInTheDocument();
+      });
+
+      it('closes before the end, keeping the session of an import that is not finished', async () => {
+        const rendered = await renderDialog(session({ status: 'INTERRUPTED', total: 3, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
+        await rendered.user.click(screen.getByRole('button', { name: 'Close' }));
+        expect(operationNames(rendered)).not.toContain('ConfigPresetImportWizardClearMutation');
+        expect(onDialogClose).toHaveBeenCalledTimes(1);
+        expect(onFinish).not.toHaveBeenCalled();
+      });
     });
 
     it('shows the interrupted screen with the results kept, and its two actions', async () => {
@@ -946,8 +1202,10 @@ describe('ConfigPresetImportWizard', () => {
         results: [processed('messages', 'banner', 'OVERWRITTEN')],
       }));
       expect(screen.getByText('The import was interrupted')).toBeInTheDocument();
-      // Grouped like the result, closed as nothing failed
-      expect(screen.getByText('Platform settings (1/1)')).toBeInTheDocument();
+      // What was done by group then by type, like the result
+      await rendered.user.click(screen.getByRole('button', { name: 'Expand Platform settings (1/1)' }));
+      expect(screen.getByText('Messages (1/1)')).toBeInTheDocument();
+      expect(screen.getByText('1 overwritten')).toBeInTheDocument();
       expect(screen.queryByText('Overwritten')).not.toBeInTheDocument();
       await rendered.user.click(screen.getByRole('button', { name: 'Back to selection' }));
       expect(operationNames(rendered)).toContain('ConfigPresetImportWizardBackMutation');
@@ -985,7 +1243,7 @@ describe('ConfigPresetImportWizard', () => {
     it('moves an open wizard from applying to interrupted once the session says so', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const rendered = await renderWizard(session({ status: 'APPLYING', total: 2 }));
-      expect(screen.getByText('Import in progress')).toBeInTheDocument();
+      expect(screen.getByText('Applying your configuration')).toBeInTheDocument();
       await act(async () => {
         vi.advanceTimersByTime(5000);
       });
@@ -1013,12 +1271,13 @@ describe('ConfigPresetImportWizard', () => {
     });
 
     it('shows the result of an import that was stopped like any other outcome', async () => {
-      await renderWizard(session({
+      const rendered = await renderWizard(session({
         status: 'FINISHED',
         outcome: 'STOPPED',
-        counts: { created: 0, overwritten: 1, skipped: 0, failed: 1 },
         results: [processed('platform', 'platform', 'OVERWRITTEN'), processed('messages', 'banner', 'FAILED', 'Import stopped: lock lost')],
       }));
+      await rendered.user.click(screen.getByRole('button', { name: 'Expand Platform settings (1/2)' }));
+      await rendered.user.click(screen.getByRole('button', { name: 'Expand Messages (0/1)' }));
       expect(screen.getByText('Import stopped: lock lost')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
     });
@@ -1183,7 +1442,7 @@ describe('ConfigPresetImportWizard', () => {
       await rendered.user.click(screen.getByRole('button', { name: 'Enter the configuration of MITRE' }));
       await rendered.user.type(screen.getByLabelText(/MITRE_API_KEY/), 'secret-key');
       await rendered.user.click(screen.getByRole('button', { name: 'Save' }));
-      expect(await screen.findByRole('button', { name: 'Configuration' })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Edit configuration' })).toBeInTheDocument();
       expect(checkbox('MITRE')).toBeInTheDocument();
     });
 
@@ -1241,7 +1500,7 @@ describe('ConfigPresetImportWizard', () => {
     it('lets the secrets be changed once entered', async () => {
       const rendered = await openPreview(session(), previewWithConnector);
       await enterCredentials(rendered);
-      await rendered.user.click(await screen.findByRole('button', { name: 'Configuration' }));
+      await rendered.user.click(await screen.findByRole('button', { name: 'Edit configuration' }));
       expect(screen.getByLabelText(/MITRE_API_KEY/)).toHaveValue('secret-key');
     });
 
@@ -1332,6 +1591,79 @@ describe('ConfigPresetImportWizard', () => {
       const hint = 'The platform keeps its current default fintel design.';
       expect(screen.queryByText(hint)).not.toBeInTheDocument();
       await rendered.user.click(screen.getByRole('combobox', { name: 'Filigran report: When it already exists' }));
+      await rendered.user.click(await screen.findByRole('option', { name: 'Add as a copy' }));
+      expect(screen.getByText(hint)).toBeInTheDocument();
+      expect(screen.queryByText('The platform keeps its current default theme.')).not.toBeInTheDocument();
+    });
+
+    it('says that a default fintel design or template becomes the default when it is imported, and no longer once it is added as a copy', async () => {
+      const withDefaults = {
+        ...preview,
+        types: [
+          ...preview.types,
+          previewType('fintelDesigns', 'Fintel designs', [
+            previewItem('finteldesign--1', 'Filigran report', { translatable: false, exists: true, conflict: true, isDefault: true }),
+          ], ['OVERWRITE', 'COPY']),
+          // A template that does not exist here: a copy of it is the template itself, the default of its type
+          previewType('fintelTemplates', 'Fintel templates', [
+            previewItem('finteltemplate--1', 'Executive Summary (Report)', { translatable: false, exists: false, conflict: false, isDefault: true }),
+          ], ['OVERWRITE', 'COPY']),
+        ],
+      };
+      const rendered = await renderPreview(session(), [], withDefaults);
+      const becomesDesign = 'Becomes the default fintel design of the platform.';
+      expect(screen.getByText(becomesDesign)).toBeInTheDocument();
+      expect(screen.getByText('Becomes the default FINTEL template of its entity type.')).toBeInTheDocument();
+      await rendered.user.click(screen.getByRole('combobox', { name: 'Filigran report: When it already exists' }));
+      await rendered.user.click(await screen.findByRole('option', { name: 'Add as a copy' }));
+      expect(screen.queryByText(becomesDesign)).not.toBeInTheDocument();
+      expect(screen.getByText('The platform keeps its current default fintel design.')).toBeInTheDocument();
+    });
+
+    it('says nothing of the default for a default item that already is the default here, though other values of it change', async () => {
+      const alreadyDefault = {
+        ...preview,
+        types: [...preview.types, previewType('fintelTemplates', 'Fintel templates', [
+          previewItem('finteltemplate--1', 'Executive Summary (Report)', { translatable: false, exists: true, existsAsDefault: true, conflict: true, isDefault: true }),
+        ], ['OVERWRITE', 'COPY'])],
+      };
+      await renderPreview(session(), [{ type: 'fintelTemplates', key: 'finteltemplate--1', status: 'OVERWRITTEN', reason: null }], alreadyDefault);
+      expect(screen.queryByText('Becomes the default FINTEL template of its entity type.')).not.toBeInTheDocument();
+    });
+
+    it('says nothing of the default for a default item the import skips, whatever the reason', async () => {
+      const withDefaultTemplate = {
+        ...preview,
+        types: [...preview.types, previewType('fintelTemplates', 'Fintel templates', [
+          previewItem('finteltemplate--1', 'Executive Summary (Report)', { translatable: false, exists: false, conflict: false, isDefault: true }),
+        ], ['OVERWRITE', 'COPY'])],
+      };
+      await renderPreview(session(), [{ type: 'fintelTemplates', key: 'finteltemplate--1', status: 'SKIPPED', reason: 'Requires Enterprise Edition', code: null }], withDefaultTemplate);
+      expect(screen.queryByText('Becomes the default FINTEL template of its entity type.')).not.toBeInTheDocument();
+    });
+
+    it('says nothing of the default for a default item the platform already has as it is', async () => {
+      const withDefaultDesign = {
+        ...preview,
+        types: [...preview.types, previewType('fintelDesigns', 'Fintel designs', [
+          previewItem('finteldesign--1', 'Filigran report', { translatable: false, exists: true, conflict: true, isDefault: true }),
+        ], ['OVERWRITE', 'COPY'])],
+      };
+      await renderPreview(session(), [{ type: 'fintelDesigns', key: 'finteldesign--1', status: 'SKIPPED', reason: 'Already up to date', code: 'unchanged' }], withDefaultDesign);
+      expect(screen.queryByText('Becomes the default fintel design of the platform.')).not.toBeInTheDocument();
+    });
+
+    it('says that the entity type keeps its default fintel template when that template is added as a copy, with its own words', async () => {
+      const withFintelTemplates = {
+        ...preview,
+        types: [...preview.types, previewType('fintelTemplates', 'Fintel templates', [
+          previewItem('finteltemplate--1', 'Executive Summary (Report)', { translatable: false, exists: true, conflict: true, isDefault: true }),
+        ], ['OVERWRITE', 'COPY'])],
+      };
+      const rendered = await renderPreview(session(), [], withFintelTemplates);
+      const hint = 'The entity type keeps its current default FINTEL template.';
+      expect(screen.queryByText(hint)).not.toBeInTheDocument();
+      await rendered.user.click(screen.getByRole('combobox', { name: 'Executive Summary (Report): When it already exists' }));
       await rendered.user.click(await screen.findByRole('option', { name: 'Add as a copy' }));
       expect(screen.getByText(hint)).toBeInTheDocument();
       expect(screen.queryByText('The platform keeps its current default theme.')).not.toBeInTheDocument();
@@ -1458,5 +1790,134 @@ describe('ConfigPresetImportWizard', () => {
         expect(familySelect()).toHaveTextContent('Add as a copy');
       });
     });
+  });
+});
+
+// A bundle with a type of thousands of items: its first page comes with the preview, the rest from the items query
+describe('ConfigPresetImportWizard: a type listed page by page', () => {
+  const itemEdge = (key: string, label: string, overrides: Record<string, unknown> = {}) => ({ node: previewItem(key, label, { translatable: false, ...overrides }) });
+  const bigPreview = {
+    ...preview,
+    types: [
+      {
+        ...previewType('labels', 'Labels', Array.from({ length: 10 }, (_, i) => previewItem(`label--${i}`, `Label ${i}`, { translatable: false, conflict: i < 3 }))),
+        itemsPageInfo: { hasNextPage: true, globalCount: 5000 },
+        conflictsCount: 120,
+      },
+    ],
+  };
+  const itemsQueries = (rendered: Rendered) => rendered.relayEnv.mock.getAllOperations().filter((candidate) => candidate.request.node.operation.name === 'ConfigPresetImportItemsQuery');
+  // The variables of the items queries sent, the latest last: a query that was answered is no longer pending
+  const itemsVariables: unknown[] = [];
+  const resolveItems = async (rendered: Rendered, edges: unknown[]) => {
+    await act(async () => {
+      const target = itemsQueries(rendered).at(-1)!;
+      itemsVariables.push(target.request.variables);
+      rendered.relayEnv.mock.resolve(target, MockPayloadGenerator.generate(target, {
+        ConfigPresetImportItemConnection: () => ({ edges, pageInfo: { hasNextPage: false, endCursor: '25', globalCount: edges.length } }),
+      }));
+    });
+  };
+  const openManage = async (rendered: Rendered, edges: unknown[]) => {
+    await rendered.user.click(screen.getByRole('button', { name: 'Manage' }));
+    await resolveItems(rendered, edges);
+  };
+
+  beforeEach(() => {
+    onFinish.mockReset();
+    enterpriseEdition.enabled = false;
+    itemsVariables.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('shows a Manage button for the type, and counts all its items', async () => {
+    await renderPreview(session(), [], bigPreview);
+    expect(screen.getByRole('button', { name: 'Manage' })).toBeInTheDocument();
+    expect(screen.getByText(/5000 items/)).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Labels (5000/5000)' })).toBeInTheDocument();
+    // Its items are in the sub-view, not in the list
+    expect(screen.queryByTestId('config-preset-import-item-labels-label--0')).not.toBeInTheDocument();
+  });
+
+  it('opens the sub-view that reads the items of the type from the API, and goes back', async () => {
+    const rendered = await renderPreview(session(), [], bigPreview);
+    await openManage(rendered, [itemEdge('label--20', 'Label 20'), itemEdge('label--21', 'Label 21', { conflict: true })]);
+    expect(itemsVariables.at(-1)).toMatchObject({ file_id: 'config_preset/import/id/bundle.zip', type: 'labels', count: 25, search: '' });
+    expect(screen.getByRole('checkbox', { name: 'Label 20' })).toBeInTheDocument();
+    expect(screen.getByText('5000 / 5000 selected')).toBeInTheDocument();
+    // The way back is in the sticky footer, as Apply is in the list: it stays at the bottom while the pages load, and is never the last row
+    const footer = within(screen.getByTestId('config-preset-sticky-footer'));
+    expect(footer.getByRole('button', { name: 'Back to bundle' })).toBeInTheDocument();
+    expect(screen.getByTestId('config-preset-sticky-footer')).toHaveStyle({ position: 'sticky', bottom: '0px' });
+    await rendered.user.click(footer.getByRole('button', { name: 'Back to bundle' }));
+    expect(within(screen.getByTestId('config-preset-sticky-footer')).getByRole('button', { name: 'Apply' })).toBeInTheDocument();
+  });
+
+  it('shows on a row of the sub-view what the import would do with it, for an item that is selected', async () => {
+    const rendered = await renderPreview(session(), [], bigPreview);
+    await openManage(rendered, [
+      itemEdge('label--20', 'Label 20', { expected: { status: 'FAILED', reason: 'The label value is not valid', code: 'invalid' } }),
+      itemEdge('label--21', 'Label 21', { expected: { status: 'FAILED', reason: 'The label color is not valid', code: 'invalid' } }),
+    ]);
+    expect(screen.getByText(/The label value is not valid/)).toBeInTheDocument();
+    expect(screen.getByText(/The label color is not valid/)).toBeInTheDocument();
+    // An item that is not selected is not imported: nothing is expected of it
+    await rendered.user.click(screen.getByRole('checkbox', { name: 'Label 21' }));
+    expect(screen.queryByText(/The label color is not valid/)).not.toBeInTheDocument();
+    expect(screen.getByText(/The label value is not valid/)).toBeInTheDocument();
+  });
+
+  it('searches and keeps the items that already exist, by asking the API again', async () => {
+    const rendered = await renderPreview(session(), [], bigPreview);
+    await openManage(rendered, [itemEdge('label--20', 'Label 20')]);
+    await rendered.user.type(screen.getByRole('searchbox', { name: 'Search' }), 'acme');
+    await waitFor(() => expect(itemsQueries(rendered).at(-1)!.request.variables).toMatchObject({ search: 'acme' }), { timeout: 2000 });
+    await resolveItems(rendered, []);
+    expect(await screen.findByText('No results')).toBeInTheDocument();
+    await rendered.user.click(screen.getByRole('button', { name: 'Already exists 120' }));
+    await waitFor(() => expect(itemsQueries(rendered).at(-1)!.request.variables).toMatchObject({ search: 'acme', conflictsOnly: true }));
+  });
+
+  it('keeps the items that are selected or not by their ids, as the export does', async () => {
+    const rendered = await renderPreview(session(), [], bigPreview);
+    await openManage(rendered, [itemEdge('label--20', 'Label 20')]);
+    await rendered.user.click(screen.getByRole('checkbox', { name: 'Label 20' }));
+    await rendered.user.click(screen.getByRole('button', { name: 'Excluded 1' }));
+    await waitFor(() => expect(itemsQueries(rendered).at(-1)!.request.variables).toMatchObject({ ids: ['label--20'] }));
+  });
+
+  it('reads the rows of the sub-view again once the preview was read again after another import, with their new expected result', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const rendered = await renderPreview(session(), [], bigPreview);
+    const resolveRunning = (lastFinishedAt: string) => resolve(rendered, 'ConfigPresetImportWizardRunningQuery', {
+      Query: () => ({ configPresetImportRunning: { running: null, last_finished_at: lastFinishedAt } }),
+    });
+    await resolveRunning('2026-10-27T10:00:00.000Z');
+    await openManage(rendered, [itemEdge('label--20', 'Label 20', { expected: { status: 'CREATED', reason: null, code: null } })]);
+    expect(itemsQueries(rendered)).toHaveLength(0);
+    // Another administrator imported the same labels
+    await act(async () => {
+      vi.advanceTimersByTime(5000);
+    });
+    await resolveRunning('2026-10-27T10:05:00.000Z');
+    await resolve(rendered, 'ConfigPresetImportPreviewQuery', { Query: () => ({ configPresetImportPreview: bigPreview }) });
+    await waitFor(() => expect(itemsQueries(rendered)).toHaveLength(1));
+    await resolveItems(rendered, [itemEdge('label--20', 'Label 20', { conflict: true, expected: { status: 'SKIPPED', reason: 'Already up to date', code: 'unchanged' } })]);
+    expect(await screen.findByText(/Already up to date/)).toBeInTheDocument();
+    // Still in the sub-view, with the same arguments
+    expect(itemsVariables.at(-1)).toMatchObject({ type: 'labels', search: '' });
+    expect(screen.getByRole('button', { name: 'Back to bundle' })).toBeInTheDocument();
+  });
+
+  it('sends the selection of the type as every item but the excluded ones, never a list of thousands of keys', async () => {
+    const rendered = await renderPreview(session(), [], bigPreview);
+    await openManage(rendered, [itemEdge('label--20', 'Label 20')]);
+    await rendered.user.click(screen.getByRole('checkbox', { name: 'Label 20' }));
+    await waitFor(() => expect(rendered.relayEnv.mock.getAllOperations().filter((candidate) => candidate.request.node.operation.name === 'ConfigPresetImportPreviewSaveMutation')).toHaveLength(1), { timeout: 2000 });
+    const save = rendered.relayEnv.mock.getAllOperations().find((candidate) => candidate.request.node.operation.name === 'ConfigPresetImportPreviewSaveMutation')!;
+    expect(save.request.variables).toMatchObject({ selections: [{ type: 'labels', items: null, excluded_items: ['label--20'] }] });
   });
 });

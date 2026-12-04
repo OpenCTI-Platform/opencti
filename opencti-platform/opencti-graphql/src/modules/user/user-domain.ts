@@ -30,8 +30,8 @@ import {
 } from '../../config/errors';
 import { checkDateDisplayInput } from '../../utils/dateDisplay';
 import { ipMatchesWhitelist, isUserExcluded } from '../../http/ipWhitelistMiddleware';
-import { getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
-import { checkApiBasicAuthAllowed } from './user-basic-auth';
+import { addCacheForEntity, getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
+import { checkApiBasicAuthAllowed, checkApiBasicAuthTwoFactor, warnApiBasicAuthTwoFactor } from './user-basic-auth';
 import { elLoadBy, elRawDeleteByQuery, elRawUpdateByQuery } from '../../database/engine';
 import { createEntity, createRelation, deleteElementById, deleteRelationsByFromAndTo, patchAttribute, updateAttribute, updatedInputsToData } from '../../database/middleware';
 import {
@@ -187,7 +187,7 @@ import {
   LOCAL_STRATEGY_IDENTIFIER,
   PROVIDERS,
 } from '../authenticationProvider/providers-configuration';
-import { addOrganization } from '../organization/organization-domain';
+import { addOrganization, organizationAdminRemoveDeletedUser } from '../organization/organization-domain';
 import { logAuthInfo } from '../authenticationProvider/providers-logger';
 import { hashSHA256 } from '../../utils/hash';
 import { normalizeEmail } from '../../utils/email';
@@ -1773,7 +1773,17 @@ export const userDelete = async (context: AuthContext, user: AuthUser, userId: s
     context_data: { id: userId, entity_type: ENTITY_TYPE_USER, input: deleted },
   });
   await killUserSessions(userId);
-  return notify(BUS_TOPICS[ENTITY_TYPE_USER].DELETE_TOPIC, deleted, user).then(() => userId);
+  await notify(BUS_TOPICS[ENTITY_TYPE_USER].DELETE_TOPIC, deleted, user);
+  // Last, once the user is deleted and its sessions are gone: a refused deletion never strips a
+  // live user of its administration, and a failed clean-up never leaves a session alive. The user
+  // is deleted either way, so a failure is logged rather than reported as a failed deletion.
+  // Administrators are stored by internal id, whichever id the caller deleted the user with.
+  try {
+    await organizationAdminRemoveDeletedUser(context, deleted.internal_id);
+  } catch (err) {
+    logApp.error('Failed to remove a deleted user from the administrators of its organizations', { cause: err, userId });
+  }
+  return userId;
 };
 
 // Organization admins can only manage groups grantable by, and organizations of, their administrated organizations
@@ -2084,13 +2094,19 @@ export const lockAccountAfterFailedAttempts = async (user: Pick<BasicStoreEntity
 // countsAttempt is false for the login form when the local auth is disabled: the password cannot log in,
 // so its attempts must neither be counted nor lock an account that logs in with another provider
 // source tells where the attempt comes from (login form or Basic auth), for the activity event of a lock
+// checkAccount can refuse the account as soon as it is loaded: neither counted nor its password checked
 export const login = async (
   email: string,
   password: string,
   sourceIp?: string,
-  { countsAttempt = true, source = 'form' }: { countsAttempt?: boolean; source?: UserLockSource } = {},
+  { countsAttempt = true, source = 'form', checkAccount }: {
+    countsAttempt?: boolean;
+    source?: UserLockSource;
+    checkAccount?: (user: BasicStoreEntityUser | undefined) => void;
+  } = {},
 ) => {
   const user = await getUserByEmail(email);
+  checkAccount?.(user);
   // Undefined when the local authentication lockout is disabled, and for the built-in admin
   const lockout = countsAttempt ? await loadLocalAuthLockout(email, user?.id) : undefined;
   // An IP that the whitelist blocks is rejected before the attempt is counted, so that it cannot lock any account.
@@ -2501,7 +2517,10 @@ export const authenticateUserByBasicAuth = async (context: AuthContext, req: Ori
   const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   checkApiBasicAuthAllowed(settings);
   const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
-  const loggedUser = await login(basicAuth.username, basicAuth.password, req.ip, { source: 'basic_auth' });
+  const loggedUser = await login(basicAuth.username, basicAuth.password, req.ip, {
+    source: 'basic_auth',
+    checkAccount: (account) => checkApiBasicAuthTwoFactor(settings, account),
+  });
   const user = platformUsers.get(loggedUser.id);
   if (user) {
     if (!isUserHasCapability(user, 'APIACCESS_USEBASICAUTH')) {
@@ -2509,7 +2528,10 @@ export const authenticateUserByBasicAuth = async (context: AuthContext, req: Ori
       throw ForbiddenAccess('You are not allowed to use API basic auth');
     }
     await clearLocalAuthLockout(basicAuth.username);
-    return internalAuthenticateUser(context, req, user);
+    const authenticatedUser = await internalAuthenticateUser(context, req, user);
+    // After a successful login only, from the account just loaded by login() rather than from the cache
+    warnApiBasicAuthTwoFactor(loggedUser, settings);
+    return authenticatedUser;
   }
   throw FunctionalError('Cannot identify user with basic auth');
 };
@@ -2704,7 +2726,8 @@ export const sessionAuthenticateUser = async (context: AuthContext, req: Express
 
 export const JWT_TOKEN_PREFIX = 'ey';
 type SessionEndRequest = { sessionID?: string; session?: { user?: unknown; regenerate?: (callback: (err?: unknown) => void) => void } };
-type SessionAuthRequest = OriginRequest & { session?: { user?: { id: string; session_creation?: string } } };
+type RequestSession = { regenerate: (callback: (err?: unknown) => void) => void };
+type SessionAuthRequest = OriginRequest & { session?: RequestSession & { user?: { id: string; session_creation?: string } } };
 
 // The ended session must not stay on the request: the end of the request would save it again.
 // The request gets a new empty session instead, as the rest of the request may still use one: a login
@@ -2771,6 +2794,47 @@ export const endStreamSessionOverMaxLifetime = async (context: AuthContext, req:
   return true;
 };
 
+// Destroys the session in the store and gives the request a new empty one (even when the destroy fails),
+// so that the rest of the request, a login for instance, still has a session to work with.
+const regenerateRequestSession = async (session: RequestSession) => {
+  await new Promise<void>((resolve) => {
+    session.regenerate((err) => {
+      if (err) {
+        logApp.warn('[AUTH] Fail to regenerate the session', { cause: err });
+      }
+      resolve();
+    });
+  });
+};
+
+// Resolves the platform user bound to an existing session, for the http requests and the websocket subscriptions.
+// The session content alone is not an identity (no name, capabilities, groups or markings): it is only completed
+// with the user of the users cache. A user missing from the cache of this node may only be late to reach it
+// (created or changed on another node): it is then loaded from the database and added to the cache.
+// Only a user that no longer exists (deleted, merged, data reset...) ends the session.
+export const resolveSessionUser = async <T extends { id: string }>(context: AuthContext, session: RequestSession, sessionUser: T) => {
+  const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+  const cachedUser = platformUsers.get(sessionUser.id);
+  if (cachedUser) {
+    return { ...sessionUser, ...cachedUser };
+  }
+  const storedUser = await internalLoadById<BasicStoreEntityUser>(context, SYSTEM_USER, sessionUser.id, { type: ENTITY_TYPE_USER });
+  if (!storedUser) {
+    logApp.warn('[AUTH] Session user no longer exists, session destroyed', { user_id: sessionUser.id });
+    await regenerateRequestSession(session);
+    return undefined;
+  }
+  logApp.warn('[AUTH] Session user missing from the users cache, adding it', { user_id: sessionUser.id });
+  await addCacheForEntity(storedUser);
+  const refreshedUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+  const refreshedUser = refreshedUsers.get(sessionUser.id);
+  if (!refreshedUser) {
+    // The user exists: the session is kept, the next request tries again
+    logApp.warn('[AUTH] Session user cannot be added to the users cache', { user_id: sessionUser.id });
+    return undefined;
+  }
+  return { ...sessionUser, ...refreshedUser };
+};
 // This method can only be used in createAuthenticatedContext
 // If you need to check auth and create context, use directly createAuthenticatedContext method
 export const authenticateUserFromRequest = async (context: AuthContext, req: SessionAuthRequest) => {
@@ -2797,16 +2861,16 @@ export const authenticateUserFromRequest = async (context: AuthContext, req: Ses
   const sessionUser = req.session?.user;
   // region If user already have a session
   if (sessionUser) {
-    const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
-    const logged = platformUsers.get(sessionUser.id);
-    const authUser = userWithOrigin(req, { ...sessionUser, ...logged });
     // The maximum lifetime is counted from the login: the activity of the user never extends it
     if (isSessionOverMaxLifetime(sessionUser)) {
       // The user of the session may no longer be in the cache: the logout is recorded with its session identity
-      await endSessionOverMaxLifetime(req, authUser as AuthUser);
+      const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+      const logged = platformUsers.get(sessionUser.id);
+      await endSessionOverMaxLifetime(req, userWithOrigin(req, { ...sessionUser, ...logged }) as AuthUser);
       return undefined;
     }
-    return authUser;
+    const authUser = await resolveSessionUser(context, req.session!, sessionUser);
+    return authUser ? userWithOrigin(req, authUser) : undefined;
   }
   // endregion
   // region Direct authentication
