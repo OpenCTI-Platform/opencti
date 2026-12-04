@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { testRenderHook } from '../tests/test-render';
+import { createMockUserContext, testRenderHook } from '../tests/test-render';
+import type { DateDisplay } from '../dateDisplay';
 import useTimeSeriesAxisFormatter from './useTimeSeriesAxisFormatter';
 
 describe('Hook: useTimeSeriesAxisFormatter', () => {
@@ -43,5 +44,24 @@ describe('Hook: useTimeSeriesAxisFormatter', () => {
   it('should default to a daily label when no interval is given', () => {
     const { hook } = testRenderHook(() => useTimeSeriesAxisFormatter());
     expect(hook.result.current('2025-08-01T00:00:00.000Z')).toEqual('Aug 1, 2025');
+  });
+
+  const axisLabel = (interval: string, dateDisplay: DateDisplay) => {
+    const { hook } = testRenderHook(
+      () => useTimeSeriesAxisFormatter(interval),
+      { userContext: { ...createMockUserContext(), dateDisplay } },
+    );
+    return hook.result.current('2025-08-01T00:00:00.000Z');
+  };
+
+  it('should label a daily or weekly bucket with the chosen date format, in UTC and without a time', () => {
+    expect(axisLabel('day', { dateFormat: 'dmy_slash', timeFormat: 'seconds' })).toEqual('01/08/2025');
+    expect(axisLabel('week', { dateFormat: 'mdy_slash', timeFormat: 'auto' })).toEqual('08/01/2025');
+    expect(axisLabel('day', { dateFormat: 'iso', timeFormat: 'minutes' })).toEqual('2025-08-01');
+  });
+
+  it('should keep the monthly and yearly labels whatever the date format', () => {
+    expect(axisLabel('month', { dateFormat: 'dmy_slash', timeFormat: 'seconds' })).toEqual('August 2025');
+    expect(axisLabel('year', { dateFormat: 'iso', timeFormat: 'auto' })).toEqual('2025');
   });
 });
