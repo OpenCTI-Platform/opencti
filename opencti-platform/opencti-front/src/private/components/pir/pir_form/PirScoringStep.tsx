@@ -180,7 +180,9 @@ const PirScoringStep = ({ showErrors, onEditItem }: PirScoringStepProps) => {
         <PirSectionHeader
           number={1}
           title={t_i18n('Rules')}
-          caption={t_i18n('what flags entities in this PIR: edit a rule to change it on the criteria step')}
+          caption={isLandscape
+            ? t_i18n('what flags entities in this PIR: edit it on the general settings step')
+            : t_i18n('what flags entities in this PIR: edit a rule to change it on the criteria step')}
         />
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {cards.map((card, index) => (

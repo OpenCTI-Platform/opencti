@@ -7252,5 +7252,6 @@
   "Only one level of filter groups is allowed": "Only one level of filter groups is allowed",
   "Threats that target the locations and sectors you monitor. The same creation and data as today.": "Threats that target the locations and sectors you monitor. The same creation and data as today.",
   "Choose the entity types to flag, then set criteria with advanced search filters.": "Choose the entity types to flag, then set criteria with advanced search filters.",
-  "Adjusts the score by {points} for each {subject} {condition}": "Adjusts the score by {points} for each {subject} {condition}"
+  "Adjusts the score by {points} for each {subject} {condition}": "Adjusts the score by {points} for each {subject} {condition}",
+  "what flags entities in this PIR: edit it on the general settings step": "what flags entities in this PIR: edit it on the general settings step"
 }

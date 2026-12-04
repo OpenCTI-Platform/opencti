@@ -7252,5 +7252,6 @@
   "Only one level of filter groups is allowed": "Un seul niveau de groupes de filtres est autorisé",
   "Threats that target the locations and sectors you monitor. The same creation and data as today.": "Les menaces qui ciblent les lieux et secteurs que vous surveillez. Même création et mêmes données qu'aujourd'hui.",
   "Choose the entity types to flag, then set criteria with advanced search filters.": "Choisissez les types d'entités à signaler, puis définissez des critères avec les filtres de recherche avancée.",
-  "Adjusts the score by {points} for each {subject} {condition}": "Ajuste le score de {points} pour chaque {subject} {condition}"
+  "Adjusts the score by {points} for each {subject} {condition}": "Ajuste le score de {points} pour chaque {subject} {condition}",
+  "what flags entities in this PIR: edit it on the general settings step": "ce qui signale les entités dans ce PIR : modifiez-le à l'étape des paramètres généraux"
 }
