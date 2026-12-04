@@ -7200,5 +7200,8 @@
   "zero": "zero",
   "Zoom": "Zoom",
   "Zoom in": "Zoom in",
-  "Zoom out": "Zoom out"
+  "Zoom out": "Zoom out",
+  "Export the overview layout": "Export the overview layout",
+  "Import an overview layout": "Import an overview layout",
+  "overview layouts": "overview layouts"
 }

@@ -7200,5 +7200,8 @@
   "zero": "零",
   "Zoom": "放大",
   "Zoom in": "放大",
-  "Zoom out": "缩小"
+  "Zoom out": "缩小",
+  "Export the overview layout": "导出概览布局",
+  "Import an overview layout": "导入概览布局",
+  "overview layouts": "概览布局"
 }

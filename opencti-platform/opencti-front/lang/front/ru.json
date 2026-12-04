@@ -7200,5 +7200,8 @@
   "zero": "ноль",
   "Zoom": "Zoom",
   "Zoom in": "Увеличить",
-  "Zoom out": "Уменьшить масштаб"
+  "Zoom out": "Уменьшить масштаб",
+  "Export the overview layout": "Экспортировать макет обзора",
+  "Import an overview layout": "Импортировать макет обзора",
+  "overview layouts": "макеты обзора"
 }

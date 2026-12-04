@@ -104,6 +104,11 @@ const configPresetImportWizardApplyMutation = graphql`
       entity_settings {
         id
         platform_hidden_type
+        overview_layout_customization {
+          key
+          width
+          label
+        }
       }
     }
   }

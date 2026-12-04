@@ -2,8 +2,14 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { fullEntitiesList } from '../../database/middleware-loader';
 import { ConfigImportMode, type ConfigImportOptions, type ConfigImportResult } from '../configImport/configImport-types';
 import { configImportValidationReason } from '../configImport/configImport-utils';
-import { entitySettingsEditField } from './entitySetting-domain';
-import { type HiddenEntityTypesImportConfiguration, hiddenEntityTypesImportSchema } from './entitySetting-import-schema';
+import { entitySettingEditField, entitySettingsEditField, findByType, getOverviewLayoutCustomization } from './entitySetting-domain';
+import {
+  type HiddenEntityTypesImportConfiguration,
+  hiddenEntityTypesImportSchema,
+  type OverviewLayoutImportConfiguration,
+  overviewLayoutImportSchema,
+} from './entitySetting-import-schema';
+import { schemaOverviewLayoutCustomization } from '../../schema/schema-overviewLayoutCustomization';
 import { ENTITY_TYPE_ENTITY_SETTING, type BasicStoreEntityEntitySetting } from './entitySetting-types';
 import { getAvailableSettings } from './entitySetting-utils';
 
@@ -74,4 +80,73 @@ export const importHiddenEntityTypes = async (
     configuration: parsed.data,
     ...(shownAgain.length > 0 ? { reason: `Entity types shown again: ${shownAgain.join(', ')}` } : {}),
   };
+};
+
+export type OverviewLayoutImportCode = 'invalid' | 'not_overwrite' | 'unknown_type' | 'unchanged';
+
+export type OverviewLayoutImportResult = ConfigImportResult<OverviewLayoutImportConfiguration, OverviewLayoutImportCode>;
+
+const OVERVIEW_LAYOUT_CUSTOMIZATION = 'overview_layout_customization';
+
+type OverviewWidget = { key: string; width: number };
+
+const sameOverviewLayout = (a: OverviewWidget[], b: OverviewWidget[]) => {
+  return a.length === b.length && a.every((widget, index) => widget.key === b[index].key && widget.width === b[index].width);
+};
+
+const defaultOverviewLayout = (type: string) => schemaOverviewLayoutCustomization.get(type) ?? [];
+
+export const isOverviewLayoutCustomized = (entitySetting: BasicStoreEntityEntitySetting) => {
+  const stored = (entitySetting.overview_layout_customization ?? []).filter(Boolean);
+  const defaults = defaultOverviewLayout(entitySetting.target_type);
+  return defaults.length > 0 && stored.length > 0 && !sameOverviewLayout(stored, defaults);
+};
+
+export const exportOverviewLayout = (entitySetting: BasicStoreEntityEntitySetting): OverviewLayoutImportConfiguration => ({
+  target_type: entitySetting.target_type,
+  overview_layout_customization: (getOverviewLayoutCustomization(entitySetting) ?? []).map(({ key, width }) => ({ key, width: width === 12 ? 12 : 6 })),
+});
+
+// The layout of the entity type becomes the one of the configuration. A widget this platform does not know for the type is left out,
+// a widget of the type the configuration does not list is added at its default width: both are reported. Labels are the ones of this platform.
+// A layout that is the default one resets the customization. It always exists, so only an overwrite writes it.
+export const importOverviewLayout = async (
+  context: AuthContext,
+  user: AuthUser,
+  configuration: unknown,
+  { mode, dryRun = false }: ConfigImportOptions,
+): Promise<OverviewLayoutImportResult> => {
+  const parsed = overviewLayoutImportSchema.safeParse(configuration);
+  if (!parsed.success) {
+    return { status: 'failed', code: 'invalid', reason: configImportValidationReason(parsed.error), exists: false };
+  }
+  const { target_type: targetType, overview_layout_customization: widgets } = parsed.data;
+  const defaults = defaultOverviewLayout(targetType);
+  const entitySetting = defaults.length > 0 ? await findByType(context, user, targetType) : undefined;
+  if (!entitySetting) {
+    return { status: 'failed', code: 'unknown_type', reason: `Entity type without overview layout: ${targetType}`, exists: false, configuration: parsed.data };
+  }
+  if (mode !== ConfigImportMode.Overwrite) {
+    return { status: 'skipped', code: 'not_overwrite', reason: 'Already exists', exists: true, configuration: parsed.data };
+  }
+  const defaultOf = new Map(defaults.map((widget) => [widget.key, widget]));
+  const listed = new Set(widgets.map(({ key }) => key));
+  const unknown = widgets.filter(({ key }) => !defaultOf.has(key)).map(({ key }) => key);
+  const added = defaults.filter(({ key }) => !listed.has(key));
+  const layout = [
+    ...widgets.filter(({ key }) => defaultOf.has(key)).map(({ key, width }) => ({ key, width, label: defaultOf.get(key)?.label ?? key })),
+    ...added.map(({ key, width, label }) => ({ key, width, label })),
+  ];
+  const notes = [
+    unknown.length > 0 ? `Widgets unknown on this platform, left out: ${unknown.join(', ')}` : undefined,
+    added.length > 0 ? `Widgets added at their default width: ${added.map(({ key }) => key).join(', ')}` : undefined,
+  ].filter(Boolean);
+  if (sameOverviewLayout(getOverviewLayoutCustomization(entitySetting) ?? [], layout)) {
+    return { status: 'skipped', code: 'unchanged', reason: ['Already up to date', ...notes].join('. '), exists: true, configuration: parsed.data };
+  }
+  if (!dryRun) {
+    const value = sameOverviewLayout(layout, defaults) ? [null] : layout;
+    await entitySettingEditField(context, user, entitySetting.id, [{ key: OVERVIEW_LAYOUT_CUSTOMIZATION, value }]);
+  }
+  return { status: 'overwritten', exists: true, configuration: parsed.data, ...(notes.length > 0 ? { reason: notes.join('. ') } : {}) };
 };
