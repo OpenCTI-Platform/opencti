@@ -21,7 +21,7 @@ import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types
 import { deserializeFilterGroupForFrontend, isFilterGroupNotEmpty, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import type { PirScoringDirection, PirScoringRuleInput } from './__generated__/PirCreationMutation.graphql';
 
-export type PirHops = 'direct' | 'two';
+type PirHops = 'direct' | 'two';
 // outgoing: the flagged entity is the source of the relationship.
 export type PirHopDirection = 'outgoing' | 'incoming';
 
@@ -54,7 +54,7 @@ export interface PirScoringRuleFormData {
 type Translate = (text: string, options?: { values: Record<string, string | number> }) => string;
 
 // How a relationship reads from each of its ends: "the malware uses …" (outgoing), "the malware is used by …" (incoming).
-export const PIR_VERB_PHRASES: Record<string, { outgoing: string; incoming: string }> = {
+const PIR_VERB_PHRASES: Record<string, { outgoing: string; incoming: string }> = {
   uses: { outgoing: 'uses', incoming: 'is used by' },
   targets: { outgoing: 'targets', incoming: 'is targeted by' },
   'originates-from': { outgoing: 'originates from', incoming: 'is the origin of' },

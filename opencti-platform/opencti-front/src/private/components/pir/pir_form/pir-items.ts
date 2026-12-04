@@ -185,7 +185,7 @@ const firstFilter = (group: FilterGroup | undefined): Filter | undefined => {
 };
 
 // How a filter summary reads the keys and the values of the filters.
-export interface PirFilterLabels {
+interface PirFilterLabels {
   key: (key: string) => string;
   value: (key: string, value: string) => string;
 }
