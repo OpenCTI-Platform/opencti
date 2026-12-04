@@ -23,7 +23,32 @@ import type { PirCreationFormData } from './pir-form-utils';
 import { criteriaInputToDisplay, itemsToCriteria, sentItemName } from './pir-items';
 import { PIR_LOOK_BACK_OPTIONS } from './PirCreationFormGeneralSettings';
 import { PirJoinDivider } from './PirItemCard';
+import type { PirScoringRuleFormData } from './pir-scoring-rules';
 import { threatLandscapeToCriteria } from './pir-threat-landscape';
+import { usePirScoringRuleSentence } from './PirScoringRuleEditor';
+
+/**
+ * The scoring rules of a criterion, one sentence each (its points included).
+ *
+ * @param props.rules The scoring rules.
+ */
+const PirReviewScoringRules = ({ rules }: { rules: PirScoringRuleFormData[] }) => {
+  const { t_i18n } = useFormatter();
+  const sentence = usePirScoringRuleSentence();
+  if (rules.length === 0) {
+    return null;
+  }
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, mt: 1.5 }}>
+      <Text as="span" variant="content-caption">
+        <Box component="span" sx={{ color: 'text.secondary' }}>{t_i18n('Scoring rules')}</Box>
+      </Text>
+      {rules.map((rule) => (
+        <Text key={rule.id} as="div" variant="content-compact">{sentence(rule)}</Text>
+      ))}
+    </Box>
+  );
+};
 
 interface PirReviewStepProps {
   values: PirCreationFormData;
@@ -35,8 +60,8 @@ interface PirReviewStepProps {
 
 /**
  * Review step: the PIR as it will flag entities, read-only. A custom PIR shows each rule or group (its name, its
- * conditions and its weight, joined with OR), a threat landscape PIR the sectors and locations it flags with its
- * look-back period and minimum confidence. Each part has an Edit link back to the step that changes it.
+ * conditions, its weight and its scoring rules, joined with OR), a threat landscape PIR the sectors and locations it
+ * flags (with their weights and scoring rules), its look-back period and minimum confidence. Each part has an Edit link back to the step that changes it.
  *
  * @param props.values The values of the form.
  * @param props.onEditItem Opens the criteria step on an item.
@@ -62,9 +87,12 @@ const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps
   );
 
   if (values.pir_type === 'THREAT_LANDSCAPE') {
+    const targets = [...values.sectors, ...values.locations];
     const criteria = criteriaInputToDisplay(threatLandscapeToCriteria(
       values.sectors.map(({ value }) => value),
       values.locations.map(({ value }) => value),
+      {},
+      values.tl_scoring,
     ));
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', mt: 3 }}>
@@ -79,7 +107,15 @@ const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps
             {t_i18n('Entities are flagged when they match any of these targets.')}
           </Box>
         </Text>
-        <PirCriteriaDisplay criteria={criteria} />
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
+          {criteria.map((criterion, index) => (
+            <Box key={targets[index].value}>
+              <Text as="div" variant="content-compact-bold" style={{ marginBottom: 4 }}>{targets[index].label}</Text>
+              <PirCriteriaDisplay criteria={[criterion]} />
+              <PirReviewScoringRules rules={values.tl_scoring[targets[index].value]?.scoring_rules ?? []} />
+            </Box>
+          ))}
+        </Box>
       </Box>
     );
   }
@@ -114,6 +150,7 @@ const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps
                 {editButton(() => onEditItem(item.id))}
               </Box>
               <PirCriteriaDisplay criteria={criteriaInputToDisplay([criterion])} />
+              <PirReviewScoringRules rules={item.scoring_rules} />
             </Box>
           </React.Fragment>
         );

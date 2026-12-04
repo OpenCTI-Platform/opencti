@@ -27,20 +27,22 @@ import PirCriteriaStep from './PirCriteriaStep';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
 import PirReviewStep from './PirReviewStep';
+import PirScoringStep from './PirScoringStep';
 import PirTypeChoice from './PirTypeChoice';
 
-type PirCreationStep = 'type' | 'general' | 'criteria' | 'review';
+type PirCreationStep = 'type' | 'general' | 'criteria' | 'scoring' | 'review';
 
 // The steps of each type of PIR: a threat landscape PIR has its targets in its general settings.
 const PIR_STEPS: Record<PirFormType, PirCreationStep[]> = {
-  THREAT_LANDSCAPE: ['type', 'general', 'review'],
-  THREAT_CUSTOM: ['type', 'general', 'criteria', 'review'],
+  THREAT_LANDSCAPE: ['type', 'general', 'scoring', 'review'],
+  THREAT_CUSTOM: ['type', 'general', 'criteria', 'scoring', 'review'],
 };
 
 const STEP_LABELS: Record<PirCreationStep, string> = {
   type: 'Type',
   general: 'General settings',
   criteria: 'Criteria',
+  scoring: 'Scoring',
   review: 'Review',
 };
 
@@ -60,6 +62,9 @@ const stepFields = (step: PirCreationStep, pirType: PirFormType): (keyof PirCrea
   if (step === 'criteria') {
     return ['items'];
   }
+  if (step === 'scoring') {
+    return pirType === 'THREAT_LANDSCAPE' ? ['tl_scoring'] : ['items'];
+  }
   return ['pir_type'];
 };
 
@@ -71,8 +76,33 @@ interface PirCreationFormProps {
 }
 
 /**
+ * Tells if a weight is valid: an integer of at least 1.
+ *
+ * @param weight The weight.
+ * @returns True when valid.
+ */
+const isValidWeight = (weight: number) => Number.isInteger(weight) && weight >= 1;
+
+/**
+ * Checks the weights of the scoring step: the items of a custom PIR, the sectors and locations of a threat landscape
+ * PIR.
+ *
+ * @param values The values of the form.
+ * @returns The Formik paths of the invalid weights.
+ */
+const invalidWeightPaths = (values: PirCreationFormData): string[] => {
+  if (values.pir_type === 'THREAT_LANDSCAPE') {
+    return [...values.sectors, ...values.locations]
+      .filter(({ value }) => !isValidWeight(Number(values.tl_scoring[value]?.weight ?? 1)))
+      .map(({ value }) => `tl_scoring.${value}.weight`);
+  }
+  return values.items.flatMap((item, index) => (isValidWeight(Number(item.weight)) ? [] : [`items.${index}.weight`]));
+};
+
+/**
  * Form creating a PIR, step by step: its type, its general settings (the targets of a threat landscape PIR and the
- * flagged types of a custom PIR included), then the rules and groups of rules of a custom PIR, and a read-only review before creating. The errors of a step show once the user
+ * flagged types of a custom PIR included), then the rules and groups of rules of a custom PIR, the weight and scoring
+ * rules of each criterion, and a read-only review before creating. The errors of a step show once the user
  * tried to leave it.
  *
  * @param props.mode Create (default) or edit.
@@ -204,16 +234,22 @@ const PirCreationForm = ({
     locations: [],
     // The criteria step starts with one empty rule.
     items: [newPirItem('rule')],
+    tl_scoring: {},
   };
 
   return (
     <Formik<PirCreationFormData>
       validationSchema={validation}
       // The items need at least one rule, and filters in each rule; Formik merges these errors with the schema ones.
-      validate={(values) => (values.pir_type === 'THREAT_CUSTOM'
-        ? Object.entries(validateItems(values.items))
-            .reduce<FormikErrors<PirCreationFormData>>((errors, [path, message]) => setIn(errors, path, itemMessages[message] ?? message), {})
-        : {})}
+      // The weights of the scoring step are integers of at least 1.
+      validate={(values) => {
+        const itemErrors = values.pir_type === 'THREAT_CUSTOM'
+          ? Object.entries(validateItems(values.items))
+              .reduce<FormikErrors<PirCreationFormData>>((errors, [path, message]) => setIn(errors, path, itemMessages[message] ?? message), {})
+          : {};
+        return invalidWeightPaths(values)
+          .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('Weight must be at least 1')), itemErrors);
+      }}
       initialValues={initialValues}
       onSubmit={onSubmit}
       // Errors show once the user tried to leave the step, then follow the changes.
@@ -279,6 +315,7 @@ const PirCreationForm = ({
                 {currentStep === 'type' && <PirTypeChoice />}
                 {currentStep === 'general' && <PirCreationFormGeneralSettings pirType={values.pir_type} />}
                 {currentStep === 'criteria' && <PirCriteriaStep showErrors={showErrors} focusItemId={focusItemId} />}
+                {currentStep === 'scoring' && <PirScoringStep showErrors={showErrors} />}
                 {currentStep === 'review' && (
                   <PirReviewStep values={values} onEditItem={editItem} onEditGeneral={() => goToStep(steps.indexOf('general'))} />
                 )}

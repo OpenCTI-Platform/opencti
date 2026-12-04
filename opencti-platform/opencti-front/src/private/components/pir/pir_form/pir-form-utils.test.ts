@@ -14,6 +14,7 @@ describe('PIR form utils', () => {
       subject_types: ['Malware'],
       sectors: [],
       locations: [],
+      tl_scoring: {},
       items: [
         {
           id: 'item-1',

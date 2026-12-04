@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import type { PirItemFormData, PirRuleFormData } from './pir-form-utils';
+import { emptyScoringRule } from './pir-scoring-rules';
 import { criteriaToItems, defaultItemName, filterSummary, itemsToCriteria, criteriaInputToDisplay, newPirItem, PIR_ITEM_MAX_NAME_LENGTH, validateItems } from './pir-items';
 
 const T1486 = 't1486-id';
@@ -151,6 +152,29 @@ describe('PIR items', () => {
 
       expect(read.rules[0].filters.mode).toEqual('or');
       expect(read.rules[0].filters.filters[0].values).toEqual(['ransomware']);
+    });
+
+    it('sends the scoring rules of an item and reads them back', () => {
+      const scoringRule = {
+        ...emptyScoringRule(),
+        id: 'scoring-1',
+        points: 10,
+        appliesTo: 'Malware',
+        kind: 'linked' as const,
+        hops: 'direct' as const,
+        rel1: 'targets',
+        dir1: 'outgoing' as const,
+        ends: [{ value: FINANCIAL_SERVICES, label: FINANCIAL_SERVICES, type: '' }],
+      };
+      const [criterion] = itemsToCriteria([{ ...e11, scoring_rules: [scoringRule] }], ['Malware']);
+
+      expect(criterion.scoring_rules).toEqual([{
+        id: 'scoring-1',
+        points: 10,
+        applies_to_type: 'Malware',
+        condition: { kind: 'link', relationship_type: 'targets', direction: 'from', target_ids: [FINANCIAL_SERVICES] },
+      }]);
+      expect(criteriaToItems([criterion])[0].scoring_rules).toEqual([scoringRule]);
     });
   });
 

@@ -15,6 +15,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { parsePirRuleFilters } from '../pir-utils';
 import { PirCriterionInput } from './__generated__/PirCreationMutation.graphql';
+import type { PirCriterionScoringFormData } from './pir-form-utils';
+import { inputToScoringRule, type PirScoringRuleData, scoringRuleToInput } from './pir-scoring-rules';
 
 // The types a threat landscape PIR flags: the sources of the targets relationships (master flags Campaign,
 // Intrusion-Set, Threat-Actor and Malware; Threat-Actor is abstract, its two concrete types are listed).
@@ -33,11 +35,17 @@ const LOCATION_TYPE = 'Location';
  * @param targetId The targeted sector or location.
  * @param targetType Sector or Location.
  * @param name The name of the criterion.
+ * @param scoring The weight and scoring rules of the criterion, weight 1 and none when not given.
  * @returns The criterion input.
  */
-const targetCriterion = (targetId: string, targetType: string, name: string): PirCriterionInput => ({
+const targetCriterion = (
+  targetId: string,
+  targetType: string,
+  name: string,
+  scoring: PirCriterionScoringFormData | undefined,
+): PirCriterionInput => ({
   name,
-  weight: 1,
+  weight: Number(scoring?.weight ?? 1),
   subject_types: THREAT_LANDSCAPE_SUBJECT_TYPES,
   mode: 'and',
   rules: [{
@@ -53,27 +61,35 @@ const targetCriterion = (targetId: string, targetType: string, name: string): Pi
       ],
     },
   }],
+  ...((scoring?.scoring_rules ?? []).length > 0
+    ? { scoring_rules: (scoring?.scoring_rules ?? []).map(scoringRuleToInput) }
+    : {}),
 });
 
 /**
- * Builds the criteria of a threat landscape PIR: one per targeted sector and location, weight 1 each.
+ * Builds the criteria of a threat landscape PIR: one per targeted sector and location, with the weight (1 by default)
+ * and the scoring rules the scoring step gave it.
  *
  * @param sectorIds The targeted sectors.
  * @param locationIds The targeted locations.
  * @param names The names of the sectors and locations by id, a criterion without a known name gets an empty one.
+ * @param scoring The weight and scoring rules of the criteria, by sector or location id.
  * @returns The criteria of the mutation input.
  */
 export const threatLandscapeToCriteria = (
   sectorIds: readonly string[],
   locationIds: readonly string[],
   names: Readonly<Record<string, string>> = {},
+  scoring: Readonly<Record<string, PirCriterionScoringFormData>> = {},
 ): PirCriterionInput[] => [
-  ...sectorIds.map((id) => targetCriterion(id, SECTOR_TYPE, names[id] ?? '')),
-  ...locationIds.map((id) => targetCriterion(id, LOCATION_TYPE, names[id] ?? '')),
+  ...sectorIds.map((id) => targetCriterion(id, SECTOR_TYPE, names[id] ?? '', scoring[id])),
+  ...locationIds.map((id) => targetCriterion(id, LOCATION_TYPE, names[id] ?? '', scoring[id])),
 ];
 
 interface StoredThreatLandscapeCriterion {
+  readonly weight?: number | null;
   readonly rules?: ReadonlyArray<{ readonly filters: string }> | null;
+  readonly scoring_rules?: readonly PirScoringRuleData[] | null;
 }
 
 /**
@@ -81,13 +97,15 @@ interface StoredThreatLandscapeCriterion {
  * as JSON strings). A criterion whose rule names no target is ignored.
  *
  * @param criteria The stored criteria.
- * @returns The ids of the sectors and of the locations, in the order of the criteria.
+ * @returns The ids of the sectors and of the locations, in the order of the criteria, and the weight and scoring
+ * rules of each, by its id.
  */
 export const criteriaToThreatLandscape = (
   criteria: ReadonlyArray<StoredThreatLandscapeCriterion>,
-): { sectorIds: string[]; locationIds: string[] } => {
+): { sectorIds: string[]; locationIds: string[]; scoring: Record<string, PirCriterionScoringFormData> } => {
   const sectorIds: string[] = [];
   const locationIds: string[] = [];
+  const scoring: Record<string, PirCriterionScoringFormData> = {};
   criteria.forEach((criterion) => {
     const [rule] = criterion.rules ?? [];
     if (!rule) {
@@ -104,7 +122,13 @@ export const criteriaToThreatLandscape = (
       sectorIds.push(targetId);
     } else if (targetType === LOCATION_TYPE) {
       locationIds.push(targetId);
+    } else {
+      return;
     }
+    scoring[targetId] = {
+      weight: criterion.weight ?? 1,
+      scoring_rules: (criterion.scoring_rules ?? []).map((rule) => inputToScoringRule(rule)),
+    };
   });
-  return { sectorIds, locationIds };
+  return { sectorIds, locationIds, scoring };
 };

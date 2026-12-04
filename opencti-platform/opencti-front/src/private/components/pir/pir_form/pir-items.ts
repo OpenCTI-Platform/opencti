@@ -18,7 +18,8 @@ import type { Filter, FilterGroup } from '../../../../utils/filters/filtersHelpe
 import { deserializeFilterGroupForFrontend, emptyFilterGroup, isFilterGroupNotEmpty, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import type { PirCriterionDisplayData } from '../PirCriteriaDisplay';
 import type { PirCriterionInput, PirRuleInput } from './__generated__/PirCreationMutation.graphql';
-import type { PirItemFormData, PirRuleFormData, PirScoringRuleFormData } from './pir-form-utils';
+import type { PirItemFormData, PirRuleFormData } from './pir-form-utils';
+import { inputToScoringRule, type PirScoringRuleData, scoringRuleToInput } from './pir-scoring-rules';
 
 // The longest name of an item, the user's own or the default one.
 export const PIR_ITEM_MAX_NAME_LENGTH = 80;
@@ -117,7 +118,7 @@ export const itemsToCriteria = (
   mode: item.mode ?? 'and',
   rules: item.rules.map((rule) => ruleToInput(rule, item.kind === 'rule' ? sentItemName(item, index) : rule.name)),
   ...(item.scoring_rules.length > 0
-    ? { scoring_rules: item.scoring_rules as unknown as PirCriterionInput['scoring_rules'] }
+    ? { scoring_rules: item.scoring_rules.map(scoringRuleToInput) }
     : {}),
 }));
 
@@ -136,7 +137,7 @@ export interface PirCriterionData {
   readonly weight: number;
   readonly mode?: string | null;
   readonly rules: readonly PirRuleData[];
-  readonly scoring_rules?: readonly unknown[] | null;
+  readonly scoring_rules?: readonly PirScoringRuleData[] | null;
 }
 
 /**
@@ -163,7 +164,7 @@ export const criteriaToItems = (criteria: readonly PirCriterionData[]): PirItemF
       : {}),
     filters: deserializeFilterGroupForFrontend(rule.filters as string) ?? emptyFilterGroup,
   })),
-  scoring_rules: (criterion.scoring_rules ?? []) as PirScoringRuleFormData[],
+  scoring_rules: (criterion.scoring_rules ?? []).map((rule) => inputToScoringRule(rule)),
 }));
 
 /**

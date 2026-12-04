@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { criteriaToThreatLandscape, THREAT_LANDSCAPE_SUBJECT_TYPES, threatLandscapeToCriteria } from './pir-threat-landscape';
+import { emptyScoringRule } from './pir-scoring-rules';
 
 describe('PIR threat landscape', () => {
   const ENERGY = 'sector-energy-id';
@@ -19,7 +20,21 @@ describe('PIR threat landscape', () => {
       ...rule,
       filters: JSON.stringify(rule.filters),
     })),
+    scoring_rules: criterion.scoring_rules ?? [],
   }));
+
+  // A scoring rule of the scoring step: +10 for the intrusion sets using a chosen malware.
+  const usesMalware = {
+    ...emptyScoringRule(),
+    id: 'rule-1',
+    points: 10,
+    appliesTo: 'Intrusion-Set',
+    kind: 'linked' as const,
+    hops: 'direct' as const,
+    rel1: 'uses',
+    dir1: 'outgoing' as const,
+    ends: [{ value: 'malware-id', label: 'malware-id', type: '' }],
+  };
 
   describe('threatLandscapeToCriteria()', () => {
     it('builds one criterion per sector and location, weight 1, a targets relationship rule to that entity', () => {
@@ -58,6 +73,20 @@ describe('PIR threat landscape', () => {
       expect(criteria.map((criterion) => criterion.name)).toEqual(['Energy', '']);
     });
 
+    it('gives a criterion the weight and scoring rules of the scoring step', () => {
+      const criteria = threatLandscapeToCriteria([ENERGY], [UK], {}, { [UK]: { weight: 3, scoring_rules: [usesMalware] } });
+
+      expect(criteria[0].weight).toBe(1);
+      expect(criteria[0].scoring_rules).toBeUndefined();
+      expect(criteria[1].weight).toBe(3);
+      expect(criteria[1].scoring_rules).toEqual([{
+        id: 'rule-1',
+        points: 10,
+        applies_to_type: 'Intrusion-Set',
+        condition: { kind: 'link', relationship_type: 'uses', direction: 'from', target_ids: ['malware-id'] },
+      }]);
+    });
+
     it('builds no criterion without sector nor location', () => {
       expect(threatLandscapeToCriteria([], [])).toEqual([]);
     });
@@ -67,9 +96,19 @@ describe('PIR threat landscape', () => {
     it('round-trips the stored criteria back to the same sectors and locations', () => {
       const stored = store(threatLandscapeToCriteria([ENERGY, FINANCE], [UK, FRANCE]));
 
-      expect(criteriaToThreatLandscape(stored)).toEqual({
+      expect(criteriaToThreatLandscape(stored)).toMatchObject({
         sectorIds: [ENERGY, FINANCE],
         locationIds: [UK, FRANCE],
+      });
+    });
+
+    it('reads the weights and scoring rules back, by sector or location', () => {
+      const scoring = { [UK]: { weight: 3, scoring_rules: [usesMalware] } };
+      const stored = store(threatLandscapeToCriteria([ENERGY], [UK], {}, scoring));
+
+      expect(criteriaToThreatLandscape(stored).scoring).toEqual({
+        [ENERGY]: { weight: 1, scoring_rules: [] },
+        [UK]: scoring[UK],
       });
     });
 
@@ -81,7 +120,7 @@ describe('PIR threat landscape', () => {
         { rules: null },
       ];
 
-      expect(criteriaToThreatLandscape(stored)).toEqual({
+      expect(criteriaToThreatLandscape(stored)).toMatchObject({
         sectorIds: [ENERGY],
         locationIds: [],
       });

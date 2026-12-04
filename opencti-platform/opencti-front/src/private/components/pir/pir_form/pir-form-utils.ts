@@ -17,6 +17,7 @@ import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types
 import type { FieldOption } from '../../../../utils/field';
 import { PirAddInput } from './__generated__/PirCreationMutation.graphql';
 import { itemsToCriteria } from './pir-items';
+import type { PirScoringRuleFormData } from './pir-scoring-rules';
 import { threatLandscapeToCriteria } from './pir-threat-landscape';
 
 export interface PirEditionFormData {
@@ -32,8 +33,13 @@ export interface PirRuleFormData {
   filters: FilterGroup;
 }
 
-// TODO Task 10: the scoring rule of an item, filled by the scoring step.
-export type PirScoringRuleFormData = Record<string, unknown>;
+export type { PirScoringRuleFormData } from './pir-scoring-rules';
+
+// The weight and the scoring rules of a criterion, set by the scoring step.
+export interface PirCriterionScoringFormData {
+  weight: number;
+  scoring_rules: PirScoringRuleFormData[];
+}
 
 // An item of the criteria step: a named rule, or a group of rules all needed (AND). Each item is a criterion.
 export interface PirItemFormData {
@@ -64,6 +70,9 @@ export interface PirCreationFormData {
   locations: FieldOption[];
   // Custom PIR: the items of the criteria step.
   items: PirItemFormData[];
+  // Threat landscape PIR: the weight and scoring rules of the criterion of each sector and location, by its id
+  // (missing: weight 1, no scoring rule).
+  tl_scoring: Record<string, PirCriterionScoringFormData>;
 }
 
 /**
@@ -83,6 +92,7 @@ export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInp
         data.sectors.map(({ value }) => value),
         data.locations.map(({ value }) => value),
         Object.fromEntries([...data.sectors, ...data.locations].map(({ value, label }) => [value, label])),
+        data.tl_scoring,
       )
     : itemsToCriteria(data.items, data.subject_types),
   pir_filters: {
