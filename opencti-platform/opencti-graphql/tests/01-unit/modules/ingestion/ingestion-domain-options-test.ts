@@ -23,6 +23,8 @@ vi.mock('../../../../src/utils/http-client', () => ({
   getHttpClient: getHttpClientMock,
 }));
 
+vi.mock('../../../../src/config/uriDenyList', () => ({ uriDenyList: () => ['*.denied.example'] }));
+
 vi.mock('../../../../src/config/conf', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/config/conf')>();
   return {
@@ -109,6 +111,26 @@ describe('Ingestion domain timeout options', () => {
     expect(getHttpClientMock).toHaveBeenCalledWith(
       expect.objectContaining({ timeout: 7777, responseType: 'arraybuffer' }),
     );
+  });
+
+  it('should check csv redirect targets against the URI deny list', async () => {
+    httpGetMock.mockResolvedValue({
+      data: Buffer.from('header\nvalue'),
+      headers: {},
+    });
+
+    const csvMapper = { skipLineChar: '#' } as any;
+    const ingestion = {
+      uri: 'http://localhost/csv',
+      authentication_type: 'none',
+      ssl_verify: false,
+    } as any;
+
+    await fetchCsvFromUrl(csvMapper, ingestion);
+
+    const { beforeRedirect } = getHttpClientMock.mock.calls[0][0];
+    expect(() => beforeRedirect({ href: 'http://feed.denied.example/csv' })).toThrow('This URI is not allowed for ingestion.');
+    expect(() => beforeRedirect({ href: 'https://mirror.example.com/csv' })).not.toThrow();
   });
 
   it('should pass timeout to json http client options', async () => {
