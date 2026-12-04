@@ -1,7 +1,7 @@
 import * as R from 'ramda';
 import moment, { type DurationInputArg2 } from 'moment/moment';
 import type { estypes } from '@elastic/elasticsearch';
-import { DatabaseError, FunctionalError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
+import { DatabaseError, FunctionalError, TYPE_LOCK_ERROR, BadUserInputError } from '../config/errors';
 import { isHistoryObject, isInternalObject } from '../schema/internalObject';
 import { isStixMetaObject } from '../schema/stixMetaObject';
 import { isStixDomainObject, isStixDomainObjectContainer } from '../schema/stixDomainObject';
@@ -575,7 +575,7 @@ export const isObjectPathTargetMultipleAttribute = (instance: BasicStoreCommon, 
     const noMultipleRestriction = Number.isNaN(Number(pathArray[pathArray.length - 1]));
     return currentAttr.multiple && noMultipleRestriction;
   }
-  throw UnsupportedError('Invalid schema pointer for partial update', { path: object_path });
+  throw BadUserInputError('Invalid schema pointer for partial update', { path: object_path });
 };
 
 export const asyncListTransformation = async <T> (
