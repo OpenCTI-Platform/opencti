@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
 import { Readable } from 'node:stream';
 import { buildZip, CUSTOM_THEME_ID, validBundleFiles } from '../../../utils/configPresetBundle';
-import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
+import { createUploadFromBuffer, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
 import { USER_EDITOR } from '../../../utils/testQuery';
+import { previewConfigPresetAsAdmin } from '../../../utils/configPresetPreview';
 import { downloadFile } from '../../../../src/database/raw-file-storage';
 
 const UPLOAD_MUTATION = gql`
@@ -15,30 +16,29 @@ const UPLOAD_MUTATION = gql`
   }
 `;
 
-const PREVIEW_QUERY = gql`
-  query ConfigPresetImportTestPreview($file_id: ID!) {
-    configPresetImportPreview(file_id: $file_id) {
-      bundle_name
-      openCTI_version
-      generated_at
-      ignored
-      types {
-        key
-        label
-        group { key }
-        items {
-          key
-          label
-          translatable
-          isDefault
-          exists
-          conflict
-          fields { key value }
-          dependsOn { type key }
-        }
-      }
+const PREVIEW_FIELDS = `
+  bundle_name
+  openCTI_version
+  generated_at
+  ignored
+  types {
+    key
+    label
+    group { key }
+    items {
+      key
+      label
+      translatable
+      isDefault
+      exists
+      conflict
+      fields { key value }
+      dependsOn { type key }
     }
   }
+`;
+const PREVIEW_START_MUTATION = gql`
+  mutation ConfigPresetImportTestPreviewStart($file_id: ID!) { configPresetImportPreviewStart(file_id: $file_id) { run_id } }
 `;
 
 const EXPORT_MUTATION = gql`
@@ -54,7 +54,7 @@ const upload = async (content: Buffer, name = 'bundle.zip') => {
   return result.data?.configPresetImportUpload.id as string;
 };
 
-const preview = (fileId: string) => queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } });
+const preview = (fileId: string) => previewConfigPresetAsAdmin(fileId, PREVIEW_FIELDS);
 const readZip = async (fileId: string) => {
   const stream = (await downloadFile(fileId)) as Readable;
   const chunks: Buffer[] = [];
@@ -71,9 +71,8 @@ describe('Config preset import: upload and preview', () => {
     expect(fileId).toMatch(/^config_preset\/import\/[0-9a-f-]{36}\/bundle\.zip$/);
     expect((await readZip(fileId)).equals(zip)).toBe(true);
 
-    const { data, errors } = await preview(fileId);
+    const { preview: result, errors } = await preview(fileId);
     expect(errors).toBeUndefined();
-    const result = data?.configPresetImportPreview;
     expect(result.bundle_name).toEqual('Test bundle');
     expect(result.ignored).toEqual([]);
     expect(result.types.map((type: { key: string }) => type.key)).toEqual(['platform', 'branding', 'messages']);
@@ -119,15 +118,15 @@ describe('Config preset import: upload and preview', () => {
     });
     const zip = await readZip(exported.data?.configPresetExport.id);
     const fileId = await upload(zip, 'exported.zip');
-    const { data, errors } = await preview(fileId);
+    const { preview: result, errors } = await preview(fileId);
     expect(errors).toBeUndefined();
-    expect(data?.configPresetImportPreview.types.map((type: { key: string }) => type.key)).toEqual(['platform', 'hiddenEntityTypes']);
-    expect(data?.configPresetImportPreview.ignored).toEqual([]);
+    expect(result.types.map((type: { key: string }) => type.key)).toEqual(['platform', 'hiddenEntityTypes']);
+    expect(result.ignored).toEqual([]);
   });
 
   it('refuses the upload and the preview to a user without BYPASS', async () => {
     const fileId = await upload(await buildZip(validBundleFiles()));
-    await queryAsUserIsExpectedForbidden(USER_EDITOR, { query: PREVIEW_QUERY, variables: { file_id: fileId } });
+    await queryAsUserIsExpectedForbidden(USER_EDITOR, { query: PREVIEW_START_MUTATION, variables: { file_id: fileId } });
     await queryAsUserIsExpectedForbidden(USER_EDITOR, { query: UPLOAD_MUTATION, variables: { file: createUploadFromBuffer(Buffer.from('x'), 'x.zip') } });
   });
 });
