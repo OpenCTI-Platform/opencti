@@ -379,9 +379,8 @@ jobs:
     timeout-minutes: 50
     needs: [validate]
     steps:
+      # Workflow revision, not the tag: a dispatch for an older tag still needs the actions and scripts below
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.validate.outputs.commit_sha }}
 
       - name: Wait for connectors manifest of the tag
         env:
@@ -574,14 +573,19 @@ jobs:
     timeout-minutes: 60
     needs: [validate, wait-connectors, build-builder]
     steps:
+      # The workflow revision first: a dispatch for an older tag has no wait-pycti-on-pypi action in its sources
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.validate.outputs.commit_sha }}
+          sparse-checkout: .github/actions
 
       # "yarn install:python" below installs pycti from this runner
       - uses: ./.github/actions/wait-pycti-on-pypi
         with:
           version: ${{ needs.validate.outputs.pycti_version }}
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.validate.outputs.commit_sha }}
 
       - name: Download builder image
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
