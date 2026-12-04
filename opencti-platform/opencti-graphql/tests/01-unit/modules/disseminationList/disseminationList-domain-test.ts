@@ -175,11 +175,11 @@ describe('sendToDisseminationList', () => {
     expect(Smtp.sendMail).not.toHaveBeenCalled();
   });
 
-  it('throws an UnsupportedError when the target entity cannot be found', async () => {
+  it('answers not found when the target entity cannot be found', async () => {
     vi.mocked(MiddlewareLoader.internalLoadById).mockResolvedValue(undefined as any);
 
     await expect(sendToDisseminationList(mockContext, mockUser, 'dissemination-list-id', makeInput()))
-      .rejects.toThrow(/Cant find base element of dissemination/);
+      .rejects.toMatchObject({ message: 'Cant find base element of dissemination', extensions: { code: 'RESOURCE_NOT_FOUND', data: { http_status: 404 } } });
     expect(Smtp.sendMail).not.toHaveBeenCalled();
   });
 

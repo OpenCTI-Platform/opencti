@@ -20,7 +20,7 @@ import { type DisseminationListAddInput, type DisseminationListSendInput, type E
 import { type BasicStoreEntityDisseminationList, ENTITY_TYPE_DISSEMINATION_LIST, type StoreEntityDisseminationList } from './disseminationList-types';
 import { completeContextDataForEntity, publishUserAction, type UserDisseminateActionContextData } from '../../listener/UserActionListener';
 import conf, { logApp } from '../../config/conf';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { FunctionalError, ResourceNotFoundError, UnsupportedError } from '../../config/errors';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { createInternalObject, deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import { downloadFile, getFileContent } from '../../database/raw-file-storage';
@@ -91,7 +91,7 @@ export const sendDisseminationEmail = async (
     try {
       const stream = await downloadFile(file.id);
       if (!stream) {
-        throw UnsupportedError('File not found in storage', { id: file.id });
+        throw ResourceNotFoundError('File not found in storage', { id: file.id });
       }
       attachmentListForSendMail.push({ filename: file.name, content: stream });
     } catch (err) {
@@ -140,7 +140,7 @@ export const sendToDisseminationList = async (context: AuthContext, user: AuthUs
   }
   // context entity is mandatory
   if (!data) {
-    throw UnsupportedError('Cant find base element of dissemination', { entity_id });
+    throw ResourceNotFoundError('Cant find base element of dissemination', { entity_id });
   }
 
   const { emails } = disseminationList;

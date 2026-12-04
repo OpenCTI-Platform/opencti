@@ -28,7 +28,7 @@ import { ENTITY_TYPE_PLAYBOOK } from './playbook-types';
 import { PLAYBOOK_COMPONENTS, type StreamConfiguration } from './playbook-components';
 import xtmOneClient from '../xtm/one/xtm-one-client';
 import { getEnrollmentEligibility, excludeEntitiesByIds, matchPlaybooksToEntities, type StixFilterMatchFn, ENROLLMENT_PLAYBOOK_EVALUATION_LIMIT } from './playbook-enrollment';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { FunctionalError, ResourceNotFoundError, UnsupportedError } from '../../config/errors';
 import { type BasicStoreEntityOrganization, ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../organization/organization-types';
 import { isStixMatchFilterGroup } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { registerConnectorQueues, unregisterConnector } from '../connector/connector-rabbitmq';
@@ -364,7 +364,7 @@ export const playbookAddNode = async (context: AuthContext, user: AuthUser, id: 
   const definition = JSON.parse(playbook.playbook_definition ?? '{}') as ComponentDefinition;
   const relatedComponent = PLAYBOOK_COMPONENTS[input.component_id];
   if (!relatedComponent) {
-    throw UnsupportedError('Playbook related component not found', { input });
+    throw ResourceNotFoundError('Playbook related component not found', { input });
   }
   assertNodeConfigurationIsComplete(relatedComponent, config);
   const existingEntryPoint = definition.nodes.find((n) => PLAYBOOK_COMPONENTS[n.component_id]?.is_entry_point);
@@ -447,7 +447,7 @@ export const playbookReplaceNode = async (
   const definition = JSON.parse(playbook.playbook_definition) as ComponentDefinition;
   const relatedComponent = PLAYBOOK_COMPONENTS[input.component_id];
   if (!relatedComponent) {
-    throw UnsupportedError('Playbook related component not found', { id: input.component_id });
+    throw ResourceNotFoundError('Playbook related component not found', { id: input.component_id });
   }
   assertNodeConfigurationIsComplete(relatedComponent, config);
   const existingEntryPoint = definition.nodes.filter((n) => n.id !== nodeId).find((n) => PLAYBOOK_COMPONENTS[n.component_id]?.is_entry_point);
@@ -457,7 +457,7 @@ export const playbookReplaceNode = async (
   // We need to re-compute port mapping
   const oldComponentId = definition.nodes.filter((n) => n.id === nodeId).at(0)?.component_id;
   if (!oldComponentId) {
-    throw UnsupportedError('Old component not found');
+    throw ResourceNotFoundError('Old component not found');
   }
   const oldComponent = PLAYBOOK_COMPONENTS[oldComponentId];
   if (oldComponent.ports.length > relatedComponent.ports.length) {
@@ -507,7 +507,7 @@ export const playbookInsertNode = async (
   const definition = JSON.parse(playbook.playbook_definition) as ComponentDefinition;
   const relatedComponent = PLAYBOOK_COMPONENTS[input.component_id];
   if (!relatedComponent) {
-    throw UnsupportedError('Playbook related component not found', { id: input.component_id });
+    throw ResourceNotFoundError('Playbook related component not found', { id: input.component_id });
   }
   assertNodeConfigurationIsComplete(relatedComponent, config);
   const existingEntryPoint = definition.nodes.find((n) => PLAYBOOK_COMPONENTS[n.component_id]?.is_entry_point);
@@ -636,7 +636,7 @@ export const playbookAddLink = async (context: AuthContext, user: AuthUser, id: 
   // Check from consistency
   const node = definition.nodes.find((n) => n.id === input.from_node);
   if (!node) {
-    throw UnsupportedError('Playbook link node from not found', { id: input.from_node });
+    throw ResourceNotFoundError('Playbook link node from not found', { id: input.from_node });
   }
   const nodePort = PLAYBOOK_COMPONENTS[node.component_id].ports.find((p) => p.id === input.from_port);
   if (!nodePort || nodePort.type === 'in') {
@@ -650,7 +650,7 @@ export const playbookAddLink = async (context: AuthContext, user: AuthUser, id: 
   // Check to consistency
   const toNode = definition.nodes.find((n) => n.id === input.to_node);
   if (!toNode) {
-    throw UnsupportedError('Playbook link node from not found', { id: input.to_node });
+    throw ResourceNotFoundError('Playbook link node from not found', { id: input.to_node });
   }
   // Build the link
   const linkId = uuidv4();
