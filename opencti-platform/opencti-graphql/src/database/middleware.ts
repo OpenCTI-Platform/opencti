@@ -2860,6 +2860,7 @@ const updateAttributeRaw = async (
             aliases.push(aliasedInstance.name);
           }
           const uniqAliases = R.uniqBy((e) => normalizeName(e), aliases).filter((a) => a !== askedModificationName);
+          aliases = uniqAliases;
           if (aliasesInput) { // If aliases input also exists
             aliasesInput.value = uniqAliases;
           } else { // We need to create an extra input getting existing aliases
