@@ -18,13 +18,13 @@ interface HistoryDrawerProps {
 }
 
 const historyDrawerQuery = graphql`
-  query HistoryDrawerQuery($id: ID!, $tz: String, $locale: String, $unit_system: String) {
+  query HistoryDrawerQuery($id: ID!, $tz: String, $locale: String, $unit_system: String, $date_format: DateFormat, $time_format: TimeFormat) {
     log(id: $id) {
       id
       user {
         name
       }
-      context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
+      context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
         entity_type
         message
         changes {

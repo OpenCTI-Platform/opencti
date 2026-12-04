@@ -1362,7 +1362,7 @@ describe('meUser specific resolvers', async () => {
     expect(queryResult.data?.meEdit.language).toEqual('en-us');
   });
 
-  it('User should update the date and time display of tables', async () => {
+  it('User should update the date and time display', async () => {
     const ME_EDIT_DATE_DISPLAY = gql`
       mutation meEdit($input: [EditInput]!, $password: String) {
         meEdit(input: $input, password: $password) {
@@ -1378,6 +1378,19 @@ describe('meUser specific resolvers', async () => {
     });
     expect(queryResult.data?.meEdit.date_format).toEqual('iso');
     expect(queryResult.data?.meEdit.time_format).toEqual('seconds');
+    // Day-first and month-first dates, 12-hour times
+    queryResult = await queryAsUserWithSuccess(USER_EDITOR, {
+      query: ME_EDIT_DATE_DISPLAY,
+      variables: { input: [{ key: 'date_format', value: 'dmy_dot' }, { key: 'time_format', value: 'seconds_12h' }] },
+    });
+    expect(queryResult.data?.meEdit.date_format).toEqual('dmy_dot');
+    expect(queryResult.data?.meEdit.time_format).toEqual('seconds_12h');
+    // "none" (date only) is no longer offered, and still accepted on save
+    queryResult = await queryAsUserWithSuccess(USER_EDITOR, {
+      query: ME_EDIT_DATE_DISPLAY,
+      variables: { input: [{ key: 'time_format', value: 'none' }] },
+    });
+    expect(queryResult.data?.meEdit.time_format).toEqual('none');
     // Back to the platform display
     queryResult = await queryAsUserWithSuccess(USER_EDITOR, {
       query: ME_EDIT_DATE_DISPLAY,
@@ -1387,7 +1400,7 @@ describe('meUser specific resolvers', async () => {
     expect(queryResult.data?.meEdit.time_format).toEqual('auto');
   });
 
-  it('User should NOT update the time display of tables with an unsupported value', async () => {
+  it('User should NOT update the time display with an unsupported value', async () => {
     await queryAsUserIsExpectedError(USER_EDITOR, {
       query: ME_EDIT,
       variables: { input: [{ key: 'time_format', value: 'hours' }] },

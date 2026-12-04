@@ -3974,7 +3974,11 @@ enum DataSourcesOrdering {
 
 enum DateFormat {
   auto
+  dmy_dash
+  dmy_dot
+  dmy_slash
   iso
+  mdy_slash
 }
 
 """
@@ -8557,7 +8561,7 @@ enum LocationsOrdering {
 }
 
 type Log {
-  context_data(locale: String, tz: String, unit_system: String): ContextData
+  context_data(date_format: DateFormat, locale: String, time_format: TimeFormat, tz: String, unit_system: String): ContextData
   context_uri: String
   entity_type: String
   event_scope: String
@@ -16747,8 +16751,10 @@ enum ThreatActorsOrdering {
 enum TimeFormat {
   auto
   minutes
+  minutes_12h
   none
   seconds
+  seconds_12h
 }
 
 type TimeSeries {

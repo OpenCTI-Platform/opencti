@@ -41,7 +41,7 @@ const pirHistoryLogFragment = graphql`
       name
     }
     entity_type
-    context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
+    context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
       entity_id
       entity_type
       entity_name
@@ -102,6 +102,8 @@ const pirHistoryLogsQuery = graphql`
     $tz: String
     $locale: String
     $unit_system: String
+    $date_format: DateFormat
+    $time_format: TimeFormat
   ) {
     ...PirHistoryLogsFragment
     @arguments(
