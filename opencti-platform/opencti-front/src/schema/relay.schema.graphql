@@ -8974,6 +8974,7 @@ type ManagerContractConfiguration {
 }
 
 type ManagerContractExcerpt {
+  error_observability: Boolean
   logo: String!
   slug: String!
   title: String!

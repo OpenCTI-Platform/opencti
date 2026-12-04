@@ -157,6 +157,51 @@ describe('catalog-sync-domain', () => {
     );
   });
 
+  it('should index error_observability only for the contracts that declare it', async () => {
+    const contract = (slug: string, extra: Record<string, unknown> = {}) => ({
+      id: `${slug}-1.0.0`,
+      title: slug,
+      slug,
+      description: 'desc',
+      short_description: 'short',
+      logo: null,
+      use_cases: [],
+      verified: true,
+      last_verified_date: null,
+      playbook_supported: false,
+      max_confidence_level: 50,
+      support_version: null,
+      subscription_link: null,
+      source_code: '',
+      manager_supported: true,
+      container_version: '1.0.0',
+      container_image: `opencti/connector-${slug}`,
+      container_type: 'EXTERNAL_IMPORT',
+      config_schema: { $schema: '', $id: '', type: 'object', properties: {}, required: [], additionalProperties: true },
+      license_type: null,
+      solution_categories: [],
+      contact: null,
+      ...extra,
+    });
+    const absent = contract('absent', { error_observability: null });
+    const declaredFalse = contract('declared-false', { error_observability: false });
+    const updated = contract('updated', { error_observability: null });
+    mockFetchSourceCatalog.mockResolvedValue({ ...buildSourceCatalog('embedded-catalog'), contracts: [absent, declaredFalse, updated] });
+    mockFindCatalogByCatalogId.mockResolvedValue({ catalog_id: 'embedded-catalog', revision: 'previous-revision', _index: 'opencti_internal_objects-000001' });
+    mockFindCatalogContractsByCatalogId.mockResolvedValue(new Map([
+      ['updated-1.0.0', { id: 'updated-internal', internal_id: 'updated-internal', contract_id: 'updated-1.0.0', content_hash: 'stale-hash', error_observability: true }],
+    ]));
+
+    await synchronizeCatalogs({ source: 'test' } as any, { id: 'user-1' } as any);
+
+    const creations = mockInsertCatalogContracts.mock.calls[0][2];
+    expect(creations.find((c: any) => c.slug === 'absent')).not.toHaveProperty('error_observability');
+    expect(creations.find((c: any) => c.slug === 'declared-false').error_observability).toBe(false);
+    // The update indexes the whole document again: leaving the key out drops the value the source no longer declares
+    const updates = mockUpdateCatalogContracts.mock.calls[0][2];
+    expect(updates[0]).not.toHaveProperty('error_observability');
+  });
+
   it('should include custom sources and deduplicate by uri', async () => {
     mockConfGet.mockImplementation((key: string) => {
       if (key === 'redis:ca') return [];

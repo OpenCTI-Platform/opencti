@@ -42,6 +42,8 @@ export interface IngestionConnector {
   subscription_link: string;
   source_code: string;
   manager_supported: boolean;
+  // Optional: only the connectors that declare it in their manifest carry it
+  error_observability?: boolean | null;
   container_version: string;
   versions?: Array<{
     version: string;
