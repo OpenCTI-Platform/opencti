@@ -16,6 +16,7 @@ const relationshipId3 = 'ab143b66-5c8c-4584-b378-a00e03fccd8c';
  */
 const buildExplanation = (criterionId: string, elementIds: string[]): PirExplanation => ({
   criterion: { id: criterionId },
+  scoring_rule_ids: [],
   dependencies: elementIds.map((elementId) => ({ element_id: elementId })),
 });
 
@@ -150,6 +151,112 @@ describe('Pir utilities: serializePir() and parsePir()', () => {
       .toEqual(pirInput.pir_criteria.map((criterion) => criterion.rules.map((rule) => rule.filters)));
     expect(parsed.pir_criteria[0]).toMatchObject({ weight: 2, subject_types: ['Malware'], mode: 'and' });
     expect(parsed.pir_criteria[0].rules[1].subject_side).toEqual('from');
+  });
+});
+
+describe('Pir utilities: serializePir() and parsePir() with names and scoring rules', () => {
+  const propertyFilters = {
+    mode: FilterMode.And,
+    filterGroups: [],
+    filters: [{ key: ['malware_types'], values: ['ransomware'] }],
+  };
+  const ruleFilters = {
+    mode: FilterMode.And,
+    filterGroups: [],
+    filters: [{ key: ['entity_type'], values: ['Malware'] }],
+  };
+  const pirInput = {
+    name: 'PIR',
+    pir_rescan_days: 30,
+    pir_filters: { mode: FilterMode.And, filterGroups: [], filters: [] },
+    pir_criteria: [
+      {
+        id: 'c1',
+        name: 'Ransomware targeting us',
+        weight: 2,
+        subject_types: ['Malware'],
+        mode: FilterMode.And,
+        rules: [{ name: 'Is a malware', kind: 'entity', filters: ruleFilters }],
+        scoring_rules: [
+          { id: 's1', points: 5, applies_to_type: 'Malware', condition: { kind: 'property', filters: propertyFilters } },
+          {
+            points: 3,
+            condition: { kind: 'link', relationship_type: 'targets', direction: 'from', target_ids: ['target-1'] },
+          },
+          {
+            points: -2,
+            condition: {
+              kind: 'path',
+              relationship_type: 'uses',
+              direction: 'to',
+              intermediate_type: 'Intrusion-Set',
+              second_relationship_type: 'targets',
+              target_ids: ['target-2'],
+            },
+          },
+        ],
+      },
+      {
+        weight: 1,
+        subject_types: ['Intrusion-Set'],
+        mode: FilterMode.Or,
+        rules: [{ kind: 'entity', filters: ruleFilters }],
+      },
+    ],
+  } as unknown as PirAddInput;
+
+  it('serializePir keeps a criterion id given in the input and generates one otherwise', () => {
+    const [first, second] = serializePir(pirInput).pir_criteria;
+    expect(first.id).toEqual('c1');
+    expect(second.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  });
+
+  it('serializePir keeps the names of criteria and rules, the criterion name defaulting to an empty string', () => {
+    const [first, second] = serializePir(pirInput).pir_criteria;
+    expect(first.name).toEqual('Ransomware targeting us');
+    expect(first.rules[0]).toEqual({ name: 'Is a malware', kind: 'entity', filters: JSON.stringify(ruleFilters) });
+    expect(second.name).toEqual('');
+    expect(second.rules[0]).toEqual({ kind: 'entity', filters: JSON.stringify(ruleFilters) });
+  });
+
+  it('serializePir keeps a scoring rule id given in the input, generates one otherwise and stringifies property filters', () => {
+    const [first, second] = serializePir(pirInput).pir_criteria;
+    const [property, link, path] = first.scoring_rules;
+    expect(property).toEqual({
+      id: 's1',
+      points: 5,
+      applies_to_type: 'Malware',
+      condition: { kind: 'property', filters: JSON.stringify(propertyFilters) },
+    });
+    expect(link.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    expect(link).toMatchObject({
+      points: 3,
+      applies_to_type: null,
+      condition: { kind: 'link', relationship_type: 'targets', direction: 'from', target_ids: ['target-1'] },
+    });
+    expect(path.condition).toEqual({
+      kind: 'path',
+      relationship_type: 'uses',
+      direction: 'to',
+      intermediate_type: 'Intrusion-Set',
+      second_relationship_type: 'targets',
+      target_ids: ['target-2'],
+    });
+    expect(second.scoring_rules).toEqual([]);
+  });
+
+  it('parsePir parses property filters back and defaults name and scoring rules on stored criteria without them', () => {
+    const parsed = parsePir(serializePir(pirInput) as unknown as BasicStoreEntityPir);
+    expect(parsed.pir_criteria[0].scoring_rules[0].condition).toEqual({ kind: 'property', filters: propertyFilters });
+    expect(parsed.pir_criteria[0].scoring_rules[1].condition.kind).toEqual('link');
+
+    const stored = {
+      ...serializePir(pirInput),
+      pir_criteria: [{ id: 'old', weight: 1, subject_types: ['Malware'], mode: 'and', rules: [{ kind: 'entity', filters: JSON.stringify(ruleFilters) }] }],
+    } as unknown as BasicStoreEntityPir;
+    const [old] = parsePir(stored).pir_criteria;
+    expect(old.name).toEqual('');
+    expect(old.scoring_rules).toEqual([]);
   });
 });
 

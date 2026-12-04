@@ -44,6 +44,7 @@ export const toPirDecisionInputs = (decisions: PirDecision[]): PirDecisionInput[
     explanations: decision.flag.map((explanation) => ({
       criterion_id: explanation.criterion.id,
       dependencies: explanation.dependencies,
+      scoring_rule_ids: explanation.scoring_rule_ids,
     })),
     unflagCriterionIds: decision.unflagCriterionIds,
   }));
@@ -106,6 +107,7 @@ export const planPirDecisionWrites = (
     const replacing: PirExplanation[] = entry.explanations.map((explanation) => ({
       criterion: { id: explanation.criterion_id },
       dependencies: explanation.dependencies,
+      scoring_rule_ids: explanation.scoring_rule_ids ?? [],
     }));
     const explanations = replacePirExplanations(
       relation?.pir_explanation ?? [],

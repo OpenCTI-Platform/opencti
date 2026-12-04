@@ -14,7 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import type { AuthContext, AuthUser } from '../../types/user';
-import type { PirCriterionInput, PirRuleInput } from '../../generated/graphql';
+import type { PirCriterionInput, PirRuleInput, PirScoringRuleInput } from '../../generated/graphql';
 import { FunctionalError } from '../../config/errors';
 import { isStixCoreObject } from '../../schema/stixCoreObject';
 import { isStixDomainObjectContainer } from '../../schema/stixDomainObject';
@@ -164,6 +164,66 @@ const validatePirRuleDepth = (rule: PirRuleInput, criterionPosition: number) => 
 };
 
 /**
+ * Validate one scoring rule, throws on the first violation.
+ *
+ * @param scoringRule The scoring rule to validate.
+ * @param subjectTypes The subject types of the criterion holding the scoring rule.
+ * @param rulePosition The 1-based position of the scoring rule in its criterion.
+ * @param criterionPosition The 1-based position of the criterion.
+ */
+const validatePirScoringRule = (scoringRule: PirScoringRuleInput, subjectTypes: string[], rulePosition: number, criterionPosition: number) => {
+  const prefix = `Scoring rule ${rulePosition} of criterion ${criterionPosition}`;
+  const position = { criterion: criterionPosition, scoring_rule: rulePosition };
+  const { points, applies_to_type: appliesToType, condition } = scoringRule;
+  if (points === 0) {
+    throw FunctionalError(`${prefix} must add or remove points`, position);
+  }
+  if (appliesToType && !subjectTypes.includes(appliesToType)) {
+    throw FunctionalError(`${prefix} applies to ${appliesToType}, which is not a subject type of the criterion`, { ...position, applies_to_type: appliesToType });
+  }
+  if (condition.kind === 'property') {
+    if (!condition.filters || !isFilterGroupNotEmpty(condition.filters)) {
+      throw FunctionalError(`${prefix} needs filters`, position);
+    }
+    checkFiltersFormat(condition.filters);
+    return;
+  }
+  // link and path
+  if (!condition.relationship_type) {
+    throw FunctionalError(`${prefix} needs a relationship type`, position);
+  }
+  if (!condition.target_ids || condition.target_ids.length === 0) {
+    throw FunctionalError(`${prefix} needs at least one target`, position);
+  }
+  if (condition.kind === 'path') {
+    if (!condition.intermediate_type) {
+      throw FunctionalError(`${prefix} needs an intermediate type`, position);
+    }
+    if (!condition.second_relationship_type) {
+      throw FunctionalError(`${prefix} needs a second relationship type`, position);
+    }
+  }
+};
+
+/**
+ * Validate the scoring rules of the criteria of a PIR, throws a FunctionalError on the first violation:
+ * - points other than 0;
+ * - applies_to_type, when set, is one of the subject types of the criterion;
+ * - a property condition has a non-empty, well formed filter group;
+ * - a link or path condition has a relationship type and at least one target;
+ * - a path condition also has an intermediate type and a second relationship type.
+ *
+ * @param criteria The criteria holding the scoring rules.
+ */
+export const validatePirScoringRules = (criteria: PirCriterionInput[]): void => {
+  criteria.forEach((criterion, criterionIndex) => {
+    (criterion.scoring_rules ?? []).forEach((scoringRule, ruleIndex) => {
+      validatePirScoringRule(scoringRule, criterion.subject_types, ruleIndex + 1, criterionIndex + 1);
+    });
+  });
+};
+
+/**
  * Validate the criteria of a PIR at creation, throws a FunctionalError on the first violation:
  * - at least one criterion, and at least one rule per criterion;
  * - non-empty subject_types holding entity types only;
@@ -172,7 +232,8 @@ const validatePirRuleDepth = (rule: PirRuleInput, criterionPosition: number) => 
  * - every relationship rule names a relationship type, and the schema allows each
  *   subject type on the subject side of that relationship type (sightings are not restricted);
  * - no regardingOf or dynamicRegardingOf carrying a condition on the related entity, and no condition more than one
- *   step away from the related entity (a dynamicFrom / dynamicTo inside a dynamicFrom / dynamicTo).
+ *   step away from the related entity (a dynamicFrom / dynamicTo inside a dynamicFrom / dynamicTo);
+ * - well formed scoring rules (see validatePirScoringRules).
  *
  * @param _context To call internal stuff.
  * @param _user The user creating the PIR.
@@ -197,4 +258,5 @@ export const validatePirCriteria = async (_context: AuthContext, _user: AuthUser
     criterion.rules.forEach((rule) => validatePirRule(rule, criterion.subject_types));
     criterion.rules.forEach((rule) => validatePirRuleDepth(rule, index + 1));
   });
+  validatePirScoringRules(criteria);
 };

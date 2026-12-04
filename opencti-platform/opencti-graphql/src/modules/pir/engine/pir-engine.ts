@@ -91,6 +91,7 @@ export const toPirFlagElementInput = (decision: PirDecision): PirFlagElementInpu
   explanations: decision.flag.map((explanation) => ({
     criterion_id: explanation.criterion.id,
     dependencies: explanation.dependencies,
+    scoring_rule_ids: explanation.scoring_rule_ids,
   })),
 });
 
@@ -668,6 +669,7 @@ const isOwnObjectOf = (rule: ParsedPirRule, candidateId: string, source: Candida
  */
 export const toExplanation = (criterionId: string, evidence: Evidence[]): PirExplanation => ({
   criterion: { id: criterionId },
+  scoring_rule_ids: [],
   dependencies: R.uniqBy((dependency) => dependency.element_id, evidence.map((item) => ({
     element_id: item.elementId,
     author_id: item.authorId ?? null,

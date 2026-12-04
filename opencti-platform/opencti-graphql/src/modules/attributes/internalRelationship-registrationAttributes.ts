@@ -63,6 +63,17 @@ export const pirExplanation: AttributeDefinition = {
         },
       ],
     },
+    {
+      name: 'scoring_rule_ids',
+      label: 'PIR explanations scoring rule IDs',
+      type: 'string',
+      format: 'short',
+      editDefault: false,
+      mandatoryType: 'no',
+      multiple: true,
+      upsert: true,
+      isFilterable: false,
+    },
   ],
 };
 

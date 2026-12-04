@@ -14,10 +14,18 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { v4 as uuidv4 } from 'uuid';
-import { type BasicStoreEntityPir, type ParsedPir, type PirCriterion, type PirExplanation } from './pir-types';
+import {
+  type BasicStoreEntityPir,
+  type ParsedPir,
+  type ParsedPirScoringCondition,
+  type PirCriterion,
+  type PirExplanation,
+  type PirScoringCondition,
+  type PirScoringDirection,
+} from './pir-types';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { internalLoadById } from '../../database/middleware-loader';
-import { type FilterGroup, type PirAddInput, PirType } from '../../generated/graphql';
+import { type FilterGroup, type PirAddInput, type PirScoringConditionInput, PirType } from '../../generated/graphql';
 import { elUpdate } from '../../database/engine';
 import { extractFilterGroupValues } from '../../utils/filtering/filtering-utils';
 import {
@@ -32,6 +40,19 @@ import {
 } from '../../utils/filtering/filtering-constants';
 
 /**
+ * Parse the filters of a property scoring condition, saved as string in elastic.
+ *
+ * @param condition The stored condition.
+ * @returns The condition with parsed filters.
+ */
+const parsePirScoringCondition = (condition: PirScoringCondition): ParsedPirScoringCondition => {
+  if (condition.kind === 'property') {
+    return { kind: 'property', filters: JSON.parse(condition.filters) as FilterGroup };
+  }
+  return condition;
+};
+
+/**
  * Helper function to parse filters that are saved as string in elastic.
  *
  * @param pir The Pir to parse.
@@ -43,9 +64,15 @@ export const parsePir = (pir: BasicStoreEntityPir): ParsedPir => {
     pir_filters: JSON.parse(pir.pir_filters),
     pir_criteria: pir.pir_criteria.map((criterion) => ({
       ...criterion,
+      // The criteria stored before names and scoring rules existed have neither.
+      name: criterion.name ?? '',
       rules: criterion.rules.map((rule) => ({
         ...rule,
         filters: JSON.parse(rule.filters) as FilterGroup,
+      })),
+      scoring_rules: (criterion.scoring_rules ?? []).map((scoringRule) => ({
+        ...scoringRule,
+        condition: parsePirScoringCondition(scoringRule.condition),
       })),
     })),
   };
@@ -82,22 +109,60 @@ export const extractPirReferencedIds = (pir: ParsedPir): string[] => {
 };
 
 /**
+ * Keep the fields of a scoring condition input that its kind uses, the filters of a property
+ * condition are saved as string. The input is expected to be validated.
+ *
+ * @param condition The condition input.
+ * @returns The condition ready to be stored.
+ */
+const serializePirScoringCondition = (condition: PirScoringConditionInput): PirScoringCondition => {
+  if (condition.kind === 'property') {
+    return { kind: 'property', filters: JSON.stringify(condition.filters) };
+  }
+  const link = {
+    relationship_type: condition.relationship_type ?? '',
+    direction: (condition.direction ?? 'either') as PirScoringDirection,
+    target_ids: condition.target_ids ?? [],
+  };
+  if (condition.kind === 'link') {
+    return { kind: 'link', ...link };
+  }
+  return {
+    kind: 'path',
+    relationship_type: link.relationship_type,
+    direction: link.direction,
+    intermediate_type: condition.intermediate_type ?? '',
+    second_relationship_type: condition.second_relationship_type ?? '',
+    target_ids: link.target_ids,
+  };
+};
+
+/**
  * Helper function to serialize a Pir input before saving it: filters are saved as string,
- * every criterion gets an id and the Pir type defaults to THREAT_LANDSCAPE.
+ * every criterion and scoring rule keeps the id it is given or gets a new one, and the Pir type
+ * defaults to THREAT_LANDSCAPE.
  *
  * @param pir The Pir input to serialize.
  * @returns The Pir input ready to be stored.
  */
 export const serializePir = (pir: PirAddInput) => {
   const pirCriteria: PirCriterion[] = pir.pir_criteria.map((criterion) => ({
-    id: uuidv4(),
+    id: criterion.id ?? uuidv4(),
+    name: criterion.name ?? '',
     weight: criterion.weight,
     subject_types: criterion.subject_types,
     mode: criterion.mode,
     rules: criterion.rules.map((rule) => ({
+      ...(rule.name ? { name: rule.name } : {}),
       kind: rule.kind,
       ...(rule.subject_side ? { subject_side: rule.subject_side } : {}),
       filters: JSON.stringify(rule.filters),
+    })),
+    scoring_rules: (criterion.scoring_rules ?? []).map((scoringRule) => ({
+      id: scoringRule.id ?? uuidv4(),
+      points: scoringRule.points,
+      applies_to_type: scoringRule.applies_to_type ?? null,
+      condition: serializePirScoringCondition(scoringRule.condition),
     })),
   }));
 

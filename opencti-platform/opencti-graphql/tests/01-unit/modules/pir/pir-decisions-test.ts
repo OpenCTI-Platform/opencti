@@ -25,6 +25,7 @@ const PIR = {
 const buildInputExplanation = (criterionId: string, elementId: string) => ({
   criterion_id: criterionId,
   dependencies: [{ element_id: elementId }],
+  scoring_rule_ids: [],
 });
 
 /**
@@ -36,6 +37,7 @@ const buildInputExplanation = (criterionId: string, elementId: string) => ({
  */
 const buildExplanation = (criterionId: string, elementId: string): PirExplanation => ({
   criterion: { id: criterionId },
+  scoring_rule_ids: [],
   dependencies: [{ element_id: elementId }],
 });
 

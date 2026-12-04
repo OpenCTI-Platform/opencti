@@ -11289,14 +11289,19 @@ type PirConnection {
 type PirCriterion {
   id: ID!
   mode: FilterMode!
+  name: String!
   rules: [PirRule!]!
+  scoring_rules: [PirScoringRule!]!
   subject_types: [String!]!
   weight: Int!
 }
 
 input PirCriterionInput {
+  id: ID
   mode: FilterMode!
+  name: String
   rules: [PirRuleInput!]!
+  scoring_rules: [PirScoringRuleInput!]
   subject_types: [String!]!
   weight: Int!
 }
@@ -11325,6 +11330,7 @@ type PirEdge {
 type PirExplanation {
   criterion: PirExplanationCriterion!
   dependencies: [PirDependency!]!
+  scoring_rule_ids: [String!]!
 }
 
 type PirExplanationCriterion {
@@ -11334,6 +11340,7 @@ type PirExplanationCriterion {
 input PirExplanationInput {
   criterion_id: ID!
   dependencies: [PirDependencyInput!]!
+  scoring_rule_ids: [String!]
 }
 
 input PirFlagElementInput {
@@ -11431,12 +11438,14 @@ enum PirRescanStatus {
 type PirRule {
   filters: String!
   kind: PirRuleKind!
+  name: String
   subject_side: PirSubjectSide
 }
 
 input PirRuleInput {
   filters: FilterGroup!
   kind: PirRuleKind!
+  name: String
   subject_side: PirSubjectSide
 }
 
@@ -11449,6 +11458,52 @@ enum PirRuleKind {
 type PirScore {
   pir_id: ID!
   pir_score: Int!
+}
+
+type PirScoringCondition {
+  direction: PirScoringDirection
+  filters: String
+  intermediate_type: String
+  kind: PirScoringConditionKind!
+  relationship_type: String
+  second_relationship_type: String
+  target_ids: [String!]
+}
+
+input PirScoringConditionInput {
+  direction: PirScoringDirection
+  filters: FilterGroup
+  intermediate_type: String
+  kind: PirScoringConditionKind!
+  relationship_type: String
+  second_relationship_type: String
+  target_ids: [String!]
+}
+
+enum PirScoringConditionKind {
+  link
+  path
+  property
+}
+
+enum PirScoringDirection {
+  either
+  from
+  to
+}
+
+type PirScoringRule {
+  applies_to_type: String
+  condition: PirScoringCondition!
+  id: ID!
+  points: Int!
+}
+
+input PirScoringRuleInput {
+  applies_to_type: String
+  condition: PirScoringConditionInput!
+  id: ID
+  points: Int!
 }
 
 enum PirSubjectSide {

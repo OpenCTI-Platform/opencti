@@ -408,6 +408,7 @@ export const pirFlagElement = async (
   const replacing: PirExplanation[] = explanationInputs.map((explanation) => ({
     criterion: { id: explanation.criterion_id },
     dependencies: explanation.dependencies,
+    scoring_rule_ids: explanation.scoring_rule_ids ?? [],
   }));
 
   // The source may have been deleted since the explanations were computed. This check is done

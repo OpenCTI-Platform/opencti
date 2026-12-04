@@ -112,7 +112,9 @@ export const buildCriterion = (
   rules: ParsedPirRule[],
 ): ParsedPirCriterion => ({
   id,
+  name: '',
   weight: 1,
+  scoring_rules: [],
   subject_types: subjectTypes,
   mode,
   rules,

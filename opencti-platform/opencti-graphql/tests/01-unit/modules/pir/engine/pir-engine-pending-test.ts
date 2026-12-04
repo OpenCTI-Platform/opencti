@@ -11,6 +11,7 @@ import type { PirExplanation } from '../../../../../src/modules/pir/pir-types';
  */
 const explanation = (criterionId: string, elementIds: string[]): PirExplanation => ({
   criterion: { id: criterionId },
+  scoring_rule_ids: [],
   dependencies: elementIds.map((elementId) => ({
     element_id: elementId,
     author_id: null,

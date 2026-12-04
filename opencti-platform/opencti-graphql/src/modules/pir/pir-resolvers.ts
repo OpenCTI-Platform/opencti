@@ -68,6 +68,14 @@ const pirResolvers: Resolvers = {
     },
     queue_messages: async (pir, _, context) => getConnectorQueueSize(context, context.user, pir.id),
   },
+  // The criteria and explanations stored before names and scoring rules existed have neither.
+  PirCriterion: {
+    name: (criterion) => criterion.name ?? '',
+    scoring_rules: (criterion) => criterion.scoring_rules ?? [],
+  },
+  PirExplanation: {
+    scoring_rule_ids: (explanation) => explanation.scoring_rule_ids ?? [],
+  },
   PirRelationship: {
     from: (rel, _, context) => (rel.from ? rel.from : context.batch.idsBatchLoader.load({ id: rel.fromId, type: rel.fromType })),
     to: (rel, _, context) => (rel.to ? rel.to : context.batch.idsBatchLoader.load({ id: rel.toId, type: rel.toType })),

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { FilterMode, FilterOperator, type PirCriterionInput, PirRuleKind, type PirRuleInput, PirSubjectSide } from '../../../../src/generated/graphql';
+import {
+  FilterMode,
+  FilterOperator,
+  type PirCriterionInput,
+  PirRuleKind,
+  type PirRuleInput,
+  PirScoringConditionKind,
+  PirScoringDirection,
+  type PirScoringRuleInput,
+  PirSubjectSide,
+} from '../../../../src/generated/graphql';
 import { validatePirCriteria } from '../../../../src/modules/pir/pir-validation';
 import { testContext } from '../../../utils/testQuery';
 
@@ -421,6 +431,89 @@ describe('Pir validation: validatePirCriteria()', () => {
 
         await expect(validate([vulnerabilityCriterion(filters)])).resolves.toBeUndefined();
       });
+    });
+  });
+
+  describe('scoring rules', () => {
+    const propertyRule = (overrides: Record<string, unknown> = {}) => ({
+      points: 5,
+      condition: { kind: PirScoringConditionKind.Property, filters: buildFilterGroup('malware_types', ['ransomware']) },
+      ...overrides,
+    }) as PirScoringRuleInput;
+    const linkRule = (condition: Record<string, unknown> = {}) => ({
+      points: 3,
+      condition: { kind: PirScoringConditionKind.Link, relationship_type: 'targets', direction: PirScoringDirection.From, target_ids: ['target-1'], ...condition },
+    }) as PirScoringRuleInput;
+    const pathRule = (condition: Record<string, unknown> = {}) => ({
+      points: 2,
+      condition: {
+        kind: PirScoringConditionKind.Path,
+        relationship_type: 'uses',
+        direction: PirScoringDirection.From,
+        intermediate_type: 'Intrusion-Set',
+        second_relationship_type: 'targets',
+        target_ids: ['target-1'],
+        ...condition,
+      },
+    }) as PirScoringRuleInput;
+    const withScoringRules = (scoringRules: PirScoringRuleInput[]) => [
+      buildCriterion(),
+      buildCriterion({ scoring_rules: scoringRules }),
+    ];
+
+    it('accepts property, link and path scoring rules', async () => {
+      await expect(validate(withScoringRules([propertyRule({ applies_to_type: 'Malware' }), linkRule(), pathRule()]))).resolves.toBeUndefined();
+    });
+
+    it('accepts negative points', async () => {
+      await expect(validate(withScoringRules([propertyRule({ points: -4 })]))).resolves.toBeUndefined();
+    });
+
+    it('rejects a property scoring rule without filters', async () => {
+      await expect(validate(withScoringRules([linkRule(), propertyRule({ condition: { kind: PirScoringConditionKind.Property } })])))
+        .rejects.toThrow('Scoring rule 2 of criterion 2 needs filters');
+    });
+
+    it('rejects a property scoring rule with an empty filter group', async () => {
+      const condition = { kind: PirScoringConditionKind.Property, filters: { mode: FilterMode.And, filters: [], filterGroups: [] } };
+      await expect(validate(withScoringRules([propertyRule({ condition })]))).rejects.toThrow('Scoring rule 1 of criterion 2 needs filters');
+    });
+
+    it('rejects a link scoring rule without relationship_type', async () => {
+      await expect(validate(withScoringRules([linkRule({ relationship_type: undefined })])))
+        .rejects.toThrow('Scoring rule 1 of criterion 2 needs a relationship type');
+    });
+
+    it('rejects a link scoring rule with empty target_ids', async () => {
+      await expect(validate(withScoringRules([linkRule({ target_ids: [] })])))
+        .rejects.toThrow('Scoring rule 1 of criterion 2 needs at least one target');
+    });
+
+    it('rejects a path scoring rule without relationship_type or with empty target_ids', async () => {
+      await expect(validate(withScoringRules([pathRule({ relationship_type: '' })])))
+        .rejects.toThrow('Scoring rule 1 of criterion 2 needs a relationship type');
+      await expect(validate(withScoringRules([pathRule({ target_ids: undefined })])))
+        .rejects.toThrow('Scoring rule 1 of criterion 2 needs at least one target');
+    });
+
+    it('rejects a path scoring rule without intermediate_type', async () => {
+      await expect(validate(withScoringRules([pathRule({ intermediate_type: undefined })])))
+        .rejects.toThrow('Scoring rule 1 of criterion 2 needs an intermediate type');
+    });
+
+    it('rejects a path scoring rule without second_relationship_type', async () => {
+      await expect(validate(withScoringRules([pathRule({ second_relationship_type: undefined })])))
+        .rejects.toThrow('Scoring rule 1 of criterion 2 needs a second relationship type');
+    });
+
+    it('rejects an applies_to_type outside the subject types of the criterion', async () => {
+      await expect(validate(withScoringRules([propertyRule({ applies_to_type: 'Intrusion-Set' })])))
+        .rejects.toThrow('Scoring rule 1 of criterion 2 applies to Intrusion-Set, which is not a subject type of the criterion');
+    });
+
+    it('rejects 0 points', async () => {
+      await expect(validate(withScoringRules([propertyRule({ points: 0 })])))
+        .rejects.toThrow('Scoring rule 1 of criterion 2 must add or remove points');
     });
   });
 });

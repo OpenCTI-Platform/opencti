@@ -26,18 +26,67 @@ export type PirSubjectSide = 'from' | 'to';
 
 // A rule as stored: its filters are saved as a JSON string.
 export interface PirRule {
+  name?: string;
   kind: PirRuleKind;
   subject_side?: PirSubjectSide;
   filters: string;
 }
 
-// A criterion as stored.
+// The side of the flagged entity on the relationship: from = the flagged entity is the source.
+export type PirScoringDirection = 'from' | 'to' | 'either';
+
+export interface PirScoringLinkCondition {
+  kind: 'link';
+  relationship_type: string;
+  direction: PirScoringDirection;
+  target_ids: string[];
+}
+
+// The second hop of a path always goes out of the intermediate entity.
+export interface PirScoringPathCondition {
+  kind: 'path';
+  relationship_type: string;
+  direction: PirScoringDirection;
+  intermediate_type: string;
+  second_relationship_type: string;
+  target_ids: string[];
+}
+
+// A scoring condition as stored: the filters of a property condition are saved as a JSON string.
+export type PirScoringCondition =
+  | { kind: 'property'; filters: string }
+  | PirScoringLinkCondition
+  | PirScoringPathCondition;
+
+export type ParsedPirScoringCondition =
+  | { kind: 'property'; filters: FilterGroup }
+  | PirScoringLinkCondition
+  | PirScoringPathCondition;
+
+// A scoring rule adds (or removes) points to an entity matching its criterion, applies_to_type null = every subject type.
+export interface PirScoringRule {
+  id: string;
+  points: number;
+  applies_to_type: string | null;
+  condition: PirScoringCondition;
+}
+
+export interface ParsedPirScoringRule {
+  id: string;
+  points: number;
+  applies_to_type: string | null;
+  condition: ParsedPirScoringCondition;
+}
+
+// A criterion as stored. The criteria stored before names and scoring rules existed have neither.
 export interface PirCriterion {
   id: string;
+  name: string;
   weight: number;
   subject_types: string[];
   mode: 'and' | 'or';
   rules: PirRule[];
+  scoring_rules: PirScoringRule[];
 }
 
 export interface BasicStoreEntityPir extends BasicStoreEntity {
@@ -69,6 +118,7 @@ export interface StixPir extends StixInternal {
 }
 
 export interface ParsedPirRule {
+  name?: string;
   kind: PirRuleKind;
   subject_side?: PirSubjectSide;
   filters: FilterGroup;
@@ -76,10 +126,12 @@ export interface ParsedPirRule {
 
 export interface ParsedPirCriterion {
   id: string;
+  name: string;
   weight: number;
   subject_types: string[];
   mode: 'and' | 'or';
   rules: ParsedPirRule[];
+  scoring_rules: ParsedPirScoringRule[];
 }
 
 export interface ParsedPir {
@@ -104,6 +156,8 @@ interface PirDependency {
 export interface PirExplanation {
   dependencies: PirDependency[];
   criterion: { id: string };
+  // The scoring rules of the criterion the entity matches, absent on the explanations stored before scoring rules existed.
+  scoring_rule_ids: string[];
 }
 
 export interface BasicStoreRelationPir extends BasicStoreRelation {

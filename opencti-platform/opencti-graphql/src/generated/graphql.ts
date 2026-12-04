@@ -24596,14 +24596,19 @@ export type PirCriterion = {
   __typename?: 'PirCriterion';
   id: Scalars['ID']['output'];
   mode: FilterMode;
+  name: Scalars['String']['output'];
   rules: Array<PirRule>;
+  scoring_rules: Array<PirScoringRule>;
   subject_types: Array<Scalars['String']['output']>;
   weight: Scalars['Int']['output'];
 };
 
 export type PirCriterionInput = {
+  id?: InputMaybe<Scalars['ID']['input']>;
   mode: FilterMode;
+  name?: InputMaybe<Scalars['String']['input']>;
   rules: Array<PirRuleInput>;
+  scoring_rules?: InputMaybe<Array<PirScoringRuleInput>>;
   subject_types: Array<Scalars['String']['input']>;
   weight: Scalars['Int']['input'];
 };
@@ -24635,6 +24640,7 @@ export type PirExplanation = {
   __typename?: 'PirExplanation';
   criterion: PirExplanationCriterion;
   dependencies: Array<PirDependency>;
+  scoring_rule_ids: Array<Scalars['String']['output']>;
 };
 
 export type PirExplanationCriterion = {
@@ -24645,6 +24651,7 @@ export type PirExplanationCriterion = {
 export type PirExplanationInput = {
   criterion_id: Scalars['ID']['input'];
   dependencies: Array<PirDependencyInput>;
+  scoring_rule_ids?: InputMaybe<Array<Scalars['String']['input']>>;
 };
 
 export type PirFlagElementInput = {
@@ -24748,12 +24755,14 @@ export type PirRule = {
   __typename?: 'PirRule';
   filters: Scalars['String']['output'];
   kind: PirRuleKind;
+  name?: Maybe<Scalars['String']['output']>;
   subject_side?: Maybe<PirSubjectSide>;
 };
 
 export type PirRuleInput = {
   filters: FilterGroup;
   kind: PirRuleKind;
+  name?: InputMaybe<Scalars['String']['input']>;
   subject_side?: InputMaybe<PirSubjectSide>;
 };
 
@@ -24767,6 +24776,54 @@ export type PirScore = {
   __typename?: 'PirScore';
   pir_id: Scalars['ID']['output'];
   pir_score: Scalars['Int']['output'];
+};
+
+export type PirScoringCondition = {
+  __typename?: 'PirScoringCondition';
+  direction?: Maybe<PirScoringDirection>;
+  filters?: Maybe<Scalars['String']['output']>;
+  intermediate_type?: Maybe<Scalars['String']['output']>;
+  kind: PirScoringConditionKind;
+  relationship_type?: Maybe<Scalars['String']['output']>;
+  second_relationship_type?: Maybe<Scalars['String']['output']>;
+  target_ids?: Maybe<Array<Scalars['String']['output']>>;
+};
+
+export type PirScoringConditionInput = {
+  direction?: InputMaybe<PirScoringDirection>;
+  filters?: InputMaybe<FilterGroup>;
+  intermediate_type?: InputMaybe<Scalars['String']['input']>;
+  kind: PirScoringConditionKind;
+  relationship_type?: InputMaybe<Scalars['String']['input']>;
+  second_relationship_type?: InputMaybe<Scalars['String']['input']>;
+  target_ids?: InputMaybe<Array<Scalars['String']['input']>>;
+};
+
+export enum PirScoringConditionKind {
+  Link = 'link',
+  Path = 'path',
+  Property = 'property'
+}
+
+export enum PirScoringDirection {
+  Either = 'either',
+  From = 'from',
+  To = 'to'
+}
+
+export type PirScoringRule = {
+  __typename?: 'PirScoringRule';
+  applies_to_type?: Maybe<Scalars['String']['output']>;
+  condition: PirScoringCondition;
+  id: Scalars['ID']['output'];
+  points: Scalars['Int']['output'];
+};
+
+export type PirScoringRuleInput = {
+  applies_to_type?: InputMaybe<Scalars['String']['input']>;
+  condition: PirScoringConditionInput;
+  id?: InputMaybe<Scalars['ID']['input']>;
+  points: Scalars['Int']['input'];
 };
 
 export enum PirSubjectSide {
@@ -42848,6 +42905,12 @@ export type ResolversTypes = ResolversObject<{
   PirRuleInput: PirRuleInput;
   PirRuleKind: PirRuleKind;
   PirScore: ResolverTypeWrapper<PirScore>;
+  PirScoringCondition: ResolverTypeWrapper<PirScoringCondition>;
+  PirScoringConditionInput: PirScoringConditionInput;
+  PirScoringConditionKind: PirScoringConditionKind;
+  PirScoringDirection: PirScoringDirection;
+  PirScoringRule: ResolverTypeWrapper<PirScoringRule>;
+  PirScoringRuleInput: PirScoringRuleInput;
   PirSubjectSide: PirSubjectSide;
   PirType: PirType;
   PirUnflagElementInput: PirUnflagElementInput;
@@ -44018,6 +44081,10 @@ export type ResolversParentTypes = ResolversObject<{
   PirRule: PirRule;
   PirRuleInput: PirRuleInput;
   PirScore: PirScore;
+  PirScoringCondition: PirScoringCondition;
+  PirScoringConditionInput: PirScoringConditionInput;
+  PirScoringRule: PirScoringRule;
+  PirScoringRuleInput: PirScoringRuleInput;
   PirUnflagElementInput: PirUnflagElementInput;
   PlatformCriticalAlert: Omit<PlatformCriticalAlert, 'details'> & { details?: Maybe<ResolversParentTypes['PlatformCriticalAlertDetails']> };
   PlatformCriticalAlertDetails: Omit<PlatformCriticalAlertDetails, 'groups'> & { groups: Array<ResolversParentTypes['Group']> };
@@ -52228,7 +52295,9 @@ export type PirConnectionResolvers<ContextType = any, ParentType extends Resolve
 export type PirCriterionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirCriterion'] = ResolversParentTypes['PirCriterion']> = ResolversObject<{
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   mode?: Resolver<ResolversTypes['FilterMode'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   rules?: Resolver<Array<ResolversTypes['PirRule']>, ParentType, ContextType>;
+  scoring_rules?: Resolver<Array<ResolversTypes['PirScoringRule']>, ParentType, ContextType>;
   subject_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   weight?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
@@ -52246,6 +52315,7 @@ export type PirEdgeResolvers<ContextType = any, ParentType extends ResolversPare
 export type PirExplanationResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirExplanation'] = ResolversParentTypes['PirExplanation']> = ResolversObject<{
   criterion?: Resolver<ResolversTypes['PirExplanationCriterion'], ParentType, ContextType>;
   dependencies?: Resolver<Array<ResolversTypes['PirDependency']>, ParentType, ContextType>;
+  scoring_rule_ids?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type PirExplanationCriterionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirExplanationCriterion'] = ResolversParentTypes['PirExplanationCriterion']> = ResolversObject<{
@@ -52308,12 +52378,30 @@ export type PirRescanResolvers<ContextType = any, ParentType extends ResolversPa
 export type PirRuleResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirRule'] = ResolversParentTypes['PirRule']> = ResolversObject<{
   filters?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   kind?: Resolver<ResolversTypes['PirRuleKind'], ParentType, ContextType>;
+  name?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   subject_side?: Resolver<Maybe<ResolversTypes['PirSubjectSide']>, ParentType, ContextType>;
 }>;
 
 export type PirScoreResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirScore'] = ResolversParentTypes['PirScore']> = ResolversObject<{
   pir_id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   pir_score?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type PirScoringConditionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirScoringCondition'] = ResolversParentTypes['PirScoringCondition']> = ResolversObject<{
+  direction?: Resolver<Maybe<ResolversTypes['PirScoringDirection']>, ParentType, ContextType>;
+  filters?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  intermediate_type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['PirScoringConditionKind'], ParentType, ContextType>;
+  relationship_type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  second_relationship_type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  target_ids?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
+}>;
+
+export type PirScoringRuleResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirScoringRule'] = ResolversParentTypes['PirScoringRule']> = ResolversObject<{
+  applies_to_type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  condition?: Resolver<ResolversTypes['PirScoringCondition'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  points?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type PlatformCriticalAlertResolvers<ContextType = any, ParentType extends ResolversParentTypes['PlatformCriticalAlert'] = ResolversParentTypes['PlatformCriticalAlert']> = ResolversObject<{
@@ -57663,6 +57751,8 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   PirRescan?: PirRescanResolvers<ContextType>;
   PirRule?: PirRuleResolvers<ContextType>;
   PirScore?: PirScoreResolvers<ContextType>;
+  PirScoringCondition?: PirScoringConditionResolvers<ContextType>;
+  PirScoringRule?: PirScoringRuleResolvers<ContextType>;
   PlatformCriticalAlert?: PlatformCriticalAlertResolvers<ContextType>;
   PlatformCriticalAlertDetails?: PlatformCriticalAlertDetailsResolvers<ContextType>;
   PlatformEE?: PlatformEeResolvers<ContextType>;

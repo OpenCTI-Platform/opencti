@@ -10,17 +10,53 @@ enum PirSubjectSide {
 }
 
 type PirRule {
+    name: String
     kind: PirRuleKind!
     subject_side: PirSubjectSide
     filters: String!
 }
 
+# property: the flagged entity matches filters
+# link: the flagged entity has a relationship with one of the targets
+# path: the flagged entity is linked to an intermediate entity that is linked to one of the targets
+enum PirScoringConditionKind {
+    property
+    link
+    path
+}
+
+# The side of the flagged entity on the relationship: from = the flagged entity is the source
+enum PirScoringDirection {
+    from
+    to
+    either
+}
+
+type PirScoringCondition {
+    kind: PirScoringConditionKind!
+    filters: String
+    relationship_type: String
+    direction: PirScoringDirection
+    intermediate_type: String
+    second_relationship_type: String
+    target_ids: [String!]
+}
+
+type PirScoringRule {
+    id: ID!
+    points: Int!
+    applies_to_type: String
+    condition: PirScoringCondition!
+}
+
 type PirCriterion {
     id: ID!
+    name: String!
     weight: Int!
     subject_types: [String!]!
     mode: FilterMode!
     rules: [PirRule!]!
+    scoring_rules: [PirScoringRule!]!
 }
 
 type PirScore {
@@ -45,6 +81,7 @@ type PirExplanationCriterion {
 type PirExplanation {
     dependencies: [PirDependency!]!
     criterion: PirExplanationCriterion!
+    scoring_rule_ids: [String!]!
 }
 type PirInformation {
     pir_score: Int!
@@ -242,16 +279,37 @@ type Query {
 
 # Mutations inputs
 input PirRuleInput {
+    name: String
     kind: PirRuleKind!
     subject_side: PirSubjectSide
     filters: FilterGroup!
 }
 
+input PirScoringConditionInput {
+    kind: PirScoringConditionKind!
+    filters: FilterGroup
+    relationship_type: String
+    direction: PirScoringDirection
+    intermediate_type: String
+    second_relationship_type: String
+    target_ids: [String!]
+}
+
+input PirScoringRuleInput {
+    id: ID
+    points: Int!
+    applies_to_type: String
+    condition: PirScoringConditionInput!
+}
+
 input PirCriterionInput {
+    id: ID
+    name: String
     weight: Int!
     subject_types: [String!]!
     mode: FilterMode!
     rules: [PirRuleInput!]!
+    scoring_rules: [PirScoringRuleInput!]
 }
 
 # Used in StixRefRelationshipAddInput
@@ -262,6 +320,7 @@ input PirDependencyInput {
 input PirExplanationInput {
     criterion_id: ID!
     dependencies: [PirDependencyInput!]!
+    scoring_rule_ids: [String!]
 }
 
 input PirAddInput {

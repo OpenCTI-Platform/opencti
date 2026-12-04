@@ -681,6 +681,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       sourceId: `fake-source-${index}`,
       flag: [{
         criterion: { id: pirPending.pir_criteria[0].id },
+        scoring_rule_ids: [],
         dependencies: [{
           element_id: `fake-element-${index}`,
           author_id: null,

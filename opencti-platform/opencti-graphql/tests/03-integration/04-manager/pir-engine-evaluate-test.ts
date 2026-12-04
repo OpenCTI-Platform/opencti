@@ -76,7 +76,9 @@ const buildRule = (kind: ParsedPirRule['kind'], filters: FilterGroup, subjectSid
 const buildPir = (subjectTypes: string[], rule: ParsedPirRule, pirFilters?: FilterGroup) => {
   const criterion: ParsedPirCriterion = {
     id: uuidv4(),
+    name: '',
     weight: 1,
+    scoring_rules: [],
     subject_types: subjectTypes,
     mode: 'and',
     rules: [rule],
@@ -678,7 +680,9 @@ describe('Pir engine: evaluateRule()', () => {
     const pir = parsePir(storedPir);
     const spyware: ParsedPirCriterion = {
       id: uuidv4(),
+      name: '',
       weight: 1,
+      scoring_rules: [],
       subject_types: [ENTITY_TYPE_MALWARE],
       mode: 'and',
       rules: [buildRule('entity', buildFilters([['malware_types', ['spyware']]]))],
