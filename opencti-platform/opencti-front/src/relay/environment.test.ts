@@ -12,6 +12,12 @@ describe('getDataID', () => {
     expect(getDataID({ id }, 'UserLogin')).not.toBe(getDataID({ id }, 'Log'));
   });
 
+  it('does not collide the criterion of a PIR explanation with the PIR criterion it refers to', () => {
+    const id = '7c2d9f40-0000-4000-8000-000000000000';
+    expect(getDataID({ id }, 'PirExplanationCriterion')).not.toBe(getDataID({ id }, 'PirCriterion'));
+    expect(getDataID({ id }, 'PirCriterion')).toBe(id);
+  });
+
   it('keeps the raw id for other types', () => {
     expect(getDataID({ id: 'abc' }, 'Synchronizer')).toBe('abc');
   });
