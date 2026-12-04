@@ -219,7 +219,6 @@ export const handleStorageEncrypted = async (req, res) => {
 
 const createApp = async (app, schema) => {
   // Init the http server
-  app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal']);
   if (DEV_MODE) {
     app.set('json spaces', 2);
   }

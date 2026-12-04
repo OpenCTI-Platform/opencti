@@ -26,6 +26,7 @@ import { isWorkAlive } from '../domain/work';
 import { buildGraphqlUploadOptions, buildRateLimiterOptions, DEFAULT_MAX_UPLOAD_FILE_SIZE, DEFAULT_MAX_UPLOAD_FILES } from './httpUtils';
 import { checkDraftInContext } from './httpServer-draft';
 import { getMaxPayloadBodySize } from './httpConfig';
+import { configureTrustedProxies } from './httpTrustProxy';
 
 const MIN_20 = 20 * 60 * 1000;
 const REQ_TIMEOUT = conf.get('app:request_timeout');
@@ -37,6 +38,8 @@ const rejectUnauthorized = booleanConf('app:https_cert:reject_unauthorized', tru
 const createHttpServer = async () => {
   logApp.info('[INIT] Configuring HTTP/HTTPS server');
   const app = express();
+  // Trusted proxies before every middleware and route reading the client IP address, protocol or host
+  configureTrustedProxies(app);
   // Rate limiter must be first registered so it applies to all requests including /graphql
   // Even before session so it avoid creating session on rate limited requests.
   app.use(rateLimit(buildRateLimiterOptions()));
