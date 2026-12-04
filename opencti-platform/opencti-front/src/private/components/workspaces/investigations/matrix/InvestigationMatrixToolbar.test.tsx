@@ -62,13 +62,18 @@ const renderToolbar = (props: Partial<InvestigationMatrixToolbarProps> = {}) => 
 const toolbar = () => screen.getByRole('toolbar', { name: 'Matrix toolbar' });
 
 const WHOLE_YEAR = { interval: [new Date('2026-01-01T00:00:00.000Z'), new Date('2027-01-01T00:00:00.000Z')] as [Date, Date], values: [] };
-const NO_FILTER_OPTIONS: MatrixFilterOptions = { entityTypes: [], relationshipTypes: [], markings: [], authors: [], datedLinks: [] };
+const NO_FILTER_OPTIONS: MatrixFilterOptions = { entityTypes: [], relationshipTypes: [], markings: [], authors: [], linkedEntities: [], datedLinks: [] };
 
 // The filter buttons as the matrix builds them, drawn by the real toolbar.
-const FilteredToolbar = ({ options, filters = DEFAULT_MATRIX_FILTERS }: { options: MatrixFilterOptions; filters?: InvestigationMatrixFilters }) => {
+const FilteredToolbar = ({ options, filters = DEFAULT_MATRIX_FILTERS, frequencyMax = 4 }: {
+  options: MatrixFilterOptions;
+  filters?: InvestigationMatrixFilters;
+  frequencyMax?: number;
+}) => {
   const filterActions = useInvestigationMatrixFilterActions({
     options,
     timeRange: WHOLE_YEAR,
+    frequency: { value: 1, max: frequencyMax },
     filters,
     onChange: vi.fn(),
     onClear: vi.fn(),
@@ -94,6 +99,8 @@ const FilteredToolbar = ({ options, filters = DEFAULT_MATRIX_FILTERS }: { option
 };
 
 const TYPE_DESCRIPTION = 'Choose which linked entity types and relationship types (uses, indicates, contains) count towards the heatmap.';
+const LINKED_ENTITY_DESCRIPTION = 'Count only the threat actors, intrusion sets, reports and other entities you pick. With none picked, all of them count.';
+const FREQUENCY_DESCRIPTION = 'Hide the techniques linked to fewer entities than the minimum you set, counted after the other filters.';
 const TIME_RANGE_DESCRIPTION = 'Count only the relationships dated within the range you set.';
 const MARKING_DESCRIPTION = 'Count only the data with the markings you keep.';
 const AUTHOR_DESCRIPTION = 'Count only the data from the authors you keep.';
@@ -142,6 +149,52 @@ describe('InvestigationMatrixToolbar', () => {
     expect(tooltip).toHaveTextContent('and 2 more');
   });
 
+  it('adds the attack patterns hidden by the filters to the note, as a count only on hover', async () => {
+    const { user } = renderToolbar({ outsideKillChain: outside(30), hiddenByFilters: 12 });
+    const note = within(toolbar()).getByText('42 attack patterns not shown');
+    await user.hover(note);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Outside the selected kill chain (30)');
+    expect(tooltip).toHaveTextContent('T1001 - A');
+    expect(tooltip).toHaveTextContent('and 20 more');
+    expect(tooltip).toHaveTextContent('Hidden by filters (12)');
+    // The filter group comes after the kill chain group and its names.
+    expect(tooltip.textContent?.indexOf('Hidden by filters')).toBeGreaterThan(tooltip.textContent?.indexOf('and 20 more') ?? Infinity);
+  });
+
+  it('shows the note for the attack patterns hidden by the filters alone', async () => {
+    const { user } = renderToolbar({ hiddenByFilters: 1 });
+    const note = within(toolbar()).getByText('1 attack pattern not shown');
+    await user.hover(note);
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip).toHaveTextContent('Hidden by filters (1)');
+    expect(tooltip).not.toHaveTextContent('Outside the selected kill chain');
+  });
+
+  it('leaves the filter group out of the note when the filters hide nothing', async () => {
+    const { user } = renderToolbar({ outsideKillChain: outside(2), hiddenByFilters: 0 });
+    await user.hover(within(toolbar()).getByText('2 attack patterns not shown'));
+    expect(await screen.findByRole('tooltip')).not.toHaveTextContent('Hidden by filters');
+  });
+
+  it('draws the note after every control, pushed right: its count changing moves no control', () => {
+    renderToolbar({ hiddenByFilters: 3 });
+    const note = within(toolbar()).getByText('3 attack patterns not shown');
+    const controls = within(toolbar()).getAllByRole('button').filter((button) => !note.contains(button));
+    controls.forEach((control) => expect(control.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+    expect(note.closest('[data-toolbar-pinned]')).toHaveStyle({ marginLeft: 'auto' });
+  });
+
+  it('keeps "More actions" next to the note, both on the right', () => {
+    row.width = 500;
+    renderToolbar({ hiddenByFilters: 3 });
+    expect(within(toolbar()).getByRole('button', { name: 'More actions' })).toBeInTheDocument();
+    const pinnedStyles = Array.from(toolbar().querySelectorAll<HTMLElement>(':scope > [data-toolbar-pinned]'))
+      .map((part) => part.style.marginLeft);
+    // One part takes the free space: two would share it, and the note would float mid-row.
+    expect(pinnedStyles.filter((margin) => margin === 'auto')).toHaveLength(1);
+  });
+
   it('shows no note when every attack pattern is in the kill chain', () => {
     renderToolbar();
     expect(screen.queryByText(/not shown/)).toBeNull();
@@ -160,6 +213,26 @@ describe('InvestigationMatrixToolbar', () => {
     const { user } = renderToolbar({ onSettingsChange });
     await user.click(within(toolbar()).getByRole('button', { name: HEATMAP_LABEL }));
     expect(onSettingsChange).toHaveBeenCalledWith({ heatmap: true });
+  });
+
+  it('expands and collapses every sub-technique list from its toggle, after "only used"', async () => {
+    const onSettingsChange = vi.fn();
+    const { user } = renderToolbar({ onSettingsChange });
+    const expand = within(toolbar()).getByRole('button', { name: 'Expand all' });
+    expect(expand).toHaveAttribute('aria-pressed', 'false');
+    const onlyUsed = within(toolbar()).getByRole('button', { name: 'Display only used techniques' });
+    expect(onlyUsed.compareDocumentPosition(expand) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await user.click(expand);
+    expect(onSettingsChange).toHaveBeenCalledWith({ expandAll: true });
+  });
+
+  it('keeps its label and shows as pressed while they are expanded', async () => {
+    const onSettingsChange = vi.fn();
+    const { user } = renderToolbar({ onSettingsChange, settings: { ...DEFAULT_INVESTIGATION_MATRIX_SETTINGS, expandAll: true } });
+    const expand = within(toolbar()).getByRole('button', { name: 'Expand all' });
+    expect(expand).toHaveAttribute('aria-pressed', 'true');
+    await user.click(expand);
+    expect(onSettingsChange).toHaveBeenCalledWith({ expandAll: false });
   });
 
   it('disables the heatmap without scores and says why', async () => {
@@ -245,10 +318,12 @@ describe('InvestigationMatrixToolbar', () => {
     };
 
     expect(within(filters).getAllByRole('button').map((button) => button.getAttribute('aria-label'))).toEqual([
-      'Filter by type', 'Time range', 'Filter by marking', 'Filter by author', 'Clear all filters',
+      'Filter by type', 'Filter by linked entity', 'Filter by frequency', 'Time range', 'Filter by marking', 'Filter by author', 'Clear all filters',
     ]);
     // Enabled: the name, then what the filter does.
     expect(await tooltipOf('Filter by type')).toBe(`Filter by type${TYPE_DESCRIPTION}`);
+    expect(await tooltipOf('Filter by linked entity')).toBe(`Filter by linked entity${LINKED_ENTITY_DESCRIPTION}`);
+    expect(await tooltipOf('Filter by frequency')).toBe(`Filter by frequency${FREQUENCY_DESCRIPTION}`);
     expect(await tooltipOf('Time range')).toBe(`Time range${TIME_RANGE_DESCRIPTION}`);
     expect(await tooltipOf('Filter by author')).toBe(`Filter by author${AUTHOR_DESCRIPTION}`);
     expect(await tooltipOf('Filter by marking')).toBe(`Filter by marking${MARKING_DESCRIPTION}`);
@@ -256,10 +331,10 @@ describe('InvestigationMatrixToolbar', () => {
     expect(within(filters).getByRole('button', { name: 'Clear all filters' })).toHaveAttribute('aria-disabled', 'true');
     expect(await tooltipOf('Clear all filters')).toBe('Clear all filtersNo filter is active');
 
-    // Without any scoring link, the four filters have nothing to act on, for one same reason.
+    // Without any scoring link, the six filters have nothing to act on, for one same reason.
     rerender(<FilteredToolbar options={NO_FILTER_OPTIONS} />);
     const noLink = 'No attack pattern is linked to an entity in this investigation';
-    for (const name of ['Filter by type', 'Time range', 'Filter by marking', 'Filter by author']) {
+    for (const name of ['Filter by type', 'Filter by linked entity', 'Filter by frequency', 'Time range', 'Filter by marking', 'Filter by author']) {
       expect(within(filters).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
       expect(await tooltipOf(name)).toBe(`${name}${noLink}`);
     }
@@ -273,6 +348,19 @@ describe('InvestigationMatrixToolbar', () => {
     expect(await tooltipOf('Clear all filters')).toBe(`Clear all filters${CLEAR_DESCRIPTION}`);
     // Both ends moved inside the full range the matrix gives.
     expect(within(filters).getAllByText('2 in use')).toHaveLength(1);
+  });
+
+  it('disables the frequency filter while no technique is linked to more than one entity, and says why', async () => {
+    const options = { ...NO_FILTER_OPTIONS, entityTypes: ['Intrusion-Set'], relationshipTypes: ['uses' as const] };
+    const { user, rerender } = testRender(<FilteredToolbar options={options} frequencyMax={1} />);
+    const frequency = within(toolbar()).getByRole('button', { name: 'Filter by frequency' });
+    expect(frequency).toHaveAttribute('aria-disabled', 'true');
+    await user.hover(frequency);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Filter by frequencyNo technique is linked to more than one entity');
+    await user.unhover(frequency);
+
+    rerender(<FilteredToolbar options={options} frequencyMax={2} />);
+    expect(within(toolbar()).getByRole('button', { name: 'Filter by frequency' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('disables the image export while one runs', () => {

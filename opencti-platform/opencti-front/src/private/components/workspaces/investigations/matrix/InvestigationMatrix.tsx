@@ -74,7 +74,7 @@ const InvestigationMatrixContent = ({
   const { killChains, killChain, techniqueIds, techniques } = useMatrixKillChain(phases, settings.killChain);
   const { attackPatternIdsToOverlap, onSecurityPlatformsChange } = useSecurityPosture(settings.securityPlatforms, onSettingsChange);
 
-  // The attack patterns and the "not shown" note are those of the whole investigation: only the scores are filtered.
+  // The attack patterns of the whole investigation; the filters hide some of them through the scores.
   const attackPatterns = useMemo(() => getInvestigationAttackPatterns(rawObjects), [rawObjects]);
   const unplacedAttackPatterns = useMemo(
     () => getUnplacedAttackPatterns(attackPatterns, techniqueIds),
@@ -84,7 +84,13 @@ const InvestigationMatrixContent = ({
 
   const links = useMemo(() => getScoringLinks(rawObjects), [rawObjects]);
   const scores = useMatrixScores({ links, filters, attackPatterns, techniqueIds, techniques, heatmapSelected: settings.heatmap });
-  const filterControls = useMatrixFilterControls({ links, filters, onFiltersChange, onFiltersClear });
+  const filterControls = useMatrixFilterControls({
+    links,
+    filters,
+    onFiltersChange,
+    onFiltersClear,
+    frequency: { value: scores.appliedMinFrequency ?? 1, max: scores.frequencyMax },
+  });
 
   return (
     <>
@@ -111,9 +117,10 @@ const InvestigationMatrixContent = ({
               <AttackPatternsMatrix
                 variant="investigation"
                 queryRef={queryRef}
-                attackPatterns={attackPatterns}
+                attackPatterns={scores.shownAttackPatterns}
                 selectedKillChain={killChain}
                 isModeOnlyActive={settings.onlyUsed}
+                expandAll={settings.expandAll}
                 attackPatternIdsToOverlap={attackPatternIdsToOverlap}
                 entityType="Investigation"
                 cellDecorations={scores.cellDecorations}
@@ -124,6 +131,7 @@ const InvestigationMatrixContent = ({
       </div>
       <InvestigationMatrixToolbar
         outsideKillChain={unplacedAttackPatterns}
+        hiddenByFilters={scores.hiddenByFilters}
         killChains={killChains}
         killChain={killChain}
         settings={settings}
