@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPirCheckActive, pirCheckBannerText, pirExplanationLines, pirHistoryEntry, signedPoints } from './pir-page-utils';
+import { isPirCheckActive, pirCheckBannerText, pirExplanationLines, pirHistoryEntry, pirRecheckAlertText, signedPoints } from './pir-page-utils';
 
 const t = (text: string, options?: { values: Record<string, string | number> }) => Object.entries(options?.values ?? {})
   .reduce((acc, [key, value]) => acc.replace(`{${key}}`, String(value)), text);
@@ -31,9 +31,21 @@ describe('PIR page utils', () => {
       const rescan = { status: 'pending', started_at: null, requested_at: '2026-12-04T09:59:00Z' };
       expect(pirCheckBannerText(rescan, 0, t, formatDate)).toBe('Checking for matches. Started <2026-12-04T09:59:00Z>.');
     });
+    it('says the last day for a look-back of 1 day', () => {
+      const rescan = { status: 'running', started_at: '2026-12-04T10:00:00Z', requested_at: null };
+      expect(pirCheckBannerText(rescan, 1, t, formatDate)).toBe('Checking the last day for matches. Started <2026-12-04T10:00:00Z>.');
+    });
     it('shows nothing once the check is over or without a check', () => {
       expect(pirCheckBannerText({ status: 'completed', started_at: null, requested_at: 'x' }, 30, t, formatDate)).toBeNull();
       expect(pirCheckBannerText(null, 30, t, formatDate)).toBeNull();
+    });
+  });
+
+  describe('pirRecheckAlertText()', () => {
+    it('tells the look-back period an edit checks again', () => {
+      expect(pirRecheckAlertText(30, t)).toBe('Saving will look back over the last 30 days to find matches, and remove matches that no longer apply.');
+      expect(pirRecheckAlertText(1, t)).toBe('Saving will look back over the last day to find matches, and remove matches that no longer apply.');
+      expect(pirRecheckAlertText(0, t)).toBe('Saving will check for matches from now on, and remove matches that no longer apply.');
     });
   });
 

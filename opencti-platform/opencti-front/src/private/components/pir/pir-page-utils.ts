@@ -40,9 +40,23 @@ export const pirCheckBannerText = (
 ): string | null => {
   if (!rescan || !isPirCheckActive(rescan.status)) return null;
   const time = formatDate(rescan.started_at ?? rescan.requested_at ?? '');
+  if (days === 1) return t('Checking the last day for matches. Started {time}.', { values: { time } });
   return days > 0
     ? t('Checking the last {n} days for matches. Started {time}.', { values: { n: days, time } })
     : t('Checking for matches. Started {time}.', { values: { time } });
+};
+
+/**
+ * The text of the warning shown when saving an edit checks the look-back period again.
+ *
+ * @param days The look-back period, in days.
+ * @param t Translates the text.
+ * @returns The text.
+ */
+export const pirRecheckAlertText = (days: number, t: Translate): string => {
+  if (days === 0) return t('Saving will check for matches from now on, and remove matches that no longer apply.');
+  if (days === 1) return t('Saving will look back over the last day to find matches, and remove matches that no longer apply.');
+  return t('Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.', { values: { n: days } });
 };
 
 /**
