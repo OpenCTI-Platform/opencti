@@ -46,7 +46,6 @@ import type { ProfileOverviewOTPQuery$data } from './__generated__/ProfileOvervi
 import type { ProfileQuery$data } from './__generated__/ProfileQuery.graphql';
 import type { FieldOption } from '../../../utils/field';
 
-
 const profileOverviewFieldPatch = graphql`
   mutation ProfileOverviewFieldPatchMutation(
     $input: [EditInput]!
