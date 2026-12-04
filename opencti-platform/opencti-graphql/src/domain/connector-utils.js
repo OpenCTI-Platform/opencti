@@ -1,6 +1,6 @@
 import { EventSource } from 'eventsource';
 import { fetch } from 'undici';
-import { UnsupportedError } from '../config/errors';
+import { FunctionalError } from '../config/errors';
 import { now } from '../utils/format';
 import { isEmptyField } from '../database/utils';
 import { getPlatformHttpProxyAgent, logApp, TLS_REJECT_UNAUTHORIZED } from '../config/conf';
@@ -83,15 +83,15 @@ export const testSync = async (context, user, sync) => {
           resolve('Connection success');
         } else {
           eventSource.close();
-          reject(UnsupportedError('Server cant generate connection id'));
+          reject(FunctionalError('Server cant generate connection id'));
         }
       });
       eventSource.addEventListener('error', (e) => {
         eventSource.close();
-        reject(UnsupportedError(`Cant connect to remote opencti, ${e.message}`));
+        reject(FunctionalError(`Cant connect to remote opencti, ${e.message}`));
       });
     } catch (_e) {
-      reject(UnsupportedError('Cant connect to remote opencti, check your configuration'));
+      reject(FunctionalError('Cant connect to remote opencti, check your configuration'));
     }
   });
 };

@@ -44,6 +44,7 @@ describe('catalog-logo-storage', () => {
     expect(result.result).toBe('failed');
     if (result.result === 'failed') {
       expect(result.error.message).toContain('not a data URL');
+      expect(result.error).toMatchObject({ extensions: { code: 'FUNCTIONAL_ERROR' } });
     }
   });
 

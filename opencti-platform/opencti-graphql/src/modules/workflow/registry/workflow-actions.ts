@@ -12,7 +12,7 @@ import { buildRefRelationKey } from '../../../schema/general';
 import { controlUserConfidenceAgainstElement } from '../../../utils/confidence-level';
 import { internalLoadById } from '../../../database/middleware-loader';
 import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../../case/case-rfi/case-rfi-types';
-import { UnsupportedError } from '../../../config/errors';
+import { FunctionalError, UnsupportedError } from '../../../config/errors';
 
 /**
  * Resolves dynamic authorized member keys (AUTHOR, CREATORS, ASSIGNEES, PARTICIPANTS)
@@ -117,7 +117,7 @@ export const ActionRegistry: Record<string, ActionFunction> = {
       throw UnsupportedError('shareRequestedEntities requires the user who decided the request', { id: entity?.id });
     }
     if (entity?.entity_type !== ENTITY_TYPE_CONTAINER_CASE_RFI || !entity.x_opencti_request_access) {
-      throw UnsupportedError('shareRequestedEntities is only available on request access RFIs', { id: entity?.id });
+      throw FunctionalError('shareRequestedEntities is only available on request access RFIs', { id: entity?.id });
     }
     let requestAccess: { entities?: unknown; members?: unknown } | undefined;
     try {
@@ -126,7 +126,7 @@ export const ActionRegistry: Record<string, ActionFunction> = {
       requestAccess = undefined;
     }
     if (!requestAccess || typeof requestAccess !== 'object' || !Array.isArray(requestAccess.entities)) {
-      throw UnsupportedError('This RFI is not compatible', { id: entity.id });
+      throw FunctionalError('This RFI is not compatible', { id: entity.id });
     }
     const requestedEntityIds = requestAccess.entities as string[];
     // AUTHOR is the requesting organization recorded on the request at creation, which only the workflow can write.
@@ -143,7 +143,7 @@ export const ActionRegistry: Record<string, ActionFunction> = {
     ).map((member) => member.id);
     const organizationIds = [...new Set([...requestingOrganizations, ...resolvedOrganizationIds])];
     if (requestedEntityIds.length === 0 || organizationIds.length === 0) {
-      throw UnsupportedError('Nothing to share: no requested entity or no organization resolved', { id: entity.id });
+      throw FunctionalError('Nothing to share: no requested entity or no organization resolved', { id: entity.id });
     }
     // Loaded lazily: the schema module pulls the attribute definitions, which the registry does not need otherwise
     const { isStixDomainObjectShareableContainer } = await import('../../../schema/stixDomainObject');

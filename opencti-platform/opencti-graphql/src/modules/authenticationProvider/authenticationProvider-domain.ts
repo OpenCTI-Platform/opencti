@@ -23,7 +23,7 @@ import {
   samlSecretFields,
   type SecretProvider,
 } from './authenticationProvider-types';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { FunctionalError } from '../../config/errors';
 import { createEntity, deleteElementById, patchAttribute } from '../../database/middleware';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { notify, redisDeleteAuthLogHistory } from '../../database/redis';
@@ -210,7 +210,7 @@ type ConfigurationInput = OidcConfigurationInput | SamlConfigurationInput | Ldap
 
 export const checkAuthenticationByEnvVariables = () => {
   if (isAuthenticationForcedFromEnv()) {
-    throw UnsupportedError('Authentication is currently managed by env variables');
+    throw FunctionalError('Authentication is currently managed by env variables');
   }
 };
 
