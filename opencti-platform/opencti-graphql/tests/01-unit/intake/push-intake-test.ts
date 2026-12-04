@@ -420,7 +420,7 @@ describe('Worker-less intake flow control', () => {
   it('should tell the admission of its operations once they are counted by the scheduler, before its outcome (task 0050)', async () => {
     const atAdmission: [number, number][] = [];
     const h = intake();
-    const outcome = await handlePushMessage(pushMessage(bundleOf(malware(1), malware(2))), 'queue-a', h.deps, () => false, () => {}, () => {
+    const outcome = await handlePushMessage(pushMessage(bundleOf(malware(1), malware(2))), 'queue-a', h.deps, () => false, () => {}, () => {}, () => {
       atAdmission.push([h.deps.scheduler.held(), h.reported.length]);
     });
     expect(outcome.reason).toBe('written');
@@ -428,10 +428,52 @@ describe('Worker-less intake flow control', () => {
     expect(h.deps.scheduler.held()).toBe(0);
     // ended before any admission: not told
     let told = false;
-    await handlePushMessage({ type: 'bundle', content: '%%%' }, 'queue-a', h.deps, () => false, () => {}, () => {
+    await handlePushMessage({ type: 'bundle', content: '%%%' }, 'queue-a', h.deps, () => false, () => {}, () => {}, () => {
       told = true;
     });
     expect(told).toBe(false);
+  });
+
+  it('should tell its operations once captured, before its write context (task 0050)', async () => {
+    const told: string[] = [];
+    const h = intake({ writeContext: async () => {
+      told.push('context');
+      return { context: {} as any, user: {} as any };
+    } });
+    await handlePushMessage(pushMessage(bundleOf(malware(1), malware(2))), 'queue-a', h.deps, () => false, () => {}, (operations) => told.push(`captured ${operations}`));
+    expect(told).toEqual(['captured 2', 'context']);
+    told.length = 0;
+    await handlePushMessage({ type: 'bundle', content: '%%%' }, 'queue-a', h.deps, () => false, () => {}, (operations) => told.push(`captured ${operations}`));
+    expect(told).toEqual([]); // undecodable: nothing captured
+  });
+
+  it('should count the reserved operations against the bound until admitted or dropped (task 0050)', async () => {
+    let held = 0;
+    const budget = createOperationBudget(10, 2, () => held);
+    const started: string[] = [];
+    const start = (name: string) => budget.acquire().then((acquired) => {
+      if (acquired) started.push(name);
+    });
+    void start('a');
+    void start('b');
+    void start('c');
+    await Promise.resolve();
+    expect(started).toEqual(['a', 'b']);
+    budget.capture(4); // a captured: its start freed, 4 reserved
+    await Promise.resolve();
+    expect(started).toEqual(['a', 'b', 'c']);
+    budget.capture(7); // b: 11 reserved, at the bound
+    void start('d');
+    await Promise.resolve();
+    expect([budget.starting(), budget.reserved(), budget.waiting()]).toEqual([1, 11, 1]);
+    held = 4; // a admitted: held by the scheduler, its reservation released
+    budget.release(4);
+    await Promise.resolve();
+    expect(started).toEqual(['a', 'b', 'c']); // 4 held + 7 reserved
+    budget.release(7); // b dropped without admission
+    await Promise.resolve();
+    expect(started).toEqual(['a', 'b', 'c', 'd']);
+    expect([budget.starting(), budget.reserved(), budget.waiting()]).toEqual([2, 0, 0]);
   });
 
   it('should run the messages of an event queue one at a time, in order, other queues concurrently', async () => {

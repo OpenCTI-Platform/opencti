@@ -94,17 +94,18 @@ export interface PushConsumer {
   // task 0040 memory breakdown: the size of the messages delivered and not answered, all queues (a message waiting
   // keeps its base64 content until decoded, not its raw bytes), and the largest message delivered since the previous call
   memory: () => PushConsumerMemory;
-  // The messages started and not admitted yet, and the ones waiting for room in the operations budget
-  operationsBudget: () => { starting: number; waiting: number };
+  // The messages started with their operations not captured yet, the operations captured and not admitted yet, and
+  // the messages waiting for room in the operations budget
+  operationsBudget: () => { starting: number; reserved: number; waiting: number };
   takeLargestDelivered: () => number;
   close: () => Promise<void>;
 }
 
 export interface PushConsumerMemory {
-  // delivered and not answered (waiting for the byte budget or handled), and their count
+  // delivered and not answered (waiting for their turn, the operations or the byte budget, or handled), and their count
   deliveredBytes: number;
   deliveredMessages: number;
-  // handled now (admitted by the byte budget), and the messages waiting for it
+  // admitted by the byte budget and handled, and the messages waiting for it
   handlingBytes: number;
   waitingMessages: number;
 }
@@ -152,7 +153,6 @@ export const consumePushQueues = async (
   const budget = createByteBudget(options.maxInFlightBytes);
   const operationsBounded = (options.maxInFlightOperations ?? 0) > 0;
   const operations = createOperationBudget(options.maxInFlightOperations ?? 0, options.maxStartingMessages ?? 1, () => deps.scheduler.held());
-  const stopSettledWake = operationsBounded ? deps.scheduler.onSettled(operations.wake) : () => {};
   const prefetchOptions = { initial: options.prefetch, totalBytes: options.prefetchTotalBytes, totalMessages: options.prefetchTotalMessages, max: options.maxPrefetch };
   const prefetchPlanned = options.prefetchTotalBytes > 0 && options.prefetchTotalMessages > 0;
   const initial = initialPrefetch(prefetchOptions);
@@ -167,6 +167,8 @@ export const consumePushQueues = async (
   const connection = await new Promise<amqp.Connection>((resolve, reject) => {
     amqp.connect(rabbitmqUri(), rabbitmqConnectionOptions(), (err, opened) => (err ? reject(err) : resolve(opened)));
   });
+  // removed on close, or with the connection when the first listing fails
+  const stopSettledWake = operationsBounded ? deps.scheduler.onSettled(operations.wake) : () => {};
   connection.on('error', (cause) => {
     alive = false;
     logApp.error(`${LOG_PREFIX} connection error`, { cause });
@@ -189,28 +191,43 @@ export const consumePushQueues = async (
     let outcome: PushOutcome = stoppedOutcome();
     const turn = performance.now();
     deps.onStage?.('scheduled', (turn - deliveredAt) / 1000, queue);
-    // a waiter for the bytes or for the operations is abandoned when its queue stops (stopQueue)
-    if (!stopped() && await budget.acquire(bytes, entry)) {
+    // a waiter for the operations or for the bytes is abandoned when its queue stops (stopQueue). A queue run in
+    // order (from its first event, createQueueOrder) has one message in flight: it does not wait behind the other
+    // queues' messages for the operations budget, which is passed by one message per such queue at most; its event
+    // still waits for the messages the queue started before it. The operations come first: a message waiting for
+    // them holds no bytes, so the bytes stay with the messages handled. The stop keys on the wider isOrderedQueue
+    // (stopQueue): a queue known ordered keeps its waiters on stop, even those gated before its first event here.
+    const gated = !order.isOrdered(queue);
+    if (!stopped() && (!gated || await operations.acquire(entry))) {
+      // starting until its operations are captured, then reserved until admitted (held by the scheduler from
+      // there) or dropped: each step told once
+      let step: 'starting' | 'captured' | 'done' = gated ? 'starting' : 'done';
+      let captured = 0;
+      const capture = (count: number) => {
+        if (step !== 'starting') return;
+        step = 'captured';
+        captured = count;
+        operations.capture(count);
+      };
+      const leave = () => {
+        if (step === 'starting') operations.leave();
+        if (step === 'captured') operations.release(captured);
+        step = 'done';
+      };
       try {
-        if (!stopped() && await operations.acquire(entry)) {
-          deps.onStage?.('budget', (performance.now() - turn) / 1000, queue);
-          let left = false;
-          const leave = () => {
-            if (left) return;
-            left = true;
-            operations.leave();
-          };
+        if (!stopped() && await budget.acquire(bytes, entry)) {
           try {
-            outcome = await handlePushMessage(data, queue, deps, stopped, (objects) => onDecoded(queue, objects, bytes), leave);
+            deps.onStage?.('budget', (performance.now() - turn) / 1000, queue);
+            outcome = await handlePushMessage(data, queue, deps, stopped, (objects) => onDecoded(queue, objects, bytes), capture, leave);
           } catch (cause) {
             logApp.error(`${LOG_PREFIX} push message handling failed`, { queue, cause });
             outcome = { ack: false, reason: 'transformation_failed', operations: 0, objects: 0 };
           } finally {
-            leave();
+            budget.release(bytes);
           }
         }
       } finally {
-        budget.release(bytes);
+        leave();
       }
     }
     // given back because the broker closed its channel, not because its queue stopped
@@ -245,6 +262,8 @@ export const consumePushQueues = async (
   // Cancelled first, so the broker delivers no more; closed once the messages in flight are answered
   const stopQueue = (queue: string, entry: ConsumedQueue) => {
     entry.stopping = true;
+    // a queue known ordered (its first event, or the synchronization queues) keeps its waiters: given back, one could
+    // be written by another platform after a later event
     if (!isOrderedQueue(queue, entry)) {
       budget.abandon(entry);
       operations.abandon(entry);
@@ -468,6 +487,7 @@ export const consumePushQueues = async (
   } catch (cause) {
     // the first listing failed: nothing consumed yet, the connection is closed with it
     alive = false;
+    stopSettledWake();
     try {
       connection.close();
     } catch {
@@ -475,7 +495,7 @@ export const consumePushQueues = async (
     }
     throw cause;
   }
-  logApp.info(`${LOG_PREFIX} consuming`, { queues: consumed.size, prefetch: options.prefetch, prefetch_total_bytes: options.prefetchTotalBytes, prefetch_total_messages: options.prefetchTotalMessages, max_prefetch: options.maxPrefetch, max_in_flight_bytes: options.maxInFlightBytes, max_in_flight_operations: options.maxInFlightOperations ?? 0 });
+  logApp.info(`${LOG_PREFIX} consuming`, { queues: consumed.size, prefetch: options.prefetch, prefetch_total_bytes: options.prefetchTotalBytes, prefetch_total_messages: options.prefetchTotalMessages, max_prefetch: options.maxPrefetch, max_in_flight_bytes: options.maxInFlightBytes, max_in_flight_operations: options.maxInFlightOperations ?? 0, max_starting_messages: options.maxStartingMessages ?? 1 });
   return {
     queue: 'push queues',
     alive: () => alive,
@@ -485,7 +505,7 @@ export const consumePushQueues = async (
     isStopping: (queue) => consumed.get(queue)?.stopping ?? false,
     inFlight: (queue) => consumed.get(queue)?.inFlight ?? 0,
     memory: () => ({ deliveredBytes, deliveredMessages, handlingBytes: budget.inFlight(), waitingMessages: budget.waiting() }),
-    operationsBudget: () => ({ starting: operations.starting(), waiting: operations.waiting() }),
+    operationsBudget: () => ({ starting: operations.starting(), reserved: operations.reserved(), waiting: operations.waiting() }),
     takeLargestDelivered: () => {
       const largest = largestDeliveredBytes;
       largestDeliveredBytes = 0;

@@ -116,11 +116,11 @@ if (PUSH_PREFETCH > PUSH_PREFETCH_MAX) {
 }
 // The queue depths read once for the lease and the prefetch plan of a tick, at most for half a tick
 const readQueueDepths = () => queueDepths(Math.min(5000, SCHEDULE_TIME / 2));
-const PUSH_MAX_IN_FLIGHT_BYTES = Number(conf.get('chunk_intake_manager:push_max_in_flight_bytes') ?? 268435456);
+const PUSH_MAX_IN_FLIGHT_BYTES = boundedConf('chunk_intake_manager:push_max_in_flight_bytes', 268435456, 0);
 // task 0050 leads 42, 48: operations admitted and not written, a message starts only under it (push-intake.ts
-// createOperationBudget, at most push_transform_concurrency messages started and not admitted); 0 = no bound. 60000 is a
+// createOperationBudget, at most push_transform_concurrency messages started and not captured); 0 = no bound. 60000 is a
 // good fit tuned over several data ingestion tests
-const PUSH_MAX_IN_FLIGHT_OPERATIONS = Number(conf.get('chunk_intake_manager:push_max_in_flight_operations') ?? 60000);
+const PUSH_MAX_IN_FLIGHT_OPERATIONS = boundedConf('chunk_intake_manager:push_max_in_flight_operations', 60000, 0);
 // The ready depth the release scheduler holds, in sequencer batches (R* = factor x max_batch_size):
 // at least one batch keeps the batches full, more only adds write latency (KB note
 // opencti-workerless-intake-target-design §4.3; the value comes from a 1 / 2 / 4 ladder)
@@ -130,7 +130,7 @@ const PUSH_READY_DEPTH_FACTOR = Number(conf.get('chunk_intake_manager:push_ready
 const PUSH_RELEASE_QUANTUM = Number(conf.get('chunk_intake_manager:push_release_quantum') ?? 1);
 // Transformations running at once: their reads reach the engine outside the pre-loop gate (a read
 // per open vocabulary value, author or marking not yet cached)
-const PUSH_TRANSFORM_CONCURRENCY = Number(conf.get('chunk_intake_manager:push_transform_concurrency') ?? 16);
+const PUSH_TRANSFORM_CONCURRENCY = boundedConf('chunk_intake_manager:push_transform_concurrency', 16, 1);
 // task 0040 queue affinity test (multi_writer): connector groups, one per platform (push-queues.ts); empty = off.
 // Test knob only: a dead platform's group is not taken over (push-queues.ts).
 const PUSH_QUEUE_PARTITION = parseQueuePartition(conf.get('chunk_intake_manager:push_queue_partition'));
@@ -954,6 +954,10 @@ const consumeWorkerlessIntake = async (): Promise<ChunkConsumer> => {
     logApp.warn('[OPENCTI-MODULE] Worker-less intake: noop_tag_ceiling_ratio lowered to fit queue_max_intents', { ratio: SEQUENCER_CONFIG.noopTagCeilingRatio, lowered: maxTagRatio });
     SEQUENCER_CONFIG.noopTagCeilingRatio = maxTagRatio;
   }
+  // under the set point, the operations held cannot fill the ready depth: the batches stay short
+  if (PUSH_MAX_IN_FLIGHT_OPERATIONS > 0 && PUSH_MAX_IN_FLIGHT_OPERATIONS < setPoint) {
+    logApp.warn('[OPENCTI-MODULE] Worker-less intake: push_max_in_flight_operations is under the release set point, the batches stay short', { bound: PUSH_MAX_IN_FLIGHT_OPERATIONS, set_point: setPoint });
+  }
   const scheduler = createReleaseScheduler({ queueDepth: sequencerQueueDepth, setPoint: () => setPoint, quantum: PUSH_RELEASE_QUANTUM });
   workerlessScheduler = scheduler;
   const unsubscribe = onSequencerQueueTaken(scheduler.notify);
@@ -961,15 +965,16 @@ const consumeWorkerlessIntake = async (): Promise<ChunkConsumer> => {
     workerlessGaugeRegistered = true;
     meterManager.meterProvider.getMeter('opencti-chunk-intake').createObservableGauge('opencti_workerless_intake_operations', {
       valueType: ValueType.INT,
-      description: 'Operations of the worker-less intake by state (waiting, ready, pre_loop, held: admitted and not settled) and the ready depth with its set point',
+      description: 'Operations of the worker-less intake by state (waiting, ready, pre_loop, held: admitted and not settled, overlapping the states before, reserved: captured and not admitted yet) and the ready depth with its set point',
     }).addCallback((result) => {
       const stats: Record<string, number> = workerlessScheduler?.stats() ?? {};
       Object.entries(stats).forEach(([state, value]) => result.observe(value, { state }));
       if (workerlessScheduler) result.observe(workerlessScheduler.held(), { state: 'held' });
+      if (workerlessConsumer) result.observe(workerlessConsumer.operationsBudget().reserved, { state: 'reserved' });
     });
     meterManager.meterProvider.getMeter('opencti-chunk-intake').createObservableGauge('opencti_workerless_intake_bytes', {
       valueType: ValueType.INT,
-      description: 'Size of the push messages in the worker-less consumer, their base64 content held until decoded (delivered: not answered yet, handling: admitted by the byte budget, largest_delivered: since the last collection)',
+      description: 'Size of the push messages in the worker-less consumer, their base64 content held until decoded (delivered: not answered yet, handling: admitted by the byte budget and handled, largest_delivered: since the last collection)',
     }).addCallback((result) => {
       if (!workerlessConsumer) return;
       const memory = workerlessConsumer.memory();
@@ -998,7 +1003,7 @@ const consumeWorkerlessIntake = async (): Promise<ChunkConsumer> => {
     });
     meterManager.meterProvider.getMeter('opencti-chunk-intake').createObservableGauge('opencti_workerless_intake_messages_held', {
       valueType: ValueType.INT,
-      description: 'Push messages held by the worker-less consumer (delivered: not answered yet, waiting: delivered, waiting for the byte budget, starting: started, operations not admitted yet, waiting_operations: waiting for the operations budget)',
+      description: 'Push messages held by the worker-less consumer (delivered: not answered yet, waiting: delivered, waiting for the byte budget, starting: started, operations not captured yet, the ones waiting for the byte budget included (overlapping waiting), waiting_operations: waiting for the operations budget)',
     }).addCallback((result) => {
       if (!workerlessConsumer) return;
       const memory = workerlessConsumer.memory();

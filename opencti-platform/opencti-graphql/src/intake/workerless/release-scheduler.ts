@@ -251,24 +251,31 @@ export const createReleaseScheduler = (deps: SchedulerDeps) => {
       return;
     }
     admitted.operations = message.nodes.map((node, index) => ({ message: admitted, index, node, state: 'waiting' as State, pending: 0, dependents: [] }));
-    waiting += admitted.operations.length;
-    held += admitted.operations.length;
-    admitted.operations.forEach((operation) => {
+    // The edges and the ids offered are read before anything is counted or wired: a malformed message is refused
+    // whole and leaves nothing held (a held count never given back would stop every start under the operations
+    // budget). A dependency is an earlier operation of the message (operation-graph.ts), never itself or a later one.
+    const edges = admitted.operations.map((operation) => {
       const settledFor = (producer: Operation) => operation.node.kind === 'direct' || !!producer.node.answerNeeded || producer.message.lane !== admitted.lane;
       const producers = new Map<Operation, boolean>();
-      operation.node.deps.forEach((dep) => producers.set(admitted.operations[dep], settledFor(admitted.operations[dep])));
+      operation.node.deps.forEach((dep) => {
+        if (!Number.isInteger(dep) || dep < 0 || dep >= operation.index) throw new Error(`Operation ${operation.index} depends on ${dep}`);
+        producers.set(admitted.operations[dep], settledFor(admitted.operations[dep]));
+      });
       operation.node.external.forEach((id) => {
         const producer = inFlight.get(id);
         if (producer && producer.message !== admitted) producers.set(producer, settledFor(producer));
       });
-      producers.forEach((settled, producer) => {
-        if (reached(producer, settled)) return;
-        operation.pending += 1;
-        producer.dependents.push({ operation, settled });
-      });
+      return { producers, creates: [...operation.node.creates] };
     });
+    waiting += admitted.operations.length;
+    held += admitted.operations.length;
+    admitted.operations.forEach((operation, index) => edges[index].producers.forEach((settled, producer) => {
+      if (reached(producer, settled)) return;
+      operation.pending += 1;
+      producer.dependents.push({ operation, settled });
+    }));
     // offered to later messages once its own edges are built (a message never waits on itself)
-    admitted.operations.forEach((operation) => operation.node.creates.forEach((id) => {
+    admitted.operations.forEach((operation, index) => edges[index].creates.forEach((id) => {
       if (!inFlight.has(id)) inFlight.set(id, operation);
     }));
     admitted.operations.filter((operation) => operation.pending === 0).forEach(pushReady);

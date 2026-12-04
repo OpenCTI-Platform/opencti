@@ -243,20 +243,21 @@ describe('push consumer prefetch changes (task 0040)', () => {
   });
 
   // task 0050 leads 42, 48: the operations budget, the scheduler faked by its held count and its settle listener
-  const startBounded = async (maxInFlightOperations: number, maxStartingMessages: number) => {
-    const scheduler = { held: 0, wake: () => {} };
+  const startBounded = async (maxInFlightOperations: number, maxStartingMessages: number, extra: Partial<PushConsumerOptions> = {}) => {
+    const scheduler = { held: 0, wake: () => {}, unsubscribe: vi.fn() };
     const deps = { scheduler: { held: () => scheduler.held, onSettled: (listener: () => void) => {
       scheduler.wake = listener;
-      return () => {};
+      return scheduler.unsubscribe;
     } } };
-    const options = { ...baseOptions, readSizes: undefined, maxInFlightOperations, maxStartingMessages };
+    const options = { ...baseOptions, readSizes: undefined, maxInFlightOperations, maxStartingMessages, ...extra };
     const consumer = await consumePushQueues(async () => queues, deps as any, options, (outcome) => outcomes.push(outcome.reason));
     await flush();
     const channel = connection.channels.get(0) as FakeChannel;
     channel.settle();
     return { consumer, channel, scheduler };
   };
-  const admitLast = () => (vi.mocked(handlePushMessage).mock.calls.at(-1) as unknown as unknown[])[5] as () => void;
+  const captureLast = () => (vi.mocked(handlePushMessage).mock.calls.at(-1) as unknown as unknown[])[5] as (operations: number) => void;
+  const admitLast = () => (vi.mocked(handlePushMessage).mock.calls.at(-1) as unknown as unknown[])[6] as () => void;
 
   it('should not start a message while the operations held are at the bound, and start it once they settle (task 0050)', async () => {
     const { consumer, channel, scheduler } = await startBounded(10, 16);
@@ -264,14 +265,14 @@ describe('push consumer prefetch changes (task 0040)', () => {
     channel.deliver(KB);
     await flush();
     expect(handlePushMessage).not.toHaveBeenCalled(); // not decoded nor transformed
-    expect(consumer.operationsBudget()).toEqual({ starting: 0, waiting: 1 });
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 1 });
     scheduler.held = 9;
     scheduler.wake();
     await flush();
     expect(handlePushMessage).toHaveBeenCalledTimes(1);
-    expect(consumer.operationsBudget()).toEqual({ starting: 1, waiting: 0 });
+    expect(consumer.operationsBudget()).toEqual({ starting: 1, reserved: 0, waiting: 0 });
     await answer();
-    expect(consumer.operationsBudget()).toEqual({ starting: 0, waiting: 0 });
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
   });
 
   it('should start a message alone whatever its size, and at most the bound of messages not admitted yet (task 0050)', async () => {
@@ -282,14 +283,14 @@ describe('push consumer prefetch changes (task 0040)', () => {
     await flush();
     // nothing held: two start, the third waits for one of them to be admitted
     expect(handlePushMessage).toHaveBeenCalledTimes(2);
-    scheduler.held = 5000; // the first one admitted its operations, far over the bound
+    scheduler.held = 5000; // the second one admitted its operations, far over the bound
     admitLast()();
     await flush();
     expect(handlePushMessage).toHaveBeenCalledTimes(2);
-    expect(consumer.operationsBudget()).toEqual({ starting: 1, waiting: 1 });
+    expect(consumer.operationsBudget()).toEqual({ starting: 1, reserved: 0, waiting: 1 });
     admitLast()(); // told twice: counted once
     await flush();
-    expect(consumer.operationsBudget()).toEqual({ starting: 1, waiting: 1 });
+    expect(consumer.operationsBudget()).toEqual({ starting: 1, reserved: 0, waiting: 1 });
     scheduler.held = 0;
     scheduler.wake();
     await flush();
@@ -307,7 +308,7 @@ describe('push consumer prefetch changes (task 0040)', () => {
     await flush();
     expect(handlePushMessage).toHaveBeenCalledTimes(2);
     await answer();
-    expect(consumer.operationsBudget()).toEqual({ starting: 0, waiting: 0 });
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
   });
 
   it('should give back at once a message waiting for the operations budget when its queue stops (task 0050)', async () => {
@@ -327,6 +328,220 @@ describe('push consumer prefetch changes (task 0040)', () => {
     expect(channel.close).toHaveBeenCalledTimes(1);
   });
 
+  it('should leave the operations budget when the handling of a message throws (task 0050)', async () => {
+    vi.spyOn(logApp, 'error').mockImplementation(() => {});
+    const { consumer, channel } = await startBounded(10, 1);
+    vi.mocked(handlePushMessage).mockImplementationOnce(async () => {
+      throw new Error('handling failed');
+    });
+    channel.deliver(KB);
+    channel.deliver(KB);
+    await flush();
+    // the first one threw before any admission: its place went to the second
+    expect(handlePushMessage).toHaveBeenCalledTimes(2);
+    expect(outcomes).toEqual(['transformation_failed']);
+    await answer();
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
+  });
+
+  it('should start an ordered queue\'s event at once, whatever the operations held (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(10, 16, { isOrdered: (queue) => queue === 'push_a' });
+    scheduler.held = 10;
+    channel.deliver(KB, true);
+    await flush();
+    // one message in flight on its queue: it does not wait behind the other queues' messages
+    expect(handlePushMessage).toHaveBeenCalledTimes(1);
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
+    await answer();
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
+    expect(channel.ack).toHaveBeenCalledTimes(1);
+  });
+
+  it('should keep, on stop, a message waiting for the operations budget once its queue turned ordered (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(10, 16);
+    scheduler.held = 10;
+    channel.deliver(KB); // waits for the operations budget
+    channel.deliver(KB, true); // the queue's first event: ordered from now, after that message
+    await flush();
+    expect(handlePushMessage).not.toHaveBeenCalled();
+    queues = [];
+    await consumer.refresh();
+    await flush();
+    // given back, it could be written by another platform after the event
+    expect(channel.nack).not.toHaveBeenCalled();
+    scheduler.held = 0;
+    scheduler.wake();
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(1);
+    await answer();
+    expect(handlePushMessage).toHaveBeenCalledTimes(2); // then the event
+    await answer();
+    expect(channel.ack).toHaveBeenCalledTimes(2);
+  });
+
+  it('should count a message\'s operations once captured, reserved until admitted, and free its start (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(10, 1);
+    channel.deliver(KB);
+    channel.deliver(KB);
+    channel.deliver(KB);
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(1);
+    // its operations known before its context: the next one starts while it builds its context
+    captureLast()(6);
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(2);
+    expect(consumer.operationsBudget()).toEqual({ starting: 1, reserved: 6, waiting: 1 });
+    captureLast()(6); // 12 reserved: over the bound, the third waits
+    captureLast()(6); // told twice: counted once
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(2);
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 12, waiting: 1 });
+    // the first admitted: held by the scheduler, no longer reserved
+    scheduler.held = 6;
+    ((vi.mocked(handlePushMessage).mock.calls[0] as unknown as unknown[])[6] as () => void)();
+    await flush();
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 6, waiting: 1 });
+    // the second ends without admitting them (refused, transient...): its reservation dropped, the third starts
+    intake.pending[1]({ ack: true, reason: 'work_not_alive', operations: 0, objects: 0 });
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(3);
+    expect(consumer.operationsBudget()).toEqual({ starting: 1, reserved: 0, waiting: 0 });
+  });
+
+  it('should release the reservation of a message that throws after capturing its operations (task 0050)', async () => {
+    vi.spyOn(logApp, 'error').mockImplementation(() => {});
+    const { consumer, channel } = await startBounded(10, 16);
+    vi.mocked(handlePushMessage).mockImplementationOnce(async (...args: unknown[]) => {
+      (args[5] as (operations: number) => void)(4);
+      throw new Error('context failed');
+    });
+    channel.deliver(KB);
+    await flush();
+    expect(outcomes).toEqual(['transformation_failed']);
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
+  });
+
+  it('should hold no bytes while waiting for the operations budget: a queue run in order is not held behind (task 0050)', async () => {
+    queues = ['push_a', 'push_b'];
+    const { consumer, scheduler } = await startBounded(10, 16, { maxInFlightBytes: 1 });
+    const a = connection.channels.get(0) as FakeChannel;
+    const b = connection.channels.get(1) as FakeChannel;
+    b.settle();
+    scheduler.held = 10;
+    a.deliver(KB); // waits for the operations budget
+    await flush();
+    expect(consumer.memory()).toMatchObject({ handlingBytes: 0, waitingMessages: 0 });
+    b.deliver(KB, true); // an event: its queue runs in order, it takes the bytes at once
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(1);
+    expect(consumer.memory().handlingBytes).toBeGreaterThanOrEqual(KB);
+    await answer();
+    expect(consumer.memory().handlingBytes).toBe(0);
+    queues = ['push_b'];
+    await consumer.refresh();
+    await flush();
+    expect(a.nack).toHaveBeenCalledTimes(1); // given back, no bytes left behind
+    expect(consumer.memory().handlingBytes).toBe(0);
+  });
+
+  // a gated message granted its start waits for the bytes held by an event of another queue
+  const startWaitingForBytes = async () => {
+    queues = ['push_a', 'push_b'];
+    const started = await startBounded(10, 16, { maxInFlightBytes: 1 });
+    const a = connection.channels.get(0) as FakeChannel;
+    const b = connection.channels.get(1) as FakeChannel;
+    b.settle();
+    b.deliver(KB, true);
+    await flush();
+    a.deliver(KB);
+    await flush();
+    expect(started.consumer.operationsBudget()).toEqual({ starting: 1, reserved: 0, waiting: 0 });
+    expect(handlePushMessage).toHaveBeenCalledTimes(1); // the event only
+    return { ...started, a, b };
+  };
+
+  it('should free the start of a message waiting for the bytes when its queue stops (task 0050)', async () => {
+    const { consumer, a } = await startWaitingForBytes();
+    queues = ['push_b'];
+    await consumer.refresh();
+    await flush();
+    expect(a.nack).toHaveBeenCalledTimes(1);
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
+  });
+
+  it('should free the start of a message waiting for the bytes when the broker closes its channel (task 0050)', async () => {
+    const { consumer, a } = await startWaitingForBytes();
+    a.brokerCloses();
+    await flush();
+    expect(outcomes).toEqual(['channel_closed']);
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
+  });
+
+  it('should not wait for the bytes once its channel closed while it was granted its start (task 0050)', async () => {
+    queues = ['push_a', 'push_b'];
+    const { consumer, scheduler } = await startBounded(10, 16, { maxInFlightBytes: 1 });
+    const a = connection.channels.get(0) as FakeChannel;
+    const b = connection.channels.get(1) as FakeChannel;
+    b.settle();
+    b.deliver(KB, true); // holds the bytes
+    await flush();
+    scheduler.held = 10;
+    a.deliver(KB); // waits for the operations budget
+    await flush();
+    scheduler.held = 0;
+    scheduler.wake(); // granted its start...
+    a.brokerCloses(); // ...and its channel closes before it asks for the bytes
+    await flush();
+    expect(outcomes).toEqual(['channel_closed']);
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
+  });
+
+  it('should keep on stop a known ordered queue\'s message gated before its first event (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(10, 16, { isOrdered: (queue) => queue === 'push_a' });
+    scheduler.held = 10;
+    channel.deliver(KB);
+    await flush();
+    queues = [];
+    await consumer.refresh();
+    await flush();
+    expect(channel.nack).not.toHaveBeenCalled();
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 1 });
+  });
+
+  it('should gate a known ordered queue\'s messages until its first event makes it run in order (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(10, 16, { isOrdered: (queue) => queue === 'push_a' });
+    scheduler.held = 10;
+    channel.deliver(KB); // not an event: messages of the queue may run together, gated
+    await flush();
+    expect(handlePushMessage).not.toHaveBeenCalled();
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 1 });
+    scheduler.held = 0;
+    scheduler.wake();
+    await flush();
+    expect(handlePushMessage).toHaveBeenCalledTimes(1);
+    await answer();
+  });
+
+  it('should remove its settle listener on close (task 0050)', async () => {
+    const { consumer, channel, scheduler } = await startBounded(10, 16);
+    expect(scheduler.unsubscribe).not.toHaveBeenCalled();
+    const closing = consumer.close();
+    channel.settle();
+    await closing;
+    expect(scheduler.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('should remove its settle listener when the first listing fails (task 0050)', async () => {
+    const unsubscribe = vi.fn();
+    const deps = { scheduler: { held: () => 0, onSettled: () => unsubscribe } };
+    const options = { ...baseOptions, readSizes: undefined, maxInFlightOperations: 10, maxStartingMessages: 16 };
+    const failing = consumePushQueues(async () => {
+      throw new Error('no listing');
+    }, deps as any, options, () => {});
+    await expect(failing).rejects.toThrow('no listing');
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
   it('should give back a message waiting for the operations budget when the broker closes its channel (task 0050)', async () => {
     const { consumer, channel, scheduler } = await startBounded(10, 16);
     scheduler.held = 10;
@@ -336,7 +551,7 @@ describe('push consumer prefetch changes (task 0040)', () => {
     await flush();
     expect(handlePushMessage).not.toHaveBeenCalled();
     expect(outcomes).toEqual(['channel_closed']);
-    expect(consumer.operationsBudget()).toEqual({ starting: 0, waiting: 0 });
+    expect(consumer.operationsBudget()).toEqual({ starting: 0, reserved: 0, waiting: 0 });
   });
 
   it('should create the first consumer with the prefetch planned while its channel opened', async () => {

@@ -113,6 +113,38 @@ describe('Release scheduler', () => {
     expect([h.scheduler.held(), told]).toEqual([0, 1]);
   });
 
+  it('should refuse a malformed message whole, nothing held nor offered, the next ones admitted (task 0050)', async () => {
+    const h = harness();
+    const malformed: ScheduledNode[][] = [
+      [node('sequenced', [1]), node('sequenced')], // a later operation
+      [node('sequenced', [0])], // itself
+      [node('sequenced'), node('sequenced', [5])], // out of the message
+      [node('sequenced'), node('sequenced', [-1])],
+      [node('sequenced'), node('sequenced', [0.5])],
+      // a direct operation does not read its producer before waiting on it: refused by the check alone
+      [node('sequenced'), node('direct', [-1])],
+      [node('sequenced'), node('direct', [0.5])],
+      [node('sequenced'), node('direct', [5])],
+      [node('sequenced', [], { creates: ['id--x'] }), node('sequenced', [], { creates: undefined as unknown as string[] })],
+      [node('sequenced', [], { creates: ['id--x'] }), node('sequenced', [], { external: undefined as unknown as string[] })],
+    ];
+    for (let i = 0; i < malformed.length; i += 1) {
+      const admitted = h.scheduler.admit({ source: 'a', lane: 'w', nodes: malformed[i], run: h.runOf(`bad${i}`) });
+      const answer = await Promise.race([admitted.then(() => 'resolved', () => 'refused'), flush().then(() => 'pending')]);
+      expect([i, answer, h.scheduler.held()]).toEqual([i, 'refused', 0]);
+    }
+    expect(h.scheduler.stats()).toMatchObject({ waiting: 0, ready: 0, pre_loop: 0 });
+    // id--x was offered by no malformed message: a consumer of it does not wait
+    const done = h.scheduler.admit({ source: 'a', lane: 'w', nodes: [node('sequenced'), node('direct', [0], { external: ['id--x'] })], run: h.runOf('m') });
+    await flush();
+    expect(h.started).toEqual(['m:0']);
+    await h.settle('m:0');
+    expect(h.started).toEqual(['m:0', 'm:1']);
+    await h.settle('m:1');
+    await expect(done).resolves.toEqual(['ok', 'ok']);
+    expect(h.scheduler.held()).toBe(0);
+  });
+
   it('should serve the sources in turn', async () => {
     const h = harness(0);
     void h.scheduler.admit({ source: 'a', lane: 'w', nodes: [node('sequenced'), node('sequenced'), node('sequenced')], run: h.runOf('a') });

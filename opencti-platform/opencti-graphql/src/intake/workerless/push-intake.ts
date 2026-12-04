@@ -283,6 +283,7 @@ export const handlePushMessage = async (
   deps: PushIntakeDeps,
   stopped: () => boolean = () => false,
   onDecoded: (objects: number) => void = () => {},
+  onCaptured: (operations: number) => void = () => {},
   onAdmitted: () => void = () => {},
 ): Promise<PushOutcome> => {
   if (!data) {
@@ -294,6 +295,8 @@ export const handlePushMessage = async (
   // The graph is read from the operations as captured (echo ids, ||M|| marks), before the producer
   // ids are substituted and the marks stripped
   const graph = buildOperationGraph(operations);
+  // its operations known: counted against the operations budget from now (push-consumer.ts), before its context
+  onCaptured(graph.nodes.length);
   // Producers with a standard id computable from their input (labels, external references...):
   // their consumers carry it and only need them queued. The others run first: their consumers wait
   // for the id the platform gives them.
@@ -378,18 +381,21 @@ export const createByteBudget = (maxBytes: number) => {
 };
 
 // The operations admitted to the release scheduler and not settled yet (task 0050 leads 42, 48): the byte budget
-// alone let 256 MiB of messages turn into 110k-271k operations waiting for their release (the set point bounds
-// the released ones only), the bulk of the heap, and the drain of a queue given back to another platform. A
-// message starts while the operations held are under `maxOperations` and fewer than `maxStarting` started
-// messages are not admitted yet (their operations are counted from their admission): a start overshoots the
-// bound by at most `maxStarting` messages. Alone (nothing held, nothing starting), a message always starts.
-// A starter leaves once its operations are admitted, or once its handling ends without them. 0: no bound.
+// alone, checked before decoding, let the messages in flight turn into far more operations waiting for their
+// release than the release needs (the set point bounds the released ones only): the bulk of the heap, and the
+// drain of a queue given back to another platform. A message starts while the operations held and reserved are
+// under `maxOperations` and fewer than `maxStarting` started messages have not captured their operations yet
+// (their count is known once transformed): a start overshoots the bound by at most `maxStarting` messages. A
+// starter leaves once its operations are captured, reserved until their admission (then held by the scheduler),
+// or once its handling ends without them. Alone (nothing held, reserved nor starting), a message always starts.
+// 0: no bound. The messages of a queue run in order do not wait for it (push-consumer.ts).
 export const createOperationBudget = (maxOperations: number, maxStarting: number, held: () => number) => {
   const bounded = maxOperations > 0;
   const startingMax = Math.max(1, maxStarting);
   let starting = 0;
+  let reserved = 0;
   const waiting: { owner: unknown; start: (acquired: boolean) => void }[] = [];
-  const room = () => !bounded || (starting < startingMax && held() < maxOperations);
+  const room = () => !bounded || (starting < startingMax && held() + reserved < maxOperations);
   const startWaiting = () => {
     while (waiting.length > 0 && room()) {
       const next = waiting.shift() as (typeof waiting)[number];
@@ -408,13 +414,27 @@ export const createOperationBudget = (maxOperations: number, maxStarting: number
       }
       startWaiting();
     },
+    // a starter ended before capturing its operations
     leave: () => {
       if (bounded) starting -= 1;
+      startWaiting();
+    },
+    // a starter captured its operations: reserved until admitted or dropped (release)
+    capture: (operations: number) => {
+      if (bounded) {
+        starting -= 1;
+        reserved += operations;
+      }
+      startWaiting();
+    },
+    release: (operations: number) => {
+      if (bounded) reserved -= operations;
       startWaiting();
     },
     // operations settled: room for the next ones
     wake: () => startWaiting(),
     starting: () => starting,
+    reserved: () => reserved,
     waiting: () => waiting.length,
   };
 };
