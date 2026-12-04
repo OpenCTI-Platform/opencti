@@ -1685,14 +1685,14 @@ export const inputResolveRefs = async (
       const attr = schemaAttributesDefinition.getAttribute(type, k);
       const ref = schemaRelationsRefDefinition.getRelationRef(type, k);
       if (!ref && !attr) {
-        throw UnsupportedError('Invalid attribute resolution', { key: k, type, doc_code: 'ELEMENT_NOT_FOUND' });
+        throw InternalError('Invalid attribute resolution', { key: k, type, doc_code: 'ELEMENT_NOT_FOUND' });
       }
       const isMultiple = attr?.multiple || ref?.multiple;
       // If single value
       if (!isMultiple) {
         const rawValues = Array.isArray(val) ? val : [val];
         if (rawValues.length > 1) {
-          throw UnsupportedError('Input resolve refs expect single value', { key: k, values: rawValues, doc_code: 'ELEMENT_ID_COLLISION' });
+          throw InternalError('Input resolve refs expect single value', { key: k, values: rawValues, doc_code: 'ELEMENT_ID_COLLISION' });
         }
         const rawValue = rawValues[0];
         const { vocab } = rawValue.i_group;
