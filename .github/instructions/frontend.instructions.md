@@ -31,7 +31,7 @@ It uses **Relay** for data fetching and **Material UI** for styling.
   - `relay/`: Relay environment configuration
 - `packages/`: Monorepo packages (if any)
 - `tests_e2e/`: End-to-End tests
-  - CI runs them on the built front: never select MUI icons by test id (`getByTestId('DeleteIcon')`), they only exist in dev. Use a role or accessible name (ESLint catches literal test ids and `data-testid` selectors, not ids held in a variable).
+  - CI runs them on the built front: never select MUI icons by test id (`getByTestId('DeleteIcon')`), they only exist in dev. Use a role or accessible name (ESLint catches literal test ids and `data-testid` selectors naming an `...Icon` id, not ids held in a variable or a prefix match such as `^="Cancel"`).
 
 ### Aliases (tsconfig.json)
 - `@common/*`: `src/components/common/*`

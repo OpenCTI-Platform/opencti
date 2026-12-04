@@ -179,7 +179,8 @@ export default class FiltersPageModel {
   // endregion
 
   async removeLastFilter() {
-    const removeButton = this.root.getByTestId('filter-chip').last().getByRole('button', { name: /^Remove(: |$)/ });
+    // The last removable chip: a read-only chip renders no Remove button.
+    const removeButton = this.root.getByTestId('filter-chip').getByRole('button', { name: /^Remove(: |$)/ }).last();
     await expect(removeButton).toBeVisible();
     await removeButton.click({ force: true });
   }

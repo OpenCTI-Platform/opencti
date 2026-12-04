@@ -173,7 +173,7 @@ export default class DashboardWidgetsPageModel {
     return this.page.getByRole('button', { name: 'Confirm' });
   }
 
-  getIconFromWidgetTimeline(name: string) {
+  getTimelineLink(name: string) {
     return this.page.getByRole('link', { name, exact: true });
   }
 

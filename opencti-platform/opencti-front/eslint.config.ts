@@ -282,10 +282,10 @@ export default defineConfig([
     rules: {
       'no-restricted-syntax': ['error', ...[
         "CallExpression[callee.property.name='getByTestId'] > Literal[value=/Icon$/]",
-        "CallExpression[callee.property.name='getByTestId'] > Literal[regex.pattern=/Icon/]",
+        "CallExpression[callee.property.name='getByTestId'] > Literal[regex.pattern=/Icon\\$?$/]",
         "CallExpression[callee.property.name='getByTestId'] > TemplateLiteral > TemplateElement:last-child[value.raw=/Icon$/]",
-        'Literal[value=/data-testid=.?[A-Za-z]*Icon\\b/]',
-        'TemplateElement[value.raw=/data-testid=.?[A-Za-z]*Icon\\b/]',
+        'Literal[value=/data-testid[~|^$*]?=.?[A-Za-z]*Icon\\b/]',
+        'TemplateElement[value.raw=/data-testid[~|^$*]?=.?[A-Za-z]*Icon\\b/]',
       ].map((selector) => ({
         selector,
         message: 'MUI icon test ids only exist in dev. Select by role or accessible name instead.',
