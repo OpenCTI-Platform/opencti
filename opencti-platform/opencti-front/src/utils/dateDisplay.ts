@@ -1,8 +1,7 @@
-import moment from 'moment';
-import type { IntlShape } from 'react-intl';
-import { EMPTY_VALUE } from './String';
+// The date display model: how every date of the UI is written, set on the platform and overridden by each user.
+// Its types, its resolution and its rules (time precision, clock), without any date library.
+// dateDisplayFormat writes the dates as text (moment, intl); pickerFormats gives the patterns of the date fields (date-fns).
 
-// How every date of the UI is displayed, set on the platform and overridden by each user.
 // "auto" keeps the display of each place: the date written in the language, with or without its time.
 export type DateFormat = 'auto' | 'iso' | 'dmy_slash' | 'dmy_dot' | 'dmy_dash' | 'mdy_slash';
 // A stored "none" (date only, no longer offered) is read as "auto", so it is not a time format of the display.
@@ -19,7 +18,7 @@ const DATE_FORMATS: DateFormat[] = ['auto', 'iso', 'dmy_slash', 'dmy_dot', 'dmy_
 const TIME_FORMATS: TimeFormat[] = ['auto', 'minutes', 'seconds', 'minutes_12h', 'seconds_12h'];
 
 export type ColumnMonth = 'short' | 'long' | 'numeric';
-type Precision = 'none' | 'minutes' | 'seconds';
+export type Precision = 'none' | 'minutes' | 'seconds';
 
 /**
  * What a place shows by default: its time precision, and how it writes the month
@@ -30,19 +29,12 @@ export interface DatePlace {
   month: ColumnMonth | 'iso';
 }
 
-// Patterns of the chosen numeric dates, zero-padded.
-const NUMERIC_DATE_PATTERNS: Record<Exclude<DateFormat, 'auto' | 'iso'>, string> = {
+/** The chosen numeric dates, as shown in the settings, zero-padded. They are also their moment patterns. */
+export const NUMERIC_DATE_PATTERNS: Record<Exclude<DateFormat, 'auto' | 'iso'>, string> = {
   dmy_slash: 'DD/MM/YYYY',
   dmy_dot: 'DD.MM.YYYY',
   dmy_dash: 'DD-MM-YYYY',
   mdy_slash: 'MM/DD/YYYY',
-};
-
-// The offset tells which time zone the time is in, as it is the one of the browser.
-const ISO_PATTERNS: Record<Precision, string> = {
-  none: 'YYYY-MM-DD',
-  minutes: 'YYYY-MM-DD HH:mmZ',
-  seconds: 'YYYY-MM-DD HH:mm:ssZ',
 };
 
 const TIME_PRECISIONS: Record<Exclude<TimeFormat, 'auto'>, Exclude<Precision, 'none'>> = {
@@ -55,22 +47,28 @@ const TIME_PRECISIONS: Record<Exclude<TimeFormat, 'auto'>, Exclude<Precision, 'n
 const isTwelveHours = (timeFormat: TimeFormat) => timeFormat === 'minutes_12h' || timeFormat === 'seconds_12h';
 
 /**
- * The time options of intl for a precision: the language's clock when the time is "auto", else 24 hours zero-padded or 12 hours.
- * @param precision how much of the time to show; "none" shows no time
+ * The time precision written: the chosen one, else the one of the place.
  * @param timeFormat the time format of the date display
- * @returns the options to spread into intl.formatDate
+ * @param placeTime the precision the place shows by default
+ * @returns the precision to write
  */
-const timeOptions = (precision: Precision, timeFormat: TimeFormat): Intl.DateTimeFormatOptions => {
-  if (precision === 'none') return {};
-  const clock: Intl.DateTimeFormatOptions = {
-    hour: 'numeric',
-    minute: 'numeric',
-    ...(precision === 'seconds' && { second: 'numeric' }),
-  };
-  if (timeFormat === 'auto') return clock;
-  if (isTwelveHours(timeFormat)) return { ...clock, hour: 'numeric', hourCycle: 'h12' };
-  return { ...clock, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+export const displayPrecision = <P extends Precision>(timeFormat: TimeFormat, placeTime: P): P | Exclude<Precision, 'none'> => {
+  return timeFormat === 'auto' ? placeTime : TIME_PRECISIONS[timeFormat];
 };
+
+/**
+ * The clock times are written with: ISO 8601 on 24 hours, a chosen time on its own clock, else the language's.
+ * @param display the date display of the user
+ * @returns true for 12 hours, false for 24 hours, undefined to keep the clock of the language
+ */
+export const displayClock = ({ dateFormat, timeFormat }: DateDisplay): boolean | undefined => {
+  if (dateFormat === 'iso') return false;
+  if (timeFormat === 'auto') return undefined;
+  return isTwelveHours(timeFormat);
+};
+
+/** ISO 8601 writes times on 24 hours: a 12-hour choice keeps only its precision. */
+export const isIsoWithTwelveHours = ({ dateFormat, timeFormat }: DateDisplay) => dateFormat === 'iso' && isTwelveHours(timeFormat);
 
 /**
  * Label of the "auto" choice: it keeps the default of each place for the platform, and follows the platform for a user.
@@ -134,56 +132,3 @@ export const resolveDateDisplay = (
   dateFormat: resolveFormat(DATE_FORMATS, me.date_format, settings.platform_date_format),
   timeFormat: resolveFormat(TIME_FORMATS, me.time_format, settings.platform_time_format),
 });
-
-/** ISO 8601 writes times on 24 hours: a 12-hour choice keeps only its precision. */
-export const isIsoWithTwelveHours = ({ dateFormat, timeFormat }: DateDisplay) => dateFormat === 'iso' && isTwelveHours(timeFormat);
-
-/**
- * Any date of the UI. The place decides whether its time is shown by default and how its month is written;
- * the date display of the user can force the time and write the date with a chosen pattern.
- */
-export const formatDisplayDate = (
-  intl: IntlShape,
-  date: string | number | Date,
-  { dateFormat, timeFormat }: DateDisplay,
-  place: DatePlace,
-) => {
-  if (!moment(date).isValid()) return EMPTY_VALUE;
-  const precision = timeFormat === 'auto' ? place.time : TIME_PRECISIONS[timeFormat];
-  // A place written as ISO 8601 by default stays so until a date format is chosen.
-  const writtenDate = dateFormat === 'auto' && place.month === 'iso' ? 'iso' : dateFormat;
-  if (writtenDate === 'iso') {
-    return moment(date).format(ISO_PATTERNS[precision]);
-  }
-  if (writtenDate !== 'auto') {
-    const datePart = moment(date).format(NUMERIC_DATE_PATTERNS[writtenDate]);
-    if (precision === 'none') return datePart;
-    return `${datePart} ${intl.formatDate(date, timeOptions(precision, timeFormat))}`;
-  }
-  return intl.formatDate(date, {
-    day: 'numeric',
-    month: place.month as ColumnMonth,
-    year: 'numeric',
-    ...timeOptions(precision, timeFormat),
-  });
-};
-
-/** A time alone, at the precision of the place unless a time format is chosen. */
-export const formatDisplayTime = (
-  intl: IntlShape,
-  date: string | number | Date,
-  { dateFormat, timeFormat }: DateDisplay,
-  placeTime: 'minutes' | 'seconds',
-) => {
-  if (!moment(date).isValid()) return EMPTY_VALUE;
-  const precision = timeFormat === 'auto' ? placeTime : TIME_PRECISIONS[timeFormat];
-  if (dateFormat === 'iso') {
-    return moment(date).format(precision === 'seconds' ? 'HH:mm:ss' : 'HH:mm');
-  }
-  return intl.formatDate(date, timeOptions(precision, timeFormat));
-};
-
-/** The example of the settings screens: 24 November 2026, 14:34:23, in the time zone of the browser. */
-export const formatDateDisplayExample = (intl: IntlShape, display: DateDisplay) => {
-  return formatDisplayDate(intl, new Date(2026, 10, 24, 14, 34, 23), display, { time: 'seconds', month: 'long' });
-};
