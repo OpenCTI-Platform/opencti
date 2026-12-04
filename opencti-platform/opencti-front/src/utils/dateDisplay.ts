@@ -120,6 +120,17 @@ const resolveFormat = <T extends string>(allowed: T[], userFormat?: string | nul
 };
 
 /**
+ * The value of a date or time format select: a stored "none" (date only, no longer offered) or an unknown value
+ * reads as "auto", so that the select never shows empty.
+ * @param value the stored date or time format
+ * @returns the value to select
+ */
+export const dateDisplayFieldValue = (value?: string | null): DateFormat | TimeFormat => {
+  const known: string[] = [...DATE_FORMATS, ...TIME_FORMATS];
+  return value && known.includes(value) ? value as DateFormat | TimeFormat : 'auto';
+};
+
+/**
  * The date display of the user, each format overriding the platform one unless left to "auto".
  * @param me the stored date and time formats of the user
  * @param settings the stored date and time formats of the platform
