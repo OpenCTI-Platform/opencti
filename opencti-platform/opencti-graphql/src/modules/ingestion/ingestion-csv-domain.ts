@@ -394,16 +394,18 @@ export const testCsvIngestionMapping = async (context: AuthContext, user: AuthUs
     authentication_type: input.authentication_type,
     authentication_value: input.authentication_value ? await encryptIngestionCredential(input.authentication_value) : input.authentication_value,
   } as BasicStoreEntityIngestionCsv;
-  const { csvLines } = await runFeedTest(() => fetchCsvFromUrl(parsedMapper, ingestion, { limit: 10 }));
-  if (parsedMapper.has_header) {
-    removeHeaderFromFullFile(csvLines, parsedMapper.skipLineChar);
-  }
-
-  const bundlerOpts: CsvBundlerTestOpts = {
-    applicantUser: user,
-    csvMapper: parsedMapper,
-  };
-  const allObjects = await getCsvTestObjects(context, csvLines, bundlerOpts);
+  // The downloaded lines stay in memory until they are mapped: the test slot covers both
+  const allObjects = await runFeedTest(async () => {
+    const { csvLines } = await fetchCsvFromUrl(parsedMapper, ingestion, { limit: 10 });
+    if (parsedMapper.has_header) {
+      removeHeaderFromFullFile(csvLines, parsedMapper.skipLineChar);
+    }
+    const bundlerOpts: CsvBundlerTestOpts = {
+      applicantUser: user,
+      csvMapper: parsedMapper,
+    };
+    return getCsvTestObjects(context, csvLines, bundlerOpts);
+  });
 
   return {
     objects: JSON.stringify(allObjects, null, 2),

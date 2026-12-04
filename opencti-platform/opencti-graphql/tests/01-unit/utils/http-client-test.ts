@@ -119,6 +119,10 @@ const routes: Record<string, (req: http.IncomingMessage, res: http.ServerRespons
     res.writeHead(200, { 'Content-Type': 'text/plain', 'Content-Length': '5000' });
     res.write('a');
   },
+  '/announces-five-kilobytes-without-body': (req, res) => {
+    // A HEAD response, or a 304, announces the length of the resource without carrying it
+    res.writeHead(req.method === 'HEAD' ? 200 : 304, { 'Content-Type': 'text/plain', 'Content-Length': '5000' }).end();
+  },
   '/client-certificate': (req, res) => {
     const peerCertificate = (req.socket as TLSSocket).getPeerCertificate();
     res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ subject: peerCertificate?.subject?.CN ?? null }));
@@ -625,6 +629,18 @@ describe('getHttpClient', () => {
 
     expect(error).toBeInstanceOf(HttpClientError);
     expect(error.code).toBe(CONTENT_LENGTH_EXCEEDED_ERROR_CODE);
+  });
+
+  it('should not apply maxContentLength to the length announced by a response without body', async () => {
+    const client = getHttpClient({ baseURL, responseType: 'text', maxContentLength: 1000 });
+    const response = await client.head('/announces-five-kilobytes-without-body');
+    const error = await client.get('/announces-five-kilobytes-without-body').catch((e) => e);
+
+    expect(response.status).toBe(200);
+    expect(response.headers['content-length']).toBe('5000');
+    expect(error).toBeInstanceOf(HttpClientError);
+    expect(error.code).not.toBe(CONTENT_LENGTH_EXCEEDED_ERROR_CODE);
+    expect(error.response.status).toBe(304);
   });
 
   it('should not limit a stream response', async () => {

@@ -294,8 +294,12 @@ const toHeaderRecord = (method: string, response: Response) => {
   return record;
 };
 
-// Length of the body to read as announced by the server, unknown when fetch decodes the content
+// Length of the body to read as announced by the server, unknown when fetch decodes the content.
+// A HEAD response or a null body status announces the length of a body it does not carry.
 const declaredBodyLength = (method: string, response: Response) => {
+  if (method === 'HEAD' || NULL_BODY_STATUSES.has(response.status)) {
+    return undefined;
+  }
   const contentLength = response.headers.get('content-length');
   if (contentLength === null || isBodyDecodedByFetch(method, response)) {
     return undefined;

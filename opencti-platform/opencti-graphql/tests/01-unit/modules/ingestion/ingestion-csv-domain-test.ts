@@ -1,14 +1,29 @@
+import { once } from 'node:events';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { Readable } from 'node:stream';
-import { describe, expect, it, vi } from 'vitest';
-import { readCsvLines, resolveCsvMapperParsed } from '../../../../src/modules/ingestion/ingestion-csv-domain';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { readCsvLines, resolveCsvMapperParsed, testCsvIngestionMapping } from '../../../../src/modules/ingestion/ingestion-csv-domain';
+import { MAX_CONCURRENT_FEED_TESTS } from '../../../../src/modules/ingestion/ingestion-common';
+import { getCsvTestObjects } from '../../../../src/parser/csv-bundler';
 import { CONTENT_LENGTH_EXCEEDED_ERROR_CODE } from '../../../../src/utils/http-client';
 import { findById as findCsvMapperById } from '../../../../src/modules/internal/csvMapper/csvMapper-domain';
-import { IngestionCsvMapperType } from '../../../../src/generated/graphql';
+import { IngestionAuthType, type IngestionCsvAddInput, IngestionCsvMapperType } from '../../../../src/generated/graphql';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
 
 vi.mock('../../../../src/modules/internal/csvMapper/csvMapper-domain', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../../../src/modules/internal/csvMapper/csvMapper-domain')>();
   return { ...original, findById: vi.fn() };
+});
+
+vi.mock('../../../../src/parser/csv-bundler', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../../src/parser/csv-bundler')>();
+  return { ...original, getCsvTestObjects: vi.fn() };
+});
+
+vi.mock('../../../../src/modules/ingestion/ingestion-common', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../../src/modules/ingestion/ingestion-common')>();
+  return { ...original, decryptIngestionCredential: vi.fn(async (value: string | undefined | null) => value) };
 });
 
 const context = {} as AuthContext;
@@ -81,5 +96,51 @@ describe('ingestion-csv-domain: readCsvLines', () => {
 
     await expect(readCsvLines(body, keepNonEmpty, 10, 1000)).rejects.toMatchObject({ code: CONTENT_LENGTH_EXCEEDED_ERROR_CODE });
     expect(body.destroyed).toBe(true);
+  });
+});
+
+describe('ingestion-csv-domain: testCsvIngestionMapping', () => {
+  let server: http.Server;
+  let uri: string;
+
+  beforeAll(async () => {
+    server = http.createServer((_req, res) => res.writeHead(200, { 'Content-Type': 'text/csv' }).end('name\nParis\n'));
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    uri = `http://127.0.0.1:${(server.address() as AddressInfo).port}/feed.csv`;
+  });
+
+  afterAll(() => {
+    server.close();
+  });
+
+  it('should hold the test slot until the downloaded lines are mapped', async () => {
+    const mapper = { name: 'inline mapper', has_header: true, separator: ',', representations };
+    const input = {
+      name: 'feed test',
+      uri,
+      authentication_type: IngestionAuthType.None,
+      csv_mapper_type: IngestionCsvMapperType.Inline,
+      csv_mapper: JSON.stringify(mapper),
+    } as IngestionCsvAddInput;
+    const releases: (() => void)[] = [];
+    const blockedMapping = () => new Promise<[]>((resolve) => {
+      releases.push(() => resolve([]));
+    });
+    // Only the first tests are kept in their mapping step, any other one maps at once
+    vi.mocked(getCsvTestObjects).mockResolvedValue([]);
+    for (let i = 0; i < MAX_CONCURRENT_FEED_TESTS; i += 1) {
+      vi.mocked(getCsvTestObjects).mockImplementationOnce(blockedMapping);
+    }
+
+    const mapping = Array.from({ length: MAX_CONCURRENT_FEED_TESTS }, () => testCsvIngestionMapping(context, user, input));
+    await vi.waitFor(() => expect(getCsvTestObjects).toHaveBeenCalledTimes(MAX_CONCURRENT_FEED_TESTS));
+
+    await expect(testCsvIngestionMapping(context, user, input)).rejects.toThrow('Too many feed tests are running, try again in a moment');
+    releases.forEach((release) => release());
+    await Promise.all(mapping);
+    expect(vi.mocked(getCsvTestObjects).mock.calls[0][1]).toEqual(['Paris']);
+
+    await expect(testCsvIngestionMapping(context, user, input)).resolves.toMatchObject({ nbEntities: 0, nbRelationships: 0 });
   });
 });
