@@ -7226,5 +7226,6 @@
   "Enter a whole number other than 0": "Enter a whole number other than 0",
   "Flagged entity types can't be changed for this PIR type": "Flagged entity types can't be changed for this PIR type",
   "Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.": "Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.",
-  "This rule uses filters the flagged entity types no longer offer: edit or remove them.": "This rule uses filters the flagged entity types no longer offer: edit or remove them."
+  "This rule uses filters the flagged entity types no longer offer: edit or remove them.": "This rule uses filters the flagged entity types no longer offer: edit or remove them.",
+  "Saving will check for matches from now on, and remove matches that no longer apply.": "Saving will check for matches from now on, and remove matches that no longer apply."
 }

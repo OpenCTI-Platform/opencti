@@ -334,7 +334,9 @@ const PirCreationForm = ({
           ? (
               <Alert
                 severity="warning"
-                title={t_i18n('Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.', { values: { n: Number(values.pir_rescan_days) } })}
+                title={Number(values.pir_rescan_days) === 0
+                  ? t_i18n('Saving will check for matches from now on, and remove matches that no longer apply.')
+                  : t_i18n('Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.', { values: { n: Number(values.pir_rescan_days) } })}
                 style={{ marginTop: 16 }}
               />
             )

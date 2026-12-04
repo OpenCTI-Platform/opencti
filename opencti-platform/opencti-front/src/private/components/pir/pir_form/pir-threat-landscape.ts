@@ -36,6 +36,7 @@ const LOCATION_TYPE = 'Location';
  * @param targetType Sector or Location.
  * @param name The name of the criterion.
  * @param scoring The weight and scoring rules of the criterion, weight 1 and none when not given.
+ * @param id The id of the stored criterion, none for a new target (the API gives it one).
  * @returns The criterion input.
  */
 const targetCriterion = (
@@ -43,7 +44,9 @@ const targetCriterion = (
   targetType: string,
   name: string,
   scoring: PirCriterionScoringFormData | undefined,
+  id: string | undefined,
 ): PirCriterionInput => ({
+  ...(id ? { id } : {}),
   name,
   weight: Number(scoring?.weight ?? 1),
   subject_types: THREAT_LANDSCAPE_SUBJECT_TYPES,
@@ -74,6 +77,7 @@ const targetCriterion = (
  * @param locationIds The targeted locations.
  * @param names The names of the sectors and locations by id, a criterion without a known name gets an empty one.
  * @param scoring The weight and scoring rules of the criteria, by sector or location id.
+ * @param ids The ids of the stored criteria, by sector or location id: an edited criterion keeps its id.
  * @returns The criteria of the mutation input.
  */
 export const threatLandscapeToCriteria = (
@@ -81,12 +85,14 @@ export const threatLandscapeToCriteria = (
   locationIds: readonly string[],
   names: Readonly<Record<string, string>> = {},
   scoring: Readonly<Record<string, PirCriterionScoringFormData>> = {},
+  ids: Readonly<Record<string, string>> = {},
 ): PirCriterionInput[] => [
-  ...sectorIds.map((id) => targetCriterion(id, SECTOR_TYPE, names[id] ?? '', scoring[id])),
-  ...locationIds.map((id) => targetCriterion(id, LOCATION_TYPE, names[id] ?? '', scoring[id])),
+  ...sectorIds.map((id) => targetCriterion(id, SECTOR_TYPE, names[id] ?? '', scoring[id], ids[id])),
+  ...locationIds.map((id) => targetCriterion(id, LOCATION_TYPE, names[id] ?? '', scoring[id], ids[id])),
 ];
 
 interface StoredThreatLandscapeCriterion {
+  readonly id?: string | null;
   readonly name?: string | null;
   readonly weight?: number | null;
   readonly rules?: ReadonlyArray<{ readonly filters: string }> | null;
@@ -100,16 +106,17 @@ interface StoredThreatLandscapeCriterion {
  * @param criteria The stored criteria.
  * @param targets The names and types of the entities the scoring rules link to, by id.
  * @returns The ids of the sectors and of the locations, in the order of the criteria, the weight and scoring rules of
- * each, and the name of its criterion, by its id.
+ * each, the name and the id of its criterion, by its id.
  */
 export const criteriaToThreatLandscape = (
   criteria: ReadonlyArray<StoredThreatLandscapeCriterion>,
   targets: Readonly<Record<string, { label: string; type: string }>> = {},
-): { sectorIds: string[]; locationIds: string[]; scoring: Record<string, PirCriterionScoringFormData>; names: Record<string, string> } => {
+): { sectorIds: string[]; locationIds: string[]; scoring: Record<string, PirCriterionScoringFormData>; names: Record<string, string>; ids: Record<string, string> } => {
   const sectorIds: string[] = [];
   const locationIds: string[] = [];
   const scoring: Record<string, PirCriterionScoringFormData> = {};
   const names: Record<string, string> = {};
+  const ids: Record<string, string> = {};
   criteria.forEach((criterion) => {
     const [rule] = criterion.rules ?? [];
     if (!rule) {
@@ -136,6 +143,9 @@ export const criteriaToThreatLandscape = (
     if (criterion.name) {
       names[targetId] = criterion.name;
     }
+    if (criterion.id) {
+      ids[targetId] = criterion.id;
+    }
   });
-  return { sectorIds, locationIds, scoring, names };
+  return { sectorIds, locationIds, scoring, names, ids };
 };

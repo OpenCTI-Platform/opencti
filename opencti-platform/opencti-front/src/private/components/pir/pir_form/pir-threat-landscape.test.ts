@@ -112,6 +112,16 @@ describe('PIR threat landscape', () => {
       });
     });
 
+    it('keeps the id of each criterion by sector or location, and sends it back', () => {
+      const stored = store(threatLandscapeToCriteria([ENERGY], [UK]))
+        .map((criterion, index) => ({ ...criterion, id: `criterion-${index}` }));
+      const { sectorIds, locationIds, scoring, ids } = criteriaToThreatLandscape(stored);
+
+      expect(ids).toEqual({ [ENERGY]: 'criterion-0', [UK]: 'criterion-1' });
+      expect(threatLandscapeToCriteria(sectorIds, locationIds, {}, scoring, ids).map(({ id }) => id))
+        .toEqual(['criterion-0', 'criterion-1']);
+    });
+
     it('ignores criteria it cannot read', () => {
       const stored = [
         ...store(threatLandscapeToCriteria([ENERGY], [])),

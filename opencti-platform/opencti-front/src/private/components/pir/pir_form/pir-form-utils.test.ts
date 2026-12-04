@@ -511,9 +511,17 @@ describe('pirToFormData()', () => {
       pir_rescan_days: 30,
       confidence: 75,
       sectors: [{ value: 'finance-id', label: 'Finance', type: 'Sector' }],
-      // An entity the query did not resolve keeps the name of its criterion.
-      locations: [{ value: 'france-id', label: 'France', type: '' }],
+      // An entity the query did not resolve keeps the name of its criterion, and the type its criterion targets.
+      locations: [{ value: 'france-id', label: 'France', type: 'Location' }],
     });
+    // The criteria keep their ids: a save updates them instead of replacing them.
+    expect(pirFormDataToMutationInput(data).pir_criteria.map(({ id }) => id)).toEqual(['c-1', 'c-2']);
+    // A target added gets no id: the API gives it one.
+    const added = { ...data, sectors: [...data.sectors, { value: 'energy-id', label: 'Energy', type: 'Sector' }] };
+    expect(pirFormDataToMutationInput(added).pir_criteria.map(({ id }) => id)).toEqual(['c-1', undefined, 'c-2']);
+    // Read back unchanged, the form sends the same criteria: no change detected.
+    expect(hasRecheckChanges(data, pirToFormData(pir, targets))).toBe(false);
+    expect(hasRecheckChanges(data, { ...data, name: 'Renamed' })).toBe(false);
     expect(data.tl_scoring['finance-id'].weight).toEqual(2);
     expect(data.tl_scoring['finance-id'].scoring_rules[0].ends).toEqual([{ value: 'tool-id', label: 'Cobalt Strike', type: 'Tool' }]);
   });

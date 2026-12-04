@@ -69,6 +69,9 @@ export interface PirCreationFormData {
   // Threat landscape PIR: the weight and scoring rules of the criterion of each sector and location, by its id
   // (missing: weight 1, no scoring rule).
   tl_scoring: Record<string, PirCriterionScoringFormData>;
+  // Threat landscape PIR edited: the id of the stored criterion of each sector and location, by its id (a target added
+  // has none).
+  tl_ids?: Record<string, string>;
 }
 
 /**
@@ -89,6 +92,7 @@ export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInp
         data.locations.map(({ value }) => value),
         Object.fromEntries([...data.sectors, ...data.locations].map(({ value, label }) => [value, label])),
         data.tl_scoring,
+        data.tl_ids,
       )
     : itemsToCriteria(data.items, data.subject_types),
   pir_filters: {
@@ -169,17 +173,23 @@ export const pirToFormData = (pir: PirStoredData, targets: PirTargets = {}): Pir
     confidence: storedConfidence(pir.pir_filters),
   };
   if (pir.pir_type === 'THREAT_LANDSCAPE') {
-    const { sectorIds, locationIds, scoring, names } = criteriaToThreatLandscape(pir.pir_criteria, targets);
-    const option = (id: string): FieldOption => ({ value: id, label: targets[id]?.label ?? names[id] ?? id, type: targets[id]?.type ?? '' });
+    const { sectorIds, locationIds, scoring, names, ids } = criteriaToThreatLandscape(pir.pir_criteria, targets);
+    // An entity left unresolved (deleted, or out of the user's reach) shows with its criterion's name and target type.
+    const option = (id: string, fallbackType: string): FieldOption => ({
+      value: id,
+      label: targets[id]?.label ?? names[id] ?? id,
+      type: targets[id]?.type || fallbackType,
+    });
     return {
       ...base,
       pir_type: 'THREAT_LANDSCAPE',
       // Shown, never changed: the flagged types of a threat landscape PIR are fixed.
       subject_types: THREAT_LANDSCAPE_SUBJECT_TYPES,
-      sectors: sectorIds.map(option),
-      locations: locationIds.map(option),
+      sectors: sectorIds.map((id) => option(id, 'Sector')),
+      locations: locationIds.map((id) => option(id, 'Location')),
       items: [],
       tl_scoring: scoring,
+      tl_ids: ids,
     };
   }
   return {
