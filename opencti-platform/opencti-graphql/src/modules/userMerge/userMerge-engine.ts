@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { logApp } from '../../config/conf';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { FunctionalError, ResourceNotFoundError } from '../../config/errors';
 import { publishCacheResetEvent } from '../../database/redis';
 import { resolveUserById } from '../user/user-domain';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../../schema/internalObject';
@@ -175,7 +175,7 @@ const readRightsProjection = async (
   const sourceUser = await resolveUserById(context, sourceId);
   const targetUser = await resolveUserById(context, targetId);
   if (!sourceUser || !targetUser) {
-    throw UnsupportedError('Cannot resolve the rights of the users to merge', {
+    throw ResourceNotFoundError('Cannot resolve the rights of the users to merge', {
       source_id: sourceId,
       target_id: targetId,
       missing: !sourceUser ? 'source' : 'target',
