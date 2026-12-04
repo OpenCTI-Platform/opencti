@@ -102,8 +102,16 @@ const PirHeader = ({ data, editionData }: PirHeaderProps) => {
   const checkBanner = pirCheckBannerText(pir.pir_rescan, pir.pir_rescan_days, t_i18n, nsdt);
   useEffect(() => {
     if (!isChecking) return undefined;
+    // A tick is skipped while the previous read is still in flight; a failed read waits for the next tick.
+    let inFlight = false;
     const subscription = interval(TEN_SECONDS).subscribe(() => {
-      fetchQuery<PirHeaderCheckQuery>(pirHeaderCheckQuery, { id }, { fetchPolicy: 'network-only' }).toPromise();
+      if (inFlight) return;
+      inFlight = true;
+      fetchQuery<PirHeaderCheckQuery>(pirHeaderCheckQuery, { id }, { fetchPolicy: 'network-only' }).toPromise()
+        .catch(() => undefined)
+        .finally(() => {
+          inFlight = false;
+        });
     });
     return () => subscription.unsubscribe();
   }, [isChecking, id]);

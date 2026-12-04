@@ -326,7 +326,12 @@ export const updatePirConfiguration = async (context: AuthContext, user: AuthUse
     const changedFields = pirChangedFields(edits.map(({ key }) => key));
     if (changedFields.length > 0) {
       const name = input.name ?? pir.name;
-      await writePirHistoryEntry(context, buildPirEditHistoryEntry({ ...pir, name }, user.id, changedFields, new Date()));
+      // The edit is applied: a failed history write is logged, not returned as an error.
+      try {
+        await writePirHistoryEntry(context, buildPirEditHistoryEntry({ ...pir, name }, user.id, changedFields, new Date()));
+      } catch (err) {
+        logApp.error('[PIR-POC] Edit history entry not written', { cause: err, pirId: id });
+      }
     }
     return updated;
   });

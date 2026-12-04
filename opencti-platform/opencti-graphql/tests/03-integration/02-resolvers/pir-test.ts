@@ -17,6 +17,8 @@ import { connectorsForWorker } from '../../../src/modules/connector/connector-do
 import { pirRelationshipsDistribution, pirRelationshipsMultiTimeSeries } from '../../../src/modules/pir/pir-domain';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import * as entrepriseEdition from '../../../src/enterprise-edition/ee';
+import * as pirHistory from '../../../src/modules/pir/pir-history';
+import { logApp } from '../../../src/config/conf';
 import { LAST_PIR_SCORE_DATE_FILTER, PIR_SCORE_FILTER } from '../../../src/utils/filtering/filtering-constants';
 
 const LIST_QUERY = gql`
@@ -1335,6 +1337,22 @@ describe('PIR resolver standard behavior', () => {
           event_scope: 'update',
           context_data: { entity_type: 'Pir', entity_name: 'Renamed', pir_changed_fields: ['name', 'pir_rescan_days'] },
         });
+      });
+    });
+
+    it('should apply the edit when its history entry cannot be written', async () => {
+      await withPir(0, async (pir) => {
+        const writeSpy = vi.spyOn(pirHistory, 'writePirHistoryEntry').mockRejectedValue(new Error('History write failure for the test'));
+        const errorSpy = vi.spyOn(logApp, 'error').mockImplementation(() => {});
+        try {
+          const result = await queryAsAdmin({ query: UPDATE_QUERY, variables: { id: pir.id, input: { name: 'Renamed anyway' } } });
+          expect(result.errors).toBeUndefined();
+          expect(result.data?.pirUpdate.name).toEqual('Renamed anyway');
+          expect(errorSpy.mock.calls.some(([message]) => message === '[PIR-POC] Edit history entry not written')).toBe(true);
+        } finally {
+          writeSpy.mockRestore();
+          errorSpy.mockRestore();
+        }
       });
     });
 
