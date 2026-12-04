@@ -1,7 +1,7 @@
 import session from 'express-session';
 import { LRUCache } from 'lru-cache';
 import AsyncLock from 'async-lock';
-import { clearSessions, extendSession, getSession, getSessionKeys, getSessions, getSessionTtl, killSession, setSession } from './redis';
+import { clearSessions, extendSession, getSession, getSessionKeys, getSessions, getSessionTtl, isSessionStored, killSession, setSession } from './redis';
 import { logApp } from '../config/conf';
 
 const { Store } = session;
@@ -64,6 +64,12 @@ class RedisStore extends Store {
     this.locker.acquire(key, sessionExtender, (error, result) => {
       return cb(error, result);
     });
+  }
+
+  // Not queued on the session lock: a check of the session must not wait for the reads and writes of this session
+  exists(sid, cb = noop) {
+    const key = this.prefix + sid;
+    return isSessionStored(key).then((stored) => cb(null, stored), cb);
   }
 
   destroy(sid, cb = noop) {

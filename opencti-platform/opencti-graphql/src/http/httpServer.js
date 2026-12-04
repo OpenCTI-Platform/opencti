@@ -1,6 +1,5 @@
 import https from 'node:https';
 import http from 'node:http';
-import { promisify } from 'node:util';
 import graphqlUploadExpress from 'graphql-upload/graphqlUploadExpress.mjs';
 
 import nconf from 'nconf';
@@ -37,6 +36,7 @@ import {
 import { getMaxPayloadBodySize } from './httpConfig';
 import ipWhitelistMiddleware from './ipWhitelistMiddleware';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../modules/session/session-presence-ws';
+import { assertWsSessionStored, onWsSessionConnect } from './httpWsSession';
 import { resolveSessionUser } from '../modules/user/user-domain';
 
 const MIN_20 = 20 * 60 * 1000;
@@ -60,14 +60,12 @@ const graphqlMethodRestriction = (req, res, next) => {
 export const extractWsSessionContext = async (context) => {
   const req = context.extra.request;
   const webSocket = context.extra.socket;
-  // This will be run every time the client sends a subscription request
-  // use same session parser as normal gql queries
-  const session = await getSessionMiddleware();
-  await promisify(session)(req, {});
+  // Run every time the client sends a subscription request. The session was read once for the socket
+  // when it connected (onWsSessionConnect), only its existence is checked here: an ended session closes the socket.
+  // The user is read from the cache, so a change of its groups, organizations or capabilities applies to the next subscription.
   const wsSession = req.session;
-  // We have a good session. attach to context
-
   if (wsSession?.user) {
+    await assertWsSessionStored(webSocket, req.sessionID);
     const sessionContext = executionContext('api');
     const origin = {
       socket: 'subscription',
@@ -80,7 +78,7 @@ export const extractWsSessionContext = async (context) => {
     // It is only checked when a subscription is requested: a subscription already open when the session reaches
     // its maximum lifetime stays alive. This is accepted, as the next HTTP request of the front then fails and sends
     // the user back to the login page, which closes the WebSocket. The check compares dates only, so it also works
-    // with the copy of the session this connection keeps from its first subscription request.
+    // with the copy of the session this connection keeps since it connected.
     // The subscription is only refused here, the session is not ended: the activity listener ignores the actions
     // of a subscription, so a logout published from here would never be recorded. The next HTTP request ends the
     // session and records the logout.
@@ -95,6 +93,15 @@ export const extractWsSessionContext = async (context) => {
     }
   }
   throw ForbiddenAccess('User must be authenticated');
+};
+
+// graphql-ws onConnect: a socket without a valid session, or whose session is being logged out
+// (the presence refuses it), is closed before any subscription
+export const onWsConnect = async (ctx) => {
+  if (!(await onWsSessionConnect(ctx))) {
+    return false;
+  }
+  return (await onSessionPresenceConnect(ctx)) !== false;
 };
 
 const createHttpServer = async () => {
@@ -149,7 +156,7 @@ const createHttpServer = async () => {
   });
   const serverCleanup = useServer({
     ...createSubscriptionServerOptions({ schema, protection, context: extractWsSessionContext }),
-    onConnect: onSessionPresenceConnect,
+    onConnect: onWsConnect,
     onClose: onSessionPresenceClose,
   }, wsServer);
 
