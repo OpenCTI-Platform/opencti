@@ -1,5 +1,5 @@
 import { isDateNumericOrBooleanAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { BadUserInputError, FunctionalError } from '../config/errors';
 import { getPirWithAccessCheck } from '../modules/pir/pir-checkPirAccess';
 import type { AuthContext, AuthUser } from '../types/user';
 
@@ -70,7 +70,7 @@ export const buildElasticSortingForAttributeCriteria = async (
         order: orderMode, missing: '_last',
       } };
     }
-    throw UnsupportedError(`Sorting on [${orderCriteria}] is not supported: this criteria does not have a sortBy definition in schema`);
+    throw BadUserInputError(`Sorting on [${orderCriteria}] is not supported: this criteria does not have a sortBy definition in schema`);
   }
 
   return { [`${orderCriteria}.keyword`]: { order: orderMode, missing: '_last' } };

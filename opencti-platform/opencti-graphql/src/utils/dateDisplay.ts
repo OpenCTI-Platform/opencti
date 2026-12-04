@@ -1,11 +1,11 @@
 import { DateFormat, type EditInput, TimeFormat } from '../generated/graphql';
-import { UnsupportedError } from '../config/errors';
+import { BadUserInputError } from '../config/errors';
 
 const checkSingleValue = (input: EditInput | undefined, allowedValues: string[], reason: string) => {
   if (!input) return;
   const { value } = input;
   if (!Array.isArray(value) || value.length !== 1 || !allowedValues.includes(value[0])) {
-    throw UnsupportedError(reason, { key: input.key, value, allowedValues });
+    throw BadUserInputError(reason, { key: input.key, value, allowedValues });
   }
 };
 
