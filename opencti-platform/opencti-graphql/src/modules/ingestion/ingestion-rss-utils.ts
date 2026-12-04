@@ -12,7 +12,7 @@ import { generateStandardId } from '../../schema/identifier';
 import { ENTITY_TYPE_CONTAINER_REPORT } from '../../schema/stixDomainObject';
 import type { StixBundle } from '../../types/stix-2-1-common';
 import type { BasicStoreEntityIngestionRss } from './ingestion-types';
-import { FEED_REQUEST_TIMEOUT } from './ingestion-common';
+import { FEED_REQUEST_TIMEOUT, verifyIngestionUri } from './ingestion-common';
 import { asArray } from '../../utils/arrayUtil';
 
 // User-Agent sent to RSS sources: a browser one by default, as some hosts reject requests from unknown clients
@@ -96,6 +96,7 @@ export const rssHttpClientOptions = (ingestion: BasicStoreEntityIngestionRss) =>
     headers: { 'User-Agent': RSS_FEED_USER_AGENT },
     timeout: FEED_REQUEST_TIMEOUT,
     rejectUnauthorized: ingestion.ssl_verify,
+    beforeRedirect: verifyIngestionUri,
     feature: 'RSS feed',
   };
   return httpClientOptions;

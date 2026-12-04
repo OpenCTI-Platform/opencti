@@ -74,6 +74,7 @@ vi.mock('../../../../src/modules/ingestion/ingestion-common', async (importOrigi
     // read from the mocked conf above
     FEED_REQUEST_TIMEOUT: actual.FEED_REQUEST_TIMEOUT,
     decryptIngestionCredential: decryptIngestionCredentialMock,
+    verifyIngestionUri: actual.verifyIngestionUri,
     runningIngestionsFilters: () => emptyFilterGroup,
   };
 });
