@@ -118,8 +118,9 @@ if (PUSH_PREFETCH > PUSH_PREFETCH_MAX) {
 const readQueueDepths = () => queueDepths(Math.min(5000, SCHEDULE_TIME / 2));
 const PUSH_MAX_IN_FLIGHT_BYTES = Number(conf.get('chunk_intake_manager:push_max_in_flight_bytes') ?? 268435456);
 // task 0050 leads 42, 48: operations admitted and not written, a message starts only under it (push-intake.ts
-// createOperationBudget, at most push_transform_concurrency messages started and not admitted); 0 = no bound
-const PUSH_MAX_IN_FLIGHT_OPERATIONS = Number(conf.get('chunk_intake_manager:push_max_in_flight_operations') ?? 0);
+// createOperationBudget, at most push_transform_concurrency messages started and not admitted); 0 = no bound. 60000 is a
+// good fit tuned over several data ingestion tests
+const PUSH_MAX_IN_FLIGHT_OPERATIONS = Number(conf.get('chunk_intake_manager:push_max_in_flight_operations') ?? 60000);
 // The ready depth the release scheduler holds, in sequencer batches (R* = factor x max_batch_size):
 // at least one batch keeps the batches full, more only adds write latency (KB note
 // opencti-workerless-intake-target-design §4.3; the value comes from a 1 / 2 / 4 ladder)
