@@ -425,6 +425,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       sourceId: a1.id,
       flag: [{
         criterion: { id: pirE1.pir_criteria[0].id },
+        scoring_rule_ids: [],
         dependencies: [{
           element_id: a1TargetsS1.id,
           author_id: null,
@@ -441,6 +442,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       sourceId: m1.id,
       flag: [{
         criterion: { id: pirE8.pir_criteria[0].id },
+        scoring_rule_ids: [],
         dependencies: [{
           element_id: a1UsesM1.id,
           author_id: null,
@@ -510,6 +512,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       sourceId: m4.id,
       flag: [{
         criterion: { id: criterion.id },
+        scoring_rule_ids: [],
         dependencies: [{
           element_id: m4UsesP2.id,
           author_id: null,
@@ -564,6 +567,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
       sourceId: m5.id,
       flag: [{
         criterion: { id: pirLabelled.pir_criteria[0].id },
+        scoring_rule_ids: [],
         dependencies: [{
           element_id: m5ExploitsV1.id,
           author_id: null,
@@ -635,6 +639,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
         sourceId: a2.id,
         flag: [{
           criterion: { id: pirE1.pir_criteria[0].id },
+          scoring_rule_ids: [],
           dependencies: [{
             element_id: a2TargetsS1.id,
             author_id: null,
@@ -828,6 +833,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
           sourceId: m8.id,
           explanations: [{
             criterion_id: criterion.id,
+            scoring_rule_ids: [],
             dependencies: [{
               element_id: m8Sighting.id,
               author_id: null,
@@ -899,6 +905,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
           sourceId: m9.id,
           explanations: [{
             criterion_id: criterion.id,
+            scoring_rule_ids: [],
             dependencies: [{
               element_id: m9Sighting.id,
               author_id: null,
@@ -1076,6 +1083,7 @@ describe('Pir manager: evaluatePirBatch()', () => {
           sourceId: a1.id,
           explanations: [{
             criterion_id: pirE1.pir_criteria[0].id,
+            scoring_rule_ids: [],
             dependencies: [{
               element_id: a1TargetsS1.id,
               author_id: null,

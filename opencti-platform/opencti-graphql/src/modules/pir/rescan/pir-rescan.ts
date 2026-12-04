@@ -24,7 +24,7 @@ import { elCount } from '../../../database/engine';
 import { offsetToCursor } from '../../../database/utils';
 import { PIR_MANAGER_USER } from '../../../utils/access';
 import { logApp } from '../../../config/conf';
-import { evaluatePirSubjects, isSameExplanation, loadCurrentExplanations, type PirDecision, toExplanation } from '../engine/pir-engine';
+import { decideScoringRules, evaluatePirSubjects, isSameExplanation, loadCurrentExplanations, type PirDecision, toExplanation } from '../engine/pir-engine';
 import { type PirDecisionInput, toPirDecisionInputs } from '../pir-decisions';
 import { PIR_ENGINE_IDS_CHUNK, type RuleResult } from '../engine/pir-engine-evaluate';
 import { newPirEngineMetrics, type PirEngineMetrics } from '../engine/pir-engine-metrics';
@@ -103,8 +103,9 @@ const countStep = async (context: AuthContext, step: PirScanStep): Promise<numbe
 /**
  * Decide the flags of the scanned subjects of a PIR (or of a step, the PIR restricted to its criteria).
  * For each subject and each criterion it matches: the match is dropped when it is out of the period (R1), its
- * explanation is built from all its evidence (R3), and kept unless the current explanation of that criterion is
- * the same (R6). A scan never unflags.
+ * explanation is built from all its evidence (R3) with the scoring rules of the criterion applied to the subject
+ * (see evaluateScoringRules), and kept unless the current explanation of that criterion is the same (R6). A scan
+ * never unflags.
  *
  * @param context To call internal stuff.
  * @param pir The PIR, restricted to the criteria evaluated.
@@ -123,7 +124,7 @@ export const decidePirScanFlags = async (
   metrics: PirEngineMetrics,
 ): Promise<{ inputs: PirDecisionInput[]; unchanged: number; outOfPeriod: number }> => {
   let outOfPeriod = 0;
-  const matched = new Map<string, PirExplanation[]>();
+  const inPeriod = new Map<string, RuleResult>();
   subjects.forEach((subject) => {
     pir.pir_criteria.forEach((criterion) => {
       const evidence = results.get(criterion.id)?.get(subject.id);
@@ -134,7 +135,19 @@ export const decidePirScanFlags = async (
         outOfPeriod += 1;
         return;
       }
-      matched.set(subject.id, [...(matched.get(subject.id) ?? []), toExplanation(criterion.id, evidence)]);
+      inPeriod.set(criterion.id, (inPeriod.get(criterion.id) ?? new Map()).set(subject.id, evidence));
+    });
+  });
+  const entityTypes = new Map(subjects.map((subject) => [subject.id, subject.entityType]));
+  const scoring = await decideScoringRules(context, pir, inPeriod, (subjectId) => entityTypes.get(subjectId) as string, []);
+  const matched = new Map<string, PirExplanation[]>();
+  subjects.forEach((subject) => {
+    pir.pir_criteria.forEach((criterion) => {
+      const evidence = inPeriod.get(criterion.id)?.get(subject.id);
+      if (evidence) {
+        const explanation = toExplanation(criterion.id, evidence, scoring.get(criterion.id)?.get(subject.id));
+        matched.set(subject.id, [...(matched.get(subject.id) ?? []), explanation]);
+      }
     });
   });
   if (matched.size === 0) {

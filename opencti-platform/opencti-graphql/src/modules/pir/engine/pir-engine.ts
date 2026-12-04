@@ -25,10 +25,11 @@ import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
 import type { BatchElement, Candidate, RuleProfile } from './pir-engine-types';
 import { type PirEngineMetrics, setAsideRuleCounters, snapshotRuleCounters, timeElastic } from './pir-engine-metrics';
 import { collectCandidates, containerChangedObjectIds, containerMembershipChangedObjectIds, prepareBatch } from './pir-engine-batch';
-import { buildPirRuleProfiles, ruleProfileKey, rulesToRecheck } from './pir-engine-rules';
+import { buildPirRuleProfiles, ruleProfileKey, rulesToRecheck, scoringCriteriaToRecheck } from './pir-engine-rules';
 import { isTypeMatching } from './pir-engine-type-matching';
 import { changedOtherEndSources, isContainerTrigger, type OtherEndReach } from './pir-engine-second-step';
 import { mergePendingExplanations, type PendingDecisions } from './pir-engine-pending';
+import { evaluateScoringRules, scoringPathExpansions } from './pir-engine-scoring';
 import { type Evidence, evaluateRule, isRelationshipPayloadAnswerable, PIR_ENGINE_IDS_CHUNK, type RuleResult } from './pir-engine-evaluate';
 import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../utils/access';
 import { getFullFilterKeyTestersMap } from '../../../utils/filtering/filtering-stix/stix-testers';
@@ -66,6 +67,9 @@ interface CandidateEntry {
   candidate: Candidate;
   sources: CandidateSource[];
   criterionIds: Set<string>;
+  // Criteria whose scoring rules the batch can change for the candidate (US.6): re-checked only if it is flagged for
+  // them.
+  scoringCriterionIds: Set<string>;
 }
 
 // Rule evaluation order inside a criterion (spec §2.3.1): from the candidate alone, then from the payload, then
@@ -219,6 +223,7 @@ const collectBatchCandidates = async (
       candidate,
       sources: [],
       criterionIds: new Set<string>(),
+      scoringCriterionIds: new Set<string>(),
     };
     if (!entry.candidate.standardId && candidate.standardId) {
       entry.candidate = candidate;
@@ -490,6 +495,7 @@ const selectCriteria = (pir: ParsedPir, profiles: Map<string, RuleProfile>, entr
       .filter(({ via }) => via !== 'other-end')
       .forEach(({ element }) => {
         rulesToRecheck(element, entry.candidate, pir, profiles).forEach(({ criterionId }) => entry.criterionIds.add(criterionId));
+        scoringCriteriaToRecheck(element, entry.candidate, pir).forEach((criterionId) => entry.scoringCriterionIds.add(criterionId));
       });
   });
 };
@@ -661,15 +667,17 @@ const isOwnObjectOf = (rule: ParsedPirRule, candidateId: string, source: Candida
 };
 
 /**
- * Build the explanation of a matched criterion from the evidence of its rules, dependencies deduplicated by element.
+ * Build the explanation of a matched criterion from the evidence of its rules, dependencies deduplicated by element,
+ * with the scoring rules of the criterion that apply to the entity.
  *
  * @param criterionId The criterion id.
  * @param evidence The evidence of its satisfied rules.
+ * @param scoringRuleIds The ids of the scoring rules applied.
  * @returns The explanation.
  */
-export const toExplanation = (criterionId: string, evidence: Evidence[]): PirExplanation => ({
+export const toExplanation = (criterionId: string, evidence: Evidence[], scoringRuleIds: string[] = []): PirExplanation => ({
   criterion: { id: criterionId },
-  scoring_rule_ids: [],
+  scoring_rule_ids: scoringRuleIds,
   dependencies: R.uniqBy((dependency) => dependency.element_id, evidence.map((item) => ({
     element_id: item.elementId,
     author_id: item.authorId ?? null,
@@ -677,7 +685,8 @@ export const toExplanation = (criterionId: string, evidence: Evidence[]): PirExp
 });
 
 /**
- * Tell if two explanations of a criterion hold the same dependencies (elements and authors), in any order.
+ * Tell if two explanations of a criterion hold the same dependencies (elements and authors) and the same applied
+ * scoring rules, in any order. An explanation stored before scoring rules existed has none applied.
  *
  * @param explanation The new explanation.
  * @param current The current explanation.
@@ -695,9 +704,51 @@ export const isSameExplanation = (explanation: PirExplanation, current: PirExpla
   }));
   const keys = keysOf(explanation);
   const currentKeys = keysOf(current);
+  const ruleIds = new Set(explanation.scoring_rule_ids ?? []);
+  const currentRuleIds = new Set(current.scoring_rule_ids ?? []);
 
   return keys.size === currentKeys.size
-    && [...keys].every((key) => currentKeys.has(key));
+    && [...keys].every((key) => currentKeys.has(key))
+    && ruleIds.size === currentRuleIds.size
+    && [...ruleIds].every((ruleId) => currentRuleIds.has(ruleId));
+};
+
+/**
+ * Decide the scoring rules applied to the candidates matching each criterion (see evaluateScoringRules), one
+ * evaluation per criterion holding scoring rules. A candidate's own payload in the batch, when not deleted, answers
+ * its property rules.
+ *
+ * @param context To call internal stuff.
+ * @param pir The PIR.
+ * @param results The evidence of each candidate matching a criterion, per criterion id.
+ * @param typeOf Gives the type of a candidate.
+ * @param elements The batch elements, empty without stream events.
+ * @returns The ids of the scoring rules applied, by candidate id, per criterion id.
+ */
+export const decideScoringRules = async (
+  context: AuthContext,
+  pir: ParsedPir,
+  results: Map<string, RuleResult>,
+  typeOf: (candidateId: string) => string,
+  elements: BatchElement[],
+): Promise<Map<string, Map<string, string[]>>> => {
+  const payloads = new Map(elements
+    .filter((element) => (element.kind === 'entity' || element.kind === 'container') && !element.deleted)
+    .map((element) => [element.id, element.stix]));
+  const applied = new Map<string, Map<string, string[]>>();
+  for (const criterion of pir.pir_criteria) {
+    const matched = results.get(criterion.id);
+    if (!matched || matched.size === 0 || (criterion.scoring_rules ?? []).length === 0) {
+      continue;
+    }
+    applied.set(criterion.id, await evaluateScoringRules(context, criterion, [...matched.keys()].map((candidateId) => ({
+      id: candidateId,
+      entity_type: typeOf(candidateId),
+      stix: payloads.get(candidateId),
+    }))));
+  }
+
+  return applied;
 };
 
 /**
@@ -885,12 +936,16 @@ const evaluateCriterionIsolatingErrors = async (
  *    with dynamicFrom / dynamicTo, to an entity of the batch or to an end whose relationships the rule reads changed
  *    in the batch, become candidates for that rule's criterion.
  * 3. Select the criteria to re-check per candidate (spec §2.3.2); all rules of a selected criterion are evaluated.
+ *    The criteria whose scoring rules the batch can change (US.6, see scoringCriteriaToRecheck and, for the second
+ *    hop of a path rule, scoringPathExpansions) are re-checked for the candidates already flagged for them.
  * 5. Read the current explanations of the candidates (before step 4, which uses them to gate payload checks): those
  *    stored in Elasticsearch, with the decisions already pushed to the queue and maybe not applied yet on top
  *    (options.pending, ruling R-T5-2). Both the decisions and the gate read this merged view.
  * 4. Evaluate each criterion once over all its candidates, rules in cheap-first order (short-circuit under AND only,
  *    every rule under OR), and build one explanation per matched (candidate, criterion) from the evidence of all its
  *    satisfied rules, dependencies deduplicated by element.
+ *    The scoring rules of each criterion are then decided for the candidates matching it (see evaluateScoringRules)
+ *    and carried in its explanation.
  * 6. Decide per candidate: flag a matched criterion whose explanation changed (unchanged ones are only counted),
  *    unflag a criterion that no longer matches and is in the current explanations.
  *
@@ -924,22 +979,38 @@ export const evaluatePirBatch = async (
   // 1, 2 and 3: candidates and criteria to re-check.
   const { entries, addSource, containerObjects } = await collectBatchCandidates(context, pir, profiles, elements, metrics);
   await expandOtherEnds(context, pir, profiles, elements, containerObjects, addSource, metrics);
+  const pathExpansions = await scoringPathExpansions(context, pir, elements);
+  pathExpansions.forEach(({ candidate, criterionId, element }) => {
+    addSource(candidate, { element, via: 'other-end' })?.scoringCriterionIds.add(criterionId);
+  });
   selectCriteria(pir, profiles, entries);
   metrics.candidates += entries.size;
-  const rechecked = [...entries.values()].filter((entry) => entry.criterionIds.size > 0);
+  const touched = [...entries.values()].filter((entry) => entry.criterionIds.size > 0 || entry.scoringCriterionIds.size > 0);
+  if (touched.length === 0) {
+    return [];
+  }
+
+  // 5: current flags, needed by the payload gate and by the scoring re-checks.
+  const storedExplanations = await loadCurrentExplanations(
+    context,
+    pir,
+    touched.map((entry) => entry.candidate.id),
+    metrics,
+  );
+  const currentExplanations = mergePendingExplanations(storedExplanations, options.pending);
+  touched.forEach((entry) => {
+    const flaggedCriterionIds = new Set((currentExplanations.get(entry.candidate.id) ?? []).map((explanation) => explanation.criterion.id));
+    entry.scoringCriterionIds.forEach((criterionId) => {
+      if (flaggedCriterionIds.has(criterionId)) {
+        entry.criterionIds.add(criterionId);
+      }
+    });
+  });
+  const rechecked = touched.filter((entry) => entry.criterionIds.size > 0);
   metrics.criteriaRechecked += rechecked.reduce((total, entry) => total + entry.criterionIds.size, 0);
   if (rechecked.length === 0) {
     return [];
   }
-
-  // 5: current flags, needed by the payload gate.
-  const storedExplanations = await loadCurrentExplanations(
-    context,
-    pir,
-    rechecked.map((entry) => entry.candidate.id),
-    metrics,
-  );
-  const currentExplanations = mergePendingExplanations(storedExplanations, options.pending);
   const resolvedFilters = await getEntitiesMapFromCache<StixObject>(context, SYSTEM_USER, ENTITY_TYPE_RESOLVED_FILTERS);
 
   // 4: evaluate each criterion over its candidates.
@@ -983,6 +1054,16 @@ export const evaluatePirBatch = async (
     failedIds.forEach((candidateId) => failed.add(`${criterion.id}:${candidateId}`));
   }
 
+  // 4, scoring: the scoring rules applied to the matched candidates.
+  const entityTypes = new Map(rechecked.map((entry) => [entry.candidate.id, entry.candidate.entityType]));
+  const scoring = await decideScoringRules(
+    context,
+    pir,
+    results,
+    (candidateId) => entityTypes.get(candidateId) as string,
+    elements,
+  );
+
   // 6: decide.
   const decisions: PirDecision[] = [];
   rechecked.forEach((entry) => {
@@ -999,7 +1080,7 @@ export const evaluatePirBatch = async (
         const evidence = results.get(criterion.id)?.get(candidateId);
         const currentExplanation = current.find((explanation) => explanation.criterion.id === criterion.id);
         if (evidence) {
-          const explanation = toExplanation(criterion.id, evidence);
+          const explanation = toExplanation(criterion.id, evidence, scoring.get(criterion.id)?.get(candidateId));
           if (currentExplanation && isSameExplanation(explanation, currentExplanation)) {
             metrics.unchanged += 1;
           } else {

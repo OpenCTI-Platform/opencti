@@ -458,6 +458,7 @@ describe('Pir engine: second step of relationship rules', () => {
       sourceId: v.id,
       flag: [{
         criterion: { id: pirEurope.pir_criteria[0].id },
+        scoring_rule_ids: [],
         dependencies: [{
           element_id: aTargetsV.id,
           author_id: null,
@@ -553,6 +554,7 @@ describe('Pir engine: second step of relationship rules', () => {
       sourceId: v.id,
       flag: [{
         criterion: { id: criterion.id },
+        scoring_rule_ids: [],
         dependencies: [{
           element_id: aTargetsV.id,
           author_id: null,

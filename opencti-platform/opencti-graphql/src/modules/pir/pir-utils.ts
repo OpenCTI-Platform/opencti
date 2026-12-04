@@ -190,7 +190,7 @@ interface PirScoredCriterion {
  * @param entityType The type of the entity.
  * @returns True if the rule applies.
  */
-const isScoringRuleApplying = (appliesToType: string | null, entityType: string) => {
+export const isScoringRuleApplying = (appliesToType: string | null, entityType: string) => {
   return appliesToType === null || isTypeMatching(entityType, [appliesToType]);
 };
 

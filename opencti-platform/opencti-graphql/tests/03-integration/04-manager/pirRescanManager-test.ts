@@ -274,12 +274,12 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
       expect(entries.filter(({ sourceId }) => sourceId === m1.id)).toEqual([
         {
           sourceId: m1.id,
-          explanations: [{ criterion_id: c1Id, dependencies: [{ element_id: m1.id, author_id: null }] }],
+          explanations: [{ criterion_id: c1Id, dependencies: [{ element_id: m1.id, author_id: null }], scoring_rule_ids: [] }],
           unflagCriterionIds: [],
         },
         {
           sourceId: m1.id,
-          explanations: [{ criterion_id: c2Id, dependencies: [{ element_id: a1UsesM1.id, author_id: null }] }],
+          explanations: [{ criterion_id: c2Id, dependencies: [{ element_id: a1UsesM1.id, author_id: null }], scoring_rule_ids: [] }],
           unflagCriterionIds: [],
         },
       ]);

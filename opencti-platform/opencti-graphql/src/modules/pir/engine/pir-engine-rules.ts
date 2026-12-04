@@ -342,3 +342,46 @@ export const rulesToRecheck = (
     }));
   });
 };
+
+/**
+ * List the criteria whose scoring rules a batch element can change for a candidate (US.6). The engine re-checks
+ * them only for a candidate already flagged for the criterion, since scoring rules only score matched entities:
+ * - element is the candidate itself, not deleted, with changed attributes: the criteria holding a property rule;
+ * - element is a relationship, created, updated or deleted, with the candidate on the side of a link or path rule's
+ *   direction: the criteria holding a link rule of that relationship type whose other end is one of its targets, or
+ *   a path rule of that (first) relationship type whose other end is of its intermediate type.
+ * The second hop of a path rule does not touch the candidate: see scoringPathExpansions.
+ * Only the criteria whose subject_types include the candidate's type (parent types followed) are considered.
+ *
+ * @param element The batch element.
+ * @param candidate The candidate.
+ * @param pir The PIR.
+ * @returns The criterion ids, in criterion order.
+ */
+export const scoringCriteriaToRecheck = (element: BatchElement, candidate: Candidate, pir: ParsedPir): string[] => {
+  const criteria = pir.pir_criteria.filter((criterion) => (criterion.scoring_rules ?? []).length > 0
+    && isTypeMatching(candidate.entityType, criterion.subject_types));
+
+  return criteria
+    .filter((criterion) => criterion.scoring_rules.some(({ condition }) => {
+      if (element.id === candidate.id) {
+        return condition.kind === 'property' && !element.deleted && element.attributesChanged;
+      }
+      if (element.kind !== 'relationship' || condition.kind === 'property' || element.relationshipType !== condition.relationship_type) {
+        return false;
+      }
+      const sides: PirSubjectSide[] = condition.direction === 'either' ? ['from', 'to'] : [condition.direction];
+      return sides.some((side) => {
+        const [candidateEndId, otherEndId, otherEndType] = side === 'from'
+          ? [element.fromId, element.toId, element.toType]
+          : [element.toId, element.fromId, element.fromType];
+        if (candidateEndId !== candidate.id || !otherEndId) {
+          return false;
+        }
+        return condition.kind === 'link'
+          ? condition.target_ids.includes(otherEndId)
+          : !!otherEndType && isTypeMatching(otherEndType, [condition.intermediate_type]);
+      });
+    }))
+    .map((criterion) => criterion.id);
+};

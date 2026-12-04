@@ -711,6 +711,7 @@ describe('Pir engine: evaluateRule()', () => {
     expect(evidence[0].updatedAt).toBe(a1UsesM1.updated_at);
     expect(toExplanation(pir.pir_criteria[0].id, evidence)).toEqual({
       criterion: { id: pir.pir_criteria[0].id },
+      scoring_rule_ids: [],
       dependencies: [{ element_id: a1UsesM1.id, author_id: null }],
     });
   });
