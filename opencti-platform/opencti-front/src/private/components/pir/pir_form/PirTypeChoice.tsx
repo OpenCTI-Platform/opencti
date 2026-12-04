@@ -14,7 +14,6 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import React from 'react';
-import { useField } from 'formik';
 import { Box } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { Radio, RadioGroup, Text } from '@filigran/design-system';
@@ -34,12 +33,20 @@ const PIR_TYPE_OPTIONS: { value: PirFormType; label: string; description: string
   },
 ];
 
+interface PirTypeChoiceProps {
+  value: PirFormType;
+  onChange: (type: PirFormType) => void;
+}
+
 /**
- * First screen of the PIR creation, before the steps: the type of PIR, one card per type.
+ * The type of PIR, one card per type: the content of the dialog opening the PIR creation.
+ *
+ * @param props.value The type chosen.
+ * @param props.onChange Receives the type the user picks.
  */
-const PirTypeChoice = () => {
+const PirTypeChoice = ({ value, onChange }: PirTypeChoiceProps) => {
   const { t_i18n } = useFormatter();
-  const [{ value }, , { setValue }] = useField<PirFormType>('pir_type');
+  const setValue = onChange;
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>

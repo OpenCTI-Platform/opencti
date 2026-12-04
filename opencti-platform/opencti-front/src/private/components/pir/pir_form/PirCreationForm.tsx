@@ -39,7 +39,6 @@ import PirScoringStep from './PirScoringStep';
 import { usePirRelationSchema } from './PirScoringRuleEditor';
 import { type PirRelationMapping, staleScoringRules } from './pir-scoring-rules';
 import { THREAT_LANDSCAPE_SUBJECT_TYPES } from './pir-threat-landscape';
-import PirTypeChoice from './PirTypeChoice';
 
 type PirCreationStep = 'general' | 'criteria' | 'scoring';
 
@@ -90,8 +89,10 @@ const stepFields = (step: PirCreationStep, pirType: PirFormType): (keyof PirCrea
 };
 
 interface PirCreationFormProps {
-  // Create by default; edit leaves the type choice out, starts from initialValues and saves.
+  // Create by default; edit starts from initialValues and saves.
   mode?: 'create' | 'edit';
+  // The type chosen in the dialog opening the creation.
+  pirType?: PirFormType;
   // The PIR edited, as form data.
   initialValues?: PirCreationFormData;
   onCancel: () => void;
@@ -198,10 +199,11 @@ const hasCriteriaErrors = (itemErrors: unknown): boolean => {
  * PIR, and last the rules read back with the score and scoring rules of each, before creating. The errors of a step
  * show once the user tried to leave it.
  *
- * In edit mode, the type choice is left out, the form starts from the PIR edited, and every step warns when saving
- * re-checks the look-back period.
+ * The type is chosen before, in the dialog opening the creation. In edit mode, the form starts from the PIR edited,
+ * and every step warns when saving re-checks the look-back period.
  *
  * @param props.mode Create (default) or edit.
+ * @param props.pirType The type chosen in the dialog opening the creation (create mode).
  * @param props.initialValues The PIR edited, as form data (edit mode).
  * @param props.onCancel Closes the form without creating anything.
  * @param props.onSubmit Receives the plain form data, criteria and rule filters included; an "In regards of" rule
@@ -209,6 +211,7 @@ const hasCriteriaErrors = (itemErrors: unknown): boolean => {
  */
 const PirCreationForm = ({
   mode = 'create',
+  pirType = 'THREAT_CUSTOM',
   initialValues: editedValues,
   onCancel,
   onSubmit,
@@ -229,8 +232,6 @@ const PirCreationForm = ({
     const availableKeys = getAvailableFilterKeysForEntityTypes(filterKeysSchema, ruleFilterEntityTypes('entity', values.subject_types), true);
     return rulesWithUnavailableKeys(values.items, availableKeys);
   };
-  // The type is chosen on a screen of its own, before the steps; an edited PIR keeps its type.
-  const [typeChosen, setTypeChosen] = useState(isEdit);
   const [step, setStep] = useState(0);
   // The user tried to leave the current step with errors: they show, and follow the changes.
   const [showErrors, setShowErrors] = useState(false);
@@ -374,7 +375,7 @@ const PirCreationForm = ({
   }, [['sectors', 'locations']]);
 
   const initialValues: PirCreationFormData = editedValues ?? {
-    pir_type: 'THREAT_CUSTOM',
+    pir_type: pirType,
     name: '',
     description: '',
     pir_rescan_days: 30,
@@ -415,19 +416,6 @@ const PirCreationForm = ({
       validateOnChange={showErrors}
     >
       {({ values, isSubmitting, validateForm, setTouched, submitForm }) => {
-        if (!typeChosen) {
-          return (
-            <Form>
-              <PirScoreSplitter />
-              <Paper padding={24}>
-                <PirTypeChoice />
-              </Paper>
-              <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 3 }}>
-                <Button onClick={() => setTypeChosen(true)}>{t_i18n('Next')}</Button>
-              </Box>
-            </Form>
-          );
-        }
         const steps = PIR_STEPS[values.pir_type];
         const currentStep = steps[step];
         const isLastStep = step === steps.length - 1;

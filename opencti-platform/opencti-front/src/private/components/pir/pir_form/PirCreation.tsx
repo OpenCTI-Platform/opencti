@@ -14,6 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import Drawer from '@components/common/drawer/Drawer';
+import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle, Paper } from '@filigran/design-system';
 import { FormikHelpers } from 'formik';
 import { useState } from 'react';
 import { graphql } from 'react-relay';
@@ -24,8 +25,9 @@ import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { insertNode } from '../../../../utils/store';
 import { PirsListQuery$variables } from '../__generated__/PirsListQuery.graphql';
 import { PirCreationMutation } from './__generated__/PirCreationMutation.graphql';
-import { PirCreationFormData, pirFormDataToMutationInput } from './pir-form-utils';
+import { PirCreationFormData, PirFormType, pirFormDataToMutationInput } from './pir-form-utils';
 import PirCreationForm from './PirCreationForm';
+import PirTypeChoice from './PirTypeChoice';
 
 const pirCreateMutation = graphql`
   mutation PirCreationMutation($input: PirAddInput!) {
@@ -41,6 +43,9 @@ interface PirCreationProps {
 
 const PirCreation = ({ paginationOptions }: PirCreationProps) => {
   const { t_i18n } = useFormatter();
+  // The creation opens on a dialog choosing the type of PIR; Next opens the steps, in a drawer.
+  const [typeDialogOpen, setTypeDialogOpen] = useState(false);
+  const [pirType, setPirType] = useState<PirFormType>('THREAT_CUSTOM');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [createMutation] = useApiMutation<PirCreationMutation>(
     pirCreateMutation,
@@ -48,7 +53,14 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
     { successMessage: `${t_i18n('entity_Pir')} ${t_i18n('successfully created')}` },
   );
 
-  const handleOpenDrawer = () => setDrawerOpen(true);
+  const handleOpenTypeDialog = () => {
+    setPirType('THREAT_CUSTOM');
+    setTypeDialogOpen(true);
+  };
+  const handleOpenDrawer = () => {
+    setTypeDialogOpen(false);
+    setDrawerOpen(true);
+  };
   const handleCloseDrawer = () => setDrawerOpen(false);
 
   const submit = (data: PirCreationFormData, { setSubmitting }: FormikHelpers<PirCreationFormData>) => {
@@ -76,8 +88,22 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
     <>
       <CreateEntityControlledDial
         entityType="Pir"
-        onOpen={handleOpenDrawer}
+        onOpen={handleOpenTypeDialog}
       />
+
+      <Dialog open={typeDialogOpen} onOpenChange={setTypeDialogOpen}>
+        <DialogContent size="md">
+          <DialogTitle>{t_i18n('Create a requirement')}</DialogTitle>
+          <DialogBody>
+            <Paper padding={24}>
+              <PirTypeChoice value={pirType} onChange={setPirType} />
+            </Paper>
+          </DialogBody>
+          <DialogFooter>
+            <Button onClick={handleOpenDrawer}>{t_i18n('Next')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Drawer
         open={drawerOpen}
@@ -88,6 +114,7 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
       >
         {({ onClose }) => (
           <PirCreationForm
+            pirType={pirType}
             onCancel={onClose}
             onSubmit={submit}
           />
