@@ -499,7 +499,7 @@ export const checkRequestActionAndGetWorkflow = async (context: AuthContext, use
   }
   const x_opencti_workflow_id = await getRFIStatusForAction(context, user, status);
   if (isEmptyField((x_opencti_workflow_id))) {
-    throw UnsupportedError('This RFI is not correctly configured', { id });
+    throw FunctionalError('This RFI is not correctly configured', { id });
   }
   // endregion
   return { action, x_opencti_workflow_id };

@@ -19,7 +19,7 @@ import { FilterMode, OrderingMode, ValidationMode } from '../generated/graphql';
 import { telemetry } from '../config/tracing';
 import { ENTITY_TYPE_WORK } from '../schema/internalObject';
 import { getDraftContext } from '../utils/draftContext';
-import { UnsupportedError } from '../config/errors';
+import { FunctionalError } from '../config/errors';
 import { isDraftFile } from '../database/draft-utils';
 import { askJobImport } from './connector';
 import { addWorkbenchUploadCount } from '../manager/telemetryManager';
@@ -92,7 +92,7 @@ export const uploadImport = async (context, user, args) => {
 
 export const uploadPending = async (context, user, args) => {
   if (getDraftContext(context, user)) {
-    throw UnsupportedError('Cannot create a workbench in draft');
+    throw FunctionalError('Cannot create a workbench in draft');
   }
   const { file, entityId = null, labels = null, errorOnExisting = false, refreshEntity = false, file_markings = [] } = args;
   let finalFile = file;
@@ -172,7 +172,7 @@ export const uploadAndAskJobImport = async (context, user, args = {}) => {
 export const deleteImport = async (context, user, fileName) => {
   const draftContext = getDraftContext(context, user);
   if (draftContext && !isDraftFile(fileName, draftContext)) {
-    throw UnsupportedError('Cannot delete non draft imports in draft', { fileName });
+    throw FunctionalError('Cannot delete non draft imports in draft', { fileName });
   }
   // Imported file must be handled specifically
   // File deletion must publish a specific event

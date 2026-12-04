@@ -2162,7 +2162,7 @@ type OtpSessionRequest = { ip?: string; session: { user: { otp_validated?: boole
 export const otpUserActivation = async (context: AuthContext & { req: OtpSessionRequest }, user: AuthUser, { secret, code }: UserOtpActivationInput) => {
   // User activation can only be done if otp is not already activated
   if (user.otp_activated) {
-    throw UnsupportedError('You need to deactivate your current 2FA before generating a new one');
+    throw FunctionalError('You need to deactivate your current 2FA before generating a new one');
   }
   const { valid } = await totp.verify({ secret, token: code });
   if (valid) {
@@ -2176,7 +2176,7 @@ export const otpUserActivation = async (context: AuthContext & { req: OtpSession
 
 export const otpUserDeactivation = async (context: AuthContext, user: AuthUser, id: string) => {
   if (!context.user_with_session) {
-    throw UnsupportedError('You need to deactivate your current 2FA in a valid user session');
+    throw FunctionalError('You need to deactivate your current 2FA in a valid user session');
   }
   const patch = { otp_activated: false, otp_secret: '' };
   const { element } = await patchAttribute(context, user, id, ENTITY_TYPE_USER, patch);

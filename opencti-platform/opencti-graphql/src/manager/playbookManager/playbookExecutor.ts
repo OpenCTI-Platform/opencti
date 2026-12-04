@@ -6,7 +6,7 @@ import { utcDate } from '../../utils/format';
 import type { ExecutionEnvelop, ExecutionEnvelopStep } from '../../types/playbookExecution';
 import { redisPlaybookUpdate } from '../../database/redis';
 import { logApp } from '../../config/conf';
-import { UnsupportedError } from '../../config/errors';
+import { FunctionalError } from '../../config/errors';
 import { PLAYBOOK_COMPONENTS } from '../../modules/playbook/playbook-components';
 import type { StreamDataEvent } from '../../types/event';
 import { isDebugPlaybook } from './playbookManagerUtils';
@@ -174,7 +174,7 @@ export const playbookExecutor = async ({
         const nextInstance = definition.nodes.find((c) => c.id === connection.to.id);
         const fromInstance = definition.nodes.find((c) => c.id === connection.from.id);
         if (!nextInstance || !fromInstance) {
-          throw UnsupportedError('Invalid playbook, nextInstance needed');
+          throw FunctionalError('Invalid playbook, nextInstance needed');
         }
         const fromConnector = PLAYBOOK_COMPONENTS[fromInstance.component_id];
         const nextConnector = PLAYBOOK_COMPONENTS[nextInstance.component_id];
@@ -194,7 +194,7 @@ export const playbookExecutor = async ({
     }
   } else {
     if (!nextStep.component.notify) {
-      throw UnsupportedError('Notify definition is required');
+      throw FunctionalError('Notify definition is required');
     }
     // Component must rely on an external call.
     // Execution will be continued through an external API call

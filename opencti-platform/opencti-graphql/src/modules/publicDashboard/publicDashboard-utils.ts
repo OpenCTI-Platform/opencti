@@ -141,7 +141,7 @@ export const getWidgetArguments = async (
     throw UnsupportedError('Dashboard not found', { uriKey });
   }
   if (!publicDashboard.enabled) {
-    throw UnsupportedError('Dashboard not enabled', { uriKey });
+    throw FunctionalError('Dashboard not enabled', { uriKey });
   }
 
   const { user_id, private_manifest }: PublicDashboardCached = publicDashboard;
@@ -150,7 +150,7 @@ export const getWidgetArguments = async (
   const platformUsersMap = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
   const platformUser = platformUsersMap.get(user_id);
   if (!platformUser) {
-    throw UnsupportedError('User not found', { user_id });
+    throw FunctionalError('User not found', { user_id });
   }
 
   // Determine the marking definitions allowed.

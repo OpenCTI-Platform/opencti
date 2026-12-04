@@ -407,7 +407,7 @@ const checkIfInferenceOperationIsValid = (user: AuthUser, element: BasicStoreBas
   const isRuleManaged = isRuleUser(user);
   const ifElementInferred = isInferredIndex(element._index);
   if (ifElementInferred && !isRuleManaged) {
-    throw UnsupportedError('Manual inference deletion is not allowed', { id: element.id });
+    throw FunctionalError('Manual inference deletion is not allowed', { id: element.id });
   }
 };
 // endregion
@@ -4198,7 +4198,7 @@ export const createRelationRaw = async (
     if (key && isNotEmptyField(currentTarget)) {
       if (fromRule || opts.restore) {
         const errorData = { from: input.fromId, to: input.toId, relationshipType };
-        throw UnsupportedError('Cant add another relation on single ref', errorData);
+        throw FunctionalError('Cant add another relation on single ref', errorData);
       }
       if (currentTarget.internal_id !== to.internal_id) {
         return replaceSingleRelationRef(context, user, input, from, to, key, opts);
@@ -4229,7 +4229,7 @@ export const createRelationRaw = async (
       // Meta single relation check
       if (isSingleRelationsRef(resolvedInput.from.entity_type, relationshipType)) {
         // If relation already exist, we fail
-        throw UnsupportedError('Relation cant be created (single cardinality)', {
+        throw FunctionalError('Relation cant be created (single cardinality)', {
           type: relationshipType,
           fromId: from.internal_id,
         });

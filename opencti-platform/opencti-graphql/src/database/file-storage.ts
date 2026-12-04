@@ -12,7 +12,7 @@ import type { BasicStoreEntityConnector } from '../modules/connector/connector-t
 import type { BasicStoreEntitySynchronizer } from '../types/connector';
 import conf, { logApp } from '../config/conf';
 import { now, sinceNowInMinutes, truncate, utcDate } from '../utils/format';
-import { FunctionalError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
+import { FunctionalError, ResourceNotFoundError, TYPE_LOCK_ERROR } from '../config/errors';
 import { createWork, deleteWorkForFile, deleteWorkForSource, reportExpectation } from '../domain/work';
 import { isNotEmptyField, READ_DATA_INDICES, READ_INDEX_DELETED_OBJECTS } from './utils';
 import { connectorsForImport } from '../modules/connector/connector-domain';
@@ -300,13 +300,13 @@ export const loadFile = async (
  * @param {Object} opts - Options for deletion
  * @param {boolean} opts.forceDelete - If true, proceeds with cleanup even if file not found (useful for retention manager)
  * @returns {Promise<LoadedFile | undefined>} The deleted file information
- * @throws {UnsupportedError} When attempting to delete non-draft files in draft mode
+ * @throws {FunctionalError} When attempting to delete non-draft files in draft mode
  */
 export const deleteFile = async (context: AuthContext, user: AuthUser, id: string, opts: { forceDelete?: boolean } = {}) => {
   const { forceDelete = false } = opts;
   const draftContext = getDraftContext(context, user);
   if (draftContext && !isDraftFile(id, draftContext)) {
-    throw UnsupportedError('Cannot delete non draft imports in draft');
+    throw FunctionalError('Cannot delete non draft imports in draft');
   }
   const up = await loadFile(context, user, id, { dontThrow: forceDelete });
   // If file not found and not forcing, loadFile already threw
@@ -1183,7 +1183,7 @@ export const deleteAllBucketContent = async (context: AuthContext, user: AuthUse
  */
 export const moveAllFilesFromEntityToAnother = async (context: AuthContext, user: AuthUser, sourceEntity: BasicStoreBase, targetEntity: BasicStoreBase) => {
   if (getDraftContext(context, user)) {
-    throw UnsupportedError('Cannot merge all files in draft');
+    throw FunctionalError('Cannot merge all files in draft');
   }
   const updatedXOpenctiFiles: Array<StoreFile> = [];
   for (let folderI = 0; folderI < ALL_MERGEABLE_FOLDERS.length; folderI += 1) {

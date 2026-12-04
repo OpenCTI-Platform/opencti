@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { logApp } from '../../config/conf';
-import { UnsupportedError } from '../../config/errors';
+import { FunctionalError, UnsupportedError } from '../../config/errors';
 import { publishCacheResetEvent } from '../../database/redis';
 import { resolveUserById } from '../user/user-domain';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../../schema/internalObject';
@@ -118,7 +118,7 @@ const recomputeVerifiedPlans = async (
       const divergence = planDivergence(dryOutcomes[i], plan);
       const message = `Platform state changed between the dry pass and the real pass, nothing was written: ${describeDivergence(divergence)}`;
       await journalRefusal({ ...journalInput, handler: handler.identifier }, message);
-      throw UnsupportedError(message, {
+      throw FunctionalError(message, {
         handler: handler.identifier,
         ...divergence,
       });
@@ -150,7 +150,7 @@ const assertBlockingAlertsAcknowledged = (outcomes: UserMergeHandlerOutcome[], o
   }
   const blocking = outcomes.flatMap((outcome) => outcome.alerts.filter((alert) => alert.blocking));
   if (blocking.length > 0) {
-    throw UnsupportedError('Merge blocked by unacknowledged alerts, nothing was written', {
+    throw FunctionalError('Merge blocked by unacknowledged alerts, nothing was written', {
       alerts: blocking.map((alert) => ({ register_row_id: alert.register_row_id, kind: alert.kind, message: alert.message })),
     });
   }
