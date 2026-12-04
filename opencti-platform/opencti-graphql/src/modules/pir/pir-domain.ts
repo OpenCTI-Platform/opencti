@@ -288,10 +288,11 @@ export const updatePirConfiguration = async (context: AuthContext, user: AuthUse
       throw FunctionalError('The PIR is checking its look-back period, update it once the check finishes', { pirId: id });
     }
     const edits: EditInput[] = [];
-    if (input.name !== undefined && input.name !== null) {
+    // The form sends the name and description on every save: only a changed value is an edit (and a history field).
+    if (input.name !== undefined && input.name !== null && input.name !== pir.name) {
       edits.push({ key: 'name', value: [input.name] });
     }
-    if (input.description !== undefined) {
+    if (input.description !== undefined && (input.description ?? '') !== (pir.description ?? '')) {
       edits.push({ key: 'description', value: [input.description] });
     }
     let rescanNeeded = false;

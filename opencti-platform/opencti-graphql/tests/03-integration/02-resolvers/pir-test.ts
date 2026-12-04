@@ -1340,6 +1340,24 @@ describe('PIR resolver standard behavior', () => {
       });
     });
 
+    it('should leave an unchanged name and description out of the history of the pir', async () => {
+      await withPir(0, async (pir) => {
+        const { name } = (await queryAsAdmin({ query: READ_QUERY, variables: { id: pir.id } })).data?.pir ?? {};
+        const result = await queryAsAdmin({ query: UPDATE_QUERY, variables: { id: pir.id, input: { name, description: '', pir_rescan_days: 7 } } });
+        expect(result.errors).toBeUndefined();
+        const logs = await queryAsAdmin({
+          query: gql`
+            query PirUnchangedNameLogs($pirId: ID!) {
+              pirLogs(pirId: $pirId, first: 10) { edges { node { event_scope context_data { pir_changed_fields } } } }
+            }
+          `,
+          variables: { pirId: pir.id },
+        });
+        const entries = logs.data?.pirLogs.edges.map((e: { node: unknown }) => e.node);
+        expect(entries).toContainEqual({ event_scope: 'update', context_data: { pir_changed_fields: ['pir_rescan_days'] } });
+      });
+    });
+
     it('should apply the edit when its history entry cannot be written', async () => {
       await withPir(0, async (pir) => {
         const writeSpy = vi.spyOn(pirHistory, 'writePirHistoryEntry').mockRejectedValue(new Error('History write failure for the test'));
