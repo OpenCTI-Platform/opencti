@@ -25,6 +25,8 @@ export interface GetHttpClient {
     password: string;
   };
   beforeRedirect?: (options: Record<string, any>, responseDetails: Record<string, any>, requestDetails: Record<string, any>) => void;
+  // Largest response body accepted, in bytes after decompression: axios stops reading and rejects beyond it
+  maxContentLength?: number;
 }
 
 // Extract the HTTP response from an axios-like error if present.
@@ -58,7 +60,9 @@ const buildHttpAgentOpts = (uri: string, baseURL: string | undefined, defaultHtt
     proxy: false, // Disable direct proxy protocol in http adapter
   };
 };
-export const getHttpClient = ({ baseURL, headers, rejectUnauthorized, timeout, responseType, certificates, auth, beforeRedirect }: GetHttpClient) => {
+export const getHttpClient = ({
+  baseURL, headers, rejectUnauthorized, timeout, responseType, certificates, auth, beforeRedirect, maxContentLength,
+}: GetHttpClient) => {
   // Build a default https agent to force query options if no proxy is setup
   const cert = isNotEmptyField(certificates?.cert) ? fromBase64(certificates?.cert) : undefined;
   const key = isNotEmptyField(certificates?.key) ? fromBase64(certificates?.key) : undefined;
@@ -74,6 +78,7 @@ export const getHttpClient = ({ baseURL, headers, rejectUnauthorized, timeout, r
     auth,
     withCredentials: true,
     beforeRedirect,
+    maxContentLength,
   });
   // Override methods to setup correct http agents
   return {
