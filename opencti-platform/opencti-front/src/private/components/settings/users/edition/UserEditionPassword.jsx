@@ -9,7 +9,7 @@ import Button from '@common/button/Button';
 import { commitMutation, handleError, MESSAGING$ } from '../../../../../relay/environment';
 import useAuth from '../../../../../utils/hooks/useAuth';
 import useGranted, { SETTINGS_SETACCESSES } from '../../../../../utils/hooks/useGranted';
-import { useFormatter } from '../../../../../components/i18n';
+import { isNone, useFormatter } from '../../../../../components/i18n';
 import TextField from '../../../../../components/TextField';
 import PasswordPolicies from '../../../common/form/PasswordPolicies';
 
@@ -33,26 +33,15 @@ const userValidation = (t) => Yup.object().shape({
     .required(t('This field is required')),
 });
 
-const formatExpiryDate = (value) => {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  return new Intl.DateTimeFormat(undefined, {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-  }).format(date);
-};
-
 const UserEditionPasswordComponent = ({ user }) => {
-  const { t_i18n: t } = useFormatter();
+  const { t_i18n: t, fld } = useFormatter();
   const theme = useTheme();
   const hasSetAccess = useGranted([SETTINGS_SETACCESSES]);
   const { me } = useAuth();
   const isLoggedUser = user.id === me.id;
   const external = user.external === true;
   const isLocked = user.account_status === 'Locked';
-  const formattedExpiry = formatExpiryDate(user.password_valid_until);
+  const formattedExpiry = isNone(user.password_valid_until) ? null : fld(user.password_valid_until);
   const initialValues = { password: '', confirmation: '' };
 
   const handleForcePasswordChange = () => {
