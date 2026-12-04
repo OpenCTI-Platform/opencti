@@ -37,7 +37,8 @@ import ProfileSearchShortcut from './ProfileSearchShortcut';
 import ProfileOverviewXtmOneMcp from './ProfileOverviewXtmOneMcp';
 import ProfileLoginHistory from './ProfileLoginHistory';
 import TextareaField from '../../../components/TextareaField';
-import { dateFormatOptions, timeFormatOptions } from '../../../utils/dateDisplay';
+import { dateDisplayFieldValue } from '../../../utils/dateDisplay';
+import DateDisplayFields from '../settings/DateDisplayFields';
 import type { ProfileOverview_me$key } from './__generated__/ProfileOverview_me.graphql';
 import type { ProfileOverview_about$key } from './__generated__/ProfileOverview_about.graphql';
 import type { ProfileOverview_settings$key } from './__generated__/ProfileOverview_settings.graphql';
@@ -251,6 +252,8 @@ const profileOverviewSettingsFragment = graphql`
   fragment ProfileOverview_settings on Settings {
     otp_mandatory
     platform_notifier_auto_trigger_assignee
+    platform_date_format
+    platform_time_format
     ...ProfileLoginHistory_settings
   }
 `;
@@ -298,6 +301,9 @@ const ProfileOverview: FunctionComponent<ProfileOverviewProps> = ({ me: meKey, a
     ...pick(fieldNames, me),
     objectOrganization,
     personal_notifiers: (me.personal_notifiers ?? []).map(({ id, name }) => ({ value: id, label: name })),
+    // A stored "Date only" is no longer offered: the selects show it as "Platform default".
+    date_format: dateDisplayFieldValue(me.date_format),
+    time_format: dateDisplayFieldValue(me.time_format),
   };
 
   const disableOtp = () => {
@@ -503,30 +509,13 @@ const ProfileOverview: FunctionComponent<ProfileOverviewProps> = ({ me: meKey, a
                 <SelectItem value="Imperial">{t_i18n('Imperial')}</SelectItem>
                 <SelectItem value="Metric">{t_i18n('Metric')}</SelectItem>
               </Field>
-              <Field
-                component={SelectFieldFds}
-                variant="outlined"
-                name="date_format"
-                label={t_i18n('Date format in tables')}
-                fullWidth={true}
-                inputProps={{ name: 'date_format', id: 'date_format' }}
-                containerstyle={fieldSpacingContainerStyle}
-                onChange={handleSubmitField}
-              >
-                {dateFormatOptions(t_i18n, 'user').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
-              </Field>
-              <Field
-                component={SelectFieldFds}
-                variant="outlined"
-                name="time_format"
-                label={t_i18n('Time in tables')}
-                fullWidth={true}
-                inputProps={{ name: 'time_format', id: 'time_format' }}
-                containerstyle={fieldSpacingContainerStyle}
-                onChange={handleSubmitField}
-              >
-                {timeFormatOptions(t_i18n, 'user').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
-              </Field>
+              <DateDisplayFields
+                scope="user"
+                dateName="date_format"
+                timeName="time_format"
+                platform={settings}
+                onSubmitField={handleSubmitField}
+              />
               <ListItem style={{ padding: '20px 0 0 0' }}>
                 <ListItemText
                   primary={t_i18n('Show left navigation submenu icons')}

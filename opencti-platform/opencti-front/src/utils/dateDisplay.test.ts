@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  dateDisplayFieldValue,
   dateFormatOptions,
   DEFAULT_DATE_DISPLAY,
   displayClock,
@@ -66,6 +67,16 @@ describe('dateDisplay', () => {
         { value: 'seconds_12h', label: 'h:mm:ss AM/PM' },
       ]);
       expect(timeFormatOptions(t, 'user')[0]).toEqual({ value: 'auto', label: 'Platform default' });
+    });
+  });
+
+  describe('dateDisplayFieldValue', () => {
+    it('should read a stored "Date only" or an unknown value as auto in the selects', () => {
+      expect(dateDisplayFieldValue('none')).toBe('auto');
+      expect(dateDisplayFieldValue('%future added value')).toBe('auto');
+      expect(dateDisplayFieldValue(null)).toBe('auto');
+      expect(dateDisplayFieldValue('dmy_dot')).toBe('dmy_dot');
+      expect(dateDisplayFieldValue('seconds_12h')).toBe('seconds_12h');
     });
   });
 
