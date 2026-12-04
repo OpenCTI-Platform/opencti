@@ -168,7 +168,7 @@ describe('Config preset import session', () => {
       await startRun();
       const keys = ['a', 'b', 'c'];
       for (let i = 0; i < keys.length; i += 1) {
-        expect(await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { result: result(keys[i]) })).toBe(true);
+        expect(await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { results: [result(keys[i])] })).toBe(true);
       }
       expect((await storedSession()).results).toEqual([]);
       expect(await getClientBase().llen(resultsKey())).toBe(3);
@@ -182,6 +182,23 @@ describe('Config preset import session', () => {
       }
     });
 
+    it('are appended by batch in one write: in order, counted by type and outcome, the problems kept apart', async () => {
+      await startRun();
+      const batch = [
+        result('a'),
+        { type: 'labels', key: 'b', status: 'FAILED' as const, reason: 'no' },
+        result('c'),
+        { type: 'messages', key: 'd', status: 'OVERWRITTEN' as const, reason: null },
+      ];
+      expect(await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { results: batch })).toBe(true);
+      expect(await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { results: [result('e')] })).toBe(true);
+      const stored = (await getClientBase().lrange(resultsKey(), 0, -1)).map((raw) => JSON.parse(raw).key);
+      expect(stored).toEqual(['a', 'b', 'c', 'd', 'e']);
+      const tag = `{${ADMIN_USER.id}_${startedAt}}`;
+      expect(await getClientBase().hgetall(`config_preset_import_${tag}_counts`)).toEqual({ 'labels|created': '3', 'labels|failed': '1', 'messages|overwritten': '1' });
+      expect((await getClientBase().lrange(`config_preset_import_${tag}_problems`, 0, -1)).map((raw) => JSON.parse(raw).key)).toEqual(['b']);
+    });
+
     describe('as the screens read them', () => {
       const PROGRESS_QUERY = gql(`query ConfigPresetSessionProgress {
         configPresetImportSession {
@@ -190,7 +207,7 @@ describe('Config preset import session', () => {
       }`);
       const readProgress = async () => (await queryAsAdminWithSuccess({ query: PROGRESS_QUERY })).data?.configPresetImportSession;
       const append = (type: string, key: string, status: 'CREATED' | 'OVERWRITTEN' | 'SKIPPED' | 'FAILED', code: string | null = null) => {
-        return applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { result: { type, key, status, reason: status === 'FAILED' ? 'no' : null, code } });
+        return applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { results: [{ type, key, status, reason: status === 'FAILED' ? 'no' : null, code }] });
       };
 
       it('give the counts by type, the first problems and the last items, whatever the number of results', async () => {
@@ -248,7 +265,7 @@ describe('Config preset import session', () => {
 
     it('keep the list with a TTL of 30 days, and after the end of the run', async () => {
       await startRun();
-      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { result: result('a') });
+      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { results: [result('a')] });
       const ttl = await getClientBase().ttl(resultsKey());
       expect(ttl).toBeGreaterThan(29 * 24 * 60 * 60);
       await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'FINISH', { outcome: 'COMPLETED', counts: { created: 1, overwritten: 0, skipped: 0, failed: 0 }, report_id: null });
@@ -267,18 +284,18 @@ describe('Config preset import session', () => {
     it('are skipped for a run that does not own the session, and no list is created', async () => {
       await startRun();
       const other = '2020-01-01T00:00:00.000Z';
-      expect(await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, other, 'ITEM_PROCESSED', { result: result('x') })).toBe(false);
+      expect(await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, other, 'ITEM_PROCESSED', { results: [result('x')] })).toBe(false);
       expect(await getClientBase().exists(resultsKey(other))).toBe(0);
     });
 
     it('are deleted with the session, when it is closed, and when the import goes back to the draft', async () => {
       await startRun();
-      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { result: result('a') });
+      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { results: [result('a')] });
       await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', { reason: null, message: 'test' });
       expect(await getClientBase().exists(resultsKey())).toBe(0);
       expect(await readSession()).toMatchObject({ status: 'DRAFT', started_at: null, results: [] });
       await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: startedAt, total: 1, selections: [] });
-      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { result: result('b') });
+      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { results: [result('b')] });
       await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'FINISH', { outcome: 'COMPLETED', counts: { created: 1, overwritten: 0, skipped: 0, failed: 0 }, report_id: null });
       await queryAsAdminWithSuccess({ query: CLEAR_MUTATION, variables: { delete_file: true } });
       expect(await getClientBase().exists(resultsKey())).toBe(0);

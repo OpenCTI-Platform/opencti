@@ -137,25 +137,27 @@ export const endConfigPresetImportLog = (log: ConfigPresetImportLog) => {
 };
 
 // The real import: one info line per family once its items are processed, to tell where the time of a large import goes. An item's time
-// is the importer's (lookups and writes); the bookkeeping after it (the result in the session, the running record) is counted apart.
-// Nothing per item: a family can hold tens of thousands.
+// is the importer's (lookups and writes); the bookkeeping (the results in the session, the running record, written by batch) is counted
+// apart. Nothing per item: a family can hold tens of thousands.
 
-export interface ConfigPresetImportItemTiming {
-  item_ms: number;
+// What the results writer spent so far, summed over the import
+export interface ConfigPresetImportBookkeeping {
   session_ms: number;
   running_ms: number;
+  writes: number;
 }
 
 interface ConfigPresetImportFamilyTimings {
   type: string;
   startedAt: number;
   items: number[];
-  session_ms: number;
-  running_ms: number;
+  // The bookkeeping when the family started: the family's is the difference at its end
+  bookkeeping: ConfigPresetImportBookkeeping;
 }
 
 export interface ConfigPresetImportTimings {
   meta: Record<string, unknown>;
+  readBookkeeping: () => ConfigPresetImportBookkeeping;
   family?: ConfigPresetImportFamilyTimings;
 }
 
@@ -165,7 +167,7 @@ const roundMs = (ms: number) => Math.round(ms * 10) / 10;
 const percentileOf = (sorted: number[], p: number) => sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
 
 // durationMs: from the first item of the family to the end of the bookkeeping of its last one (the read-ahead of a slice included)
-export const summarizeConfigPresetImportFamily = (items: number[], durationMs: number, sessionMs: number, runningMs: number) => {
+export const summarizeConfigPresetImportFamily = (items: number[], durationMs: number, bookkeeping: ConfigPresetImportBookkeeping) => {
   const sorted = [...items].sort((a, b) => a - b);
   return {
     items: items.length,
@@ -175,36 +177,42 @@ export const summarizeConfigPresetImportFamily = (items: number[], durationMs: n
     item_p95_ms: roundMs(percentileOf(sorted, 95)),
     item_max_ms: roundMs(sorted[sorted.length - 1]),
     item_ms: Math.round(items.reduce((sum, ms) => sum + ms, 0)),
-    session_ms: Math.round(sessionMs),
-    running_ms: Math.round(runningMs),
+    session_ms: Math.round(bookkeeping.session_ms),
+    running_ms: Math.round(bookkeeping.running_ms),
+    writes: bookkeeping.writes,
   };
 };
 
-const endFamilyTimings = (timings: ConfigPresetImportTimings) => {
+export const startConfigPresetImportTimings = (
+  meta: Record<string, unknown>,
+  readBookkeeping: () => ConfigPresetImportBookkeeping,
+): ConfigPresetImportTimings => ({ meta, readBookkeeping });
+
+// The line of the family in progress, once its results are written. Called again with no family in progress, it writes nothing.
+export const endConfigPresetImportFamilyTimings = (timings: ConfigPresetImportTimings) => {
   const { family } = timings;
   if (family && family.items.length > 0) {
-    const summary = summarizeConfigPresetImportFamily(family.items, performance.now() - family.startedAt, family.session_ms, family.running_ms);
+    const now = timings.readBookkeeping();
+    const bookkeeping = {
+      session_ms: now.session_ms - family.bookkeeping.session_ms,
+      running_ms: now.running_ms - family.bookkeeping.running_ms,
+      writes: now.writes - family.bookkeeping.writes,
+    };
+    const summary = summarizeConfigPresetImportFamily(family.items, performance.now() - family.startedAt, bookkeeping);
     logApp.info('[CONFIG PRESET] Import family processed', { ...timings.meta, family: family.type, ...summary });
   }
   timings.family = undefined;
 };
 
-export const startConfigPresetImportTimings = (meta: Record<string, unknown>): ConfigPresetImportTimings => ({ meta });
-
-// startedAt: when the item started (performance.now()). An item of another family ends the line of the one before.
-export const recordConfigPresetImportItemTiming = (timings: ConfigPresetImportTimings, type: string, startedAt: number, timing: ConfigPresetImportItemTiming) => {
+// startedAt: when the item started (performance.now()). An item of another family ends the line of the one before, if it was not ended.
+export const recordConfigPresetImportItemTiming = (timings: ConfigPresetImportTimings, type: string, startedAt: number, itemMs: number) => {
   if (timings.family && timings.family.type !== type) {
-    endFamilyTimings(timings);
+    endConfigPresetImportFamilyTimings(timings);
   }
-  const family = timings.family ?? { type, startedAt, items: [], session_ms: 0, running_ms: 0 };
-  family.items.push(timing.item_ms);
-  family.session_ms += timing.session_ms;
-  family.running_ms += timing.running_ms;
+  const family = timings.family ?? { type, startedAt, items: [], bookkeeping: { ...timings.readBookkeeping() } };
+  family.items.push(itemMs);
   timings.family = family;
 };
-
-// The last family, whether the import ended or stopped
-export const endConfigPresetImportTimings = (timings: ConfigPresetImportTimings) => endFamilyTimings(timings);
 
 // A warning: the GraphQL line of the request records the failure already, this one says where it happened; the user can retry.
 // cancelled is read from the request, not from the error: a cut request fails as whatever database call was running. It is written only

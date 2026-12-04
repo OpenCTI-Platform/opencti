@@ -33,7 +33,7 @@ import { resolveBundleDependencies } from './configPreset-import-bundle';
 import {
   type ConfigPresetImportLog,
   endConfigPresetImportLog,
-  endConfigPresetImportTimings,
+  endConfigPresetImportFamilyTimings,
   recordConfigPresetImportBundle,
   recordConfigPresetImportItemTiming,
   recordConfigPresetImportStep,
@@ -50,7 +50,8 @@ import {
 } from './configPreset-import-run';
 import { writeConfigPresetImportReport } from './configPreset-import-report';
 import { withConfigPresetImportLock } from './configPreset-import-lock';
-import { endConfigPresetImportRunning, findConfigPresetImportRunning, startConfigPresetImportRunning, updateConfigPresetImportRunning } from './configPreset-import-running';
+import { endConfigPresetImportRunning, findConfigPresetImportRunning, startConfigPresetImportRunning } from './configPreset-import-running';
+import { createConfigPresetImportResultWriter } from './configPreset-import-result-writer';
 import {
   applyConfigPresetImportEvent,
   applyConfigPresetImportRunEvent,
@@ -294,13 +295,15 @@ const realImport = async (
   onStarted?.();
   // Where the time goes: one line per family, then the read-ahead and the whole import on the last line
   const importStartedAt = performance.now();
-  const timings = startConfigPresetImportTimings({ user_id: user.id, file_id: fileId });
+  // The results by item position, written to the session and the running record by batch
+  const writer = createConfigPresetImportResultWriter(context, user, startedAt);
+  const { results } = writer;
+  const timings = startConfigPresetImportTimings({ user_id: user.id, file_id: fileId }, () => writer.stats);
   let prepareMs = 0;
   const importContext = context;
   // deferRefresh: the importers write without waiting for the search index to refresh, and refresh it once at the end (finalize below)
   const plan: ConfigPresetImportPlan = { created: new Set(), targets: new Map(), emailTemplateNames: new Set(), deferRefresh: true, ...itemOptions };
   const modes = configPresetImportModes(selections);
-  const results: ConfigPresetImportItemResult[] = [];
   // Why the import stopped before the end, when it did: a lost lock, or an unexpected error between two items
   let stopReason: string | null = null;
   let availability: Map<string, boolean> | undefined;
@@ -330,20 +333,18 @@ const realImport = async (
         const runUser = await reloadConfigPresetImportUser(importContext, user);
         const importedAt = performance.now();
         const result = await importConfigPresetItem(importContext, runUser, item, plan, configPresetImportMode(modes, item.type, item.id));
-        results.push(result);
-        const sessionAt = performance.now();
-        await applyConfigPresetImportRunEvent(importContext, user, startedAt, 'ITEM_PROCESSED', { result });
-        const runningAt = performance.now();
-        await updateConfigPresetImportRunning(user, startedAt, results.length);
-        recordConfigPresetImportItemTiming(timings, item.type, itemStartedAt, {
-          item_ms: sessionAt - importedAt,
-          session_ms: runningAt - sessionAt,
-          running_ms: performance.now() - runningAt,
-        });
+        recordConfigPresetImportItemTiming(timings, item.type, itemStartedAt, performance.now() - importedAt);
+        // A failed write of the results stops the import, as an unexpected error between two items
+        await writer.set(i, result);
+        // The results of a family are written before the next family starts: its line tells its own bookkeeping
+        if (items[i + 1]?.type !== item.type) {
+          await writer.flush();
+          endConfigPresetImportFamilyTimings(timings);
+        }
       }
     }
   } catch (err) {
-    if (results.length === 0) {
+    if (writer.count() === 0) {
       // An error before the first item: back to the draft, with the error, which the wizard shows (the import answered once it was applying).
       // A failure here is only logged.
       const reason = (err as { extensions?: { data?: { reason?: unknown } } })?.extensions?.data?.reason;
@@ -356,20 +357,23 @@ const realImport = async (
     logApp.error('[CONFIG PRESET] The import was stopped by an unexpected error', { cause: err });
     stopReason = err instanceof Error ? err.message : String(err);
   }
-  endConfigPresetImportTimings(timings);
+  endConfigPresetImportFamilyTimings(timings);
   // Whether it ended or stopped: what the items wrote with a deferred refresh is made searchable once, before the report and the end
   if (availability) {
     await finalizeConfigPresetItems(importContext, user, items, plan, availability);
   }
   if (stopReason) {
-    // The remaining items are failed with the reason, in the results and, best effort, in the session
-    for (let i = results.length; i < items.length; i += 1) {
-      const result = toConfigPresetImportResult(items[i], 'failed', stopReason);
-      results.push(result);
-      await applyConfigPresetImportRunEvent(importContext, user, startedAt, 'ITEM_PROCESSED', { result })
-        .catch((writeErr) => logApp.warn('[CONFIG PRESET] The result of a stopped item could not be written in the session', { cause: writeErr }));
+    // The items with no result are failed with the reason, in the results and, best effort, in the session. A loop over the positions:
+    // the results array can have holes, that length and forEach do not see.
+    for (let i = 0; i < items.length; i += 1) {
+      if (results[i] === undefined) {
+        await writer.set(i, toConfigPresetImportResult(items[i], 'failed', stopReason))
+          .catch((writeErr) => logApp.warn('[CONFIG PRESET] The results of stopped items could not be written in the session', { cause: writeErr }));
+      }
     }
   }
+  // What is left is written before the end of the session; a failure is only logged
+  await writer.close();
   const outcome = stopReason ? 'STOPPED' : 'COMPLETED';
   // Completed once every selected item has been processed, whatever the failures, and only on a platform with a pending status
   if (!stopReason) {

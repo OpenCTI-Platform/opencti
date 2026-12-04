@@ -142,7 +142,8 @@ export interface ConfigPresetImportSessionPayloads {
   SAVE: { file_id: string; selections: ConfigPresetImportSelection[]; revision: number };
   START_OVER: undefined;
   START: { started_at: string; total: number; selections: ConfigPresetImportSelection[] };
-  ITEM_PROCESSED: { result: ConfigPresetImportItemResult };
+  // The results of a batch of items, in the order of the items
+  ITEM_PROCESSED: { results: ConfigPresetImportItemResult[] };
   FINISH: { outcome: ConfigPresetImportOutcome; counts: ConfigPresetImportCounts; report_id: string | null };
   ABORT: ConfigPresetImportAbortError;
   BACK_TO_SELECTION: undefined;

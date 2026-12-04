@@ -440,7 +440,7 @@ describe('Config preset import: apply', () => {
   it('skips the writes of a run that no longer owns the session', async () => {
     const fileId = await upload(validBundleFiles());
     await importData(fileId, [{ type: 'messages' }]);
-    const stale = await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, '2020-01-01T00:00:00.000Z', 'ITEM_PROCESSED', { result: { type: 'messages', key: 'x', status: 'CREATED', reason: null } });
+    const stale = await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, '2020-01-01T00:00:00.000Z', 'ITEM_PROCESSED', { results: [{ type: 'messages', key: 'x', status: 'CREATED', reason: null }] });
     expect(stale).toBe(false);
     expect((await queryAsAdminWithSuccess({ query: SESSION_QUERY })).data?.configPresetImportSession.results).toHaveLength(1);
   });

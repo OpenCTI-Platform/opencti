@@ -4,7 +4,7 @@ import { computeConfigPresetItems } from '../../../../../src/modules/configPrese
 import {
   describeConfigPresetItemShape,
   endConfigPresetImportLog,
-  endConfigPresetImportTimings,
+  endConfigPresetImportFamilyTimings,
   logConfigPresetImportFailure,
   recordConfigPresetImportItem,
   recordConfigPresetImportItemTiming,
@@ -197,7 +197,7 @@ describe('Config preset import: the time of each family of a real import', () =>
   it('gives the time per item, its median, its 95th percentile and the bookkeeping apart', () => {
     // 1 to 100 ms: the median is 50, the 95th percentile 95
     const items = Array.from({ length: 100 }, (_, i) => 100 - i);
-    expect(summarizeConfigPresetImportFamily(items, 8000, 1200.4, 600.6)).toEqual({
+    expect(summarizeConfigPresetImportFamily(items, 8000, { session_ms: 1200.4, running_ms: 600.6, writes: 2 })).toEqual({
       items: 100,
       duration_ms: 8000,
       ms_per_item: 80,
@@ -207,27 +207,37 @@ describe('Config preset import: the time of each family of a real import', () =>
       item_ms: 5050,
       session_ms: 1200,
       running_ms: 601,
+      writes: 2,
     });
-    expect(summarizeConfigPresetImportFamily([7], 9, 1, 1)).toMatchObject({ items: 1, item_p50_ms: 7, item_p95_ms: 7, item_max_ms: 7 });
+    expect(summarizeConfigPresetImportFamily([7], 9, { session_ms: 1, running_ms: 1, writes: 1 })).toMatchObject({ items: 1, item_p50_ms: 7, item_p95_ms: 7, item_max_ms: 7 });
   });
 
-  it('writes one line per family, when an item of the next family comes and at the end', () => {
+  it('writes one line per family with the bookkeeping spent during the family only', () => {
     const info = vi.spyOn(logApp, 'info').mockImplementation(() => {});
-    const timings = startConfigPresetImportTimings({ user_id: 'user-id', file_id: FILE });
-    const timing = { item_ms: 10, session_ms: 2, running_ms: 1 };
-    recordConfigPresetImportItemTiming(timings, 'markings', performance.now(), timing);
-    recordConfigPresetImportItemTiming(timings, 'markings', performance.now(), timing);
+    const bookkeeping = { session_ms: 5, running_ms: 1, writes: 1 };
+    const timings = startConfigPresetImportTimings({ user_id: 'user-id', file_id: FILE }, () => bookkeeping);
+    recordConfigPresetImportItemTiming(timings, 'markings', performance.now(), 10);
+    recordConfigPresetImportItemTiming(timings, 'markings', performance.now(), 10);
+    Object.assign(bookkeeping, { session_ms: 9, running_ms: 3, writes: 2 });
     expect(info).not.toHaveBeenCalled();
-    recordConfigPresetImportItemTiming(timings, 'labels', performance.now(), timing);
+    endConfigPresetImportFamilyTimings(timings);
     expect(info).toHaveBeenCalledTimes(1);
     expect(info.mock.calls[0]).toEqual(['[CONFIG PRESET] Import family processed', expect.objectContaining({
-      user_id: 'user-id', file_id: FILE, family: 'markings', items: 2, item_ms: 20, session_ms: 4, running_ms: 2,
+      user_id: 'user-id', file_id: FILE, family: 'markings', items: 2, item_ms: 20, session_ms: 4, running_ms: 2, writes: 1,
     })]);
-    endConfigPresetImportTimings(timings);
-    expect(info).toHaveBeenCalledTimes(2);
+    // Nothing in progress: a second end writes nothing
+    endConfigPresetImportFamilyTimings(timings);
+    expect(info).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends the line of a family that was not ended when an item of the next one comes', () => {
+    const info = vi.spyOn(logApp, 'info').mockImplementation(() => {});
+    const timings = startConfigPresetImportTimings({}, () => ({ session_ms: 0, running_ms: 0, writes: 0 }));
+    recordConfigPresetImportItemTiming(timings, 'markings', performance.now(), 10);
+    recordConfigPresetImportItemTiming(timings, 'labels', performance.now(), 10);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0][1]).toMatchObject({ family: 'markings', items: 1 });
+    endConfigPresetImportFamilyTimings(timings);
     expect(info.mock.calls[1][1]).toMatchObject({ family: 'labels', items: 1 });
-    // Nothing left: a second end writes nothing
-    endConfigPresetImportTimings(timings);
-    expect(info).toHaveBeenCalledTimes(2);
   });
 });

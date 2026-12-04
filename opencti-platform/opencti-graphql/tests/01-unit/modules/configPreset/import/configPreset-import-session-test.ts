@@ -64,11 +64,11 @@ describe('Config preset import session transitions', () => {
     refused(finished(), 'START', { started_at: 'x', total: 1, selections } as never);
   });
 
-  it('accepts the result of a processed item while applying only, and leaves the session as it is: the results have a list of their own', () => {
+  it('accepts the results of processed items while applying only, and leaves the session as it is: the results have a list of their own', () => {
     const result = { type: 'messages', key: 'banner', status: 'OVERWRITTEN' as const, reason: null };
     const session = applying();
-    expect(transition(session, 'ITEM_PROCESSED', { result })).toBe(session);
-    refused(draft(), 'ITEM_PROCESSED', { result } as never);
+    expect(transition(session, 'ITEM_PROCESSED', { results: [result] })).toBe(session);
+    refused(draft(), 'ITEM_PROCESSED', { results: [result] } as never);
   });
 
   it('finishes with the outcome, the counts and the report, and keeps them', () => {
