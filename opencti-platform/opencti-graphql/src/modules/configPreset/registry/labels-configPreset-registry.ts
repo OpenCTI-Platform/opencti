@@ -57,6 +57,16 @@ const labelsImporter: ConfigPresetImporter = {
     }
     plan.existingLabels = existing;
   },
+  // Two labels of the bundle can write the same label: a merge keeps the standard ids of the merged labels in the one that remains, so
+  // a bundle that holds a merged label and the one that remains gives the color of both to the same label. They run one after the other,
+  // keyed by the label they write, in the order of the bundle: the color left is the one the labels written one at a time would leave.
+  // A slice whose read ahead failed has no labels to tell it: its labels share one key and run one at a time.
+  concurrencyKey: (item, plan) => {
+    if (!plan.existingLabels) {
+      return LABELS_FAMILY_ID;
+    }
+    return plan.existingLabels.get(item.id)?.internal_id ?? item.id;
+  },
   compute: async (context, user, item, plan, mode) => {
     const value = typeof item.configuration.value === 'string' ? item.configuration.value.trim() : item.id;
     const label = { label: value, translatable: false };
@@ -81,6 +91,8 @@ const labelsImporter: ConfigPresetImporter = {
 export const labelsFamily: ConfigPresetFamilyDefinition = {
   importer: labelsImporter,
   importPaged: true,
+  // The labels do not depend on each other, and the importer only adds to the map of the read-ahead: written several at a time
+  concurrent: true,
   id: LABELS_FAMILY_ID,
   label: 'Labels',
   description: 'Labels and their colors',

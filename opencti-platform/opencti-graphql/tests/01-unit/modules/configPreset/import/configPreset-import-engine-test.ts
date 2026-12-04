@@ -60,7 +60,9 @@ import { groupStandardId } from '../../../../../src/modules/user/group-import';
 import { bundleRefused } from '../../../../../src/modules/configPreset/import/configPreset-import-bundle';
 import { CONFIG_PRESET_IMPORT_PAGED_FROM, readConfigPresetImportBundle } from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
 import { dropConfigPresetImportCacheOfUser } from '../../../../../src/modules/configPreset/import/configPreset-import-cache';
-import { readConfigPresetImportSession } from '../../../../../src/modules/configPreset/import/configPreset-import-session-domain';
+import { applyConfigPresetImportRunEvent, readConfigPresetImportSession } from '../../../../../src/modules/configPreset/import/configPreset-import-session-domain';
+import { withConfigPresetImportLock } from '../../../../../src/modules/configPreset/import/configPreset-import-lock';
+import { CONFIG_PRESET_IMPORT_CONCURRENCY } from '../../../../../src/modules/configPreset/import/configPreset-import-pool';
 import { configPresetImport } from '../../../../../src/modules/configPreset/import/configPreset-import-engine';
 import { CONFIG_PRESET_FAMILIES } from '../../../../../src/modules/configPreset/configPreset-registry';
 import type { ConfigPresetBundle, ConfigPresetBundleItem } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
@@ -363,5 +365,135 @@ describe('Config preset import and the bundle kept for the wizard', () => {
     vi.mocked(dropConfigPresetImportCacheOfUser).mockClear();
     await expect(configPresetImport(context, user, FILE_ID, selections, false)).rejects.toThrow('unreadable');
     expect(dropConfigPresetImportCacheOfUser).toHaveBeenCalledWith(user.id);
+  });
+});
+
+describe('Config preset real import: the items of a concurrent family are written several at a time', () => {
+  const labels = () => CONFIG_PRESET_FAMILIES.find(({ id }) => id === 'labels')!.importer!;
+  const killChainPhases = () => CONFIG_PRESET_FAMILIES.find(({ id }) => id === 'killChainPhases')!.importer!;
+  const labelItem = (i: number, id = `label--${i}`): ConfigPresetBundleItem => ({
+    type: 'labels', id, path: `taxonomy/labels/${id}-${i}.json`, configuration: { value: `label ${i}` },
+  });
+  const phaseItem = (i: number): ConfigPresetBundleItem => ({
+    type: 'killChainPhases', id: `kill-chain-phase--${i}`, path: `taxonomy/kill_chain_phases/${i}.json`, configuration: { phase_name: `phase ${i}` },
+  });
+  const computedItem = { label: 'label', translatable: false, exists: false, conflict: false, status: 'created' as const };
+  const wait = (ms: number) => new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
+  // An apply that records when each item starts and ends, and how many run at once
+  const trackApply = (importer: ReturnType<typeof labels>, delayOf: (item: ConfigPresetBundleItem) => number) => {
+    const state = { events: [] as string[], running: 0, maxRunning: 0 };
+    // Not every importer reads ahead or finalizes. The labels read ahead find none: each one is its own key
+    if (importer.prepare) {
+      vi.spyOn(importer, 'prepare').mockImplementation(async (_context, _user, _items, plan) => {
+        if (importer === labels()) {
+          plan.existingLabels = plan.existingLabels ?? new Map();
+        }
+      });
+    }
+    if (importer.finalize) {
+      vi.spyOn(importer, 'finalize').mockResolvedValue(undefined);
+    }
+    vi.spyOn(importer, 'compute').mockResolvedValue(computedItem);
+    vi.spyOn(importer, 'apply').mockImplementation(async (_context, _user, item) => {
+      state.running += 1;
+      state.maxRunning = Math.max(state.maxRunning, state.running);
+      state.events.push(`start ${item.path}`);
+      await wait(delayOf(item));
+      state.events.push(`end ${item.path}`);
+      state.running -= 1;
+      return 'created' as never;
+    });
+    return state;
+  };
+  // The keys of the results written in the session, in the order of the writes
+  const writtenKeys = () => vi.mocked(applyConfigPresetImportRunEvent).mock.calls
+    .filter(([, , , event]) => event === 'ITEM_PROCESSED')
+    .flatMap(([, , , , payload]) => (payload as { results: { key: string }[] }).results.map(({ key }) => key));
+
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(applyConfigPresetImportRunEvent).mockClear();
+    vi.mocked(resolveUserByIdFromCache).mockResolvedValue(user as never);
+    vi.mocked(readConfigPresetImportSession).mockResolvedValue({ file_id: FILE_ID } as never);
+  });
+
+  it('writes up to the concurrency at once, and keeps the results and the session in the order of the items', async () => {
+    const items = Array.from({ length: 12 }, (_, i) => labelItem(i));
+    withBundle(items);
+    // The first items are the slowest: the later ones end first
+    const state = trackApply(labels(), (item) => 12 - Number(item.id.split('--')[1]));
+    const { results } = await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }], false);
+    expect(state.maxRunning).toBe(CONFIG_PRESET_IMPORT_CONCURRENCY);
+    expect(state.events.indexOf('end taxonomy/labels/label--3-3.json')).toBeLessThan(state.events.indexOf('end taxonomy/labels/label--0-0.json'));
+    expect(results.map(({ key }) => key)).toEqual(items.map(({ id }) => id));
+    expect(writtenKeys()).toEqual(items.map(({ id }) => id));
+  });
+
+  it('writes the items of a family that does not allow it one at a time, after the concurrent family before it ended', async () => {
+    withBundle([...Array.from({ length: 4 }, (_, i) => labelItem(i)), ...Array.from({ length: 4 }, (_, i) => phaseItem(i))]);
+    const labelState = trackApply(labels(), () => 5);
+    const phaseState = trackApply(killChainPhases(), () => 1);
+    const { results } = await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }, { type: 'killChainPhases' }], false);
+    expect(labelState.maxRunning).toBe(4);
+    expect(phaseState.maxRunning).toBe(1);
+    expect(results.map(({ status }) => status)).toEqual(Array(8).fill('CREATED'));
+  });
+
+  it('writes two items with the same id one after the other, never at once', async () => {
+    // Items 0 and 2 are the same label: a bundle read from a zip never holds it twice (refused), the pool keeps them apart anyway
+    withBundle([labelItem(0, 'label--same'), labelItem(1), labelItem(2, 'label--same'), labelItem(3)]);
+    const state = trackApply(labels(), (item) => (item.path.endsWith('-0.json') ? 10 : 1));
+    await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }], false);
+    expect(state.events.indexOf('start taxonomy/labels/label--same-2.json')).toBeGreaterThan(state.events.indexOf('end taxonomy/labels/label--same-0.json'));
+  });
+
+  it('starts no item once the lock is lost: the items running finish, the others fail with the reason', async () => {
+    const controller = new AbortController();
+    vi.mocked(withConfigPresetImportLock).mockImplementationOnce(async (_context, run) => run({ signal: controller.signal } as never));
+    withBundle(Array.from({ length: 20 }, (_, i) => labelItem(i)));
+    const state = trackApply(labels(), () => 2);
+    vi.mocked(labels().apply).mockImplementation(async (_context, _user, item) => {
+      state.events.push(`start ${item.id}`);
+      if (item.id === 'label--2') {
+        controller.abort();
+      }
+      await wait(2);
+      state.events.push(`end ${item.id}`);
+      return 'created' as never;
+    });
+    const { results } = await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }], false);
+    const started = state.events.filter((e) => e.startsWith('start')).map((e) => e.slice(6));
+    // The first items fill the pool before any of them runs: the abort stops the ones after them
+    const filled = CONFIG_PRESET_IMPORT_CONCURRENCY;
+    expect(started).toEqual(Array.from({ length: filled }, (_, i) => `label--${i}`));
+    expect(state.events.filter((e) => e.startsWith('end'))).toHaveLength(filled);
+    expect(results.slice(0, filled).every(({ status }) => status === 'CREATED')).toBe(true);
+    expect(results.slice(filled).every(({ status, reason }) => status === 'FAILED' && reason === 'Import stopped: lock lost')).toBe(true);
+    expect(writtenKeys()).toEqual(results.map(({ key }) => key));
+  });
+
+  it('writes two labels that are the same label one after the other: a merged label and the one that remains', async () => {
+    // The label that remains holds the standard id of the merged one: the read ahead finds it by both ids
+    const remaining = { id: 'remaining-internal-id', internal_id: 'remaining-internal-id', standard_id: 'label--remaining', value: 'label 2' };
+    withBundle([labelItem(0, 'label--merged'), labelItem(1), labelItem(2, 'label--remaining'), labelItem(3)]);
+    const state = trackApply(labels(), (item) => (item.id === 'label--merged' ? 10 : 1));
+    vi.mocked(labels().prepare!).mockImplementation(async (_context, _user, _items, plan) => {
+      plan.existingLabels = new Map([['label--merged', remaining], ['label--remaining', remaining]] as never);
+    });
+    await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }], false);
+    expect(state.events.indexOf('start taxonomy/labels/label--remaining-2.json')).toBeGreaterThan(state.events.indexOf('end taxonomy/labels/label--merged-0.json'));
+    // The other labels do not wait for them
+    expect(state.events.indexOf('end taxonomy/labels/label--1-1.json')).toBeLessThan(state.events.indexOf('end taxonomy/labels/label--merged-0.json'));
+  });
+
+  it('writes the labels of a slice one at a time when its read ahead failed: nothing tells which ones are the same label', async () => {
+    withBundle(Array.from({ length: 4 }, (_, i) => labelItem(i)));
+    const state = trackApply(labels(), () => 2);
+    vi.mocked(labels().prepare!).mockRejectedValue(new Error('search timeout'));
+    const { results } = await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }], false);
+    expect(state.maxRunning).toBe(1);
+    expect(results.map(({ status }) => status)).toEqual(Array(4).fill('CREATED'));
   });
 });
