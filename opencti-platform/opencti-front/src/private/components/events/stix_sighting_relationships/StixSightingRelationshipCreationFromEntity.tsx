@@ -3,14 +3,10 @@ import { Add } from '@mui/icons-material';
 import { Stack } from '@mui/material';
 import Alert from '@mui/material/Alert';
 import CircularProgress from '@mui/material/CircularProgress';
-import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import ListItemText from '@mui/material/ListItemText';
-import Skeleton from '@mui/material/Skeleton';
 import { styled } from '@mui/material/styles';
 import * as R from 'ramda';
 import { assoc, pipe, pluck } from 'ramda';
+import { FormikHelpers } from 'formik';
 import { useState } from 'react';
 import { graphql } from 'react-relay';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
@@ -22,10 +18,14 @@ import { dayStartDate, formatDate } from '../../../../utils/Time';
 import Drawer from '../../common/drawer/Drawer';
 import StixDomainObjectCreation from '../../common/stix_domain_objects/StixDomainObjectCreation';
 import StixSightingRelationshipCreationForm from './StixSightingRelationshipCreationForm';
-import StixSightingRelationshipCreationFromEntityStixCyberObservablesLines, {
-  stixSightingRelationshipCreationFromEntityStixCyberObservablesLinesQuery,
-} from './StixSightingRelationshipCreationFromEntityStixCyberObservablesLines';
 import StixSightingRelationshipCreationFromEntityStixDomainObjectsLines from './StixSightingRelationshipCreationFromEntityStixDomainObjectsLines';
+import { FieldOption } from '../../../../utils/field';
+import { EntityStixSightingRelationshipsLinesPaginationQuery$variables } from './__generated__/EntityStixSightingRelationshipsLinesPaginationQuery.graphql';
+import { StixSightingRelationshipCreationFromEntityMutation } from './__generated__/StixSightingRelationshipCreationFromEntityMutation.graphql';
+import { StixSightingRelationshipCreationFromEntityQuery$data } from './__generated__/StixSightingRelationshipCreationFromEntityQuery.graphql';
+import {
+  StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node$data,
+} from './__generated__/StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node.graphql';
 
 const CreateButton = styled(IconButton)({
   position: 'fixed',
@@ -120,6 +120,32 @@ const stixSightingRelationshipCreationFromEntityMutation = graphql`
   }
 `;
 
+type TargetEntity = StixSightingRelationshipCreationFromEntityStixDomainObjectsLine_node$data;
+type SourceEntity = NonNullable<StixSightingRelationshipCreationFromEntityQuery$data['stixCoreObject']>;
+
+interface StixSightingRelationshipCreationFormValues {
+  confidence: string | number;
+  attribute_count: string | number;
+  first_seen: Date | string | null;
+  last_seen: Date | string | null;
+  description: string;
+  x_opencti_negative?: boolean;
+  createdBy?: FieldOption;
+  objectMarking: FieldOption[];
+  externalReferences: FieldOption[];
+}
+
+interface StixSightingRelationshipCreationFromEntityProps {
+  isTo: boolean;
+  entityId: string;
+  onCreate?: () => void;
+  paginationOptions: EntityStixSightingRelationshipsLinesPaginationQuery$variables;
+  stixCoreObjectTypes?: string[];
+  variant?: 'controlledDial' | 'inLine';
+  targetStixCyberObservableTypes?: string[];
+  paddingRight?: number | null;
+}
+
 const StixSightingRelationshipCreationFromEntity = ({
   isTo,
   entityId,
@@ -129,13 +155,13 @@ const StixSightingRelationshipCreationFromEntity = ({
   variant,
   targetStixCyberObservableTypes,
   paddingRight,
-}) => {
+}: StixSightingRelationshipCreationFromEntityProps) => {
   const { t_i18n } = useFormatter();
-  const [targetEntity, setTargetEntity] = useState(null);
+  const [targetEntity, setTargetEntity] = useState<TargetEntity | null>(null);
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
-  const [tableRootRef, setTableRootRef] = useState(null);
-  const [commit] = useApiMutation(
+  const [tableRootRef, setTableRootRef] = useState<HTMLDivElement | null>(null);
+  const [commit] = useApiMutation<StixSightingRelationshipCreationFromEntityMutation>(
     stixSightingRelationshipCreationFromEntityMutation,
     undefined,
     { successMessage: `${t_i18n('entity_Sighting')} ${t_i18n('successfully created')}` },
@@ -157,12 +183,16 @@ const StixSightingRelationshipCreationFromEntity = ({
     setOpen(false);
   };
 
-  const onSubmit = (values, { setSubmitting, resetForm }) => {
+  const onSubmit = (
+    values: StixSightingRelationshipCreationFormValues,
+    { setSubmitting, resetForm }: FormikHelpers<StixSightingRelationshipCreationFormValues>,
+  ) => {
+    if (!targetEntity) return;
     const fromEntityId = isTo ? targetEntity.id : entityId;
     const toEntityId = isTo ? entityId : targetEntity.id;
     const finalValues = pipe(
-      assoc('confidence', parseInt(values.confidence, 10)),
-      assoc('attribute_count', parseInt(values.attribute_count, 10)),
+      assoc('confidence', parseInt(String(values.confidence), 10)),
+      assoc('attribute_count', parseInt(String(values.attribute_count), 10)),
       assoc('fromId', fromEntityId),
       assoc('toId', toEntityId),
       assoc('first_seen', formatDate(values.first_seen)),
@@ -197,51 +227,17 @@ const StixSightingRelationshipCreationFromEntity = ({
     setTargetEntity(null);
   };
 
-  const handleSelectEntity = (stixDomainObject) => {
+  const handleSelectEntity = (stixDomainObject: TargetEntity) => {
     setStep(1);
     setTargetEntity(stixDomainObject);
   };
 
-  const renderFakeList = () => {
-    return (
-      <List>
-        {Array.from(Array(20), (e, i) => (
-          <ListItem key={i} divider={true}>
-            <ListItemIcon>
-              <Skeleton
-                animation="wave"
-                variant="circular"
-                width={30}
-                height={30}
-              />
-            </ListItemIcon>
-            <ListItemText
-              primary={(
-                <Skeleton
-                  animation="wave"
-                  variant="rectangular"
-                  width="90%"
-                  height={15}
-                  style={{ marginBottom: 10 }}
-                />
-              )}
-              secondary={(
-                <Skeleton
-                  animation="wave"
-                  variant="rectangular"
-                  width="90%"
-                  height={15}
-                />
-              )}
-            />
-          </ListItem>
-        ))}
-      </List>
-    );
-  };
-
-  const renderDomainObjectSearchResults = () => {
-    if (!stixCoreObjectTypes || stixCoreObjectTypes.length === 0) {
+  const renderSearchResults = () => {
+    const targetTypes = [
+      ...(stixCoreObjectTypes ?? []),
+      ...(targetStixCyberObservableTypes ?? []),
+    ];
+    if (targetTypes.length === 0) {
       return null;
     }
 
@@ -249,62 +245,14 @@ const StixSightingRelationshipCreationFromEntity = ({
       <StixSightingRelationshipCreationFromEntityStixDomainObjectsLines
         handleSelect={handleSelectEntity}
         entityId={entityId}
-        stixCoreObjectTypes={stixCoreObjectTypes}
+        stixCoreObjectTypes={targetTypes}
         rootRef={tableRootRef ?? undefined}
       />
     );
   };
 
-  const renderObservableSearchResults = () => {
-    if (
-      !targetStixCyberObservableTypes
-      || targetStixCyberObservableTypes.length === 0
-    ) {
-      return null;
-    }
-
-    return (
-      <QueryRenderer
-        query={
-          stixSightingRelationshipCreationFromEntityStixCyberObservablesLinesQuery
-        }
-        variables={{
-          search: '',
-          types: targetStixCyberObservableTypes,
-          count: 50,
-          orderBy: 'created_at',
-          orderMode: 'desc',
-        }}
-        render={({ props }) => {
-          if (props) {
-            return (
-              <StixSightingRelationshipCreationFromEntityStixCyberObservablesLines
-                handleSelect={handleSelectEntity}
-                data={props}
-              />
-            );
-          }
-          return !stixCoreObjectTypes || stixCoreObjectTypes.length === 0 ? (
-            renderFakeList()
-          ) : (
-            <div> &nbsp; </div>
-          );
-        }}
-      />
-    );
-  };
-
-  const renderSearchResults = () => {
-    return (
-      <div>
-        {renderDomainObjectSearchResults()}
-        {renderObservableSearchResults()}
-      </div>
-    );
-  };
-
   const renderSelectEntity = () => {
-    const hasObservableResults = targetStixCyberObservableTypes?.length > 0;
+    const hasObservableResults = (targetStixCyberObservableTypes?.length ?? 0) > 0;
     return (
       <Stack
         sx={{
@@ -329,9 +277,9 @@ const StixSightingRelationshipCreationFromEntity = ({
     );
   };
 
-  const renderForm = (sourceEntity) => {
-    let fromEntity = sourceEntity;
-    let toEntity = targetEntity;
+  const renderForm = (sourceEntity: SourceEntity) => {
+    let fromEntity: SourceEntity | TargetEntity | null = sourceEntity;
+    let toEntity: SourceEntity | TargetEntity | null = targetEntity;
     if (isTo) {
       fromEntity = targetEntity;
       toEntity = sourceEntity;
@@ -343,6 +291,10 @@ const StixSightingRelationshipCreationFromEntity = ({
         handleResetSelection={handleResetSelection}
         onSubmit={onSubmit}
         handleClose={handleClose}
+        handleReverseRelation={undefined}
+        defaultConfidence={undefined}
+        defaultCreatedBy={undefined}
+        defaultMarkingDefinitions={undefined}
         defaultFirstSeen={dayStartDate()}
         defaultLastSeen={dayStartDate()}
       />
@@ -404,7 +356,7 @@ const StixSightingRelationshipCreationFromEntity = ({
         onClose={handleClose}
         title={t_i18n('Create a sighting')}
         containerStyle={{ overflowY: step === 0 ? 'hidden' : 'auto' }}
-        header={step === 0 && (
+        header={step === 0 ? (
           <StixDomainObjectCreation
             display={open}
             inputValue=""
@@ -412,12 +364,12 @@ const StixSightingRelationshipCreationFromEntity = ({
             stixDomainObjectTypes={stixCoreObjectTypes}
             controlledDialStyles={{ float: 'right' }}
           />
-        )}
+        ) : undefined}
       >
         <QueryRenderer
           query={stixSightingRelationshipCreationFromEntityQuery}
           variables={{ id: entityId }}
-          render={({ props }) => {
+          render={({ props }: { props: StixSightingRelationshipCreationFromEntityQuery$data | null }) => {
             if (props && props.stixCoreObject) {
               return (
                 <div style={{ height: '100%' }}>
