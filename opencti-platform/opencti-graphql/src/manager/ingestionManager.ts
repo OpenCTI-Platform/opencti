@@ -40,7 +40,7 @@ import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
 import type { StixIndicator } from '../modules/indicator/indicator-types';
 import type { CsvMapperParsed } from '../modules/internal/csvMapper/csvMapper-types';
 import { executeJsonQuery, findAllJsonIngestion, patchJsonIngestion } from '../modules/ingestion/ingestion-json-domain';
-import { decryptIngestionCredential } from '../modules/ingestion/ingestion-common';
+import { decryptIngestionCredential, FEED_MAX_RESPONSE_SIZE } from '../modules/ingestion/ingestion-common';
 import { createWorkForIngestion, pushBundleToConnectorQueue, updateBuiltInConnectorInfo } from './ingestionManager/ingestionManagerPushToQueue';
 import { INGESTION_MANAGER_SCHEDULE_TIME } from './ingestionManager/ingestionManagerConfiguration';
 import { buildIngestionErrorMeta, createIngestionLogger } from './ingestionManager/ingestionManagerUtils';
@@ -171,6 +171,7 @@ export const rssHttpClientOptions = (ingestion: BasicStoreEntityIngestionRss) =>
     headers: { 'User-Agent': RSS_FEED_USER_AGENT },
     timeout: FEED_REQUEST_TIMEOUT,
     rejectUnauthorized: ingestion.ssl_verify ?? false,
+    maxContentLength: FEED_MAX_RESPONSE_SIZE,
   };
   return httpClientOptions;
 };
@@ -357,6 +358,7 @@ export const buildTaxiiHttpClientOptions = async (ingestion: BasicStoreEntityIng
     timeout: FEED_REQUEST_TIMEOUT,
     responseType: 'json',
     certificates,
+    maxContentLength: FEED_MAX_RESPONSE_SIZE,
   };
   return httpClientOptions;
 };

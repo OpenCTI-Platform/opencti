@@ -35,7 +35,7 @@ import { queryJsonPath } from '../../utils/jsonPath.client';
 import type { StixObject } from '../../types/stix-2-1-common';
 import { getEntitiesMapFromCache } from '../../database/cache';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_USER } from '../../schema/internalObject';
-import { encryptIngestionCredential, decryptIngestionCredential } from './ingestion-common';
+import { encryptIngestionCredential, decryptIngestionCredential, FEED_MAX_RESPONSE_SIZE, runFeedTest } from './ingestion-common';
 import { extractContentFrom } from '../../utils/fileToContent';
 import { isCompatibleVersionWithMinimal } from '../../utils/version';
 import { FunctionalError } from '../../config/errors';
@@ -152,6 +152,7 @@ export const executeJsonQuery = async (context: AuthContext, ingestion: BasicSto
     timeout,
     responseType: 'json',
     certificates,
+    maxContentLength: FEED_MAX_RESPONSE_SIZE,
     beforeRedirect: (options) => {
       // axios delegates redirect handling to the `follow-redirects` package, which enriches
       // the options object with a `href` field (in addition to protocol/hostname/port/path)
@@ -495,7 +496,7 @@ export const testJsonIngestionMapping = async (context: AuthContext, _user: Auth
     ...input,
     authentication_value: input.authentication_value ? await encryptIngestionCredential(input.authentication_value) : input.authentication_value,
   } as BasicStoreEntityIngestionJson;
-  const { objects, nextExecutionState } = await executeJsonQuery(context, inputToTest, { maxResults: 50 });
+  const { objects, nextExecutionState } = await runFeedTest(() => executeJsonQuery(context, inputToTest, { maxResults: 50 }));
   return {
     objects: JSON.stringify(objects, null, 2),
     nbRelationships: objects.filter((object: StixObject) => object.type === 'relationship').length,

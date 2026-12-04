@@ -1,9 +1,28 @@
+import { constants as bufferConstants } from 'node:buffer';
 import { IngestionAuthType } from '../../generated/graphql';
 import { FunctionalError } from '../../config/errors';
 import { decryptValue, encryptValue, getPlatformCrypto } from '../../utils/platformCrypto';
 import { memoize } from '../../utils/memoize';
 import { verifyUriWithDenyList } from '../../utils/uriDenyList';
 import { uriDenyList } from '../../config/uriDenyList';
+
+// Largest response accepted from a feed source: a larger one cannot be decoded as a string anyway
+export const FEED_MAX_RESPONSE_SIZE = bufferConstants.MAX_STRING_LENGTH;
+
+// Feed tests run on demand: they are not queued, a test beyond the limit is refused
+export const MAX_CONCURRENT_FEED_TESTS = 2;
+let runningFeedTests = 0;
+export const runFeedTest = async <T>(test: () => Promise<T>): Promise<T> => {
+  if (runningFeedTests >= MAX_CONCURRENT_FEED_TESTS) {
+    throw FunctionalError('Too many feed tests are running, try again in a moment', { max: MAX_CONCURRENT_FEED_TESTS });
+  }
+  runningFeedTests += 1;
+  try {
+    return await test();
+  } finally {
+    runningFeedTests -= 1;
+  }
+};
 
 export const verifyIngestionUri = (uri: string): void => {
   verifyUriWithDenyList(uri, uriDenyList(), 'This URI is not allowed for ingestion.');

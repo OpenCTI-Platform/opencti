@@ -60,9 +60,13 @@ vi.mock('../../../../src/modules/ingestion/ingestion-json-domain', () => ({
   executeJsonQuery: executeJsonQueryMock,
 }));
 
-vi.mock('../../../../src/modules/ingestion/ingestion-common', () => ({
-  decryptIngestionCredential: decryptIngestionCredentialMock,
-}));
+vi.mock('../../../../src/modules/ingestion/ingestion-common', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/modules/ingestion/ingestion-common')>();
+  return {
+    decryptIngestionCredential: decryptIngestionCredentialMock,
+    FEED_MAX_RESPONSE_SIZE: actual.FEED_MAX_RESPONSE_SIZE,
+  };
+});
 
 vi.mock('../../../../src/domain/connector', () => ({
   queueDetails: queueDetailsMock,
@@ -266,5 +270,13 @@ describe('Ingestion manager feed timeout behavior', () => {
       jsonIngestion,
       expect.objectContaining({ timeout: 50 }),
     );
+  });
+
+  it('should limit the size of RSS and TAXII responses', async () => {
+    const { FEED_MAX_RESPONSE_SIZE } = await import('../../../../src/modules/ingestion/ingestion-common');
+    const { rssHttpClientOptions, buildTaxiiHttpClientOptions } = await import('../../../../src/manager/ingestionManager');
+
+    expect(rssHttpClientOptions({ ssl_verify: false } as any)).toMatchObject({ maxContentLength: FEED_MAX_RESPONSE_SIZE });
+    expect(await buildTaxiiHttpClientOptions({ authentication_type: 'none', ssl_verify: false } as any)).toMatchObject({ maxContentLength: FEED_MAX_RESPONSE_SIZE });
   });
 });

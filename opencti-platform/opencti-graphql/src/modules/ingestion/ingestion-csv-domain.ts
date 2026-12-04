@@ -1,3 +1,6 @@
+import type { Readable } from 'node:stream';
+import { StringDecoder } from 'node:string_decoder';
+import axios from 'axios';
 import { v4 as uuid } from 'uuid';
 import type { FileHandle } from 'fs/promises';
 import type { AuthContext, AuthUser } from '../../types/user';
@@ -27,7 +30,15 @@ import { type CsvBundlerTestOpts, getCsvTestObjects, removeHeaderFromFullFile } 
 import { findById as findCsvMapperById, transformCsvMapperConfig } from '../internal/csvMapper/csvMapper-domain';
 import { parseCsvMapper } from '../internal/csvMapper/csvMapper-utils';
 import { type GetHttpClient, getHttpClient, OpenCTIHeaders } from '../../utils/http-client';
-import { addAuthenticationCredentials, verifyIngestionAuthenticationContent, encryptIngestionCredential, decryptIngestionCredential, verifyIngestionUri } from './ingestion-common';
+import {
+  addAuthenticationCredentials,
+  verifyIngestionAuthenticationContent,
+  encryptIngestionCredential,
+  decryptIngestionCredential,
+  verifyIngestionUri,
+  FEED_MAX_RESPONSE_SIZE,
+  runFeedTest,
+} from './ingestion-common';
 import { registerConnectorForIngestion, unregisterConnectorForIngestion } from '../../domain/connector';
 import type { StixObject } from '../../types/stix-2-1-common';
 import { extractContentFrom } from '../../utils/fileToContent';
@@ -255,6 +266,54 @@ interface CsvResponseData {
   addedLast: string | undefined | null;
 }
 
+const keepCsvLine = (csvMapper: CsvMapperParsed) => (line: string) => (
+  (!!csvMapper.skipLineChar && !line.startsWith(csvMapper.skipLineChar))
+  || (!csvMapper.skipLineChar && !!line)
+);
+
+// Reads the first `limit` kept lines of a CSV body, then stops the download. Same lines as splitting the whole body on /\r?\n/.
+// The size of the body is limited by the maxContentLength of the HTTP client, which axios also applies to a stream.
+export const readCsvLines = async (body: Readable, keepLine: (line: string) => boolean, limit: number): Promise<string[]> => {
+  const lines: string[] = [];
+  // Returns true once enough lines are kept
+  const addLine = (line: string) => {
+    if (keepLine(line)) {
+      lines.push(line);
+    }
+    return lines.length >= limit;
+  };
+  const decoder = new StringDecoder('utf8');
+  let pending = '';
+  try {
+    if (limit <= 0) {
+      return lines;
+    }
+    for await (const chunk of body) {
+      const text = decoder.write(chunk);
+      const parts = text.split(/\r?\n/);
+      if (parts.length === 1) {
+        pending += text;
+      } else {
+        // A \r at the end of the previous chunk belongs to the line break that starts this one
+        const firstLine = pending + parts[0];
+        if (addLine(text.startsWith('\n') && pending.endsWith('\r') ? firstLine.slice(0, -1) : firstLine)) {
+          return lines;
+        }
+        for (let index = 1; index < parts.length - 1; index += 1) {
+          if (addLine(parts[index])) {
+            return lines;
+          }
+        }
+        pending = parts[parts.length - 1];
+      }
+    }
+    addLine(pending + decoder.end());
+    return lines;
+  } finally {
+    body.destroy();
+  }
+};
+
 export const fetchCsvFromUrl = async (
   csvMapper: CsvMapperParsed,
   ingestion: BasicStoreEntityIngestionCsv,
@@ -281,18 +340,26 @@ export const fetchCsvFromUrl = async (
     headers,
     rejectUnauthorized: ingestion.ssl_verify ?? false,
     timeout,
-    responseType: 'arraybuffer',
+    // Only the first lines are needed with a limit: they are read as they arrive
+    responseType: limit === undefined ? 'arraybuffer' : 'stream',
     certificates,
+    maxContentLength: FEED_MAX_RESPONSE_SIZE,
   };
   const httpClient = getHttpClient(httpClientOptions);
+  const keepLine = keepCsvLine(csvMapper);
+  if (limit !== undefined) {
+    const { data, headers: resultHeaders } = await httpClient.get(ingestion.uri).catch((error) => {
+      // The body of an error response is not read: release the connection
+      if (axios.isAxiosError(error)) {
+        (error.response?.data as Readable | undefined)?.destroy?.();
+      }
+      throw error;
+    });
+    const csvLines = await readCsvLines(data, keepLine, limit);
+    return { csvLines, addedLast: resultHeaders['x-csv-date-added-last'] };
+  }
   const { data, headers: resultHeaders } = await httpClient.get(ingestion.uri);
-  const dataLines = data.toString().split(/\r?\n/);
-  const csvLines = dataLines
-    .filter((line: string) => (
-      (!!csvMapper.skipLineChar && !line.startsWith(csvMapper.skipLineChar))
-      || (!csvMapper.skipLineChar && !!line)
-    ))
-    .slice(0, limit ?? dataLines.length);
+  const csvLines = data.toString().split(/\r?\n/).filter(keepLine);
   return { csvLines, addedLast: resultHeaders['x-csv-date-added-last'] };
 };
 
@@ -308,16 +375,18 @@ export const testCsvIngestionMapping = async (context: AuthContext, user: AuthUs
     authentication_type: input.authentication_type,
     authentication_value: input.authentication_value ? await encryptIngestionCredential(input.authentication_value) : input.authentication_value,
   } as BasicStoreEntityIngestionCsv;
-  const { csvLines } = await fetchCsvFromUrl(parsedMapper, ingestion, { limit: 10 });
-  if (parsedMapper.has_header) {
-    removeHeaderFromFullFile(csvLines, parsedMapper.skipLineChar);
-  }
-
-  const bundlerOpts: CsvBundlerTestOpts = {
-    applicantUser: user,
-    csvMapper: parsedMapper,
-  };
-  const allObjects = await getCsvTestObjects(context, csvLines, bundlerOpts);
+  // The downloaded lines stay in memory until they are mapped: the test slot covers both
+  const allObjects = await runFeedTest(async () => {
+    const { csvLines } = await fetchCsvFromUrl(parsedMapper, ingestion, { limit: 10 });
+    if (parsedMapper.has_header) {
+      removeHeaderFromFullFile(csvLines, parsedMapper.skipLineChar);
+    }
+    const bundlerOpts: CsvBundlerTestOpts = {
+      applicantUser: user,
+      csvMapper: parsedMapper,
+    };
+    return getCsvTestObjects(context, csvLines, bundlerOpts);
+  });
 
   return {
     objects: JSON.stringify(allObjects, null, 2),
