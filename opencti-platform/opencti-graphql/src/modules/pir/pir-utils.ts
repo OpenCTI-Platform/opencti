@@ -139,14 +139,6 @@ const serializePirScoringCondition = (condition: PirScoringConditionInput): PirS
 };
 
 /**
- * Helper function to serialize a Pir input before saving it: filters are saved as string,
- * every criterion and scoring rule keeps the id it is given or gets a new one, and the Pir type
- * defaults to THREAT_LANDSCAPE.
- *
- * @param pir The Pir input to serialize.
- * @returns The Pir input ready to be stored.
- */
-/**
  * Serialize criteria inputs to be stored, ids are kept when sent and generated otherwise.
  */
 export const serializePirCriteria = (criteria: PirCriterionInput[]): PirCriterion[] => criteria.map((criterion) => ({
@@ -169,6 +161,14 @@ export const serializePirCriteria = (criteria: PirCriterionInput[]): PirCriterio
   })),
 }));
 
+/**
+ * Helper function to serialize a Pir input before saving it: filters are saved as string,
+ * every criterion and scoring rule keeps the id it is given or gets a new one, and the Pir type
+ * defaults to THREAT_LANDSCAPE.
+ *
+ * @param pir The Pir input to serialize.
+ * @returns The Pir input ready to be stored.
+ */
 export const serializePir = (pir: PirAddInput) => {
   const pirCriteria = serializePirCriteria(pir.pir_criteria);
 

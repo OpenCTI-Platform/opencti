@@ -10,7 +10,8 @@ import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import type { BasicStoreEntity } from '../../../src/types/store';
 import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../../../src/schema/general';
 import { resetCacheForEntity } from '../../../src/database/cache';
-import { type BasicStoreRelationPir, ENTITY_TYPE_PIR } from '../../../src/modules/pir/pir-types';
+import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR } from '../../../src/modules/pir/pir-types';
+import { parsePirRescanState } from '../../../src/modules/pir/rescan/pir-rescan-state';
 import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
 import { connectorsForWorker } from '../../../src/modules/connector/connector-domain';
 import { pirRelationshipsDistribution, pirRelationshipsMultiTimeSeries } from '../../../src/modules/pir/pir-domain';
@@ -1172,6 +1173,16 @@ describe('PIR resolver standard behavior', () => {
         }
       }
     `;
+    const READ_QUERY = gql`
+      query PirUpdateRead($id: ID!) {
+        pir(id: $id) {
+          name
+          pir_rescan_days
+          pir_criteria { id name weight subject_types }
+          pir_rescan { status }
+        }
+      }
+    `;
     const CANCEL_QUERY = gql`
       mutation PirUpdateCancel($id: ID!) {
         pirRescanCancel(id: $id) { id }
@@ -1209,6 +1220,42 @@ describe('PIR resolver standard behavior', () => {
       }
     };
 
+    const expectRecheckMode = async (id: string) => {
+      const stored = await internalLoadById<BasicStoreEntityPir>(testContext, SYSTEM_USER, id, { type: ENTITY_TYPE_PIR });
+      expect(parsePirRescanState(stored)?.mode).toEqual('recheck');
+    };
+
+    const expectPirUnchanged = async (id: string, criteria: { id: string }[]) => {
+      const read = (await queryAsAdmin({ query: READ_QUERY, variables: { id } })).data?.pir;
+      expect(read.pir_criteria.map((c: { id: string }) => c.id)).toEqual(criteria.map((c) => c.id));
+      expect(read.pir_criteria[0].weight).toEqual(1);
+      expect(read.pir_criteria[0].subject_types).toEqual(['Malware']);
+      expect(read.pir_rescan).toBeNull();
+    };
+
+    it('should queue a recheck at now for a 0-day look-back when criteria change', async () => {
+      await withPir(0, async (pir) => {
+        const result = await queryAsAdmin({
+          query: UPDATE_QUERY,
+          variables: { id: pir.id, input: { pir_criteria: [{ ...buildCriterion(), id: pir.pir_criteria[0].id, weight: 4 }] } },
+        });
+        expect(result.errors).toBeUndefined();
+        const rescan = result.data?.pirUpdate.pir_rescan;
+        expect(rescan.status).toEqual('pending');
+        await expectRecheckMode(pir.id);
+        expect(Math.abs(new Date(rescan.start_date).getTime() - Date.now())).toBeLessThan(ONE_MINUTE);
+      });
+    });
+
+    it('should queue a recheck when only the look-back changes', async () => {
+      await withPir(0, async (pir) => {
+        const result = await queryAsAdmin({ query: UPDATE_QUERY, variables: { id: pir.id, input: { pir_rescan_days: 14 } } });
+        expect(result.errors).toBeUndefined();
+        await expectRecheckMode(pir.id);
+        expect(result.data?.pirUpdate.pir_rescan.status).toEqual('pending');
+      });
+    });
+
     it('should update the criteria, keep the ids sent and start a rescan', async () => {
       await withPir(0, async (pir) => {
         const criterionId = pir.pir_criteria[0].id;
@@ -1233,6 +1280,7 @@ describe('PIR resolver standard behavior', () => {
         expect(kept.name).toEqual('Renamed');
         expect(kept.weight).toEqual(3);
         expect(updated.pir_rescan.status).toEqual('pending');
+        await expectRecheckMode(pir.id);
         const expectedStart = Date.now() - (7 * 24 * 3600 * 1000);
         expect(Math.abs(new Date(updated.pir_rescan.start_date).getTime() - expectedStart)).toBeLessThan(ONE_MINUTE);
       });
@@ -1295,6 +1343,7 @@ describe('PIR resolver standard behavior', () => {
           },
         });
         expect(dupRules.errors?.[0].message).toEqual('Scoring rule ids must be unique');
+        await expectPirUnchanged(pir.id, pir.pir_criteria);
       });
     });
 
@@ -1305,6 +1354,7 @@ describe('PIR resolver standard behavior', () => {
           variables: { id: pir.id, input: { pir_criteria: [{ ...buildCriterion(), id: pir.pir_criteria[0].id, subject_types: ['Malware', 'Tool'] }] } },
         });
         expect(result.errors?.[0].message).toEqual("Flagged entity types can't be changed for this PIR type");
+        await expectPirUnchanged(pir.id, pir.pir_criteria);
       });
     });
   });
