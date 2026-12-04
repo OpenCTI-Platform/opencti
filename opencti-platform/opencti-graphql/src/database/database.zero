@@ -5,8 +5,17 @@ What must hold:
 1. When the automatic extension of a lock fails, the holder's abort signal fires before the lock expires,
    whether the lock is held directly or through the child locking process. A lock acquired by the child after
    its caller stopped waiting is eventually released.
+2. A lock email that was claimed but never sent, because the node crashed or SMTP failed, is not counted as
+   sent: administrators are not left without any email for that lock until the cooldown ends.
 
 What we assume:
 
-2. Lock expiry relies on Redis TTLs and on the lock holder's timers firing on time. The holder's event loop is
+3. Lock expiry relies on Redis TTLs and on the lock holder's timers firing on time. The holder's event loop is
    never blocked for longer than the extension threshold.
+4. A node can crash between any two awaited calls: between dropping the usage keys and revoking the tokens,
+   between two handlers of a merge, or between opening and closing a journal entry.
+5. The SMTP server and the activity event bus can fail or be slow. Their failures are only logged and never
+   undo a lock.
+6. Lock emails are queued in memory on each node, so queued emails are lost if that node crashes.
+7. Each Redis command and each Lua script runs atomically. All lockout keys of one email share a hash tag, so
+   a script can reach every key of that email on a Redis cluster.

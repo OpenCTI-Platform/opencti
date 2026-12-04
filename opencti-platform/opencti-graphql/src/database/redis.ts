@@ -917,7 +917,7 @@ export const redisConsumePasswordChangeAttempt = async (targetUserId: string, su
 export const localAuthLockoutKeys = (emailHash: string) => ({
   failures: `local_auth_lockout:{${emailHash}}:attempts`,
   lock: `local_auth_lockout:{${emailHash}}:lock`,
-  // Set when the administrators get the email of a lock: no other email for this account until it expires
+  // Claimed while the email of a lock is sent, kept for the cooldown once the administrators get it: no other email for this account until it expires
   emailed: `local_auth_lockout:{${emailHash}}:emailed`,
 });
 
@@ -1004,11 +1004,74 @@ export const redisClearLocalAuthLockout = async (emailHash: string) => {
   await getClientBase().del(keys.failures, keys.lock, keys.emailed);
 };
 
-// Claims the email of a lock for this account, once for all the nodes: false while an email of a previous lock
-// is more recent than the cooldown. A login accepted or an account set back to Active ends the cooldown (redisClearLocalAuthLockout)
-export const redisClaimLocalAuthLockEmail = async (emailHash: string, cooldownMs: number) => {
-  const result = await getClientBase().set(localAuthLockoutKeys(emailHash).emailed, '1', 'PX', cooldownMs, 'NX');
-  return result === 'OK';
+// The claim of an email is 'sending:<token>' while it is being sent, renewed by its node until the send ends,
+// then 'sent:<token>' for the cooldown. A node that dies while sending loses its claim once it is no longer renewed
+export const LOCAL_AUTH_LOCK_EMAIL_CLAIM_MS = 60 * 1000;
+
+// Returns [claimed, pendingMs]: pendingMs is the time left on the claim of an email still being sent, 0 once it was sent
+const LOCAL_AUTH_LOCK_EMAIL_CLAIM_SCRIPT = `
+local current = redis.call('GET', KEYS[1])
+if not current then
+  redis.call('SET', KEYS[1], 'sending:' .. ARGV[1], 'PX', ARGV[2])
+  return {1, 0}
+end
+if string.sub(current, 1, 8) == 'sending:' then
+  return {0, redis.call('PTTL', KEYS[1])}
+end
+return {0, 0}
+`;
+
+// Claims the email of a lock for this account, once for all the nodes. Not claimed while an email of a previous lock
+// is more recent than the cooldown, or while it is being sent (pendingMs > 0: the caller tries again once that claim ends).
+// A login accepted or an account set back to Active ends the cooldown (redisClearLocalAuthLockout)
+export const redisClaimLocalAuthLockEmail = async (emailHash: string, claimToken: string) => {
+  const [claimed, pendingMs] = await getClientBase().eval(
+    LOCAL_AUTH_LOCK_EMAIL_CLAIM_SCRIPT,
+    1,
+    localAuthLockoutKeys(emailHash).emailed,
+    claimToken,
+    LOCAL_AUTH_LOCK_EMAIL_CLAIM_MS,
+  ) as [number, number];
+  return { claimed: Number(claimed) === 1, pendingMs: Math.max(Number(pendingMs), 0) };
+};
+
+// Renews, confirms or releases a claim only while this token still holds it: never once it was cleared or claimed by another send
+const LOCAL_AUTH_LOCK_EMAIL_RENEW_SCRIPT = `
+if redis.call('GET', KEYS[1]) == 'sending:' .. ARGV[1] then
+  return redis.call('PEXPIRE', KEYS[1], ARGV[2])
+end
+return 0
+`;
+const LOCAL_AUTH_LOCK_EMAIL_CONFIRM_SCRIPT = `
+if redis.call('GET', KEYS[1]) == 'sending:' .. ARGV[1] then
+  redis.call('SET', KEYS[1], 'sent:' .. ARGV[1], 'PX', ARGV[2])
+  return 1
+end
+return 0
+`;
+const LOCAL_AUTH_LOCK_EMAIL_RELEASE_SCRIPT = `
+if redis.call('GET', KEYS[1]) == 'sending:' .. ARGV[1] then
+  return redis.call('DEL', KEYS[1])
+end
+return 0
+`;
+
+// The email of a claimed lock is still being sent: its claim must not expire
+export const redisRenewLocalAuthLockEmail = async (emailHash: string, claimToken: string) => {
+  const key = localAuthLockoutKeys(emailHash).emailed;
+  await getClientBase().eval(LOCAL_AUTH_LOCK_EMAIL_RENEW_SCRIPT, 1, key, claimToken, LOCAL_AUTH_LOCK_EMAIL_CLAIM_MS);
+};
+
+// The email of a claimed lock was sent: no other email for this account until the cooldown ends
+export const redisConfirmLocalAuthLockEmail = async (emailHash: string, claimToken: string, cooldownMs: number) => {
+  const key = localAuthLockoutKeys(emailHash).emailed;
+  await getClientBase().eval(LOCAL_AUTH_LOCK_EMAIL_CONFIRM_SCRIPT, 1, key, claimToken, cooldownMs);
+};
+
+// The email of a claimed lock could not be sent: the next lock of this account sends it
+export const redisReleaseLocalAuthLockEmail = async (emailHash: string, claimToken: string) => {
+  const key = localAuthLockoutKeys(emailHash).emailed;
+  await getClientBase().eval(LOCAL_AUTH_LOCK_EMAIL_RELEASE_SCRIPT, 1, key, claimToken);
 };
 // endregion - local authentication lockout
 

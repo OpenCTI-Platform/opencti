@@ -11,7 +11,7 @@ import {
   LOCK_EMAIL_COOLDOWN_MS,
   sendLocalAuthLockEmails,
 } from '../../../src/domain/local-auth-lockout-notification';
-import { redisClaimLocalAuthLockEmail } from '../../../src/database/redis';
+import { redisClaimLocalAuthLockEmail, redisConfirmLocalAuthLockEmail, redisReleaseLocalAuthLockEmail } from '../../../src/database/redis';
 import { sendMail } from '../../../src/database/smtp';
 import { findLockedUserEmailTemplate } from '../../../src/modules/emailTemplate/emailTemplate-locked-user';
 import type { BasicStoreEntityEmailTemplate } from '../../../src/modules/emailTemplate/emailTemplate-types';
@@ -32,6 +32,9 @@ vi.mock('../../../src/database/smtp', () => ({
 vi.mock('../../../src/database/redis', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../src/database/redis')>()),
   redisClaimLocalAuthLockEmail: vi.fn(),
+  redisConfirmLocalAuthLockEmail: vi.fn(),
+  redisReleaseLocalAuthLockEmail: vi.fn(),
+  redisRenewLocalAuthLockEmail: vi.fn(),
 }));
 
 vi.mock('../../../src/database/cache', () => ({
@@ -237,7 +240,7 @@ describe('Local authentication lockout - sending the lock email', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     vi.mocked(sendMail).mockReset();
-    vi.mocked(redisClaimLocalAuthLockEmail).mockReset().mockResolvedValue(true);
+    vi.mocked(redisClaimLocalAuthLockEmail).mockReset().mockResolvedValue({ claimed: true, pendingMs: 0 });
   });
 
   it('should send one email per administrator, rendered for its recipient', async () => {
@@ -293,9 +296,10 @@ describe('Local authentication lockout - sending the lock email', () => {
 
   it('should send nothing while the administrators already got an email for this account within the hour', async () => {
     mockPlatform([ADA, GRACE]);
-    vi.mocked(redisClaimLocalAuthLockEmail).mockResolvedValue(false);
+    vi.mocked(redisClaimLocalAuthLockEmail).mockResolvedValue({ claimed: false, pendingMs: 0 });
     await sendLocalAuthLockEmails(context, LOCKED, temporaryLock, LOCKED_EMAIL_HASH);
-    expect(redisClaimLocalAuthLockEmail).toHaveBeenCalledWith(LOCKED_EMAIL_HASH, LOCK_EMAIL_COOLDOWN_MS);
+    expect(redisClaimLocalAuthLockEmail).toHaveBeenCalledOnce();
+    expect(redisClaimLocalAuthLockEmail).toHaveBeenCalledWith(LOCKED_EMAIL_HASH, expect.any(String));
     expect(LOCK_EMAIL_COOLDOWN_MS).toEqual(60 * 60 * 1000);
     expect(getEntitiesListFromCache).not.toHaveBeenCalled();
     expect(sendMail).not.toHaveBeenCalled();
@@ -328,6 +332,36 @@ describe('Local authentication lockout - sending the lock email', () => {
     await expect(failedLock).rejects.toThrow('Cache unavailable');
     await nextLock;
     expect(sendMail).toHaveBeenCalledOnce();
+  });
+
+  it('should release the cooldown when no email of a lock reaches an administrator', async () => {
+    vi.spyOn(logApp, 'warn').mockImplementation(() => undefined);
+    vi.mocked(redisConfirmLocalAuthLockEmail).mockReset();
+    vi.mocked(redisReleaseLocalAuthLockEmail).mockReset();
+    mockPlatform([ADA, GRACE]);
+    vi.mocked(sendMail).mockRejectedValue(new Error('SMTP down'));
+    await sendLocalAuthLockEmails(context, LOCKED, temporaryLock, LOCKED_EMAIL_HASH);
+    const claimToken = vi.mocked(redisClaimLocalAuthLockEmail).mock.calls[0][1];
+    expect(redisReleaseLocalAuthLockEmail).toHaveBeenCalledWith(LOCKED_EMAIL_HASH, claimToken);
+    expect(redisConfirmLocalAuthLockEmail).not.toHaveBeenCalled();
+    vi.mocked(redisReleaseLocalAuthLockEmail).mockReset();
+    vi.mocked(getEntitiesListFromCache).mockRejectedValueOnce(new Error('Cache unavailable'));
+    await expect(sendLocalAuthLockEmails(context, LOCKED, temporaryLock, LOCKED_EMAIL_HASH)).rejects.toThrow('Cache unavailable');
+    expect(redisReleaseLocalAuthLockEmail).toHaveBeenCalledWith(LOCKED_EMAIL_HASH, vi.mocked(redisClaimLocalAuthLockEmail).mock.calls[1][1]);
+    vi.mocked(sendMail).mockReset();
+    await sendLocalAuthLockEmails(context, LOCKED, temporaryLock, LOCKED_EMAIL_HASH);
+    expect(redisConfirmLocalAuthLockEmail).toHaveBeenCalledWith(LOCKED_EMAIL_HASH, vi.mocked(redisClaimLocalAuthLockEmail).mock.calls[2][1], LOCK_EMAIL_COOLDOWN_MS);
+  });
+
+  it('should send the email once the unfinished claim of a dead node ends', async () => {
+    mockPlatform([ADA]);
+    // Another node claimed the email of this account and died before sending it: its claim ends without being renewed
+    vi.mocked(redisClaimLocalAuthLockEmail)
+      .mockResolvedValueOnce({ claimed: false, pendingMs: 10 })
+      .mockResolvedValueOnce({ claimed: true, pendingMs: 0 });
+    await sendLocalAuthLockEmails(context, LOCKED, temporaryLock, LOCKED_EMAIL_HASH);
+    expect(redisClaimLocalAuthLockEmail).toHaveBeenCalledTimes(2);
+    expect(sentEmails().map(({ to }) => to)).toEqual(['ada@opencti.io']);
   });
 });
 
