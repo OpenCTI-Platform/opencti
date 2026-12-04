@@ -14,7 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { graphql, useFragment } from 'react-relay';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { interval } from 'rxjs';
 import { Stack } from '@mui/material';
 import { Alert, Button, Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
@@ -66,15 +66,20 @@ const headerFragment = graphql`
   }
 `;
 
-// Reads the PIR again while it checks its look-back period, so the banner and the Update button follow the check.
+// Reads the PIR again while it checks its look-back period, so the banner and the Update button follow the check,
+// and the decisions it left in the queue are known.
 const pirHeaderCheckQuery = graphql`
   query PirHeaderCheckQuery($id: ID!) {
     pir(id: $id) {
       id
+      queue_messages
       ...PirHeaderFragment
     }
   }
 `;
+
+// Once the check is over, the queue is read at most this many times before the page is refreshed anyway.
+const QUEUE_DRAIN_MAX_TICKS = 30;
 
 const pirHeaderEditAuthorizedMembersMutation = graphql`
   mutation PirHeaderEditAuthorizedMembersMutation($id: ID!, $input: [MemberAccessInput!]!) {
@@ -87,9 +92,11 @@ const pirHeaderEditAuthorizedMembersMutation = graphql`
 interface PirHeaderProps {
   data: PirHeaderFragment$key;
   editionData: PirEditionFragment$key;
+  // Called once a check is over and the decisions it queued are applied: the counts of the page can be read again.
+  onCheckDone?: () => void;
 }
 
-const PirHeader = ({ data, editionData }: PirHeaderProps) => {
+const PirHeader = ({ data, editionData, onCheckDone }: PirHeaderProps) => {
   const { t_i18n, nsdt } = useFormatter();
   const pir = useFragment(headerFragment, data);
   const { name, id, authorizedMembers, creators, currentUserAccessRight } = pir;
@@ -100,21 +107,41 @@ const PirHeader = ({ data, editionData }: PirHeaderProps) => {
   // Updating the PIR waits for the end of its look-back check, read again every 10 seconds until then.
   const isChecking = isPirCheckActive(pir.pir_rescan?.status);
   const checkBanner = pirCheckBannerText(pir.pir_rescan, pir.pir_rescan_days, t_i18n, nsdt);
+  // The check just ended: the reads go on until the queue holds no decision, then the page counts are refreshed.
+  const [isDraining, setIsDraining] = useState(false);
+  const wasChecking = useRef(isChecking);
   useEffect(() => {
-    if (!isChecking) return undefined;
+    if (wasChecking.current && !isChecking) setIsDraining(true);
+    wasChecking.current = isChecking;
+  }, [isChecking]);
+  const onCheckDoneRef = useRef(onCheckDone);
+  onCheckDoneRef.current = onCheckDone;
+  useEffect(() => {
+    if (!isChecking && !isDraining) return undefined;
     // A tick is skipped while the previous read is still in flight; a failed read waits for the next tick.
     let inFlight = false;
-    const subscription = interval(TEN_SECONDS).subscribe(() => {
+    let drainTicks = 0;
+    const read = () => {
       if (inFlight) return;
       inFlight = true;
       fetchQuery<PirHeaderCheckQuery>(pirHeaderCheckQuery, { id }, { fetchPolicy: 'network-only' }).toPromise()
+        .then((result) => {
+          if (!isDraining) return;
+          drainTicks += 1;
+          if ((result?.pir?.queue_messages ?? 0) === 0 || drainTicks >= QUEUE_DRAIN_MAX_TICKS) {
+            setIsDraining(false);
+            onCheckDoneRef.current?.();
+          }
+        })
         .catch(() => undefined)
         .finally(() => {
           inFlight = false;
         });
-    });
+    };
+    if (isDraining) read();
+    const subscription = interval(TEN_SECONDS).subscribe(read);
     return () => subscription.unsubscribe();
-  }, [isChecking, id]);
+  }, [isChecking, isDraining, id]);
 
   const breadcrumb = [
     { label: t_i18n('PIR'), link: '/dashboard/pirs' },

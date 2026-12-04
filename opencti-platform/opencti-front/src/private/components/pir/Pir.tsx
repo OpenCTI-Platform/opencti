@@ -13,7 +13,7 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import React, { Suspense } from 'react';
+import React, { Suspense, useState } from 'react';
 import { graphql, usePreloadedQuery } from 'react-relay';
 import type { PreloadedQuery } from 'react-relay';
 import { Route, Routes, useParams } from 'react-router';
@@ -50,17 +50,19 @@ const PirComponent = ({
   pirQueryRef,
 }: PirComponentProps) => {
   const { pir } = usePreloadedQuery(pirQuery, pirQueryRef);
+  // Bumped once a look-back check is over: the overview mounts again and reads its counts again.
+  const [overviewKey, setOverviewKey] = useState(0);
 
   if (!pir) return <ErrorNotFound />;
 
   return (
     <>
-      <PirHeader data={pir} editionData={pir} />
+      <PirHeader data={pir} editionData={pir} onCheckDone={() => setOverviewKey((key) => key + 1)} />
       <PirTabs data={pir} />
       <Routes>
         <Route
           path="/"
-          element={<PirOverview data={pir} />}
+          element={<PirOverview key={overviewKey} data={pir} />}
         />
         <Route
           path="/threats"
