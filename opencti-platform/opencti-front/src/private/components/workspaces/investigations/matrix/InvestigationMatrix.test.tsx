@@ -351,6 +351,29 @@ describe('InvestigationMatrix', () => {
       expect(screen.getByRole('button', { name: 'Display only used techniques' })).toHaveAttribute('aria-pressed', 'true');
     });
 
+    it('highlights no attack pattern without a linked entity while the heatmap is on', async () => {
+      const LONE_ID = 'attack-pattern--lone';
+      const phases = [phase('mitre-attack', 'execution', [
+        technique(PLACED_ID, 'Placed', 'T1001'),
+        technique(PARENT_ID, 'Parent', 'T1002', [SUB]),
+        technique(LONE_ID, 'Lone', 'T1003'),
+      ])];
+      const { user } = await renderMatrix({ rawObjects: [...SCORED_OBJECTS, attackPattern(LONE_ID, 'Lone')], phases });
+      await screen.findByText('T1001 - Placed');
+      // "Only used" draws the highlighted techniques alone.
+      await user.click(screen.getByRole('button', { name: 'Display only used techniques' }));
+      expect(screen.getByText('T1003 - Lone')).toBeInTheDocument();
+
+      await user.click(heatmapToggle());
+      await vi.waitFor(() => expect(screen.queryByText('T1003 - Lone')).toBeNull());
+      expect(screen.getByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      // Not hidden by a filter: the note does not count it.
+      expect(screen.queryByText(/not shown/)).toBeNull();
+
+      await user.click(heatmapToggle());
+      expect(await screen.findByText('T1003 - Lone')).toBeInTheDocument();
+    });
+
     it('names scored cells after their linked entities', async () => {
       await renderMatrix({ rawObjects: SCORED_OBJECTS, phases: HEAT_PHASES });
       expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();

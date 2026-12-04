@@ -67,8 +67,14 @@ const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniq
 
   // A kill chain without scores turns the heatmap off without forgetting the user's choice.
   const heatmapOn = heatmapSelected && hasScores;
+  // With the heatmap on, an attack pattern linked to no entity is drawn as one outside the investigation (PO, chunk 3).
+  // It is not hidden by a filter: the note does not count it.
+  const highlightedAttackPatterns = useMemo(
+    () => (heatmapOn ? shownAttackPatterns.filter(({ id }) => usage.has(id)) : shownAttackPatterns),
+    [heatmapOn, shownAttackPatterns, usage],
+  );
   // A hidden attack pattern is decorated as one outside the investigation.
-  const investigationIds = useMemo(() => new Set(shownAttackPatterns.map(({ id }) => id)), [shownAttackPatterns]);
+  const investigationIds = useMemo(() => new Set(highlightedAttackPatterns.map(({ id }) => id)), [highlightedAttackPatterns]);
   // Without any score, cells render exactly as in US.1: no decoration at all.
   const cellDecorations = useMemo(
     () => (hasScores
@@ -86,7 +92,7 @@ const useMatrixScores = ({ links, filters, attackPatterns, techniqueIds, techniq
     cellDecorations,
     frequencyMax,
     appliedMinFrequency: minFrequency,
-    shownAttackPatterns,
+    shownAttackPatterns: highlightedAttackPatterns,
     hiddenByFilters,
   };
 };

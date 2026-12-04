@@ -129,7 +129,7 @@ The marking and author filters read the relationship and the linked entity. They
 
 The platform keeps the filters of each investigation in your browser. They stay when you switch between the graph and the matrix, and when you reload the page. They are not shared with other users or other browsers.
 
-An attack pattern linked to an entity before the filters, and to none after them or under the minimum frequency, is hidden by filters: it is no longer highlighted, and it is counted in the **N attack patterns not shown** note. An attack pattern with no linked entity at all is never hidden.
+An attack pattern linked to an entity before the filters, and to none after them or under the minimum frequency, is hidden by filters: it is no longer highlighted, and it is counted in the **N attack patterns not shown** note. An attack pattern with no linked entity at all is never hidden by filters. With the heatmap on, it is not highlighted either (see [Read the heatmap](#read-the-heatmap)).
 
 If no attack pattern is left linked to an entity with your filters, the heatmap button is disabled and its legend is hidden. Your heatmap choice comes back when you clear a filter.
 
@@ -158,6 +158,8 @@ The scale has five colours, from light yellow (least used) to red (most used). I
 Because the scale is relative, compare colours within one matrix only: red means the most used technique here, not a fixed number of entities.
 
 A technique with no score of its own but with scored sub-techniques gets a border in the colour of its highest-scoring sub-technique, even when it isn't on the graph itself.
+
+With the heatmap on, an attack pattern of the investigation linked to no entity is not highlighted: it looks like a technique outside the investigation. It is not counted in the **N attack patterns not shown** note.
 
 
 ## Enrich from the graph
