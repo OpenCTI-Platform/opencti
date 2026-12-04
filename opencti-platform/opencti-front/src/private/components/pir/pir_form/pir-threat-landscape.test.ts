@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { criteriaToThreatLandscape, THREAT_LANDSCAPE_SUBJECT_TYPES, threatLandscapeToCriteria } from './pir-threat-landscape';
+
+describe('PIR threat landscape', () => {
+  const ENERGY = 'sector-energy-id';
+  const FINANCE = 'sector-finance-id';
+  const UK = 'location-uk-id';
+  const FRANCE = 'location-france-id';
+
+  /**
+   * Stores criteria as the API gives them back: rule filters as JSON strings.
+   *
+   * @param criteria The criteria of the mutation input.
+   * @returns The criteria as stored.
+   */
+  const store = (criteria: ReturnType<typeof threatLandscapeToCriteria>) => criteria.map((criterion) => ({
+    ...criterion,
+    rules: criterion.rules.map((rule) => ({
+      ...rule,
+      filters: JSON.stringify(rule.filters),
+    })),
+  }));
+
+  describe('threatLandscapeToCriteria()', () => {
+    it('builds one criterion per sector and location, weight 1, a targets relationship rule to that entity', () => {
+      const criteria = threatLandscapeToCriteria([ENERGY, FINANCE], [UK, FRANCE]);
+
+      expect(criteria).toHaveLength(4);
+      criteria.forEach((criterion) => {
+        expect(criterion.weight).toBe(1);
+        expect(criterion.mode).toBe('and');
+        expect(criterion.subject_types).toEqual(THREAT_LANDSCAPE_SUBJECT_TYPES);
+        expect(criterion.rules).toHaveLength(1);
+        expect(criterion.rules[0].kind).toBe('relationship');
+        expect(criterion.rules[0].subject_side).toBe('from');
+      });
+      expect(criteria[0].rules[0].filters).toEqual({
+        mode: 'and',
+        filterGroups: [],
+        filters: [
+          { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
+          { key: ['toId'], values: [ENERGY], operator: 'eq', mode: 'or' },
+          { key: ['toTypes'], values: ['Sector'], operator: 'eq', mode: 'or' },
+        ],
+      });
+      expect(criteria[3].rules[0].filters.filters).toContainEqual(
+        { key: ['toTypes'], values: ['Location'], operator: 'eq', mode: 'or' },
+      );
+    });
+
+    it('flags the types today\'s threat landscape PIRs flag', () => {
+      expect(THREAT_LANDSCAPE_SUBJECT_TYPES).toEqual(['Campaign', 'Intrusion-Set', 'Threat-Actor-Group', 'Threat-Actor-Individual', 'Malware']);
+    });
+
+    it('names each criterion after its entity when the name is known, empty otherwise', () => {
+      const criteria = threatLandscapeToCriteria([ENERGY], [UK], { [ENERGY]: 'Energy' });
+
+      expect(criteria.map((criterion) => criterion.name)).toEqual(['Energy', '']);
+    });
+
+    it('builds no criterion without sector nor location', () => {
+      expect(threatLandscapeToCriteria([], [])).toEqual([]);
+    });
+  });
+
+  describe('criteriaToThreatLandscape()', () => {
+    it('round-trips the stored criteria back to the same sectors and locations', () => {
+      const stored = store(threatLandscapeToCriteria([ENERGY, FINANCE], [UK, FRANCE]));
+
+      expect(criteriaToThreatLandscape(stored)).toEqual({
+        sectorIds: [ENERGY, FINANCE],
+        locationIds: [UK, FRANCE],
+      });
+    });
+
+    it('ignores criteria it cannot read', () => {
+      const stored = [
+        ...store(threatLandscapeToCriteria([ENERGY], [])),
+        { rules: [{ kind: 'entity', filters: 'not json' }] },
+        { rules: [] },
+        { rules: null },
+      ];
+
+      expect(criteriaToThreatLandscape(stored)).toEqual({
+        sectorIds: [ENERGY],
+        locationIds: [],
+      });
+    });
+  });
+});
