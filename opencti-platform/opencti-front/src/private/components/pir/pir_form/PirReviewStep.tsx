@@ -23,18 +23,21 @@ import type { PirCreationFormData } from './pir-form-utils';
 import { criteriaInputToDisplay, itemsToCriteria, sentItemName } from './pir-items';
 import { PIR_LOOK_BACK_OPTIONS } from './PirCreationFormGeneralSettings';
 import { PirJoinDivider } from './PirItemCard';
-import type { PirScoringRuleFormData } from './pir-scoring-rules';
-import { threatLandscapeToCriteria } from './pir-threat-landscape';
-import { usePirScoringRuleSentence } from './PirScoringRuleEditor';
+import { type PirScoringRuleFormData, staleScoringRules } from './pir-scoring-rules';
+import { THREAT_LANDSCAPE_SUBJECT_TYPES, threatLandscapeToCriteria } from './pir-threat-landscape';
+import { usePirRelationSchema, usePirScoringRuleSentence } from './PirScoringRuleEditor';
 
 /**
  * The scoring rules of a criterion, one sentence each (its points included).
  *
  * @param props.rules The scoring rules.
+ * @param props.flaggedTypes The flagged types: a rule no longer applying to them is marked.
  */
-const PirReviewScoringRules = ({ rules }: { rules: PirScoringRuleFormData[] }) => {
+const PirReviewScoringRules = ({ rules, flaggedTypes }: { rules: PirScoringRuleFormData[]; flaggedTypes: string[] }) => {
   const { t_i18n } = useFormatter();
   const sentence = usePirScoringRuleSentence();
+  const { allTypes, mapping } = usePirRelationSchema();
+  const stale = staleScoringRules([{ id: 'criterion', scoring_rules: rules }], flaggedTypes, allTypes, mapping).criterion ?? [];
   if (rules.length === 0) {
     return null;
   }
@@ -44,7 +47,14 @@ const PirReviewScoringRules = ({ rules }: { rules: PirScoringRuleFormData[] }) =
         <Box component="span" sx={{ color: 'text.secondary' }}>{t_i18n('Scoring rules')}</Box>
       </Text>
       {rules.map((rule) => (
-        <Text key={rule.id} as="div" variant="content-compact">{sentence(rule)}</Text>
+        <Box key={rule.id}>
+          <Text as="div" variant="content-compact">{sentence(rule)}</Text>
+          {stale.includes(rule.id) && (
+            <Text as="div" variant="content-caption">
+              <Box component="span" sx={{ color: 'error.main' }}>{t_i18n('This scoring rule no longer applies to the flagged entity types: edit or remove it.')}</Box>
+            </Text>
+          )}
+        </Box>
       ))}
     </Box>
   );
@@ -112,7 +122,7 @@ const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps
             <Box key={targets[index].value}>
               <Text as="div" variant="content-compact-bold" style={{ marginBottom: 4 }}>{targets[index].label}</Text>
               <PirCriteriaDisplay criteria={[criterion]} />
-              <PirReviewScoringRules rules={values.tl_scoring[targets[index].value]?.scoring_rules ?? []} />
+              <PirReviewScoringRules rules={values.tl_scoring[targets[index].value]?.scoring_rules ?? []} flaggedTypes={THREAT_LANDSCAPE_SUBJECT_TYPES} />
             </Box>
           ))}
         </Box>
@@ -150,7 +160,7 @@ const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps
                 {editButton(() => onEditItem(item.id))}
               </Box>
               <PirCriteriaDisplay criteria={criteriaInputToDisplay([criterion])} />
-              <PirReviewScoringRules rules={item.scoring_rules} />
+              <PirReviewScoringRules rules={item.scoring_rules} flaggedTypes={values.subject_types} />
             </Box>
           </React.Fragment>
         );

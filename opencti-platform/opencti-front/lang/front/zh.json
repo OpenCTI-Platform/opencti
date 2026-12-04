@@ -7147,7 +7147,6 @@
   "Choose a condition…": "选择条件…",
   "has a property…": "具有某个属性…",
   "is linked to…": "关联到…",
-  "The adjustment cannot be 0": "The adjustment cannot be 0",
   "Linked": "关联",
   "Choose…": "选择…",
   "directly": "直接",
@@ -7222,5 +7221,7 @@
   "pir_verb_receives beacons from": "接收其信标",
   "pir_verb_remediates": "修复",
   "pir_verb_targets": "攻击",
-  "pir_verb_uses": "使用"
+  "pir_verb_uses": "使用",
+  "This scoring rule no longer applies to the flagged entity types: edit or remove it.": "This scoring rule no longer applies to the flagged entity types: edit or remove it.",
+  "Enter a whole number other than 0": "Enter a whole number other than 0"
 }

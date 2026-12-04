@@ -341,3 +341,65 @@ export const scoringRuleSentence = (
   }
   return t('Adjusts the weighting by {points} for each {subject} {condition}', { values: { points: rule.points, subject, condition } });
 };
+
+/**
+ * Tells if a scoring rule still applies to the flagged types: the type it applies to is still flagged, and its
+ * relationships are still offered for the types it applies to.
+ */
+const isScoringRuleStale = (
+  rule: PirScoringRuleFormData,
+  subjectTypes: string[],
+  allTypes: string[],
+  mapping: PirRelationMapping,
+): boolean => {
+  if (rule.appliesTo && !subjectTypes.includes(rule.appliesTo)) return true;
+  if (rule.kind !== 'linked' || !rule.rel1 || !rule.dir1) return false;
+  const sources = rule.appliesTo ? [rule.appliesTo] : subjectTypes;
+  const options = hopOptions(sources, allTypes, mapping);
+  // A symmetric relationship is offered once, whatever the direction it was read with.
+  const first = options.find((option) => option.value === hopValue(rule.rel1 as string, rule.dir1 as PirHopDirection))
+    ?? (isSymmetric(rule.rel1) ? options.find((option) => option.rel === rule.rel1) : undefined);
+  if (!first) return true;
+  if (rule.hops !== 'two') return false;
+  return !rule.inter
+    || !first.endTypes.includes(rule.inter)
+    || !secondHopOptions(rule.inter, allTypes, mapping).some((option) => option.rel === rule.rel2);
+};
+
+/**
+ * Finds the saved scoring rules that no longer apply to the flagged types (the user changed them after saving the
+ * rules): the backend refuses them, so they must be edited or removed first.
+ *
+ * @param criteria The criteria, each with an id and its scoring rules.
+ * @param subjectTypes The flagged types.
+ * @param allTypes The entity types of the platform.
+ * @param mapping The relationships the platform allows between two types.
+ * @returns The ids of the stale rules by criterion id, only for the criteria having some.
+ */
+export const staleScoringRules = (
+  criteria: ReadonlyArray<{ id: string; scoring_rules: readonly PirScoringRuleFormData[] }>,
+  subjectTypes: string[],
+  allTypes: string[],
+  mapping: PirRelationMapping,
+): Record<string, string[]> => Object.fromEntries(criteria
+  .map(({ id, scoring_rules }) => [id, scoring_rules.filter((rule) => isScoringRuleStale(rule, subjectTypes, allTypes, mapping)).map((rule) => rule.id)] as const)
+  .filter(([, ruleIds]) => ruleIds.length > 0));
+
+/**
+ * Tells if the condition of a rule is complete, whatever its points.
+ *
+ * @param rule The rule.
+ * @returns True when complete.
+ */
+export const isScoringConditionComplete = (rule: PirScoringRuleFormData): boolean => isScoringRuleComplete({ ...rule, points: 1 });
+
+/**
+ * Reads the points the user typed: a whole number other than 0, null otherwise.
+ *
+ * @param text The text of the points field.
+ * @returns The points, or null.
+ */
+export const parseScoringPoints = (text: string): number | null => {
+  const points = Number(text.trim());
+  return text.trim() !== '' && Number.isInteger(points) && points !== 0 ? points : null;
+};

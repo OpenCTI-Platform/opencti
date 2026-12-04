@@ -7147,7 +7147,6 @@
   "Choose a condition…": "Elegir una condición…",
   "has a property…": "tiene una propiedad…",
   "is linked to…": "está vinculado a…",
-  "The adjustment cannot be 0": "The adjustment cannot be 0",
   "Linked": "Vinculado",
   "Choose…": "Elegir…",
   "directly": "directamente",
@@ -7222,5 +7221,7 @@
   "pir_verb_receives beacons from": "recibe balizas de",
   "pir_verb_remediates": "remedia",
   "pir_verb_targets": "ataca",
-  "pir_verb_uses": "usa"
+  "pir_verb_uses": "usa",
+  "This scoring rule no longer applies to the flagged entity types: edit or remove it.": "This scoring rule no longer applies to the flagged entity types: edit or remove it.",
+  "Enter a whole number other than 0": "Enter a whole number other than 0"
 }

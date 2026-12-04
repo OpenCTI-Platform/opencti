@@ -7160,7 +7160,6 @@
   "Choose a condition…": "Choose a condition…",
   "has a property…": "has a property…",
   "is linked to…": "is linked to…",
-  "The adjustment cannot be 0": "The adjustment cannot be 0",
   "Linked": "Linked",
   "Choose…": "Choose…",
   "directly": "directly",
@@ -7235,5 +7234,7 @@
   "pir_verb_receives beacons from": "receives beacons from",
   "pir_verb_remediates": "remediates",
   "pir_verb_targets": "targets",
-  "pir_verb_uses": "uses"
+  "pir_verb_uses": "uses",
+  "This scoring rule no longer applies to the flagged entity types: edit or remove it.": "This scoring rule no longer applies to the flagged entity types: edit or remove it.",
+  "Enter a whole number other than 0": "Enter a whole number other than 0"
 }

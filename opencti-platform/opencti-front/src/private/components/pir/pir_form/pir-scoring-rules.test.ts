@@ -6,12 +6,15 @@ import {
   hopOptions,
   inputToScoringRule,
   intermediateTypes,
+  isScoringConditionComplete,
   isScoringRuleComplete,
+  parseScoringPoints,
   type PirRelationMapping,
   type PirScoringRuleFormData,
   scoringRuleSentence,
   scoringRuleToInput,
   secondHopOptions,
+  staleScoringRules,
 } from './pir-scoring-rules';
 
 const RELATIONS: Record<string, string[]> = {
@@ -194,5 +197,40 @@ describe('scoring rule sentence', () => {
   it('reads a property with its summary', () => {
     const rule = { ...emptyScoringRule(), points: 4, appliesTo: 'Malware', kind: 'property' as const };
     expect(scoringRuleSentence(rule, t, typeLabel, () => 'CISA KEV: true')).toBe('Adjusts the weighting by 4 for each malware that has CISA KEV: true');
+  });
+});
+
+describe('stale scoring rules', () => {
+  const targetsEurope = linked({ id: 'r-any', appliesTo: null, hops: 'direct', rel1: 'targets', dir1: 'outgoing', ends: [europe] });
+  const malwareOnly = linked({ id: 'r-malware', appliesTo: 'Malware', hops: 'direct', rel1: 'targets', dir1: 'outgoing', ends: [europe] });
+  const intrusionOrigin = linked({ id: 'r-origin', appliesTo: null, hops: 'direct', rel1: 'originates-from', dir1: 'outgoing', ends: [europe] });
+  const property = { ...emptyScoringRule(), id: 'r-property', appliesTo: 'Malware', kind: 'property' as const };
+
+  it('finds nothing while the rules still apply', () => {
+    expect(staleScoringRules([{ id: 'c1', scoring_rules: [targetsEurope, malwareOnly, property] }], ['Malware', 'Intrusion-Set'], TYPES, mapping)).toEqual({});
+  });
+  it('finds the rules applying to a type no longer flagged', () => {
+    expect(staleScoringRules([{ id: 'c1', scoring_rules: [targetsEurope, malwareOnly, property] }], ['Intrusion-Set'], TYPES, mapping))
+      .toEqual({ c1: ['r-malware', 'r-property'] });
+  });
+  it('finds the rules for any flagged entity whose relationship a flagged type no longer has', () => {
+    const items = [{ id: 'c1', scoring_rules: [intrusionOrigin, targetsEurope] }, { id: 'c2', scoring_rules: [] }];
+    expect(staleScoringRules(items, ['Intrusion-Set'], TYPES, mapping)).toEqual({});
+    expect(staleScoringRules(items, ['Intrusion-Set', 'Malware'], TYPES, mapping)).toEqual({ c1: ['r-origin'] });
+  });
+  it('finds a path whose type in between or second relationship no longer follows', () => {
+    const path = linked({ id: 'r-path', appliesTo: 'Malware', hops: 'two', rel1: 'uses', dir1: 'incoming', inter: 'Intrusion-Set', rel2: 'originates-from', ends: [europe] });
+    expect(staleScoringRules([{ id: 'c1', scoring_rules: [path] }], ['Malware'], TYPES, mapping)).toEqual({});
+    expect(staleScoringRules([{ id: 'c1', scoring_rules: [{ ...path, rel2: 'related-to' }] }], ['Malware'], TYPES, mapping)).toEqual({ c1: ['r-path'] });
+  });
+});
+
+describe('points', () => {
+  it('reads a whole number other than 0 only', () => {
+    expect(['10', '-5', ' 3 '].map(parseScoringPoints)).toEqual([10, -5, 3]);
+    expect(['', '-', '0', '1.5', 'a'].map(parseScoringPoints)).toEqual([null, null, null, null, null]);
+  });
+  it('tells a complete condition whatever the points', () => {
+    expect(isScoringConditionComplete(linked({ points: 0, hops: 'direct', rel1: 'targets', dir1: 'outgoing', ends: [europe] }))).toBe(true);
   });
 });

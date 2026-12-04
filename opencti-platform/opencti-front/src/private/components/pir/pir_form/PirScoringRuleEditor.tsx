@@ -58,8 +58,9 @@ import {
   hopValue,
   intermediateTypes,
   inverseKey,
-  isScoringRuleComplete,
+  isScoringConditionComplete,
   isSymmetric,
+  parseScoringPoints,
   type PirHopOption,
   type PirRelationMapping,
   type PirScoringRuleFormData,
@@ -71,6 +72,19 @@ import {
 import type { PirScoringRuleEditorEntitySearchQuery } from './__generated__/PirScoringRuleEditorEntitySearchQuery.graphql';
 
 const ANY_FLAGGED_ENTITY = '__any__';
+
+/**
+ * The entity types of the platform and the relationships it allows between two of them.
+ *
+ * @returns The types and the mapping.
+ */
+export const usePirRelationSchema = (): { allTypes: string[]; mapping: PirRelationMapping } => {
+  const { schema } = useSchema();
+  return {
+    allTypes: [...schema.sdos, ...schema.scos].map((type) => type.id),
+    mapping: (from, to) => schema.schemaRelationsTypesMapping.get(`${from}_${to}`) ?? [],
+  };
+};
 
 /**
  * Reads scoring rules as sentences, the filters of a property summed up with the labels of the platform.
@@ -293,14 +307,15 @@ interface PirScoringRuleEditorProps {
   // The types the criterion flags.
   flaggedTypes: string[];
   onChange: (rule: PirScoringRuleFormData) => void;
-  onSave: () => void;
+  // Receives the rule with the points typed.
+  onSave: (rule: PirScoringRuleFormData) => void;
   onCancel: () => void;
 }
 
 /**
  * Writes a scoring rule of a criterion, one choice at a time, each offering only what can follow the one before it:
  * the points, the flagged type it applies to, then a property or a link to chosen entities, directly or through one
- * entity in between. Save weighting stays disabled until the rule is complete.
+ * entity in between. Save weighting stays disabled until the condition is complete; the points are checked on save.
  *
  * @param props.rule The rule being written.
  * @param props.flaggedTypes The types the criterion flags.
@@ -310,11 +325,11 @@ interface PirScoringRuleEditorProps {
  */
 const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }: PirScoringRuleEditorProps) => {
   const { t_i18n } = useFormatter();
-  const { schema } = useSchema();
+  const { allTypes, mapping } = usePirRelationSchema();
   const sentence = usePirScoringRuleSentence();
+  // The points as typed ("-" on the way to "-5"), checked on save.
   const [pointsText, setPointsText] = useState(String(rule.points));
-  const allTypes = [...schema.sdos, ...schema.scos].map((type) => type.id);
-  const mapping: PirRelationMapping = (from, to) => schema.schemaRelationsTypesMapping.get(`${from}_${to}`) ?? [];
+  const [pointsError, setPointsError] = useState(false);
   const typeLabel = (type: string) => t_i18n(`entity_${type}`);
   const sources = rule.appliesTo ? [rule.appliesTo] : flaggedTypes;
   const subject = rule.appliesTo ? typeLabel(rule.appliesTo) : t_i18n('Any flagged entity');
@@ -330,7 +345,16 @@ const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }
   const second = secondOptions.find((option) => option.rel === rule.rel2);
   const endTypes = (two ? second?.endTypes : first?.endTypes) ?? [];
   const pathReady = two ? !!(first && rule.inter && second) : !!first;
-  const complete = isScoringRuleComplete(rule);
+  const complete = isScoringConditionComplete(rule);
+
+  const save = () => {
+    const points = parseScoringPoints(pointsText);
+    if (points === null) {
+      setPointsError(true);
+      return;
+    }
+    onSave({ ...rule, points });
+  };
 
   let current = 'end';
   if (!rule.hops || !first) current = 'first';
@@ -362,8 +386,10 @@ const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }
             type="number"
             value={pointsText}
             onChange={(event) => {
+              const points = parseScoringPoints(event.target.value);
               setPointsText(event.target.value);
-              onChange({ ...rule, points: Number.parseInt(event.target.value || '0', 10) || 0 });
+              setPointsError(false);
+              if (points !== null) onChange({ ...rule, points });
             }}
           />
         </Box>
@@ -389,8 +415,8 @@ const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }
         />
       </Box>
 
-      {rule.points === 0 && (
-        <Text as="p" variant="content-caption"><Box component="span" sx={{ color: 'error.main' }}>{t_i18n('The adjustment cannot be 0')}</Box></Text>
+      {pointsError && (
+        <Text as="p" variant="content-caption"><Box component="span" sx={{ color: 'error.main' }}>{t_i18n('Enter a whole number other than 0')}</Box></Text>
       )}
 
       {rule.kind === 'property' && (
@@ -481,11 +507,11 @@ const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }
 
       {complete && (
         <Box sx={{ bgcolor: 'action.hover', borderRadius: 1, px: 2, py: 1.5 }}>
-          <Text as="div" variant="content-compact-bold">{sentence(rule)}</Text>
+          <Text as="div" variant="content-compact-bold">{sentence({ ...rule, points: parseScoringPoints(pointsText) ?? rule.points })}</Text>
         </Box>
       )}
       <Box sx={{ display: 'flex', gap: 1 }}>
-        <Button type="button" size="sm" disabled={!complete} onClick={onSave}>{t_i18n('Save weighting')}</Button>
+        <Button type="button" size="sm" disabled={!complete} onClick={save}>{t_i18n('Save weighting')}</Button>
         <Button type="button" priority="secondary" size="sm" onClick={onCancel}>{t_i18n('Cancel')}</Button>
       </Box>
     </Box>

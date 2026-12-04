@@ -7147,7 +7147,6 @@
   "Choose a condition…": "조건 선택…",
   "has a property…": "속성이 있는…",
   "is linked to…": "에 연결된…",
-  "The adjustment cannot be 0": "The adjustment cannot be 0",
   "Linked": "연결",
   "Choose…": "선택…",
   "directly": "직접",
@@ -7222,5 +7221,7 @@
   "pir_verb_receives beacons from": "에서 비콘을 받는",
   "pir_verb_remediates": "해결하는",
   "pir_verb_targets": "표적으로 하는",
-  "pir_verb_uses": "사용하는"
+  "pir_verb_uses": "사용하는",
+  "This scoring rule no longer applies to the flagged entity types: edit or remove it.": "This scoring rule no longer applies to the flagged entity types: edit or remove it.",
+  "Enter a whole number other than 0": "Enter a whole number other than 0"
 }

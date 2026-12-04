@@ -28,6 +28,9 @@ import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
 import PirReviewStep from './PirReviewStep';
 import PirScoringStep from './PirScoringStep';
+import { usePirRelationSchema } from './PirScoringRuleEditor';
+import { type PirRelationMapping, staleScoringRules } from './pir-scoring-rules';
+import { THREAT_LANDSCAPE_SUBJECT_TYPES } from './pir-threat-landscape';
 import PirTypeChoice from './PirTypeChoice';
 
 type PirCreationStep = 'type' | 'general' | 'criteria' | 'scoring' | 'review';
@@ -100,6 +103,38 @@ const invalidWeightPaths = (values: PirCreationFormData): string[] => {
 };
 
 /**
+ * Finds the criteria holding saved scoring rules that no longer apply to the flagged types.
+ *
+ * @param values The values of the form.
+ * @param allTypes The entity types of the platform.
+ * @param mapping The relationships the platform allows between two types.
+ * @returns The Formik paths of the scoring rules of these criteria.
+ */
+const staleScoringRulePaths = (values: PirCreationFormData, allTypes: string[], mapping: PirRelationMapping): string[] => {
+  if (values.pir_type === 'THREAT_LANDSCAPE') {
+    const criteria = [...values.sectors, ...values.locations]
+      .map(({ value }) => ({ id: value, scoring_rules: values.tl_scoring[value]?.scoring_rules ?? [] }));
+    return Object.keys(staleScoringRules(criteria, THREAT_LANDSCAPE_SUBJECT_TYPES, allTypes, mapping))
+      .map((id) => `tl_scoring.${id}.scoring_rules`);
+  }
+  const stale = staleScoringRules(values.items, values.subject_types, allTypes, mapping);
+  return values.items.flatMap((item, index) => (stale[item.id] ? [`items.${index}.scoring_rules`] : []));
+};
+
+/**
+ * Tells if the items have errors of the criteria step (their rules), leaving aside the weights and scoring rules of
+ * the scoring step.
+ *
+ * @param itemErrors The errors of the items.
+ * @returns True when the criteria step has errors.
+ */
+const hasCriteriaErrors = (itemErrors: unknown): boolean => {
+  if (typeof itemErrors === 'string') return true;
+  if (!Array.isArray(itemErrors)) return false;
+  return itemErrors.some((error) => typeof error === 'string' || (!!error && typeof error === 'object' && 'rules' in error));
+};
+
+/**
  * Form creating a PIR, step by step: its type, its general settings (the targets of a threat landscape PIR and the
  * flagged types of a custom PIR included), then the rules and groups of rules of a custom PIR, the weight and scoring
  * rules of each criterion, and a read-only review before creating. The errors of a step show once the user
@@ -115,6 +150,7 @@ const PirCreationForm = ({
   onSubmit,
 }: PirCreationFormProps) => {
   const { t_i18n } = useFormatter();
+  const { allTypes, mapping } = usePirRelationSchema();
   const [step, setStep] = useState(0);
   // The user tried to leave the current step with errors: they show, and follow the changes.
   const [showErrors, setShowErrors] = useState(false);
@@ -241,14 +277,17 @@ const PirCreationForm = ({
     <Formik<PirCreationFormData>
       validationSchema={validation}
       // The items need at least one rule, and filters in each rule; Formik merges these errors with the schema ones.
-      // The weights of the scoring step are integers of at least 1.
+      // The weights of the scoring step are integers of at least 1, and its saved scoring rules still apply.
       validate={(values) => {
         const itemErrors = values.pir_type === 'THREAT_CUSTOM'
           ? Object.entries(validateItems(values.items))
               .reduce<FormikErrors<PirCreationFormData>>((errors, [path, message]) => setIn(errors, path, itemMessages[message] ?? message), {})
           : {};
-        return invalidWeightPaths(values)
+        const weightErrors = invalidWeightPaths(values)
           .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('Weight must be at least 1')), itemErrors);
+        // Saved scoring rules the flagged types changed since: the API refuses them.
+        return staleScoringRulePaths(values, allTypes, mapping)
+          .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('This scoring rule no longer applies to the flagged entity types: edit or remove it.')), weightErrors);
       }}
       initialValues={initialValues}
       onSubmit={onSubmit}
@@ -269,7 +308,11 @@ const PirCreationForm = ({
          */
         const checkStep = (errors: FormikErrors<PirCreationFormData>) => {
           const fields = stepFields(currentStep, values.pir_type);
-          if (fields.some((field) => errors[field])) {
+          // The criteria step stops on the errors of its rules only: the weights and scoring rules are the scoring step's.
+          const blocked = currentStep === 'criteria'
+            ? hasCriteriaErrors(errors.items)
+            : fields.some((field) => errors[field]);
+          if (blocked) {
             setShowErrors(true);
             setTouched(Object.fromEntries(fields.map((field) => [field, true])), false);
             return false;

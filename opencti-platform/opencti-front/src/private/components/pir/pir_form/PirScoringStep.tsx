@@ -20,9 +20,9 @@ import { Box } from '@mui/material';
 import { useFormatter } from '../../../../components/i18n';
 import type { PirCreationFormData, PirCriterionScoringFormData } from './pir-form-utils';
 import { sentItemName } from './pir-items';
-import { emptyScoringRule, type PirScoringRuleFormData } from './pir-scoring-rules';
+import { emptyScoringRule, type PirScoringRuleFormData, staleScoringRules } from './pir-scoring-rules';
 import { THREAT_LANDSCAPE_SUBJECT_TYPES } from './pir-threat-landscape';
-import PirScoringRuleEditor, { usePirScoringRuleSentence } from './PirScoringRuleEditor';
+import PirScoringRuleEditor, { usePirRelationSchema, usePirScoringRuleSentence } from './PirScoringRuleEditor';
 
 // One criterion of the scoring step: a rule or group of a custom PIR, a sector or location of a threat landscape PIR.
 interface ScoringCard {
@@ -92,6 +92,9 @@ const PirScoringStep = ({ showErrors }: PirScoringStepProps) => {
   const [edits, setEdits] = useState<Record<string, { cardKey: string; rule: PirScoringRuleFormData }>>({});
   const flaggedTypes = values.pir_type === 'THREAT_LANDSCAPE' ? THREAT_LANDSCAPE_SUBJECT_TYPES : values.subject_types;
   const cards = scoringCards(values, errors as Record<string, unknown>, setFieldValue);
+  const { allTypes, mapping } = usePirRelationSchema();
+  // Saved rules the flagged types changed since: to edit or remove before going on.
+  const stale = staleScoringRules(cards.map((card) => ({ id: card.key, scoring_rules: card.scoring.scoring_rules })), flaggedTypes, allTypes, mapping);
 
   const edit = (cardKey: string, rule: PirScoringRuleFormData) => setEdits((previous) => ({ ...previous, [rule.id]: { cardKey, rule } }));
   const close = (ruleId: string) => setEdits(({ [ruleId]: _, ...rest }) => rest);
@@ -124,7 +127,7 @@ const PirScoringStep = ({ showErrors }: PirScoringStepProps) => {
             rule={rule}
             flaggedTypes={flaggedTypes}
             onChange={(next) => edit(card.key, next)}
-            onSave={() => save(rule)}
+            onSave={save}
             onCancel={() => close(rule.id)}
           />
         );
@@ -151,6 +154,11 @@ const PirScoringStep = ({ showErrors }: PirScoringStepProps) => {
                 <Box key={rule.id} sx={{ mt: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, px: 2, py: 1.5, display: 'flex', alignItems: 'center', gap: 2 }}>
                   <Box sx={{ flex: 1 }}>
                     <Text as="div" variant="content-compact-bold">{sentence(rule)}</Text>
+                    {(stale[card.key] ?? []).includes(rule.id) && (
+                      <Text as="div" variant="content-caption">
+                        <Box component="span" sx={{ color: 'error.main' }}>{t_i18n('This scoring rule no longer applies to the flagged entity types: edit or remove it.')}</Box>
+                      </Text>
+                    )}
                   </Box>
                   <Button type="button" priority="tertiary" size="sm" onClick={() => edit(card.key, rule)}>{t_i18n('Edit')}</Button>
                   <IconButton

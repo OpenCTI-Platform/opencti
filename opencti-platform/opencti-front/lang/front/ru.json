@@ -7147,7 +7147,6 @@
   "Choose a condition…": "Выберите условие…",
   "has a property…": "имеет свойство…",
   "is linked to…": "связан с…",
-  "The adjustment cannot be 0": "The adjustment cannot be 0",
   "Linked": "Связь",
   "Choose…": "Выберите…",
   "directly": "напрямую",
@@ -7222,5 +7221,7 @@
   "pir_verb_receives beacons from": "получает маяки от",
   "pir_verb_remediates": "устраняет",
   "pir_verb_targets": "атакует",
-  "pir_verb_uses": "использует"
+  "pir_verb_uses": "использует",
+  "This scoring rule no longer applies to the flagged entity types: edit or remove it.": "This scoring rule no longer applies to the flagged entity types: edit or remove it.",
+  "Enter a whole number other than 0": "Enter a whole number other than 0"
 }

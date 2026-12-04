@@ -7147,7 +7147,6 @@
   "Choose a condition…": "条件を選択…",
   "has a property…": "プロパティを持つ…",
   "is linked to…": "にリンクされている…",
-  "The adjustment cannot be 0": "The adjustment cannot be 0",
   "Linked": "リンク",
   "Choose…": "選択…",
   "directly": "直接",
@@ -7222,5 +7221,7 @@
   "pir_verb_receives beacons from": "からビーコンを受信する",
   "pir_verb_remediates": "修正する",
   "pir_verb_targets": "標的にする",
-  "pir_verb_uses": "使用する"
+  "pir_verb_uses": "使用する",
+  "This scoring rule no longer applies to the flagged entity types: edit or remove it.": "This scoring rule no longer applies to the flagged entity types: edit or remove it.",
+  "Enter a whole number other than 0": "Enter a whole number other than 0"
 }
