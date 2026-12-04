@@ -12,7 +12,7 @@ import { buildRefRelationKey } from '../../../schema/general';
 import { controlUserConfidenceAgainstElement } from '../../../utils/confidence-level';
 import { internalLoadById } from '../../../database/middleware-loader';
 import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../../case/case-rfi/case-rfi-types';
-import { UnsupportedError } from '../../../config/errors';
+import { InternalError, UnsupportedError } from '../../../config/errors';
 
 /**
  * Resolves dynamic authorized member keys (AUTHOR, CREATORS, ASSIGNEES, PARTICIPANTS)
@@ -114,7 +114,7 @@ export const ActionRegistry: Record<string, ActionFunction> = {
     // Actions run as the workflow manager; sharing must use the rights of the user who fired the transition.
     const user = (executionContext as any).triggeringUser;
     if (!user || isInternalUser(user)) {
-      throw UnsupportedError('shareRequestedEntities requires the user who decided the request', { id: entity?.id });
+      throw InternalError('shareRequestedEntities requires the user who decided the request', { id: entity?.id });
     }
     if (entity?.entity_type !== ENTITY_TYPE_CONTAINER_CASE_RFI || !entity.x_opencti_request_access) {
       throw UnsupportedError('shareRequestedEntities is only available on request access RFIs', { id: entity?.id });
