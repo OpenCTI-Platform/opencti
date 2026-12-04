@@ -18,6 +18,7 @@ import type { FieldOption } from '../../../../utils/field';
 import { PirAddInput } from './__generated__/PirCreationMutation.graphql';
 import type { PirUpdateInput } from './__generated__/PirEditionUpdateMutation.graphql';
 import { criteriaToItems, itemsToCriteria, type PirCriterionData } from './pir-items';
+import { relationshipRuleToRegardingOf } from './pir-regarding-of';
 import type { PirScoringRuleFormData } from './pir-scoring-rules';
 import { criteriaToThreatLandscape, THREAT_LANDSCAPE_SUBJECT_TYPES, threatLandscapeToCriteria } from './pir-threat-landscape';
 
@@ -31,7 +32,7 @@ export interface PirRuleFormData {
 
 export type { PirScoringRuleFormData } from './pir-scoring-rules';
 
-// The weight and the scoring rules of a criterion, set by the scoring step.
+// The score (stored as the weight of the criterion) and the scoring rules of a criterion, set by the scoring step.
 export interface PirCriterionScoringFormData {
   weight: number;
   scoring_rules: PirScoringRuleFormData[];
@@ -72,6 +73,8 @@ export interface PirCreationFormData {
   // Threat landscape PIR edited: the id of the stored criterion of each sector and location, by its id (a target added
   // has none).
   tl_ids?: Record<string, string>;
+  // The user edited a score (an edited PIR counts as edited): adding or removing a rule no longer splits 100 again.
+  scores_edited?: boolean;
 }
 
 /**
@@ -190,6 +193,7 @@ export const pirToFormData = (pir: PirStoredData, targets: PirTargets = {}): Pir
       items: [],
       tl_scoring: scoring,
       tl_ids: ids,
+      scores_edited: true,
     };
   }
   return {
@@ -200,6 +204,7 @@ export const pirToFormData = (pir: PirStoredData, targets: PirTargets = {}): Pir
     locations: [],
     items: criteriaToItems(pir.pir_criteria, targets),
     tl_scoring: {},
+    scores_edited: true,
   };
 };
 
@@ -210,7 +215,11 @@ export const pirToFormData = (pir: PirStoredData, targets: PirTargets = {}): Pir
  * @param data The form data.
  * @returns The criteria input.
  */
-const comparableCriteria = (data: PirCreationFormData): string => JSON.stringify(pirFormDataToMutationInput(data).pir_criteria);
+const comparableCriteria = (data: PirCreationFormData): string => {
+  // A rule saved as a relationship rule reads as the "In regards of" filter the user wrote, as the form loads it.
+  const items = data.items.map((item) => ({ ...item, rules: item.rules.map(relationshipRuleToRegardingOf) }));
+  return JSON.stringify(pirFormDataToMutationInput({ ...data, items }).pir_criteria);
+};
 
 /**
  * Tells if the criteria of the form (flagged types, sectors and locations, weights and scoring rules included)

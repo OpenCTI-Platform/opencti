@@ -14,22 +14,26 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import Button from '@common/button/Button';
-import { Alert } from '@filigran/design-system';
+import { Alert, Paper } from '@filigran/design-system';
 import { Box, Stack } from '@mui/material';
-import { Form, Formik, FormikErrors, FormikHelpers, FormikProps, setIn } from 'formik';
-import React, { useRef, useState } from 'react';
+import { Form, Formik, FormikErrors, FormikHelpers, FormikProps, setIn, useFormikContext } from 'formik';
+import React, { useEffect, useRef, useState } from 'react';
+import { graphql } from 'react-relay';
 import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
+import { fetchQuery } from '../../../../relay/environment';
 import { pirRecheckAlertText } from '../pir-page-utils';
 import useAuth from '../../../../utils/hooks/useAuth';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { getAvailableFilterKeysForEntityTypes, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import { PirCreationFormRegardingOfTypesQuery } from './__generated__/PirCreationFormRegardingOfTypesQuery.graphql';
 import { findDeeperPirCondition, hasDynamicRegardingOfWithCondition, hasRecheckChanges, PirCreationFormData, PirFormType } from './pir-form-utils';
 import { newPirItem, rulesWithUnavailableKeys, validateItems } from './pir-items';
+import { regardingOfIds, withRelationshipRules } from './pir-regarding-of';
+import { nextScores } from './pir-scores';
 import PirCriteriaStep from './PirCriteriaStep';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
-import PirReviewStep from './PirReviewStep';
 import { ruleFilterEntityTypes } from './PirRuleField';
 import PirScoringStep from './PirScoringStep';
 import { usePirRelationSchema } from './PirScoringRuleEditor';
@@ -37,21 +41,34 @@ import { type PirRelationMapping, staleScoringRules } from './pir-scoring-rules'
 import { THREAT_LANDSCAPE_SUBJECT_TYPES } from './pir-threat-landscape';
 import PirTypeChoice from './PirTypeChoice';
 
-type PirCreationStep = 'type' | 'general' | 'criteria' | 'scoring' | 'review';
+type PirCreationStep = 'general' | 'criteria' | 'scoring';
 
-// The steps of each type of PIR: a threat landscape PIR has its targets in its general settings.
+// The steps of each type of PIR, after the type is chosen: a threat landscape PIR has its targets in its general
+// settings, and no criteria step.
 const PIR_STEPS: Record<PirFormType, PirCreationStep[]> = {
-  THREAT_LANDSCAPE: ['type', 'general', 'scoring', 'review'],
-  THREAT_CUSTOM: ['type', 'general', 'criteria', 'scoring', 'review'],
+  THREAT_LANDSCAPE: ['general', 'scoring'],
+  THREAT_CUSTOM: ['general', 'criteria', 'scoring'],
 };
 
 const STEP_LABELS: Record<PirCreationStep, string> = {
-  type: 'Type',
   general: 'General settings',
   criteria: 'Criteria',
-  scoring: 'Scoring',
-  review: 'Review',
+  scoring: 'Scoring and review',
 };
+
+// The types of the entities the "In regards of" rules name, to save each rule as the relationship rule it maps to.
+const regardingOfTypesQuery = graphql`
+  query PirCreationFormRegardingOfTypesQuery($filters: FilterGroup, $count: Int) {
+    stixCoreObjects(filters: $filters, first: $count) {
+      edges {
+        node {
+          id
+          entity_type
+        }
+      }
+    }
+  }
+`;
 
 /**
  * The fields a step holds, checked before leaving it.
@@ -64,19 +81,16 @@ const stepFields = (step: PirCreationStep, pirType: PirFormType): (keyof PirCrea
   if (step === 'general') {
     return pirType === 'THREAT_LANDSCAPE'
       ? ['name', 'description', 'pir_rescan_days', 'sectors', 'locations', 'confidence']
-      : ['name', 'description', 'pir_rescan_days', 'subject_types', 'confidence'];
+      : ['name', 'description', 'pir_rescan_days', 'subject_types'];
   }
   if (step === 'criteria') {
     return ['items'];
   }
-  if (step === 'scoring') {
-    return pirType === 'THREAT_LANDSCAPE' ? ['tl_scoring'] : ['items'];
-  }
-  return ['pir_type'];
+  return pirType === 'THREAT_LANDSCAPE' ? ['tl_scoring'] : ['items'];
 };
 
 interface PirCreationFormProps {
-  // Create by default; edit leaves the type step out, starts from initialValues and saves.
+  // Create by default; edit leaves the type choice out, starts from initialValues and saves.
   mode?: 'create' | 'edit';
   // The PIR edited, as form data.
   initialValues?: PirCreationFormData;
@@ -85,19 +99,57 @@ interface PirCreationFormProps {
 }
 
 /**
- * Tells if a weight is valid: an integer of at least 1.
+ * Keeps the scores of the rules and groups (or of the sectors and locations) in step with their list: while the user
+ * has not edited a score, adding or removing one splits 100 again between all; once a score was edited, the scores
+ * stay and a new one gets 100 divided by the new count. Renders nothing.
+ */
+const PirScoreSplitter = () => {
+  const { values, setFieldValue } = useFormikContext<PirCreationFormData>();
+  const isLandscape = values.pir_type === 'THREAT_LANDSCAPE';
+  const keys = isLandscape
+    ? [...values.sectors, ...values.locations].map(({ value }) => value)
+    : values.items.map(({ id }) => id);
+  // The keys the scores were last given for, null before the first render.
+  const previous = useRef<string[] | null>(null);
+
+  useEffect(() => {
+    const known = previous.current;
+    previous.current = keys;
+    // An edited PIR opens with its stored scores.
+    if (known === null && values.scores_edited) {
+      return;
+    }
+    const scoreOf = (key: string) => (isLandscape
+      ? values.tl_scoring[key]?.weight
+      : values.items.find(({ id }) => id === key)?.weight);
+    const scores = nextScores(keys.map((key) => (known?.includes(key) ? scoreOf(key) : undefined)), !!values.scores_edited);
+    if (isLandscape) {
+      setFieldValue('tl_scoring', {
+        ...values.tl_scoring,
+        ...Object.fromEntries(keys.map((key, index) => [key, { weight: scores[index], scoring_rules: values.tl_scoring[key]?.scoring_rules ?? [] }])),
+      }, false);
+    } else {
+      setFieldValue('items', values.items.map((item, index) => ({ ...item, weight: scores[index] })), false);
+    }
+  }, [values.pir_type, keys.join('\n')]);
+
+  return null;
+};
+
+/**
+ * Tells if a score is valid: an integer of at least 1.
  *
- * @param weight The weight.
+ * @param weight The score.
  * @returns True when valid.
  */
 const isValidWeight = (weight: number) => Number.isInteger(weight) && weight >= 1;
 
 /**
- * Checks the weights of the scoring step: the items of a custom PIR, the sectors and locations of a threat landscape
+ * Checks the scores of the scoring step: the items of a custom PIR, the sectors and locations of a threat landscape
  * PIR.
  *
  * @param values The values of the form.
- * @returns The Formik paths of the invalid weights.
+ * @returns The Formik paths of the invalid scores.
  */
 const invalidWeightPaths = (values: PirCreationFormData): string[] => {
   if (values.pir_type === 'THREAT_LANDSCAPE') {
@@ -141,18 +193,19 @@ const hasCriteriaErrors = (itemErrors: unknown): boolean => {
 };
 
 /**
- * Form creating a PIR, step by step: its type, its general settings (the targets of a threat landscape PIR and the
- * flagged types of a custom PIR included), then the rules and groups of rules of a custom PIR, the weight and scoring
- * rules of each criterion, and a read-only review before creating. The errors of a step show once the user
- * tried to leave it.
+ * Form creating a PIR: first its type, on a screen of its own, then step by step its general settings (the targets of
+ * a threat landscape PIR and the flagged types of a custom PIR included), the rules and groups of rules of a custom
+ * PIR, and last the rules read back with the score and scoring rules of each, before creating. The errors of a step
+ * show once the user tried to leave it.
  *
- * In edit mode, the type step is left out, the form starts from the PIR edited, and the general settings and the
- * review warn when saving re-checks the look-back period.
+ * In edit mode, the type choice is left out, the form starts from the PIR edited, and every step warns when saving
+ * re-checks the look-back period.
  *
  * @param props.mode Create (default) or edit.
  * @param props.initialValues The PIR edited, as form data (edit mode).
  * @param props.onCancel Closes the form without creating anything.
- * @param props.onSubmit Receives the plain form data, criteria and rule filters included.
+ * @param props.onSubmit Receives the plain form data, criteria and rule filters included; an "In regards of" rule
+ * is already turned into the relationship rule it maps to.
  */
 const PirCreationForm = ({
   mode = 'create',
@@ -176,6 +229,8 @@ const PirCreationForm = ({
     const availableKeys = getAvailableFilterKeysForEntityTypes(filterKeysSchema, ruleFilterEntityTypes('entity', values.subject_types), true);
     return rulesWithUnavailableKeys(values.items, availableKeys);
   };
+  // The type is chosen on a screen of its own, before the steps; an edited PIR keeps its type.
+  const [typeChosen, setTypeChosen] = useState(isEdit);
   const [step, setStep] = useState(0);
   // The user tried to leave the current step with errors: they show, and follow the changes.
   const [showErrors, setShowErrors] = useState(false);
@@ -196,6 +251,35 @@ const PirCreationForm = ({
     setShowErrors(false);
     setFocusItemId(null);
     setStep(index);
+  };
+
+  /**
+   * Turns the "In regards of" rules into the relationship rules they map to, the types of the entities they name
+   * fetched first, then hands the data over.
+   *
+   * @param values The values of the form.
+   * @param helpers The Formik helpers.
+   */
+  const submit = async (values: PirCreationFormData, helpers: FormikHelpers<PirCreationFormData>) => {
+    if (values.pir_type !== 'THREAT_CUSTOM') {
+      onSubmit(values, helpers);
+      return;
+    }
+    const ids = regardingOfIds(values.items);
+    let typesById: Record<string, string> = {};
+    if (ids.length > 0) {
+      try {
+        const data = await fetchQuery<PirCreationFormRegardingOfTypesQuery>(regardingOfTypesQuery, {
+          filters: { mode: 'and', filterGroups: [], filters: [{ key: ['ids'], values: ids }] },
+          count: ids.length,
+        }).toPromise();
+        typesById = Object.fromEntries((data?.stixCoreObjects?.edges ?? []).map(({ node }) => [node.id, node.entity_type]));
+      } catch {
+        // Without the types, the rules stay "In regards of" rules, which flag the same entities.
+        typesById = {};
+      }
+    }
+    onSubmit({ ...values, items: withRelationshipRules(values.items, values.subject_types, typesById, allTypes, mapping) }, helpers);
   };
 
   // The rules of the items: empty filters and an empty list are checked by validateItems.
@@ -290,7 +374,7 @@ const PirCreationForm = ({
   }, [['sectors', 'locations']]);
 
   const initialValues: PirCreationFormData = editedValues ?? {
-    pir_type: 'THREAT_LANDSCAPE',
+    pir_type: 'THREAT_CUSTOM',
     name: '',
     description: '',
     pir_rescan_days: 30,
@@ -301,6 +385,7 @@ const PirCreationForm = ({
     // The criteria step starts with one empty rule.
     items: [newPirItem('rule')],
     tl_scoring: {},
+    scores_edited: false,
   };
 
   return (
@@ -308,14 +393,14 @@ const PirCreationForm = ({
       innerRef={formikRef}
       validationSchema={validation}
       // The items need at least one rule, and filters in each rule; Formik merges these errors with the schema ones.
-      // The weights of the scoring step are integers of at least 1, and its saved scoring rules still apply.
+      // The scores of the scoring step are integers of at least 1, and its saved scoring rules still apply.
       validate={(values) => {
         const itemErrors = values.pir_type === 'THREAT_CUSTOM'
           ? Object.entries(validateItems(values.items))
               .reduce<FormikErrors<PirCreationFormData>>((errors, [path, message]) => setIn(errors, path, itemMessages[message] ?? message), {})
           : {};
         const weightErrors = invalidWeightPaths(values)
-          .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('Weight must be at least 1')), itemErrors);
+          .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('Score must be at least 1')), itemErrors);
         // Saved scoring rules the flagged types changed since: the API refuses them.
         const staleErrors = staleScoringRulePaths(values, allTypes, mapping)
           .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('This scoring rule no longer applies to the flagged entity types: edit or remove it.')), weightErrors);
@@ -324,26 +409,36 @@ const PirCreationForm = ({
           .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('This rule uses filters the flagged entity types no longer offer: edit or remove them.')), staleErrors);
       }}
       initialValues={initialValues}
-      onSubmit={onSubmit}
+      onSubmit={submit}
       // Errors show once the user tried to leave the step, then follow the changes.
       validateOnBlur={false}
       validateOnChange={showErrors}
     >
       {({ values, isSubmitting, validateForm, setTouched, submitForm }) => {
-        // The type of a PIR is not edited.
-        const steps = PIR_STEPS[values.pir_type].filter((key) => !isEdit || key !== 'type');
+        if (!typeChosen) {
+          return (
+            <Form>
+              <PirScoreSplitter />
+              <Paper padding={24}>
+                <PirTypeChoice />
+              </Paper>
+              <Box sx={{ display: 'flex', justifyContent: 'flex-end', mt: 3 }}>
+                <Button onClick={() => setTypeChosen(true)}>{t_i18n('Next')}</Button>
+              </Box>
+            </Form>
+          );
+        }
+        const steps = PIR_STEPS[values.pir_type];
         const currentStep = steps[step];
         const isLastStep = step === steps.length - 1;
         // The flagged types changed under rules or scoring rules that no longer fit them: they must be fixed first.
         const blockedByTypes = unavailableKeyPaths(values).length > 0 || staleScoringRulePaths(values, allTypes, mapping).length > 0;
         // Saving the edit re-checks the look-back period.
-        const recheckAlert = isEdit && editedValues && hasRecheckChanges(editedValues, values) && (currentStep === 'general' || currentStep === 'review')
+        const recheckAlert = isEdit && editedValues && hasRecheckChanges(editedValues, values)
           ? (
-              <Alert
-                severity="warning"
-                title={pirRecheckAlertText(Number(values.pir_rescan_days), t_i18n)}
-                style={{ marginTop: 16 }}
-              />
+              <Box sx={{ mt: 2 }}>
+                <Alert severity="warning" title={pirRecheckAlertText(Number(values.pir_rescan_days), t_i18n)} />
+              </Box>
             )
           : null;
 
@@ -355,7 +450,7 @@ const PirCreationForm = ({
          */
         const checkStep = (errors: FormikErrors<PirCreationFormData>) => {
           const fields = stepFields(currentStep, values.pir_type);
-          // The criteria step stops on the errors of its rules only: the weights and scoring rules are the scoring step's.
+          // The criteria step stops on the errors of its rules only: the scores and scoring rules are the last step's.
           const blocked = currentStep === 'criteria'
             ? hasCriteriaErrors(errors.items)
             : fields.some((field) => errors[field]);
@@ -367,9 +462,11 @@ const PirCreationForm = ({
           return true;
         };
 
-        // Back from the review to the criteria step, on one item.
-        const editItem = (itemId: string) => {
-          goToStep(steps.indexOf('criteria'));
+        // Back from the read-back to the criteria step, on one item; a threat landscape PIR has its targets in its
+        // general settings.
+        const editItem = (itemId: string | null) => {
+          const criteriaStep = steps.indexOf('criteria');
+          goToStep(criteriaStep >= 0 ? criteriaStep : 0);
           setFocusItemId(itemId);
         };
 
@@ -386,6 +483,12 @@ const PirCreationForm = ({
           submitForm();
         };
 
+        const back = (
+          <Button variant="secondary" onClick={() => goToStep(step - 1)}>
+            {t_i18n('Back')}
+          </Button>
+        );
+
         return (
           // Escape closes a select or picker of the steps, never the drawer with the steps done: their popups are
           // portals, whose key events still bubble here through React.
@@ -394,7 +497,7 @@ const PirCreationForm = ({
               if (event.key === 'Escape') event.stopPropagation();
             }}
           >
-            <Stack sx={{ gap: 2 }}>
+            <Stack sx={{ gap: 2.5 }}>
               <PirCreationFormStepper
                 steps={steps.map((key) => t_i18n(STEP_LABELS[key]))}
                 step={step}
@@ -402,38 +505,44 @@ const PirCreationForm = ({
               />
 
               <Form>
-                {recheckAlert}
-                {currentStep === 'type' && <PirTypeChoice />}
-                {currentStep === 'general' && <PirCreationFormGeneralSettings pirType={values.pir_type} mode={mode} />}
-                {currentStep === 'criteria' && <PirCriteriaStep showErrors={showErrors} focusItemId={focusItemId} />}
-                {currentStep === 'scoring' && <PirScoringStep showErrors={showErrors} />}
-                {currentStep === 'review' && (
-                  <PirReviewStep values={values} onEditItem={editItem} onEditGeneral={() => goToStep(steps.indexOf('general'))} />
+                <PirScoreSplitter />
+                {currentStep === 'general' && (
+                  <Paper padding={24}>
+                    <PirCreationFormGeneralSettings pirType={values.pir_type} mode={mode} />
+                  </Paper>
                 )}
+                {currentStep === 'criteria' && (
+                  <Paper padding={24}>
+                    <PirCriteriaStep showErrors={showErrors} focusItemId={focusItemId} />
+                  </Paper>
+                )}
+                {currentStep === 'scoring' && <PirScoringStep showErrors={showErrors} onEditItem={editItem} />}
+                {recheckAlert}
               </Form>
             </Stack>
 
-            <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 3 }}>
-              <Button variant="secondary" onClick={onCancel}>
-                {t_i18n('Cancel')}
-              </Button>
-              {step > 0 && (
-                <Button variant="secondary" onClick={() => goToStep(step - 1)}>
-                  {t_i18n('Back')}
-                </Button>
-              )}
-              {isLastStep
-                ? (
-                    <Button onClick={create} disabled={isSubmitting || blockedByTypes}>
-                      {isEdit ? t_i18n('Save') : t_i18n('Create')}
-                    </Button>
-                  )
-                : (
+            {isLastStep
+              ? (
+                  <>
+                    <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 2 }}>
+                      <Button variant="secondary" onClick={onCancel}>
+                        {t_i18n('Cancel')}
+                      </Button>
+                      <Button onClick={create} disabled={isSubmitting || blockedByTypes}>
+                        {isEdit ? t_i18n('Save') : t_i18n('Create')}
+                      </Button>
+                    </Box>
+                    {step > 0 && <Box sx={{ mt: 2 }}>{back}</Box>}
+                  </>
+                )
+              : (
+                  <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 1, mt: 3 }}>
+                    {step > 0 ? back : <span />}
                     <Button onClick={next}>
                       {t_i18n('Next')}
                     </Button>
-                  )}
-            </Box>
+                  </Box>
+                )}
           </Box>
         );
       }}

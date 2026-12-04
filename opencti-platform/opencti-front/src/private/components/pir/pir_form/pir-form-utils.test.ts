@@ -11,6 +11,7 @@ import {
   pirFormDataToUpdateInput,
 } from './pir-form-utils';
 import { threatLandscapeToCriteria } from './pir-threat-landscape';
+import { regardingOfToRelationshipRule } from './pir-regarding-of';
 
 describe('PIR form utils', () => {
   describe('pirFormDataToMutationInput()', () => {
@@ -416,6 +417,28 @@ describe('PIR edit', () => {
         }],
       };
       expect(hasRecheckChanges(custom, regenerated)).toBe(false);
+    });
+
+    it('is false when an "In regards of" rule is sent as the relationship rule it maps to', () => {
+      const regarding = {
+        ...custom,
+        items: [{
+          ...custom.items[0],
+          rules: [{
+            kind: 'entity' as const,
+            filters: {
+              id: 'group-2',
+              mode: 'and',
+              filters: [{ id: 'filter-2', key: 'regardingOf', operator: 'eq', mode: 'and', values: [{ key: 'id', values: ['finance-id'] }, { key: 'relationship_type', values: ['targets'] }] }],
+              filterGroups: [],
+            },
+          }],
+        }],
+      };
+      const sent = { ...regarding, items: [{ ...regarding.items[0], rules: [regardingOfToRelationshipRule(regarding.items[0].rules[0], 'from')] }] };
+      expect(sent.items[0].rules[0].kind).toBe('relationship');
+      expect(hasRecheckChanges(regarding, sent)).toBe(false);
+      expect(pirFormDataToUpdateInput(regarding, sent)).not.toHaveProperty('pir_criteria');
     });
 
     it('is true when the look-back period changes', () => {

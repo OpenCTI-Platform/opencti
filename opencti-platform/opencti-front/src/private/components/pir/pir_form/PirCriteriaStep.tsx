@@ -15,7 +15,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import React, { useEffect } from 'react';
 import { useFormikContext } from 'formik';
-import { Button, Icon, Text } from '@filigran/design-system';
+import { Button, Chip, Icon, Text } from '@filigran/design-system';
 import { Box } from '@mui/material';
 import { useFormatter } from '../../../../components/i18n';
 import type { PirCreationFormData, PirItemFormData } from './pir-form-utils';
@@ -29,8 +29,9 @@ interface PirCriteriaStepProps {
 }
 
 /**
- * Criteria step of a custom PIR: the rules (joined with OR) and the groups of rules (joined with AND) that flag
- * entities of the flagged types. Each rule or group is a criterion of the PIR.
+ * Criteria step of a custom PIR: its type and the types it flags (locked, chosen in the general settings), then the
+ * rules (joined with OR) and the groups of rules (joined with AND) that flag entities of the flagged types. Each rule
+ * or group is a criterion of the PIR.
  *
  * @param props.showErrors The user tried to leave the step: the errors show.
  * @param props.focusItemId The item to scroll to when the step opens.
@@ -71,9 +72,44 @@ const PirCriteriaStep = ({ showErrors, focusItemId = null }: PirCriteriaStepProp
     });
   };
 
+  const typeLabels = subjectTypes.map((type) => t_i18n(`entity_${type}`));
+
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', mt: 3 }}>
-      <Text as="div" variant="title-sm" style={{ marginBottom: 4 }}>{t_i18n('Rules')}</Text>
+    <Box sx={{ display: 'flex', flexDirection: 'column' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          alignItems: 'center',
+          gap: 1.5,
+          px: 1.75,
+          py: 1.25,
+          mb: 2.5,
+          borderRadius: 1,
+          bgcolor: 'action.hover',
+        }}
+      >
+        <Text as="span" variant="content-caption">
+          <Box component="span" sx={{ color: 'text.secondary' }}>{t_i18n('PIR type')}</Box>
+        </Text>
+        <Text as="span" variant="content-compact-bold">{t_i18n('Custom PIR')}</Text>
+        <Box sx={{ flex: 1 }} />
+        <Text as="span" variant="content-caption">
+          <Box component="span" sx={{ color: 'text.secondary' }}>{t_i18n('Chosen in step 1, General settings')}</Box>
+        </Text>
+      </Box>
+      <Text as="div" variant="title-sm" style={{ marginBottom: 8 }}>{t_i18n('What this PIR flags')}</Text>
+      <Text as="p" variant="content-caption" style={{ marginBottom: 8 }}>
+        <Box component="span" sx={{ color: 'text.secondary' }}>
+          {t_i18n('Custom PIRs flag {types}. Each rule below describes which entities to flag.', { values: { types: typeLabels.join(', ') } })}
+        </Box>
+      </Text>
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 1, mb: 3 }}>
+        <Text as="span" variant="content-compact">{t_i18n('Flag')}</Text>
+        {typeLabels.map((label) => (
+          <Chip key={label} label={label} startIcon={<Icon name="lock" size={16} aria-hidden />} />
+        ))}
+      </Box>
+      <Text as="div" variant="title-sm" style={{ marginBottom: 8 }}>{t_i18n('Rules')}</Text>
       <Text as="p" variant="content-caption" style={{ marginBottom: 12 }}>
         <Box component="span" sx={{ color: 'text.secondary' }}>
           {t_i18n('Entities are flagged when they match any rule or group: rules are joined with OR. To require several rules at once, put them in a group: rules in a group are joined with AND.')}

@@ -15,11 +15,12 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import { Field } from 'formik';
+import { Box } from '@mui/material';
 import React, { useMemo } from 'react';
 import ConfidenceField from '@components/common/form/ConfidenceField';
 import LocationField from '@components/common/form/LocationField';
 import SectorField from '@components/common/form/SectorField';
-import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
+import TextareaField from '../../../../components/TextareaField';
 import ComboboxField from '../../../../components/ComboboxField';
 import { useFormatter } from '../../../../components/i18n';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
@@ -28,11 +29,11 @@ import TextField from '../../../../components/TextField';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import type { PirFormType } from './pir-form-utils';
 
-// The look-back periods the user can pick (days), the review step reads them back.
-export const PIR_LOOK_BACK_OPTIONS = [
+// The look-back periods the user can pick (days).
+const PIR_LOOK_BACK_OPTIONS = [
   { value: 0, label: 'No rescan' },
   { value: 1, label: '1 day' },
-  { value: 30, label: '1 month' },
+  { value: 30, label: '30 days' },
   { value: 182, label: '6 months' },
 ];
 
@@ -43,8 +44,9 @@ interface PirCreationFormGeneralSettingsProps {
 }
 
 /**
- * General settings step of the PIR creation form: name, description and rescan period, the flagged entity types of a
- * custom PIR or the targeted locations and sectors of a threat landscape PIR, then the minimum confidence.
+ * General settings step of the PIR creation form: name and look-back period, description, then the flagged entity
+ * types of a custom PIR, or the targeted locations and sectors and the minimum confidence of a threat landscape PIR
+ * (a custom PIR keeps the default minimum confidence).
  *
  * In edit mode, the fixed flagged types of a threat landscape PIR show disabled, and the minimum confidence, which an
  * edit does not change, is read-only.
@@ -66,48 +68,51 @@ const PirCreationFormGeneralSettings = ({ pirType, mode = 'create' }: PirCreatio
 
   return (
     <>
-      <Field
-        name="name"
-        required
-        component={TextField}
-        variant="outlined"
-        label={t_i18n('Name')}
-        className="mt-5"
-      />
-      <Field
-        component={MarkdownField}
-        name="description"
-        label={t_i18n('Description')}
-        rows="4"
-        style={fieldSpacingContainerStyle}
-      />
-      <Field
-        component={SelectFieldFds}
-        required
-        variant="outlined"
-        name="pir_rescan_days"
-        label={t_i18n('Look-back period (days)')}
-        fullWidth={true}
-        containerstyle={{ marginTop: 20, width: '100%' }}
-        helpertext={t_i18n('Entities whose matching data changed in this period are flagged at creation.')}
-        numeric
-      >
-        {PIR_LOOK_BACK_OPTIONS.map(({ value, label }) => (
-          <SelectItem key={value} value={String(value)}>{t_i18n(label)}</SelectItem>
-        ))}
-      </Field>
-      {pirType === 'THREAT_CUSTOM' && (
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: 2, alignItems: 'start' }}>
         <Field
-          component={ComboboxField}
-          name="subject_types"
-          label={t_i18n('Flagged entity types')}
-          options={[...subjectTypeGroups.keys()]}
-          getOptionLabel={(type: string) => t_i18n(`entity_${type}`)}
-          groupBy={(type: string) => t_i18n(subjectTypeGroups.get(type) ?? '')}
-          style={fieldSpacingContainerStyle}
-          multiple
+          name="name"
           required
+          component={TextField}
+          variant="outlined"
+          label={t_i18n('Name')}
         />
+        <Field
+          component={SelectFieldFds}
+          variant="outlined"
+          name="pir_rescan_days"
+          label={t_i18n('Historic look back')}
+          fullWidth={true}
+          containerstyle={{ width: '100%' }}
+          numeric
+        >
+          {PIR_LOOK_BACK_OPTIONS.map(({ value, label }) => (
+            <SelectItem key={value} value={String(value)}>{t_i18n(label)}</SelectItem>
+          ))}
+        </Field>
+      </Box>
+      <Box sx={{ mt: 2 }}>
+        <Field
+          component={TextareaField}
+          name="description"
+          label={t_i18n('Description')}
+          minRows={3}
+          resize="vertical"
+        />
+      </Box>
+      {pirType === 'THREAT_CUSTOM' && (
+        <Box sx={{ mt: 2, width: '66.6%' }}>
+          <Field
+            component={ComboboxField}
+            name="subject_types"
+            label={t_i18n('Flagged types')}
+            placeholder={t_i18n('Add a type...')}
+            options={[...subjectTypeGroups.keys()]}
+            getOptionLabel={(type: string) => t_i18n(`entity_${type}`)}
+            groupBy={(type: string) => t_i18n(subjectTypeGroups.get(type) ?? '')}
+            multiple
+            required
+          />
+        </Box>
       )}
       {pirType === 'THREAT_LANDSCAPE' && isEdit && (
         <Tooltip>
@@ -145,15 +150,17 @@ const PirCreationFormGeneralSettings = ({ pirType, mode = 'create' }: PirCreatio
           />
         </>
       )}
-      <div style={{ overflow: 'hidden' }}>
-        <ConfidenceField
-          name="confidence"
-          label={t_i18n('Minimum confidence of the relationship')}
-          containerStyle={fieldSpacingContainerStyle}
-          helperText={t_i18n('Pir confidence...')}
-          disabled={isEdit}
-        />
-      </div>
+      {pirType === 'THREAT_LANDSCAPE' && (
+        <div style={{ overflow: 'hidden' }}>
+          <ConfidenceField
+            name="confidence"
+            label={t_i18n('Minimum confidence of the relationship')}
+            containerStyle={fieldSpacingContainerStyle}
+            helperText={t_i18n('Pir confidence...')}
+            disabled={isEdit}
+          />
+        </div>
+      )}
     </>
   );
 };

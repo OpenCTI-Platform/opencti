@@ -324,22 +324,29 @@ export const PirItemCard = ({ item, index, subjectTypes, showErrors, onChange, o
         <>
           {item.rules.map((rule, ruleIndex) => (
             <React.Fragment key={ruleKeys[ruleIndex]}>
-              {ruleIndex > 0 && <PirJoinDivider label={t_i18n('and')} primary />}
-              <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 1.5, bgcolor: 'background.paper' }}>
-                <Box sx={{ mb: 1 }}>
+              {ruleIndex > 0 && <PirJoinDivider label={t_i18n('and').toUpperCase()} primary />}
+              <Box sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 2, bgcolor: 'background.paper' }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1, minWidth: 0 }}>
                   <PirItemName
-                    name={rule.name ?? ''}
+                    name={rule.name || t_i18n('Rule without filters')}
                     onRename={(name) => onChange({
                       ...item,
                       rules: item.rules.map((current, position) => (position === ruleIndex ? renameRule(current, name) : current)),
                     })}
+                  />
+                  <Box sx={{ flex: 1 }} />
+                  <IconButton
+                    variant="default"
+                    priority="tertiary"
+                    aria-label={t_i18n('Remove rule')}
+                    onClick={() => removeGroupRule(ruleIndex)}
+                    icon={<Icon name="x" size={16} aria-hidden />}
                   />
                 </Box>
                 <PirRuleField
                   name={`items.${index}.rules.${ruleIndex}`}
                   subjectTypes={subjectTypes}
                   showErrors={showErrors}
-                  onRemove={() => removeGroupRule(ruleIndex)}
                 />
               </Box>
             </React.Fragment>

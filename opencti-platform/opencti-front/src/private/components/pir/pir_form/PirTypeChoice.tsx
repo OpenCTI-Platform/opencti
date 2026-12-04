@@ -16,6 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import React from 'react';
 import { useField } from 'formik';
 import { Box } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { Radio, RadioGroup, Text } from '@filigran/design-system';
 import { useFormatter } from '../../../../components/i18n';
 import type { PirFormType } from './pir-form-utils';
@@ -24,24 +25,24 @@ const PIR_TYPE_OPTIONS: { value: PirFormType; label: string; description: string
   {
     value: 'THREAT_LANDSCAPE',
     label: 'Threat landscape',
-    description: 'Flag the threats targeting your sectors and locations.',
+    description: 'Threats that target the locations and sectors you monitor. The same creation and data as today.',
   },
   {
     value: 'THREAT_CUSTOM',
     label: 'Custom PIR',
-    description: 'Choose the entity types to flag and the criteria they must match.',
+    description: 'Choose the entity types to flag, then set criteria with advanced search filters.',
   },
 ];
 
 /**
- * First step of the PIR creation: the type of PIR, one card per type.
+ * First screen of the PIR creation, before the steps: the type of PIR, one card per type.
  */
 const PirTypeChoice = () => {
   const { t_i18n } = useFormatter();
   const [{ value }, , { setValue }] = useField<PirFormType>('pir_type');
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
       <Text as="div" variant="title-sm" id="pir-type-label">
         {t_i18n('PIR type')}
       </Text>
@@ -49,7 +50,7 @@ const PirTypeChoice = () => {
         aria-labelledby="pir-type-label"
         value={value}
         onValueChange={(type) => setValue(type as PirFormType)}
-        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}
       >
         {PIR_TYPE_OPTIONS.map((option) => (
           // The whole card selects its type; the radio inside keeps the keyboard access.
@@ -59,6 +60,7 @@ const PirTypeChoice = () => {
             sx={{
               border: '1px solid',
               borderColor: value === option.value ? 'primary.main' : 'divider',
+              bgcolor: value === option.value ? (theme) => alpha(theme.palette.primary.main, 0.08) : undefined,
               borderRadius: 1,
               p: 2,
               cursor: 'pointer',

@@ -83,7 +83,7 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
         open={drawerOpen}
         onClose={handleCloseDrawer}
         size="large"
-        title={t_i18n('Create PIR')}
+        title={t_i18n('Create a requirement')}
         disableBackdropClose
       >
         {({ onClose }) => (

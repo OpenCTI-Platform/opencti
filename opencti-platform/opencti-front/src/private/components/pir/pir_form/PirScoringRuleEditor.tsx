@@ -17,6 +17,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { graphql } from 'react-relay';
 import {
   Button,
+  Alert,
   Combobox,
   ComboboxChips,
   ComboboxClear,
@@ -230,7 +231,9 @@ const PirScoringFilters = ({ value, entityTypes, onChange }: {
 
   return (
     <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-      <Filters helpers={helpers} availableFilterKeys={availableFilterKeys} searchContext={searchContext} />
+      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+        <Filters helpers={helpers} availableFilterKeys={availableFilterKeys} searchContext={searchContext} />
+      </Box>
       <FilterIconButton
         filters={filters}
         helpers={helpers}
@@ -328,20 +331,23 @@ interface PirScoringRuleEditorProps {
   // Receives the rule with the points typed.
   onSave: (rule: PirScoringRuleFormData) => void;
   onCancel: () => void;
+  // The score of the rule the scoring rule adjusts, read back with the adjustment.
+  score?: number;
 }
 
 /**
  * Writes a scoring rule of a criterion, one choice at a time, each offering only what can follow the one before it:
  * the points, the flagged type it applies to, then a property or a link to chosen entities, directly or through one
- * entity in between. Save weighting stays disabled until the condition is complete; the points are checked on save.
+ * entity in between. Save score stays disabled until the condition is complete; the points are checked on save.
  *
  * @param props.rule The rule being written.
  * @param props.flaggedTypes The types the criterion flags.
  * @param props.onChange Receives the rule changed.
  * @param props.onSave Saves the rule.
  * @param props.onCancel Drops the changes.
+ * @param props.score The score of the rule the scoring rule adjusts.
  */
-const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }: PirScoringRuleEditorProps) => {
+const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel, score }: PirScoringRuleEditorProps) => {
   const { t_i18n } = useFormatter();
   const { allTypes, mapping } = usePirRelationSchema();
   const sentence = usePirScoringRuleSentence();
@@ -350,8 +356,11 @@ const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }
   const [pointsError, setPointsError] = useState(false);
   const typeLabel = (type: string) => t_i18n(`entity_${type}`);
   const sources = rule.appliesTo ? [rule.appliesTo] : flaggedTypes;
-  const subject = rule.appliesTo ? typeLabel(rule.appliesTo) : t_i18n('Any flagged entity');
+  let subject = t_i18n('Any flagged entity');
+  if (rule.appliesTo) subject = typeLabel(rule.appliesTo);
+  else if (flaggedTypes.length === 1) subject = typeLabel(flaggedTypes[0]);
   const two = rule.hops === 'two';
+  const typedPoints = parseScoringPoints(pointsText) ?? rule.points;
 
   // Through an entity, only the first relationships leading to a type with a relationship of its own.
   const firstOptions = hopOptions(sources, allTypes, mapping).filter((option) => !two || intermediateTypes(option, allTypes, mapping).length > 0);
@@ -397,10 +406,10 @@ const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }
   return (
     <Box sx={{ mt: 2, border: '1px solid', borderColor: 'divider', borderRadius: 1, p: 2.5, display: 'flex', flexDirection: 'column', gap: 2.5 }}>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-        <Text as="span" variant="content-compact-bold">{t_i18n('Adjust weighting by')}</Text>
+        <Text as="span" variant="content-compact-bold">{t_i18n('Adjust score by')}</Text>
         <Box sx={{ width: 72, flex: 'none' }}>
           <Input
-            aria-label={t_i18n('Weighting adjustment')}
+            aria-label={t_i18n('Score adjustment')}
             type="number"
             value={pointsText}
             onChange={(event) => {
@@ -411,18 +420,22 @@ const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }
             }}
           />
         </Box>
-        <Text as="span" variant="content-compact">{t_i18n('for each')}</Text>
-        <Choice
-          label={t_i18n('Applies to')}
-          value={rule.appliesTo ?? ANY_FLAGGED_ENTITY}
-          placeholder=""
-          width={210}
-          options={[
-            { value: ANY_FLAGGED_ENTITY, label: t_i18n('Any flagged entity') },
-            ...flaggedTypes.map((type) => ({ value: type, label: typeLabel(type) })),
-          ]}
-          onChange={(value) => onChange(choose(rule, 'appliesTo', { appliesTo: value === ANY_FLAGGED_ENTITY ? null : value }))}
-        />
+        <Text as="span" variant="content-compact">{t_i18n('when the')}</Text>
+        {flaggedTypes.length === 1
+          ? <Text as="span" variant="content-compact">{typeLabel(flaggedTypes[0]).toLowerCase()}</Text>
+          : (
+              <Choice
+                label={t_i18n('Applies to')}
+                value={rule.appliesTo ?? ANY_FLAGGED_ENTITY}
+                placeholder=""
+                width={210}
+                options={[
+                  { value: ANY_FLAGGED_ENTITY, label: t_i18n('flagged entity (any type)') },
+                  ...flaggedTypes.map((type) => ({ value: type, label: typeLabel(type).toLowerCase() })),
+                ]}
+                onChange={(value) => onChange(choose(rule, 'appliesTo', { appliesTo: value === ANY_FLAGGED_ENTITY ? null : value }))}
+              />
+            )}
         <Choice
           label={t_i18n('Condition')}
           value={rule.kind}
@@ -524,12 +537,16 @@ const PirScoringRuleEditor = ({ rule, flaggedTypes, onChange, onSave, onCancel }
       )}
 
       {complete && (
-        <Box sx={{ bgcolor: 'action.hover', borderRadius: 1, px: 2, py: 1.5 }}>
-          <Text as="div" variant="content-compact-bold">{sentence({ ...rule, points: parseScoringPoints(pointsText) ?? rule.points })}</Text>
-        </Box>
+        <Alert
+          severity="info"
+          title={sentence({ ...rule, points: typedPoints })}
+          description={score !== undefined
+            ? t_i18n('From {from} to {to} for these entities.', { values: { from: score, to: Math.max(0, score + typedPoints) } })
+            : undefined}
+        />
       )}
       <Box sx={{ display: 'flex', gap: 1 }}>
-        <Button type="button" size="sm" disabled={!complete} onClick={save}>{t_i18n('Save weighting')}</Button>
+        <Button type="button" size="sm" disabled={!complete} onClick={save}>{t_i18n('Save score')}</Button>
         <Button type="button" priority="secondary" size="sm" onClick={onCancel}>{t_i18n('Cancel')}</Button>
       </Box>
     </Box>

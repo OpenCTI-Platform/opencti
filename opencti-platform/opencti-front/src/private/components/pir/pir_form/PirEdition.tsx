@@ -180,7 +180,7 @@ const PirEdition = ({
 
   return (
     <Drawer
-      title={t_i18n('Update a PIR')}
+      title={t_i18n('Update a requirement')}
       open={isOpen}
       onClose={onClose}
       size="large"
