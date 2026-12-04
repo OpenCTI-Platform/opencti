@@ -25,7 +25,7 @@ import { computeQueryIndices } from './engine-indices';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_OBJECT, ABSTRACT_STIX_RELATIONSHIP, buildRefRelationKey, isAbstract } from '../schema/general';
 import type { AuthContext, AuthUser } from '../types/user';
 import type { BasicStoreBase, BasicStoreCommon, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicConnection, StoreProxyRelation } from '../types/store';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { FunctionalError, InternalError, UnsupportedError } from '../config/errors';
 import { type Filter, type FilterGroup, FilterMode, FilterOperator, type InputMaybe, OrderingMode } from '../generated/graphql';
 import {
   ASSIGNEE_FILTER,
@@ -641,7 +641,7 @@ export const internalLoadById = async <T extends BasicStoreBase>(
 
 export const storeLoadById = async <T extends BasicStoreCommon>(context: AuthContext, user: AuthUser, id: string, type: string | string[], opts = {}): Promise<T> => {
   if (R.isNil(type) || R.isEmpty(type)) {
-    throw FunctionalError('You need to specify a type when loading an element', { id });
+    throw InternalError('You need to specify a type when loading an element', { id });
   }
   const data = await internalLoadById<T>(context, user, id, { ...opts, type });
   if (data) {
@@ -660,7 +660,7 @@ export const storeLoadById = async <T extends BasicStoreCommon>(context: AuthCon
 
 export const storeLoadByIds = async <T extends BasicStoreBase>(context: AuthContext, user: AuthUser, ids: string[], type: string): Promise<T[]> => {
   if (R.isNil(type) || R.isEmpty(type)) {
-    throw FunctionalError('You need to specify a type when loading elements', { ids });
+    throw InternalError('You need to specify a type when loading elements', { ids });
   }
   const hits = await elFindByIds(context, user, ids, { type, indices: READ_DATA_INDICES });
   return ids.map((id) => (hits as T[]).find((h: T) => h.internal_id === id)) as T[];
