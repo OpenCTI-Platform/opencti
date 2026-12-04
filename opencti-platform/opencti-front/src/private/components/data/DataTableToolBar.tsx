@@ -239,8 +239,8 @@ const typesWithScore = [
 ];
 const typesWithSeverity = ['Case-Incident', 'Case-Rft', 'Case-Rfi'];
 const typesWithPriority = ['Case-Incident', 'Case-Rft', 'Case-Rfi'];
-const typesWithAssignee = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report'];
-const typesWithParticipant = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report'];
+const typesWithAssignee = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report', 'Incident'];
+const typesWithParticipant = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report', 'Incident'];
 const typesWithIncidentResponseType = ['Case-Incident'];
 const typesWithRfiTypes = ['Case-Rfi'];
 const typesWithRftTypes = ['Case-Rft'];
