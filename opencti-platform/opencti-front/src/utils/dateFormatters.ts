@@ -1,7 +1,7 @@
 import moment from 'moment';
 import type { IntlShape } from 'react-intl';
 import { EMPTY_VALUE } from './String';
-import { type ColumnMonth, type DateDisplay, formatTableDate } from './dateDisplay';
+import { type ColumnMonth, type DateDisplay, formatDisplayDate } from './dateDisplay';
 
 // Any value the language can write as a date (string, timestamp, Date, Moment...), as callers pass untyped values.
 type DateValue = unknown;
@@ -122,8 +122,8 @@ export const buildDateFormatters = (intl: IntlShape, dateDisplay: DateDisplay): 
     mtdy: displayed((date) => intl.formatDate(date, { month: 'long', year: 'numeric' })),
     yd: displayed((date) => intl.formatDate(date, { year: 'numeric' })),
     nt: displayed((date) => intl.formatDate(date, WITH_SECONDS)),
-    ftd: displayed((date, month?: ColumnMonth) => formatTableDate(intl, date, dateDisplay, 'none', month)),
-    ftdt: displayed((date, month?: ColumnMonth) => formatTableDate(intl, date, dateDisplay, 'seconds', month)),
+    ftd: displayed((date, month?: ColumnMonth) => formatDisplayDate(intl, date, dateDisplay, { time: 'none', month: month ?? 'short' })),
+    ftdt: displayed((date, month?: ColumnMonth) => formatDisplayDate(intl, date, dateDisplay, { time: 'seconds', month: month ?? 'short' })),
     mhd: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'short', ...WITH_MINUTES })),
     // The comma between the date and the time is removed.
     smhd: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'numeric', ...WITH_MINUTES }).replace(',', '')),
