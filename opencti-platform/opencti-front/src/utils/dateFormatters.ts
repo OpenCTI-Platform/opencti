@@ -1,7 +1,8 @@
 import moment from 'moment';
 import type { IntlShape } from 'react-intl';
 import { EMPTY_VALUE } from './String';
-import { type ColumnMonth, type DateDisplay, type DatePlace, formatDisplayDate, formatDisplayTime } from './dateDisplay';
+import type { ColumnMonth, DateDisplay, DatePlace } from './dateDisplay';
+import { formatDisplayDate, formatDisplayTime } from './dateDisplayFormat';
 
 // Any value the language can write as a date (string, timestamp, Date, Moment...), as callers pass untyped values.
 type DateValue = unknown;
