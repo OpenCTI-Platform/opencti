@@ -44,6 +44,17 @@ describe('DeployedIntegrationLine', () => {
     expect(window.location.pathname).toBe('/dashboard/integrations/deployed');
   });
 
+  it('shows the error observability of a connector only when its manifest says it is supported', () => {
+    const { unmount } = testRender(<DeployedIntegrationLine item={{ ...item, errorObservability: true }} onChange={vi.fn()} />);
+    expect(screen.getByRole('img', { name: 'Error observability supported' })).toBeInTheDocument();
+    unmount();
+    const { unmount: unmountFalse } = testRender(<DeployedIntegrationLine item={{ ...item, errorObservability: false }} onChange={vi.fn()} />);
+    expect(screen.queryByTestId('error-observability-indicator')).not.toBeInTheDocument();
+    unmountFalse();
+    testRender(<DeployedIntegrationLine item={item} onChange={vi.fn()} />);
+    expect(screen.queryByTestId('error-observability-indicator')).not.toBeInTheDocument();
+  });
+
   it('keeps a middle click on the status cell from opening the line link in a new tab', () => {
     testRender(<DeployedIntegrationLine item={item} onChange={vi.fn()} />, { route: '/dashboard/integrations/deployed' });
     const middleClick = new MouseEvent('auxclick', { bubbles: true, cancelable: true, button: 1 });
