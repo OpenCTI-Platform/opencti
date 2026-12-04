@@ -26,6 +26,8 @@ export interface FilterEditorContextValue {
   availableRelationFilterTypes?: Record<string, string[]>;
   searchContext?: FilterSearchContext;
   host?: WidgetHost;
+  // How deep the filter groups may nest: a group at this depth cannot hold another (unlimited when not given).
+  maxGroupDepth?: number;
 }
 
 const FilterEditorContext = createContext<FilterEditorContextValue | undefined>(undefined);
@@ -48,6 +50,7 @@ export const FilterEditorProvider: FunctionComponent<FilterEditorProviderProps> 
   availableRelationFilterTypes,
   searchContext,
   host,
+  maxGroupDepth,
 }) => {
   // The roots re-render on every keystroke of the editor: without memoizing, a new object
   // identity would invalidate every consumer of the tree each time.
@@ -61,6 +64,7 @@ export const FilterEditorProvider: FunctionComponent<FilterEditorProviderProps> 
     availableRelationFilterTypes,
     searchContext,
     host,
+    maxGroupDepth,
   }), [
     helpers,
     availableFilterKeys,
@@ -71,6 +75,7 @@ export const FilterEditorProvider: FunctionComponent<FilterEditorProviderProps> 
     availableRelationFilterTypes,
     searchContext,
     host,
+    maxGroupDepth,
   ]);
 
   return (

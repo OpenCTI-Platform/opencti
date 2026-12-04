@@ -29,6 +29,8 @@ export interface FilterIconButtonSharedProps {
   helpers?: handleFilterHelpers;
   availableRelationFilterTypes?: Record<string, string[]>;
   entityTypes?: string[];
+  // How deep the filter groups may nest in the group editor (unlimited when not given).
+  maxGroupDepth?: number;
   filtersRestrictions?: FiltersRestrictions;
   searchContext?: FilterSearchContext;
   availableEntityTypes?: string[];
@@ -83,6 +85,7 @@ const FilterIconButtonContainer: FunctionComponent<
   setHasRendered,
   availableRelationFilterTypes,
   entityTypes,
+  maxGroupDepth,
   filtersRestrictions,
   searchContext,
   availableEntityTypes,
@@ -183,6 +186,7 @@ const FilterIconButtonContainer: FunctionComponent<
         availableRelationFilterTypes={availableRelationFilterTypes}
         searchContext={searchContext}
         host={host}
+        maxGroupDepth={maxGroupDepth}
       />
     </Box>
   );

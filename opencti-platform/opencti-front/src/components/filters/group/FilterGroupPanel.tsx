@@ -16,6 +16,8 @@ import FilterRow from '../fields/FilterRow';
 export interface FilterGroupPanelProps {
   /** The group to edit. Always a non-root group, so it always has an id (still handled defensively). */
   group: FilterGroup;
+  /** How deep the group sits: 0 for a group of the filters, 1 for a group in it. */
+  depth?: number;
 }
 
 /**
@@ -31,9 +33,11 @@ export interface FilterGroupPanelProps {
  * Without helpers there is nothing to edit: the and/or and the rows are displayed as chips, which
  * is how FilterGroupsVisualDisplay shows whole groups read-only.
  */
-const FilterGroupPanel: FunctionComponent<FilterGroupPanelProps> = ({ group }) => {
+const FilterGroupPanel: FunctionComponent<FilterGroupPanelProps> = ({ group, depth = 0 }) => {
   const { t_i18n } = useFormatter();
-  const { helpers, availableFilterKeys, entityTypes } = useFilterEditorContext();
+  const { helpers, availableFilterKeys, entityTypes, maxGroupDepth } = useFilterEditorContext();
+  // The deepest groups allowed cannot hold another group.
+  const canAddGroup = maxGroupDepth === undefined || depth < maxGroupDepth;
   const isReadOnly = !helpers;
   const filterKeysMap = useBuildFilterKeysMapFromEntityType(entityTypes);
   const keyOptions = buildGroupedFilterKeyOptions(availableFilterKeys, entityTypes ?? [], filterKeysMap, t_i18n);
@@ -98,9 +102,15 @@ const FilterGroupPanel: FunctionComponent<FilterGroupPanelProps> = ({ group }) =
             >
               {t_i18n('Condition')}
             </Button>
+            {!canAddGroup && (
+              <Box component="span" sx={{ color: 'text.secondary', fontSize: 12 }}>
+                {t_i18n('Only one level of filter groups is allowed')}
+              </Box>
+            )}
             <Button
               variant="tertiary"
               size="small"
+              disabled={!canAddGroup}
               startIcon={<LibraryAddOutlinedIcon fontSize="small" />}
               onClick={() => helpers?.handleAddFilterGroup(groupId, getFirstDefaultConditionFilter(keyOptions, filterKeysMap))}
               data-testid={`filter-group-add-group-${groupId ?? 'root'}`}
@@ -173,7 +183,7 @@ const FilterGroupPanel: FunctionComponent<FilterGroupPanelProps> = ({ group }) =
                   borderColor: 'primary.main',
                 }}
               >
-                <FilterGroupPanel group={subGroup} />
+                <FilterGroupPanel group={subGroup} depth={depth + 1} />
               </Box>
             </Fragment>
           ))}

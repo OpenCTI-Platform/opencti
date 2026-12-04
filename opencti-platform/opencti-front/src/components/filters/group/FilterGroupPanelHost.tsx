@@ -49,6 +49,7 @@ const FilterGroupPanelHost: FunctionComponent<FilterGroupPanelHostProps> = ({
   availableRelationFilterTypes,
   searchContext,
   host,
+  maxGroupDepth,
 }) => {
   const theme = useTheme();
 
@@ -68,6 +69,7 @@ const FilterGroupPanelHost: FunctionComponent<FilterGroupPanelHostProps> = ({
       availableRelationshipTypes={availableRelationshipTypes}
       availableRelationFilterTypes={availableRelationFilterTypes}
       searchContext={searchContext}
+      maxGroupDepth={maxGroupDepth}
       host={host}
     >
       {children}
