@@ -1,6 +1,6 @@
 import * as R from 'ramda';
 import { cursorToOffset, getIndicesToQuery, isEmptyField, isNotEmptyField, READ_DATA_INDICES, READ_INDEX_STIX_DOMAIN_OBJECTS, READ_RELATIONSHIPS_INDICES } from './utils';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { ConfigurationError, FunctionalError, UnsupportedError } from '../config/errors';
 import {
   RELATION_BORN_IN,
   RELATION_CREATED_BY,
@@ -1762,7 +1762,7 @@ export const elQueryBodyBuilder = async (context: AuthContext, user: AuthUser, o
   if (isNotEmptyField(runtimeMappings)) {
     const isRuntimeSortFeatureEnable = deps.isRuntimeSortEnable();
     if (!isRuntimeSortFeatureEnable) {
-      throw UnsupportedError('Runtime mapping is only possible with elastic >=7.12', { order: orderBy });
+      throw ConfigurationError('Runtime mapping is only possible with elastic >=7.12', { order: orderBy });
     }
     body.runtime_mappings = runtimeMappings;
   }

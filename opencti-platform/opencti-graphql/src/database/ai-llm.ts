@@ -5,7 +5,7 @@ import { Mistral } from '@mistralai/mistralai';
 import type { ChatCompletionStreamRequest } from '@mistralai/mistralai/models/components';
 import { AuthenticationError, AzureOpenAI, OpenAI } from 'openai';
 import conf, { BUS_TOPICS, logApp } from '../config/conf';
-import { UnknownError, UnsupportedError } from '../config/errors';
+import { ConfigurationError, UnknownError } from '../config/errors';
 import { OutputSchema } from '../modules/ai/ai-nlq-schema';
 import type { Output } from '../modules/ai/ai-nlq-schema';
 import { AI_BUS } from '../modules/ai/ai-types';
@@ -96,14 +96,14 @@ if (AI_ENABLED && AI_TOKEN) {
       break;
 
     default:
-      throw UnsupportedError('Not supported AI type (currently support: mistralai, openai, azureopenai)', { type: AI_TYPE });
+      throw ConfigurationError('Not supported AI type (currently support: mistralai, openai, azureopenai)', { type: AI_TYPE });
   }
 }
 
 // Query MistralAI (Streaming)
 export const queryMistralAi = async (busId: string | null, systemMessage: string, userMessage: string, user: AuthUser) => {
   if (!client) {
-    throw UnsupportedError('Incorrect AI configuration', { enabled: AI_ENABLED, type: AI_TYPE, endpoint: AI_ENDPOINT, model: AI_MODEL });
+    throw ConfigurationError('Incorrect AI configuration', { enabled: AI_ENABLED, type: AI_TYPE, endpoint: AI_ENDPOINT, model: AI_MODEL });
   }
   try {
     logApp.debug('[AI] Querying MistralAI with prompt', { questionStart: userMessage.substring(0, 100) });
@@ -142,7 +142,7 @@ export const queryMistralAi = async (busId: string | null, systemMessage: string
 // Query OpenAI (Streaming)
 export const queryChatGpt = async (busId: string | null, developerMessage: string, userMessage: string, user: AuthUser) => {
   if (!client) {
-    throw UnsupportedError('Incorrect AI configuration', { enabled: AI_ENABLED, type: AI_TYPE, endpoint: AI_ENDPOINT, model: AI_MODEL });
+    throw ConfigurationError('Incorrect AI configuration', { enabled: AI_ENABLED, type: AI_TYPE, endpoint: AI_ENDPOINT, model: AI_MODEL });
   }
   try {
     logApp.info('[AI] Querying OpenAI with prompt', { type: AI_TYPE });
@@ -188,13 +188,13 @@ export const queryAi = async (busId: string | null, developerMessage: string | n
     case 'openai':
       return queryChatGpt(busId, finalDeveloperMessage, userMessage, user);
     default:
-      throw UnsupportedError('Not supported AI type', { type: AI_TYPE });
+      throw ConfigurationError('Not supported AI type', { type: AI_TYPE });
   }
 };
 
 // NLQ AI Query with LangChain's Chat Models
 export const queryNLQAi = async (promptValue: ChatPromptValueInterface) => {
-  const badAiConfigError = UnsupportedError('Incorrect AI configuration for NLQ', {
+  const badAiConfigError = ConfigurationError('Incorrect AI configuration for NLQ', {
     enabled: AI_ENABLED,
     type: AI_TYPE,
     endpoint: AI_ENDPOINT,
