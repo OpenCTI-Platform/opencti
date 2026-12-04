@@ -33,9 +33,12 @@ import { resolveBundleDependencies } from './configPreset-import-bundle';
 import {
   type ConfigPresetImportLog,
   endConfigPresetImportLog,
+  endConfigPresetImportTimings,
   recordConfigPresetImportBundle,
+  recordConfigPresetImportItemTiming,
   recordConfigPresetImportStep,
   startConfigPresetImportLog,
+  startConfigPresetImportTimings,
 } from './configPreset-import-log';
 import { dropConfigPresetImportCacheOfUser } from './configPreset-import-cache';
 import {
@@ -289,6 +292,10 @@ const realImport = async (
   }
   logApp.info('[CONFIG PRESET] Import started', { user_id: user.id, file_id: fileId, total: items.length });
   onStarted?.();
+  // Where the time goes: one line per family, then the read-ahead and the whole import on the last line
+  const importStartedAt = performance.now();
+  const timings = startConfigPresetImportTimings({ user_id: user.id, file_id: fileId });
+  let prepareMs = 0;
   const importContext = context;
   // deferRefresh: the importers write without waiting for the search index to refresh, and refresh it once at the end (finalize below)
   const plan: ConfigPresetImportPlan = { created: new Set(), targets: new Map(), emailTemplateNames: new Set(), deferRefresh: true, ...itemOptions };
@@ -307,6 +314,7 @@ const realImport = async (
       } else {
         // What the items of a slice need is read before the first of them, in one query per family, not one per item. The platform is
         // read as late as the slice, so what the earlier slices wrote is in it.
+        const itemStartedAt = performance.now();
         if (i % CONFIG_PRESET_IMPORT_SLICE_SIZE === 0) {
           try {
             await prepareConfigPresetItems(importContext, user, items.slice(i, i + CONFIG_PRESET_IMPORT_SLICE_SIZE), plan, availability);
@@ -314,14 +322,24 @@ const realImport = async (
             // A read ahead that fails (a search timeout) does not stop the import: the families whose read failed have nothing read ahead
             // in the plan, and their items look up what they need one by one, as without it. An item whose lookup fails too fails alone.
             logApp.warn('[CONFIG PRESET] The items of the import could not be read ahead, they are looked up one by one', { cause: err, from: i });
+          } finally {
+            prepareMs += performance.now() - itemStartedAt;
           }
         }
         // Re-read before each item: losing BYPASS, or the account, stops the import
         const runUser = await reloadConfigPresetImportUser(importContext, user);
+        const importedAt = performance.now();
         const result = await importConfigPresetItem(importContext, runUser, item, plan, configPresetImportMode(modes, item.type, item.id));
         results.push(result);
+        const sessionAt = performance.now();
         await applyConfigPresetImportRunEvent(importContext, user, startedAt, 'ITEM_PROCESSED', { result });
+        const runningAt = performance.now();
         await updateConfigPresetImportRunning(user, startedAt, results.length);
+        recordConfigPresetImportItemTiming(timings, item.type, itemStartedAt, {
+          item_ms: sessionAt - importedAt,
+          session_ms: runningAt - sessionAt,
+          running_ms: performance.now() - runningAt,
+        });
       }
     }
   } catch (err) {
@@ -338,6 +356,7 @@ const realImport = async (
     logApp.error('[CONFIG PRESET] The import was stopped by an unexpected error', { cause: err });
     stopReason = err instanceof Error ? err.message : String(err);
   }
+  endConfigPresetImportTimings(timings);
   // Whether it ended or stopped: what the items wrote with a deferred refresh is made searchable once, before the report and the end
   if (availability) {
     await finalizeConfigPresetItems(importContext, user, items, plan, availability);
@@ -380,7 +399,8 @@ const realImport = async (
   await endConfigPresetImportRunning(user, startedAt, true);
   // The settings were written whether the report was or not: the import is audited either way, with a file only when there is one
   await publishConfigPresetImportAction(user, { file_id: report.reportId, path: report.folder, file_name: report.fileName, input: { counts } });
-  logApp.info('[CONFIG PRESET] Import finished', { user_id: user.id, file_id: fileId, outcome, counts });
+  const durationMs = Math.round(performance.now() - importStartedAt);
+  logApp.info('[CONFIG PRESET] Import finished', { user_id: user.id, file_id: fileId, outcome, counts, duration_ms: durationMs, prepare_ms: Math.round(prepareMs) });
   // The import is over and audited: failing to read what it wrote must not fail it. The front store then learns the values with the next read.
   try {
     // getSettings is untyped (JS), some fields of Settings are resolved by its field resolvers

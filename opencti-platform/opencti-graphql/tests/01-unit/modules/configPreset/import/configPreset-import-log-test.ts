@@ -4,9 +4,13 @@ import { computeConfigPresetItems } from '../../../../../src/modules/configPrese
 import {
   describeConfigPresetItemShape,
   endConfigPresetImportLog,
+  endConfigPresetImportTimings,
   logConfigPresetImportFailure,
   recordConfigPresetImportItem,
+  recordConfigPresetImportItemTiming,
   startConfigPresetImportLog,
+  startConfigPresetImportTimings,
+  summarizeConfigPresetImportFamily,
 } from '../../../../../src/modules/configPreset/import/configPreset-import-log';
 import { CONFIG_PRESET_FAMILIES } from '../../../../../src/modules/configPreset/configPreset-registry';
 import type { ConfigPresetBundleItem } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
@@ -182,5 +186,48 @@ describe('Config preset import: the shape of an item', () => {
   it('keeps a bounded line for an object with many keys', () => {
     const shape = describeConfigPresetItemShape(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`k${i}`, i])));
     expect(shape).toContain('…10 more');
+  });
+});
+
+describe('Config preset import: the time of each family of a real import', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('gives the time per item, its median, its 95th percentile and the bookkeeping apart', () => {
+    // 1 to 100 ms: the median is 50, the 95th percentile 95
+    const items = Array.from({ length: 100 }, (_, i) => 100 - i);
+    expect(summarizeConfigPresetImportFamily(items, 8000, 1200.4, 600.6)).toEqual({
+      items: 100,
+      duration_ms: 8000,
+      ms_per_item: 80,
+      item_p50_ms: 50,
+      item_p95_ms: 95,
+      item_max_ms: 100,
+      item_ms: 5050,
+      session_ms: 1200,
+      running_ms: 601,
+    });
+    expect(summarizeConfigPresetImportFamily([7], 9, 1, 1)).toMatchObject({ items: 1, item_p50_ms: 7, item_p95_ms: 7, item_max_ms: 7 });
+  });
+
+  it('writes one line per family, when an item of the next family comes and at the end', () => {
+    const info = vi.spyOn(logApp, 'info').mockImplementation(() => {});
+    const timings = startConfigPresetImportTimings({ user_id: 'user-id', file_id: FILE });
+    const timing = { item_ms: 10, session_ms: 2, running_ms: 1 };
+    recordConfigPresetImportItemTiming(timings, 'markings', performance.now(), timing);
+    recordConfigPresetImportItemTiming(timings, 'markings', performance.now(), timing);
+    expect(info).not.toHaveBeenCalled();
+    recordConfigPresetImportItemTiming(timings, 'labels', performance.now(), timing);
+    expect(info).toHaveBeenCalledTimes(1);
+    expect(info.mock.calls[0]).toEqual(['[CONFIG PRESET] Import family processed', expect.objectContaining({
+      user_id: 'user-id', file_id: FILE, family: 'markings', items: 2, item_ms: 20, session_ms: 4, running_ms: 2,
+    })]);
+    endConfigPresetImportTimings(timings);
+    expect(info).toHaveBeenCalledTimes(2);
+    expect(info.mock.calls[1][1]).toMatchObject({ family: 'labels', items: 1 });
+    // Nothing left: a second end writes nothing
+    endConfigPresetImportTimings(timings);
+    expect(info).toHaveBeenCalledTimes(2);
   });
 });
