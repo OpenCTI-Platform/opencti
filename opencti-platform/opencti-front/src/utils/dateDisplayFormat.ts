@@ -71,6 +71,18 @@ export const formatDisplayTime = (
   return intl.formatDate(date, timeOptions(displayPrecision(display.timeFormat, placeTime), displayClock(display)));
 };
 
+/**
+ * A day of a time series axis, in UTC as the buckets are: in the chosen date pattern or in the language, never
+ * with a time.
+ */
+export const formatAxisDay = (intl: IntlShape, date: string | number | Date, display: DateDisplay) => {
+  if (display.dateFormat === 'auto') {
+    return intl.formatDate(date, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+  }
+  const pattern = display.dateFormat === 'iso' ? ISO_PATTERNS.none : NUMERIC_DATE_PATTERNS[display.dateFormat];
+  return moment.utc(date).format(pattern);
+};
+
 /** The example of the settings screens: 24 November 2026, 14:34:23, in the time zone of the browser. */
 export const formatDateDisplayExample = (intl: IntlShape, display: DateDisplay) => {
   return formatDisplayDate(intl, new Date(2026, 10, 24, 14, 34, 23), display, { time: 'seconds', month: 'long' });
