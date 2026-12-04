@@ -266,6 +266,24 @@ describe('Config preset import: runs of the wizard', () => {
     expect(await readConfigPresetImportRunState(testContext, ADMIN_USER, 'DRY_RUN', FILE_ID)).toBeNull();
   });
 
+  it('should read no run and no result for another user given the file and the run', async () => {
+    const otherUser = { ...ADMIN_USER, id: 'config-preset-run-test-other-user', internal_id: 'config-preset-run-test-other-user' };
+    const started = await startConfigPresetImportRun(testContext, ADMIN_USER, { kind: 'DRY_RUN', fileId: FILE_ID, compute: async () => ({ secret: 1 }) });
+    expect(started.status).toBe('DONE');
+    expect(await readConfigPresetImportRunState(testContext, otherUser, 'DRY_RUN', FILE_ID)).toBeNull();
+    expect(await readConfigPresetImportRunResult(testContext, otherUser, 'DRY_RUN', FILE_ID, started.run_id)).toBeNull();
+    expect(await readConfigPresetImportRunResult(testContext, ADMIN_USER, 'DRY_RUN', FILE_ID, started.run_id)).toEqual({ secret: 1 });
+    await dropConfigPresetImportRunsOfUser(otherUser.id);
+  });
+
+  it('should delete the keys of the run it replaces', async () => {
+    const first = await startConfigPresetImportRun(testContext, ADMIN_USER, { kind: 'PREVIEW', fileId: FILE_ID, compute: async () => ({ run: 'first' }) });
+    expect(first.status).toBe('DONE');
+    const second = await startConfigPresetImportRun(testContext, ADMIN_USER, { kind: 'PREVIEW', fileId: FILE_ID, compute: async () => ({ run: 'second' }) });
+    expect(await getClientBase().exists(`config_preset_import_run_{${first.run_id}}_state`, `config_preset_import_run_{${first.run_id}}_result`)).toBe(0);
+    expect(await getClientBase().exists(`config_preset_import_run_{${second.run_id}}_state`)).toBe(1);
+  });
+
   it('should renew the expiry of the run on every read', async () => {
     const started = await startConfigPresetImportRun(testContext, ADMIN_USER, { kind: 'PREVIEW', fileId: FILE_ID, compute: async () => ({}) });
     const keys = [`config_preset_import_run_current_${ADMIN_USER.id}_PREVIEW`, `config_preset_import_run_{${started.run_id}}_state`, `config_preset_import_run_{${started.run_id}}_result`];

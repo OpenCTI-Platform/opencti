@@ -153,5 +153,8 @@ describe('Config preset import: the preview computed in the background', () => {
     expect(await readRun(fileId)).toBeNull();
     const failed = await start(fileId);
     expect(failed).toMatchObject({ status: 'FAILED', error_reason: 'file_missing' });
+    // A page answers the failure of the preview, without computing it again
+    expect((await items(fileId)).errors?.[0].extensions?.data).toMatchObject({ reason: 'file_missing' });
+    expect((await readRun(fileId))?.run_id).toBe(failed.run_id);
   });
 });

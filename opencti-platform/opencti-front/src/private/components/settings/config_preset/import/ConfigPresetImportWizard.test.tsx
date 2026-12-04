@@ -606,7 +606,7 @@ describe('ConfigPresetImportWizard', () => {
       const starts = () => rendered.relayEnv.mock.getAllOperations().filter((candidate) => candidate.request.node.operation.name === 'ConfigPresetImportPreviewStartMutation');
       const lost = { ...runningRun(20), status: 'LOST' };
       await resolveRun(rendered, 'ConfigPresetImportPreviewStartMutation', lost);
-      // Started again: the backend computes it again, the first start asked for the one it had
+      // Started again without computing again what another tab may have started, the first start computed it again
       await waitFor(() => expect(starts()).toHaveLength(1));
       expect(starts()[0].request.variables.restart).toBe(false);
       await resolveRun(rendered, 'ConfigPresetImportPreviewStartMutation', lost);
@@ -649,6 +649,55 @@ describe('ConfigPresetImportWizard', () => {
       expect(starts()[0].request.variables.restart).toBe(true);
       await resolvePreview(rendered, preview);
       expect(await screen.findByRole('button', { name: 'Apply' })).toBeInTheDocument();
+    });
+
+    it('computes the preview again when the wizard opens, not reusing one the backend kept', async () => {
+      const rendered = await renderWizard(session());
+      await waitFor(() => expect(operationNames(rendered)).toContain('ConfigPresetImportPreviewStartMutation'));
+      expect(operation(rendered, 'ConfigPresetImportPreviewStartMutation').request.variables.restart).toBe(true);
+    });
+
+    describe('a request of the preview that fails', () => {
+      // The state of the run cannot be read: a network blip, a node that restarts
+      const failPoll = async (rendered: Rendered) => {
+        await act(async () => {
+          vi.advanceTimersByTime(1000);
+        });
+        await waitFor(() => expect(operationNames(rendered)).toContain('ConfigPresetImportPreviewRunQuery'));
+        await act(async () => {
+          rendered.relayEnv.mock.reject(operation(rendered, 'ConfigPresetImportPreviewRunQuery'), new Error('Bad gateway'));
+          await settle();
+        });
+        await act(async () => {
+          vi.advanceTimersByTime(1000);
+        });
+      };
+
+      it('is sent again, and the preview is followed to its end', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const rendered = await renderWizard(session());
+        await resolveRun(rendered, 'ConfigPresetImportPreviewStartMutation', runningRun(10));
+        await failPoll(rendered);
+        await failPoll(rendered);
+        await act(async () => {
+          vi.advanceTimersByTime(1000);
+        });
+        await resolveRun(rendered, 'ConfigPresetImportPreviewRunQuery', doneRun('preview-after-failures'));
+        await resolve(rendered, 'ConfigPresetImportPreviewResultQuery', { Query: () => ({ configPresetImportPreviewResult: preview }) });
+        expect(await screen.findByRole('button', { name: 'Apply' })).toBeInTheDocument();
+      });
+
+      it('offers to try again when it keeps failing, instead of calling the bundle invalid', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        const rendered = await renderWizard(session());
+        await resolveRun(rendered, 'ConfigPresetImportPreviewStartMutation', runningRun(10));
+        await failPoll(rendered);
+        await failPoll(rendered);
+        await failPoll(rendered);
+        expect(await screen.findByText('The preview of your configuration bundle stopped')).toBeInTheDocument();
+        expect(screen.queryByText('This configuration bundle cannot be imported')).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+      });
     });
 
     it('says what to do with a bundle too large to be previewed', async () => {

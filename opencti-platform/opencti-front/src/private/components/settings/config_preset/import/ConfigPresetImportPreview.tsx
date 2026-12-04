@@ -27,7 +27,7 @@ import ConfigPresetImportBusyPanel from './ConfigPresetImportBusyPanel';
 import ConfigPresetImportModeSelect from './ConfigPresetImportModeSelect';
 import ConfigPresetImportUpload, { getConfigPresetImportFileName } from './ConfigPresetImportUpload';
 import { getConfigPresetErrorReason } from './configPresetImportStep';
-import { CONFIG_PRESET_REASON_RUN_LOST, followConfigPresetImportRun } from './configPresetImportRun';
+import { CONFIG_PRESET_REASON_RUN_LOST, ConfigPresetImportRunError, followConfigPresetImportRun } from './configPresetImportRun';
 
 // The reason of a preview whose result is too large to be kept: the bundle has to be split
 const CONFIG_PRESET_REASON_PREVIEW_TOO_LARGE = 'preview_too_large';
@@ -265,9 +265,10 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   const commitSaveRef = useRef(commitSave);
   commitSaveRef.current = commitSave;
 
-  // The preview is computed in the background and followed until it is done. A reload (a license activated, another import that ended) asks
-  // the backend to compute it again; the first read takes the one it has, if any (the wizard opened again, another tab). A follow that is no
-  // longer wanted (the dialog is closed, the file is replaced, the preview is read again) stops asking: what it would read is dropped.
+  // The preview is computed in the background and followed until it is done. It is computed again each time it is read (the wizard opened,
+  // a license activated, another import that ended): the platform may have changed since. Another tab that follows it follows the new run.
+  // A follow that is no longer wanted (the dialog is closed, the file is replaced, the preview is read again) stops asking: what it would
+  // read is dropped.
   const [loadingPercent, setLoadingPercent] = useState(0);
   useEffect(() => {
     const cancel = { cancelled: false };
@@ -292,7 +293,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
       ).toPromise().then((data) => data?.configPresetImportPreviewResult ?? null),
       // The bar only goes up
       onProgress: (percent) => setLoadingPercent((previous) => Math.max(previous, percent)),
-    }, cancel, reloadCount > 0).then((loaded) => {
+    }, cancel, true).then((loaded) => {
       setPreview(loaded);
       setPreviewRevision((revision) => revision + 1);
       if (!hasLoadedRef.current) {
@@ -308,7 +309,8 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
       if (reason === 'file_missing') {
         onFileMissing();
       } else if (!hasLoadedRef.current) {
-        setError(reason ?? 'error');
+        // A run that failed says why; a request that kept failing (the network, a node that restarts) can be tried again
+        setError(reason ?? (err instanceof ConfigPresetImportRunError ? 'error' : CONFIG_PRESET_REASON_RUN_LOST));
       } else {
         // A reload that fails (after a license change) leaves the preview that is shown: the error is only notified
         handleError(err);

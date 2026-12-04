@@ -56,6 +56,11 @@ export const redisGetConfigPresetImportRunResult = async (runId: string): Promis
   return getClientBase().getBuffer(configPresetImportRunResultKey(runId));
 };
 
+// A replaced run: nobody reads its keys any more. Both share the hash tag of the run, so one DEL removes them
+export const redisDeleteConfigPresetImportRun = async (runId: string) => {
+  await getClientBase().del(configPresetImportRunStateKey(runId), configPresetImportRunResultKey(runId));
+};
+
 // The state and the result of a run live on while it is read
 export const redisExpireConfigPresetImportRun = async (runId: string, ttl: number) => {
   await getClientBase().multi()

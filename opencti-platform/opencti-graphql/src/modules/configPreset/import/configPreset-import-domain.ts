@@ -564,11 +564,12 @@ const runFailure = (state: ConfigPresetImportRunState) => {
 };
 
 // The index of a file: the one of the preview run followed for it. A node reads it from the result of the run the first time, and keeps it.
-// No preview, or one that failed or was lost: one is started and waited for a few seconds, so that a small bundle is paged at once after
+// No preview, or one that was lost: one is started and waited for a few seconds, so that a small bundle is paged at once after
 // the run expired. A preview still running is refused with preview_running: the wizard follows it and asks again.
 const loadConfigPresetImportIndex = async (context: AuthContext, user: AuthUser, fileId: string): Promise<ConfigPresetImportIndex> => {
   let state = await readConfigPresetImportRunState(context, user, 'PREVIEW', fileId);
-  if (!state || state.status === 'FAILED' || state.status === 'LOST') {
+  // A failed preview is not computed again: its failure (too large, an invalid bundle) would come back the same
+  if (!state || state.status === 'LOST') {
     state = await startConfigPresetImportPreview(context, user, fileId, { restart: true });
   }
   if (state.status === 'FAILED') {

@@ -14,6 +14,7 @@ import { promisify } from 'node:util';
 import zlib from 'node:zlib';
 import { logApp, NODE_INSTANCE_ID } from '../../../config/conf';
 import {
+  redisDeleteConfigPresetImportRun,
   redisDeleteConfigPresetImportRunPointer,
   redisExpireConfigPresetImportRun,
   redisExpireConfigPresetImportRunPointer,
@@ -202,7 +203,13 @@ export const startConfigPresetImportRun = async <T>(
   const logMeta = { run_id: runId, kind, user_id: user.id, file_id: fileId, node_id: NODE_INSTANCE_ID };
   // The state first: a pointer is never read without the state of its run
   await redisSetConfigPresetImportRunState(runId, state, CONFIG_PRESET_IMPORT_RUN_TTL);
+  const previous = (await redisGetConfigPresetImportRunPointer(user.id, kind)) as Partial<ConfigPresetImportRunPointer> | null;
   await redisSetConfigPresetImportRunPointer(user.id, kind, { v: RUN_VERSION, platform_id: platformId, run_id: runId, file_id: fileId }, CONFIG_PRESET_IMPORT_RUN_TTL);
+  // The run replaced is no longer read: its keys go now rather than at their expiry
+  if (previous?.run_id && previous.run_id !== runId) {
+    await redisDeleteConfigPresetImportRun(previous.run_id)
+      .catch((err) => logApp.warn('[CONFIG PRESET] The keys of a replaced run could not be deleted', { ...logMeta, previous_run_id: previous.run_id, cause: err }));
+  }
   logApp.info('[CONFIG PRESET] Run started', { ...logMeta, ...meta });
 
   const controller = new AbortController();
