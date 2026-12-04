@@ -115,6 +115,17 @@ describe('fillWeighted: tagged intents take no slot, the ceiling bounds the batc
     expect(batch.length).toBe(2);
   });
 
+  it('should tell why it stopped: slots, ceiling, bytes or an empty queue (task 0050)', () => {
+    const weight = (i: SequencerIntent) => capWeight(i, true);
+    expect(fillWeighted([], pull([intentOf('w1'), intentOf('w2'), intentOf('w3')]), 2, 100, weight)).toBe('slots');
+    expect(fillWeighted([], pull(Array.from({ length: 5 }, (_, n) => tagged(intentOf(`t${n}`)))), 2, 3, weight)).toBe('ceiling');
+    const big = (name: string) => ({ ...intentOf(name), sizeBytes: 10 });
+    expect(fillWeighted([], pull([big('w1'), big('w2'), big('w3')]), 5, 100, weight, undefined, { maxBytes: 15, share: 0 })).toBe('bytes');
+    expect(fillWeighted([], pull([intentOf('w1')]), 2, 100, weight)).toBe('empty');
+    // already at its bound, nothing taken: told by that bound, not as empty
+    expect(fillWeighted([intentOf('w0'), intentOf('w1')], pull([]), 2, 100, weight)).toBe('slots');
+  });
+
   it('should report each intent taken (queue wait recorded on first entry)', () => {
     const taken: string[] = [];
     fillWeighted([], pull([intentOf('w1'), intentOf('w2')]), 5, 100, (i) => capWeight(i, true), (i) => taken.push(i.id));

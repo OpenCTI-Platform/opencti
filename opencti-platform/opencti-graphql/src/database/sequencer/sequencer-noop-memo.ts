@@ -283,9 +283,11 @@ export const isLikelyNoop = (intent: SequencerIntent, memo: NoopMemo, keyedTypes
 // The slots an intent takes in the batch caps: none for a likely no-op under the tag caps
 export const capWeight = (intent: SequencerIntent, tagCaps: boolean): number => (tagCaps && intent.likelyNoop ? 0 : 1);
 
+// Why a fill stopped: its weighted slots reached, its ceiling of intents, its bytes, or nothing left to take
+export type BatchCut = 'slots' | 'ceiling' | 'bytes' | 'empty';
 // Takes from `next` into `batch` while the batch weighs less than `target` and holds less than `ceiling` intents
 // (what the batch already holds counts against both), and, past the first `share` intents taken, while what was
-// taken is under `maxBytes`; onTaken sees each intent taken
+// taken is under `maxBytes`; onTaken sees each intent taken; tells why it stopped
 export const fillWeighted = (
   batch: SequencerIntent[],
   next: () => SequencerIntent | undefined,
@@ -294,19 +296,21 @@ export const fillWeighted = (
   weightOf: (intent: SequencerIntent) => number,
   onTaken?: (intent: SequencerIntent) => void,
   bytes: { maxBytes: number; share: number } = { maxBytes: Infinity, share: 0 },
-): void => {
+): BatchCut => {
   let weight = batch.reduce((acc, intent) => acc + weightOf(intent), 0);
   let taken = 0;
   let takenBytes = 0;
   while (weight < target && batch.length < ceiling && (taken < bytes.share || takenBytes < bytes.maxBytes)) {
     const intent = next();
-    if (!intent) break;
+    if (!intent) return 'empty';
     onTaken?.(intent);
     batch.push(intent);
     weight += weightOf(intent);
     taken += 1;
     takenBytes += intent.sizeBytes ?? 0;
   }
+  if (weight >= target) return 'slots';
+  return batch.length >= ceiling ? 'ceiling' : 'bytes';
 };
 
 export interface DrainOptions {
@@ -320,11 +324,11 @@ export interface DrainOptions {
 // task 0040 no-op tag: the drain of one cycle counts weighted slots up to max(maxBatchSize, batch weight + queue
 // share); the ceiling and the byte bound never take the queue share away (B10: the queued producers the waiters
 // depend on are always reached)
-export const drainQueue = (batch: SequencerIntent[], next: () => SequencerIntent | undefined, options: DrainOptions): void => {
+export const drainQueue = (batch: SequencerIntent[], next: () => SequencerIntent | undefined, options: DrainOptions): BatchCut => {
   const batchWeight = batch.reduce((acc, intent) => acc + options.weightOf(intent), 0);
   const target = Math.max(options.maxBatchSize, batchWeight + options.queueShare);
   const ceiling = Math.max(options.ceiling, batch.length + options.queueShare);
-  fillWeighted(batch, next, target, ceiling, options.weightOf, options.onTaken, { maxBytes: options.maxBytes, share: options.queueShare });
+  return fillWeighted(batch, next, target, ceiling, options.weightOf, options.onTaken, { maxBytes: options.maxBytes, share: options.queueShare });
 };
 
 // task 0040 no-op tag: the depth the release set point reads, a tagged intent counting 1 / ratio under the tag caps

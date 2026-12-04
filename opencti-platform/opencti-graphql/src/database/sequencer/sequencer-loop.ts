@@ -1013,7 +1013,7 @@ const runBatchLoop = async () => {
     // noop_tag_caps), the cycle holds at most the ceiling and the batch bytes, the queue share aside
     // queue wait is recorded on FIRST entry into a batch only (deferred and parked
     // re-entries would recount and dominate the histogram)
-    drainQueue(batch, () => queue.tryPop(), {
+    const cut = drainQueue(batch, () => queue.tryPop(), {
       maxBatchSize: SEQUENCER_CONFIG.maxBatchSize,
       queueShare: laneAdmitCap,
       ceiling: noopTagCeiling(),
@@ -1022,6 +1022,7 @@ const runBatchLoop = async () => {
       onTaken: (next) => sequencerMetrics.queueWait((Date.now() - next.arrivedAt) / 1000),
     });
     if (batch.length === 0) continue;
+    sequencerMetrics.batchCut(cut, batch.reduce((acc, intent) => acc + noopTagWeight(intent), 0), batch.length);
     sequencerMetrics.queueDepth(queue.size());
     notifyQueueTaken();
     // task 0040: the intents a recorded no-op settles leave the batch before any resolution

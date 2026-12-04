@@ -27,6 +27,12 @@ class SequencerMetrics {
 
   private batchSize: Histogram | null = null;
 
+  private batchCuts: Counter | null = null;
+
+  private batchCutWeight: Histogram | null = null;
+
+  private batchCutIntents: Histogram | null = null;
+
   private batchPhaseSeconds: Histogram | null = null;
 
   private batchPhaseActiveSeconds: Histogram | null = null;
@@ -101,6 +107,22 @@ class SequencerMetrics {
       valueType: ValueType.INT,
       description: 'Intents assembled per batch cycle (fresh + released deferred + parked re-entries)',
       advice: { explicitBucketBoundaries: [1, 2, 4, 8, 16, 32, 64, 128, 200] },
+    });
+    // task 0050: why each cycle's drain stopped and what it held then (sequencer-noop-memo.ts fillWeighted), the
+    // likely no-ops included (before the memo settles them)
+    this.batchCuts = meter.createCounter('opencti_sequencer_batch_cuts_total', {
+      valueType: ValueType.INT,
+      description: 'Batch cycles by why the queue drain stopped (slots: weighted cap reached, ceiling: intents cap, bytes: bytes cap, empty: queue empty)',
+    });
+    this.batchCutWeight = meter.createHistogram('opencti_sequencer_batch_cut_weight', {
+      valueType: ValueType.INT,
+      description: 'Weighted slots a batch cycle held when its drain stopped (a likely no-op takes none under the tag caps)',
+      advice: { explicitBucketBoundaries: [50, 100, 200, 300, 400, 500, 600, 700, 800, 1000, 1500] },
+    });
+    this.batchCutIntents = meter.createHistogram('opencti_sequencer_batch_cut_intents', {
+      valueType: ValueType.INT,
+      description: 'Intents a batch cycle held when its drain stopped, the likely no-ops included',
+      advice: { explicitBucketBoundaries: [100, 200, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000] },
     });
     this.batchPhaseSeconds = meter.createHistogram('opencti_sequencer_batch_phase_seconds', {
       valueType: ValueType.DOUBLE,
@@ -247,6 +269,12 @@ class SequencerMetrics {
     } else {
       this.intentTotals.set(key, { attributes: kind ? { outcome, kind } : { outcome }, value: 1 });
     }
+  }
+
+  batchCut(reason: string, weight: number, intents: number) {
+    this.batchCuts?.add(1, { reason });
+    this.batchCutWeight?.record(weight);
+    this.batchCutIntents?.record(intents);
   }
 
   batchCommitted(size: number) {
