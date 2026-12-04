@@ -20,7 +20,7 @@ const MatrixNotShownNote = ({ outsideKillChain, hiddenByFilters }: MatrixNotShow
     <Tooltip>
       <TooltipTrigger asChild>
         {/* Focusable, so the list of what is left out can be read from the keyboard too. */}
-        <Text variant="content-compact" tabIndex={0} style={{ whiteSpace: 'nowrap' }}>
+        <Text variant="content-compact" tabIndex={0} style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
           {t_i18n(
             '{count, plural, one {# attack pattern not shown} other {# attack patterns not shown}}',
             { values: { count: outside + hiddenByFilters } },

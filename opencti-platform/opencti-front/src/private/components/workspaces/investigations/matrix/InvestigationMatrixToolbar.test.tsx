@@ -177,6 +177,24 @@ describe('InvestigationMatrixToolbar', () => {
     expect(await screen.findByRole('tooltip')).not.toHaveTextContent('Hidden by filters');
   });
 
+  it('draws the note after every control, pushed right: its count changing moves no control', () => {
+    renderToolbar({ hiddenByFilters: 3 });
+    const note = within(toolbar()).getByText('3 attack patterns not shown');
+    const controls = within(toolbar()).getAllByRole('button').filter((button) => !note.contains(button));
+    controls.forEach((control) => expect(control.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy());
+    expect(note.closest('[data-toolbar-pinned]')).toHaveStyle({ marginLeft: 'auto' });
+  });
+
+  it('keeps "More actions" next to the note, both on the right', () => {
+    row.width = 500;
+    renderToolbar({ hiddenByFilters: 3 });
+    expect(within(toolbar()).getByRole('button', { name: 'More actions' })).toBeInTheDocument();
+    const pinnedStyles = Array.from(toolbar().querySelectorAll<HTMLElement>(':scope > [data-toolbar-pinned]'))
+      .map((part) => part.style.marginLeft);
+    // One part takes the free space: two would share it, and the note would float mid-row.
+    expect(pinnedStyles.filter((margin) => margin === 'auto')).toHaveLength(1);
+  });
+
   it('shows no note when every attack pattern is in the kill chain', () => {
     renderToolbar();
     expect(screen.queryByText(/not shown/)).toBeNull();
