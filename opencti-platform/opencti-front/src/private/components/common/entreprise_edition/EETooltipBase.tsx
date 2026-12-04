@@ -99,6 +99,8 @@ export interface EETooltipBaseProps {
   children: ReactElement;
   title?: string;
   forAi?: boolean;
+  // The feature the non-admin request names, when the title describes a state instead
+  feature?: string;
   // What a non-admin gets when activating the gate without Enterprise Edition. Defaults to
   // the one the app provides through EERequestContext (the feedback form), then to a dialog
   // sending them to their administrator when nothing is provided (isolated tests).
@@ -114,6 +116,7 @@ const EETooltipBase = ({
   children,
   title,
   forAi,
+  feature = title,
   renderNonAdminRequest,
 }: EETooltipBaseProps) => {
   const { t_i18n } = useFormatter();
@@ -177,7 +180,7 @@ const EETooltipBase = ({
           onClose={() => setRequestOpen(false)}
           settingsId={settingsId}
         />
-      ) : nonAdminRequest ? nonAdminRequest(requestOpen, () => setRequestOpen(false), title) : (
+      ) : nonAdminRequest ? nonAdminRequest(requestOpen, () => setRequestOpen(false), feature) : (
         <MessageDialog
           open={requestOpen}
           onClose={() => setRequestOpen(false)}

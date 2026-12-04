@@ -280,7 +280,7 @@ export default defineConfig([
   // (vitest, isolate: false). Scoped: the whole front has many cycles and the rule
   // parses every module the linted file reaches.
   {
-    files: ['src/components/fields/markdownField/**'],
+    files: ['src/components/fields/markdownField/**', 'src/components/fields/RichTextField.tsx'],
     settings: {
       'import/parsers': { '@typescript-eslint/parser': ['.ts', '.tsx', '.js', '.jsx'] },
     },

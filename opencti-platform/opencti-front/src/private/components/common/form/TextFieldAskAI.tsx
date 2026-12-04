@@ -293,7 +293,7 @@ const TextFieldAskAI: FunctionComponent<TextFieldAskAiProps> = ({
   const renderButton = () => {
     return (
       <>
-        <EETooltipBase forAi={true} title={tooltipTitle}>
+        <EETooltipBase forAi={true} title={tooltipTitle} feature={t_i18n('Ask AI')}>
           <span style={{ display: 'inline-flex' }}>
             <IconButton
               aria-label={t_i18n('Open menu')}
