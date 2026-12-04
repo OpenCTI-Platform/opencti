@@ -82,7 +82,7 @@ const DateDisplayFields = ({ scope, dateName, timeName, platform = {}, onFocus, 
       >
         {timeFormatOptions(t_i18n, scope).map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
       </Field>
-      <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column' }}>
+      <div style={{ marginTop: theme.spacing(1), display: 'flex', flexDirection: 'column' }}>
         <Text variant="content-compact" as="span" style={{ color: theme.palette.text.secondary }}>
           {t_i18n('Example: {example}', { values: { example: formatDateDisplayExample(intl, display) } })}
         </Text>
