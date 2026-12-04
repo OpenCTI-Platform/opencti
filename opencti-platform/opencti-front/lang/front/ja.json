@@ -7131,5 +7131,6 @@
   "Becomes the default fintel design of the platform.": "プラットフォームのデフォルトのフィンテルデザインになります。",
   "Becomes the default FINTEL template of its entity type.": "エンティティタイプのデフォルトのFINTELテンプレートになります。",
   "A template with the same name already exists in its entity type": "同じエンティティタイプに同じ名前のテンプレートが既に存在します",
+  "Entities are flagged when they match any of these targets.": "Entities are flagged when they match any of these targets.",
   "FINTEL templates are not available for this entity type": "このエンティティタイプではFINTELテンプレートを使用できません"
 }

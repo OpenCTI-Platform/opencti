@@ -26,20 +26,22 @@ import { newPirItem, validateItems } from './pir-items';
 import PirCriteriaStep from './PirCriteriaStep';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
+import PirReviewStep from './PirReviewStep';
 import PirTypeChoice from './PirTypeChoice';
 
-type PirCreationStep = 'type' | 'general' | 'criteria';
+type PirCreationStep = 'type' | 'general' | 'criteria' | 'review';
 
 // The steps of each type of PIR: a threat landscape PIR has its targets in its general settings.
 const PIR_STEPS: Record<PirFormType, PirCreationStep[]> = {
-  THREAT_LANDSCAPE: ['type', 'general'],
-  THREAT_CUSTOM: ['type', 'general', 'criteria'],
+  THREAT_LANDSCAPE: ['type', 'general', 'review'],
+  THREAT_CUSTOM: ['type', 'general', 'criteria', 'review'],
 };
 
 const STEP_LABELS: Record<PirCreationStep, string> = {
   type: 'Type',
   general: 'General settings',
   criteria: 'Criteria',
+  review: 'Review',
 };
 
 /**
@@ -62,19 +64,23 @@ const stepFields = (step: PirCreationStep, pirType: PirFormType): (keyof PirCrea
 };
 
 interface PirCreationFormProps {
+  // Create by default; edit changes the label of the submit button.
+  mode?: 'create' | 'edit';
   onCancel: () => void;
   onSubmit: (data: PirCreationFormData, helpers: FormikHelpers<PirCreationFormData>) => void;
 }
 
 /**
  * Form creating a PIR, step by step: its type, its general settings (the targets of a threat landscape PIR and the
- * flagged types of a custom PIR included), then the rules and groups of rules of a custom PIR. The errors of a step show once the user
+ * flagged types of a custom PIR included), then the rules and groups of rules of a custom PIR, and a read-only review before creating. The errors of a step show once the user
  * tried to leave it.
  *
+ * @param props.mode Create (default) or edit.
  * @param props.onCancel Closes the form without creating anything.
  * @param props.onSubmit Receives the plain form data, criteria and rule filters included.
  */
 const PirCreationForm = ({
+  mode = 'create',
   onCancel,
   onSubmit,
 }: PirCreationFormProps) => {
@@ -82,6 +88,8 @@ const PirCreationForm = ({
   const [step, setStep] = useState(0);
   // The user tried to leave the current step with errors: they show, and follow the changes.
   const [showErrors, setShowErrors] = useState(false);
+  // The item the review sent the user back to edit.
+  const [focusItemId, setFocusItemId] = useState<string | null>(null);
 
   /**
    * Opens a step, its errors hidden until the user tries to leave it.
@@ -90,6 +98,7 @@ const PirCreationForm = ({
    */
   const goToStep = (index: number) => {
     setShowErrors(false);
+    setFocusItemId(null);
     setStep(index);
   };
 
@@ -232,6 +241,12 @@ const PirCreationForm = ({
           return true;
         };
 
+        // Back from the review to the criteria step, on one item.
+        const editItem = (itemId: string) => {
+          goToStep(steps.indexOf('criteria'));
+          setFocusItemId(itemId);
+        };
+
         const next = async () => {
           if (!checkStep(await validateForm())) {
             return;
@@ -263,7 +278,10 @@ const PirCreationForm = ({
               <Form>
                 {currentStep === 'type' && <PirTypeChoice />}
                 {currentStep === 'general' && <PirCreationFormGeneralSettings pirType={values.pir_type} />}
-                {currentStep === 'criteria' && <PirCriteriaStep showErrors={showErrors} />}
+                {currentStep === 'criteria' && <PirCriteriaStep showErrors={showErrors} focusItemId={focusItemId} />}
+                {currentStep === 'review' && (
+                  <PirReviewStep values={values} onEditItem={editItem} onEditGeneral={() => goToStep(steps.indexOf('general'))} />
+                )}
               </Form>
             </Stack>
 
@@ -279,7 +297,7 @@ const PirCreationForm = ({
               {isLastStep
                 ? (
                     <Button onClick={create} disabled={isSubmitting}>
-                      {t_i18n('Create')}
+                      {mode === 'edit' ? t_i18n('Save') : t_i18n('Create')}
                     </Button>
                   )
                 : (

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import type { PirItemFormData, PirRuleFormData } from './pir-form-utils';
-import { criteriaToItems, defaultItemName, filterSummary, itemsToCriteria, newPirItem, PIR_ITEM_MAX_NAME_LENGTH, validateItems } from './pir-items';
+import { criteriaToItems, defaultItemName, filterSummary, itemsToCriteria, itemToDisplayCriterion, newPirItem, PIR_ITEM_MAX_NAME_LENGTH, validateItems } from './pir-items';
 
 const T1486 = 't1486-id';
 const T1490 = 't1490-id';
@@ -212,5 +212,22 @@ describe('PIR items', () => {
     it('accepts rules with filters', () => {
       expect(validateItems([e11, e3])).toEqual({});
     });
+  });
+});
+
+describe('itemToDisplayCriterion', () => {
+  it('gives the stored shape of the rules: JSON filters, a subject side on a relationship rule only', () => {
+    const rules: PirRuleFormData[] = [
+      { kind: 'entity', filters: group([['entity_type', ['Malware']]]) },
+      { kind: 'relationship', subject_side: 'to', filters: group([['relationship_type', ['targets']]]) },
+    ];
+    const criterion = itemToDisplayCriterion({ ...item('group', 'G', rules), weight: 2 }, ['Campaign']);
+    expect(criterion.weight).toBe(2);
+    expect(criterion.mode).toBe('and');
+    expect(criterion.subject_types).toEqual(['Campaign']);
+    expect(criterion.rules?.map((rule) => rule.subject_side)).toEqual([null, 'to']);
+    const parsed = JSON.parse(criterion.rules?.[0].filters ?? '');
+    expect(parsed.filters[0].key).toEqual(['entity_type']);
+    expect(parsed.filters[0].id).toBeUndefined();
   });
 });

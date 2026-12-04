@@ -209,6 +209,14 @@ const PirItemDefaultName = ({ item, subjectTypes, onNames }: PirItemDefaultNameP
   return null;
 };
 
+/**
+ * The DOM id of an item card, so the review step can scroll to it.
+ *
+ * @param itemId The id of the item.
+ * @returns The element id.
+ */
+export const pirItemElementId = (itemId: string) => `pir-item-${itemId}`;
+
 interface PirItemCardProps {
   item: PirItemFormData;
   index: number;
@@ -276,6 +284,7 @@ export const PirItemCard = ({ item, index, subjectTypes, showErrors, onChange, o
 
   return (
     <Box
+      id={pirItemElementId(item.id)}
       sx={{
         border: '1px solid',
         borderColor: isGroup ? 'primary.main' : 'divider',

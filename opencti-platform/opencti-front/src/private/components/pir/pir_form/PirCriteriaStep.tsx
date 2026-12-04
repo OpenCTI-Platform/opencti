@@ -13,17 +13,19 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import React from 'react';
+import React, { useEffect } from 'react';
 import { useFormikContext } from 'formik';
 import { Button, Icon, Text } from '@filigran/design-system';
 import { Box } from '@mui/material';
 import { useFormatter } from '../../../../components/i18n';
 import type { PirCreationFormData, PirItemFormData } from './pir-form-utils';
 import { newPirItem } from './pir-items';
-import { PirItemCard, PirJoinDivider } from './PirItemCard';
+import { PirItemCard, PirJoinDivider, pirItemElementId } from './PirItemCard';
 
 interface PirCriteriaStepProps {
   showErrors: boolean;
+  // Coming back from the review to edit this item: the step scrolls to it.
+  focusItemId?: string | null;
 }
 
 /**
@@ -31,11 +33,18 @@ interface PirCriteriaStepProps {
  * entities of the flagged types. Each rule or group is a criterion of the PIR.
  *
  * @param props.showErrors The user tried to leave the step: the errors show.
+ * @param props.focusItemId The item to scroll to when the step opens.
  */
-const PirCriteriaStep = ({ showErrors }: PirCriteriaStepProps) => {
+const PirCriteriaStep = ({ showErrors, focusItemId = null }: PirCriteriaStepProps) => {
   const { t_i18n } = useFormatter();
   const { values, errors, setFieldValue } = useFormikContext<PirCreationFormData>();
   const { items, subject_types: subjectTypes } = values;
+
+  useEffect(() => {
+    if (focusItemId) {
+      document.getElementById(pirItemElementId(focusItemId))?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [focusItemId]);
 
   /**
    * Replaces the items of the form.

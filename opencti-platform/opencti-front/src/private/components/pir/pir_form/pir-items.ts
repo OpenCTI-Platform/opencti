@@ -16,6 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import { v4 as uuid } from 'uuid';
 import type { Filter, FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { deserializeFilterGroupForFrontend, emptyFilterGroup, isFilterGroupNotEmpty, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import type { PirCriterionDisplayData } from '../PirCriteriaDisplay';
 import type { PirCriterionInput, PirRuleInput } from './__generated__/PirCreationMutation.graphql';
 import type { PirItemFormData, PirRuleFormData, PirScoringRuleFormData } from './pir-form-utils';
 
@@ -92,7 +93,7 @@ const ruleToInput = (rule: PirRuleFormData, name: string | undefined): PirRuleIn
  * @param index The position of the item.
  * @returns The name, never empty.
  */
-const sentItemName = (item: PirItemFormData, index: number): string => {
+export const sentItemName = (item: PirItemFormData, index: number): string => {
   return item.name.trim() || `${item.kind === 'group' ? 'Group' : 'Rule'} ${index + 1}`;
 };
 
@@ -277,3 +278,22 @@ export const validateItems = (items: PirItemFormData[]): Record<string, string> 
   });
   return errors;
 };
+
+/**
+ * Converts an item to the criterion the read-only criteria display shows (rule filters as JSON strings, as stored).
+ *
+ * @param item The item.
+ * @param subjectTypes The flagged entity types of the PIR.
+ * @returns The criterion to display.
+ */
+export const itemToDisplayCriterion = (item: PirItemFormData, subjectTypes: string[]): PirCriterionDisplayData => ({
+  id: item.id,
+  weight: Number(item.weight),
+  subject_types: subjectTypes,
+  mode: item.mode ?? 'and',
+  rules: item.rules.map((rule) => ({
+    kind: rule.kind,
+    subject_side: rule.kind === 'relationship' ? rule.subject_side : null,
+    filters: JSON.stringify(normalizeFilterGroupForBackend(rule.filters)),
+  })),
+});
