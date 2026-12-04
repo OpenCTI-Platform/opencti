@@ -3,7 +3,7 @@ import type { BasicStoreEntityCsvMapper, CsvMapperParsed, CsvMapperRepresentatio
 import { CsvMapperRepresentationType } from './csvMapper-types';
 import { isEmptyField, isNotEmptyField } from '../../../database/utils';
 import { fillDefaultValues, getEntitySettingFromCache } from '../../entitySetting/entitySetting-utils';
-import { FunctionalError } from '../../../config/errors';
+import { BadUserInputError, FunctionalError } from '../../../config/errors';
 import { schemaRelationsRefDefinition } from '../../../schema/schema-relationsRef';
 import { INTERNAL_REFS } from '../../../domain/attribute-utils';
 import { internalFindByIds } from '../../../database/middleware-loader';
@@ -14,6 +14,7 @@ import { schemaAttributesDefinition } from '../../../schema/schema-attributes';
 import { representationLabel } from '../mapper-utils';
 import { isStixRelationshipExceptRef } from '../../../schema/stixRelationship';
 import { isStixObject } from '../../../schema/stixCoreObject';
+import { getCustomFieldAttributeDefinitions } from '../../customField/custom-field-attributes';
 
 export interface CsvMapperSchemaAttribute {
   name: string;
@@ -130,6 +131,21 @@ export const validateCsvMapper = async (context: AuthContext, user: AuthUser, ma
   await Promise.all(Array.from(mapper.representations.entries()).map(async ([idx, representation]) => {
     // Validate target type
     isCsvValidRepresentationType(representation);
+    const entityType = representation.target.entity_type;
+
+    // Validate attribute keys, as the mapping of a row resolves them: otherwise every row would fail on the same key
+    const hashesNames = getHashesNames(entityType);
+    const customFieldAttributes = await getCustomFieldAttributeDefinitions(context, user, entityType, representation.attributes.map((a) => a.key));
+    representation.attributes.forEach((attribute) => {
+      const isKnownKey = hashesNames.includes(attribute.key)
+        || !!schemaAttributesDefinition.getAttribute(entityType, attribute.key)
+        || customFieldAttributes.has(attribute.key)
+        || !!schemaRelationsRefDefinition.getRelationRef(entityType, attribute.key)
+        || ['from', 'to'].includes(attribute.key);
+      if (!isKnownKey) {
+        throw BadUserInputError('Unknown attribute for the representation target type', { representation: representationLabel(idx, representation), attribute: attribute.key });
+      }
+    });
 
     // Validate required attributes
     const entitySetting = await getEntitySettingFromCache(context, representation.target.entity_type);

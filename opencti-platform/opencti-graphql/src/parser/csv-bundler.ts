@@ -11,6 +11,7 @@ import { isStixDomainObjectContainer } from '../schema/stixDomainObject';
 import { objects } from '../schema/stixRefRelationship';
 import { isEmptyField } from '../database/utils';
 import conf, { logApp } from '../config/conf';
+import { CLIENT_INPUT_ERRORS, FUNCTIONAL_ERRORS } from '../config/errors';
 import type { StixBundle, StixObject } from '../types/stix-2-1-common';
 import { pushBundleToWorker } from '../database/rabbitmq';
 
@@ -19,6 +20,17 @@ import { convertStoreToStix_2_1 } from '../database/stix-2-1-converter';
 const inlineEntityTypes = [ENTITY_TYPE_EXTERNAL_REFERENCE];
 const LOG_PREFIX = '[OPENCTI MODULE] CSV';
 const CSV_MAX_BUNDLE_SIZE_GENERATION = conf.get('app:csv_ingestion:max_bundle_size') || 1000;
+
+// A row the mapper or its data cannot map is skipped and the other rows are processed: a warning for whoever owns
+// the mapper or the file. Only an unexpected failure of the platform is an error.
+const logRowError = (message: string, cause: unknown) => {
+  const code = (cause as { extensions?: { code?: string } })?.extensions?.code;
+  if (code && [...FUNCTIONAL_ERRORS, ...CLIENT_INPUT_ERRORS].includes(code)) {
+    logApp.warn(message, { cause });
+  } else {
+    logApp.error(message, { cause });
+  }
+};
 
 // ----------------------------
 // region CSV actual Ingestion
@@ -125,7 +137,7 @@ const internalGenerateBundles = async (
             }
           }
         } catch (e) {
-          logApp.error('CSV generate handler error', { cause: e });
+          logRowError('CSV generate handler error', e);
         }
       }
     }
@@ -287,7 +299,7 @@ export const bundleProcess = async (
           const csvData = record.join(sanitizedMapper.separator);
           bundleBuilder.addObjects(stixObjects, csvData);
         } catch (e) {
-          logApp.error('CSV bundle process handler error', { cause: e });
+          logRowError('CSV bundle process handler error', e);
         }
       }
     })));
