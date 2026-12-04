@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FilterOperator } from '../../../../../src/generated/graphql';
+import { STIX_EXT_OCTI } from '../../../../../src/types/stix-2-1-extensions';
 import { testContext } from '../../../../utils/testQuery';
 import * as cache from '../../../../../src/database/cache';
 import * as middlewareLoader from '../../../../../src/database/middleware-loader';
@@ -39,6 +40,20 @@ const HIGH_CONFIDENCE: ParsedPirScoringRule = {
   points: 1,
   applies_to_type: null,
   condition: { kind: 'property', filters: buildFilterGroup('confidence', ['80'], FilterOperator.Gte) },
+};
+// A label, as the resolved-filters cache holds it (STIX, keyed by internal id).
+const LABEL_ID = 'label-internal-id';
+const LABEL_STIX = {
+  id: 'label--5a91274b-6c2c-4fba-b4db-8d5f2f416f06',
+  type: 'label',
+  value: 'financially-motivated',
+  extensions: { [STIX_EXT_OCTI]: { id: LABEL_ID, type: 'Label' } },
+};
+const LABELLED: ParsedPirScoringRule = {
+  id: 'rule-labelled',
+  points: 1,
+  applies_to_type: null,
+  condition: { kind: 'property', filters: buildFilterGroup('objectLabel', [LABEL_ID]) },
 };
 const TARGETS_SECTOR: ParsedPirScoringRule = {
   id: 'rule-targets-sector',
@@ -159,6 +174,36 @@ describe('evaluateScoringRules', () => {
     // One query for all the candidates.
     expect(listSpy).toHaveBeenCalledTimes(1);
     expect(listSpy.mock.calls[0][3]).toMatchObject({ ids: [INTRUSION_SET.id, MALWARE.id], filters: buildFilterGroup('primary_motivation', ['financial-gain']) });
+  });
+
+  it('applies a label property rule from the payload once the resolved-filters cache holds the label', async () => {
+    const listSpy = vi.spyOn(middlewareLoader, 'fullEntitiesList');
+    vi.spyOn(cache, 'getEntitiesMapFromCache').mockResolvedValue(new Map([[LABEL_ID, LABEL_STIX]]) as never);
+    const criterion = criterionWith([LABELLED]);
+    const candidates = [
+      { id: INTRUSION_SET.id, entity_type: INTRUSION_SET.type, stix: buildEntityStix(INTRUSION_SET, { labels: ['financially-motivated'] }) },
+      { id: MALWARE.id, entity_type: MALWARE.type, stix: buildEntityStix(MALWARE, { labels: ['other'] }) },
+    ];
+
+    const applied = await evaluateScoringRules(testContext, criterion, candidates);
+
+    expect(applied.get(INTRUSION_SET.id)).toEqual([LABELLED.id]);
+    expect(applied.get(MALWARE.id)).toEqual([]);
+    expect(listSpy).not.toHaveBeenCalled();
+  });
+
+  it('asks Elasticsearch for a label property rule when the label is missing from the resolved-filters cache', async () => {
+    const listSpy = vi.spyOn(middlewareLoader, 'fullEntitiesList')
+      .mockResolvedValue([{ internal_id: INTRUSION_SET.id }] as never);
+    const criterion = criterionWith([LABELLED]);
+    const candidates = [
+      { id: INTRUSION_SET.id, entity_type: INTRUSION_SET.type, stix: buildEntityStix(INTRUSION_SET, { labels: ['financially-motivated'] }) },
+    ];
+
+    const applied = await evaluateScoringRules(testContext, criterion, candidates);
+
+    expect(applied.get(INTRUSION_SET.id)).toEqual([LABELLED.id]);
+    expect(listSpy).toHaveBeenCalledTimes(1);
   });
 
   it('applies a link rule in either direction whether the entity is the source or the target', async () => {

@@ -22,10 +22,13 @@ import type { ParsedPir, ParsedPirCriterion, ParsedPirScoringRule, PirScoringDir
 import type { BatchElement, Candidate } from './pir-engine-types';
 import { isScoringRuleApplying } from '../pir-utils';
 import { isTypeMatching } from './pir-engine-type-matching';
-import { PIR_MANAGER_USER } from '../../../utils/access';
+import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../utils/access';
 import { isStixMatchFilterGroup } from '../../../utils/filtering/filtering-stix/stix-filtering';
 import { getFullFilterKeyTestersMap } from '../../../utils/filtering/filtering-stix/stix-testers';
-import { extractFilterKeys } from '../../../utils/filtering/filtering-utils';
+import { extractFilterGroupValues, extractFilterKeys } from '../../../utils/filtering/filtering-utils';
+import { STIX_RESOLUTION_MAP_PATHS } from '../../../utils/filtering/filtering-resolution';
+import { getEntitiesMapFromCache } from '../../../database/cache';
+import { ENTITY_TYPE_RESOLVED_FILTERS } from '../../../schema/stixDomainObject';
 import { fullEntitiesList, fullRelationsList } from '../../../database/middleware-loader';
 import { PIR_ENGINE_IDS_CHUNK } from './pir-engine-evaluate';
 
@@ -82,7 +85,10 @@ const listSideRelations = async (
 const sidesOf = (direction: PirScoringDirection): Array<'from' | 'to'> => (direction === 'either' ? ['from', 'to'] : [direction]);
 
 /**
- * Property rule: the payload answers it when every filter key has an in-memory tester, Elasticsearch otherwise.
+ * Property rule: the payload answers it when every filter key has an in-memory tester and every value the payload
+ * check resolves through the resolved-filters cache (labels, author, markings...) is in that cache, as for the
+ * payload gate of the rules (see canPayloadDecideNo); a missing one would be compared as an internal id with STIX
+ * values, and give a false "no". Elasticsearch answers otherwise.
  *
  * @param context To call internal stuff.
  * @param filters The filters of the rule.
@@ -92,7 +98,15 @@ const sidesOf = (direction: PirScoringDirection): Array<'from' | 'to'> => (direc
 const evaluatePropertyRule = async (context: AuthContext, filters: FilterGroup, candidates: ScoringCandidate[]): Promise<Set<string>> => {
   const applied = new Set<string>();
   const testerKeys = Object.keys(await getFullFilterKeyTestersMap(context, PIR_MANAGER_USER));
-  const payloadAnswerable = extractFilterKeys(filters).every((key) => testerKeys.includes(key));
+  const hasPayload = candidates.some((candidate) => candidate.stix);
+  let payloadAnswerable = hasPayload && extractFilterKeys(filters).every((key) => testerKeys.includes(key));
+  if (payloadAnswerable) {
+    const resolvedValues = extractFilterGroupValues(filters, Object.keys(STIX_RESOLUTION_MAP_PATHS));
+    if (resolvedValues.length > 0) {
+      const resolvedFilters = await getEntitiesMapFromCache<StixObject>(context, SYSTEM_USER, ENTITY_TYPE_RESOLVED_FILTERS);
+      payloadAnswerable = resolvedValues.every((value) => resolvedFilters.has(value));
+    }
+  }
   const fromPayload = payloadAnswerable ? candidates.filter((candidate) => candidate.stix) : [];
   for (const candidate of fromPayload) {
     if (await isStixMatchFilterGroup(context, PIR_MANAGER_USER, candidate.stix, filters)) {

@@ -133,6 +133,45 @@ describe('Cache Manager', () => {
         ]);
       });
 
+      it('should return the ids of the property scoring rules of the criteria, and none of the link or path ones', async () => {
+        const instance = {
+          entity_type: 'Pir',
+          pir_filters: JSON.stringify({ mode: 'and', filters: [], filterGroups: [] }),
+          pir_criteria: [{
+            id: 'criterion-id',
+            weight: 1,
+            subject_types: ['Malware'],
+            mode: 'and',
+            rules: [{ kind: 'entity', filters: JSON.stringify({ mode: 'and', filters: [{ key: ['toId'], values: ['rule-to'] }], filterGroups: [] }) }],
+            scoring_rules: [
+              {
+                id: 'scoring-property',
+                points: 2,
+                applies_to_type: null,
+                condition: {
+                  kind: 'property',
+                  filters: JSON.stringify({ mode: 'and', filters: [{ key: ['objectLabel'], values: ['scoring-label'] }], filterGroups: [] }),
+                },
+              },
+              {
+                id: 'scoring-link',
+                points: 1,
+                applies_to_type: null,
+                condition: { kind: 'link', relationship_type: 'targets', direction: 'from', target_ids: ['link-target'] },
+              },
+              { id: 'scoring-broken', points: 1, applies_to_type: null, condition: { kind: 'property', filters: 'not a filter group' } },
+            ],
+          }],
+        } as unknown as BasicStoreCommon;
+        const warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
+        try {
+          expect(extractResolvedFiltersFromInstance(instance).sort()).toEqual(['rule-to', 'scoring-label']);
+          expect(warnSpy).toHaveBeenCalledTimes(1);
+        } finally {
+          warnSpy.mockRestore();
+        }
+      });
+
       it('should skip, with a warning, the criteria of the old shape and the rules whose filters cannot be parsed', async () => {
         const instance = {
           entity_type: 'Pir',

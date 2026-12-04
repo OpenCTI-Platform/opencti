@@ -81,7 +81,7 @@ const workflowStatuses = (context: AuthContext) => {
  * one PIR cannot break the resolved filters cache of the whole platform.
  *
  * @param pir The PIR, as stored.
- * @returns The ids found in the filters of its rules.
+ * @returns The ids found in the filters of its rules and of its property scoring rules.
  */
 const extractPirRulesIdsToResolve = (pir: BasicStoreEntityPir): string[] => {
   const ids: string[] = [];
@@ -102,6 +102,22 @@ const extractPirRulesIdsToResolve = (pir: BasicStoreEntityPir): string[] => {
           pir_id: pir.internal_id,
           criterion_index: criterionIndex,
           rule_index: ruleIndex,
+        });
+      }
+    });
+    // Property scoring rules are matched on stream payloads too (link and path rules read Elasticsearch only).
+    (criterion.scoring_rules ?? []).forEach((scoringRule, scoringRuleIndex) => {
+      if (scoringRule.condition?.kind !== 'property') {
+        return;
+      }
+      try {
+        pushAll(ids, extractFilterGroupValuesToResolveForCache(JSON.parse(scoringRule.condition.filters)));
+      } catch (err) {
+        logApp.warn('[CACHE] Pir scoring rule filters cannot be read, ignored in the resolved filters', {
+          cause: err,
+          pir_id: pir.internal_id,
+          criterion_index: criterionIndex,
+          scoring_rule_index: scoringRuleIndex,
         });
       }
     });
