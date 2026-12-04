@@ -1,0 +1,12 @@
+opencti-platform/opencti-graphql/src/database in OpenCTI-Platform/opencti
+
+What must hold:
+
+1. When the automatic extension of a lock fails, the holder's abort signal fires before the lock expires,
+   whether the lock is held directly or through the child locking process. A lock acquired by the child after
+   its caller stopped waiting is eventually released.
+
+What we assume:
+
+2. Lock expiry relies on Redis TTLs and on the lock holder's timers firing on time. The holder's event loop is
+   never blocked for longer than the extension threshold.

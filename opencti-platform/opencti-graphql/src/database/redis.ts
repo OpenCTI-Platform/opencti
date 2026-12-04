@@ -488,8 +488,8 @@ export const lockResource = async (resources: Array<string>, opts: LockOptions =
       queue();
     } catch {
       logApp.error('Execution timeout, error extending resources', { locks });
-      if (process.send) {
-        // If process.send, we use a child process
+      if (opts.child_operation && process.send) {
+        // Only the child lock manager sets child_operation: any IPC parent (PM2, node --watch) defines process.send
         process.send({ operation: opts.child_operation, type: 'abort', success: false });
       } else {
         controller.abort({ name: TYPE_LOCK_ERROR });
