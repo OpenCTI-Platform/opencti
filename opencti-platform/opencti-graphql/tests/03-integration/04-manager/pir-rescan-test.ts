@@ -13,7 +13,7 @@ import { ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE } from '../../../src/sch
 import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
 import { ENTITY_TYPE_PIR, type BasicStoreEntityPir, type BasicStoreRelationPir, type ParsedPir } from '../../../src/modules/pir/pir-types';
 import type { BasicStoreEntity, BasicStoreRelation } from '../../../src/types/store';
-import type { PirRescanState } from '../../../src/modules/pir/rescan/pir-rescan-types';
+import type { PirRescanMode, PirRescanState } from '../../../src/modules/pir/rescan/pir-rescan-types';
 import { runPirScan } from '../../../src/modules/pir/rescan/pir-rescan';
 
 const PREFIX = 'pir-rescan';
@@ -65,10 +65,12 @@ const addPir = async (name: string, criteria: PirAddInput['pir_criteria']) => {
  * Build the state of a scan that starts.
  *
  * @param startDate The start date of the period, null for none.
+ * @param mode 'recheck' to re-check the flagged entities.
  * @returns The state.
  */
-const newState = (startDate: string | null): PirRescanState => ({
+const newState = (startDate: string | null, mode: PirRescanMode = 'flag'): PirRescanState => ({
   status: 'running',
+  mode,
   start_date: startDate,
   requested_at: new Date().toISOString(),
   started_at: new Date().toISOString(),
@@ -82,6 +84,8 @@ const newState = (startDate: string | null): PirRescanState => ({
   published: 0,
   unchanged: 0,
   out_of_period: 0,
+  removed: 0,
+  removed_ids: [],
   error: null,
 });
 
@@ -358,5 +362,231 @@ describe('Pir rescan: runPirScan()', () => {
     await runPirScan(testContext, periodPir, newState(before), early.hooks);
 
     expect(criteriaPublishedFor(early.published, m1.id)).toEqual([[periodPir.pir_criteria[0].id], [periodPir.pir_criteria[1].id]]);
+  });
+});
+
+describe('Pir rescan: re-check of the flagged entities', () => {
+  let e: BasicStoreEntity;
+  let a: BasicStoreEntity;
+  let aUsesE: BasicStoreRelation;
+  const storedPirs: BasicStoreEntityPir[] = [];
+
+  // X: E is a ransomware. Y: A uses E. Z: matches nothing (backdoor).
+  const X = () => ({
+    weight: 1,
+    subject_types: [ENTITY_TYPE_MALWARE],
+    mode: FilterMode.And,
+    rules: [{ kind: PirRuleKind.Entity, filters: buildFilters([['malware_types', ['ransomware']]]) }],
+  });
+  const Y = () => ({
+    weight: 1,
+    subject_types: [ENTITY_TYPE_MALWARE],
+    mode: FilterMode.And,
+    rules: [{
+      kind: PirRuleKind.Relationship,
+      subject_side: PirSubjectSide.To,
+      filters: buildFilters([['entity_type', ['uses']], ['fromId', [a.id]]]),
+    }],
+  });
+  const Z = () => ({
+    weight: 1,
+    subject_types: [ENTITY_TYPE_MALWARE],
+    mode: FilterMode.And,
+    rules: [{ kind: PirRuleKind.Entity, filters: buildFilters([['malware_types', ['backdoor']]]) }],
+  });
+
+  /**
+   * Create a PIR, kept for the cleanup.
+   *
+   * @param name The name.
+   * @param criteria The criteria.
+   * @returns The stored PIR.
+   */
+  const createPir = async (name: string, criteria: PirAddInput['pir_criteria']) => {
+    const { stored } = await addPir(`recheck ${name}`, criteria);
+    storedPirs.push(stored);
+
+    return stored;
+  };
+
+  /**
+   * Replace the stored criteria of a PIR, as an edit does, and give the PIR parsed again.
+   *
+   * @param pirId The PIR.
+   * @param criteria The stored criteria.
+   * @returns The PIR, parsed.
+   */
+  const replaceCriteria = async (pirId: string, criteria: BasicStoreEntityPir['pir_criteria']) => {
+    await patchAttribute(testContext, ADMIN_USER, pirId, ENTITY_TYPE_PIR, { pir_criteria: criteria });
+    resetCacheForEntity(ENTITY_TYPE_PIR);
+
+    return parsePir(await internalLoadById<BasicStoreEntityPir>(testContext, ADMIN_USER, pirId));
+  };
+
+  /**
+   * Flag E for criteria of a PIR through the decisions worker.
+   *
+   * @param pirId The PIR.
+   * @param explanations The criterion id and the dependency of each explanation.
+   */
+  const flagE = async (pirId: string, explanations: [string, string][]) => {
+    await pirApplyDecisions(testContext, PIR_MANAGER_USER, pirId, [{
+      sourceId: e.id,
+      explanations: explanations.map(([criterionId, elementId]) => ({
+        criterion_id: criterionId,
+        dependencies: [{ element_id: elementId, author_id: null }],
+        scoring_rule_ids: [],
+      })),
+      unflagCriterionIds: [],
+    }]);
+  };
+
+  /**
+   * Load the in-pir relationship of E to a PIR.
+   *
+   * @param pirId The PIR.
+   * @returns The relationship, undefined when E is not flagged.
+   */
+  const inPirOfE = async (pirId: string) => {
+    const inPirs = await fullRelationsList<BasicStoreRelationPir>(testContext, ADMIN_USER, RELATION_IN_PIR, { fromId: e.id, toId: pirId });
+
+    return inPirs[0];
+  };
+
+  /**
+   * Run a re-check scan and apply what it publishes.
+   *
+   * @param pir The PIR, parsed.
+   * @param startDate The start of the period.
+   * @returns The state reached and the published decisions.
+   */
+  const recheck = async (pir: ParsedPir, startDate: string | null) => {
+    const { published, hooks } = recordingHooks();
+    const { state, stopped } = await runPirScan(testContext, pir, newState(startDate, 'recheck'), hooks);
+    expect(stopped).toBe(false);
+    if (published.length > 0) {
+      await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, published);
+    }
+
+    return { state, published };
+  };
+
+  beforeAll(async () => {
+    vi.spyOn(enterpriseEdition, 'checkEnterpriseEdition').mockResolvedValue();
+    vi.spyOn(enterpriseEdition, 'isEnterpriseEdition').mockResolvedValue(true);
+
+    e = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} recheck E`, malware_types: ['ransomware'] }, ENTITY_TYPE_MALWARE);
+    a = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} recheck A` }, ENTITY_TYPE_INTRUSION_SET);
+    aUsesE = await createRelation(testContext, ADMIN_USER, { fromId: a.id, toId: e.id, relationship_type: 'uses' });
+  });
+
+  afterAll(async () => {
+    for (const stored of storedPirs) {
+      await deletePir(testContext, ADMIN_USER, stored.id);
+    }
+    resetCacheForEntity(ENTITY_TYPE_PIR);
+    if (e) {
+      await deleteElementById(testContext, ADMIN_USER, e.id, ENTITY_TYPE_MALWARE);
+    }
+    if (a) {
+      await deleteElementById(testContext, ADMIN_USER, a.id, ENTITY_TYPE_INTRUSION_SET);
+    }
+    vi.restoreAllMocks();
+  });
+
+  it('unflags E once the criterion that flagged it is removed', async () => {
+    const stored = await createPir('removed criterion', [X()]);
+    const xId = stored.pir_criteria[0].id;
+    await flagE(stored.id, [[xId, e.id]]);
+    expect(await inPirOfE(stored.id)).toBeDefined();
+    const other = await createPir('removed criterion new criteria', [Z()]);
+
+    const pir = await replaceCriteria(stored.id, other.pir_criteria);
+    const { state, published } = await recheck(pir, null);
+
+    expect(published.filter(({ sourceId }) => sourceId === e.id)).toEqual([
+      { sourceId: e.id, explanations: [], unflagCriterionIds: [xId] },
+    ]);
+    expect(state.removed).toBe(1);
+    expect(state.removed_ids).toEqual([e.id]);
+    expect(await inPirOfE(stored.id)).toBeUndefined();
+  });
+
+  it('a creation scan never unflags E', async () => {
+    const stored = await createPir('creation scan', [X()]);
+    await flagE(stored.id, [[stored.pir_criteria[0].id, e.id]]);
+    const other = await createPir('creation scan new criteria', [Z()]);
+
+    const pir = await replaceCriteria(stored.id, other.pir_criteria);
+    const { published, hooks } = recordingHooks();
+    const { state } = await runPirScan(testContext, pir, newState(null), hooks);
+
+    expect(published.filter(({ sourceId }) => sourceId === e.id)).toEqual([]);
+    expect(state.removed).toBe(0);
+  });
+
+  it('unflags E when its only evidence is older than the shortened period', async () => {
+    const stored = await createPir('period', [X(), Y()]);
+    const [xId, yId] = stored.pir_criteria.map((criterion) => criterion.id);
+    await flagE(stored.id, [[xId, e.id], [yId, aUsesE.id]]);
+    const pir = parsePir(stored);
+    const after = new Date(Date.now() + 1000).toISOString();
+
+    const { state } = await recheck(pir, after);
+
+    expect(state.out_of_period).toBeGreaterThanOrEqual(2);
+    expect(state.removed).toBe(1);
+    expect(await inPirOfE(stored.id)).toBeUndefined();
+  });
+
+  it('keeps the flag of E while it still matches, with its score recomputed for the new criteria', async () => {
+    const stored = await createPir('still matching', [X()]);
+    const xId = stored.pir_criteria[0].id;
+    await flagE(stored.id, [[xId, e.id]]);
+    expect((await inPirOfE(stored.id)).pir_score).toBe(100);
+    const other = await createPir('still matching new criteria', [Z()]);
+
+    const pir = await replaceCriteria(stored.id, [...stored.pir_criteria, ...other.pir_criteria]);
+    const { state } = await recheck(pir, null);
+
+    const inPir = await inPirOfE(stored.id);
+    expect(inPir.pir_explanation.map((explanation) => explanation.criterion.id)).toEqual([xId]);
+    // X out of X and Z.
+    expect(inPir.pir_score).toBe(50);
+    expect(state.removed).toBe(0);
+  });
+
+  it('keeps a flag the live manager added under the new criteria after the rescan was requested', async () => {
+    const stored = await createPir('live flag', [X()]);
+    const xId = stored.pir_criteria[0].id;
+    await flagE(stored.id, [[xId, e.id]]);
+    const other = await createPir('live flag new criteria', [Y()]);
+    const pir = await replaceCriteria(stored.id, [...stored.pir_criteria, ...other.pir_criteria]);
+    const yId = other.pir_criteria[0].id;
+    const { published, hooks } = recordingHooks();
+    let liveFlagged = false;
+    // The live manager flags E for Y while the rescan runs, before the flagged step lists E.
+    const scanHooks = {
+      ...hooks,
+      shouldStop: async () => {
+        if (!liveFlagged) {
+          liveFlagged = true;
+          await flagE(stored.id, [[yId, aUsesE.id]]);
+        }
+
+        return false;
+      },
+    };
+
+    const { state } = await runPirScan(testContext, pir, newState(null, 'recheck'), scanHooks);
+    if (published.length > 0) {
+      await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, published);
+    }
+
+    expect(published.flatMap((input) => input.unflagCriterionIds)).toEqual([]);
+    expect(state.removed).toBe(0);
+    const inPir = await inPirOfE(stored.id);
+    expect(inPir.pir_explanation.map((explanation) => explanation.criterion.id).sort()).toEqual([xId, yId].sort());
+    expect(inPir.pir_score).toBe(100);
   });
 });

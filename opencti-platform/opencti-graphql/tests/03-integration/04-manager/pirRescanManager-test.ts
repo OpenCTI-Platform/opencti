@@ -299,7 +299,7 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
         pir.id,
         firstPushed.flatMap((message) => message.entries),
       );
-      await requestPirRescan(testContext, ADMIN_USER, pir.id, null);
+      await requestPirRescan(testContext, ADMIN_USER, pir.id, { start_date: null, recheck_flagged: false });
       resetCacheForEntity(ENTITY_TYPE_PIR);
 
       const { pushed } = await runHandler(pir.id);
@@ -316,7 +316,7 @@ describe('Pir rescan manager: pirRescanManagerHandler()', () => {
 
   it('a rescan cancelled before the handler runs is not scanned', async () => {
     const pir = await addPir('cancelled before', 0);
-    await requestPirRescan(testContext, ADMIN_USER, pir.id, null);
+    await requestPirRescan(testContext, ADMIN_USER, pir.id, { start_date: null, recheck_flagged: false });
     await cancelPirRescan(testContext, ADMIN_USER, pir.id);
     resetCacheForEntity(ENTITY_TYPE_PIR);
 

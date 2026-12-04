@@ -15,10 +15,10 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import * as R from 'ramda';
 import type { AuthContext } from '../../../types/user';
-import type { BasicStoreEntity } from '../../../types/store';
+import type { BasicStoreEntity, BasicStoreObject } from '../../../types/store';
 import { type FilterGroup, OrderingMode } from '../../../generated/graphql';
-import type { ParsedPir, PirExplanation } from '../pir-types';
-import { buildEntityFilters, fullEntitiesList } from '../../../database/middleware-loader';
+import type { BasicStoreRelationPir, ParsedPir, PirExplanation } from '../pir-types';
+import { buildEntityFilters, buildRelationsFilter, fullEntitiesList, fullRelationsList, internalFindByIds } from '../../../database/middleware-loader';
 import { computeQueryIndices } from '../../../database/engine-indices';
 import { elCount } from '../../../database/engine';
 import { offsetToCursor } from '../../../database/utils';
@@ -30,7 +30,11 @@ import { PIR_ENGINE_IDS_CHUNK, type RuleResult } from '../engine/pir-engine-eval
 import { newPirEngineMetrics, type PirEngineMetrics } from '../engine/pir-engine-metrics';
 import { isMatchInPeriod } from './pir-rescan-period';
 import { planPirScan } from './pir-rescan-plan';
+import { decideRecheck, type FlaggedEntity, recordRemoved } from './pir-rescan-recheck';
 import type { PirRescanState, PirScanStep, ScanSubject } from './pir-rescan-types';
+import { RELATION_IN_PIR } from '../../../schema/internalRelationship';
+
+type ListedScanStep = Exclude<PirScanStep, { kind: 'flagged' }>;
 
 // Entities listed, evaluated and saved at a time.
 export const PIR_RESCAN_PAGE_SIZE = 1000;
@@ -76,7 +80,7 @@ const restrictToStep = (pir: ParsedPir, step: PirScanStep): ParsedPir => ({
  * @param step The step.
  * @returns The filters of an entity step, undefined for a sweep.
  */
-const stepFilters = (step: PirScanStep): FilterGroup | undefined => {
+const stepFilters = (step: ListedScanStep): FilterGroup | undefined => {
   return step.kind === 'entity'
     ? structuredClone(step.filters)
     : undefined;
@@ -86,10 +90,19 @@ const stepFilters = (step: PirScanStep): FilterGroup | undefined => {
  * Count the entities a step lists, with the same arguments as its listing.
  *
  * @param context To call internal stuff.
+ * @param pir The PIR.
  * @param step The step.
- * @returns The number of entities the step lists.
+ * @returns The number of entities the step lists (the in-pir relationships of the PIR for the flagged step).
  */
-const countStep = async (context: AuthContext, step: PirScanStep): Promise<number> => {
+const countStep = async (context: AuthContext, pir: ParsedPir, step: PirScanStep): Promise<number> => {
+  if (step.kind === 'flagged') {
+    return elCount(
+      context,
+      PIR_MANAGER_USER,
+      computeQueryIndices(null, RELATION_IN_PIR) ?? undefined,
+      buildRelationsFilter(RELATION_IN_PIR, { toId: pir.id }),
+    );
+  }
   const indices = computeQueryIndices(null, step.subjectTypes) ?? undefined;
 
   return elCount(
@@ -115,14 +128,21 @@ const countStep = async (context: AuthContext, step: PirScanStep): Promise<numbe
  * @param metrics The metrics of the page, completed in place.
  * @returns One decision per subject having a new explanation (no unflag), the unchanged and the out-of-period matches.
  */
-export const decidePirScanFlags = async (
-  context: AuthContext,
+/**
+ * Keep the matches in the period (R1) of the evaluated subjects, per criterion.
+ *
+ * @param pir The PIR, restricted to the criteria evaluated.
+ * @param subjects The subjects evaluated.
+ * @param results The evidence of each subject matching a criterion, per criterion id.
+ * @param startDate The start of the period (ISO date), null when the scan has no period.
+ * @returns The matches in the period, per criterion id, and the number of matches out of it.
+ */
+const keepInPeriod = (
   pir: ParsedPir,
   subjects: ScanSubject[],
   results: Map<string, RuleResult>,
   startDate: string | null,
-  metrics: PirEngineMetrics,
-): Promise<{ inputs: PirDecisionInput[]; unchanged: number; outOfPeriod: number }> => {
+): { inPeriod: Map<string, RuleResult>; outOfPeriod: number } => {
   let outOfPeriod = 0;
   const inPeriod = new Map<string, RuleResult>();
   subjects.forEach((subject) => {
@@ -138,6 +158,26 @@ export const decidePirScanFlags = async (
       inPeriod.set(criterion.id, (inPeriod.get(criterion.id) ?? new Map()).set(subject.id, evidence));
     });
   });
+
+  return { inPeriod, outOfPeriod };
+};
+
+/**
+ * Build the explanations of the matches in the period, from all their evidence (R3), with the scoring rules of each
+ * criterion applied to the subject (see evaluateScoringRules).
+ *
+ * @param context To call internal stuff.
+ * @param pir The PIR, restricted to the criteria evaluated.
+ * @param subjects The subjects evaluated.
+ * @param inPeriod The matches in the period, per criterion id.
+ * @returns The explanations of each subject matching at least one criterion, by subject id.
+ */
+const buildPeriodExplanations = async (
+  context: AuthContext,
+  pir: ParsedPir,
+  subjects: ScanSubject[],
+  inPeriod: Map<string, RuleResult>,
+): Promise<Map<string, PirExplanation[]>> => {
   const entityTypes = new Map(subjects.map((subject) => [subject.id, subject.entityType]));
   const scoring = await decideScoringRules(context, pir, inPeriod, (subjectId) => entityTypes.get(subjectId) as string, []);
   const matched = new Map<string, PirExplanation[]>();
@@ -150,6 +190,20 @@ export const decidePirScanFlags = async (
       }
     });
   });
+
+  return matched;
+};
+
+export const decidePirScanFlags = async (
+  context: AuthContext,
+  pir: ParsedPir,
+  subjects: ScanSubject[],
+  results: Map<string, RuleResult>,
+  startDate: string | null,
+  metrics: PirEngineMetrics,
+): Promise<{ inputs: PirDecisionInput[]; unchanged: number; outOfPeriod: number }> => {
+  const { inPeriod, outOfPeriod } = keepInPeriod(pir, subjects, results, startDate);
+  const matched = await buildPeriodExplanations(context, pir, subjects, inPeriod);
   if (matched.size === 0) {
     return {
       inputs: [],
@@ -188,6 +242,159 @@ export const decidePirScanFlags = async (
     unchanged,
     outOfPeriod,
   };
+};
+
+/**
+ * Decide the full replacement of the flags of entities the PIR flags (the flagged step of a re-check): every criterion
+ * is evaluated fresh, the matches out of the period (R1) are dropped, and each entity gets the explanations it has now
+ * (see decideRecheck). A criterion is unflagged only when the snapshot of the page holds it and the fresh evaluation,
+ * run after the snapshot was read, does not match it: a flag added meanwhile is never dropped.
+ *
+ * @param context To call internal stuff.
+ * @param pir The PIR, with every criterion.
+ * @param flagged The flagged entities, with the explanations and score read with the page.
+ * @param results The evidence of each entity matching a criterion, per criterion id.
+ * @param startDate The start of the period (ISO date), null when the scan has no period.
+ * @param metrics The metrics of the page, completed in place.
+ * @returns The decisions, the ids of the entities left with no flag, the unchanged entities and the out-of-period matches.
+ */
+export const decidePirRecheckFlags = async (
+  context: AuthContext,
+  pir: ParsedPir,
+  flagged: FlaggedEntity[],
+  results: Map<string, RuleResult>,
+  startDate: string | null,
+  metrics: PirEngineMetrics,
+): Promise<{ inputs: PirDecisionInput[]; removedIds: string[]; unchanged: number; outOfPeriod: number }> => {
+  const subjects = flagged.map((entity) => entity.subject);
+  const { inPeriod, outOfPeriod } = keepInPeriod(pir, subjects, results, startDate);
+  const matched = await buildPeriodExplanations(context, pir, subjects, inPeriod);
+  const decisions: PirDecision[] = [];
+  const removedIds: string[] = [];
+  let unchanged = 0;
+  flagged.forEach((entity) => {
+    const { decision, removed } = decideRecheck(pir, entity, matched.get(entity.subject.id) ?? []);
+    if (!decision) {
+      unchanged += 1;
+      metrics.unchanged += 1;
+      return;
+    }
+    metrics.flags += decision.flag.length;
+    decisions.push(decision);
+    if (removed) {
+      removedIds.push(entity.subject.id);
+    }
+  });
+
+  return {
+    inputs: toPirDecisionInputs(decisions),
+    removedIds,
+    unchanged,
+    outOfPeriod,
+  };
+};
+
+/**
+ * Load the entities of a page of in-pir relationships, with their last update, as flagged entities.
+ * A relationship whose entity no longer exists is skipped.
+ *
+ * @param context To call internal stuff.
+ * @param relations The in-pir relationships of the page.
+ * @returns The flagged entities, in the order of the relationships.
+ */
+const loadFlaggedEntities = async (context: AuthContext, relations: BasicStoreRelationPir[]): Promise<FlaggedEntity[]> => {
+  const entities = await internalFindByIds<BasicStoreObject>(
+    context,
+    PIR_MANAGER_USER,
+    relations.map((relation) => relation.fromId),
+    { baseData: true, baseFields: ['updated_at'] },
+  ) as BasicStoreObject[];
+  const byId = new Map(entities.map((entity) => [entity.internal_id, entity]));
+
+  return relations.flatMap((relation) => {
+    const entity = byId.get(relation.fromId);
+    if (!entity) {
+      return [];
+    }
+
+    return [{
+      subject: toScanSubject(entity as BasicStoreEntity),
+      explanations: relation.pir_explanation ?? [],
+      score: relation.pir_score ?? 0,
+    }];
+  });
+};
+
+/**
+ * Re-check one page of the in-pir relationships of the PIR (the flagged step), publish the decisions, then count it
+ * in the state.
+ *
+ * @param context To call internal stuff.
+ * @param pir The PIR, with every criterion.
+ * @param relations The in-pir relationships of the page.
+ * @param state The state of the scan, changed in place.
+ * @param hooks The hooks of the scan.
+ */
+const recheckPage = async (
+  context: AuthContext,
+  pir: ParsedPir,
+  relations: BasicStoreRelationPir[],
+  state: PirRescanState,
+  hooks: PirScanHooks,
+) => {
+  const start = Date.now();
+  const metrics = newPirEngineMetrics(pir.id);
+  const counters = {
+    flagged: 0,
+    decisions: 0,
+    published: 0,
+    unchanged: 0,
+    outOfPeriod: 0,
+    removed: 0,
+  };
+  for (const chunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, relations)) {
+    // The snapshot of the flags is the one listed with the page, read before the evaluation.
+    const flagged = await loadFlaggedEntities(context, chunk);
+    const results = await evaluatePirSubjects(context, pir, flagged.map((entity) => entity.subject), metrics);
+    const { inputs, removedIds, unchanged, outOfPeriod } = await decidePirRecheckFlags(
+      context,
+      pir,
+      flagged,
+      results,
+      state.start_date,
+      metrics,
+    );
+    if (inputs.length > 0) {
+      counters.published += await hooks.publish(inputs);
+      counters.decisions += inputs.length;
+    }
+    counters.flagged += inputs.reduce((total, input) => total + input.explanations.length, 0);
+    counters.unchanged += unchanged;
+    counters.outOfPeriod += outOfPeriod;
+    counters.removed += removedIds.length;
+    recordRemoved(state, removedIds);
+  }
+  metrics.totalMs = Date.now() - start;
+
+  state.processed += relations.length;
+  state.flagged += counters.flagged;
+  state.decisions += counters.decisions;
+  state.published += counters.published;
+  state.unchanged += counters.unchanged;
+  state.out_of_period += counters.outOfPeriod;
+  const lastSort = relations[relations.length - 1].sort;
+  state.after = lastSort ? offsetToCursor(lastSort) : state.after;
+  logApp.info('[PIR-POC] rescan page', {
+    pir_poc_metrics: metrics,
+    step: state.step,
+    page: relations.length,
+    flagged: counters.flagged,
+    decisions: counters.decisions,
+    published: counters.published,
+    unchanged: counters.unchanged,
+    out_of_period: counters.outOfPeriod,
+    removed: counters.removed,
+  });
 };
 
 /**
@@ -256,10 +463,12 @@ const scanPage = async (
 };
 
 /**
- * Run the scan of a PIR from the resume point of its state: the steps of planPirScan in turn, each listed by
- * creation date (immutable, so a resumed cursor never skips nor repeats an entity updated meanwhile), page by page.
+ * Run the scan of a PIR from the resume point of its state: the steps of planPirScan in turn (with the flagged step
+ * when the state's mode is 'recheck'), each listed by creation date (immutable, so a resumed cursor never skips nor
+ * repeats an entity updated meanwhile), page by page.
  * A fresh scan first counts what each step lists into the expected total. The state is saved after each page and
- * each step, and only flags are published (R6), as the decisions of a chunk in one call of the publish hook.
+ * each step, and only changes are published (R6), as the decisions of a chunk in one call of the publish hook. Only
+ * the flagged step unflags.
  * The status and dates of the state are the runner's business.
  *
  * @param context To call internal stuff.
@@ -277,13 +486,13 @@ export const runPirScan = async (
   options: { pageSize?: number } = {},
 ): Promise<{ state: PirRescanState; stopped: boolean }> => {
   const pageSize = options.pageSize ?? PIR_RESCAN_PAGE_SIZE;
-  const steps = planPirScan(pir);
+  const steps = planPirScan(pir, { recheckFlagged: state.mode === 'recheck' });
   const current: PirRescanState = { ...state };
 
   if (current.step === 0 && current.after === null) {
     let expected = 0;
     for (const step of steps) {
-      expected += await countStep(context, step);
+      expected += await countStep(context, pir, step);
     }
     current.expected = expected;
     await hooks.save({ ...current });
@@ -294,36 +503,53 @@ export const runPirScan = async (
     const stepPir = restrictToStep(pir, step);
     let stopped = false;
     /**
-     * Scan one page of the listing, unless the scan must stop.
+     * Run one page of the listing, unless the scan must stop.
      *
-     * @param nodes The entities of the page.
-     * @returns False to stop the listing.
+     * @param runPage Scans or re-checks the page.
+     * @returns The listing callback: false stops the listing.
      */
-    const callback = async (nodes: BasicStoreEntity[]) => {
+    const pageCallback = <T>(runPage: (nodes: T[]) => Promise<void>) => async (nodes: T[]) => {
       if (await hooks.shouldStop()) {
         stopped = true;
         return false;
       }
-      await scanPage(context, stepPir, nodes, current, hooks);
+      await runPage(nodes);
       await hooks.save({ ...current });
 
       return true;
     };
-    await fullEntitiesList<BasicStoreEntity>(
-      context,
-      PIR_MANAGER_USER,
-      step.subjectTypes,
-      {
-        filters: stepFilters(step),
-        orderBy: 'created_at',
-        orderMode: OrderingMode.Asc,
-        after: current.after,
-        first: pageSize,
-        baseData: true,
-        baseFields: ['updated_at'],
-        callback,
-      },
-    );
+    if (step.kind === 'flagged') {
+      // The in-pir relationships of the PIR, by creation date: a relationship created meanwhile comes after the cursor.
+      await fullRelationsList<BasicStoreRelationPir>(
+        context,
+        PIR_MANAGER_USER,
+        RELATION_IN_PIR,
+        {
+          toId: pir.id,
+          orderBy: 'created_at',
+          orderMode: OrderingMode.Asc,
+          after: current.after,
+          first: pageSize,
+          callback: pageCallback((relations: BasicStoreRelationPir[]) => recheckPage(context, stepPir, relations, current, hooks)),
+        },
+      );
+    } else {
+      await fullEntitiesList<BasicStoreEntity>(
+        context,
+        PIR_MANAGER_USER,
+        step.subjectTypes,
+        {
+          filters: stepFilters(step),
+          orderBy: 'created_at',
+          orderMode: OrderingMode.Asc,
+          after: current.after,
+          first: pageSize,
+          baseData: true,
+          baseFields: ['updated_at'],
+          callback: pageCallback((nodes: BasicStoreEntity[]) => scanPage(context, stepPir, nodes, current, hooks)),
+        },
+      );
+    }
     if (stopped) {
       return {
         state: current,

@@ -108,6 +108,9 @@ type PirRescan {
     flagged: Int!
     unchanged: Int!
     out_of_period: Int!
+    # Entities a re-check of the flagged entities unflagged entirely, and the ids of the first 500 of them.
+    removed: Int!
+    removed_ids: [String!]!
     error: String
 }
 

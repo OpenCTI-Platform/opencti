@@ -225,6 +225,8 @@ const scanPir = async (context: AuthContext, pir: BasicStoreEntityPir, requested
     published: last.published,
     unchanged: last.unchanged,
     out_of_period: last.out_of_period,
+    mode: last.mode,
+    removed: last.removed,
     duration_ms: Date.now() - start,
   });
 };

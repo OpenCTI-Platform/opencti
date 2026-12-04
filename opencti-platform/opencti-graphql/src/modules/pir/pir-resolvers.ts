@@ -59,7 +59,7 @@ const pirResolvers: Resolvers = {
       if (!state) {
         return null;
       }
-      const { step: _step, after: _after, ...exposed } = state;
+      const { step: _step, after: _after, mode: _mode, ...exposed } = state;
 
       return {
         ...exposed,
@@ -85,11 +85,15 @@ const pirResolvers: Resolvers = {
     pirFieldPatch: (_, { id, input }, context) => updatePir(context, context.user, id, input),
     pirEditAuthorizedMembers: (_, { id, input }, context) => pirEditAuthorizedMembers(context, context.user, id, input),
     pirDelete: (_, { id }, context) => deletePir(context, context.user, id),
+    // A manual rescan only adds flags, as before: the re-check of the flagged entities follows an edit of the criteria.
     pirRescan: (_, { id, start_date }, context) => requestPirRescan(
       context,
       context.user,
       id,
-      start_date ? new Date(start_date).toISOString() : null,
+      {
+        start_date: start_date ? new Date(start_date).toISOString() : null,
+        recheck_flagged: false,
+      },
     ),
     pirRescanCancel: (_, { id }, context) => cancelPirRescan(context, context.user, id),
     pirFlagElement: (_, { id, input }, context) => pirFlagElement(context, context.user, id, input),

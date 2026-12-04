@@ -14,16 +14,18 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import type { BasicStoreEntityPir } from '../pir-types';
-import type { PirRescanState } from './pir-rescan-types';
+import type { PirRescanMode, PirRescanState } from './pir-rescan-types';
 
 /**
  * Build the state of a rescan that has just been requested.
  *
  * @param startDate Start of the period to rescan (ISO date), null for no period.
+ * @param mode 'recheck' to also re-check and unflag the flagged entities, 'flag' (default) to only add flags.
  * @returns A pending state with empty counters.
  */
-export const newPirRescanState = (startDate: string | null): PirRescanState => ({
+export const newPirRescanState = (startDate: string | null, mode: PirRescanMode = 'flag'): PirRescanState => ({
   status: 'pending',
+  mode,
   start_date: startDate,
   requested_at: new Date().toISOString(),
   started_at: null,
@@ -37,6 +39,8 @@ export const newPirRescanState = (startDate: string | null): PirRescanState => (
   published: 0,
   unchanged: 0,
   out_of_period: 0,
+  removed: 0,
+  removed_ids: [],
   error: null,
 });
 
@@ -44,17 +48,22 @@ export const newPirRescanState = (startDate: string | null): PirRescanState => (
  * Read the rescan state stored on a PIR.
  *
  * @param pir The stored PIR.
- * @returns The state (decisions and published are 0 when the stored state has none), null when the PIR has never been rescanned.
+ * @returns The state (decisions, published and removed are 0, the mode 'flag' when the stored state has none), null when the
+ * PIR has never been rescanned.
  */
 export const parsePirRescanState = (pir: BasicStoreEntityPir): PirRescanState | null => {
   if (!pir.pir_rescan) {
     return null;
   }
 
-  // A state saved before the decisions or the published counter existed has none: it counts 0.
+  // A state saved before the decisions, published or removed counters existed has none: it counts 0.
+  // One saved before the re-check existed was a creation scan.
   return {
+    mode: 'flag',
     decisions: 0,
     published: 0,
+    removed: 0,
+    removed_ids: [],
     ...JSON.parse(pir.pir_rescan),
   } as PirRescanState;
 };

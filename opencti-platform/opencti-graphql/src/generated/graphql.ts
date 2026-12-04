@@ -24736,6 +24736,8 @@ export type PirRescan = {
   flagged: Scalars['Int']['output'];
   out_of_period: Scalars['Int']['output'];
   processed: Scalars['Int']['output'];
+  removed: Scalars['Int']['output'];
+  removed_ids: Array<Scalars['String']['output']>;
   requested_at: Scalars['DateTime']['output'];
   start_date?: Maybe<Scalars['DateTime']['output']>;
   started_at?: Maybe<Scalars['DateTime']['output']>;
@@ -52368,6 +52370,8 @@ export type PirRescanResolvers<ContextType = any, ParentType extends ResolversPa
   flagged?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   out_of_period?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   processed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  removed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  removed_ids?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   requested_at?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
   start_date?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   started_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;

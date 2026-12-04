@@ -154,7 +154,7 @@ describe('planPirScan()', () => {
 
     expect(steps.map((step) => step.kind)).toEqual(['entity', 'entity', 'sweep']);
     expect(steps.map((step) => step.criterionIds)).toEqual([['c2'], ['c4'], ['c1', 'c3']]);
-    expect(steps[2].subjectTypes).toEqual(['Malware', 'Intrusion-Set']);
+    expect(steps[2]).toMatchObject({ subjectTypes: ['Malware', 'Intrusion-Set'] });
   });
 
   it('plans no sweep step when every criterion has an entity driver', () => {
@@ -168,6 +168,28 @@ describe('planPirScan()', () => {
 
   it('plans nothing for a PIR without criterion', () => {
     expect(planPirScan(buildPir([]))).toEqual([]);
+  });
+
+  it('plans no flagged step by default: a creation scan never unflags', () => {
+    const pir = buildPir([buildCriterion('c1', 'and', ['Malware'], [buildRule('entity', MALWARE_TYPES)])]);
+
+    expect(planPirScan(pir).some((step) => step.kind === 'flagged')).toBe(false);
+  });
+
+  it('plans the flagged step last, over every criterion, when the flagged entities are re-checked', () => {
+    const pir = buildPir([
+      buildCriterion('c1', 'and', ['Malware'], [buildRule('entity', MALWARE_TYPES)]),
+      buildCriterion('c2', 'and', ['Malware'], [buildRule('relationship', RELATIONSHIP_FILTERS, 'from')]),
+    ]);
+
+    const steps = planPirScan(pir, { recheckFlagged: true });
+
+    expect(steps.map((step) => step.kind)).toEqual(['entity', 'sweep', 'flagged']);
+    expect(steps[2]).toEqual({ kind: 'flagged', criterionIds: ['c1', 'c2'] });
+  });
+
+  it('plans only the flagged step for a PIR without criterion when re-checking: everything flagged is dropped', () => {
+    expect(planPirScan(buildPir([]), { recheckFlagged: true })).toEqual([{ kind: 'flagged', criterionIds: [] }]);
   });
 
   it('is deterministic for a given PIR', () => {

@@ -51,14 +51,16 @@ const buildEntityStep = (criterion: ParsedPirCriterion): EntityScanStep | null =
 /**
  * Decide, from the criteria of a PIR alone, which listings a scan runs:
  * an entity step per criterion an entity rule can drive, in criterion order,
- * then one sweep step for the remaining criteria, if any.
- * The plan is deterministic for a given PIR: a resumed scan relies on its step indexes.
+ * then one sweep step for the remaining criteria, if any, then, when the flagged entities are re-checked, the flagged
+ * step over every criterion: it comes last, so it re-checks what the steps before flagged too.
+ * The plan is deterministic for a given PIR and options: a resumed scan relies on its step indexes.
  * The global filters of the PIR are not part of a listing, they apply to the evidence.
  *
  * @param pir The parsed PIR.
+ * @param options options.recheckFlagged: add the flagged step (false by default: a creation scan never unflags).
  * @returns The steps of the scan.
  */
-export const planPirScan = (pir: ParsedPir): PirScanStep[] => {
+export const planPirScan = (pir: ParsedPir, options: { recheckFlagged?: boolean } = {}): PirScanStep[] => {
   const entitySteps: EntityScanStep[] = [];
   const sweepTypes: string[] = [];
   const sweepCriterionIds: string[] = [];
@@ -78,16 +80,20 @@ export const planPirScan = (pir: ParsedPir): PirScanStep[] => {
     sweepCriterionIds.push(criterion.id);
   });
 
-  if (sweepCriterionIds.length === 0) {
-    return entitySteps;
-  }
-
-  return [
-    ...entitySteps,
-    {
+  const steps: PirScanStep[] = [...entitySteps];
+  if (sweepCriterionIds.length > 0) {
+    steps.push({
       kind: 'sweep',
       subjectTypes: sweepTypes,
       criterionIds: sweepCriterionIds,
-    },
-  ];
+    });
+  }
+  if (options.recheckFlagged) {
+    steps.push({
+      kind: 'flagged',
+      criterionIds: pir.pir_criteria.map((criterion) => criterion.id),
+    });
+  }
+
+  return steps;
 };

@@ -35,13 +35,22 @@ export type PirScanStep =
     kind: 'sweep';
     subjectTypes: string[];
     criterionIds: string[];
+  }
+  // Re-checks every entity the PIR flags against every criterion: drops what no longer matches in the period.
+  | {
+    kind: 'flagged';
+    criterionIds: string[];
   };
+
+// What a rescan does: 'flag' only adds flags (creation), 'recheck' also re-checks and unflags the flagged entities.
+export type PirRescanMode = 'flag' | 'recheck';
 
 export type PirRescanStatus = 'pending' | 'running' | 'completed' | 'cancelled' | 'failed';
 
 // The state of the rescan of a PIR.
 export interface PirRescanState {
   status: PirRescanStatus;
+  mode: PirRescanMode;
   start_date: string | null;
   requested_at: string;
   started_at: string | null;
@@ -58,5 +67,8 @@ export interface PirRescanState {
   published: number;
   unchanged: number;
   out_of_period: number;
+  // Entities the re-check unflagged entirely, and the first PIR_RESCAN_REMOVED_IDS_MAX of their ids.
+  removed: number;
+  removed_ids: string[];
   error: string | null;
 }

@@ -1161,7 +1161,7 @@ const rescanPirs = async (context: AuthContext, pirs: BasicStoreEntityPir[], sta
   const requested: BasicStoreEntityPir[] = [];
   for (const pir of pirs) {
     try {
-      await requestPirRescan(context, SYSTEM_USER, pir.internal_id, startDate);
+      await requestPirRescan(context, SYSTEM_USER, pir.internal_id, { start_date: startDate, recheck_flagged: false });
       requested.push(pir);
     } catch (err) {
       console.warn(`[PIR-BENCH] Rescan of ${pir.name} refused: ${err instanceof Error ? err.message : String(err)}`);

@@ -25,6 +25,18 @@ describe('newPirRescanState()', () => {
     expect(state.error).toBeNull();
   });
 
+  it('builds a creation scan by default, with no entity removed', () => {
+    const state = newPirRescanState(null);
+
+    expect(state.mode).toBe('flag');
+    expect(state.removed).toBe(0);
+    expect(state.removed_ids).toEqual([]);
+  });
+
+  it('builds a re-check of the flagged entities when asked', () => {
+    expect(newPirRescanState(null, 'recheck').mode).toBe('recheck');
+  });
+
   it('keeps a null start date', () => {
     expect(newPirRescanState(null).start_date).toBeNull();
   });
@@ -75,6 +87,17 @@ describe('parsePirRescanState()', () => {
     };
 
     expect(parsePirRescanState(pirWithRescan(serializePirRescanState(state)))?.published).toBe(7);
+  });
+
+  it('reads a state saved before the re-check existed as a creation scan with no entity removed', () => {
+    const { mode, removed, removed_ids, ...legacy } = newPirRescanState(null, 'recheck');
+
+    const parsed = parsePirRescanState(pirWithRescan(JSON.stringify(legacy)));
+
+    expect([mode, removed, removed_ids]).toEqual(['recheck', 0, []]);
+    expect(parsed?.mode).toBe('flag');
+    expect(parsed?.removed).toBe(0);
+    expect(parsed?.removed_ids).toEqual([]);
   });
 
   it('is null for a PIR without a rescan', () => {

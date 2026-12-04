@@ -303,18 +303,21 @@ const writePirRescanState = (
 
 /**
  * Request a rescan of a PIR. It is refused while another one is pending or running.
+ * With recheck_flagged, the rescan also re-checks every entity the PIR flags against its criteria and unflags what
+ * no longer matches in the period (after an edit of the criteria); without, it only adds flags.
  *
  * @param context To be able to call engine.
  * @param user User making the request.
  * @param pirId The id of the PIR.
- * @param startDate Start of the period to rescan (ISO date), null for no period.
+ * @param options options.start_date: start of the period to rescan (ISO date), null or absent for no period;
+ * options.recheck_flagged: re-check and unflag the flagged entities.
  * @returns The updated PIR.
  */
 export const requestPirRescan = async (
   context: AuthContext,
   user: AuthUser,
   pirId: string,
-  startDate: string | null,
+  options: { start_date?: string | null; recheck_flagged: boolean },
 ) => {
   const pir = await loadPirForRescan(context, user, pirId);
   const current = parsePirRescanState(pir);
@@ -326,7 +329,7 @@ export const requestPirRescan = async (
     context,
     user,
     pirId,
-    newPirRescanState(startDate),
+    newPirRescanState(options.start_date ?? null, options.recheck_flagged ? 'recheck' : 'flag'),
   );
 };
 
