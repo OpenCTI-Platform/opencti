@@ -6,7 +6,7 @@ import type { FeedAddInput, MemberAccessInput, QueryFeedsArgs } from '../../gene
 import type { StoreEntity } from '../../types/store.d';
 import { booleanTrueFilter } from '../../utils/filtering/filtering-utils';
 import { elReplace } from '../../database/engine';
-import { FunctionalError, UnsupportedError, ValidationError } from '../../config/errors';
+import { BadUserInputError, FunctionalError, ValidationError } from '../../config/errors';
 import { isStixCyberObservable } from '../../schema/stixCyberObservable';
 import { isStixDomainObject } from '../../schema/stixDomainObject';
 import type { DomainFindById } from '../../domain/domainTypes';
@@ -24,7 +24,7 @@ const checkFeedIntegrity = (input: FeedAddInput) => {
   for (let index = 0; index < input.feed_types.length; index += 1) {
     const feedType = input.feed_types[index];
     if (!isStixCyberObservable(feedType) && !isStixDomainObject(feedType)) {
-      throw UnsupportedError(`${feedType} is not supported in http feeds`);
+      throw BadUserInputError(`${feedType} is not supported in http feeds`);
     }
     input.feed_attributes.forEach((f) => {
       if (f.multi_match_strategy && !VALID_MULTI_MATCH_STRATEGIES.includes(f.multi_match_strategy)) {
@@ -40,13 +40,13 @@ const checkFeedIntegrity = (input: FeedAddInput) => {
         );
       }
       if (f.mappings.length !== input.feed_types.length) {
-        throw UnsupportedError('Feed mappings length does not match global types length');
+        throw BadUserInputError('Feed mappings length does not match global types length');
       }
       if (!f.mappings.map((m) => m.type).includes(feedType)) {
-        throw UnsupportedError(`The mapping of the type ${feedType} is missing in the attribute ${f.attribute}.`);
+        throw BadUserInputError(`The mapping of the type ${feedType} is missing in the attribute ${f.attribute}.`);
       }
       if (f.mappings.filter((m) => !input.feed_types.includes(m.type)).length > 0) {
-        throw UnsupportedError(`The attribute ${f.attribute} contains an invalid mapping.`);
+        throw BadUserInputError(`The attribute ${f.attribute} contains an invalid mapping.`);
       }
       f.mappings.forEach((m) => {
         const hasRelType = !!m.relationship_type;

@@ -28,7 +28,7 @@ import { ENTITY_TYPE_PLAYBOOK } from './playbook-types';
 import { PLAYBOOK_COMPONENTS, type StreamConfiguration } from './playbook-components';
 import xtmOneClient from '../xtm/one/xtm-one-client';
 import { getEnrollmentEligibility, excludeEntitiesByIds, matchPlaybooksToEntities, type StixFilterMatchFn, ENROLLMENT_PLAYBOOK_EVALUATION_LIMIT } from './playbook-enrollment';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { BadUserInputError, FunctionalError, UnsupportedError } from '../../config/errors';
 import { type BasicStoreEntityOrganization, ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../organization/organization-types';
 import { isStixMatchFilterGroup } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { registerConnectorQueues, unregisterConnector } from '../connector/connector-rabbitmq';
@@ -354,7 +354,7 @@ export const playbookAddNode = async (context: AuthContext, user: AuthUser, id: 
   assertNodeConfigurationIsComplete(relatedComponent, config);
   const existingEntryPoint = definition.nodes.find((n) => PLAYBOOK_COMPONENTS[n.component_id]?.is_entry_point);
   if (relatedComponent.is_entry_point && existingEntryPoint) {
-    throw UnsupportedError('Playbook multiple entrypoint is not supported', { input });
+    throw BadUserInputError('Playbook multiple entrypoint is not supported', { input });
   }
   const { parentNodeId, parentPortId } = input;
   if (Boolean(parentNodeId) !== Boolean(parentPortId)) {
@@ -437,7 +437,7 @@ export const playbookReplaceNode = async (
   assertNodeConfigurationIsComplete(relatedComponent, config);
   const existingEntryPoint = definition.nodes.filter((n) => n.id !== nodeId).find((n) => PLAYBOOK_COMPONENTS[n.component_id]?.is_entry_point);
   if (relatedComponent.is_entry_point && existingEntryPoint) {
-    throw UnsupportedError('Playbook multiple entrypoint is not supported');
+    throw BadUserInputError('Playbook multiple entrypoint is not supported');
   }
   // We need to re-compute port mapping
   const oldComponentId = definition.nodes.filter((n) => n.id === nodeId).at(0)?.component_id;
@@ -497,7 +497,7 @@ export const playbookInsertNode = async (
   assertNodeConfigurationIsComplete(relatedComponent, config);
   const existingEntryPoint = definition.nodes.find((n) => PLAYBOOK_COMPONENTS[n.component_id]?.is_entry_point);
   if (relatedComponent.is_entry_point && existingEntryPoint) {
-    throw UnsupportedError('Playbook multiple entrypoint is not supported');
+    throw BadUserInputError('Playbook multiple entrypoint is not supported');
   }
   // Add the new node
   const nodeId = uuidv4();
@@ -625,12 +625,12 @@ export const playbookAddLink = async (context: AuthContext, user: AuthUser, id: 
   }
   const nodePort = PLAYBOOK_COMPONENTS[node.component_id].ports.find((p) => p.id === input.from_port);
   if (!nodePort || nodePort.type === 'in') {
-    throw UnsupportedError('Playbook link invalid from configuration');
+    throw BadUserInputError('Playbook link invalid from configuration');
   }
   // Check existing link
   const existingLink = definition.links.find((l) => l.from.id === input.from_node && l.from.port === input.from_port && l.to.id === input.to_node);
   if (existingLink) {
-    throw UnsupportedError('Playbook link duplication is not possible');
+    throw BadUserInputError('Playbook link duplication is not possible');
   }
   // Check to consistency
   const toNode = definition.nodes.find((n) => n.id === input.to_node);

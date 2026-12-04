@@ -1,5 +1,5 @@
 import moment, { type DurationInputArg2, type unitOfTime } from 'moment';
-import { FunctionalError, isFunctionalError, UnsupportedError } from '../../config/errors';
+import { BadUserInputError, FunctionalError, isFunctionalError } from '../../config/errors';
 import { TIME_SERIES_BREAKDOWN_DEFAULT_LIMIT } from '../../database/middleware';
 import { countTimeSeriesIntervals } from '../../database/utils';
 import { type FilterGroup, FilterMode, FilterOperator, type QueryPublicStixCoreObjectsTimeSeriesBreakdownArgs } from '../../generated/graphql';
@@ -144,7 +144,7 @@ export const buildPublicBreakdownArgs = (
 ) => {
   const { type, perspective, dataSelection, parameters } = widget;
   if (!parameters?.breakdownBy) {
-    throw UnsupportedError('This widget has no breakdown', { widgetId: args.widgetId });
+    throw BadUserInputError('This widget has no breakdown', { widgetId: args.widgetId });
   }
   // The public manifest serves it without its breakdown: the public dashboards draw its regular chart
   if (!canWidgetBreakDown(widget)) {

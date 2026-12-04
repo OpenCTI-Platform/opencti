@@ -8,7 +8,7 @@ import { STIX_SIGHTING_RELATIONSHIP } from '../../../src/schema/stixSightingRela
 // `workflow_id` must be an available setting for every legacy-status entity type so it can be
 // migrated to a published WorkflowDefinition, not just the entity types it was originally wired
 // up for (StixSightingRelationship, DraftWorkspace). Without this, the `workflowDefinitionSet`
-// GraphQL mutation fails with `UnsupportedError: This setting is not available for this entity`
+// GraphQL mutation fails with `BadUserInputError: This setting is not available for this entity`
 // for every other type.
 describe('getAvailableSettings — workflow_id availability', () => {
   it('grants workflow_id to a container SDO type (e.g. Report)', () => {

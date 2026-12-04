@@ -45,7 +45,7 @@ import {
   SETTINGS_SECURITYACTIVITY,
   isOnlyOrgaAdmin,
 } from '../../utils/access';
-import { AlreadyDeletedError, ForbiddenAccess, UnsupportedError } from '../../config/errors';
+import { AlreadyDeletedError, BadUserInputError, ForbiddenAccess } from '../../config/errors';
 import { ENTITY_TYPE_GROUP, ENTITY_TYPE_USER } from '../../schema/internalObject';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../organization/organization-types';
 import { validateFilterGroupForActivityEventMatch } from '../../utils/filtering/filtering-activity-event/activity-event-filtering';
@@ -67,7 +67,7 @@ const extractUniqRecipient = async (
       throw ForbiddenAccess();
     }
     if (recipients?.length && recipients?.length > 1) {
-      throw UnsupportedError(`Cannot create ${type} trigger for more than one recipient`);
+      throw BadUserInputError(`Cannot create ${type} trigger for more than one recipient`);
     }
     [recipient] = recipients;
   }
@@ -81,7 +81,7 @@ export const addTrigger = async (
   type: TriggerType,
 ): Promise<BasicStoreEntityTrigger> => {
   if (type === TriggerTypeValue.Live && (triggerInput as TriggerLiveAddInput).event_types.length === 0) {
-    throw UnsupportedError('Attribute "trigger_events" of a live trigger should have at least one event');
+    throw BadUserInputError('Attribute "trigger_events" of a live trigger should have at least one event');
   }
 
   // our stix matching is currently limited, we need to validate the input filters
@@ -99,7 +99,7 @@ export const addTrigger = async (
   } else if (recipient.entity_type === ENTITY_TYPE_GROUP || recipient.entity_type === ENTITY_TYPE_IDENTITY_ORGANIZATION) {
     members = [{ id: recipient.id, access_right: MEMBER_ACCESS_RIGHT_VIEW }];
   } else {
-    throw UnsupportedError(`Cannot add a recipient with type ${type}`);
+    throw BadUserInputError(`Cannot add a recipient with type ${type}`);
   }
   const defaultOpts = {
     trigger_type: type,
@@ -133,7 +133,7 @@ export const addTriggerActivity = async (
 ): Promise<BasicStoreEntityTrigger> => {
   const members = await internalFindByIds<BasicStoreEntity>(context, SYSTEM_USER, triggerInput.recipients) as BasicStoreEntity[];
   if (members.length === 0) {
-    throw UnsupportedError('Cannot add a activity trigger without recipients');
+    throw BadUserInputError('Cannot add a activity trigger without recipients');
   }
 
   // Validate the filter for activity event matching before saving it
@@ -208,7 +208,7 @@ export const triggerEdit = async (context: AuthContext, user: AuthUser, triggerI
   if (trigger.trigger_type === TriggerTypeValue.Live) {
     const emptyTriggerEvents = input.filter((editEntry) => editEntry.key === 'event_types' && editEntry.value.length === 0);
     if (emptyTriggerEvents.length > 0) {
-      throw UnsupportedError('Attribute "trigger_events" of a live trigger should have at least one event');
+      throw BadUserInputError('Attribute "trigger_events" of a live trigger should have at least one event');
     }
   }
   const { element: updatedElem } = await updateAttribute(context, user, triggerId, ENTITY_TYPE_TRIGGER, input);

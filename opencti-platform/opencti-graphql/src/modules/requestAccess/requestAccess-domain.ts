@@ -33,7 +33,7 @@ import { elLoadById } from '../../database/engine';
 import type { BasicGroupEntity, BasicStoreBase, BasicStoreCommon, BasicStoreEntity, BasicWorkflowStatus } from '../../types/store';
 import { extractEntityRepresentativeName } from '../../database/entity-representative';
 import { type BasicStoreEntityCaseRfi, ENTITY_TYPE_CONTAINER_CASE_RFI } from '../case/case-rfi/case-rfi-types';
-import { FunctionalError, UnsupportedError, ValidationError } from '../../config/errors';
+import { BadUserInputError, FunctionalError, UnsupportedError, ValidationError } from '../../config/errors';
 import { getEntitiesListFromCache, getEntityFromCache } from '../../database/cache';
 import type { BasicStoreSettings } from '../../types/settings';
 import { entitySettingEditField, findByType as findEntitySettingsByType } from '../entitySetting/entitySetting-domain';
@@ -490,12 +490,12 @@ export const checkRequestActionAndGetWorkflow = async (context: AuthContext, use
   await checkRequestAccessEnabled(context, user);
   const rfi = await findRFIById(context, user, id);
   if (!rfi.x_opencti_request_access) {
-    throw UnsupportedError('This RFI is not compatible', { id });
+    throw BadUserInputError('This RFI is not compatible', { id });
   }
   const actionData = rfi.x_opencti_request_access;
   const action: RequestAccessAction = JSON.parse(actionData);
   if (!action.entities || !action.members) {
-    throw UnsupportedError('This RFI is not compatible', { id });
+    throw FunctionalError('This RFI is not compatible', { id });
   }
   const x_opencti_workflow_id = await getRFIStatusForAction(context, user, status);
   if (isEmptyField((x_opencti_workflow_id))) {

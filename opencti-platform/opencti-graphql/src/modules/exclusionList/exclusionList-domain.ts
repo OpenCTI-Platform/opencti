@@ -8,7 +8,7 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { type BasicStoreEntityExclusionList, ENTITY_TYPE_EXCLUSION_LIST, type StoreEntityExclusionList } from './exclusionList-types';
 import type { ExclusionListFileAddInput, MutationExclusionListFieldPatchArgs, QueryExclusionListsArgs } from '../../generated/graphql';
 import { getClusterInstances, notify, redisGetExclusionListStatus, redisUpdateExclusionListStatus } from '../../database/redis';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { BadUserInputError, FunctionalError } from '../../config/errors';
 import { updateAttribute } from '../../database/middleware';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { generateInternalId, normalizeName } from '../../schema/identifier';
@@ -94,7 +94,7 @@ const uploadExclusionListFile = async (context: AuthContext, user: AuthUser, exc
   const { byteLength, linesNumber } = await checkFileSize(fullFile.createReadStream);
   const mimeType = guessMimeType(fullFile.filename);
   if (mimeType !== 'text/plain') {
-    throw UnsupportedError('Exclusion list file format must be text/plain', { mimeType });
+    throw BadUserInputError('Exclusion list file format must be text/plain', { mimeType });
   }
   const exclusionFile = { ...fullFile, filename: exclusionListFileName(exclusionListId) };
   const { upload } = await uploadToStorage(context, user, filePath, exclusionFile, {});
