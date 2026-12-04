@@ -20,7 +20,8 @@ import { alpha } from '@mui/material/styles';
 import { useFormatter } from '../../../../components/i18n';
 import PirCriteriaDisplay from '../PirCriteriaDisplay';
 import type { PirCreationFormData } from './pir-form-utils';
-import { itemToDisplayCriterion, sentItemName } from './pir-items';
+import { criteriaInputToDisplay, itemsToCriteria, sentItemName } from './pir-items';
+import { PIR_LOOK_BACK_OPTIONS } from './PirCreationFormGeneralSettings';
 import { PirJoinDivider } from './PirItemCard';
 import { threatLandscapeToCriteria } from './pir-threat-landscape';
 
@@ -44,42 +45,27 @@ interface PirReviewStepProps {
 const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps) => {
   const { t_i18n } = useFormatter();
 
-  const lookBack: Record<string, string> = {
-    0: t_i18n('No rescan'),
-    1: t_i18n('1 day'),
-    30: t_i18n('1 month'),
-    182: t_i18n('6 months'),
-  };
-
   const editButton = (onClick: () => void) => (
     <Button type="button" priority="tertiary" size="sm" startIcon={<Icon name="pencil" size={16} />} onClick={onClick}>
       {t_i18n('Edit')}
     </Button>
   );
 
+  const lookBack = PIR_LOOK_BACK_OPTIONS.find(({ value }) => value === Number(values.pir_rescan_days));
+
   const settings = (
     <Text as="p" variant="content-caption" style={{ marginBottom: 12 }}>
       <Box component="span" sx={{ color: 'text.secondary' }}>
-        {`${t_i18n('Look-back period (days)')}: ${lookBack[String(values.pir_rescan_days)] ?? values.pir_rescan_days} · ${t_i18n('Minimum confidence of the relationship')}: ${values.confidence}`}
+        {`${t_i18n('Look-back period')}: ${t_i18n(lookBack?.label ?? `${values.pir_rescan_days} days`)} · ${t_i18n('Minimum confidence of the relationship')}: ${values.confidence}`}
       </Box>
     </Text>
   );
 
   if (values.pir_type === 'THREAT_LANDSCAPE') {
-    const criteria = threatLandscapeToCriteria(
+    const criteria = criteriaInputToDisplay(threatLandscapeToCriteria(
       values.sectors.map(({ value }) => value),
       values.locations.map(({ value }) => value),
-    ).map((criterion, index) => ({
-      id: String(index),
-      weight: criterion.weight,
-      subject_types: criterion.subject_types,
-      mode: criterion.mode,
-      rules: criterion.rules.map((rule) => ({
-        kind: rule.kind,
-        subject_side: rule.subject_side,
-        filters: JSON.stringify(rule.filters),
-      })),
-    }));
+    ));
     return (
       <Box sx={{ display: 'flex', flexDirection: 'column', mt: 3 }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
@@ -102,7 +88,8 @@ const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps
     <Box sx={{ display: 'flex', flexDirection: 'column', mt: 3 }}>
       <Text as="div" variant="title-sm" style={{ marginBottom: 4 }}>{values.name}</Text>
       {settings}
-      {values.items.map((item, index) => {
+      {itemsToCriteria(values.items, values.subject_types).map((criterion, index) => {
+        const item = values.items[index];
         const isGroup = item.kind === 'group';
         return (
           <React.Fragment key={item.id}>
@@ -126,7 +113,7 @@ const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps
                 <Box sx={{ flex: 1 }} />
                 {editButton(() => onEditItem(item.id))}
               </Box>
-              <PirCriteriaDisplay criteria={[itemToDisplayCriterion(item, values.subject_types)]} />
+              <PirCriteriaDisplay criteria={criteriaInputToDisplay([criterion])} />
             </Box>
           </React.Fragment>
         );

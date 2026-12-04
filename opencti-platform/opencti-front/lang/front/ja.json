@@ -3635,6 +3635,7 @@
   "Longitude": "経度",
   "Longitude is required when latitude is provided": "緯度が提供される場合、経度は必須",
   "Longitude must be between -180 and 180 degrees": "経度は-180度以上180度以下でなければならない",
+  "Look-back period": "Look-back period",
   "Look-back period (days)": "Look-back period (days)",
   "lotl": "LOTL",
   "LOW": "低",

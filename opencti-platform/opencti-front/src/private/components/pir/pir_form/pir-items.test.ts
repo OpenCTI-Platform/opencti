@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import type { PirItemFormData, PirRuleFormData } from './pir-form-utils';
-import { criteriaToItems, defaultItemName, filterSummary, itemsToCriteria, itemToDisplayCriterion, newPirItem, PIR_ITEM_MAX_NAME_LENGTH, validateItems } from './pir-items';
+import { criteriaToItems, defaultItemName, filterSummary, itemsToCriteria, criteriaInputToDisplay, newPirItem, PIR_ITEM_MAX_NAME_LENGTH, validateItems } from './pir-items';
 
 const T1486 = 't1486-id';
 const T1490 = 't1490-id';
@@ -215,19 +215,18 @@ describe('PIR items', () => {
   });
 });
 
-describe('itemToDisplayCriterion', () => {
-  it('gives the stored shape of the rules: JSON filters, a subject side on a relationship rule only', () => {
+describe('criteriaInputToDisplay', () => {
+  it('shows what itemsToCriteria sends: weight, mode, subject side and filters', () => {
     const rules: PirRuleFormData[] = [
       { kind: 'entity', filters: group([['entity_type', ['Malware']]]) },
       { kind: 'relationship', subject_side: 'to', filters: group([['relationship_type', ['targets']]]) },
     ];
-    const criterion = itemToDisplayCriterion({ ...item('group', 'G', rules), weight: 2 }, ['Campaign']);
-    expect(criterion.weight).toBe(2);
-    expect(criterion.mode).toBe('and');
-    expect(criterion.subject_types).toEqual(['Campaign']);
-    expect(criterion.rules?.map((rule) => rule.subject_side)).toEqual([null, 'to']);
-    const parsed = JSON.parse(criterion.rules?.[0].filters ?? '');
-    expect(parsed.filters[0].key).toEqual(['entity_type']);
-    expect(parsed.filters[0].id).toBeUndefined();
+    const criteria = itemsToCriteria([{ ...item('group', 'G', rules), weight: 2 }], ['Campaign']);
+    const [display] = criteriaInputToDisplay(criteria);
+    expect(display.weight).toBe(criteria[0].weight);
+    expect(display.mode).toBe(criteria[0].mode);
+    expect(display.subject_types).toEqual(['Campaign']);
+    expect(display.rules?.map((rule) => rule.subject_side)).toEqual(criteria[0].rules.map((rule) => rule.subject_side));
+    expect(display.rules?.map((rule) => JSON.parse(rule.filters))).toEqual(criteria[0].rules.map((rule) => JSON.parse(JSON.stringify(rule.filters))));
   });
 });

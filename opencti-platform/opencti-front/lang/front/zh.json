@@ -3635,6 +3635,7 @@
   "Longitude": "经度",
   "Longitude is required when latitude is provided": "提供纬度时需要经度",
   "Longitude must be between -180 and 180 degrees": "经度必须在-180 和 180 度之间",
+  "Look-back period": "Look-back period",
   "Look-back period (days)": "Look-back period (days)",
   "lotl": "LOTL",
   "LOW": "低",

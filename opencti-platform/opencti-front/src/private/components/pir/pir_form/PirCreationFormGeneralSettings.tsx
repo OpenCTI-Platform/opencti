@@ -27,6 +27,14 @@ import TextField from '../../../../components/TextField';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import type { PirFormType } from './pir-form-utils';
 
+// The look-back periods the user can pick (days), the review step reads them back.
+export const PIR_LOOK_BACK_OPTIONS = [
+  { value: 0, label: 'No rescan' },
+  { value: 1, label: '1 day' },
+  { value: 30, label: '1 month' },
+  { value: 182, label: '6 months' },
+];
+
 interface PirCreationFormGeneralSettingsProps {
   pirType: PirFormType;
 }
@@ -76,10 +84,9 @@ const PirCreationFormGeneralSettings = ({ pirType }: PirCreationFormGeneralSetti
         helpertext={t_i18n('Entities whose matching data changed in this period are flagged at creation.')}
         numeric
       >
-        <SelectItem value="0">{t_i18n('No rescan')}</SelectItem>
-        <SelectItem value="1">{t_i18n('1 day')}</SelectItem>
-        <SelectItem value="30">{t_i18n('1 month')}</SelectItem>
-        <SelectItem value="182">{t_i18n('6 months')}</SelectItem>
+        {PIR_LOOK_BACK_OPTIONS.map(({ value, label }) => (
+          <SelectItem key={value} value={String(value)}>{t_i18n(label)}</SelectItem>
+        ))}
       </Field>
       {pirType === 'THREAT_CUSTOM' && (
         <Field

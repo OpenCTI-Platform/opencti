@@ -280,20 +280,20 @@ export const validateItems = (items: PirItemFormData[]): Record<string, string> 
 };
 
 /**
- * Converts an item to the criterion the read-only criteria display shows (rule filters as JSON strings, as stored).
+ * Converts the criteria of the API input to the shape the read-only criteria display reads (rule filters as JSON
+ * strings, as stored), so the review shows exactly what is submitted.
  *
- * @param item The item.
- * @param subjectTypes The flagged entity types of the PIR.
- * @returns The criterion to display.
+ * @param criteria The criteria input, from itemsToCriteria or threatLandscapeToCriteria.
+ * @returns The criteria to display.
  */
-export const itemToDisplayCriterion = (item: PirItemFormData, subjectTypes: string[]): PirCriterionDisplayData => ({
-  id: item.id,
-  weight: Number(item.weight),
-  subject_types: subjectTypes,
-  mode: item.mode ?? 'and',
-  rules: item.rules.map((rule) => ({
+export const criteriaInputToDisplay = (criteria: readonly PirCriterionInput[]): PirCriterionDisplayData[] => criteria.map((criterion, index) => ({
+  id: criterion.id ?? String(index),
+  weight: criterion.weight,
+  subject_types: criterion.subject_types,
+  mode: criterion.mode,
+  rules: criterion.rules.map((rule) => ({
     kind: rule.kind,
-    subject_side: rule.kind === 'relationship' ? rule.subject_side : null,
-    filters: JSON.stringify(normalizeFilterGroupForBackend(rule.filters)),
+    subject_side: rule.subject_side,
+    filters: JSON.stringify(rule.filters),
   })),
-});
+}));

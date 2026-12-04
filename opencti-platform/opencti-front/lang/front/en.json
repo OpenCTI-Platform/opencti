@@ -3648,6 +3648,7 @@
   "Longitude": "Longitude",
   "Longitude is required when latitude is provided": "Longitude is required when latitude is provided",
   "Longitude must be between -180 and 180 degrees": "Longitude must be between -180 and 180 degrees",
+  "Look-back period": "Look-back period",
   "Look-back period (days)": "Look-back period (days)",
   "lotl": "lotl",
   "LOW": "LOW",

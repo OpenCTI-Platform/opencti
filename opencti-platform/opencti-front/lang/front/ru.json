@@ -3635,6 +3635,7 @@
   "Longitude": "Долгота",
   "Longitude is required when latitude is provided": "Долгота требуется, если указана широта",
   "Longitude must be between -180 and 180 degrees": "Долгота должна быть между -180 и 180 градусами",
+  "Look-back period": "Look-back period",
   "Look-back period (days)": "Look-back period (days)",
   "lotl": "LOTL",
   "LOW": "LOW",
