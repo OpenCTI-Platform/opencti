@@ -12,6 +12,7 @@ import {
   listCatalogContractLogos,
   uploadCatalogContractLogoOperation,
 } from '../catalog-logo-storage';
+import { errorObservabilityField } from '../catalog-domain';
 import type {
   BasicStoreEntityCatalogContract,
   BasicStoreEntityCatalog,
@@ -162,6 +163,7 @@ const computeCatalogSyncOps = (params: {
         license_type: sourceContract.license_type ?? undefined,
         solution_categories: sourceContract.solution_categories,
         contact: sourceContract.contact ?? undefined,
+        ...errorObservabilityField(sourceContract.error_observability),
       };
       contractsCreations.push(contractCreation);
       return;
@@ -199,6 +201,8 @@ const computeCatalogSyncOps = (params: {
       source_code: sourceContract.source_code,
       license_type: sourceContract.license_type,
       contact: sourceContract.contact,
+      // The whole document is indexed again: leaving the key out removes a value the source no longer declares
+      ...errorObservabilityField(sourceContract.error_observability),
     };
     contractsUpdates.push(contractUpdate);
   });

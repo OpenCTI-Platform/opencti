@@ -40,6 +40,8 @@ export interface DeployedIntegrationItem {
   latestCompatibleVersion: string | null;
   hasNewerIncompatibleVersion: boolean;
   isManaged: boolean;
+  // From the connector manifest: null when it does not declare it (and for feeds)
+  errorObservability?: boolean | null;
   uri?: string | null;
   userName?: string | null;
   detailUrl: string;
@@ -163,6 +165,7 @@ const useDeployedIntegrations = ({
         latestCompatibleVersion: isConnectorUpdateEnabled ? (connector.latest_compatible_version ?? null) : null,
         hasNewerIncompatibleVersion: isConnectorUpdateEnabled && !!connector.has_newer_incompatible_version,
         isManaged: !!connector.is_managed,
+        errorObservability: connector.manager_contract_excerpt?.error_observability ?? null,
         detailUrl: `/dashboard/integrations/connectors/${connector.id}`,
         searchText: buildSearchText([connector.title, connector.name, connector.connector_type]),
         ingestionHealth: state?.ingestionHealth,
