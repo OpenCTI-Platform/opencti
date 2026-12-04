@@ -1,5 +1,7 @@
 import { environment, getStoppingState, logApp, setStoppingState } from './config/conf';
 import platformInit, { checkFeatureFlags } from './initialization';
+import { checkPublicSharingsWithoutUser } from './modules/dataSharing/dataSharing-utils';
+import { executionContext } from './utils/access';
 import cacheManager from './manager/cacheManager';
 import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
@@ -50,6 +52,12 @@ export const platformStart = async () => {
     } catch (platformError) {
       logApp.error('[OPENCTI] Platform default initialization failed', { cause: platformError });
       throw platformError;
+    }
+    // Needs the platform initialized, to list the public collections stored in the database
+    try {
+      await checkPublicSharingsWithoutUser(executionContext('public_sharing_check'));
+    } catch (publicSharingError) {
+      logApp.error('[OPENCTI] Public collections check failed', { cause: publicSharingError });
     }
     // Init the modules
     try {
