@@ -111,16 +111,17 @@ describe('UserEditionPassword', () => {
   });
 
   it('renders formatted expiry date when provided', () => {
-    const expiry = '2026-01-02T00:00:00.000Z';
-    testRender(<UserEditionPassword user={{ ...baseUser, password_valid_until: expiry }} />);
+    // Midday, so that the day is the same in every time zone of the browser.
+    testRender(<UserEditionPassword user={{ ...baseUser, password_valid_until: '2026-01-02T12:00:00.000Z' }} />);
+    expect(screen.getByText('Expiry: January 2, 2026')).toBeDefined();
+  });
 
-    const formatted = new Intl.DateTimeFormat(undefined, {
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    }).format(new Date(expiry));
-
-    expect(screen.getByText(`Expiry: ${formatted}`)).toBeDefined();
+  it('renders the expiry date with the chosen date format', () => {
+    testRender(
+      <UserEditionPassword user={{ ...baseUser, password_valid_until: '2026-01-02T12:00:00.000Z' }} />,
+      { userContext: { ...createMockUserContext(), dateDisplay: { dateFormat: 'dmy_slash', timeFormat: 'auto' } } },
+    );
+    expect(screen.getByText('Expiry: 02/01/2026')).toBeDefined();
   });
 
   it('does not render expiry for invalid date', () => {
