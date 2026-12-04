@@ -20,6 +20,8 @@
     "test": "nx run-many --tuiAutoExit --target test,e2e",
     "lint": "nx run-many --tuiAutoExit --target lint",
     "graphql": "nx run-many --tuiAutoExit --target graphql",
+    "license:headers": "node scripts/ee-license-headers.mjs --check",
+    "license:headers:fix": "node scripts/ee-license-headers.mjs --fix",
     "with-python-venv": "node scripts/with_python_virtual_env.mjs",
     "deps:venv": "yarn with-python-venv yarn deps",
     "build:venv": "yarn with-python-venv yarn build",

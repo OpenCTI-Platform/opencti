@@ -23,7 +23,10 @@ jobs:
         continue-on-error: true
         run: ./scripts/ci/runner-info.sh # Display runner info and start resource monitoring in background
 
-      - name: Backend verify license
+      - name: Verify Enterprise Edition headers
+      run: node scripts/ee-license-headers.mjs --check
+
+    - name: Backend verify license
         run: |
           docker run  \
             --name backend-verify-licenses \
