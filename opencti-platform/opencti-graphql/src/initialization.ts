@@ -9,7 +9,7 @@ import { initDefaultNotifiers } from './modules/notifier/notifier-domain';
 import { ENTITY_TYPE_MIGRATION_STATUS, ENTITY_TYPE_SETTINGS } from './schema/internalObject';
 import { applyMigration, lastAvailableMigrationTime } from './database/migration';
 import { createEntity, loadEntity } from './database/middleware';
-import { ConfigurationError, LockTimeoutError, TYPE_LOCK_ERROR, UnsupportedError } from './config/errors';
+import { ConfigurationError, LockTimeoutError, TYPE_LOCK_ERROR } from './config/errors';
 import { executionContext, SYSTEM_USER } from './utils/access';
 import { initCreateEntitySettings } from './modules/entitySetting/entitySetting-domain';
 import { initDecayRules } from './modules/decayRule/decayRule-domain';
@@ -114,7 +114,7 @@ const isCompatiblePlatform = async (context: AuthContext) => {
   // Runtime version must be >= of the stored runtime
   const runtimeVersion = semver.coerce(PLATFORM_VERSION);
   if (runtimeVersion && semver.lt(runtimeVersion, currentVersion)) {
-    throw UnsupportedError('Your platform data are too recent to start on', { currentVersion, runtimeVersion });
+    throw ConfigurationError('Your platform data are too recent to start on', { currentVersion, runtimeVersion });
   }
 };
 

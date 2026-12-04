@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { logApp } from '../../../config/conf';
 import { isEmptyField } from '../../../database/utils';
-import { UnsupportedError } from '../../../config/errors';
+import { ConfigurationError, UnsupportedError } from '../../../config/errors';
 import { getOrCompileValidator } from '../catalog-domain';
 import { getHttpClient } from '../../../utils/http-client';
 import type { CatalogContract, CatalogDefinition, TypedProperty } from '../catalog-types';
@@ -141,7 +141,7 @@ const getCatalogSourceAdapter = (
       return new RemoteCatalogSyncSource(config, options);
     }
     default:
-      throw UnsupportedError(`Unknown catalog sync source kind (${JSON.stringify(config)})`);
+      throw ConfigurationError(`Unknown catalog sync source kind (${JSON.stringify(config)})`);
   };
 };
 

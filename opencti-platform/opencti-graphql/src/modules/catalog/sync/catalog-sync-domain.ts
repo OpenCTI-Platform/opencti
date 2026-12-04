@@ -4,7 +4,7 @@ import conf, { DECOUPLING_VERSIONS_FEATURE_FLAG, isFeatureEnabled, logApp, PLATF
 import { SYSTEM_USER } from '../../../utils/access';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { generateStandardId, idGenFromData } from '../../../schema/identifier';
-import { InternalError, UnsupportedError } from '../../../config/errors';
+import { ConfigurationError, InternalError, UnsupportedError } from '../../../config/errors';
 import { ENTITY_TYPE_CATALOG_CONTRACT, ENTITY_TYPE_CATALOG } from '../catalog-types';
 import {
   type CatalogContractLogoUploadOperation,
@@ -376,7 +376,7 @@ const parseCustomCatalogEndpointUri = (uri: string): CatalogSyncSourceConfig => 
       uri,
     };
   }
-  throw UnsupportedError('Unsupported custom catalog endpoint URI protocol', {
+  throw ConfigurationError('Unsupported custom catalog endpoint URI protocol', {
     uri,
     supportedProtocols: ['file://', 'http://', 'https://'],
   });
