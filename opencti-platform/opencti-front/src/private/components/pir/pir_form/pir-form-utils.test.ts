@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { findDeeperPirCondition, hasDynamicRegardingOfWithCondition, PirCreationFormData, pirFormDataToMutationInput } from './pir-form-utils';
+import { threatLandscapeToCriteria } from './pir-threat-landscape';
 
 describe('PIR form utils', () => {
   describe('pirFormDataToMutationInput()', () => {
     const baseData: PirCreationFormData = {
+      pir_type: 'THREAT_CUSTOM',
       name: 'Super PIR',
       description: 'Super description',
       pir_rescan_days: 30,
       confidence: 50,
+      subject_types: ['Malware'],
+      sectors: [],
+      locations: [],
+      items: [],
       criteria: [
         {
           weight: 2,
@@ -43,11 +49,11 @@ describe('PIR form utils', () => {
       ],
     };
 
-    it('pirFormDataToMutationInput maps criteria, rules and confidence without pir_type', () => {
+    it('pirFormDataToMutationInput maps the custom type, criteria, rules and confidence', () => {
       const input = pirFormDataToMutationInput(baseData);
 
-      expect(input).not.toHaveProperty('pir_type');
       expect(input).toEqual({
+        pir_type: 'THREAT_CUSTOM',
         name: 'Super PIR',
         description: 'Super description',
         pir_rescan_days: 30,
@@ -92,6 +98,24 @@ describe('PIR form utils', () => {
           }],
         },
       });
+    });
+
+    it('builds the criteria of a threat landscape PIR from its sectors and locations, named after them', () => {
+      const input = pirFormDataToMutationInput({
+        ...baseData,
+        pir_type: 'THREAT_LANDSCAPE',
+        subject_types: [],
+        sectors: [{ value: 'energy-id', label: 'Energy' }, { value: 'finance-id', label: 'Finance' }],
+        locations: [{ value: 'uk-id', label: 'United Kingdom', type: 'Country' }],
+      });
+
+      expect(input.pir_type).toEqual('THREAT_LANDSCAPE');
+      expect(input.pir_criteria).toEqual(threatLandscapeToCriteria(
+        ['energy-id', 'finance-id'],
+        ['uk-id'],
+        { 'energy-id': 'Energy', 'finance-id': 'Finance', 'uk-id': 'United Kingdom' },
+      ));
+      expect(input.pir_filters.filters[0].values).toEqual(['50']);
     });
 
     it('should not set description if empty', () => {

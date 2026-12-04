@@ -13,7 +13,7 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import Dialog from '@common/dialog/Dialog';
+import Drawer from '@components/common/drawer/Drawer';
 import { useState } from 'react';
 import { graphql } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
@@ -40,25 +40,25 @@ interface PirCreationProps {
 
 const PirCreation = ({ paginationOptions }: PirCreationProps) => {
   const { t_i18n } = useFormatter();
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
   const [createMutation] = useApiMutation<PirCreationMutation>(
     pirCreateMutation,
     undefined,
     { successMessage: `${t_i18n('entity_Pir')} ${t_i18n('successfully created')}` },
   );
 
-  const handleOpenDialog = () => setDialogOpen(true);
-  const handleCloseDialog = () => setDialogOpen(false);
+  const handleOpenDrawer = () => setDrawerOpen(true);
+  const handleCloseDrawer = () => setDrawerOpen(false);
 
   const submit = (data: PirCreationFormData) => {
     const input = pirFormDataToMutationInput(data);
     createMutation({
       variables: { input },
       onCompleted: () => {
-        setDialogOpen(false);
+        setDrawerOpen(false);
       },
       onError: () => {
-        setDialogOpen(false);
+        setDrawerOpen(false);
       },
       updater: (store: RecordSourceSelectorProxy) => insertNode(
         store,
@@ -73,20 +73,23 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
     <>
       <CreateEntityControlledDial
         entityType="Pir"
-        onOpen={handleOpenDialog}
+        onOpen={handleOpenDrawer}
       />
 
-      <Dialog
-        open={dialogOpen}
-        onClose={handleCloseDialog}
+      <Drawer
+        open={drawerOpen}
+        onClose={handleCloseDrawer}
         size="large"
-        title={t_i18n('Create priority intelligence requirement')}
+        title={t_i18n('Create PIR')}
+        disableBackdropClose
       >
-        <PirCreationForm
-          onCancel={handleCloseDialog}
-          onSubmit={submit}
-        />
-      </Dialog>
+        {({ onClose }) => (
+          <PirCreationForm
+            onCancel={onClose}
+            onSubmit={submit}
+          />
+        )}
+      </Drawer>
     </>
   );
 };

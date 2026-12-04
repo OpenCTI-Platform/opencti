@@ -14,18 +14,39 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { Field } from 'formik';
-import React from 'react';
+import React, { useMemo } from 'react';
+import ConfidenceField from '@components/common/form/ConfidenceField';
+import LocationField from '@components/common/form/LocationField';
+import SectorField from '@components/common/form/SectorField';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
+import ComboboxField from '../../../../components/ComboboxField';
 import { useFormatter } from '../../../../components/i18n';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
+import useSchema from '../../../../utils/hooks/useSchema';
 import TextField from '../../../../components/TextField';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
+import type { PirFormType } from './pir-form-utils';
+
+interface PirCreationFormGeneralSettingsProps {
+  pirType: PirFormType;
+}
 
 /**
- * First step of the PIR creation form: name, description and rescan period.
+ * General settings step of the PIR creation form: name, description and rescan period, then the flagged entity
+ * types of a custom PIR, or the targeted locations and sectors and the minimum confidence of a threat landscape PIR.
+ *
+ * @param props.pirType The type of the PIR created.
  */
-const PirCreationFormGeneralSettings = () => {
+const PirCreationFormGeneralSettings = ({ pirType }: PirCreationFormGeneralSettingsProps) => {
   const { t_i18n } = useFormatter();
+  const { availableEntityTypes } = useSchema();
+
+  // SDOs (containers included) and SCOs: the types the backend accepts as flagged types.
+  const subjectTypeGroups = useMemo(() => new Map(
+    availableEntityTypes
+      .filter(({ type }) => type !== 'entity_Stix-Meta-Objects')
+      .map(({ id, type }) => [id, type]),
+  ), [availableEntityTypes]);
 
   return (
     <>
@@ -60,6 +81,43 @@ const PirCreationFormGeneralSettings = () => {
         <SelectItem value="30">{t_i18n('1 month')}</SelectItem>
         <SelectItem value="182">{t_i18n('6 months')}</SelectItem>
       </Field>
+      {pirType === 'THREAT_CUSTOM' && (
+        <Field
+          component={ComboboxField}
+          name="subject_types"
+          label={t_i18n('Flagged entity types')}
+          options={[...subjectTypeGroups.keys()]}
+          getOptionLabel={(type: string) => t_i18n(`entity_${type}`)}
+          groupBy={(type: string) => t_i18n(subjectTypeGroups.get(type) ?? '')}
+          style={fieldSpacingContainerStyle}
+          multiple
+          required
+        />
+      )}
+      {pirType === 'THREAT_LANDSCAPE' && (
+        <>
+          <LocationField
+            name="locations"
+            label={t_i18n('Targeted locations')}
+            containerStyle={fieldSpacingContainerStyle}
+            helperText={t_i18n('Pir targeted locations...')}
+          />
+          <SectorField
+            name="sectors"
+            label={t_i18n('Targeted industries')}
+            containerStyle={fieldSpacingContainerStyle}
+            helperText={t_i18n('Pir targeted sectors...')}
+          />
+          <div style={{ overflow: 'hidden' }}>
+            <ConfidenceField
+              name="confidence"
+              label={t_i18n('Minimum confidence of the relationship')}
+              containerStyle={fieldSpacingContainerStyle}
+              helperText={t_i18n('Pir confidence...')}
+            />
+          </div>
+        </>
+      )}
     </>
   );
 };

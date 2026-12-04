@@ -1,0 +1,76 @@
+/*
+Copyright (c) 2021-2025 Filigran SAS
+
+This file is part of the OpenCTI Enterprise Edition ("EE") and is
+licensed under the OpenCTI Enterprise Edition License (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+https://github.com/OpenCTI-Platform/opencti/blob/master/LICENSE
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+*/
+
+import React from 'react';
+import { useField } from 'formik';
+import { Box } from '@mui/material';
+import { Radio, RadioGroup, Text } from '@filigran/design-system';
+import { useFormatter } from '../../../../components/i18n';
+import type { PirFormType } from './pir-form-utils';
+
+const PIR_TYPE_OPTIONS: { value: PirFormType; label: string; description: string }[] = [
+  {
+    value: 'THREAT_LANDSCAPE',
+    label: 'Threat landscape',
+    description: 'Flag the threats targeting your sectors and locations.',
+  },
+  {
+    value: 'THREAT_CUSTOM',
+    label: 'Custom PIR',
+    description: 'Choose the entity types to flag and the criteria they must match.',
+  },
+];
+
+/**
+ * First step of the PIR creation: the type of PIR, one card per type.
+ */
+const PirTypeChoice = () => {
+  const { t_i18n } = useFormatter();
+  const [{ value }, , { setValue }] = useField<PirFormType>('pir_type');
+
+  return (
+    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <Text as="div" variant="title-sm" id="pir-type-label">
+        {t_i18n('PIR type')}
+      </Text>
+      <RadioGroup
+        aria-labelledby="pir-type-label"
+        value={value}
+        onValueChange={(type) => setValue(type as PirFormType)}
+        style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}
+      >
+        {PIR_TYPE_OPTIONS.map((option) => (
+          <Box
+            key={option.value}
+            sx={{
+              border: '1px solid',
+              borderColor: value === option.value ? 'primary.main' : 'divider',
+              borderRadius: 1,
+              p: 2,
+            }}
+          >
+            <Radio
+              value={option.value}
+              label={t_i18n(option.label)}
+              description={t_i18n(option.description)}
+            />
+          </Box>
+        ))}
+      </RadioGroup>
+    </Box>
+  );
+};
+
+export default PirTypeChoice;

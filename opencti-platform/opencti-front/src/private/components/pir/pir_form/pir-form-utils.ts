@@ -15,7 +15,9 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { emptyFilterGroup, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import type { FieldOption } from '../../../../utils/field';
 import { PirAddInput } from './__generated__/PirCreationMutation.graphql';
+import { threatLandscapeToCriteria } from './pir-threat-landscape';
 
 export interface PirEditionFormData {
   name: string | null;
@@ -35,12 +37,38 @@ export interface PirCriterionFormData {
   rules: PirRuleFormData[];
 }
 
+// TODO Task 10: the scoring rule of an item, filled by the scoring step.
+export type PirScoringRuleFormData = Record<string, unknown>;
+
+// An item of the criteria step: a named rule, or a group of rules all needed (AND). Filled by Task 8.
+export interface PirItemFormData {
+  id: string;
+  kind: 'rule' | 'group';
+  name: string;
+  // The user renamed the item: its name no longer follows its rules.
+  renamed: boolean;
+  weight: number;
+  rules: PirRuleFormData[];
+  scoring_rules: PirScoringRuleFormData[];
+}
+
+export type PirFormType = 'THREAT_LANDSCAPE' | 'THREAT_CUSTOM';
+
 export interface PirCreationFormData {
+  pir_type: PirFormType;
   name: string;
   description: string;
   pir_rescan_days: number;
   confidence: number;
+  // Custom PIR: the flagged entity types.
+  subject_types: string[];
+  // Threat landscape PIR: the targeted sectors and locations, as the entity pickers hold them.
+  sectors: FieldOption[];
+  locations: FieldOption[];
+  // Custom PIR: the criteria of the current criteria step.
   criteria: PirCriterionFormData[];
+  // Custom PIR: the items of the criteria step, used from Task 8 on.
+  items: PirItemFormData[];
 }
 
 /**
@@ -82,21 +110,29 @@ const pirRuleFormDataToInput = (rule: PirRuleFormData): PirAddInput['pir_criteri
 });
 
 /**
- * Transforms data of PIR creation form to API input.
+ * Transforms data of PIR creation form to API input: a threat landscape PIR gets one criterion per targeted sector
+ * and location, a custom PIR the criteria of its criteria step.
  *
  * @param data Form data to convert.
  * @returns Object compatible with API format.
  */
 export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInput => ({
+  pir_type: data.pir_type,
   name: data.name,
   description: data.description || undefined,
   pir_rescan_days: Number(data.pir_rescan_days),
-  pir_criteria: data.criteria.map((criterion) => ({
-    weight: Number(criterion.weight),
-    subject_types: criterion.subject_types,
-    mode: criterion.mode,
-    rules: criterion.rules.map(pirRuleFormDataToInput),
-  })),
+  pir_criteria: data.pir_type === 'THREAT_LANDSCAPE'
+    ? threatLandscapeToCriteria(
+        data.sectors.map(({ value }) => value),
+        data.locations.map(({ value }) => value),
+        Object.fromEntries([...data.sectors, ...data.locations].map(({ value, label }) => [value, label])),
+      )
+    : data.criteria.map((criterion) => ({
+        weight: Number(criterion.weight),
+        subject_types: criterion.subject_types,
+        mode: criterion.mode,
+        rules: criterion.rules.map(pirRuleFormDataToInput),
+      })),
   pir_filters: {
     mode: 'and',
     filterGroups: [],

@@ -15,33 +15,34 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { Step, StepButton, Stepper } from '@mui/material';
 import React from 'react';
-import { useFormatter } from '../../../../components/i18n';
 
 interface PirCreationFormStepperProps {
+  steps: string[];
   step: number;
-  accessibleSteps: number[];
   onClickStep: (step: number) => void;
 }
 
+/**
+ * Steps of the PIR creation form, a step done can be opened again.
+ *
+ * @param props.steps The translated labels of the steps.
+ * @param props.step The current step.
+ * @param props.onClickStep Opens a step done.
+ */
 const PirCreationFormStepper = ({
+  steps,
   step,
-  accessibleSteps,
   onClickStep,
 }: PirCreationFormStepperProps) => {
-  const { t_i18n } = useFormatter();
-
   return (
     <Stepper nonLinear activeStep={step}>
-      <Step disabled={!accessibleSteps.includes(0)}>
-        <StepButton color="inherit" onClick={() => onClickStep(0)}>
-          {t_i18n('General settings')}
-        </StepButton>
-      </Step>
-      <Step disabled={!accessibleSteps.includes(1)}>
-        <StepButton color="inherit" onClick={() => onClickStep(1)}>
-          {t_i18n('Entities selection')}
-        </StepButton>
-      </Step>
+      {steps.map((label, index) => (
+        <Step key={label} disabled={index > step} completed={index < step}>
+          <StepButton color="inherit" onClick={() => onClickStep(index)}>
+            {label}
+          </StepButton>
+        </Step>
+      ))}
     </Stepper>
   );
 };
