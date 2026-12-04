@@ -18527,7 +18527,7 @@ __metadata:
     react-force-graph-2d: "npm:1.29.2"
     react-force-graph-3d: "npm:1.29.2"
     react-grid-layout: "npm:2.3.0"
-    react-intl: "npm:12.2.2"
+    react-intl: "npm:12.2.3"
     react-markdown: "npm:10.1.0"
     react-material-ui-carousel: "npm:3.4.2"
     react-mde: "npm:11.5.0"
@@ -20247,9 +20247,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-intl@npm:12.2.2":
-  version: 12.2.2
-  resolution: "react-intl@npm:12.2.2"
+"react-intl@npm:12.2.3":
+  version: 12.2.3
+  resolution: "react-intl@npm:12.2.3"
   dependencies:
     "@formatjs/icu-messageformat-parser": "npm:3.5.23"
     "@formatjs/intl": "npm:6.2.1"
@@ -20257,7 +20257,7 @@ __metadata:
   peerDependencies:
     "@types/react": ">=18.0.0"
     react: ">=18.0.0"
-  checksum: 10c0/87e044c04f50dcb1b3f2417ee13f336305930daa5a0c29c6d9b763596fbaa2d1c95b974430aad7c58f07f535f161ee680fb11b68e1415c398b8e5bde3df34cda
+  checksum: 10c0/25e6506ca40686361b9249b5f2bf1720f24a208bed48763f64d84c17c5a21ee53c0a710d392038cd72878a88fe3723989a682fd5d0db2e24c31d8ed1d9084187
   languageName: node
   linkType: hard
 
