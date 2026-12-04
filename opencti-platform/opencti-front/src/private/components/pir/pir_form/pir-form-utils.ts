@@ -32,24 +32,34 @@ export interface PirCreationFormData {
   sectors: FieldOption[];
 }
 
+// Entities a threat landscape PIR flags (the same list as the migration of existing PIRs).
+const THREAT_LANDSCAPE_SUBJECT_TYPES = ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'];
+
 /**
  * Helper function to convert a list of entities to a PIR criteria.
  *
  * @param options List of entities to filter.
  * @param relType Type of the relation linked to the entities.
- * @returns An array of criteria for PIR.
+ * @returns An array of criteria for PIR, one per entity, named after the relation and the entity.
  */
 const formOptionsToPirCriteria = (options: FieldOption[], relType: string): PirAddInput['pir_criteria'] => {
   return options.map((option) => ({
+    name: `${relType} ${option.label}`,
     weight: 1,
-    filters: {
-      mode: 'and',
-      filterGroups: [],
-      filters: [
-        { key: ['entity_type'], values: [relType], operator: 'eq', mode: 'or' },
-        { key: ['toId'], values: [option.value], operator: 'eq', mode: 'or' },
-      ],
-    },
+    subject_types: THREAT_LANDSCAPE_SUBJECT_TYPES,
+    mode: 'and',
+    rules: [{
+      kind: 'relationship',
+      subject_side: 'from',
+      filters: {
+        mode: 'and',
+        filterGroups: [],
+        filters: [
+          { key: ['entity_type'], values: [relType], operator: 'eq', mode: 'or' },
+          { key: ['toId'], values: [option.value], operator: 'eq', mode: 'or' },
+        ],
+      },
+    }],
   }));
 };
 

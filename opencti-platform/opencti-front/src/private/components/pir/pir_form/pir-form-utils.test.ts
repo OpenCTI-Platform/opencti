@@ -21,37 +21,58 @@ describe('PIR form utils', () => {
         pir_rescan_days: 30,
         pir_criteria: [
           {
+            name: 'targets FR',
             weight: 1,
-            filters: {
-              mode: 'and',
-              filterGroups: [],
-              filters: [
-                { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
-                { key: ['toId'], values: ['fr'], operator: 'eq', mode: 'or' },
-              ],
-            },
+            subject_types: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+            mode: 'and',
+            rules: [{
+              kind: 'relationship',
+              subject_side: 'from',
+              filters: {
+                mode: 'and',
+                filterGroups: [],
+                filters: [
+                  { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
+                  { key: ['toId'], values: ['fr'], operator: 'eq', mode: 'or' },
+                ],
+              },
+            }],
           },
           {
+            name: 'targets EN',
             weight: 1,
-            filters: {
-              mode: 'and',
-              filterGroups: [],
-              filters: [
-                { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
-                { key: ['toId'], values: ['en'], operator: 'eq', mode: 'or' },
-              ],
-            },
+            subject_types: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+            mode: 'and',
+            rules: [{
+              kind: 'relationship',
+              subject_side: 'from',
+              filters: {
+                mode: 'and',
+                filterGroups: [],
+                filters: [
+                  { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
+                  { key: ['toId'], values: ['en'], operator: 'eq', mode: 'or' },
+                ],
+              },
+            }],
           },
           {
+            name: 'targets Energy',
             weight: 1,
-            filters: {
-              mode: 'and',
-              filterGroups: [],
-              filters: [
-                { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
-                { key: ['toId'], values: ['energy'], operator: 'eq', mode: 'or' },
-              ],
-            },
+            subject_types: ['Campaign', 'Intrusion-Set', 'Threat-Actor', 'Malware'],
+            mode: 'and',
+            rules: [{
+              kind: 'relationship',
+              subject_side: 'from',
+              filters: {
+                mode: 'and',
+                filterGroups: [],
+                filters: [
+                  { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
+                  { key: ['toId'], values: ['energy'], operator: 'eq', mode: 'or' },
+                ],
+              },
+            }],
           },
         ],
         pir_filters: {
