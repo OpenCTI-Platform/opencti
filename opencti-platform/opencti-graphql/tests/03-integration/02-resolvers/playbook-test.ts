@@ -5,7 +5,7 @@ import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserIsExpectedFo
 import type { PlaybookAddLinkInput, PlaybookAddNodeInput } from '../../../src/generated/graphql';
 import { PLAYBOOK_INTERNAL_DATA_CRON, PLAYBOOK_MATCHING_COMPONENT } from '../../../src/modules/playbook/playbook-components';
 import { PLAYBOOK_SHARING_COMPONENT } from '../../../src/modules/playbook/components/sharing-component';
-import { BAD_USER_INPUT_ERROR, FUNCTIONAL_ERROR, UNSUPPORTED_ERROR } from '../../../src/config/errors';
+import { BAD_USER_INPUT_ERROR, FUNCTIONAL_ERROR, RESOURCE_NOT_FOUND_ERROR, UNSUPPORTED_ERROR } from '../../../src/config/errors';
 import { getUserIdByEmail, USER_PARTICIPATE, USER_SECURITY } from '../../utils/testQuery';
 
 const LIST_PLAYBOOKS = gql`
@@ -386,7 +386,7 @@ describe('Playbook resolver standard behavior', () => {
           variables: { id: playbookId, input: addNodeInput },
         },
         'Playbook related component not found',
-        UNSUPPORTED_ERROR,
+        RESOURCE_NOT_FOUND_ERROR,
       );
     });
 
@@ -687,7 +687,7 @@ describe('Playbook resolver standard behavior', () => {
           variables: { id: playbookId, nodeId: entryNodeId, input: replaceNodeInput },
         },
         'Playbook related component not found',
-        UNSUPPORTED_ERROR,
+        RESOURCE_NOT_FOUND_ERROR,
       );
     });
 
@@ -985,7 +985,7 @@ describe('Playbook resolver standard behavior', () => {
           variables: { id: playbookId, input: addLinkInput },
         },
         'Playbook link node from not found',
-        UNSUPPORTED_ERROR,
+        RESOURCE_NOT_FOUND_ERROR,
       );
     });
 
@@ -1017,7 +1017,7 @@ describe('Playbook resolver standard behavior', () => {
           variables: { id: playbookId, input: addLinkInput },
         },
         'Playbook link node from not found',
-        UNSUPPORTED_ERROR,
+        RESOURCE_NOT_FOUND_ERROR,
       );
     });
 

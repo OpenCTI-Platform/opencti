@@ -601,7 +601,7 @@ export const stixCoreObjectsExportPush = async (context, user, entity_id, entity
 export const stixCoreObjectExportPush = async (context, user, entityId, args) => {
   const previous = await storeLoadByIdWithRefs(context, user, entityId);
   if (!previous) {
-    throw UnsupportedError('Cant upload a file an none existing element', { entityId });
+    throw ResourceNotFoundError('Cant upload a file an none existing element', { entityId });
   }
   const path = `export/${previous.entity_type}/${entityId}`;
   const { filename } = await args.file;
@@ -742,7 +742,7 @@ const publishAnalysisAction = async (user, analyzedId, connector, element) => {
 export const stixCoreObjectAnalysisPush = async (context, user, entityId, args) => {
   const entity = await internalLoadById(context, user, entityId);
   if (!entity) {
-    throw UnsupportedError('Cant upload a file an none existing element', { entityId });
+    throw ResourceNotFoundError('Cant upload a file an none existing element', { entityId });
   }
   const { file, contentSource, contentType, analysisType } = args;
   const meta = { analysis_content_source: contentSource, analysis_content_type: contentType, analysis_type: analysisType };
@@ -762,7 +762,7 @@ export const stixCoreObjectAnalysisPush = async (context, user, entityId, args) 
 export const analysisClear = async (context, user, entityId, contentSource, contentType) => {
   const entity = await internalLoadById(context, user, entityId);
   if (!entity) {
-    throw UnsupportedError('Cant clear analysis on none existing element', { entityId });
+    throw ResourceNotFoundError('Cant clear analysis on none existing element', { entityId });
   }
   const analysisFilePath = `analysis/${entity.entity_type}/${entity.id}`;
   const analysisFilesPagination = await paginatedForPathWithEnrichment(context, context.user, analysisFilePath, entityId);
@@ -788,7 +788,7 @@ export const analysisClear = async (context, user, entityId, contentSource, cont
 export const stixCoreAnalysis = async (context, user, entityId, contentSource, contentType) => {
   const entity = await internalLoadById(context, user, entityId);
   if (!entity) {
-    throw UnsupportedError('Cant get analysis on none existing element', { entityId });
+    throw ResourceNotFoundError('Cant get analysis on none existing element', { entityId });
   }
 
   // Get ongoing work if any. If work is ongoing, we don't need to look for analysis
@@ -917,7 +917,7 @@ export const stixCoreObjectImportPush = async (context, user, id, file, args = {
   } = args;
   const previous = await storeLoadByIdWithRefs(context, user, id);
   if (!previous) {
-    throw UnsupportedError('Cant upload a file an none existing element', { id });
+    throw ResourceNotFoundError('Cant upload a file an none existing element', { id });
   }
   // check entity access
   const draftId = getDraftContext(context, user);
@@ -1077,13 +1077,13 @@ export const stixCoreObjectImportDelete = async (context, user, fileId) => {
   // Get the context
   const baseDocument = await documentFindById(context, user, fileId);
   if (!baseDocument) {
-    throw UnsupportedError('File removed or inaccessible', { fileId });
+    throw ResourceNotFoundError('File removed or inaccessible', { fileId });
   }
   const entityId = baseDocument.metaData.entity_id;
   const externalReferenceId = baseDocument.metaData.external_reference_id;
   const previous = await storeLoadByIdWithRefs(context, user, entityId);
   if (!previous) {
-    throw UnsupportedError('Cant delete a file of none existing element', { entityId });
+    throw ResourceNotFoundError('Cant delete a file of none existing element', { entityId });
   }
   // check entity access
   const draftId = getDraftContext(context, user);

@@ -25,6 +25,7 @@ import {
   ForbiddenAccess,
   FunctionalError,
   PasswordChangeRequired,
+  ResourceNotFoundError,
   UnsupportedError,
   ValidationError,
 } from '../../config/errors';
@@ -1075,12 +1076,12 @@ export const sendEmailToUser = async (context: AuthContext, user: AuthUser, inpu
   const targetUser = users.find((usr) => input.target_user_id === usr.id || input.target_user_id === usr.standard_id);
 
   if (!targetUser) {
-    throw UnsupportedError('Target user not found', { id: input.target_user_id });
+    throw ResourceNotFoundError('Target user not found', { id: input.target_user_id });
   }
 
   const emailTemplate = await internalLoadById<BasicStoreEntityEmailTemplate>(context, user, input.email_template_id);
   if (!emailTemplate || emailTemplate.entity_type !== ENTITY_TYPE_EMAIL_TEMPLATE) {
-    throw UnsupportedError('Invalid email template', { id: input.email_template_id });
+    throw ResourceNotFoundError('Invalid email template', { id: input.email_template_id });
   }
 
   // If the template asks for a user token, we need to generate a new one.

@@ -31,7 +31,7 @@ import VulnerabilitySoftwareToSystemRule from '../rules/vulnerability-software-t
 import { BUS_TOPICS, DEV_MODE, logApp } from '../config/conf';
 import type { AuthContext, AuthUser } from '../types/user';
 import { isEmptyField } from '../database/utils';
-import { UnsupportedError } from '../config/errors';
+import { ResourceNotFoundError } from '../config/errors';
 import { createEntity } from '../database/middleware';
 import { createRuleTask } from './backgroundTask';
 import { notify } from '../database/redis';
@@ -95,7 +95,7 @@ export const getRule = async (context: AuthContext, user: AuthUser, id: string):
 export const setRuleActivation = async (context: AuthContext, user: AuthUser, ruleId: string, active: boolean): Promise<RuleRuntime | undefined> => {
   const resolvedRule = await getRule(context, user, ruleId);
   if (isEmptyField(resolvedRule)) {
-    throw UnsupportedError(`Cant ${active ? 'enable' : 'disable'} undefined rule ${ruleId}`);
+    throw ResourceNotFoundError(`Cant ${active ? 'enable' : 'disable'} undefined rule ${ruleId}`);
   }
   if (resolvedRule?.activated === active) {
     logApp.info(`rule ${resolvedRule.name} is already ${active ? 'activated' : 'deactivated'}`);

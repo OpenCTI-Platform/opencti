@@ -90,4 +90,11 @@ describe('getWidgetArguments', () => {
 
     expect(type).toEqual('line');
   });
+
+  it('answers not found for an unknown dashboard uri key', async () => {
+    await expect(getWidgetArguments({} as any, 'unknown-dashboard', 'widget-1')).rejects.toMatchObject({
+      message: 'Dashboard not found',
+      extensions: { code: 'RESOURCE_NOT_FOUND', data: { http_status: 404, uriKey: 'unknown-dashboard' } },
+    });
+  });
 });
