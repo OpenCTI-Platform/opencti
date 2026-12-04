@@ -4,7 +4,7 @@ import { ATTR_DB_NAMESPACE, ATTR_DB_OPERATION_NAME, SEMATTRS_DB_NAME, SEMATTRS_D
 import * as R from 'ramda';
 import { v4 as uuidv4 } from 'uuid';
 import { ACCOUNT_STATUS_ACTIVE, isFeatureEnabled } from '../config/conf';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { FunctionalError } from '../config/errors';
 import { telemetry } from '../config/tracing';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../database/cache';
 import { extractIdsFromStoreObject, isNotEmptyField, READ_INDEX_INTERNAL_RELATIONSHIPS, REDACTED_INFORMATION, RESTRICTED_INFORMATION } from '../database/utils';
@@ -628,7 +628,7 @@ const createTracingContext = (tracer: Tracer): TracingContext => {
 
 export const enforceEnableFeatureFlag = (flag: string) => {
   if (!isFeatureEnabled(flag)) {
-    throw UnsupportedError('Feature is disabled', { flag });
+    throw FunctionalError('Feature is disabled', { flag });
   }
 };
 

@@ -37,8 +37,8 @@ describe('checkConfigPresetImportAccess', () => {
     expect(() => checkConfigPresetImportAccess(context, editor)).toThrow('You are not allowed to do this.');
   });
 
-  it('refuses a draft context, set on the context or on the user', () => {
-    expect(() => checkConfigPresetImportAccess({ ...context, draft_context: 'draft-id' }, bypassUser)).toThrow('Cannot import configuration presets in draft');
+  it('refuses a draft context, set on the context or on the user', async () => {
+    await expect(async () => checkConfigPresetImportAccess({ ...context, draft_context: 'draft-id' }, bypassUser)).rejects.toMatchObject({ message: 'Cannot import configuration presets in draft', extensions: { code: 'FUNCTIONAL_ERROR', data: { http_status: 400 } } });
     expect(() => checkConfigPresetImportAccess(context, { ...bypassUser, draft_context: 'draft-id' })).toThrow('Cannot import configuration presets in draft');
   });
 });

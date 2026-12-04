@@ -216,7 +216,7 @@ describe('Config preset export', () => {
   it('refuses to export the whitemark of a platform without the Enterprise Edition, and writes nothing', async () => {
     enterpriseEdition.enabled = false;
     await expect(configPresetExport(context, bypassUser, [{ type: 'whitemark', items: ['whitemark'] }])).rejects.toThrow('Enterprise edition is not enabled');
-    await expect(configPresetExport(context, bypassUser, [{ type: 'whitemark' }])).rejects.toThrow('Enterprise edition is not enabled');
+    await expect(configPresetExport(context, bypassUser, [{ type: 'whitemark' }])).rejects.toMatchObject({ message: 'Enterprise edition is not enabled', extensions: { code: 'FUNCTIONAL_ERROR', data: { http_status: 400 } } });
     expectNothingWritten();
   });
 
@@ -558,7 +558,7 @@ describe('Config preset export', () => {
   });
 
   it('refuses an export in a draft, before any write', async () => {
-    await expect(configPresetExport(draftContext, bypassUser, ALL_CATEGORIES)).rejects.toThrow('Cannot export configuration presets in draft');
+    await expect(configPresetExport(draftContext, bypassUser, ALL_CATEGORIES)).rejects.toMatchObject({ message: 'Cannot export configuration presets in draft', extensions: { code: 'FUNCTIONAL_ERROR', data: { http_status: 400 } } });
     expectNothingWritten();
   });
 });
