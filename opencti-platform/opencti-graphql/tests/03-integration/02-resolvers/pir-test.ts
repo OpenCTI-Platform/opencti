@@ -524,6 +524,19 @@ describe('PIR resolver standard behavior', () => {
     expect(noCriterionResult.errors?.[0].message).toEqual('A PIR must have at least one criterion');
   });
 
+  it('should not create a pir with duplicate criterion ids or duplicate scoring rule ids', async () => {
+    const pir_filters = { mode: FilterMode.And, filterGroups: [], filters: [] };
+    const dup = await addPir({ pir_filters, pir_criteria: [{ ...buildCriterion(), id: 'same-criterion' }, { ...buildCriterion(), id: 'same-criterion' }] });
+    expect(dup.errors?.[0].message).toEqual('Criterion ids must be unique');
+    const scoringRule = {
+      id: 'same-rule',
+      points: 5,
+      condition: { kind: 'link', relationship_type: 'targets', direction: 'from', target_ids: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] },
+    };
+    const dupRules = await addPir({ pir_filters, pir_criteria: [{ ...buildCriterion(), scoring_rules: [scoringRule, scoringRule] }] });
+    expect(dupRules.errors?.[0].message).toEqual('Scoring rule ids must be unique');
+  });
+
   it('should pir loaded by internal id', async () => {
     const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: pirInternalId1 } });
     expect(queryResult).not.toBeNull();
@@ -896,6 +909,24 @@ describe('PIR resolver standard behavior', () => {
     const malwareAfterUnflag = await loadFlaggedMalware();
     expect(malwareAfterUnflag.pir_information!.filter((s) => s.pir_id === pirInternalId1)).toEqual([]);
     expect(malwareAfterUnflag.pir_information!.filter((s) => s.pir_id === pirInternalId2).length).toEqual(1);
+  });
+
+  it('should drop the explanations of a criterion no longer on the pir', async () => {
+    // A decision taken before an edit removed the criterion, applied after it.
+    await flagElement(pirInternalId1, flaggedElementId, [
+      { criterion_id: 'criterion-removed-by-an-edit', dependencies: [{ element_id: 'relationship1' }] },
+    ]);
+    const noRel = await queryAsAdmin({ query: LIST_RELS_QUERY, variables: { pirId: pirInternalId1 } });
+    expect(noRel.data?.pirRelationships.edges.length).toEqual(0);
+    await flagElement(pirInternalId1, flaggedElementId, [
+      { criterion_id: 'criterion-removed-by-an-edit', dependencies: [{ element_id: 'relationship1' }] },
+      { criterion_id: pir1CriterionIds[1], dependencies: [{ element_id: 'relationship2' }] },
+    ]);
+    const oneRel = await queryAsAdmin({ query: LIST_RELS_QUERY, variables: { pirId: pirInternalId1 } });
+    const inPirRel = oneRel.data?.pirRelationships.edges[0].node;
+    expect(inPirRel.pir_explanation.map((explanation: { criterion: { id: string } }) => explanation.criterion.id)).toEqual([pir1CriterionIds[1]]);
+    expect(inPirRel.pir_score).toEqual(33);
+    await unflagElement(pirInternalId1, flaggedElementId, [pir1CriterionIds[1]]);
   });
 
   it('unflag on an entity never flagged is a no-op', async () => {

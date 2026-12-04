@@ -30,6 +30,7 @@ import {
   FilterMode,
   type MemberAccessInput,
   type PirAddInput,
+  type PirCriterionInput,
   type PirFlagElementInput,
   PirType,
   type PirUnflagElementInput,
@@ -46,7 +47,16 @@ import { BUS_TOPICS, logApp } from '../../config/conf';
 import { deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
-import { computePirScore, extractPirReferencedIds, keepCurrentPirExplanations, parsePir, replacePirExplanations, serializePir, serializePirCriteria, updatePirInformationOnEntity } from './pir-utils';
+import {
+  computePirScore,
+  extractPirReferencedIds,
+  keepCurrentPirExplanations,
+  parsePir,
+  replacePirExplanations,
+  serializePir,
+  serializePirCriteria,
+  updatePirInformationOnEntity,
+} from './pir-utils';
 import { validatePirCriteria } from './pir-validation';
 import { buildPirEditHistoryEntry, pirChangedFields, writePirHistoryEntry } from './pir-history';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
@@ -191,10 +201,28 @@ export const findPirContainers = async (
   return pageEntitiesConnection(context, user, [ENTITY_TYPE_CONTAINER], { ...opts, filters });
 };
 
+const assertUniqueIds = (ids: (string | null | undefined)[], message: string) => {
+  const sent = ids.filter((id): id is string => !!id);
+  if (new Set(sent).size !== sent.length) {
+    throw FunctionalError(message);
+  }
+};
+
+/**
+ * Refuse criteria sent with the same criterion id, or with the same scoring rule id, twice.
+ *
+ * @param criteria The criteria sent.
+ */
+const assertPirCriteriaIdsUnique = (criteria: PirCriterionInput[]) => {
+  assertUniqueIds(criteria.map((c) => c.id), 'Criterion ids must be unique');
+  assertUniqueIds(criteria.flatMap((c) => (c.scoring_rules ?? []).map((r) => r.id)), 'Scoring rule ids must be unique');
+};
+
 const computeRescanStartDate = (now: number, rescanDays: number) => new Date(now - (rescanDays * 24 * 3600 * 1000)).toISOString();
 
 export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAddInput) => {
   await checkEnterpriseEdition(context);
+  assertPirCriteriaIdsUnique(input.pir_criteria);
   // Criteria rules are checked structurally, rules filters can be evaluated by the engine.
   await validatePirCriteria(context, user, input.pir_criteria);
   // Pir filters are evaluated on stream events, they must be compatible with stix matching
@@ -242,23 +270,47 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
 };
 
 /**
- * Run a function while holding the configuration lock of a PIR, serialising the writes of its rescan state.
- * The key is not the PIR id itself: the write of an attribute takes that lock.
+ * Load a PIR from the database, with the rights of the user.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param pirId The id of the PIR.
+ * @returns The stored PIR.
  */
-const withPirConfigurationLock = async <T>(pirId: string, run: () => Promise<T>): Promise<T> => {
-  let lock;
-  try {
-    lock = await lockResources([`pir-configuration-${pirId}`]);
-    return await run();
-  } finally {
-    if (lock) await lock.unlock();
+const loadPirForRescan = async (context: AuthContext, user: AuthUser, pirId: string) => {
+  await checkEnterpriseEdition(context);
+  const pir = await storeLoadById<BasicStoreEntityPir>(context, user, pirId, ENTITY_TYPE_PIR);
+  if (!pir) {
+    throw FunctionalError('No PIR found', { pirId });
   }
+
+  return pir;
 };
 
-const assertUniqueIds = (ids: (string | null | undefined)[], message: string) => {
-  const sent = ids.filter((id): id is string => !!id);
-  if (new Set(sent).size !== sent.length) {
-    throw FunctionalError(message);
+/**
+ * Run a function while holding the configuration lock of a PIR, serialising the writes of its rescan state.
+ * The lock is keyed on the internal id of the PIR, whichever id the caller sent, and is not the PIR id itself:
+ * the write of an attribute takes that lock. The PIR is read again once the lock is held.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param pirId The id of the PIR, internal or standard.
+ * @param run The function, given the PIR read under the lock.
+ * @returns What the function returns.
+ */
+const withPirConfigurationLock = async <T>(
+  context: AuthContext,
+  user: AuthUser,
+  pirId: string,
+  run: (pir: BasicStoreEntityPir) => Promise<T>,
+): Promise<T> => {
+  const { internal_id } = await loadPirForRescan(context, user, pirId);
+  let lock;
+  try {
+    lock = await lockResources([`pir-configuration-${internal_id}`]);
+    return await run(await loadPirForRescan(context, user, internal_id));
+  } finally {
+    if (lock) await lock.unlock();
   }
 };
 
@@ -276,13 +328,11 @@ export const updatePirConfiguration = async (context: AuthContext, user: AuthUse
   await checkEnterpriseEdition(context);
   // Access check on the cached PIR, the state is read again once the lock is held.
   await getPirWithAccessCheck(context, user, id);
-  assertUniqueIds((input.pir_criteria ?? []).map((c) => c.id), 'Criterion ids must be unique');
-  assertUniqueIds((input.pir_criteria ?? []).flatMap((c) => (c.scoring_rules ?? []).map((r) => r.id)), 'Scoring rule ids must be unique');
+  assertPirCriteriaIdsUnique(input.pir_criteria ?? []);
   if (input.pir_criteria) {
     await validatePirCriteria(context, user, input.pir_criteria);
   }
-  return withPirConfigurationLock(id, async () => {
-    const pir = await loadPirForRescan(context, user, id);
+  return withPirConfigurationLock(context, user, id, async (pir) => {
     const rescan = parsePirRescanState(pir);
     if (rescan?.status === 'pending' || rescan?.status === 'running') {
       throw FunctionalError('The PIR is checking its look-back period, update it once the check finishes', { pirId: id });
@@ -361,24 +411,6 @@ export const updatePir = async (context: AuthContext, user: AuthUser, pirId: str
 };
 
 /**
- * Load a PIR from the database, with the rights of the user.
- *
- * @param context To be able to call engine.
- * @param user User making the request.
- * @param pirId The id of the PIR.
- * @returns The stored PIR.
- */
-const loadPirForRescan = async (context: AuthContext, user: AuthUser, pirId: string) => {
-  await checkEnterpriseEdition(context);
-  const pir = await storeLoadById<BasicStoreEntityPir>(context, user, pirId, ENTITY_TYPE_PIR);
-  if (!pir) {
-    throw FunctionalError('No PIR found', { pirId });
-  }
-
-  return pir;
-};
-
-/**
  * Write the rescan state of a PIR.
  *
  * @param context To be able to call engine.
@@ -421,8 +453,7 @@ export const requestPirRescan = async (
   pirId: string,
   options: { start_date?: string | null; recheck_flagged: boolean },
 ) => {
-  return withPirConfigurationLock(pirId, async () => {
-    const pir = await loadPirForRescan(context, user, pirId);
+  return withPirConfigurationLock(context, user, pirId, async (pir) => {
     const current = parsePirRescanState(pir);
     if (current?.status === 'pending' || current?.status === 'running') {
       throw FunctionalError('A rescan is already pending or running for this PIR', { pirId });
@@ -450,8 +481,7 @@ export const cancelPirRescan = async (
   user: AuthUser,
   pirId: string,
 ) => {
-  return withPirConfigurationLock(pirId, async () => {
-    const pir = await loadPirForRescan(context, user, pirId);
+  return withPirConfigurationLock(context, user, pirId, async (pir) => {
     const current = parsePirRescanState(pir);
     if (current?.status !== 'pending' && current?.status !== 'running') {
       throw FunctionalError('No rescan to cancel for this PIR', { pirId });

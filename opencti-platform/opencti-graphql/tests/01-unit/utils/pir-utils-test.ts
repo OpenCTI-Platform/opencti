@@ -1,6 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { FilterMode, type PirAddInput } from '../../../src/generated/graphql';
-import { computePirScore, computePirTypeMax, extractPirReferencedIds, keepCurrentPirExplanations, parsePir, replacePirExplanations, serializePir } from '../../../src/modules/pir/pir-utils';
+import {
+  computePirScore,
+  computePirTypeMax,
+  extractPirReferencedIds,
+  keepCurrentPirExplanations,
+  parsePir,
+  replacePirExplanations,
+  serializePir,
+} from '../../../src/modules/pir/pir-utils';
 import type { BasicStoreEntityPir, ParsedPir, PirCriterion, PirExplanation } from '../../../src/modules/pir/pir-types';
 
 const relationshipId1 = '95ee60cf-8aa8-4cd5-8c7d-11e76798d04e';
