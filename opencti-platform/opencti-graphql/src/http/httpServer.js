@@ -36,6 +36,7 @@ import {
 } from './httpUtils';
 import { getMaxPayloadBodySize } from './httpConfig';
 import ipWhitelistMiddleware from './ipWhitelistMiddleware';
+import { configureTrustedProxies } from './httpTrustProxy';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../modules/session/session-presence-ws';
 import { resolveSessionUser } from '../modules/user/user-domain';
 
@@ -104,6 +105,8 @@ const createHttpServer = async () => {
   app.disable('x-powered-by');
   // Request id first, so every response carries it, the rate limited ones included.
   app.use(requestIdMiddleware);
+  // Trusted proxies before every middleware and route reading the client IP address, protocol or host
+  configureTrustedProxies(app);
   // Rate limiter must be registered before the other middlewares so it applies to all requests including /graphql
   // Even before session so it avoid creating session on rate limited requests.
   app.use(rateLimit(buildRateLimiterOptions()));
