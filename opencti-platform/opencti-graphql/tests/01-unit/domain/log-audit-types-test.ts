@@ -125,7 +125,41 @@ describe('computeAuditTypes — audit log-type authorization', () => {
 
   it('ignores unknown requested types but keeps allowed ones', () => {
     expect(computeAuditTypes(knowledgeAndSecurityUser, ['Unknown', ENTITY_TYPE_ACTIVITY]))
-      .toEqual(['Unknown', ENTITY_TYPE_ACTIVITY]);
+      .toEqual([ENTITY_TYPE_ACTIVITY]);
+  });
+
+  it('reads the requested types whatever their case', () => {
+    expect(() => computeAuditTypes(orgAdmin, ['activity'])).toThrowError();
+    expect(() => computeAuditTypes(orgAdmin, ['ACTIVITY'])).toThrowError();
+    expect(() => computeAuditTypes(orgAdmin, ['aCtIvItY'])).toThrowError();
+    expect(computeAuditTypes(orgAdmin, ['history', 'activity'])).toEqual([ENTITY_TYPE_HISTORY]);
+  });
+
+  it('reads History whatever its case for a user without knowledge access', () => {
+    expect(() => computeAuditTypes(securityUser, ['history'])).toThrowError();
+  });
+
+  it('does not accept abstract types in place of the log types', () => {
+    expect(() => computeAuditTypes(orgAdmin, ['Internal-Object'])).toThrowError();
+    expect(() => computeAuditTypes(orgAdmin, ['basic-object'])).toThrowError();
+    expect(computeAuditTypes(knowledgeAndSecurityUser, ['Internal-Object', ENTITY_TYPE_HISTORY])).toEqual([ENTITY_TYPE_HISTORY]);
+  });
+
+  // The aggregations accept null entries in their types ([String])
+  it('ignores the null requested types', () => {
+    expect(computeAuditTypes(securityUser, [null, ENTITY_TYPE_ACTIVITY])).toEqual([ENTITY_TYPE_ACTIVITY]);
+    expect(computeAuditTypes(orgAdmin, [null, undefined])).toEqual([ENTITY_TYPE_HISTORY]);
+  });
+
+  it('removes the types that are not audit types', () => {
+    expect(computeAuditTypes(knowledgeAndSecurityUser, ['test', 'Report', ENTITY_TYPE_HISTORY])).toEqual([ENTITY_TYPE_HISTORY]);
+    // Nothing left to query
+    expect(() => computeAuditTypes(knowledgeAndSecurityUser, ['test', 'Report'])).toThrowError();
+  });
+
+  it('gives back the log types as registered, once each', () => {
+    expect(computeAuditTypes(knowledgeAndSecurityUser, ['activity', 'HISTORY', 'Activity']))
+      .toEqual([ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY]);
   });
 });
 
@@ -165,6 +199,11 @@ describe('findAudits — applies computeAuditTypes', () => {
     expect(elPaginate).not.toHaveBeenCalled();
   });
 
+  it('reads the requested types whatever their case before querying', () => {
+    expect(() => findAudits(context, orgAdmin, { types: ['activity'] } as any)).toThrowError();
+    expect(elPaginate).not.toHaveBeenCalled();
+  });
+
   it('paginates the history index with the resolved types', async () => {
     await findAudits(context, securityUser, { types: [ENTITY_TYPE_ACTIVITY] } as any);
     expect(elPaginate).toHaveBeenCalledTimes(1);
@@ -180,7 +219,7 @@ describe('findAuditById — applies computeAuditTypes', () => {
     expect(storeLoadById).toHaveBeenCalledTimes(1);
     const [, , auditId, types, opts] = storeLoadById.mock.calls[0];
     expect(auditId).toBe('audit-1');
-    expect(types).toEqual([ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY]);
+    expect(types).toEqual([ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY]);
     expect(opts).toEqual({ historyFiltering: true });
   });
 
@@ -211,6 +250,11 @@ describe('auditsNumber — applies computeAuditTypes', () => {
     expect(() => auditsNumber(context, orgAdmin, { unique: true, field: 'context_data.message', types: [ENTITY_TYPE_ACTIVITY] }))
       .toThrowError();
     expect(elCardinalityCount).not.toHaveBeenCalled();
+  });
+
+  it('counts the requested types, ignoring the null ones', async () => {
+    await auditsNumber(context, securityUser, { field: 'context_data.message', types: [null, ENTITY_TYPE_ACTIVITY] });
+    expect(elCount.mock.calls[0][3].types).toEqual([ENTITY_TYPE_ACTIVITY]);
   });
 
   it('forwards Activity to elCardinalityCount for an authorized security user', async () => {
