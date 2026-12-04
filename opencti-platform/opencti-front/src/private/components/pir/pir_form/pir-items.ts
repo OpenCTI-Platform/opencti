@@ -19,6 +19,7 @@ import { deserializeFilterGroupForFrontend, emptyFilterGroup, isFilterGroupNotEm
 import type { PirCriterionDisplayData } from '../PirCriteriaDisplay';
 import type { PirCriterionInput, PirRuleInput } from './__generated__/PirCreationMutation.graphql';
 import type { PirItemFormData, PirRuleFormData } from './pir-form-utils';
+import { relationshipRuleToRegardingOf } from './pir-regarding-of';
 import { inputToScoringRule, type PirScoringRuleData, scoringRuleToInput } from './pir-scoring-rules';
 
 // The longest name of an item, the user's own or the default one.
@@ -158,7 +159,8 @@ export const criteriaToItems = (
   renamed: !!criterion.name,
   weight: criterion.weight,
   mode: criterion.mode === 'or' ? 'or' : 'and',
-  rules: criterion.rules.map((rule) => ({
+  // A relationship rule saved from an "In regards of" filter edits as that filter.
+  rules: criterion.rules.map((rule) => relationshipRuleToRegardingOf({
     kind: rule.kind as PirRuleFormData['kind'],
     ...(rule.name && criterion.rules.length > 1
       ? { name: rule.name }

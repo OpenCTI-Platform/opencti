@@ -142,7 +142,10 @@ describe('PIR items', () => {
         { id: 'item-Banking trojans', kind: 'group', name: 'Banking trojans', weight: 3 },
       ]);
       expect(items[1].rules.map((rule) => rule.name)).toEqual(['Trojan or RAT', 'Targets financial services']);
-      expect(items[1].rules[1].subject_side).toEqual('from');
+      // The targets relationship rule reads back as the "In regards of" filter it says the same as.
+      expect(items[1].rules[1]).toMatchObject({ kind: 'entity' });
+      expect(items[1].rules[1]).not.toHaveProperty('subject_side');
+      expect(items[1].rules[1].filters.filters.map((filter) => filter.key)).toEqual(['regardingOf']);
       expect(items[0].rules[0].filters.filters.map((filter) => filter.key)).toEqual(['malware_types', 'regardingOf']);
     });
 
