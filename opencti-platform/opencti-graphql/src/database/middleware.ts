@@ -17,6 +17,7 @@ import {
   DOC_INSUFFICIENT_CONFIDENCE_LEVEL,
   ForbiddenAccess,
   FunctionalError,
+  InternalError,
   LockTimeoutError,
   MissingReferenceError,
   TYPE_LOCK_ERROR,
@@ -1752,7 +1753,7 @@ export const inputResolveRefs = async (
         if (isNotEmptyField(resolvedData)) {
           const isArrayValues = Array.isArray(resolvedData);
           if (isArrayValues && !multiple && !composite) {
-            throw FunctionalError('Find multiple vocabularies for single one', { key, data: resolvedData });
+            throw InternalError('Find multiple vocabularies for single one', { key, data: resolvedData });
           }
         }
       });
@@ -2578,7 +2579,7 @@ export const mergeEntities = async (
     // Entities must be fully loaded with admin user to resolve/move all dependencies
     const initialInstance = await storeLoadByIdWithRefs<StoreObject>(context, user, targetEntityId);
     if (!initialInstance) {
-      throw FunctionalError('Cannot access initial instance', { targetEntityId });
+      throw InternalError('Cannot access initial instance', { targetEntityId });
     }
     const target = { ...initialInstance } as BasicStoreEntity;
     const loadedSources = await storeLoadByIdsWithRefs(context, SYSTEM_USER, sourceEntityIds);
@@ -2604,7 +2605,7 @@ export const mergeEntities = async (
     await mergeEntitiesRaw(context, user, target, sources, targetDependencies, sourcesDependencies, opts);
     const mergedInstance = await storeLoadByIdWithRefs<StoreObject>(context, user, targetEntityId);
     if (!mergedInstance) {
-      throw FunctionalError('Cannot access merged instance', { targetEntityId });
+      throw InternalError('Cannot access merged instance', { targetEntityId });
     }
     await storeMergeEvent(context, user, initialInstance, mergedInstance, sources, opts);
     // Temporary stored the deleted elements to prevent concurrent problem at creation
@@ -3301,7 +3302,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
       const key = schemaRelationsRefDefinition.convertStixNameToInputName(updatedInstance.entity_type, metaKey) || metaKey;
       const relDef = schemaRelationsRefDefinition.getRelationRef(updatedInstance.entity_type, key);
       if (!relDef) {
-        throw FunctionalError('Cant find updated instance relation ref from key');
+        throw InternalError('Cant find updated instance relation ref from key');
       }
       const relType = relDef.databaseName;
       // ref and _refs are expecting direct identifier in the value
@@ -3581,7 +3582,7 @@ export const updateAttributeFromLoadedWithRefs = async <T extends StoreObject>(
   opts: UpdateAttributeMetaResolvedOpts = {},
 ) => {
   if (!initial) {
-    throw FunctionalError('Cant update undefined element');
+    throw InternalError('Cant update undefined element');
   }
   // region confidence control
   const checkConfidence = (Array.isArray(inputs) ? inputs : [inputs]).some(({ key, operation }) => {
@@ -5090,7 +5091,7 @@ export const deleteElementById = async <T extends StoreObject>(
 ) => {
   if (R.isNil(type)) {
     /* v8 ignore next */
-    throw FunctionalError('You need to specify a type when deleting an entity');
+    throw InternalError('You need to specify a type when deleting an entity');
   }
   const { element: deleted } = await internalDeleteElementById<T>(context, user, id, type, opts);
   return deleted;

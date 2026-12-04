@@ -12,7 +12,7 @@ import type { BasicStoreEntityConnector } from '../modules/connector/connector-t
 import type { BasicStoreEntitySynchronizer } from '../types/connector';
 import conf, { logApp } from '../config/conf';
 import { now, sinceNowInMinutes, truncate, utcDate } from '../utils/format';
-import { FunctionalError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
+import { FunctionalError, InternalError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { createWork, deleteWorkForFile, deleteWorkForSource, reportExpectation } from '../domain/work';
 import { isNotEmptyField, READ_DATA_INDICES, READ_INDEX_DELETED_OBJECTS } from './utils';
 import { connectorsForImport } from '../modules/connector/connector-domain';
@@ -821,7 +821,7 @@ export const uploadJobImport = async (
       const messageToUse = draftContext ? `Manual import of ${file.name} in draft ${draftContext}` : `Manual import of ${file.name}`;
       const work = await createWork(contextOutOfDraft, user, connector, messageToUse, file.id, { draftContext });
       if (!work) {
-        throw FunctionalError('Unable to create connector work', { connectorId: connector.id });
+        throw InternalError('Unable to create connector work', { connectorId: connector.id });
       }
       return { connector, work };
     };

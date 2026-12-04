@@ -134,6 +134,15 @@ export const UnknownError = (reason?: string, data?: any) => error(UNKNOWN_ERROR
   ...data,
 });
 
+// The platform broke one of its own invariants (inconsistent stored data, misuse of an internal API):
+// a bug to fix in the platform, never the fault of the client or of the user.
+export const INTERNAL_ERROR = 'INTERNAL_ERROR';
+export const InternalError = (reason: string, data?: any) => error(INTERNAL_ERROR, reason, {
+  http_status: 500,
+  genre: CATEGORY_TECHNICAL,
+  ...data,
+});
+
 export const ACCESS_REQUIRED = 'ACCESS_REQUIRED';
 export const AccessRequiredError = (reason?: string, data?: any) => error(ACCESS_REQUIRED, reason || 'Access required', {
   http_status: 500,

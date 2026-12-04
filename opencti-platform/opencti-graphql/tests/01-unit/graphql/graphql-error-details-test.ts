@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import { execute as executeGraphql, type ExecutionArgs, type GraphQLError } from 'graphql';
-import { AuthenticationFailure, ClientAbortError, DatabaseError, EngineShardsError, ForbiddenAccess, FunctionalError, UnsupportedError } from '../../../src/config/errors';
+import { AuthenticationFailure, ClientAbortError, DatabaseError, EngineShardsError, ForbiddenAccess, FunctionalError, InternalError, UnsupportedError } from '../../../src/config/errors';
 
 vi.mock('../../../src/graphql/schema', () => ({
   default: vi.fn(),
@@ -23,6 +23,7 @@ const schema = makeExecutableSchema({
       login: String
       shards: String
       unsupported: String
+      internal: String
     }
     type Subscription {
       databaseFailure: String
@@ -47,6 +48,9 @@ const schema = makeExecutableSchema({
       },
       unsupported: () => {
         throw UnsupportedError('Load file from storage fail', { filename: 'import/global/secret.pdf' });
+      },
+      internal: () => {
+        throw InternalError('Consistency error: draft_version not found in all_versions', { entityId: 'entity-1' });
       },
       shards: () => {
         throw EngineShardsError({ shards: { total: 2, failed: 1, failures: [{ index: 'opencti_stix_domain_objects-000001', node: 'node-1' }] } });
@@ -156,6 +160,13 @@ describe('GraphQL error details', () => {
       const result = await execute(false, '{ unsupported }');
       expect(result.errors?.[0].message).toEqual('An unexpected error occurred');
       expect(result.errors?.[0].extensions).toEqual({ code: 'UNSUPPORTED_ERROR', request_id: REQUEST_ID });
+    });
+
+    it('should hide a broken invariant of the platform and log it as an error', async () => {
+      const result = await execute(false, '{ internal }');
+      expect(result.errors?.[0].message).toEqual('An unexpected error occurred');
+      expect(result.errors?.[0].extensions).toEqual({ code: 'INTERNAL_ERROR', request_id: REQUEST_ID });
+      expect(logError).toHaveBeenCalledWith('Consistency error: draft_version not found in all_versions', expect.anything());
     });
 
     it('should remove the cause of a business error', async () => {

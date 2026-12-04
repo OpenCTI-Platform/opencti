@@ -7,7 +7,7 @@ import { fetchRangeNotifications, storeNotificationEvent, createStreamProcessor 
 import { redisGetManagerEventState, redisSetManagerEventState } from '../database/redis';
 import { lockResources } from '../lock/master-lock';
 import conf, { booleanConf, logApp } from '../config/conf';
-import { FunctionalError, TYPE_LOCK_ERROR } from '../config/errors';
+import { InternalError, TYPE_LOCK_ERROR } from '../config/errors';
 import {
   executionContext,
   INTERNAL_USERS,
@@ -483,7 +483,7 @@ const generateNotificationMessageForFilteredSideEvents = async (
   // -- 02. translatedType = update (i.e. event type = update that modify a listened ref and doesn't modify the rights)
   if (translatedType === EVENT_TYPE_UPDATE) {
     if (!updatePatch) {
-      throw FunctionalError('An event of type update should have an update patch');
+      throw InternalError('An event of type update should have an update patch');
     }
     const listenedInstancesInPatchIds = filterUpdateInstanceIdsFromUpdatePatch(listenedInstanceIdsMap, updatePatch);
     if (listenedInstancesInPatchIds.length > 0) { // 2.a.--> It's the patch that contains instance(s) of the trigger filters
