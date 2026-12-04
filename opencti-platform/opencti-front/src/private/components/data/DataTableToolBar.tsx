@@ -239,8 +239,8 @@ const typesWithScore = [
 ];
 const typesWithSeverity = ['Case-Incident', 'Case-Rft', 'Case-Rfi'];
 const typesWithPriority = ['Case-Incident', 'Case-Rft', 'Case-Rfi'];
-const typesWithAssignee = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report', 'Incident'];
-const typesWithParticipant = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report', 'Incident'];
+// Types carrying both the object-assignee and object-participant references
+const typesWithAssigneeAndParticipant = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report', 'Incident'];
 const typesWithIncidentResponseType = ['Case-Incident'];
 const typesWithRfiTypes = ['Case-Rfi'];
 const typesWithRftTypes = ['Case-Rft'];
@@ -1304,8 +1304,8 @@ const DataTableToolBar = ({
       const candidateOptions: (FieldOption | false)[] = [
         { label: t_i18n('Marking definitions'), value: 'object-marking' },
         { label: t_i18n('Labels'), value: 'object-label' },
-        checkTypes(typesWithAssignee) && { label: t_i18n('Assignees'), value: 'object-assignee' },
-        checkTypes(typesWithParticipant) && { label: t_i18n('Participant'), value: 'object-participant' },
+        checkTypes(typesWithAssigneeAndParticipant) && { label: t_i18n('Assignees'), value: 'object-assignee' },
+        checkTypes(typesWithAssigneeAndParticipant) && { label: t_i18n('Participant'), value: 'object-participant' },
         ((actionsInputs[i]?.type === 'ADD' && isAdmin) || (actionsInputs[i]?.type === 'REPLACE' && isAdmin)) && {
           label: t_i18n('Creator'),
           value: 'creator_id',

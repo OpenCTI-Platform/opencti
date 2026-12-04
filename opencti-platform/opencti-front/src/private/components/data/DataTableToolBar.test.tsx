@@ -141,10 +141,19 @@ describe('DataTableToolBar', () => {
       await user.click(screen.getByRole('combobox', { name: /Field/ }));
     };
 
-    it.each(['Add', 'Replace', 'Remove'])('offers assignees and participants to %s on incidents', async (actionType) => {
-      const { user } = testRender(toolbar({ numberOfSelectedElements: 2, selectedElements: incidents }), { userContext });
+    it('offers assignees and participants when all the incidents of the list are selected', async () => {
+      const { user } = testRender(toolbar({
+        numberOfSelectedElements: 25,
+        selectedElements: {},
+        selectAll: true,
+        filters: {
+          mode: 'and',
+          filters: [{ key: 'entity_type', values: ['Incident'], operator: 'eq', mode: 'or' }],
+          filterGroups: [],
+        },
+      }), { userContext });
 
-      await openFieldList(user, actionType);
+      await openFieldList(user, 'Add');
 
       expect(screen.getByRole('option', { name: 'Assignees' })).toBeInTheDocument();
       expect(screen.getByRole('option', { name: 'Participant' })).toBeInTheDocument();
@@ -167,9 +176,13 @@ describe('DataTableToolBar', () => {
     });
 
     it.each([
-      ['Assignees', 'object-assignee'],
-      ['Participant', 'object-participant'],
-    ])('launches a task adding %s to the selected incidents', async (fieldLabel, field) => {
+      ['Add', 'Assignees', 'ADD', 'object-assignee'],
+      ['Replace', 'Assignees', 'REPLACE', 'object-assignee'],
+      ['Remove', 'Assignees', 'REMOVE', 'object-assignee'],
+      ['Add', 'Participant', 'ADD', 'object-participant'],
+      ['Replace', 'Participant', 'REPLACE', 'object-participant'],
+      ['Remove', 'Participant', 'REMOVE', 'object-participant'],
+    ])('launches a task to %s %s on the selected incidents', async (actionLabel, fieldLabel, actionType, field) => {
       mocks.fetchQuery.mockReturnValue({
         toPromise: () => Promise.resolve({
           members: { edges: [{ node: { id: 'user-2', name: 'Analyst', entity_type: 'User' } }] },
@@ -177,7 +190,7 @@ describe('DataTableToolBar', () => {
       });
       const { user } = testRender(toolbar({ numberOfSelectedElements: 2, selectedElements: incidents }), { userContext });
 
-      await openFieldList(user, 'Add');
+      await openFieldList(user, actionLabel);
       await user.click(screen.getByRole('option', { name: fieldLabel }));
       await user.click(screen.getByRole('combobox', { name: 'Values' }));
       await user.click(await screen.findByRole('option', { name: 'Analyst' }));
@@ -186,7 +199,7 @@ describe('DataTableToolBar', () => {
       expect(lastTask()).toMatchObject({
         display: true,
         actions: [{
-          type: 'ADD',
+          type: actionType,
           context: { field, type: 'RELATION', values: [{ value: 'user-2' }] },
         }],
       });
