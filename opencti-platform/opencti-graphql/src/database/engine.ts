@@ -3178,7 +3178,7 @@ const elCopyRelationsTargetsToDraft = async (
 };
 
 export const elMarkElementsAsDraftDelete = async (context: AuthContext, user: AuthUser, elements: BasicStoreBase[]) => {
-  if (elements.some((e) => !isDraftSupportedEntity(e))) throw UnsupportedError('Cannot delete unsupported element in draft context', { elements });
+  if (elements.some((e) => !isDraftSupportedEntity(e))) throw FunctionalError('Cannot delete unsupported element in draft context', { elements });
 
   // 01. Remove all elements that are draft creations, mark as delete for others
   const liveElements = elements.filter((f) => !isDraftIndex(f._index));
@@ -3381,7 +3381,7 @@ const validateElementsToIndex = (context: AuthContext, user: AuthUser, elements:
   const draftContext = getDraftContext(context, user);
   // If any element to index is not supported in draft, raise exception
   if (draftContext && elements.some((e) => !isDraftSupportedEntity(e))) {
-    throw UnsupportedError('Cannot index unsupported element in draft context');
+    throw FunctionalError('Cannot index unsupported element in draft context');
   }
 };
 type DenormalizedRefTarget = { relation: string; field: string; elements: any[] };

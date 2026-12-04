@@ -103,6 +103,6 @@ describe('ee: checkEnterpriseEdition()', () => {
   it('should throw when enterprise edition is disabled', async () => {
     vi.spyOn(cache, 'getEntityFromCache').mockResolvedValue({ valid_enterprise_edition: false } as any);
 
-    await expect(checkEnterpriseEdition({} as any)).rejects.toThrow('Enterprise edition is not enabled');
+    await expect(checkEnterpriseEdition({} as any)).rejects.toMatchObject({ message: 'Enterprise edition is not enabled', extensions: { code: 'FUNCTIONAL_ERROR', data: { http_status: 400 } } });
   });
 });

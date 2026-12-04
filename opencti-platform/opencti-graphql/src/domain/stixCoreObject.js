@@ -567,7 +567,7 @@ export const stixCoreObjectsExportFiles = async (context, user, exportContext, a
 
 export const stixCoreObjectsExportAsk = async (context, user, args) => {
   if (getDraftContext(context, user)) {
-    throw UnsupportedError('Cannot ask for export in draft');
+    throw FunctionalError('Cannot ask for export in draft');
   }
   const { exportContext, format, exportType, contentMaxMarkings, selectedIds, fileMarkings } = args;
   const { search, orderBy, orderMode, filters } = args;
@@ -579,7 +579,7 @@ export const stixCoreObjectsExportAsk = async (context, user, args) => {
 };
 export const stixCoreObjectExportAsk = async (context, user, stixCoreObjectId, input) => {
   if (getDraftContext(context, user)) {
-    throw UnsupportedError('Cannot ask for export in draft');
+    throw FunctionalError('Cannot ask for export in draft');
   }
   const { format, exportType, contentMaxMarkings, fileMarkings } = input;
   const entity = await storeLoadById(context, user, stixCoreObjectId, ABSTRACT_STIX_CORE_OBJECT);
@@ -624,7 +624,7 @@ export const CONTENT_TYPE_FILE = 'file';
 
 export const askElementAnalysisForConnector = async (context, user, analyzedId, contentSource, contentType, connectorId) => {
   if (getDraftContext(context, user)) {
-    throw UnsupportedError('Cannot ask for analysis in draft');
+    throw FunctionalError('Cannot ask for analysis in draft');
   }
   logApp.debug(`[JOBS] ask analysis for content type ${contentType} and content source ${contentSource}`);
 
@@ -1069,7 +1069,7 @@ export const stixCoreObjectImportPushRef = async (context, user, id, fileRef, im
 export const stixCoreObjectImportDelete = async (context, user, fileId) => {
   const draftContext = getDraftContext(context, user);
   if (draftContext && !isDraftFile(fileId, draftContext)) {
-    throw UnsupportedError('Cannot delete non draft imports in draft');
+    throw FunctionalError('Cannot delete non draft imports in draft');
   }
   if (!draftContext && !fileId.startsWith('import')) {
     throw UnsupportedError('Cant delete an exported file with this method');

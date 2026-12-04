@@ -1,6 +1,6 @@
 import { uniq } from 'ramda';
 import { BUS_TOPICS } from '../config/conf';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { FunctionalError } from '../config/errors';
 import { getEntityFromCache } from '../database/cache';
 import { patchAttribute } from '../database/middleware';
 import { notify } from '../database/redis';
@@ -168,7 +168,7 @@ export const buildRestrictedMembers = async (
 
   // Allow authorized members edition only on draft type but not for other entity types in draft
   const draftId = getDraftContext(context, user);
-  if (draftId && draftId !== entityId) throw UnsupportedError('Cannot edit authorized members in draft');
+  if (draftId && draftId !== entityId) throw FunctionalError('Cannot edit authorized members in draft');
   let restricted_members: AuthorizedMembers[] | null = null;
   if (input) {
     // validate input (validate access right) remove duplicate
