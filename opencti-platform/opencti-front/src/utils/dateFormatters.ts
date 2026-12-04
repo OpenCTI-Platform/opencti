@@ -1,7 +1,7 @@
 import moment from 'moment';
 import type { IntlShape } from 'react-intl';
 import { EMPTY_VALUE } from './String';
-import { type ColumnMonth, type DateDisplay, formatDisplayDate } from './dateDisplay';
+import { type ColumnMonth, type DateDisplay, type DatePlace, formatDisplayDate, formatDisplayTime } from './dateDisplay';
 
 // Any value the language can write as a date (string, timestamp, Date, Moment...), as callers pass untyped values.
 type DateValue = unknown;
@@ -75,11 +75,9 @@ export interface DateFormatters {
   smhd: (date: DateValue) => string;
   /** Relative to now: "3 minutes ago", "in 2 days". */
   rd: (date: DateValue) => string;
+  /** ISO 8601 date by default: "2024-02-06". */
+  idd: (date: DateValue) => string;
 }
-
-const DATE_ONLY = { day: 'numeric', year: 'numeric' } as const;
-const WITH_SECONDS = { hour: 'numeric', minute: 'numeric', second: 'numeric' } as const;
-const WITH_MINUTES = { hour: 'numeric', minute: 'numeric' } as const;
 
 const RELATIVE_UNITS: { unit: Intl.RelativeTimeFormatUnit; interval: number }[] = [
   { unit: 'month', interval: 2.592e9 },
@@ -103,16 +101,19 @@ export const buildDateFormatters = (intl: IntlShape, dateDisplay: DateDisplay): 
     const relative = RELATIVE_UNITS.find(({ interval }) => Math.abs(diff) > interval) ?? RELATIVE_UNITS[RELATIVE_UNITS.length - 1];
     return intl.formatRelativeTime(Math.round(diff / relative.interval), relative.unit);
   };
+  // A date written as its place shows it by default, unless the date display forces its date or time.
+  const place = (time: DatePlace['time'], month: DatePlace['month']) => displayed((date) => formatDisplayDate(intl, date, dateDisplay, { time, month }));
+  const numericWithMinutes = place('minutes', 'numeric');
   return {
-    fld: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'long' })),
-    fldt: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'long', ...WITH_SECONDS })),
-    fsd: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'short' })),
-    nsd: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'numeric' })),
-    nsdt: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'short', ...WITH_SECONDS })),
-    fndt: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'numeric', ...WITH_SECONDS })),
+    fld: place('none', 'long'),
+    fldt: place('seconds', 'long'),
+    fsd: place('none', 'short'),
+    nsd: place('none', 'numeric'),
+    nsdt: place('seconds', 'short'),
+    fndt: place('seconds', 'numeric'),
     fd: displayed((date) => {
       try {
-        return intl.formatDate(date, { ...DATE_ONLY, month: 'short' });
+        return formatDisplayDate(intl, date, dateDisplay, { time: 'none', month: 'short' });
       } catch {
         return EMPTY_VALUE;
       }
@@ -121,12 +122,16 @@ export const buildDateFormatters = (intl: IntlShape, dateDisplay: DateDisplay): 
     mtd: displayed((date) => intl.formatDate(date, { month: 'long' })),
     mtdy: displayed((date) => intl.formatDate(date, { month: 'long', year: 'numeric' })),
     yd: displayed((date) => intl.formatDate(date, { year: 'numeric' })),
-    nt: displayed((date) => intl.formatDate(date, WITH_SECONDS)),
-    ftd: displayed((date, month?: ColumnMonth) => formatDisplayDate(intl, date, dateDisplay, { time: 'none', month: month ?? 'short' })),
-    ftdt: displayed((date, month?: ColumnMonth) => formatDisplayDate(intl, date, dateDisplay, { time: 'seconds', month: month ?? 'short' })),
-    mhd: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'short', ...WITH_MINUTES })),
-    // The comma between the date and the time is removed.
-    smhd: displayed((date) => intl.formatDate(date, { ...DATE_ONLY, month: 'numeric', ...WITH_MINUTES }).replace(',', '')),
+    nt: displayed((date) => formatDisplayTime(intl, date, dateDisplay, 'seconds')),
+    ftd: displayed((date, month: ColumnMonth = 'short') => formatDisplayDate(intl, date, dateDisplay, { time: 'none', month })),
+    ftdt: displayed((date, month: ColumnMonth = 'short') => formatDisplayDate(intl, date, dateDisplay, { time: 'seconds', month })),
+    mhd: place('minutes', 'short'),
+    // The comma the language puts between the date and the time is removed; a chosen date pattern has none.
+    smhd: (date: DateValue) => {
+      const written = numericWithMinutes(date);
+      return dateDisplay.dateFormat === 'auto' ? written.replace(',', '') : written;
+    },
     rd: displayed(relativeDate),
+    idd: place('none', 'iso'),
   };
 };
