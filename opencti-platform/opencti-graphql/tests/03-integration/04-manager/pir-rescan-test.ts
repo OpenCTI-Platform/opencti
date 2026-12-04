@@ -525,16 +525,33 @@ describe('Pir rescan: re-check of the flagged entities', () => {
     expect(state.removed).toBe(0);
   });
 
-  it('unflags E when its only evidence is older than the shortened period', async () => {
-    const stored = await createPir('period', [X(), Y()]);
+  it('re-checks E flagged long before the period: kept with its new score while it still matches (ruling 7)', async () => {
+    const stored = await createPir('period kept', [X(), Y()]);
     const [xId, yId] = stored.pir_criteria.map((criterion) => criterion.id);
     await flagE(stored.id, [[xId, e.id], [yId, aUsesE.id]]);
-    const pir = parsePir(stored);
+    const other = await createPir('period kept new criteria', [Z()]);
+    // Y is removed and Z added; every evidence of E is older than the period.
+    const pir = await replaceCriteria(stored.id, [stored.pir_criteria[0], ...other.pir_criteria]);
     const after = new Date(Date.now() + 1000).toISOString();
 
     const { state } = await recheck(pir, after);
 
-    expect(state.out_of_period).toBeGreaterThanOrEqual(2);
+    const inPir = await inPirOfE(stored.id);
+    expect(inPir.pir_explanation.map((explanation) => explanation.criterion.id)).toEqual([xId]);
+    // X out of X and Z.
+    expect(inPir.pir_score).toBe(50);
+    expect(state.removed).toBe(0);
+  });
+
+  it('re-checks E flagged long before the period: removed once it no longer matches (ruling 7)', async () => {
+    const stored = await createPir('period removed', [X()]);
+    await flagE(stored.id, [[stored.pir_criteria[0].id, e.id]]);
+    const other = await createPir('period removed new criteria', [Z()]);
+    const pir = await replaceCriteria(stored.id, other.pir_criteria);
+    const after = new Date(Date.now() + 1000).toISOString();
+
+    const { state } = await recheck(pir, after);
+
     expect(state.removed).toBe(1);
     expect(await inPirOfE(stored.id)).toBeUndefined();
   });

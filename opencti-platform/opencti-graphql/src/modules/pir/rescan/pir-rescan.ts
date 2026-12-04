@@ -169,7 +169,7 @@ const keepInPeriod = (
  * @param context To call internal stuff.
  * @param pir The PIR, restricted to the criteria evaluated.
  * @param subjects The subjects evaluated.
- * @param inPeriod The matches in the period, per criterion id.
+ * @param inPeriod The matches kept (in the period for a scan, all of them for a re-check), per criterion id.
  * @returns The explanations of each subject matching at least one criterion, by subject id.
  */
 const buildPeriodExplanations = async (
@@ -246,7 +246,8 @@ export const decidePirScanFlags = async (
 
 /**
  * Decide the full replacement of the flags of entities the PIR flags (the flagged step of a re-check): every criterion
- * is evaluated fresh, the matches out of the period (R1) are dropped, and each entity gets the explanations it has now
+ * is evaluated fresh, whatever the date of the evidence (ruling 7: the period only bounds the search for new matches),
+ * and each entity gets the explanations it has now
  * (see decideRecheck). A criterion is unflagged only when the snapshot of the page holds it and the fresh evaluation,
  * run after the snapshot was read, does not match it: a flag added meanwhile is never dropped.
  *
@@ -254,21 +255,18 @@ export const decidePirScanFlags = async (
  * @param pir The PIR, with every criterion.
  * @param flagged The flagged entities, with the explanations and score read with the page.
  * @param results The evidence of each entity matching a criterion, per criterion id.
- * @param startDate The start of the period (ISO date), null when the scan has no period.
  * @param metrics The metrics of the page, completed in place.
- * @returns The decisions, the ids of the entities left with no flag, the unchanged entities and the out-of-period matches.
+ * @returns The decisions, the ids of the entities left with no flag and the unchanged entities.
  */
 export const decidePirRecheckFlags = async (
   context: AuthContext,
   pir: ParsedPir,
   flagged: FlaggedEntity[],
   results: Map<string, RuleResult>,
-  startDate: string | null,
   metrics: PirEngineMetrics,
-): Promise<{ inputs: PirDecisionInput[]; removedIds: string[]; unchanged: number; outOfPeriod: number }> => {
+): Promise<{ inputs: PirDecisionInput[]; removedIds: string[]; unchanged: number }> => {
   const subjects = flagged.map((entity) => entity.subject);
-  const { inPeriod, outOfPeriod } = keepInPeriod(pir, subjects, results, startDate);
-  const matched = await buildPeriodExplanations(context, pir, subjects, inPeriod);
+  const matched = await buildPeriodExplanations(context, pir, subjects, results);
   const decisions: PirDecision[] = [];
   const removedIds: string[] = [];
   let unchanged = 0;
@@ -290,7 +288,6 @@ export const decidePirRecheckFlags = async (
     inputs: toPirDecisionInputs(decisions),
     removedIds,
     unchanged,
-    outOfPeriod,
   };
 };
 
@@ -349,19 +346,18 @@ const recheckPage = async (
     decisions: 0,
     published: 0,
     unchanged: 0,
-    outOfPeriod: 0,
     removed: 0,
   };
   for (const chunk of R.splitEvery(PIR_ENGINE_IDS_CHUNK, relations)) {
     // The snapshot of the flags is the one listed with the page, read before the evaluation.
     const flagged = await loadFlaggedEntities(context, chunk);
     const results = await evaluatePirSubjects(context, pir, flagged.map((entity) => entity.subject), metrics);
-    const { inputs, removedIds, unchanged, outOfPeriod } = await decidePirRecheckFlags(
+    // Every flagged entity is re-checked, whatever the start date (ruling 7).
+    const { inputs, removedIds, unchanged } = await decidePirRecheckFlags(
       context,
       pir,
       flagged,
       results,
-      state.start_date,
       metrics,
     );
     if (inputs.length > 0) {
@@ -370,7 +366,6 @@ const recheckPage = async (
     }
     counters.flagged += inputs.reduce((total, input) => total + input.explanations.length, 0);
     counters.unchanged += unchanged;
-    counters.outOfPeriod += outOfPeriod;
     counters.removed += removedIds.length;
     recordRemoved(state, removedIds);
   }
@@ -381,7 +376,6 @@ const recheckPage = async (
   state.decisions += counters.decisions;
   state.published += counters.published;
   state.unchanged += counters.unchanged;
-  state.out_of_period += counters.outOfPeriod;
   const lastSort = relations[relations.length - 1].sort;
   state.after = lastSort ? offsetToCursor(lastSort) : state.after;
   logApp.info('[PIR-POC] rescan page', {
@@ -392,7 +386,6 @@ const recheckPage = async (
     decisions: counters.decisions,
     published: counters.published,
     unchanged: counters.unchanged,
-    out_of_period: counters.outOfPeriod,
     removed: counters.removed,
   });
 };
