@@ -1,7 +1,15 @@
 import * as R from 'ramda';
 import { BASE_TYPE_ENTITY, BASE_TYPE_RELATION, ID_INTERNAL, ID_STANDARD, IDS_STIX, INPUT_GRANTED_REFS, INTERNAL_IDS_ALIASES } from '../schema/general';
 import { getParentTypes } from '../schema/schemaUtils';
-import { generateAliasesIdsForInstance, generateInternalId, generateStandardId, getStaticMarkingAliasStixIds, normalizeName, X_WORKFLOW_ID } from '../schema/identifier';
+import {
+  generateAliasesIdsForInstance,
+  generateInferredStandardId,
+  generateInternalId,
+  generateStandardId,
+  getStaticMarkingAliasStixIds,
+  normalizeName,
+  X_WORKFLOW_ID,
+} from '../schema/identifier';
 import { FROM_START, now, UNTIL_END } from '../utils/format';
 import { inferIndexFromConceptType, isEmptyField, isNotEmptyField } from './utils';
 import { isStixRelationshipExceptRef } from '../schema/stixRelationship';
@@ -180,13 +188,14 @@ export const buildRelationData = async (context, user, input, opts = {}) => {
   const { from, to, relationship_type: relationshipType } = input;
   // 01. Generate the ID
   const internalId = input.internal_id || generateInternalId();
-  const standardId = input.standard_id || generateStandardId(relationshipType, input);
+  const inferred = isNotEmptyField(fromRule);
+  const inferredStandardId = inferred ? generateInferredStandardId(relationshipType, internalId) : undefined;
+  const standardId = input.standard_id || inferredStandardId || generateStandardId(relationshipType, input);
   // 02. Prepare the relation to be created
   const today = now();
   const data = {};
   // Default attributes
   // basic-relationship
-  const inferred = isNotEmptyField(fromRule);
   data._index = inferIndexFromConceptType(relationshipType, inferred);
   if (inferred) {
     // Simply add the rule

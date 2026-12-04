@@ -291,6 +291,7 @@ export const fetchCsvFromUrl = async (
     timeout,
     responseType: 'arraybuffer',
     certificates,
+    beforeRedirect: verifyIngestionUri,
     feature: 'CSV feed',
   };
   const httpClient = getHttpClient(httpClientOptions);

@@ -1,7 +1,7 @@
 import React, { FunctionComponent, Suspense, useCallback, useEffect, useState } from 'react';
 import { graphql, PreloadedQuery, useQueryLoader, usePreloadedQuery } from 'react-relay';
 import { Input, Text } from '@filigran/design-system';
-import { DownloadOutlined } from '@mui/icons-material';
+import { FileDownloadOutlined } from '@mui/icons-material';
 import Divider from '@mui/material/Divider';
 import { useTheme } from '@mui/material/styles';
 import Button from '@common/button/Button';
@@ -133,7 +133,7 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
         <Button variant="secondary" onClick={onClose}>
           {t_i18n('Cancel')}
         </Button>
-        <Button startIcon={<DownloadOutlined />} onClick={handleExport} loading={exporting} disabled={exporting || selections.length === 0}>
+        <Button startIcon={<FileDownloadOutlined />} onClick={handleExport} loading={exporting} disabled={exporting || selections.length === 0}>
           {t_i18n('Export Platform Bundle')}
         </Button>
       </div>

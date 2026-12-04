@@ -161,7 +161,7 @@ import {
   RELATION_OBJECT_MARKING,
   STIX_REF_RELATIONSHIP_TYPES,
 } from '../schema/stixRefRelationship';
-import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
+import { AUDIT_TYPES, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { isStixCoreObject } from '../schema/stixCoreObject';
 import { isBasicRelationship, isStixRelationship } from '../schema/stixRelationship';
 import { schemaTypesDefinition } from '../schema/schema-types';
@@ -1095,7 +1095,6 @@ export const timeSeriesBreakdownFields = (perspective: WidgetPerspective, types?
   const entityTypes = typesOrDefault(requestedTypes.filter((type) => isStixCoreObject(type)), ABSTRACT_STIX_CORE_OBJECT);
   return listBreakdownFields(ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS, entityTypes);
 };
-const HISTORY_TYPES = [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY];
 export const resolveHistoryBreakdownField = (field: string): BreakdownField => {
   const breakdownField = HISTORY_BREAKDOWN_FIELDS.get(field);
   if (!breakdownField) {
@@ -1342,7 +1341,7 @@ type TimeSeriesBreakdownHistoryArgs = TimeSeriesBreakdownArgs & {
 export const timeSeriesBreakdownHistory = async (context: AuthContext, user: AuthUser, args: TimeSeriesBreakdownHistoryArgs) => {
   const breakdownField = resolveHistoryBreakdownField(args.field);
   // The dates of the logs, whatever the types requested
-  const source = { indices: READ_INDEX_HISTORY, breakdownField, dateAttributeTypes: HISTORY_TYPES, defaultDateAttribute: 'timestamp' };
+  const source = { indices: READ_INDEX_HISTORY, breakdownField, dateAttributeTypes: AUDIT_TYPES, defaultDateAttribute: 'timestamp' };
   return timeSeriesBreakdown(context, user, source, { ...args, types: args.types ?? [ENTITY_TYPE_HISTORY], historyFiltering: true });
 };
 export const timeSeriesBreakdownRelations = async (
@@ -1838,9 +1837,10 @@ const indexCreatedElement = async (
   context: AuthContext,
   user: AuthUser,
   { element, relations }: { element: Record<string, any>; relations: Record<string, any>[] },
+  opts: { refresh?: boolean } = {},
 ) => {
   // Continue the creation of the element and the connected relations
-  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])]);
+  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])], opts);
   const taskPromise = createContainerSharingTask(context, ACTION_TYPE_SHARE, element, relations);
   await BluePromise.all([taskPromise, indexPromise]);
 };
@@ -4439,6 +4439,11 @@ type CreateEntityRawOpts = PatchAttributeOpts & CreateEventOpts & {
   bypassValidation?: boolean;
   bypassMandatoryAttributes?: boolean;
   onUnresolvedRefs?: (ids: string[]) => void;
+  // false: the entity is searchable at the next refresh of the index, not when the write returns. For a caller that creates many of
+  // them and refreshes the index once at the end (elRefreshIndices). Absent: refreshed at once, as every creation.
+  // Not a free speed-up: the lock of the creation is released before the entity is visible to the existence check (a search), so a
+  // concurrent creation of the same standard id in that window does not find it and creates a duplicate. Use it only where that is accepted.
+  refresh?: boolean;
 };
 const cleanEntityForIdsCollision = (
   input: Record<string, any>,
@@ -4786,7 +4791,7 @@ const internalCreateEntityRaw = async (
 
     // Index the created element
     lock.signal.throwIfAborted();
-    await indexCreatedElement(context, user, dataEntity);
+    await indexCreatedElement(context, user, dataEntity, { refresh: opts.refresh });
     // Push the input in the stream
     const createdElement = { ...resolvedInput, ...dataEntity.element };
     // In case we have created relation (like Marking for example) the input name is not the database name and the resolution might fail

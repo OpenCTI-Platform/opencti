@@ -9,8 +9,8 @@ import { loadAssignees, loadParticipants } from '../../../database/members';
 import { createEntity, createRelation, deleteElementById, idVocabulary, loadEntity, updateAttribute } from '../../../database/middleware';
 import { fullEntitiesList, internalLoadById, storeLoadById, storeLoadByIds } from '../../../database/middleware-loader';
 import { notify } from '../../../database/redis';
-import { READ_DATA_INDICES, READ_INDEX_DRAFT_OBJECTS, READ_INDEX_HISTORY } from '../../../database/utils';
-import { elAggregationCount, ES_MAX_CONCURRENCY } from '../../../database/engine';
+import { READ_DATA_INDICES, READ_INDEX_DRAFT_OBJECTS, READ_INDEX_HISTORY, READ_INDEX_INTERNAL_OBJECTS } from '../../../database/utils';
+import { elAggregationCount, elRawUpdateByQuery, ES_MAX_CONCURRENCY } from '../../../database/engine';
 import { createListTask } from '../../../domain/backgroundTask-common';
 import { resolveUserById } from '../../user/user-domain';
 import { createStatus, findByType as findStatusesByType } from '../../../domain/status';
@@ -72,11 +72,13 @@ import { extractCanonicalStateIds, findInstancesBlockingStateRemoval, validateWo
 import { computeStateOrder, findStatesWithOutgoingTransitions } from './workflow-ordering';
 import { findInstancesInStates, isStatusReferencedByEntity } from './workflow-status-usage';
 import { projectWorkflowState, resolveMappedStatusId, resolveProjectionScope } from './workflow-projection';
+import { projectDraftWorkflowStatuses } from './workflow-draft-projection';
 import {
   appendWorkflowHistoryEntry,
   cancelPendingContainerTasks,
   closingReasonNotWrittenError,
   isClosingReasonLost,
+  parseWorkflowHistory,
   revokeRequestAccessDirectGrants,
   runWorkflowBypassActions,
 } from './workflow-async-completion';
@@ -1150,6 +1152,34 @@ const unlinkWorkflowDefinitionUnderLock = async (
 };
 
 /**
+ * Drafts persist their workflow status (`x_opencti_workflow_id`). Without a workflow there is no
+ * state to show, so deleting the DraftWorkspace workflow clears it: filters and distributions then
+ * treat every draft as having no status, as they did before the projection existed.
+ */
+const clearDraftWorkflowStatuses = async () => {
+  try {
+    await elRawUpdateByQuery({
+      index: READ_INDEX_INTERNAL_OBJECTS,
+      refresh: true,
+      conflicts: 'proceed',
+      body: {
+        script: { source: 'ctx._source.remove(\'x_opencti_workflow_id\')' },
+        query: {
+          bool: {
+            must: [
+              { term: { 'entity_type.keyword': { value: ENTITY_TYPE_DRAFT_WORKSPACE } } },
+              { exists: { field: 'x_opencti_workflow_id' } },
+            ],
+          },
+        },
+      },
+    });
+  } catch (error) {
+    logApp.warn('[OPENCTI-MODULE] Failed to clear the workflow state of existing drafts', { cause: error });
+  }
+};
+
+/**
  * Delete workflow definition for an entity type.
  */
 export const deleteWorkflowDefinition = async (
@@ -1159,7 +1189,13 @@ export const deleteWorkflowDefinition = async (
   scope: StatusScope = StatusScope.Global,
 ): Promise<BasicStoreEntityEntitySetting | undefined> => {
   assertScopeAllowed(entityType, scope);
-  return withWorkflowStatusLock(entityType, () => unlinkWorkflowDefinitionUnderLock(context, user, entityType, scope));
+  return withWorkflowStatusLock(entityType, async () => {
+    const entitySetting = await unlinkWorkflowDefinitionUnderLock(context, user, entityType, scope);
+    if (entityType === 'DraftWorkspace' && scope === StatusScope.Global) {
+      await clearDraftWorkflowStatuses();
+    }
+    return entitySetting;
+  });
 };
 
 /**
@@ -1640,6 +1676,7 @@ const publishWorkflowDraftUnderLock = async (
   // Full-mapping invariant: every state in the definition being published must map to a real
   // Status record, creating any missing ones before the definition is marked published.
   let publishedDefinitionData: WorkflowDefinitionData | null = null;
+  let publishedInitialState: string | null = null;
   try {
     const rawContent = draftVersion.content;
     publishedDefinitionData = typeof rawContent === 'string' ? JSON.parse(rawContent) : rawContent;
@@ -1647,6 +1684,7 @@ const publishWorkflowDraftUnderLock = async (
     // Malformed content will already have failed validation earlier; nothing to reconcile here.
   }
   if (publishedDefinitionData) {
+    publishedInitialState = publishedDefinitionData.initialState && publishedDefinitionData.initialState !== '*' ? publishedDefinitionData.initialState : null;
     await ensureFullStatusMapping(executionContext, executionUser, entityType, publishedDefinitionData, scope);
     if (scope === StatusScope.RequestAccess) {
       await syncRequestAccessLegacyStatusIds(executionContext, executionUser, entityType, publishedDefinitionData);
@@ -1671,6 +1709,22 @@ const publishWorkflowDraftUnderLock = async (
   ) as WorkflowDefinitionEntity;
   // Validate consistency after update
   validateVersionConsistency(updatedWorkflow);
+
+  // Drafts hold a status only once it is projected: those created before the workflow was published are
+  // in its initial state. Best-effort, a draft left without status is projected when its instance is read.
+  if (entityType === 'DraftWorkspace' && scope === StatusScope.Global) {
+    try {
+      // System identity: restricted drafts must be projected whatever the publisher can see.
+      await projectDraftWorkflowStatuses(
+        executionContext,
+        SYSTEM_USER,
+        publishedInitialState,
+        (body) => elRawUpdateByQuery({ index: READ_INDEX_INTERNAL_OBJECTS, refresh: true, conflicts: 'proceed', body }),
+      );
+    } catch (error) {
+      logApp.warn('[OPENCTI-MODULE] Failed to project the published workflow state onto existing drafts', { cause: error });
+    }
+  }
 
   addWorkflowPublishCount();
   if (scope === StatusScope.RequestAccess) {
@@ -1944,7 +1998,7 @@ export const getWorkflowInstance = async (
     currentStatus,
     allowedTransitions,
     blockedTransitions,
-    history: JSON.parse(instanceEntity?.history || '[]'),
+    history: instanceEntity ? parseWorkflowHistory(instanceEntity) : [],
     pendingStatus: instanceEntity?.pendingStatus ?? null,
     pendingError: instanceEntity?.pendingError ?? null,
     pendingTransition: pendingTransitionData,
@@ -2370,6 +2424,17 @@ const recordUndeletedShareTasks = async (
   return 'Some container share tasks or direct grants could not be undone or recorded: an administrator must clean them up';
 };
 
+// Sync actions (reset authorized members, ...) write the entity after it was loaded: return what they left behind.
+// Best effort, the transition is already committed: falls back to the loaded entity when the reload fails
+// or the actions took the user's access away.
+const reloadTransitionedEntity = async <T>(context: AuthContext, user: AuthUser, entityId: string, entity: T) => {
+  try {
+    return (await storeLoadById(context, user, entityId, 'Basic-Object')) ?? entity;
+  } catch {
+    return entity;
+  }
+};
+
 export const triggerWorkflowEvent = async (
   context: AuthContext,
   user: AuthUser,
@@ -2627,20 +2692,13 @@ export const triggerWorkflowEvent = async (
         success: true,
         executionStatus: 'pending',
         instance: workflowInstance,
-        entity,
+        entity: await reloadTransitionedEntity(context, user, entityId, entity),
       };
     }
 
     // 6b. Sync-only transition: state already advanced by engine — persist the new state
     const newState = instance.getCurrentState();
-    let history: any[];
-    try {
-      history = JSON.parse(instanceEntity.history || '[]');
-    } catch {
-      history = [];
-    }
-
-    history = appendWorkflowHistoryEntry(history, {
+    const history = appendWorkflowHistoryEntry(parseWorkflowHistory(instanceEntity), {
       state: newState,
       user_id: user.id,
       timestamp: new Date().toISOString(),
@@ -2683,7 +2741,7 @@ export const triggerWorkflowEvent = async (
       await notifyWorkflowTransitionComment(executionContext, entity as BasicStoreEntity, eventName, comment, user.id);
     }
 
-    return { success: true, newState, executionStatus: 'completed', instance: workflowInstance, entity };
+    return { success: true, newState, executionStatus: 'completed', instance: workflowInstance, entity: await reloadTransitionedEntity(context, user, entityId, entity) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : 'Unknown error';
     return {
@@ -2900,15 +2958,9 @@ const executeWorkflowBypass = async (
         { key: 'pendingError', value: [null] },
         { key: 'pendingTransition', value: [JSON.stringify(pendingTransition)] },
       ]);
-      return { success: true, executionStatus: 'pending', entity };
+      return { success: true, executionStatus: 'pending', entity: await reloadTransitionedEntity(context, user, entityId, entity) };
     }
-    let history;
-    try {
-      history = JSON.parse(instanceEntity.history || '[]');
-    } catch {
-      history = [];
-    }
-    history = appendWorkflowHistoryEntry(history, { state: targetStatus.template_id, user_id: user.id, timestamp: new Date().toISOString(), event: 'event_bypass', ...(normalizedComment ? { comment: normalizedComment } : {}) });
+    const history = appendWorkflowHistoryEntry(parseWorkflowHistory(instanceEntity), { state: targetStatus.template_id, user_id: user.id, timestamp: new Date().toISOString(), event: 'event_bypass', ...(normalizedComment ? { comment: normalizedComment } : {}) });
     await updateAttribute(executionContext, executionUser, instanceId, ENTITY_TYPE_WORKFLOW_INSTANCE, [
       { key: 'currentState', value: [targetStatus.template_id] },
       { key: 'history', value: [JSON.stringify(history)] },
@@ -2927,7 +2979,7 @@ const executeWorkflowBypass = async (
     } else if (requestAccessStatus) {
       await mirrorRequestAccessStatus(executionContext, executionUser, entity.internal_id || entity.id, requestAccessStatus);
     }
-    return { success: true, newState: targetStatus.template_id, executionStatus: 'completed', entity };
+    return { success: true, newState: targetStatus.template_id, executionStatus: 'completed', entity: await reloadTransitionedEntity(context, user, entityId, entity) };
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     await updateAttribute(executionContext, executionUser, instanceId, ENTITY_TYPE_WORKFLOW_INSTANCE, [
@@ -2986,14 +3038,6 @@ export const initializeEntityWorkflow = async (
   const resolved = await resolveEntityDefinition(executionContext, executionUser, entity, entitySetting);
   if (!resolved.definitionData) return;
   await ensureWorkflowInstance(executionContext, executionUser, entity, resolved.definitionData, resolved);
-};
-
-const parseWorkflowHistory = (instanceEntity: WorkflowInstanceStoreEntity): any[] => {
-  try {
-    return JSON.parse(instanceEntity.history || '[]');
-  } catch {
-    return [];
-  }
 };
 
 const parsePendingTransition = (instanceEntity: WorkflowInstanceStoreEntity): WorkflowPendingTransition | null => {
@@ -3456,13 +3500,7 @@ export const clearWorkflowPendingState = async (
     const instanceEntity = await findWorkflowInstanceEntity(executionContext, executionUser, effectiveEntityId);
     if (!instanceEntity) throw FunctionalError('No workflow instance found for entity', { entityId });
 
-    let historyArr: any[];
-    try {
-      historyArr = JSON.parse(instanceEntity.history || '[]');
-    } catch {
-      historyArr = [];
-    }
-    historyArr = appendWorkflowHistoryEntry(historyArr, {
+    const historyArr = appendWorkflowHistoryEntry(parseWorkflowHistory(instanceEntity), {
       state: instanceEntity.currentState,
       user_id: user.id,
       timestamp: new Date().toISOString(),

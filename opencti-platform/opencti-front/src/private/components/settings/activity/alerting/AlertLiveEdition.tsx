@@ -1,10 +1,9 @@
-import Box from '@mui/material/Box';
 import { Field, Form, Formik } from 'formik';
 import { FormikConfig } from 'formik/dist/types';
 import { FunctionComponent, useEffect } from 'react';
 import { graphql, PreloadedQuery, useFragment, usePreloadedQuery } from 'react-relay';
 import MarkdownField from '../../../../../components/fields/markdownField/MarkdownField';
-import FilterIconButton from '../../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../../components/filters/FiltersWithIconButton';
 import { useFormatter } from '../../../../../components/i18n';
 import TextField from '../../../../../components/TextField';
 import { convertNotifiers } from '../../../../../utils/edition';
@@ -14,14 +13,12 @@ import useFiltersState from '../../../../../utils/filters/useFiltersState';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
 import NotifierField from '../../../common/form/NotifierField';
 import ObjectMembersField from '../../../common/form/ObjectMembersField';
-import Filters from '../../../common/lists/Filters';
 import { ACTIVITY_FILTER_KEYS } from './activityFilterKeys';
 import { AlertEditionQuery } from './__generated__/AlertEditionQuery.graphql';
 import { AlertingPaginationQuery$variables } from './__generated__/AlertingPaginationQuery.graphql';
 import { AlertLiveEdition_trigger$key } from './__generated__/AlertLiveEdition_trigger.graphql';
 import { alertEditionQuery } from './AlertEditionQuery';
 import { liveActivityTriggerValidation } from './AlertLiveCreation';
-import { useTheme } from '@mui/material/styles';
 
 interface AlertLiveEditionProps {
   handleClose: () => void;
@@ -69,7 +66,6 @@ const AlertLiveEdition: FunctionComponent<AlertLiveEditionProps> = ({
   handleClose,
 }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
   const data = usePreloadedQuery<AlertEditionQuery>(
     alertEditionQuery,
     queryRef,
@@ -185,30 +181,14 @@ const AlertLiveEdition: FunctionComponent<AlertLiveEditionProps> = ({
             multiple={true}
             name="recipients"
           />
-          <Box
-            sx={{
-              marginTop: '20px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: theme.spacing(1),
-              marginBottom: theme.spacing(1),
-            }}
-          >
-            <Filters
-              availableFilterKeys={ACTIVITY_FILTER_KEYS}
-              helpers={helpers}
-              searchContext={{ entityTypes: ['History'] }}
-            />
-          </Box>
-          <div className="clearfix" />
-          {filters && (
-            <FilterIconButton
-              filters={filters}
-              helpers={helpers}
-              entityTypes={['History']}
-              availableFilterKeys={ACTIVITY_FILTER_KEYS}
-            />
-          )}
+          <FiltersWithIconButton
+            filters={filters}
+            helpers={helpers}
+            availableFilterKeys={ACTIVITY_FILTER_KEYS}
+            searchContext={{ entityTypes: ['History'] }}
+            entityTypes={['History']}
+            sx={{ marginTop: '20px' }}
+          />
         </Form>
       )}
     </Formik>

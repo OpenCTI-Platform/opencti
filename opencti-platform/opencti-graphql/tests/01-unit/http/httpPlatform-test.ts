@@ -13,6 +13,7 @@ import createApp, {
   shouldIncludeHealthDetails,
 } from '../../../src/http/httpPlatform';
 import { sanitizeReferer } from '../../../src/http/httpUtils';
+import { ResourceNotFoundError } from '../../../src/config/errors';
 import { getBaseUrl, logApp } from '../../../src/config/conf';
 import { createAuthenticatedContext } from '../../../src/http/httpAuthenticatedContext';
 import { checkDraftInContext } from '../../../src/http/httpServer-draft';
@@ -24,7 +25,12 @@ import { publishUserAction } from '../../../src/listener/UserActionListener';
 import { sessionAuthenticateUser } from '../../../src/modules/user/user-domain';
 import { AuthenticationProviderError } from '../../../src/modules/authenticationProvider/providers-logger';
 import { AuthType, EnvStrategyType, PROVIDERS, type ProviderConfiguration } from '../../../src/modules/authenticationProvider/providers-configuration';
+import { getXtmHubJwks } from '../../../src/modules/xtm/hub/xtm-hub-key';
 
+vi.mock('../../../src/modules/xtm/hub/xtm-hub-key', async (importOriginal) => {
+  const actual: object = await importOriginal();
+  return { ...actual, getXtmHubJwks: vi.fn() };
+});
 vi.mock('../../../src/http/ipWhitelistMiddleware', async (importOriginal) => {
   const actual: object = await importOriginal();
   return { ...actual, checkIpWhitelistForRequest: vi.fn() };
@@ -361,6 +367,52 @@ describe('storage routes: draft authorization', () => {
   });
 });
 
+describe('storage routes: file not found or restricted', () => {
+  const handlers = [
+    ['handleStorageGet', handleStorageGet, { file: ['a', 'b.txt'] }],
+    ['handleStorageView', handleStorageView, { file: ['a', 'b.txt'] }],
+    ['handleStorageViewEmbedded', handleStorageViewEmbedded, { 0: 'x', 1: 'entity-id', 2: 'y', 3: 'b.txt' }],
+    ['handleStorageHtml', handleStorageHtml, { file: ['a', 'b.md'] }],
+    ['handleStorageEncrypted', handleStorageEncrypted, { file: ['a', 'b.txt'] }],
+  ] as const;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: { id: 'user-a' } } as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+  });
+
+  it.each(handlers)('%s answers 404 with a warn log', async (_name, handler, params) => {
+    vi.mocked(loadFile).mockRejectedValue(ResourceNotFoundError('File not found or restricted', { filename: 'a/b.txt' }));
+    const res = makeStorageRes();
+    await handler(makeStorageReq(params), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ error: 'File not found or restricted' }));
+    expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ filename: 'a/b.txt' }));
+    expect(logApp.error).not.toHaveBeenCalled();
+  });
+
+  it('handleStorageViewEmbedded answers 404 with a warn log when the parent entity is missing or restricted', async () => {
+    vi.mocked(internalLoadById).mockResolvedValue(undefined as any);
+    const res = makeStorageRes();
+    await handleStorageViewEmbedded(makeStorageReq({ 0: 'x', 1: 'entity-id', 2: 'y', 3: 'b.txt' }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ error: 'File not found or restricted' }));
+    expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ filename: 'b.txt' }));
+    expect(logApp.error).not.toHaveBeenCalled();
+    expect(loadFile).not.toHaveBeenCalled();
+  });
+
+  it.each(handlers)('%s keeps 503 with an error log for any other failure', async (_name, handler, params) => {
+    vi.mocked(loadFile).mockRejectedValue(new Error('storage is down'));
+    const res = makeStorageRes();
+    await handler(makeStorageReq(params), res);
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(logApp.error).toHaveBeenCalled();
+  });
+});
+
 describe('httpPlatform: shouldIncludeHealthDetails function', () => {
   it('should include details when access key is private and query parameter is true', () => {
     expect(shouldIncludeHealthDetails('secret', 'true')).toBe(true);
@@ -636,7 +688,7 @@ describe('storage routes: file missing from object storage', () => {
 
   const expectNotFound = (res: any) => {
     expect(res.status).toHaveBeenCalledWith(404);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'File not found' });
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'File not found or restricted' });
     expect(res.status).not.toHaveBeenCalledWith(503);
     expect(publishUserAction).not.toHaveBeenCalled();
   };
@@ -888,6 +940,60 @@ describe('httpPlatform: /auth/:provider', () => {
     handler?.(buildRequest(provider), res, vi.fn());
 
     expect(passport.authenticate).not.toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.status).toHaveBeenCalledWith(404);
+  });
+});
+
+describe('httpPlatform: /xtm/hub/jwks', () => {
+  const setupJwksHandler = async () => {
+    const routes = new Map<string, any[]>();
+    const app: any = {
+      set: vi.fn(),
+      use: vi.fn(),
+      get: vi.fn((path: unknown, ...handlers: any[]) => {
+        if (typeof path === 'string') {
+          routes.set(path, handlers);
+        }
+      }),
+      post: vi.fn(),
+      delete: vi.fn(),
+      put: vi.fn(),
+      patch: vi.fn(),
+      all: vi.fn(),
+    };
+    await createApp(app, {} as any);
+    return Array.from(routes.entries()).find(([path]) => path.endsWith('/xtm/hub/jwks'))?.[1] ?? [];
+  };
+
+  const buildResponse = () => ({ set: vi.fn(), json: vi.fn(), status: vi.fn().mockReturnThis() }) as any;
+  const publicJwk = { kty: 'OKP', crv: 'Ed25519', alg: 'EdDSA', use: 'sig', kid: '0123456789abcdef', x: 'x'.repeat(43) };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should serve the XTM Hub public key without authentication', async () => {
+    vi.mocked(getXtmHubJwks).mockResolvedValue({ keys: [publicJwk] });
+    const handlers = await setupJwksHandler();
+    const res = buildResponse();
+
+    // A single handler: no authentication middleware stands in front of it.
+    expect(handlers).toHaveLength(1);
+    await handlers[0]({ headers: {} }, res);
+
+    expect(createAuthenticatedContext).not.toHaveBeenCalled();
+    expect(res.set).toHaveBeenCalledWith('Cache-Control', 'public, max-age=300');
+    expect(res.json).toHaveBeenCalledWith({ keys: [publicJwk] });
+  });
+
+  it('should answer 500 without details when the key cannot be derived', async () => {
+    vi.mocked(getXtmHubJwks).mockRejectedValue(new Error('no settings'));
+    const handlers = await setupJwksHandler();
+    const res = buildResponse();
+
+    await handlers[0]({ headers: {} }, res);
+
+    expect(res.status).toHaveBeenCalledWith(500);
+    expect(res.json).toHaveBeenCalledWith({ error: 'Internal server error' });
   });
 });
