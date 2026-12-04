@@ -52,13 +52,16 @@ const PirTypeChoice = () => {
         style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}
       >
         {PIR_TYPE_OPTIONS.map((option) => (
+          // The whole card selects its type; the radio inside keeps the keyboard access.
           <Box
             key={option.value}
+            onClick={() => setValue(option.value)}
             sx={{
               border: '1px solid',
               borderColor: value === option.value ? 'primary.main' : 'divider',
               borderRadius: 1,
               p: 2,
+              cursor: 'pointer',
             }}
           >
             <Radio

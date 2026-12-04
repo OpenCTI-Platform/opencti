@@ -196,10 +196,13 @@ const Pirs = () => {
       percentWidth: 33,
       render: ({ pir_criteria }: Pirs_PirFragment$data) => {
         return (
-          <PirCriteriaDisplay
-            criteria={pir_criteria}
-            variant="small"
-          />
+          // Clipped to the row: the full criteria show on the PIR page.
+          <Box sx={{ maxHeight: 40, overflow: 'hidden' }}>
+            <PirCriteriaDisplay
+              criteria={pir_criteria}
+              variant="small"
+            />
+          </Box>
         );
       },
     },
