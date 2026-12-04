@@ -2,13 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import type { PirItemFormData, PirRuleFormData } from './pir-form-utils';
 import { criteriaToItems, itemsToCriteria } from './pir-items';
-import {
-  regardingOfSide,
-  regardingOfToRelationshipRule,
-  relationshipRuleToRegardingOf,
-  soleRegardingOf,
-  withRelationshipRules,
-} from './pir-regarding-of';
+import { regardingOfSide, regardingOfToRelationshipRule, relationshipRuleToRegardingOf, soleRegardingOf, withRelationshipRules } from './pir-regarding-of';
 
 const FINANCIAL = 'financial-services-id';
 const COBALT = 'cobalt-strike-id';
@@ -174,6 +168,67 @@ describe('PIR regardingOf rules', () => {
       };
       const [sent] = withRelationshipRules([item], ['Malware'], { [COBALT]: 'Malware' }, ALL_TYPES, mapping);
       expect(sent.rules[0]).toBe(item.rules[0]);
+    });
+    it('round-trips a relationship rule whose side the schema leaves open, unchanged', () => {
+      // Malware uses a tool and is used by an intrusion set: "uses" with no entity named has no side.
+      const stored: PirRuleFormData = {
+        kind: 'relationship',
+        subject_side: 'to',
+        filters: {
+          mode: 'and',
+          filterGroups: [],
+          filters: [{ id: 'a', key: 'entity_type', values: ['uses'], operator: 'eq', mode: 'or' }],
+        } as unknown as FilterGroup,
+      };
+      const loaded = relationshipRuleToRegardingOf(stored);
+      expect(loaded.kind).toBe('entity');
+      expect(loaded.loaded_side).toBe('to');
+      const item: PirItemFormData = { id: 'item-3', kind: 'rule', name: 'Used', renamed: true, weight: 100, rules: [loaded], scoring_rules: [] };
+      const [sent] = withRelationshipRules([item], ['Malware'], {}, ALL_TYPES, mapping);
+      expect(sent.rules[0].kind).toBe('relationship');
+      expect(sent.rules[0].subject_side).toBe('to');
+      expect(withoutIds(sent.rules[0].filters)).toEqual(withoutIds(stored.filters));
+    });
+
+    it('keeps the stored side when the user changed the entities of the filter', () => {
+      const stored: PirRuleFormData = {
+        kind: 'relationship',
+        subject_side: 'to',
+        filters: {
+          mode: 'and',
+          filterGroups: [],
+          filters: [{ id: 'a', key: 'entity_type', values: ['uses'], operator: 'eq', mode: 'or' }],
+        } as unknown as FilterGroup,
+      };
+      const loaded = relationshipRuleToRegardingOf(stored);
+      // The user names an entity of unknown type: still no side from the schema.
+      const changed = { ...loaded, filters: regardingOf(['uses'], [COBALT]) };
+      const item: PirItemFormData = { id: 'item-4', kind: 'rule', name: 'Used', renamed: true, weight: 100, rules: [changed], scoring_rules: [] };
+      const [sent] = withRelationshipRules([item], ['Malware'], {}, ALL_TYPES, mapping);
+      expect(sent.rules[0].kind).toBe('relationship');
+      expect(sent.rules[0].subject_side).toBe('to');
+      expect(sent.rules[0].filters.filters.map(({ key, values }) => ({ key, values }))).toEqual([
+        { key: 'entity_type', values: ['uses'] },
+        { key: 'fromId', values: [COBALT] },
+      ]);
+    });
+
+    it('saves an entity rule when the user added other filters to a loaded relationship rule', () => {
+      const stored: PirRuleFormData = {
+        kind: 'relationship',
+        subject_side: 'to',
+        filters: {
+          mode: 'and',
+          filterGroups: [],
+          filters: [{ id: 'a', key: 'entity_type', values: ['uses'], operator: 'eq', mode: 'or' }],
+        } as unknown as FilterGroup,
+      };
+      const loaded = relationshipRuleToRegardingOf(stored);
+      const withOther = regardingOf(['uses'], []);
+      withOther.filters.push({ id: 'f-2', key: 'malware_types', values: ['ransomware'], operator: 'eq', mode: 'or' } as never);
+      const item: PirItemFormData = { id: 'item-5', kind: 'rule', name: 'Used', renamed: true, weight: 100, rules: [{ ...loaded, filters: withOther }], scoring_rules: [] };
+      const [sent] = withRelationshipRules([item], ['Malware'], {}, ALL_TYPES, mapping);
+      expect(sent.rules[0].kind).toBe('entity');
     });
   });
 });

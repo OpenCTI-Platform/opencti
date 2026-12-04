@@ -25,6 +25,8 @@ import { criteriaToThreatLandscape, THREAT_LANDSCAPE_SUBJECT_TYPES, threatLandsc
 export interface PirRuleFormData {
   kind: 'entity' | 'relationship' | 'container';
   subject_side?: 'from' | 'to';
+  // Hidden: the side of the relationship rule an "In regards of" rule was loaded from, so it saves back the same.
+  loaded_side?: 'from' | 'to';
   // The name of a rule of a group, following its filters.
   name?: string;
   filters: FilterGroup;

@@ -132,6 +132,7 @@ const PirScoreSplitter = () => {
     } else {
       setFieldValue('items', values.items.map((item, index) => ({ ...item, weight: scores[index] })), false);
     }
+  // Deliberate deps (no react-hooks lint plugin here to disable): re-split only when the list of rules changes, not on every score typed.
   }, [values.pir_type, keys.join('\n')]);
 
   return null;

@@ -112,8 +112,9 @@ export const regardingOfToRelationshipRule = (rule: PirRuleFormData, side: Side)
   if (!regarding) {
     return rule;
   }
+  const { loaded_side: _, ...rest } = rule;
   return {
-    ...rule,
+    ...rest,
     kind: 'relationship',
     subject_side: side,
     filters: {
@@ -130,7 +131,8 @@ export const regardingOfToRelationshipRule = (rule: PirRuleFormData, side: Side)
 
 /**
  * Turns a relationship rule of the shape regardingOfToRelationshipRule gives back into the rule with an "In regards
- * of" filter the user wrote, so a stored PIR edits as it was created.
+ * of" filter the user wrote, so a stored PIR edits as it was created. Its side is kept (loaded_side), so it saves back
+ * as the same relationship rule even when the schema allows both sides.
  *
  * @param rule The rule, as loaded.
  * @returns The entity rule, the rule itself when it has another shape.
@@ -148,10 +150,11 @@ export const relationshipRuleToRegardingOf = (rule: PirRuleFormData): PirRuleFor
     || ![...typeFilters, ...endFilters].every(isPlain) || typeFilters[0].values.length === 0) {
     return rule;
   }
-  const { subject_side: _, ...rest } = rule;
+  const { subject_side: side, ...rest } = rule;
   return {
     ...rest,
     kind: 'entity',
+    loaded_side: side,
     filters: {
       id: filters.id ?? uuid(),
       mode: 'and',
@@ -183,8 +186,8 @@ export const regardingOfIds = (items: readonly PirItemFormData[]): string[] => [
 
 /**
  * Turns, before saving, the rules holding only an "In regards of" filter into relationship rules, when the schema
- * gives the flagged entities a single side. The other rules stay as they are: an entity rule with an "In regards of"
- * filter reads both sides of the relationship.
+ * gives the flagged entities a single side, or when the rule was loaded from a relationship rule (its side kept). The
+ * other rules stay as they are: an entity rule with an "In regards of" filter reads both sides of the relationship.
  *
  * @param items The items of the criteria step.
  * @param subjectTypes The flagged entity types.
@@ -207,10 +210,11 @@ export const withRelationshipRules = (
       return rule;
     }
     const targetTypes = regarding.ids.map((id) => typesById[id]);
-    // An entity of unknown type (deleted, out of reach) gives no side.
-    const side = targetTypes.every((type) => !!type)
+    // An entity of unknown type (deleted, out of reach) gives no side; a rule loaded from a relationship rule keeps its.
+    const schemaSide = targetTypes.every((type) => !!type)
       ? regardingOfSide(regarding.relationshipTypes, subjectTypes, targetTypes, allTypes, mapping)
       : null;
+    const side = schemaSide ?? rule.loaded_side ?? null;
     if (!side) {
       return rule;
     }
