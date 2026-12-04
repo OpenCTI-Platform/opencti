@@ -1,12 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { addUserToken, addUserTokenByAdmin, revokeUserToken } from '../../../../src/modules/user/user-domain';
-import { updateAttribute } from '../../../../src/database/middleware';
+import { addUser, addUserToken, addUserTokenByAdmin, revokeUserToken } from '../../../../src/modules/user/user-domain';
+import { createEntity, updateAttribute } from '../../../../src/database/middleware';
 import { publishUserAction } from '../../../../src/listener/UserActionListener';
 import { ENTITY_TYPE_USER } from '../../../../src/schema/internalObject';
 import { TokenDuration } from '../../../../src/generated/graphql';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
-import { ENABLED_DEMO_MODE } from '../../../../src/config/conf';
-import { isUserHasCapability, REDACTED_USER } from '../../../../src/utils/access';
+import { isUserHasCapability } from '../../../../src/utils/access';
 
 vi.mock('../../../../src/utils/access', async () => {
   const actual: any = await vi.importActual('../../../../src/utils/access');
@@ -16,12 +15,25 @@ vi.mock('../../../../src/utils/access', async () => {
   };
 });
 
+vi.mock('../../../../src/config/conf', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/config/conf')>();
+  return {
+    ...actual,
+    ENABLED_DEMO_MODE: false,
+  };
+});
+
 vi.mock('../../../../src/database/middleware', () => ({
+  createEntity: vi.fn(),
+  createRelation: vi.fn().mockResolvedValue({}),
   updateAttribute: vi.fn().mockResolvedValue({ element: { id: 'user-id' } }),
 }));
 vi.mock('../../../../src/listener/UserActionListener');
 vi.mock('../../../../src/database/redis', () => ({
   notify: vi.fn(),
+}));
+vi.mock('../../../../src/database/cache', () => ({
+  getEntityFromCache: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('../../../../src/database/middleware-loader', () => ({
   internalLoadById: vi.fn(),
@@ -45,6 +57,32 @@ describe('User Domain', () => {
     vi.clearAllMocks();
     (internalLoadById as any).mockResolvedValue(user);
     (isUserHasCapability as any).mockReturnValue(true);
+    vi.mocked(createEntity).mockResolvedValue({
+      element: {
+        id: 'created-user-id',
+        name: 'Automation account',
+        user_service_account: true,
+        user_email: 'automatic+generated@opencti.invalid',
+      },
+      isCreation: true,
+    } as never);
+  });
+
+  it('uses the service account name in the creation audit message', async () => {
+    await addUser(context, user, {
+      name: 'Automation account',
+      user_service_account: true,
+      prevent_default_groups: true,
+    });
+
+    expect(publishUserAction).toHaveBeenCalledWith(expect.objectContaining({
+      message: 'creates user `Automation account`',
+      context_data: expect.objectContaining({
+        id: 'created-user-id',
+        entity_type: ENTITY_TYPE_USER,
+        entity_name: 'Automation account',
+      }),
+    }));
   });
 
   describe('addUserToken', () => {
@@ -130,9 +168,9 @@ describe('User Domain', () => {
       await addUserTokenByAdmin(context, user, serviceAccount.id, { name: 'Admin Token' });
 
       expect(publishUserAction).toHaveBeenCalledWith(expect.objectContaining({
-        message: expect.stringContaining(`for user '${ENABLED_DEMO_MODE ? REDACTED_USER.user_email : 'Automation account'}'`),
+        message: expect.stringContaining("for user 'Automation account'"),
         context_data: expect.objectContaining({
-          entity_name: ENABLED_DEMO_MODE ? REDACTED_USER.name : 'Automation account',
+          entity_name: 'Automation account',
         }),
       }));
     });
@@ -148,9 +186,9 @@ describe('User Domain', () => {
       await addUserTokenByAdmin(context, user, regularUser.id, { name: 'Admin Token' });
 
       expect(publishUserAction).toHaveBeenCalledWith(expect.objectContaining({
-        message: expect.stringContaining(`for user '${ENABLED_DEMO_MODE ? REDACTED_USER.user_email : regularUser.user_email}'`),
+        message: expect.stringContaining(`for user '${regularUser.user_email}'`),
         context_data: expect.objectContaining({
-          entity_name: ENABLED_DEMO_MODE ? REDACTED_USER.name : 'Regular account',
+          entity_name: 'Regular account',
         }),
       }));
     });
