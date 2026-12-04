@@ -6,7 +6,7 @@ import type { JWTVerifyOptions, JWTVerifyGetKey } from 'jose';
 import { importJWK, type JWK, jwtVerify, SignJWT } from 'jose';
 import { enrichWithRemoteCredentials } from '../config/credentials';
 import { confNameToEnvName } from '../config/conf';
-import { ConfigurationError, InternalError, UnsupportedError } from '../config/errors';
+import { AuthenticationFailure, ConfigurationError, InternalError } from '../config/errors';
 import { memoize } from './memoize';
 
 const hkdfAsync = promisify(crypto.hkdf);
@@ -88,13 +88,13 @@ export const createCryptoKeyFactory = (seed: Buffer) => {
     const decrypt = async (data: Buffer, aad?: Buffer | undefined) => {
       const receivedLength = data.length;
       if (data.length < minLength) {
-        throw UnsupportedError('Unsupported encrypted data', { expectedMinimumLength: minLength, receivedLength });
+        throw InternalError('Unsupported encrypted data', { expectedMinimumLength: minLength, receivedLength });
       }
 
       let i = 0;
       const receivedVersion = data[i++];
       if (receivedVersion !== encodingVersion) {
-        throw UnsupportedError('Unsupported encrypted data encoding version', {
+        throw InternalError('Unsupported encrypted data encoding version', {
           expectedVersion: encodingVersion,
           receivedVersion,
         });
@@ -103,7 +103,7 @@ export const createCryptoKeyFactory = (seed: Buffer) => {
       const receivedKid = data.subarray(i, i + kid.length);
       i += kid.length;
       if (!receivedKid.equals(kid)) {
-        throw UnsupportedError('Invalid kid for decryption', {
+        throw ConfigurationError('Invalid kid for decryption', {
           expectedKid: toHex(kid),
           receivedKid: toHex(receivedKid),
         });
@@ -150,13 +150,13 @@ export const createCryptoKeyFactory = (seed: Buffer) => {
     const verify = async (data: Buffer, signature: Buffer) => {
       const receivedLength = signature.length;
       if (signature.length < minLength) {
-        throw UnsupportedError('Invalid signature format', { expectedMinimumLength: minLength, receivedLength });
+        throw AuthenticationFailure('Invalid signature format', { expectedMinimumLength: minLength, receivedLength });
       }
 
       let i = 0;
       const receivedVersion = signature[i++];
       if (receivedVersion !== encodingVersion) {
-        throw UnsupportedError('Unsupported signature encoding version', {
+        throw AuthenticationFailure('Unsupported signature encoding version', {
           expectedVersion: encodingVersion,
           receivedVersion,
         });
@@ -165,7 +165,7 @@ export const createCryptoKeyFactory = (seed: Buffer) => {
       const receivedKid = signature.subarray(i, i + kid.length);
       i += kid.length;
       if (!receivedKid.equals(kid)) {
-        throw UnsupportedError('Invalid kid for signature verification', {
+        throw AuthenticationFailure('Invalid kid for signature verification', {
           expectedKid: toHex(kid),
           receivedKid: toHex(receivedKid),
         });
@@ -191,7 +191,7 @@ export const createCryptoKeyFactory = (seed: Buffer) => {
 
     const getVerifyKey: JWTVerifyGetKey = async (header) => {
       if (header.kid !== jwk.kid) {
-        throw UnsupportedError('JWT kid is unknown', { expectedKid: jwk.kid, receivedKid: header.kid });
+        throw AuthenticationFailure('JWT kid is unknown', { expectedKid: jwk.kid, receivedKid: header.kid });
       }
       return publicJWK;
     };

@@ -630,3 +630,36 @@ describe('platformCrypto: edge cases and error handling', () => {
     expect(decrypted).toEqual(plaintext);
   });
 });
+
+describe('platformCrypto: error codes', () => {
+  const testSeed = Buffer.from('a'.repeat(64), 'hex'); // 32 bytes
+  const code = (value: string) => ({ extensions: { code: value } });
+
+  it('should answer an internal error for stored data the encoder never wrote', async () => {
+    const key = await createCryptoKeyFactory(testSeed).deriveAesKey(['test', 'codes'], 1);
+    await expect(key.decrypt(Buffer.from([0x01, 0x02, 0x03]))).rejects.toMatchObject(code('INTERNAL_ERROR'));
+    const encrypted = await key.encrypt(Buffer.from('test'));
+    encrypted[0] = 0xFF;
+    await expect(key.decrypt(encrypted)).rejects.toMatchObject(code('INTERNAL_ERROR'));
+  });
+
+  it('should answer a configuration error for data encrypted with another platform key', async () => {
+    const encrypted = await (await createCryptoKeyFactory(testSeed).deriveAesKey(['test', 'codes'], 1)).encrypt(Buffer.from('test'));
+    const otherKey = await createCryptoKeyFactory(Buffer.from('b'.repeat(64), 'hex')).deriveAesKey(['test', 'codes'], 1);
+    await expect(otherKey.decrypt(encrypted)).rejects.toMatchObject(code('CONFIGURATION_ERROR'));
+  });
+
+  it('should answer an authentication failure for a signature or a token that does not verify', async () => {
+    const factory = createCryptoKeyFactory(testSeed);
+    const keyPair1 = await factory.deriveEd25519KeyPair(['test', 'key1'], 1);
+    const keyPair2 = await factory.deriveEd25519KeyPair(['test', 'key2'], 1);
+    const data = Buffer.from('test');
+    await expect(keyPair1.verify(data, Buffer.from([0x01, 0x02]))).rejects.toMatchObject(code('AUTH_FAILURE'));
+    const signature = await keyPair1.sign(data);
+    await expect(keyPair2.verify(data, signature)).rejects.toMatchObject(code('AUTH_FAILURE'));
+    signature[0] = 0xFF;
+    await expect(keyPair1.verify(data, signature)).rejects.toMatchObject(code('AUTH_FAILURE'));
+    const token = await keyPair1.signJwt(new SignJWT({ sub: 'user123' }).setIssuedAt().setExpirationTime('1h'));
+    await expect(keyPair2.verifyJwt(token)).rejects.toMatchObject(code('AUTH_FAILURE'));
+  });
+});
