@@ -23,7 +23,7 @@ import { findStixCoreRelationshipsPaginated } from './stixCoreRelationship';
 import { delEditContext, notify, setEditContext } from '../database/redis';
 import { storeUpdateEvent } from '../database/stream/stream-handler';
 import conf, { BUS_TOPICS, logApp } from '../config/conf';
-import { ForbiddenAccess, FunctionalError, LockTimeoutError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
+import { FilesystemError, ForbiddenAccess, FunctionalError, LockTimeoutError, ResourceNotFoundError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { isStixCoreObject, stixCoreObjectOptions } from '../schema/stixCoreObject';
 import {
   ABSTRACT_STIX_CORE_OBJECT,
@@ -810,7 +810,7 @@ export const stixCoreAnalysis = async (context, user, entityId, contentSource, c
   const analysisType = analysis.metaData.analysis_type;
   if (analysisType !== 'mapping_analysis') throw UnsupportedError('Analysis type not supported', { analysisType }); // We currently only handle one analysis type
   const analysisContent = await getFileContent(analysis.id);
-  if (!analysisContent) throw UnsupportedError('Couldnt retrieve file', { analysis });
+  if (!analysisContent) throw FilesystemError('Couldnt retrieve file', { analysis });
   const analysisParsedContent = JSON.parse(analysisContent);
 
   // Parse json data and transform it into MappedAnalysis object

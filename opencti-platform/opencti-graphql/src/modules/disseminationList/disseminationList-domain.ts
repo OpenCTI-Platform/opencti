@@ -20,7 +20,7 @@ import { type DisseminationListAddInput, type DisseminationListSendInput, type E
 import { type BasicStoreEntityDisseminationList, ENTITY_TYPE_DISSEMINATION_LIST, type StoreEntityDisseminationList } from './disseminationList-types';
 import { completeContextDataForEntity, publishUserAction, type UserDisseminateActionContextData } from '../../listener/UserActionListener';
 import conf, { logApp } from '../../config/conf';
-import { FunctionalError, UnsupportedError } from '../../config/errors';
+import { FilesystemError, FunctionalError, UnsupportedError } from '../../config/errors';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { createInternalObject, deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import { downloadFile, getFileContent } from '../../database/raw-file-storage';
@@ -95,7 +95,7 @@ export const sendDisseminationEmail = async (
       }
       attachmentListForSendMail.push({ filename: file.name, content: stream });
     } catch (err) {
-      throw UnsupportedError('Cannot download file for dissemination', { id: file.id, cause: err });
+      throw FilesystemError('Cannot download file for dissemination', { id: file.id, cause: err });
     }
   }
 
