@@ -145,9 +145,13 @@ export interface PirCriterionData {
  * group. A stored name stays as it is: the item counts as renamed.
  *
  * @param criteria The criteria, stored or sent to the API.
+ * @param targets The names and types of the entities the scoring rules link to, by id.
  * @returns The items.
  */
-export const criteriaToItems = (criteria: readonly PirCriterionData[]): PirItemFormData[] => criteria.map((criterion) => ({
+export const criteriaToItems = (
+  criteria: readonly PirCriterionData[],
+  targets: Readonly<Record<string, { label: string; type: string }>> = {},
+): PirItemFormData[] => criteria.map((criterion) => ({
   id: criterion.id ?? uuid(),
   kind: criterion.rules.length > 1 ? 'group' : 'rule',
   name: criterion.name ?? '',
@@ -164,7 +168,7 @@ export const criteriaToItems = (criteria: readonly PirCriterionData[]): PirItemF
       : {}),
     filters: deserializeFilterGroupForFrontend(rule.filters as string) ?? emptyFilterGroup,
   })),
-  scoring_rules: (criterion.scoring_rules ?? []).map((rule) => inputToScoringRule(rule)),
+  scoring_rules: (criterion.scoring_rules ?? []).map((rule) => inputToScoringRule(rule, targets)),
 }));
 
 /**
@@ -278,6 +282,38 @@ export const validateItems = (items: PirItemFormData[]): Record<string, string> 
     });
   });
   return errors;
+};
+
+/**
+ * Collects the keys of a filter group, its nested groups included (the dynamic groups of the filters read another
+ * element: their keys are left aside).
+ *
+ * @param filters The filter group.
+ * @returns The keys of its filters.
+ */
+const groupKeys = (filters: FilterGroup | undefined): string[] => {
+  if (!filters) {
+    return [];
+  }
+  return [
+    ...(filters.filters ?? []).flatMap((filter) => [filter.key].flat()),
+    ...(filters.filterGroups ?? []).flatMap(groupKeys),
+  ];
+};
+
+/**
+ * Finds the entity rules whose filters use a key the flagged types no longer offer (a flagged type was removed).
+ * Relationship and container rules are left aside: their keys do not depend on the flagged types.
+ *
+ * @param items The items of the criteria step.
+ * @param availableKeys The filter keys of the flagged types.
+ * @returns The Formik paths of the filters of these rules.
+ */
+export const rulesWithUnavailableKeys = (items: PirItemFormData[], availableKeys: readonly string[]): string[] => {
+  return items.flatMap((item, itemIndex) => item.rules.flatMap((rule, ruleIndex) => {
+    const unavailable = rule.kind === 'entity' && groupKeys(rule.filters).some((key) => !availableKeys.includes(key));
+    return unavailable ? [`items.${itemIndex}.rules.${ruleIndex}.filters`] : [];
+  }));
 };
 
 /**

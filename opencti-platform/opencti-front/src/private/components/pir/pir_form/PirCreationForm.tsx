@@ -14,19 +14,22 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import Button from '@common/button/Button';
+import { Alert } from '@filigran/design-system';
 import { Box, Stack } from '@mui/material';
 import { Form, Formik, FormikErrors, FormikHelpers, setIn } from 'formik';
 import React, { useState } from 'react';
 import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
+import useAuth from '../../../../utils/hooks/useAuth';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
-import { normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
-import { findDeeperPirCondition, hasDynamicRegardingOfWithCondition, PirCreationFormData, PirFormType } from './pir-form-utils';
-import { newPirItem, validateItems } from './pir-items';
+import { getAvailableFilterKeysForEntityTypes, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import { findDeeperPirCondition, hasDynamicRegardingOfWithCondition, hasRecheckChanges, PirCreationFormData, PirFormType } from './pir-form-utils';
+import { newPirItem, rulesWithUnavailableKeys, validateItems } from './pir-items';
 import PirCriteriaStep from './PirCriteriaStep';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
 import PirReviewStep from './PirReviewStep';
+import { ruleFilterEntityTypes } from './PirRuleField';
 import PirScoringStep from './PirScoringStep';
 import { usePirRelationSchema } from './PirScoringRuleEditor';
 import { type PirRelationMapping, staleScoringRules } from './pir-scoring-rules';
@@ -72,8 +75,10 @@ const stepFields = (step: PirCreationStep, pirType: PirFormType): (keyof PirCrea
 };
 
 interface PirCreationFormProps {
-  // Create by default; edit changes the label of the submit button.
+  // Create by default; edit leaves the type step out, starts from initialValues and saves.
   mode?: 'create' | 'edit';
+  // The PIR edited, as form data.
+  initialValues?: PirCreationFormData;
   onCancel: () => void;
   onSubmit: (data: PirCreationFormData, helpers: FormikHelpers<PirCreationFormData>) => void;
 }
@@ -140,17 +145,36 @@ const hasCriteriaErrors = (itemErrors: unknown): boolean => {
  * rules of each criterion, and a read-only review before creating. The errors of a step show once the user
  * tried to leave it.
  *
+ * In edit mode, the type step is left out, the form starts from the PIR edited, and the general settings and the
+ * review warn when saving re-checks the look-back period.
+ *
  * @param props.mode Create (default) or edit.
+ * @param props.initialValues The PIR edited, as form data (edit mode).
  * @param props.onCancel Closes the form without creating anything.
  * @param props.onSubmit Receives the plain form data, criteria and rule filters included.
  */
 const PirCreationForm = ({
   mode = 'create',
+  initialValues: editedValues,
   onCancel,
   onSubmit,
 }: PirCreationFormProps) => {
   const { t_i18n } = useFormatter();
   const { allTypes, mapping } = usePirRelationSchema();
+  const { filterKeysSchema } = useAuth().schema;
+  const isEdit = mode === 'edit';
+
+  /**
+   * Finds the entity rules using filter keys the flagged types no longer offer (a flagged type was removed).
+   *
+   * @param values The values of the form.
+   * @returns The Formik paths of their filters.
+   */
+  const unavailableKeyPaths = (values: PirCreationFormData): string[] => {
+    if (values.pir_type !== 'THREAT_CUSTOM') return [];
+    const availableKeys = getAvailableFilterKeysForEntityTypes(filterKeysSchema, ruleFilterEntityTypes('entity', values.subject_types), true);
+    return rulesWithUnavailableKeys(values.items, availableKeys);
+  };
   const [step, setStep] = useState(0);
   // The user tried to leave the current step with errors: they show, and follow the changes.
   const [showErrors, setShowErrors] = useState(false);
@@ -259,7 +283,7 @@ const PirCreationForm = ({
     }),
   }, [['sectors', 'locations']]);
 
-  const initialValues: PirCreationFormData = {
+  const initialValues: PirCreationFormData = editedValues ?? {
     pir_type: 'THREAT_LANDSCAPE',
     name: '',
     description: '',
@@ -286,8 +310,11 @@ const PirCreationForm = ({
         const weightErrors = invalidWeightPaths(values)
           .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('Weight must be at least 1')), itemErrors);
         // Saved scoring rules the flagged types changed since: the API refuses them.
-        return staleScoringRulePaths(values, allTypes, mapping)
+        const staleErrors = staleScoringRulePaths(values, allTypes, mapping)
           .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('This scoring rule no longer applies to the flagged entity types: edit or remove it.')), weightErrors);
+        // Rules using filters of a flagged type removed since.
+        return unavailableKeyPaths(values)
+          .reduce<FormikErrors<PirCreationFormData>>((errors, path) => setIn(errors, path, t_i18n('This rule uses filters the flagged entity types no longer offer: edit or remove them.')), staleErrors);
       }}
       initialValues={initialValues}
       onSubmit={onSubmit}
@@ -296,9 +323,22 @@ const PirCreationForm = ({
       validateOnChange={showErrors}
     >
       {({ values, isSubmitting, validateForm, setTouched, submitForm }) => {
-        const steps = PIR_STEPS[values.pir_type];
+        // The type of a PIR is not edited.
+        const steps = PIR_STEPS[values.pir_type].filter((key) => !isEdit || key !== 'type');
         const currentStep = steps[step];
         const isLastStep = step === steps.length - 1;
+        // The flagged types changed under rules or scoring rules that no longer fit them: they must be fixed first.
+        const blockedByTypes = unavailableKeyPaths(values).length > 0 || staleScoringRulePaths(values, allTypes, mapping).length > 0;
+        // Saving the edit re-checks the look-back period.
+        const recheckAlert = isEdit && editedValues && hasRecheckChanges(editedValues, values) && (currentStep === 'general' || currentStep === 'review')
+          ? (
+              <Alert
+                severity="warning"
+                title={t_i18n('Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.', { values: { n: Number(values.pir_rescan_days) } })}
+                style={{ marginTop: 16 }}
+              />
+            )
+          : null;
 
         /**
          * Shows the errors of the current step, and tells if it has any.
@@ -355,8 +395,9 @@ const PirCreationForm = ({
               />
 
               <Form>
+                {recheckAlert}
                 {currentStep === 'type' && <PirTypeChoice />}
-                {currentStep === 'general' && <PirCreationFormGeneralSettings pirType={values.pir_type} />}
+                {currentStep === 'general' && <PirCreationFormGeneralSettings pirType={values.pir_type} mode={mode} />}
                 {currentStep === 'criteria' && <PirCriteriaStep showErrors={showErrors} focusItemId={focusItemId} />}
                 {currentStep === 'scoring' && <PirScoringStep showErrors={showErrors} />}
                 {currentStep === 'review' && (
@@ -376,8 +417,8 @@ const PirCreationForm = ({
               )}
               {isLastStep
                 ? (
-                    <Button onClick={create} disabled={isSubmitting}>
-                      {mode === 'edit' ? t_i18n('Save') : t_i18n('Create')}
+                    <Button onClick={create} disabled={isSubmitting || blockedByTypes}>
+                      {isEdit ? t_i18n('Save') : t_i18n('Create')}
                     </Button>
                   )
                 : (

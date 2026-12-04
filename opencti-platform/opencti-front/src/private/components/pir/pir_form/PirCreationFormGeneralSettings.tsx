@@ -13,6 +13,7 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
+import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import { Field } from 'formik';
 import React, { useMemo } from 'react';
 import ConfidenceField from '@components/common/form/ConfidenceField';
@@ -37,15 +38,22 @@ export const PIR_LOOK_BACK_OPTIONS = [
 
 interface PirCreationFormGeneralSettingsProps {
   pirType: PirFormType;
+  // Edit: the flagged types of a threat landscape PIR show, disabled, and the minimum confidence is read-only.
+  mode?: 'create' | 'edit';
 }
 
 /**
  * General settings step of the PIR creation form: name, description and rescan period, the flagged entity types of a
  * custom PIR or the targeted locations and sectors of a threat landscape PIR, then the minimum confidence.
  *
+ * In edit mode, the fixed flagged types of a threat landscape PIR show disabled, and the minimum confidence, which an
+ * edit does not change, is read-only.
+ *
  * @param props.pirType The type of the PIR created.
+ * @param props.mode Create (default) or edit.
  */
-const PirCreationFormGeneralSettings = ({ pirType }: PirCreationFormGeneralSettingsProps) => {
+const PirCreationFormGeneralSettings = ({ pirType, mode = 'create' }: PirCreationFormGeneralSettingsProps) => {
+  const isEdit = mode === 'edit';
   const { t_i18n } = useFormatter();
   const { availableEntityTypes } = useSchema();
 
@@ -101,6 +109,26 @@ const PirCreationFormGeneralSettings = ({ pirType }: PirCreationFormGeneralSetti
           required
         />
       )}
+      {pirType === 'THREAT_LANDSCAPE' && isEdit && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div style={fieldSpacingContainerStyle}>
+              <Field
+                component={ComboboxField}
+                name="subject_types"
+                label={t_i18n('Flagged entity types')}
+                options={[...subjectTypeGroups.keys()]}
+                getOptionLabel={(type: string) => t_i18n(`entity_${type}`)}
+                multiple
+                disabled
+              />
+            </div>
+          </TooltipTrigger>
+          <TooltipContent>
+            {t_i18n("Flagged entity types can't be changed for this PIR type")}
+          </TooltipContent>
+        </Tooltip>
+      )}
       {pirType === 'THREAT_LANDSCAPE' && (
         <>
           <LocationField
@@ -123,6 +151,7 @@ const PirCreationFormGeneralSettings = ({ pirType }: PirCreationFormGeneralSetti
           label={t_i18n('Minimum confidence of the relationship')}
           containerStyle={fieldSpacingContainerStyle}
           helperText={t_i18n('Pir confidence...')}
+          disabled={isEdit}
         />
       </div>
     </>

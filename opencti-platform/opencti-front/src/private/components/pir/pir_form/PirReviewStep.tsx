@@ -18,9 +18,11 @@ import { Button, Icon, Text } from '@filigran/design-system';
 import { Box } from '@mui/material';
 import { alpha } from '@mui/material/styles';
 import { useFormatter } from '../../../../components/i18n';
+import { useAvailableFilterKeysForEntityTypes } from '../../../../utils/filters/filtersUtils';
 import PirCriteriaDisplay from '../PirCriteriaDisplay';
 import type { PirCreationFormData } from './pir-form-utils';
-import { criteriaInputToDisplay, itemsToCriteria, sentItemName } from './pir-items';
+import { criteriaInputToDisplay, itemsToCriteria, rulesWithUnavailableKeys, sentItemName } from './pir-items';
+import { ruleFilterEntityTypes } from './PirRuleField';
 import { PIR_LOOK_BACK_OPTIONS } from './PirCreationFormGeneralSettings';
 import { PirJoinDivider } from './PirItemCard';
 import { type PirScoringRuleFormData, staleScoringRules } from './pir-scoring-rules';
@@ -79,6 +81,10 @@ interface PirReviewStepProps {
  */
 const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps) => {
   const { t_i18n } = useFormatter();
+  // The items whose rules use filters the flagged types no longer offer (a flagged type was removed).
+  const availableKeys = useAvailableFilterKeysForEntityTypes(ruleFilterEntityTypes('entity', values.subject_types), true);
+  const unavailable = values.pir_type === 'THREAT_CUSTOM' ? rulesWithUnavailableKeys(values.items, availableKeys) : [];
+  const hasUnavailableKeys = (index: number) => unavailable.some((path) => path.startsWith(`items.${index}.`));
 
   const editButton = (onClick: () => void) => (
     <Button type="button" priority="tertiary" size="sm" startIcon={<Icon name="pencil" size={16} />} onClick={onClick}>
@@ -160,6 +166,11 @@ const PirReviewStep = ({ values, onEditItem, onEditGeneral }: PirReviewStepProps
                 {editButton(() => onEditItem(item.id))}
               </Box>
               <PirCriteriaDisplay criteria={criteriaInputToDisplay([criterion])} />
+              {hasUnavailableKeys(index) && (
+                <Text as="div" variant="content-caption">
+                  <Box component="span" sx={{ color: 'error.main' }}>{t_i18n('This rule uses filters the flagged entity types no longer offer: edit or remove them.')}</Box>
+                </Text>
+              )}
               <PirReviewScoringRules rules={item.scoring_rules} flaggedTypes={values.subject_types} />
             </Box>
           </React.Fragment>

@@ -13,19 +13,25 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import React from 'react';
-import { graphql, useFragment } from 'react-relay';
+import React, { Suspense, useMemo } from 'react';
+import { graphql, useFragment, useLazyLoadQuery } from 'react-relay';
+import { FormikHelpers } from 'formik';
 import Drawer from '@components/common/drawer/Drawer';
-import { PirEditionMutation } from './__generated__/PirEditionMutation.graphql';
-import { PirEditionFragment$key } from './__generated__/PirEditionFragment.graphql';
 import { useFormatter } from '../../../../components/i18n';
-import PirEditionForm, { PirEditionFormInputKeys } from './PirEditionForm';
+import Loader, { LoaderVariant } from '../../../../components/Loader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
+import { PirEditionUpdateMutation } from './__generated__/PirEditionUpdateMutation.graphql';
+import { PirEditionFragment$data, PirEditionFragment$key } from './__generated__/PirEditionFragment.graphql';
+import { PirEditionTargetsQuery } from './__generated__/PirEditionTargetsQuery.graphql';
+import { PirCreationFormData, pirFormDataToUpdateInput, pirReferencedIds, type PirTargets, pirToFormData } from './pir-form-utils';
+import PirCreationForm from './PirCreationForm';
 
-const pirEditMutation = graphql`
-  mutation PirEditionMutation($id: ID!, $input: [EditInput!]!) {
-    pirFieldPatch(id: $id, input: $input) {
+const pirUpdateMutation = graphql`
+  mutation PirEditionUpdateMutation($id: ID!, $input: PirUpdateInput!) {
+    pirUpdate(id: $id, input: $input) {
       ...PirEditionFragment
+      ...PirHeaderFragment
+      ...PirOverviewDetailsFragment
     }
   }
 `;
@@ -35,8 +41,99 @@ const editionFragment = graphql`
     id
     name
     description
+    pir_type
+    pir_rescan_days
+    pir_filters
+    pir_criteria {
+      id
+      name
+      weight
+      subject_types
+      mode
+      rules {
+        name
+        kind
+        subject_side
+        filters
+      }
+      scoring_rules {
+        id
+        points
+        applies_to_type
+        condition {
+          kind
+          filters
+          relationship_type
+          direction
+          intermediate_type
+          second_relationship_type
+          target_ids
+        }
+      }
+    }
+    pir_rescan {
+      status
+    }
   }
 `;
+
+// The entities the PIR names by id (targeted sectors and locations, ends of the scoring rules), resolved at once.
+const targetsQuery = graphql`
+  query PirEditionTargetsQuery($filters: FilterGroup, $count: Int) {
+    stixCoreObjects(filters: $filters, first: $count) {
+      edges {
+        node {
+          id
+          entity_type
+          representative {
+            main
+          }
+        }
+      }
+    }
+  }
+`;
+
+interface PirEditionFormProps {
+  pir: PirEditionFragment$data;
+  onCancel: () => void;
+  onSubmit: (initial: PirCreationFormData, data: PirCreationFormData, helpers: FormikHelpers<PirCreationFormData>) => void;
+}
+
+/**
+ * The edit form, prefilled from the PIR with the names and types of the entities it names by id.
+ *
+ * @param props.pir The PIR.
+ * @param props.targets The names and types of the entities the PIR names by id.
+ * @param props.onCancel Closes the form without saving.
+ * @param props.onSubmit Receives the loaded and the edited form data.
+ */
+const PirEditionFormWithTargets = ({ pir, targets, onCancel, onSubmit }: PirEditionFormProps & { targets: PirTargets }) => {
+  const initialValues = useMemo(() => pirToFormData(pir, targets), [pir, targets]);
+  return (
+    <PirCreationForm
+      mode="edit"
+      initialValues={initialValues}
+      onCancel={onCancel}
+      onSubmit={(data, helpers) => onSubmit(initialValues, data, helpers)}
+    />
+  );
+};
+
+/**
+ * Resolves the entities the PIR names by id in one query, then shows the edit form.
+ *
+ * @param props.ids The ids to resolve, at least one.
+ */
+const PirEditionTargetsLoader = ({ ids, ...props }: PirEditionFormProps & { ids: string[] }) => {
+  const data = useLazyLoadQuery<PirEditionTargetsQuery>(targetsQuery, {
+    filters: { mode: 'and', filterGroups: [], filters: [{ key: ['ids'], values: ids }] },
+    count: ids.length,
+  }, { fetchPolicy: 'network-only' });
+  const targets = useMemo(() => Object.fromEntries((data.stixCoreObjects?.edges ?? [])
+    .map(({ node }) => [node.id, { label: node.representative.main, type: node.entity_type }])), [data]);
+  return <PirEditionFormWithTargets {...props} targets={targets} />;
+};
 
 interface PirEditionProps {
   isOpen: boolean;
@@ -44,6 +141,14 @@ interface PirEditionProps {
   data: PirEditionFragment$key;
 }
 
+/**
+ * Drawer editing a PIR with the steps of its creation, its type left out: general settings, criteria of a custom PIR,
+ * scoring and review. Closing it without saving changes nothing; a failed save keeps it open with the input.
+ *
+ * @param props.isOpen The drawer is open.
+ * @param props.onClose Closes the drawer.
+ * @param props.data The PIR.
+ */
 const PirEdition = ({
   data,
   isOpen,
@@ -51,17 +156,25 @@ const PirEdition = ({
 }: PirEditionProps) => {
   const { t_i18n } = useFormatter();
   const pir = useFragment(editionFragment, data);
+  const ids = useMemo(() => pirReferencedIds(pir), [pir]);
 
-  const [editMutation] = useApiMutation<PirEditionMutation>(
-    pirEditMutation,
+  const [updateMutation] = useApiMutation<PirEditionUpdateMutation>(
+    pirUpdateMutation,
     undefined,
     { successMessage: `${t_i18n('entity_Pir')} ${t_i18n('successfully updated')}` },
   );
 
-  const onEdit = (field: PirEditionFormInputKeys, value: unknown) => {
-    const input: { key: string; value: [unknown] } = { key: field, value: [value] };
-    editMutation({
-      variables: { id: pir.id, input: [input] },
+  const submit = (initial: PirCreationFormData, values: PirCreationFormData, { setSubmitting }: FormikHelpers<PirCreationFormData>) => {
+    updateMutation({
+      variables: { id: pir.id, input: pirFormDataToUpdateInput(initial, values) },
+      onCompleted: () => {
+        setSubmitting(false);
+        onClose();
+      },
+      // The error is notified by useApiMutation: the drawer stays open with the input, Save can be tried again.
+      onError: () => {
+        setSubmitting(false);
+      },
     });
   };
 
@@ -70,8 +183,16 @@ const PirEdition = ({
       title={t_i18n('Update a PIR')}
       open={isOpen}
       onClose={onClose}
+      size="large"
+      disableBackdropClose
     >
-      <PirEditionForm onSubmitField={onEdit} pir={pir} />
+      {({ onClose: close }) => (
+        <Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
+          {ids.length > 0
+            ? <PirEditionTargetsLoader pir={pir} ids={ids} onCancel={close} onSubmit={submit} />
+            : <PirEditionFormWithTargets pir={pir} targets={{}} onCancel={close} onSubmit={submit} />}
+        </Suspense>
+      )}
     </Drawer>
   );
 };

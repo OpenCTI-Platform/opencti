@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import type { PirItemFormData, PirRuleFormData } from './pir-form-utils';
 import { emptyScoringRule } from './pir-scoring-rules';
-import { criteriaToItems, defaultItemName, filterSummary, itemsToCriteria, criteriaInputToDisplay, newPirItem, PIR_ITEM_MAX_NAME_LENGTH, validateItems } from './pir-items';
+import {
+  criteriaToItems,
+  defaultItemName,
+  filterSummary,
+  itemsToCriteria,
+  criteriaInputToDisplay,
+  newPirItem,
+  PIR_ITEM_MAX_NAME_LENGTH,
+  rulesWithUnavailableKeys,
+  validateItems,
+} from './pir-items';
 
 const T1486 = 't1486-id';
 const T1490 = 't1490-id';
@@ -252,5 +262,32 @@ describe('criteriaInputToDisplay', () => {
     expect(display.subject_types).toEqual(['Campaign']);
     expect(display.rules?.map((rule) => rule.subject_side)).toEqual(criteria[0].rules.map((rule) => rule.subject_side));
     expect(display.rules?.map((rule) => JSON.parse(rule.filters))).toEqual(criteria[0].rules.map((rule) => JSON.parse(JSON.stringify(rule.filters))));
+  });
+});
+
+describe('rulesWithUnavailableKeys()', () => {
+  const entityRule = (filters: FilterGroup): PirRuleFormData => ({ kind: 'entity', filters });
+  const item = (id: string, rules: PirRuleFormData[]) => ({ ...newPirItem(rules.length > 1 ? 'group' : 'rule'), id, rules });
+
+  it('returns nothing when every key is available', () => {
+    const items = [item('a', [entityRule(group([['malware_types', ['ransomware']], ['entity_type', ['Malware']]]))])];
+    expect(rulesWithUnavailableKeys(items, ['malware_types', 'entity_type'])).toEqual([]);
+  });
+
+  it('returns the filters path of the entity rules using a key no longer available, nested groups included', () => {
+    const nested: FilterGroup = { ...group([['name', ['x']]]), filterGroups: [group([['malware_types', ['ransomware']]])] };
+    const items = [
+      item('a', [entityRule(group([['name', ['x']]]))]),
+      item('b', [entityRule(group([['name', ['x']]])), entityRule(nested)]),
+    ];
+    expect(rulesWithUnavailableKeys(items, ['name'])).toEqual(['items.1.rules.1.filters']);
+  });
+
+  it('leaves relationship and container rules alone: their keys do not depend on the flagged types', () => {
+    const items = [item('a', [
+      { kind: 'relationship', subject_side: 'from', filters: group([['relationship_type', ['uses']]]) },
+      { kind: 'container', filters: group([['report_types', ['threat-report']]]) },
+    ])];
+    expect(rulesWithUnavailableKeys(items, [])).toEqual([]);
   });
 });

@@ -7223,5 +7223,8 @@
   "pir_verb_targets": "cible",
   "pir_verb_uses": "utilise",
   "This scoring rule no longer applies to the flagged entity types: edit or remove it.": "This scoring rule no longer applies to the flagged entity types: edit or remove it.",
-  "Enter a whole number other than 0": "Enter a whole number other than 0"
+  "Enter a whole number other than 0": "Enter a whole number other than 0",
+  "Flagged entity types can't be changed for this PIR type": "Les types d'entités signalés ne peuvent pas être modifiés pour ce type de PIR",
+  "Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.": "L'enregistrement analysera les {n} derniers jours pour trouver des correspondances et retirera celles qui ne s'appliquent plus.",
+  "This rule uses filters the flagged entity types no longer offer: edit or remove them.": "Cette règle utilise des filtres que les types d'entités signalés ne proposent plus : modifiez-les ou supprimez-les."
 }

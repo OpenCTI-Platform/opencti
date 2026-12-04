@@ -87,6 +87,7 @@ export const threatLandscapeToCriteria = (
 ];
 
 interface StoredThreatLandscapeCriterion {
+  readonly name?: string | null;
   readonly weight?: number | null;
   readonly rules?: ReadonlyArray<{ readonly filters: string }> | null;
   readonly scoring_rules?: readonly PirScoringRuleData[] | null;
@@ -97,15 +98,18 @@ interface StoredThreatLandscapeCriterion {
  * as JSON strings). A criterion whose rule names no target is ignored.
  *
  * @param criteria The stored criteria.
- * @returns The ids of the sectors and of the locations, in the order of the criteria, and the weight and scoring
- * rules of each, by its id.
+ * @param targets The names and types of the entities the scoring rules link to, by id.
+ * @returns The ids of the sectors and of the locations, in the order of the criteria, the weight and scoring rules of
+ * each, and the name of its criterion, by its id.
  */
 export const criteriaToThreatLandscape = (
   criteria: ReadonlyArray<StoredThreatLandscapeCriterion>,
-): { sectorIds: string[]; locationIds: string[]; scoring: Record<string, PirCriterionScoringFormData> } => {
+  targets: Readonly<Record<string, { label: string; type: string }>> = {},
+): { sectorIds: string[]; locationIds: string[]; scoring: Record<string, PirCriterionScoringFormData>; names: Record<string, string> } => {
   const sectorIds: string[] = [];
   const locationIds: string[] = [];
   const scoring: Record<string, PirCriterionScoringFormData> = {};
+  const names: Record<string, string> = {};
   criteria.forEach((criterion) => {
     const [rule] = criterion.rules ?? [];
     if (!rule) {
@@ -127,8 +131,11 @@ export const criteriaToThreatLandscape = (
     }
     scoring[targetId] = {
       weight: criterion.weight ?? 1,
-      scoring_rules: (criterion.scoring_rules ?? []).map((rule) => inputToScoringRule(rule)),
+      scoring_rules: (criterion.scoring_rules ?? []).map((rule) => inputToScoringRule(rule, targets)),
     };
+    if (criterion.name) {
+      names[targetId] = criterion.name;
+    }
   });
-  return { sectorIds, locationIds, scoring };
+  return { sectorIds, locationIds, scoring, names };
 };

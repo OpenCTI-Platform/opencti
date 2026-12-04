@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
-import { findDeeperPirCondition, hasDynamicRegardingOfWithCondition, PirCreationFormData, pirFormDataToMutationInput } from './pir-form-utils';
+import {
+  findDeeperPirCondition,
+  hasDynamicRegardingOfWithCondition,
+  hasRecheckChanges,
+  PirCreationFormData,
+  pirReferencedIds,
+  pirToFormData,
+  pirFormDataToMutationInput,
+  pirFormDataToUpdateInput,
+} from './pir-form-utils';
 import { threatLandscapeToCriteria } from './pir-threat-landscape';
 
 describe('PIR form utils', () => {
@@ -348,5 +357,190 @@ describe('PIR form utils: second step refusals', () => {
 
       allowed.forEach((filters) => expect(findDeeperPirCondition(filters)).toBeNull());
     });
+  });
+});
+
+describe('PIR edit', () => {
+  const custom: PirCreationFormData = {
+    pir_type: 'THREAT_CUSTOM',
+    name: 'Ransomware',
+    description: 'Ransomware threats',
+    pir_rescan_days: 30,
+    confidence: 60,
+    subject_types: ['Malware', 'Intrusion-Set'],
+    sectors: [],
+    locations: [],
+    tl_scoring: {},
+    items: [{
+      id: 'item-1',
+      kind: 'rule',
+      name: 'Ransomware',
+      renamed: true,
+      weight: 2,
+      mode: 'and',
+      scoring_rules: [],
+      rules: [{
+        kind: 'entity',
+        filters: {
+          id: 'group-1',
+          mode: 'and',
+          filters: [{ id: 'filter-1', key: 'malware_types', values: ['ransomware'], operator: 'eq', mode: 'or' }],
+          filterGroups: [],
+        },
+      }],
+    }],
+  };
+
+  const landscape: PirCreationFormData = {
+    ...custom,
+    pir_type: 'THREAT_LANDSCAPE',
+    subject_types: [],
+    items: [],
+    sectors: [{ value: 'finance-id', label: 'Finance', type: 'Sector' }],
+    locations: [{ value: 'france-id', label: 'France', type: 'Country' }],
+    tl_scoring: { 'finance-id': { weight: 2, scoring_rules: [] } },
+  };
+
+  describe('hasRecheckChanges()', () => {
+    it('is false when only the name and the description change', () => {
+      expect(hasRecheckChanges(custom, { ...custom, name: 'Other name', description: 'Other description' })).toBe(false);
+      expect(hasRecheckChanges(landscape, { ...landscape, name: 'Other name', description: '' })).toBe(false);
+    });
+
+    it('is false when the filters only get new frontend ids', () => {
+      const regenerated = {
+        ...custom,
+        items: [{
+          ...custom.items[0],
+          rules: [{ ...custom.items[0].rules[0], filters: { ...custom.items[0].rules[0].filters, id: 'other-group-id' } }],
+        }],
+      };
+      expect(hasRecheckChanges(custom, regenerated)).toBe(false);
+    });
+
+    it('is true when the look-back period changes', () => {
+      expect(hasRecheckChanges(custom, { ...custom, pir_rescan_days: 182 })).toBe(true);
+    });
+
+    it('is true when the flagged types change', () => {
+      expect(hasRecheckChanges(custom, { ...custom, subject_types: ['Malware'] })).toBe(true);
+    });
+
+    it('is true when a criterion changes', () => {
+      expect(hasRecheckChanges(custom, { ...custom, items: [{ ...custom.items[0], weight: 3 }] })).toBe(true);
+      expect(hasRecheckChanges(custom, { ...custom, items: [] })).toBe(true);
+    });
+
+    it('is true when a targeted sector or location changes', () => {
+      expect(hasRecheckChanges(landscape, { ...landscape, locations: [] })).toBe(true);
+      expect(hasRecheckChanges(landscape, { ...landscape, tl_scoring: { 'finance-id': { weight: 3, scoring_rules: [] } } })).toBe(true);
+    });
+  });
+
+  describe('pirFormDataToUpdateInput()', () => {
+    it('sends only the name and the description when nothing else changed', () => {
+      expect(pirFormDataToUpdateInput(custom, { ...custom, name: 'Other name', description: '' })).toEqual({
+        name: 'Other name',
+        description: '',
+      });
+    });
+
+    it('sends the look-back period alone when only it changed', () => {
+      expect(pirFormDataToUpdateInput(custom, { ...custom, pir_rescan_days: 1 })).toEqual({
+        name: 'Ransomware',
+        description: 'Ransomware threats',
+        pir_rescan_days: 1,
+      });
+    });
+
+    it('sends the criteria, ids kept, when they changed', () => {
+      const changed = { ...custom, subject_types: ['Malware'] };
+      const input = pirFormDataToUpdateInput(custom, changed);
+      expect(Object.keys(input).sort()).toEqual(['description', 'name', 'pir_criteria']);
+      expect(input.pir_criteria).toEqual(pirFormDataToMutationInput(changed).pir_criteria);
+      expect(input.pir_criteria?.[0].id).toEqual('item-1');
+    });
+  });
+});
+
+describe('pirToFormData()', () => {
+  const targetsRule = (id: string, type: string) => ({
+    kind: 'relationship',
+    subject_side: 'from',
+    name: null,
+    filters: JSON.stringify({
+      mode: 'and',
+      filterGroups: [],
+      filters: [
+        { key: ['entity_type'], values: ['targets'], operator: 'eq', mode: 'or' },
+        { key: ['toId'], values: [id], operator: 'eq', mode: 'or' },
+        { key: ['toTypes'], values: [type], operator: 'eq', mode: 'or' },
+      ],
+    }),
+  });
+  const linkRule = {
+    id: 'scoring-1',
+    points: 5,
+    applies_to_type: null,
+    condition: { kind: 'link', filters: null, relationship_type: 'uses', direction: 'from', intermediate_type: null, second_relationship_type: null, target_ids: ['tool-id'] },
+  };
+  const pirFilters = JSON.stringify({ mode: 'and', filterGroups: [], filters: [{ key: ['confidence'], values: ['75'], operator: 'gte', mode: 'or' }] });
+  const targets = {
+    'finance-id': { label: 'Finance', type: 'Sector' },
+    'tool-id': { label: 'Cobalt Strike', type: 'Tool' },
+  };
+
+  it('reads a threat landscape PIR back: targets named, confidence, flagged types and scoring rule targets', () => {
+    const pir = {
+      name: 'Landscape',
+      description: null,
+      pir_type: 'THREAT_LANDSCAPE',
+      pir_rescan_days: 30,
+      pir_filters: pirFilters,
+      pir_criteria: [
+        { id: 'c-1', name: 'Finance', weight: 2, mode: 'and', subject_types: ['Malware'], rules: [targetsRule('finance-id', 'Sector')], scoring_rules: [linkRule] },
+        { id: 'c-2', name: 'France', weight: 1, mode: 'and', subject_types: ['Malware'], rules: [targetsRule('france-id', 'Location')], scoring_rules: [] },
+      ],
+    };
+    expect(pirReferencedIds(pir)).toEqual(['finance-id', 'france-id', 'tool-id']);
+    const data = pirToFormData(pir, targets);
+    expect(data).toMatchObject({
+      pir_type: 'THREAT_LANDSCAPE',
+      name: 'Landscape',
+      description: '',
+      pir_rescan_days: 30,
+      confidence: 75,
+      sectors: [{ value: 'finance-id', label: 'Finance', type: 'Sector' }],
+      // An entity the query did not resolve keeps the name of its criterion.
+      locations: [{ value: 'france-id', label: 'France', type: '' }],
+    });
+    expect(data.tl_scoring['finance-id'].weight).toEqual(2);
+    expect(data.tl_scoring['finance-id'].scoring_rules[0].ends).toEqual([{ value: 'tool-id', label: 'Cobalt Strike', type: 'Tool' }]);
+  });
+
+  it('reads a custom PIR back: items with ids, flagged types, scoring rule targets', () => {
+    const pir = {
+      name: 'Custom',
+      description: 'Desc',
+      pir_type: 'THREAT_CUSTOM',
+      pir_rescan_days: 1,
+      pir_filters: pirFilters,
+      pir_criteria: [{
+        id: 'c-1',
+        name: 'Ransomware',
+        weight: 3,
+        mode: 'and',
+        subject_types: ['Malware', 'Intrusion-Set'],
+        rules: [{ kind: 'entity', name: 'Ransomware', subject_side: null, filters: JSON.stringify({ mode: 'and', filterGroups: [], filters: [{ key: ['malware_types'], values: ['ransomware'], operator: 'eq', mode: 'or' }] }) }],
+        scoring_rules: [linkRule],
+      }],
+    };
+    expect(pirReferencedIds(pir)).toEqual(['tool-id']);
+    const data = pirToFormData(pir, targets);
+    expect(data).toMatchObject({ pir_type: 'THREAT_CUSTOM', subject_types: ['Malware', 'Intrusion-Set'], confidence: 75, pir_rescan_days: 1 });
+    expect(data.items.map(({ id, weight }) => ({ id, weight }))).toEqual([{ id: 'c-1', weight: 3 }]);
+    expect(data.items[0].scoring_rules[0].ends[0].label).toEqual('Cobalt Strike');
+    // Read back unchanged, the form sends the same criteria: no change detected.
+    expect(hasRecheckChanges(data, pirToFormData(pir, targets))).toBe(false);
   });
 });

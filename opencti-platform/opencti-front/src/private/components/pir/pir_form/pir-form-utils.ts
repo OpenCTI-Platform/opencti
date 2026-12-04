@@ -16,14 +16,10 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import type { FieldOption } from '../../../../utils/field';
 import { PirAddInput } from './__generated__/PirCreationMutation.graphql';
-import { itemsToCriteria } from './pir-items';
+import type { PirUpdateInput } from './__generated__/PirEditionUpdateMutation.graphql';
+import { criteriaToItems, itemsToCriteria, type PirCriterionData } from './pir-items';
 import type { PirScoringRuleFormData } from './pir-scoring-rules';
-import { threatLandscapeToCriteria } from './pir-threat-landscape';
-
-export interface PirEditionFormData {
-  name: string | null;
-  description: string | null;
-}
+import { criteriaToThreatLandscape, THREAT_LANDSCAPE_SUBJECT_TYPES, threatLandscapeToCriteria } from './pir-threat-landscape';
 
 export interface PirRuleFormData {
   kind: 'entity' | 'relationship' | 'container';
@@ -105,6 +101,148 @@ export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInp
       mode: 'or',
     }],
   },
+});
+
+// The names and types of entities, by id.
+export type PirTargets = Readonly<Record<string, { label: string; type: string }>>;
+
+// A stored PIR, as the edit form reads it (rule filters and PIR filters as JSON strings).
+export interface PirStoredData {
+  readonly name: string;
+  readonly description?: string | null;
+  readonly pir_type: string;
+  readonly pir_rescan_days: number;
+  readonly pir_filters: string;
+  readonly pir_criteria: ReadonlyArray<PirCriterionData & {
+    readonly subject_types: readonly string[];
+    readonly rules: ReadonlyArray<{ readonly kind: string; readonly name?: string | null; readonly subject_side?: string | null; readonly filters: string }>;
+  }>;
+}
+
+/**
+ * Lists the entities a stored PIR names by id: the targeted sectors and locations of a threat landscape PIR, and the
+ * entities its scoring rules link to. The edit form resolves their names and types.
+ *
+ * @param pir The stored PIR.
+ * @returns The ids, each once.
+ */
+export const pirReferencedIds = (pir: PirStoredData): string[] => {
+  const landscape = pir.pir_type === 'THREAT_LANDSCAPE'
+    ? criteriaToThreatLandscape(pir.pir_criteria)
+    : { sectorIds: [], locationIds: [] };
+  const scoringTargets = pir.pir_criteria.flatMap((criterion) => (criterion.scoring_rules ?? [])
+    .flatMap((rule) => rule.condition.target_ids ?? []));
+  return [...new Set([...landscape.sectorIds, ...landscape.locationIds, ...scoringTargets])];
+};
+
+/**
+ * Reads the minimum confidence back from the stored filters of a PIR.
+ *
+ * @param pirFilters The stored filters, as a JSON string.
+ * @returns The minimum confidence, 0 when the filters hold none.
+ */
+const storedConfidence = (pirFilters: string): number => {
+  try {
+    const parsed = JSON.parse(pirFilters) as { filters?: { key: string | string[]; values: unknown[] }[] };
+    const filter = (parsed?.filters ?? []).find(({ key }) => [key].flat().includes('confidence'));
+    const value = Number(filter?.values?.[0]);
+    return Number.isFinite(value) ? value : 0;
+  } catch {
+    return 0;
+  }
+};
+
+/**
+ * Reads a stored PIR back to the data of the form: the items of a custom PIR (ids kept), the targeted sectors and
+ * locations of a threat landscape PIR, their weights and scoring rules.
+ *
+ * @param pir The stored PIR.
+ * @param targets The names and types of the entities it names by id (see pirReferencedIds); an entity left unresolved
+ * keeps the name of its criterion, or its id.
+ * @returns The form data.
+ */
+export const pirToFormData = (pir: PirStoredData, targets: PirTargets = {}): PirCreationFormData => {
+  const base = {
+    name: pir.name,
+    description: pir.description ?? '',
+    pir_rescan_days: pir.pir_rescan_days,
+    confidence: storedConfidence(pir.pir_filters),
+  };
+  if (pir.pir_type === 'THREAT_LANDSCAPE') {
+    const { sectorIds, locationIds, scoring, names } = criteriaToThreatLandscape(pir.pir_criteria, targets);
+    const option = (id: string): FieldOption => ({ value: id, label: targets[id]?.label ?? names[id] ?? id, type: targets[id]?.type ?? '' });
+    return {
+      ...base,
+      pir_type: 'THREAT_LANDSCAPE',
+      // Shown, never changed: the flagged types of a threat landscape PIR are fixed.
+      subject_types: THREAT_LANDSCAPE_SUBJECT_TYPES,
+      sectors: sectorIds.map(option),
+      locations: locationIds.map(option),
+      items: [],
+      tl_scoring: scoring,
+    };
+  }
+  return {
+    ...base,
+    pir_type: 'THREAT_CUSTOM',
+    subject_types: [...new Set(pir.pir_criteria.flatMap((criterion) => criterion.subject_types))],
+    sectors: [],
+    locations: [],
+    items: criteriaToItems(pir.pir_criteria, targets),
+    tl_scoring: {},
+  };
+};
+
+/**
+ * The criteria of the form as the API receives them, for comparison: filters without their frontend ids, names as
+ * sent.
+ *
+ * @param data The form data.
+ * @returns The criteria input.
+ */
+const comparableCriteria = (data: PirCreationFormData): string => JSON.stringify(pirFormDataToMutationInput(data).pir_criteria);
+
+/**
+ * Tells if the criteria of the form (flagged types, sectors and locations, weights and scoring rules included)
+ * differ from the loaded ones.
+ *
+ * @param initial The form data of the loaded PIR.
+ * @param current The form data now.
+ * @returns True when they differ.
+ */
+const hasCriteriaChanges = (initial: PirCreationFormData, current: PirCreationFormData): boolean => {
+  return comparableCriteria(initial) !== comparableCriteria(current);
+};
+
+/**
+ * Tells if saving the edit of a PIR re-checks its look-back period: its criteria, flagged types or look-back period
+ * changed. The name and the description alone do not.
+ *
+ * @param initial The form data of the loaded PIR.
+ * @param current The form data now.
+ * @returns True when saving re-checks the look-back period.
+ */
+export const hasRecheckChanges = (initial: PirCreationFormData, current: PirCreationFormData): boolean => {
+  return Number(initial.pir_rescan_days) !== Number(current.pir_rescan_days) || hasCriteriaChanges(initial, current);
+};
+
+/**
+ * Transforms the data of the edit form to the update input of the API: the name and the description, and the
+ * look-back period and the criteria (ids kept) only when they changed, so that a rename does not re-check the PIR.
+ *
+ * @param initial The form data of the loaded PIR.
+ * @param data The form data to save.
+ * @returns The update input.
+ */
+export const pirFormDataToUpdateInput = (initial: PirCreationFormData, data: PirCreationFormData): PirUpdateInput => ({
+  name: data.name,
+  description: data.description,
+  ...(Number(initial.pir_rescan_days) !== Number(data.pir_rescan_days)
+    ? { pir_rescan_days: Number(data.pir_rescan_days) }
+    : {}),
+  ...(hasCriteriaChanges(initial, data)
+    ? { pir_criteria: pirFormDataToMutationInput(data).pir_criteria }
+    : {}),
 });
 
 // A filter as the form holds it (string key) or as the API input holds it (array of keys).
