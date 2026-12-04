@@ -16,10 +16,11 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import Button from '@common/button/Button';
 import { Alert } from '@filigran/design-system';
 import { Box, Stack } from '@mui/material';
-import { Form, Formik, FormikErrors, FormikHelpers, setIn } from 'formik';
-import React, { useState } from 'react';
+import { Form, Formik, FormikErrors, FormikHelpers, FormikProps, setIn } from 'formik';
+import React, { useRef, useState } from 'react';
 import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
+import { pirRecheckAlertText } from '../pir-page-utils';
 import useAuth from '../../../../utils/hooks/useAuth';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { getAvailableFilterKeysForEntityTypes, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
@@ -181,12 +182,17 @@ const PirCreationForm = ({
   // The item the review sent the user back to edit.
   const [focusItemId, setFocusItemId] = useState<string | null>(null);
 
+  const formikRef = useRef<FormikProps<PirCreationFormData>>(null);
+
   /**
-   * Opens a step, its errors hidden until the user tries to leave it.
+   * Opens a step, its errors hidden until the user tries to leave it. The errors and touched fields of the
+   * validation run to leave the previous step are cleared: they would show on the next step at the first blur.
    *
    * @param index The step to open.
    */
   const goToStep = (index: number) => {
+    formikRef.current?.setErrors({});
+    formikRef.current?.setTouched({}, false);
     setShowErrors(false);
     setFocusItemId(null);
     setStep(index);
@@ -299,6 +305,7 @@ const PirCreationForm = ({
 
   return (
     <Formik<PirCreationFormData>
+      innerRef={formikRef}
       validationSchema={validation}
       // The items need at least one rule, and filters in each rule; Formik merges these errors with the schema ones.
       // The weights of the scoring step are integers of at least 1, and its saved scoring rules still apply.
@@ -334,9 +341,7 @@ const PirCreationForm = ({
           ? (
               <Alert
                 severity="warning"
-                title={Number(values.pir_rescan_days) === 0
-                  ? t_i18n('Saving will check for matches from now on, and remove matches that no longer apply.')
-                  : t_i18n('Saving will look back over the last {n} days to find matches, and remove matches that no longer apply.', { values: { n: Number(values.pir_rescan_days) } })}
+                title={pirRecheckAlertText(Number(values.pir_rescan_days), t_i18n)}
                 style={{ marginTop: 16 }}
               />
             )
