@@ -28,7 +28,7 @@ inputs:
   retry_on_failure:
     description: "Run the build a second time, one minute later, if it fails (transient network or index errors)"
     required: false
-    default: "false"
+    default: "true"
 
 runs:
   using: "composite"

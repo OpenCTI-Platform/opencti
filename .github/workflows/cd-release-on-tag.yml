@@ -442,7 +442,6 @@ jobs:
           docker_image_suffix: ${{ matrix.suffix }}
           platform: linux/${{ matrix.arch }}
           artifact_suffix: -${{ matrix.arch }}
-          retry_on_failure: "true"
 
   build-worker:
     name: Build worker (${{ matrix.variant }}, ${{ matrix.arch }})
@@ -473,7 +472,6 @@ jobs:
           docker_image_suffix: ${{ matrix.suffix }}
           platform: linux/${{ matrix.arch }}
           artifact_suffix: -${{ matrix.arch }}
-          retry_on_failure: "true"
 
   # -----------------------
   # Platform tarballs (GitHub release assets)
@@ -508,7 +506,6 @@ jobs:
           connectors_ref: ${{ needs.validate.outputs.tag }}
           include_docker: "false"
           archive_name: opencti-${{ needs.validate.outputs.tag }}.tar.gz
-          retry_on_failure: "true"
 
       - name: Build tarball (musl)
         if: matrix.variant == 'musl'
@@ -519,7 +516,6 @@ jobs:
           connectors_ref: ${{ needs.validate.outputs.tag }}
           include_docker: "false"
           archive_name: opencti-${{ needs.validate.outputs.tag }}_musl.tar.gz
-          retry_on_failure: "true"
 
       - name: Check tarball content
         env:
