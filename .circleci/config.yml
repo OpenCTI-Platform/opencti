@@ -507,7 +507,6 @@ jobs:
           template: basic_success_1
 
 workflows:
-  # Release tags are built and published by GitHub Actions: cd-release-on-tag.yml here, publish-opencti-release.yml in OpenCTI-Platform/release
   opencti:
     jobs:
 # Prepare and deploy client-python before building opencti
