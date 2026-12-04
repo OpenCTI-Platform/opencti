@@ -28,6 +28,7 @@ import { computeLoaders } from './httpAuthenticatedContext';
 import { buildGraphqlUploadOptions, buildRateLimiterOptions, DEFAULT_MAX_UPLOAD_FILE_SIZE, DEFAULT_MAX_UPLOAD_FILES } from './httpUtils';
 import { checkDraftInContext } from './httpServer-draft';
 import { getMaxPayloadBodySize } from './httpConfig';
+import { configureTrustedProxies } from './httpTrustProxy';
 import ipWhitelistMiddleware from './ipWhitelistMiddleware';
 
 const MIN_20 = 20 * 60 * 1000;
@@ -93,6 +94,8 @@ const createHttpServer = async () => {
   const app = express();
   // Disable the X-Powered-By header to avoid leaking framework information.
   app.disable('x-powered-by');
+  // Trusted proxies before every middleware and route reading the client IP address, protocol or host
+  configureTrustedProxies(app);
   // Rate limiter must be first registered so it applies to all requests including /graphql
   // Even before session so it avoid creating session on rate limited requests.
   app.use(rateLimit(buildRateLimiterOptions()));
