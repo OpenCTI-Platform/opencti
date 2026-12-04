@@ -15,14 +15,15 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import Button from '@common/button/Button';
 import { Box, Stack } from '@mui/material';
-import { Form, Formik, FormikErrors, FormikHelpers } from 'formik';
+import { Form, Formik, FormikErrors, FormikHelpers, setIn } from 'formik';
 import React, { useState } from 'react';
 import * as Yup from 'yup';
 import { useFormatter } from '../../../../components/i18n';
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
-import { isFilterGroupNotEmpty, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
-import { emptyPirCriterionFormData, findDeeperPirCondition, hasDynamicRegardingOfWithCondition, PirCreationFormData, PirFormType } from './pir-form-utils';
-import PirCreationFormCriteria from './PirCreationFormCriteria';
+import { normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
+import { findDeeperPirCondition, hasDynamicRegardingOfWithCondition, PirCreationFormData, PirFormType } from './pir-form-utils';
+import { newPirItem, validateItems } from './pir-items';
+import PirCriteriaStep from './PirCriteriaStep';
 import PirCreationFormGeneralSettings from './PirCreationFormGeneralSettings';
 import PirCreationFormStepper from './PirCreationFormStepper';
 import PirTypeChoice from './PirTypeChoice';
@@ -52,10 +53,10 @@ const stepFields = (step: PirCreationStep, pirType: PirFormType): (keyof PirCrea
   if (step === 'general') {
     return pirType === 'THREAT_LANDSCAPE'
       ? ['name', 'description', 'pir_rescan_days', 'sectors', 'locations', 'confidence']
-      : ['name', 'description', 'pir_rescan_days', 'subject_types'];
+      : ['name', 'description', 'pir_rescan_days', 'subject_types', 'confidence'];
   }
   if (step === 'criteria') {
-    return ['confidence', 'criteria'];
+    return ['items'];
   }
   return ['pir_type'];
 };
@@ -66,8 +67,8 @@ interface PirCreationFormProps {
 }
 
 /**
- * Form creating a PIR, step by step: its type, its general settings (the targets of a threat landscape PIR
- * included), then the minimum confidence and the criteria of a custom PIR. The errors of a step show once the user
+ * Form creating a PIR, step by step: its type, its general settings (the targets of a threat landscape PIR and the
+ * flagged types of a custom PIR included), then the rules and groups of rules of a custom PIR. The errors of a step show once the user
  * tried to leave it.
  *
  * @param props.onCancel Closes the form without creating anything.
@@ -92,17 +93,8 @@ const PirCreationForm = ({
     setStep(index);
   };
 
-  const criteriaValidation = Yup.array().of(Yup.object().shape({
-    weight: Yup.number()
-      .integer()
-      .min(1)
-      .required(t_i18n('This field is required')),
-    subject_types: Yup.array()
-      .of(Yup.string())
-      .min(1, t_i18n('This field is required')),
-    mode: Yup.string()
-      .oneOf(['and', 'or'])
-      .required(t_i18n('This field is required')),
+  // The rules of the items: empty filters and an empty list are checked by validateItems.
+  const itemsValidation = Yup.array().of(Yup.object().shape({
     rules: Yup.array().of(Yup.object().shape({
       kind: Yup.string()
         .oneOf(['entity', 'relationship', 'container'])
@@ -112,11 +104,7 @@ const PirCreationForm = ({
         then: (schema) => schema.oneOf(['from', 'to']).required(t_i18n('This field is required')),
         otherwise: (schema) => schema.notRequired(),
       }),
-      filters: Yup.mixed<FilterGroup>().test(
-        'filters-not-empty',
-        t_i18n('At least one filter is required'),
-        (filters) => isFilterGroupNotEmpty(filters),
-      ).test({
+      filters: Yup.mixed<FilterGroup>().test({
         name: 'filters-not-too-deep',
         /**
            * Refuses, like the API does and in the same order, a rule with a dynamicRegardingOf holding a condition on
@@ -128,8 +116,8 @@ const PirCreationForm = ({
         test: function testFiltersDepth(filters) {
           // Same input as the one sent to the API: empty filters and groups do not count.
           const inputFilters = normalizeFilterGroupForBackend(filters);
-          // Path looks like `criteria[1].rules[0].filters`, the criterion position is 1-based.
-          const criterionPosition = Number(/criteria\[(\d+)\]/.exec(this.path)?.[1] ?? 0) + 1;
+          // Path looks like `items[1].rules[0].filters`, the criterion position is 1-based.
+          const criterionPosition = Number(/items\[(\d+)\]/.exec(this.path)?.[1] ?? 0) + 1;
 
           if (hasDynamicRegardingOfWithCondition(inputFilters)) {
             return this.createError({
@@ -157,8 +145,14 @@ const PirCreationForm = ({
           });
         },
       }),
-    })).min(1, t_i18n('At least one rule is required')),
-  })).min(1, t_i18n('At least one criterion is required'));
+    })),
+  }));
+
+  // The messages of validateItems, translated (literal keys, kept by the extraction of the translations).
+  const itemMessages: Record<string, string> = {
+    'Add at least one rule': t_i18n('Add at least one rule'),
+    'Add filters': t_i18n('Add filters'),
+  };
 
   const atLeastOneTarget = t_i18n('At least 1 location or 1 sector is required');
   const validation = Yup.object().shape({
@@ -183,9 +177,9 @@ const PirCreationForm = ({
       then: (schema) => schema.min(1, atLeastOneTarget),
       otherwise: (schema) => schema.notRequired(),
     }),
-    criteria: Yup.array().when('pir_type', {
+    items: Yup.array().when('pir_type', {
       is: 'THREAT_CUSTOM',
-      then: () => criteriaValidation,
+      then: () => itemsValidation,
       otherwise: (schema) => schema.notRequired(),
     }),
   }, [['sectors', 'locations']]);
@@ -199,20 +193,25 @@ const PirCreationForm = ({
     subject_types: [],
     sectors: [],
     locations: [],
-    criteria: [emptyPirCriterionFormData()],
-    items: [],
+    // The criteria step starts with one empty rule.
+    items: [newPirItem('rule')],
   };
 
   return (
     <Formik<PirCreationFormData>
       validationSchema={validation}
+      // The items need at least one rule, and filters in each rule; Formik merges these errors with the schema ones.
+      validate={(values) => (values.pir_type === 'THREAT_CUSTOM'
+        ? Object.entries(validateItems(values.items))
+            .reduce<FormikErrors<PirCreationFormData>>((errors, [path, message]) => setIn(errors, path, itemMessages[message] ?? message), {})
+        : {})}
       initialValues={initialValues}
       onSubmit={onSubmit}
       // Errors show once the user tried to leave the step, then follow the changes.
       validateOnBlur={false}
       validateOnChange={showErrors}
     >
-      {({ values, isSubmitting, validateForm, setTouched, setFieldValue, submitForm }) => {
+      {({ values, isSubmitting, validateForm, setTouched, submitForm }) => {
         const steps = PIR_STEPS[values.pir_type];
         const currentStep = steps[step];
         const isLastStep = step === steps.length - 1;
@@ -236,12 +235,6 @@ const PirCreationForm = ({
         const next = async () => {
           if (!checkStep(await validateForm())) {
             return;
-          }
-          if (currentStep === 'general' && values.pir_type === 'THREAT_CUSTOM') {
-            // A criterion without subject types flags the types of the PIR.
-            await setFieldValue('criteria', values.criteria.map((criterion) => (criterion.subject_types.length > 0
-              ? criterion
-              : { ...criterion, subject_types: values.subject_types })), false);
           }
           goToStep(step + 1);
         };
@@ -270,7 +263,7 @@ const PirCreationForm = ({
               <Form>
                 {currentStep === 'type' && <PirTypeChoice />}
                 {currentStep === 'general' && <PirCreationFormGeneralSettings pirType={values.pir_type} />}
-                {currentStep === 'criteria' && <PirCreationFormCriteria />}
+                {currentStep === 'criteria' && <PirCriteriaStep showErrors={showErrors} />}
               </Form>
             </Stack>
 

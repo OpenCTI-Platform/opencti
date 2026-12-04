@@ -26,7 +26,7 @@ import useFiltersState from '../../../../utils/filters/useFiltersState';
 import Filters from '../../common/lists/Filters';
 import { PirCreationFormData, PirRuleFormData } from './pir-form-utils';
 
-const RELATIONSHIP_TYPES = ['stix-core-relationship', 'stix-sighting-relationship'];
+export const RELATIONSHIP_TYPES = ['stix-core-relationship', 'stix-sighting-relationship'];
 const CONTAINER_TYPES = ['Container'];
 const DEFAULT_ENTITY_TYPES = ['Stix-Core-Object'];
 
@@ -36,10 +36,10 @@ const DEFAULT_ENTITY_TYPES = ['Stix-Core-Object'];
  * and the containers for a container rule.
  *
  * @param kind Kind of the rule.
- * @param subjectTypes Subject types of the criterion holding the rule.
+ * @param subjectTypes The flagged entity types of the PIR.
  * @returns The entity types of the rule's filters.
  */
-const ruleFilterEntityTypes = (
+export const ruleFilterEntityTypes = (
   kind: PirRuleFormData['kind'],
   subjectTypes: string[],
 ): string[] => {
@@ -53,21 +53,24 @@ const ruleFilterEntityTypes = (
 interface PirRuleFieldProps {
   name: string;
   subjectTypes: string[];
+  showErrors: boolean;
   onRemove?: () => void;
 }
 
 /**
- * One rule of a criterion: its kind, its subject side for a relationship rule, and its filter group.
+ * One rule of an item of the criteria step: its kind, its subject side for a relationship rule, and its filter group.
  * The filter group lives in a filters state and is copied into Formik on every change,
  * so the form only holds plain data.
  *
- * @param props.name Formik path of the rule, e.g. `criteria.0.rules.1`.
- * @param props.subjectTypes Subject types of the criterion, used for the keys of an entity rule.
+ * @param props.name Formik path of the rule, e.g. `items.0.rules.1`.
+ * @param props.subjectTypes The flagged entity types of the PIR, used for the keys of an entity rule.
+ * @param props.showErrors The user tried to leave the step: the error of the filters shows.
  * @param props.onRemove Removes the rule, the remove button is hidden when not given.
  */
 const PirRuleField = ({
   name,
   subjectTypes,
+  showErrors,
   onRemove,
 }: PirRuleFieldProps) => {
   const { t_i18n } = useFormatter();
@@ -108,9 +111,6 @@ const PirRuleField = ({
         display: 'flex',
         flexDirection: 'column',
         gap: 1,
-        paddingLeft: 2,
-        borderLeft: '2px solid',
-        borderColor: 'divider',
       }}
     >
       <Box
@@ -172,7 +172,7 @@ const PirRuleField = ({
         searchContext={searchContext}
         redirection
       />
-      {filtersMeta.error && (
+      {showErrors && typeof filtersMeta.error === 'string' && (
         <FormHelperText error>
           {filtersMeta.error}
         </FormHelperText>

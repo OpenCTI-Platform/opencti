@@ -14,12 +14,14 @@ describe('PIR form utils', () => {
       subject_types: ['Malware'],
       sectors: [],
       locations: [],
-      items: [],
-      criteria: [
+      items: [
         {
+          id: 'item-1',
+          kind: 'group',
+          name: 'Ransomware use',
+          renamed: true,
           weight: 2,
-          subject_types: ['Malware'],
-          mode: 'or',
+          scoring_rules: [],
           rules: [
             {
               kind: 'entity',
@@ -49,7 +51,7 @@ describe('PIR form utils', () => {
       ],
     };
 
-    it('pirFormDataToMutationInput maps the custom type, criteria, rules and confidence', () => {
+    it('pirFormDataToMutationInput maps the custom type, items, rules and confidence', () => {
       const input = pirFormDataToMutationInput(baseData);
 
       expect(input).toEqual({
@@ -59,9 +61,11 @@ describe('PIR form utils', () => {
         pir_rescan_days: 30,
         pir_criteria: [
           {
+            id: 'item-1',
+            name: 'Ransomware use',
             weight: 2,
             subject_types: ['Malware'],
-            mode: 'or',
+            mode: 'and',
             rules: [
               {
                 kind: 'entity',
@@ -129,10 +133,10 @@ describe('PIR form utils', () => {
     it('should not send a subject side on non relationship rules', () => {
       const input = pirFormDataToMutationInput({
         ...baseData,
-        criteria: [{
-          ...baseData.criteria[0],
+        items: [{
+          ...baseData.items[0],
           rules: [{
-            ...baseData.criteria[0].rules[0],
+            ...baseData.items[0].rules[0],
             subject_side: 'to',
           }],
         }],

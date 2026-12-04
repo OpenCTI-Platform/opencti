@@ -14,9 +14,9 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
-import { emptyFilterGroup, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import type { FieldOption } from '../../../../utils/field';
 import { PirAddInput } from './__generated__/PirCreationMutation.graphql';
+import { itemsToCriteria } from './pir-items';
 import { threatLandscapeToCriteria } from './pir-threat-landscape';
 
 export interface PirEditionFormData {
@@ -27,20 +27,15 @@ export interface PirEditionFormData {
 export interface PirRuleFormData {
   kind: 'entity' | 'relationship' | 'container';
   subject_side?: 'from' | 'to';
+  // The name of a rule of a group, following its filters.
+  name?: string;
   filters: FilterGroup;
-}
-
-export interface PirCriterionFormData {
-  weight: number;
-  subject_types: string[];
-  mode: 'and' | 'or';
-  rules: PirRuleFormData[];
 }
 
 // TODO Task 10: the scoring rule of an item, filled by the scoring step.
 export type PirScoringRuleFormData = Record<string, unknown>;
 
-// An item of the criteria step: a named rule, or a group of rules all needed (AND). Filled by Task 8.
+// An item of the criteria step: a named rule, or a group of rules all needed (AND). Each item is a criterion.
 export interface PirItemFormData {
   id: string;
   kind: 'rule' | 'group';
@@ -65,53 +60,13 @@ export interface PirCreationFormData {
   // Threat landscape PIR: the targeted sectors and locations, as the entity pickers hold them.
   sectors: FieldOption[];
   locations: FieldOption[];
-  // Custom PIR: the criteria of the current criteria step.
-  criteria: PirCriterionFormData[];
-  // Custom PIR: the items of the criteria step, used from Task 8 on.
+  // Custom PIR: the items of the criteria step.
   items: PirItemFormData[];
 }
 
 /**
- * Builds the form data of a new rule: an entity rule with no filter.
- *
- * @returns A rule ready to be pushed in the rules of a criterion.
- */
-export const emptyPirRuleFormData = (): PirRuleFormData => ({
-  kind: 'entity',
-  filters: emptyFilterGroup,
-});
-
-/**
- * Builds the form data of a new criterion: weight 1, no subject type, AND mode and one empty rule.
- *
- * @returns A criterion ready to be pushed in the criteria of the form.
- */
-export const emptyPirCriterionFormData = (): PirCriterionFormData => ({
-  weight: 1,
-  subject_types: [],
-  mode: 'and',
-  rules: [emptyPirRuleFormData()],
-});
-
-/**
- * Converts a rule of the form to the API input.
- * The filters are sent as objects (array keys, no frontend ids), and the subject side
- * only exists on relationship rules.
- *
- * @param rule Rule of the form.
- * @returns The rule input of the API.
- */
-const pirRuleFormDataToInput = (rule: PirRuleFormData): PirAddInput['pir_criteria'][number]['rules'][number] => ({
-  kind: rule.kind,
-  ...(rule.kind === 'relationship'
-    ? { subject_side: rule.subject_side }
-    : {}),
-  filters: normalizeFilterGroupForBackend(rule.filters),
-});
-
-/**
  * Transforms data of PIR creation form to API input: a threat landscape PIR gets one criterion per targeted sector
- * and location, a custom PIR the criteria of its criteria step.
+ * and location, a custom PIR one criterion per item of its criteria step, flagging the flagged types of the PIR.
  *
  * @param data Form data to convert.
  * @returns Object compatible with API format.
@@ -127,12 +82,7 @@ export const pirFormDataToMutationInput = (data: PirCreationFormData): PirAddInp
         data.locations.map(({ value }) => value),
         Object.fromEntries([...data.sectors, ...data.locations].map(({ value, label }) => [value, label])),
       )
-    : data.criteria.map((criterion) => ({
-        weight: Number(criterion.weight),
-        subject_types: criterion.subject_types,
-        mode: criterion.mode,
-        rules: criterion.rules.map(pirRuleFormDataToInput),
-      })),
+    : itemsToCriteria(data.items, data.subject_types),
   pir_filters: {
     mode: 'and',
     filterGroups: [],

@@ -32,8 +32,8 @@ interface PirCreationFormGeneralSettingsProps {
 }
 
 /**
- * General settings step of the PIR creation form: name, description and rescan period, then the flagged entity
- * types of a custom PIR, or the targeted locations and sectors and the minimum confidence of a threat landscape PIR.
+ * General settings step of the PIR creation form: name, description and rescan period, the flagged entity types of a
+ * custom PIR or the targeted locations and sectors of a threat landscape PIR, then the minimum confidence.
  *
  * @param props.pirType The type of the PIR created.
  */
@@ -108,16 +108,16 @@ const PirCreationFormGeneralSettings = ({ pirType }: PirCreationFormGeneralSetti
             containerStyle={fieldSpacingContainerStyle}
             helperText={t_i18n('Pir targeted sectors...')}
           />
-          <div style={{ overflow: 'hidden' }}>
-            <ConfidenceField
-              name="confidence"
-              label={t_i18n('Minimum confidence of the relationship')}
-              containerStyle={fieldSpacingContainerStyle}
-              helperText={t_i18n('Pir confidence...')}
-            />
-          </div>
         </>
       )}
+      <div style={{ overflow: 'hidden' }}>
+        <ConfidenceField
+          name="confidence"
+          label={t_i18n('Minimum confidence of the relationship')}
+          containerStyle={fieldSpacingContainerStyle}
+          helperText={t_i18n('Pir confidence...')}
+        />
+      </div>
     </>
   );
 };
