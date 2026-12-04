@@ -3,15 +3,7 @@
 import moment from 'moment';
 import type { IntlShape } from 'react-intl';
 import { EMPTY_VALUE } from './String';
-import {
-  type ColumnMonth,
-  type DateDisplay,
-  type DatePlace,
-  displayClock,
-  displayPrecision,
-  NUMERIC_DATE_PATTERNS,
-  type Precision,
-} from './dateDisplay';
+import { type ColumnMonth, type DateDisplay, type DatePlace, displayClock, displayPrecision, NUMERIC_DATE_PATTERNS, type Precision } from './dateDisplay';
 
 // The offset tells which time zone the time is in, as it is the one of the browser.
 const ISO_PATTERNS: Record<Precision, string> = {
