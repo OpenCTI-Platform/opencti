@@ -1538,6 +1538,23 @@ describe('ConfigPresetImportWizard', () => {
       expect(checkbox('Platform settings (0/2)')).toHaveAttribute('data-state', 'unchecked');
     });
 
+    it('still checks the checkable items left unchecked when a type also holds an item to configure', async () => {
+      const withThreeConnectors = {
+        ...previewWithConnector,
+        types: [previewType('connectors', 'Connectors', [
+          ...previewWithConnector.types[0].items,
+          previewItem('opencti', 'OpenCTI datasets', { translatable: false, exists: false }),
+          previewItem('cisa', 'CISA', { translatable: false, exists: false }),
+        ], ['OVERWRITE', 'COPY'])],
+      };
+      const rendered = await openPreview(session(), withThreeConnectors);
+      await rendered.user.click(checkbox('OpenCTI datasets'));
+      expect(checkbox('Connectors (1/3)')).toHaveAttribute('data-state', 'indeterminate');
+      await rendered.user.click(checkbox('Connectors (1/3)'));
+      expect(checkbox('Connectors (2/3)')).toHaveAttribute('data-state', 'indeterminate');
+      expect(checkbox('OpenCTI datasets')).toHaveAttribute('data-state', 'checked');
+    });
+
     it('offers to choose an existing service account for a connector that cannot get a new one', async () => {
       const connectorPreview = { ...previewWithConnector, types: [previewType('connectors', 'Connectors', [previewItem('mitre', 'MITRE', { translatable: false, exists: false })])] };
       const rendered = await openPreview(session(), connectorPreview);

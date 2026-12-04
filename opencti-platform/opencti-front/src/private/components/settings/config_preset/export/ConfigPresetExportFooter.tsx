@@ -1,6 +1,6 @@
 import React, { FunctionComponent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
-import { FileDownloadOutlined, FileUploadOutlined, PlayArrowOutlined } from '@mui/icons-material';
+import { FileDownloadOutlined, FileUploadOutlined, PlayArrowOutlined, VisibilityOutlined } from '@mui/icons-material';
 import Divider from '@mui/material/Divider';
 import { useTheme } from '@mui/material/styles';
 import Button from '@common/button/Button';
@@ -30,12 +30,12 @@ const ConfigPresetExportFooter: FunctionComponent<ConfigPresetExportFooterProps>
   const environment = useRelayEnvironment();
   const [open, setOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
-  // An import started earlier and not closed yet: the wizard opens on it, not on the upload
-  const [hasPendingImport, setHasPendingImport] = useState(false);
+  // The status of an import started earlier and not closed yet: the wizard opens on it, not on the upload
+  const [pendingStatus, setPendingStatus] = useState<string | null>(null);
   const refreshPendingImport = useCallback(() => {
     fetchQuery<ConfigPresetExportFooterSessionQuery>(environment, configPresetExportFooterSessionQuery, {}, { fetchPolicy: 'network-only' })
       .toPromise()
-      .then((data) => setHasPendingImport(!!data?.configPresetImportSession))
+      .then((data) => setPendingStatus(data?.configPresetImportSession?.status ?? null))
       .catch(() => undefined);
   }, [environment]);
   useEffect(() => {
@@ -54,11 +54,17 @@ const ConfigPresetExportFooter: FunctionComponent<ConfigPresetExportFooterProps>
         </>
       )}
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: theme.spacing(1) }}>
-        {hasPendingImport ? (
+        {pendingStatus === 'FINISHED' && (
+          <Button startIcon={<VisibilityOutlined />} onClick={() => setWizardOpen(true)}>
+            {t_i18n('View Bootstrap Platform Bundle import result')}
+          </Button>
+        )}
+        {pendingStatus && pendingStatus !== 'FINISHED' && (
           <Button startIcon={<PlayArrowOutlined />} onClick={() => setWizardOpen(true)}>
             {t_i18n('Resume Bootstrap Platform Bundle import')}
           </Button>
-        ) : (
+        )}
+        {!pendingStatus && (
           <Button variant="secondary" startIcon={<FileUploadOutlined />} onClick={() => setWizardOpen(true)}>
             {t_i18n('Import Bootstrap Platform Bundle')}
           </Button>
