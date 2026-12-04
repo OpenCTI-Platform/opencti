@@ -114,15 +114,34 @@ describe('Log/Audit resolver rights management checks', () => {
         }
       }
     `;
+    const ME_CAPABILITIES = gql`
+      query AuditMeCapabilities {
+        me {
+          capabilities {
+            name
+          }
+        }
+      }
+    `;
+    // The users cache is refreshed asynchronously after an organization administrator change: wait for the analyst to see it
+    const awaitOrganizationAdmin = async (isAdmin: boolean) => {
+      await awaitUntilCondition(async () => {
+        const { data } = await queryAsUserWithSuccess(USER_DISINFORMATION_ANALYST.client, { query: ME_CAPABILITIES, variables: {} });
+        const capabilities: { name: string }[] = data?.me.capabilities ?? [];
+        return capabilities.some(({ name }) => name === 'VIRTUAL_ORGANIZATION_ADMIN') === isAdmin;
+      }, 500, 20, true, `Organization administrator capability not ${isAdmin ? 'granted' : 'removed'}`);
+    };
     let analystId: string;
 
     beforeAll(async () => {
       analystId = await getUserIdByEmail(USER_DISINFORMATION_ANALYST.email);
       await queryAsAdminWithSuccess({ query: ORGANIZATION_ADMIN_ADD, variables: { id: PLATFORM_ORGANIZATION.id, memberId: analystId } });
+      await awaitOrganizationAdmin(true);
     });
 
     afterAll(async () => {
       await queryAsAdminWithSuccess({ query: ORGANIZATION_ADMIN_REMOVE, variables: { id: PLATFORM_ORGANIZATION.id, memberId: analystId } });
+      await awaitOrganizationAdmin(false);
     });
 
     it('should get only the log types allowed, among the types requested', async () => {
