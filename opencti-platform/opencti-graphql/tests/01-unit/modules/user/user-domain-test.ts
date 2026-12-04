@@ -28,7 +28,11 @@ vi.mock('../../../../src/database/middleware-loader', () => ({
 import { internalLoadById } from '../../../../src/database/middleware-loader';
 import { notify } from '../../../../src/database/redis';
 import { elLoadBy } from '../../../../src/database/engine';
-import { validateAndNormalizeEmailInput } from '../../../../src/modules/user/user-domain';
+import { lockAccountAfterFailedAttempts, validateAndNormalizeEmailInput } from '../../../../src/modules/user/user-domain';
+
+vi.mock('../../../../src/database/session', () => ({
+  killUserSessions: vi.fn(),
+}));
 
 describe('User Domain', () => {
   const context = {
@@ -240,5 +244,29 @@ describe('validateAndNormalizeEmailInput', () => {
 
     await expect(validateAndNormalizeEmailInput(context, userId, input))
       .rejects.toThrow('User already exists');
+  });
+});
+
+describe('lockAccountAfterFailedAttempts', () => {
+  const lockable = { id: 'user-id', account_status: 'Active', user_service_account: false, external: false };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    (internalLoadById as any).mockResolvedValue(lockable);
+    (isUserHasCapability as any).mockReturnValue(true);
+  });
+
+  // The lock is already set in Redis: the caller must still get to publish it and throw the lock error
+  it('should not throw when the account cannot be set to Locked', async () => {
+    (updateAttribute as any).mockRejectedValueOnce(new Error('Lock timeout'));
+    await expect(lockAccountAfterFailedAttempts(lockable)).resolves.toBeUndefined();
+    expect(updateAttribute).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      'user-id',
+      ENTITY_TYPE_USER,
+      expect.arrayContaining([expect.objectContaining({ key: 'account_status', value: ['Locked'] })]),
+      expect.anything(),
+    );
   });
 });

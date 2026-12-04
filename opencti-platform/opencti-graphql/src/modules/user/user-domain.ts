@@ -2088,7 +2088,12 @@ export const lockAccountAfterFailedAttempts = async (user: Pick<BasicStoreEntity
     return;
   }
   const context = executionContext('local_auth_lockout');
-  await userEditField(context, SYSTEM_USER, user.id, [{ key: 'account_status', value: [ACCOUNT_STATUS_LOCKED] }]);
+  // The lock is already set in Redis: a failure here is only logged, so that the caller still publishes the lock and throws its error
+  try {
+    await userEditField(context, SYSTEM_USER, user.id, [{ key: 'account_status', value: [ACCOUNT_STATUS_LOCKED] }]);
+  } catch (error) {
+    logApp.error('Local authentication lockout: the account cannot be set to Locked', { cause: error, user_id: user.id });
+  }
 };
 
 // countsAttempt is false for the login form when the local auth is disabled: the password cannot log in,
