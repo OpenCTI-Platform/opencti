@@ -21464,10 +21464,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"seroval@npm:1.8.2":
-  version: 1.8.2
-  resolution: "seroval@npm:1.8.2"
-  checksum: 10c0/30e7f1bcd946e7807c4e500958463929cc4c9105d6ed317dc3fb1960b4db22aa6fd74654acce061ae8f7f9e5b6b902db2a6caeb0df28851e9f21fc348231aec3
+"seroval@npm:1.8.3":
+  version: 1.8.3
+  resolution: "seroval@npm:1.8.3"
+  checksum: 10c0/b13919b4713b4f16c24a186aca394946e1521bbe060d00a183ec31873f8587bf7fc9a7e471e8a1161ba1ed3930545b9a41ee24d127c5658f5353678ce534edca
   languageName: node
   linkType: hard
 
