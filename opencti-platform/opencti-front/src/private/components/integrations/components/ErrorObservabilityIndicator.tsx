@@ -23,10 +23,13 @@ const ErrorObservabilityIndicator = ({ errorObservability, size = 20 }: ErrorObs
   return (
     <Tooltip>
       <TooltipTrigger asChild>
+        {/* Focusable so keyboard users can open the tooltip, as ConnectorUpdateChip */}
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex */}
         <Box
           component="span"
           role="img"
           aria-label={label}
+          tabIndex={0}
           data-testid="error-observability-indicator"
           sx={{
             display: 'inline-block',

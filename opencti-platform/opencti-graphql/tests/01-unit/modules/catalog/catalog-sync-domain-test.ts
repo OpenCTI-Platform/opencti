@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 
 const {
@@ -103,6 +104,38 @@ const buildSourceCatalog = (id: string) => ({
   contracts: [],
 });
 
+const buildSourceContract = (slug: string, extra: Record<string, unknown> = {}) => ({
+  id: `${slug}-1.0.0`,
+  title: slug,
+  slug,
+  description: 'desc',
+  short_description: 'short',
+  logo: null,
+  use_cases: [],
+  verified: true,
+  last_verified_date: null,
+  playbook_supported: false,
+  max_confidence_level: 50,
+  support_version: null,
+  subscription_link: null,
+  source_code: '',
+  manager_supported: true,
+  container_version: '1.0.0',
+  container_image: `opencti/connector-${slug}`,
+  container_type: 'EXTERNAL_IMPORT',
+  config_schema: { $schema: '', $id: '', type: 'object', properties: {}, required: [], additionalProperties: true },
+  license_type: null,
+  solution_categories: [],
+  contact: null,
+  ...extra,
+});
+
+// The hashes a platform computed before the mapping version was part of them
+const sortKeys = (_key: string, value: unknown) => (value && typeof value === 'object' && !Array.isArray(value)
+  ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, (value as Record<string, unknown>)[k]]))
+  : value);
+const legacyHash = (value: unknown, replacer?: (key: string, value: unknown) => unknown) => createHash('sha256').update(JSON.stringify(value, replacer)).digest('hex');
+
 describe('catalog-sync-domain', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -158,34 +191,9 @@ describe('catalog-sync-domain', () => {
   });
 
   it('should index error_observability only for the contracts that declare it', async () => {
-    const contract = (slug: string, extra: Record<string, unknown> = {}) => ({
-      id: `${slug}-1.0.0`,
-      title: slug,
-      slug,
-      description: 'desc',
-      short_description: 'short',
-      logo: null,
-      use_cases: [],
-      verified: true,
-      last_verified_date: null,
-      playbook_supported: false,
-      max_confidence_level: 50,
-      support_version: null,
-      subscription_link: null,
-      source_code: '',
-      manager_supported: true,
-      container_version: '1.0.0',
-      container_image: `opencti/connector-${slug}`,
-      container_type: 'EXTERNAL_IMPORT',
-      config_schema: { $schema: '', $id: '', type: 'object', properties: {}, required: [], additionalProperties: true },
-      license_type: null,
-      solution_categories: [],
-      contact: null,
-      ...extra,
-    });
-    const absent = contract('absent', { error_observability: null });
-    const declaredFalse = contract('declared-false', { error_observability: false });
-    const updated = contract('updated', { error_observability: null });
+    const absent = buildSourceContract('absent', { error_observability: null });
+    const declaredFalse = buildSourceContract('declared-false', { error_observability: false });
+    const updated = buildSourceContract('updated', { error_observability: null });
     mockFetchSourceCatalog.mockResolvedValue({ ...buildSourceCatalog('embedded-catalog'), contracts: [absent, declaredFalse, updated] });
     mockFindCatalogByCatalogId.mockResolvedValue({ catalog_id: 'embedded-catalog', revision: 'previous-revision', _index: 'opencti_internal_objects-000001' });
     mockFindCatalogContractsByCatalogId.mockResolvedValue(new Map([
@@ -200,6 +208,22 @@ describe('catalog-sync-domain', () => {
     // The update indexes the whole document again: leaving the key out drops the value the source no longer declares
     const updates = mockUpdateCatalogContracts.mock.calls[0][2];
     expect(updates[0]).not.toHaveProperty('error_observability');
+  });
+
+  it('should re-sync on upgrade the contracts whose source did not change but were stored before error_observability', async () => {
+    const declared = buildSourceContract('declared', { error_observability: true });
+    const sourceCatalog = { ...buildSourceCatalog('embedded-catalog'), contracts: [declared] };
+    mockFetchSourceCatalog.mockResolvedValue(sourceCatalog);
+    // Synced by the previous version from the same manifest: same content, but nothing stored for error_observability
+    mockFindCatalogByCatalogId.mockResolvedValue({ catalog_id: 'embedded-catalog', revision: legacyHash(sourceCatalog), _index: 'opencti_internal_objects-000001' });
+    mockFindCatalogContractsByCatalogId.mockResolvedValue(new Map([
+      ['declared-1.0.0', { id: 'declared-internal', internal_id: 'declared-internal', contract_id: 'declared-1.0.0', content_hash: legacyHash(declared, sortKeys) }],
+    ]));
+
+    await synchronizeCatalogs({ source: 'test' } as any, { id: 'user-1' } as any);
+
+    const updates = mockUpdateCatalogContracts.mock.calls[0][2];
+    expect(updates[0].error_observability).toBe(true);
   });
 
   it('should include custom sources and deduplicate by uri', async () => {
