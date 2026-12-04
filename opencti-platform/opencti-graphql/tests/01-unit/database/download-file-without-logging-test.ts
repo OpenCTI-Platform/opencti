@@ -53,6 +53,7 @@ describe('downloadFileWithoutLogging', () => {
     vi.spyOn(S3Client.prototype, 'send').mockImplementation(async () => ({ $metadata: {} }) as GetObjectCommandOutput);
     const error = await downloadFileWithoutLogging(KEY).catch((err: unknown) => err);
     expect(error).toBeInstanceOf(Error);
+    expect(error).toMatchObject({ extensions: { code: 'FILESYSTEM_ERROR' } });
     expect(JSON.stringify(error)).not.toContain('remote-file-1');
     expect((error as Error).message).not.toContain('remote-file-1');
     expect(logApp.error).not.toHaveBeenCalled();
