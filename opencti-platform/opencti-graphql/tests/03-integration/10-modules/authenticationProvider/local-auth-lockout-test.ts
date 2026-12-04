@@ -939,6 +939,25 @@ describe('Local authentication lockout', () => {
         await expectLocked(login(UNKNOWN_EMAIL, WRONG_PASSWORD));
       });
 
+      it('should set a local account to Locked once both the local and the LDAP reject its last attempt', async () => {
+        const publishUserAction = vi.spyOn(userActionListener, 'publishUserAction').mockResolvedValue([]);
+        await setLockoutPolicy({ ...LOCKOUT_POLICY, local_auth_lockout_final_action: 'permanent' });
+        try {
+          await failLogin(LOCKOUT_USER.email, 2);
+          // The fake LDAP accepts this user, except this password: the deferred local failure is settled and locks
+          await expectBadCredentials(sessionLoginAs(LOCKOUT_USER.email, SLOW_WRONG_PASSWORD));
+          expect(await accountStatusOf(LOCKOUT_USER.email)).toEqual('Locked');
+          expect(await getClientBase().exists(keysOf(LOCKOUT_USER.email).lock)).toEqual(1);
+          expect(publishUserAction).toHaveBeenCalledWith(expect.objectContaining({
+            event_scope: 'lock',
+            context_data: expect.objectContaining({ username: LOCKOUT_USER.email, lock_type: 'permanent' }),
+          }));
+          expect(sendEmails).toHaveBeenCalledTimes(1);
+        } finally {
+          await userEditField(testContext, ADMIN_USER, lockoutUserId, [{ key: 'account_status', value: ['Active'] }]);
+        }
+      });
+
       it('should only undo the failed local attempt of an LDAP login with MFA', async () => {
         await failLogin(MFA_USER.email, 2);
         // The failed local check reaches the max attempts, then the LDAP logs the user in.
