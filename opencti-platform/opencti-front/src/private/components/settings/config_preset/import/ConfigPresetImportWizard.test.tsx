@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import testRender, { createMockUserContext } from '../../../../../utils/tests/test-render';
-import ConfigPresetImportWizard from './ConfigPresetImportWizard';
+import ConfigPresetImportWizard, { stopFollowingClosedConfigPresetImport } from './ConfigPresetImportWizard';
 import ConfigPresetWizard from '../ConfigPresetWizard';
 
 // The Enterprise Edition of the platform, which can change while the wizard is open (a license activated from it)
@@ -287,6 +287,8 @@ describe('ConfigPresetImportWizard', () => {
     enterpriseEdition.enabled = false;
   });
   afterEach(() => {
+    // A test that ends during an import leaves its follow: the next one starts without it
+    stopFollowingClosedConfigPresetImport();
     vi.useRealTimers();
   });
 
@@ -992,6 +994,70 @@ describe('ConfigPresetImportWizard', () => {
       await waitFor(() => expect(operationNames(rendered)).toContain('ConfigPresetImportWizardSettingsQuery'));
       await resolve(rendered, 'ConfigPresetImportWizardSettingsQuery', { EntitySetting: () => ({ id: 'entity-setting-1', platform_hidden_type: true }) });
       expect(rendered.relayEnv.getStore().getSource().get('entity-setting-1')).toMatchObject({ platform_hidden_type: true });
+    });
+
+    it('reads the settings once an import closed while it applies is finished, the wizard gone', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rendered = await renderPreview();
+      await rendered.user.click(screen.getByRole('button', { name: 'Apply' }));
+      await resolve(rendered, 'ConfigPresetImportWizardStartMutation', { ConfigPresetImportSession: () => ({ status: 'APPLYING' }) });
+      await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: session({ status: 'APPLYING', total: 3 }) }) });
+      // The X of the dialog during the progress: the wizard is unmounted
+      rendered.unmount();
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+      await resolve(rendered, 'ConfigPresetImportWizardStatusQuery', { Query: () => ({ configPresetImportSession: { status: 'APPLYING' } }) });
+      expect(operationNames(rendered)).not.toContain('ConfigPresetImportWizardSettingsQuery');
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+      await resolve(rendered, 'ConfigPresetImportWizardStatusQuery', { Query: () => ({ configPresetImportSession: { status: 'FINISHED' } }) });
+      await waitFor(() => expect(operationNames(rendered)).toContain('ConfigPresetImportWizardSettingsQuery'));
+      // Followed until it ends, not after
+      const statusReads = operationNames(rendered).filter((name) => name === 'ConfigPresetImportWizardStatusQuery').length;
+      await act(async () => {
+        vi.advanceTimersByTime(15000);
+      });
+      expect(operationNames(rendered).filter((name) => name === 'ConfigPresetImportWizardStatusQuery')).toHaveLength(statusReads);
+    });
+
+    it('follows an import closed before its apply answered', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rendered = await renderPreview();
+      await rendered.user.click(screen.getByRole('button', { name: 'Apply' }));
+      rendered.unmount();
+      await resolve(rendered, 'ConfigPresetImportWizardStartMutation', { ConfigPresetImportSession: () => ({ status: 'APPLYING' }) });
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+      await resolve(rendered, 'ConfigPresetImportWizardStatusQuery', { Query: () => ({ configPresetImportSession: { status: 'FINISHED' } }) });
+      await waitFor(() => expect(operationNames(rendered)).toContain('ConfigPresetImportWizardSettingsQuery'));
+    });
+
+    it('reads the settings when the wizard opened again finds the import it followed finished', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rendered = await renderPreview();
+      await rendered.user.click(screen.getByRole('button', { name: 'Apply' }));
+      await resolve(rendered, 'ConfigPresetImportWizardStartMutation', { ConfigPresetImportSession: () => ({ status: 'APPLYING' }) });
+      await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: session({ status: 'APPLYING', total: 3 }) }) });
+      rendered.unmount();
+      const reopened = await renderWizard(session({ status: 'FINISHED', total: 3, outcome: 'COMPLETED' }));
+      await waitFor(() => expect(operationNames(reopened)).toContain('ConfigPresetImportWizardSettingsQuery'));
+    });
+
+    it('leaves the follow of a closed import to the wizard opened again', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      const rendered = await renderPreview();
+      await rendered.user.click(screen.getByRole('button', { name: 'Apply' }));
+      await resolve(rendered, 'ConfigPresetImportWizardStartMutation', { ConfigPresetImportSession: () => ({ status: 'APPLYING' }) });
+      await resolve(rendered, 'ConfigPresetImportWizardQuery', { Query: () => ({ configPresetImportSession: session({ status: 'APPLYING', total: 3 }) }) });
+      rendered.unmount();
+      await renderWizard(session({ status: 'APPLYING', total: 3 }));
+      await act(async () => {
+        vi.advanceTimersByTime(5000);
+      });
+      expect(operationNames(rendered)).not.toContain('ConfigPresetImportWizardStatusQuery');
     });
 
     describe('result', () => {

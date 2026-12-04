@@ -1,5 +1,6 @@
 import React, { FunctionComponent, useCallback, useEffect, useRef, useState } from 'react';
 import { commitMutation, fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
+import type { Environment } from 'relay-runtime';
 import { Alert, Spinner } from '@filigran/design-system';
 import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../../../../components/i18n';
@@ -11,6 +12,7 @@ import { ConfigPresetImportWizardDryRunStartMutation } from './__generated__/Con
 import { ConfigPresetImportWizardDryRunQuery } from './__generated__/ConfigPresetImportWizardDryRunQuery.graphql';
 import { ConfigPresetImportWizardDryRunResultQuery } from './__generated__/ConfigPresetImportWizardDryRunResultQuery.graphql';
 import { ConfigPresetImportWizardSettingsQuery } from './__generated__/ConfigPresetImportWizardSettingsQuery.graphql';
+import { ConfigPresetImportWizardStatusQuery } from './__generated__/ConfigPresetImportWizardStatusQuery.graphql';
 import { followConfigPresetImportRun } from './configPresetImportRun';
 import { ConfigPresetImportWizardClearMutation } from './__generated__/ConfigPresetImportWizardClearMutation.graphql';
 import { ConfigPresetImportWizardQuery, ConfigPresetImportWizardQuery$data } from './__generated__/ConfigPresetImportWizardQuery.graphql';
@@ -159,6 +161,60 @@ const configPresetImportWizardSettingsQuery = graphql`
   }
 `;
 
+// Only the status of the session: what an import followed once the wizard is closed needs
+const configPresetImportWizardStatusQuery = graphql`
+  query ConfigPresetImportWizardStatusQuery {
+    configPresetImportSession {
+      status
+    }
+  }
+`;
+
+const reloadConfigPresetImportSettings = (environment: Environment) => {
+  return fetchQuery<ConfigPresetImportWizardSettingsQuery>(environment, configPresetImportWizardSettingsQuery, {}, { fetchPolicy: 'network-only' })
+    .toPromise()
+    .catch(() => undefined);
+};
+
+// An import of this tab still applying when the wizard is closed (its X, Escape, a click outside): the wizard no longer sees it end, so its
+// session is read every five seconds until it leaves applying, then the store learns what it wrote. One at a time, and an open wizard takes over.
+let closedImportFollow: { stop: () => void } | null = null;
+// Whether an import was followed
+export const stopFollowingClosedConfigPresetImport = () => {
+  if (!closedImportFollow) {
+    return false;
+  }
+  closedImportFollow.stop();
+  return true;
+};
+const followClosedConfigPresetImport = (environment: Environment) => {
+  stopFollowingClosedConfigPresetImport();
+  let stopped = false;
+  const follow = {
+    stop: () => {
+      stopped = true;
+      window.clearInterval(interval);
+      if (closedImportFollow === follow) {
+        closedImportFollow = null;
+      }
+    },
+  };
+  const interval = window.setInterval(() => {
+    fetchQuery<ConfigPresetImportWizardStatusQuery>(environment, configPresetImportWizardStatusQuery, {}, { fetchPolicy: 'network-only' })
+      .toPromise()
+      .then((data) => {
+        if (stopped || data?.configPresetImportSession?.status === 'APPLYING') {
+          return;
+        }
+        follow.stop();
+        reloadConfigPresetImportSettings(environment);
+      })
+      // A failed read is tried again at the next tick
+      .catch(() => undefined);
+  }, FIVE_SECONDS);
+  closedImportFollow = follow;
+};
+
 // The import that runs on the platform, read from its running record: the other administrators see who runs it
 const configPresetImportWizardRunningQuery = graphql`
   query ConfigPresetImportWizardRunningQuery {
@@ -256,16 +312,30 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
 
   // An import of this tab that was applying: once it is finished, the store learns what it wrote
   const wasApplyingRef = useRef(false);
+  const isMountedRef = useRef(true);
   useEffect(() => {
     if (session?.status === 'APPLYING') {
       wasApplyingRef.current = true;
     } else if (session?.status === 'FINISHED' && wasApplyingRef.current) {
       wasApplyingRef.current = false;
-      fetchQuery<ConfigPresetImportWizardSettingsQuery>(environment, configPresetImportWizardSettingsQuery, {}, { fetchPolicy: 'network-only' })
-        .toPromise()
-        .catch(() => undefined);
+      reloadConfigPresetImportSettings(environment);
     }
   }, [session?.status, environment]);
+
+  // An open wizard follows the import itself, a followed one included: finished meanwhile, its first read reloads the settings.
+  // Closed while it applies, the import is followed without it.
+  useEffect(() => {
+    isMountedRef.current = true;
+    if (stopFollowingClosedConfigPresetImport()) {
+      wasApplyingRef.current = true;
+    }
+    return () => {
+      isMountedRef.current = false;
+      if (wasApplyingRef.current) {
+        followClosedConfigPresetImport(environment);
+      }
+    };
+  }, [environment]);
 
   const handleApply = (
     fileId: string,
@@ -281,6 +351,11 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
       onCompleted: () => {
         // It was applying when it answered: a small import is already finished when the session is read
         wasApplyingRef.current = true;
+        // The wizard was closed before the answer: the import is followed without it
+        if (!isMountedRef.current) {
+          followClosedConfigPresetImport(environment);
+          return;
+        }
         refresh().finally(() => setIsApplying(false));
       },
       onError: (error) => {
