@@ -92,6 +92,10 @@ const userResolvers: Resolvers = {
     groups: (current, args, context) => userGroupsPaginated(context, context.user, current.id, args),
     objectOrganization: (current, args, context) => userOrganizationsPaginated(context, context.user, current.id, args),
     objectAssignedOrganization: (current, args, context) => userOrganizationsPaginatedWithoutInferences(context, context.user, current.id, args),
+    creator: (current, _, context) => {
+      const creatorId = Array.isArray(current.creator_id) ? current.creator_id[0] : current.creator_id;
+      return creatorId ? loadCreator(context, context.user, creatorId) : null;
+    },
     editContext: (current) => fetchEditContext(current.id),
     sessions: (current) => findUserSessions(current.id),
     effective_confidence_level: (current, _, context) => context.batch.userEffectiveConfidenceBatchLoader.load(current),

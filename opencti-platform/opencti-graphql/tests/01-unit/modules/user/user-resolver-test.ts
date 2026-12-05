@@ -1,4 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+
+const loadCreatorMock = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/database/members', () => ({ loadCreator: loadCreatorMock }));
+
 import userResolvers from '../../../../src/modules/user/user-resolver';
 import { findUserLoginHistory } from '../../../../src/modules/user/user-login-history';
 import { ENTITY_TYPE_USER } from '../../../../src/modules/user/user-types';
@@ -18,8 +22,29 @@ vi.mock('../../../../src/modules/user/user-login-history', async (importOriginal
 const meUserResolvers = userResolvers.MeUser as Record<string, unknown>;
 const memberResolvers = userResolvers.Member as Record<string, unknown>;
 const sourceObjectResolvers = userResolvers.EffectiveConfidenceLevelSourceObject as Record<string, unknown>;
+const userFieldResolvers = userResolvers.User as Record<string, unknown>;
 
 describe('User resolvers', () => {
+  describe('creator', () => {
+    it.each([
+      { creator_id: 'creator-id', expectedId: 'creator-id' },
+      { creator_id: ['creator-id', 'another-creator-id'], expectedId: 'creator-id' },
+    ])('should resolve the first creator id from $creator_id', async ({ creator_id, expectedId }) => {
+      const creator = { id: expectedId, name: 'Creator' };
+      const context = { user: { id: 'viewer-id' } };
+      loadCreatorMock.mockResolvedValue(creator);
+
+      await expect(resolveField(userFieldResolvers.creator, { creator_id }, context)).resolves.toBe(creator);
+      expect(loadCreatorMock).toHaveBeenCalledWith(context, context.user, expectedId);
+      loadCreatorMock.mockReset();
+    });
+
+    it.each([undefined, []])('should return null when creator_id is empty', async (creator_id) => {
+      expect(resolveField(userFieldResolvers.creator, { creator_id }, { user: { id: 'viewer-id' } })).toBeNull();
+      expect(loadCreatorMock).not.toHaveBeenCalled();
+    });
+  });
+
   describe('MeUser preferences defaults', () => {
     it('should fall back on defaults when preferences are not set', () => {
       expect(resolveField(meUserResolvers.language, {})).toEqual('auto');
