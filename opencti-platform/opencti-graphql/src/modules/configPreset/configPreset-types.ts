@@ -87,8 +87,13 @@ export interface ConfigPresetFamilyDefinition {
   importer?: ConfigPresetImporter;
   // What an import can do with the items that already exist: OVERWRITE when absent. The dialog offers a choice from two modes.
   importModes?: ConfigImportMode[];
+  // The import dialog lists the items of this family page by page when a bundle holds many of them (see listPagedConfigPresetImportTypes).
+  // Only for a family whose items ask the user for nothing: no credential, no service account, a single import mode.
+  importPaged?: boolean;
   // The family is part of the Enterprise Edition: a platform without it neither exports its items nor imports them
   requiresEnterpriseEdition?: boolean;
+  // The oldest version whose export of the family the importer still reads: CONFIG_PRESET_MINIMAL_COMPATIBLE_VERSION when absent
+  minimalCompatibleVersion?: string;
   // The key of the configuration of an item that a partial import can be scoped to (`target_entity_type` for the custom views): a family without it cannot be scoped
   scopeKey?: string;
 }

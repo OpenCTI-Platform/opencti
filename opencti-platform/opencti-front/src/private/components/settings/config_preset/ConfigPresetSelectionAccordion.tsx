@@ -18,6 +18,8 @@ import {
   isSingletonConfigPresetType,
   toggleConfigPresetTypes,
 } from './configPresetSelection';
+import ConfigPresetProgressiveList from './ConfigPresetProgressiveList';
+import { isConfigPresetRowToggleClick } from './configPresetRowToggle';
 import { ConfigPresetItemRow } from './ConfigPresetItemRow';
 
 interface ConfigPresetExpandableRowProps {
@@ -50,7 +52,16 @@ const ConfigPresetExpandableRow: FunctionComponent<ConfigPresetExpandableRowProp
   const contentId = useId();
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: theme.spacing(1, 0) }}>
+      <div
+        data-testid="config-preset-expandable-row"
+        role="presentation"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: theme.spacing(1, 0), cursor: 'pointer' }}
+        onClick={(event) => {
+          if (isConfigPresetRowToggleClick(event)) {
+            onToggleExpanded();
+          }
+        }}
+      >
         <Checkbox label={label} description={description} checked={checked} disabled={disabled} onCheckedChange={(value) => onCheckedChange(value === true)} />
         <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
           {actions}
@@ -232,9 +243,13 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
                   expanded={isExpanded(type)}
                   onToggleExpanded={() => setExpandedTypes((current) => ({ ...current, [type.key]: !isExpanded(type) }))}
                 >
-                  {type.items.map((item) => (renderItem
-                    ? <React.Fragment key={item.key}>{renderItem(type, item)}</React.Fragment>
-                    : <ConfigPresetItemRow key={item.key} typeKey={type.key} item={item} selection={selection} forced={forced} onSelectionChange={onSelectionChange} />))}
+                  <ConfigPresetProgressiveList
+                    items={type.items}
+                    getKey={(item) => item.key}
+                    renderItem={(item) => (renderItem
+                      ? renderItem(type, item)
+                      : <ConfigPresetItemRow typeKey={type.key} item={item} selection={selection} forced={forced} onSelectionChange={onSelectionChange} />)}
+                  />
                 </ConfigPresetExpandableRow>
               );
             })}

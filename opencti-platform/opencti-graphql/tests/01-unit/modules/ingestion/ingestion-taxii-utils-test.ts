@@ -25,6 +25,8 @@ vi.mock('../../../../src/modules/ingestion/ingestion-common', async (importOrigi
   return { ...original, decryptIngestionCredential: vi.fn(async (value) => value) };
 });
 
+vi.mock('../../../../src/config/uriDenyList', () => ({ uriDenyList: () => ['*.denied.example'] }));
+
 const buildIngestion = (overrides: Partial<BasicStoreEntityIngestionTaxii> = {}) => ({
   name: 'My taxii feed',
   uri: 'https://taxii.example.com/api',
@@ -116,6 +118,12 @@ describe('ingestion-taxii-utils', () => {
 
     it('should verify SSL only when the feed asks for it', async () => {
       expect((await buildTaxiiHttpClientOptions(buildIngestion({ ssl_verify: true }))).rejectUnauthorized).toBe(true);
+    });
+
+    it('should check redirect targets against the URI deny list', async () => {
+      const { beforeRedirect } = await buildTaxiiHttpClientOptions(buildIngestion());
+      expect(() => beforeRedirect?.('http://taxii.denied.example/api/')).toThrow('This URI is not allowed for ingestion.');
+      expect(() => beforeRedirect?.('https://mirror.example.com/api/')).not.toThrow();
     });
   });
 
