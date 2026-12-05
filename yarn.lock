@@ -145,9 +145,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@apollo/server@npm:5.5.3":
-  version: 5.5.3
-  resolution: "@apollo/server@npm:5.5.3"
+"@apollo/server@npm:5.5.4":
+  version: 5.5.4
+  resolution: "@apollo/server@npm:5.5.4"
   dependencies:
     "@apollo/cache-control-types": "npm:^1.0.3"
     "@apollo/server-gateway-interface": "npm:^2.0.0"
@@ -173,7 +173,7 @@ __metadata:
     whatwg-mimetype: "npm:^4.0.0"
   peerDependencies:
     graphql: ^16.11.0
-  checksum: 10c0/5fee1953b542d7b9e774fccea30e3517aa7abbb1cfeda8c61d4209a0c0c2b0c0bdfbf2fdda842b93d2adb6d54c4e33aafe19780ed8deaa5ffff7c3c7cc2e2837
+  checksum: 10c0/aa5778c2dbe3350abafd549bdb59917962f4e905cf62f1c6a12de9fda98f0dcee21486d1b027b8dd2e164f984a0a221078a617e6be2191ee49999bf5f0e46949
   languageName: node
   linkType: hard
 
@@ -18568,7 +18568,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "opencti-graphql@workspace:opencti-platform/opencti-graphql"
   dependencies:
-    "@apollo/server": "npm:5.5.3"
+    "@apollo/server": "npm:5.5.4"
     "@as-integrations/express5": "npm:1.1.2"
     "@aws-sdk/client-s3": "npm:3.1178.0"
     "@aws-sdk/client-sts": "npm:3.1178.0"
