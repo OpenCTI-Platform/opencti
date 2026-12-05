@@ -11879,15 +11879,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"dompurify@npm:3.5.0":
-  version: 3.5.0
-  resolution: "dompurify@npm:3.5.0"
+"dompurify@npm:3.5.1":
+  version: 3.5.1
+  resolution: "dompurify@npm:3.5.1"
   dependencies:
     "@types/trusted-types": "npm:^2.0.7"
   dependenciesMeta:
     "@types/trusted-types":
       optional: true
-  checksum: 10c0/e01e1ee94c70f30da9ba923f34d07aa1e4135e57d0f6c5da5b7e0de6a5ff9bed15bb3af0996cf112786768b7e9aea3408fb5b5c776c42739ad4871c5216b8df5
+  checksum: 10c0/5c61504ed2f7ecb45b5f095926dcc0df1fd1115874269707b7c1adf72a12d30a94b6a8a3d5696822b7e0aa8e85e1da1322b0d86d1f7f7050ad486403cd5a1d81
   languageName: node
   linkType: hard
 
@@ -18473,7 +18473,7 @@ __metadata:
     d3-timer: "npm:3.0.2"
     date-fns: "npm:4.4.0"
     dom-accessibility-api: "npm:0.7.1"
-    dompurify: "npm:3.5.0"
+    dompurify: "npm:3.5.1"
     esbuild: "npm:0.28.2"
     eslint: "npm:10.15.0"
     eslint-import-resolver-typescript: "npm:4.4.5"
