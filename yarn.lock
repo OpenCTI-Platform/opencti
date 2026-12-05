@@ -18547,7 +18547,7 @@ __metadata:
     relay-runtime: "npm:21.0.1"
     relay-test-utils: "npm:21.0.1"
     remark-breaks: "npm:4.0.0"
-    remark-flexible-markers: "npm:1.3.6"
+    remark-flexible-markers: "npm:1.4.0"
     remark-gfm: "npm:4.0.1"
     remark-parse: "npm:11.0.0"
     rxjs: "npm:7.8.2"
@@ -20887,20 +20887,20 @@ __metadata:
   languageName: node
   linkType: hard
 
-"remark-flexible-markers@npm:1.3.6":
-  version: 1.3.6
-  resolution: "remark-flexible-markers@npm:1.3.6"
+"remark-flexible-markers@npm:1.4.0":
+  version: 1.4.0
+  resolution: "remark-flexible-markers@npm:1.4.0"
   dependencies:
     "@types/mdast": "npm:^4.0.4"
     unist-builder: "npm:^4.0.0"
     unist-util-find-after: "npm:^5.0.0"
     unist-util-find-all-after: "npm:^5.0.0"
     unist-util-find-all-before: "npm:^5.0.0"
-    unist-util-find-between: "npm:^1.2.2"
-    unist-util-visit: "npm:^5.1.0"
+    unist-util-find-between: "npm:^1.2.5"
+    unist-util-visit: "npm:^5.2.0"
   peerDependencies:
     unified: ^11
-  checksum: 10c0/a9b0f02592deb1d3788bf080f2c3915cf0533f4ad2f70194950e683df30d97d39e39921f4279c8875636aa24d0789a4bd07b1168f53a083ac0f6352bdd2224d0
+  checksum: 10c0/c2e3994c15b47cc7d679d6dda1d7fff151977e23e6ee1351baad96b0672d18745fb8ccd2029057601f521e9cc845ed59090158982c4f6bf07da24ad64102a783
   languageName: node
   linkType: hard
 
@@ -23076,13 +23076,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"unist-util-find-between@npm:^1.2.2":
-  version: 1.2.3
-  resolution: "unist-util-find-between@npm:1.2.3"
+"unist-util-find-between@npm:^1.2.5":
+  version: 1.2.5
+  resolution: "unist-util-find-between@npm:1.2.5"
   dependencies:
     "@types/unist": "npm:^3.0.3"
     unist-util-is: "npm:^6.0.1"
-  checksum: 10c0/680493728d962360bb318995ed78a2b6643849f6abb879acfac78d4db1abb90c3b39d4c0d2e87caa7440b50a23718d45f2bafb99daaad5746d1e115b43b291c5
+  checksum: 10c0/2721a6bca383fa367337ec1d857b2eed6c5286df6528c33ee00f3af6919f1d2a32a26ef27bb5009cd04353764aec9a6924770c13baa68243f62b5c1fa8217231
   languageName: node
   linkType: hard
 
@@ -23123,7 +23123,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"unist-util-visit@npm:^5.0.0, unist-util-visit@npm:^5.1.0":
+"unist-util-visit@npm:^5.0.0, unist-util-visit@npm:^5.2.0":
   version: 5.2.0
   resolution: "unist-util-visit@npm:5.2.0"
   dependencies:
