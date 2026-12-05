@@ -8,7 +8,7 @@ import { meterManager } from '../../config/tracing';
 
 export type IntentOutcome = 'applied' | 'coalesced' | 'parked' | 'expired' | 'failed' | 'bypassed' | 'deferred' | 'retained' | 'noop_memo';
 export type BatchPhase = 'resolve' | 'order' | 'apply' | 'commit' | 'events' | 'resolve_ahead' | 'resolve_locked'
-  | 'locked_recheck' | 'locked_bases' | 'locked_dedup' | 'locked_relation_bases';
+  | 'locked_recheck' | 'locked_bases' | 'locked_dedup' | 'locked_relation_bases' | 'noop_memo';
 export type MapEvent = 'hit' | 'miss' | 'evict' | 'invalidate' | 'absent' | 'written_hit' | 'written_shielded' | 'recheck_conflict' | 'lock_retry' | 'apply_lock_retry' | 'apply_merged_endpoint'
   | 'noop_memo_ineligible' | 'noop_memo_no_entry' | 'noop_memo_dates_changed' | 'noop_memo_ids_changed' | 'noop_memo_token_changed' | 'noop_memo_inbatch_writer' | 'noop_memo_recorded' | 'noop_memo_record_dropped'
   | 'noop_memo_seen' | 'noop_memo_basis_mismatch' | 'noop_memo_first_of_type' | 'noop_memo_stripped' | 'noop_memo_no_version' | 'noop_memo_unkeyed' | 'noop_memo_hash_match'
@@ -32,6 +32,10 @@ class SequencerMetrics {
   private batchCutWeight: Histogram | null = null;
 
   private batchCutIntents: Histogram | null = null;
+
+  private batchCutCycleSeconds: Histogram | null = null;
+
+  private batchCutCycleActiveSeconds: Histogram | null = null;
 
   private batchPhaseSeconds: Histogram | null = null;
 
@@ -123,6 +127,17 @@ class SequencerMetrics {
       valueType: ValueType.INT,
       description: 'Intents a batch cycle held when its drain stopped, the likely no-ops included',
       advice: { explicitBucketBoundaries: [100, 200, 400, 600, 800, 1000, 1500, 2000, 2500, 3000, 4000] },
+    });
+    // from the drain to the start of the next cycle: the no-op memo, the phases and the waits between them
+    this.batchCutCycleSeconds = meter.createHistogram('opencti_sequencer_batch_cut_cycle_seconds', {
+      valueType: ValueType.DOUBLE,
+      description: 'Batch cycle duration in seconds, from its queue drain to the next cycle, by why the drain stopped',
+      advice: { explicitBucketBoundaries: [0.01, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 5] },
+    });
+    this.batchCutCycleActiveSeconds = meter.createHistogram('opencti_sequencer_batch_cut_cycle_active_seconds', {
+      valueType: ValueType.DOUBLE,
+      description: 'Main-thread active seconds during a batch cycle (event loop utilization), by why its drain stopped',
+      advice: { explicitBucketBoundaries: [0.01, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1, 1.5, 2, 5] },
     });
     this.batchPhaseSeconds = meter.createHistogram('opencti_sequencer_batch_phase_seconds', {
       valueType: ValueType.DOUBLE,
@@ -273,8 +288,13 @@ class SequencerMetrics {
 
   batchCut(reason: string, weight: number, intents: number) {
     this.batchCuts?.add(1, { reason });
-    this.batchCutWeight?.record(weight);
-    this.batchCutIntents?.record(intents);
+    this.batchCutWeight?.record(weight, { reason });
+    this.batchCutIntents?.record(intents, { reason });
+  }
+
+  batchCycleEnded(reason: string, seconds: number, mark?: EventLoopUtilization) {
+    this.batchCutCycleSeconds?.record(seconds, { reason });
+    if (mark) this.batchCutCycleActiveSeconds?.record(performance.eventLoopUtilization(mark).active / 1000, { reason });
   }
 
   batchCommitted(size: number) {

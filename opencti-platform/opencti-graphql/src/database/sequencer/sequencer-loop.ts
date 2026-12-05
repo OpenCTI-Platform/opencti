@@ -71,7 +71,7 @@ import {
   takeNoopMemoHits,
   weightedQueueDepth,
 } from './sequencer-noop-memo';
-import type { NoopDiagOutcome, NoopRecord, NoopTarget, NoopToken, NoopVersionsOf } from './sequencer-noop-memo';
+import type { BatchCut, NoopDiagOutcome, NoopRecord, NoopTarget, NoopToken, NoopVersionsOf } from './sequencer-noop-memo';
 import type { CoalesceGroup } from './sequencer-batch-plan';
 import type { IntentKind, SequencerIntent } from './sequencer-intent';
 import type { AuthContext, AuthUser } from '../../types/user';
@@ -962,6 +962,8 @@ const runBatchLoop = async () => {
   // their identity-map entries already warmed; they enter this cycle's batch first-class
   let carried: SequencerIntent[] = [];
   let currentBatch: SequencerIntent[] = [];
+  // the cycle under way since its drain, timed up to the start of the next one whatever path ends it
+  let cycle: { cut: BatchCut; start: number; mark: ReturnType<typeof sequencerMetrics.mark> } | null = null;
   loopSnapshot = () => ({
     batchIds: new Set(currentBatch.flatMap((i) => intentOwnIds(i))),
     parkedIds: new Set(parkBook.intents().flatMap((i) => intentOwnIds(i))),
@@ -972,6 +974,10 @@ const runBatchLoop = async () => {
     hasLaneResident: (id: string) => lanes.hasResident(id),
   });
   for (;;) {
+    if (cycle) {
+      sequencerMetrics.batchCycleEnded(cycle.cut, (Date.now() - cycle.start) / 1000, cycle.mark);
+      cycle = null;
+    }
     // 1. assemble: one deferred intent per target lane first; when nothing at all is
     // pending, wait for an arrival or the nearest parking deadline (never re-plan a pure
     // parked set in a tight loop); then the parked intents (they re-plan each cycle) and a
@@ -1023,16 +1029,20 @@ const runBatchLoop = async () => {
     });
     if (batch.length === 0) continue;
     sequencerMetrics.batchCut(cut, batch.reduce((acc, intent) => acc + noopTagWeight(intent), 0), batch.length);
+    cycle = { cut, start: Date.now(), mark: sequencerMetrics.mark() };
     sequencerMetrics.queueDepth(queue.size());
     notifyQueueTaken();
     // task 0040: the intents a recorded no-op settles leave the batch before any resolution
     if (SEQUENCER_CONFIG.noopMemo) {
       const onOutcome = noopDiagOn() ? (intent: SequencerIntent, outcome: NoopDiagOutcome, key: string | null) => noopDiag.count(intent.type, outcome, key) : undefined;
+      const tMemo = Date.now();
+      const mMemo = sequencerMetrics.mark();
       const { hits, rest, misses } = await takeNoopMemoHits(batch, noopMemo, noopVersionsOf, noopMemoKeys, noopMemoTypes, onOutcome)
         .catch((err) => {
           logApp.warn('[SEQUENCER] no-op memo versions unreadable, the batch applies', { cause: err });
           return { hits: [], rest: batch, misses: null };
         });
+      sequencerMetrics.phase('noop_memo', (Date.now() - tMemo) / 1000, mMemo);
       if (noopTagCapsOn()) {
         const tagMisses = rest.filter((intent) => intent.likelyNoop).length;
         if (tagMisses > 0) sequencerMetrics.mapEvent('noop_tag_miss', tagMisses);

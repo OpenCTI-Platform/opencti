@@ -111,3 +111,31 @@ describe('sequencer hot-path metrics oracle (observable counters)', () => {
     expect(lines).toContain('# TYPE opencti_sequencer_identity_map_total counter');
   });
 });
+
+describe('sequencer batch cut metrics', () => {
+  it('should time each cycle from its drain, by why the drain stopped (task 0050)', async () => {
+    const reader = (tracing as any).testReader as MetricReader;
+    const families = ['opencti_sequencer_batch_cut_cycle_seconds', 'opencti_sequencer_batch_cut_cycle_active_seconds', 'opencti_sequencer_batch_cut_weight', 'opencti_sequencer_batch_phase_seconds'];
+    const collect = async () => {
+      const { resourceMetrics } = await reader.collect();
+      resourceMetrics.scopeMetrics.forEach((scope) => {
+        scope.metrics = scope.metrics.filter((metric) => families.includes(metric.descriptor.name));
+      });
+      return new PrometheusSerializer().serialize(resourceMetrics).split('\n');
+    };
+    const mark = sequencerMetrics.mark();
+    sequencerMetrics.batchCut('ceiling', 30, 3000);
+    sequencerMetrics.batchCycleEnded('ceiling', 0.4, mark);
+    sequencerMetrics.batchCycleEnded('slots', 1.25);
+    sequencerMetrics.phase('noop_memo', 0.05);
+    const lines = await collect();
+    expect(lines).toContain('opencti_sequencer_batch_cut_cycle_seconds_count{reason="ceiling",otel_scope_name="opencti-sequencer"} 1');
+    expect(lines).toContain('opencti_sequencer_batch_cut_cycle_seconds_sum{reason="ceiling",otel_scope_name="opencti-sequencer"} 0.4');
+    expect(lines).toContain('opencti_sequencer_batch_cut_cycle_seconds_sum{reason="slots",otel_scope_name="opencti-sequencer"} 1.25');
+    // the active time is recorded only with a mark
+    expect(lines).toContain('opencti_sequencer_batch_cut_cycle_active_seconds_count{reason="ceiling",otel_scope_name="opencti-sequencer"} 1');
+    expect(lines.some((line) => line.startsWith('opencti_sequencer_batch_cut_cycle_active_seconds_count{reason="slots"'))).toBe(false);
+    expect(lines).toContain('opencti_sequencer_batch_cut_weight_count{reason="ceiling",otel_scope_name="opencti-sequencer"} 1');
+    expect(lines).toContain('opencti_sequencer_batch_phase_seconds_count{phase="noop_memo",otel_scope_name="opencti-sequencer"} 1');
+  });
+});
