@@ -5,7 +5,7 @@ import { queryAsAdmin } from '../../../utils/testQueryHelper';
 import { ENTITY_BANK_ACCOUNT, ENTITY_EMAIL_ADDR, ENTITY_EMAIL_MESSAGE, ENTITY_IPV6_ADDR, ENTITY_SOFTWARE } from '../../../../src/schema/stixCyberObservable';
 import { BUILT_IN_DECAY_RULE_IP_URL, checkDecayRules, type DecayRuleConfiguration, FALLBACK_DECAY_RULE, initDecayRules } from '../../../../src/modules/decayRule/decayRule-domain';
 import type { AuthContext } from '../../../../src/types/user';
-import { queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
+import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../utils/testQueryHelper';
 import type { BasicStoreEntityDecayRule } from '../../../../src/modules/decayRule/decayRule-types';
 import { logApp } from '../../../../src/config/conf';
 import type { BasicNodeEdge } from '../../../../src/types/store';
@@ -215,6 +215,63 @@ describe('DecayRule resolver standard behavior', () => {
     const indicatorDecayRuleIP = await checkDecayRules(adminContext, ADMIN_USER, resolvedIndicator);
     expect(indicatorDecayRuleIP).toBeDefined();
     expect(indicatorDecayRuleIP.name).toBe(TEST_IP_DECAY_RULE.name);
+  });
+
+  it.each([0, -1])('should reject a decay rule with lifetime %i', async (decayLifetime) => {
+    await queryAsAdminWithError({
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          active: true,
+          decay_lifetime: decayLifetime,
+          decay_pound: 0.5,
+          decay_points: [90, 45],
+          decay_revoke_score: 10,
+          description: 'Invalid decay lifetime test',
+          name: `invalid decay lifetime ${decayLifetime}`,
+          order: 12,
+        },
+      },
+    }, 'The decay lifetime must be at least 1 day', 'VALIDATION_ERROR');
+  });
+
+  it.each([0, -1])('should reject patching a decay rule with lifetime %i', async (decayLifetime) => {
+    const PATCH_QUERY = gql`
+      mutation decayRuleFieldPatch($id: ID!, $input: [EditInput!]!) {
+        decayRuleFieldPatch(id: $id, input: $input) { id }
+      }
+    `;
+
+    await queryAsAdminWithError({
+      query: PATCH_QUERY,
+      variables: {
+        id: customDecayRuleId,
+        input: { key: 'decay_lifetime', value: [decayLifetime] },
+      },
+    }, 'The decay lifetime must be at least 1 day', 'VALIDATION_ERROR');
+  });
+
+  it('should allow a decay lifetime of one day', async () => {
+    const oneDayRule = await queryAsAdminWithSuccess({
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          active: true,
+          decay_lifetime: 1,
+          decay_pound: 0.5,
+          decay_points: [90, 45],
+          decay_revoke_score: 10,
+          description: 'One day decay lifetime test',
+          name: 'one day decay lifetime',
+          order: 13,
+        },
+      },
+    });
+    expect(oneDayRule.data?.decayRuleAdd.decay_lifetime).toBe(1);
+    await queryAsAdminWithSuccess({
+      query: DELETE_QUERY,
+      variables: { id: oneDayRule.data?.decayRuleAdd.id },
+    });
   });
 
   it('should DecayRule be field patch', async () => {
