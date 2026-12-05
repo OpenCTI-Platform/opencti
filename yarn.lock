@@ -14842,16 +14842,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ioredis@npm:6.1.0":
-  version: 6.1.0
-  resolution: "ioredis@npm:6.1.0"
+"ioredis@npm:6.1.1":
+  version: 6.1.1
+  resolution: "ioredis@npm:6.1.1"
   dependencies:
     "@ioredis/commands": "npm:2.4.0"
     debug: "npm:4.4.3"
     denque: "npm:2.1.0"
     redis-errors: "npm:1.2.0"
     standard-as-callback: "npm:2.1.0"
-  checksum: 10c0/ef4816f25468068c33ece200ef02070565535997c55c4a5cab0a822abb47ba3cbe45581be05ee04d5339cf8067befe8803523562cc2e91819070f6029048abbe
+  checksum: 10c0/994de9b9d88db5b790696b3955892fe8811bbede282835476b1dbeca96a73490597bdf8ee2f978ec7706410ebc425dd280a81ccffb754e5c588daf54a98e8674
   languageName: node
   linkType: hard
 
@@ -18690,7 +18690,7 @@ __metadata:
     helmet: "npm:8.3.0"
     http-proxy-agent: "npm:9.1.0"
     https-proxy-agent: "npm:9.1.0"
-    ioredis: "npm:6.1.0"
+    ioredis: "npm:6.1.1"
     ipaddr.js: "npm:2.5.0"
     jiti: "npm:2.7.0"
     jose: "npm:6.2.19"
