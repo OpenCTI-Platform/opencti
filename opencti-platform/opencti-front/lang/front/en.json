@@ -7129,6 +7129,7 @@
   "You are not authorized to see this data.": "You are not authorized to see this data.",
   "You are now in Draft Mode": "You are now in Draft Mode",
   "You are trying to check the security posture of your organization against this threat intelligence set of knowledge using the OpenBAS platform.": "You are trying to check the security posture of your organization against this threat intelligence set of knowledge using the OpenBAS platform.",
+  "You are working in another draft: it will be exited before this draft is deleted.": "You are working in another draft: it will be exited before this draft is deleted.",
   "You can break this dataset down into one series per field value in the Parameters step.": "You can break this dataset down into one series per field value in the Parameters step.",
   "You can configure your platform to consume OpenCTI Streams. A list of public and commercial native feeds is available in the": "You can configure your platform to consume OpenCTI Streams. A list of public and commercial native feeds is available in the",
   "You can enable/disable default values for marking in the customization of each entity type.": "You can enable/disable default values for marking in the customization of each entity type.",

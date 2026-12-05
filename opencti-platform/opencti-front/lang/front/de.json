@@ -7129,6 +7129,7 @@
   "You are not authorized to see this data.": "Sie sind nicht berechtigt, diese Daten zu sehen.",
   "You are now in Draft Mode": "Sie befinden sich jetzt im Entwurfsmodus",
   "You are trying to check the security posture of your organization against this threat intelligence set of knowledge using the OpenBAS platform.": "Sie versuchen, die Sicherheitslage Ihres Unternehmens mit Hilfe der OpenBAS-Plattform anhand dieses Wissens über Bedrohungen zu überprüfen.",
+  "You are working in another draft: it will be exited before this draft is deleted.": "Sie arbeiten in einem anderen Entwurf: Er wird verlassen, bevor dieser Entwurf gelöscht wird.",
   "You can break this dataset down into one series per field value in the Parameters step.": "Sie können diesen Datensatz im Schritt Parameter in eine Serie pro Feldwert aufschlüsseln.",
   "You can configure your platform to consume OpenCTI Streams. A list of public and commercial native feeds is available in the": "Sie können Ihre Plattform so konfigurieren, dass sie OpenCTI-Streams konsumieren kann. Eine Liste öffentlicher und kommerzieller nativer Feeds finden Sie in der",
   "You can enable/disable default values for marking in the customization of each entity type.": "Sie können in der Anpassung jedes Entitätstyps Standardwerte für die Markierung aktivieren/deaktivieren.",
