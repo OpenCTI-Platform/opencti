@@ -116,7 +116,7 @@ const checkChildIndicatorSyntax = async (context, user, patternType, indicatorVa
     return toIndicatorSyntaxCheck(result);
   } catch (err) {
     logApp.warn('[BRIDGE] checkChildIndicatorSyntax', { cause: err });
-    return { valid: null };
+    return { valid: null, reason: undefined };
   }
 };
 const checkChildPythonAvailability = async (context, user) => {
@@ -162,7 +162,7 @@ const checkNativeIndicatorSyntax = async (context, user, patternType, indicatorV
     .then((result) => toIndicatorSyntaxCheck(result))
     .catch((err) => {
       logApp.warn('[BRIDGE] checkNativeIndicatorSyntax', { cause: err });
-      return { valid: null };
+      return { valid: null, reason: undefined };
     });
 };
 const checkNativePythonAvailability = async (context, user) => {
@@ -184,7 +184,7 @@ export const createStixPattern = async (context, user, observableType, observabl
 // or null when the python runtime could not answer.
 export const checkIndicatorSyntax = async (context, user, patternType, indicatorValue) => {
   if (!SUPPORTED_CHECKED_PATTERN_TYPES.includes(patternType)) {
-    return { valid: true };
+    return { valid: true, reason: undefined };
   }
   if (USE_NATIVE_EXEC) {
     return checkNativeIndicatorSyntax(context, user, patternType, indicatorValue);
