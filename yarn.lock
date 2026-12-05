@@ -18524,7 +18524,7 @@ __metadata:
     react-csv: "npm:2.2.2"
     react-dom: "npm:19.3.1"
     react-draggable: "npm:4.7.2"
-    react-force-graph-2d: "npm:1.29.2"
+    react-force-graph-2d: "npm:1.29.3"
     react-force-graph-3d: "npm:1.29.3"
     react-grid-layout: "npm:2.4.0"
     react-intl: "npm:12.2.3"
@@ -20204,16 +20204,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-force-graph-2d@npm:1.29.2":
-  version: 1.29.2
-  resolution: "react-force-graph-2d@npm:1.29.2"
+"react-force-graph-2d@npm:1.29.3":
+  version: 1.29.3
+  resolution: "react-force-graph-2d@npm:1.29.3"
   dependencies:
     force-graph: "npm:^1.52"
     prop-types: "npm:15"
     react-kapsule: "npm:^2.6"
   peerDependencies:
     react: "*"
-  checksum: 10c0/00b872d3c94c8084a8218292e234f988b674c73885ee71036b34b3c217419031f688edee35b34a770bf3bff35e672a894bb936fa45b486cef623e1ccc41eace2
+  checksum: 10c0/9b75a74d48da1d4a76c51c5dc498005124e95d9aa62fecf7b9dd12f1312f6f45c26e62744a1b9ef0a9d50ff9666902b868abac6e868479446b908a96aa84cdfb
   languageName: node
   linkType: hard
 
