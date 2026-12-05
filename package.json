@@ -43,7 +43,7 @@
     "chokidar": "6.0.0",
     "d3-color": "3.1.1",
     "graphql": "patch:graphql@17.1.0#./patch/graphql-17.patch",
-    "ioredis": "6.1.0",
+    "ioredis": "6.1.1",
     "json5": "2.2.3",
     "ldap-filter": "patch:ldap-filter@0.3.3#./patch/ldap-filter-0.3.3.patch",
     "monaco-editor/dompurify": "3.5.1",
