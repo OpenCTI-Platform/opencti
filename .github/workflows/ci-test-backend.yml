@@ -339,6 +339,8 @@ jobs:
             # --dependencies only: the wider knip report (unused files and exports) still has a
             # large pre-existing backlog on both workspaces, so only declaration drift is enforced.
             yarn knip --dependencies
+            # Fails on new runtime import cycles only; existing ones are in .dependency-cruiser-known-violations.json.
+            yarn check-circular
         '
 
     - name: Start unit tests (aka yarn test:ci-unit)

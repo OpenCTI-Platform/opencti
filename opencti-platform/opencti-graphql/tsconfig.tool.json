@@ -3,6 +3,7 @@
   "include": [
     "builder",
     "*.ts",
+    ".dependency-cruiser.mjs",
     "script/get-connectors-manifest.ts",
     "script/script-stack-analysis.ts"
   ],

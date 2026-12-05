@@ -2,7 +2,8 @@
   "extends": "./tsconfig.json",
   "include": [
     "script",
-    "*.ts"
+    "*.ts",
+    ".dependency-cruiser.mjs"
   ],
   "files": [],
   "compilerOptions": {
