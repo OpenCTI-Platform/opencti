@@ -379,36 +379,18 @@ jobs:
     timeout-minutes: 50
     needs: [validate]
     steps:
+      # Workflow revision, not the tag: a dispatch for an older tag still needs the actions and scripts below
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ needs.validate.outputs.commit_sha }}
 
       - name: Wait for connectors manifest of the tag
         env:
           TAG: ${{ needs.validate.outputs.tag }}
         run: ./scripts/ci/wait-for-url-200.sh "https://raw.githubusercontent.com/OpenCTI-Platform/connectors/refs/tags/${TAG}/manifest.json" 1800 30
 
-      - name: Wait for pycti on the PyPI index
-        # The release script waits on the PyPI JSON API, but pip reads the simple index, which can lag minutes behind
-        env:
-          PYCTI_VERSION: ${{ needs.validate.outputs.pycti_version }}
-        run: |
-          set -euo pipefail
-          WHEEL="pycti-${PYCTI_VERSION}-py3-none-any.whl"
-          DEADLINE=$((SECONDS + 900))
-          # Same headers as pip: the CDN caches the index per Accept value
-          until curl --connect-timeout 10 --max-time 30 -fsS \
-            -H 'Accept: application/vnd.pypi.simple.v1+json, application/vnd.pypi.simple.v1+html; q=0.1, text/html; q=0.01' \
-            -H 'Cache-Control: max-age=0' \
-            https://pypi.org/simple/pycti/ | jq -e --arg wheel "${WHEEL}" 'any(.files[]; .filename == $wheel)' > /dev/null; do
-            if [ "${SECONDS}" -ge "${DEADLINE}" ]; then
-              echo "::error::${WHEEL} is still not on the PyPI index after 15 minutes"
-              exit 1
-            fi
-            echo "${WHEEL} is not on the PyPI index yet"
-            sleep 15
-          done
-          echo "${WHEEL} is on the PyPI index"
+      # The release script waits on the PyPI JSON API, but pip reads the simple index, which can lag minutes behind
+      - uses: ./.github/actions/wait-pycti-on-pypi
+        with:
+          version: ${{ needs.validate.outputs.pycti_version }}
 
   # -----------------------
   # Docker images
@@ -446,6 +428,10 @@ jobs:
           - { variant: fips, suffix: "_fips", arch: amd64, runner: ubuntu-26.04 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Each runner can see its own CDN copy of the PyPI index: check it where pip runs
+      - uses: ./.github/actions/wait-pycti-on-pypi
+        with:
+          version: ${{ needs.validate.outputs.pycti_version }}
       - uses: ./.github/actions/docker-build-platform
         with:
           checkout_ref: ${{ needs.validate.outputs.commit_sha }}
@@ -473,6 +459,10 @@ jobs:
           - { variant: fips, suffix: "_fips", arch: amd64, runner: ubuntu-26.04 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Each runner can see its own CDN copy of the PyPI index: check it where pip runs
+      - uses: ./.github/actions/wait-pycti-on-pypi
+        with:
+          version: ${{ needs.validate.outputs.pycti_version }}
       - uses: ./.github/actions/docker-build-worker
         with:
           checkout_ref: ${{ needs.validate.outputs.commit_sha }}
@@ -501,6 +491,10 @@ jobs:
           - { variant: musl, archive_suffix: "_musl" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Each runner can see its own CDN copy of the PyPI index: check it where pip runs
+      - uses: ./.github/actions/wait-pycti-on-pypi
+        with:
+          version: ${{ needs.validate.outputs.pycti_version }}
 
       - name: Build tarball (standard)
         if: matrix.variant == 'standard'
@@ -579,6 +573,16 @@ jobs:
     timeout-minutes: 60
     needs: [validate, wait-connectors, build-builder]
     steps:
+      # The workflow revision first: a dispatch for an older tag has no wait-pycti-on-pypi action in its sources
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: .github/actions
+
+      # "yarn install:python" below installs pycti from this runner
+      - uses: ./.github/actions/wait-pycti-on-pypi
+        with:
+          version: ${{ needs.validate.outputs.pycti_version }}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.validate.outputs.commit_sha }}
