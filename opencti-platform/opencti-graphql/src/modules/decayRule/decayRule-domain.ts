@@ -10,7 +10,7 @@ import { now } from '../../utils/format';
 import { getEntitiesListFromCache } from '../../database/cache';
 import { READ_INDEX_STIX_DOMAIN_OBJECTS } from '../../database/utils';
 import { SYSTEM_USER } from '../../utils/access';
-import { FunctionalError } from '../../config/errors';
+import { FunctionalError, ValidationError } from '../../config/errors';
 import { deleteElementById, updateAttribute } from '../../database/middleware';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { BUS_TOPICS } from '../../config/conf';
@@ -32,6 +32,12 @@ import { isStixMatchFilterGroup, validateFilterGroupForStixMatch } from '../../u
 import { addDecayRuleCreationCount } from '../../manager/telemetryManager';
 
 const DECAY_FACTOR: number = 3.0;
+
+const validateDecayLifetime = (decayLifetime: number) => {
+  if (!Number.isFinite(decayLifetime) || decayLifetime < 1) {
+    throw ValidationError('The decay lifetime must be at least 1 day', 'decay_lifetime');
+  }
+};
 
 export interface DecayChartData {
   live_score_serie: DecayHistoryChart[];
@@ -104,6 +110,7 @@ export const validateDecayFilters = async (context: AuthContext, user: AuthUser,
 };
 
 export const addDecayRule = async (context: AuthContext, user: AuthUser, input: DecayRuleAddInput, builtIn?: boolean) => {
+  validateDecayLifetime(input.decay_lifetime);
   if (!builtIn) {
     await validateDecayFilters(context, user, input.decay_filters);
   }
@@ -141,6 +148,11 @@ export const fieldPatchDecayRule = async (context: AuthContext, user: AuthUser, 
   }
   if (decayRule.built_in) {
     throw FunctionalError(`Cannot update built-in decay rule ${id}`);
+  }
+
+  const decayLifetimeInput = finalInput.findLast((editInput) => editInput.key === 'decay_lifetime');
+  if (decayLifetimeInput) {
+    validateDecayLifetime(Number(decayLifetimeInput.value[0]));
   }
 
   // When the key is repeated, the last decay_filters edit is the one stored: it is the one validated
