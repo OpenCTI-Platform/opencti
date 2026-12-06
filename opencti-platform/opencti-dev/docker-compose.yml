@@ -205,7 +205,7 @@ services:
       - "9999:8080"
 
   opencti-dev-mokapi:
-    image: mokapi/mokapi:0.61.0@sha256:9e84d7896803e4bba0d07af4a693d21590ee547ed72cd1ec883af8b4bba83566
+    image: mokapi/mokapi:0.62.0@sha256:5e1c6fd9805206c792b8b2189103728f5ad9e83dad44bdcb4e589f2c2f86f107
     profiles: [mokapi]
     container_name: opencti-dev-mokapi
     command: mokapi --providers.file.directory=/share
