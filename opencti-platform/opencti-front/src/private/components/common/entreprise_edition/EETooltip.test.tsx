@@ -1,8 +1,11 @@
 import { act, fireEvent, screen } from '@testing-library/react';
 import React, { useState } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../../utils/tests/test-render';
-import EETooltip from './EETooltip';
+import EETooltip, { renderFeedbackRequest } from './EETooltip';
+import EERequestContext from './EERequestContext';
+import EETooltipBase from './EETooltipBase';
+import TextFieldAskAI from '../form/TextFieldAskAI';
 
 // Gated paths (no Enterprise Edition, or AI not configured): EETooltip wraps
 // `children` in a focusable `role="button"` span that opens the
@@ -19,9 +22,14 @@ vi.mock('../../../../utils/hooks/useAuth', async (importOriginal) => ({
   default: () => ({ settings: { id: 'settings-id' } }),
 }));
 vi.mock('../../../../utils/hooks/useAI', () => ({ default: () => ({ enabled: false, configured: false }) }));
-// Both dialogs are Relay-bound and irrelevant to what this asserts.
-vi.mock('../../cases/feedbacks/FeedbackCreation', () => ({ default: () => null }));
+// Both dialogs are Relay-bound: stand-ins that only show whether they are open
+vi.mock('../../cases/feedbacks/FeedbackCreation', () => ({
+  default: ({ openDrawer, initialValue }: { openDrawer: boolean; initialValue?: { description?: string } }) => (
+    openDrawer ? <><div>Feedback form</div><div>{initialValue?.description}</div></> : null
+  ),
+}));
 vi.mock('./EnterpriseEditionAgreement', () => ({ default: () => null }));
+vi.mock('../../chatbox/ChatbotContext', () => ({ useChatbot: () => ({ xtmOneConfigured: false }) }));
 
 // A control enabled after the gate mounted, as a form does once its data loads
 const EnabledLater = () => {
@@ -39,6 +47,11 @@ const EnabledLater = () => {
 describe('EETooltip', () => {
   beforeEach(() => {
     state.isEnterpriseEdition = false;
+  });
+
+  // isolate: false: a spy left in place would leak into the next test files of the worker
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it.each([
@@ -94,6 +107,34 @@ describe('EETooltip', () => {
     await user.tab();
     await user.keyboard('{Enter}');
     expect(childAction).not.toHaveBeenCalled();
+    expect(await screen.findByText('Feedback form')).toBeInTheDocument();
+  });
+
+  it('gives a non-admin the request form the app provides from the Ask AI button of a text field', async () => {
+    const { user } = testRender(
+      <EERequestContext.Provider value={renderFeedbackRequest}>
+        <TextFieldAskAI currentValue="Short" setFieldValue={vi.fn()} format="text" />
+      </EERequestContext.Provider>,
+    );
+
+    await user.click(screen.getByRole('button', { name: 'Add more content before using AI' }));
+    expect(await screen.findByText('Feedback form')).toBeInTheDocument();
+    // The request names the feature, not the state the tooltip describes
+    expect(screen.getByText(/I would like to use a EE feature/)).toHaveTextContent('I would like to use a EE feature (Ask AI)');
+  });
+
+  it('sends a non-admin to their administrator when the app provides no request form, in its base form', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { user } = testRender(
+      <EETooltipBase title="Some AI feature" forAi>
+        <button type="button">Ask AI</button>
+      </EETooltipBase>,
+    );
+
+    await user.click(screen.getByText('Ask AI'));
+    expect(await screen.findByText('Please ask your administrator to enable the Enterprise Edition.')).toBeInTheDocument();
+    expect(screen.queryByText('Feedback form')).not.toBeInTheDocument();
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('no EERequestContext provider'));
   });
 
   it('opens the "enable AI" dialog instead of running the wrapped control\'s own action', async () => {
