@@ -7129,6 +7129,7 @@
   "You are not authorized to see this data.": "このデータを見る権限がありません。",
   "You are now in Draft Mode": "ドラフトモードに移行します。",
   "You are trying to check the security posture of your organization against this threat intelligence set of knowledge using the OpenBAS platform.": "あなたは、OpenBASプラットフォームを使用して、この脅威インテリジェンスセットの知識に対して組織のセキュリティ態勢をチェックしようとしています。",
+  "You are working in another draft: it will be exited before this draft is deleted.": "別の下書きで作業中です。この下書きを削除する前に、その下書きを終了します。",
   "You can break this dataset down into one series per field value in the Parameters step.": "パラメータのステップで、このデータセットをフィールド値ごとの系列に分割できます。",
   "You can configure your platform to consume OpenCTI Streams. A list of public and commercial native feeds is available in the": "OpenCTIストリームを消費するようにプラットフォームを設定することができます。公開および商用ネイティブフィードのリストは",
   "You can enable/disable default values for marking in the customization of each entity type.": "各エンティティ・タイプのカスタマイズで、マーキングのデフォルト値の有効/無効を設定できます。",
