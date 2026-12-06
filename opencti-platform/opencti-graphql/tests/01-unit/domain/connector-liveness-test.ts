@@ -4,6 +4,7 @@ import {
   connectorDelete,
   connectors,
   connectorsForCache,
+  findRegularlyPingingConnectors,
   isConnectorActive,
   pingConnector,
   refreshConnectorsLiveness,
@@ -12,7 +13,7 @@ import {
 } from '../../../src/modules/connector/connector-domain';
 import { builtInConnectorsRuntime } from '../../../src/modules/connector/connector-built-in-domain';
 import { createEntity, internalDeleteElementById, patchAttribute, updateAttribute } from '../../../src/database/middleware';
-import { storeLoadById, topEntitiesList } from '../../../src/database/middleware-loader';
+import { fullEntitiesList, storeLoadById, topEntitiesList } from '../../../src/database/middleware-loader';
 import { notify } from '../../../src/database/redis';
 import {
   redisDeleteConnectorHeartbeat,
@@ -348,5 +349,20 @@ describe('heartbeat storage failures', () => {
     expect(result).toHaveLength(1);
     expect(result[0].active).toBe(false);
     expect(result[0].last_seen_at).toBeNull();
+  });
+});
+
+describe('findRegularlyPingingConnectors', () => {
+  it('should keep only the connectors pinging continuously, not the run-and-terminate ones', async () => {
+    vi.mocked(fullEntitiesList).mockResolvedValue([
+      { internal_id: 'continuous', connector_info: { run_and_terminate: false } },
+      { internal_id: 'daily', connector_info: { run_and_terminate: true }, ingestion_health: { status: 'healthy' } },
+      { internal_id: 'never-pinged' },
+      { internal_id: 'built-in', built_in: true, connector_info: { run_and_terminate: false } },
+    ] as any);
+
+    const pinging = await findRegularlyPingingConnectors({} as AuthContext, {} as AuthUser);
+
+    expect(pinging.map((c) => c.internal_id)).toEqual(['continuous']);
   });
 });
