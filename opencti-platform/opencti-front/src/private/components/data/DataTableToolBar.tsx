@@ -1423,6 +1423,11 @@ const DataTableToolBar = ({
     }));
   };
 
+  // A switch is lower than the other inputs: centred on their height, it lines up with them.
+  const alignedWithInputs = (input: React.ReactNode) => (
+    <div style={{ display: 'flex', alignItems: 'center', minHeight: 36 }}>{input}</div>
+  );
+
   const renderValuesOptions = (i: number, selectedTypes: string[], userStatuses: readonly { status: string }[]) => {
     const selectedField = actionsInputs[i]?.field;
     const disabled = selectedField == null || selectedField === '';
@@ -1433,7 +1438,7 @@ const DataTableToolBar = ({
       if (!definition || (actionsInputs[i]?.type === 'REMOVE' && definition.field_type !== 'multi_select')) {
         return null;
       }
-      return (
+      const input = (
         <CustomFieldInput
           definition={definition}
           mandatory={false}
@@ -1444,6 +1449,7 @@ const DataTableToolBar = ({
           }}
         />
       );
+      return definition.field_type === 'boolean' ? alignedWithInputs(input) : input;
     }
 
     switch (selectedField) {
@@ -1971,12 +1977,12 @@ const DataTableToolBar = ({
           </Combobox>
         );
       case 'x_opencti_detection':
-        return (
+        return alignedWithInputs(
           <Switch
             onCheckedChange={(checked) => handleChangeSwitchInput(i, checked)}
             name={`actions-${i}-value`}
             label={t_i18n('Value')}
-          />
+          />,
         );
       case 'organizations':
         return (
@@ -2094,7 +2100,6 @@ const DataTableToolBar = ({
             onChange={(value) => handleChangeDate(i, value)}
             onAccept={(value) => handleAcceptDate(i, value)}
             views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-            format="yyyy-MM-dd hh:mm:ss a"
           />
         );
       case 'start_time':
@@ -2105,7 +2110,6 @@ const DataTableToolBar = ({
             onChange={(value) => handleChangeDate(i, value)}
             onAccept={(value) => handleAcceptDate(i, value)}
             views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-            format="yyyy-MM-dd hh:mm:ss a"
           />
         );
       case 'password_valid_until':
@@ -2115,7 +2119,6 @@ const DataTableToolBar = ({
               onChange={(value) => handleChangeDate(i, value)}
               onAccept={(value) => handleAcceptDate(i, value)}
               views={['year', 'month', 'day', 'hours', 'minutes', 'seconds']}
-              format="yyyy-MM-dd hh:mm:ss a"
             />
           </>
         );

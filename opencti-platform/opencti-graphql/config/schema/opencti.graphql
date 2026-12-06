@@ -647,7 +647,7 @@ type Log {
   user: Creator
   raw_data: String @auth(for: [SETTINGS_SECURITYACTIVITY])
   context_uri: String
-  context_data(tz: String, locale: String, unit_system: String): ContextData
+  context_data(tz: String, locale: String, unit_system: String, date_format: DateFormat, time_format: TimeFormat): ContextData
   user_metadata: JSON
 }
 
@@ -1704,17 +1704,24 @@ enum UnitSystem {
   Metric
   Imperial
 }
-# How dates are written in tables. "auto" follows the platform for a user, and the language for the platform.
+# How every date of the UI is written. "auto" follows the platform for a user, and the language for the platform.
 enum DateFormat {
   auto
   iso
+  dmy_slash
+  dmy_dot
+  dmy_dash
+  mdy_slash
 }
-# Time shown with the dates of tables. "auto" follows the platform for a user, and keeps the default of each column for the platform.
+# Time shown with every date of the UI. "auto" follows the platform for a user, and keeps the default of each place for the platform.
+# "none" (date only) is no longer offered and is read as "auto".
 enum TimeFormat {
   auto
   none
   minutes
   seconds
+  minutes_12h
+  seconds_12h
 }
 type CreatorConnection {
   pageInfo: PageInfo!
