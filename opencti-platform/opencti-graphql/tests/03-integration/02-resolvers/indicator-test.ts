@@ -268,6 +268,39 @@ describe('Indicator resolver standard behavior', () => {
     });
     expect(queryResult.errors).toBeDefined();
     expect(queryResult.errors?.[0].message).toBe('Indicator of type stix is not correctly formatted.');
+    const errorData = queryResult.errors?.[0].extensions?.data as { doc_code?: string; reason?: string } | undefined;
+    expect(errorData?.doc_code).toBe('INCORRECT_INDICATOR_FORMAT');
+    expect(errorData?.reason).toMatch(/^ValueError: /);
+  });
+  it('should not create a sigma indicator with an invalid id, and name the reason', async () => {
+    const queryResult = await queryAsAdmin({
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          name: 'Sigma indicator with an invalid id',
+          pattern_type: 'sigma',
+          pattern: [
+            'title: Sigma indicator with an invalid id',
+            'id: not-a-uuid',
+            'status: test',
+            'logsource:',
+            '  category: process_creation',
+            '  product: windows',
+            'detection:',
+            '  selection:',
+            '    Image|endswith: \'\\evil.exe\'',
+            '  condition: selection',
+            'level: high',
+          ].join('\n'),
+          x_opencti_main_observable_type: 'StixFile',
+        },
+      },
+    });
+    expect(queryResult.errors).toBeDefined();
+    expect(queryResult.errors?.[0].message).toBe('Indicator of type sigma is not correctly formatted.');
+    const errorData = queryResult.errors?.[0].extensions?.data as { doc_code?: string; reason?: string } | undefined;
+    expect(errorData?.doc_code).toBe('INCORRECT_INDICATOR_FORMAT');
+    expect(errorData?.reason).toBe('SigmaIdentifierError: Sigma rule identifier must be an UUID');
   });
   it('should update indicator', async () => {
     const queryResult = await queryAsAdminWithSuccess({
