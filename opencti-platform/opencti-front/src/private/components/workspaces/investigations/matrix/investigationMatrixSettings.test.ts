@@ -12,16 +12,17 @@ import { DEFAULT_MATRIX_FILTERS } from './matrixFilters';
 const PLATFORM = { value: 'platform-1', label: 'EDR', type: 'SecurityPlatform' };
 
 describe('useInvestigationMatrixSettings', () => {
-  it('starts from the defaults', () => {
+  it('starts from the defaults, with the sub-technique lists collapsed', () => {
     const { result } = renderHook(() => useInvestigationMatrixSettings('investigation-a'));
     expect(result.current[0]).toEqual(DEFAULT_INVESTIGATION_MATRIX_SETTINGS);
+    expect(result.current[0].expandAll).toBe(false);
   });
 
   it('merges each change into the settings', () => {
     const { result } = renderHook(() => useInvestigationMatrixSettings('investigation-a'));
     act(() => result.current[1]({ heatmap: true }));
     act(() => result.current[1]({ killChain: 'mitre-attack', securityPlatforms: [PLATFORM] }));
-    expect(result.current[0]).toEqual({ killChain: 'mitre-attack', onlyUsed: false, heatmap: true, securityPlatforms: [PLATFORM] });
+    expect(result.current[0]).toEqual({ killChain: 'mitre-attack', onlyUsed: false, heatmap: true, expandAll: false, securityPlatforms: [PLATFORM] });
   });
 
   it('gives another investigation the defaults, not the settings of the previous one', () => {
@@ -54,6 +55,7 @@ describe('useInvestigationMatrixFilters', () => {
       disabledRelationshipTypes: ['uses'],
       disabledMarkings: [],
       disabledCreators: [],
+      linkedEntityIds: [],
       timeRange: ['2024-01-01T00:00:00.000Z', '2024-02-01T00:00:00.000Z'],
     });
 
@@ -97,6 +99,31 @@ describe('useInvestigationMatrixFilters', () => {
       expect(readMatrixFilters('investigation-a')).toEqual(DEFAULT_MATRIX_FILTERS);
     });
     expect(readMatrixFilters('investigation-without-storage')).toEqual(DEFAULT_MATRIX_FILTERS);
+  });
+
+  it('loads the filters stored before the linked entity filter with no linked entity picked', () => {
+    store('investigation-a', { disabledEntityTypes: ['Malware'], disabledRelationshipTypes: [], disabledMarkings: [], disabledCreators: [] });
+    expect(readMatrixFilters('investigation-a')).toEqual({ ...DEFAULT_MATRIX_FILTERS, disabledEntityTypes: ['Malware'], linkedEntityIds: [] });
+    store('investigation-a', { linkedEntityIds: ['intrusion-set-1'] });
+    expect(readMatrixFilters('investigation-a').linkedEntityIds).toEqual(['intrusion-set-1']);
+  });
+
+  it('falls back to no linked entity picked when the stored value is malformed', () => {
+    store('investigation-a', { linkedEntityIds: 'intrusion-set-1' });
+    expect(readMatrixFilters('investigation-a')).toEqual(DEFAULT_MATRIX_FILTERS);
+    store('investigation-a', { linkedEntityIds: ['intrusion-set-1', 4, null] });
+    expect(readMatrixFilters('investigation-a').linkedEntityIds).toEqual(['intrusion-set-1']);
+  });
+
+  it('loads a stored minimum frequency, and drops one that is not a positive integer', () => {
+    store('investigation-a', { disabledEntityTypes: ['Malware'] });
+    expect(readMatrixFilters('investigation-a').minFrequency).toBeUndefined();
+    store('investigation-a', { minFrequency: 3 });
+    expect(readMatrixFilters('investigation-a')).toEqual({ ...DEFAULT_MATRIX_FILTERS, minFrequency: 3 });
+    [0, -2, 2.5, '3', null, Number.NaN].forEach((minFrequency) => {
+      store('investigation-a', { minFrequency });
+      expect(readMatrixFilters('investigation-a')).toEqual(DEFAULT_MATRIX_FILTERS);
+    });
   });
 
   it('falls back to the defaults and keeps working when storage throws', () => {

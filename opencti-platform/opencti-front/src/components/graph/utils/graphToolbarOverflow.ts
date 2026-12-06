@@ -60,6 +60,24 @@ export const planToolbarOverflow = (
   return shown;
 };
 
+/** The action whose panel is open, and whether it is open from the row or from "More actions". */
+export interface OpenPanel {
+  id: string;
+  inRow: boolean;
+}
+
+/**
+ * The candidates with the action whose panel is open kept where it is: first in the row, as a toggle in effect,
+ * or out of the row. Moving would unmount the panel under the user's typing.
+ */
+export const keepOpenPanelInPlace = <C extends ToolbarOverflowCandidate>(candidates: readonly C[], openPanel: OpenPanel | null): C[] => {
+  if (!openPanel) return [...candidates];
+  return candidates.flatMap((candidate) => {
+    if (candidate.id !== openPanel.id) return [candidate];
+    return openPanel.inRow ? [{ ...candidate, pressed: true }] : [];
+  });
+};
+
 /** Room the creation and removal tools take once folded: their divider and one button. */
 export const FOLDED_CREATION_WIDTH = TOOLBAR_DIVIDER_WIDTH + TOOLBAR_ACTION_WIDTH;
 
