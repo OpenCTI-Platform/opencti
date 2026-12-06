@@ -89,3 +89,17 @@ export const buildNewsFeedBlogSeeAllUrl = (platformId?: string | null, xtmHubUrl
   url.searchParams.append('utm_content', 'see_all');
   return url.toString();
 };
+
+// The unread items already there when the user logs in are toasted once per browser session (tab),
+// the flag of each user is stored under this prefix and is re-armed when the login page is displayed.
+export const UNREAD_TOASTS_SESSION_KEY_PREFIX = 'news-feed-unread-toasts-shown';
+
+export const clearUnreadToastsShownFlags = () => {
+  try {
+    Object.keys(sessionStorage)
+      .filter((key) => key.startsWith(UNREAD_TOASTS_SESSION_KEY_PREFIX))
+      .forEach((key) => sessionStorage.removeItem(key));
+  } catch (_) {
+    // the session storage is unavailable, there is no flag to clear
+  }
+};
