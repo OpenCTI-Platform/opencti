@@ -4152,7 +4152,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@mui/utils@npm:^9.5.0, @mui/utils@npm:^9.6.0":
+"@mui/utils@npm:^9.6.0":
   version: 9.6.0
   resolution: "@mui/utils@npm:9.6.0"
   dependencies:
@@ -4172,13 +4172,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@mui/x-date-pickers@npm:9.18.0":
-  version: 9.18.0
-  resolution: "@mui/x-date-pickers@npm:9.18.0"
+"@mui/x-date-pickers@npm:9.19.0":
+  version: 9.19.0
+  resolution: "@mui/x-date-pickers@npm:9.19.0"
   dependencies:
     "@babel/runtime": "npm:^7.29.7 || ^8.0.0"
-    "@mui/utils": "npm:^9.5.0"
-    "@mui/x-internals": "npm:9.18.0"
+    "@mui/utils": "npm:^9.6.0"
+    "@mui/x-internals": "npm:9.19.0"
     "@types/react-transition-group": "npm:^4.4.12"
     clsx: "npm:^2.1.1"
     prop-types: "npm:^15.8.1"
@@ -4216,21 +4216,21 @@ __metadata:
       optional: true
     moment-jalaali:
       optional: true
-  checksum: 10c0/ad698bb8edbb4bcf03674a8e3341268b34b2b0a3a6c48c52b4bee6142028efa1c3b4d4cd590decd72d0c6a57afd3374e02208c3acd7f101d64f008f5d29b1812
+  checksum: 10c0/4c6fd4534e002a8c689acaf288c2ceb806d17a22539c963a6245c7adb8910d3dd22223793ca4a079c28d0fc599435b9a254d88e707b5f4907266031215abbe3f
   languageName: node
   linkType: hard
 
-"@mui/x-internals@npm:9.18.0":
-  version: 9.18.0
-  resolution: "@mui/x-internals@npm:9.18.0"
+"@mui/x-internals@npm:9.19.0":
+  version: 9.19.0
+  resolution: "@mui/x-internals@npm:9.19.0"
   dependencies:
     "@babel/runtime": "npm:^7.29.7 || ^8.0.0"
     "@base-ui/utils": "npm:^0.5.0"
-    "@mui/utils": "npm:^9.5.0"
+    "@mui/utils": "npm:^9.6.0"
   peerDependencies:
     react: ^17.0.0 || ^18.0.0 || ^19.0.0
     react-dom: ^17.0.0 || ^18.0.0 || ^19.0.0
-  checksum: 10c0/0502c274024629f6229a77d03c3aefbcbdc8ba3eab09eb2aefe83604a5d1445996f98b6e16135011944b8884d26d8442d48578d850af15d0c6fed7f25643b5ea
+  checksum: 10c0/3a6a1000b76d8888cc64859e652bbcb4cdfdc8872f7aa33964110f5ce197c7c1387b5cd2427ef2324b56b36709eb177586535127c24be807e02e1a0d09d9291f
   languageName: node
   linkType: hard
 
@@ -18605,7 +18605,7 @@ __metadata:
     "@mui/icons-material": "npm:9.6.0"
     "@mui/lab": "npm:9.0.0-beta.11"
     "@mui/material": "npm:9.6.0"
-    "@mui/x-date-pickers": "npm:9.18.0"
+    "@mui/x-date-pickers": "npm:9.19.0"
     "@opentelemetry/api": "npm:1.10.0"
     "@opentelemetry/core": "npm:3.1.2"
     "@opentelemetry/sdk-logs": "npm:3.1.2"
