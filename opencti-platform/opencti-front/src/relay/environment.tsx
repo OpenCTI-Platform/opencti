@@ -12,6 +12,7 @@ import * as R from 'ramda';
 import { createClient } from 'graphql-ws';
 import type { EventClosedListener, EventPingListener, EventPongListener } from 'graphql-ws';
 import uploadMiddleware from './uploadMiddleware';
+import { trackSubscription } from './subscriptionTracker';
 import type { RelayError } from './relayTypes';
 
 /** A button shown in a message, e.g. "Undo" after an action. */
@@ -142,11 +143,18 @@ const subscribeFn = (request: RequestParameters, variables: Variables) => {
   }
   const client = subscriptionClient;
   return Observable.create((sink) => {
-    return client.subscribe({
+    // Development builds only, Vite removes this branch from production builds.
+    // Relay calls the returned cleanup on unsubscribe, complete and error alike.
+    const release = import.meta.env.DEV ? trackSubscription(request.name) : undefined;
+    const unsubscribe = client.subscribe({
       query: request.text as string,
       operationName: request.name,
       variables,
     }, sink);
+    return () => {
+      release?.();
+      unsubscribe();
+    };
   });
 };
 const fetchMiddleware = urlMiddleware({

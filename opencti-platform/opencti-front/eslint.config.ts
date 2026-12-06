@@ -148,6 +148,8 @@ export default defineConfig([
       'custom-rules/no-deprecated-components': 'warn',
       'custom-rules/no-fragment-ref-anchor': 'error',
       'custom-rules/no-replaced-components': 'error',
+      'custom-rules/no-subscription-effect-without-deps': 'error',
+      'custom-rules/no-subscription-in-constructor': 'error',
       'no-restricted-syntax': 0,
       'react/no-unused-prop-types': 0,
       'react/prop-types': 0,
