@@ -75,4 +75,26 @@ describe('planSubmission', () => {
     expect(plan.draftPlan).not.toBeNull();
     expect(plan.draftPlan?.draftInput.bypassMandatoryAttributes).toBe(true);
   });
+
+  it('does not plan a new draft when the submission is made from inside a draft', async () => {
+    const form: any = { id: 'form-1', name: 'Test Form' };
+    const schema: any = {
+      mainEntityType: 'Report',
+      fields: [{ name: 'name', attributeMapping: { entity: 'main_entity', attributeName: 'name' } }],
+      includeInContainer: false,
+      isDraftByDefault: true,
+      allowDraftOverride: false,
+    };
+    form.form_schema = JSON.stringify(schema);
+    const input: any = { formId: 'form-1', values: JSON.stringify({ name: 'Report A' }) };
+    const draftContext: any = { draft_context: 'draft-1' };
+
+    const requested = await planSubmission(draftContext, mockUser, form, input, true);
+    const forced = await planSubmission(draftContext, mockUser, form, input, false);
+
+    for (const plan of [requested, forced]) {
+      expect(plan.finalIsDraft).toBe(false);
+      expect(plan.draftPlan).toBeNull();
+    }
+  });
 });
