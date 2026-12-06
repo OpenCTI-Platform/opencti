@@ -139,6 +139,4 @@ export interface GraphState {
   isAddRelationOpen: boolean; // (cf <RelationSelection />)
   isAddEntitiesOpen: boolean; // (cf <InvestigationAddStixCoreObjects />, opened from the toolbar or the empty state)
   isExpandOpen: boolean; // (cf Graph.tsx)
-  // Runs when the open expand is submitted, dropped when it closes (cf GraphToolbarExpandTools).
-  onExpandSubmit?: () => void;
 }
