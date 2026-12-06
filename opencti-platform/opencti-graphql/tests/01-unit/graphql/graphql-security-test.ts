@@ -86,9 +86,10 @@ const loadSubscriptionServer = async (graphqlConfig: GraphqlSecurityConfig, user
 
 const subscribe = async (options: Awaited<ReturnType<typeof loadSubscriptionServer>>['options'], query: string, operationName?: string) => {
   const payload = { query, operationName };
-  const result = await options.onSubscribe({} as never, 'id', payload);
+  const ctx = { extra: { socket: {}, request: {} } } as never;
+  const result = await options.onSubscribe(ctx, 'id', payload);
   if (Array.isArray(result)) {
-    return { errors: options.onError({} as never, 'id', payload, result as GraphQLError[]) };
+    return { errors: options.onError(ctx, 'id', payload, result as GraphQLError[]) };
   }
   return { execArgs: result };
 };
@@ -247,7 +248,11 @@ describe('GraphQL security', () => {
   describe('websocket', () => {
     it('should authenticate before validating the operation', async () => {
       const { options, context } = await loadSubscriptionServer({ armorDisabled: true }, null);
-      await expect(subscribe(options, '{ nod { name } }')).rejects.toThrow('User must be authenticated');
+      const { errors } = await subscribe(options, '{ nod { name } }');
+      // The failure of the context is returned for this subscription only, without its original message
+      expect(errors).toHaveLength(1);
+      expect(errors?.[0].extensions?.code).toEqual('INTERNAL_SUBSCRIPTION_ERROR');
+      expect(errors?.[0].message).not.toContain('User must be authenticated');
       expect(context).toHaveBeenCalledOnce();
     });
 

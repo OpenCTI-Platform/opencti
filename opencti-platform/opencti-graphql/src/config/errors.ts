@@ -129,6 +129,13 @@ export const UnknownError = (reason?: string, data?: any) => error(UNKNOWN_ERROR
   ...data,
 });
 
+// A WebSocket subscription that could not start: the message is fixed, the cause is never sent to the client.
+export const INTERNAL_SUBSCRIPTION_ERROR = 'INTERNAL_SUBSCRIPTION_ERROR';
+export const InternalSubscriptionError = () => error(INTERNAL_SUBSCRIPTION_ERROR, 'The subscription could not be started', {
+  http_status: 500,
+  genre: CATEGORY_TECHNICAL,
+});
+
 export const ACCESS_REQUIRED = 'ACCESS_REQUIRED';
 export const AccessRequiredError = (reason?: string, data?: any) => error(ACCESS_REQUIRED, reason || 'Access required', {
   http_status: 500,
@@ -157,6 +164,7 @@ export const TECHNICAL_ERRORS = [
   CONFIGURATION_ERROR,
   UNKNOWN_ERROR,
   UNSUPPORTED_ERROR,
+  INTERNAL_SUBSCRIPTION_ERROR,
 ];
 // endregion
 
