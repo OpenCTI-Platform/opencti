@@ -1306,7 +1306,7 @@ const DataTableToolBar = ({
         { label: t_i18n('Marking definitions'), value: 'object-marking' },
         { label: t_i18n('Labels'), value: 'object-label' },
         hasAssigneeAndParticipant && { label: t_i18n('Assignees'), value: 'object-assignee' },
-        hasAssigneeAndParticipant && { label: t_i18n('Participant'), value: 'object-participant' },
+        hasAssigneeAndParticipant && { label: t_i18n('Participants'), value: 'object-participant' },
         ((actionsInputs[i]?.type === 'ADD' && isAdmin) || (actionsInputs[i]?.type === 'REPLACE' && isAdmin)) && {
           label: t_i18n('Creator'),
           value: 'creator_id',
