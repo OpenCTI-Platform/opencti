@@ -29,9 +29,11 @@ interface FormImportProps {
   hideTrigger?: boolean;
   // Called when the import completes (creation or error).
   onClose?: () => void;
+  // Called with the id of the imported form intake.
+  onCreated?: (id: string) => void;
 }
 
-const FormImport: FunctionComponent<FormImportProps> = ({ hideTrigger, onClose }) => {
+const FormImport: FunctionComponent<FormImportProps> = ({ hideTrigger, onClose, onCreated }) => {
   const inputFileRef = useRef<HTMLInputElement>(null);
   const { t_i18n } = useFormatter();
   const canImportFromBundle = useConfigPresetPartialImportAccess();
@@ -45,12 +47,14 @@ const FormImport: FunctionComponent<FormImportProps> = ({ hideTrigger, onClose }
     setOpen(false);
     commitImportMutation({
       variables: { file },
-      onCompleted: () => {
+      onCompleted: (data) => {
         if (inputFileRef.current) {
           inputFileRef.current.value = '';
         }
         MESSAGING$.notifySuccess(t_i18n('Form intake successfully imported'));
         onClose?.();
+        const createdId = data.formImport?.id;
+        if (createdId) onCreated?.(createdId);
       },
       onError: (error) => {
         if (inputFileRef.current) {
