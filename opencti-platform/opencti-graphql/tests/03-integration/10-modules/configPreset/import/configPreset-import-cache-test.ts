@@ -3,6 +3,7 @@ import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import gql from 'graphql-tag';
 import { buildZip, itemFile, metadataFile, validBundleFiles } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess } from '../../../../utils/testQueryHelper';
+import { previewConfigPresetAsAdmin } from '../../../../utils/configPresetPreview';
 import { ADMIN_USER, testContext } from '../../../../utils/testQuery';
 import { setPlatformBootstrapStatus } from '../../../../../src/domain/settings';
 import { findAllLabels, labelDelete } from '../../../../../src/domain/label';
@@ -18,11 +19,7 @@ const LIST_ID = '3f1d0c4e-7a52-4b8e-9f3a-1c2d3e4f5a6b';
 const LIST_TXT = `customization/exclusion_lists/${LIST_ID}.txt`;
 
 const UPLOAD_MUTATION = gql`mutation ConfigPresetCacheUpload($file: Upload!) { configPresetImportUpload(file: $file) { id } }`;
-const PREVIEW_QUERY = gql`
-  query ConfigPresetCachePreview($file_id: ID!) {
-    configPresetImportPreview(file_id: $file_id) { types { key items { key exists } } }
-  }
-`;
+const PREVIEW_FIELDS = 'types { key items { key exists } }';
 const IMPORT_MUTATION = gql`
   mutation ConfigPresetCacheImport($file_id: ID!, $selections: [ConfigPresetSelectionInput!]!, $dry_run: Boolean) {
     configPresetImport(file_id: $file_id, selections: $selections, dry_run: $dry_run) {
@@ -58,7 +55,7 @@ const upload = async (files: Record<string, string | Buffer>, name = 'bundle.zip
   zipReads();
   return result.data?.configPresetImportUpload.id as string;
 };
-const preview = (fileId: string) => queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } });
+const preview = (fileId: string) => previewConfigPresetAsAdmin(fileId, PREVIEW_FIELDS);
 const run = (fileId: string, selections: unknown[], dryRun: boolean) => queryAsAdmin({ query: IMPORT_MUTATION, variables: { file_id: fileId, selections, dry_run: dryRun } });
 const countOf = (results: { status: string }[], status: string) => results.filter((result) => result.status === status).length;
 
@@ -95,11 +92,11 @@ describe('Config preset import: the bundle kept for the wizard', () => {
     const first = await preview(fileId);
     expect(first.errors).toBeUndefined();
     expect(zipReads()).toBe(1);
-    const types = first.data?.configPresetImportPreview.types.map(({ key }: { key: string }) => key);
+    const types = first.preview.types.map(({ key }: { key: string }) => key);
     expect(types).toEqual(expect.arrayContaining(['platform', 'branding', 'messages', 'labels']));
 
     // The preview again, the dry run of a selection, the dry run of another one: none of them reads the zip
-    expect((await preview(fileId)).data).toEqual(first.data);
+    expect((await preview(fileId)).preview).toEqual(first.preview);
     const labels = await run(fileId, [{ type: 'labels' }], true);
     expect(labels.errors).toBeUndefined();
     expect(labels.data?.configPresetImport.results).toHaveLength(LABELS.length);

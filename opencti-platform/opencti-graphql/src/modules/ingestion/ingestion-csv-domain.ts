@@ -348,6 +348,7 @@ export const fetchCsvFromUrl = async (
     // Only the first lines are needed with a limit: they are read as they arrive
     responseType: limit === undefined ? 'arraybuffer' : 'stream',
     certificates,
+    beforeRedirect: verifyIngestionUri,
     feature: 'CSV feed',
     maxContentLength: FEED_MAX_RESPONSE_SIZE,
   };
