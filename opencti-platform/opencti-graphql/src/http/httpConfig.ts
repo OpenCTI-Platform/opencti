@@ -38,6 +38,13 @@ export const isTrustOnlyListedProxies = () => {
   return TRUST_ONLY_LISTED_PROXIES;
 };
 
+// When true, any website can read the public live streams from the browser of its visitors (Access-Control-Allow-Origin: *),
+// including a platform only reachable from an internal network. Authenticated streams are never readable cross-origin.
+const ALLOW_CROSS_ORIGIN_PUBLIC_STREAMS: boolean = booleanConf('app:http:allow_cross_origin_public_streams', !HTTP_SECURE_BY_DEFAULT);
+export const isCrossOriginPublicStreamAllowed = () => {
+  return ALLOW_CROSS_ORIGIN_PUBLIC_STREAMS;
+};
+
 const IS_HTTP_ALLOWED: boolean = booleanConf('app:allow_unsecure_http_resources', !HTTP_SECURE_BY_DEFAULT);
 export const isUnsecureHttpResourceAllowed = () => {
   return IS_HTTP_ALLOWED;
