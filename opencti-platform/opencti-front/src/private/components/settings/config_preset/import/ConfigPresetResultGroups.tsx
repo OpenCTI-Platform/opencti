@@ -134,7 +134,7 @@ const ResultRow: FunctionComponent<ResultRowProps> = ({ label, description, leve
         </div>
         {children && (
           <IconButton
-            aria-label={`${isOpen ? t_i18n('Collapse') : t_i18n('Expand')} ${label}`}
+            aria-label={isOpen ? t_i18n('Collapse {name}', { values: { name: label } }) : t_i18n('Expand {name}', { values: { name: label } })}
             aria-expanded={isOpen}
             aria-controls={contentId}
             onClick={() => setOpen((current) => !current)}

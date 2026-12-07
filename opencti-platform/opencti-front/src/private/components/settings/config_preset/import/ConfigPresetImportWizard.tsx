@@ -23,6 +23,7 @@ import ConfigPresetImportInterrupted from './ConfigPresetImportInterrupted';
 import ConfigPresetImportPreview, { ConfigPresetImportPreviewProps, type ImportItemOptions } from './ConfigPresetImportPreview';
 import { ConfigPresetImportProgress, ConfigPresetImportResult } from './ConfigPresetImportResult';
 import ConfigPresetImportUpload from './ConfigPresetImportUpload';
+import { clearConfigPresetImportOptions } from './configPresetImportOptions';
 import ConfigPresetWizardStepper from '../ConfigPresetWizardStepper';
 import ConfigPresetWizardWelcome from '../ConfigPresetWizardWelcome';
 
@@ -337,6 +338,11 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
     };
   }, [environment]);
 
+  const handleFileMissing = () => {
+    clearConfigPresetImportOptions();
+    setIsFileMissing(true);
+  };
+
   const handleApply = (
     fileId: string,
     selections: ConfigPresetImportWizardStartMutation['variables']['selections'],
@@ -349,6 +355,7 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
       // The import answered once it is applying. The progress stays until the session is read: the session in hand is still the draft,
       // and its preview would ask for the zip the import deleted
       onCompleted: () => {
+        clearConfigPresetImportOptions();
         // It was applying when it answered: a small import is already finished when the session is read
         wasApplyingRef.current = true;
         // The wizard was closed before the answer: the import is followed without it
@@ -361,7 +368,7 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
       onError: (error) => {
         setIsApplying(false);
         if (getConfigPresetErrorReason(error) === 'file_missing') {
-          setIsFileMissing(true);
+          handleFileMissing();
         }
         // The toast shows the refusal; the step only adds who started the running import
         setStartedBy(getConfigPresetErrorReason(error) === 'import_running' ? getConfigPresetStartedBy(error) ?? null : null);
@@ -402,6 +409,7 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
     commitClear({
       variables: { delete_file: true },
       onCompleted: () => {
+        clearConfigPresetImportOptions();
         setSession(null);
         setIsFileMissing(false);
         setHasChosenImport(true);
@@ -423,8 +431,10 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
     });
   };
 
+  // A clear that fails is notified by the global error toast: the wizard closes anyway, the next opening shows the result again
   const handleClose = () => {
-    commitClear({ variables: { delete_file: false }, onCompleted: onFinish });
+    clearConfigPresetImportOptions();
+    commitClear({ variables: { delete_file: false }, onCompleted: onFinish, onError: onFinish });
   };
 
   useEffect(() => {
@@ -472,7 +482,7 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
         onSimulate={handleSimulate}
         onStartOver={handleStartOver}
         onUploaded={handleUploaded}
-        onFileMissing={() => setIsFileMissing(true)}
+        onFileMissing={handleFileMissing}
       />
     );
   };
