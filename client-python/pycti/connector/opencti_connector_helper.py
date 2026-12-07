@@ -1683,8 +1683,9 @@ class BatchCallbackWrapper:
             self.batch_callback.set_heartbeat_queue(q)
 
 
-# ERROR level: a stream callback exception above it, or without criticity, stops the stream
-STREAM_CALLBACK_RE_RAISE_ABOVE_CRITICITY = 40
+# WARNING level: a stream callback exception above it, or without criticity, stops the stream
+# and its event is not acknowledged, so that transient ERRORs (rate limit, timeout...) are retried
+STREAM_CALLBACK_RE_RAISE_ABOVE_CRITICITY = 30
 
 
 class ListenStream(threading.Thread):
@@ -1770,7 +1771,7 @@ class ListenStream(threading.Thread):
         self.recover_iso_date = recover_iso_date
         self.with_inferences = with_inferences
         self.exit_event = threading.Event()
-        # Reported, then raised again above the ERROR level: the stream stops as before. At or
+        # Reported, then raised again above the WARNING level: the stream stops as before. At or
         # below it, the exception is logged and counted, the event is acknowledged and the stream goes on
         self._callback_executor = CallbackExecutor(
             ConnectorInfoErrorCollector(helper.connector_info),

@@ -1,7 +1,7 @@
 """An exception raised by the callback of a stream connector is reported to
 the platform, as the errors of a scheduled run are.
 
-Above the ERROR level (40), or without criticity, it is sent by a ping before
+Above the WARNING level (30), or without criticity, it is sent by a ping before
 the stream stops, and the event is not acknowledged. At or below it, it is
 logged and counted, the event is acknowledged and the stream goes on."""
 
@@ -25,11 +25,18 @@ class SdkError(Exception):
     criticity = 50
 
 
-class SdkWarning(Exception):
-    """A ConnectorError of the connectors SDK at the ERROR level: the stream goes on."""
+class SdkTransientError(Exception):
+    """A ConnectorError of the connectors SDK at the ERROR level: the event is retried."""
 
-    code = "provider.api.rate_limited"
+    code = "provider.api.rate_limit"
     criticity = 40
+
+
+class SdkWarning(Exception):
+    """A ConnectorError of the connectors SDK at the WARNING level: the stream goes on."""
+
+    code = "data.conversion"
+    criticity = 30
 
 
 def _helper():
@@ -163,6 +170,17 @@ def test_successful_event_reports_nothing_and_is_acknowledged():
     assert helper.state["value"]["start_from"] == "1-0"
 
 
+def test_exception_at_the_error_level_stops_the_stream_and_is_retried():
+    helper = _helper()
+    excepthook = _run_stream(helper, _raise(SdkTransientError("too many requests")))
+
+    assert [error["code"] for error in helper.pinged[0]["errors"]] == [
+        "provider.api.rate_limit"
+    ]
+    excepthook.assert_called_once()
+    assert helper.state["value"] == START_STATE
+
+
 def test_failure_outside_the_callback_is_not_reported():
     helper = _helper()
     helper.get_state.side_effect = ConnectionError("platform down")
@@ -173,7 +191,7 @@ def test_failure_outside_the_callback_is_not_reported():
     excepthook.assert_called_once()
 
 
-def test_exception_up_to_the_error_level_does_not_stop_the_stream():
+def test_exception_up_to_the_warning_level_does_not_stop_the_stream():
     helper = _helper()
     processed = []
     events = (EVENT, SimpleNamespace(id="2-0", event="create", data="{}"))
@@ -181,7 +199,7 @@ def test_exception_up_to_the_error_level_does_not_stop_the_stream():
     def callback(msg):
         processed.append(msg.id)
         if msg.id == "1-0":
-            raise SdkWarning("slow down")
+            raise SdkWarning("cannot convert")
 
     excepthook = _run_stream(helper, callback, events)
 
@@ -191,22 +209,22 @@ def test_exception_up_to_the_error_level_does_not_stop_the_stream():
     assert helper.state["value"]["start_from"] == "2-0"
 
 
-def test_exception_up_to_the_error_level_is_kept_for_the_next_ping():
+def test_exception_up_to_the_warning_level_is_kept_for_the_next_ping():
     helper = _helper()
-    _run_stream(helper, _raise(SdkWarning("slow down")))
+    _run_stream(helper, _raise(SdkWarning("cannot convert")))
 
     assert helper.connector_info.all_details["errors"] == [
         {
-            "code": "provider.api.rate_limited",
-            "message": "SdkWarning: slow down",
-            "criticity": 40,
+            "code": "data.conversion",
+            "message": "SdkWarning: cannot convert",
+            "criticity": 30,
         }
     ]
 
 
-def test_exception_up_to_the_error_level_is_logged_and_counted():
+def test_exception_up_to_the_warning_level_is_logged_and_counted():
     helper = _helper()
-    _run_stream(helper, _raise(SdkWarning("slow down")))
+    _run_stream(helper, _raise(SdkWarning("cannot convert")))
 
     assert [call.args[0] for call in helper.connector_logger.error.call_args_list] == [
         "Connector run raised an exception"
@@ -217,10 +235,11 @@ def test_exception_up_to_the_error_level_is_logged_and_counted():
 @pytest.mark.skipif(
     not hasattr(builtins, "ExceptionGroup"), reason="ExceptionGroup is Python 3.11+"
 )
-def test_exception_group_up_to_the_error_level_does_not_stop_the_stream():
+def test_exception_group_up_to_the_warning_level_does_not_stop_the_stream():
     helper = _helper()
     group = builtins.ExceptionGroup(
-        "two warnings", [SdkWarning("slow down"), SdkWarning("slow down again")]
+        "two warnings",
+        [SdkWarning("cannot convert"), SdkWarning("cannot convert again")],
     )
     excepthook = _run_stream(helper, _raise(group))
 
