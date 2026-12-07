@@ -568,7 +568,7 @@ export const ingestionJsonResetState = async (context: AuthContext, user: AuthUs
   return notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].EDIT_TOPIC, ingestion, user);
 };
 
-export const testJsonIngestionMapping = async (context: AuthContext, _user: AuthUser, input: IngestionJsonAddInput): Promise<JsonMapperTestResult> => {
+export const testJsonIngestionMapping = async (context: AuthContext, user: AuthUser, input: IngestionJsonAddInput): Promise<JsonMapperTestResult> => {
   verifyIngestionUri(input.uri);
   if (input.authentication_value) {
     verifyIngestionAuthenticationContent(input.authentication_type, input.authentication_value);
@@ -577,7 +577,7 @@ export const testJsonIngestionMapping = async (context: AuthContext, _user: Auth
     ...input,
     authentication_value: input.authentication_value ? await encryptIngestionCredential(input.authentication_value) : input.authentication_value,
   } as BasicStoreEntityIngestionJson;
-  const { objects, nextExecutionState } = await runFeedTest(() => executeJsonQuery(context, inputToTest, { maxResults: 50 }));
+  const { objects, nextExecutionState } = await runFeedTest(user, () => executeJsonQuery(context, inputToTest, { maxResults: 50 }));
   return {
     objects: JSON.stringify(objects, null, 2),
     nbRelationships: objects.filter((object: StixObject) => object.type === 'relationship').length,
