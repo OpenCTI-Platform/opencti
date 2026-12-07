@@ -132,6 +132,6 @@ describe('Country created from a country code that is an alias of another Countr
 
     expect(renamed.name).toBe(longName);
     expect(renamed.i_aliases_ids).not.toContain(renamed.standard_id);
-    expect([...renamed.i_aliases_ids].sort()).toEqual(generateAliasesId(renamed.x_opencti_aliases, renamed).sort());
+    expect([...(renamed.i_aliases_ids ?? [])].sort()).toEqual(generateAliasesId(renamed.x_opencti_aliases, renamed).sort());
   });
 });
