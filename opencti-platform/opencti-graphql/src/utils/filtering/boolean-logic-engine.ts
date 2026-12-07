@@ -148,8 +148,17 @@ export const testNumericFilter = (filter: FilterExcerpt, stixCandidate: number |
  * Filter values can be absolute or relative dates (see parseFilterDate).
  * Like Elasticsearch, a relative date with a rounding (e.g. now-1d/d) is rounded up for gt, lte and the end of a within range,
  * down otherwise.
+ * The operators has_changed and not_has_changed are resolved as for the other value types (see testGenericFilter).
  */
-export const testDateFilter = ({ mode, operator, values }: FilterExcerpt, stixCandidate: string | null | undefined) => {
+export const testDateFilter = (
+  { mode, operator, values }: FilterExcerpt,
+  stixCandidate: string | null | undefined,
+  changeContext?: { filterKey: string; eventContext: FilterEventContext },
+) => {
+  if (operator === 'has_changed' || operator === 'not_has_changed') {
+    return testGenericFilter<string>({ mode, operator }, [], toValidArray(stixCandidate), changeContext);
+  }
+
   // make sure the dates are valid, otherwise we won't use them.
   const roundUp = operator === 'gt' || operator === 'lte';
   const filterValuesAsDates = values.map((v) => parseFilterDate(v, roundUp)).filter((d) => d.isValid());
