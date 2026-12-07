@@ -6,7 +6,7 @@ import type { BasicStoreIdentifier } from '../types/store';
 import type { AuthorizedMembers } from '../utils/authorizedMembers';
 import { DefaultFormating, type Formating, humanizeDate } from '../utils/humanize';
 import type { StixId, StixObject } from '../types/stix-2-1-common';
-import { TEST_MODE } from '../config/conf';
+import { CASE_NUMBERING_FEATURE_FLAG, TEST_MODE } from '../config/conf';
 import type { OpenCTIFile } from '../modules/internal/document/document-types';
 
 export const shortMapping = {
@@ -622,6 +622,39 @@ export const xOpenctiModifiedAt: DateAttribute = {
   upsert: true,
   isFilterable: false,
 };
+
+// Short ID of a container or an incident (IR-42): given by the platform only, never taken from an input
+export const xOpenctiShortId: StringAttribute = {
+  name: 'x_opencti_short_id',
+  label: 'Short ID',
+  type: 'string',
+  format: 'short',
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: false,
+  update: false,
+  upsert: false,
+  isFilterable: true,
+  featureFlag: CASE_NUMBERING_FEATURE_FLAG,
+};
+
+// Sequence number of the short ID (42 for IR-42): given by the platform only, never taken from an input
+export const xOpenctiShortIdSequence: NumericAttribute = {
+  name: 'x_opencti_short_id_sequence',
+  label: 'Short ID sequence',
+  type: 'numeric',
+  precision: 'integer',
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: false,
+  update: false,
+  upsert: false,
+  isFilterable: false,
+  featureFlag: CASE_NUMBERING_FEATURE_FLAG,
+};
+
+// Never written from a create, an upsert, a patch, a merge or an import: only the platform gives them
+export const SHORT_ID_ATTRIBUTES = [xOpenctiShortId.name, xOpenctiShortIdSequence.name];
 
 export const createdAt: DateAttribute = {
   name: 'created_at',
