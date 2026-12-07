@@ -76,7 +76,9 @@ testCreatedCounter['kill-chain-phase'] = 9;
 // - 4 created and deleted by the config preset import tests (apply 2, cache 1, paging 1)
 testCreatedCounter.label = 28;
 testCreatedCounter.language = 1;
-testCreatedCounter.location = 23; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
+// Includes 1 created and deleted by publicDashboard-test (time series breakdown)
+// and 3 created and deleted by country-alias-duplicate-test
+testCreatedCounter.location = 26;
 testCreatedCounter['mac-addr'] = 1;
 testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test (a verified form import, an existing one left as it is),
@@ -152,7 +154,9 @@ testUpdatedCounter.malware = 25; // and 1 org sharing by the request access work
 testUpdatedCounter.file = 27;
 testUpdatedCounter['intrusion-set'] = 18;
 testUpdatedCounter['data-component'] = 7;
-testUpdatedCounter.location = 17; // includes 3 by publicDashboard-test (an import file pushed then deleted, an external reference added)
+// Includes 3 by publicDashboard-test (an import file pushed then deleted, an external reference added)
+// and 4 by country-alias-duplicate-test (1 name and aliases update, 3 upserts renaming the Country)
+testUpdatedCounter.location = 21;
 // 3 by ingestionDeduplication-test (a change at the source, an edit in the platform, the source content applied again)
 // +4 by middleware-test (renames keeping aliases)
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test (created-by added)
@@ -279,7 +283,9 @@ testDeletedCounter['kill-chain-phase'] = 5;
 // - 4 deleted by the config preset import tests (apply 2, cache 1, paging 1)
 testDeletedCounter.label = 15;
 testDeletedCounter.language = 1;
-testDeletedCounter.location = 18; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
+// Includes 1 created and deleted by publicDashboard-test (time series breakdown)
+// and 3 created and deleted by country-alias-duplicate-test
+testDeletedCounter.location = 21;
 testDeletedCounter['mac-addr'] = 1;
 testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test, and 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
