@@ -19,6 +19,7 @@ const expectedDisplays: [keyof DateFormatters, string][] = [
   ['fldt', intl.formatDate(date, { ...DATE_ONLY, month: 'long', ...WITH_SECONDS })],
   ['fsd', intl.formatDate(date, { ...DATE_ONLY, month: 'short' })],
   ['nsd', intl.formatDate(date, { ...DATE_ONLY, month: 'numeric' })],
+  ['nnd', intl.formatDate(date, { ...DATE_ONLY, month: 'numeric' })],
   ['nsdt', intl.formatDate(date, { ...DATE_ONLY, month: 'short', ...WITH_SECONDS })],
   ['fndt', intl.formatDate(date, { ...DATE_ONLY, month: 'numeric', ...WITH_SECONDS })],
   ['fd', intl.formatDate(date, { ...DATE_ONLY, month: 'short' })],
@@ -55,6 +56,11 @@ describe('dateFormatters', () => {
   it.each(DATE_HELPERS)('should write %s with the chosen date and time formats', (helper) => {
     const chosen = buildDateFormatters(intl, { dateFormat: 'dmy_slash', timeFormat: 'minutes' });
     expect(chosen[helper](date)).toEqual('06/02/2024 11:54');
+  });
+
+  it('should write nnd with the chosen date format and never a time', () => {
+    expect(buildDateFormatters(intl, { dateFormat: 'dmy_slash', timeFormat: 'minutes' }).nnd(date)).toEqual('06/02/2024');
+    expect(buildDateFormatters(intl, { dateFormat: 'iso', timeFormat: 'seconds' }).nnd(date)).toEqual('2024-02-06');
   });
 
   it('should write the time alone with the chosen time format', () => {

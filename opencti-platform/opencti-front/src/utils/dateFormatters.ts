@@ -50,6 +50,8 @@ export interface DateFormatters {
   fsd: (date: DateValue) => string;
   /** Numeric date: "2/6/2024". */
   nsd: (date: DateValue) => string;
+  /** Numeric date, never with a time, even when the date display forces one: a date picked without a time. */
+  nnd: (date: DateValue) => string;
   /** Short date with seconds: "Feb 6, 2024, 11:54:07 AM". */
   nsdt: (date: DateValue) => string;
   /** Numeric date with seconds: "2/6/2024, 11:54:07 AM". */
@@ -110,6 +112,7 @@ export const buildDateFormatters = (intl: IntlShape, dateDisplay: DateDisplay): 
     fldt: place('seconds', 'long'),
     fsd: place('none', 'short'),
     nsd: place('none', 'numeric'),
+    nnd: displayed((date) => formatDisplayDate(intl, date, { ...dateDisplay, timeFormat: 'auto' }, { time: 'none', month: 'numeric' })),
     nsdt: place('seconds', 'short'),
     fndt: place('seconds', 'numeric'),
     fd: displayed((date) => {
