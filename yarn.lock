@@ -1626,123 +1626,123 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@escape.tech/graphql-armor-block-field-suggestions@npm:3.0.1":
-  version: 3.0.1
-  resolution: "@escape.tech/graphql-armor-block-field-suggestions@npm:3.0.1"
+"@escape.tech/graphql-armor-block-field-suggestions@npm:3.0.2":
+  version: 3.0.2
+  resolution: "@escape.tech/graphql-armor-block-field-suggestions@npm:3.0.2"
   dependencies:
     "@envelop/core": "npm:^5.2.3"
     graphql: "npm:^16.10.0"
   dependenciesMeta:
     "@envelop/core":
       optional: true
-  checksum: 10c0/b90c32530d6d7ad5bf713f3f6f864d214fbdf9b3930eead5511009f2926a3804ed3c9c6bbe08e12db794e9fe4745aeb620b4e96fd3416c958c1d2580e2d19e1a
+  checksum: 10c0/e90f0ef639c1877d891ef92f87b63785a5afa877a3168c7bef4e78d579d3b26930b2cb81522ce695fb5de1554bbbb480db8e30173fd6ebce96c65228582e9c1c
   languageName: node
   linkType: hard
 
-"@escape.tech/graphql-armor-cost-limit@npm:2.4.3":
+"@escape.tech/graphql-armor-cost-limit@npm:2.4.4":
+  version: 2.4.4
+  resolution: "@escape.tech/graphql-armor-cost-limit@npm:2.4.4"
+  dependencies:
+    "@envelop/core": "npm:^5.2.3"
+    "@escape.tech/graphql-armor-types": "npm:0.7.1"
+    graphql: "npm:^16.10.0"
+  dependenciesMeta:
+    "@envelop/core":
+      optional: true
+    "@escape.tech/graphql-armor-types":
+      optional: true
+  checksum: 10c0/35b9f9444f02721b7453648cf50f2830e7997e548b10fe20c691d75d7c379774112d190905ca1a37a7d9c16dea951c80719574fff464cee33efcd7528af5d188
+  languageName: node
+  linkType: hard
+
+"@escape.tech/graphql-armor-max-aliases@npm:2.6.3":
+  version: 2.6.3
+  resolution: "@escape.tech/graphql-armor-max-aliases@npm:2.6.3"
+  dependencies:
+    "@envelop/core": "npm:^5.2.3"
+    "@escape.tech/graphql-armor-types": "npm:0.7.1"
+    graphql: "npm:^16.10.0"
+  dependenciesMeta:
+    "@envelop/core":
+      optional: true
+    "@escape.tech/graphql-armor-types":
+      optional: true
+  checksum: 10c0/0a7a6f3d0f32c98ccaaaf2143c5b8755760e61947c166c5385d8458ddf096bd44a8cfed1fd086f19e6adae63e51d4cb11df82ab6b165b682795b62ab9473ad60
+  languageName: node
+  linkType: hard
+
+"@escape.tech/graphql-armor-max-depth@npm:2.4.3":
   version: 2.4.3
-  resolution: "@escape.tech/graphql-armor-cost-limit@npm:2.4.3"
+  resolution: "@escape.tech/graphql-armor-max-depth@npm:2.4.3"
   dependencies:
     "@envelop/core": "npm:^5.2.3"
-    "@escape.tech/graphql-armor-types": "npm:0.7.0"
+    "@escape.tech/graphql-armor-types": "npm:0.7.1"
     graphql: "npm:^16.10.0"
   dependenciesMeta:
     "@envelop/core":
       optional: true
     "@escape.tech/graphql-armor-types":
       optional: true
-  checksum: 10c0/89dc54b68a29d572b98be66f9e4629a51c78d0c72f8b62aa5bbe071356bed7951611f226e71bb9bf1f83e322585f7b51982e454a49b0cd4f81c7fe4c0b822893
+  checksum: 10c0/00912f8b0f1952df59aea25c1b9f62e324f6f4261ebb30064cbb9eb5cd0507e8262f6fea73da013daacabe312dc6fc350b0502b8eaa129048b6102e9f06c774a
   languageName: node
   linkType: hard
 
-"@escape.tech/graphql-armor-max-aliases@npm:2.6.2":
-  version: 2.6.2
-  resolution: "@escape.tech/graphql-armor-max-aliases@npm:2.6.2"
+"@escape.tech/graphql-armor-max-directives@npm:2.3.2":
+  version: 2.3.2
+  resolution: "@escape.tech/graphql-armor-max-directives@npm:2.3.2"
   dependencies:
     "@envelop/core": "npm:^5.2.3"
-    "@escape.tech/graphql-armor-types": "npm:0.7.0"
+    "@escape.tech/graphql-armor-types": "npm:0.7.1"
     graphql: "npm:^16.10.0"
   dependenciesMeta:
     "@envelop/core":
       optional: true
     "@escape.tech/graphql-armor-types":
       optional: true
-  checksum: 10c0/7a49bfa9faa68a4a8fad7beab40f7ccc6dc01d28dc6238a335e77aa0fc1ff1aab7a2207d11e5341b7c48e473a485ed2cdc98bd7d134bc8ae157945d77675bdb5
+  checksum: 10c0/842ec788e602763d4b248a44771b21f94176f57ebd4cbb43dc4e497e949b35180233086131a80ae8fcdd49c8e56cd99cdadaad05a92c56f12a8afbfd1e62aa6c
   languageName: node
   linkType: hard
 
-"@escape.tech/graphql-armor-max-depth@npm:2.4.2":
-  version: 2.4.2
-  resolution: "@escape.tech/graphql-armor-max-depth@npm:2.4.2"
+"@escape.tech/graphql-armor-max-tokens@npm:2.5.2":
+  version: 2.5.2
+  resolution: "@escape.tech/graphql-armor-max-tokens@npm:2.5.2"
   dependencies:
     "@envelop/core": "npm:^5.2.3"
-    "@escape.tech/graphql-armor-types": "npm:0.7.0"
+    "@escape.tech/graphql-armor-types": "npm:0.7.1"
     graphql: "npm:^16.10.0"
   dependenciesMeta:
     "@envelop/core":
       optional: true
     "@escape.tech/graphql-armor-types":
       optional: true
-  checksum: 10c0/e38612e5bb0ed5db1d36100ca0701d32cc22a28f0418b56106a756683d86c1eef56d6987965748f1dbf386c19f7d693ae6a9b1416104cc63795e3dcb6ee0e27a
+  checksum: 10c0/a767311bde34b39b70cb0c32e280c5d96dfb9de11fe881a503bcd0c186cb840f6420b69dd177b1898456c26601f125a7a6b5e9e5f9b53252d94ff505fc8d1c9b
   languageName: node
   linkType: hard
 
-"@escape.tech/graphql-armor-max-directives@npm:2.3.1":
-  version: 2.3.1
-  resolution: "@escape.tech/graphql-armor-max-directives@npm:2.3.1"
+"@escape.tech/graphql-armor-types@npm:0.7.1":
+  version: 0.7.1
+  resolution: "@escape.tech/graphql-armor-types@npm:0.7.1"
   dependencies:
-    "@envelop/core": "npm:^5.2.3"
-    "@escape.tech/graphql-armor-types": "npm:0.7.0"
     graphql: "npm:^16.10.0"
-  dependenciesMeta:
-    "@envelop/core":
-      optional: true
-    "@escape.tech/graphql-armor-types":
-      optional: true
-  checksum: 10c0/2f14c1bc4356087db30fd4c83b762383999f70e7fd289f6954d26ae62790ffe65c5aa279cbcb08d4aca666e671306eb97c43a514ef574cc6d81dea33963fc048
+  checksum: 10c0/be035e631f2ad49c0d429240eda8b255eec19f5960fa1926ea166d7213bf67624571b4295ca0718b4799e1e5f42c725e7daba395617ee17fc452ea06642906be
   languageName: node
   linkType: hard
 
-"@escape.tech/graphql-armor-max-tokens@npm:2.5.1":
-  version: 2.5.1
-  resolution: "@escape.tech/graphql-armor-max-tokens@npm:2.5.1"
+"@escape.tech/graphql-armor@npm:3.2.1":
+  version: 3.2.1
+  resolution: "@escape.tech/graphql-armor@npm:3.2.1"
   dependencies:
-    "@envelop/core": "npm:^5.2.3"
-    "@escape.tech/graphql-armor-types": "npm:0.7.0"
-    graphql: "npm:^16.10.0"
-  dependenciesMeta:
-    "@envelop/core":
-      optional: true
-    "@escape.tech/graphql-armor-types":
-      optional: true
-  checksum: 10c0/db9e5cbdbd66a1aa031e2398fdf507bb9cb51321e9bb9c75dc668c6a250c6e7b5bc8d499487973184af0dd6fc2c150f88e008b1badfe01e6690397763765de7f
-  languageName: node
-  linkType: hard
-
-"@escape.tech/graphql-armor-types@npm:0.7.0":
-  version: 0.7.0
-  resolution: "@escape.tech/graphql-armor-types@npm:0.7.0"
-  dependencies:
-    graphql: "npm:^16.0.0"
-  checksum: 10c0/555d8ce8c364b31dfd8239cfb3cac3b44307950df457ce7f3585aa30d112edb9332ea6aa417f9e9fb245ed913004f8350ba9abbc60847fde75d4c006fd5c68b7
-  languageName: node
-  linkType: hard
-
-"@escape.tech/graphql-armor@npm:3.2.0":
-  version: 3.2.0
-  resolution: "@escape.tech/graphql-armor@npm:3.2.0"
-  dependencies:
-    "@escape.tech/graphql-armor-block-field-suggestions": "npm:3.0.1"
-    "@escape.tech/graphql-armor-cost-limit": "npm:2.4.3"
-    "@escape.tech/graphql-armor-max-aliases": "npm:2.6.2"
-    "@escape.tech/graphql-armor-max-depth": "npm:2.4.2"
-    "@escape.tech/graphql-armor-max-directives": "npm:2.3.1"
-    "@escape.tech/graphql-armor-max-tokens": "npm:2.5.1"
+    "@escape.tech/graphql-armor-block-field-suggestions": "npm:3.0.2"
+    "@escape.tech/graphql-armor-cost-limit": "npm:2.4.4"
+    "@escape.tech/graphql-armor-max-aliases": "npm:2.6.3"
+    "@escape.tech/graphql-armor-max-depth": "npm:2.4.3"
+    "@escape.tech/graphql-armor-max-directives": "npm:2.3.2"
+    "@escape.tech/graphql-armor-max-tokens": "npm:2.5.2"
     graphql: "npm:^16.10.0"
   peerDependencies:
     "@apollo/server": ^4.0.0 || ^5.0.0
     "@envelop/core": ^5.0.0
-    "@escape.tech/graphql-armor-types": 0.7.0
+    "@escape.tech/graphql-armor-types": 0.7.1
   peerDependenciesMeta:
     "@apollo/server":
       optional: true
@@ -1750,7 +1750,7 @@ __metadata:
       optional: true
     "@escape.tech/graphql-armor-types":
       optional: true
-  checksum: 10c0/d33208dcc4ab1e49d611cd93f707a5833abe6c385389f5499937aa40c15cfd7fe206baec4a6f982d4c3cf955daa1281a99e7d3bfc570110a06a71ac5411f3c80
+  checksum: 10c0/45abd757fd68bf6db98a3e00974b327266067e2258e28e2a782bedac8428579651ea49611ac5d1311a22247fb5788e39504c3e7dedaf26dbab1ceb00d24c7ec5
   languageName: node
   linkType: hard
 
@@ -18753,7 +18753,7 @@ __metadata:
     "@aws-sdk/types": "npm:3.975.1"
     "@elastic/elasticsearch": "npm:8.19.2"
     "@elastic/elasticsearch-v9": "npm:@elastic/elasticsearch@9.5.1"
-    "@escape.tech/graphql-armor": "npm:3.2.0"
+    "@escape.tech/graphql-armor": "npm:3.2.1"
     "@eslint/js": "npm:10.0.1"
     "@graphql-codegen/cli": "npm:8.0.0"
     "@graphql-codegen/introspection": "npm:7.0.0"
