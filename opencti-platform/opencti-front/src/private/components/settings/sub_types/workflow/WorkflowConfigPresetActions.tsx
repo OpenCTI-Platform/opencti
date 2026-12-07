@@ -33,9 +33,9 @@ interface WorkflowConfigPresetActionsProps {
 const WorkflowConfigPresetActions = ({ entityType, scope, hasPublishedVersion, onImported }: WorkflowConfigPresetActionsProps) => {
   const { t_i18n } = useFormatter();
   const { isFeatureEnable } = useHelper();
-  const isEnabled = isFeatureEnable('CONFIG_PRESET_V2');
-  const canExport = useConfigPresetExportAccess() && isEnabled;
-  const canImport = useConfigPresetPartialImportAccess() && isEnabled;
+  const isWorkflowPresetEnabled = isFeatureEnable('CONFIG_PRESET_V2');
+  const canExport = useConfigPresetExportAccess() && isWorkflowPresetEnabled;
+  const canImport = useConfigPresetPartialImportAccess() && isWorkflowPresetEnabled;
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [commitExport, exporting] = useApiMutation<WorkflowConfigPresetActionsExportMutation>(workflowConfigPresetActionsExportMutation);
 
