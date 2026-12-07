@@ -4830,6 +4830,7 @@ export type ConfigPresetImportSession = {
   status: ConfigPresetImportSessionStatus;
   total: Scalars['Int']['output'];
   type_counts: Array<ConfigPresetImportTypeCounts>;
+  type_totals?: Maybe<Array<ConfigPresetImportTypeTotal>>;
 };
 
 export enum ConfigPresetImportSessionEvent {
@@ -4884,6 +4885,12 @@ export type ConfigPresetImportTypeCounts = {
   type_index: Scalars['Int']['output'];
   type_label: Scalars['String']['output'];
   unchanged: Scalars['Int']['output'];
+};
+
+export type ConfigPresetImportTypeTotal = {
+  __typename?: 'ConfigPresetImportTypeTotal';
+  total: Scalars['Int']['output'];
+  type: Scalars['String']['output'];
 };
 
 export type ConfigPresetItemCredentialsInput = {
@@ -42309,6 +42316,7 @@ export type ResolversTypes = ResolversObject<{
   ConfigPresetImportSessionStatus: ConfigPresetImportSessionStatus;
   ConfigPresetImportType: ResolverTypeWrapper<ConfigPresetImportType>;
   ConfigPresetImportTypeCounts: ResolverTypeWrapper<ConfigPresetImportTypeCounts>;
+  ConfigPresetImportTypeTotal: ResolverTypeWrapper<ConfigPresetImportTypeTotal>;
   ConfigPresetItemCredentialsInput: ConfigPresetItemCredentialsInput;
   ConfigPresetItemMode: ResolverTypeWrapper<ConfigPresetItemMode>;
   ConfigPresetItemModeInput: ConfigPresetItemModeInput;
@@ -43571,6 +43579,7 @@ export type ResolversParentTypes = ResolversObject<{
   ConfigPresetImportSessionSelection: ConfigPresetImportSessionSelection;
   ConfigPresetImportType: ConfigPresetImportType;
   ConfigPresetImportTypeCounts: ConfigPresetImportTypeCounts;
+  ConfigPresetImportTypeTotal: ConfigPresetImportTypeTotal;
   ConfigPresetItemCredentialsInput: ConfigPresetItemCredentialsInput;
   ConfigPresetItemMode: ConfigPresetItemMode;
   ConfigPresetItemModeInput: ConfigPresetItemModeInput;
@@ -46165,6 +46174,7 @@ export type ConfigPresetImportSessionResolvers<ContextType = any, ParentType ext
   status?: Resolver<ResolversTypes['ConfigPresetImportSessionStatus'], ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   type_counts?: Resolver<Array<ResolversTypes['ConfigPresetImportTypeCounts']>, ParentType, ContextType>;
+  type_totals?: Resolver<Maybe<Array<ResolversTypes['ConfigPresetImportTypeTotal']>>, ParentType, ContextType>;
 }>;
 
 export type ConfigPresetImportSessionSelectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportSessionSelection'] = ResolversParentTypes['ConfigPresetImportSessionSelection']> = ResolversObject<{
@@ -46197,6 +46207,11 @@ export type ConfigPresetImportTypeCountsResolvers<ContextType = any, ParentType 
   type_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   type_label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   unchanged?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type ConfigPresetImportTypeTotalResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportTypeTotal'] = ResolversParentTypes['ConfigPresetImportTypeTotal']> = ResolversObject<{
+  total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type ConfigPresetItemModeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetItemMode'] = ResolversParentTypes['ConfigPresetItemMode']> = ResolversObject<{
@@ -57443,6 +57458,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   ConfigPresetImportSessionSelection?: ConfigPresetImportSessionSelectionResolvers<ContextType>;
   ConfigPresetImportType?: ConfigPresetImportTypeResolvers<ContextType>;
   ConfigPresetImportTypeCounts?: ConfigPresetImportTypeCountsResolvers<ContextType>;
+  ConfigPresetImportTypeTotal?: ConfigPresetImportTypeTotalResolvers<ContextType>;
   ConfigPresetItemMode?: ConfigPresetItemModeResolvers<ContextType>;
   ConfigPresetItemReference?: ConfigPresetItemReferenceResolvers<ContextType>;
   ConfigPresetPartialImportOutput?: ConfigPresetPartialImportOutputResolvers<ContextType>;

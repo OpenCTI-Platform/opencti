@@ -61,6 +61,7 @@ import {
   toSessionSelections,
 } from './configPreset-import-session-domain';
 import type { ConfigPresetImportCounts, ConfigPresetImportItemResult, ConfigPresetImportResultStatus } from './configPreset-import-session';
+import { countConfigPresetImportItemsByType } from './configPreset-import-session';
 import {
   CONFIG_PRESET_REASON_BUNDLE_REFUSED,
   CONFIG_PRESET_REASON_FILE_MISSING,
@@ -288,7 +289,12 @@ const realImport = async (
   await startConfigPresetImportRunning(context, user, startedAt, items.length);
   try {
     // A second real import while the session is applying is refused by the transition
-    await applyConfigPresetImportEvent(context, user, 'START', { started_at: startedAt, total: items.length, selections: sessionSelections });
+    await applyConfigPresetImportEvent(context, user, 'START', {
+      started_at: startedAt,
+      total: items.length,
+      type_totals: countConfigPresetImportItemsByType(items),
+      selections: sessionSelections,
+    });
   } catch (err) {
     await endConfigPresetImportRunning(user, startedAt, false);
     throw err;

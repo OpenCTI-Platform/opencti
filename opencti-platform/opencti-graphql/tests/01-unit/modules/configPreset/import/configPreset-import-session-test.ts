@@ -3,6 +3,7 @@ import {
   CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT,
   CONFIG_PRESET_IMPORT_RECENT_LIMIT,
   configPresetResultBucket,
+  countConfigPresetImportItemsByType,
   type ConfigPresetImportItemResult,
   type ConfigPresetImportSession,
   getConfigPresetImportAvailableEvents,
@@ -17,7 +18,12 @@ const draft = (overrides: Partial<ConfigPresetImportSession> = {}): ConfigPreset
   ...transition(null, 'UPLOAD', { platform_id: 'platform', file_id: 'file-1' })!,
   ...overrides,
 });
-const applying = () => transition(draft(), 'START', { started_at: '2026-10-27T10:00:00.000Z', total: 2, selections })!;
+const applying = () => transition(draft(), 'START', {
+  started_at: '2026-10-27T10:00:00.000Z',
+  total: 2,
+  type_totals: [{ type: 'messages', total: 2 }],
+  selections,
+})!;
 const finished = () => transition(applying(), 'FINISH', {
   outcome: 'COMPLETED',
   counts: { created: 1, overwritten: 1, skipped: 0, failed: 0 },
@@ -58,8 +64,9 @@ describe('Config preset import session transitions', () => {
   });
 
   it('starts only from a draft and replaces the selection with the one it is given', () => {
-    const started = transition(draft({ selections: [], revision: 2 }), 'START', { started_at: '2026-10-27T10:00:00.000Z', total: 3, selections })!;
-    expect(started).toMatchObject({ status: 'APPLYING', started_at: '2026-10-27T10:00:00.000Z', total: 3, selections, results: [] });
+    const typeTotals = [{ type: 'messages', total: 3 }];
+    const started = transition(draft({ selections: [], revision: 2 }), 'START', { started_at: '2026-10-27T10:00:00.000Z', total: 3, type_totals: typeTotals, selections })!;
+    expect(started).toMatchObject({ status: 'APPLYING', started_at: '2026-10-27T10:00:00.000Z', total: 3, type_totals: typeTotals, selections, results: [] });
     refused(null, 'START', { started_at: 'x', total: 1, selections } as never);
     refused(finished(), 'START', { started_at: 'x', total: 1, selections } as never);
   });
@@ -89,9 +96,9 @@ describe('Config preset import session transitions', () => {
   it('goes back to the draft from applying, keeping the file and the selection, and from nowhere else', () => {
     const abortError = { reason: 'file_missing', message: 'The uploaded file no longer exists' };
     const back = transition(applying(), 'ABORT', abortError)!;
-    expect(back).toMatchObject({ status: 'DRAFT', file_id: 'file-1', selections, started_at: null, total: 0, results: [], abort_error: abortError });
+    expect(back).toMatchObject({ status: 'DRAFT', file_id: 'file-1', selections, started_at: null, total: 0, type_totals: [], results: [], abort_error: abortError });
     // The next start clears it
-    expect(transition(back, 'START', { started_at: 'now', total: 1, selections })!.abort_error).toBeNull();
+    expect(transition(back, 'START', { started_at: 'now', total: 1, type_totals: [], selections })!.abort_error).toBeNull();
     refused(draft(), 'ABORT', undefined as never);
     refused(finished(), 'ABORT', undefined as never);
     refused(null, 'ABORT', undefined as never);
@@ -105,7 +112,7 @@ describe('Config preset import session transitions', () => {
     const interrupted = () => ({ ...applying(), results: [{ type: 'messages', key: 'banner', status: 'OVERWRITTEN' as const, reason: null }], status: 'INTERRUPTED' as const });
 
     it('goes back to the selection keeping the file and the selection, and drops the progress', () => {
-      expect(transition(interrupted(), 'BACK_TO_SELECTION', undefined)).toMatchObject({ status: 'DRAFT', file_id: 'file-1', selections, started_at: null, total: 0, results: [] });
+      expect(transition(interrupted(), 'BACK_TO_SELECTION', undefined)).toMatchObject({ status: 'DRAFT', file_id: 'file-1', selections, started_at: null, total: 0, type_totals: [], results: [] });
     });
 
     it('starts over, and refuses everything else', () => {
@@ -142,6 +149,12 @@ describe('Config preset import session transitions', () => {
 });
 
 describe('What the screens show of a run', () => {
+  it('counts the items of each type, in the order they come', () => {
+    const items = [{ type: 'roles' }, { type: 'groups' }, { type: 'groups' }, { type: 'labels' }, { type: 'groups' }];
+    expect(countConfigPresetImportItemsByType(items)).toEqual([{ type: 'roles', total: 1 }, { type: 'groups', total: 3 }, { type: 'labels', total: 1 }]);
+    expect(countConfigPresetImportItemsByType([])).toEqual([]);
+  });
+
   const result = (type: string, key: string, status: ConfigPresetImportItemResult['status'], code: string | null = null): ConfigPresetImportItemResult => ({
     type,
     key,
