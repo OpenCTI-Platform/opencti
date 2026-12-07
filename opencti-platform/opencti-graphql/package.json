@@ -147,7 +147,7 @@
     "nconf": "0.13.0",
     "node-calls-python": "1.11.1",
     "node-fetch": "3.3.2",
-    "node-forge": "1.4.0",
+    "node-forge": "1.4.4",
     "nodemailer": "10.0.10",
     "openai": "6.33.0",
     "openid-client": "6.8.2",
