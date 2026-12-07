@@ -378,11 +378,11 @@ describe('importVocabularyCategory', () => {
     expect(storeLoadById).not.toHaveBeenCalled();
   });
 
-  it('creates the entries that do not exist, in the category of the file', async () => {
+  it('creates the entries that do not exist, in the category of the file, in any order', async () => {
     expect(await importCategory({ category, entries })).toMatchObject({ status: 'created', exists: false });
     expect(addVocabulary).toHaveBeenCalledTimes(2);
-    expect(addVocabulary).toHaveBeenNthCalledWith(1, context, user, { name: 'fimi-report', category, description: 'Foreign information manipulation', aliases: ['fimi'], order: 5 });
-    expect(addVocabulary).toHaveBeenNthCalledWith(2, context, user, { name: 'sev-report', category, description: 'Another one', aliases: [], order: 2 });
+    expect(addVocabulary).toHaveBeenCalledWith(context, user, { name: 'fimi-report', category, description: 'Foreign information manipulation', aliases: ['fimi'], order: 5 });
+    expect(addVocabulary).toHaveBeenCalledWith(context, user, { name: 'sev-report', category, description: 'Another one', aliases: [], order: 2 });
   });
 
   it('adds the entries that are new and skips the ones that exist, even when they differ: it never changes or deletes an entry', async () => {
@@ -466,14 +466,53 @@ describe('importVocabularyCategory', () => {
     expect(peak).toBeLessThanOrEqual(10);
   });
 
-  it('reports the entry that fails on the real pass, and stops there', async () => {
-    const holder = { id: 'holder-id', name: 'holder', category, aliases: ['taken'] } as unknown as BasicStoreEntityVocabulary;
-    // The alias is taken by another entry after the dry run: only the real pass sees it
-    vi.mocked(storeLoadById).mockImplementation((async (_ctx: unknown, _user: unknown, id: string) => {
-      return id === getVocabularyStandardId({ name: 'taken', category }) && vi.mocked(addVocabulary).mock.calls.length > 0 ? holder : undefined;
+  it('writes a few new entries at a time, whatever the number of entries of the file', async () => {
+    let running = 0;
+    let peak = 0;
+    vi.mocked(addVocabulary).mockImplementation((async () => {
+      running += 1;
+      peak = Math.max(peak, running);
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      running -= 1;
     }) as never);
-    const result = await importCategory({ category, entries: [{ name: 'first-report' }, { name: 'late-report', aliases: ['taken'] }] });
+    const many = Array.from({ length: 45 }, (_, index) => ({ name: `entry-${index}` }));
+    expect(await importCategory({ category, entries: many })).toMatchObject({ status: 'created' });
+    expect(addVocabulary).toHaveBeenCalledTimes(45);
+    expect(peak).toBeGreaterThan(1);
+    expect(peak).toBeLessThanOrEqual(10);
+  });
+
+  it('reports the entry that fails on the real pass, writes the rest of its batch and nothing after it', async () => {
+    const holder = { id: 'holder-id', name: 'holder', category, aliases: ['taken'] } as unknown as BasicStoreEntityVocabulary;
+    // The alias is taken by another entry after the dry run, once the first batch is written: only the real pass sees it
+    vi.mocked(storeLoadById).mockImplementation((async (_ctx: unknown, _user: unknown, id: string) => {
+      return id === getVocabularyStandardId({ name: 'taken', category }) && vi.mocked(addVocabulary).mock.calls.length >= 10 ? holder : undefined;
+    }) as never);
+    // 10 entries, then a batch where the 2nd entry fails, then a 3rd batch
+    const before = Array.from({ length: 11 }, (_, index) => ({ name: `entry-${index}` }));
+    const after = Array.from({ length: 10 }, (_, index) => ({ name: `after-${index}` }));
+    const result = await importCategory({ category, entries: [...before, { name: 'late-report', aliases: ['taken'] }, ...after] });
     expect(result).toMatchObject({ status: 'failed', code: 'alias_conflict', reason: 'late-report: The alias taken belongs to another vocabulary entry' });
-    expect(addVocabulary).toHaveBeenCalledTimes(1);
+    const written = vi.mocked(addVocabulary).mock.calls.map(([, , input]) => input.name);
+    expect(written).toHaveLength(19);
+    expect(written).not.toContain('late-report');
+    expect(written).not.toContain('after-8');
+    expect(written).not.toContain('after-9');
+  });
+
+  it('throws a write that fails once the other writes of its batch ended, and writes nothing after it', async () => {
+    const ended: string[] = [];
+    vi.mocked(addVocabulary).mockImplementation((async (_ctx: unknown, _user: unknown, input: { name: string }) => {
+      if (input.name === 'entry-0') {
+        throw new Error('elastic down');
+      }
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      ended.push(input.name);
+    }) as never);
+    const many = Array.from({ length: 15 }, (_, index) => ({ name: `entry-${index}` }));
+    await expect(importCategory({ category, entries: many })).rejects.toThrow('elastic down');
+    // The 9 other writes of the first batch ended, the second batch was never started
+    expect(ended).toHaveLength(9);
+    expect(addVocabulary).toHaveBeenCalledTimes(10);
   });
 });
