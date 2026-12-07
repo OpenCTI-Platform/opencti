@@ -161,9 +161,21 @@ export const processConfigurationValue = (
       }
       return String(parsedInt);
     }
-    case 'array':
-      // Arrays are already joined as comma-separated strings by frontend
+    case 'array': {
+      // Normalize JSON array strings (e.g. from API clients) to comma-separated strings
+      const trimmed = rawValue.trim();
+      if (trimmed.startsWith('[')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+            return parsed.map((item) => item.trim()).filter((item) => item !== '').join(',');
+          }
+        } catch {
+          // Invalid JSON is kept as-is
+        }
+      }
       return rawValue;
+    }
     default:
       return rawValue;
   }
