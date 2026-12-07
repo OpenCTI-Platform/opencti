@@ -7144,6 +7144,7 @@
   "You are not authorized to see this data.": "您无权查看此数据。",
   "You are now in Draft Mode": "您现在处于草稿模式",
   "You are trying to check the security posture of your organization against this threat intelligence set of knowledge using the OpenBAS platform.": "您正尝试使用 OpenBAS 平台，根据这套威胁情报知识检查贵组织的安全态势。",
+  "You are working in another draft: it will be exited before this draft is deleted.": "您正在另一个草稿中工作：删除此草稿前将退出该草稿。",
   "You can break this dataset down into one series per field value in the Parameters step.": "您可以在“参数”步骤中，按字段值将此数据集拆分为多个系列。",
   "You can configure your platform to consume OpenCTI Streams. A list of public and commercial native feeds is available in the": "您可以对平台进行配置，以便使用 OpenCTI 流。公共和商业原生信息源列表可在",
   "You can enable/disable default values for marking in the customization of each entity type.": "您可以在定制每个实体类型时启用/禁用标记的默认值。",
