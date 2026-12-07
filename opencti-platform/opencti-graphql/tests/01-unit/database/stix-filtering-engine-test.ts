@@ -368,6 +368,14 @@ describe('Filter Boolean logic engine ', () => {
       expect(test(FilterOperator.Lte, ['now-1d/d'], '2026-12-07T00:00:00.000Z')).toEqual(false);
     });
 
+    it('rounds weeks like Elasticsearch: a week starts on Monday', () => {
+      // now-1w/w is the week starting on Monday 2026-11-30
+      expect(test(FilterOperator.Gte, ['now-1w/w'], '2026-11-30T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gte, ['now-1w/w'], '2026-11-29T12:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Lte, ['now-1w/w'], '2026-12-06T23:59:59.999Z')).toEqual(true);
+      expect(test(FilterOperator.Lte, ['now-1w/w'], '2026-12-07T00:00:00.000Z')).toEqual(false);
+    });
+
     it('rounds relative dates in UTC, whatever the server time zone', () => {
       const previousTimeZone = process.env.TZ;
       process.env.TZ = 'Pacific/Kiritimati'; // UTC+14: the local day is already 2026-12-08
