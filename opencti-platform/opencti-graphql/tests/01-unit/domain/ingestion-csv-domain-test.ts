@@ -103,10 +103,11 @@ describe('ingestion-csv-domain: testCsvIngestionMapping', () => {
       vi.mocked(getCsvTestObjects).mockImplementationOnce(blockedMapping);
     }
 
-    const mapping = Array.from({ length: MAX_CONCURRENT_FEED_TESTS }, () => testCsvIngestionMapping(context, user, input));
+    const users = Array.from({ length: MAX_CONCURRENT_FEED_TESTS + 1 }, (_, index) => ({ id: `user--${index}` }) as AuthUser);
+    const mapping = users.slice(0, MAX_CONCURRENT_FEED_TESTS).map((testUser) => testCsvIngestionMapping(context, testUser, input));
     await vi.waitFor(() => expect(getCsvTestObjects).toHaveBeenCalledTimes(MAX_CONCURRENT_FEED_TESTS));
 
-    await expect(testCsvIngestionMapping(context, user, input)).rejects.toThrow('Too many feed tests are running, try again in a moment');
+    await expect(testCsvIngestionMapping(context, users[MAX_CONCURRENT_FEED_TESTS], input)).rejects.toThrow('Too many feed tests are running, try again in a moment');
     releases.forEach((release) => release());
     await Promise.all(mapping);
     expect(vi.mocked(getCsvTestObjects).mock.calls[0][1]).toEqual(['Paris']);

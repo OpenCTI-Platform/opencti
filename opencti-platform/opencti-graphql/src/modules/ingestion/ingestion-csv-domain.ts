@@ -356,7 +356,7 @@ export const testCsvIngestionMapping = async (context: AuthContext, user: AuthUs
     authentication_value: input.authentication_value,
   } as BasicStoreEntityIngestionCsv;
   // The downloaded lines stay in memory until they are mapped: the test slot covers both
-  const allObjects = await runFeedTest(async () => {
+  const allObjects = await runFeedTest(user, async () => {
     const { csvLines } = await fetchCsvFromUrl(parsedMapper, ingestion, { limit: 10 });
     if (parsedMapper.has_header) {
       removeHeaderFromFullFile(csvLines, parsedMapper.skipLineChar);

@@ -5,18 +5,22 @@ import { FunctionalError } from '../../config/errors';
 // Largest response accepted from a feed source: a larger one cannot be decoded as a string anyway
 export const FEED_MAX_RESPONSE_SIZE = bufferConstants.MAX_STRING_LENGTH;
 
-// Feed tests run on demand: they are not queued, a test beyond the limit is refused
+// Feed tests running at the same time on this node: each one reads a feed response in memory
 export const MAX_CONCURRENT_FEED_TESTS = 2;
-let runningFeedTests = 0;
-export const runFeedTest = async <T>(test: () => Promise<T>): Promise<T> => {
-  if (runningFeedTests >= MAX_CONCURRENT_FEED_TESTS) {
+// Users with a feed test running on this node: one test at a time per user, so that no user takes every place
+const feedTestUsers = new Set<string>();
+export const runFeedTest = async <T>(user: { id: string }, test: () => Promise<T>): Promise<T> => {
+  if (feedTestUsers.has(user.id)) {
+    throw FunctionalError('A feed test of yours is already running, wait for it to end', { user_id: user.id });
+  }
+  if (feedTestUsers.size >= MAX_CONCURRENT_FEED_TESTS) {
     throw FunctionalError('Too many feed tests are running, try again in a moment', { max: MAX_CONCURRENT_FEED_TESTS });
   }
-  runningFeedTests += 1;
+  feedTestUsers.add(user.id);
   try {
     return await test();
   } finally {
-    runningFeedTests -= 1;
+    feedTestUsers.delete(user.id);
   }
 };
 
