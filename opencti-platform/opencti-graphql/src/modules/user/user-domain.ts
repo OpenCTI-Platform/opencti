@@ -546,12 +546,12 @@ export const getAvailableDataSharingMarkings = async (context: AuthContext, user
   return computeAvailableMarkings(maxMarkings, allMarkings);
 };
 
-export const checkUserCanShareMarkings = async (context: AuthContext, user: AuthUser, markingsToShare: Pick<StoreMarkingDefinition, 'definition_type' | 'x_opencti_order'>[]) => {
+export const checkUserCanShareMarkings = async (context: AuthContext, user: AuthUser, markingsToShare: StoreMarkingDefinition[]) => {
   const shareableMarkings = await getAvailableDataSharingMarkings(context, user);
   const contentMaxMarkingsIsShareable = markingsToShare.every((m) => (
     shareableMarkings.some((shareableMarking) => m.definition_type === shareableMarking.definition_type && m.x_opencti_order <= shareableMarking.x_opencti_order)));
   if (!contentMaxMarkingsIsShareable) {
-    throw ForbiddenAccess('You are not allowed to share these markings', { markings: markingsToShare });
+    throw ForbiddenAccess('You are not allowed to share these markings', { markings: markingsToShare.map((m) => m.id) });
   }
 };
 
