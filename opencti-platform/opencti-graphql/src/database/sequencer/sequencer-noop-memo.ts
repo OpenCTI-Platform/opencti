@@ -273,9 +273,11 @@ export class NoopMemo {
 // task 0040 no-op tag: an intent whose memo entry exists when it is queued and whose dates and ids hold
 // (no engine read). A hint for the batch caps only: takeNoopMemoHits at the batch start stays the check that
 // settles an intent. Same keying as there: only the types an apply already ended as a no-op.
-export const isLikelyNoop = (intent: SequencerIntent, memo: NoopMemo, keyedTypes: Set<string>): boolean => {
+export const isLikelyNoop = (intent: SequencerIntent, memo: NoopMemo, keyedTypes: Set<string>, keys?: WeakMap<SequencerIntent, string>): boolean => {
   if (!keyedTypes.has(intent.type)) return false;
   const key = noopMemoKey(intent);
+  // kept for the memo check (the key is a function of the intent, which does not change once built)
+  if (key !== null) keys?.set(intent, key);
   const entry = key === null ? undefined : memo.peek(key);
   return entry !== undefined && noopEntryHolds(intent, entry) && noopIdsHold(intent, entry);
 };
@@ -395,7 +397,7 @@ export const takeNoopMemoHits = async (
   batch.forEach((intent) => {
     // a key costs a walk of the input: only for the types an apply already ended as a no-op
     if (!keyedTypes.has(intent.type)) return;
-    const key = noopMemoKey(intent);
+    const key = keys.get(intent) ?? noopMemoKey(intent);
     if (key === null) {
       misses.ineligible += 1;
       onOutcome?.(intent, 'ineligible', null);

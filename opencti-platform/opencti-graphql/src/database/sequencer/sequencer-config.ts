@@ -49,6 +49,10 @@ export interface SequencerConfig {
   // noop_tag_ceiling_ratio x max_batch_size intents (default 5: ratio sweep 5 / 10 / 20, same tail gain, cost up with it)
   noopTagCaps: boolean;
   noopTagCeilingRatio: number;
+  // task 0050 (with noop_tag_caps): a likely no-op is checked against the memo before it is queued, in groups of at
+  // most noop_fast_lane_group, and settled there (sequencer-noop-fast-lane.ts); a miss is queued as before
+  noopFastLane: boolean;
+  noopFastLaneGroup: number;
   // task 0040 append buffer (work-kb opencti-denormalization-append-buffer-design): the "to" side appends of these
   // relationship types are kept in Redis at batch commit and written once per flush period per document
   denormBuffer: boolean;
@@ -158,6 +162,9 @@ const readConfig = (): SequencerConfig => {
     // 600-intent cap held ~3 objects and each batch rewrote the same ~90 big reference documents
     noopTagCaps: booleanConf('app:ingestion_sequencer:noop_tag_caps', false),
     noopTagCeilingRatio: numberConf('app:ingestion_sequencer:noop_tag_ceiling_ratio', 5, 1),
+    // Off until measured (task 0050)
+    noopFastLane: booleanConf('app:ingestion_sequencer:noop_fast_lane', false),
+    noopFastLaneGroup: numberConf('app:ingestion_sequencer:noop_fast_lane_group', 3000, 1),
     // On (task 0040 misp A/B 2026-11-21: drained at 1,167 s vs cut off at 1,800 s, meta index rewrites -90%): a misp
     // reference collects 26k citing ids, each append re-indexed its 1 MB document; the references panel of a new
     // object lags by up to 1.5 x the flush period (due at the period, checked every half period; user decision 2026-11-20)

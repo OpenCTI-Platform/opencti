@@ -62,6 +62,7 @@ import {
   fillWeighted,
   isLikelyNoop,
   isNoopOfServedBasis,
+  noopMemoKey,
   NOOP_TOKEN_SOURCE_EXCLUDES,
   NoopMemo,
   NoopMemoDiag,
@@ -71,7 +72,8 @@ import {
   takeNoopMemoHits,
   weightedQueueDepth,
 } from './sequencer-noop-memo';
-import type { BatchCut, NoopDiagOutcome, NoopRecord, NoopTarget, NoopToken, NoopVersionsOf } from './sequencer-noop-memo';
+import { createNoopFastLane, type NoopFastLane } from './sequencer-noop-fast-lane';
+import type { BatchCut, NoopDiagOutcome, NoopMemoHit, NoopMemoMisses, NoopRecord, NoopTarget, NoopToken, NoopVersionsOf } from './sequencer-noop-memo';
 import type { CoalesceGroup } from './sequencer-batch-plan';
 import type { IntentKind, SequencerIntent } from './sequencer-intent';
 import type { AuthContext, AuthUser } from '../../types/user';
@@ -242,6 +244,85 @@ type LoopSnapshot = {
   hasLaneResident: (id: string) => boolean;
 };
 let loopSnapshot: (() => LoopSnapshot) | null = null;
+// the loop's deferred lanes woken by intents settled outside a cycle (the no-op fast lane)
+let wakeLanesLanded: ((ids: string[]) => void) | null = null;
+
+const recordNoopMemoMisses = (misses: NoopMemoMisses) => {
+  if (misses.ineligible > 0) sequencerMetrics.mapEvent('noop_memo_ineligible', misses.ineligible);
+  if (misses.noEntry > 0) sequencerMetrics.mapEvent('noop_memo_no_entry', misses.noEntry);
+  if (misses.datesChanged > 0) sequencerMetrics.mapEvent('noop_memo_dates_changed', misses.datesChanged);
+  if (misses.idsChanged > 0) sequencerMetrics.mapEvent('noop_memo_ids_changed', misses.idsChanged);
+  if (misses.tokenChanged > 0) sequencerMetrics.mapEvent('noop_memo_token_changed', misses.tokenChanged);
+  if (misses.inBatchWriter > 0) sequencerMetrics.mapEvent('noop_memo_inbatch_writer', misses.inBatchWriter);
+  if (misses.hashMatches > 0) sequencerMetrics.mapEvent('noop_memo_hash_match', misses.hashMatches);
+};
+
+// The intents a recorded no-op settles: resolved with the recorded result, as at the commit of an applied no-op
+const settleNoopHits = (hits: NoopMemoHit[]) => {
+  hits.forEach(({ intent, result }) => {
+    sequencerMetrics.intent('noop_memo', intent.kind);
+    intent.resolve(result);
+    const reconciled = matchCreatedElement(result);
+    if (reconciled.length > 0) fireReconcile(reconciled);
+    const landed = matchLandedIntents(result);
+    if (landed.length > 0) fireResubmit(landed);
+  });
+};
+
+// task 0050 no-op fast lane (sequencer-noop-fast-lane.ts): pending = queued, or where the loop holds intents
+let noopFastLane: NoopFastLane | null = null;
+const fastLane = (): NoopFastLane => {
+  if (!noopFastLane) {
+    noopFastLane = createNoopFastLane({
+      targetIdsOf: (intent) => {
+        const key = noopMemoKeys.get(intent) ?? noopMemoKey(intent);
+        return key === null ? null : (noopMemo.peek(key)?.targetIds ?? null);
+      },
+      ownIdsOf: intentOwnIds,
+      pendingSnapshot: () => {
+        const snapshot = loopSnapshot?.();
+        return (id) => queue.hasCandidate(id) || (!!snapshot && (snapshot.batchIds.has(id) || snapshot.parkedIds.has(id)
+          || snapshot.carriedIds.has(id) || snapshot.hasLaneResident(id)));
+      },
+      check: async (intents) => {
+        const tCheck = Date.now();
+        const mCheck = sequencerMetrics.mark();
+        try {
+          const { hits, rest, misses } = await takeNoopMemoHits(intents, noopMemo, noopVersionsOf, noopMemoKeys, noopMemoTypes);
+          recordNoopMemoMisses(misses);
+          return { hits, rest };
+        } catch (err) {
+          logApp.warn('[SEQUENCER] no-op memo versions unreadable, the likely no-ops are queued', { cause: err });
+          return { hits: [], rest: intents };
+        } finally {
+          sequencerMetrics.phase('noop_fast_lane', (Date.now() - tCheck) / 1000, mCheck);
+        }
+      },
+      settle: (hits) => {
+        settleNoopHits(hits);
+        wakeLanesLanded?.(hits.flatMap(({ intent }) => intentOwnIds(intent)));
+      },
+      onGroup: ({ hits, blocked, missed }) => {
+        sequencerMetrics.mapEvent('noop_fast_hit', hits);
+        sequencerMetrics.mapEvent('noop_fast_blocked', blocked);
+        sequencerMetrics.mapEvent('noop_fast_miss', missed);
+      },
+      maxGroup: SEQUENCER_CONFIG.noopFastLaneGroup,
+    });
+  }
+  return noopFastLane;
+};
+
+const intentQueuedHook = (context: AuthContext) => {
+  // the caller's pre-loop phase ends here (chunk intake pacing, see chunkIntakeManager)
+  if (typeof context.onIntentQueued === 'function') {
+    try {
+      context.onIntentQueued();
+    } catch (e) {
+      logApp.warn('[SEQUENCER] onIntentQueued hook failed', { cause: e });
+    }
+  }
+};
 export type IntentLocation = 'queued' | 'lane' | 'parked' | 'in_batch' | 'carried' | 'unknown';
 export const describeIntentLocation = (ids: string[]): IntentLocation => {
   if (ids.some((id) => queue.hasCandidate(id))) return 'queued';
@@ -964,6 +1045,7 @@ const runBatchLoop = async () => {
   let currentBatch: SequencerIntent[] = [];
   // the cycle under way since its drain, timed up to the start of the next one whatever path ends it
   let cycle: { cut: BatchCut; start: number; mark: ReturnType<typeof sequencerMetrics.mark> } | null = null;
+  wakeLanesLanded = (ids) => lanes.wake(ids, 'landed');
   loopSnapshot = () => ({
     batchIds: new Set(currentBatch.flatMap((i) => intentOwnIds(i))),
     parkedIds: new Set(parkBook.intents().flatMap((i) => intentOwnIds(i))),
@@ -1047,27 +1129,11 @@ const runBatchLoop = async () => {
         const tagMisses = rest.filter((intent) => intent.likelyNoop).length;
         if (tagMisses > 0) sequencerMetrics.mapEvent('noop_tag_miss', tagMisses);
       }
-      if (misses) {
-        if (misses.ineligible > 0) sequencerMetrics.mapEvent('noop_memo_ineligible', misses.ineligible);
-        if (misses.noEntry > 0) sequencerMetrics.mapEvent('noop_memo_no_entry', misses.noEntry);
-        if (misses.datesChanged > 0) sequencerMetrics.mapEvent('noop_memo_dates_changed', misses.datesChanged);
-        if (misses.idsChanged > 0) sequencerMetrics.mapEvent('noop_memo_ids_changed', misses.idsChanged);
-        if (misses.tokenChanged > 0) sequencerMetrics.mapEvent('noop_memo_token_changed', misses.tokenChanged);
-        if (misses.inBatchWriter > 0) sequencerMetrics.mapEvent('noop_memo_inbatch_writer', misses.inBatchWriter);
-        if (misses.hashMatches > 0) sequencerMetrics.mapEvent('noop_memo_hash_match', misses.hashMatches);
-      }
+      if (misses) recordNoopMemoMisses(misses);
       if (hits.length > 0) {
         batch.length = 0;
         rest.forEach((intent) => batch.push(intent));
-        hits.forEach(({ intent, result }) => {
-          sequencerMetrics.intent('noop_memo', intent.kind);
-          intent.resolve(result);
-          // as at the commit of an applied no-op
-          const reconciled = matchCreatedElement(result);
-          if (reconciled.length > 0) fireReconcile(reconciled);
-          const landed = matchLandedIntents(result);
-          if (landed.length > 0) fireResubmit(landed);
-        });
+        settleNoopHits(hits);
         lanes.wake(settledIds(hits.map(({ intent }) => intent)), 'landed');
         if (batch.length === 0) continue;
       }
@@ -1727,18 +1793,17 @@ export const submitIntent = async (context: AuthContext, user: AuthUser, args: S
   }
   ensureLoop();
   const intent = buildIntent({ ...args, user, context });
-  if (noopTagCapsOn() && isLikelyNoop(intent, noopMemo, noopMemoTypes)) {
+  if (noopTagCapsOn() && isLikelyNoop(intent, noopMemo, noopMemoTypes, noopMemoKeys)) {
     intent.likelyNoop = true;
     sequencerMetrics.mapEvent('noop_tagged');
-  }
-  await queue.put(intent);
-  // the caller's pre-loop phase ends here (chunk intake pacing, see chunkIntakeManager)
-  if (typeof context.onIntentQueued === 'function') {
-    try {
-      context.onIntentQueued();
-    } catch (e) {
-      logApp.warn('[SEQUENCER] onIntentQueued hook failed', { cause: e });
+    // task 0050: settled before the queue when the memo confirms it (sequencer-noop-fast-lane.ts)
+    if (SEQUENCER_CONFIG.noopFastLane && await fastLane().offer(intent)) {
+      intentQueuedHook(context);
+      return intent.promise;
     }
   }
+  await queue.put(intent);
+  if (intent.likelyNoop && noopFastLane) noopFastLane.queued(intent);
+  intentQueuedHook(context);
   return intent.promise;
 };
