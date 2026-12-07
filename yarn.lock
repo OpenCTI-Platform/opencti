@@ -18912,7 +18912,7 @@ __metadata:
     turndown: "npm:7.2.5"
     typescript: "npm:@typescript/typescript6@6.0.2"
     typescript-eslint: "npm:8.74.0"
-    undici: "npm:8.14.0"
+    undici: "npm:8.14.1"
     unzipper: "npm:0.12.5"
     uuid: "npm:14.0.3"
     uuid-time: "npm:1.0.0"
@@ -23237,10 +23237,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"undici@npm:8.14.0, undici@npm:^8.12.3, undici@npm:^8.4.1":
-  version: 8.14.0
-  resolution: "undici@npm:8.14.0"
-  checksum: 10c0/dac88ed300cffff8ed7ad14c7607668b89e87594dee4362a6d936b0764fad4ac63607a7b77b0f2758c66be6094aa3ce567f2162478f9fbf5ccf47b8f8e447e84
+"undici@npm:8.14.1, undici@npm:^8.12.3, undici@npm:^8.4.1":
+  version: 8.14.1
+  resolution: "undici@npm:8.14.1"
+  checksum: 10c0/ce604ad22d8387b49a97d4e264f7ced1ec8468129baed6da7a9787ee5c90738726d6f14cfc70b983e23c4911df9c6b2f5b4a321ee85520598c0f755e01692d76
   languageName: node
   linkType: hard
 
