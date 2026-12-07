@@ -3314,6 +3314,7 @@ interface Container {
     filters: FilterGroup
   ): FileConnection
   # Container
+  x_opencti_short_id: String @ff(flags: ["CASE_NUMBERING"], softFail: true)
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   currentUserAccessRight: String
@@ -3479,6 +3480,7 @@ type Note implements BasicObject & StixObject & StixCoreObject & StixDomainObjec
     filters: FilterGroup
   ): FileConnection
   # Container
+  x_opencti_short_id: String @ff(flags: ["CASE_NUMBERING"], softFail: true)
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   currentUserAccessRight: String
@@ -3730,6 +3732,7 @@ type ObservedData implements BasicObject & StixObject & StixCoreObject & StixDom
     filters: FilterGroup
   ): FileConnection
   # Container
+  x_opencti_short_id: String @ff(flags: ["CASE_NUMBERING"], softFail: true)
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   currentUserAccessRight: String
@@ -3958,6 +3961,7 @@ type Opinion implements BasicObject & StixObject & StixCoreObject & StixDomainOb
     filters: FilterGroup
   ): FileConnection
   # Container
+  x_opencti_short_id: String @ff(flags: ["CASE_NUMBERING"], softFail: true)
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   currentUserAccessRight: String
@@ -4201,6 +4205,7 @@ type Report implements BasicObject & StixObject & StixCoreObject & StixDomainObj
     filters: FilterGroup
   ): FileConnection
   # Container
+  x_opencti_short_id: String @ff(flags: ["CASE_NUMBERING"], softFail: true)
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   currentUserAccessRight: String
@@ -7765,6 +7770,7 @@ type Incident implements BasicObject & StixObject & StixCoreObject & StixDomainO
     filters: FilterGroup
   ): FileConnection
   # Incident
+  x_opencti_short_id: String @ff(flags: ["CASE_NUMBERING"], softFail: true)
   name: String!
   description: String
   aliases: [String]
