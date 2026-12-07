@@ -654,23 +654,20 @@ const StixDomainObjectHeader = (props) => {
                 getKey={(label) => label}
                 getLabel={(label) => label}
                 onTagCounterClick={handleToggleOpenAliases}
-                renderTag={(label) => (
-                  <Security
-                    needs={[KNOWLEDGE_KNUPDATE]}
+                renderTag={(label) => (isKnowledgeUpdater ? (
+                  <Tag
                     key={label}
-                    placeholder={<Tag label={label} />}
-                  >
-                    <Tag
-                      label={label}
-                      onDelete={
-                        enableReferences
-                          ? () => handleOpenCommitDelete(label)
-                          : () => deleteAlias(label)
-                      }
-                      maxWidth={150}
-                    />
-                  </Security>
-                )}
+                    label={label}
+                    onDelete={
+                      enableReferences
+                        ? () => handleOpenCommitDelete(label)
+                        : () => deleteAlias(label)
+                    }
+                    maxWidth={150}
+                  />
+                ) : (
+                  <Tag key={label} label={label} />
+                ))}
               >
                 {isKnowledgeUpdater && (
                   <Button

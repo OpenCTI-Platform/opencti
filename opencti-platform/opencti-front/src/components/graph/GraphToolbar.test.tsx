@@ -27,6 +27,9 @@ const viewActions = (): GraphViewActions => ({
   ],
 });
 
+// A user who can change knowledge, outside a draft.
+const knowledgeEditor = createMockUserContext({ me: { id: 'user-1', capabilities: [{ name: 'KNOWLEDGE' }, { name: 'KNOWLEDGE_KNUPDATE' }] } });
+
 const renderToolbar = (view = viewActions(), context: 'correlation' | 'analyses' = 'correlation') => ({
   view,
   ...testRender(
@@ -35,6 +38,7 @@ const renderToolbar = (view = viewActions(), context: 'correlation' | 'analyses'
         <GraphToolbar />
       </GraphViewContext.Provider>
     </GraphProvider>,
+    { userContext: knowledgeEditor },
   ),
 });
 
@@ -71,10 +75,14 @@ describe('GraphToolbar', () => {
     expect(within(toolbar).queryByRole('group', { name: 'Creation and removal' })).toBeNull();
   });
 
+  const draft = (currentUserAccessRight: string) => ({ id: 'draft-1', name: 'Draft', draft_status: 'open', processingCount: 0, currentUserAccessRight });
   it.each([
-    ['hides', [], false],
-    ['keeps', ['KNOWLEDGE_KNUPDATE'], true],
-  ])('%s the creation and removal tools in a draft for a user with %j in draft', (_, draftCapabilities, shown) => {
+    ['hides', 'outside a draft without Create / Update knowledge', ['KNOWLEDGE'], [], null, false],
+    ['keeps', 'outside a draft with Create / Update knowledge', ['KNOWLEDGE', 'KNOWLEDGE_KNUPDATE'], [], null, true],
+    ['hides', 'in a draft without Create / Update knowledge', ['KNOWLEDGE'], [], draft('admin'), false],
+    ['keeps', 'in a draft with Create / Update knowledge in draft', ['KNOWLEDGE'], ['KNOWLEDGE_KNUPDATE'], draft('admin'), true],
+    ['hides', 'in a draft the user can only view, even with Create / Update knowledge', ['KNOWLEDGE', 'KNOWLEDGE_KNUPDATE'], [], draft('view'), false],
+  ])('%s the creation and removal tools %s', (_, __, capabilities, capabilitiesInDraft, draftContext, shown) => {
     testRender(
       <GraphProvider objects={[]} context="correlation">
         <GraphViewContext.Provider value={viewActions()}>
@@ -83,13 +91,26 @@ describe('GraphToolbar', () => {
       </GraphProvider>,
       { userContext: createMockUserContext({ me: {
         id: 'user-1',
-        capabilities: [{ name: 'KNOWLEDGE' }],
-        capabilitiesInDraft: draftCapabilities.map((name) => ({ name })),
-        draftContext: { id: 'draft-1', name: 'Draft', draft_status: 'open', processingCount: 0, currentUserAccessRight: 'admin' },
+        capabilities: capabilities.map((name) => ({ name })),
+        capabilitiesInDraft: capabilitiesInDraft.map((name) => ({ name })),
+        draftContext,
       } }) },
     );
     const toolbar = screen.getByRole('toolbar', { name: 'Graph toolbar' });
     expect(!!within(toolbar).queryByRole('group', { name: 'Creation and removal' })).toBe(shown);
+  });
+
+  it('keeps the workspace tools of an investigation for a user without Create / Update knowledge', () => {
+    testRender(
+      <GraphProvider objects={[]} context="investigation">
+        <GraphViewContext.Provider value={viewActions()}>
+          <GraphToolbar />
+        </GraphViewContext.Provider>
+      </GraphProvider>,
+      { userContext: createMockUserContext({ me: { id: 'user-1', capabilities: [{ name: 'KNOWLEDGE' }, { name: 'INVESTIGATION_INUPDATE' }] } }) },
+    );
+    const creation = within(screen.getByRole('toolbar', { name: 'Graph toolbar' })).getByRole('group', { name: 'Creation and removal' });
+    expect(within(creation).getByRole('button', { name: 'Expand the selected entities' })).toBeInTheDocument();
   });
 
   it('offers the high-resolution export only to a user allowed to export', () => {
