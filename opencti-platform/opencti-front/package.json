@@ -164,7 +164,7 @@
     "eslint-plugin-react": "7.37.5",
     "express": "5.2.1",
     "globals": "17.3.0",
-    "http-proxy-middleware": "4.2.0",
+    "http-proxy-middleware": "4.2.2",
     "i18n-auto-translation": "2.2.3",
     "jsdom": "28.1.0",
     "license-checker-rseidelsohn": "4.4.2",
@@ -173,7 +173,7 @@
     "relay-test-utils": "20.1.1",
     "typescript": "5.9.3",
     "typescript-eslint": "8.56.1",
-    "vite": "7.3.1",
+    "vite": "7.3.8",
     "vite-plugin-relay": "2.1.0",
     "vite-plugin-static-copy": "3.2.0",
     "vitest": "4.0.18"
@@ -190,7 +190,7 @@
     "json5": "2.2.3",
     "lodash-es": "4.18.1",
     "react": "19.2.4",
-    "seroval": "1.6.11",
+    "seroval": "1.7.10",
     "webpack": "5.105.2"
   },
   "dependenciesMeta": {
