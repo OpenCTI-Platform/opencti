@@ -484,9 +484,11 @@ export const wrapInContainerOrPush = (
   mainStixEntities: any[],
   bundle: any,
   includeInContainer: boolean | undefined,
-  additionalEntitiesMap: Record<string, string[]> = {},
-  isExistingMain: boolean[] = [],
-  existingToAttach: StixObject[],
+  { additionalEntitiesMap = {}, isExistingMain = [], existingToAttach = [] }: {
+    additionalEntitiesMap?: Record<string, string[]>;
+    isExistingMain?: boolean[];
+    existingToAttach?: StixObject[];
+  } = {},
 ): void => {
   attachToMainEntities(mainStixEntities, bundle, additionalEntitiesMap, existingToAttach);
   const isContainer = includeInContainer && isStixDomainObjectContainer(mainEntityType);

@@ -57,7 +57,7 @@ describe('planSubmission', () => {
     expect(buildMainStixEntities).toHaveBeenCalledWith(mockContext, mockUser, schema, { name: 'Report A' }, 'Report', false, []);
     expect(buildAdditionalEntities).toHaveBeenCalledWith(mockContext, mockUser, schema, { name: 'Report A' }, plan.bundle, { canUpdateKnowledge: true, isBypass: false, uploads: [] });
     expect(buildRelationships).toHaveBeenCalledWith(mockContext, mockUser, schema, { name: 'Report A' }, [{ id: 'report--main' }], {}, plan.bundle);
-    expect(wrapInContainerOrPush).toHaveBeenCalledWith('Report', [{ id: 'report--main' }], plan.bundle, false, {}, [], []);
+    expect(wrapInContainerOrPush).toHaveBeenCalledWith('Report', [{ id: 'report--main' }], plan.bundle, false, { additionalEntitiesMap: {}, isExistingMain: [], existingToAttach: [] });
   });
 
   it('lets only an applicant who can update knowledge attach existing tasks, notes or opinions', async () => {

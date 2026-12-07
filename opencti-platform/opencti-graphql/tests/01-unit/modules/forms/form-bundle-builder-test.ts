@@ -1242,7 +1242,7 @@ describe('wrapInContainerOrPush', () => {
     const bundle = makeBundle();
     const mainStixEntities = [{ id: 'report--1' }, { id: 'report--2' }];
 
-    wrapInContainerOrPush('Report', mainStixEntities, bundle, false, {}, [], []);
+    wrapInContainerOrPush('Report', mainStixEntities, bundle, false);
 
     expect(bundle.objects).toHaveLength(2);
     expect((bundle.objects[0]).object_refs).toBeUndefined();
@@ -1254,7 +1254,7 @@ describe('wrapInContainerOrPush', () => {
     const bundle = makeBundle();
     const mainStixEntities = [{ id: 'malware--1' }];
 
-    wrapInContainerOrPush('Malware', mainStixEntities, bundle, true, {}, [], []);
+    wrapInContainerOrPush('Malware', mainStixEntities, bundle, true);
 
     expect(bundle.objects).toHaveLength(1);
     expect((bundle.objects[0]).object_refs).toBeUndefined();
@@ -1266,7 +1266,7 @@ describe('wrapInContainerOrPush', () => {
     const bundle = { objects: [{ id: 'malware--existing' }] as unknown as StixObject[] };
     const mainStixEntities = [{ id: 'report--1' }];
 
-    wrapInContainerOrPush('Report', mainStixEntities, bundle, true, {}, [], []);
+    wrapInContainerOrPush('Report', mainStixEntities, bundle, true);
 
     expect(bundle.objects).toHaveLength(2);
     const container = bundle.objects[1];
@@ -1280,7 +1280,7 @@ describe('wrapInContainerOrPush', () => {
     const bundle = { objects: [{ id: 'obj-1' }, { id: 'obj-2' }, { id: 'obj-3' }] as unknown as StixObject[] };
     const mainStixEntities = [{ id: 'report--1' }];
 
-    wrapInContainerOrPush('Report', mainStixEntities, bundle, true, {}, [], []);
+    wrapInContainerOrPush('Report', mainStixEntities, bundle, true);
 
     const container = bundle.objects[3];
     expect(container.object_refs).toEqual(['obj-1', 'obj-2', 'obj-3']);
@@ -1292,7 +1292,7 @@ describe('wrapInContainerOrPush', () => {
     const bundle = { objects: [{ id: 'malware--1' }] as unknown as StixObject[] };
     const mainStixEntities = [{ id: 'report--1' }, { id: 'report--2' }];
 
-    wrapInContainerOrPush('Report', mainStixEntities, bundle, true, {}, [], []);
+    wrapInContainerOrPush('Report', mainStixEntities, bundle, true);
 
     expect(bundle.objects).toHaveLength(3);
     expect((bundle.objects[1]).object_refs).toContain('malware--1');
@@ -1305,7 +1305,7 @@ describe('wrapInContainerOrPush', () => {
     const bundle = makeBundle();
     const mainStixEntities = [{ id: 'report--1' }];
 
-    wrapInContainerOrPush('Report', mainStixEntities, bundle, true, {}, [], []);
+    wrapInContainerOrPush('Report', mainStixEntities, bundle, true);
 
     const container = bundle.objects[0];
     expect(container.object_refs).toEqual([]);
@@ -1317,7 +1317,7 @@ describe('wrapInContainerOrPush', () => {
     const bundle = { objects: [{ id: 'relationship--1' }] as unknown as StixObject[] };
     const mainStixEntities = [{ id: 'observed-data--existing' }, { id: 'observed-data--new' }];
 
-    wrapInContainerOrPush('Observed-Data', mainStixEntities, bundle, false, {}, [true, false], []);
+    wrapInContainerOrPush('Observed-Data', mainStixEntities, bundle, false, { isExistingMain: [true, false] });
 
     expect(bundle.objects.map((o) => o.id)).toEqual(['relationship--1', 'observed-data--new']);
   });
@@ -1328,7 +1328,7 @@ describe('wrapInContainerOrPush', () => {
     const bundle = makeBundle();
     const mainStixEntities = [{ id: 'malware--emotet' }, { id: 'malware--emotet', description: 'typed in the form' }];
 
-    wrapInContainerOrPush('Malware', mainStixEntities, bundle, false, {}, [true, false], []);
+    wrapInContainerOrPush('Malware', mainStixEntities, bundle, false, { isExistingMain: [true, false] });
 
     expect(bundle.objects).toEqual([{ id: 'malware--emotet', description: 'typed in the form' }]);
   });
@@ -1338,7 +1338,7 @@ describe('wrapInContainerOrPush', () => {
 
     const bundle = makeBundle();
 
-    wrapInContainerOrPush('Report', [{ id: 'report--existing' }], bundle, true, {}, [true], []);
+    wrapInContainerOrPush('Report', [{ id: 'report--existing' }], bundle, true, { isExistingMain: [true] });
 
     expect(bundle.objects).toHaveLength(0);
   });
@@ -1348,7 +1348,7 @@ describe('wrapInContainerOrPush', () => {
 
     const bundle = { objects: [{ id: 'malware--new' }] as unknown as StixObject[] };
 
-    wrapInContainerOrPush('Report', [{ id: 'report--existing' }], bundle, true, { threat: ['malware--new', 'malware--existing'] }, [true], []);
+    wrapInContainerOrPush('Report', [{ id: 'report--existing' }], bundle, true, { additionalEntitiesMap: { threat: ['malware--new', 'malware--existing'] }, isExistingMain: [true] });
 
     expect(bundle.objects.map((o) => o.id)).toEqual(['malware--new', 'report--existing']);
     expect(bundle.objects[1].object_refs).toEqual(['malware--new', 'malware--existing']);
@@ -1359,7 +1359,7 @@ describe('wrapInContainerOrPush', () => {
 
     const bundle = { objects: [{ id: 'malware--new' }] as unknown as StixObject[] };
 
-    wrapInContainerOrPush('Report', [{ id: 'report--new' }], bundle, true, { threat: ['malware--new', 'malware--existing'], obs: ['observed-data--existing'] }, [], []);
+    wrapInContainerOrPush('Report', [{ id: 'report--new' }], bundle, true, { additionalEntitiesMap: { threat: ['malware--new', 'malware--existing'], obs: ['observed-data--existing'] } });
 
     expect(bundle.objects[1].object_refs).toEqual(['malware--new', 'malware--existing', 'observed-data--existing']);
   });
@@ -1369,7 +1369,7 @@ describe('wrapInContainerOrPush', () => {
 
     const bundle = makeBundle();
 
-    expect(() => wrapInContainerOrPush('Report', [], bundle, true, {}, [], [])).not.toThrow();
+    expect(() => wrapInContainerOrPush('Report', [], bundle, true)).not.toThrow();
     expect(bundle.objects).toHaveLength(0);
   });
 
@@ -1378,7 +1378,7 @@ describe('wrapInContainerOrPush', () => {
       vi.mocked(isStixDomainObjectContainer).mockReturnValue(false);
       const bundle = { objects: [{ id: 'task--1', type: 'task' }, { id: 'note--1', type: 'note' }, { id: 'opinion--1', type: 'opinion' }, { id: 'malware--1', type: 'malware' }] as unknown as StixObject[] };
 
-      wrapInContainerOrPush('Incident', [{ id: 'incident--1' }, { id: 'incident--2' }], bundle, false, { t: ['task--1'], n: ['note--1'], o: ['opinion--1'], m: ['malware--1'] }, [], []);
+      wrapInContainerOrPush('Incident', [{ id: 'incident--1' }, { id: 'incident--2' }], bundle, false, { additionalEntitiesMap: { t: ['task--1'], n: ['note--1'], o: ['opinion--1'], m: ['malware--1'] } });
 
       expect(bundle.objects.slice(0, 3).map((o) => o.object_refs)).toEqual([['incident--1', 'incident--2'], ['incident--1', 'incident--2'], ['incident--1', 'incident--2']]);
       expect(bundle.objects[3].object_refs).toBeUndefined();
@@ -1388,17 +1388,27 @@ describe('wrapInContainerOrPush', () => {
       vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
       const bundle = { objects: [{ id: 'task--1', type: 'task' }, { id: 'malware--1', type: 'malware' }] as unknown as StixObject[] };
 
-      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }], bundle, true, { t: ['task--1'], m: ['malware--1'] }, [], []);
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }], bundle, true, { additionalEntitiesMap: { t: ['task--1'], m: ['malware--1'] } });
 
       expect(bundle.objects[0].object_refs).toEqual(['case-incident--1']);
       expect(bundle.objects[2].object_refs).toEqual(['malware--1']);
+    });
+
+    it('should keep out of the container a relationship that reaches it only through an attached task', () => {
+      vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+      const relationship = { id: 'relationship--1', type: 'relationship', source_ref: 'task--1', target_ref: 'malware--1' };
+      const bundle = { objects: [{ id: 'task--1', type: 'task' }, { id: 'malware--1', type: 'malware' }, relationship] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }], bundle, true, { additionalEntitiesMap: { t: ['task--1'], m: ['malware--1'] } });
+
+      expect(bundle.objects[3].object_refs).toEqual(['malware--1']);
     });
 
     it('should attach to an existing main entity picked in the lookup', () => {
       vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
       const bundle = { objects: [{ id: 'task--1', type: 'task' }] as unknown as StixObject[] };
 
-      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--existing' }], bundle, false, { t: ['task--1'] }, [true], []);
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--existing' }], bundle, false, { additionalEntitiesMap: { t: ['task--1'] }, isExistingMain: [true] });
 
       expect(bundle.objects.map((o) => o.id)).toEqual(['task--1']);
       expect(bundle.objects[0].object_refs).toEqual(['case-incident--existing']);
@@ -1410,7 +1420,7 @@ describe('wrapInContainerOrPush', () => {
       const bundle = makeBundle();
       const existingTask = { id: 'task--existing', type: 'task', object_refs: ['case-incident--old'] } as unknown as StixObject;
 
-      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }], bundle, true, { t: ['task--existing'] }, [], [existingTask]);
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }], bundle, true, { additionalEntitiesMap: { t: ['task--existing'] }, existingToAttach: [existingTask] });
 
       expect(bundle.objects.map((o) => o.id)).toEqual(['task--existing', 'case-incident--1']);
       expect(bundle.objects[0].object_refs).toEqual(['case-incident--old', 'case-incident--1']);
@@ -1420,7 +1430,7 @@ describe('wrapInContainerOrPush', () => {
     it('should not send an existing task picked in a lookup when there is no main entity', () => {
       const bundle = makeBundle();
 
-      wrapInContainerOrPush('Case-Incident', [], bundle, true, { t: ['task--existing'] }, [], [{ id: 'task--existing', type: 'task' }] as unknown as StixObject[]);
+      wrapInContainerOrPush('Case-Incident', [], bundle, true, { additionalEntitiesMap: { t: ['task--existing'] }, existingToAttach: [{ id: 'task--existing', type: 'task' }] as unknown as StixObject[] });
 
       expect(bundle.objects).toHaveLength(0);
     });
@@ -1428,7 +1438,7 @@ describe('wrapInContainerOrPush', () => {
     it('should not attach anything when there is no main entity', () => {
       const bundle = { objects: [{ id: 'task--1', type: 'task' }] as unknown as StixObject[] };
 
-      wrapInContainerOrPush('Incident', [], bundle, false, { t: ['task--1'] }, [], []);
+      wrapInContainerOrPush('Incident', [], bundle, false, { additionalEntitiesMap: { t: ['task--1'] } });
 
       expect(bundle.objects[0].object_refs).toBeUndefined();
     });
@@ -1437,7 +1447,7 @@ describe('wrapInContainerOrPush', () => {
       vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
       const bundle = { objects: [{ id: 'note--1', type: 'note' }, { id: 'opinion--1', type: 'opinion' }, { id: 'malware--1', type: 'malware' }] as unknown as StixObject[] };
 
-      wrapInContainerOrPush('Report', [{ id: 'report--1' }], bundle, true, { n: ['note--1'], o: ['opinion--1'], m: ['malware--1'] }, [], []);
+      wrapInContainerOrPush('Report', [{ id: 'report--1' }], bundle, true, { additionalEntitiesMap: { n: ['note--1'], o: ['opinion--1'], m: ['malware--1'] } });
 
       expect(bundle.objects.slice(0, 2).map((o) => o.object_refs)).toEqual([['report--1'], ['report--1']]);
       expect(bundle.objects[3].object_refs).toEqual(['malware--1']);
@@ -1447,7 +1457,7 @@ describe('wrapInContainerOrPush', () => {
       vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
       const bundle = { objects: [{ id: 'task--1', type: 'task' }, { id: 'malware--1', type: 'malware' }] as unknown as StixObject[] };
 
-      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }, { id: 'case-incident--2' }], bundle, true, { t: ['task--1'], m: ['malware--1'] }, [], []);
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }, { id: 'case-incident--2' }], bundle, true, { additionalEntitiesMap: { t: ['task--1'], m: ['malware--1'] } });
 
       expect(bundle.objects[0].object_refs).toEqual(['case-incident--1', 'case-incident--2']);
       const containers = bundle.objects.slice(2);
@@ -1464,7 +1474,7 @@ describe('wrapInContainerOrPush', () => {
         { id: 'relationship--2', type: 'relationship', source_ref: 'case-incident--2', target_ref: 'malware--1' },
       ] as unknown as StixObject[] };
 
-      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }, { id: 'case-incident--2' }], bundle, true, { m: ['malware--1'] }, [], []);
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }, { id: 'case-incident--2' }], bundle, true, { additionalEntitiesMap: { m: ['malware--1'] } });
 
       expect(bundle.objects.slice(3).map((o) => [o.id, o.object_refs])).toEqual([['case-incident--1', ['malware--1']], ['case-incident--2', ['malware--1']]]);
     });
@@ -1474,7 +1484,7 @@ describe('wrapInContainerOrPush', () => {
       const split = (relationship: Record<string, string>) => {
         vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
         const bundle = { id: 'bundle--1', objects: [{ id: 'task--1', type: 'task' }, { id: 'malware--1', type: 'malware' }, { type: 'relationship', ...relationship }] as unknown as StixObject[] };
-        wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1', type: 'case-incident' }], bundle, true, { t: ['task--1'], m: ['malware--1'] }, [], []);
+        wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1', type: 'case-incident' }], bundle, true, { additionalEntitiesMap: { t: ['task--1'], m: ['malware--1'] } });
         const { incompatibleItems, bundles } = new Stix2Splitter().splitBundleWithExpectations(structuredClone(bundle), false);
         return { incompatibleItems, imported: (bundles as any[]).flatMap((b) => b.objects) };
       };
@@ -1499,7 +1509,7 @@ describe('wrapInContainerOrPush', () => {
     it('should keep the object_refs an attached entity already has', () => {
       const bundle = { objects: [{ id: 'note--1', type: 'note', object_refs: ['malware--1'] }] as unknown as StixObject[] };
 
-      wrapInContainerOrPush('Malware', [{ id: 'malware--1' }, { id: 'malware--2' }], bundle, false, { n: ['note--1'] }, [], []);
+      wrapInContainerOrPush('Malware', [{ id: 'malware--1' }, { id: 'malware--2' }], bundle, false, { additionalEntitiesMap: { n: ['note--1'] } });
 
       expect(bundle.objects[0].object_refs).toEqual(['malware--1', 'malware--2']);
     });
@@ -1511,7 +1521,7 @@ describe('wrapInContainerOrPush', () => {
     const bundle = makeBundle();
     const mainStixEntities = [{ id: 'report--1' }];
 
-    wrapInContainerOrPush('Report', mainStixEntities, bundle, undefined, {}, [], []);
+    wrapInContainerOrPush('Report', mainStixEntities, bundle, undefined);
 
     expect(bundle.objects).toHaveLength(1);
     expect((bundle.objects[0]).object_refs).toBeUndefined();

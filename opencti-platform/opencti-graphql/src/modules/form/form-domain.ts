@@ -552,7 +552,7 @@ export const planSubmission = async (
     uploads,
   });
   await buildRelationships(context, user, schema, values, mainStixEntities, additionalEntitiesMap, bundle);
-  wrapInContainerOrPush(mainEntityType, mainStixEntities, bundle, schema.includeInContainer, additionalEntitiesMap, isExistingMain, existingToAttach);
+  wrapInContainerOrPush(mainEntityType, mainStixEntities, bundle, schema.includeInContainer, { additionalEntitiesMap, isExistingMain, existingToAttach });
 
   let draftPlan: DraftPlan | null = null;
   if (finalIsDraft) {
