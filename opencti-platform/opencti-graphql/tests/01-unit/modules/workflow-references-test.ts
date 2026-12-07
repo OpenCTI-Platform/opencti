@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import '../../../src/modules/index';
 import { collectWorkflowReferences, mapWorkflowReferences } from '../../../src/modules/workflow/workflow-references';
 import type { WorkflowDefinitionData } from '../../../src/modules/workflow/types/workflow-types';
 import { workflowImportSchema } from '../../../src/modules/workflow/workflow-import-schema';
@@ -65,6 +66,22 @@ describe('Workflow references', () => {
     expect(filters.filters[0]).toMatchObject({ id: FILTER_ID, values: [STANDARD_IDS[LABEL]] });
     const imported = mapWorkflowReferences(exported, (id) => INTERNAL_IDS[id] ?? id, (id) => (isStandardId(id) ? INTERNAL_IDS[id] : id));
     expect(imported).toEqual(definition);
+  });
+
+  it('keeps the free text parameters, the edited attributes and the literal filter values, even when they look like an id', () => {
+    const literal: WorkflowDefinitionData = {
+      initialState: NEW,
+      states: [{ statusId: NEW, onEnter: [{ type: 'log', params: { message: USER } }] }],
+      transitions: [{
+        from: NEW,
+        to: DONE,
+        event: 'close',
+        asyncActions: [{ type: 'asyncBulkAction', params: { actions: [{ type: 'REPLACE', context: { type: 'ATTRIBUTE', field: 'description', values: [GROUP] } }] } }],
+        conditions: { filters: { mode: 'and', filters: [{ id: FILTER_ID, key: 'name', values: [LABEL], operator: 'eq' }], filterGroups: [] } } as never,
+      }],
+    };
+    const { otherIds } = collectWorkflowReferences(literal, (id) => id.length === 36);
+    expect([...otherIds]).toEqual([]);
   });
 
   it('validates the configuration of a bundle', () => {

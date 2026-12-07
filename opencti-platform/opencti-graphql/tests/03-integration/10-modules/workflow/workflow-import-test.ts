@@ -1,10 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ADMIN_USER, testContext } from '../../../utils/testQuery';
 import { createStatusTemplate, statusTemplateDelete } from '../../../../src/domain/status';
-import { FunctionalError } from '../../../../src/config/errors';
 import { StatusScope } from '../../../../src/generated/graphql';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
-import * as workflowDomain from '../../../../src/modules/workflow/domain/workflow-domain';
+import * as workflowValidation from '../../../../src/modules/workflow/workflow-validation';
 import { deleteWorkflowDefinition, getWorkflowConfig, getWorkflowDefinition } from '../../../../src/modules/workflow/domain/workflow-domain';
 import { exportConfigPresetWorkflow, findPublishedWorkflows, loadScopedWorkflowDefinition } from '../../../../src/modules/workflow/workflow-export';
 import { importConfigPresetWorkflow } from '../../../../src/modules/workflow/workflow-import';
@@ -71,6 +70,21 @@ describe('Workflow import from a configuration bundle', () => {
     expect(await storedDefinition()).toBeUndefined();
   });
 
+  it('fails a workflow with an unknown action as an item, without throwing', async () => {
+    const definition = definitionOf(getStatusTemplateStandardId(OPEN), getStatusTemplateStandardId(CLOSED));
+    const withAction = { ...definition, states: [{ ...definition.states[0], onEnter: [{ type: 'unknownAction' }] }, definition.states[1]] };
+    expect(await importWorkflow(configuration({ definition: withAction }))).toMatchObject({ status: 'failed', code: 'validation' });
+  });
+
+  it('still validates, in a dry run, a workflow that refers to a status template an earlier item creates', async () => {
+    const definition = definitionOf(getStatusTemplateStandardId(OPEN), getStatusTemplateStandardId(MISSING));
+    const plannedIds = new Set([getStatusTemplateStandardId(MISSING)]);
+    const dryRun = (config: unknown) => importConfigPresetWorkflow(testContext, ADMIN_USER, config, { mode: ConfigImportMode.Overwrite, dryRun: true, plannedIds });
+    expect(await dryRun(configuration({ definition }))).toMatchObject({ status: 'created' });
+    definition.transitions.push({ ...definition.transitions[0] });
+    expect(await dryRun(configuration({ definition }))).toMatchObject({ status: 'failed', code: 'validation' });
+  });
+
   it('decides the creation in a dry run without writing, then creates and publishes the workflow with the ids of the platform', async () => {
     expect(await importWorkflow(configuration(), true)).toMatchObject({ status: 'created', exists: false });
     expect(await storedDefinition()).toBeUndefined();
@@ -96,11 +110,24 @@ describe('Workflow import from a configuration bundle', () => {
     expect(hasPendingDraft(await storedDefinition())).toBe(false);
   });
 
-  it('leaves no draft when the publication is refused, and reports why', async () => {
-    vi.spyOn(workflowDomain, 'publishWorkflowDefinition').mockRejectedValueOnce(FunctionalError('Cannot publish workflow with validation errors', { errors: [{ type: 'X', message: 'Refused' }] }));
-    const changed = configuration({ definition: definitionOf(getStatusTemplateStandardId(OPEN), getStatusTemplateStandardId(CLOSED), 'other') });
+  it('leaves no draft and keeps the name when the publication is refused, and reports why', async () => {
+    // The import, then the save, validate the definition; the publication refuses it
+    vi.spyOn(workflowValidation, 'validateWorkflowDefinitionData')
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ type: 'X', message: 'Refused' } as never]);
+    const changed = configuration({ name: `${PREFIX} renamed`, definition: definitionOf(getStatusTemplateStandardId(OPEN), getStatusTemplateStandardId(CLOSED), 'other') });
     expect(await importWorkflow(changed)).toMatchObject({ status: 'failed', code: 'publish_refused', reason: 'Cannot publish workflow with validation errors: Refused' });
-    expect(hasPendingDraft(await storedDefinition())).toBe(false);
+    const stored = await storedDefinition();
+    expect(hasPendingDraft(stored)).toBe(false);
+    expect(stored?.name).toBe(`${PREFIX} definition`);
     expect((await getWorkflowDefinition(testContext, ADMIN_USER, TYPE))?.transitions[0]).toMatchObject({ event: 'finish' });
+  });
+
+  it('fails a workflow that keeps an internal id of the platform it was exported from', async () => {
+    const definition = definitionOf(getStatusTemplateStandardId(OPEN), getStatusTemplateStandardId(CLOSED));
+    const foreign = '0b6f5c8e-3a2d-4c1e-9f7a-1d2e3f4a5b6c';
+    const withMembers = { ...definition, states: [{ ...definition.states[0], onEnter: [{ type: 'updateAuthorizedMembers', params: { authorized_members: [{ id: foreign, access_right: 'view' }] } }] }, definition.states[1]] };
+    expect(await importWorkflow(configuration({ definition: withMembers }))).toMatchObject({ status: 'failed', code: 'missing_references', reason: `Missing references: ${foreign}` });
   });
 });

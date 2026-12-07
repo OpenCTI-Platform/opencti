@@ -10,16 +10,8 @@ import { SYSTEM_USER } from '../../utils/access';
 import type { ConfigImportOptions, ConfigImportResult } from '../configImport/configImport-types';
 import { CONFIG_IMPORT_UNCHANGED_REASON, configImportReasonValue, configImportRefusal, configImportValidationReason } from '../configImport/configImport-utils';
 import { validateSetting } from '../entitySetting/entitySetting-validators';
-import {
-  assertScopeAllowed,
-  deleteWorkflowDefinition,
-  getWorkflowConfig,
-  isWorkflowDefinitionEnterpriseOnly,
-  publishWorkflowDefinition,
-  resolveDefinitionEntityName,
-  restorePublishedWorkflowDefinition,
-  setWorkflowDefinition,
-} from './domain/workflow-domain';
+import { isInternalId } from '../../schema/schemaUtils';
+import { assertScopeAllowed, getWorkflowConfig, isWorkflowDefinitionEnterpriseOnly, resolveDefinitionEntityName, saveAndPublishWorkflowDefinition } from './domain/workflow-domain';
 import type { WorkflowDefinitionData, WorkflowValidationError } from './types/workflow-types';
 import { loadScopedWorkflowDefinition, parseWorkflowContent } from './workflow-export';
 import { type WorkflowImportConfiguration, workflowImportSchema } from './workflow-import-schema';
@@ -54,17 +46,18 @@ const refusalReason = (error: GraphQLError) => {
 
 const settingOf = (scope: StatusScope) => (scope === StatusScope.RequestAccess ? 'request_access_workflow' : 'workflow_id');
 
-// The standard ids of the definition replaced by the internal ids of this platform
+// The standard ids of the definition replaced by the internal ids of this platform. An internal id is one the exporter did not find: missing here
 const resolveReferences = async (context: AuthContext, data: WorkflowImportConfiguration, { plannedIds, targets }: WorkflowImportOptions) => {
   const definition = data.definition as unknown as WorkflowDefinitionData;
-  const { statusIds, otherIds } = collectWorkflowReferences(definition, isStandardId);
-  const ids = [...new Set([...statusIds, ...otherIds])];
+  const { statusIds, otherIds } = collectWorkflowReferences(definition, (value) => isStandardId(value) || isInternalId(value));
+  const references = [...new Set([...statusIds, ...otherIds])];
+  const ids = references.filter(isStandardId);
   const targetOf = (id: string) => (targets?.has(id) ? targets.get(id) ?? null : id);
   const lookupIds = ids.map(targetOf).filter((id): id is string => !!id);
   const found = lookupIds.length > 0
     ? await internalFindByIdsMapped<BasicStoreObject>(context, SYSTEM_USER, lookupIds, { baseData: true, mapWithAllIds: true })
     : {};
-  const missing: string[] = [];
+  const missing: string[] = references.filter((id) => !isStandardId(id));
   const planned: string[] = [];
   const replacements = new Map<string, string>();
   ids.forEach((id) => {
@@ -81,26 +74,11 @@ const resolveReferences = async (context: AuthContext, data: WorkflowImportConfi
   return { definition: mapWorkflowReferences(definition, replace, replace), missing, planned };
 };
 
+const isPlannedStateError = (error: WorkflowValidationError, planned: string[]) => error.type === 'STATE_NOT_FOUND' && planned.some((id) => error.message.includes(`'${id}'`));
+
 const isSameDefinition = (published: string | undefined, definition: WorkflowDefinitionData) => {
   const current = parseWorkflowContent(published);
   return !!current && R.equals(current, JSON.parse(JSON.stringify(definition)));
-};
-
-// Puts the type back as it was when the publication is refused: its earlier draft, its published version, or no workflow
-const rollback = async (
-  context: AuthContext,
-  user: AuthUser,
-  targetType: string,
-  scope: StatusScope,
-  previous: { draft?: string; published: boolean; linked: boolean },
-) => {
-  if (previous.draft) {
-    await setWorkflowDefinition(context, user, targetType, previous.draft, scope);
-  } else if (previous.published) {
-    await restorePublishedWorkflowDefinition(context, user, targetType, scope);
-  } else if (!previous.linked) {
-    await deleteWorkflowDefinition(context, user, targetType, scope);
-  }
 };
 
 // The one place where a workflow is imported from a configuration bundle. One definition per entity type and scope: an import overwrites it,
@@ -140,39 +118,30 @@ export const importConfigPresetWorkflow = async (
     return refused('failed', 'enterprise_edition', 'This workflow requires the Enterprise Edition', exists, data);
   }
   const status = exists ? 'overwritten' : 'created';
-  // What an earlier item creates has no id yet: the definition is checked when it is written
-  if (planned.length > 0) {
-    return { status, exists, configuration: data };
-  }
   const name = resolveDefinitionEntityName(targetType, scope, data.name);
   if (existing && existing.name === name && isSameDefinition(existing.published_version?.content, definition)) {
     return refused('skipped', 'unchanged', CONFIG_IMPORT_UNCHANGED_REASON, true, data);
   }
   const content = JSON.stringify({ ...definition, name });
-  const errors = await validateWorkflowDefinitionData(context, user, content, targetType, existing?.id, scope);
-  if (errors.length > 0) {
-    return refused('failed', 'validation', validationReason(errors), exists, data);
+  let errors: WorkflowValidationError[];
+  try {
+    errors = await validateWorkflowDefinitionData(context, user, content, targetType, existing?.id, scope);
+  } catch (error) {
+    if (!isRefusal(error)) throw error;
+    return refused('failed', 'validation', refusalReason(error), exists, data);
   }
-  if (dryRun) {
+  // What an earlier item creates has no id yet: only the lookup of its status templates waits until it is written
+  const blocking = errors.filter((error) => !isPlannedStateError(error, planned));
+  if (blocking.length > 0) {
+    return refused('failed', 'validation', validationReason(blocking), exists, data);
+  }
+  if (dryRun || planned.length > 0) {
     return { status, exists, configuration: data };
   }
-  const { draft_version: draft, published_version: published } = existing ?? {};
-  const previous = {
-    draft: draft && draft.id !== published?.id ? draft.content : undefined,
-    published: !!published,
-    linked: exists,
-  };
   try {
-    await setWorkflowDefinition(context, user, targetType, content, scope);
+    await saveAndPublishWorkflowDefinition(context, user, targetType, content, scope);
   } catch (error) {
     if (!isRefusal(error)) throw error;
-    return refused('failed', 'publish_refused', refusalReason(error), exists, data);
-  }
-  try {
-    await publishWorkflowDefinition(context, user, targetType, scope);
-  } catch (error) {
-    if (!isRefusal(error)) throw error;
-    await rollback(context, user, targetType, scope, previous);
     return refused('failed', 'publish_refused', refusalReason(error), exists, data);
   }
   return { status, exists, configuration: data };
