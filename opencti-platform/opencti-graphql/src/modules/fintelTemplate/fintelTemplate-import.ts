@@ -1,6 +1,5 @@
 import * as R from 'ramda';
-import { GraphQLError } from 'graphql';
-import { FUNCTIONAL_ERROR, FunctionalError } from '../../config/errors';
+import { FunctionalError, isFunctionalError } from '../../config/errors';
 import { type EditInput, FilterMode, type FintelTemplateWidgetAddInput } from '../../generated/graphql';
 import { fullEntitiesList, storeLoadById } from '../../database/middleware-loader';
 import type { AuthContext, AuthUser } from '../../types/user';
@@ -185,7 +184,7 @@ const importLoadedFintelTemplate = async (
     widgets = await prepareWidgets(context, user, data.fintel_template_widgets);
   } catch (error) {
     // Only what the widgets break is a refusal of the item: a failure of the platform (a lookup of the ids that times out) stays an error
-    if (!(error instanceof GraphQLError && error.extensions.code === FUNCTIONAL_ERROR)) {
+    if (!isFunctionalError(error)) {
       throw error;
     }
     return refused('failed', 'invalid', configImportReasonValue(error.message), !!existing, data);
