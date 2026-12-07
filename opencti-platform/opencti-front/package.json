@@ -1,6 +1,6 @@
 {
   "name": "opencti-front",
-  "version": "7.261204.1",
+  "version": "7.261207.0",
   "type": "module",
   "private": true,
   "scripts": {
