@@ -1363,6 +1363,8 @@
   "Workflow status": "Workflow status",
   "Workflow status cleanup manager": "Workflow status cleanup manager",
   "WORKFLOW_STATUS_CLEANUP_MANAGER": "Workflow status cleanup manager",
+  "Workflows": "Workflows",
+  "Workflows of the entity types, published on import": "Workflows of the entity types, published on import",
   "Workspace graph data": "Workspace graph data",
   "Workspace type": "Workspace type",
   "X_Aliases": "X_Aliases",

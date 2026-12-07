@@ -32,6 +32,7 @@ import WorkflowScopeSwitch from './WorkflowScopeSwitch';
 import RequestAccessValidatorGroup from './RequestAccessValidatorGroup';
 import EntityStatusSyncSetting from '../global_workflow_request_access/EntityStatusSyncSetting';
 import WorkflowMigrationDialog from './WorkflowMigrationDialog';
+import WorkflowConfigPresetActions from './WorkflowConfigPresetActions';
 import { useSubTypeOutletContext } from '../SubTypeOutletContext';
 import useEnterpriseEdition from '../../../../../utils/hooks/useEnterpriseEdition';
 import { MESSAGING$ } from '../../../../../relay/environment';
@@ -572,6 +573,7 @@ const Workflow = ({
                     {migrateLabel}
                   </Button>
                 )}
+                <WorkflowConfigPresetActions entityType={entityType} scope={scope} hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion} onImported={onRefetch} />
               </Panel>
             ) : (
               <Panel
@@ -615,6 +617,7 @@ const Workflow = ({
                 >
                   {t_i18n('Restore published version')}
                 </Button>
+                <WorkflowConfigPresetActions entityType={entityType} scope={scope} hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion} onImported={onRefetch} />
               </Panel>
             )}
           </ReactFlow>

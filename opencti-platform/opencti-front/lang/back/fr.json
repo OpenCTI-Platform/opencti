@@ -1363,6 +1363,8 @@
   "Workflow status": "Statut du flux de travail",
   "Workflow status cleanup manager": "Statut du workflow : gestionnaire de nettoyage",
   "WORKFLOW_STATUS_CLEANUP_MANAGER": "Manager de nettoyage des statuts de workflow",
+  "Workflows": "Workflows",
+  "Workflows of the entity types, published on import": "Workflows des types d'entité, publiés à l'import",
   "Workspace graph data": "Données du graphique de l'espace de travail",
   "Workspace type": "Type d'espace de travail",
   "X_Aliases": "X_Aliases",

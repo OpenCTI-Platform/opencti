@@ -1363,6 +1363,8 @@
   "Workflow status": "Состояние рабочего процесса",
   "Workflow status cleanup manager": "Статус рабочего процесса: менеджер очистки",
   "WORKFLOW_STATUS_CLEANUP_MANAGER": "Менеджер очистки статусов рабочих процессов",
+  "Workflows": "Рабочие процессы",
+  "Workflows of the entity types, published on import": "Рабочие процессы типов сущностей, публикуемые при импорте",
   "Workspace graph data": "Данные графиков рабочей области",
   "Workspace type": "Тип рабочего пространства",
   "X_Aliases": "X_Aliases",

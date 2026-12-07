@@ -107,6 +107,12 @@ const EE_ONLY_ACTION_TYPES = new Set<WorkflowActionConfig['type']>([
 const hasEEActions = (actions?: WorkflowActionConfig[]) => (actions ?? []).some((a) => EE_ONLY_ACTION_TYPES.has(a.type));
 const hasConditions = (conditions?: WorkflowSerializedTransition['conditions']) => Array.isArray(conditions?.filters) && conditions.filters.length > 0;
 
+// Actions or conditions on transitions, a comment, or onEnter/onExit state actions, except the CE 'validateDraft' action
+export const isWorkflowDefinitionEnterpriseOnly = (definition: { transitions?: WorkflowSerializedTransition[]; states?: WorkflowSerializedState[] }) => (
+  (definition.transitions ?? []).some((t) => hasEEActions(t.asyncActions) || hasEEActions(t.syncActions) || hasConditions(t.conditions) || !!t.comment)
+  || (definition.states ?? []).some((s) => hasEEActions(s.onEnter) || hasEEActions(s.onExit))
+);
+
 // `AuthContext.user` is NOT reliably populated (e.g. during platform bootstrap/init flows,
 // contexts are built without a `.user`, with the actual user passed as a separate function
 // argument instead). Always derive the execution user from the explicit `user` parameter,
@@ -1079,18 +1085,7 @@ const saveWorkflowDraftUnderLock = async (
 
   const errors = await validateWorkflowDefinitionData(executionContext, executionUser, definition, entityType, existingDefinitionId, scope);
 
-  // Check if the definition uses EE-only features (actions/conditions on transitions
-  // or onEnter/onExit actions on states), except for the 'validateDraft' action which is CE.
-  const definitionRequiresEE = (
-    (definitionObj.transitions ?? []).some((t: WorkflowSerializedTransition) => (
-      hasEEActions(t.asyncActions)
-      || hasEEActions(t.syncActions)
-      || hasConditions(t.conditions)
-      || !!t.comment
-    ))
-    || (definitionObj.states ?? []).some((s: WorkflowSerializedState) => hasEEActions(s.onEnter) || hasEEActions(s.onExit))
-  );
-  if (definitionRequiresEE) {
+  if (isWorkflowDefinitionEnterpriseOnly(definitionObj)) {
     await checkEnterpriseEdition(context);
   }
 

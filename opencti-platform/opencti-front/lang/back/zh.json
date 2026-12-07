@@ -1363,6 +1363,8 @@
   "Workflow status": "工作流程状态",
   "Workflow status cleanup manager": "工作流状态清理管理器",
   "WORKFLOW_STATUS_CLEANUP_MANAGER": "工作流状态清理管理器",
+  "Workflows": "工作流",
+  "Workflows of the entity types, published on import": "实体类型的工作流（导入时发布）",
   "Workspace graph data": "工作区图表数据",
   "Workspace type": "工作区类型",
   "X_Aliases": "X_别名",

@@ -239,6 +239,8 @@ describe('Config preset registry', () => {
         group: 'customization',
         itemIds: [executiveCustomView.standard_id, malwareCustomView.standard_id],
       },
+      // The published workflows: none of the entity settings of the fixtures has one
+      { id: 'workflows', label: 'Workflows', description: 'Workflows of the entity types, published on import', group: 'customization', itemIds: [] },
       { id: 'connectors', label: 'Connectors', description: 'Managed connectors and their parameters, without their secrets', group: 'integrations', itemIds: ['mitre'] },
       // The feeds by name; the next feeds of the same name by creation date
       { id: 'rssFeeds', label: 'RSS feeds', description: 'RSS feeds and their parameters, without their state', group: 'integrations', itemIds: ['Security news', 'Security news (1)'] },
