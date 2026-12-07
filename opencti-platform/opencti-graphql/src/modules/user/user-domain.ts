@@ -3183,22 +3183,26 @@ const revokeToken = async (context: AuthContext, user: AuthUser, targetUser: Aut
   }
   const updates = [{ key: apiTokens.name, value: [tokenToRemove], operation: UPDATE_OPERATION_REMOVE as EditOperation }];
   const { element } = await updateAttribute(context, user, targetUser.id, ENTITY_TYPE_USER, updates);
-  // Notify for cache invalidation
-  await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, user);
-  await publishUserAction({
-    user,
-    event_type: 'mutation',
-    event_scope: 'update',
-    event_access: 'administration',
-    message: auditMessage(tokenToRemove),
-    context_data: {
-      id: targetUser.id,
-      entity_type: ENTITY_TYPE_USER,
-      input: {
-        token_id: tokenId,
+  try {
+    // Notify for cache invalidation
+    await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, user);
+  } finally {
+    // The token is already removed from storage: a failed notification must not skip the audit
+    await publishUserAction({
+      user,
+      event_type: 'mutation',
+      event_scope: 'update',
+      event_access: 'administration',
+      message: auditMessage(tokenToRemove),
+      context_data: {
+        id: targetUser.id,
+        entity_type: ENTITY_TYPE_USER,
+        input: {
+          token_id: tokenId,
+        },
       },
-    },
-  });
+    });
+  }
   return tokenId;
 };
 export const revokeUserToken = async (context: AuthContext, user: AuthUser, tokenId: string) => {

@@ -95,22 +95,37 @@ export const loadLocalAuthLockEmailTemplate = async (context: AuthContext, setti
 // as each send opens its own SMTP connection.
 // A recipient whose email fails never stops the others. The failures are logged once, after the last send, as a warning:
 // the SMTP server is an external dependency, and a down server must not log one error per administrator
-const sendLockEmailsToAdministrators = async (context: AuthContext, lockedUser: AuthUser, lock: LocalAuthLock): Promise<number> => {
+// Stops once the claim of this send is no longer held. Every administrator who got the email is added to emailedIds,
+// and the ones already there are skipped. Returns false when it stopped before the last administrator
+const sendLockEmailsToAdministrators = async (
+  context: AuthContext,
+  lockedUser: AuthUser,
+  lock: LocalAuthLock,
+  emailedIds: Set<string>,
+  isClaimHeld: () => boolean,
+): Promise<boolean> => {
   const recipients = await loadLocalAuthLockRecipients(context, lockedUser);
   if (recipients.length === 0) {
     logApp.warn('Local authentication lockout: no administrator can get the email of a lock', { locked_user_id: lockedUser.id });
-    return 0;
+    return true;
   }
   const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   const template = await loadLocalAuthLockEmailTemplate(context, settings);
   const lockedUserData = buildLocalAuthLockEmailData(lockedUser, lock);
   const failedRecipientIds: string[] = [];
   let firstError: unknown;
-  for (const recipient of recipients) {
+  let completed = true;
+  for (const recipient of recipients.filter(({ id }) => !emailedIds.has(id))) {
+    if (!isClaimHeld()) {
+      logApp.warn('Local authentication lockout: the claim of a lock email is lost, its send is stopped', { locked_user_id: lockedUser.id });
+      completed = false;
+      break;
+    }
     try {
       // The user cache resolves the organizations of each user, with their name
       const organizations = recipient.organizations as BasicStoreEntityOrganization[];
       await sendEmailTemplateToRecipient(template, { ...recipient, organizations }, { platformUrl: settings.platform_url, category: 'local-auth-lock', lockedUserData });
+      emailedIds.add(recipient.id);
     } catch (error) {
       failedRecipientIds.push(recipient.id);
       firstError ??= error;
@@ -125,17 +140,27 @@ const sendLockEmailsToAdministrators = async (context: AuthContext, lockedUser: 
       total_count: recipients.length,
     });
   }
-  return recipients.length - failedRecipientIds.length;
+  return completed;
 };
 
 // The locks of this node are emailed one after the other: many locks at once never open many SMTP connections at once
 let lockEmailsQueue: Promise<void> = Promise.resolve();
 
 // Claims and sends the emails of a lock, after the locks queued before it. Returns the time to wait before trying again
-// while another send for this account has not ended yet, 0 once the emails of this lock are sent or skipped
-const claimAndSendLockEmails = (context: AuthContext, lockedUser: AuthUser, lock: LocalAuthLock, emailHash: string): Promise<number> => {
+// while another send for this account has not ended yet or when the claim of this send expired,
+// 0 once the emails of this lock are sent or skipped
+const claimAndSendLockEmails = (
+  context: AuthContext,
+  lockedUser: AuthUser,
+  lock: LocalAuthLock,
+  emailHash: string,
+  emailedIds: Set<string>,
+): Promise<number> => {
   const sends = lockEmailsQueue.then(async () => {
     const claimToken = uuid();
+    // Counted from before each Redis call, so that it never ends after the claim in Redis
+    let claimedUntil = Date.now() + LOCAL_AUTH_LOCK_EMAIL_CLAIM_MS;
+    let claimCleared = false;
     const { claimed, pendingMs } = await redisClaimLocalAuthLockEmail(emailHash, claimToken);
     if (!claimed) {
       if (pendingMs === 0) {
@@ -145,21 +170,35 @@ const claimAndSendLockEmails = (context: AuthContext, lockedUser: AuthUser, lock
     }
     // Renewed while sending, so that a slow send never loses its claim and the administrators never get the email twice
     const renewal = setInterval(() => {
-      redisRenewLocalAuthLockEmail(emailHash, claimToken).catch((error) => {
+      const renewedAt = Date.now();
+      redisRenewLocalAuthLockEmail(emailHash, claimToken).then((renewed) => {
+        if (renewed) {
+          claimedUntil = renewedAt + LOCAL_AUTH_LOCK_EMAIL_CLAIM_MS;
+        } else if (Date.now() < claimedUntil) {
+          // Gone before its end: the lockout of this account was cleared, the other emails are no longer needed
+          claimCleared = true;
+        }
+      }).catch((error) => {
         logApp.warn('Local authentication lockout: the claim of a lock email cannot be renewed', { cause: error, locked_user_id: lockedUser.id });
       });
     }, LOCAL_AUTH_LOCK_EMAIL_CLAIM_MS / 3);
-    let sentCount: number;
+    const isClaimHeld = () => !claimCleared && Date.now() < claimedUntil;
+    let completed: boolean;
     try {
-      sentCount = await sendLockEmailsToAdministrators(context, lockedUser, lock);
+      completed = await sendLockEmailsToAdministrators(context, lockedUser, lock, emailedIds, isClaimHeld);
     } catch (error) {
       await redisReleaseLocalAuthLockEmail(emailHash, claimToken);
       throw error;
     } finally {
       clearInterval(renewal);
     }
+    // The claim expired before the last email: try again, unless another node sends them now
+    if (!completed && !claimCleared) {
+      await redisReleaseLocalAuthLockEmail(emailHash, claimToken);
+      return 1;
+    }
     // Only an email that reached an administrator starts the cooldown
-    if (sentCount > 0) {
+    if (emailedIds.size > 0) {
       await redisConfirmLocalAuthLockEmail(emailHash, claimToken, LOCK_EMAIL_COOLDOWN_MS);
     } else {
       await redisReleaseLocalAuthLockEmail(emailHash, claimToken);
@@ -175,9 +214,10 @@ const claimAndSendLockEmails = (context: AuthContext, lockedUser: AuthUser, lock
 // within the cooldown. While another send for this account is running, waits for its end: if its node died, this lock sends the email.
 // Ends once the emails of this lock are sent or skipped
 export const sendLocalAuthLockEmails = async (context: AuthContext, lockedUser: AuthUser, lock: LocalAuthLock, emailHash: string): Promise<void> => {
-  let pendingMs = await claimAndSendLockEmails(context, lockedUser, lock, emailHash);
+  const emailedIds = new Set<string>();
+  let pendingMs = await claimAndSendLockEmails(context, lockedUser, lock, emailHash, emailedIds);
   while (pendingMs > 0) {
     await wait(pendingMs);
-    pendingMs = await claimAndSendLockEmails(context, lockedUser, lock, emailHash);
+    pendingMs = await claimAndSendLockEmails(context, lockedUser, lock, emailHash, emailedIds);
   }
 };

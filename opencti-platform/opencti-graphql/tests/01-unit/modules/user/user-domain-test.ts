@@ -155,6 +155,17 @@ describe('User Domain', () => {
       expect(publishUserAction).toHaveBeenCalled();
     });
 
+    it('should still publish the audit when the cache invalidation fails', async () => {
+      const userWithToken = { ...user, api_tokens: [{ id: 'token-id', name: 'Test Token' }] } as unknown as AuthUser;
+      (notify as any).mockRejectedValueOnce(new Error('Cache unavailable'));
+
+      await expect(revokeUserToken(context, userWithToken, 'token-id'))
+        .rejects.toThrow('Cache unavailable');
+
+      expect(updateAttribute).toHaveBeenCalledOnce();
+      expect(publishUserAction).toHaveBeenCalledOnce();
+    });
+
     it('should throw if token not found', async () => {
       await expect(revokeUserToken(context, user, 'token-id'))
         .rejects.toThrow('Token not found');
