@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { v4 as uuid } from 'uuid';
-import type { Cluster, Redis } from 'ioredis';
+import { Cluster, type Redis } from 'ioredis';
 import {
   createRedisClient,
   getClientBase,
@@ -19,6 +19,11 @@ const newSequence = () => `seq-test-${uuid()}`;
 const sequenceKey = (name: string) => `sequence:${name}`;
 const deleteSequence = (name: string) => getClientBase().del(sequenceKey(name));
 const sequenceExists = async (name: string) => (await getClientBase().exists(sequenceKey(name))) === 1;
+// A copy of the base client with another key prefix (Cluster.duplicate takes the startup nodes first)
+const duplicateWithPrefix = (keyPrefix: string): Cluster | Redis => {
+  const client = getClientBase();
+  return client instanceof Cluster ? client.duplicate(undefined, { keyPrefix }) : client.duplicate({ keyPrefix });
+};
 
 describe('Redis sequence', () => {
   describe('next', () => {
@@ -206,7 +211,7 @@ describe('Redis sequence', () => {
   it('should store the counter under the platform key prefix with every function', async () => {
     expect(REDIS_PREFIX).not.toEqual('');
     // A client without key prefix sees the raw keys
-    const raw = (getClientBase() as Redis).duplicate({ keyPrefix: '' });
+    const raw = duplicateWithPrefix('');
     const expectRawValue = async (name: string, value: number) => {
       expect(await raw.exists(sequenceKey(name))).toBe(0);
       expect(await raw.get(`${REDIS_PREFIX}${sequenceKey(name)}`)).toBe(String(value));
@@ -233,7 +238,7 @@ describe('Redis sequence', () => {
 
   it('should use the given client with every function', async () => {
     // A client with another key prefix: the counter must land under that prefix, not the platform one
-    const other = (getClientBase() as Redis).duplicate({ keyPrefix: 'other_pr20808:' });
+    const other = duplicateWithPrefix('other_pr20808:');
     const seeded = newSequence();
     const name = newSequence();
     try {
@@ -246,8 +251,13 @@ describe('Redis sequence', () => {
       expect(await sequenceExists(seeded)).toBe(false);
       expect(await sequenceExists(name)).toBe(false);
     } finally {
-      await other.del(sequenceKey(seeded), sequenceKey(name));
-      await other.quit();
+      // One DEL per key: two keys may sit in different cluster slots (CROSSSLOT)
+      try {
+        await other.del(sequenceKey(seeded));
+        await other.del(sequenceKey(name));
+      } finally {
+        await other.quit();
+      }
     }
   });
 
