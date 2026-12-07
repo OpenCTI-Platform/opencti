@@ -257,6 +257,10 @@ vi.mock('./RequestAccessValidatorGroup', () => ({
   default: () => <div data-testid="validator-group-field" />,
 }));
 
+vi.mock('./WorkflowConfigPresetActions', () => ({
+  default: () => null,
+}));
+
 vi.mock('./WorkflowMigrationDialog', () => ({
   default: ({ scope, open, onClose, onMigrated }: { scope: string; open: boolean; onClose: () => void; onMigrated: () => void }) => (
     open ? (
