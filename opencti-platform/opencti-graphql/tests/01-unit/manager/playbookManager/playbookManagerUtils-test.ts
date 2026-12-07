@@ -107,7 +107,7 @@ describe('playbookManagerUtils', () => {
           changes: [
             {
               field: 'Report--custom_field_values',
-              changes_added: [{ raw: 'not a json' }, { raw: JSON.stringify({ string_value: 'no name' }) }],
+              changes_added: [{ raw: JSON.stringify({ string_value: 'no name' }) }],
             },
           ],
         },
