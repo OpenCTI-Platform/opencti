@@ -82,10 +82,10 @@ export const attackPatternsMatrixColumnsFragment = graphql`
           name
           description
           x_mitre_id
+          # No description here: it is already in subAttackPatternsSearchText, the only place the search reads it.
           subAttackPatterns {
             attack_pattern_id
             name
-            description
             x_mitre_id
           }
           subAttackPatternsSearchText

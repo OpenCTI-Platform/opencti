@@ -163,7 +163,7 @@ describe('AttackPattern resolver standard behavior', () => {
     expect(queryResult.data.attackPatternsMatrix.attackPatternsOfPhases[1].x_opencti_order).toEqual(20);
     expect(queryResult.data.attackPatternsMatrix.attackPatternsOfPhases[1].attackPatterns.length).toEqual(1);
   });
-  it('should return x_mitre_id on sub attack patterns of the matrix', async () => {
+  it('should return x_mitre_id and search text of sub attack patterns of the matrix', async () => {
     // The test dataset has no sub-technique, so seed one under the attack pattern created above
     const subAttackPattern = await queryAsAdmin({
       query: gql`
@@ -191,6 +191,11 @@ describe('AttackPattern resolver standard behavior', () => {
       subs.forEach((sub) => expect(sub).toHaveProperty('x_mitre_id'));
       expect(subs.some((sub) => typeof sub.x_mitre_id === 'string' && sub.x_mitre_id.length > 0)).toBe(true);
       expect(subs.find((sub) => sub.attack_pattern_id === subAttackPatternId).x_mitre_id).toEqual('T001.001');
+      // The matrix searches sub attack patterns through this text only: the front end does not fetch their description.
+      const parent = queryResult.data.attackPatternsMatrix.attackPatternsOfPhases
+        .flatMap((p) => p.attackPatterns).find((ap) => ap.attack_pattern_id === attackPatternInternalId);
+      expect(parent.subAttackPatternsSearchText).toContain('T001.001');
+      expect(parent.subAttackPatternsSearchText).toContain('SubAttackPattern description');
     } finally {
       // Deleting the sub attack pattern also removes its relationship
       await queryAsAdmin({
