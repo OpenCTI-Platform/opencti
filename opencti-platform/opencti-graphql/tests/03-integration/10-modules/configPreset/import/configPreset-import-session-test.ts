@@ -102,7 +102,7 @@ describe('Config preset import session', () => {
   // A session stored as applying is read as applying while the import lock is held (see the running and interrupted tests)
   it('refuses an upload while applying, before storing anything', async () => {
     const fileId = await upload();
-    await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: new Date().toISOString(), total: 1, selections: [] });
+    await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: new Date().toISOString(), total: 1, type_totals: [], selections: [] });
     const lock = await lockResource([CONFIG_PRESET_IMPORT_LOCK_KEY]);
     try {
       expect((await readSession()).status).toEqual('APPLYING');
@@ -136,7 +136,7 @@ describe('Config preset import session', () => {
 
   it('does not lose the applying state with two concurrent writes of the same session', async () => {
     const fileId = await upload();
-    const start = applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: new Date().toISOString(), total: 1, selections: [] });
+    const start = applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: new Date().toISOString(), total: 1, type_totals: [], selections: [] });
     const save = applyConfigPresetImportEvent(testContext, ADMIN_USER, 'SAVE', { file_id: fileId, selections: [], revision: 9 });
     await Promise.allSettled([start, save]);
     const lock = await lockResource([CONFIG_PRESET_IMPORT_LOCK_KEY]);
@@ -160,7 +160,7 @@ describe('Config preset import session', () => {
     const result = (key: string) => ({ type: 'labels', key, status: 'CREATED' as const, reason: null });
     const startRun = async () => {
       await upload();
-      await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: startedAt, total: 3, selections: [] });
+      await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: startedAt, total: 3, type_totals: [], selections: [] });
     };
     const storedSession = async () => JSON.parse((await getClientBase().get(`config_preset_import_session_${ADMIN_USER.id}`))!);
 
@@ -294,7 +294,7 @@ describe('Config preset import session', () => {
       await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', { reason: null, message: 'test' });
       expect(await getClientBase().exists(resultsKey())).toBe(0);
       expect(await readSession()).toMatchObject({ status: 'DRAFT', started_at: null, results: [] });
-      await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: startedAt, total: 1, selections: [] });
+      await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: startedAt, total: 1, type_totals: [], selections: [] });
       await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { results: [result('b')] });
       await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'FINISH', { outcome: 'COMPLETED', counts: { created: 1, overwritten: 0, skipped: 0, failed: 0 }, report_id: null });
       await queryAsAdminWithSuccess({ query: CLEAR_MUTATION, variables: { delete_file: true } });

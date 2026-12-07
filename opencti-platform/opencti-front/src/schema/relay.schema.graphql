@@ -2436,6 +2436,7 @@ type ConfigPresetImportSession {
   status: ConfigPresetImportSessionStatus!
   total: Int!
   type_counts: [ConfigPresetImportTypeCounts!]!
+  type_totals: [ConfigPresetImportTypeTotal!]
 }
 
 enum ConfigPresetImportSessionEvent {
@@ -2487,6 +2488,11 @@ type ConfigPresetImportTypeCounts {
   type_index: Int!
   type_label: String!
   unchanged: Int!
+}
+
+type ConfigPresetImportTypeTotal {
+  total: Int!
+  type: String!
 }
 
 input ConfigPresetItemCredentialsInput {
