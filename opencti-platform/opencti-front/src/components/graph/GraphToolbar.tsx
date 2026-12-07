@@ -18,8 +18,7 @@ import ToolbarShell, { type ToolbarSlot } from './ToolbarShell';
 import { GroupDivider } from './components/ToolbarParts';
 import { TOOLBAR_GAP_PX } from './utils/graphToolbarOverflow';
 import { useFormatter } from '../i18n';
-import useDraftContext from '../../utils/hooks/useDraftContext';
-import useGranted, { KNOWLEDGE_KNUPDATE } from '../../utils/hooks/useGranted';
+import useKnowledgeLockedInDraft from './utils/useKnowledgeLockedInDraft';
 import { GRAPH_TOOLBAR_HEIGHT, GRAPH_TOOLBAR_HEIGHT_WITH_TIME_RANGE } from './utils/graphFraming';
 
 export type GraphToolbarProps = GraphToolbarContentToolsProps & GraphToolbarExpandToolsProps & {
@@ -68,7 +67,7 @@ const GraphToolbar = ({
 
   const editable = context !== 'analyses';
   // In a draft, without Create / Update knowledge, nothing of the "Creation and removal" section can be used
-  const lockedInDraft = !!useDraftContext() && !useGranted([KNOWLEDGE_KNUPDATE]);
+  const lockedInDraft = useKnowledgeLockedInDraft();
   const [creationAnchor, setCreationAnchor] = useState<HTMLElement | null>(null);
 
   // In a 2D graph view the rare actions (priority 0) are in its context menu: "More actions" holds only what has no room.

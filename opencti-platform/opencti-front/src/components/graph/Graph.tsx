@@ -35,8 +35,8 @@ import { APP_BASE_PATH, MESSAGING$ } from '../../relay/environment';
 import useGraphStartInvestigation from './utils/useGraphStartInvestigation';
 import { graphNodeTitle } from './utils/useGraphParser';
 import useReaderActed from './utils/useReaderActed';
-import useGranted, { KNOWLEDGE_KNFRONTENDEXPORT, KNOWLEDGE_KNUPDATE } from '../../utils/hooks/useGranted';
-import useDraftContext from '../../utils/hooks/useDraftContext';
+import useGranted, { KNOWLEDGE_KNFRONTENDEXPORT } from '../../utils/hooks/useGranted';
+import useKnowledgeLockedInDraft from './utils/useKnowledgeLockedInDraft';
 import {
   AccountTreeOutlined,
   DeselectOutlined,
@@ -85,8 +85,7 @@ const Graph = ({
   const pointer = useRef({ x: 0, y: 0 });
   const startInvestigation = useGraphStartInvestigation();
   const canExport = useGranted([KNOWLEDGE_KNFRONTENDEXPORT]);
-  // Same rule as the "Creation and removal" section of GraphToolbar
-  const lockedInDraft = !!useDraftContext() && !useGranted([KNOWLEDGE_KNUPDATE]);
+  const lockedInDraft = useKnowledgeLockedInDraft();
 
   const {
     saveZoom,
