@@ -16335,7 +16335,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"linebreak@npm:^2.0.0":
+"linebreak@npm:^2.0.0, linebreak@npm:^2.1.0":
   version: 2.1.0
   resolution: "linebreak@npm:2.1.0"
   dependencies:
@@ -18682,7 +18682,7 @@ __metadata:
     mdi-material-ui: "npm:8.0.0"
     moment: "npm:2.31.0"
     monocart-reporter: "npm:2.15.1"
-    pdfmake: "npm:0.3.15"
+    pdfmake: "npm:0.3.16"
     pmtiles: "npm:4.5.0"
     prop-types: "npm:15.8.1"
     qrcode: "npm:1.5.4"
@@ -19639,16 +19639,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pdfmake@npm:0.3.15":
-  version: 0.3.15
-  resolution: "pdfmake@npm:0.3.15"
+"pdfmake@npm:0.3.16":
+  version: 0.3.16
+  resolution: "pdfmake@npm:0.3.16"
   dependencies:
     "@noble/hashes": "npm:^2.4.0"
     "@pdfmake/svg-to-pdfkit": "npm:~0.2.0"
-    linebreak: "npm:^2.0.0"
+    linebreak: "npm:^2.1.0"
     pdfkit: "npm:^0.21.0"
     xmldoc: "npm:^2.0.3"
-  checksum: 10c0/b829c6187b0abcc2ca97fc856bd78adb615f4e25beec117af60a8c1445719d93293c5388658403a9f32bc066a64137e2bd17c9250fba73b4121e36edb92375ae
+  checksum: 10c0/c576101af735382b7efb75102d61c8578b0a711538aecb93cd15dd2db3c7b66560dd8efbc81d519d945bc45c1118cf4b429b07590b2df47f1dffbacb69b97fde
   languageName: node
   linkType: hard
 
