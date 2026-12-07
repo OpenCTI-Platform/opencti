@@ -171,6 +171,7 @@ export const QUERY_REQUEST_ACCESS_SETTINGS = gql`
                 id
                 availableSettings
                 requestAccessConfiguration {
+                    id
                     approved_status {
                         id
                         template {
@@ -247,6 +248,7 @@ export const CONFIGURE_REQUEST_ACCESS_MUTATION = gql`
   ) {
     requestAccessConfigure(input: $input)
     {
+      id
       approval_admin {
           id
       }
@@ -416,7 +418,7 @@ describe('Add Request Access to an entity and create an RFI.', async () => {
       approval_admin: [greenGroupId],
     };
 
-    await queryAsAdminWithSuccess({
+    const configureResult = await queryAsAdminWithSuccess({
       query: CONFIGURE_REQUEST_ACCESS_MUTATION,
       variables: {
         input,
@@ -428,6 +430,9 @@ describe('Add Request Access to an entity and create an RFI.', async () => {
       variables: { id: ENTITY_TYPE_CONTAINER_CASE_RFI },
     });
     const requestAccessConfiguration = rfiEntitySettings?.data?.subType.settings.requestAccessConfiguration;
+    // Saving and reading the same setting give the same Relay id
+    expect(requestAccessConfiguration.id).toBeDefined();
+    expect(configureResult?.data?.requestAccessConfigure.id).toBe(requestAccessConfiguration.id);
 
     expect(requestAccessConfiguration.approval_admin).toBeDefined();
     expect(requestAccessConfiguration.approval_admin[0].id).toBe(greenGroupId);
