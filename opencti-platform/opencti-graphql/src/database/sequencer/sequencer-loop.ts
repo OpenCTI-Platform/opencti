@@ -72,6 +72,7 @@ import {
   takeNoopMemoHits,
   weightedQueueDepth,
 } from './sequencer-noop-memo';
+import { markUnchangedResult } from './sequencer-unchanged';
 import { createNoopFastLane, type NoopFastLane } from './sequencer-noop-fast-lane';
 import type { BatchCut, NoopDiagOutcome, NoopMemoHit, NoopMemoMisses, NoopRecord, NoopTarget, NoopToken, NoopVersionsOf } from './sequencer-noop-memo';
 import type { CoalesceGroup } from './sequencer-batch-plan';
@@ -261,6 +262,7 @@ const recordNoopMemoMisses = (misses: NoopMemoMisses) => {
 const settleNoopHits = (hits: NoopMemoHit[]) => {
   hits.forEach(({ intent, result }) => {
     sequencerMetrics.intent('noop_memo', intent.kind);
+    if (SEQUENCER_CONFIG.noopSkipNotify) markUnchangedResult(result);
     intent.resolve(result);
     const reconciled = matchCreatedElement(result);
     if (reconciled.length > 0) fireReconcile(reconciled);

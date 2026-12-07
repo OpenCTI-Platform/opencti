@@ -20,6 +20,7 @@ import type { ExclusionListCacheItem } from './exclusionListCache';
 import { refreshLocalCacheForEntity } from './cache';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import type { DenormBufferStore, DenormTarget } from './sequencer/denorm-buffer';
+import { isUnchangedResult } from './sequencer/sequencer-unchanged';
 
 const USE_SSL = booleanConf('redis:use_ssl', false);
 const REDIS_CA = conf.get('redis:ca').map((path: string) => loadCert(path));
@@ -340,8 +341,9 @@ export const publishCacheResetEvent = async (entityType: string) => {
 
 /* v8 ignore next */
 export const notify = async (topic: string, instance: any, user: AuthUser) => {
-  // Instance can be empty if user is currently looking for a deleted instance
-  if (isNotEmptyField(instance)) {
+  // Instance can be empty if user is currently looking for a deleted instance; the creation of a no-op the sequencer
+  // settled from its memo changed nothing: no live update nor cache refresh to send
+  if (isNotEmptyField(instance) && !(topic.endsWith('ADDED_TOPIC') && isUnchangedResult(instance))) {
     let data;
     // Resolved object_refs must be dissoc from original objects as not directly used for live update
     // and can imply very large event message

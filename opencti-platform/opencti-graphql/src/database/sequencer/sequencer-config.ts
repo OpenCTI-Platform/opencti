@@ -53,6 +53,9 @@ export interface SequencerConfig {
   // most noop_fast_lane_group, and settled there (sequencer-noop-fast-lane.ts); a miss is queued as before
   noopFastLane: boolean;
   noopFastLaneGroup: number;
+  // task 0050: a result the memo settled is left out of notify on a creation topic (sequencer-unchanged.ts): no live
+  // update nor cache refresh for a document that did not change
+  noopSkipNotify: boolean;
   // task 0040 append buffer (work-kb opencti-denormalization-append-buffer-design): the "to" side appends of these
   // relationship types are kept in Redis at batch commit and written once per flush period per document
   denormBuffer: boolean;
@@ -165,6 +168,8 @@ const readConfig = (): SequencerConfig => {
     // Off until measured (task 0050)
     noopFastLane: booleanConf('app:ingestion_sequencer:noop_fast_lane', false),
     noopFastLaneGroup: numberConf('app:ingestion_sequencer:noop_fast_lane_group', 3000, 1),
+    // Off: fewer live update events, a choice to measure first (task 0050)
+    noopSkipNotify: booleanConf('app:ingestion_sequencer:noop_skip_notify', false),
     // On (task 0040 misp A/B 2026-11-21: drained at 1,167 s vs cut off at 1,800 s, meta index rewrites -90%): a misp
     // reference collects 26k citing ids, each append re-indexed its 1 MB document; the references panel of a new
     // object lags by up to 1.5 x the flush period (due at the period, checked every half period; user decision 2026-11-20)
