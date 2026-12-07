@@ -388,6 +388,25 @@ describe('Decay chart data generation', () => {
     expect(result[100].updated_at).toBe(orderedDataByDateAsc[100].updated_at);
     expect(result[101].updated_at).toBe(orderedDataByDateAsc[101].updated_at);
   });
+
+  it('should compute live score serie when every decay history point precedes the decay base score date', () => {
+    const computeChartInput: ComputeDecayChartInput = {
+      decayBaseScore: 60,
+      decayBaseScoreDate: moment().subtract('2', 'days').toDate(),
+      decayRule: indicator_fallback_applied_rule,
+      scoreList: computeScoreList(60),
+      decayHistory: [
+        { updated_at: moment().subtract('10', 'days').toDate(), score: 100 },
+        { updated_at: moment().subtract('8', 'days').toDate(), score: 80 },
+      ],
+    };
+
+    const result = computeChartDecayAlgoSerie(computeChartInput);
+    expect(result.length).toBe(61 + 3);
+    expect(result[0].score).toBe(100);
+    expect(result[2].score).toBe(80);
+    expect(result[3].score).toBe(60);
+  });
 });
 
 describe('checkDecayRules testing', () => {
