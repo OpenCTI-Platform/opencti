@@ -1,5 +1,5 @@
 import React, { FunctionComponent, useCallback, useEffect, useRef, useState } from 'react';
-import { fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
+import { commitMutation, fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
 import { Alert, ProgressBar, Text } from '@filigran/design-system';
 import { useTheme } from '@mui/material/styles';
 import Button from '@common/button/Button';
@@ -8,10 +8,10 @@ import { useFormatter } from '../../../../../components/i18n';
 import type { Theme } from '../../../../../components/Theme';
 import { handleError } from '../../../../../relay/environment';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
-import { ONE_SECOND } from '../../../../../utils/Time';
 import type { FieldOption } from '../../../../../utils/field';
-import { ConfigPresetImportPreviewQuery, ConfigPresetImportPreviewQuery$data } from './__generated__/ConfigPresetImportPreviewQuery.graphql';
-import { ConfigPresetImportPreviewProgressQuery } from './__generated__/ConfigPresetImportPreviewProgressQuery.graphql';
+import { ConfigPresetImportPreviewResultQuery, ConfigPresetImportPreviewResultQuery$data } from './__generated__/ConfigPresetImportPreviewResultQuery.graphql';
+import { ConfigPresetImportPreviewRunQuery } from './__generated__/ConfigPresetImportPreviewRunQuery.graphql';
+import { ConfigPresetImportPreviewStartMutation } from './__generated__/ConfigPresetImportPreviewStartMutation.graphql';
 import { ConfigPresetImportPreviewSaveMutation } from './__generated__/ConfigPresetImportPreviewSaveMutation.graphql';
 import { toConfigImportModes, toConfigPresetSelection } from './configPresetImportSelection';
 import {
@@ -27,6 +27,10 @@ import ConfigPresetImportBusyPanel from './ConfigPresetImportBusyPanel';
 import ConfigPresetImportModeSelect from './ConfigPresetImportModeSelect';
 import ConfigPresetImportUpload, { getConfigPresetImportFileName } from './ConfigPresetImportUpload';
 import { getConfigPresetErrorReason } from './configPresetImportStep';
+import { CONFIG_PRESET_REASON_RUN_LOST, ConfigPresetImportRunError, followConfigPresetImportRun } from './configPresetImportRun';
+
+// The reason of a preview whose result is too large to be kept: the bundle has to be split
+const CONFIG_PRESET_REASON_PREVIEW_TOO_LARGE = 'preview_too_large';
 import {
   buildConfigPresetSelections,
   ConfigPresetSelection,
@@ -57,9 +61,34 @@ const SAVE_DELAY_MS = 500;
 // The expected results wait for the changes to stop, but the first ones are asked at once
 const SIMULATE_DELAY_MS = 300;
 
-const configPresetImportPreviewQuery = graphql`
-  query ConfigPresetImportPreviewQuery($file_id: ID!) {
-    configPresetImportPreview(file_id: $file_id) {
+// The preview is computed in the background: started, followed every second, then read once it is done
+const configPresetImportPreviewStartMutation = graphql`
+  mutation ConfigPresetImportPreviewStartMutation($file_id: ID!, $restart: Boolean) {
+    configPresetImportPreviewStart(file_id: $file_id, restart: $restart) {
+      run_id
+      status
+      percent
+      error_reason
+      error_message
+    }
+  }
+`;
+
+const configPresetImportPreviewRunQuery = graphql`
+  query ConfigPresetImportPreviewRunQuery($file_id: ID!) {
+    configPresetImportRun(file_id: $file_id, kind: PREVIEW) {
+      run_id
+      status
+      percent
+      error_reason
+      error_message
+    }
+  }
+`;
+
+const configPresetImportPreviewResultQuery = graphql`
+  query ConfigPresetImportPreviewResultQuery($file_id: ID!, $run_id: ID!) {
+    configPresetImportPreviewResult(file_id: $file_id, run_id: $run_id) {
       bundle_name
       openCTI_version
       generated_at
@@ -117,13 +146,6 @@ const configPresetImportPreviewQuery = graphql`
   }
 `;
 
-// How far the preview that is computed has got, as a percentage: null when the backend has no preview of the file to tell of
-const configPresetImportPreviewProgressQuery = graphql`
-  query ConfigPresetImportPreviewProgressQuery($file_id: ID!) {
-    configPresetImportPreviewProgress(file_id: $file_id)
-  }
-`;
-
 const configPresetImportPreviewSaveMutation = graphql`
   mutation ConfigPresetImportPreviewSaveMutation($file_id: ID!, $selections: [ConfigPresetSelectionInput!]!, $revision: Int!) {
     configPresetImportSessionSave(file_id: $file_id, selections: $selections, revision: $revision) {
@@ -132,7 +154,7 @@ const configPresetImportPreviewSaveMutation = graphql`
   }
 `;
 
-type Preview = ConfigPresetImportPreviewQuery$data['configPresetImportPreview'];
+type Preview = NonNullable<ConfigPresetImportPreviewResultQuery$data['configPresetImportPreviewResult']>;
 type PreviewType = Preview['types'][number];
 type PreviewItem = PreviewType['items'][number];
 
@@ -176,13 +198,14 @@ export interface ConfigPresetImportPreviewProps {
   startedBy?: string | null;
   // Sends the real import: the selection is saved first
   onApply: (selections: ImportSelections, itemOptions: ImportItemOptions) => void;
-  // The expected result of each item of the selection: reads only, the results come back through onCompleted
+  // The expected result of each item of the selection: reads only, the results come back through onCompleted. Returns what stops it: a
+  // newer selection replaces it
   onSimulate: (
     fileId: string,
     selections: ImportSelections,
     itemOptions: ImportItemOptions,
     callbacks: { onCompleted: (results: ReadonlyArray<SimulatedResult>) => void; onError: (error: Error) => void },
-  ) => void;
+  ) => () => void;
   onStartOver: () => void;
   // Another bundle was picked in the field that shows under a bundle that cannot be imported
   onUploaded: () => void;
@@ -229,6 +252,9 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   const onSimulateRef = useRef(onSimulate);
   onSimulateRef.current = onSimulate;
   const hasLoadedRef = useRef(false);
+  // The selection of a new upload is everything: the preview gives the results of its first dry run, which is not sent
+  const isNewUploadRef = useRef(false);
+  const stopSimulationRef = useRef<(() => void) | null>(null);
   // The preview is read again when a license is activated, which unlocks the types that need it
   const [reloadCount, setReloadCount] = useState(0);
   const reload = useCallback(() => setReloadCount((count) => count + 1), []);
@@ -242,78 +268,64 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   const commitSaveRef = useRef(commitSave);
   commitSaveRef.current = commitSave;
 
-  // The request of the preview in flight: unsubscribing aborts it in the browser, and the backend stops computing when the connection closes
-  const previewRequestRef = useRef<{ unsubscribe: () => void } | null>(null);
+  // The preview is computed in the background and followed until it is done. It is computed again each time it is read (the wizard opened,
+  // a license activated, another import that ended): the platform may have changed since. Another tab that follows it follows the new run.
+  // A follow that is no longer wanted (the dialog is closed, the file is replaced, the preview is read again) stops asking: what it would
+  // read is dropped.
+  const [loadingPercent, setLoadingPercent] = useState(0);
   useEffect(() => {
-    let active = true;
-    previewRequestRef.current = fetchQuery<ConfigPresetImportPreviewQuery>(environment, configPresetImportPreviewQuery, { file_id: session.file_id }, { fetchPolicy: 'network-only' })
-      .subscribe({
-        next: (data) => {
-          if (!active || !data) {
-            return;
-          }
-          const loaded = data.configPresetImportPreview;
-          setPreview(loaded);
-          setPreviewRevision((revision) => revision + 1);
-          if (!hasLoadedRef.current) {
-            hasLoadedRef.current = true;
-            // A new upload has no saved selection yet: every item starts selected, as in the export
-            const isNew = session.revision === 0 && session.selections.length === 0;
-            setSelection(isNew ? selectAllConfigPresetItems(loaded.types) : toConfigPresetSelection(session.selections));
-            setImportModes(toConfigImportModes(session.selections));
-          }
-        },
-        error: (err: Error) => {
-          if (!active) {
-            return;
-          }
-          const reason = getConfigPresetErrorReason(err);
-          if (reason === 'file_missing') {
-            onFileMissing();
-          } else if (!hasLoadedRef.current) {
-            setError(reason ?? 'error');
-          } else {
-            // A reload that fails (after a license change) leaves the preview that is shown: the error is only notified
-            handleError(err);
-          }
-        },
-      });
+    const cancel = { cancelled: false };
+    const variables = { file_id: session.file_id };
+    followConfigPresetImportRun<Preview>({
+      start: (restart) => new Promise((resolve, reject) => {
+        commitMutation<ConfigPresetImportPreviewStartMutation>(environment, {
+          mutation: configPresetImportPreviewStartMutation,
+          variables: { ...variables, restart },
+          onCompleted: (response) => resolve(response.configPresetImportPreviewStart),
+          onError: reject,
+        });
+      }),
+      readRun: () => fetchQuery<ConfigPresetImportPreviewRunQuery>(environment, configPresetImportPreviewRunQuery, variables, { fetchPolicy: 'network-only' })
+        .toPromise()
+        .then((data) => data?.configPresetImportRun ?? null),
+      readResult: (runId) => fetchQuery<ConfigPresetImportPreviewResultQuery>(
+        environment,
+        configPresetImportPreviewResultQuery,
+        { ...variables, run_id: runId },
+        { fetchPolicy: 'network-only' },
+      ).toPromise().then((data) => data?.configPresetImportPreviewResult ?? null),
+      // The bar only goes up
+      onProgress: (percent) => setLoadingPercent((previous) => Math.max(previous, percent)),
+    }, cancel, true).then((loaded) => {
+      setPreview(loaded);
+      setPreviewRevision((revision) => revision + 1);
+      if (!hasLoadedRef.current) {
+        hasLoadedRef.current = true;
+        // A new upload has no saved selection yet: every item starts selected, as in the export
+        const isNew = session.revision === 0 && session.selections.length === 0;
+        isNewUploadRef.current = isNew;
+        setSelection(isNew ? selectAllConfigPresetItems(loaded.types) : toConfigPresetSelection(session.selections));
+        setImportModes(toConfigImportModes(session.selections));
+      }
+    }, (err: Error) => {
+      const reason = getConfigPresetErrorReason(err);
+      if (reason === 'file_missing') {
+        onFileMissing();
+      } else if (!hasLoadedRef.current) {
+        // A run that failed says why; a request that kept failing (the network, a node that restarts) can be tried again
+        setError(reason ?? (err instanceof ConfigPresetImportRunError ? 'error' : CONFIG_PRESET_REASON_RUN_LOST));
+      } else {
+        // A reload that fails (after a license change) leaves the preview that is shown: the error is only notified
+        handleError(err);
+      }
+    });
     return () => {
-      active = false;
-      // A preview that is no longer wanted (the dialog is closed, the file is replaced, the preview is read again) stops being computed
-      previewRequestRef.current?.unsubscribe();
+      cancel.cancelled = true;
     };
   }, [environment, session.file_id, reloadCount]);
 
-  // How far the preview has got: asked every second while it loads, the bar only goes up
-  const [loadingPercent, setLoadingPercent] = useState(0);
-  const isLoading = !preview && !error;
-  useEffect(() => {
-    if (!isLoading) {
-      return undefined;
-    }
-    let active = true;
-    const interval = window.setInterval(() => {
-      fetchQuery<ConfigPresetImportPreviewProgressQuery>(environment, configPresetImportPreviewProgressQuery, { file_id: session.file_id }, { fetchPolicy: 'network-only' })
-        .toPromise()
-        // Nothing to tell, or the question failed: the bar stays where it is
-        .then((data) => {
-          const percent = data?.configPresetImportPreviewProgress;
-          if (active && typeof percent === 'number') {
-            setLoadingPercent((previous) => Math.max(previous, percent));
-          }
-        })
-        .catch(() => undefined);
-    }, ONE_SECOND);
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-    };
-  }, [environment, session.file_id, isLoading, reloadCount]);
-
-  // Cancels the preview that is loading and starts over: the pending zip is deleted, so is what was read of it
+  // Cancels the preview that is loading and starts over: the pending zip is deleted, which stops its preview on the backend
   const handleCancelLoading = () => {
-    previewRequestRef.current?.unsubscribe();
     onStartOver();
   };
 
@@ -362,6 +374,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   }, [flushSave]);
   useEffect(() => () => {
     isMountedRef.current = false;
+    stopSimulationRef.current?.();
   }, []);
 
   // A type with thousands of items lists its first page: its count comes from the API, the next pages from the sub-view
@@ -488,11 +501,21 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     }
     simulationRef.current += 1;
     const request = simulationRef.current;
+    // The first dry run of a new upload, everything selected with the default modes and no credential, is what the preview computed already
+    const isFirstOfNewUpload = !hasSimulatedRef.current && isNewUploadRef.current
+      && itemOptions.credentials.length === 0 && itemOptions.service_accounts.length === 0
+      && types.every((type) => type.items.every((item) => item.expected && !isCredentialsLocked(type.key, item)));
+    if (isFirstOfNewUpload) {
+      hasSimulatedRef.current = true;
+      setResults(Object.fromEntries(types.flatMap((type) => type.items.map((item) => [`${type.key}/${item.key}`, { type: type.key, key: item.key, ...item.expected! }]))));
+      return undefined;
+    }
     const requestModes = importModes;
     const delay = hasSimulatedRef.current ? SIMULATE_DELAY_MS : 0;
     const timer = window.setTimeout(() => {
       hasSimulatedRef.current = true;
-      onSimulateRef.current(session.file_id, selections, itemOptions, {
+      stopSimulationRef.current?.();
+      stopSimulationRef.current = onSimulateRef.current(session.file_id, selections, itemOptions, {
         // A response that arrives after a newer request, or after the wizard was closed, is dropped
         onCompleted: (simulated) => {
           if (isMountedRef.current && request === simulationRef.current) {
@@ -516,16 +539,40 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   }, [preview, selectionsKey, itemOptionsKey]);
 
   const fileName = getConfigPresetImportFileName(session.file_id);
+  if (error === CONFIG_PRESET_REASON_RUN_LOST) {
+    // The platform stopped computing it again and again (a node that restarts): the same bundle can be tried again
+    return (
+      <ConfigPresetImportUpload onUploaded={onUploaded} busyFileName={fileName}>
+        <ConfigPresetImportBusyPanel title={t_i18n('The preview of your configuration bundle stopped')}>
+          <Text variant="content-base">{t_i18n('The platform stopped checking the bundle before the end. Try again.')}</Text>
+          <div style={{ display: 'flex', gap: theme.spacing(1) }}>
+            <Button variant="secondary" onClick={handleCancelLoading}>{t_i18n('Cancel')}</Button>
+            <Button onClick={() => {
+              setError(null);
+              reload();
+            }}
+            >
+              {t_i18n('Try again')}
+            </Button>
+          </div>
+        </ConfigPresetImportBusyPanel>
+      </ConfigPresetImportUpload>
+    );
+  }
   if (error) {
     // The field is free again: another bundle is picked right there, which replaces this one
     return (
       <ConfigPresetImportUpload onUploaded={onUploaded}>
-        <Alert severity="error" elevation={1} title={t_i18n('This configuration bundle cannot be imported')} description={t_i18n('The file is not a valid configuration bundle, or it comes from a more recent platform.')} />
+        {error === CONFIG_PRESET_REASON_PREVIEW_TOO_LARGE ? (
+          <Alert severity="error" elevation={1} title={t_i18n('This configuration bundle is too large to preview')} description={t_i18n('Export fewer families in each bundle, then upload them one after the other.')} />
+        ) : (
+          <Alert severity="error" elevation={1} title={t_i18n('This configuration bundle cannot be imported')} description={t_i18n('The file is not a valid configuration bundle, or it comes from a more recent platform.')} />
+        )}
       </ConfigPresetImportUpload>
     );
   }
   if (!preview) {
-    // The bundle is read and checked in one request: there is nothing to measure, only to wait for or to give up
+    // The backend computes it in the background and tells how far it has got
     return (
       <ConfigPresetImportUpload onUploaded={onUploaded} busyFileName={fileName}>
         <ConfigPresetImportBusyPanel title={t_i18n('Reading your configuration bundle')}>
@@ -547,9 +594,11 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     // The dry run does not return the items of a type listed page by page: the row of a selected one has its own expected result
     const modeKey = configImportModeKey(type.key, item.key);
     const isResultOfOtherMode = (resultsModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE) !== (importModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE);
+    // The preview computed item.expected with the default modes
+    const isDefaultMode = (importModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE) === DEFAULT_CONFIG_IMPORT_MODE;
     const expectedResult = isResultOfOtherMode
       ? undefined
-      : results?.[`${type.key}/${item.key}`] ?? (item.expected && isImportedItem(type.key, item.key) ? { type: type.key, key: item.key, ...item.expected } : undefined);
+      : results?.[`${type.key}/${item.key}`] ?? (isDefaultMode && item.expected && isImportedItem(type.key, item.key) ? { type: type.key, key: item.key, ...item.expected } : undefined);
     const result = expectedResult
       ?? (item.incompatibility ? { type: type.key, key: item.key, status: 'SKIPPED', reason: item.incompatibility, code: 'incompatible_version' } : undefined);
     // The types the import hides: the row alone only says that the item is there
@@ -717,6 +766,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
           incompatibleCount={incompatibleCount}
           isOtherImportRunning={isOtherImportRunning}
           startedBy={startedBy}
+          abortError={session.abort_error}
         />
         <ConfigPresetImportActions
           hasSelection={selections.length > 0}

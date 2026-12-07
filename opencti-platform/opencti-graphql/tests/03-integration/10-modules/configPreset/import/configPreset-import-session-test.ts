@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import gql from 'graphql-tag';
 import { buildZip, CUSTOM_THEME_ID, validBundleFiles } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../../utils/testQueryHelper';
+import { previewConfigPresetAsAdmin } from '../../../../utils/configPresetPreview';
 import { ADMIN_USER, testContext, USER_EDITOR } from '../../../../utils/testQuery';
 import { getClientBase, lockResource, redisSetConfigPresetImportSession } from '../../../../../src/database/redis';
 import { CONFIG_PRESET_IMPORT_LOCK_KEY } from '../../../../../src/modules/configPreset/import/configPreset-import-lock';
@@ -22,7 +23,6 @@ const SAVE_MUTATION = gql(`
   }
 `);
 const CLEAR_MUTATION = gql`mutation ConfigPresetSessionClear($delete_file: Boolean) { configPresetImportSessionClear(delete_file: $delete_file) }`;
-const PREVIEW_QUERY = gql`query ConfigPresetSessionPreview($file_id: ID!) { configPresetImportPreview(file_id: $file_id) { openCTI_version } }`;
 
 const upload = async () => {
   const content = await buildZip(validBundleFiles());
@@ -30,7 +30,7 @@ const upload = async () => {
   return result.data?.configPresetImportUpload.id as string;
 };
 const readSession = async () => (await queryAsAdminWithSuccess({ query: SESSION_QUERY })).data?.configPresetImportSession;
-const zipExists = async (fileId: string) => (await queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } })).errors === undefined;
+const zipExists = async (fileId: string) => (await previewConfigPresetAsAdmin(fileId, 'openCTI_version')).errors === undefined;
 const selections = [{ type: 'messages', items: ['banner'] }, { type: 'branding', excluded_items: [CUSTOM_THEME_ID] }];
 
 describe('Config preset import session', () => {
@@ -240,7 +240,7 @@ describe('Config preset import session', () => {
       it('are deleted with the results when the run goes away', async () => {
         await startRun();
         await append('labels', 'a', 'FAILED');
-        await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', undefined);
+        await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', { reason: null, message: 'test' });
         const tag = `{${ADMIN_USER.id}_${startedAt}}`;
         expect(await getClientBase().exists(`config_preset_import_${tag}_results`, `config_preset_import_${tag}_problems`, `config_preset_import_${tag}_counts`)).toBe(0);
       });
@@ -274,7 +274,7 @@ describe('Config preset import session', () => {
     it('are deleted with the session, when it is closed, and when the import goes back to the draft', async () => {
       await startRun();
       await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { result: result('a') });
-      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', undefined);
+      await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', { reason: null, message: 'test' });
       expect(await getClientBase().exists(resultsKey())).toBe(0);
       expect(await readSession()).toMatchObject({ status: 'DRAFT', started_at: null, results: [] });
       await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: startedAt, total: 1, selections: [] });
@@ -322,7 +322,7 @@ describe('Config preset import session', () => {
   it('answers a missing file when the stored zip cannot be downloaded', async () => {
     const fileId = await upload();
     vi.spyOn(rawFileStorage, 'downloadFile').mockResolvedValueOnce(null as never);
-    const { errors } = await queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } });
+    const { errors } = await previewConfigPresetAsAdmin(fileId, 'openCTI_version');
     expect(errors?.[0].extensions?.data).toMatchObject({ reason: 'file_missing' });
   });
 

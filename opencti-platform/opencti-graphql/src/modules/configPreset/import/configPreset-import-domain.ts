@@ -6,8 +6,12 @@ import { deleteFile, type FileUploadData, loadFile, type LoadedFile, uploadToSto
 import type { AuthContext, AuthUser } from '../../../types/user';
 import type {
   ConfigPresetImportExpected,
+  ConfigPresetImportItem,
   ConfigPresetImportItemConnection,
   ConfigPresetImportPreview,
+  ConfigPresetImportRun,
+  ConfigPresetImportRunKind as GraphqlRunKind,
+  ConfigPresetImportRunStatus as GraphqlRunStatus,
   ConfigPresetImportType,
   QueryConfigPresetImportItemsArgs,
 } from '../../../generated/graphql';
@@ -17,7 +21,15 @@ import { CONFIG_PRESET_HISTORY_PATH, CONFIG_PRESET_IMPORT_PATH } from '../../int
 import type { ConfigPresetFamilyDefinition } from '../configPreset-types';
 import { CONFIG_PRESET_FAMILIES, configPresetFamilyType, isConfigPresetFamilyAvailable } from '../configPreset-registry';
 import { CONFIG_PRESET_FIRST_PAGE_SIZE } from '../export/configPreset-export-domain';
-import { getConfigPresetImportPreviewProgress, trackConfigPresetImportPreview } from './configPreset-import-preview-progress';
+import {
+  type ConfigPresetImportRunKind,
+  type ConfigPresetImportRunState,
+  type ConfigPresetImportRunTools,
+  dropConfigPresetImportRunsOfUser,
+  readConfigPresetImportRunResult,
+  readConfigPresetImportRunState,
+  startConfigPresetImportRun,
+} from './configPreset-import-run';
 import {
   checkConfigPresetImportAccess,
   CONFIG_PRESET_RESULT_STATUSES,
@@ -132,6 +144,7 @@ export const configPresetImportUpload = async (context: AuthContext, user: AuthU
   await deleteOtherUploads(context, user, upload.id);
   // What was kept of the previous zip is of no use any more
   dropConfigPresetImportCacheOfUser(user.id);
+  await dropConfigPresetImportRunsOfUser(user.id);
   return upload;
 };
 
@@ -449,13 +462,16 @@ const computeConfigPresetImportPreviewTypes = async (
   const buildStartedAt = performance.now();
   const pagedTypes = listPagedConfigPresetImportTypes(bundle, availability);
   const index: ConfigPresetImportIndex = new Map();
-  // What the import would do with each item when everything is selected: the rows of a paged type show it, a dry run does not return it
+  // What the import would do with each item when everything is selected, with the default modes and no credential: the rows of a paged type
+  // show it (a dry run does not return them), and for the other types it is the result of the first dry run of a new upload, which the
+  // wizard does not need to send
   const expected = new Map(results.map(({ item, computed }) => [`${item.type}/${item.id}`, { status: CONFIG_PRESET_RESULT_STATUSES[computed.status] as ConfigPresetImportExpected['status'], reason: computed.reason ?? null, code: computed.code ?? null }]));
-  const types = buildConfigPresetImportTypes(bundle, results, availability).map((type) => {
+  const types = buildConfigPresetImportTypes(bundle, results, availability).map((built) => {
+    const items = built.items.map((item) => ({ ...item, expected: expected.get(`${built.key}/${item.key}`) ?? null }));
+    const type = { ...built, items };
     if (!pagedTypes.has(type.key)) {
       return type;
     }
-    const items = type.items.map((item) => ({ ...item, expected: expected.get(`${type.key}/${item.key}`) ?? null }));
     index.set(type.key, items);
     return { ...type, items: items.slice(0, CONFIG_PRESET_IMPORT_FIRST_PAGE_SIZE), itemsPageInfo: pageInfoOf(items.length, true) };
   });
@@ -463,61 +479,119 @@ const computeConfigPresetImportPreviewTypes = async (
   return { types, index };
 };
 
-// The items of the zip per family, with what already exists, the values they would write and their required dependencies.
-// The index of the paged types is kept with the file: the preview is the moment the dialog reads what the platform holds.
-export const configPresetImportPreview = async (context: AuthContext, user: AuthUser, fileId: string): Promise<ConfigPresetImportPreview> => {
-  // The dialog asks how far it is: reading the zip is the first quarter, checking the items against the platform the rest
-  const progress = trackConfigPresetImportPreview(user.id, fileId);
-  const log = startConfigPresetImportLog(context, user, 'preview', fileId);
-  try {
-    const bundle = await readConfigPresetImportBundle(context, user, fileId);
-    recordConfigPresetImportBundle(log, bundle);
-    recordConfigPresetImportStep(log, 'read_ms', log.startedAt);
-    progress.set(PREVIEW_READ_SHARE * 100);
-    const { types, index } = await computeConfigPresetImportPreviewTypes(context, user, bundle, log, (fraction) => {
-      progress.set((PREVIEW_READ_SHARE + (1 - PREVIEW_READ_SHARE) * fraction) * 100);
-    });
-    endConfigPresetImportLog(log);
-    setConfigPresetImportIndex(user.id, fileId, Promise.resolve(index));
-    return {
+// What a preview run keeps in Redis: the preview the wizard shows, and the index of the paged types its pages are read from
+interface ConfigPresetImportPreviewRunResult {
+  preview: ConfigPresetImportPreview;
+  index: [string, ConfigPresetImportItem[]][];
+}
+
+// The reason of a page asked while the preview of its file is still computed: the wizard follows the run, then asks again
+export const CONFIG_PRESET_REASON_PREVIEW_RUNNING = 'preview_running';
+
+// The items of the zip per family, with what already exists, the values they would write and their required dependencies, and the index of
+// the paged types. Reads the zip (through the snapshot) and the platform for each item: this is what the preview costs.
+export const computeConfigPresetImportPreview = async (
+  context: AuthContext,
+  user: AuthUser,
+  fileId: string,
+  { runId, onProgress }: ConfigPresetImportRunTools,
+): Promise<ConfigPresetImportPreviewRunResult> => {
+  const log = startConfigPresetImportLog(context, user, 'preview', fileId, runId);
+  // Reading the zip is the first quarter, checking the items against the platform the rest
+  const bundle = await readConfigPresetImportBundle(context, user, fileId);
+  recordConfigPresetImportBundle(log, bundle);
+  recordConfigPresetImportStep(log, 'read_ms', log.startedAt);
+  onProgress(PREVIEW_READ_SHARE);
+  const { types, index } = await computeConfigPresetImportPreviewTypes(context, user, bundle, log, (fraction) => {
+    onProgress(PREVIEW_READ_SHARE + (1 - PREVIEW_READ_SHARE) * fraction);
+  });
+  endConfigPresetImportLog(log);
+  return {
+    preview: {
       bundle_name: bundle.metadata.bundle_name,
       openCTI_version: bundle.metadata.openCTI_version,
       generated_at: bundle.metadata.generated_at,
       types,
       ignored: bundle.ignored,
-    };
-  } finally {
-    progress.end();
-  }
+    },
+    index: [...index.entries()],
+  };
 };
 
-// How far the preview of the file of the user has got, as a percentage: null when none runs on this node
-export const findConfigPresetImportPreviewProgress = (context: AuthContext, user: AuthUser, fileId: string): number | null => {
+// The state of a run as the API gives it: the same values, typed with the enums of the schema
+export const toGraphqlRun = (state: ConfigPresetImportRunState): ConfigPresetImportRun => ({
+  ...state,
+  kind: state.kind as GraphqlRunKind,
+  status: state.status as GraphqlRunStatus,
+});
+
+// Starts the preview of the file in the background, or answers the one that runs or is done for it (unless restart)
+export const startConfigPresetImportPreview = async (
+  context: AuthContext,
+  user: AuthUser,
+  fileId: string,
+  { restart = false }: { restart?: boolean } = {},
+): Promise<ConfigPresetImportRunState> => {
   checkConfigPresetImportAccess(context, user);
-  return getConfigPresetImportPreviewProgress(user.id, fileId);
+  return startConfigPresetImportRun(context, user, {
+    kind: 'PREVIEW',
+    fileId,
+    reuse: !restart,
+    meta: { restart },
+    compute: (runContext, tools) => computeConfigPresetImportPreview(runContext, user, fileId, tools),
+  });
 };
 
-// The index of a file: the one the preview kept, else computed now (another node, or what was kept expired) and kept for the next pages.
-// Only the pages read it: the caller checked the access to the import.
-const loadConfigPresetImportIndex = (context: AuthContext, user: AuthUser, fileId: string): Promise<ConfigPresetImportIndex> => {
-  const kept = getConfigPresetImportIndex(user.id, fileId);
+export const findConfigPresetImportRun = async (context: AuthContext, user: AuthUser, fileId: string, kind: ConfigPresetImportRunKind | GraphqlRunKind) => {
+  checkConfigPresetImportAccess(context, user);
+  const state = await readConfigPresetImportRunState(context, user, kind as ConfigPresetImportRunKind, fileId);
+  return state ? toGraphqlRun(state) : null;
+};
+
+export const configPresetImportPreviewStart = async (context: AuthContext, user: AuthUser, fileId: string, restart: boolean) => {
+  return toGraphqlRun(await startConfigPresetImportPreview(context, user, fileId, { restart }));
+};
+
+export const findConfigPresetImportPreviewResult = async (context: AuthContext, user: AuthUser, fileId: string, runId: string) => {
+  checkConfigPresetImportAccess(context, user);
+  const result = await readConfigPresetImportRunResult<ConfigPresetImportPreviewRunResult>(context, user, 'PREVIEW', fileId, runId);
+  return result?.preview ?? null;
+};
+
+// The error of a preview that failed, for a page that needs it: the front reads the same reason as on the run
+const runFailure = (state: ConfigPresetImportRunState) => {
+  return FunctionalError(state.error_message ?? 'The preview of the configuration bundle failed', { reason: state.error_reason ?? undefined });
+};
+
+// The index of a file: the one of the preview run followed for it. A node reads it from the result of the run the first time, and keeps it.
+// No preview, or one that was lost: one is started and waited for a few seconds, so that a small bundle is paged at once after
+// the run expired. A preview still running is refused with preview_running: the wizard follows it and asks again.
+const loadConfigPresetImportIndex = async (context: AuthContext, user: AuthUser, fileId: string): Promise<ConfigPresetImportIndex> => {
+  let state = await readConfigPresetImportRunState(context, user, 'PREVIEW', fileId);
+  // A failed preview is not computed again: its failure (too large, an invalid bundle) would come back the same
+  if (!state || state.status === 'LOST') {
+    state = await startConfigPresetImportPreview(context, user, fileId, { restart: true });
+  }
+  if (state.status === 'FAILED') {
+    throw runFailure(state);
+  }
+  if (state.status !== 'DONE') {
+    throw FunctionalError('The preview of the configuration bundle is being computed', { reason: CONFIG_PRESET_REASON_PREVIEW_RUNNING, run_id: state.run_id });
+  }
+  const { run_id: runId } = state;
+  const kept = getConfigPresetImportIndex(user.id, fileId, runId);
   if (kept) {
     return kept;
   }
-  // Kept at once, so the pages that ask while it is computed share it; a read that fails (a file that is gone, or not this user's) is not kept.
-  // The index is not tied to the request that started it, which can be cancelled while another one waits for it.
-  const shared = detachConfigPresetImportContext(context);
-  // Logged as the preview is: it costs the same, and nothing cancels it
-  const log = startConfigPresetImportLog(shared, user, 'index', fileId);
-  const computing = readConfigPresetImportBundle(shared, user, fileId).then(async (bundle) => {
-    recordConfigPresetImportBundle(log, bundle);
-    recordConfigPresetImportStep(log, 'read_ms', log.startedAt);
-    const { index } = await computeConfigPresetImportPreviewTypes(shared, user, bundle, log);
-    endConfigPresetImportLog(log);
-    return index;
+  // Kept at once, so that the pages that ask while it is read share it; a read that fails is not kept
+  const reading = readConfigPresetImportRunResult<ConfigPresetImportPreviewRunResult>(context, user, 'PREVIEW', fileId, runId).then((result) => {
+    if (!result) {
+      throw FunctionalError('The preview of the configuration bundle was replaced', { reason: CONFIG_PRESET_REASON_PREVIEW_RUNNING });
+    }
+    return new Map(result.index);
   });
-  setConfigPresetImportIndex(user.id, fileId, computing);
-  return computing;
+  setConfigPresetImportIndex(user.id, fileId, runId, reading);
+  return reading;
 };
 
 // One page of the items of a paged type, searched and filtered in memory: nothing is computed, the preview did. The cursor is the position

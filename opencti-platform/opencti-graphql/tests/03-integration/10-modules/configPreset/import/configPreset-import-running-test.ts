@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import gql from 'graphql-tag';
 import { buildZip, validBundleFiles } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess, queryAsUserIsExpectedForbidden } from '../../../../utils/testQueryHelper';
+import { previewConfigPresetAsAdmin } from '../../../../utils/configPresetPreview';
 import { ADMIN_USER, testContext, USER_EDITOR } from '../../../../utils/testQuery';
 import * as redisModule from '../../../../../src/database/redis';
 import * as userDomain from '../../../../../src/modules/user/user-domain';
@@ -37,7 +38,6 @@ const SAVE_MUTATION = gql`
     configPresetImportSessionSave(file_id: $file_id, selections: $selections, revision: $revision) { status }
   }
 `;
-const PREVIEW_QUERY = gql`query ConfigPresetRunningPreview($file_id: ID!) { configPresetImportPreview(file_id: $file_id) { openCTI_version } }`;
 
 const upload = async () => {
   const content = await buildZip(validBundleFiles());
@@ -47,7 +47,7 @@ const upload = async () => {
 const runImport = (fileId: string, selections: unknown[], dryRun = false) => queryAsAdmin({ query: IMPORT_MUTATION, variables: { file_id: fileId, selections, dry_run: dryRun } });
 const readSession = async () => (await queryAsAdminWithSuccess({ query: SESSION_QUERY })).data?.configPresetImportSession;
 const readRunning = async () => (await queryAsAdminWithSuccess({ query: RUNNING_QUERY })).data?.configPresetImportRunning;
-const zipExists = async (fileId: string) => (await queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } })).errors === undefined;
+const zipExists = async (fileId: string) => (await previewConfigPresetAsAdmin(fileId, 'openCTI_version')).errors === undefined;
 const messagesImporter = () => CONFIG_PRESET_FAMILIES.find((family) => family.id === 'messages')!.importer!;
 const startedAt = '2026-10-27T10:00:00.000Z';
 const selections = [{ type: 'messages', items: ['banner'], excluded_items: null }];

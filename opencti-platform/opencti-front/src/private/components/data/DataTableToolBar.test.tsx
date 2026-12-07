@@ -127,4 +127,82 @@ describe('DataTableToolBar', () => {
       filters: { filters: [{ key: ['category'], values: ['case_severity_ov'] }] },
     });
   });
+
+  describe('assignees and participants', () => {
+    const incidents = {
+      'incident-1': { id: 'incident-1', entity_type: 'Incident', name: 'incident1' },
+      'incident-2': { id: 'incident-2', entity_type: 'Incident', name: 'incident2' },
+    };
+
+    const openFieldList = async (user: ReturnType<typeof testRender>['user'], actionType: string) => {
+      fireEvent.click(toolbarButton('update'));
+      await user.click(screen.getByRole('combobox', { name: /Action type/ }));
+      await user.click(screen.getByRole('option', { name: actionType }));
+      await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    };
+
+    it('offers assignees and participants when all the incidents of the list are selected', async () => {
+      const { user } = testRender(toolbar({
+        numberOfSelectedElements: 25,
+        selectedElements: {},
+        selectAll: true,
+        filters: {
+          mode: 'and',
+          filters: [{ key: 'entity_type', values: ['Incident'], operator: 'eq', mode: 'or' }],
+          filterGroups: [],
+        },
+      }), { userContext });
+
+      await openFieldList(user, 'Add');
+
+      expect(screen.getByRole('option', { name: 'Assignees' })).toBeInTheDocument();
+      expect(screen.getByRole('option', { name: 'Participant' })).toBeInTheDocument();
+    });
+
+    it('does not offer assignees and participants when a selected type has none', async () => {
+      const { user } = testRender(toolbar({
+        numberOfSelectedElements: 2,
+        selectedElements: {
+          ...incidents,
+          'malware-1': { id: 'malware-1', entity_type: 'Malware', name: 'malware1' },
+        },
+      }), { userContext });
+
+      await openFieldList(user, 'Add');
+
+      expect(screen.getByRole('option', { name: 'Labels' })).toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'Assignees' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('option', { name: 'Participant' })).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['Add', 'Assignees', 'ADD', 'object-assignee'],
+      ['Replace', 'Assignees', 'REPLACE', 'object-assignee'],
+      ['Remove', 'Assignees', 'REMOVE', 'object-assignee'],
+      ['Add', 'Participant', 'ADD', 'object-participant'],
+      ['Replace', 'Participant', 'REPLACE', 'object-participant'],
+      ['Remove', 'Participant', 'REMOVE', 'object-participant'],
+    ])('launches a task to %s %s on the selected incidents', async (actionLabel, fieldLabel, actionType, field) => {
+      mocks.fetchQuery.mockReturnValue({
+        toPromise: () => Promise.resolve({
+          members: { edges: [{ node: { id: 'user-2', name: 'Analyst', entity_type: 'User' } }] },
+        }),
+      });
+      const { user } = testRender(toolbar({ numberOfSelectedElements: 2, selectedElements: incidents }), { userContext });
+
+      await openFieldList(user, actionLabel);
+      await user.click(screen.getByRole('option', { name: fieldLabel }));
+      await user.click(screen.getByRole('combobox', { name: 'Values' }));
+      await user.click(await screen.findByRole('option', { name: 'Analyst' }));
+      await user.click(screen.getByRole('button', { name: 'Update' }));
+
+      expect(lastTask()).toMatchObject({
+        display: true,
+        actions: [{
+          type: actionType,
+          context: { field, type: 'RELATION', values: [{ value: 'user-2' }] },
+        }],
+      });
+    });
+  });
 });
