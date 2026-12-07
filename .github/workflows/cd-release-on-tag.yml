@@ -320,8 +320,7 @@ jobs:
   build-platform:
     name: Build platform (${{ matrix.variant }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    # Two build attempts: the action retries once on failure
-    timeout-minutes: 180
+    timeout-minutes: 90
     needs: [validate, wait-connectors]
     strategy:
       fail-fast: false
@@ -352,8 +351,7 @@ jobs:
   build-worker:
     name: Build worker (${{ matrix.variant }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
-    # Two build attempts: the action retries once on failure
-    timeout-minutes: 60
+    timeout-minutes: 30
     needs: [validate, wait-connectors]
     strategy:
       fail-fast: false
@@ -388,8 +386,7 @@ jobs:
   build-tar:
     name: Build platform tarball (${{ matrix.variant }})
     runs-on: ubuntu-26.04
-    # Two build attempts: the action retries once on failure
-    timeout-minutes: 120
+    timeout-minutes: 60
     # wait-connectors: connectors tag to clone, connectors manifest of the tag, pycti on PyPI ("yarn build")
     needs: [validate, wait-connectors]
     strategy:
