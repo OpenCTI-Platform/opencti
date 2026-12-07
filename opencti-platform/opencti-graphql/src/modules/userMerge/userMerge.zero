@@ -1,7 +1,0 @@
-opencti-platform/opencti-graphql/src/modules/userMerge in OpenCTI-Platform/opencti
-
-What must hold:
-
-1. A merge that is refused, because the platform changed between the dry pass and the real pass or because a
-   blocking alert was not acknowledged, writes nothing to the platform and leaves a failed entry in the
-   journal.
