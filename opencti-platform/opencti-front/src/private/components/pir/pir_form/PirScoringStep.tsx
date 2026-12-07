@@ -25,6 +25,7 @@ import { rulesWithUnavailableKeys, sentItemName } from './pir-items';
 import { emptyScoringRule, type PirScoringRuleFormData, staleScoringRules } from './pir-scoring-rules';
 import { THREAT_LANDSCAPE_SUBJECT_TYPES } from './pir-threat-landscape';
 import PirRuleChips from './PirRuleChips';
+import PirRuleFiltersTooltip from './PirRuleFiltersTooltip';
 import { ruleFilterEntityTypes } from './PirRuleField';
 import PirScoringRuleEditor, { usePirRelationSchema, usePirScoringRuleSentence } from './PirScoringRuleEditor';
 
@@ -256,7 +257,9 @@ const PirScoringStep = ({ showErrors, onEditItem }: PirScoringStepProps) => {
               <PirCard key={card.key} isGroup={false}>
                 <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 2 }}>
                   <Box sx={{ flex: 1, minWidth: 0, pb: 1 }}>
-                    <Text as="span" variant="content-compact-bold">{card.name}</Text>
+                    <PirRuleFiltersTooltip rules={card.rules} subjectTypes={values.subject_types}>
+                      <Text as="span" variant="content-compact-bold">{card.name}</Text>
+                    </PirRuleFiltersTooltip>
                   </Box>
                   <Box sx={{ width: 120, flex: 'none' }}>
                     <Input
