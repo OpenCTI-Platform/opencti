@@ -75,12 +75,14 @@ export interface PirExplanationLine<R> {
   id: string;
   name: string;
   weight: number;
+  // The rules of a matched group, all of them matched (they are joined with AND); empty for a single rule.
+  rules: string[];
   scoringRules: R[];
 }
 
 /**
- * Why an entity matches a PIR: each matched criterion with its name and weight, and the scoring rules that applied.
- * A criterion or a scoring rule removed by an edit since the match is left out.
+ * Why an entity matches a PIR: each matched criterion with its name and weight, every rule of a matched group, and the
+ * scoring rules that applied. A criterion or a scoring rule removed by an edit since the match is left out.
  *
  * @param explanations The explanations of the match.
  * @param criteria The criteria of the PIR.
@@ -88,18 +90,41 @@ export interface PirExplanationLine<R> {
  */
 export const pirExplanationLines = <R extends { readonly id: string }>(
   explanations: ReadonlyArray<{ readonly criterion: { readonly id: string }; readonly scoring_rule_ids?: readonly string[] | null }>,
-  criteria: ReadonlyArray<{ readonly id: string; readonly name: string; readonly weight: number; readonly scoring_rules: readonly R[] }>,
+  criteria: ReadonlyArray<{
+    readonly id: string;
+    readonly name: string;
+    readonly weight: number;
+    readonly rules?: ReadonlyArray<{ readonly name?: string | null }>;
+    readonly scoring_rules: readonly R[];
+  }>,
 ): PirExplanationLine<R>[] => explanations.flatMap((explanation) => {
   const criterion = criteria.find(({ id }) => id === explanation.criterion.id);
   if (!criterion) return [];
   const ruleIds = new Set(explanation.scoring_rule_ids ?? []);
+  const rules = criterion.rules ?? [];
   return [{
     id: criterion.id,
     name: criterion.name,
     weight: criterion.weight,
+    rules: rules.length > 1 ? rules.map((rule, index) => rule.name?.trim() || `Rule ${index + 1}`) : [],
     scoringRules: criterion.scoring_rules.filter(({ id }) => ruleIds.has(id)),
   }];
 });
+
+/**
+ * Count the criteria that can flag an entity type: the "of n rules" of an explanation. A criterion with no subject
+ * type flags every type.
+ *
+ * @param criteria The criteria of the PIR.
+ * @param entityType The type of the flagged entity.
+ * @returns The number of criteria.
+ */
+export const pirApplicableCriteriaCount = (
+  criteria: ReadonlyArray<{ readonly subject_types?: readonly string[] | null }>,
+  entityType: string,
+): number => criteria
+  .filter(({ subject_types }) => !subject_types || subject_types.length === 0 || subject_types.includes(entityType))
+  .length;
 
 // The label of each configuration field an edit can change.
 const PIR_CHANGED_FIELD_LABELS: Record<string, string> = {

@@ -31,6 +31,10 @@ const knowledgeFragment = graphql`
       id
       name
       weight
+      subject_types
+      rules {
+        name
+      }
       scoring_rules {
         id
         points
@@ -69,7 +73,7 @@ const targetsQuery = graphql`
 type PirKnowledgeTargets = Readonly<Record<string, { label: string; type: string }>>;
 
 /**
- * The criteria of the PIR as the explanations read them: name, weight and scoring rules with their entities named.
+ * The criteria of the PIR as the explanations read them: name, weight, flagged types, rules and scoring rules with their entities named.
  *
  * @param criteria The stored criteria.
  * @param targets The names and types of the entities the scoring rules end at.
@@ -80,6 +84,8 @@ const toKnowledgeCriteria = (criteria: PirKnowledgeFragment$data['pir_criteria']
     id: criterion.id,
     name: criterion.name,
     weight: criterion.weight,
+    subject_types: criterion.subject_types,
+    rules: criterion.rules,
     scoring_rules: criterion.scoring_rules.map((rule) => inputToScoringRule(rule, targets)),
   }));
 };

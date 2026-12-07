@@ -23,6 +23,7 @@
   "Remove group": "删除组",
   "Rule without filters": "无筛选条件的规则",
   "Rules": "规则",
+  "Score {score}: matched {matched} of {total} rules": "分数 {score}：匹配 {total} 条规则中的 {matched} 条",
   "The logins are read from the activity log: available with the Enterprise Edition only.": "登录记录从活动日志中读取：仅在企业版中可用。",
   "Your last successful logins to the platform. If you do not recognize one of them, change your password and contact your administrator.": "您最近成功登录平台的记录。如果有您不认识的登录，请更改密码并联系管理员。",
   "{count} more rules": "另外 {count} 条规则",

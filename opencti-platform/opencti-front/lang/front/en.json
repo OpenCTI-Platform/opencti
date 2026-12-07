@@ -23,6 +23,7 @@
   "Remove group": "Remove group",
   "Rule without filters": "Rule without filters",
   "Rules": "Rules",
+  "Score {score}: matched {matched} of {total} rules": "Score {score}: matched {matched} of {total} rules",
   "The logins are read from the activity log: available with the Enterprise Edition only.": "The logins are read from the activity log: available with the Enterprise Edition only.",
   "Your last successful logins to the platform. If you do not recognize one of them, change your password and contact your administrator.": "Your last successful logins to the platform. If you do not recognize one of them, change your password and contact your administrator.",
   "Add criterion": "Add criterion",

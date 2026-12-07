@@ -23,6 +23,7 @@
   "Remove group": "그룹 제거",
   "Rule without filters": "필터가 없는 규칙",
   "Rules": "규칙",
+  "Score {score}: matched {matched} of {total} rules": "점수 {score}: 규칙 {total}개 중 {matched}개 일치",
   "The logins are read from the activity log: available with the Enterprise Edition only.": "로그인은 활동 로그에서 읽습니다. Enterprise Edition에서만 사용할 수 있습니다.",
   "Your last successful logins to the platform. If you do not recognize one of them, change your password and contact your administrator.": "플랫폼에 성공한 최근 로그인입니다. 알 수 없는 로그인이 있으면 비밀번호를 변경하고 관리자에게 문의하세요.",
   "{count} more rules": "규칙 {count}개 더",

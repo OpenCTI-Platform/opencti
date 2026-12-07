@@ -35,7 +35,7 @@ import { LocalStorage } from '../../../../utils/hooks/useLocalStorageModel';
 import { defaultRender } from '../../../../components/dataGrid/dataTableUtils';
 import { useFormatter } from '../../../../components/i18n';
 import { useComputeLink } from '../../../../utils/hooks/useAppData';
-import { pirExplanationLines, signedPoints } from '../pir-page-utils';
+import { pirApplicableCriteriaCount, pirExplanationLines, signedPoints } from '../pir-page-utils';
 import type { PirScoringRuleFormData } from '../pir_form/pir-scoring-rules';
 import { usePirScoringRulePhrase } from '../pir_form/PirScoringRuleEditor';
 
@@ -150,6 +150,8 @@ export interface PirKnowledgeCriterion {
   id: string;
   name: string;
   weight: number;
+  subject_types: ReadonlyArray<string>;
+  rules: ReadonlyArray<{ readonly name?: string | null }>;
   scoring_rules: PirScoringRuleFormData[];
 }
 
@@ -221,10 +223,12 @@ const PirKnowledgeEntities = ({
       label: 'Score',
       percentWidth: 6,
       isSortable: true,
-      render: ({ pirInformation }: { pirInformation: PirInformation }) => {
-        // The matched criteria and the scoring rules that applied, found by their ids in the criteria of the PIR.
+      render: ({ entity_type, pirInformation }: { entity_type: string; pirInformation: PirInformation }) => {
+        // The matched criteria, every rule of a matched group and the scoring rules that applied, found by their ids
+        // in the criteria of the PIR.
         const lines = pirExplanationLines(pirInformation.pir_explanation, criteria);
         if (lines.length === 0) return <PirRadialScore value={pirInformation.pir_score} />;
+        const total = Math.max(lines.length, pirApplicableCriteriaCount(criteria, entity_type));
 
         return (
           <Tooltip>
@@ -235,9 +239,17 @@ const PirKnowledgeEntities = ({
             </TooltipTrigger>
             <TooltipContent>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                <strong>
+                  {t_i18n('Score {score}: matched {matched} of {total} rules', {
+                    values: { score: pirInformation.pir_score, matched: lines.length, total },
+                  })}
+                </strong>
                 {lines.map((line) => (
                   <div key={line.id}>
                     <div>{t_i18n('{name} (score {score})', { values: { name: line.name, score: line.weight } })}</div>
+                    {line.rules.map((rule, index) => (
+                      <div key={`rule-${index}`} style={{ paddingLeft: 12 }}>{rule}</div>
+                    ))}
                     {line.scoringRules.map((rule) => (
                       <div key={rule.id} style={{ paddingLeft: 12 }}>
                         {`${signedPoints(rule.points)} ${scoringRulePhrase(rule)}`}

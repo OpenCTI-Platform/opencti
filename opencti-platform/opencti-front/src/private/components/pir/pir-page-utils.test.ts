@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isPirCheckActive, pirCheckBannerText, pirExplanationLines, pirHistoryEntry, pirRecheckAlertText, signedPoints } from './pir-page-utils';
+import { isPirCheckActive, pirApplicableCriteriaCount, pirCheckBannerText, pirExplanationLines, pirHistoryEntry, pirRecheckAlertText, signedPoints } from './pir-page-utils';
 
 const t = (text: string, options?: { values: Record<string, string | number> }) => Object.entries(options?.values ?? {})
   .reduce((acc, [key, value]) => acc.replace(`{${key}}`, String(value)), text);
@@ -59,8 +59,8 @@ describe('PIR page utils', () => {
 
   describe('pirExplanationLines()', () => {
     const criteria = [
-      { id: 'c1', name: 'Targets energy', weight: 1, scoring_rules: [{ id: 'r1', points: 20 }, { id: 'r2', points: -60 }] },
-      { id: 'c2', name: 'Uses ransomware', weight: 3, scoring_rules: [] },
+      { id: 'c1', name: 'Targets energy', weight: 1, rules: [{ name: 'Targets energy' }], scoring_rules: [{ id: 'r1', points: 20 }, { id: 'r2', points: -60 }] },
+      { id: 'c2', name: 'Uses ransomware', weight: 3, rules: [], scoring_rules: [] },
     ];
     it('names the matched criteria with their weight and the scoring rules that applied', () => {
       const lines = pirExplanationLines([
@@ -68,8 +68,8 @@ describe('PIR page utils', () => {
         { criterion: { id: 'c2' }, scoring_rule_ids: [] },
       ], criteria);
       expect(lines).toEqual([
-        { id: 'c1', name: 'Targets energy', weight: 1, scoringRules: [{ id: 'r2', points: -60 }] },
-        { id: 'c2', name: 'Uses ransomware', weight: 3, scoringRules: [] },
+        { id: 'c1', name: 'Targets energy', weight: 1, rules: [], scoringRules: [{ id: 'r2', points: -60 }] },
+        { id: 'c2', name: 'Uses ransomware', weight: 3, rules: [], scoringRules: [] },
       ]);
     });
     it('skips a criterion or a scoring rule removed since the match', () => {
@@ -77,12 +77,27 @@ describe('PIR page utils', () => {
         { criterion: { id: 'gone' }, scoring_rule_ids: [] },
         { criterion: { id: 'c1' }, scoring_rule_ids: ['r1', 'deleted'] },
       ], criteria);
-      expect(lines).toEqual([{ id: 'c1', name: 'Targets energy', weight: 1, scoringRules: [{ id: 'r1', points: 20 }] }]);
+      expect(lines).toEqual([{ id: 'c1', name: 'Targets energy', weight: 1, rules: [], scoringRules: [{ id: 'r1', points: 20 }] }]);
+    });
+    it('lists every rule of a matched group, unnamed ones by position', () => {
+      const group = { id: 'g1', name: 'Banking trojans', weight: 100, rules: [{ name: 'Trojan or spyware' }, { name: null }, { name: ' ' }], scoring_rules: [] };
+      expect(pirExplanationLines([{ criterion: { id: 'g1' }, scoring_rule_ids: [] }], [group])).toEqual([
+        { id: 'g1', name: 'Banking trojans', weight: 100, rules: ['Trojan or spyware', 'Rule 2', 'Rule 3'], scoringRules: [] },
+      ]);
     });
     it('reads an explanation without scoring rules', () => {
       expect(pirExplanationLines([{ criterion: { id: 'c2' } }], criteria)).toEqual([
-        { id: 'c2', name: 'Uses ransomware', weight: 3, scoringRules: [] },
+        { id: 'c2', name: 'Uses ransomware', weight: 3, rules: [], scoringRules: [] },
       ]);
+    });
+  });
+
+  describe('pirApplicableCriteriaCount()', () => {
+    it('counts the criteria flagging the entity type, all types when none is set', () => {
+      const criteria = [{ subject_types: ['Malware'] }, { subject_types: ['Intrusion-Set', 'Malware'] }, { subject_types: ['Campaign'] }, { subject_types: [] }];
+      expect(pirApplicableCriteriaCount(criteria, 'Malware')).toBe(3);
+      expect(pirApplicableCriteriaCount(criteria, 'Campaign')).toBe(2);
+      expect(pirApplicableCriteriaCount(criteria, 'Report')).toBe(1);
     });
   });
 

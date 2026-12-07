@@ -23,6 +23,7 @@
   "Remove group": "Удалить группу",
   "Rule without filters": "Правило без фильтров",
   "Rules": "Правила",
+  "Score {score}: matched {matched} of {total} rules": "Оценка {score}: совпало правил {matched} из {total}",
   "The logins are read from the activity log: available with the Enterprise Edition only.": "Входы считываются из журнала активности: доступно только в Enterprise Edition.",
   "Your last successful logins to the platform. If you do not recognize one of them, change your password and contact your administrator.": "Ваши последние успешные входы на платформу. Если вы не узнаёте какой-либо из них, смените пароль и свяжитесь с администратором.",
   "{count} more rules": "ещё правил: {count}",

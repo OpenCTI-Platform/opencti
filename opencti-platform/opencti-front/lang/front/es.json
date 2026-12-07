@@ -23,6 +23,7 @@
   "Remove group": "Eliminar grupo",
   "Rule without filters": "Regla sin filtros",
   "Rules": "Reglas",
+  "Score {score}: matched {matched} of {total} rules": "Puntuación {score}: coinciden {matched} de {total} reglas",
   "The logins are read from the activity log: available with the Enterprise Edition only.": "Los inicios de sesión se leen del registro de actividad: disponible solo con la Enterprise Edition.",
   "Your last successful logins to the platform. If you do not recognize one of them, change your password and contact your administrator.": "Sus últimos inicios de sesión correctos en la plataforma. Si no reconoce alguno de ellos, cambie su contraseña y contacte con su administrador.",
   "{count} more rules": "{count} reglas más",

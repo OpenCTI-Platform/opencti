@@ -23,6 +23,7 @@
   "Remove group": "グループを削除",
   "Rule without filters": "フィルターのないルール",
   "Rules": "ルール",
+  "Score {score}: matched {matched} of {total} rules": "スコア {score}: {total} 件中 {matched} 件のルールに一致",
   "The logins are read from the activity log: available with the Enterprise Edition only.": "ログインはアクティビティログから読み取られます。Enterprise Edition でのみ利用できます。",
   "Your last successful logins to the platform. If you do not recognize one of them, change your password and contact your administrator.": "プラットフォームへの最近の成功したログインです。心当たりのないログインがある場合は、パスワードを変更して管理者に連絡してください。",
   "{count} more rules": "他 {count} 件のルール",
