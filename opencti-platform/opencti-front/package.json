@@ -28,6 +28,8 @@
     "generate-test-e2e": "yarn playwright codegen http://localhost:3000/",
     "test:e2e:coverage": "E2E_TEST=true E2E_COVERAGE=true yarn playwright test",
     "knip": "knip",
+    "check-circular": "depcruise src --config .dependency-cruiser.mjs --ignore-known",
+    "check-circular:baseline": "depcruise src --config .dependency-cruiser.mjs --output-type baseline --output-to .dependency-cruiser-known-violations.json",
     "check:utility-classes": "node script/check-utility-classes.ts"
   },
   "engines": {
@@ -160,6 +162,7 @@
     "@typescript/native": "npm:typescript@7.0.2",
     "@vitejs/plugin-react": "6.3.0",
     "@vitest/coverage-istanbul": "5.1.2",
+    "dependency-cruiser": "18.9.0",
     "dom-accessibility-api": "0.7.1",
     "esbuild": "0.28.2",
     "eslint": "10.15.0",
