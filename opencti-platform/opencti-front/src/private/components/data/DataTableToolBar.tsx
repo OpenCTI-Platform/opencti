@@ -446,7 +446,8 @@ interface DataTableToolBarProps {
   search?: string;
   handleClearSelectedElements: () => void;
   variant?: string;
-  container?: { id: string } | null;
+  // restrictRemoveToMembers: the list holds rows that are not members, "remove from the container" only targets members
+  container?: { id: string; name?: string | null; restrictRemoveToMembers?: boolean } | null;
   type?: string;
   types?: string[];
   handleCopy?: () => void;
@@ -2642,6 +2643,7 @@ const DataTableToolBar = ({
         // A missing scope is a knowledge task
         taskScope={taskScope as BackgroundTaskScope}
         containerId={container?.id}
+        restrictRemoveToContainerMembers={container?.restrictRemoveToMembers}
         promoteToContainer={promoteToContainer}
         excludedIds={Object.keys(deSelectedElements || {})}
         description={description}

@@ -26,6 +26,7 @@
   "{count, plural, one {# more connection} other {# more connections}}": "{count, plural, one {# more connection} other {# more connections}}",
   "{count, plural, one {# needs attention} other {# need attention}}": "{count, plural, one {# needs attention} other {# need attention}}",
   "{count, plural, one {# object selected} other {# objects selected}}": "{count, plural, one {# object selected} other {# objects selected}}",
+  "{count, plural, one {# relationship is} other {# relationships are}} only linked to the container, not part of it, and will be left unchanged": "{count, plural, one {# relationship is} other {# relationships are}} only linked to the container, not part of it, and will be left unchanged",
   "{count, plural, one {# relationship} other {# relationships}}": "{count, plural, one {# relationship} other {# relationships}}",
   "{count, plural, one {# restricted} other {# restricted}}": "{count, plural, one {# restricted} other {# restricted}}",
   "{count, plural, one {# shortest path} other {# shortest paths}} · {hops, plural, one {# hop} other {# hops}}": "{count, plural, one {# shortest path} other {# shortest paths}} · {hops, plural, one {# hop} other {# hops}}",

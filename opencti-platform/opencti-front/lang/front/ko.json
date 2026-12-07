@@ -26,6 +26,7 @@
   "{count, plural, one {# more connection} other {# more connections}}": "{count, plural, other {연결 #개 더 있음}}",
   "{count, plural, one {# needs attention} other {# need attention}}": "{count, plural, other {주의 필요 #개}}",
   "{count, plural, one {# object selected} other {# objects selected}}": "{count, plural, other {객체 #개 선택됨}}",
+  "{count, plural, one {# relationship is} other {# relationships are}} only linked to the container, not part of it, and will be left unchanged": "{count, plural, one {# relationship is} other {# relationships are}} only linked to the container, not part of it, and will be left unchanged",
   "{count, plural, one {# relationship} other {# relationships}}": "{count, plural, other {관계 #개}}",
   "{count, plural, one {# restricted} other {# restricted}}": "{count, plural, other {제한됨 #개}}",
   "{count, plural, one {# shortest path} other {# shortest paths}} · {hops, plural, one {# hop} other {# hops}}": "{count, plural, other {최단 경로 #개}} · {hops, plural, other {#홉}}",
