@@ -203,6 +203,7 @@ The [documentation](https://docs.opencti.io) marks every Enterprise Edition feat
 - **[XTM Hub](https://hub.filigran.io/cybersecurity-solutions/open-cti-integrations):** the connector catalog, dashboards and feeds for OpenCTI.
 - **Connectors:** import, enrichment and export connectors in [OpenCTI-Platform/connectors](https://github.com/OpenCTI-Platform/connectors).
 - **Standards and APIs:** STIX 2.1, TAXII 2.1, the GraphQL API and the [Python client](https://github.com/OpenCTI-Platform/client-python).
+- [OSV Supply Chain Vulnerabilities MCP](https://mcpstamp.com/free-servers/osv-supply-chain-vulnerabilities-mcp/) provides free zero-key open-source package advisory queries for AI threat intelligence agents.
 
 ## Community
 
