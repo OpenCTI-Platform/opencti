@@ -23,6 +23,8 @@ import type { DenormBufferStore, DenormTarget } from './sequencer/denorm-buffer'
 import { isUnchangedResult } from './sequencer/sequencer-unchanged';
 
 const USE_SSL = booleanConf('redis:use_ssl', false);
+// Off until measured (task 0050)
+const PUBLISHER_AUTO_PIPELINING = booleanConf('redis:publisher_auto_pipelining', false);
 const REDIS_CA = conf.get('redis:ca').map((path: string) => loadCert(path));
 const PLAYBOOK_LOG_MAX_SIZE = conf.get('playbook_manager:log_max_size') || 10000;
 
@@ -112,20 +114,21 @@ const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelA
   };
 };
 
-export const createRedisClient = async (provider: string, autoReconnect = false): Promise<Cluster | Redis> => {
+// `autoPipelining`: the commands sent in one tick leave in one write (same commands, same order)
+export const createRedisClient = async (provider: string, autoReconnect = false, autoPipelining = false): Promise<Cluster | Redis> => {
   let client: Cluster | Redis;
   const redisMode: string = conf.get('redis:mode');
   const clusterNodes = generateClusterNodes(conf.get('redis:hostnames') ?? []);
   if (redisMode === 'cluster') {
     const clusterOpts = await clusterOptions(provider);
-    client = new Redis.Cluster(clusterNodes, clusterOpts);
+    client = new Redis.Cluster(clusterNodes, { ...clusterOpts, enableAutoPipelining: autoPipelining });
   } else if (redisMode === 'sentinel') {
     const sentinelOpts = await sentinelOptions(provider, clusterNodes);
-    client = new Redis(sentinelOpts);
+    client = new Redis({ ...sentinelOpts, enableAutoPipelining: autoPipelining });
   } else {
     const tlsServername = conf.get('redis:tls_servername') || conf.get('redis:hostname');
     const singleOptions = await redisOptions(provider, autoReconnect, tlsServername);
-    client = new Redis({ ...singleOptions, db: conf.get('redis:database') ?? 0, port: conf.get('redis:port'), host: conf.get('redis:hostname') });
+    client = new Redis({ ...singleOptions, enableAutoPipelining: autoPipelining, db: conf.get('redis:database') ?? 0, port: conf.get('redis:port'), host: conf.get('redis:hostname') });
   }
 
   client.on('close', () => logApp.debug('[REDIS] Redis client closed', { provider }));
@@ -152,7 +155,8 @@ export const initializeRedisClients = async () => {
   const base = await createRedisClient('base', true);
   const xrange = await createRedisClient('xrange', true);
   const lock = await createRedisClient('lock', true);
-  const publisher = await createRedisClient('publisher', true);
+  // task 0050: one write per tick for the notify publications (a publish per mutation, ingestion sends thousands)
+  const publisher = await createRedisClient('publisher', true, PUBLISHER_AUTO_PIPELINING);
   const subscriber = await createRedisClient('subscriber', true);
   redisClients = {
     base,

@@ -135,6 +135,21 @@ describe('Redis client creation', () => {
       servername: 'redis-service.example.test',
     });
   });
+
+  it('should pipeline the commands of a tick only for a client asking for it (task 0050)', async () => {
+    client = await createRedisClient('test');
+    expect(client.options.enableAutoPipelining).toBe(false);
+    client.disconnect();
+    client = await createRedisClient('publisher', true, true);
+    expect(client.options.enableAutoPipelining).toBe(true);
+    client.disconnect();
+    redisConfig.mode = 'single';
+    client = await createRedisClient('test');
+    expect(client.options.enableAutoPipelining).toBe(false);
+    client.disconnect();
+    client = await createRedisClient('publisher', true, true);
+    expect(client.options.enableAutoPipelining).toBe(true);
+  });
 });
 
 describe('Redis cluster configuration', () => {
