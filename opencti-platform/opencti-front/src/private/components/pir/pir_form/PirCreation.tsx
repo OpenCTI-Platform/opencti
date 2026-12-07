@@ -14,7 +14,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import Drawer from '@components/common/drawer/Drawer';
-import { Button, Dialog, DialogBody, DialogContent, DialogFooter, DialogTitle, Paper } from '@filigran/design-system';
+import { Button, Paper } from '@filigran/design-system';
+import Box from '@mui/material/Box';
 import { FormikHelpers } from 'formik';
 import { useState } from 'react';
 import { graphql } from 'react-relay';
@@ -43,22 +44,19 @@ interface PirCreationProps {
 
 const PirCreation = ({ paginationOptions }: PirCreationProps) => {
   const { t_i18n } = useFormatter();
-  // The creation opens on a dialog choosing the type of PIR; Next opens the steps, in a drawer.
-  const [typeDialogOpen, setTypeDialogOpen] = useState(false);
-  const [pirType, setPirType] = useState<PirFormType>('THREAT_CUSTOM');
+  // The drawer opens on the choice of the type of PIR; Next shows the steps of the creation, in the same drawer.
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [typeChosen, setTypeChosen] = useState(false);
+  const [pirType, setPirType] = useState<PirFormType>('THREAT_CUSTOM');
   const [createMutation] = useApiMutation<PirCreationMutation>(
     pirCreateMutation,
     undefined,
     { successMessage: `${t_i18n('entity_Pir')} ${t_i18n('successfully created')}` },
   );
 
-  const handleOpenTypeDialog = () => {
-    setPirType('THREAT_CUSTOM');
-    setTypeDialogOpen(true);
-  };
   const handleOpenDrawer = () => {
-    setTypeDialogOpen(false);
+    setPirType('THREAT_CUSTOM');
+    setTypeChosen(false);
     setDrawerOpen(true);
   };
   const handleCloseDrawer = () => setDrawerOpen(false);
@@ -88,22 +86,8 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
     <>
       <CreateEntityControlledDial
         entityType="Pir"
-        onOpen={handleOpenTypeDialog}
+        onOpen={handleOpenDrawer}
       />
-
-      <Dialog open={typeDialogOpen} onOpenChange={setTypeDialogOpen}>
-        <DialogContent size="md">
-          <DialogTitle>{t_i18n('Create a requirement')}</DialogTitle>
-          <DialogBody>
-            <Paper padding={24}>
-              <PirTypeChoice value={pirType} onChange={setPirType} />
-            </Paper>
-          </DialogBody>
-          <DialogFooter>
-            <Button onClick={handleOpenDrawer}>{t_i18n('Next')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
 
       <Drawer
         open={drawerOpen}
@@ -112,13 +96,22 @@ const PirCreation = ({ paginationOptions }: PirCreationProps) => {
         title={t_i18n('Create a requirement')}
         disableBackdropClose
       >
-        {({ onClose }) => (
+        {({ onClose }) => (typeChosen ? (
           <PirCreationForm
             pirType={pirType}
             onCancel={onClose}
             onSubmit={submit}
           />
-        )}
+        ) : (
+          <>
+            <Paper padding={24}>
+              <PirTypeChoice value={pirType} onChange={setPirType} />
+            </Paper>
+            <Box sx={{ display: 'flex', justifyContent: 'flex-end', marginTop: 3 }}>
+              <Button onClick={() => setTypeChosen(true)}>{t_i18n('Next')}</Button>
+            </Box>
+          </>
+        ))}
       </Drawer>
     </>
   );
