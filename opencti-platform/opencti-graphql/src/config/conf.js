@@ -659,6 +659,10 @@ export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
 // keeps otherwise. Elasticsearch only.
 export const ES_TRANSLOG_ASYNC_FEATURE_FLAG = 'ES_TRANSLOG_ASYNC';
 
+// Case numbering: short ID of containers and incidents (IR-42), never written from any input
+// (use isFeatureEnabled(CASE_NUMBERING_FEATURE_FLAG) to check activation)
+export const CASE_NUMBERING_FEATURE_FLAG = 'CASE_NUMBERING';
+
 export const REDIS_PREFIX = nconf.get('redis:namespace') ? `${nconf.get('redis:namespace')}:` : '';
 export const TOPIC_PREFIX = `${REDIS_PREFIX}_OPENCTI_DATA_`;
 export const TOPIC_CONTEXT_PREFIX = `${REDIS_PREFIX}_OPENCTI_CONTEXT_`;

@@ -109,6 +109,7 @@ type Task implements Container & StixDomainObject & StixCoreObject & StixObject 
     filters: FilterGroup
   ): FileConnection
   # Container
+  x_opencti_short_id: String @ff(flags: ["CASE_NUMBERING"], softFail: true)
   authorized_members: [MemberAccess!]
   authorized_members_activation_date: DateTime
   currentUserAccessRight: String

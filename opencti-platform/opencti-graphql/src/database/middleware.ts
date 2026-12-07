@@ -267,6 +267,7 @@ import {
   iAttributes,
   modified,
   type RefAttribute,
+  SHORT_ID_ATTRIBUTES,
   updatedAt,
   type VocabAttribute,
 } from '../schema/attribute-definition';
@@ -2401,7 +2402,8 @@ const mergeEntitiesRaw = async (
   // 1. Update all possible attributes
   const attributes = schemaAttributesDefinition.getAttributeNames(targetType);
   // The closing reason follows the target's own workflow state: never take it from a source
-  const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX) && s !== X_CLOSING_REASON);
+  // The short ID is the target's own: never take it from a source, even when the target has none
+  const targetFields = attributes.filter((s) => !s.startsWith(INTERNAL_PREFIX) && s !== X_CLOSING_REASON && !SHORT_ID_ATTRIBUTES.includes(s));
   for (let fieldIndex = 0; fieldIndex < targetFields.length; fieldIndex += 1) {
     const targetFieldKey = targetFields[fieldIndex];
     const mergedEntityCurrentFieldValue = (targetEntity as Record<string, any>)[targetFieldKey];
@@ -4482,6 +4484,17 @@ const internalCreateEntityRaw = async (
     input.restricted_members = input.authorized_members;
   }
   delete input.authorized_members; // always remove authorized_members input, even if empty
+  // endregion
+
+  // region short ID: only the platform gives it, never an input (create, upsert, sync, import)
+  // A restore from the trash keeps the short ID the entity had before its deletion
+  if (opts.restore !== true) {
+    SHORT_ID_ATTRIBUTES.forEach((attributeName) => delete input[attributeName]);
+    // A forced upsert (upsertOperations) skips the upsert: false check of the attributes
+    if (Array.isArray(input.upsertOperations)) {
+      input.upsertOperations = input.upsertOperations.filter((operation: EditInput) => !SHORT_ID_ATTRIBUTES.includes(operation.key));
+    }
+  }
   // endregion
 
   // region custom field values handling
