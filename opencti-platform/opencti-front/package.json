@@ -172,7 +172,7 @@
     "relay-test-utils": "21.0.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.66.0",
-    "vite": "8.2.1",
+    "vite": "8.2.6",
     "vite-plugin-relay": "2.1.0",
     "vitest": "4.1.10"
   },
@@ -187,7 +187,7 @@
     "webpack": "5.109.2",
     "unrs-resolver": "1.11.1",
     "react-relay": "patch:react-relay@21.0.1#./patch/react-relay.patch",
-    "seroval": "1.6.11"
+    "seroval": "1.7.10"
   },
   "dependenciesMeta": {
     "core-js": {
