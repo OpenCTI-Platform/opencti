@@ -127,8 +127,15 @@ const InvestigationMatrixToolbar = ({
   let heatmapReason: string | undefined;
   if (!hasScores) heatmapReason = heatmapDisabledReason ?? t_i18n('No attack pattern is linked to an entity in this investigation');
 
-  const noteShown = outsideKillChain.length + hiddenByFilters > 0;
   const layout: ToolbarSlot<MatrixToolbarGroup>[] = [
+    ...(outsideKillChain.length + hiddenByFilters > 0 ? [
+      {
+        kind: 'pinned' as const,
+        key: 'not-shown',
+        render: () => <MatrixNotShownNote outsideKillChain={outsideKillChain} hiddenByFilters={hiddenByFilters} />,
+      },
+      { kind: 'pinned' as const, key: 'not-shown-divider', render: () => <GroupDivider /> },
+    ] : []),
     {
       kind: 'pinned',
       key: 'display',
@@ -187,18 +194,6 @@ const InvestigationMatrixToolbar = ({
     { kind: 'group', group: 'filters' },
     { kind: 'group', group: 'posture' },
     { kind: 'group', group: 'export' },
-    // Last and pushed right, next to "More actions": its count changes with every filter, and would move the controls after it.
-    ...(noteShown ? [{
-      kind: 'pinned' as const,
-      key: 'not-shown',
-      style: { marginLeft: 'auto' },
-      render: () => (
-        <>
-          <GroupDivider />
-          <MatrixNotShownNote outsideKillChain={outsideKillChain} hiddenByFilters={hiddenByFilters} />
-        </>
-      ),
-    }] : []),
   ];
 
   return (
@@ -212,8 +207,7 @@ const InvestigationMatrixToolbar = ({
         posture: t_i18n('Security posture'),
         export: t_i18n('Export'),
       }}
-      // The note takes the free space when shown: a second auto margin would share it, and the note would float mid-row.
-      pushMoreActionsRight={!noteShown}
+      pushMoreActionsRight
       height={timeRangePanel ? GRAPH_TOOLBAR_HEIGHT_WITH_TIME_RANGE : GRAPH_TOOLBAR_HEIGHT}
       progress={exporting}
       below={timeRangePanel}

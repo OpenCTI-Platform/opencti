@@ -203,7 +203,8 @@ export default class InvestigationDetailsPage {
 
   /** The note of the matrix toolbar counting the attack patterns not shown, such as `1 attack pattern not shown`. */
   getNotShownNote(): Locator {
-    return this.getMatrixToolbar().getByText(/^\d+ attack patterns? not shown$/);
+    // The note keeps room for a longer count with a hidden copy of its text: only the visible one is the note.
+    return this.getMatrixToolbar().getByText(/^\d+ attack patterns? not shown$/).filter({ visible: true });
   }
 
   /** Opens the floating panel of a filter (`Filter by linked entity`, `Filter by frequency`). The filters stay in the row in a wide window. */

@@ -5,6 +5,10 @@ import { useFormatter } from '../../../../../components/i18n';
 import { formatAttackPatternLabel, type InvestigationAttackPattern } from './investigationMatrixUtils';
 
 const MAX_LISTED_NAMES = 10;
+// The count the note keeps room for: up to it, a filter changing the count moves nothing after the note.
+const RESERVED_COUNT = 999;
+// Both texts in one grid cell: the cell is as wide as the wider one.
+const STACKED: React.CSSProperties = { gridArea: '1 / 1' };
 
 interface MatrixNotShownNoteProps {
   outsideKillChain: InvestigationAttackPattern[];
@@ -16,15 +20,18 @@ interface MatrixNotShownNoteProps {
 const MatrixNotShownNote = ({ outsideKillChain, hiddenByFilters }: MatrixNotShownNoteProps) => {
   const { t_i18n } = useFormatter();
   const outside = outsideKillChain.length;
+  const notShownLabel = (count: number) => t_i18n(
+    '{count, plural, one {# attack pattern not shown} other {# attack patterns not shown}}',
+    { values: { count } },
+  );
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         {/* Focusable, so the list of what is left out can be read from the keyboard too. */}
-        <Text variant="content-compact" tabIndex={0} style={{ whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
-          {t_i18n(
-            '{count, plural, one {# attack pattern not shown} other {# attack patterns not shown}}',
-            { values: { count: outside + hiddenByFilters } },
-          )}
+        <Text variant="content-compact" tabIndex={0} style={{ display: 'inline-grid', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums' }}>
+          <span style={STACKED}>{notShownLabel(outside + hiddenByFilters)}</span>
+          {/* Sized in the language shown, which a fixed width could not be. */}
+          <span aria-hidden="true" style={{ ...STACKED, visibility: 'hidden' }}>{notShownLabel(RESERVED_COUNT)}</span>
         </Text>
       </TooltipTrigger>
       <TooltipContent side="top">
