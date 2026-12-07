@@ -35,6 +35,7 @@ import {
   verifyIngestionAuthenticationContent,
   encryptIngestionCredential,
   decryptIngestionCredential,
+  verifyIngestionRedirect,
   verifyIngestionUri,
   FEED_MAX_RESPONSE_SIZE,
   runFeedTest,
@@ -344,6 +345,7 @@ export const fetchCsvFromUrl = async (
     responseType: limit === undefined ? 'arraybuffer' : 'stream',
     certificates,
     maxContentLength: FEED_MAX_RESPONSE_SIZE,
+    beforeRedirect: verifyIngestionRedirect,
   };
   const httpClient = getHttpClient(httpClientOptions);
   const keepLine = keepCsvLine(csvMapper);

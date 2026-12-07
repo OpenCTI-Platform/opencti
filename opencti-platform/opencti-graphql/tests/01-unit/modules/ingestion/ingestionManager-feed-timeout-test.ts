@@ -13,6 +13,7 @@ const findAllJsonIngestionMock = vi.fn();
 const patchJsonIngestionMock = vi.fn();
 const executeJsonQueryMock = vi.fn();
 const decryptIngestionCredentialMock = vi.fn();
+const verifyIngestionRedirectMock = vi.fn();
 const queueDetailsMock = vi.fn();
 const getHttpClientMock = vi.fn();
 
@@ -64,6 +65,7 @@ vi.mock('../../../../src/modules/ingestion/ingestion-common', async (importOrigi
   const actual = await importOriginal<typeof import('../../../../src/modules/ingestion/ingestion-common')>();
   return {
     decryptIngestionCredential: decryptIngestionCredentialMock,
+    verifyIngestionRedirect: verifyIngestionRedirectMock,
     FEED_MAX_RESPONSE_SIZE: actual.FEED_MAX_RESPONSE_SIZE,
   };
 });
@@ -171,7 +173,7 @@ describe('Ingestion manager feed timeout behavior', () => {
     );
 
     expect(getHttpClientMock).toHaveBeenCalledWith(
-      expect.objectContaining({ timeout: 50 }),
+      expect.objectContaining({ timeout: 50, beforeRedirect: verifyIngestionRedirectMock }),
     );
   });
 
@@ -214,7 +216,7 @@ describe('Ingestion manager feed timeout behavior', () => {
       expect.objectContaining({ last_execution_date: expect.any(String) }),
     );
     expect(getHttpClientMock).toHaveBeenCalledWith(
-      expect.objectContaining({ timeout: 50 }),
+      expect.objectContaining({ timeout: 50, beforeRedirect: verifyIngestionRedirectMock }),
     );
   });
 

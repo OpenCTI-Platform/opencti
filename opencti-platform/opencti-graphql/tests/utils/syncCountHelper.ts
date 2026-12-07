@@ -68,7 +68,8 @@ export const testUpdatedCounter: Record<string, number> = {};
 testUpdatedCounter['marking-definition'] = 2;
 testUpdatedCounter.relationship = 8;
 testUpdatedCounter.campaign = 7;
-testUpdatedCounter.identity = 31;
+// 2 by audit-test: an organization administrator added then removed
+testUpdatedCounter.identity = 33;
 testUpdatedCounter.malware = 19;
 testUpdatedCounter.file = 19;
 testUpdatedCounter['intrusion-set'] = 4;
