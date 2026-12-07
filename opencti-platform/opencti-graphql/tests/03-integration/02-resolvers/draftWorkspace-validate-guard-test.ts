@@ -1,7 +1,7 @@
 import gql from 'graphql-tag';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import * as ee from '../../../src/enterprise-edition/ee';
-import { ADMIN_USER, getUserIdByEmail, testContext, USER_EDITOR, USER_PARTICIPATE, USER_SECURITY } from '../../utils/testQuery';
+import { ADMIN_USER, getOrganizationIdByName, getUserIdByEmail, TEST_ORGANIZATION, testContext, USER_EDITOR, USER_PARTICIPATE, USER_SECURITY } from '../../utils/testQuery';
 import { queryAsAdmin, queryAsAuthUser } from '../../utils/testQueryHelper';
 import { resolveUserById } from '../../../src/modules/user/user-domain';
 import type { AuthUser } from '../../../src/types/user';
@@ -9,6 +9,7 @@ import { worksForConnector } from '../../../src/domain/work';
 import { DRAFT_VALIDATION_CONNECTOR_ID } from '../../../src/modules/draftWorkspace/draftWorkspace-connector';
 import { DRAFT_STATUS_OPEN, DRAFT_STATUS_VALIDATED } from '../../../src/modules/draftWorkspace/draftStatuses';
 import { MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_EDIT, MEMBER_ACCESS_RIGHT_VIEW } from '../../../src/utils/access';
+import { reportWorkflowAsyncActionResult } from '../../../src/modules/workflow/domain/workflow-async-completion';
 
 const CREATE_DRAFT = gql`
   mutation DraftWorkspaceAdd($input: DraftWorkspaceAddInput!) {
@@ -58,6 +59,23 @@ const WORKFLOW_DEFINITION_DELETE = gql`
   }
 `;
 
+const TRIGGER_WORKFLOW_EVENT_WITH_PARAMS = gql`
+  mutation TriggerWorkflowEventWithParams($entityId: String!, $eventName: String!, $runtimeParams: JSON) {
+    triggerWorkflowEvent(entityId: $entityId, eventName: $eventName, runtimeParams: $runtimeParams) {
+      success
+      reason
+      instance { id }
+      pendingTransition { asyncActions { id } }
+    }
+  }
+`;
+
+const READ_WORKFLOW_INSTANCE = gql`
+  query WorkflowInstance($entityId: String!) {
+    workflowInstance(entityId: $entityId) { pendingStatus pendingError }
+  }
+`;
+
 const TRIGGER_WORKFLOW_EVENT = gql`
   mutation TriggerWorkflowEvent($entityId: String!, $eventName: String!) {
     triggerWorkflowEvent(entityId: $entityId, eventName: $eventName) { success newState reason }
@@ -71,6 +89,24 @@ const APPROVE_WORKFLOW = JSON.stringify({
   states: [{ statusId: 'open' }, { statusId: 'approved' }],
   transitions: [
     { from: 'open', to: 'approved', event: 'approve_event', syncActions: [{ type: 'validateDraft' }] },
+  ],
+});
+
+// An organization sharing runs first, as a background task, then validateDraft once its result is reported
+const ASYNC_APPROVE_WORKFLOW = JSON.stringify({
+  id: 'draft-validate-guard-async-workflow',
+  name: 'Draft validate guard async workflow',
+  initialState: 'open',
+  states: [{ statusId: 'open' }, { statusId: 'approved' }],
+  transitions: [
+    {
+      from: 'open',
+      to: 'approved',
+      event: 'share_and_approve_event',
+      asyncActions: [{ type: 'asyncBulkAction', params: { scope: 'KNOWLEDGE', actions: [{ type: 'SHARE' }] } }],
+      syncActions: [{ type: 'validateDraft' }],
+      requiresOrganizationInput: true,
+    },
   ],
 });
 
@@ -176,11 +212,14 @@ describe('draftWorkspaceValidate guard', () => {
   });
 
   describe('draft status edition', () => {
-    it('should refuse to set the draft status through a field patch', async () => {
-      const draftId = await createTestDraft('validateGuardStatusPatch');
+    it.each([
+      ['draft_status', DRAFT_STATUS_VALIDATED],
+      ['validation_work_id', DRAFT_VALIDATION_CONNECTOR_ID],
+    ])('should refuse to set %s through a field patch', async (key, value) => {
+      const draftId = await createTestDraft(`validateGuardPatch_${key}`);
       const result = await queryAsAuthUser(await asUser(USER_EDITOR.email), {
         query: PATCH_DRAFT,
-        variables: { id: draftId, input: [{ key: 'draft_status', value: [DRAFT_STATUS_VALIDATED] }] },
+        variables: { id: draftId, input: [{ key, value: [value] }] },
       });
       await expectRefusedAndUntouched(draftId, result.errors, 'FORBIDDEN_ACCESS');
     });
@@ -221,6 +260,37 @@ describe('draftWorkspaceValidate guard', () => {
       const result = await queryAsAdmin({ query: VALIDATE_DRAFT, variables: { id: otherDraftId } });
       expect(result.errors).toBeUndefined();
       expect((await readDraft(otherDraftId)).draft_status).toBe(DRAFT_STATUS_VALIDATED);
+    });
+  });
+
+  describe('with an async action before validateDraft', () => {
+    let draftId = '';
+
+    beforeAll(async () => {
+      const set = await queryAsAdmin({ query: WORKFLOW_DEFINITION_SET, variables: { entityType: 'DraftWorkspace', definition: ASYNC_APPROVE_WORKFLOW } });
+      expect(set.errors).toBeUndefined();
+      const published = await queryAsAdmin({ query: WORKFLOW_DEFINITION_PUBLISH, variables: { entityType: 'DraftWorkspace' } });
+      expect(published.errors).toBeUndefined();
+      // The user reporting the async result has neither BYPASS nor edit access on the draft
+      draftId = await createTestDraft('validateGuardAsyncWorkflow', membersWithEditor(MEMBER_ACCESS_RIGHT_VIEW));
+    });
+
+    it('should publish once the async result is reported, whoever reports it', async () => {
+      const organizationId = await getOrganizationIdByName(TEST_ORGANIZATION.name);
+      const triggered = await queryAsAdmin({
+        query: TRIGGER_WORKFLOW_EVENT_WITH_PARAMS,
+        variables: { entityId: draftId, eventName: 'share_and_approve_event', runtimeParams: { shareOrganizationIds: [organizationId] } },
+      });
+      const result = triggered.data?.triggerWorkflowEvent;
+      expect(result?.success, result?.reason).toBe(true);
+      expect((await readDraft(draftId)).draft_status).toBe(DRAFT_STATUS_OPEN);
+
+      await reportWorkflowAsyncActionResult(testContext, await asUser(USER_EDITOR.email), result.instance.id, result.pendingTransition.asyncActions[0].id, 'success');
+
+      const instance = await queryAsAdmin({ query: READ_WORKFLOW_INSTANCE, variables: { entityId: draftId } });
+      expect(instance.data?.workflowInstance.pendingError).toBeNull();
+      expect((await readDraft(draftId)).draft_status).toBe(DRAFT_STATUS_VALIDATED);
+      expect(await validationWorksOf(draftId)).toHaveLength(1);
     });
   });
 });

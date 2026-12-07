@@ -28,7 +28,7 @@ import {
   listDraftSightingRelations,
   listDraftContainerObjects,
   resolveIdRepresentatives,
-  validateDraftWorkspaceDirect,
+  validateDraftWorkspace,
 } from './draftWorkspace-domain';
 import { loadThroughDenormalized } from '../../resolvers/stix';
 import { INPUT_CREATED_BY } from '../../schema/general';
@@ -87,7 +87,7 @@ const draftWorkspaceResolvers: Resolvers = {
       return draftWorkspaceEditAuthorizedMembers(context, context.user, id, input);
     },
     draftWorkspaceValidate: (_, { id }, context) => {
-      return validateDraftWorkspaceDirect(context, context.user, id);
+      return validateDraftWorkspace(context, context.user, id);
     },
     draftWorkspaceDelete: (_, { id }, context) => {
       return deleteDraftWorkspace(context, context.user, id);

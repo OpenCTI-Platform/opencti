@@ -260,8 +260,10 @@ const completeWorkflowAsyncActionResult = async (
   }
   // Sharing tasks and the decision record are created as the decider, not as the completion caller.
   const actionContext = requestAccessDecider ? { ...executionContext, user: requestAccessDecider } : executionContext;
+  // Actions run as the workflow manager, as in phase 1: whoever reports the async result (worker, connector)
+  // must not change what they are allowed to do
   const workflowContext: Context = {
-    user: executionUser,
+    user: WORKFLOW_MANAGER_USER,
     ...(requestAccessDecider ? { triggeringUser: requestAccessDecider } : {}),
     entity: fullEntity ?? { id: instanceEntity.entity_id },
     context: actionContext,
@@ -274,7 +276,6 @@ const completeWorkflowAsyncActionResult = async (
       const { createListTask } = await import('../../../domain/backgroundTask-common');
       await runWorkflowBypassActions({
         ...workflowContext,
-        user: WORKFLOW_MANAGER_USER,
         __createListTask: createListTask,
         __workflowInstanceId: workflowInstanceId,
         __draftEntityIds: pendingTransition.draftEntityIds ?? [],

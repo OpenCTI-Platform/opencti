@@ -565,7 +565,7 @@ export const draftWorkspaceDeleteRelation = async (context: AuthContext, user: A
   return notify(BUS_TOPICS[ENTITY_TYPE_DRAFT_WORKSPACE].EDIT_TOPIC, draftUpdated, executionUser);
 };
 
-// Only validateDraftWorkspace writes them, when it publishes the draft
+// Only publishDraftWorkspace writes them
 const DRAFT_VALIDATION_KEYS = ['draft_status', 'validation_work_id'];
 
 export const draftWorkspaceEditField = async (context: AuthContext, user: AuthUser, draftId: string, input: EditInput[]) => {
@@ -747,9 +747,7 @@ export const buildDraftValidationBundle = async (context: AuthContext, user: Aut
   return buildStixBundle([...createStixEntities, ...deleteStixEntitiesModified, ...updateStixEntitiesWithPatch]);
 };
 
-// Publishes the draft. Called as is only by the workflow validateDraft action: every other caller goes through
-// validateDraftWorkspaceDirect.
-export const validateDraftWorkspace = async (context: AuthContext, user: AuthUser, draft_id: string) => {
+const publishDraftWorkspace = async (context: AuthContext, user: AuthUser, draft_id: string) => {
   const draftWorkspace = await checkAndReturnDraft(context, user, draft_id);
   if (!hasDraftEditAccess(user, draftWorkspace) || !isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNDELETE)) {
     throw ForbiddenAccess();
@@ -781,14 +779,18 @@ export const validateDraftWorkspace = async (context: AuthContext, user: AuthUse
   return work;
 };
 
-// Validation asked by a user (draftWorkspaceValidate). While a draft workflow is published, only the workflow
-// transition carrying the validateDraft action publishes a draft: that action calls validateDraftWorkspace.
-export const validateDraftWorkspaceDirect = async (context: AuthContext, user: AuthUser, draftId: string) => {
-  if (await hasPublishedWorkflowDefinition(context, user, ENTITY_TYPE_DRAFT_WORKSPACE)) {
+// Validation asked by a user (draftWorkspaceValidate). While a draft workflow is published, only its transition
+// carrying the validateDraft action publishes a draft. Checked as SYSTEM_USER: the caller's read rights never
+// turn a published workflow into "no workflow".
+export const validateDraftWorkspace = async (context: AuthContext, user: AuthUser, draftId: string) => {
+  if (await hasPublishedWorkflowDefinition(context, SYSTEM_USER, ENTITY_TYPE_DRAFT_WORKSPACE)) {
     throw FunctionalError('This draft must be approved through the draft workflow', { draftId });
   }
-  return validateDraftWorkspace(context, user, draftId);
+  return publishDraftWorkspace(context, user, draftId);
 };
+
+// For the workflow validateDraft action only: the published workflow already decided the validation
+export const publishDraftWorkspaceFromWorkflow = publishDraftWorkspace;
 
 export const listDraftContainerObjects = async (context: AuthContext, user: AuthUser, args: { draftId: string; containerId: string }) => {
   const { draftId, containerId } = args;
