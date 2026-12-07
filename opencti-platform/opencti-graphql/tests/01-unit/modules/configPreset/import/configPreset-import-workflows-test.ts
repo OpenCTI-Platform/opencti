@@ -51,7 +51,7 @@ describe('Workflows import (registry)', () => {
     expect(importConfigPresetWorkflow).toHaveBeenCalledWith(context, user, workflow(), {
       mode: ConfigImportMode.Overwrite,
       dryRun: true,
-      plannedIds: new Set([TEMPLATE]),
+      plannedIds: new Set([TEMPLATE, COPIED_GROUP]),
       targets: new Map([[GROUP, COPIED_GROUP]]),
     });
     expect(result).toMatchObject({ label: 'Report', translatable: false, status: 'overwritten', exists: true, conflict: true });

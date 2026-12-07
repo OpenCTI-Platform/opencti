@@ -44,8 +44,12 @@ const workflowItems = async (context: AuthContext): Promise<ConfigPresetItemDefi
   });
 };
 
-// The standard ids the earlier items of a dry run create: the bundle id of a status template, a group, a role or a marking is its standard id
-const plannedIdsOf = (plan: ConfigPresetImportPlan) => new Set([...plan.created].map((key) => key.slice(key.indexOf('/') + 1)));
+// The standard ids the earlier items of a dry run create: the bundle id of a status template, a group, a role or a marking is its standard id,
+// and a group imported as a copy is written under the standard id of its copy
+const plannedIdsOf = (plan: ConfigPresetImportPlan) => new Set([
+  ...[...plan.created].map((key) => key.slice(key.indexOf('/') + 1)),
+  ...[...configPresetTargets(plan, GROUPS_FAMILY_ID).values()].filter((target): target is string => !!target),
+]);
 
 const workflowsImporter: ConfigPresetImporter = {
   compute: async (context, user, item, plan, mode): Promise<ConfigPresetComputedItem> => {

@@ -573,7 +573,7 @@ const Workflow = ({
                     {migrateLabel}
                   </Button>
                 )}
-                <WorkflowConfigPresetActions entityType={entityType} scope={scope} hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion} onImported={onRefetch} />
+                <WorkflowConfigPresetActions key="config-preset-actions" entityType={entityType} scope={scope} hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion} onImported={onRefetch} />
               </Panel>
             ) : (
               <Panel
@@ -617,7 +617,7 @@ const Workflow = ({
                 >
                   {t_i18n('Restore published version')}
                 </Button>
-                <WorkflowConfigPresetActions entityType={entityType} scope={scope} hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion} onImported={onRefetch} />
+                <WorkflowConfigPresetActions key="config-preset-actions" entityType={entityType} scope={scope} hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion} onImported={onRefetch} />
               </Panel>
             )}
           </ReactFlow>

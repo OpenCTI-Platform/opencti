@@ -1212,6 +1212,36 @@ export const setWorkflowDefinition = async (
   return result;
 };
 
+// Saves and publishes the definition under one status lock, so no other save lands in between. A refused publish puts back
+// the draft, history and name the workflow had, or removes the one it created, then throws the refusal.
+export const saveAndPublishWorkflowDefinition = async (
+  context: AuthContext,
+  user: AuthUser,
+  entityType: string,
+  definition: string,
+  scope: StatusScope = StatusScope.Global,
+): Promise<EntitySettingWithWorkflowResponse> => {
+  assertScopeAllowed(entityType, scope);
+  return withWorkflowStatusLock(entityType, async () => {
+    const entitySetting = await getWorkflowConfig(context, user, entityType);
+    const existingDefinitionId = entitySetting ? resolveScopedDefinitionId(entitySetting, scope) : undefined;
+    const previous = existingDefinitionId
+      ? await storeLoadById(bypassDraftContext(context), bypassDraftUser(user), existingDefinitionId, ENTITY_TYPE_WORKFLOW_DEFINITION) as WorkflowDefinitionEntity | undefined
+      : undefined;
+    const saved = await saveWorkflowDraftUnderLock(context, user, entityType, definition, scope);
+    try {
+      return await publishWorkflowDraftUnderLock(context, user, entityType, scope);
+    } catch (error) {
+      try {
+        await rollbackFailedMigration(context, user, entityType, scope, saved.draftVersionId, previous);
+      } catch (rollbackError) {
+        logApp.error('Failed to roll back a workflow whose publish failed', { cause: rollbackError, entityType, scope });
+      }
+      throw error;
+    }
+  });
+};
+
 // Unlinks the scope's workflow definition from the entity setting. The caller holds the status lock.
 const unlinkWorkflowDefinitionUnderLock = async (
   context: AuthContext,
