@@ -124,6 +124,26 @@ describe('SearchInput (top bar) pages dropdown', () => {
     expect(screen.getByRole('combobox')).toHaveValue('imp');
   });
 
+  it('puts a pre-selected "Go to" row first for an id, the "Search" row second runs a plain search', async () => {
+    const id = 'relationship--8f5a1b2c-3d4e-4f60-a7b8-c9d0e1f2a3b4';
+    const { onSubmit, user } = setup();
+    await user.click(screen.getByRole('combobox'));
+    await user.paste(id);
+
+    const options = screen.getAllByRole('option');
+    expect(options[0]).toHaveTextContent(`Go to: ${id}`);
+    expect(options[1]).toHaveTextContent(`Search: ${id}`);
+    expect(screen.getByRole('combobox')).toHaveAttribute('aria-activedescendant', 'nav-search-suggestions-option-0');
+
+    // Enter on "Go to" can open the page directly
+    await user.keyboard('{Enter}');
+    expect(onSubmit).toHaveBeenLastCalledWith(id, false, undefined, expect.any(Function));
+
+    // Enter on "Search": no page opened directly
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}');
+    expect(onSubmit).toHaveBeenLastCalledWith(id, false, undefined);
+  });
+
   it('empties the field when a page row is clicked', async () => {
     const { user } = setup();
     await user.type(screen.getByRole('combobox'), 'imp');

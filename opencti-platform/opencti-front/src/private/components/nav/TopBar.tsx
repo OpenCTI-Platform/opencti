@@ -191,13 +191,13 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
     }
     // An id is opened directly when found (exact match), otherwise it is searched as any keyword
     const id = searchKeyword.trim();
-    if (isAnId(id)) {
+    if (openPage && isAnId(id)) {
       const data = await fetchQuery(stixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery, { id })
         .toPromise()
         .catch(() => null) as StixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery$data | null;
       const node = data?.stixObjectOrStixRelationship;
       const link = node ? computeLink(node) : undefined;
-      if (link && openPage) {
+      if (link) {
         openPage(link);
         return;
       }

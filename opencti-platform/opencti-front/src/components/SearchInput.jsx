@@ -27,6 +27,7 @@ import { NLQ_INTENT } from '../private/components/common/ai/AINLQ';
 import { useChatbot } from '../private/components/chatbox/ChatbotContext';
 import { hexToRGB } from '../utils/Colors';
 import { isImeComposing } from '../utils/domEvent';
+import { isAnId } from '../utils/SearchUtils';
 import NavSearchSuggestions, { NAV_SEARCH_LISTBOX_ID, navSearchOptionId } from '../private/components/search/NavSearchSuggestions';
 
 const MODE_SEARCH = 'search';
@@ -57,11 +58,13 @@ const SearchInput = (props) => {
     pagesOnly = false,
     ...otherProps
   } = props;
-  // Dropdown rows: the "Search" row is first (0) unless pages only, then pages follow.
-  const firstPageRow = pagesOnly ? 0 : 1;
   const [displayEEDialog, setDisplayEEDialog] = useState(false);
   const [displayCGUDialog, setDisplayCGUDialog] = useState(false);
   const [searchValue, setSearchValue] = useState(keyword);
+  // Dropdown rows: "Go to" (an id typed), then "Search" (unless pages only), then pages.
+  const showGoToRow = !pagesOnly && isAnId(searchValue?.trim() ?? '');
+  const searchRow = showGoToRow ? 1 : 0;
+  const firstPageRow = searchRow + (pagesOnly ? 0 : 1);
 
   // Pages dropdown of the top bar: opened by typing, row -1 = nothing highlighted (Enter runs the classic search).
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
@@ -224,9 +227,14 @@ const SearchInput = (props) => {
       }
     : {};
 
+  // A classic search, even for an id: no page opened directly
   const handleSearchRow = () => {
     closeSuggestions();
-    // A search can open a page directly (an id found), as a picked page
+    if (typeof onSubmit === 'function') onSubmit(searchValue, false, undefined);
+  };
+  // Opens the page of the id, as a picked page (falls back to a search when nothing is found)
+  const handleGoToRow = () => {
+    closeSuggestions();
     if (typeof onSubmit === 'function') onSubmit(searchValue, false, undefined, handleSelectPage);
   };
   // A page was picked: the field did its job, so it is emptied (a classic search keeps its keyword visible instead).
@@ -254,7 +262,7 @@ const SearchInput = (props) => {
     const { value } = event.target;
     // preventDefault also tells the library field to skip its own Enter / Escape handling
     if (showSuggestions) {
-      const rows = suggestionsRef.current.length + firstPageRow; // the "Search" row (0, unless pages only) + pages
+      const rows = suggestionsRef.current.length + firstPageRow; // the "Go to" and "Search" rows + pages
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         if (rows === 0) return;
@@ -267,7 +275,12 @@ const SearchInput = (props) => {
         closeSuggestions();
         return;
       }
-      // Row 0 is "Search" (unless pages only): it falls through to the classic Enter submit below.
+      // The "Search" row of an id must not open its page; "Go to" falls through to the Enter submit below.
+      if (event.key === 'Enter' && showGoToRow && activeIndex === searchRow) {
+        event.preventDefault();
+        handleSearchRow();
+        return;
+      }
       const page = event.key === 'Enter' ? suggestionsRef.current[activeIndex - firstPageRow] : undefined;
       if (page) {
         event.preventDefault();
@@ -430,9 +443,11 @@ const SearchInput = (props) => {
               anchorEl={fieldContainerRef.current}
               activeIndex={activeIndex}
               showSearchRow={!pagesOnly}
+              showGoToRow={showGoToRow}
               itemsRef={suggestionsRef}
               onPageClick={handlePageClick}
               onSearch={handleSearchRow}
+              onGoTo={handleGoToRow}
             />
           )}
         </div>
