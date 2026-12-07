@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import type { GraphQLError } from 'graphql';
+import { HeaderMap } from '@apollo/server';
 import { ForbiddenAccess } from '../../../src/config/errors';
 
 vi.mock('../../../src/graphql/schema', () => ({
@@ -35,18 +36,27 @@ interface GraphqlSecurityConfig {
   playgroundEnabled?: boolean;
   introspectionDisabled?: boolean;
   secureByDefault?: boolean;
+  csrfPrevention?: boolean;
   config?: Record<string, boolean>;
 }
 
 // The GraphQL protections are read once, when the module is loaded:
 // reload it with the given resolved configuration.
-const loadGraphql = async ({ armorDisabled = false, playgroundEnabled = false, introspectionDisabled = true, secureByDefault = false, config = {} }: GraphqlSecurityConfig) => {
+const loadGraphql = async ({
+  armorDisabled = false,
+  playgroundEnabled = false,
+  introspectionDisabled = true,
+  secureByDefault = false,
+  csrfPrevention = false,
+  config = {},
+}: GraphqlSecurityConfig) => {
   vi.resetModules();
   vi.doMock('../../../src/config/conf', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/config/conf')>();
     return {
       ...actual,
       GRAPHQL_ARMOR_DISABLED: armorDisabled,
+      GRAPHQL_CSRF_PREVENTION_ENABLED: csrfPrevention,
       GRAPHQL_SECURE_BY_DEFAULT: secureByDefault,
       PLAYGROUND_ENABLED: playgroundEnabled,
       PLAYGROUND_INTROSPECTION_DISABLED: introspectionDisabled,
@@ -93,6 +103,26 @@ const subscribe = async (options: Awaited<ReturnType<typeof loadSubscriptionServ
   }
   return { execArgs: result };
 };
+
+// A POST request as the express integration hands it to Apollo, after graphql-upload has parsed a multipart body.
+// It does not go through the express middlewares (graphql-upload, cors): GET is refused by them before Apollo.
+const executeHttp = async (apolloServer: Awaited<ReturnType<typeof loadApolloServer>>, headers: Record<string, string>) => {
+  const response = await apolloServer.executeHTTPGraphQLRequest({
+    httpGraphQLRequest: {
+      method: 'POST',
+      headers: new HeaderMap(Object.entries(headers)),
+      search: '',
+      body: { query: '{ node { name } }', variables: {} },
+    },
+    context: async () => ({ user: { id: 'user' } }),
+  });
+  await apolloServer.stop();
+  const body = response.body.kind === 'complete' ? response.body.string : '';
+  return { status: response.status ?? 200, body };
+};
+
+const MULTIPART = { 'content-type': 'multipart/form-data; boundary=opencti' };
+const CSRF_ERROR = 'This operation has been blocked as a potential Cross-Site Request Forgery (CSRF).';
 
 const deepQuery = (depth: number) => `{ node { ${'parent { '.repeat(depth)}name${' }'.repeat(depth)} } }`;
 const directivesQuery = (count: number) => `{ node { ${'name @include(if: true) '.repeat(count)}} }`;
@@ -336,6 +366,46 @@ describe('GraphQL security', () => {
       const { execArgs, errors } = await subscribe(options, '{ node { name } }');
       expect(errors).toBeUndefined();
       expect(execArgs).toMatchObject({ contextValue: { user: { id: 'user' } } });
+    });
+  });
+  describe('CSRF prevention', () => {
+    it('should accept a multipart request without a preflight header when disabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: false });
+      const { status, body } = await executeHttp(apolloServer, MULTIPART);
+      expect(status).toBe(200);
+      expect(body).toContain('"name":"node"');
+    });
+
+    it('should reject a multipart request without a preflight header when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status, body } = await executeHttp(apolloServer, MULTIPART);
+      expect(status).toBe(400);
+      expect(body).toContain(CSRF_ERROR);
+    });
+
+    it('should accept a multipart request with apollo-require-preflight when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status } = await executeHttp(apolloServer, { ...MULTIPART, 'apollo-require-preflight': 'true' });
+      expect(status).toBe(200);
+    });
+
+    it('should accept a multipart request with x-apollo-operation-name when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status } = await executeHttp(apolloServer, { ...MULTIPART, 'x-apollo-operation-name': 'Upload' });
+      expect(status).toBe(200);
+    });
+
+    it('should accept a JSON request without a preflight header when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status } = await executeHttp(apolloServer, { 'content-type': 'application/json' });
+      expect(status).toBe(200);
+    });
+
+    it('should reject a text/plain request without a preflight header when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status, body } = await executeHttp(apolloServer, { 'content-type': 'text/plain' });
+      expect(status).toBe(400);
+      expect(body).toContain(CSRF_ERROR);
     });
   });
 });

@@ -167,6 +167,21 @@ Variables:
 
 The platform identifies a report by its name and publication date. If a report with the same name (case-insensitive, ignoring leading and trailing spaces) and the same `published` date already exists, the mutation does not create a second one. It updates the existing report with your input, within the limits of your confidence level, and returns it. If you cannot access that existing report, the mutation fails.
 
+### Upload a file
+
+A mutation that takes a file, such as `uploadImport`, is sent as a `multipart/form-data` request, not as a JSON body: the `operations` part holds the query, with `null` in place of the file, the `map` part tells which variable each file goes to, then come the files. The `uploadImport` mutation of this example needs the `Import knowledge` capability.
+
+```bash
+curl -X POST "$OPENCTI_URL/graphql" \
+  -H "Authorization: Bearer $OPENCTI_TOKEN" \
+  -H "apollo-require-preflight: true" \
+  -F operations='{"query": "mutation UploadImport($file: Upload!) { uploadImport(file: $file) { id } }", "variables": {"file": null}}' \
+  -F map='{"0": ["variables.file"]}' \
+  -F 0=@report.pdf
+```
+
+Always send the `apollo-require-preflight: true` header (any non-empty value works, as does an `x-apollo-operation-name` header) with a multipart request. A web browser sends a `multipart/form-data` request to another site without asking it first, but never a request with such a custom header: when the GraphQL CSRF prevention is enabled (`app:graphql:csrf_prevention:enabled`, see the [configuration](../deployment/configuration.md)), the platform refuses a multipart request without it, to block cross-site request forgery. The OpenCTI interface sends `x-apollo-operation-name` and the Python client (`pycti`) sends `apollo-require-preflight`.
+
 
 
 <a id="understand-graphql-section"></a>
