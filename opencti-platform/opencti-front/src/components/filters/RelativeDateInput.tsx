@@ -20,6 +20,28 @@ interface RelativeDateInputProps {
   setDateInput: (value: string[]) => void;
 }
 
+interface PickerOpenButtonProps {
+  onClick?: React.MouseEventHandler<HTMLButtonElement>;
+  disabled?: boolean;
+  'aria-label'?: string;
+  edge?: unknown;
+  children?: React.ReactNode;
+}
+
+/** The calendar button of both modes: the free-text field's end adornment, and the native
+ * picker's open button (in place of MUI's, whose edge margin and size put its icon elsewhere in
+ * the field), so the From and To icons line up whichever mode each field is in. */
+const PickerOpenButton: FunctionComponent<PickerOpenButtonProps> = ({ edge: _edge, children, onClick, disabled, ...props }) => (
+  <IconButton
+    {...props}
+    size="md"
+    priority="tertiary"
+    disabled={disabled}
+    onClick={onClick}
+    icon={<CalendarIcon fontSize="medium" />}
+  />
+);
+
 const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
   filter,
   filterKey,
@@ -141,6 +163,7 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
         <DateTimePicker
           label={label}
           value={new Date(committedValue)}
+          slots={{ openPickerButton: PickerOpenButton }}
           onChange={(value) => {
             pendingDate.current = value && !Number.isNaN(value.getTime()) ? value : null;
           }}
@@ -206,12 +229,9 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
         slotProps={{
           input: {
             endAdornment: (
-              <IconButton
-                size="md"
-                priority="tertiary"
+              <PickerOpenButton
                 onClick={() => setIsDatePickerOpen(true)}
                 aria-label="open date picker"
-                icon={<CalendarIcon fontSize="medium" />}
               />
             ),
           },
