@@ -51,6 +51,18 @@ Applies to: `opencti_queue_consumers`
 |:---|:---|:---|
 | `connector_type` | The connector type declared on the push queue. Queues without a declared type are reported as `UNKNOWN`. | `EXTERNAL_IMPORT`, `INTERNAL_ENRICHMENT`, `INTERNAL_IMPORT_FILE`, `INTERNAL_EXPORT_FILE` |
 
+### Dependency Outage Logs
+
+The dependency checks log an outage as one event rather than one error per failed check. The health endpoint and `opencti_dependency_up` still report the result of every check.
+
+| Level | Message | When | Fields |
+|:---|:---|:---|:---|
+| `error` | `[HEALTH] Dependency check failed` | A reachable dependency fails a check, or a dependency is already unreachable at the first check after startup. | `dependency`, `cause` |
+| `warn` | `[HEALTH] Dependency still unreachable` | Every 5 minutes while the dependency stays unreachable. | `dependency`, `cause`, `outageDurationMs`, `failedChecks` |
+| `info` | `[HEALTH] Dependency reachable again` | The first successful check after an outage. | `dependency`, `outageDurationMs`, `failedChecks` |
+
+The other failed checks of an outage are logged at `debug` with the same message as the `error`, so filter on the level as well as the message when you build alerts on these logs. Each node runs its own checks, so a dependency that is down for the whole cluster gives one `error` per node.
+
 ## Metric Attributes
 
 Metrics exported by OpenCTI include various attributes (labels) to provide granular context.

@@ -20,6 +20,7 @@ import { convertAuthorizedMembers, convertUser } from '../../../../utils/edition
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import useGranted, { SETTINGS_SETACCESSES } from '../../../../utils/hooks/useGranted';
 import CreatorField from '../../common/form/CreatorField';
+import PublicSharingUserMissingAlert from '../PublicSharingUserMissingAlert';
 
 interface TaxiiCollectionCreationForm {
   restricted_members: FieldOption[] | null;
@@ -214,6 +215,9 @@ const TaxiiCollectionEditionContainer: FunctionComponent<{ taxiiCollection: Taxi
                       optimisticUpdater: undefined,
                       updater: undefined,
                     });
+                  } else if (!userId) {
+                    // A public collection keeps its public user: the backend refuses to clear it, so the stored one is shown back
+                    setFieldValue('taxii_public_user_id', initialValues.taxii_public_user_id);
                   } else {
                     handleSubmitField('taxii_public_user_id', userId);
                   }
@@ -221,6 +225,7 @@ const TaxiiCollectionEditionContainer: FunctionComponent<{ taxiiCollection: Taxi
               />
             )}
           </Alert>
+          {taxiiCollection.taxii_public && !taxiiCollection.taxii_public_user_id && <PublicSharingUserMissingAlert />}
           <Box sx={{ display: 'flex', alignItems: 'center', marginTop: '20px' }}>
             <FormControlLabel
               control={<Switch defaultChecked={!!initialValues.include_inferences} />}
@@ -261,6 +266,7 @@ const TaxiiCollectionEditionFragment = createFragmentContainer(
         description
         filters
         taxii_public
+        taxii_public_user_id
         taxii_public_user {
           id
           entity_type

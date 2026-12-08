@@ -1,14 +1,23 @@
 import { Disposable, getRequest, GraphQLTaggedNode, IEnvironment, MutationConfig, MutationParameters, PayloadError } from 'relay-runtime';
 import { useMutation, UseMutationConfig } from 'react-relay';
-import { ReactNode, useCallback } from 'react';
+import { ReactNode, useCallback, useContext } from 'react';
 import { MESSAGING$, relayErrorHandling } from '../../relay/environment';
 import { RelayError } from '../../relay/relayTypes';
 import { useDeferredCreation } from './useDeferredCreation';
+import { CreationFeedbackContext } from './useCreationFeedback';
 
 // A creation mutation has a `<type>Add` root field. The other mutations a creation dialog can send (e.g. Ask AI) are not deferred.
 const isCreationMutation = (query: GraphQLTaggedNode) => {
   const [root] = getRequest(query).operation.selections;
   return root !== undefined && 'name' in root && root.name.endsWith('Add');
+};
+
+// The id of the object a creation mutation returns, e.g. `channelAdd { id }`
+const createdObjectId = (query: GraphQLTaggedNode, response: unknown): string | undefined => {
+  const [root] = getRequest(query).operation.selections;
+  if (!root || !('name' in root)) return undefined;
+  const created = (response as Record<string, { id?: string } | null> | null)?.[root.alias ?? root.name];
+  return created?.id;
 };
 
 export interface UsiApiMutationOptions {
@@ -31,6 +40,7 @@ const useApiMutation = <T extends MutationParameters>(
   options?: UsiApiMutationOptions,
 ): [(args: UseMutationConfig<T>) => void, boolean] => {
   const { isDeferredMode, captureInput } = useDeferredCreation();
+  const { confirmsCreation } = useContext(CreationFeedbackContext);
   const [commit, inFlight] = useMutation(query, fn);
   const commitWithError = useCallback((args: UseMutationConfig<T>) => {
     if (isDeferredMode && isCreationMutation(query)) {
@@ -64,10 +74,20 @@ const useApiMutation = <T extends MutationParameters>(
       },
       onCompleted: (response: T['response'], errors: PayloadError[] | null) => {
         if (args.onCompleted) args.onCompleted(response, errors);
-        if (options?.successMessage) MESSAGING$.notifySuccess(options.successMessage);
+        const { successMessage } = options ?? {};
+        if (!successMessage) return;
+        const createdId = confirmsCreation && isCreationMutation(query) ? createdObjectId(query, response) : undefined;
+        if (!createdId) {
+          MESSAGING$.notifySuccess(successMessage);
+          return;
+        }
+        // The creation forms give the created object to the view after their updater: the view is asked once it has it
+        setTimeout(() => {
+          if (!confirmsCreation?.(createdId)) MESSAGING$.notifySuccess(successMessage);
+        }, 0);
       },
     });
-  }, [commit, query, isDeferredMode, captureInput]);
+  }, [commit, query, isDeferredMode, captureInput, confirmsCreation]);
   return [commitWithError, inFlight];
 };
 

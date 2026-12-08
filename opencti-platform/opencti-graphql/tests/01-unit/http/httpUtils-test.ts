@@ -238,6 +238,40 @@ describe('buildHelmetParameters with the HTTP switch only', () => {
   });
 });
 
+describe('buildHelmetParameters with an XTM Hub on another port', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const connectSrcOf = (helmetParam: ReturnType<typeof buildDefaultHelmetParameters>) => {
+    return (helmetParam.contentSecurityPolicy as { directives: Record<string, unknown> }).directives.connectSrc;
+  };
+
+  it('should add the origin of an XTM Hub on HTTPS', () => {
+    vi.spyOn(httpConfig, 'isUnsecureHttpResourceAllowed').mockReturnValue(false);
+    vi.spyOn(httpConfig, 'getXtmHubOriginWithPort').mockReturnValue('https://hub.example.com:8443');
+    [buildPublicHelmetParameters(), buildDefaultHelmetParameters()].forEach((helmetParam) => {
+      expect(connectSrcOf(helmetParam)).toStrictEqual(["'self'", 'wss://*', 'data:', 'https://*', 'https://hub.example.com:8443']);
+    });
+  });
+
+  it('should add the origin of an XTM Hub on HTTP when HTTP resources are allowed', () => {
+    vi.spyOn(httpConfig, 'isUnsecureHttpResourceAllowed').mockReturnValue(true);
+    vi.spyOn(httpConfig, 'getXtmHubOriginWithPort').mockReturnValue('http://localhost:3000');
+    [buildPublicHelmetParameters(), buildDefaultHelmetParameters()].forEach((helmetParam) => {
+      expect(connectSrcOf(helmetParam)).toStrictEqual(["'self'", 'wss://*', 'data:', 'https://*', 'http://*', 'ws://*', 'http://localhost:3000']);
+    });
+  });
+
+  it('should not add the origin of an XTM Hub on HTTP when HTTP resources are forbidden', () => {
+    vi.spyOn(httpConfig, 'isUnsecureHttpResourceAllowed').mockReturnValue(false);
+    vi.spyOn(httpConfig, 'getXtmHubOriginWithPort').mockReturnValue('http://localhost:3000');
+    [buildPublicHelmetParameters(), buildDefaultHelmetParameters()].forEach((helmetParam) => {
+      expect(connectSrcOf(helmetParam)).toStrictEqual(["'self'", 'wss://*', 'data:', 'https://*']);
+    });
+  });
+});
+
 describe('httpUtils: buildRateLimiter configuration tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();

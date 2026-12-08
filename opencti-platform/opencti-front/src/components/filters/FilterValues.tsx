@@ -82,6 +82,8 @@ const FilterValues: FunctionComponent<FilterValuesProps> = ({
   const filterValues = currentFilter.values;
   const isOperatorNil = ['nil', 'not_nil'].includes(filterOperator ?? 'eq');
   const isOperatorChange = ['has_changed', 'not_has_changed'].includes(filterOperator ?? 'eq');
+  // A hook: called on every render, before the special cases below return early.
+  const filterDefinition = useFilterDefinition(filterKey, entityTypes);
   const deactivatePopoverMenu = !isFilterEditable(filtersRestrictions, filterKey, filterValues) || !isReadWriteFilter;
 
   const buttonStyles = {
@@ -159,7 +161,6 @@ const FilterValues: FunctionComponent<FilterValuesProps> = ({
   }
 
   // general cases
-  const filterDefinition = useFilterDefinition(filterKey, entityTypes);
 
   // generic nested keys (e.g. coverage_information): one operator per sub-filter, shown in the definition order
   if (isGenericNestedFilterDefinition(filterDefinition)) {

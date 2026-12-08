@@ -11,18 +11,25 @@ const UNITS = [
 ];
 
 /**
- * Text of the maximum lifetime of a session (app:session_max_lifetime, in ms), as shown in the authentication settings.
- * The value comes from the platform configuration and must be shown exactly: it is written in the largest unit
- * it is a whole number of (7 days, 12 hours, 90 seconds), in seconds otherwise (1.5 seconds), never rounded.
+ * Text of a duration of the platform configuration (in ms), as shown in the authentication settings.
+ * The value must be shown exactly: it is written in the largest unit it is a whole number of
+ * (7 days, 12 hours, 90 seconds), in seconds otherwise (1.5 seconds, 0 seconds), never rounded.
+ */
+export const formatConfigDuration = (duration: number, t_i18n: (key: string) => string) => {
+  const unit = duration > 0 ? UNITS.find(({ duration: unitDuration }) => duration % unitDuration === 0) : undefined;
+  if (unit) {
+    const value = duration / unit.duration;
+    return `${value} ${t_i18n(value === 1 ? unit.one : unit.many)}`;
+  }
+  return `${duration / ONE_SECOND} ${t_i18n('seconds')}`;
+};
+
+/**
+ * Text of the maximum lifetime of a session (app:session_max_lifetime, in ms): none when not set.
  */
 export const formatSessionMaxLifetime = (maxLifetime: number, t_i18n: (key: string) => string) => {
   if (maxLifetime <= 0) {
     return t_i18n('Unlimited');
   }
-  const unit = UNITS.find(({ duration }) => maxLifetime % duration === 0);
-  if (unit) {
-    const value = maxLifetime / unit.duration;
-    return `${value} ${t_i18n(value === 1 ? unit.one : unit.many)}`;
-  }
-  return `${maxLifetime / ONE_SECOND} ${t_i18n('seconds')}`;
+  return formatConfigDuration(maxLifetime, t_i18n);
 };

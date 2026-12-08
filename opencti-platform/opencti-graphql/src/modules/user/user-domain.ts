@@ -30,7 +30,7 @@ import {
 } from '../../config/errors';
 import { checkDateDisplayInput } from '../../utils/dateDisplay';
 import { ipMatchesWhitelist, isUserExcluded } from '../../http/ipWhitelistMiddleware';
-import { getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
+import { addCacheForEntity, getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import { checkApiBasicAuthAllowed, checkApiBasicAuthTwoFactor, warnApiBasicAuthTwoFactor } from './user-basic-auth';
 import { elLoadBy, elRawDeleteByQuery, elRawUpdateByQuery } from '../../database/engine';
 import { createEntity, createRelation, deleteElementById, deleteRelationsByFromAndTo, patchAttribute, updateAttribute, updatedInputsToData } from '../../database/middleware';
@@ -201,6 +201,18 @@ const BASIC = 'Basic ';
 const PLATFORM_ORGANIZATION = 'settings_platform_organization';
 const PROTECTED_USER_ATTRIBUTES = [apiTokens.name, 'external'];
 const PROTECTED_EXTERNAL_ATTRIBUTES = ['user_email', 'user_name'];
+
+type UserAuditTarget = Pick<AuthUser, 'name' | 'user_email' | 'user_service_account'>;
+
+const userAuditLabel = (targetUser: UserAuditTarget) => {
+  if (ENABLED_DEMO_MODE) {
+    return REDACTED_USER.user_email;
+  }
+  return targetUser.user_service_account ? targetUser.name : targetUser.user_email;
+};
+
+const userAuditEntityName = (targetUser: Pick<UserAuditTarget, 'name'>) => (ENABLED_DEMO_MODE ? REDACTED_USER.name : targetUser.name);
+
 const ME_USER_MODIFIABLE_ATTRIBUTES = [
   'user_email',
   'user_name',
@@ -697,14 +709,14 @@ export const assignOrganizationToUser = async (context: AuthContext, user: AuthU
 
   const input = { fromId: userId, toId: organizationId, relationship_type: RELATION_PARTICIPATE_TO };
   const created = await createRelation(context, user, input);
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : created.from.user_email;
+  const actionUserName = userAuditLabel(targetUser);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `adds ${created.toType} \`${extractEntityRepresentativeName(created.to)}\` to user \`${actionEmail}\``,
-    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, input },
+    message: `adds ${created.toType} \`${extractEntityRepresentativeName(created.to)}\` to user \`${actionUserName}\``,
+    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(targetUser), input },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, targetUser, user);
 };
@@ -1101,7 +1113,7 @@ export const sendEmailToUser = async (context: AuthContext, user: AuthUser, inpu
     context_data: {
       id: targetUser.id,
       entity_type: ENTITY_TYPE_USER,
-      entity_name: targetUser.name,
+      entity_name: userAuditEntityName(targetUser),
       input: {
         ...input,
         to: targetUser.user_email,
@@ -1221,14 +1233,14 @@ const createUser = async (context: AuthContext, user: AuthUser, newUser: AddUser
   await Promise.all(relationGroups.map((relation) => createRelation(context, user, relation)));
   // Audit log
   if (isCreation) {
-    const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : newUser.user_email;
+    const actionUserName = userAuditLabel(element);
     await publishUserAction({
       user,
       event_type: 'mutation',
       event_scope: 'create',
       event_access: 'administration',
-      message: `creates user \`${actionEmail}\``,
-      context_data: { id: element.id, entity_type: ENTITY_TYPE_USER, input: newUser },
+      message: `creates user \`${actionUserName}\``,
+      context_data: { id: element.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(element), input: newUser },
     });
   }
 
@@ -1511,14 +1523,14 @@ export const userEditField = async (context: AuthContext, user: AuthUser, userId
   const auditedInputs = inputs.filter((i) => i.key !== 'password_history');
   const input = updatedInputsToData(element, auditedInputs);
   const personalUpdate = user.id === userId;
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : element.user_email;
+  const actionUserName = userAuditLabel(element);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `updates \`${auditedInputs.map((i) => i.key).join(', ')}\` for ${personalUpdate ? '`themselves`' : `user \`${actionEmail}\``}`,
-    context_data: { id: userId, entity_type: ENTITY_TYPE_USER, input },
+    message: `updates \`${auditedInputs.map((i) => i.key).join(', ')}\` for ${personalUpdate ? '`themselves`' : `user \`${actionUserName}\``}`,
+    context_data: { id: userId, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(element), input },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, user);
 };
@@ -1763,14 +1775,14 @@ export const userDelete = async (context: AuthContext, user: AuthUser, userId: s
   await deleteAllIngestionDeduplicationRulesForUser(context, user, userId);
 
   const deleted = await deleteElementById<StoreEntityUser>(context, user, userId, ENTITY_TYPE_USER);
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : deleted.user_email;
+  const actionUserName = userAuditLabel(deleted);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'delete',
     event_access: 'administration',
-    message: `deletes user \`${actionEmail}\``,
-    context_data: { id: userId, entity_type: ENTITY_TYPE_USER, input: deleted },
+    message: `deletes user \`${actionUserName}\``,
+    context_data: { id: userId, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(deleted), input: deleted },
   });
   await killUserSessions(userId);
   await notify(BUS_TOPICS[ENTITY_TYPE_USER].DELETE_TOPIC, deleted, user);
@@ -1819,14 +1831,14 @@ export const userAddRelation = async (context: AuthContext, user: AuthUser, user
   checkOrgaAdminCanManageUserRelation(user, input.relationship_type, input.toId);
   const finalInput = R.assoc('fromId', userId, input);
   const relationData = await createRelation(context, user, finalInput);
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : userData.user_email;
+  const actionUserName = userAuditLabel(userData);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `adds ${relationData.toType} \`${extractEntityRepresentativeName(relationData.to)}\` for user \`${actionEmail}\``,
-    context_data: { id: userData.id, entity_type: ENTITY_TYPE_USER, input: finalInput },
+    message: `adds ${relationData.toType} \`${extractEntityRepresentativeName(relationData.to)}\` for user \`${actionUserName}\``,
+    context_data: { id: userData.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(userData), input: finalInput },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, userData, user).then(() => relationData);
 };
@@ -1837,14 +1849,14 @@ export const userDeleteRelation = async (context: AuthContext, user: AuthUser, t
   }
   const { to } = await deleteRelationsByFromAndTo(context, user, targetUser.id, toId, relationshipType, ABSTRACT_INTERNAL_RELATIONSHIP);
   const input = { relationship_type: relationshipType, toId };
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : targetUser.user_email;
+  const actionUserName = userAuditLabel(targetUser);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `removes ${to.entity_type} \`${extractEntityRepresentativeName(to)}\` for user \`${actionEmail}\``,
-    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, input },
+    message: `removes ${to.entity_type} \`${extractEntityRepresentativeName(to)}\` for user \`${actionUserName}\``,
+    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(targetUser), input },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, targetUser, user);
 };
@@ -1882,14 +1894,14 @@ export const userDeleteOrganizationRelation = async (context: AuthContext, user:
   }
 
   const input = { relationship_type: RELATION_PARTICIPATE_TO, toId };
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : targetUser.user_email;
+  const actionUserName = userAuditLabel(targetUser);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `removes ${to.entity_type} \`${extractEntityRepresentativeName(to)}\` for user \`${actionEmail}\``,
-    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, input },
+    message: `removes ${to.entity_type} \`${extractEntityRepresentativeName(to)}\` for user \`${actionUserName}\``,
+    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(targetUser), input },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, targetUser, user);
 };
@@ -2726,7 +2738,8 @@ export const sessionAuthenticateUser = async (context: AuthContext, req: Express
 
 export const JWT_TOKEN_PREFIX = 'ey';
 type SessionEndRequest = { sessionID?: string; session?: { user?: unknown; regenerate?: (callback: (err?: unknown) => void) => void } };
-type SessionAuthRequest = OriginRequest & { session?: { user?: { id: string; session_creation?: string } } };
+type RequestSession = { regenerate: (callback: (err?: unknown) => void) => void };
+type SessionAuthRequest = OriginRequest & { session?: RequestSession & { user?: { id: string; session_creation?: string } } };
 
 // The ended session must not stay on the request: the end of the request would save it again.
 // The request gets a new empty session instead, as the rest of the request may still use one: a login
@@ -2793,6 +2806,47 @@ export const endStreamSessionOverMaxLifetime = async (context: AuthContext, req:
   return true;
 };
 
+// Destroys the session in the store and gives the request a new empty one (even when the destroy fails),
+// so that the rest of the request, a login for instance, still has a session to work with.
+const regenerateRequestSession = async (session: RequestSession) => {
+  await new Promise<void>((resolve) => {
+    session.regenerate((err) => {
+      if (err) {
+        logApp.warn('[AUTH] Fail to regenerate the session', { cause: err });
+      }
+      resolve();
+    });
+  });
+};
+
+// Resolves the platform user bound to an existing session, for the http requests and the websocket subscriptions.
+// The session content alone is not an identity (no name, capabilities, groups or markings): it is only completed
+// with the user of the users cache. A user missing from the cache of this node may only be late to reach it
+// (created or changed on another node): it is then loaded from the database and added to the cache.
+// Only a user that no longer exists (deleted, merged, data reset...) ends the session.
+export const resolveSessionUser = async <T extends { id: string }>(context: AuthContext, session: RequestSession, sessionUser: T) => {
+  const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+  const cachedUser = platformUsers.get(sessionUser.id);
+  if (cachedUser) {
+    return { ...sessionUser, ...cachedUser };
+  }
+  const storedUser = await internalLoadById<BasicStoreEntityUser>(context, SYSTEM_USER, sessionUser.id, { type: ENTITY_TYPE_USER });
+  if (!storedUser) {
+    logApp.warn('[AUTH] Session user no longer exists, session destroyed', { user_id: sessionUser.id });
+    await regenerateRequestSession(session);
+    return undefined;
+  }
+  logApp.warn('[AUTH] Session user missing from the users cache, adding it', { user_id: sessionUser.id });
+  await addCacheForEntity(storedUser);
+  const refreshedUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+  const refreshedUser = refreshedUsers.get(sessionUser.id);
+  if (!refreshedUser) {
+    // The user exists: the session is kept, the next request tries again
+    logApp.warn('[AUTH] Session user cannot be added to the users cache', { user_id: sessionUser.id });
+    return undefined;
+  }
+  return { ...sessionUser, ...refreshedUser };
+};
 // This method can only be used in createAuthenticatedContext
 // If you need to check auth and create context, use directly createAuthenticatedContext method
 export const authenticateUserFromRequest = async (context: AuthContext, req: SessionAuthRequest) => {
@@ -2819,16 +2873,16 @@ export const authenticateUserFromRequest = async (context: AuthContext, req: Ses
   const sessionUser = req.session?.user;
   // region If user already have a session
   if (sessionUser) {
-    const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
-    const logged = platformUsers.get(sessionUser.id);
-    const authUser = userWithOrigin(req, { ...sessionUser, ...logged });
     // The maximum lifetime is counted from the login: the activity of the user never extends it
     if (isSessionOverMaxLifetime(sessionUser)) {
       // The user of the session may no longer be in the cache: the logout is recorded with its session identity
-      await endSessionOverMaxLifetime(req, authUser as AuthUser);
+      const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+      const logged = platformUsers.get(sessionUser.id);
+      await endSessionOverMaxLifetime(req, userWithOrigin(req, { ...sessionUser, ...logged }) as AuthUser);
       return undefined;
     }
-    return authUser;
+    const authUser = await resolveSessionUser(context, req.session!, sessionUser);
+    return authUser ? userWithOrigin(req, authUser) : undefined;
   }
   // endregion
   // region Direct authentication
@@ -3097,6 +3151,7 @@ const addToken = async (
     context_data: {
       id: targetUser.id,
       entity_type: ENTITY_TYPE_USER,
+      entity_name: userAuditEntityName(targetUser),
       input: {
         duration: input.duration,
         name: input.name,
@@ -3122,7 +3177,7 @@ export const addUserTokenByAdmin = async (context: AuthContext, user: AuthUser, 
   if (!userToEdit) {
     throw FunctionalError('User not found', { userId });
   }
-  return await addToken(context, user, userToEdit, input, (token) => `generated a new API token '${token.name}' for user '${userToEdit.user_email}'`, managedBy);
+  return await addToken(context, user, userToEdit, input, (token) => `generated a new API token '${token.name}' for user '${userAuditLabel(userToEdit)}'`, managedBy);
 };
 
 // Revoke token
@@ -3143,6 +3198,7 @@ const revokeToken = async (context: AuthContext, user: AuthUser, targetUser: Aut
     context_data: {
       id: targetUser.id,
       entity_type: ENTITY_TYPE_USER,
+      entity_name: userAuditEntityName(targetUser),
       input: {
         token_id: tokenId,
       },
@@ -3160,7 +3216,7 @@ export const revokeUserTokenByAdmin = async (context: AuthContext, user: AuthUse
   if (!userToEdit) {
     throw FunctionalError('User not found', { targetUserId });
   }
-  return await revokeToken(context, user, userToEdit, tokenId, (token) => `revoked API token '${token.name}' for user '${userToEdit.user_email}'`);
+  return await revokeToken(context, user, userToEdit, tokenId, (token) => `revoked API token '${token.name}' for user '${userAuditLabel(userToEdit)}'`);
 };
 
 /**

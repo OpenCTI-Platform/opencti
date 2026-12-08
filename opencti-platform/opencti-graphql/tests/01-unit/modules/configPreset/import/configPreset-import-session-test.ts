@@ -64,11 +64,11 @@ describe('Config preset import session transitions', () => {
     refused(finished(), 'START', { started_at: 'x', total: 1, selections } as never);
   });
 
-  it('accepts the result of a processed item while applying only, and leaves the session as it is: the results have a list of their own', () => {
+  it('accepts the results of processed items while applying only, and leaves the session as it is: the results have a list of their own', () => {
     const result = { type: 'messages', key: 'banner', status: 'OVERWRITTEN' as const, reason: null };
     const session = applying();
-    expect(transition(session, 'ITEM_PROCESSED', { result })).toBe(session);
-    refused(draft(), 'ITEM_PROCESSED', { result } as never);
+    expect(transition(session, 'ITEM_PROCESSED', { results: [result] })).toBe(session);
+    refused(draft(), 'ITEM_PROCESSED', { results: [result] } as never);
   });
 
   it('finishes with the outcome, the counts and the report, and keeps them', () => {
@@ -87,8 +87,11 @@ describe('Config preset import session transitions', () => {
   });
 
   it('goes back to the draft from applying, keeping the file and the selection, and from nowhere else', () => {
-    const back = transition(applying(), 'ABORT', undefined)!;
-    expect(back).toMatchObject({ status: 'DRAFT', file_id: 'file-1', selections, started_at: null, total: 0, results: [] });
+    const abortError = { reason: 'file_missing', message: 'The uploaded file no longer exists' };
+    const back = transition(applying(), 'ABORT', abortError)!;
+    expect(back).toMatchObject({ status: 'DRAFT', file_id: 'file-1', selections, started_at: null, total: 0, results: [], abort_error: abortError });
+    // The next start clears it
+    expect(transition(back, 'START', { started_at: 'now', total: 1, selections })!.abort_error).toBeNull();
     refused(draft(), 'ABORT', undefined as never);
     refused(finished(), 'ABORT', undefined as never);
     refused(null, 'ABORT', undefined as never);

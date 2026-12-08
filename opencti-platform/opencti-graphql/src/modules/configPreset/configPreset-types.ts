@@ -90,8 +90,15 @@ export interface ConfigPresetFamilyDefinition {
   // The import dialog lists the items of this family page by page when a bundle holds many of them (see listPagedConfigPresetImportTypes).
   // Only for a family whose items ask the user for nothing: no credential, no service account, a single import mode.
   importPaged?: boolean;
+  // A real import may write several items of this family at the same time (CONFIG_PRESET_IMPORT_CONCURRENCY). Only for a family whose
+  // items do not depend on each other, and whose importer never reads the plan, waits, then writes it back (a count, a list rebuilt): the
+  // pool keeps two items with the same id one after the other, nothing else. Not for a family that writes the Settings, picks copy
+  // names (name (1)) or has side effects outside the platform. One item at a time when absent.
+  concurrent?: boolean;
   // The family is part of the Enterprise Edition: a platform without it neither exports its items nor imports them
   requiresEnterpriseEdition?: boolean;
+  // The oldest version whose export of the family the importer still reads: CONFIG_PRESET_MINIMAL_COMPATIBLE_VERSION when absent
+  minimalCompatibleVersion?: string;
   // The key of the configuration of an item that a partial import can be scoped to (`target_entity_type` for the custom views): a family without it cannot be scoped
   scopeKey?: string;
 }

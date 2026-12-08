@@ -95,6 +95,9 @@
     "authentication": {
       "secure_by_default": false
     },
+    "data_sharing": {
+      "secure_by_default": false
+    },
     "health_access_key": "ChangeMe",
     "health_monitoring": {
       "dependency_check_interval": 30000,
@@ -116,7 +119,8 @@
     "session_max_lifetime": 0,
     "session_manager": "shared",
     "session_presence": {
-      "grace_period": 30000
+      "grace_period": 30000,
+      "lease_ttl": 30000
     },
     "concurrency": {
       "retry_count": 100,
@@ -250,7 +254,6 @@
     "xtm_one_url": "https://common.xtm1.filigran.io",
     "xtm_one_token": "",
     "openaev_url": "",
-    "openaev_token": "",
     "openaev_tenant_id": "",
     "opencrq_url": "",
     "opencrq_api_url": "",
@@ -390,6 +393,11 @@
     "enabled": true,
     "lock_key": "retention_manager_lock",
     "interval": 30000
+  },
+  "session_presence_manager": {
+    "enabled": true,
+    "lock_key": "session_presence_manager_lock",
+    "interval": 5000
   },
   "file_index_manager": {
     "enabled": true,

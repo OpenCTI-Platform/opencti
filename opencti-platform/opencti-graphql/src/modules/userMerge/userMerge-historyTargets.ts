@@ -1,12 +1,6 @@
-import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY } from '../../schema/internalObject';
+import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY, HISTORY_ENTITY_TYPES } from '../../schema/internalObject';
 import { ENTITY_TYPE_WORKFLOW_INSTANCE } from '../workflow/types/workflow-types';
 import type { UserMergeScalarTarget } from './userMerge-scalarTargets';
-
-/**
- * The three types share one attribute definition, so they carry the same attribution fields.
- * `Activity` holds the audit trail, `History` the object history, `PirHistory` the PIR one.
- */
-const HISTORY_ENTITY_TYPES = [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY];
 
 /**
  * Who a past event is attributed to: the history index, the per-attribute last modifier every

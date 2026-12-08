@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigPresetImportItem } from '../../../../../src/generated/graphql';
 import {
   buildConfigPresetImportTypes,
@@ -10,7 +10,14 @@ import { __resetConfigPresetImportCacheForTests, setConfigPresetImportIndex } fr
 import { CONFIG_PRESET_FAMILIES } from '../../../../../src/modules/configPreset/configPreset-registry';
 import { getConfigPresetFamilyModes } from '../../../../../src/modules/configPreset/import/configPreset-import-utils';
 import type { ConfigPresetBundle, ConfigPresetBundleItem, ConfigPresetComputedItem } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
+import { CONFIG_PRESET_CODE_INCOMPATIBLE_VERSION } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
 import type { AuthContext, AuthUser } from '../../../../../src/types/user';
+
+// The preview run of the file is done: the pages read its index, kept for that run
+vi.mock('../../../../../src/modules/configPreset/import/configPreset-import-run', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  readConfigPresetImportRunState: async () => ({ run_id: 'run', status: 'DONE' }),
+}));
 
 const context = { source: 'test' } as AuthContext;
 const user = { id: 'user-id', capabilities: [{ name: 'BYPASS' }] } as unknown as AuthUser;
@@ -32,7 +39,7 @@ const labelItem = (index: number, conflict = false): ConfigPresetImportItem => (
 
 // What the preview keeps for the next pages: the index of the paged types of the file
 const keepIndex = async (items: ConfigPresetImportItem[]) => {
-  setConfigPresetImportIndex(user.id, FILE_ID, Promise.resolve(new Map([['labels', items]])));
+  setConfigPresetImportIndex(user.id, FILE_ID, 'run', Promise.resolve(new Map([['labels', items]])));
 };
 const page = (args: Partial<Parameters<typeof findConfigPresetImportItems>[2]> = {}) => {
   return findConfigPresetImportItems(context, user, { file_id: FILE_ID, type: 'labels', ...args });
@@ -113,6 +120,13 @@ describe('Config preset import: the counts of a type', () => {
     expect(types[0].items).toHaveLength(3);
     expect(types[0].itemsPageInfo).toMatchObject({ globalCount: 3, hasNextPage: false });
     expect(types[0].conflictsCount).toBe(2);
+    expect(types[0].incompatibleCount).toBe(0);
+  });
+
+  it('counts the items skipped for the version they were exported with', () => {
+    const incompatible: ConfigPresetComputedItem = { ...computed(false), status: 'skipped', reason: 'Exported from a more recent platform: 999.0.0', code: CONFIG_PRESET_CODE_INCOMPATIBLE_VERSION };
+    const types = buildConfigPresetImportTypes(bundle, bundle.items.map((item, index) => ({ item, computed: index > 0 ? incompatible : computed(false) })), new Map([['labels', true]]));
+    expect(types[0].incompatibleCount).toBe(2);
   });
 
   it('counts nothing for a type the platform cannot import', () => {

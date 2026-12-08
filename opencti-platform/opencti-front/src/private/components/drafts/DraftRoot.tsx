@@ -44,6 +44,7 @@ export const draftRootFragment = graphql`
     id
     name
     entity_type
+    entity_id
     description
     created_at
     objectAssignee {

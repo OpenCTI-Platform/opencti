@@ -4,6 +4,7 @@ import gql from 'graphql-tag';
 import { v4 as uuidv4 } from 'uuid';
 import { buildZip, itemFile, metadataFile } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess } from '../../../../utils/testQueryHelper';
+import { previewConfigPresetAsAdmin } from '../../../../utils/configPresetPreview';
 import { ADMIN_USER, testContext } from '../../../../utils/testQuery';
 import { getClientBase } from '../../../../../src/database/redis';
 import { setPlatformBootstrapStatus } from '../../../../../src/domain/settings';
@@ -27,11 +28,7 @@ const IMPORT_MUTATION = gql`
     configPresetImport(file_id: $file_id, selections: $selections, dry_run: $dry_run, credentials: $credentials) { results { type key status reason } report_id }
   }
 `;
-const PREVIEW_QUERY = gql`
-  query ConfigPresetConnectorsPreview($file_id: ID!) {
-    configPresetImportPreview(file_id: $file_id) { types { key lockedByEnterpriseEdition group { key } items { key credentials { key required } } } }
-  }
-`;
+const PREVIEW_FIELDS = 'types { key lockedByEnterpriseEdition group { key } items { key credentials { key required } } }';
 
 const SECRET = 'connector-secret-value';
 const credentials = [{ type: 'connectors', key: 'mitre', values: [{ key: 'MITRE_API_KEY', secret: SECRET }] }];
@@ -82,7 +79,7 @@ describe('Config preset import: connectors', () => {
 
   it('lists the connectors under Integrations, locked without the Enterprise Edition', async () => {
     const fileId = await upload();
-    const preview = (await queryAsAdminWithSuccess({ query: PREVIEW_QUERY, variables: { file_id: fileId } })).data?.configPresetImportPreview;
+    const preview = (await previewConfigPresetAsAdmin(fileId, PREVIEW_FIELDS)).preview;
     const connectors = preview.types.find((type: { key: string }) => type.key === 'connectors');
     expect(connectors.group.key).toEqual('integrations');
     const isEnterpriseEdition = await isEnterpriseEditionUpToDate(testContext);

@@ -2,7 +2,7 @@ import type { GraphQLError } from 'graphql';
 import { defaultProvider } from '@aws-sdk/credential-provider-node';
 import { Client as ElkClient } from '@elastic/elasticsearch';
 import { Client as Elk9Client } from '@elastic/elasticsearch-v9';
-import { checkEngineReachable, ENGINE_CLIENT_AUTO, probeEngine, resolveEngineClient } from './engine-detection';
+import { checkEngineReachable, ENGINE_CLIENT_AUTO, isServerlessInfo, probeEngine, resolveEngineClient } from './engine-detection';
 import { Client as OpenClient } from '@opensearch-project/opensearch';
 import { AwsSigv4Signer } from '@opensearch-project/opensearch/aws';
 import { Promise as BluePromise } from 'bluebird';
@@ -115,7 +115,7 @@ import { elConvertHits, elConvertHitsToMap } from './engine-data-converter';
 import { engineMappingGenerator, getRetroCompatibleMappings } from './engine-mapping-generator';
 import { computeQueryIndices } from './engine-indices';
 import { completeSpecialFilterKeys } from '../utils/filtering/filtering-completeSpecialFilterKeys';
-import { ES_DEFAULT_PAGINATION, ES_MAX_PAGINATION, MAX_RUNTIME_RESOLUTION_SIZE } from './engine-config';
+import { ES_DEFAULT_PAGINATION, ES_MAX_PAGINATION, MAX_RUNTIME_RESOLUTION_SIZE, getTranslogDurability, isTranslogAsyncEnabled } from './engine-config';
 import { AbortError } from 'node-fetch';
 import {
   buildDataRestrictions,
@@ -163,6 +163,10 @@ export const ES_RETRY_ON_CONFLICT = 30;
 export const BULK_TIMEOUT = '1h';
 const ES_MAX_MAPPINGS = Number(conf.get('elasticsearch:max_mapping_fields') ?? 3500);
 export const MAX_AGGREGATION_SIZE = 100;
+// The statuses of a distribution are merged by template once aggregated: every Status bucket must come back for
+// the template totals to be complete. A Status exists per entity type and template, far under this size.
+const MAX_STATUS_AGGREGATION_SIZE = 10000;
+const aggregationSize = (field: string | null | undefined) => (field === 'x_opencti_workflow_id' ? MAX_STATUS_AGGREGATION_SIZE : MAX_AGGREGATION_SIZE);
 // Values ranked at once, every shard returning all of its own, when the lowest values are asked: within it the
 // ranking is exact, beyond it the request is refused. As the default maximum pagination, far under max_buckets (65,535).
 export const MAX_EXACT_RANKING_SIZE = 5000;
@@ -220,6 +224,7 @@ export const isImpactedRole = (type: string, fromType: string, toType: string, r
 
 export let engine: ElkClient | OpenClient;
 let engineIsElk = false;
+let engineIsServerless = false;
 let isRuntimeSortingEnable = false;
 let attachmentProcessorEnabled = false;
 
@@ -429,9 +434,18 @@ export const searchEngineInit = async (): Promise<boolean> => {
     configuration: 'forced by elasticsearch:engine_client',
   }[decision.source];
   logApp.info(`[SEARCH] Search engine client ${decision.client} selected, ${origin}`);
+  // The durability is only set on Elasticsearch: an OpenSearch cluster may not support 'async'
+  if (enginePlatform === OPENSEARCH_ENGINE && isTranslogAsyncEnabled()) {
+    logApp.warn('[SEARCH] ES_TRANSLOG_ASYNC only applies to Elasticsearch and is ignored: the translog durability of the platform indices is left untouched');
+  }
+  engineIsServerless = decision.serverless;
   // The server was not read to choose the client: it must still answer, or the platform does not start
   if (decision.source !== 'detection') {
-    await checkEngineReachable(() => (engine as OpenClient).info());
+    const info = await checkEngineReachable(() => (engine as OpenClient).info());
+    engineIsServerless = isServerlessInfo(info);
+  }
+  if (engineIsServerless) {
+    logApp.info('[SEARCH] Elastic Serverless detected: the translog durability of the platform indices is left to the service');
   }
   // Announced only when the server was read: a forced client says nothing about the server version
   if (decision.source === 'detection' && decision.client === 'elasticsearch8') {
@@ -701,16 +715,19 @@ export const elRawBulk = async (context: AuthContext, args: any) => {
   };
   return retryElOperations(bulkOperation);
 };
-export const elRawUpdateByQuery = async (query: any) => {
+export const elRawUpdateByQuery = async (query: any, opts: { retry?: boolean } = {}) => {
+  const { retry = true } = opts;
+  // Without retry, the client must not resend the request either
+  const requestOptions = retry ? {} : { maxRetries: 0 };
   const rawUpdateOperation = async () => {
     if (isElkEngine(engine)) {
-      const r = await engine.updateByQuery(query);
+      const r = await engine.updateByQuery(query, requestOptions);
       return oebp(r);
     }
-    const r_1 = await engine.updateByQuery(query);
+    const r_1 = await engine.updateByQuery(query, requestOptions);
     return oebp(r_1);
   };
-  return retryElOperations(rawUpdateOperation);
+  return retry ? retryElOperations(rawUpdateOperation) : rawUpdateOperation();
 };
 export const elRawReindexByQuery = async (query: any) => {
   const rawReindexOperation = async () => {
@@ -724,9 +741,9 @@ export const elRawReindexByQuery = async (query: any) => {
   return retryElOperations(rawReindexOperation);
 };
 
-const elOperationForMigration = (operation: (query: any) => Promise<any>): (message: string, index: string, body: any) => Promise<any> => {
-  const elGetTask = async (taskId: string): Promise<any> => {
-    const taskArgs = { task_id: taskId };
+export const elGetTask = async (taskId: string): Promise<any> => {
+  const taskArgs = { task_id: taskId };
+  const getTaskOperation = async () => {
     if (isElkEngine(engine)) {
       const r = await engine.tasks.get(taskArgs);
       return oebp(r);
@@ -734,7 +751,32 @@ const elOperationForMigration = (operation: (query: any) => Promise<any>): (mess
     const r_1 = await engine.tasks.get(taskArgs);
     return oebp(r_1);
   };
+  return retryElOperations(getTaskOperation);
+};
 
+export const elListRunningTasks = async (actions: string): Promise<{ id: string; description: string }[]> => {
+  const taskArgs = { actions, detailed: true };
+  const listTasksOperation = async () => {
+    if (isElkEngine(engine)) {
+      const r = await engine.tasks.list(taskArgs);
+      return oebp(r);
+    }
+    const r_1 = await engine.tasks.list(taskArgs);
+    return oebp(r_1);
+  };
+  const result = await retryElOperations(listTasksOperation);
+  // A partial listing could hide a task still running on a node that didn't answer
+  if (result.node_failures?.length > 0 || result.task_failures?.length > 0) {
+    throw DatabaseError('Running engine tasks could not be listed completely', {
+      node_failures: result.node_failures,
+      task_failures: result.task_failures,
+    });
+  }
+  return Object.values(result.nodes ?? {}).flatMap((node: any) => Object.entries(node.tasks)
+    .map(([id, task]: [string, any]) => ({ id, description: task.description ?? '' })));
+};
+
+const elOperationForMigration = (operation: (query: any) => Promise<any>): (message: string, index: string, body: any) => Promise<any> => {
   return async (message: string, index: string, body: any) => {
     logMigration.info(`${message} > started`);
     // Execute the update by query in async mode
@@ -949,6 +991,10 @@ const computeIndexSettings = (rolloverAlias: string | null | undefined): any => 
         rollover_alias: rolloverAlias,
       },
     } : {};
+    // Settings of the platform indices are re-applied at every start, to the templates and to
+    // every existing index: the durability follows the feature flag without reindex nor downtime.
+    // Elastic Serverless does not expose it and rejects the whole request, so it is left out there.
+    const translog = engineIsServerless ? {} : { translog: { durability: getTranslogDurability() } };
     return {
       index: {
         mapping: {
@@ -956,6 +1002,7 @@ const computeIndexSettings = (rolloverAlias: string | null | undefined): any => 
             limit: ES_MAX_MAPPINGS,
           },
         },
+        ...translog,
         ...cycle,
       },
     };
@@ -1333,7 +1380,7 @@ export const elFindByIds = async <T extends BasicStoreBase>(
     });
     const elements = data.hits.hits;
     if (elements.length > workingIds.length) {
-      const duplicatedIds = findElementsDuplicateIds(elements);
+      const duplicatedIds = findElementsDuplicateIds(elements.map((hit: { _source: BasicStoreBase }) => hit._source));
       logApp.info('Search query returned more elements than expected', { resultCount: elements.length, queryCount: workingIds.length, duplicatedIds });
       if (elements.length >= ES_MAX_PAGINATION) {
         throw DatabaseError('Ids loading returned more elements than paging allowed for, some elements could not be loaded', { resultCount: elements.length, queryCount: workingIds.length, duplicatedIds });
@@ -1670,17 +1717,18 @@ export const elLoadBy = async <T extends BasicStoreBase>(
   return R.head(hits);
 };
 
-export const elRawCount = async (query: any): Promise<number> => {
+export const elRawCount = async (query: any, opts: { failOnShardFailures?: boolean } = {}): Promise<number> => {
+  const toCount = (data: any) => {
+    const body = oebp(data);
+    if (opts.failOnShardFailures && body._shards?.failed > 0) {
+      throw EngineShardsError({ shards: body._shards });
+    }
+    return body.count;
+  };
   if (isElkEngine(engine)) {
-    return engine.count(query)
-      .then((data) => {
-        return oebp(data).count;
-      });
+    return engine.count(query).then(toCount);
   }
-  return engine.count(query)
-    .then((data) => {
-      return oebp(data).count;
-    });
+  return engine.count(query).then(toCount);
 };
 
 export const elCardinalityCount = async (
@@ -1845,7 +1893,7 @@ const aggregationTermsCount = async (
   body.size = 0;
   body.aggs = {
     genres: {
-      terms: { field: buildFieldForQuery(field), size: MAX_AGGREGATION_SIZE, ...terms },
+      terms: { field: buildFieldForQuery(field), size: aggregationSize(field), ...terms },
       aggs: { weight: { sum: { field: weightField, missing: 1 } } },
     },
   };
@@ -2237,7 +2285,7 @@ export const elAggregationRelationsCount = async (
           field: field && isBooleanAttribute(field)
             ? field
             : `${field}.keyword`,
-          size: MAX_AGGREGATION_SIZE,
+          size: aggregationSize(field),
         },
       },
     };

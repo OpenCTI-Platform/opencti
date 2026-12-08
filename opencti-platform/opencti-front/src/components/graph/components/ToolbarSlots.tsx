@@ -1,6 +1,7 @@
 import React, { Fragment, ReactNode } from 'react';
 import GraphToolbarItem from './GraphToolbarItem';
 import GraphToolbarOptionsList from './GraphToolbarOptionsList';
+import ToolbarPanelItem from './ToolbarPanelItem';
 import { GroupDivider, Pinned, WideControl } from './ToolbarParts';
 import { TOOLBAR_GAP_PX } from '../utils/graphToolbarOverflow';
 import type { ToolbarAction, ToolbarSlot } from '../ToolbarShell';
@@ -17,6 +18,9 @@ interface ToolbarSlotsProps<G extends string> {
   folded: boolean;
   /** Ref callback that watches a wide control for size changes. */
   observeWide: (element: HTMLDivElement | null) => (() => void) | undefined;
+  /** The action whose panel is open from the row. */
+  openPanelId?: string;
+  onPanelOpenChange: (id: string, open: boolean) => void;
 }
 
 /**
@@ -25,7 +29,7 @@ interface ToolbarSlotsProps<G extends string> {
  * - A pinned slot is always drawn.
  * The first drawn slot gets no divider before it.
  */
-const ToolbarSlots = <G extends string>({ layout, actions, shownIds, groupLabels, folded, observeWide }: ToolbarSlotsProps<G>) => {
+const ToolbarSlots = <G extends string>({ layout, actions, shownIds, groupLabels, folded, observeWide, openPanelId, onPanelOpenChange }: ToolbarSlotsProps<G>) => {
   const renderAction = (action: ToolbarAction<G>) => {
     // A wide control (a select, a combobox) is drawn as is, and measured.
     if (action.render) {
@@ -40,6 +44,23 @@ const ToolbarSlots = <G extends string>({ layout, actions, shownIds, groupLabels
         />
       );
     }
+    // A panel action opens its panel above its button.
+    if (action.panel) {
+      return (
+        <ToolbarPanelItem
+          key={action.id}
+          label={action.label}
+          icon={action.icon}
+          shortcut={action.shortcut}
+          description={action.description}
+          disabledReason={action.disabledReason}
+          badge={action.badge}
+          panel={action.panel}
+          open={openPanelId === action.id}
+          onOpenChange={(open) => onPanelOpenChange(action.id, open)}
+        />
+      );
+    }
     // An action with options opens them as a menu anchored to its button.
     return (
       <GraphToolbarItem
@@ -49,6 +70,7 @@ const ToolbarSlots = <G extends string>({ layout, actions, shownIds, groupLabels
         shortcut={action.shortcut}
         pressed={action.pressed}
         disabledReason={action.disabledReason}
+        description={action.description}
         badge={action.badge}
         menu={action.options ? <GraphToolbarOptionsList options={action.options} /> : undefined}
         onClick={action.options ? undefined : () => action.onSelect?.()}
