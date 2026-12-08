@@ -36,6 +36,13 @@ export interface PlaybookUpdateActionsForm {
   actionsFormValues?: PlaybookUpdateAction['value'][];
 }
 
+// The case types, each an open vocabulary of several values, with the label of its field
+export const caseTypeAttributes: Record<string, { vocabulary: string; label: string }> = {
+  response_types: { vocabulary: 'incident_response_types_ov', label: 'Incident response type' },
+  information_types: { vocabulary: 'request_for_information_types_ov', label: 'Request for information types' },
+  takedown_types: { vocabulary: 'request_for_takedown_types_ov', label: 'Request for takedown types' },
+};
+
 export const attributesMultiple = [
   'objectMarking',
   'objectLabel',
@@ -44,9 +51,7 @@ export const attributesMultiple = [
   'killChainPhases',
   'indicator_types',
   'report_types',
-  'response_types',
-  'information_types',
-  'takedown_types',
+  ...Object.keys(caseTypeAttributes),
   'x_mitre_platforms',
 ];
 
