@@ -1,7 +1,7 @@
 import { v4 as uuidv4, version as uuidVersion } from 'uuid';
 import { isEmptyField, isInferredIndex, isNotEmptyField } from './utils';
 import { extractEntityRepresentativeName } from './entity-representative';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { FunctionalError, InternalError } from '../config/errors';
 import { isBasicObject } from '../schema/stixCoreObject';
 import { isBasicRelationship } from '../schema/stixRelationship';
 import {
@@ -340,7 +340,7 @@ const buildStixCyberObservable = (instance: StoreCyberObservable): S.StixCyberOb
 // INTERNAL
 const convertInternalToStix = (instance: StoreEntity, type: string): S.StixInternal => {
   if (!isInternalObject(type)) {
-    throw UnsupportedError('Type not compatible with internal', { entity_type: instance.entity_type });
+    throw InternalError('Type not compatible with internal', { entity_type: instance.entity_type });
   }
   const internal = buildStixObject(instance);
   return {
@@ -351,7 +351,7 @@ const convertInternalToStix = (instance: StoreEntity, type: string): S.StixInter
 // SDO
 export const convertIdentityToStix = (instance: StoreEntityIdentity, type: string): SDO.StixIdentity => {
   if (!isStixDomainObjectIdentity(type)) {
-    throw UnsupportedError('Type not compatible with identity', { entity_type: instance.entity_type });
+    throw InternalError('Type not compatible with identity', { entity_type: instance.entity_type });
   }
   const identity = buildStixDomain(instance);
   return {
@@ -383,7 +383,7 @@ export const convertIdentityToStix = (instance: StoreEntityIdentity, type: strin
 };
 export const convertLocationToStix = (instance: StoreEntity, type: string): SDO.StixLocation => {
   if (!isStixDomainObjectLocation(type)) {
-    throw UnsupportedError('Type not compatible with location', { entity_type: instance.entity_type });
+    throw InternalError('Type not compatible with location', { entity_type: instance.entity_type });
   }
   const location = buildStixDomain(instance);
   return {
@@ -1268,10 +1268,10 @@ const convertIMSIToStix = (instance: StoreCyberObservable, type: string): SCO.St
 
 const checkInstanceCompletion = (instance: StoreRelation) => {
   if (instance.from === undefined || isEmptyField(instance.from)) {
-    throw UnsupportedError(`Cannot convert relation without a resolved from: ${instance.fromId}`);
+    throw InternalError(`Cannot convert relation without a resolved from: ${instance.fromId}`);
   }
   if (instance.to === undefined || isEmptyField(instance.to)) {
-    throw UnsupportedError(`Cannot convert relation without a resolved to: ${instance.toId}`);
+    throw InternalError(`Cannot convert relation without a resolved to: ${instance.toId}`);
   }
 };
 
@@ -1505,7 +1505,7 @@ export const registerStixMetaConverter = <T extends StoreEntity, Z extends S.Sti
 const convertToStix_2_1 = (instance: StoreCommon): S.StixObject => {
   const type = instance.entity_type;
   if (!isBasicObject(type) && !isBasicRelationship(type)) {
-    throw UnsupportedError('Type cannot be converted to Stix', { type });
+    throw InternalError('Type cannot be converted to Stix', { type });
   }
   // SRO: relations and sightings
   if (isBasicRelationship(type)) {
@@ -1522,7 +1522,7 @@ const convertToStix_2_1 = (instance: StoreCommon): S.StixObject => {
     if (isStixSightingRelationship(type)) {
       return convertSightingToStix(basic);
     }
-    throw UnsupportedError('No relation converter_2_1 available', { type });
+    throw InternalError('No relation converter_2_1 available', { type });
   }
   if (isInternalObject(type)) {
     const internal = instance as StoreEntity;
@@ -1534,7 +1534,7 @@ const convertToStix_2_1 = (instance: StoreCommon): S.StixObject => {
     if (stixDomainConverters.has(type)) {
       const externalConverter = stixDomainConverters.get(type);
       if (!externalConverter) {
-        throw UnsupportedError('Converter was declared without a conversion function', { type });
+        throw InternalError('Converter was declared without a conversion function', { type });
       }
       return externalConverter(basic);
     }
@@ -1592,7 +1592,7 @@ const convertToStix_2_1 = (instance: StoreCommon): S.StixObject => {
       return convertToolToStix(basic, type);
     }
     // No converter_2_1 found
-    throw UnsupportedError(`No entity converter available for ${type}`);
+    throw InternalError(`No entity converter available for ${type}`);
   }
   if (isStixMetaObject(type)) {
     const basic = instance as StoreEntity;
@@ -1610,7 +1610,7 @@ const convertToStix_2_1 = (instance: StoreCommon): S.StixObject => {
       case ENTITY_TYPE_EXTERNAL_REFERENCE:
         return convertExternalReferenceToStix(basic);
       default:
-        throw UnsupportedError(`No meta converter available for ${type}`);
+        throw InternalError(`No meta converter available for ${type}`);
     }
   }
   if (isStixCyberObservable(type)) {
@@ -1729,14 +1729,14 @@ const convertToStix_2_1 = (instance: StoreCommon): S.StixObject => {
       return convertAIPromptToStix(cyber, type);
     }
     // No converter_2_1 found
-    throw UnsupportedError(`No observable converter available for ${type}`);
+    throw InternalError(`No observable converter available for ${type}`);
   }
-  throw UnsupportedError(`No entity converter available for ${type}`);
+  throw InternalError(`No entity converter available for ${type}`);
 };
 
 export const convertStoreToStix_2_1 = (instance: StoreCommon): S.StixObject => {
   if (isEmptyField(instance.standard_id) || isEmptyField(instance.entity_type)) {
-    throw UnsupportedError('convertInstanceToStix must be used with opencti fully loaded instance');
+    throw InternalError('convertInstanceToStix must be used with opencti fully loaded instance');
   }
   const converted = convertToStix_2_1(instance);
   const stix = cleanObject(converted);

@@ -1,6 +1,6 @@
 import type { VocabularyCategory, VocabularyDefinition } from '../../generated/graphql';
 import { vocabularyDefinitions } from './vocabulary-types';
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 import { elRawUpdateByQuery } from '../../database/engine';
 import { READ_ENTITIES_INDICES } from '../../database/utils';
 import { STIX_PATTERN_TYPE } from '../../utils/syntax';
@@ -1432,7 +1432,7 @@ export const getVocabularyCategoryForField = (fieldName: string, entityType: str
     const field = def.fields.find(({ key }) => key === fieldName);
     return { definition: def, category: cat, field };
   }
-  throw UnsupportedError('You can\'t have multiple category on the same field for the same entity type', {
+  throw InternalError('You can\'t have multiple category on the same field for the same entity type', {
     fieldName,
     entityType,
   });

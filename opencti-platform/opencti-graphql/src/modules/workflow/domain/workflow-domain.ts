@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { LRUCache } from 'lru-cache';
 import { Promise as BluePromise } from 'bluebird';
 import conf, { booleanConf, BUS_TOPICS, logApp } from '../../../config/conf';
-import { ForbiddenAccess, FunctionalError } from '../../../config/errors';
+import { ForbiddenAccess, FunctionalError, InternalError } from '../../../config/errors';
 import { getEntitiesListFromCache } from '../../../database/cache';
 import { extractEntityRepresentativeName } from '../../../database/entity-representative';
 import { loadAssignees, loadParticipants } from '../../../database/members';
@@ -169,7 +169,7 @@ const validateVersionConsistency = (workflowEntity: WorkflowDefinitionEntity): v
   if (draft_version) {
     const draftInHistory = all_versions.some((v) => v.id === draft_version.id);
     if (!draftInHistory) {
-      throw FunctionalError('Consistency error: draft_version not found in all_versions', {
+      throw InternalError('Consistency error: draft_version not found in all_versions', {
         draftVersionId: draft_version.id,
       });
     }
@@ -179,7 +179,7 @@ const validateVersionConsistency = (workflowEntity: WorkflowDefinitionEntity): v
   if (published_version) {
     const publishedInHistory = all_versions.some((v) => v.id === published_version.id);
     if (!publishedInHistory) {
-      throw FunctionalError('Consistency error: published_version not found in all_versions', {
+      throw InternalError('Consistency error: published_version not found in all_versions', {
         publishedVersionId: published_version.id,
       });
     }
@@ -1754,7 +1754,7 @@ const publishWorkflowDraftUnderLock = async (
   const allVersions = workflowDefinitionEntity.all_versions || [];
   const draftInHistory = allVersions.some((version: WorkflowVersion) => version.id === draftVersion.id);
   if (!draftInHistory) {
-    throw FunctionalError('Consistency error: Cannot publish draft_version that is not in all_versions', {
+    throw InternalError('Consistency error: Cannot publish draft_version that is not in all_versions', {
       draftVersionId: draftVersion.id,
     });
   }

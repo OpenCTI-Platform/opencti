@@ -1,5 +1,5 @@
 import nconf from 'nconf';
-import { UnsupportedError } from '../../config/errors';
+import { ConfigurationError } from '../../config/errors';
 
 let metricsConfiguration: EntityMetricConfiguration[];
 const allAttributesFlat: string [] = [];
@@ -25,7 +25,7 @@ export const loadEntityMetricsConfiguration = () => {
       const metricListForCurrentEntity: MetricDescription[] = metricsConfigurationEnv[metricKey] as unknown as MetricDescription[];
       if (metricListForCurrentEntity) {
         if (metricListForCurrentEntity.length > 1) {
-          throw UnsupportedError('Several metric per entity is not supported yet', { metricsEntity: metricKey });
+          throw ConfigurationError('Several metric per entity is not supported yet', { metricsEntity: metricKey });
         }
         if (metricListForCurrentEntity.length > 0) {
           const metricAttributes: MetricDescription = metricListForCurrentEntity[0] as unknown as MetricDescription;

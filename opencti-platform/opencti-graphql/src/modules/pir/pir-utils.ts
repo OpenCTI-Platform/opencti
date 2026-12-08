@@ -17,7 +17,7 @@ import { type BasicStoreEntityPir, type BasicStoreRelationPir, type ParsedPir, t
 import type { AuthContext, AuthUser } from '../../types/user';
 import { internalLoadById, pageRelationsConnection } from '../../database/middleware-loader';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
-import { FunctionalError } from '../../config/errors';
+import { FunctionalError, InternalError } from '../../config/errors';
 import { createRelation, patchAttribute } from '../../database/middleware';
 import { type FilterGroup, type PirAddInput, PirType } from '../../generated/graphql';
 import { addFilter } from '../../utils/filtering/filtering-utils';
@@ -220,7 +220,7 @@ export const updatePirExplanations = async (
   }
   if (inPirRels.edges.length > 1) {
     // If > 1, well this case should not be possible at all.
-    throw FunctionalError('Find more than one relation between an entity and a Pir', { sourceId, pirId, inPirRels });
+    throw InternalError('Find more than one relation between an entity and a Pir', { sourceId, pirId, inPirRels });
   }
 
   const inPirRel = inPirRels.edges[0].node;

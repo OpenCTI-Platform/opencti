@@ -3,7 +3,7 @@ import { ATTR_DB_NAMESPACE, SEMATTRS_DB_NAME } from '@opentelemetry/semantic-con
 import * as nodecallspython from 'node-calls-python';
 import nconf from 'nconf';
 import { DEV_MODE, logApp } from '../config/conf';
-import { UnknownError, UnsupportedError } from '../config/errors';
+import { InternalError, UnknownError } from '../config/errors';
 import { telemetry } from '../config/tracing';
 import { cleanupIndicatorPattern, STIX_PATTERN_TYPE } from '../utils/syntax';
 import { isEmptyField, isNotEmptyField } from '../database/utils';
@@ -29,7 +29,7 @@ const CREATE_PATTERN_SCRIPT = { fn: 'stix2_create_pattern', py: pyCreatePattern 
 export const execChildPython = async (context, user, scriptPath, scriptName, args, stopCondition) => {
   const execPythonTestingProcessFn = async () => {
     if (isEmptyField(scriptPath) || isEmptyField(scriptName)) {
-      throw UnsupportedError('Cannot execute Python with empty script path or name');
+      throw InternalError('Cannot execute Python with empty script path or name');
     }
     return new Promise((resolve, reject) => {
       const messages = [];

@@ -24,6 +24,7 @@ import {
   DraftLockedError,
   ForbiddenAccess,
   FunctionalError,
+  InternalError,
   PasswordChangeRequired,
   UnsupportedError,
   ValidationError,
@@ -545,7 +546,7 @@ export const computeAvailableMarkings = <T extends BasicStoreEntityMarkingDefini
       pushAll(computedMarkings, lowerMatchingMarkings);
     } else {
       const error = { marking: userMarking, available_markings: allMarkings };
-      throw UnsupportedError('[ACCESS] USER MARKING INACCESSIBLE', { error });
+      throw InternalError('[ACCESS] USER MARKING INACCESSIBLE', { error });
     }
   }
   return R.uniqBy((m) => m.id, computedMarkings);

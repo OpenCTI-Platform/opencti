@@ -1,5 +1,5 @@
 import * as R from 'ramda';
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import { isInternalId, shortHash } from '../schema/schemaUtils';
 import { RULE_PREFIX } from '../schema/general';
 import { RULE_MANAGER_USER_UUID } from '../utils/access';
@@ -47,10 +47,10 @@ export const isRuleUser = (user) => user.id === RULE_MANAGER_USER_UUID;
 
 export const createRuleContent = (ruleId, dependencies, explanation, data = {}) => {
   if (dependencies.filter((d) => !isInternalId(R.head(d.split('_')))).length > 0) {
-    throw UnsupportedError('Rule definition dependencies must have internal ids only');
+    throw InternalError('Rule definition dependencies must have internal ids only');
   }
   if (explanation.filter((d) => !isInternalId(R.head(d.split('_')))).length > 0) {
-    throw UnsupportedError('Rule definition explanation must have internal ids only');
+    throw InternalError('Rule definition explanation must have internal ids only');
   }
   const hash = shortHash(explanation);
   return { field: `${RULE_PREFIX}${ruleId}`, content: { explanation, dependencies, data, hash } };

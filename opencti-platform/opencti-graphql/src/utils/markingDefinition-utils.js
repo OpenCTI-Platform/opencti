@@ -3,7 +3,7 @@ import { getEntitiesMapFromCache } from '../database/cache';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { SYSTEM_USER } from './access';
 import { UPDATE_OPERATION_ADD, UPDATE_OPERATION_REMOVE, UPDATE_OPERATION_REPLACE } from '../database/utils';
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 
 export const cleanMarkings = async (context, values) => {
   const markingsMap = await getEntitiesMapFromCache(context, SYSTEM_USER, ENTITY_TYPE_MARKING_DEFINITION);
@@ -81,5 +81,5 @@ export const handleMarkingOperations = async (context, currentMarkings, refs, op
   }
 
   // If add a new not expected operation, throw exception
-  throw UnsupportedError('Invalid operation', { operation });
+  throw InternalError('Invalid operation', { operation });
 };

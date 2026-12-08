@@ -1,4 +1,4 @@
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 import { ENTITY_TYPE_USER } from '../../schema/internalObject';
 import type { UserMergeHandler } from './userMerge-handler';
 import { USER_MERGE_SOURCE_DISABLE_HANDLER } from './userMerge-handler';
@@ -55,7 +55,7 @@ const assertNoProfileWrite = (handler: UserMergeHandler): void => {
   const exempted = (field: string) => SOURCE_DISABLE_FIELDS.includes(field) && handler.identifier === USER_MERGE_SOURCE_DISABLE_HANDLER;
   const violations = handler.writes.filter((field) => protectedPaths.includes(field) && !exempted(field));
   if (violations.length > 0) {
-    throw UnsupportedError('Merge handler writes user identity fields, which a merge never rewrites', {
+    throw InternalError('Merge handler writes user identity fields, which a merge never rewrites', {
       handler: handler.identifier,
       fields: violations,
     });
@@ -65,7 +65,7 @@ const assertNoProfileWrite = (handler: UserMergeHandler): void => {
 const assertCoverageIsValid = (handler: UserMergeHandler): void => {
   const unknownRows = handler.covers.filter((rowId) => !findRegisterRow(rowId));
   if (unknownRows.length > 0) {
-    throw UnsupportedError('Merge handler declares coverage on register rows that do not exist', {
+    throw InternalError('Merge handler declares coverage on register rows that do not exist', {
       handler: handler.identifier,
       unknown_rows: unknownRows,
     });
@@ -88,7 +88,7 @@ export const assertHandlersAreDisjoint = (handlers: UserMergeHandler[]): void =>
       }
       const intersection = reader.reads.filter((field) => writer.writes.includes(field));
       if (intersection.length > 0) {
-        throw UnsupportedError('Merge handlers are not read/write disjoint', {
+        throw InternalError('Merge handlers are not read/write disjoint', {
           reader: reader.identifier,
           writer: writer.identifier,
           fields: intersection,
@@ -104,7 +104,7 @@ const assertNoDuplicateClaim = (handlers: UserMergeHandler[]): void => {
     handler.covers.forEach((rowId) => {
       const existing = claimedBy.get(rowId);
       if (existing) {
-        throw UnsupportedError('Two merge handlers claim the same register row', {
+        throw InternalError('Two merge handlers claim the same register row', {
           row_id: rowId,
           handlers: [existing, handler.identifier],
         });
@@ -120,7 +120,7 @@ const assertNoDuplicateClaim = (handlers: UserMergeHandler[]): void => {
  */
 export const registerUserMergeHandler = (handler: UserMergeHandler): void => {
   if (HANDLERS.some((existing) => existing.identifier === handler.identifier)) {
-    throw UnsupportedError('A merge handler with this identifier is already registered', { handler: handler.identifier });
+    throw InternalError('A merge handler with this identifier is already registered', { handler: handler.identifier });
   }
   assertNoProfileWrite(handler);
   HANDLERS.push(handler);

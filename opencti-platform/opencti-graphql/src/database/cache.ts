@@ -2,7 +2,7 @@ import * as R from 'ramda';
 import { ATTR_DB_NAMESPACE, ATTR_DB_OPERATION_NAME, SEMATTRS_DB_NAME, SEMATTRS_DB_OPERATION } from '@opentelemetry/semantic-conventions';
 import type { BasicStoreCommon, BasicStoreIdentifier } from '../types/store';
 import { DEV_MODE, logApp } from '../config/conf';
-import { DatabaseError, UnsupportedError } from '../config/errors';
+import { DatabaseError, InternalError } from '../config/errors';
 import { telemetry } from '../config/tracing';
 import type { AuthContext, AuthUser } from '../types/user';
 import type { StixId, StixObject } from '../types/stix-2-1-common';
@@ -162,7 +162,7 @@ const getEntitiesFromCache = async <T extends BasicStoreIdentifier | StixObject>
   const getEntitiesFromCacheFn = async (): Promise<Array<T> | Map<string, T>> => {
     const fromCache = cache[type];
     if (!fromCache) {
-      throw UnsupportedError('Cache configuration type not supported', { type });
+      throw InternalError('Cache configuration type not supported', { type });
     }
     const MAX_CACHE_RETRIES = 10;
     let retries = 0;
@@ -246,7 +246,7 @@ export const getEntitiesListFromCache = async <T extends BasicStoreIdentifier | 
 const entitiesMaps = new WeakMap<object, ReadonlyMap<string, unknown>>();
 
 const rejectSharedEntitiesChange = () => {
-  throw UnsupportedError('Entities from the cache are shared by every caller and must not be modified');
+  throw InternalError('Entities from the cache are shared by every caller and must not be modified');
 };
 
 // Development and test only: the array and its map are shared by every caller on the node until the values change,

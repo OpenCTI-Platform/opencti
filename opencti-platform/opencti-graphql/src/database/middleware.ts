@@ -17,6 +17,7 @@ import {
   DOC_INSUFFICIENT_CONFIDENCE_LEVEL,
   ForbiddenAccess,
   FunctionalError,
+  InternalError,
   LockTimeoutError,
   MissingReferenceError,
   TYPE_LOCK_ERROR,
@@ -557,7 +558,7 @@ const loadElementMetaDependencies = async (
         const inputKey = schemaRelationsRefDefinition.convertDatabaseNameToInputName(element.entity_type, key);
         const metaRefKey = schemaRelationsRefDefinition.getRelationRef(element.entity_type, inputKey);
         if (isEmptyField(metaRefKey)) {
-          throw UnsupportedError('Schema validation failure when loading dependencies', { key, inputKey, type: element.entity_type });
+          throw InternalError('Schema validation failure when loading dependencies', { key, inputKey, type: element.entity_type });
         }
         const definedMetaRefKey = metaRefKey as RefAttribute;
         data[key] = !definedMetaRefKey.multiple ? R.head(resolvedElementsWithRelation)?.internal_id : resolvedElementsWithRelation.map((r) => r.internal_id);
@@ -1715,14 +1716,14 @@ export const inputResolveRefs = async (
       const attr = schemaAttributesDefinition.getAttribute(type, k);
       const ref = schemaRelationsRefDefinition.getRelationRef(type, k);
       if (!ref && !attr) {
-        throw UnsupportedError('Invalid attribute resolution', { key: k, type, doc_code: 'ELEMENT_NOT_FOUND' });
+        throw InternalError('Invalid attribute resolution', { key: k, type, doc_code: 'ELEMENT_NOT_FOUND' });
       }
       const isMultiple = attr?.multiple || ref?.multiple;
       // If single value
       if (!isMultiple) {
         const rawValues = Array.isArray(val) ? val : [val];
         if (rawValues.length > 1) {
-          throw UnsupportedError('Input resolve refs expect single value', { key: k, values: rawValues, doc_code: 'ELEMENT_ID_COLLISION' });
+          throw InternalError('Input resolve refs expect single value', { key: k, values: rawValues, doc_code: 'ELEMENT_ID_COLLISION' });
         }
         const rawValue = rawValues[0];
         const { vocab } = rawValue.i_group;
@@ -1783,7 +1784,7 @@ export const inputResolveRefs = async (
         if (isNotEmptyField(resolvedData)) {
           const isArrayValues = Array.isArray(resolvedData);
           if (isArrayValues && !multiple && !composite) {
-            throw FunctionalError('Find multiple vocabularies for single one', { key, data: resolvedData });
+            throw InternalError('Find multiple vocabularies for single one', { key, data: resolvedData });
           }
         }
       });
@@ -2609,7 +2610,7 @@ export const mergeEntities = async (
     // Entities must be fully loaded with admin user to resolve/move all dependencies
     const initialInstance = await storeLoadByIdWithRefs<StoreObject>(context, user, targetEntityId);
     if (!initialInstance) {
-      throw FunctionalError('Cannot access initial instance', { targetEntityId });
+      throw InternalError('Cannot access initial instance', { targetEntityId });
     }
     const target = { ...initialInstance } as BasicStoreEntity;
     const loadedSources = await storeLoadByIdsWithRefs(context, SYSTEM_USER, sourceEntityIds);
@@ -2635,7 +2636,7 @@ export const mergeEntities = async (
     await mergeEntitiesRaw(context, user, target, sources, targetDependencies, sourcesDependencies, opts);
     const mergedInstance = await storeLoadByIdWithRefs<StoreObject>(context, user, targetEntityId);
     if (!mergedInstance) {
-      throw FunctionalError('Cannot access merged instance', { targetEntityId });
+      throw InternalError('Cannot access merged instance', { targetEntityId });
     }
     await storeMergeEvent(context, user, initialInstance, mergedInstance, sources, opts);
     // Temporary stored the deleted elements to prevent concurrent problem at creation
@@ -2709,7 +2710,7 @@ const prepareAttributesForUpdate = async (
     // Fixed cases in schema definition
     const def = schemaAttributesDefinition.getAttribute(instance.entity_type, input.key);
     if (!def) {
-      throw UnsupportedError('Cant prepare attribute for update', { type: instance.entity_type, name: input.key });
+      throw InternalError('Cant prepare attribute for update', { type: instance.entity_type, name: input.key });
     }
     // Specific case for Label
     if (input.key === VALUE_FIELD && instanceType === ENTITY_TYPE_LABEL) {
@@ -3332,7 +3333,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
       const key = schemaRelationsRefDefinition.convertStixNameToInputName(updatedInstance.entity_type, metaKey) || metaKey;
       const relDef = schemaRelationsRefDefinition.getRelationRef(updatedInstance.entity_type, key);
       if (!relDef) {
-        throw FunctionalError('Cant find updated instance relation ref from key');
+        throw InternalError('Cant find updated instance relation ref from key');
       }
       const relType = relDef.databaseName;
       // ref and _refs are expecting direct identifier in the value
@@ -3612,7 +3613,7 @@ export const updateAttributeFromLoadedWithRefs = async <T extends StoreObject>(
   opts: UpdateAttributeMetaResolvedOpts = {},
 ) => {
   if (!initial) {
-    throw FunctionalError('Cant update undefined element');
+    throw InternalError('Cant update undefined element');
   }
   // region confidence control
   const checkConfidence = (Array.isArray(inputs) ? inputs : [inputs]).some(({ key, operation }) => {
@@ -3749,13 +3750,13 @@ const createRuleDataPatch = (instance: Record<string, any>) => {
       const { operation } = supportedAttribute;
       if (operation === RULES_ATTRIBUTES_BEHAVIOR.OPERATIONS.AVG) {
         if (!isNumericAttribute(attribute)) {
-          throw UnsupportedError('Can apply avg on non numeric attribute');
+          throw InternalError('Can apply avg on non numeric attribute');
         }
         patch[attribute] = computeAverage(values);
       }
       if (operation === RULES_ATTRIBUTES_BEHAVIOR.OPERATIONS.SUM) {
         if (!isNumericAttribute(attribute)) {
-          throw UnsupportedError('Can apply sum on non numeric attribute');
+          throw InternalError('Can apply sum on non numeric attribute');
         }
         patch[attribute] = R.sum(values);
       }
@@ -3769,7 +3770,7 @@ const createRuleDataPatch = (instance: Record<string, any>) => {
           const timeValues = convertRulesTimeValues(values);
           patch[attribute] = moment.min(timeValues).utc().toISOString();
         } else {
-          throw UnsupportedError('Can apply min on non numeric or date attribute');
+          throw InternalError('Can apply min on non numeric or date attribute');
         }
       }
       if (operation === RULES_ATTRIBUTES_BEHAVIOR.OPERATIONS.MAX) {
@@ -3782,7 +3783,7 @@ const createRuleDataPatch = (instance: Record<string, any>) => {
           const timeValues = convertRulesTimeValues(values);
           patch[attribute] = moment.max(timeValues).utc().toISOString();
         } else {
-          throw UnsupportedError('Can apply max on non numeric or date attribute');
+          throw InternalError('Can apply max on non numeric or date attribute');
         }
       }
       if (operation === RULES_ATTRIBUTES_BEHAVIOR.OPERATIONS.AGG) {
@@ -5121,7 +5122,7 @@ export const deleteElementById = async <T extends StoreObject>(
 ) => {
   if (R.isNil(type)) {
     /* v8 ignore next */
-    throw FunctionalError('You need to specify a type when deleting an entity');
+    throw InternalError('You need to specify a type when deleting an entity');
   }
   const { element: deleted } = await internalDeleteElementById<T>(context, user, id, type, opts);
   return deleted;
@@ -5136,14 +5137,14 @@ export const deleteInferredRuleElement = async (
   // Check if deletion is really targeting an inference
   const isInferred = isInferredIndex(instance._index);
   if (!isInferred) {
-    throw UnsupportedError('Instance is not inferred, cant be deleted', { id: instance.id });
+    throw InternalError('Instance is not inferred, cant be deleted', { id: instance.id });
   }
   // Delete inference
   const fromRule = RULE_PREFIX + rule;
   const rules = Object.keys(instance).filter((k) => k.startsWith(RULE_PREFIX));
   const completeRuleName = RULE_PREFIX + rule;
   if (!rules.includes(completeRuleName)) {
-    throw UnsupportedError('Cant ask a deletion on element not inferred by this rule', { rule });
+    throw InternalError('Cant ask a deletion on element not inferred by this rule', { rule });
   }
   const monoRule = rules.length === 1;
   // Cleanup all explanation that match the dependency id

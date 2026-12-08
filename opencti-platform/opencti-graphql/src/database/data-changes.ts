@@ -12,7 +12,7 @@ import { type AttributeDefinition, customFieldValues, files, humanizeCustomField
 import { DefaultFormating, type Formating, humanizeDate } from '../utils/humanize';
 import { internalFindByIdsMapped } from './middleware-loader';
 import type { AuthContext, AuthUser } from '../types/user';
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import { getEntitiesMapFromCache } from './cache';
 import { doYield } from '../utils/eventloop-utils';
 import { utcDate } from '../utils/format';
@@ -153,7 +153,7 @@ export const humanizeRawValue = (resolvedMap: Record<string, string>,
 const humanizeChangeValues = (resolvedMap: Record<string, string>,
   field: string, changeValues: ChangeValue[] | undefined, format: Formating = DefaultFormating): string[] => {
   const attribute = resolveAttribute(field);
-  if (!attribute) throw UnsupportedError('Cant resolve attribute', { field });
+  if (!attribute) throw InternalError('Cant resolve attribute', { field });
   const humanChangedValues: string[] = [];
   const values = changeValues ?? [];
   for (let index = 0; index < values.length; index += 1) {
@@ -328,7 +328,7 @@ const convertAttribute = async (context: AuthContext, user: AuthUser,
   if (attribute.type === 'numeric') {
     return { raw: String(item) };
   }
-  throw UnsupportedError('Change build error, unknown attribute', { attribute });
+  throw InternalError('Change build error, unknown attribute', { attribute });
 };
 
 const buildAttribute = async (context: AuthContext, user: AuthUser,
@@ -337,7 +337,7 @@ const buildAttribute = async (context: AuthContext, user: AuthUser,
   const refDef = schemaRelationsRefDefinition.getRelationRef(entityType, key);
   const attribute = attributeDef || refDef;
   if (!attribute) {
-    throw UnsupportedError('Unknown attribute', { entityType, key });
+    throw InternalError('Unknown attribute', { entityType, key });
   }
   const cleanedValues = values.filter((val) => val !== null && val !== undefined);
   const converted = [];
@@ -357,7 +357,7 @@ export const buildChanges = async (context: AuthContext, user: AuthUser,
     const ref = schemaRelationsRefDefinition.getRelationRef(entityType, field);
     if (ref) return []; // Ref are already available, no need to extra resolved them.
     const attr = schemaAttributesDefinition.getAttribute(entityType, field);
-    if (!attr) throw UnsupportedError('Cant resolve attribute', { entityType, field });
+    if (!attr) throw InternalError('Cant resolve attribute', { entityType, field });
     const prev = Array.isArray(prevValues) ? prevValues : [prevValues];
     const next = Array.isArray(value) ? value : [value];
     const changes_added = [...prev, ...next].filter((i) => isNotEmptyField(i))
@@ -377,7 +377,7 @@ export const buildChanges = async (context: AuthContext, user: AuthUser,
     const relationsRefDefinition = schemaRelationsRefDefinition.getRelationRef(entityType, field);
     const attribute = attributeDefinition || relationsRefDefinition;
     if (!attribute) {
-      throw UnsupportedError('Cant resolve attribute', { entityType, field });
+      throw InternalError('Cant resolve attribute', { entityType, field });
     }
     const isMultiple = attribute.multiple;
 

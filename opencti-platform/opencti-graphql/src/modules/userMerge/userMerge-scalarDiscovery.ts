@@ -1,4 +1,4 @@
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 import { isAbstract } from '../../schema/general';
 import { ENTITY_TYPE_USER } from '../../schema/internalObject';
 import type { AttributeDefinition, MappingDefinition } from '../../schema/attribute-definition';
@@ -72,7 +72,7 @@ export const discoverUserIdAttributes = (): DiscoveredUserAttribute[] => {
     attributes.flatMap((attribute) => collectUserReferences(attribute, undefined, undefined, undefined)).forEach((reference) => {
       const carrier = carriers.get(reference.path) ?? { reference, declaredBy: entityType, entityTypes: [], global: false };
       if (carrier.reference.multiple !== reference.multiple) {
-        throw UnsupportedError('User reference attribute is declared with conflicting cardinalities', {
+        throw InternalError('User reference attribute is declared with conflicting cardinalities', {
           attribute: reference.path,
           declarations: [
             { entity_type: carrier.declaredBy, multiple: carrier.reference.multiple },

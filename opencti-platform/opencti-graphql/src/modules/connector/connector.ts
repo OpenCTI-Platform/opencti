@@ -6,7 +6,7 @@ import type { StoreEntityConnectorManager, StoreEntityConnector } from './connec
 import { updatedAt } from '../../schema/attribute-definition';
 import { ConnectorPriorityGroup } from '../../generated/graphql';
 import { CATALOG_CONTRACT_MAPPINGS } from '../catalog/catalog';
-import { UnsupportedError } from '../../config/errors';
+import { InternalError } from '../../config/errors';
 import { ingestionHealthAttributes } from '../ingestionHealth/ingestionHealth-attributes';
 
 const CONNECTOR_DEFINITION: ModuleDefinition<StoreEntityConnector, any> = {
@@ -61,10 +61,10 @@ const CONNECTOR_DEFINITION: ModuleDefinition<StoreEntityConnector, any> = {
   // Irrelevant as no corresponding Stix object.
   // To remove once entity/module definition helper is reworked.
   representative: () => {
-    throw UnsupportedError('Connector representative should not be called');
+    throw InternalError('Connector representative should not be called');
   },
   converter_2_1: () => {
-    throw UnsupportedError('Connector converter_2_1 should not be called');
+    throw InternalError('Connector converter_2_1 should not be called');
   },
 };
 
@@ -91,10 +91,10 @@ const CONNECTOR_MANAGER_DEFINITION: ModuleDefinition<StoreEntityConnectorManager
   relations: [],
   relationsRefs: [],
   representative: () => {
-    throw UnsupportedError('Connector manager representative should not be called');
+    throw InternalError('Connector manager representative should not be called');
   },
   converter_2_1: () => {
-    throw UnsupportedError('Connector manager converter_2_1 should not be called');
+    throw InternalError('Connector manager converter_2_1 should not be called');
   },
 };
 

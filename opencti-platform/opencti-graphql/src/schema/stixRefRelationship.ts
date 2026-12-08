@@ -52,7 +52,7 @@ import {
   ENTITY_WINDOWS_REGISTRY_VALUE_TYPE,
 } from './stixCyberObservable';
 import { ATTRIBUTE_SAMPLE } from '../modules/malwareAnalysis/malwareAnalysis-types';
-import { FunctionalError } from '../config/errors';
+import { InternalError } from '../config/errors';
 
 export const ABSTRACT_STIX_NESTED_REF_RELATIONSHIP = 'stix-nested-ref-relationship'; // Only for front usage
 
@@ -126,7 +126,7 @@ export const fromRef: RefAttribute = {
   multiple: false,
   upsert: false,
   isRefExistingForTypes(this, fromType, toType) {
-    throw FunctionalError('Direct using of from definition is not permitted', { fromType, toType });
+    throw InternalError('Direct using of from definition is not permitted', { fromType, toType });
   },
   label: 'From',
   isFilterable: false,
@@ -142,7 +142,7 @@ export const toRef: RefAttribute = {
   multiple: false,
   upsert: false,
   isRefExistingForTypes(this, fromType, toType) {
-    throw FunctionalError('Direct using of to definition is not permitted', { fromType, toType });
+    throw InternalError('Direct using of to definition is not permitted', { fromType, toType });
   },
   label: 'To',
   isFilterable: false,

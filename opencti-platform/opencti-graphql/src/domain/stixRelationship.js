@@ -7,7 +7,7 @@ import { buildRelationsFilter, pageRelationsConnection, storeLoadById } from '..
 import { isEmptyField, READ_INDEX_INFERRED_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES } from '../database/utils';
 import { elCount } from '../database/engine';
 import { STIX_SPEC_VERSION, stixCoreRelationshipsMapping } from '../database/stix';
-import { UnsupportedError } from '../config/errors';
+import { InternalError } from '../config/errors';
 import { schemaTypesDefinition } from '../schema/schema-types';
 import { isStixRelationship } from '../schema/stixRelationship';
 import { addDynamicFromAndToToFilters } from '../utils/filtering/filtering-utils';
@@ -117,7 +117,7 @@ const isParentType = (key) => {
 
 const getChildren = (type) => {
   if (!isParentType(type)) {
-    throw UnsupportedError(`${type} is not supported`);
+    throw InternalError(`${type} is not supported`);
   }
 
   return schemaTypesDefinition.get(type);
