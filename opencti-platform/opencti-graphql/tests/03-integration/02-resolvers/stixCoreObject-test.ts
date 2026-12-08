@@ -7,10 +7,13 @@ import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserWithSuccess 
 import { elLoadById } from '../../../src/database/engine';
 import { MARKING_TLP_AMBER } from '../../../src/schema/identifier';
 import { deleteFile, fileToReadStream } from '../../../src/database/file-storage';
-import { createEntity, deleteElementById } from '../../../src/database/middleware';
+import { createEntity, createRelation, deleteElementById, updateAttribute } from '../../../src/database/middleware';
 import { createStatus, createStatusTemplate, statusDelete, statusTemplateDelete } from '../../../src/domain/status';
 import { ENTITY_TYPE_CAMPAIGN, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { StatusScope } from '../../../src/generated/graphql';
+import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
+import { ABSTRACT_STIX_RELATIONSHIP } from '../../../src/schema/general';
+import { STIX_SIGHTING_RELATIONSHIP } from '../../../src/schema/stixSightingRelationship';
 
 describe('StixCoreObject resolver standard behavior', () => {
   it('findUnknownStixCoreObjects: should return unknown entities', async () => {
@@ -130,7 +133,7 @@ describe('stixCoreObjectsDistributionByEntity', () => {
   });
 });
 
-describe('stixCoreObjectsDistribution on the status', () => {
+describe('Distributions on the status', () => {
   // Each entity type has its own Status for a shared template: a distribution on the status must count a template once
   const DISTRIBUTION_QUERY = gql`
     query StixCoreObjectsDistributionStatus($types: [String], $filters: FilterGroup) {
@@ -153,7 +156,8 @@ describe('stixCoreObjectsDistribution on the status', () => {
   const templateIds: string[] = [];
   const statuses: { type: string; id: string }[] = [];
   const entities: { type: string; id: string }[] = [];
-  const addEntity = async (type: string, statusId: string) => {
+  const relationIds: string[] = [];
+  const addEntity = async (type: string, statusId: string | undefined) => {
     const entity = await createEntity(testContext, ADMIN_USER, { name: `Status distribution ${type} ${entities.length} ${suffix}`, x_opencti_workflow_id: statusId }, type);
     entities.push({ type, id: entity.internal_id });
   };
@@ -174,9 +178,21 @@ describe('stixCoreObjectsDistribution on the status', () => {
     await addEntity(ENTITY_TYPE_CAMPAIGN, await addStatus(ENTITY_TYPE_CAMPAIGN, shared.id));
     // another template: 1 Campaign
     await addEntity(ENTITY_TYPE_CAMPAIGN, await addStatus(ENTITY_TYPE_CAMPAIGN, other.id));
+    // relationships: 2 sightings on the Status of the shared template (a relationship status is only kept by an update)
+    await addEntity(ENTITY_TYPE_IDENTITY_ORGANIZATION, undefined);
+    const [malware, otherMalware, , , organization] = entities;
+    const sightingStatus = await addStatus(STIX_SIGHTING_RELATIONSHIP, shared.id);
+    for (const from of [malware, otherMalware]) {
+      const sighting = await createRelation(testContext, ADMIN_USER, { fromId: from.id, toId: organization.id, relationship_type: STIX_SIGHTING_RELATIONSHIP });
+      await updateAttribute(testContext, ADMIN_USER, sighting.internal_id, STIX_SIGHTING_RELATIONSHIP, [{ key: 'x_opencti_workflow_id', value: [sightingStatus] }]);
+      relationIds.push(sighting.internal_id);
+    }
   });
 
   afterAll(async () => {
+    for (const id of relationIds) {
+      await deleteElementById(testContext, ADMIN_USER, id, ABSTRACT_STIX_RELATIONSHIP);
+    }
     for (const { type, id } of entities) {
       await deleteElementById(testContext, ADMIN_USER, id, type);
     }
@@ -197,6 +213,28 @@ describe('stixCoreObjectsDistribution on the status', () => {
       [`Shared ${suffix}`, ENTITY_TYPE_MALWARE, 3],
       [`Other ${suffix}`, ENTITY_TYPE_CAMPAIGN, 1],
     ]);
+  });
+
+  it('should resolve a relationship distribution on the status to its template', async () => {
+    const RELATIONSHIPS_DISTRIBUTION_QUERY = gql`
+      query StixRelationshipsDistributionStatus($relationshipTypes: [String], $filters: FilterGroup) {
+        stixRelationshipsDistribution(field: "x_opencti_workflow_id", operation: count, relationship_type: $relationshipTypes, filters: $filters) {
+          value
+          entity {
+            ... on Status {
+              template {
+                name
+              }
+            }
+          }
+        }
+      }
+    `;
+    const filters = { mode: 'and', filters: [{ key: 'id', values: relationIds }], filterGroups: [] };
+    const variables = { relationshipTypes: [STIX_SIGHTING_RELATIONSHIP], filters };
+    const result = await queryAsAdminWithSuccess({ query: RELATIONSHIPS_DISTRIBUTION_QUERY, variables });
+    const distribution = result.data?.stixRelationshipsDistribution;
+    expect(distribution.map((d: { value: number; entity: { template: { name: string } } }) => [d.entity.template.name, d.value])).toEqual([[`Shared ${suffix}`, 2]]);
   });
 });
 

@@ -905,7 +905,7 @@ const mergeStatusDistributionsByTemplate = async <T extends { label: string; val
 ): Promise<T[]> => {
   const statuses = await elFindByIds<BasicWorkflowStatus>(context, SYSTEM_USER, distribution.map((d) => d.label), { toMap: true }) as Record<string, BasicWorkflowStatus>;
   const merged = new Map<string, T>();
-  for (const bucket of R.sortWith([R.descend(R.prop('value'))])(distribution) as T[]) {
+  for (const bucket of [...distribution].sort((a, b) => b.value - a.value)) {
     // the 'unknown' bucket and the deleted statuses have no template: they keep their own entry
     const key = statuses[bucket.label.toLowerCase()]?.template_id ?? bucket.label;
     const current = merged.get(key);

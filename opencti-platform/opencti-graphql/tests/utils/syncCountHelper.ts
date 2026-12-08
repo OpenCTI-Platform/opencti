@@ -23,7 +23,7 @@ testCreatedCounter.artifact = 5;
 testCreatedCounter['attack-pattern'] = 62;
 // 2 created and deleted by upsert-limit-dates-test
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-testCreatedCounter.campaign = 9;
+testCreatedCounter.campaign = 11; // 2 by the status distribution tests of stixCoreObject-test
 // 3 created by workflow-closing-reason-test merge and external status write cases
 testCreatedCounter['case-incident'] = 23;
 // 38 case-rfi and 1 case-rft created by the request access workflow tests (requestAccess-test, requestAccess-domain-test, workflow-test)
@@ -47,7 +47,7 @@ testCreatedCounter.iccid = 4;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 2 by ingestionDeduplication-domain-test (authors of imported malware)
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test (author of a created-by test)
-testCreatedCounter.identity = 64;
+testCreatedCounter.identity = 65; // 1 by the status distribution tests of stixCoreObject-test
 testCreatedCounter.imei = 3;
 testCreatedCounter.imsi = 1;
 testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-test
@@ -82,7 +82,7 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 2 created and deleted by form-submission-test (a verified form import, an existing one left as it is),
 // 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown), and 5 by ingestionDeduplication-domain-test,
 // and 2 by upsert-limit-dates-test
-testCreatedCounter.malware = 79; // and 2 by the request access workflow tests
+testCreatedCounter.malware = 81; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -110,7 +110,7 @@ testCreatedCounter.relationship = 206;
 // Plus 1 created and deleted by securityCoverage-domain-test (second covered entity, covered entities scoped to one result)
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 testCreatedCounter.report = 89;
-testCreatedCounter.sighting = 8; // 3 created and deleted by relations-deduplication-test
+testCreatedCounter.sighting = 10; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testCreatedCounter.software = 3;
 testCreatedCounter.task = 1;
@@ -195,7 +195,7 @@ testUpdatedCounter['network-traffic'] = 3;
 testUpdatedCounter.tool = 10;
 // 1 updated by stixCyberObservable-test (software purl upsert with another purl)
 testUpdatedCounter.software = 1;
-testUpdatedCounter.sighting = 7; // 2 upserts in relations-deduplication-test
+testUpdatedCounter.sighting = 9; // 2 upserts in relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 testUpdatedCounter['threat-actor'] = 19; // 1 by upsert-limit-dates-test (synchronized upsert)
 // Counts for:
 // - 2 updated by vocabulary-import-test (the description of an entry of the platform, edited then restored)
@@ -232,7 +232,7 @@ testDeletedCounter.artifact = 4;
 // +1 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 testDeletedCounter['attack-pattern'] = 57;
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter.campaign = 5; // 2 by upsert-limit-dates-test
+testDeletedCounter.campaign = 7; // 2 by upsert-limit-dates-test, 2 by the status distribution tests of stixCoreObject-test
 // 2 by workflow-closing-reason-test merge and external status write cases, the merged source has no delete event
 testDeletedCounter['case-incident'] = 20;
 // 37 case-rfi and 1 case-rft deleted by the request access workflow tests (1 more case-rfi is merged)
@@ -253,7 +253,7 @@ testDeletedCounter.grouping = 2;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 2 by ingestionDeduplication-domain-test
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter.identity = 47;
+testDeletedCounter.identity = 48; // 1 by the status distribution tests of stixCoreObject-test
 testDeletedCounter.incident = 8; // 2 by upsert-limit-dates-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
@@ -284,7 +284,7 @@ testDeletedCounter['mac-addr'] = 1;
 testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test, and 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 5 by ingestionDeduplication-domain-test, and 2 by upsert-limit-dates-test
-testDeletedCounter.malware = 52; // and 2 by the request access workflow tests
+testDeletedCounter.malware = 54; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
@@ -304,7 +304,7 @@ testDeletedCounter.relationship = 23; // includes 5 created and deleted by stixR
 // Plus 1 created and deleted by securityCoverage-domain-test (second covered entity, covered entities scoped to one result)
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
 testDeletedCounter.report = 80;
-testDeletedCounter.sighting = 5; // 3 created and deleted by relations-deduplication-test
+testDeletedCounter.sighting = 7; // 3 created and deleted by relations-deduplication-test, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;
 testDeletedCounter['threat-actor'] = 23; // 3 by upsert-limit-dates-test
