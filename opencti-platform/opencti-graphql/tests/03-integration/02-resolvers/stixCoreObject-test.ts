@@ -161,8 +161,8 @@ describe('Distributions on the status', () => {
     const entity = await createEntity(testContext, ADMIN_USER, { name: `Status distribution ${type} ${entities.length} ${suffix}`, x_opencti_workflow_id: statusId }, type);
     entities.push({ type, id: entity.internal_id });
   };
-  const addStatus = async (type: string, templateId: string) => {
-    const status = await createStatus(testContext, ADMIN_USER, type, { template_id: templateId, order: 99, scope: StatusScope.Global });
+  const addStatus = async (type: string, templateId: string, scope = StatusScope.Global) => {
+    const status = await createStatus(testContext, ADMIN_USER, type, { template_id: templateId, order: 99, scope });
     statuses.push({ type, id: status.id });
     return status.id;
   };
@@ -178,13 +178,17 @@ describe('Distributions on the status', () => {
     await addEntity(ENTITY_TYPE_CAMPAIGN, await addStatus(ENTITY_TYPE_CAMPAIGN, shared.id));
     // another template: 1 Campaign
     await addEntity(ENTITY_TYPE_CAMPAIGN, await addStatus(ENTITY_TYPE_CAMPAIGN, other.id));
-    // relationships: 2 sightings on the Status of the shared template (a relationship status is only kept by an update)
+    // relationships: 2 sightings, each on its own Status of the shared template (a global one and a request access one)
+    // a relationship status is only kept by an update, not at creation
     await addEntity(ENTITY_TYPE_IDENTITY_ORGANIZATION, undefined);
     const [malware, otherMalware, , , organization] = entities;
-    const sightingStatus = await addStatus(STIX_SIGHTING_RELATIONSHIP, shared.id);
-    for (const from of [malware, otherMalware]) {
+    const sightingStatuses = [
+      await addStatus(STIX_SIGHTING_RELATIONSHIP, shared.id),
+      await addStatus(STIX_SIGHTING_RELATIONSHIP, shared.id, StatusScope.RequestAccess),
+    ];
+    for (const [index, from] of [malware, otherMalware].entries()) {
       const sighting = await createRelation(testContext, ADMIN_USER, { fromId: from.id, toId: organization.id, relationship_type: STIX_SIGHTING_RELATIONSHIP });
-      await updateAttribute(testContext, ADMIN_USER, sighting.internal_id, STIX_SIGHTING_RELATIONSHIP, [{ key: 'x_opencti_workflow_id', value: [sightingStatus] }]);
+      await updateAttribute(testContext, ADMIN_USER, sighting.internal_id, STIX_SIGHTING_RELATIONSHIP, [{ key: 'x_opencti_workflow_id', value: [sightingStatuses[index]] }]);
       relationIds.push(sighting.internal_id);
     }
   });
@@ -215,7 +219,7 @@ describe('Distributions on the status', () => {
     ]);
   });
 
-  it('should resolve a relationship distribution on the status to its template', async () => {
+  it('should count the relationship statuses sharing a template in a single entry', async () => {
     const RELATIONSHIPS_DISTRIBUTION_QUERY = gql`
       query StixRelationshipsDistributionStatus($relationshipTypes: [String], $filters: FilterGroup) {
         stixRelationshipsDistribution(field: "x_opencti_workflow_id", operation: count, relationship_type: $relationshipTypes, filters: $filters) {
