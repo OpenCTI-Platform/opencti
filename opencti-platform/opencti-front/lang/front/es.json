@@ -6269,6 +6269,7 @@
   "This connector is not compatible with your current platform version. Please upgrade your platform to {version} or above.": "Este conector no es compatible con la versión actual de su plataforma. Actualice su plataforma a la versión {version} o superior.",
   "This connector is not working": "Este conector no funciona",
   "This connector is not working since {date}": "Este conector no funciona desde {date}",
+  "This connector reports its errors to OpenCTI": "Este conector informa de sus errores a OpenCTI",
   "This date will help you identify when your token will be revoked, it only serves as a reminder.": "This date will help you identify when your token will be revoked, it only serves as a reminder.",
   "This decision could not be sent. Reload the chat and try again.": "No se ha podido enviar esta decisión. Actualiza el chat e inténtalo de nuevo.",
   "This entity has several key fields, which is incompatible with bulk creation": "Esta entidad tiene varios campos clave, lo que es incompatible con la creación masiva",

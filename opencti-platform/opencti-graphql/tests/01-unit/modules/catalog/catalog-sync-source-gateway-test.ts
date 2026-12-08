@@ -133,6 +133,13 @@ describe('catalog-sync-source-gateway', () => {
     expect(mapped.support_version).toBe('>= 6.7.0');
   });
 
+  it('should keep error_observability from a V0 contract DTO only when it is a boolean', () => {
+    expect(mapCatalogContractDtoToCatalogContractSyncSource({ ...baseV0Contract, error_observability: true } as any).error_observability).toBe(true);
+    expect(mapCatalogContractDtoToCatalogContractSyncSource({ ...baseV0Contract, error_observability: false } as any).error_observability).toBe(false);
+    expect(mapCatalogContractDtoToCatalogContractSyncSource(baseV0Contract as any).error_observability).toBeNull();
+    expect(mapCatalogContractDtoToCatalogContractSyncSource({ ...baseV0Contract, error_observability: 'true' } as any).error_observability).toBeNull();
+  });
+
   it('should map V0 catalog sources', async () => {
     mockReadFile.mockResolvedValue(JSON.stringify({
       id: 'filigran',
@@ -176,6 +183,28 @@ describe('catalog-sync-source-gateway', () => {
     expect(source.contracts[0].support_version).toBeNull();
     expect(source.contracts[0].min_version).toBe('6.7.0');
     expect(source.contracts[0].max_version).toBe('7.5.0');
+  });
+
+  it('should read error_observability of a V1 contract at its root, as in V0', async () => {
+    mockReadFile.mockResolvedValue(JSON.stringify({
+      id: 'filigran',
+      name: 'Filigran catalog',
+      description: 'catalog',
+      manifest_schema_version: '1',
+      manifest_version: '2026.08',
+      product_version: '6.8.0',
+      contracts: [
+        { ...baseV1Contract, id: 'root-false-1.0.0', error_observability: false },
+        { ...baseV1Contract, id: 'root-true-1.0.0', error_observability: true },
+        { ...baseV1Contract, id: 'absent-1.0.0' },
+      ],
+    }));
+    const source = await fetchSourceCatalog({
+      kind: 'local',
+      filepath: '/tmp/catalog-v1.json',
+      uri: 'file:///tmp/catalog-v1.json',
+    });
+    expect(source.contracts.map((contract) => contract.error_observability)).toEqual([false, true, null]);
   });
 
   it('should reject unsupported schema versions', async () => {
