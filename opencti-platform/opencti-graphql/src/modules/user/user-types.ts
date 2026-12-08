@@ -69,7 +69,6 @@ export interface BasicStoreEntityUser extends BasicStoreEntity {
   submenu_auto_collapse: boolean;
   monochrome_labels: boolean;
   unsubscribed_news_feed_types: Array<string>;
-  list_columns?: string;
   datatable_view_preferences?: string;
   user_confidence_level: ConfidenceLevel | null;
   user_service_account: boolean;
