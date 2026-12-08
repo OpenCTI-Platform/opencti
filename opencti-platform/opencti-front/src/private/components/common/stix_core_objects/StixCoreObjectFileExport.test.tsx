@@ -263,6 +263,13 @@ describe('FINTEL HTML and PDF export', () => {
     expect(onExportCompleted).not.toHaveBeenCalled();
   });
 
+  it('shows a loader on the Create button while the export is in progress', async () => {
+    await openExport();
+    const create = screen.getByRole('button', { name: /Create/ });
+    expect(create).toBeDisabled();
+    expect(create).toHaveAttribute('aria-busy', 'true');
+  });
+
   it('does not dismiss an export while its upload is pending', async () => {
     const { onClose } = await openExport();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', code: 'Escape' });
