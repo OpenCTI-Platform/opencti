@@ -897,6 +897,22 @@ const convertAggregateDistributions = async (
   const data = R.take(limit, R.sortWith([orderingFunction(R.prop('value'))])(distribution)) as { label: string; value: number }[];
   return resolveAggregateDistributions(context, user, data);
 };
+// Each entity type has its own Status for a shared template: a distribution on the status counts a template once,
+// under the Status with the highest value, so it shows the template name and color a single time.
+const mergeStatusDistributionsByTemplate = async <T extends { label: string; value: number }>(
+  context: AuthContext,
+  distribution: T[],
+): Promise<T[]> => {
+  const statuses = await elFindByIds<BasicWorkflowStatus>(context, SYSTEM_USER, distribution.map((d) => d.label), { toMap: true }) as Record<string, BasicWorkflowStatus>;
+  const merged = new Map<string, T>();
+  for (const bucket of R.sortWith([R.descend(R.prop('value'))])(distribution) as T[]) {
+    // the 'unknown' bucket and the deleted statuses have no template: they keep their own entry
+    const key = statuses[bucket.label.toLowerCase()]?.template_id ?? bucket.label;
+    const current = merged.get(key);
+    merged.set(key, current ? { ...current, value: current.value + bucket.value } : bucket);
+  }
+  return Array.from(merged.values());
+};
 export const timeSeriesHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { startDate, endDate, interval } = args;
   const argsWithTypes = { ...args, types: args.types ?? [ENTITY_TYPE_HISTORY] };
@@ -1461,8 +1477,12 @@ export const distributionEntities = async (
 
   // Take a maximum amount of distribution depending on the ordering.
   const orderingFunction = order === 'asc' ? R.ascend : R.descend;
+  if (field === 'x_opencti_workflow_id') {
+    const statusDistribution = await mergeStatusDistributionsByTemplate(context, distributionData);
+    return convertAggregateDistributions(context, user, limit as number, orderingFunction, statusDistribution);
+  }
   if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
-    if (field.includes(ID_INTERNAL) || field === 'creator_id' || field === 'x_opencti_workflow_id') {
+    if (field.includes(ID_INTERNAL) || field === 'creator_id') {
       return convertAggregateDistributions(context, user, limit as number, orderingFunction, distributionData);
     }
   }
@@ -1509,7 +1529,11 @@ export const distributionRelations = async (
   const distributionData = await elAggregationRelationsCount(context, user, args.onlyInferred ? READ_INDEX_INFERRED_RELATIONSHIPS : READ_RELATIONSHIPS_INDICES, distributionArgs);
   // Take a maximum amount of distribution depending on the ordering.
   const orderingFunction = order === 'asc' ? R.ascend : R.descend;
-  if (field.includes(ID_INTERNAL) || field === 'creator_id' || field === 'x_opencti_workflow_id' || field.includes('author_id')) {
+  if (field === 'x_opencti_workflow_id') {
+    const statusDistribution = await mergeStatusDistributionsByTemplate(context, distributionData);
+    return convertAggregateDistributions(context, user, limit as number, orderingFunction, statusDistribution);
+  }
+  if (field.includes(ID_INTERNAL) || field === 'creator_id' || field.includes('author_id')) {
     return convertAggregateDistributions(context, user, limit as number, orderingFunction, distributionData);
   }
   // TODO this return problably doesn't work when it happens: API always expects an entity in returned data, but there is none with this return
