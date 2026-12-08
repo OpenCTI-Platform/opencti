@@ -113,26 +113,26 @@ describe('Log resolver standard behavior', async () => {
   });
 
   it('should write the dates of the history message with the date display given to context_data', async () => {
-    await stixDomainObjectEditField(testContext, ADMIN_USER, reportInternalId, [{ key: 'published', value: ['2026-01-28T12:27:18.000Z'] }]);
+    await stixDomainObjectEditField(testContext, ADMIN_USER, reportInternalId, [{ key: 'created', value: ['2026-01-28T12:27:18.000Z'] }]);
     const reportFilters = {
       mode: 'and',
       filterGroups: [],
       filters: [{ key: ['context_data.id'], values: [reportInternalId] }],
     };
-    const publishedMessage = async (date_format?: string, time_format?: string): Promise<string | undefined> => {
+    const createdMessage = async (date_format?: string, time_format?: string): Promise<string | undefined> => {
       const queryResult = await queryAsAdminWithSuccess({
         query: READ_WITH_DATE_DISPLAY_QUERY,
         variables: { filters: reportFilters, date_format, time_format },
       });
       return queryResult?.data?.logs.edges
         .map((item: any) => item.node.context_data.message as string)
-        .find((message: string) => /publication date/i.test(message));
+        .find((message: string) => /original creation date/i.test(message));
     };
-    await awaitUntilCondition(async () => (await publishedMessage()) !== undefined, 10000);
+    await awaitUntilCondition(async () => (await createdMessage()) !== undefined, 10000);
 
-    expect(await publishedMessage('dmy_slash', 'minutes')).toContain('28/01/2026 12:27');
-    expect(await publishedMessage('iso', 'seconds')).toContain('2026-01-28 12:27:18');
-    expect(await publishedMessage()).toContain('January 28 2026, 12:27:18 PM');
+    expect(await createdMessage('dmy_slash', 'minutes')).toContain('28/01/2026 12:27');
+    expect(await createdMessage('iso', 'seconds')).toContain('2026-01-28 12:27:18');
+    expect(await createdMessage()).toContain('January 28 2026, 12:27:18 PM');
   });
 });
 

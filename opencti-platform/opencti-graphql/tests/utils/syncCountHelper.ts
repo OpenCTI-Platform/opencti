@@ -173,7 +173,7 @@ testUpdatedCounter['case-incident'] = 28;
 testUpdatedCounter.feedback = 1;
 // Includes 3 by the has-covered cleanup tests of securityCoverage-utils-test (objects removed)
 // Includes 3 by workflow-reset-authorized-members-test (access restricted, status written, access reset by the transition)
-testUpdatedCounter.report = 39; // includes 2 by audit-test (audits breakdown), 1 status written by a transition in workflow-entity-write-test, and 1 publication date by log-test
+testUpdatedCounter.report = 39; // includes 2 by audit-test (audits breakdown), 1 status written by a transition in workflow-entity-write-test, and 1 original creation date by log-test (not published: it is part of the report id)
 testUpdatedCounter['course-of-action'] = 3;
 testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;
