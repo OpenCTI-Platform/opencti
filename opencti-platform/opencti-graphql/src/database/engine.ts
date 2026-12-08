@@ -163,6 +163,10 @@ export const ES_RETRY_ON_CONFLICT = 30;
 export const BULK_TIMEOUT = '1h';
 const ES_MAX_MAPPINGS = Number(conf.get('elasticsearch:max_mapping_fields') ?? 3500);
 export const MAX_AGGREGATION_SIZE = 100;
+// The statuses of a distribution are merged by template once aggregated: every Status bucket must come back for
+// the template totals to be complete. A Status exists per entity type and template, far under this size.
+const MAX_STATUS_AGGREGATION_SIZE = 10000;
+const aggregationSize = (field: string | null | undefined) => (field === 'x_opencti_workflow_id' ? MAX_STATUS_AGGREGATION_SIZE : MAX_AGGREGATION_SIZE);
 // Values ranked at once, every shard returning all of its own, when the lowest values are asked: within it the
 // ranking is exact, beyond it the request is refused. As the default maximum pagination, far under max_buckets (65,535).
 export const MAX_EXACT_RANKING_SIZE = 5000;
@@ -1889,7 +1893,7 @@ const aggregationTermsCount = async (
   body.size = 0;
   body.aggs = {
     genres: {
-      terms: { field: buildFieldForQuery(field), size: MAX_AGGREGATION_SIZE, ...terms },
+      terms: { field: buildFieldForQuery(field), size: aggregationSize(field), ...terms },
       aggs: { weight: { sum: { field: weightField, missing: 1 } } },
     },
   };
@@ -2281,7 +2285,7 @@ export const elAggregationRelationsCount = async (
           field: field && isBooleanAttribute(field)
             ? field
             : `${field}.keyword`,
-          size: MAX_AGGREGATION_SIZE,
+          size: aggregationSize(field),
         },
       },
     };
