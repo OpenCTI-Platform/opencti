@@ -94,9 +94,9 @@ services:
       OPENSEARCH_HOSTS: '["http://opencti-dev-opensearch:9200"]' # Define the OpenSearch nodes that OpenSearch Dashboards will query
       DISABLE_SECURITY_DASHBOARDS_PLUGIN: "true"
 
-  opencti-dev-minio:
-    container_name: opencti-dev-minio
-    image: rustfs/rustfs:1.0.4@sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2
+  opencti-dev-rustfs:
+    container_name: opencti-dev-rustfs
+    image: rustfs/rustfs:1.0.7@sha256:69bd3c4d8d79b74723bfd68c9fbd9085155d4d4b44a5a136d87502f3075cc68c
     ports:
       - "9000:9000"
       - "9001:9001"

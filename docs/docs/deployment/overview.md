@@ -50,7 +50,7 @@ roles on the platform:
 | ElasticSearch / OpenSearch | >= 8.0 / >= 2.9    | 2 cores   | ≥ 8GB        | SSD                          | ≥ 16GB          |
 | Redis                      | >= 7.1             | 1 core    | ≥ 1GB        | SSD                          | ≥ 16GB          |
 | RabbitMQ                   | >= 3.11            | 1 core    | ≥ 512MB      | Standard                     | ≥ 2GB           |
-| S3 (RustFS, MinIO...)      | RustFS >= 1.0.4 / MinIO >= RELEASE.2023-02 | 1 core    | ≥ 256MB      | SSD                          | ≥ 16GB          |
+| S3 (RustFS, MinIO...)      | RustFS >= 1.0.7 / MinIO >= RELEASE.2023-02 | 1 core    | ≥ 256MB      | SSD                          | ≥ 16GB          |
 
 Elasticsearch 8, Elasticsearch 9 and OpenSearch are supported. The platform detects the engine and its version
 behind `elasticsearch:url` at startup: there is nothing to configure (see [Configuration](configuration.md#elasticsearch)

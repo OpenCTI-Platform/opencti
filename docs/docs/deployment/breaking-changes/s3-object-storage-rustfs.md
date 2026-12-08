@@ -39,19 +39,19 @@ The compose file of [OpenCTI-Platform/docker](https://github.com/OpenCTI-Platfor
 
 !!! note "Already started the new compose file?"
 
-    If you started the stack with the compose file of OpenCTI 7.26XXXX.0 without moving the data, `docker compose up -d` stops with `dependency failed to start` on the unhealthy `minio` service (`docker compose logs minio` shows `Permission denied`). Containers whose image and settings did not change keep running without object storage; the others, including platform containers recreated with newly pulled images, are left stopped. Your data is unchanged: put back the previous definition of the `minio` service only, run `docker compose up -d`, then follow one of the paths below.
+    If you started the stack with the compose file of OpenCTI 7.26XXXX.0 without moving the data, `docker compose up -d` stops with `dependency failed to start` on the unhealthy `rustfs` service (`docker compose logs rustfs` shows `Permission denied`). Containers whose image and settings did not change keep running without object storage; the others, including platform containers recreated with newly pulled images, are left stopped. Your data is unchanged: put back the previous definition of the `minio` service in place of the `rustfs` one, run `docker compose up -d --remove-orphans`, then follow one of the paths below.
 
 If you start the stack with the OpenSearch variant (`-f docker-compose.opensearch.yml`), with `-p` or with other `-f` options, use the same options for every command below. If you update a clone of OpenCTI-Platform/docker with `git pull`, do the steps that use the current storage (backup, count) before the pull.
 
 ### Option 1 (recommended by RustFS): copy the data to a new RustFS volume
 
-Run RustFS on a new volume next to MinIO or Silo, copy the buckets with `mc mirror`, then mount the new volume on the `minio` service in the compose file of OpenCTI 7.26XXXX.0, instead of `s3data`. It needs a second volume of the same size and a short write freeze during the final copy. According to the RustFS guide, `mc mirror` copies the current version of each object only: the version history is lost, tags, metadata and bucket settings must be checked after the copy, and users and policies must be recreated on RustFS.
+Run RustFS on a new volume next to MinIO or Silo, copy the buckets with `mc mirror`, then mount the new volume on the `rustfs` service in the compose file of OpenCTI 7.26XXXX.0, instead of `s3data`. It needs a second volume of the same size and a short write freeze during the final copy. According to the RustFS guide, `mc mirror` copies the current version of each object only: the version history is lost, tags, metadata and bucket settings must be checked after the copy, and users and policies must be recreated on RustFS.
 
 Declare the new volume as an external volume, otherwise Compose prefixes its name with the project name (`xtm_` with the reference `.env`) and mounts a new, empty volume:
 
 ```yaml
 services:
-  minio:
+  rustfs:
     volumes:
       - rustfsdata:/data
 volumes:
@@ -66,7 +66,7 @@ volumes:
 
     The RustFS migration guide states: "Do not point a current rustfs/rustfs image at a MinIO data directory and treat that as the migration." Use this path only with a backup at hand.
 
-As of RustFS 1.0.4 (October 2026), its README presents MinIO on-disk compatibility as a preview "gated behind the `rio-v2` feature and not part of the default build", while its [file format compatibility page](https://github.com/rustfs/rustfs/blob/1.0.4/docs/architecture/minio-file-format-compat.md) lists unencrypted objects, bucket metadata and identities as read and imported by the released images. Filigran tested this path with RustFS 1.0.4 on data written by Silo `RELEASE.2026-10-18T00-00-00Z`, on a single node and on a 3-node cluster: buckets, objects, versions, metadata, users, policies and service accounts were kept, and reads, writes and deletes worked after the move.
+As of RustFS 1.0.7 (November 2026), its README presents MinIO on-disk compatibility as a preview "gated behind the `rio-v2` feature and not part of the default build", while its [file format compatibility page](https://github.com/rustfs/rustfs/blob/1.0.7/docs/architecture/minio-file-format-compat.md) lists unencrypted objects, bucket metadata and identities as read and imported by the released images. Filigran tested this path with RustFS 1.0.7 on data written by Silo `RELEASE.2026-10-18T00-00-00Z`, on a single node and on a 3-node cluster: buckets, objects, versions, metadata, users, policies and service accounts were kept, and reads, writes and deletes worked after the move.
 
 Prerequisites:
 
@@ -80,20 +80,25 @@ Main steps:
 2. Stop the stack, then back up the storage volume (for example a `tar` archive of the volume made from a temporary container) and check the archive. Keep it out of reach: it holds every stored file and the storage identities.
 3. Keep a copy of the current compose file, then update it to OpenCTI 7.26XXXX.0 or later and pull the new images. Keep your `.env` file: the root credentials are reused as they are.
 4. Give the volume to the RustFS user: the RustFS image runs as uid 10001, and a volume written by MinIO or Silo belongs to root, so RustFS stops at startup with `Permission denied` until then. For example: `docker run --rm -v <volume>:/data alpine chown -R 10001:10001 /data`. From this step on, do not start MinIO or Silo on the volume again: the files they write belong to root, and RustFS can read them but not overwrite or delete them.
-5. Start the storage service alone, wait until it is healthy, check that it uses the backed-up volume, and count the objects again: the count must be the same. If it is not, go back before starting anything else.
-6. Start the stack, then check the files: in OpenCTI, download a file attached to an entity and upload a new one. If XTM One runs in the same stack, open a conversation with an attached file.
+5. Start the `rustfs` service alone, wait until it is healthy, check that it uses the backed-up volume, and count the objects again: the count must be the same. If it is not, go back before starting anything else.
+6. Start the stack with `docker compose up -d --remove-orphans` (it removes the container of the former `minio` service), then check the files: in OpenCTI, download a file attached to an entity and upload a new one. If XTM One runs in the same stack, open a conversation with an attached file.
 
 After the move, RustFS logs a warning such as `Ignoring unknown persisted scalar config key` every few seconds, about settings stored by MinIO or Silo. It is harmless, but the default Docker log driver does not rotate logs: set a rotation on the service (`logging.options.max-size`) if you keep it running that way.
 
-Going back is only possible with the backup of step 2: stop the stack, restore the archive into the storage volume (it then belongs to root again), put back the storage service definition from the copy of step 3, keep the OpenCTI version you run (its data migrations have already been applied), then start the stack. The files written since the move are lost.
+Going back is only possible with the backup of step 2: stop the stack, restore the archive into the storage volume (it then belongs to root again), put back the `minio` service definition from the copy of step 3 in place of the `rustfs` one, keep the OpenCTI version you run (its data migrations have already been applied), then start the stack with `docker compose up -d --remove-orphans`. The files written since the move are lost.
 
 ### Own compose file
 
-If you maintain your own compose file, the storage service becomes the following. Keep your existing `ports:` and `networks:` entries, and the service name `minio` if OpenCTI reaches it by that name.
+If you maintain your own compose file, the `minio` service is replaced by the following `rustfs` service. Its alias `minio` keeps the OpenCTI settings that point to `minio` working; if the service is on other networks than `default`, add the alias on each of them. Keep your existing `ports:` entries, then start the stack with `docker compose up -d --remove-orphans`.
 
 ```yaml
-  minio:
-    image: rustfs/rustfs:1.0.4
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    networks:
+      default:
+        # Former service name: settings that still point to minio keep working
+        aliases:
+          - minio
     volumes:
       - s3data:/data
     environment:
@@ -116,5 +121,5 @@ Remove the former `command:` line, and replace a healthcheck based on `mc`: the 
 
 - [RustFS documentation](https://docs.rustfs.com/)
 - [RustFS migration guide from MinIO](https://rustfs.com/blog/migrating-from-minio-to-rustfs-a-technical-guide/)
-- [MinIO data format compatibility in RustFS 1.0.4](https://github.com/rustfs/rustfs/blob/1.0.4/docs/architecture/minio-file-format-compat.md)
+- [MinIO data format compatibility in RustFS 1.0.7](https://github.com/rustfs/rustfs/blob/1.0.7/docs/architecture/minio-file-format-compat.md)
 - [RustFS health check endpoints](https://docs.rustfs.com/en/operations/status-check)
