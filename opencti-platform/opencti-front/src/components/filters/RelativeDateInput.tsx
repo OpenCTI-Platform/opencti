@@ -44,6 +44,9 @@ const DateFieldEndButtons: FunctionComponent<DateFieldEndButtonsProps> = ({ onCl
           tabIndex={-1}
           title={t_i18n('Clear')}
           aria-label={t_i18n('Clear')}
+          // Keeps the focus in the field on a mouse click: the field would otherwise lose it
+          // first, and its blur commit the value the click is meant to discard.
+          onMouseDown={(event) => event.preventDefault()}
           onClick={onClear}
           icon={<ClearIcon fontSize="small" />}
         />
@@ -203,12 +206,11 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
           onClose={() => setIsDatePickerOpen(false)}
           onChange={(value) => {
             pendingDate.current = value && !Number.isNaN(value.getTime()) ? value : null;
-            // Every section erased (select all, then Delete or Backspace): the date field only
-            // takes digits, so hand over to the empty free-text field.
-            if (value === null) {
-              clearField();
-            }
           }}
+          // Every section erased (select all, then Delete or Backspace, or one section after the
+          // other): the date field only takes digits, so hand over to the empty free-text field.
+          // A single section erased leaves the field as it is, to type that section again.
+          onEmptied={clearField}
           onAccept={(value, context) => {
             if (!isAcceptedFromView(context)) {
               return;

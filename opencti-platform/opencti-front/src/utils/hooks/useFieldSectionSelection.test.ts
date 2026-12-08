@@ -1,16 +1,19 @@
 import { act, renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { FieldRef } from '@mui/x-date-pickers/models';
 import useFieldSectionSelection from './useFieldSectionSelection';
 
-// The hook only reads the value of each section.
-const renderWithSections = (...values: string[]) => {
-  const rendered = renderHook(() => useFieldSectionSelection());
+// The hook only reads the value of each section. Rendered again once the field is mounted, as the
+// picker does, so that the hook sees the sections it starts with.
+const renderWithSectionsNotifying = (onEmptied: (() => void) | undefined, ...values: string[]) => {
+  const rendered = renderHook(() => useFieldSectionSelection(onEmptied));
   rendered.result.current.fieldProps.fieldRef.current = {
     getSections: () => values.map((value) => ({ value })),
   } as unknown as FieldRef<Date | null>;
+  rendered.rerender();
   return { ...rendered, values };
 };
+const renderWithSections = (...values: string[]) => renderWithSectionsNotifying(undefined, ...values);
 
 describe('Hook: useFieldSectionSelection', () => {
   it('selects the first section instead of every section of an empty field', () => {
@@ -75,5 +78,36 @@ describe('Hook: useFieldSectionSelection', () => {
     expect(result.current.selectedSections).toBe(3);
     act(() => result.current.onSelectedSectionsChange(null));
     expect(result.current.selectedSections).toBeNull();
+  });
+
+  it('notifies once the last section holding something has been erased', () => {
+    const onEmptied = vi.fn();
+    const { result, values } = renderWithSectionsNotifying(onEmptied, '2023', '12', '05');
+    values.fill('');
+    act(() => result.current.fieldProps.onKeyUpCapture());
+    expect(onEmptied).toHaveBeenCalledTimes(1);
+    act(() => result.current.fieldProps.onKeyUpCapture());
+    expect(onEmptied).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not notify while a section still holds something', () => {
+    // Erasing one section publishes a null value: the other sections must be kept.
+    const onEmptied = vi.fn();
+    const { result, values } = renderWithSectionsNotifying(onEmptied, '2023', '12', '05');
+    values[2] = '';
+    act(() => result.current.fieldProps.onKeyUpCapture());
+    expect(onEmptied).not.toHaveBeenCalled();
+    values[0] = '';
+    values[1] = '';
+    act(() => result.current.fieldProps.onKeyUpCapture());
+    expect(onEmptied).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not notify for a field that was empty from the start', () => {
+    const onEmptied = vi.fn();
+    const { result, rerender } = renderWithSectionsNotifying(onEmptied, '', '', '');
+    rerender();
+    act(() => result.current.fieldProps.onKeyUpCapture());
+    expect(onEmptied).not.toHaveBeenCalled();
   });
 });
