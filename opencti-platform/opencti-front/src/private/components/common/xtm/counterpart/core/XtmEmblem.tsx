@@ -20,7 +20,8 @@ import { XTMONE_PRODUCT, type XtmProduct } from './xtmProducts';
 // - not connected: a "Connect X" entry for a user who can configure the platform, nothing else;
 // - not supported (the product has no lookup for this object, or answers 404): the product is left out;
 // - nothing at all to show (no product connected and the user cannot connect one): no emblem.
-// Everything sits behind the dedicated feature flag XTM_COUNTERPARTS (off by default).
+// No feature flag: with no product connected, nothing is looked up and a user who cannot configure
+// the platform sees no emblem.
 
 // Design system inks, the same in the three products.
 export const EMBLEM_FOUND = 'var(--color-filigran-ia-primary)';
@@ -212,7 +213,7 @@ export const XtmEmblem: React.FC<XtmEmblemProps> = ({ products, objectId }) => {
 /**
  * List-row mark: the 16 px emblem of a product, only when it holds the object; nothing on the
  * row otherwise (the header carries the other states). Unchanged by the single emblem until the UX
- * round decides; behind the same feature flag (useXtmCounterpart answers 'none' while it is off).
+ * round decides.
  */
 export const XtmRowMark: React.FC<{ product: XtmProduct; objectId: string | null | undefined }> = ({ product, objectId }) => {
   const { t_i18n } = useFormatter();

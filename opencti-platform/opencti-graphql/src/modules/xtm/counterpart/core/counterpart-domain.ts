@@ -1,6 +1,6 @@
 import { LRUCache } from 'lru-cache';
 import type { AuthContext, AuthUser } from '../../../../types/user';
-import { isFeatureEnabled, logApp, XTM_COUNTERPARTS_FEATURE_FLAG } from '../../../../config/conf';
+import { logApp } from '../../../../config/conf';
 import { CounterpartLookupError, type CounterpartCaller } from './counterpart-errors';
 import { counterpartKeysOf, type CounterpartSource } from './counterpart-keys';
 
@@ -329,16 +329,11 @@ export const xtmConnections = (providers: ReadonlyArray<CounterpartProvider> = P
 
 const callerOf = (user: AuthUser): CounterpartCaller => ({ id: user.id, user_email: user.user_email });
 
-// Domain gate of the dedicated feature flag XTM_COUNTERPARTS (declared in config/conf, off by default):
-// while it is off the platform answers no connection and sends no counterpart call to another product.
-export const findXtmConnections = async (_context: AuthContext, _user: AuthUser) => (
-  isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) ? xtmConnections() : []
-);
+// No feature flag: with no other product configured every product answers connected=false and no
+// counterpart call leaves the platform.
+export const findXtmConnections = async (_context: AuthContext, _user: AuthUser) => xtmConnections();
 
 export const findXtmCounterpartsByIds = async (context: AuthContext, user: AuthUser, ids: string[]) => {
-  if (!isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG)) {
-    return [];
-  }
   const connected = PROVIDERS.some((p) => p.isConnected());
   if (!connected || ids.length === 0) {
     return [];
