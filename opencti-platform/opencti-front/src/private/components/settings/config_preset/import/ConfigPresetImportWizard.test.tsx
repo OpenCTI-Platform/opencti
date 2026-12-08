@@ -1248,6 +1248,30 @@ describe('ConfigPresetImportWizard', () => {
       expect(within(recent[1]).getByText('Created')).toBeInTheDocument();
     });
 
+    it('shows the progress of the family being imported, the one of the last item processed, next to the overall progress', async () => {
+      await renderWizard(session({
+        status: 'APPLYING',
+        total: 5,
+        type_totals: [{ type: 'branding', total: 2 }, { type: 'messages', total: 3 }],
+        results: [processed('branding', 'theme--1', 'CREATED'), processed('messages', 'banner', 'OVERWRITTEN'), processed('messages', 'footer', 'CREATED')],
+      }));
+      expect(screen.getByText('60% (3 of 5 items processed)')).toBeInTheDocument();
+      expect(screen.getByText('Messages · 2 of 3')).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Family progress' })).toHaveAttribute('aria-valuenow', '67');
+    });
+
+    it('shows no family line for an import started before the totals were kept, or before the first item', async () => {
+      await renderWizard(session({ status: 'APPLYING', total: 5, type_totals: null, results: [processed('messages', 'banner', 'OVERWRITTEN')] }));
+      expect(screen.getByText('20% (1 of 5 items processed)')).toBeInTheDocument();
+      expect(screen.queryByRole('progressbar', { name: 'Family progress' })).not.toBeInTheDocument();
+    });
+
+    it('shows one decimal below 1% so that a running import does not read 0%', async () => {
+      await renderWizard(session({ status: 'APPLYING', total: 54542, processed: 143, recent: [], type_counts: [] }));
+      expect(screen.getByText(/^0\.3% \(143 of/)).toBeInTheDocument();
+      expect(screen.getByRole('progressbar', { name: 'Import progress' })).toHaveAttribute('aria-valuenow', '0.3');
+    });
+
     it('resumes on the progress screen when the session is applying, and polls every five seconds until it changes', async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
       const applying = session({ status: 'APPLYING', total: 4, results: [processed('messages', 'banner', 'OVERWRITTEN')] });

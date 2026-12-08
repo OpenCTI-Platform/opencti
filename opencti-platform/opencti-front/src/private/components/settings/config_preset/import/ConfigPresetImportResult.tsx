@@ -115,19 +115,51 @@ export const countProblems = (typeCounts: ReadonlyArray<TypeCounts>) => {
   return skipped + failed;
 };
 
+// The overall percentage: whole numbers, one decimal below 1% (0.3% and not 0%) as long as something was processed
+export const formatImportPercent = (processed: number, total: number): number => {
+  if (total <= 0) {
+    return 0;
+  }
+  const raw = Math.min(100, (processed / total) * 100);
+  if (raw > 0 && raw < 1) {
+    return Math.max(0.1, Math.round(raw * 10) / 10);
+  }
+  return Math.floor(raw);
+};
+
+// The family being imported: the families run one after the other, so it is the one of the last item processed.
+// Null when the session has no totals (an import started before they were kept) or nothing was processed yet.
+const currentFamilyProgress = (session: ConfigPresetImportSession | null) => {
+  const last = session?.recent[session.recent.length - 1];
+  const total = session?.type_totals?.find(({ type }) => type === last?.type)?.total ?? 0;
+  if (!session || !last || total <= 0) {
+    return null;
+  }
+  const counts = session.type_counts.find(({ type }) => type === last.type);
+  const processed = counts ? counts.created + counts.overwritten + counts.unchanged + counts.skipped + counts.failed : 0;
+  return { label: last.type_label, processed, total };
+};
+
 // The import of the user runs: how far it is, the last items processed and the problems so far, from the session.
 // The field of the bundle stays on top, disabled: the progress is where the upload was.
 export const ConfigPresetImportProgress: FunctionComponent<ConfigPresetImportProgressProps> = ({ session }) => {
   const { t_i18n } = useFormatter();
   const processed = session?.processed ?? 0;
   const total = session?.total ?? 0;
-  const percent = total > 0 ? Math.min(100, Math.floor((processed / total) * 100)) : 0;
+  const percent = formatImportPercent(processed, total);
+  const family = currentFamilyProgress(session);
   return (
     <ConfigPresetImportUpload onUploaded={() => undefined} busyFileName={session ? getConfigPresetImportFileName(session.file_id) : null}>
       <ConfigPresetImportBusyPanel title={t_i18n('Applying your configuration')}>
         <ProgressBar aria-label={t_i18n('Import progress')} value={percent} size="lg" />
         {total > 0 && (
           <Text variant="content-base">{t_i18n('{percent}% ({processed} of {total} items processed)', { values: { percent, processed, total } })}</Text>
+        )}
+        {family && (
+          <>
+            <Text variant="content-base">{t_i18n('{family} · {processed} of {total}', { values: { family: t_i18n(family.label), processed: family.processed, total: family.total } })}</Text>
+            <ProgressBar aria-label={t_i18n('Family progress')} value={Math.round((family.processed / family.total) * 100)} />
+          </>
         )}
       </ConfigPresetImportBusyPanel>
       <ProgressDetails problems={session?.problems ?? []} problemsCount={countProblems(session?.type_counts ?? [])} recent={session?.recent ?? []} />
