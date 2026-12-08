@@ -29,7 +29,7 @@ import ObjectMarkingField from '../../../../../common/form/ObjectMarkingField';
 import ObjectParticipantField from '../../../../../common/form/ObjectParticipantField';
 import OpenVocabField from '../../../../../common/form/OpenVocabField';
 import PlaybookStatusValueField from './PlaybookStatusValueField';
-import { isCustomFieldAttribute, PlaybookUpdateAction, PlaybookUpdateActionsForm, toCustomFieldActionValue } from './playbookAction-types';
+import { caseTypeAttributes, isCustomFieldAttribute, PlaybookUpdateAction, PlaybookUpdateActionsForm, toCustomFieldActionValue } from './playbookAction-types';
 import TextField from '../../../../../../../components/TextField';
 import useAttributes from '../../../../../../../utils/hooks/useAttributes';
 import { useFormatter } from '../../../../../../../components/i18n';
@@ -39,13 +39,6 @@ interface PlaybookActionValueFieldProps {
   index: number;
   customFieldDefinitions?: CustomFieldDefinition[];
 }
-
-// The case types, each an open vocabulary of several values
-const typeVocabularies: Record<string, string> = {
-  response_types: 'incident_response_types_ov',
-  information_types: 'request_for_information_types_ov',
-  takedown_types: 'request_for_takedown_types_ov',
-};
 
 const PlaybookActionValueField = ({
   action,
@@ -272,8 +265,8 @@ const PlaybookActionValueField = ({
       return (
         <OpenVocabField
           name={formValueName}
-          type={typeVocabularies[action.attribute]}
-          label={t_i18n('Types')}
+          type={caseTypeAttributes[action.attribute].vocabulary}
+          label={t_i18n(caseTypeAttributes[action.attribute].label)}
           multiple
           onChange={(_, types) => {
             setFieldValue(

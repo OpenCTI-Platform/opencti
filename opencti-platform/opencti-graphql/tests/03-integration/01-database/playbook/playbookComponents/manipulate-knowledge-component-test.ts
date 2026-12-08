@@ -1,13 +1,24 @@
-import { afterEach, assert, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { STIX_EXT_OCTI } from '../../../../../src/types/stix-2-1-extensions';
 import type { StixReport, StixThreatActor } from '../../../../../src/types/stix-2-1-sdo';
 import { ENTITY_TYPE_THREAT_ACTOR } from '../../../../../src/schema/general';
-import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INCIDENT } from '../../../../../src/schema/stixDomainObject';
+import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INCIDENT, ENTITY_TYPE_MALWARE } from '../../../../../src/schema/stixDomainObject';
 import { ENTITY_TYPE_CONTAINER_CASE_INCIDENT } from '../../../../../src/modules/case/case-incident/case-incident-types';
 import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../../../../../src/modules/case/case-rfi/case-rfi-types';
 import { ENTITY_TYPE_CONTAINER_CASE_RFT } from '../../../../../src/modules/case/case-rft/case-rft-types';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../../../src/modules/organization/organization-types';
-import { PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT, type ManipulateConfiguration } from '../../../../../src/modules/playbook/components/manipulate-knowledge-component';
+import {
+  assertCreatorActionsAllowed,
+  PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT,
+  type ManipulateConfiguration,
+} from '../../../../../src/modules/playbook/components/manipulate-knowledge-component';
+import { assertDefinitionCreatorActionsAllowed, playbookEdit } from '../../../../../src/modules/playbook/playbook-domain';
+import * as enterpriseEdition from '../../../../../src/enterprise-edition/ee';
+import { addMalware } from '../../../../../src/domain/malware';
+import { storeLoadById } from '../../../../../src/database/middleware-loader';
+import { deleteElementById } from '../../../../../src/database/middleware';
+import type { AuthUser } from '../../../../../src/types/user';
+import { ADMIN_USER, getUserIdByEmail, testContext, USER_EDITOR } from '../../../../utils/testQuery';
 import { testBundleObject, testExecutor } from './playbook-components-test-utils';
 import type { StixDomainObject } from '../../../../../src/types/stix-2-1-common';
 import * as workflowDomain from '../../../../../src/modules/workflow/domain/workflow-domain';
@@ -321,11 +332,12 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
   });
 
   describe('Report and case types', () => {
+    // otherType: a type without the attribute
     const TYPE_FIELDS = [
-      { entityType: ENTITY_TYPE_CONTAINER_REPORT, attribute: 'report_types', first: 'internal-report', second: 'threat-report' },
-      { entityType: ENTITY_TYPE_CONTAINER_CASE_INCIDENT, attribute: 'response_types', first: 'ransomware', second: 'data-leak' },
-      { entityType: ENTITY_TYPE_CONTAINER_CASE_RFI, attribute: 'information_types', first: 'internal', second: 'external' },
-      { entityType: ENTITY_TYPE_CONTAINER_CASE_RFT, attribute: 'takedown_types', first: 'phishing', second: 'brand-abuse' },
+      { entityType: ENTITY_TYPE_CONTAINER_REPORT, otherType: ENTITY_TYPE_MALWARE, attribute: 'report_types', first: 'internal-report', second: 'threat-report' },
+      { entityType: ENTITY_TYPE_CONTAINER_CASE_INCIDENT, otherType: ENTITY_TYPE_CONTAINER_CASE_RFI, attribute: 'response_types', first: 'ransomware', second: 'data-leak' },
+      { entityType: ENTITY_TYPE_CONTAINER_CASE_RFI, otherType: ENTITY_TYPE_CONTAINER_CASE_RFT, attribute: 'information_types', first: 'internal', second: 'external' },
+      { entityType: ENTITY_TYPE_CONTAINER_CASE_RFT, otherType: ENTITY_TYPE_CONTAINER_CASE_INCIDENT, attribute: 'takedown_types', first: 'phishing', second: 'brand-abuse' },
     ];
 
     const run = async (entityType: string, attribute: string, op: 'add' | 'replace' | 'remove', values: string[], current: string[]) => {
@@ -342,15 +354,19 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
       return { values: element[attribute], operations: element.extensions[STIX_EXT_OCTI].opencti_upsert_operations };
     };
 
-    it.each(TYPE_FIELDS)('should add, replace and remove $attribute on $entityType', async ({ entityType, attribute, first, second }) => {
+    it.each(TYPE_FIELDS)('should add $attribute on $entityType', async ({ entityType, attribute, first, second }) => {
       const added = await run(entityType, attribute, 'add', [second], [first]);
       expect(added.values).toEqual([first, second]);
       expect(added.operations).toEqual([{ key: attribute, value: [second], operation: 'add' }]);
+    });
 
+    it.each(TYPE_FIELDS)('should replace $attribute on $entityType', async ({ entityType, attribute, first, second }) => {
       const replaced = await run(entityType, attribute, 'replace', [second], [first]);
       expect(replaced.values).toEqual([second]);
       expect(replaced.operations).toEqual([{ key: attribute, value: [second], operation: 'replace' }]);
+    });
 
+    it.each(TYPE_FIELDS)('should remove $attribute on $entityType', async ({ entityType, attribute, first, second }) => {
       const removed = await run(entityType, attribute, 'remove', [first], [first, second]);
       expect(removed.values).toEqual([second]);
       expect(removed.operations).toEqual([{ key: attribute, value: [first], operation: 'remove' }]);
@@ -371,8 +387,8 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
       expect(element.extensions[STIX_EXT_OCTI].opencti_upsert_operations).toEqual([{ key: attribute, value: [first], operation: 'add' }]);
     });
 
-    it('should leave an entity without the attribute unchanged', async () => {
-      const result = await run('Malware', 'report_types', 'add', ['threat-report'], []);
+    it.each(TYPE_FIELDS)('should leave $otherType unchanged by $attribute', async ({ otherType, attribute, first }) => {
+      const result = await run(otherType, attribute, 'add', [first], []);
       expect(result.values).toEqual([]);
       expect(result.operations).toBeUndefined();
     });
@@ -422,6 +438,101 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
       expect(element.labels).toEqual(['duck']);
       expect(element.extensions[STIX_EXT_OCTI].creator_ids).toEqual([NEW_CREATOR_ID]);
       expect(element.extensions[STIX_EXT_OCTI].opencti_upsert_operations).toEqual([{ key: 'creator_id', value: [NEW_CREATOR_ID], operation: 'replace' }]);
+    });
+
+    describe('saved as the worker saves a playbook bundle', () => {
+      const MALWARE_NAME = 'Playbook creator malware';
+      let malware: { id: string; standard_id: string };
+      let editorId: string;
+
+      beforeAll(async () => {
+        malware = await addMalware(testContext, ADMIN_USER, { name: MALWARE_NAME });
+        editorId = (await getUserIdByEmail(USER_EDITOR.email)) as string;
+      });
+
+      afterAll(async () => {
+        await deleteElementById(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE);
+      });
+
+      // The worker saves the bundle of a playbook as the automation user, without update, which adds no creator of its own
+      const runAndSave = async (op: 'add' | 'replace') => {
+        const result = await PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.executor(testExecutor({
+          mainId: malware.standard_id,
+          bundleObjects: [testBundleObject<StixDomainObject>({
+            id: malware.standard_id as StixDomainObject['id'],
+            type: ENTITY_TYPE_MALWARE,
+            octiExtension: { id: malware.id } as any,
+          })],
+          configuration: {
+            applyToElements: 'only-main',
+            actions: [{ op, attribute: 'creator_id', value: [{ label: 'Editor', value: editorId, patch_value: editorId }] }],
+          },
+        }));
+        const extension = result.bundle.objects[0].extensions[STIX_EXT_OCTI] as Record<string, any>;
+        await addMalware(testContext, AUTOMATION_MANAGER_USER, {
+          name: MALWARE_NAME,
+          stix_id: malware.standard_id,
+          update: false,
+          upsertOperations: extension.opencti_upsert_operations,
+        });
+        const stored = await storeLoadById<any>(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE);
+        return stored.creator_id;
+      };
+
+      it('should add the creator to the creators of the stored entity', async () => {
+        expect(await runAndSave('add')).toEqual([ADMIN_USER.id, editorId]);
+      });
+
+      it('should leave only the selected creator on the stored entity after a replace', async () => {
+        expect(await runAndSave('replace')).toEqual([editorId]);
+      });
+    });
+
+    describe('who may set it', () => {
+      const userWith = (capability: string) => ({ ...ADMIN_USER, capabilities: [{ name: capability }] }) as AuthUser;
+      const creatorActions = (op: 'add' | 'replace' | 'remove') => ({ actions: [{ op, attribute: 'creator_id', value: [] }] });
+      // An entry point followed by one Manipulate knowledge step
+      const definition = (stepConfiguration: object, entryConfiguration: object = {}) => JSON.stringify({
+        nodes: [
+          { id: 'entry', name: 'entry', component_id: 'PLAYBOOK_INTERNAL_DATA_CRON', configuration: JSON.stringify(entryConfiguration) },
+          { id: 'step', name: 'step', component_id: PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.id, configuration: JSON.stringify(stepConfiguration) },
+        ],
+        links: [{ id: 'link', from: { id: 'entry', port: 'out' }, to: { id: 'step' } }],
+      });
+
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      it.each(['SETTINGS_SETACCESSES', 'BYPASS'])('should let a user with %s add or replace the creator', (capability) => {
+        expect(() => assertCreatorActionsAllowed(userWith(capability), creatorActions('add'))).not.toThrow();
+        expect(() => assertCreatorActionsAllowed(userWith(capability), creatorActions('replace'))).not.toThrow();
+      });
+
+      it('should refuse the creator, and only it, to a user who can only manage playbooks', () => {
+        const playbookManager = userWith('AUTOMATION_AUTMANAGE');
+        expect(() => assertCreatorActionsAllowed(playbookManager, creatorActions('add'))).toThrow('Setting the creator requires the Manage credentials capability');
+        expect(() => assertCreatorActionsAllowed(playbookManager, componentConfig())).not.toThrow();
+      });
+
+      it('should refuse to remove the creator', () => {
+        expect(() => assertCreatorActionsAllowed(userWith('BYPASS'), creatorActions('remove'))).toThrow('The creator can only be added or replaced');
+      });
+
+      it('should check the manipulate knowledge nodes of a whole definition', () => {
+        const playbookManager = userWith('AUTOMATION_AUTMANAGE');
+        expect(() => assertDefinitionCreatorActionsAllowed(playbookManager, definition(creatorActions('add'))))
+          .toThrow('Setting the creator requires the Manage credentials capability');
+        expect(() => assertDefinitionCreatorActionsAllowed(userWith('SETTINGS_SETACCESSES'), definition(creatorActions('add')))).not.toThrow();
+        expect(() => assertDefinitionCreatorActionsAllowed(playbookManager, definition(componentConfig(), creatorActions('add')))).not.toThrow();
+      });
+
+      it('should check every definition of a playbook field patch, the last one being stored', async () => {
+        vi.spyOn(enterpriseEdition, 'checkEnterpriseEdition').mockResolvedValue();
+        const input = [definition(componentConfig()), definition(creatorActions('add'))].map((value) => ({ key: 'playbook_definition', value: [value] }));
+        await expect(playbookEdit(testContext, userWith('AUTOMATION_AUTMANAGE'), 'playbook-id', input))
+          .rejects.toThrow('Setting the creator requires the Manage credentials capability');
+      });
     });
   });
 
