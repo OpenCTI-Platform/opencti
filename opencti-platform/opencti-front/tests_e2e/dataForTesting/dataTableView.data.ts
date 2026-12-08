@@ -5,7 +5,7 @@ const BASE_PATH = process.env.APP__BASE_PATH ?? '';
 
 /** Every view created by the end-to-end tests starts with it, so the cleanup never touches another one. */
 export const E2E_VIEW_PREFIX = 'e2e-datatable-view';
-/** Storage key of the list of the reports: the scope of its views and its key in the columns of the profile. */
+/** Storage key of the list of the reports: the scope of its views and its key in the view preferences of the profile. */
 export const REPORTS_LIST_KEY = 'reports';
 
 interface ViewsData {
@@ -39,16 +39,19 @@ export const deleteDataTableViews = async (request: APIRequestContext, listKey =
 };
 
 /**
- * Puts the columns of a list back to the default ones for the user of the request: the columns chosen
- * in the panel are saved in the profile, so they would stay for every other test (and the next run).
- * The columns of the other lists are kept.
+ * Forgets what the user keeps of the views of a list (the tabs, the view that opens first): they are saved in the profile,
+ * so they would stay for every other test (and the next run). The ones of the other lists are kept.
  */
-export const resetListColumns = async (request: APIRequestContext, listKey = REPORTS_LIST_KEY) => {
-  const data = await graphqlRequest<{ me: { list_columns?: string | null } }>(request, 'query { me { list_columns } }', 'Read the list columns');
-  const configs: Record<string, unknown> = data.me.list_columns ? JSON.parse(data.me.list_columns) : {};
-  if (!(listKey in configs)) return;
-  delete configs[listKey];
-  // The configuration is a JSON string: a JSON string literal is also a valid GraphQL string literal.
-  const value = JSON.stringify(JSON.stringify(configs));
-  await graphqlRequest(request, `mutation { meEdit(input: [{ key: "list_columns", value: [${value}] }]) { id } }`, 'Reset the list columns');
+export const resetViewPreferences = async (request: APIRequestContext, listKey = REPORTS_LIST_KEY) => {
+  const data = await graphqlRequest<{ me: { datatable_view_preferences?: string | null } }>(
+    request,
+    'query { me { datatable_view_preferences } }',
+    'Read the view preferences',
+  );
+  const preferences: Record<string, unknown> = data.me.datatable_view_preferences ? JSON.parse(data.me.datatable_view_preferences) : {};
+  if (!(listKey in preferences)) return;
+  delete preferences[listKey];
+  // The preferences are a JSON string: a JSON string literal is also a valid GraphQL string literal.
+  const value = JSON.stringify(JSON.stringify(preferences));
+  await graphqlRequest(request, `mutation { meEdit(input: [{ key: "datatable_view_preferences", value: [${value}] }]) { id } }`, 'Reset the view preferences');
 };

@@ -5,6 +5,8 @@ export type DataTableViewLike = {
   id: string;
   name: string;
   columns: string;
+  filters?: string | null;
+  page_size?: number | null;
   order_by?: string | null;
   order_mode?: string | null;
   creator_id?: string | null;
@@ -91,9 +93,9 @@ export const buildViewOptions = <T extends DataTableViewLike>(views: readonly T[
   };
 };
 
-// As for the saved filters: the creator, or whoever can share views, changes or deletes a view.
-export const canManageView = (view: Pick<DataTableViewLike, 'creator_id'>, meId: string, canShare: boolean) => (
-  canShare || view.creator_id === meId
+// The creator, the members shared as admins ("can manage") and whoever can share views change or delete a view.
+export const canManageView = (view: Pick<DataTableViewLike, 'creator_id'> & { currentUserAccessRight?: string | null }, meId: string, canShare: boolean) => (
+  canShare || view.creator_id === meId || view.currentUserAccessRight === 'admin'
 );
 
 /** The sort of the list that can be saved in a view: only a sortable column of the list. */

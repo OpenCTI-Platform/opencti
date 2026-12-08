@@ -28,37 +28,6 @@ const ATTRIBUTE_DEFAULT_COLUMNS: Record<string, string> = {
   workflow_id: 'x_opencti_workflow_id',
 };
 
-// Kind of value of an attribute, displayed next to its name when managing columns.
-const SPECIFIC_TYPE_LABELS: Record<string, string> = {
-  name: 'Text',
-  objectLabel: 'Labels',
-  objectMarking: 'Markings',
-  workflow_id: 'Status',
-};
-
-const getTypeLabel = (attribute: string, definition?: FilterDefinition) => {
-  if (SPECIFIC_TYPE_LABELS[attribute]) return SPECIFIC_TYPE_LABELS[attribute];
-  switch (definition?.type) {
-    case 'date':
-      return 'Date';
-    case 'integer':
-    case 'float':
-      return 'Number';
-    case 'boolean':
-      return 'Boolean';
-    case 'id':
-      return definition.multiple ? 'References' : 'Reference';
-    case 'enum':
-    case 'vocabulary':
-      return 'Enum';
-    case 'string':
-    case 'text':
-      return 'Text';
-    default:
-      return undefined;
-  }
-};
-
 type RenderHelpers = { t_i18n: (s: string) => string; ftd: (d: string) => string };
 
 // A value in the formats of the platform, for the attributes that have no column of their own.
@@ -102,7 +71,6 @@ export const buildAvailableColumns = (
       id,
       label: definition?.label ?? registeredColumn?.label ?? attribute,
       percentWidth: registeredColumn?.percentWidth ?? 12,
-      typeLabel: getTypeLabel(attribute, definition),
       isSortable: sortable,
       onDemandField: attribute,
     };
@@ -117,7 +85,7 @@ export const buildAvailableColumns = (
 };
 
 /**
- * Columns of the list of an entity type: its default columns, typed, and the columns a user can add.
+ * Columns of the list of an entity type: its default columns, and the columns a user can add.
  * The attributes of the type are asked to the backend without making the list wait: until they are known
  * (or without the feature, or for a list of several types), there is no column to add.
  */
@@ -143,12 +111,8 @@ const useDataTableAvailableColumns = (entityType: string | undefined, dataColumn
 
   return useMemo(() => {
     if (!isEnabled) return { dataColumns, availableColumns: undefined, isLoading: false };
-    const typedDataColumns = Object.fromEntries(Object.entries(dataColumns).map(([id, column]) => {
-      const attribute = Object.keys(ATTRIBUTE_TO_COLUMN).find((key) => ATTRIBUTE_TO_COLUMN[key] === id) ?? id;
-      return [id, { ...column, typeLabel: getTypeLabel(attribute, definitions?.get(attribute)) }];
-    }));
     return {
-      dataColumns: typedDataColumns,
+      dataColumns,
       availableColumns: attributes ? buildAvailableColumns(attributes, dataColumns, definitions) : undefined,
       isLoading: attributes === undefined,
     };

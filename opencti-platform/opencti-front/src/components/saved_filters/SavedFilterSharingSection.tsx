@@ -10,17 +10,20 @@ import { type Creator } from '../../utils/authorizedMembers';
 interface SavedFilterSharingSectionProps {
   owner: Creator;
   isEditMode?: boolean;
+  /** Shows the members the item is shared with at once, instead of behind the "Sharing" title. */
+  defaultExpanded?: boolean;
 }
 
 const SavedFilterSharingSection = ({
   owner,
   isEditMode = false,
+  defaultExpanded = false,
 }: SavedFilterSharingSectionProps) => {
   const { t_i18n } = useFormatter();
 
   return (
     <div style={{ marginTop: 16 }}>
-      <Accordion>
+      <Accordion defaultExpanded={defaultExpanded}>
         <AccordionSummary id="sharing-section">
           <Typography>{t_i18n('Sharing')}</Typography>
         </AccordionSummary>

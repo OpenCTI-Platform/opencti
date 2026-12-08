@@ -38,7 +38,7 @@ describe('buildAvailableColumns', () => {
 
   it('offers every attribute the backend gives but the default columns, loaded on demand', () => {
     expect(Object.keys(columns).sort()).toEqual(['capabilities', 'creator', 'first_seen', 'killChainPhases', 'objectLabel', 'x_opencti_cf_review']);
-    expect(columns.capabilities).toMatchObject({ label: 'Capabilities', typeLabel: 'Enum', onDemandField: 'capabilities' });
+    expect(columns.capabilities).toMatchObject({ label: 'Capabilities', onDemandField: 'capabilities' });
     // The creators column reads the creator_id attribute.
     expect(columns.creator?.onDemandField).toBe('creator_id');
   });

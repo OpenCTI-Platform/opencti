@@ -140,6 +140,9 @@ describe('canManageView', () => {
     expect(canManageView({ creator_id: 'me' }, 'me', false)).toBe(true);
     expect(canManageView({ creator_id: 'someone' }, 'me', true)).toBe(true);
     expect(canManageView({ creator_id: 'someone' }, 'me', false)).toBe(false);
+    // A member shared as admin ("can manage") manages the view, a member who can only see it does not
+    expect(canManageView({ creator_id: 'someone', currentUserAccessRight: 'admin' }, 'me', false)).toBe(true);
+    expect(canManageView({ creator_id: 'someone', currentUserAccessRight: 'view' }, 'me', false)).toBe(false);
   });
 });
 

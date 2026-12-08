@@ -10,6 +10,7 @@ import type { LocalStorage } from '../../utils/hooks/useLocalStorageModel';
 import { NumberOfElements, PaginationLocalStorage, UseLocalStorageHelpers } from '../../utils/hooks/useLocalStorage';
 import { FilterGroup } from '../../utils/filters/filtersHelpers-types';
 import { FilterSearchContext } from '../../utils/filters/filtersUtils';
+import type { DataTableViewsController, DataTableViewsSource } from './views/useDataTableViewsController';
 
 export type LocalStorageColumn = { percentWidth: number; visible?: boolean; index?: number };
 export type LocalStorageColumns = Record<string, LocalStorageColumn>;
@@ -37,8 +38,6 @@ export interface DataTableColumn {
   visible?: boolean;
   order: number;
   lastX?: number;
-  /** Kind of value, displayed next to the column name when managing columns (e.g. Date, References). */
-  typeLabel?: string;
   /**
    * The query of the list does not fetch this column: the table loads it, only while it is displayed,
    * by the name of the attribute the backend gives for the rows (see DataTableExtraColumns).
@@ -88,6 +87,8 @@ export interface DataTableContextProps {
   getColumnsConfig: (selection: { id: string; visible: boolean; percentWidth?: number }[]) => ListColumnConfig[];
   /** Whether the lists can save views of their columns: the list has an attribute catalog and the feature is enabled. */
   isViewsAvailable: boolean;
+  /** The views of the list (tabs, the view shown, what it can do), when the list has some. */
+  views?: DataTableViewsController;
   columnsScopeLabel?: string;
   disableNavigation: DataTableProps['disableNavigation'];
   disableToolBar: DataTableProps['disableToolBar'];
@@ -117,6 +118,8 @@ export interface DataTableProps {
   availableColumns?: Record<string, Partial<DataTableColumn>>;
   /** Name of the list in the columns panel (e.g. Reports). */
   columnsScopeLabel?: string;
+  /** The views the list can show, loaded by the table: without it, the list has no views. */
+  viewsSource?: DataTableViewsSource;
   resolvePath: (data: any) => any;
   storageKey: string;
   initialValues: LocalStorage;
