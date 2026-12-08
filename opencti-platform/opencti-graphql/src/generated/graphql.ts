@@ -4952,6 +4952,7 @@ export type Connector = BasicObject & InternalObject & {
   built_in?: Maybe<Scalars['Boolean']['output']>;
   config?: Maybe<ConnectorConfig>;
   configurations?: Maybe<Array<ConnectorConfiguration>>;
+  connector_groups?: Maybe<Array<Scalars['String']['output']>>;
   connector_info?: Maybe<ConnectorInfo>;
   connector_priority_group: ConnectorPriorityGroup;
   connector_queue_details: ConnectorQueueDetails;
@@ -30070,6 +30071,7 @@ export type RegisterConnectorInput = {
   auto?: InputMaybe<Scalars['Boolean']['input']>;
   auto_update?: InputMaybe<Scalars['Boolean']['input']>;
   enrichment_resolution?: InputMaybe<Scalars['String']['input']>;
+  groups?: InputMaybe<Array<Scalars['String']['input']>>;
   id: Scalars['ID']['input'];
   listen_callback_uri?: InputMaybe<Scalars['String']['input']>;
   name: Scalars['String']['input'];
@@ -46248,6 +46250,7 @@ export type ConnectorResolvers<ContextType = any, ParentType extends ResolversPa
   built_in?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   config?: Resolver<Maybe<ResolversTypes['ConnectorConfig']>, ParentType, ContextType>;
   configurations?: Resolver<Maybe<Array<ResolversTypes['ConnectorConfiguration']>>, ParentType, ContextType>;
+  connector_groups?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
   connector_info?: Resolver<Maybe<ResolversTypes['ConnectorInfo']>, ParentType, ContextType>;
   connector_priority_group?: Resolver<ResolversTypes['ConnectorPriorityGroup'], ParentType, ContextType>;
   connector_queue_details?: Resolver<ResolversTypes['ConnectorQueueDetails'], ParentType, ContextType>;

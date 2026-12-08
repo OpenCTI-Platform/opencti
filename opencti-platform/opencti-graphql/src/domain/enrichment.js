@@ -86,6 +86,11 @@ const isConnectorInScope = (conn, scope) => {
   return scope ? (conn.connector_scope ?? []).some((s) => s.toLowerCase() === scope.toLowerCase()) : true;
 };
 
+const isConnectorInGroup = (conn, user) => {
+  const userGroups = user.groups ? user.groups.map((g) => g.name.toLowerCase()) : [];
+  return !conn.connector_groups?.length || conn.connector_groups.some((g) => userGroups.includes(g.toLowerCase()));
+};
+
 // Trigger flags of filterConnectorsForElementEnrichment, without evaluating the trigger filters
 const isConnectorAutoTriggerable = (conn, mode) => {
   if (mode === 'creation') {
@@ -102,7 +107,8 @@ const findConnectorsForElementEnrichment = async (context, user, element, scope,
   // Liveness is not part of the connectors cache: compute it, only for the connectors that could enrich the element
   const candidates = connectors.filter((conn) => conn.connector_type === CONNECTOR_INTERNAL_ENRICHMENT
     && isConnectorInScope(conn, scope)
-    && isConnectorAutoTriggerable(conn, opts.mode));
+    && isConnectorAutoTriggerable(conn, opts.mode)
+    && isConnectorInGroup(conn, user));
   const liveCandidates = await refreshConnectorsLiveness(candidates);
   return filterConnectorsForElementEnrichment(context, liveCandidates, element, scope, opts);
 };

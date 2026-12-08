@@ -2523,6 +2523,12 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         self.connect_scope = get_config_variable(
             "CONNECTOR_SCOPE", ["connector", "scope"], config, default="not-applicable"
         )
+        self.connect_groups = get_config_variable(
+            "CONNECTOR_ACCESS_GROUPS",
+            ["connector", "access_groups"],
+            config,
+            default="",
+        )
         self.connect_auto = get_config_variable(
             "CONNECTOR_AUTO", ["connector", "auto"], config, default=False
         )
@@ -2798,6 +2804,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             connector_name=self.connect_name,
             connector_type=self.connect_type,
             scope=self.connect_scope,
+            groups=self.connect_groups,
             auto=self.connect_auto,
             only_contextual=self.connect_only_contextual,
             playbook_compatible=playbook_compatible,
@@ -3044,6 +3051,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 "name": self.connect_name,
                 "type": self.connect_type,
                 "scope": self.connect_scope,
+                "groups": self.connect_groups,
                 "auto": self.connect_auto,
                 "validate_before_import": self.connect_validate_before_import,
             },
