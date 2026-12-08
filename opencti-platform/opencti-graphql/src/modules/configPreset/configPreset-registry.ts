@@ -1,4 +1,4 @@
-import { PLATFORM_VERSION } from '../../config/conf';
+import { isFeatureEnabled, PLATFORM_VERSION } from '../../config/conf';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { ConfigPresetFamilyDefinition, ConfigPresetItemDefinition, ConfigPresetItemFile, ConfigPresetItemAttachment } from './configPreset-types';
 import { platformFamily } from './registry/platform-configPreset-registry';
@@ -33,8 +33,8 @@ export { BRANDING_FAMILY_ID } from './registry/common-configPreset-registry';
 
 // In registry order, the categories of the spec table: Platform settings (platform, branding, messages, whitemark), then Data model, then Security & Access,
 // then Taxonomy, then Customization, then Dashboards (after the labels and phases their filters point to), then Integrations, then Automation & Rules.
-// Each family is defined in its own file under registry/.
-export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
+// Each family is defined in its own file under registry/. A family behind a feature flag (featureFlag) is registered only when the flag is enabled.
+export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = ([
   platformFamily,
   brandingFamily,
   messagesFamily,
@@ -64,7 +64,7 @@ export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
   ruleEngineFamily,
   fintelDesignsFamily,
   fintelTemplatesFamily,
-];
+] as ConfigPresetFamilyDefinition[]).filter((family) => !family.featureFlag || isFeatureEnabled(family.featureFlag));
 
 // How the result of an item is shown next to its family: the name of its type, its place in the registry and its group.
 // A type the registry does not know (a bundle of a newer platform) is its own group.
