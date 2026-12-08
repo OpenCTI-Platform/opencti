@@ -185,7 +185,7 @@ export const pubSubAsyncIterator = (topic: string | string[]) => {
   return getClientPubSub().asyncIterator(topic);
 };
 export const pubSubSubscription = async <T>(topic: string, onMessage: (message: T) => void) => {
-  const subscription = await getClientPubSub().subscribe(topic, onMessage, { pattern: true });
+  const subscription = await getClientPubSub().subscribe(topic, onMessage);
   const unsubscribe = () => getClientPubSub().unsubscribe(subscription);
   return { topic, unsubscribe };
 };
