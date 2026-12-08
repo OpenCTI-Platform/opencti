@@ -125,6 +125,12 @@ describe('importDisseminationList', () => {
       expect(fieldPatchDisseminationList).not.toHaveBeenCalled();
     });
 
+    it('skips the list when the configuration only reorders its emails, as the platform would not store the new order', async () => {
+      const emails = [...configuration.emails].reverse();
+      expect(await importDisseminationList(context, user, { ...configuration, emails }, overwrite)).toMatchObject({ status: 'skipped', code: 'unchanged' });
+      expect(fieldPatchDisseminationList).not.toHaveBeenCalled();
+    });
+
     it('replaces the emails of the list with the ones of the configuration, in their order', async () => {
       const emails = ['analyst.two@example.com', 'new@example.com'];
       expect(await importDisseminationList(context, user, { ...configuration, emails }, overwrite)).toMatchObject({ status: 'overwritten', exists: true });
@@ -133,7 +139,6 @@ describe('importDisseminationList', () => {
     });
 
     it.each([
-      ['in another order', ['analyst.two@example.com', 'analyst.one@example.com']],
       ['with one less', ['analyst.one@example.com']],
       ['with one more', [...configuration.emails, 'new@example.com']],
       ['none', []],

@@ -13,6 +13,7 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
+import { compareUnsorted } from 'js-deep-equals';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { EditInput } from '../../generated/graphql';
 import { ConfigImportMode, type ConfigImportOptions, type ConfigImportResult } from '../configImport/configImport-types';
@@ -44,14 +45,15 @@ const refused = (
 const toAddInput = (data: DisseminationListImportConfiguration, name: string) => ({ name, emails: data.emails, description: data.description ?? undefined });
 
 // The fields an import writes on an existing list. A description that is null or absent leaves the one of the list untouched.
-// The emails are the list itself: they replace the ones of the list, in the order of the configuration
+// The emails are the list itself: they replace the ones of the list. Their order is not compared: the recipients of a list are its emails whatever
+// their order (they are sent in bcc), and the platform does not store a new order of the same emails (the update of a multiple attribute compares
+// them unsorted). An import that only reorders them is unchanged, else it would be reported as an overwrite at every import
 const listChanges = (data: DisseminationListImportConfiguration, existing: BasicStoreEntityDisseminationList): EditInput[] => {
   const changes: EditInput[] = [];
   if (data.description !== undefined && data.description !== null && data.description !== (existing.description ?? '')) {
     changes.push({ key: 'description', value: [data.description] });
   }
-  const existingEmails = existing.emails ?? [];
-  if (data.emails.length !== existingEmails.length || data.emails.some((email, index) => email !== existingEmails[index])) {
+  if (!compareUnsorted(data.emails, existing.emails ?? [])) {
     changes.push({ key: 'emails', value: data.emails });
   }
   return changes;
