@@ -813,6 +813,22 @@ anchored to a toolbar button. Until the library has a popover, that panel is a
 MUI `Popover` too. It must not trap focus, and the keys typed in its fields must
 not reach the toolbar's roving focus.
 
+**Built, 2026-12-02:** the toolbar shell's `panel` action kind
+(`components/graph/components/ToolbarPanelItem.tsx`, used by the shared
+`ToolbarShell`) opens the panel in a MUI `Popover` anchored above its button,
+with `disableEnforceFocus` and `disableScrollLock`; the linked-entity filter of
+the matrix (`MatrixLinkedEntityPanel.tsx`) is its first panel. A library popover
+replacing it must offer what this one needed: an anchor read through a function
+(the button is redrawn when its badge appears), Escape left to a field that
+handles it first (a `Combobox` closing its list marks the key as handled), and
+no focus trap, since the `Combobox` list is portalled outside the panel. MUI
+still hides the rest of the page from assistive technologies while it is open
+(`ModalManager` has no opt-out in MUI 9): a library popover should not.
+
+**Second panel, 2026-12-02:** the frequency filter of the matrix
+(`MatrixFrequencyPanel.tsx`: a library `Slider` and a number `Input`) opens in
+the same `Popover`.
+
 **Not exempted, and now closed:** `Stack` and `Box` were still inside the NLQ
 toggle — MUI layout, not the control. Replaced by plain elements at the same
 geometry (4px caret margin and padding, unchanged 1px divider). The guard reads
@@ -1692,6 +1708,13 @@ unnamed combobox. That is Sandy's call, not a migration's.
 It is a change to the accessibility tree, and the accessibility tree is what the
 E2E suite queries. `aria-label` on a converted trigger must be checked against
 every other control in the same container, not just against the field it names.
+
+**Met again, 2026-12-02:** the frequency filter of the investigation matrix
+(`MatrixFrequencyPanel.tsx`) draws one minimum twice, a `Slider` and a number
+`Input`. With no visible label in the panel, both need a name, so they get two:
+`Minimum frequency` (slider) and `Minimum frequency value` (field). Playwright's
+`getByLabel` matches a substring by default: a spec must pass `exact: true` to
+reach the slider alone.
 
 ## 49. Select orphans its panel on Tab — and it is NOT the CI blocker
 
@@ -2784,6 +2807,21 @@ entities of the same name hit the same defect.
 already taken (`benign`, `benign (2)`).
 
 **Ask.** Key the chips by position, or by a `getOptionKey` the host provides.
+
+**Met again, 2026-12-02:** the linked-entity filter of the investigation matrix
+(`MatrixLinkedEntityPanel.tsx`) picks entities by id and shows them by name. Two
+picked entities of the same name (an intrusion set and a threat actor both called
+`APT28`) got the same chip key: React warned, and could duplicate or drop a chip
+when the picks changed. The filter itself stayed right, since it keeps ids.
+FDS-WORKAROUND #72 there: a name shared by another linked entity gets its type
+(`APT28 (Intrusion Set)`, `APT28 (Threat Actor Group)`), and a number only when
+the type is shared too (`linkedEntityLabels` in `matrixFilters.ts`). A number
+alone (`APT28 (2)`) would hide which entity is which. Closes with the same
+library fix.
+
+**Removal test (matrix).** Drop `linkedEntityLabels`; pick an intrusion set and a
+malware of the same name, remove one chip: exactly one chip left, no React key
+warning.
 
 **Removal test.** Drop the numbering; select three labels, two of the same name,
 switch the restriction mode away and back: exactly three chips, no `Loading` chip
