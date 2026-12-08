@@ -180,7 +180,7 @@ curl -X POST "$OPENCTI_URL/graphql" \
   -F 0=@report.pdf
 ```
 
-Always send the `apollo-require-preflight: true` header (any non-empty value works, as does an `x-apollo-operation-name` header) with a multipart request. A web browser sends a `multipart/form-data` request to another site without asking it first, but never a request with such a custom header: when the GraphQL CSRF prevention is enabled (`app:graphql:csrf_prevention:enabled`, see the [configuration](../deployment/configuration.md)), the platform refuses a multipart request without it, to block cross-site request forgery. The OpenCTI interface sends `x-apollo-operation-name` and the Python client (`pycti`) sends `apollo-require-preflight`.
+Always send the `apollo-require-preflight: true` header (any non-empty value works, as does an `x-apollo-operation-name` header) with a multipart request. A web browser sends a `multipart/form-data` request to another site without asking it first, but never a request with such a custom header: when the GraphQL CSRF prevention is enabled (`app:graphql:csrf_prevention:enabled`, see the [configuration](../deployment/configuration.md)), the platform refuses a multipart request without it, to block cross-site request forgery. For the same reason, it also refuses without this header a request with no `Content-Type`, or with `text/plain` or `application/x-www-form-urlencoded`: send the other requests as JSON (`Content-Type: application/json`). The OpenCTI interface sends `x-apollo-operation-name` and the Python client (`pycti`) sends `apollo-require-preflight`.
 
 
 

@@ -407,5 +407,12 @@ describe('GraphQL security', () => {
       expect(status).toBe(400);
       expect(body).toContain(CSRF_ERROR);
     });
+
+    it('should reject a request without a content-type nor a preflight header when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status, body } = await executeHttp(apolloServer, {});
+      expect(status).toBe(400);
+      expect(body).toContain(CSRF_ERROR);
+    });
   });
 });
