@@ -15,8 +15,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import sanitizeHtml from 'sanitize-html';
 import type { AuthContext, AuthUser } from '../../types/user';
-import { internalLoadById, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
-import { type DisseminationListAddInput, type DisseminationListSendInput, type EditInput, type QueryDisseminationListsArgs } from '../../generated/graphql';
+import { type EntityOptions, fullEntitiesList, internalLoadById, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
+import { type DisseminationListAddInput, type DisseminationListSendInput, type EditInput, FilterMode, type QueryDisseminationListsArgs } from '../../generated/graphql';
 import { type BasicStoreEntityDisseminationList, ENTITY_TYPE_DISSEMINATION_LIST, type StoreEntityDisseminationList } from './disseminationList-types';
 import { completeContextDataForEntity, publishUserAction, type UserDisseminateActionContextData } from '../../listener/UserActionListener';
 import conf, { logApp } from '../../config/conf';
@@ -39,7 +39,7 @@ import type { SendMailArgs } from '../../types/smtp';
 import { safeRender } from '../../utils/safeEjs.client';
 import { sanitizeSettings } from '../../utils/templateContextSanitizer';
 
-const MAX_DISSEMINATION_LIST_SIZE = conf.get('app:dissemination_list:max_list_size') || 500;
+export const MAX_DISSEMINATION_LIST_SIZE = conf.get('app:dissemination_list:max_list_size') || 500;
 
 export const findById = async (context: AuthContext, user: AuthUser, id: string) => {
   await checkEnterpriseEdition(context);
@@ -49,6 +49,20 @@ export const findById = async (context: AuthContext, user: AuthUser, id: string)
 export const findDisseminationListPaginated = async (context: AuthContext, user: AuthUser, args: QueryDisseminationListsArgs) => {
   await checkEnterpriseEdition(context);
   return pageEntitiesConnection<BasicStoreEntityDisseminationList>(context, user, [ENTITY_TYPE_DISSEMINATION_LIST], args);
+};
+
+export const findAllDisseminationLists = async (context: AuthContext, user: AuthUser, args: EntityOptions<BasicStoreEntityDisseminationList> = {}) => {
+  await checkEnterpriseEdition(context);
+  return fullEntitiesList<BasicStoreEntityDisseminationList>(context, user, [ENTITY_TYPE_DISSEMINATION_LIST], args);
+};
+
+// The name is not unique on the platform: every list that has exactly this name.
+// The engine matches a name without its case, but two names that differ by their case are two lists.
+export const findDisseminationListsByName = async (context: AuthContext, user: AuthUser, name: string) => {
+  const lists = await findAllDisseminationLists(context, user, {
+    filters: { mode: FilterMode.And, filters: [{ key: ['name'], values: [name] }], filterGroups: [] },
+  });
+  return lists.filter((list) => list.name === name);
 };
 
 /**
