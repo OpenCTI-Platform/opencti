@@ -49,7 +49,8 @@ export const frontFlags = (content) => ({
 
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const IMPORT_CLAUSE = /\bimport\s+(type\s+)?([^'";]*?)\s+from\s+['"]([^'"]+)['"]/g;
-const MOCK_CALL = /\b(?:vi|jest)\.mock\(\s*['"]([^'"]+)['"]/g;
+// `vi.mock('./x')`, the typed `vi.mock(import('./x'), factory)`, and their `doMock` variants.
+const MOCK_CALL = /\b(?:vi|jest)\.(?:mock|doMock)\(\s*(?:import\(\s*)?['"]([^'"]+)['"]/g;
 
 // What one import clause (`m`, `m, { a, b as c }`, `* as m`, `{ default as d }`) brings from a module:
 // `named` (imported names, `default` included), `locals` (bindings through which `m.name` is a member access).

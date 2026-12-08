@@ -33,6 +33,7 @@ before(() => {
   writeFixtureFile(root, `${FRONT}/src/cov/Cov2.test.tsx`, "import * as cov from 'src/cov/Cov';\ncov.b();\n");
   writeFixtureFile(root, `${FRONT}/src/cov/Mock.test.tsx`, "import { vi } from 'vitest';\nvi.mock('./Cov', () => ({ a: 1 }));\n");
   writeFixtureFile(root, `${FRONT}/src/cov/JestMock.test.js`, "jest.mock('src/cov/Cov');\njest.mock('./Other');\n");
+  writeFixtureFile(root, `${FRONT}/src/mocks/Dynamic.test.ts`, "vi.mock(import('../cov/Other'), async () => ({}));\nvi.doMock('../cov/Named');\n");
   writeFixtureFile(root, `${FRONT}/src/cov/Other.js`, 'export const o = 1;\n');
   writeFixtureFile(root, `${FRONT}/src/cov/Named.js`, 'export default 1;\n');
   writeFixtureFile(root, `${FRONT}/src/cov/Named.test.js`, "import { default as n } from './Named';\n");
@@ -185,7 +186,7 @@ test('formatDiagnostic lists the other tests apart from the own unit tests', () 
 test('mockedBy lists the tests that vi.mock or jest.mock the file', () => {
   const [cov, other, time] = diagnose(root, [FRONT + '/src/cov/Cov.js', FRONT + '/src/cov/Other.js', FRONT + '/src/utils/Time.js']).files;
   assert.deepEqual(cov.mockedBy, [FRONT + '/src/cov/JestMock.test.js', FRONT + '/src/cov/Mock.test.tsx']);
-  assert.deepEqual(other.mockedBy, [FRONT + '/src/cov/JestMock.test.js']);
+  assert.deepEqual(other.mockedBy, [FRONT + '/src/cov/JestMock.test.js', FRONT + '/src/mocks/Dynamic.test.ts']);
   assert.deepEqual(time.mockedBy, []);
 });
 
@@ -264,7 +265,7 @@ test('formatDiagnostic prints the mocking tests on their own line', () => {
   const text = formatDiagnostic(diagnose(root, [FRONT + '/src/cov/Cov.js', FRONT + '/src/cov/Other.js']));
   assert.match(text, /Own unit tests: Cov\.test\.js, Cov2\.test\.tsx \(covers 3\/4 exports\)/);
   assert.match(text, /Mocked by: JestMock\.test\.js, Mock\.test\.tsx\n/);
-  assert.match(text, /Own unit tests: Other\.test\.js \(covers 1\/1 exports\)\n  Mocked by: JestMock\.test\.js\n/);
+  assert.match(text, /Own unit tests: Other\.test\.js \(covers 1\/1 exports\)\n  Other tests \(information, never extended\): src\/mocks\/Dynamic\.test\.ts\n  Mocked by: JestMock\.test\.js, Dynamic\.test\.ts\n/);
   assert.doesNotMatch(formatDiagnostic(diagnose(root, [FRONT + '/src/utils/Time.js'])), /Mocked by/);
 });
 

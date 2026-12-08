@@ -178,13 +178,13 @@ git add <every edited file>
 node .github/skills/migrate-js-to-ts/scripts/diagnose.mjs --check --json
 ```
 
-Exit `0` ok or warn; `1` a rename is `lost` or `mui[].violations` is non-empty; `2` merge base unresolved → rerun after `git fetch`, or pass `--base <ref>` (the branch point of the work).
+Exit `0` ok or warn; `1` a rename is `lost` or `mui[].violations` is non-empty (`mui` covers every changed code file, tests and importers included); `2` merge base unresolved → rerun after `git fetch`, or pass `--base <ref>` (the branch point of the work); MUI policy file missing → stop and tell the developer.
 
 | `renames[].level` | Do |
 |---|---|
 | `ok` (≥ 70) | continue |
 | `warn` (50–69) | the developer chooses: continue, or lighten the diff (let inference work, no reformatting) |
-| `lost` (< 50) | interruption 2. `mui[].violations` non-empty → blocked until the diff is lightened. Empty → the developer may accept losing `git blame`; the PR says so |
+| `lost` (< 50) | interruption 2. The `mui[]` entry of this file has violations → blocked until the diff is lightened. None → the developer may accept losing `git blame`; the PR says so |
 
 Never propose the `fds:keep-mui` escape hatch.
 
@@ -220,7 +220,7 @@ Only if allowed at the diagnostic. Eligible: simple ramda helpers → native JS,
 No eligible pattern in the file (read it: `ramda` imports, destructuring candidates): skip this step, no commit, no validation, and the diagnostic form did not offer it. Apply only the eligible list; any other cleanup (e.g. `a && a.length > 0` → `a?.length`) goes to the line under "Next", never into this commit.
 
 1. Apply it, `git add` the edited files, run the step 3 checks and `diagnose.mjs --check --json`.
-2. Keep it only if exit `0`, every `renames[].level` is `ok` and `mui[].added` is empty.
+2. Keep it only if exit `0`, every `renames[].level` is `ok` and `mui[]` has no entry for the modernised file.
 3. Otherwise revert your edit (`git status` first: the file holds only this edit) with `git checkout HEAD -- <file>` and say why in one line: "Light modernisation dropped: similarity fell to 64 %."
 
 Validation, then commit `refactor(<scope>): <what modernises> in <file> (#n)`.

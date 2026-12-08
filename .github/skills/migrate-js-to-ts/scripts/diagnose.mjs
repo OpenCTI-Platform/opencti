@@ -24,8 +24,8 @@
  *
  * Exit codes with --check:
  *   0  every rename is ok or warn and no enforced MUI import was added (also when nothing is renamed)
- *   1  a rename is lost (similarity < 50) or an enforced MUI import was added
- *   2  usage error, or merge base unresolved (run git fetch)
+ *   1  a rename is lost (similarity < 50) or an enforced MUI import was added to any changed code file
+ *   2  usage error, merge base unresolved (run git fetch), or MUI policy file missing
  */
 import { diagnose, formatDiagnostic } from './lib/analyze.mjs';
 import { check, checkFails, formatCheck } from './lib/check.mjs';

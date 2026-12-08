@@ -7,6 +7,7 @@ import { similarityLevel } from './rules.mjs';
 const POLICY_FILE = 'fds-migration/mui-regression-policy.generated.json';
 const JS_EXTENSIONS = new Set(['.js', '.jsx']);
 const TS_EXTENSIONS = new Set(['.ts', '.tsx']);
+const CODE_EXTENSIONS = new Set([...JS_EXTENSIONS, ...TS_EXTENSIONS]);
 const PACKAGE_DIRS = Object.values(PACKAGES);
 
 const git = (root, args) => execFileSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] });
@@ -43,8 +44,7 @@ const nameStatus = (root, from) => {
   return entries;
 };
 
-export const renamedToTs = (root, from) => {
-  const entries = nameStatus(root, from);
+export const renamedToTs = (root, from, entries = nameStatus(root, from)) => {
   const renames = entries
     .filter((entry) => entry.status === 'R' && isJs(entry.from) && isTs(entry.to) && inPackage(entry.to))
     .map((entry) => ({ from: entry.from, to: entry.to, similarity: entry.score, level: similarityLevel(entry.score) }));
@@ -87,25 +87,34 @@ const baseContent = (root, from, file) => {
 
 const enforcedSymbols = (root) => {
   const policyPath = path.join(root, POLICY_FILE);
-  if (!existsSync(policyPath)) return new Set();
+  // Like the gate, which exits 1 without it: no policy means no verdict, not an empty enforcement list.
+  if (!existsSync(policyPath)) throw new Error(`MUI policy file missing: ${POLICY_FILE}, regenerate it from the filigran-design-system repo`);
   return new Set(Object.keys(JSON.parse(readFileSync(policyPath, 'utf8')).enforced ?? {}));
 };
 
-export const predictMuiGate = (root, from, renames) => {
+// Like the gate, every added, modified or renamed code file is read, not only the migrated ones: tests and
+// importers edited during a migration can add an enforced import too. A deleted file is skipped.
+const changedCodeFiles = (entries) => entries
+  .filter((entry) => entry.status !== 'D' && CODE_EXTENSIONS.has(path.extname(entry.to)))
+  // A lost rename shows up as an addition, so its file has no base: every import counts as added, as in the gate.
+  .map((entry) => ({ file: entry.to, basePath: entry.status === 'A' ? null : (entry.from ?? entry.to) }));
+
+export const predictMuiGate = (root, from, files) => {
   const enforced = enforcedSymbols(root);
-  return renames.map((rename) => {
-    const headSymbols = muiSymbols(readFileSync(path.join(root, rename.to), 'utf8'));
-    // The gate does not recognise a lost rename: it sees a new file, where every import counts as added.
-    const known = rename.level === 'lost' ? new Set() : new Set(muiSymbols(baseContent(root, from, rename.from)));
+  // Only the files that add an MUI import are reported.
+  return files.flatMap(({ file, basePath }) => {
+    const headSymbols = muiSymbols(readFileSync(path.join(root, file), 'utf8'));
+    const known = basePath === null ? new Set() : new Set(muiSymbols(baseContent(root, from, basePath)));
     const added = headSymbols.filter((symbol) => !known.has(symbol));
-    return { file: rename.to, added, violations: added.filter((symbol) => enforced.has(symbol)) };
+    return added.length === 0 ? [] : [{ file, added, violations: added.filter((symbol) => enforced.has(symbol)) }];
   });
 };
 
 export const check = (root, base = 'origin/master') => {
   const from = mergeBase(root, base);
-  const renames = renamedToTs(root, from);
-  return { base, renames, mui: predictMuiGate(root, from, renames) };
+  const entries = nameStatus(root, from);
+  const renames = renamedToTs(root, from, entries);
+  return { base, renames, mui: predictMuiGate(root, from, changedCodeFiles(entries)) };
 };
 
 export const checkFails = (report) => (
@@ -115,8 +124,10 @@ export const checkFails = (report) => (
 const MARKS = { ok: '✓', warn: '⚠', lost: '✗' };
 
 export const formatCheck = (report) => {
-  if (report.renames.length === 0) return `no JS→TS rename against ${report.base}\n`;
+  const noRename = `no JS→TS rename against ${report.base}`;
+  if (report.renames.length === 0 && report.mui.length === 0) return `${noRename}\n`;
   const out = [`Check against ${report.base}`, ''];
+  if (report.renames.length === 0) out.push(noRename);
   const violated = new Set(report.mui.filter((entry) => entry.violations.length > 0).map((entry) => entry.file));
   const lostAdvice = (to) => (violated.has(to)
     ? 'blocked while an enforced MUI import is added'

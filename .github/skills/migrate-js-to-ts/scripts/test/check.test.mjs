@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mergeBase, renamedToTs, muiSymbols, predictMuiGate, check, formatCheck } from '../lib/check.mjs';
+import { mergeBase, renamedToTs, muiSymbols, check, formatCheck } from '../lib/check.mjs';
 
 const CLI = fileURLToPath(new URL('../diagnose.mjs', import.meta.url));
 const FRONT = 'opencti-platform/opencti-front';
@@ -72,7 +72,7 @@ describe('pure rename and base resolution', () => {
     const report = check(root, BASE);
     assert.equal(report.base, BASE);
     assert.equal(report.renames.length, 1);
-    assert.deepEqual(report.mui, [{ file: `${FRONT}/src/a.ts`, added: [], violations: [] }]);
+    assert.deepEqual(report.mui, []);
   });
 
   test('unknown base throws "run git fetch"', () => {
@@ -117,7 +117,7 @@ test('heavy rewrite is lost and every enforced MUI import counts', () => {
   const from = mergeBase(root, BASE);
   const renames = renamedToTs(root, from);
   assert.deepEqual(renames, [{ from: `${FRONT}/src/a.jsx`, to: `${FRONT}/src/a.tsx`, similarity: 0, level: 'lost' }]);
-  assert.deepEqual(predictMuiGate(root, from, renames), [
+  assert.deepEqual(check(root, BASE).mui, [
     { file: `${FRONT}/src/a.tsx`, added: ['Button', 'Tooltip'], violations: ['Button', 'Tooltip'] },
   ]);
 });
@@ -129,16 +129,40 @@ test('kept rename only reports newly added MUI imports', () => {
   const from = mergeBase(root, BASE);
   const renames = renamedToTs(root, from);
   assert.equal(renames[0].level, 'ok');
-  assert.deepEqual(predictMuiGate(root, from, renames), [
+  assert.deepEqual(check(root, BASE).mui, [
     { file: `${FRONT}/src/a.tsx`, added: ['Badge', 'Box'], violations: ['Badge'] },
   ]);
 });
 
-test('missing policy file → no violation, no crash', () => {
+test('missing policy file → error, like the gate', () => {
   const root = buildRepo({ [`${FRONT}/src/a.jsx`]: `${body(10)}\n` }, { policy: null });
   git(root, 'mv', `${FRONT}/src/a.jsx`, `${FRONT}/src/a.tsx`);
-  write(root, `${FRONT}/src/a.tsx`, `${MUI_IMPORTS}${body(10)}\n`);
-  assert.deepEqual(check(root, BASE).mui, [{ file: `${FRONT}/src/a.tsx`, added: ['Button', 'Tooltip'], violations: [] }]);
+  assert.throws(() => check(root, BASE), /MUI policy file missing/);
+});
+
+test('MUI imports added to tests or importers count, not only to renamed files', () => {
+  const root = buildRepo({
+    [`${FRONT}/src/a.jsx`]: `${body(30)}\n`,
+    [`${FRONT}/src/user.jsx`]: `import { Box } from '@mui/material';\n${body(5)}\n`,
+  });
+  git(root, 'mv', `${FRONT}/src/a.jsx`, `${FRONT}/src/a.tsx`);
+  write(root, `${FRONT}/src/a.test.tsx`, MUI_IMPORTS);
+  write(root, `${FRONT}/src/user.jsx`, `import { Box, Badge } from '@mui/material';\n${body(5)}\n`);
+  write(root, `${FRONT}/src/notes.md`, "import { Button } from '@mui/material';\n");
+  git(root, 'add', '-A');
+  const report = check(root, BASE);
+  assert.deepEqual(report.mui, [
+    { file: `${FRONT}/src/a.test.tsx`, added: ['Button', 'Tooltip'], violations: ['Button', 'Tooltip'] },
+    { file: `${FRONT}/src/user.jsx`, added: ['Badge'], violations: ['Badge'] },
+  ]);
+  assert.match(formatCheck(report), /a\.test\.tsx.*Button/);
+});
+
+test('CLI --check without a policy file exits 2', () => {
+  const root = buildRepo({ [`${FRONT}/src/a.js`]: `${body(10)}\n` }, { policy: null });
+  const result = spawnSync(process.execPath, [CLI, '--check', '--base', BASE], { cwd: root, encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /MUI policy file missing/);
 });
 
 describe('formatCheck', () => {
