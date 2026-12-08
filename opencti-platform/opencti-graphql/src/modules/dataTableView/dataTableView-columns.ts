@@ -1,4 +1,4 @@
-// Structure of the columns of a list, shared by the columns saved in the user profile and the views of a list.
+// Structure of the columns of a list saved in a view, and checks shared with what a user keeps of the views of a list.
 // Only the structure and the limits are checked, never the attributes the columns designate: custom fields
 // are created, detached and deleted at runtime, so a saved column can legitimately designate an attribute
 // that no longer exists, and the front ignores the columns it cannot resolve.
