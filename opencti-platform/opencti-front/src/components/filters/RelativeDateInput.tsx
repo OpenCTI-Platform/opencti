@@ -52,7 +52,7 @@ const DateFieldEndButtons: FunctionComponent<DateFieldEndButtonsProps> = ({ onCl
         size="sm"
         priority="tertiary"
         onClick={onOpenPicker}
-        aria-label="open date picker"
+        aria-label={t_i18n('Open date picker')}
         icon={<CalendarIcon fontSize="medium" />}
       />
     </span>
