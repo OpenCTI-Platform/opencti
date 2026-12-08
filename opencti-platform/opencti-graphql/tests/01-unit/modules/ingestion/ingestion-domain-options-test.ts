@@ -59,7 +59,9 @@ vi.mock('../../../../src/parser/json-mapper', () => ({
   default: jsonMappingExecutionMock,
 }));
 
+import { Readable } from 'node:stream';
 import { fetchCsvFromUrl } from '../../../../src/modules/ingestion/ingestion-csv-domain';
+import { FEED_MAX_RESPONSE_SIZE } from '../../../../src/modules/ingestion/ingestion-common';
 import { executeJsonQuery } from '../../../../src/modules/ingestion/ingestion-json-domain';
 
 describe('Ingestion domain timeout options', () => {
@@ -89,7 +91,27 @@ describe('Ingestion domain timeout options', () => {
     await fetchCsvFromUrl(csvMapper, ingestion, { timeout: 1234 });
 
     expect(getHttpClientMock).toHaveBeenCalledWith(
-      expect.objectContaining({ timeout: 1234, responseType: 'arraybuffer' }),
+      expect.objectContaining({ timeout: 1234, responseType: 'arraybuffer', maxContentLength: FEED_MAX_RESPONSE_SIZE }),
+    );
+  });
+
+  it('should read only the first lines of a csv as they arrive when a limit is given', async () => {
+    const body = Readable.from([Buffer.from('header\nvalue1\nvalue2\nvalue3\n')]);
+    httpGetMock.mockResolvedValue({ data: body, headers: {} });
+
+    const csvMapper = { skipLineChar: '#' } as any;
+    const ingestion = {
+      uri: 'http://localhost/csv',
+      authentication_type: 'none',
+      ssl_verify: false,
+    } as any;
+
+    const { csvLines } = await fetchCsvFromUrl(csvMapper, ingestion, { limit: 2 });
+
+    expect(csvLines).toEqual(['header', 'value1']);
+    expect(body.destroyed).toBe(true);
+    expect(getHttpClientMock).toHaveBeenCalledWith(
+      expect.objectContaining({ responseType: 'stream', maxContentLength: FEED_MAX_RESPONSE_SIZE }),
     );
   });
 
@@ -163,7 +185,7 @@ describe('Ingestion domain timeout options', () => {
     await executeJsonQuery({} as any, ingestion, { timeout: 4321 });
 
     expect(getHttpClientMock).toHaveBeenCalledWith(
-      expect.objectContaining({ timeout: 4321, responseType: 'json' }),
+      expect.objectContaining({ timeout: 4321, responseType: 'json', maxContentLength: FEED_MAX_RESPONSE_SIZE }),
     );
   });
 

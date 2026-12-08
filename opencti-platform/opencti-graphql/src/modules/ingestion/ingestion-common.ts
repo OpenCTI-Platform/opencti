@@ -1,9 +1,32 @@
+import { constants as bufferConstants } from 'node:buffer';
 import { IngestionAuthType } from '../../generated/graphql';
 import { FunctionalError } from '../../config/errors';
 import { decryptValue, encryptValue, getPlatformCrypto } from '../../utils/platformCrypto';
 import { memoize } from '../../utils/memoize';
 import { verifyUriWithDenyList } from '../../utils/uriDenyList';
 import { uriDenyList } from '../../config/uriDenyList';
+
+// Largest response accepted from a feed source: a larger one cannot be decoded as a string anyway
+export const FEED_MAX_RESPONSE_SIZE = bufferConstants.MAX_STRING_LENGTH;
+
+// Feed tests running at the same time on this node: each one reads a feed response in memory
+export const MAX_CONCURRENT_FEED_TESTS = 2;
+// Users with a feed test running on this node: one test at a time per user, so that no user takes every place
+const feedTestUsers = new Set<string>();
+export const runFeedTest = async <T>(user: { id: string }, test: () => Promise<T>): Promise<T> => {
+  if (feedTestUsers.has(user.id)) {
+    throw FunctionalError('A feed test of yours is already running, wait for it to end', { user_id: user.id });
+  }
+  if (feedTestUsers.size >= MAX_CONCURRENT_FEED_TESTS) {
+    throw FunctionalError('Too many feed tests are running, try again in a moment', { max: MAX_CONCURRENT_FEED_TESTS });
+  }
+  feedTestUsers.add(user.id);
+  try {
+    return await test();
+  } finally {
+    feedTestUsers.delete(user.id);
+  }
+};
 
 export const verifyIngestionUri = (uri: string): void => {
   verifyUriWithDenyList(uri, uriDenyList(), 'This URI is not allowed for ingestion.');
