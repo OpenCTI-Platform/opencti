@@ -15633,10 +15633,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jose@npm:6.2.19, jose@npm:^6.2.18":
-  version: 6.2.19
-  resolution: "jose@npm:6.2.19"
-  checksum: 10c0/7ec2af9b20395ab6a8ab0ebfd0d0bbea3c9032f944f4a4bab75892eb9b3ba3425bd0e14a92d21f9cbfc724891b368426bda97565447f806c07baf6448ad0c99c
+"jose@npm:6.3.0, jose@npm:^6.2.18":
+  version: 6.3.0
+  resolution: "jose@npm:6.3.0"
+  checksum: 10c0/2aee88737a925ca93c96687b3ea6ed17494017c5fc38ead15fa84eaa9db9410aad8236823a6a949dc177bc51c2736a1acb64b47bd57cf6de8d547396f01552a1
   languageName: node
   linkType: hard
 
@@ -18877,7 +18877,7 @@ __metadata:
     ioredis: "npm:6.1.1"
     ipaddr.js: "npm:2.5.0"
     jiti: "npm:2.7.0"
-    jose: "npm:6.2.19"
+    jose: "npm:6.3.0"
     js-deep-equals: "npm:2.1.1"
     jsonpath-plus: "npm:11.3.0"
     jwt-decode: "npm:4.0.0"
