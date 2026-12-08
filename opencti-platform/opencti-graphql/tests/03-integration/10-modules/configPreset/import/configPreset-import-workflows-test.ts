@@ -3,6 +3,7 @@ import gql from 'graphql-tag';
 import { buildZip, itemFile, metadataFile } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess } from '../../../../utils/testQueryHelper';
 import { ADMIN_USER, testContext } from '../../../../utils/testQuery';
+import { getClientBase } from '../../../../../src/database/redis';
 import { findAllStatusTemplates, statusTemplateDelete } from '../../../../../src/domain/status';
 import { deleteWorkflowDefinition, getWorkflowDefinition } from '../../../../../src/modules/workflow/domain/workflow-domain';
 import { getStatusTemplateStandardId } from '../../../../../src/modules/statusTemplate/statusTemplate-import';
@@ -74,6 +75,8 @@ const partialUpload = async () => createUploadFromBuffer(await buildZip(partialF
 
 describe('Config preset import: workflows', () => {
   afterAll(async () => {
+    await queryAsAdmin({ query: gql`mutation ConfigPresetWorkflowsClear { configPresetImportSessionClear(delete_file: true) }` });
+    await getClientBase().del(`config_preset_import_session_${ADMIN_USER.id}`);
     await deleteWorkflowDefinition(testContext, ADMIN_USER, WIZARD_TYPE);
     await deleteWorkflowDefinition(testContext, ADMIN_USER, PARTIAL_TYPE);
     const templates = await findAllStatusTemplates(testContext, ADMIN_USER, {});
