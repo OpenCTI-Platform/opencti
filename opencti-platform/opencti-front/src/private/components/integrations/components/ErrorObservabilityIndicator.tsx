@@ -19,7 +19,7 @@ const ErrorObservabilityIndicator = ({ errorObservability, size = 20 }: ErrorObs
   if (errorObservability !== true) {
     return null;
   }
-  const label = t_i18n('Error observability supported');
+  const label = t_i18n('This connector reports its errors to OpenCTI');
   return (
     <Tooltip>
       <TooltipTrigger asChild>

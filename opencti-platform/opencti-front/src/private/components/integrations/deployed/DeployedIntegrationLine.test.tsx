@@ -46,7 +46,7 @@ describe('DeployedIntegrationLine', () => {
 
   it('shows the error observability of a connector only when its manifest says it is supported', () => {
     const { unmount } = testRender(<DeployedIntegrationLine item={{ ...item, errorObservability: true }} onChange={vi.fn()} />);
-    expect(screen.getByRole('img', { name: 'Error observability supported' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'This connector reports its errors to OpenCTI' })).toBeInTheDocument();
     unmount();
     const { unmount: unmountFalse } = testRender(<DeployedIntegrationLine item={{ ...item, errorObservability: false }} onChange={vi.fn()} />);
     expect(screen.queryByTestId('error-observability-indicator')).not.toBeInTheDocument();

@@ -18,12 +18,12 @@ describe('ErrorObservabilityIndicator', () => {
 
   it('shows the indicator when the connector reports its errors', () => {
     testRender(<ErrorObservabilityIndicator errorObservability />);
-    expect(screen.getByRole('img', { name: 'Error observability supported' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'This connector reports its errors to OpenCTI' })).toBeInTheDocument();
   });
 
   it('lets keyboard users reach the indicator to open its tooltip', async () => {
     const { user } = testRender(<ErrorObservabilityIndicator errorObservability />);
     await user.tab();
-    expect(screen.getByRole('img', { name: 'Error observability supported' })).toHaveFocus();
+    expect(screen.getByRole('img', { name: 'This connector reports its errors to OpenCTI' })).toHaveFocus();
   });
 });

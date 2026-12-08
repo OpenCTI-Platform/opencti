@@ -76,7 +76,7 @@ const renderLine = (connector: IngestionConnector) => testRender(
 describe('AvailableIntegrationLine', () => {
   it('shows the error observability of a connector only when its manifest says it is supported', () => {
     const { unmount } = renderLine(buildConnector({ error_observability: true }));
-    expect(screen.getByRole('img', { name: 'Error observability supported' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'This connector reports its errors to OpenCTI' })).toBeInTheDocument();
     unmount();
     const { unmount: unmountFalse } = renderLine(buildConnector({ error_observability: false }));
     expect(screen.queryByTestId('error-observability-indicator')).not.toBeInTheDocument();
