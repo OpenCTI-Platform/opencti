@@ -3,15 +3,19 @@ import * as middleware from '../../../../src/database/middleware';
 import * as middlewareLoader from '../../../../src/database/middleware-loader';
 import * as redis from '../../../../src/database/redis';
 import * as userActionListener from '../../../../src/listener/UserActionListener';
+import * as masterLock from '../../../../src/lock/master-lock';
 import * as uriDenyListConfig from '../../../../src/config/uriDenyList';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
 import type { EditInput, NotifierAddInput } from '../../../../src/generated/graphql';
 import { addNotifier, notifierEdit } from '../../../../src/modules/notifier/notifier-domain';
 import { NOTIFIER_CONNECTOR_EMAIL, NOTIFIER_CONNECTOR_WEBHOOK } from '../../../../src/modules/notifier/notifier-statics';
+import { ENTITY_TYPE_NOTIFIER } from '../../../../src/modules/notifier/notifier-types';
 
 const mockContext = { id: 'context' } as unknown as AuthContext;
 const mockUser = { id: 'user-1' } as unknown as AuthUser;
 const notifierId = 'notifier-123';
+const notifierStandardId = 'notifier--123';
+const storedIds = { id: notifierId, internal_id: notifierId, standard_id: notifierStandardId, entity_type: ENTITY_TYPE_NOTIFIER };
 
 const validConfiguration = JSON.stringify({
   url: 'https://example.com/webhook',
@@ -27,6 +31,8 @@ const baseInput: EditInput[] = [
   { key: 'restricted_members', value: [] },
 ];
 
+const unlockableLock = { unlock: vi.fn() };
+
 describe('notifierEdit', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -37,11 +43,12 @@ describe('notifierEdit', () => {
     } as any);
 
     vi.spyOn(middlewareLoader, 'storeLoadById').mockResolvedValue({
-      id: notifierId,
+      ...storedIds,
       notifier_connector_id: NOTIFIER_CONNECTOR_WEBHOOK,
       notifier_configuration: validConfiguration,
     } as any);
 
+    vi.spyOn(masterLock, 'lockResources').mockResolvedValue(unlockableLock as any);
     vi.spyOn(redis, 'notify').mockResolvedValue(undefined as any);
     vi.spyOn(userActionListener, 'publishUserAction').mockResolvedValue([] as any);
   });
@@ -56,6 +63,7 @@ describe('notifierEdit', () => {
     await notifierEdit(mockContext, mockUser, notifierId, [{ key: 'name', value: ['New name'] }]);
 
     expect(middlewareLoader.storeLoadById).not.toHaveBeenCalled();
+    expect(masterLock.lockResources).not.toHaveBeenCalled();
     expect(middleware.updateAttribute).toHaveBeenCalledOnce();
   });
 
@@ -64,7 +72,7 @@ describe('notifierEdit', () => {
     await notifierEdit(mockContext, mockUser, notifierId, inputWithoutConnectorId);
     expect(middleware.updateAttribute).toHaveBeenCalledOnce();
 
-    vi.spyOn(middlewareLoader, 'storeLoadById').mockResolvedValue({ id: notifierId, notifier_connector_id: NOTIFIER_CONNECTOR_EMAIL } as any);
+    vi.spyOn(middlewareLoader, 'storeLoadById').mockResolvedValue({ ...storedIds, notifier_connector_id: NOTIFIER_CONNECTOR_EMAIL } as any);
     await expect(notifierEdit(mockContext, mockUser, notifierId, inputWithoutConnectorId))
       .rejects.toThrow('This configuration is invalid');
   });
@@ -82,6 +90,62 @@ describe('notifierEdit', () => {
       .rejects.toThrow('This configuration is invalid');
   });
 
+  it('should read, validate and write an edited configuration under the lock of the notifier', async () => {
+    await notifierEdit(mockContext, mockUser, notifierId, [{ key: 'notifier_configuration', value: [validConfiguration] }]);
+
+    expect(masterLock.lockResources).toHaveBeenCalledWith([notifierId, notifierStandardId], expect.anything());
+    expect(middleware.updateAttribute).toHaveBeenCalledWith(
+      mockContext,
+      mockUser,
+      notifierId,
+      expect.anything(),
+      expect.anything(),
+      { locks: [notifierId, notifierStandardId] },
+    );
+    expect(unlockableLock.unlock).toHaveBeenCalledOnce();
+  });
+
+  it('should validate an edited configuration with the connector read under the lock', async () => {
+    vi.spyOn(middlewareLoader, 'storeLoadById')
+      .mockResolvedValueOnce({ ...storedIds, notifier_connector_id: NOTIFIER_CONNECTOR_WEBHOOK } as any)
+      .mockResolvedValueOnce({ ...storedIds, notifier_connector_id: NOTIFIER_CONNECTOR_EMAIL } as any);
+
+    await expect(notifierEdit(mockContext, mockUser, notifierId, [{ key: 'notifier_configuration', value: [validConfiguration] }]))
+      .rejects.toThrow('This configuration is invalid');
+    expect(middleware.updateAttribute).not.toHaveBeenCalled();
+    expect(unlockableLock.unlock).toHaveBeenCalledOnce();
+  });
+
+  it.each(['notifier_connector_id', 'notifier_configuration'])('should reject an edit with several %s entries', async (key) => {
+    const value = key === 'notifier_connector_id' ? [NOTIFIER_CONNECTOR_WEBHOOK] : [validConfiguration];
+    const inputWithDuplicates: EditInput[] = [{ key, value }, { key, value }];
+
+    await expect(notifierEdit(mockContext, mockUser, notifierId, inputWithDuplicates))
+      .rejects.toThrow('can only be edited once per request');
+    expect(middleware.updateAttribute).not.toHaveBeenCalled();
+  });
+
+  it('should not put the stored configuration in the error of an invalid connector edit', async () => {
+    const storedConfiguration = JSON.stringify({
+      url: 'https://example.com/webhook',
+      verb: 'POST',
+      template: '{}',
+      headers: [{ attribute: 'Authorization', value: 'Bearer secret-token' }],
+    });
+    vi.spyOn(middlewareLoader, 'storeLoadById').mockResolvedValue({
+      ...storedIds,
+      notifier_connector_id: NOTIFIER_CONNECTOR_WEBHOOK,
+      notifier_configuration: storedConfiguration,
+    } as any);
+
+    const error = await notifierEdit(mockContext, mockUser, notifierId, [{ key: 'notifier_connector_id', value: [NOTIFIER_CONNECTOR_EMAIL] }])
+      .catch((err) => err);
+
+    expect(error.message).toBe('This configuration is invalid');
+    expect(error.extensions.code).toBe('VALIDATION_ERROR');
+    expect(JSON.stringify(error.extensions)).not.toContain('secret-token');
+  });
+
   it('should reject the edit of a notifier that cannot be found', async () => {
     vi.spyOn(middlewareLoader, 'storeLoadById').mockResolvedValue(undefined as any);
 
@@ -90,14 +154,17 @@ describe('notifierEdit', () => {
     expect(middleware.updateAttribute).not.toHaveBeenCalled();
   });
 
-  it('should reject a configuration that is not valid JSON', async () => {
+  it('should reject a configuration that is not valid JSON, without putting it in the error', async () => {
     const inputWithMalformedConfig: EditInput[] = [
       ...baseInput.filter((i) => i.key !== 'notifier_configuration'),
-      { key: 'notifier_configuration', value: ['{not json'] },
+      { key: 'notifier_configuration', value: ['{not json secret-token'] },
     ];
 
-    await expect(notifierEdit(mockContext, mockUser, notifierId, inputWithMalformedConfig))
-      .rejects.toThrow('This configuration is invalid');
+    const error = await notifierEdit(mockContext, mockUser, notifierId, inputWithMalformedConfig).catch((err) => err);
+
+    expect(error.message).toBe('This configuration is invalid');
+    expect(error.extensions.code).toBe('VALIDATION_ERROR');
+    expect(JSON.stringify(error.extensions)).not.toContain('secret-token');
   });
 
   it.each(['not a url', 'example.com/webhook', 'ftp://example.com/webhook'])('should reject the webhook url %s', async (url) => {
@@ -147,6 +214,19 @@ describe('notifierEdit', () => {
 
     await expect(notifierEdit(mockContext, mockUser, notifierId, inputWithBlockedUrl))
       .rejects.toThrow('This URI is not allowed.');
+  });
+
+  it('should check the deny list against the host the webhook is sent to', async () => {
+    vi.spyOn(uriDenyListConfig, 'uriDenyList').mockReturnValue(['blocked.com']);
+    const inputWithBlockedUrl: EditInput[] = [
+      ...baseInput.filter((i) => i.key !== 'notifier_configuration'),
+      { key: 'notifier_configuration', value: [JSON.stringify({ url: 'http:blocked.com/hook?token=secret-token', verb: 'POST', template: '{}' })] },
+    ];
+
+    const error = await notifierEdit(mockContext, mockUser, notifierId, inputWithBlockedUrl).catch((err) => err);
+
+    expect(error.message).toBe('This URI is not allowed.');
+    expect(JSON.stringify(error.extensions)).not.toContain('secret-token');
   });
 
   it('should not throw when webhook url is not in the deny list', async () => {

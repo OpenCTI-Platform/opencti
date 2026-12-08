@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import { BUS_TOPICS } from '../../config/conf';
-import { FunctionalError, UnsupportedError, ValidationError } from '../../config/errors';
+import { FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR, ValidationError } from '../../config/errors';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import { createEntity, deleteElementById, updateAttribute } from '../../database/middleware';
 import { internalFindByIds, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
@@ -8,11 +8,14 @@ import { notify } from '../../database/redis';
 import { isEmptyField } from '../../database/utils';
 import type { EditInput, NotifierAddInput, NotifierConnector, NotifierTestInput, QueryNotifiersArgs } from '../../generated/graphql';
 import { publishUserAction } from '../../listener/UserActionListener';
+import { lockResources } from '../../lock/master-lock';
 import { internalProcessNotification, normalizeWebhookHeaderName, normalizeWebhookHeaders } from '../../manager/publisherManager';
+import { getInstanceIds } from '../../schema/identifier';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../../schema/internalObject';
 import type { BasicStoreSettings } from '../../types/settings';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { MEMBER_ACCESS_RIGHT_VIEW, SYSTEM_USER } from '../../utils/access';
+import { getDraftContext } from '../../utils/draftContext';
 import { now } from '../../utils/format';
 import { buildMockNotificationInput } from '../../utils/publisher-mock';
 import { verifyUri } from '../../utils/uriDenyList';
@@ -32,20 +35,29 @@ import { authorizedMembers } from '../../schema/attribute-definition';
 
 const ajv = new Ajv();
 
+// Validation errors reach the client, the others are masked when error details are hidden.
+// The configuration is never put in an error: it can hold credentials, and errors are logged
+const invalidConfigurationError = (data?: any) => ValidationError('This configuration is invalid', 'notifier_configuration', data);
+
 const parseNotifierConfiguration = (configuration: string): unknown => {
   try {
     return JSON.parse(configuration);
   } catch {
-    throw UnsupportedError('This configuration is invalid', { configuration });
+    throw invalidConfigurationError();
   }
 };
 
-const isHttpUrl = (url: string) => {
+// The URL as the HTTP client resolves it, so the deny list checks the host the webhook is sent to
+const parseWebhookUrl = (url: string) => {
   try {
-    return ['http:', 'https:'].includes(new URL(url).protocol);
+    const parsedUrl = new URL(url);
+    if (['http:', 'https:'].includes(parsedUrl.protocol)) {
+      return parsedUrl;
+    }
   } catch {
-    return false;
+    // Not an URL, rejected below
   }
+  throw ValidationError('The webhook URL must be an http or https URL', 'notifier_configuration');
 };
 
 // What the HTTP client accepts, checked once normalized so a header copied from a curl command is accepted.
@@ -65,24 +77,21 @@ const validateWebhookHeaders = (headers: NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE['h
 const validateNotifier = (notifier: { notifier_connector_id: string; notifier_configuration: string }) => {
   const notifierConnector = BUILTIN_NOTIFIERS_CONNECTORS[notifier.notifier_connector_id];
   if (isEmptyField(notifierConnector) || isEmptyField(notifierConnector.connector_schema)) {
-    throw UnsupportedError('Invalid notifier connector', { id: notifier.notifier_connector_id });
+    throw ValidationError('Invalid notifier connector', 'notifier_connector_id', { id: notifier.notifier_connector_id });
   }
   // Connector Schema is valued, we have checked that before
   const validate = ajv.compile(JSON.parse(notifierConnector.connector_schema ?? '{}'));
   if (isEmptyField(notifier.notifier_configuration)) {
-    throw UnsupportedError('This configuration is invalid', { configuration: notifier.notifier_configuration });
+    throw invalidConfigurationError();
   }
   const parsedConfiguration = parseNotifierConfiguration(notifier.notifier_configuration);
   const isValidConfiguration = validate(parsedConfiguration);
   if (!isValidConfiguration) {
-    throw UnsupportedError('This configuration is invalid', { configuration: notifier.notifier_configuration, errors: validate.errors });
+    throw invalidConfigurationError({ errors: validate.errors });
   }
   if (notifier.notifier_connector_id === NOTIFIER_CONNECTOR_WEBHOOK) {
     const webhookConfiguration = parsedConfiguration as NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE;
-    if (!isHttpUrl(webhookConfiguration.url)) {
-      throw FunctionalError('The webhook URL must be an http or https URL', { url: webhookConfiguration.url });
-    }
-    verifyUri(webhookConfiguration.url);
+    verifyUri(parseWebhookUrl(webhookConfiguration.url).host);
     validateWebhookHeaders(webhookConfiguration.headers);
   }
 };
@@ -124,33 +133,75 @@ export const notifierGet = (context: AuthContext, user: AuthUser, notifierId: st
   return storeLoadById(context, user, notifierId, ENTITY_TYPE_NOTIFIER) as unknown as BasicStoreEntityNotifier;
 };
 
-export const notifierEdit = async (context: AuthContext, user: AuthUser, notifierId: string, input: EditInput[]) => {
-  const connectorInput = input.find(({ key }) => key === 'notifier_connector_id');
-  const configurationInput = input.find(({ key }) => key === 'notifier_configuration');
-  let editedNotifier: { notifier_connector_id: string; notifier_configuration: string } | undefined;
-  if (connectorInput || configurationInput) {
-    // An edited connector or configuration is validated along with the stored one it goes with
-    const notifier = await storeLoadById<BasicStoreEntityNotifier>(context, user, notifierId, ENTITY_TYPE_NOTIFIER);
-    if (!notifier) {
+type EditedNotifier = { notifier_connector_id: string; notifier_configuration: string };
+
+const buildNotifierEditInput = (input: EditInput[], editedNotifier?: EditedNotifier) => input.map(({ key, value }) => {
+  const item: { key: string; value: any } = { key, value };
+  if (key === authorizedMembers.name) {
+    item.value = (value ?? []).map((id) => ({ id, access_right: MEMBER_ACCESS_RIGHT_VIEW }));
+  }
+  if (key === 'notifier_configuration' && editedNotifier) {
+    item.value = [normalizeNotifierConfiguration(editedNotifier)];
+  }
+  return item;
+});
+
+// An edited connector or configuration is validated along with the stored one it goes with.
+// Read, validated and written under the lock of the notifier: a concurrent edit of the other one
+// would otherwise be validated against a stale value, and leave a configuration its connector rejects
+const updateNotifierConnectorOrConfiguration = async (
+  context: AuthContext,
+  user: AuthUser,
+  notifierId: string,
+  input: EditInput[],
+  connectorInput: EditInput | undefined,
+  configurationInput: EditInput | undefined,
+) => {
+  const notifier = await storeLoadById<BasicStoreEntityNotifier>(context, user, notifierId, ENTITY_TYPE_NOTIFIER);
+  if (!notifier) {
+    throw FunctionalError('Cant find element to update', { id: notifierId, type: ENTITY_TYPE_NOTIFIER });
+  }
+  const participantIds = getInstanceIds(notifier);
+  let lock;
+  try {
+    lock = await lockResources(participantIds, { draftId: getDraftContext(context, user) });
+    const current = await storeLoadById<BasicStoreEntityNotifier>(context, user, notifierId, ENTITY_TYPE_NOTIFIER);
+    if (!current) {
       throw FunctionalError('Cant find element to update', { id: notifierId, type: ENTITY_TYPE_NOTIFIER });
     }
-    editedNotifier = {
-      notifier_connector_id: connectorInput ? connectorInput.value?.[0] ?? '' : notifier.notifier_connector_id,
-      notifier_configuration: configurationInput ? configurationInput.value?.[0] ?? '' : notifier.notifier_configuration,
+    const editedNotifier = {
+      notifier_connector_id: connectorInput ? connectorInput.value?.[0] ?? '' : current.notifier_connector_id,
+      notifier_configuration: configurationInput ? configurationInput.value?.[0] ?? '' : current.notifier_configuration,
     };
     validateNotifier(editedNotifier);
+    // The lock already held is passed on: the update would otherwise wait for it
+    const finalInput = buildNotifierEditInput(input, editedNotifier);
+    return await updateAttribute<StoreEntityNotifier>(context, user, notifierId, ENTITY_TYPE_NOTIFIER, finalInput, { locks: participantIds });
+  } catch (err: any) {
+    if (err.name === TYPE_LOCK_ERROR) {
+      throw LockTimeoutError({ participantIds });
+    }
+    throw err;
+  } finally {
+    if (lock) await lock.unlock();
   }
-  const finalInput = input.map(({ key, value }) => {
-    const item: { key: string; value: any } = { key, value };
-    if (key === authorizedMembers.name) {
-      item.value = (value ?? []).map((id) => ({ id, access_right: MEMBER_ACCESS_RIGHT_VIEW }));
-    }
-    if (key === 'notifier_configuration' && editedNotifier) {
-      item.value = [normalizeNotifierConfiguration(editedNotifier)];
-    }
-    return item;
-  });
-  const { element: updatedElem } = await updateAttribute<StoreEntityNotifier>(context, user, notifierId, ENTITY_TYPE_NOTIFIER, finalInput);
+};
+
+export const notifierEdit = async (context: AuthContext, user: AuthUser, notifierId: string, input: EditInput[]) => {
+  const connectorInputs = input.filter(({ key }) => key === 'notifier_connector_id');
+  const configurationInputs = input.filter(({ key }) => key === 'notifier_configuration');
+  // Only one would be validated, while all of them would be written
+  if (connectorInputs.length > 1) {
+    throw ValidationError('The notifier connector can only be edited once per request', 'notifier_connector_id');
+  }
+  if (configurationInputs.length > 1) {
+    throw ValidationError('The notifier configuration can only be edited once per request', 'notifier_configuration');
+  }
+  const [connectorInput] = connectorInputs;
+  const [configurationInput] = configurationInputs;
+  const { element: updatedElem } = connectorInput || configurationInput
+    ? await updateNotifierConnectorOrConfiguration(context, user, notifierId, input, connectorInput, configurationInput)
+    : await updateAttribute<StoreEntityNotifier>(context, user, notifierId, ENTITY_TYPE_NOTIFIER, buildNotifierEditInput(input));
   await publishUserAction({
     user,
     event_type: 'mutation',
