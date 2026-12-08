@@ -1758,7 +1758,7 @@ requires-dist = [
     { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.0,<3" },
     { name = "python-json-logger", specifier = "~=4.0.0" },
     { name = "pyyaml", specifier = "~=6.0" },
-    { name = "requests", specifier = "~=2.34.0" },
+    { name = "requests", specifier = ">=2.32.5,<2.35.0" },
     { name = "setuptools", specifier = "~=84.2.0" },
     { name = "stix2", specifier = "~=3.0.1" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.41.0,<1" },
