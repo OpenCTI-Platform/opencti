@@ -1,15 +1,17 @@
-import React, { FunctionComponent } from 'react';
-import { CheckCircleOutlined, DownloadOutlined } from '@mui/icons-material';
+import React, { FunctionComponent, useId, useState } from 'react';
+import { DownloadOutlined, ExpandLessOutlined, ExpandMoreOutlined } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
-import { ProgressBar, Text } from '@filigran/design-system';
+import { Alert, Chip, ProgressBar, Text } from '@filigran/design-system';
 import Button from '@common/button/Button';
+import IconButton from '@common/button/IconButton';
 import { useFormatter } from '../../../../../components/i18n';
 import type { Theme } from '../../../../../components/Theme';
 import { APP_BASE_PATH } from '../../../../../relay/environment';
-import { useResultLabel } from './ConfigPresetResultGroups';
+import ConfigPresetResultGroups, { countDone, resultLevelOf, sumCounts, useResultLabel } from './ConfigPresetResultGroups';
 import ConfigPresetImportBusyPanel from './ConfigPresetImportBusyPanel';
 import ConfigPresetImportUpload, { getConfigPresetImportFileName } from './ConfigPresetImportUpload';
-import ConfigPresetResultLine, { CODE_UNCHANGED } from './ConfigPresetResultLine';
+import ConfigPresetResultLine, { CODE_UNCHANGED, translateReasons } from './ConfigPresetResultLine';
+import { isConfigPresetRowToggleClick } from '../configPresetRowToggle';
 import type { ConfigPresetImportSession } from './ConfigPresetImportWizard';
 
 interface ConfigPresetImportProgressProps {
@@ -17,53 +19,99 @@ interface ConfigPresetImportProgressProps {
 }
 
 type TypeCounts = ConfigPresetImportSession['type_counts'][number];
-type Problem = ConfigPresetImportSession['problems'][number];
+type ProcessedItem = ConfigPresetImportSession['problems'][number];
 
-// The first problems of a run are listed, the rest is in the report: a bundle where every item fails stays as light as one where none does
-export const ProblemsList: FunctionComponent<{ problems: ReadonlyArray<Problem>; problemsCount: number; hasReport: boolean }> = ({ problems, problemsCount, hasReport }) => {
+const DETAILS_MAX_HEIGHT = 320;
+
+// An item processed by the import: its name, its type and the reason below it, its status on the right
+const ProcessedItemLine: FunctionComponent<{ item: ProcessedItem }> = ({ item }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const resultLabel = useResultLabel();
-  if (problems.length === 0) {
+  const detail = [t_i18n(item.type_label), item.reason ? translateReasons(t_i18n, item.reason) : undefined].filter(Boolean).join(' · ');
+  return (
+    <div data-testid="config-preset-processed-item" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing(2) }}>
+      <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+        <Text variant="content-base">{resultLabel(item)}</Text>
+        <Text variant="content-compact" style={{ color: theme.palette.text.secondary }}>{detail}</Text>
+      </div>
+      <ConfigPresetResultLine status={item.status} code={item.code} withoutReason />
+    </div>
+  );
+};
+
+interface ProgressDetailsProps {
+  problems: ReadonlyArray<ProcessedItem>;
+  problemsCount: number;
+  recent: ReadonlyArray<ProcessedItem>;
+}
+
+// What the running import did so far, closed by default: the first items to check, then the last items processed
+const ProgressDetails: FunctionComponent<ProgressDetailsProps> = ({ problems, problemsCount, recent }) => {
+  const { t_i18n } = useFormatter();
+  const theme = useTheme<Theme>();
+  const [isOpen, setOpen] = useState(false);
+  const contentId = useId();
+  if (problems.length === 0 && recent.length === 0) {
     return null;
   }
+  const label = t_i18n('Details');
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1) }}>
-      <Text variant="title-sm">{t_i18n('Items to check ({count})', { values: { count: problemsCount } })}</Text>
-      {problems.map((problem) => (
-        <ConfigPresetResultLine
-          key={`${problem.type}/${problem.key}`}
-          label={`${t_i18n(problem.type_label)}: ${resultLabel(problem)}`}
-          status={problem.status}
-          reason={problem.reason}
-          code={problem.code}
-        />
-      ))}
-      {problemsCount > problems.length && (
-        <Text variant="content-base">
-          {hasReport
-            ? t_i18n('The first {shown} of {count} are listed. The report holds the complete list.', { values: { shown: problems.length, count: problemsCount } })
-            : t_i18n('The first {shown} of {count} are listed.', { values: { shown: problems.length, count: problemsCount } })}
-        </Text>
+    <div>
+      <div
+        data-testid="config-preset-progress-details"
+        role="presentation"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing(1), cursor: 'pointer' }}
+        onClick={(event) => {
+          if (isConfigPresetRowToggleClick(event)) {
+            setOpen((current) => !current);
+          }
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
+          <Text variant="title-sm">{label}</Text>
+          {problemsCount > 0 && <Chip severity="medium" label={t_i18n('{count} to check', { values: { count: problemsCount } })} />}
+        </div>
+        <IconButton
+          aria-label={isOpen ? t_i18n('Collapse details') : t_i18n('Expand details')}
+          aria-expanded={isOpen}
+          aria-controls={contentId}
+          onClick={() => setOpen((current) => !current)}
+        >
+          {isOpen ? <ExpandLessOutlined /> : <ExpandMoreOutlined />}
+        </IconButton>
+      </div>
+      {isOpen && (
+        <div
+          id={contentId}
+          style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5), maxHeight: DETAILS_MAX_HEIGHT, overflowY: 'auto', paddingTop: theme.spacing(1) }}
+        >
+          {problems.length > 0 && (
+            <>
+              <Text variant="content-base-medium">{t_i18n('Items to check ({count})', { values: { count: problemsCount } })}</Text>
+              {problems.map((problem) => <ProcessedItemLine key={`problem-${problem.type}/${problem.key}`} item={problem} />)}
+              {problemsCount > problems.length && (
+                <Text variant="content-compact" style={{ color: theme.palette.text.secondary }}>
+                  {t_i18n('The first {shown} of {count} are listed.', { values: { shown: problems.length, count: problemsCount } })}
+                </Text>
+              )}
+            </>
+          )}
+          {recent.length > 0 && (
+            <>
+              <Text variant="content-base-medium">{t_i18n('Last items processed')}</Text>
+              {recent.map((result) => <ProcessedItemLine key={`recent-${result.type}/${result.key}`} item={result} />)}
+            </>
+          )}
+        </div>
       )}
     </div>
   );
 };
 
-const sumTypeCounts = (typeCounts: ReadonlyArray<TypeCounts>) => typeCounts.reduce(
-  (total, counts) => ({
-    created: total.created + counts.created,
-    overwritten: total.overwritten + counts.overwritten,
-    unchanged: total.unchanged + counts.unchanged,
-    skipped: total.skipped + counts.skipped,
-    failed: total.failed + counts.failed,
-  }),
-  { created: 0, overwritten: 0, unchanged: 0, skipped: 0, failed: 0 },
-);
-
 // The items that need a look: what failed, or was skipped for a reason. What the platform had as it is does not.
 export const countProblems = (typeCounts: ReadonlyArray<TypeCounts>) => {
-  const { skipped, failed } = sumTypeCounts(typeCounts);
+  const { skipped, failed } = sumCounts(typeCounts);
   return skipped + failed;
 };
 
@@ -71,8 +119,6 @@ export const countProblems = (typeCounts: ReadonlyArray<TypeCounts>) => {
 // The field of the bundle stays on top, disabled: the progress is where the upload was.
 export const ConfigPresetImportProgress: FunctionComponent<ConfigPresetImportProgressProps> = ({ session }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme<Theme>();
-  const resultLabel = useResultLabel();
   const processed = session?.processed ?? 0;
   const total = session?.total ?? 0;
   const percent = total > 0 ? Math.min(100, Math.floor((processed / total) * 100)) : 0;
@@ -84,12 +130,7 @@ export const ConfigPresetImportProgress: FunctionComponent<ConfigPresetImportPro
           <Text variant="content-base">{t_i18n('{percent}% ({processed} of {total} items processed)', { values: { percent, processed, total } })}</Text>
         )}
       </ConfigPresetImportBusyPanel>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5) }}>
-        <ProblemsList problems={session?.problems ?? []} problemsCount={countProblems(session?.type_counts ?? [])} hasReport={false} />
-        {(session?.recent ?? []).map((result) => (
-          <ConfigPresetResultLine key={`${result.type}/${result.key}`} label={resultLabel(result)} status={result.status} reason={result.reason} code={result.code} />
-        ))}
-      </div>
+      <ProgressDetails problems={session?.problems ?? []} problemsCount={countProblems(session?.type_counts ?? [])} recent={session?.recent ?? []} />
     </ConfigPresetImportUpload>
   );
 };
@@ -120,64 +161,45 @@ export const toConfigPresetSummaryCounts = (
   return { ...counts, skipped: counts.skipped - unchanged, unchanged };
 };
 
-// What the import did with the items of a type, in words: only what happened
-const useCountsText = () => {
-  const { t_i18n } = useFormatter();
-  return (counts: Omit<TypeCounts, 'type' | 'type_label' | 'type_index' | 'group'>) => [
-    counts.created > 0 && t_i18n('{count} created', { values: { count: counts.created } }),
-    counts.overwritten > 0 && t_i18n('{count} overwritten', { values: { count: counts.overwritten } }),
-    counts.unchanged > 0 && t_i18n('{count} up to date', { values: { count: counts.unchanged } }),
-    counts.skipped > 0 && t_i18n('{count} skipped', { values: { count: counts.skipped } }),
-    counts.failed > 0 && t_i18n('{count} failed', { values: { count: counts.failed } }),
-  ].filter(Boolean).join(', ');
-};
+// The types whose items the import creates stopped: a connector or a feed starts only when the user starts it
+const STOPPED_WHEN_CREATED_TYPES = ['connectors', 'rssFeeds', 'csvFeeds', 'jsonFeeds', 'taxiiFeeds'];
 
-// The types of the import by group, in the order of the selection, each with what the import did with its items
-export const TypeCountsByGroup: FunctionComponent<{ typeCounts: ReadonlyArray<TypeCounts> }> = ({ typeCounts }) => {
+// What the whole import did, in a box whose color is the status of the import: the count of the headers, for all the groups
+const ConfigPresetImportSummary: FunctionComponent<{ typeCounts: ReadonlyArray<TypeCounts> }> = ({ typeCounts }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme<Theme>();
-  const countsText = useCountsText();
-  const groups = new Map<string, { label: string; types: TypeCounts[] }>();
-  [...typeCounts].sort((a, b) => a.type_index - b.type_index).forEach((counts) => {
-    const group = groups.get(counts.group.key) ?? { label: counts.group.label, types: [] };
-    group.types.push(counts);
-    groups.set(counts.group.key, group);
-  });
+  const total = sumCounts(typeCounts);
+  const { done, total: count } = countDone(total);
+  const groups = new Set(typeCounts.map((counts) => counts.group.key)).size;
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5) }}>
-      {[...groups.entries()].map(([key, group]) => (
-        <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(0.5) }}>
-          <Text variant="title-sm">{t_i18n(group.label)}</Text>
-          {group.types.map((counts) => {
-            // Done when something was imported in it and nothing failed or was refused
-            const isDone = counts.failed === 0 && counts.skipped === 0 && counts.created + counts.overwritten > 0;
-            return (
-              <div key={counts.type} style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
-                {isDone && <CheckCircleOutlined aria-hidden data-testid="config-preset-result-tick" fontSize="small" style={{ color: theme.palette.success.main }} />}
-                <Text variant="content-base">{`${t_i18n(counts.type_label)}: ${countsText(counts)}`}</Text>
-              </div>
-            );
-          })}
-        </div>
-      ))}
-    </div>
+    <Alert
+      severity={resultLevelOf(total)}
+      elevation={1}
+      title={t_i18n('{done} of {count, plural, one {# item} other {# items}} imported or already up to date, in {groups, plural, one {# group} other {# groups}}', { values: { done, count, groups } })}
+      description={t_i18n('{created} created, {overwritten} overwritten, {unchanged} up to date, {skipped} skipped, {failed} failed', { values: total })}
+    />
   );
 };
 
-// The result of the last import: what was done by type, what needs a look, and the report to download for the rest. The items that went
-// well are not listed: tens of thousands of lines of "created" tell nothing, and the report holds them.
+// The result of the last import: the groups of the selection with their status, closed, what needs a look inside them, and the report to
+// download for the rest. The items that went well are not listed: tens of thousands of lines of "created" tell nothing, and the report holds them.
 export const ConfigPresetImportResult: FunctionComponent<ConfigPresetImportResultProps> = ({ session, onClose }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
-  const total = sumTypeCounts(session.type_counts);
+  const hasStoppedItems = session.type_counts.some((counts) => STOPPED_WHEN_CREATED_TYPES.includes(counts.type) && counts.created > 0);
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5) }}>
       <Text variant="title-sm">{t_i18n('Import finished')}</Text>
-      <Text variant="content-base">
-        {t_i18n('{created} created, {overwritten} overwritten, {unchanged} up to date, {skipped} skipped, {failed} failed', { values: total })}
-      </Text>
-      <TypeCountsByGroup typeCounts={session.type_counts} />
-      <ProblemsList problems={session.problems} problemsCount={countProblems(session.type_counts)} hasReport={!!session.report_id} />
+      <Text variant="content-base">{t_i18n('Here is what was imported and what needs your attention. The items you did not select were not imported.')}</Text>
+      <ConfigPresetResultGroups typeCounts={session.type_counts} problems={session.problems} hasReport={!!session.report_id} />
+      <ConfigPresetImportSummary typeCounts={session.type_counts} />
+      {hasStoppedItems && (
+        <Alert
+          severity="warning"
+          elevation={1}
+          title={t_i18n('The connectors and feeds created are stopped')}
+          description={t_i18n('Check their configuration, then start them.')}
+        />
+      )}
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: theme.spacing(1) }}>
         {session.report_id && (
           <Button

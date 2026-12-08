@@ -188,6 +188,8 @@ export const hideGraphqlErrorDetails = (formattedError, error) => {
 
 // graphql-ws validates the operation before building its context: authenticate, parse and validate in onSubscribe instead.
 // The context function is the one of the HTTP server, it throws when the user is not authenticated.
+// That refusal is answered to the client like any other error: thrown, graphql-ws would log it as an internal error
+// and close the socket. Any other failure of the context stays an internal error.
 export const createSubscriptionServerOptions = ({ schema, protection, context }) => {
   const { validationRules, parseOptions, formatGraphqlErrorMessage, hideErrorDetails } = protection;
   const formatError = (error, requestId) => {

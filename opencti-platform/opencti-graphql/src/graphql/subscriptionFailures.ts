@@ -1,16 +1,14 @@
 import { GraphQLError } from 'graphql';
 import { logApp } from '../config/conf';
-import { AUTH_REQUIRED, FORBIDDEN_ACCESS, InternalSubscriptionError, muteError } from '../config/errors';
+import { InternalSubscriptionError, isAuthenticationError, muteError } from '../config/errors';
 
 // region error
-// Errors sent to the client as they are: they tell it to log in again.
-const KEPT_ERROR_CODES = new Set<unknown>([FORBIDDEN_ACCESS, AUTH_REQUIRED]);
-
 // graphql-ws only treats the value returned by onSubscribe as errors when every item is a GraphQLError:
 // anything else makes it throw and close the whole socket. Any other error gets a fixed message,
 // as the original one can carry internals (a Redis key, a host...).
 export const toSubscriptionError = (error: unknown): GraphQLError => {
-  if (error instanceof GraphQLError && KEPT_ERROR_CODES.has(error.extensions?.code)) {
+  // The refusal of a client that is not, or no longer, authenticated is sent as it is: it tells it to log in again.
+  if (isAuthenticationError(error)) {
     return error;
   }
   const subscriptionError = InternalSubscriptionError();

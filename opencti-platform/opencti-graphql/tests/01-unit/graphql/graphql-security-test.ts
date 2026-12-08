@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import type { GraphQLError } from 'graphql';
+import { ForbiddenAccess } from '../../../src/config/errors';
 
 vi.mock('../../../src/graphql/schema', () => ({
   default: vi.fn(),
@@ -71,13 +72,13 @@ const execute = async (apolloServer: Awaited<ReturnType<typeof loadApolloServer>
   return response.body.singleResult;
 };
 
-// Options of the WebSocket server, with a context resolving the given user, or rejecting when there is none
+// Options of the WebSocket server, with a context resolving the given user, or refusing like the HTTP server when there is none
 const loadSubscriptionServer = async (graphqlConfig: GraphqlSecurityConfig, user: unknown = { id: 'user' }) => {
   const { default: createApolloServer, createSubscriptionServerOptions } = await loadGraphql(graphqlConfig);
   const { protection } = createApolloServer(schema);
   const context = vi.fn(async () => {
     if (!user) {
-      throw new Error('User must be authenticated');
+      throw ForbiddenAccess('User must be authenticated');
     }
     return { user };
   });
@@ -249,11 +250,29 @@ describe('GraphQL security', () => {
     it('should authenticate before validating the operation', async () => {
       const { options, context } = await loadSubscriptionServer({ armorDisabled: true }, null);
       const { errors } = await subscribe(options, '{ nod { name } }');
-      // The failure of the context is returned for this subscription only, without its original message
+      expect(errors).toEqual([expect.objectContaining({ message: 'User must be authenticated', extensions: expect.objectContaining({ code: 'FORBIDDEN_ACCESS' }) })]);
+      expect(context).toHaveBeenCalledOnce();
+    });
+
+    it('should answer the refusal of an unauthenticated client instead of failing', async () => {
+      const { options } = await loadSubscriptionServer({ secureByDefault: true }, null);
+      const { errors, execArgs } = await subscribe(options, 'subscription Watch { node { name } }', 'Watch');
+      expect(execArgs).toBeUndefined();
+      expect(errors?.[0]).toMatchObject({ message: 'User must be authenticated', extensions: { code: 'FORBIDDEN_ACCESS' } });
+    });
+
+    it('should keep any other failure of the context as an internal error', async () => {
+      const { default: createApolloServer, createSubscriptionServerOptions } = await loadGraphql({});
+      const { protection } = createApolloServer(schema);
+      const context = async () => {
+        throw new Error('connect ECONNREFUSED 10.0.0.13:6379');
+      };
+      const options = createSubscriptionServerOptions({ schema, protection, context });
+      // Still an internal error, for this subscription only: the socket and its other subscriptions stay open
+      const { errors } = await subscribe(options, 'subscription Watch { node { name } }', 'Watch');
       expect(errors).toHaveLength(1);
       expect(errors?.[0].extensions?.code).toEqual('INTERNAL_SUBSCRIPTION_ERROR');
-      expect(errors?.[0].message).not.toContain('User must be authenticated');
-      expect(context).toHaveBeenCalledOnce();
+      expect(errors?.[0].message).not.toContain('ECONNREFUSED');
     });
 
     it('should return the execution arguments of a valid subscription with its context', async () => {

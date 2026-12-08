@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import gql from 'graphql-tag';
 import { buildZip, CUSTOM_THEME_ID, itemFile, OTHER_THEME_ID, themeConfiguration, validBundleFiles } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess } from '../../../../utils/testQueryHelper';
+import { previewConfigPresetAsAdmin } from '../../../../utils/configPresetPreview';
 import { ADMIN_USER, testContext } from '../../../../utils/testQuery';
 import { getClientBase, lockResource } from '../../../../../src/database/redis';
 import * as masterLock from '../../../../../src/lock/master-lock';
@@ -25,7 +26,6 @@ const IMPORT_MUTATION = gql`
   }
 `;
 const SESSION_QUERY = gql`query ConfigPresetLockSession { configPresetImportSession { status file_id outcome counts { failed } selections { type items } results { key status reason } } }`;
-const PREVIEW_QUERY = gql`query ConfigPresetLockPreview($file_id: ID!) { configPresetImportPreview(file_id: $file_id) { openCTI_version } }`;
 const SETTINGS_QUERY = gql`query ConfigPresetLockSettings { settings { id platform_title platform_bootstrap_status platform_banner_text platform_banner_level platform_language platform_favicon platform_theme { id } } }`;
 
 const upload = async (files: Record<string, string> = validBundleFiles()) => {
@@ -36,7 +36,7 @@ const upload = async (files: Record<string, string> = validBundleFiles()) => {
 const runImport = (fileId: string, selections: unknown[], dryRun = false) => queryAsAdmin({ query: IMPORT_MUTATION, variables: { file_id: fileId, selections, dry_run: dryRun } });
 const readSettings = async () => (await queryAsAdminWithSuccess({ query: SETTINGS_QUERY })).data?.settings;
 const readSession = async () => (await queryAsAdminWithSuccess({ query: SESSION_QUERY })).data?.configPresetImportSession;
-const zipExists = async (fileId: string) => (await queryAsAdmin({ query: PREVIEW_QUERY, variables: { file_id: fileId } })).errors === undefined;
+const zipExists = async (fileId: string) => (await previewConfigPresetAsAdmin(fileId, 'openCTI_version')).errors === undefined;
 const messagesImporter = () => CONFIG_PRESET_FAMILIES.find((family) => family.id === 'messages')!.importer!;
 const platformImporter = () => CONFIG_PRESET_FAMILIES.find((family) => family.id === 'platform')!.importer!;
 const brandingImporter = () => CONFIG_PRESET_FAMILIES.find((family) => family.id === 'branding')!.importer!;
