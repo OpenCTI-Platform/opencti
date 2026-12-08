@@ -354,6 +354,7 @@ const jsonMappingExecution = async (
   mapper: JsonMapperParsed,
   maxRecords = 0,
   variables: Record<string, unknown> = {},
+  maxBaseRecords = 0,
 ) => {
   const refEntities = await handleRefEntities(context, SYSTEM_USER, mapper);
   const chosenMarkings = mapper.user_chosen_markings ?? [];
@@ -422,7 +423,9 @@ const jsonMappingExecution = async (
         const hashesNames = getHashesNames(entity_type);
         const customFieldAttributes = await getCustomFieldAttributeDefinitions(context, user, entity_type, representation.attributes.map((a) => a.key));
         const baseData = await queryJsonPath({ path: base_path, json: element, flatten: true });
-        const baseDatas = (Array.isArray(baseData) ? baseData : [baseData]);
+        const allBaseDatas = (Array.isArray(baseData) ? baseData : [baseData]);
+        // Only the first records of each representation path are mapped, so every representation (relationships included) gets a sample
+        const baseDatas = maxBaseRecords === 0 ? allBaseDatas : allBaseDatas.slice(0, maxBaseRecords);
         for (let baseInfo = 0; baseInfo < baseDatas.length; baseInfo += 1) {
           let input: any = {};
           input[entityType.name] = entity_type;

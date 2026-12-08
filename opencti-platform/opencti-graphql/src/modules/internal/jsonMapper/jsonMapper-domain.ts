@@ -18,6 +18,8 @@ import { convertRepresentationsIds } from '../mapper-utils';
 import { isCompatibleVersionWithMinimal } from '../../../utils/version';
 
 const MINIMAL_COMPATIBLE_VERSION = '6.6.0';
+// Number of records of each representation path mapped when testing a JSON mapper
+export const JSON_MAPPER_TEST_MAX_RECORDS = 50;
 
 export const findById = async (context: AuthContext, user: AuthUser, jsonMapperId: string) => {
   return storeLoadById<BasicStoreEntityJsonMapper>(context, user, jsonMapperId, ENTITY_TYPE_JSON_MAPPER);
@@ -37,9 +39,10 @@ export const jsonMapperTest = async (context: AuthContext, user: AuthUser, confi
   const jsonMapperParsed = parseJsonMapper(parsedConfiguration);
   const { createReadStream } = await fileUpload;
   const data: string = await streamConverter(createReadStream());
-  const allObjects = await jsonMappingExecution(context, user, data, jsonMapperParsed, 50);
+  // Limit the records, not the objects: a cap on objects stops the mapping before the representations processed last (relationships)
+  const allObjects = await jsonMappingExecution(context, user, data, jsonMapperParsed, 0, {}, JSON_MAPPER_TEST_MAX_RECORDS);
   return {
-    objects: JSON.stringify(allObjects.slice(0, 50), null, 2), // Max 50 records to display
+    objects: JSON.stringify(allObjects, null, 2),
     nbRelationships: allObjects.filter((object) => object.type === 'relationship').length,
     nbEntities: allObjects.filter((object) => object.type !== 'relationship').length,
     state: '-',
