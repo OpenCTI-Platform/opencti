@@ -25,6 +25,10 @@ inputs:
     description: "File name of the produced tar.gz"
     required: false
     default: "opencti-musl.tar.gz"
+  retry_on_failure:
+    description: "Run the build a second time, one minute later, if it fails (transient network or index errors)"
+    required: false
+    default: "true"
 
 runs:
   using: "composite"
@@ -43,27 +47,39 @@ runs:
       shell: bash
       env:
         TAG_VERSION: ${{ inputs.tag_version }}
+        RETRY_ON_FAILURE: ${{ inputs.retry_on_failure }}
       run: |
         # Only pass TAG_VERSION when set, so rolling builds keep fetching the rolling connectors manifest
         DOCKER_ENV=()
         if [ -n "${TAG_VERSION}" ]; then
           DOCKER_ENV+=(-e "TAG_VERSION=${TAG_VERSION}")
         fi
-        docker run --rm \
-          "${DOCKER_ENV[@]}" \
-          -v "${{ github.workspace }}:/workspace" \
-          -w /workspace \
-          nikolaik/python-nodejs:python3.11-nodejs22-alpine \
-          sh -c '
-            apk update && apk upgrade && apk --no-cache add git tini gcc g++ make musl-dev python3 python3-dev postfix postfix-pcre build-base libmagic libffi-dev curl &&
-            npm install -g node-gyp &&
-            cd /workspace/opencti-platform/opencti-graphql &&
-            yarn install --immutable &&
-            yarn build &&
-            cd /workspace/opencti-platform/opencti-front &&
-            yarn install --immutable &&
-            yarn build
-          '
+        ATTEMPTS=1
+        if [ "${RETRY_ON_FAILURE}" == "true" ]; then ATTEMPTS=2; fi
+        for ATTEMPT in $(seq 1 "${ATTEMPTS}"); do
+          if docker run --rm \
+            "${DOCKER_ENV[@]}" \
+            -v "${{ github.workspace }}:/workspace" \
+            -w /workspace \
+            nikolaik/python-nodejs:python3.11-nodejs22-alpine \
+            sh -c '
+              apk update && apk upgrade && apk --no-cache add git tini gcc g++ make musl-dev python3 python3-dev postfix postfix-pcre build-base libmagic libffi-dev curl &&
+              npm install -g node-gyp &&
+              cd /workspace/opencti-platform/opencti-graphql &&
+              yarn install --immutable &&
+              yarn build &&
+              cd /workspace/opencti-platform/opencti-front &&
+              yarn install --immutable &&
+              yarn build
+            '; then
+            break
+          fi
+          if [ "${ATTEMPT}" -eq "${ATTEMPTS}" ]; then
+            exit 1
+          fi
+          echo "::warning::The build failed, retrying in 60 seconds"
+          sleep 60
+        done
 
     - name: Package musl tar.gz
       shell: bash

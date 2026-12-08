@@ -27,6 +27,10 @@ inputs:
     description: "Suffix appended to the artifact and archive names, such as -amd64"
     required: false
     default: ""
+  retry_on_failure:
+    description: "Run the build a second time, one minute later, if it fails (transient network or index errors)"
+    required: false
+    default: "true"
 
 runs:
   using: "composite"
@@ -56,6 +60,27 @@ runs:
         labels: ${{ inputs.revision != '' && format('org.opencontainers.image.revision={0}', inputs.revision) || '' }}
 
     - name: Build and push
+      id: build
+      continue-on-error: ${{ inputs.retry_on_failure == 'true' }}
+      uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a #v7.3.0
+      with:
+        context: opencti-worker
+        file: opencti-worker/Dockerfile${{ inputs.docker_image_suffix }}
+        push: 'false'
+        platforms: ${{ inputs.platform }}
+        outputs: type=docker,dest=/tmp/opencti-worker${{ inputs.docker_image_suffix }}${{ inputs.artifact_suffix }}.tar
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+
+    - name: Wait before retrying the build
+      if: steps.build.outcome == 'failure'
+      shell: bash
+      run: |
+        echo "::warning::The build failed, retrying in 60 seconds"
+        sleep 60
+
+    - name: Retry build and push
+      if: steps.build.outcome == 'failure'
       uses: docker/build-push-action@53b7df96c91f9c12dcc8a07bcb9ccacbed38856a #v7.3.0
       with:
         context: opencti-worker
