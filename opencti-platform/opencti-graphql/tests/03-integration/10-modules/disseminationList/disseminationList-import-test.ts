@@ -80,6 +80,15 @@ describe('Dissemination list import and export (configuration preset)', () => {
     expect(await find(NAME_A)).toHaveLength(1);
   });
 
+  it('reports an import that only reorders the emails as unchanged, at every import, and keeps the stored order', async () => {
+    const [stored] = await find(NAME_A);
+    const reordered = { ...configuration, emails: [...stored.emails].reverse() };
+    expect(reordered.emails).not.toEqual(stored.emails);
+    expect(await importDisseminationList(testContext, ADMIN_USER, reordered, { mode })).toMatchObject({ status: 'skipped', code: 'unchanged' });
+    expect((await find(NAME_A))[0].emails).toEqual(stored.emails);
+    expect(await importDisseminationList(testContext, ADMIN_USER, reordered, { mode })).toMatchObject({ status: 'skipped', code: 'unchanged' });
+  });
+
   it('refuses invalid emails before writing anything', async () => {
     expect(await importDisseminationList(testContext, ADMIN_USER, { ...configuration, emails: ['not an email'] }, { mode })).toMatchObject({ status: 'failed', code: 'invalid' });
     expect((await find(NAME_A))[0].emails).not.toContain('not an email');
