@@ -185,7 +185,8 @@ export const pubSubAsyncIterator = (topic: string | string[]) => {
   return getClientPubSub().asyncIterator(topic);
 };
 export const pubSubSubscription = async <T>(topic: string, onMessage: (message: T) => void) => {
-  const subscription = await getClientPubSub().subscribe(topic, onMessage, { pattern: true });
+  // Topics are exact channel names: SUBSCRIBE only needs the channel pattern of the namespace in the Redis ACL
+  const subscription = await getClientPubSub().subscribe(topic, onMessage);
   const unsubscribe = () => getClientPubSub().unsubscribe(subscription);
   return { topic, unsubscribe };
 };
