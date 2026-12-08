@@ -126,6 +126,19 @@ describe('Component: RelativeDateInput', () => {
     expect(to).toBe('now');
   });
 
+  it('does not commit the typed value when it is cleared', async () => {
+    const helpers = makeHelpers();
+    const { user } = testRender(
+      <RelativeDateInput filterKey="created_at" helpers={helpers} label="From" valueOrder={0} dateInput={['', 'now']} setDateInput={vi.fn()} />,
+    );
+
+    await user.type(screen.getByLabelText('From'), 'now-1d');
+    await user.click(screen.getByRole('button', { name: 'Clear' }));
+
+    expect(helpers.handleReplaceFilterValues).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('From')).toHaveValue('');
+  });
+
   it('focuses the "From" field on open, so a value can be typed right after the operator', () => {
     testRender(
       <>

@@ -19,10 +19,16 @@ import type { FieldRef, FieldSelectedSections } from '@mui/x-date-pickers/models
  *
  * As soon as one section holds something (a date, or a date partly typed, which the picker
  * reports as a null value), every section stays selected, so Backspace clears the whole field.
+ *
+ * `onEmptied` is called when the last section holding something is erased. A null value does not
+ * tell it: the picker publishes one as soon as a single section is erased, and while it calls
+ * `onChange` its sections are still the ones before the key. So the sections are checked at the
+ * same times as the selection, once rendered and once the key is released.
  */
-const useFieldSectionSelection = () => {
+const useFieldSectionSelection = (onEmptied?: () => void) => {
   const fieldRef = useRef<FieldRef<Date | null>>(null);
   const [selection, setSelection] = useState<{ sections: FieldSelectedSections }>({ sections: null });
+  const wasEmpty = useRef<boolean | null>(null);
   const isEmpty = () => fieldRef.current?.getSections().every((section) => section.value === '') ?? false;
   const onSelectedSectionsChange = (newSelectedSections: FieldSelectedSections) => {
     setSelection({ sections: newSelectedSections === 'all' && isEmpty() ? 0 : newSelectedSections });
@@ -32,11 +38,25 @@ const useFieldSectionSelection = () => {
       setSelection({ sections: 0 });
     }
   };
-  useLayoutEffect(selectFirstSectionOnceEmptied);
+  const notifyOnceEmptied = () => {
+    if (!fieldRef.current) {
+      return;
+    }
+    const empty = isEmpty();
+    if (empty && wasEmpty.current === false) {
+      onEmptied?.();
+    }
+    wasEmpty.current = empty;
+  };
+  const checkSections = () => {
+    selectFirstSectionOnceEmptied();
+    notifyOnceEmptied();
+  };
+  useLayoutEffect(checkSections);
   return {
     selectedSections: selection.sections,
     onSelectedSectionsChange,
-    fieldProps: { fieldRef, onKeyUpCapture: selectFirstSectionOnceEmptied },
+    fieldProps: { fieldRef, onKeyUpCapture: checkSections },
   };
 };
 

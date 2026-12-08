@@ -6,8 +6,8 @@ import type { WithSectionSelection } from './pickerProps';
 export type BaseDatePickerProps = WithSectionSelection<MuiDatePickerProps>;
 
 /** The x-date-pickers `DatePicker`, unstyled, with the section selection of `useFieldSectionSelection`. */
-const BaseDatePicker = ({ slotProps, ...props }: BaseDatePickerProps) => {
-  const { fieldProps, ...sectionSelection } = useFieldSectionSelection();
+const BaseDatePicker = ({ slotProps, onEmptied, ...props }: BaseDatePickerProps) => {
+  const { fieldProps, ...sectionSelection } = useFieldSectionSelection(onEmptied);
   return (
     <MuiDatePicker
       {...props}
