@@ -29,15 +29,17 @@ interface DateFieldEndButtonsProps {
  * The end of the field in both modes: a clear button (when there is something to clear) and the
  * calendar button. The native date field gets this very adornment instead of MUI's own buttons,
  * whose wrapper, size and edge margin put the icons elsewhere: the From and To icons then line up
- * whichever mode each field is in.
+ * whichever mode each field is in. Small buttons, the size of their icon: in the free-text field
+ * the <input> takes the whole row (`width: 100%`) and squeezes any larger button down to its icon,
+ * while the native field does not.
  */
 const DateFieldEndButtons: FunctionComponent<DateFieldEndButtonsProps> = ({ onClear, onOpenPicker }) => {
   const { t_i18n } = useFormatter();
   return (
-    <>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
       {onClear && (
         <IconButton
-          size="md"
+          size="sm"
           priority="tertiary"
           tabIndex={-1}
           title={t_i18n('Clear')}
@@ -47,13 +49,13 @@ const DateFieldEndButtons: FunctionComponent<DateFieldEndButtonsProps> = ({ onCl
         />
       )}
       <IconButton
-        size="md"
+        size="sm"
         priority="tertiary"
         onClick={onOpenPicker}
         aria-label="open date picker"
         icon={<CalendarIcon fontSize="medium" />}
       />
-    </>
+    </span>
   );
 };
 
