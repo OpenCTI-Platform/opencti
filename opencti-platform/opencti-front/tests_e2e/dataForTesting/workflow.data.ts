@@ -199,16 +199,40 @@ export const waitForStatus = (request: APIRequestContext, id: string, statusName
   { message: `Expected the entity to reach the status ${statusName}`, timeout: 60000, intervals: [1000] },
 ).toBe(statusName);
 
-/** The legacy status (before any workflow) of `entityType` that uses the template `templateName`. */
-export const getLegacyStatusId = async (request: APIRequestContext, entityType: string, templateName: string) => {
+const getStatuses = async (request: APIRequestContext, entityType: string) => {
   const { statuses } = await executeGraphql<{ statuses: Connection<{ id: string; type: string; template: { name: string } | null }> }>(
     request,
-    'Read legacy statuses',
-    'query FixtureLegacyStatuses { statuses(first: 500) { edges { node { id type template { name } } } } }',
+    'Read statuses',
+    'query FixtureStatuses { statuses(first: 500) { edges { node { id type template { name } } } } }',
   );
-  const status = statuses.edges.map(({ node }) => node).find((node) => node.type === entityType && node.template?.name === templateName);
+  return statuses.edges.map(({ node }) => node).filter((node) => node.type === entityType);
+};
+
+/** The legacy status (before any workflow) of `entityType` that uses the template `templateName`. */
+export const getLegacyStatusId = async (request: APIRequestContext, entityType: string, templateName: string) => {
+  const status = (await getStatuses(request, entityType)).find((node) => node.template?.name === templateName);
   if (!status) throw new Error(`No legacy ${templateName} status for ${entityType}`);
   return status.id;
+};
+
+/**
+ * Publishing a workflow creates the `Status` records its states need, and deleting the workflow
+ * keeps them. Take a snapshot before publishing, and call the returned function after the
+ * workflow and the test entities are deleted: it removes the statuses the workflow added.
+ */
+export const snapshotStatuses = async (request: APIRequestContext, entityType: string) => {
+  const before = new Set((await getStatuses(request, entityType)).map(({ id }) => id));
+  return async () => {
+    const added = (await getStatuses(request, entityType)).filter(({ id }) => !before.has(id));
+    for (const { id } of added) {
+      await executeGraphql(
+        request,
+        `Delete a ${entityType} status`,
+        'mutation FixtureStatusDelete($entityType: ID!, $statusId: String!) { subTypeEdit(id: $entityType) { statusDelete(statusId: $statusId) { id } } }',
+        { entityType, statusId: id },
+      );
+    }
+  };
 };
 
 export const createReport = async (request: APIRequestContext, name: string, statusId?: string) => {

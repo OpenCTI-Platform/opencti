@@ -18,6 +18,7 @@ import {
   getStatusTemplateIds,
   readEntityWorkflow,
   setAndPublishWorkflow,
+  snapshotStatuses,
   triggerWorkflowEvent,
   waitForStatus,
 } from '../dataForTesting/workflow.data';
@@ -28,6 +29,7 @@ const START = 'Start';
 const CLOSE = 'Close incident';
 
 let admin: APIRequestContext;
+let restoreStatuses: (() => Promise<void>) | undefined;
 const caseIds: string[] = [];
 
 test.describe('Case-Incident workflow closing reason', { tag: ['@ee', '@workflow'] }, () => {
@@ -36,6 +38,7 @@ test.describe('Case-Incident workflow closing reason', { tag: ['@ee', '@workflow
   test.beforeAll(async ({ playwright, baseURL }) => {
     admin = await newApiContext(playwright, baseURL);
     await withLoginRateLimit(() => authenticateAdminApi(admin));
+    restoreStatuses = await snapshotStatuses(admin, 'Case-Incident');
     const statuses = await getStatusTemplateIds(admin, ['NEW', 'IN_PROGRESS', 'CLOSED']);
     await setAndPublishWorkflow(admin, 'Case-Incident', {
       id: 'e2e-case-incident-workflow',
@@ -54,6 +57,7 @@ test.describe('Case-Incident workflow closing reason', { tag: ['@ee', '@workflow
       await deleteCaseIncident(admin, id).catch(() => undefined);
     }
     await deleteWorkflow(admin, 'Case-Incident').catch(() => undefined);
+    await restoreStatuses?.().catch(() => undefined);
     await admin.dispose();
   });
 

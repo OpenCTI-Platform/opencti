@@ -22,6 +22,7 @@ import {
   inGroupCondition,
   readEntityWorkflow,
   setAndPublishWorkflow,
+  snapshotStatuses,
   statusNameOf,
   triggerWorkflowEvent,
   triggerWorkflowEventAs,
@@ -38,6 +39,7 @@ const CLOSE = 'Close analysis';
 const DISCARD = 'Discard';
 
 let admin: APIRequestContext;
+let restoreStatuses: (() => Promise<void>) | undefined;
 let groupIds: Record<'Analyst group' | 'Manager group', string>;
 const groupingIds: string[] = [];
 
@@ -69,6 +71,7 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
   test.beforeAll(async ({ playwright, baseURL }) => {
     admin = await newApiContext(playwright, baseURL);
     await withLoginRateLimit(() => authenticateAdminApi(admin));
+    restoreStatuses = await snapshotStatuses(admin, 'Grouping');
     const statuses = await getStatusTemplateIds(admin, ['NEW', 'IN_PROGRESS', 'ANALYZED', 'CLOSED']);
     groupIds = await getGroupIds(admin, ['Analyst group', 'Manager group']);
     await setAndPublishWorkflow(admin, 'Grouping', {
@@ -106,6 +109,7 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
       await deleteGrouping(admin, id).catch(() => undefined);
     }
     await deleteWorkflow(admin, 'Grouping').catch(() => undefined);
+    await restoreStatuses?.().catch(() => undefined);
     await admin.dispose();
   });
 
@@ -199,8 +203,7 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
     const groupingsPage = new GroupingsPage(page);
     const rowOf = (name: string) => page.getByRole('row').filter({ has: page.getByTestId(`${prefix} ${name}`) });
     const openTransitionValues = async () => {
-      // The toolbar's update button (the "Rule rescan" one shares its icon label).
-      await page.getByLabel('Update', { exact: true }).getByRole('button', { name: 'update' }).click();
+      await page.getByTestId('opencti-toolbar').getByRole('button', { name: 'update', exact: true }).click();
       await page.getByRole('combobox', { name: 'Action type' }).click();
       await page.getByRole('option', { name: 'Replace' }).click();
       await page.getByRole('combobox', { name: 'Field' }).click();
