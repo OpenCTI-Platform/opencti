@@ -1,6 +1,5 @@
-import { GraphQLError } from 'graphql';
 import { logApp } from '../../config/conf';
-import { FUNCTIONAL_ERROR } from '../../config/errors';
+import { isFunctionalError } from '../../config/errors';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { convertDashboardManifestIds } from '../dashboard/dashboard-utils';
 import { stripServerOwnedManifestKeys } from '../workspace/workspace-variables-utils';
@@ -17,7 +16,7 @@ const toBundleManifest = async (context: AuthContext, user: AuthUser, customView
   try {
     return await convertDashboardManifestIds(context, user, stripServerOwnedManifestKeys(encoded), 'internal', { keepMissingSavedFilters: true });
   } catch (cause) {
-    const isBrokenManifest = cause instanceof TypeError || cause instanceof SyntaxError || (cause instanceof GraphQLError && cause.extensions.code === FUNCTIONAL_ERROR);
+    const isBrokenManifest = cause instanceof TypeError || cause instanceof SyntaxError || isFunctionalError(cause);
     if (!isBrokenManifest) {
       throw cause;
     }

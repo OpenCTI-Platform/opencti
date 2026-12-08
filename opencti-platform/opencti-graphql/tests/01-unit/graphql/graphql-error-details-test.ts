@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import { execute as executeGraphql, type ExecutionArgs, type GraphQLError } from 'graphql';
-import { AuthenticationFailure, ClientAbortError, DatabaseError, EngineShardsError, FunctionalError, UnsupportedError } from '../../../src/config/errors';
+import { AuthenticationFailure, ClientAbortError, DatabaseError, EngineShardsError, ForbiddenAccess, FunctionalError, UnsupportedError } from '../../../src/config/errors';
 
 vi.mock('../../../src/graphql/schema', () => ({
   default: vi.fn(),
@@ -228,6 +228,22 @@ describe('GraphQL error details', () => {
       expect(errors?.[0].extensions?.code).toEqual('INTERNAL_SUBSCRIPTION_ERROR');
       expect(JSON.stringify(errors)).not.toContain('secret-session-id');
       // Counted by the aggregated failure log instead
+      expect(logError).not.toHaveBeenCalled();
+    });
+
+    it('should answer the refusal of an unauthenticated client without logging it', async () => {
+      const { default: createApolloServer, createSubscriptionServerOptions } = await loadGraphql(false);
+      const { protection } = createApolloServer(schema);
+      const context = async () => {
+        throw ForbiddenAccess('User must be authenticated');
+      };
+      const options = createSubscriptionServerOptions({ schema, protection, context });
+      const payload = { query: 'subscription { databaseFailure }' };
+      const ctx = { extra: { socket: {}, request: {} } } as never;
+      const result = await options.onSubscribe(ctx, 'id', payload);
+      expect(Array.isArray(result)).toBe(true);
+      const errors = options.onError(ctx, 'id', payload, result as GraphQLError[]);
+      expect(errors).toMatchObject([{ message: 'User must be authenticated', extensions: { code: 'FORBIDDEN_ACCESS', request_id: expect.any(String) } }]);
       expect(logError).not.toHaveBeenCalled();
     });
 

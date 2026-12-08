@@ -41,6 +41,14 @@ describe('playbookNodeSummary', () => {
     expect(playbookNodeSummary(undefined, '{broken')).toBeNull();
     expect(playbookNodeSummary({ applyToElements: 'all-elements' }, JSON.stringify({ required: [] }))).toBeNull();
   });
+
+  it('does not ask for a trigger time when the cron entry runs every hour or every minute (#20725)', () => {
+    const cronSchema = JSON.stringify({ required: ['period', 'triggerTime', 'onlyLast', 'filters'] });
+    const filters = JSON.stringify(filterGroup(1));
+    expect(playbookNodeSummary({ period: 'hour', triggerTime: '', onlyLast: false, filters }, cronSchema)).toEqual({ kind: 'filters', count: 1 });
+    expect(playbookNodeSummary({ period: 'minute', onlyLast: true, filters }, cronSchema)).toEqual({ kind: 'filters', count: 1 });
+    expect(playbookNodeSummary({ period: 'day', triggerTime: '', onlyLast: false, filters }, cronSchema)).toEqual({ kind: 'missing' });
+  });
 });
 
 describe('deleted references (#15762)', () => {

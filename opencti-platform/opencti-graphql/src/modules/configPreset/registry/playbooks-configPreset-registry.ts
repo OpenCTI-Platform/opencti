@@ -53,12 +53,24 @@ const reservedNamesOf = (plan: ConfigPresetImportPlan) => {
 };
 
 const playbooksImporter: ConfigPresetImporter = {
+  // Playbooks are found by name, and a copy takes a name that is not in the bundle (`name (1)`): every playbook is read, once
+  prepare: async (context, user, _items, plan) => {
+    const { findPlaybooks } = await loadPlaybookImport();
+    try {
+      plan.existingPlaybooks = [...await findPlaybooks(context, user)];
+    } catch (err) {
+      // A list kept from an earlier read could miss what was written since: none, each playbook reads the playbooks itself
+      plan.existingPlaybooks = undefined;
+      throw err;
+    }
+    plan.onPrepared?.(1, 1);
+  },
   compute: async (context, user, item, plan, mode): Promise<ConfigPresetComputedItem> => {
     const { name } = item.configuration;
     const label = { label: typeof name === 'string' && name.trim() ? name : item.id, translatable: false };
     const names = reservedNamesOf(plan);
     const { importConfigPresetPlaybook } = await loadPlaybookImport();
-    const result = await importConfigPresetPlaybook(context, user, item.configuration, { mode, dryRun: true, reservedNames: names });
+    const result = await importConfigPresetPlaybook(context, user, item.configuration, { mode, dryRun: true, reservedNames: names, existingPlaybooks: plan.existingPlaybooks });
     if (result.status !== 'failed' && result.name) {
       names.add(result.name);
     }
@@ -68,9 +80,16 @@ const playbooksImporter: ConfigPresetImporter = {
     // A playbook refused because an earlier item of the bundle takes its name conflicts with it: the user can import it as a copy
     return { ...toComputedItem(label, result), conflict: result.exists || result.code === 'ambiguous' };
   },
-  apply: async (context, user, item, computed, mode) => {
+  apply: async (context, user, item, computed, mode, plan) => {
     const { importConfigPresetPlaybook } = await loadPlaybookImport();
-    return toAppliedStatus(await importConfigPresetPlaybook(context, user, item.configuration, { mode }), computed);
+    try {
+      return toAppliedStatus(await importConfigPresetPlaybook(context, user, item.configuration, { mode, existingPlaybooks: plan.existingPlaybooks }), computed);
+    } catch (err) {
+      // A write that fails can leave the playbook stored (its queue not registered), and the list would miss its name: none,
+      // the next items read the playbooks themselves until the next read ahead
+      plan.existingPlaybooks = undefined;
+      throw err;
+    }
   },
 };
 

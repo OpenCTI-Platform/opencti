@@ -12,7 +12,7 @@ services:
     container_name: elasticsearch
     profiles: ["backend"]
     # Replaced by docker-compose.elasticsearch9.yml or docker-compose.opensearch.yml in the backend tests matrix
-    image: elasticsearch:8.19.26@sha256:9507398e316f867a21c2c5e0dcb825075067510125e733b4c7b690683325a29f
+    image: elasticsearch:8.19.26@sha256:e17c4d0d7220e9097af41c881f49d9fc649af226d8495f0e1083b8dd1bbda2d3
     environment:
       - discovery.type=single-node
       - xpack.security.enabled=false

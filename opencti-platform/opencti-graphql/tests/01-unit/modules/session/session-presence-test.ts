@@ -5,15 +5,16 @@ import {
   logoutAbandonedSessions,
   registerSessionPresence,
   SESSION_PRESENCE_MANAGER_ID,
+  sessionPresenceSettingsEdit,
   unregisterSessionPresence,
 } from '../../../../src/modules/session/session-presence-domain';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../../../../src/modules/session/session-presence-ws';
-import * as cache from '../../../../src/database/cache';
+import * as settingsAttributes from '../../../../src/modules/settings/settings-attributes';
 import * as session from '../../../../src/database/session';
 import * as listener from '../../../../src/listener/UserActionListener';
 import * as redis from '../../../../src/database/redis';
 import * as userDomain from '../../../../src/modules/user/user-domain';
-import { getStoppingState, isFeatureEnabled } from '../../../../src/config/conf';
+import { getStoppingState } from '../../../../src/config/conf';
 import { meterManager } from '../../../../src/config/tracing';
 import '../../../../src/modules/attributes/internalObject-registrationAttributes';
 import { schemaAttributesDefinition } from '../../../../src/schema/schema-attributes';
@@ -111,8 +112,11 @@ vi.mock('../../../../src/config/tracing', () => ({
   },
 }));
 
-vi.mock('../../../../src/database/cache', () => ({
-  getEntityFromCache: vi.fn(),
+// The setting is read and written through the settings attributes API, tested with the settings
+vi.mock('../../../../src/modules/settings/settings-attributes', () => ({
+  readSettingsAttribute: vi.fn(),
+  editSettingsAttribute: vi.fn(),
+  registerSettingsAttribute: vi.fn(),
 }));
 
 vi.mock('../../../../src/database/session', () => ({
@@ -154,7 +158,6 @@ vi.mock('../../../../src/config/conf', async (importOriginal: any) => {
       return apiEnabled.value;
     },
     getStoppingState: vi.fn(() => false),
-    isFeatureEnabled: vi.fn(() => true),
     logApp: { ...actual.logApp, error: vi.fn(), warn: vi.fn() },
   };
 });
@@ -176,7 +179,7 @@ const nextSessionId = () => {
 };
 
 const enablePresence = (enabled: boolean) => {
-  vi.mocked(cache.getEntityFromCache).mockResolvedValue({ platform_session_presence_enabled: enabled } as any);
+  vi.mocked(settingsAttributes.readSettingsAttribute).mockResolvedValue({ enabled });
 };
 
 const storeSession = (sessionData: unknown) => {
@@ -239,7 +242,6 @@ describe('session presence', () => {
     vi.clearAllMocks();
     store.reset();
     vi.mocked(getStoppingState).mockReturnValue(false);
-    vi.mocked(isFeatureEnabled).mockReturnValue(true);
     enablePresence(true);
     storeSession({ user: USER });
     listClusterNodes(true);
@@ -692,8 +694,8 @@ describe('session presence', () => {
     it('should not logout while several nodes serve the API', async () => {
       const { domain, nodes } = await loadDomain();
       const { killSessionByRawId } = await import('../../../../src/database/session');
-      const { getEntityFromCache } = await import('../../../../src/database/cache');
-      vi.mocked(getEntityFromCache).mockResolvedValue({ platform_session_presence_enabled: true } as any);
+      const { readSettingsAttribute } = await import('../../../../src/modules/settings/settings-attributes');
+      vi.mocked(readSettingsAttribute).mockResolvedValue({ enabled: true });
       nodes(true, true);
       const sessionId = nextSessionId();
       const connectionId = await domain.registerSessionPresence(sessionId, ORIGIN) as string;
@@ -768,29 +770,6 @@ describe('session presence', () => {
       expect(session.killSessionByRawId).toHaveBeenCalledExactlyOnceWith(sessionId);
     });
 
-    it('should neither track nor logout without the SESSION_PRESENCE feature flag', async () => {
-      vi.mocked(isFeatureEnabled).mockReturnValue(false);
-      mockSessionMiddleware(nextSessionId(), { user: USER });
-      const ctx = buildContext();
-
-      await onSessionPresenceConnect(ctx);
-      await onSessionPresenceClose(ctx);
-      await sweepAfter(GRACE_PERIOD);
-
-      expect(session.getSessionMiddleware).not.toHaveBeenCalled();
-      expect(session.killSessionByRawId).not.toHaveBeenCalled();
-    });
-
-    it('should not logout a session tracked before the feature flag was disabled', async () => {
-      const sessionId = nextSessionId();
-      const connectionId = await registerSessionPresence(sessionId, ORIGIN) as string;
-      vi.mocked(isFeatureEnabled).mockReturnValue(false);
-      await unregisterSessionPresence(sessionId, connectionId);
-      await sweepAfter(GRACE_PERIOD);
-
-      expect(session.killSessionByRawId).not.toHaveBeenCalled();
-    });
-
     it('should not track an unauthenticated socket', async () => {
       mockSessionMiddleware(nextSessionId(), {});
       const ctx = buildContext();
@@ -848,6 +827,31 @@ describe('session presence', () => {
       vi.mocked(session.getSessionMiddleware).mockRejectedValue(new Error('store unavailable'));
 
       await expect(onSessionPresenceConnect(buildContext())).resolves.toBeUndefined();
+    });
+  });
+
+  describe('settings edition', () => {
+    const context = { source: 'test' } as any;
+
+    it('should neither write nor audit an edition without any change', async () => {
+      await expect(sessionPresenceSettingsEdit(context, USER as any, {})).resolves.toMatchObject({ enabled: true });
+      await expect(sessionPresenceSettingsEdit(context, USER as any, { enabled: null })).resolves.toMatchObject({ enabled: true });
+
+      expect(settingsAttributes.editSettingsAttribute).not.toHaveBeenCalled();
+    });
+
+    it('should write and audit the changed fields only', async () => {
+      vi.mocked(settingsAttributes.editSettingsAttribute).mockResolvedValueOnce({ enabled: false });
+
+      await expect(sessionPresenceSettingsEdit(context, USER as any, { enabled: false })).resolves.toMatchObject({ enabled: false });
+
+      expect(settingsAttributes.editSettingsAttribute).toHaveBeenCalledExactlyOnceWith(
+        context,
+        USER,
+        'session_presence_settings',
+        expect.any(Function),
+        { message: 'updates `enabled` for `session presence settings`', input: { enabled: false } },
+      );
     });
   });
 });
