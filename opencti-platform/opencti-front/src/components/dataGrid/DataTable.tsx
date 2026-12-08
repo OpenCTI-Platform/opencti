@@ -19,7 +19,9 @@ import useDraftContext from '../../utils/hooks/useDraftContext';
 import { useGetCurrentUserAccessRight } from '../../utils/authorizedMembers';
 import useDataTableViewsEnabled from './useDataTableViewsEnabled';
 import useDataTableAvailableColumns from './useDataTableAvailableColumns';
-import { parseListColumnsConfig } from './dataTableColumnsConfig';
+import useDataTableViewsSource from './views/useDataTableViewsSource';
+import { getStateToShow } from './views/useDataTableViewsEngine';
+import { readViewsStorage } from './views/dataTableViewStorage';
 import { DataTableLinesPlaceholder } from './components/DataTableLine';
 import { UserContext } from '../../utils/hooks/useAuth';
 import { useFormatter } from '../i18n';
@@ -298,15 +300,25 @@ const DataTable = (props: OCTIDataTableProps) => {
 
   // A default list of one type of entity offers to add any attribute of the type as a column.
   const { t_i18n } = useFormatter();
-  const { me, schema } = useContext(UserContext);
+  const { schema } = useContext(UserContext);
   const listEntityType = computedEntityTypes.length === 1 ? computedEntityTypes[0] : undefined;
   const isEntityList = (props.variant ?? DataTableVariant.default) === DataTableVariant.default
     && !!listEntityType && [...(schema?.sdos ?? []), ...(schema?.scos ?? [])].some(({ id }) => id === listEntityType);
   const { dataColumns, availableColumns, isLoading } = useDataTableAvailableColumns(isEntityList ? listEntityType : undefined, props.dataColumns);
-  // The list only shows its saved columns once it knows them: before the attributes of its type are known, it would drop
+  // The views of the type of the list, loaded in parallel: the list only waits for them to show a saved view.
+  const isViewsFeatureEnabled = useDataTableViewsEnabled();
+  const { source: viewsSource, isWaiting: isWaitingForViews } = useDataTableViewsSource(props.storageKey, isEntityList && isViewsFeatureEnabled);
+  const hasViews = isEntityList && isViewsFeatureEnabled;
+  // The list only shows its columns once it knows them: before the attributes of its type are known, it would drop
   // the added ones, and save that. The default columns need nothing: the list is displayed at once, as without the feature.
-  const savedColumnIds = parseListColumnsConfig(me?.list_columns)[props.storageKey]?.map(({ id }) => id) ?? [];
-  if (isLoading && savedColumnIds.some((id) => !props.dataColumns[id])) {
+  let columnsToShow: { id: string }[] | undefined;
+  if (hasViews && !isWaitingForViews) {
+    const stored = readViewsStorage(props.storageKey);
+    columnsToShow = stored.workingViewId === viewsSource.initialViewId
+      ? stored.workingColumns
+      : getStateToShow(viewsSource.initialViewId, stored.drafts, viewsSource.views, { defaultColumnIds: Object.keys(props.dataColumns) }).columns;
+  }
+  if (isWaitingForViews || (isLoading && columnsToShow?.some(({ id }) => !props.dataColumns[id]))) {
     return <DataTableLinesPlaceholder />;
   }
 
@@ -317,6 +329,7 @@ const DataTable = (props: OCTIDataTableProps) => {
         dataColumns={dataColumns}
         availableColumns={availableColumns}
         columnsScopeLabel={isEntityList ? t_i18n(`entity_${listEntityType}`) : undefined}
+        viewsSource={hasViews ? viewsSource : undefined}
         availableFilterKeys={availableFilterKeys}
         dataQueryArgs={{ ...dataQueryArgs }}
         useLineData={useLineData(lineFragment)}
@@ -332,7 +345,8 @@ const DataTable = (props: OCTIDataTableProps) => {
             availableRelationFilterTypes={availableRelationFilterTypes}
             hideFilters={hideFilters}
             hideSearch={hideSearch}
-            hideSavedFilters={hideSavedFilters}
+            // A view holds the filters of the list: the views replace the saved filters on the lists that have some
+            hideSavedFilters={hideSavedFilters || hasViews}
             availableRelationshipTypes={availableRelationshipTypes}
             currentView={currentView}
             exportContext={exportContext}

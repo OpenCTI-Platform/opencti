@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { computeVisibleWidthRatio, isSameListColumnConfig, legacyListColumnConfig, parseListColumnsConfig, toListColumnConfig } from './dataTableColumnsConfig';
+import { describe, expect, it, vi } from 'vitest';
+import { computeVisibleWidthRatio, isSameListColumnConfig, legacyListColumnConfig, resolveStoredColumnsConfig, toListColumnConfig } from './dataTableColumnsConfig';
 import type { DataTableColumns } from './dataTableTypes';
 
 const columns = [
@@ -26,14 +26,6 @@ describe('dataTableColumnsConfig', () => {
     expect(computeVisibleWidthRatio(columns.map((c) => ({ ...c, visible: true, percentWidth: c.percentWidth && 40 })))).toBe(1);
   });
 
-  it('reads a saved configuration and ignores an invalid one', () => {
-    expect(parseListColumnsConfig('{"reports":[{"id":"name","visible":true,"percentWidth":25}]}'))
-      .toEqual({ reports: [{ id: 'name', visible: true, percentWidth: 25 }] });
-    expect(parseListColumnsConfig('not json')).toEqual({});
-    expect(parseListColumnsConfig('[]')).toEqual({});
-    expect(parseListColumnsConfig(null)).toEqual({});
-  });
-
   it('keeps a browser configuration only while the default columns are the same', () => {
     const stored = {
       select: { percentWidth: 0 },
@@ -51,5 +43,26 @@ describe('dataTableColumnsConfig', () => {
     const config = toListColumnConfig(columns);
     expect(isSameListColumnConfig(config, toListColumnConfig(columns))).toBe(true);
     expect(isSameListColumnConfig(config, config.slice(1))).toBe(false);
+  });
+
+  describe('resolveStoredColumnsConfig', () => {
+    const shown = [{ id: 'name', visible: true, percentWidth: 40 }];
+    const kept = [{ id: 'name', visible: true, percentWidth: 20 }, { id: 'objectLabel', visible: false, percentWidth: 10 }];
+
+    it('rebuilds the columns from the ones displayed', () => {
+      expect(resolveStoredColumnsConfig({ current: shown, isFirstDisplay: false, getFirstDisplay: () => kept })).toEqual(shown);
+      expect(resolveStoredColumnsConfig({ current: shown, isFirstDisplay: true, getFirstDisplay: () => kept })).toEqual(shown);
+    });
+
+    it('uses the columns kept by the browser for the first display only', () => {
+      expect(resolveStoredColumnsConfig({ current: undefined, isFirstDisplay: true, getFirstDisplay: () => kept })).toEqual(kept);
+    });
+
+    it('falls back to the platform default, not to the columns of another view, once a view was displayed', () => {
+      // The list is rebuilt when its parent renders again, just after the default columns were shown for a view
+      const getFirstDisplay = vi.fn(() => kept);
+      expect(resolveStoredColumnsConfig({ current: undefined, isFirstDisplay: false, getFirstDisplay })).toBeUndefined();
+      expect(getFirstDisplay).not.toHaveBeenCalled();
+    });
   });
 });

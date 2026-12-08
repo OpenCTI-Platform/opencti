@@ -58,11 +58,11 @@ describe('DataTableHeaders: columns and views from the menu of a column', () => 
     mockContext();
   });
 
-  it('opens the panel of the columns and views under the column, and closes the menu', async () => {
+  it('opens the panel of the columns under the column, and closes the menu', async () => {
     testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
     openHeaderMenu();
     expect(screen.getByRole('menuitem', { name: 'Sort Asc' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('menuitem', { name: 'Columns and views' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Columns' }));
 
     expect(screen.getByRole('dialog', { name: 'panel' })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole('menuitem', { name: 'Sort Asc' })).not.toBeInTheDocument());
@@ -70,12 +70,12 @@ describe('DataTableHeaders: columns and views from the menu of a column', () => 
     expect(screen.queryByRole('dialog', { name: 'panel' })).not.toBeInTheDocument();
   });
 
-  it('only offers the columns on a list that cannot have views', () => {
-    mockContext({ isViewsAvailable: false });
+  it('still offers the columns on a list that cannot have views, without the "+" at the end of the headers', () => {
+    mockContext({ isViewsAvailable: false, endsWithAction: true });
     testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
+    expect(screen.queryByRole('button', { name: 'Columns' })).not.toBeInTheDocument();
     openHeaderMenu();
     expect(screen.getByRole('menuitem', { name: 'Columns' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Columns and views' })).not.toBeInTheDocument();
   });
 
   it('does not offer it when the feature is disabled', () => {
@@ -96,7 +96,7 @@ describe('DataTableHeaders: columns and views from the menu of a column', () => 
 });
 
 describe('DataTableHeaders: "+" at the end of the headers', () => {
-  const plusButton = () => screen.queryByRole('button', { name: 'Columns and views' });
+  const plusButton = () => screen.queryByRole('button', { name: 'Columns' });
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -104,7 +104,7 @@ describe('DataTableHeaders: "+" at the end of the headers', () => {
     mockContext({ endsWithAction: true });
   });
 
-  it('opens the panel of the columns and views', () => {
+  it('opens the panel of the columns', () => {
     testRender(<DataTableHeaders dataTableToolBarComponent={null} />);
     expect(screen.queryByRole('dialog', { name: 'panel' })).not.toBeInTheDocument();
     fireEvent.click(plusButton()!);

@@ -220,7 +220,7 @@ const meUserFragment = graphql`
     submenu_show_icons
     submenu_auto_collapse
     monochrome_labels
-    list_columns
+    datatable_view_preferences
     default_dashboards {
       id
       name

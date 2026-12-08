@@ -8,19 +8,6 @@ export const isDataColumn = ({ id }: Pick<DataTableColumn, 'id'>) => !TECHNICAL_
 // Displayed columns of a list, in their order. A hidden column keeps its place so that it can be shown again.
 export type ListColumnConfig = { id: string; visible: boolean; percentWidth: number };
 
-// Saved in the user profile (list_columns), keyed by the storage key of each list.
-export type ListColumnsConfig = Record<string, ListColumnConfig[]>;
-
-export const parseListColumnsConfig = (value?: string | null): ListColumnsConfig => {
-  if (!value) return {};
-  try {
-    const parsed = JSON.parse(value);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-};
-
 const roundWidth = (percentWidth: number) => Math.round(percentWidth * 100) / 100;
 
 export const toListColumnConfig = (columns: DataTableColumns): ListColumnConfig[] => columns
@@ -29,7 +16,7 @@ export const toListColumnConfig = (columns: DataTableColumns): ListColumnConfig[
 
 export const isSameListColumnConfig = (a?: ListColumnConfig[], b?: ListColumnConfig[]) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 
-// Configuration stored in the browser before it was saved in the user profile.
+// Configuration stored in the browser before the views existed.
 // As before, it is only kept while the list still has the same default columns, in the same order.
 export const legacyListColumnConfig = (
   localStorageColumns: LocalStorageColumns,
@@ -43,6 +30,18 @@ export const legacyListColumnConfig = (
     .sort((a, b) => a.order - b.order)
     .map(({ id, column }) => ({ id, visible: column.visible ?? true, percentWidth: roundWidth(column.percentWidth) }));
 };
+
+/**
+ * The configuration the columns are rebuilt from. The one displayed comes first. The ones kept by the browser (the columns of the
+ * view to show the first time, the configuration of before the views) are only for the first display: once the list has
+ * shown a view, they describe another one, and the platform default is what is left when nothing is displayed (e.g. after
+ * showing the default columns, when the list is rebuilt because its parent renders again).
+ */
+export const resolveStoredColumnsConfig = ({ current, isFirstDisplay, getFirstDisplay }: {
+  current: ListColumnConfig[] | undefined;
+  isFirstDisplay: boolean;
+  getFirstDisplay: () => ListColumnConfig[] | undefined;
+}): ListColumnConfig[] | undefined => current ?? (isFirstDisplay ? getFirstDisplay() : undefined);
 
 // Width of each visible column in px. Columns are sized in percent of the table: when the visible ones
 // take less than the table width (some are hidden), they are enlarged to fill it, without a gap at the end.

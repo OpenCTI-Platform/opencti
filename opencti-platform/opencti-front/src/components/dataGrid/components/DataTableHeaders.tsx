@@ -194,7 +194,7 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
               )}
               {canManageColumns && (
                 <MenuItem onClick={openColumnsPanel}>
-                  {isViewsAvailable ? t_i18n('Columns and views') : t_i18n('Columns')}
+                  {t_i18n('Columns')}
                 </MenuItem>
               )}
             </Menu>
@@ -231,8 +231,8 @@ const DataTableHeaders: FunctionComponent<DataTableHeadersProps> = ({
                 // instead of covering the last ones (the settings menu and the header menus open the same panel).
                 <IconButton
                   size="small"
-                  aria-label={t_i18n('Columns and views')}
-                  tooltip={t_i18n('Columns and views')}
+                  aria-label={t_i18n('Columns')}
+                  tooltip={t_i18n('Columns')}
                   onClick={(event) => setColumnsPanelAnchor(event.currentTarget)}
                 >
                   <AddOutlined fontSize="small" />

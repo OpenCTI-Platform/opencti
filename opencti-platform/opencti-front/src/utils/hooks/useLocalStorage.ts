@@ -50,6 +50,8 @@ export interface UseLocalStorageHelpers extends handleFilterHelpers {
   handleSetFilters: (filters: FilterGroup) => void;
   handleChangeSavedFilters: (savedFilters: SavedFiltersSelectionData) => void;
   handleRemoveSavedFilters: () => void;
+  /** Sets what a view of the list holds (filters, sort, rows per page, view in the url) in one change. */
+  handleSetViewState: (state: Pick<LocalStorage, 'filters' | 'sortBy' | 'orderAsc' | 'pageSize' | 'dtview'>) => void;
 }
 
 export const localStorageToPaginationOptions = (
@@ -69,6 +71,7 @@ export const localStorageToPaginationOptions = (
   delete localOptions.latestAddFilterKey;
   delete localOptions.pageSize;
   delete localOptions.savedFilters;
+  delete localOptions.dtview;
   // Rebuild some pagination options
   const basePagination: PaginationOptions = { ...localOptions };
   if (searchTerm) {
@@ -106,6 +109,7 @@ const buildParamsFromHistory = (params: LocalStorage) => {
     redirectionMode: params.redirectionMode,
     pageSize: params.pageSize,
     view: params.view,
+    dtview: params.dtview,
     types:
       params.types && params.types.length > 0
         ? params.types.join(',')
@@ -146,6 +150,7 @@ const searchParamsToStorage = (searchObject: URLSearchParams) => {
     dashboard: searchObject.get('dashboard'),
     pageSize: searchObject.get('pageSize'),
     view: searchObject.get('view'),
+    dtview: searchObject.get('dtview'),
   });
 };
 
@@ -205,6 +210,9 @@ const useLocalStorage = <T extends LocalStorage = LocalStorage>(
       if (isEmptyField(value)) {
         value = initialValue;
       }
+      // The view of a list is the one of the url: the one kept from the last visit must not come back (the list opens the
+      // view its user opens first), while a link or a reload of the page keeps its own.
+      if (value?.dtview) value = { ...value, dtview: undefined };
       // Values from uri must be prioritized on initial loading
       // Localstorage must be rewritten to ensure consistency
       if (isNotEmptyField(finalParams)) {
@@ -337,6 +345,20 @@ export const usePaginationLocalStorage = <U>(
         latestAddFilterKey: undefined,
         savedFilters,
       };
+      setValue(newValue);
+      dispatch(`${key}_paginationStorage`, newValue);
+    },
+    handleSetViewState: (state) => {
+      const newValue = {
+        ...viewStorage,
+        ...state,
+        latestAddFilterId: undefined,
+        latestAddFilterKey: undefined,
+        // The saved filter picked before no longer describes the filters of the list
+        savedFilters: undefined,
+      };
+      setStoredSortBy(state.sortBy);
+      setStoredOrderAsc(state.orderAsc);
       setValue(newValue);
       dispatch(`${key}_paginationStorage`, newValue);
     },

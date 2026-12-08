@@ -11,9 +11,6 @@ import type { Theme } from '../../Theme';
 import { useDataTableContext } from './DataTableContext';
 import { isDataColumn } from '../dataTableColumnsConfig';
 import { useFormatter } from '../../i18n';
-import DataTableViewsSection, { type DataTableViewNode } from '../views/DataTableViewsSection';
-import useActiveDataTableView from '../views/useActiveDataTableView';
-import { getViewSort, type ListSort, selectionFromDefault, selectionFromView } from '../views/dataTableViewsUtils';
 
 type ColumnSelection = { id: string; visible: boolean };
 
@@ -38,14 +35,12 @@ const ellipsis = { overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'elli
 
 const ColumnRow = ({
   label,
-  typeLabel,
   checked,
   locked = false,
   dragHandle,
   onToggle,
 }: {
   label: string;
-  typeLabel?: string;
   checked: boolean;
   locked?: boolean;
   dragHandle?: React.ReactNode;
@@ -76,11 +71,6 @@ const ColumnRow = ({
       <Text variant="content-compact" as="span" style={{ ...ellipsis, flex: 1, opacity: checked ? 1 : 0.7 }}>
         {label}
       </Text>
-      {typeLabel && (
-        <Text variant="content-caption" style={{ ...ellipsis, color: theme.palette.text.secondary }}>
-          {typeLabel}
-        </Text>
-      )}
     </Box>
   );
 };
@@ -101,12 +91,7 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
     applyColumnsSelection,
     resetColumns,
     columnsScopeLabel,
-    isViewsAvailable,
-    useDataTablePaginationLocalStorage: {
-      localStorageKey,
-      helpers,
-      viewStorage: { sortBy, orderAsc },
-    },
+    views,
   } = useDataTableContext();
   const { t_i18n } = useFormatter();
 
@@ -115,17 +100,7 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
   );
   const [search, setSearch] = useState('');
 
-  // The view the panel shows (a copy of its columns is in the panel until applied), and the sort it brings.
-  const [activeViewId, setActiveViewId] = useActiveDataTableView(localStorageKey);
-  const [selectedViewId, setSelectedViewId] = useState<string | undefined>(isViewsAvailable ? activeViewId : undefined);
-  const [pendingSort, setPendingSort] = useState<ListSort>();
-  const draftSort = pendingSort ?? (sortBy ? { sortBy, orderAsc: orderAsc ?? true } : undefined);
-
   const getLabel = (id: string) => t_i18n(columnsCatalog[id]?.label ?? id);
-  const getTypeLabel = (id: string) => {
-    const typeLabel = columnsCatalog[id]?.typeLabel;
-    return typeLabel ? t_i18n(typeLabel) : undefined;
-  };
   const matchSearch = (id: string) => getLabel(id).toLowerCase().includes(search.trim().toLowerCase());
 
   const availableIds = useMemo(() => Object.keys(columnsCatalog)
@@ -162,33 +137,16 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
     });
   };
 
-  const apply = (viewId = selectedViewId) => {
+  // The columns are those of the view that is open: they are a change of the view until it is saved.
+  const apply = () => {
     // A hidden attribute that is not a default column goes back to the attributes that can be added.
     applyColumnsSelection(displayed.filter(({ id, visible }) => visible || defaultColumnIds.includes(id)));
-    // The sort of a view only applies to a column the list can sort on.
-    if (pendingSort && columnsCatalog[pendingSort.sortBy]?.isSortable) {
-      helpers.handleSort(pendingSort.sortBy, pendingSort.orderAsc);
-    }
-    if (isViewsAvailable) setActiveViewId(viewId);
     onClose();
   };
+  // The columns the platform gives to the list, whatever the view: a change of the view until it is saved.
   const reset = () => {
     resetColumns();
-    if (isViewsAvailable) setActiveViewId(undefined);
     onClose();
-  };
-
-  // Choosing a view loads its columns (and sort) in the panel, nothing changes in the list before "Apply".
-  const selectView = (view?: DataTableViewNode) => {
-    setSelectedViewId(view?.id);
-    setPendingSort(view ? getViewSort(view) : undefined);
-    setDisplayed(view
-      ? selectionFromView(view, { catalogIds: Object.keys(columnsCatalog), defaultColumnIds, lockedColumnId })
-      : selectionFromDefault(defaultColumnIds));
-  };
-  const onViewDeleted = (viewId: string) => {
-    if (selectedViewId === viewId) setSelectedViewId(undefined);
-    if (activeViewId === viewId) setActiveViewId(undefined);
   };
 
   return (
@@ -204,21 +162,13 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
         <IconButton size="small" aria-label={t_i18n('Back')} onClick={onClose}>
           <ArrowBackOutlined fontSize="small" />
         </IconButton>
-        <Text variant="title-xs" as="h2" style={{ flex: 1, margin: 0 }}>{isViewsAvailable ? t_i18n('Columns and views') : t_i18n('Columns')}</Text>
-        <Text variant="content-caption" style={{ paddingRight: 8, color: theme.palette.text.secondary }}>
-          {[columnsScopeLabel, t_i18n('only for you')].filter(Boolean).join(' · ')}
-        </Text>
+        <Text variant="title-xs" as="h2" style={{ flex: 1, margin: 0 }}>{t_i18n('Columns')}</Text>
+        {!views && (
+          <Text variant="content-caption" style={{ paddingRight: 8, color: theme.palette.text.secondary }}>
+            {[columnsScopeLabel, t_i18n('only for you')].filter(Boolean).join(' · ')}
+          </Text>
+        )}
       </Box>
-      {isViewsAvailable && (
-        <DataTableViewsSection
-          selectedViewId={selectedViewId}
-          draft={displayed}
-          draftSort={draftSort}
-          onSelect={selectView}
-          onSaved={(viewId) => apply(viewId)}
-          onDeleted={onViewDeleted}
-        />
-      )}
       <Box sx={{ paddingX: 2, paddingY: 1 }}>
         <SearchField
           size="sm"
@@ -250,7 +200,6 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
                       >
                         <ColumnRow
                           label={getLabel(id)}
-                          typeLabel={getTypeLabel(id)}
                           checked={visible}
                           locked={id === lockedColumnId}
                           onToggle={() => toggleDisplayed(id)}
@@ -283,7 +232,6 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
               <ColumnRow
                 key={id}
                 label={getLabel(id)}
-                typeLabel={getTypeLabel(id)}
                 checked={false}
                 onToggle={() => addAttribute(id)}
               />
@@ -312,7 +260,7 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
         <Button variant="secondary" size="small" onClick={onClose}>
           {t_i18n('Cancel')}
         </Button>
-        <Button size="small" onClick={() => apply()}>
+        <Button size="small" onClick={apply}>
           {t_i18n('Apply')}
         </Button>
       </Box>
