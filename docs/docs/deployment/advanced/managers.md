@@ -91,6 +91,10 @@ More information can be found:
 
 The trash manager is responsible to delete permanently elements stored in the [trash](../../usage/delete-restore.md) after a specified period of time (7 days by default).
 
+## Session presence manager
+
+The session presence manager logs out the sessions whose last browser tab has been closed, at the end of their grace period. It only logs out sessions while the setting [Logout when the last tab is closed](../../administration/session-presence.md) is enabled.
+
 ## Data sanity manager
 
 The data sanity manager runs periodic or on demand operations to improve data consistency.

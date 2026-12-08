@@ -1,12 +1,19 @@
-import React, { FunctionComponent, useCallback, useEffect, useState } from 'react';
-import { fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
+import React, { FunctionComponent, useCallback, useEffect, useRef, useState } from 'react';
+import { commitMutation, fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
+import type { Environment } from 'relay-runtime';
 import { Alert, Spinner } from '@filigran/design-system';
 import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../../../../components/i18n';
 import type { Theme } from '../../../../../components/Theme';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
 import { FIVE_SECONDS } from '../../../../../utils/Time';
-import { ConfigPresetImportWizardApplyMutation } from './__generated__/ConfigPresetImportWizardApplyMutation.graphql';
+import { ConfigPresetImportWizardStartMutation } from './__generated__/ConfigPresetImportWizardStartMutation.graphql';
+import { ConfigPresetImportWizardDryRunStartMutation } from './__generated__/ConfigPresetImportWizardDryRunStartMutation.graphql';
+import { ConfigPresetImportWizardDryRunQuery } from './__generated__/ConfigPresetImportWizardDryRunQuery.graphql';
+import { ConfigPresetImportWizardDryRunResultQuery } from './__generated__/ConfigPresetImportWizardDryRunResultQuery.graphql';
+import { ConfigPresetImportWizardSettingsQuery } from './__generated__/ConfigPresetImportWizardSettingsQuery.graphql';
+import { ConfigPresetImportWizardStatusQuery } from './__generated__/ConfigPresetImportWizardStatusQuery.graphql';
+import { followConfigPresetImportRun } from './configPresetImportRun';
 import { ConfigPresetImportWizardClearMutation } from './__generated__/ConfigPresetImportWizardClearMutation.graphql';
 import { ConfigPresetImportWizardQuery, ConfigPresetImportWizardQuery$data } from './__generated__/ConfigPresetImportWizardQuery.graphql';
 import { ConfigPresetImportWizardBackMutation } from './__generated__/ConfigPresetImportWizardBackMutation.graphql';
@@ -16,6 +23,7 @@ import ConfigPresetImportInterrupted from './ConfigPresetImportInterrupted';
 import ConfigPresetImportPreview, { ConfigPresetImportPreviewProps, type ImportItemOptions } from './ConfigPresetImportPreview';
 import { ConfigPresetImportProgress, ConfigPresetImportResult } from './ConfigPresetImportResult';
 import ConfigPresetImportUpload from './ConfigPresetImportUpload';
+import { clearConfigPresetImportOptions } from './configPresetImportOptions';
 import ConfigPresetWizardStepper from '../ConfigPresetWizardStepper';
 import ConfigPresetWizardWelcome from '../ConfigPresetWizardWelcome';
 
@@ -35,7 +43,22 @@ const configPresetImportWizardQuery = graphql`
         }
       }
       total
-      results {
+      processed
+      type_counts {
+        type
+        type_label
+        type_index
+        group {
+          key
+          label
+        }
+        created
+        overwritten
+        unchanged
+        skipped
+        failed
+      }
+      problems {
         type
         key
         status
@@ -44,54 +67,154 @@ const configPresetImportWizardQuery = graphql`
         label
         translatable
         type_label
-        type_index
-        group {
-          key
-          label
-        }
       }
-      outcome
-      counts {
-        created
-        overwritten
-        skipped
-        failed
-      }
-      report_id
-      available_events
-    }
-  }
-`;
-
-// The same document applies and simulates. The real import returns the settings and the entity settings, so that the store learns
-// completed, the theme, the title and the hidden entity types; a dry run returns them null and writes nothing.
-const configPresetImportWizardApplyMutation = graphql`
-  mutation ConfigPresetImportWizardApplyMutation(
-    $file_id: ID!
-    $selections: [ConfigPresetSelectionInput!]!
-    $dry_run: Boolean!
-    $credentials: [ConfigPresetItemCredentialsInput!]
-    $service_accounts: [ConfigPresetItemServiceAccountInput!]
-  ) {
-    configPresetImport(file_id: $file_id, selections: $selections, dry_run: $dry_run, credentials: $credentials, service_accounts: $service_accounts) {
-      results {
+      recent {
         type
         key
         status
         reason
         code
+        label
+        translatable
+        type_label
       }
+      outcome
       report_id
-      settings {
-        ...RootSettings
+      abort_error {
+        reason
+        message
       }
-      entity_settings {
-        id
-        platform_hidden_type
+      available_events
+    }
+  }
+`;
+
+// The import answers once it is applying: the wizard then follows the session
+const configPresetImportWizardStartMutation = graphql`
+  mutation ConfigPresetImportWizardStartMutation(
+    $file_id: ID!
+    $selections: [ConfigPresetSelectionInput!]!
+    $credentials: [ConfigPresetItemCredentialsInput!]
+    $service_accounts: [ConfigPresetItemServiceAccountInput!]
+  ) {
+    configPresetImportStart(file_id: $file_id, selections: $selections, credentials: $credentials, service_accounts: $service_accounts) {
+      status
+    }
+  }
+`;
+
+// The expected results of a selection are computed in the background: started, followed every second, then read once done
+const configPresetImportWizardDryRunStartMutation = graphql`
+  mutation ConfigPresetImportWizardDryRunStartMutation(
+    $file_id: ID!
+    $selections: [ConfigPresetSelectionInput!]!
+    $credentials: [ConfigPresetItemCredentialsInput!]
+    $service_accounts: [ConfigPresetItemServiceAccountInput!]
+  ) {
+    configPresetImportDryRunStart(file_id: $file_id, selections: $selections, credentials: $credentials, service_accounts: $service_accounts) {
+      run_id
+      status
+      percent
+      error_reason
+      error_message
+    }
+  }
+`;
+
+const configPresetImportWizardDryRunQuery = graphql`
+  query ConfigPresetImportWizardDryRunQuery($file_id: ID!) {
+    configPresetImportRun(file_id: $file_id, kind: DRY_RUN) {
+      run_id
+      status
+      percent
+      error_reason
+      error_message
+    }
+  }
+`;
+
+const configPresetImportWizardDryRunResultQuery = graphql`
+  query ConfigPresetImportWizardDryRunResultQuery($file_id: ID!, $run_id: ID!) {
+    configPresetImportDryRunResult(file_id: $file_id, run_id: $run_id) {
+      type
+      key
+      status
+      reason
+      code
+    }
+  }
+`;
+
+// Once the import is over, the store learns what it wrote: completed, the theme, the title and the hidden entity types
+const configPresetImportWizardSettingsQuery = graphql`
+  query ConfigPresetImportWizardSettingsQuery {
+    settings {
+      ...RootSettings
+    }
+    entitySettings(first: 500) {
+      edges {
+        node {
+          id
+          platform_hidden_type
+        }
       }
     }
   }
 `;
+
+// Only the status of the session: what an import followed once the wizard is closed needs
+const configPresetImportWizardStatusQuery = graphql`
+  query ConfigPresetImportWizardStatusQuery {
+    configPresetImportSession {
+      status
+    }
+  }
+`;
+
+const reloadConfigPresetImportSettings = (environment: Environment) => {
+  return fetchQuery<ConfigPresetImportWizardSettingsQuery>(environment, configPresetImportWizardSettingsQuery, {}, { fetchPolicy: 'network-only' })
+    .toPromise()
+    .catch(() => undefined);
+};
+
+// An import of this tab still applying when the wizard is closed (its X, Escape, a click outside): the wizard no longer sees it end, so its
+// session is read every five seconds until it leaves applying, then the store learns what it wrote. One at a time, and an open wizard takes over.
+let closedImportFollow: { stop: () => void } | null = null;
+// Whether an import was followed
+export const stopFollowingClosedConfigPresetImport = () => {
+  if (!closedImportFollow) {
+    return false;
+  }
+  closedImportFollow.stop();
+  return true;
+};
+const followClosedConfigPresetImport = (environment: Environment) => {
+  stopFollowingClosedConfigPresetImport();
+  let stopped = false;
+  const follow = {
+    stop: () => {
+      stopped = true;
+      window.clearInterval(interval);
+      if (closedImportFollow === follow) {
+        closedImportFollow = null;
+      }
+    },
+  };
+  const interval = window.setInterval(() => {
+    fetchQuery<ConfigPresetImportWizardStatusQuery>(environment, configPresetImportWizardStatusQuery, {}, { fetchPolicy: 'network-only' })
+      .toPromise()
+      .then((data) => {
+        if (stopped || data?.configPresetImportSession?.status === 'APPLYING') {
+          return;
+        }
+        follow.stop();
+        reloadConfigPresetImportSettings(environment);
+      })
+      // A failed read is tried again at the next tick
+      .catch(() => undefined);
+  }, FIVE_SECONDS);
+  closedImportFollow = follow;
+};
 
 // The import that runs on the platform, read from its running record: the other administrators see who runs it
 const configPresetImportWizardRunningQuery = graphql`
@@ -128,10 +251,12 @@ type ConfigPresetImportRunning = ConfigPresetImportWizardRunningQuery$data['conf
 interface ConfigPresetImportWizardProps {
   // Closes the wizard once a finished import is closed
   onFinish: () => void;
+  // Hands the close of the result to the dialog, null on the other steps: the X of the dialog ends the import as Close does
+  onStepCloseChange?: (close: (() => void) | null) => void;
 }
 
 // The import steps of the wizard: the step is derived from the import session of the user, kept on the backend
-const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps> = ({ onFinish }) => {
+const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps> = ({ onFinish, onStepCloseChange }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const environment = useRelayEnvironment();
@@ -143,7 +268,7 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
   const [running, setRunning] = useState<ConfigPresetImportRunning | null>(null);
   // The administrator whose import refused the last Apply
   const [startedBy, setStartedBy] = useState<string | null>(null);
-  const [commitApply] = useApiMutation<ConfigPresetImportWizardApplyMutation>(configPresetImportWizardApplyMutation);
+  const [commitStart] = useApiMutation<ConfigPresetImportWizardStartMutation>(configPresetImportWizardStartMutation);
   const [commitClear] = useApiMutation<ConfigPresetImportWizardClearMutation>(configPresetImportWizardClearMutation);
   const [commitBack] = useApiMutation<ConfigPresetImportWizardBackMutation>(configPresetImportWizardBackMutation);
 
@@ -186,23 +311,64 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
     return () => window.clearInterval(interval);
   }, [step, refresh]);
 
+  // An import of this tab that was applying: once it is finished, the store learns what it wrote
+  const wasApplyingRef = useRef(false);
+  const isMountedRef = useRef(true);
+  useEffect(() => {
+    if (session?.status === 'APPLYING') {
+      wasApplyingRef.current = true;
+    } else if (session?.status === 'FINISHED' && wasApplyingRef.current) {
+      wasApplyingRef.current = false;
+      reloadConfigPresetImportSettings(environment);
+    }
+  }, [session?.status, environment]);
+
+  // An open wizard follows the import itself, a followed one included: finished meanwhile, its first read reloads the settings.
+  // Closed while it applies, the import is followed without it.
+  useEffect(() => {
+    isMountedRef.current = true;
+    if (stopFollowingClosedConfigPresetImport()) {
+      wasApplyingRef.current = true;
+    }
+    return () => {
+      isMountedRef.current = false;
+      if (wasApplyingRef.current) {
+        followClosedConfigPresetImport(environment);
+      }
+    };
+  }, [environment]);
+
+  const handleFileMissing = () => {
+    clearConfigPresetImportOptions();
+    setIsFileMissing(true);
+  };
+
   const handleApply = (
     fileId: string,
-    selections: ConfigPresetImportWizardApplyMutation['variables']['selections'],
+    selections: ConfigPresetImportWizardStartMutation['variables']['selections'],
     itemOptions: ImportItemOptions,
   ) => {
     setStartedBy(null);
     setIsApplying(true);
-    commitApply({
-      variables: { file_id: fileId, selections, dry_run: false, ...itemOptions },
-      // The progress stays until the session is read: the session in hand is still the draft, and its preview would ask for the zip the import deleted
+    commitStart({
+      variables: { file_id: fileId, selections, ...itemOptions },
+      // The import answered once it is applying. The progress stays until the session is read: the session in hand is still the draft,
+      // and its preview would ask for the zip the import deleted
       onCompleted: () => {
+        clearConfigPresetImportOptions();
+        // It was applying when it answered: a small import is already finished when the session is read
+        wasApplyingRef.current = true;
+        // The wizard was closed before the answer: the import is followed without it
+        if (!isMountedRef.current) {
+          followClosedConfigPresetImport(environment);
+          return;
+        }
         refresh().finally(() => setIsApplying(false));
       },
       onError: (error) => {
         setIsApplying(false);
         if (getConfigPresetErrorReason(error) === 'file_missing') {
-          setIsFileMissing(true);
+          handleFileMissing();
         }
         // The toast shows the refusal; the step only adds who started the running import
         setStartedBy(getConfigPresetErrorReason(error) === 'import_running' ? getConfigPresetStartedBy(error) ?? null : null);
@@ -211,24 +377,49 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
     });
   };
 
-  // The expected result of each item, nothing is written: the wizard stays on the preview
+  // The expected result of each item, nothing is written: the wizard stays on the preview. A newer selection stops following this one.
   const handleSimulate: ConfigPresetImportPreviewProps['onSimulate'] = (fileId, selections, itemOptions, { onCompleted, onError }) => {
-    commitApply({
-      variables: { file_id: fileId, selections, dry_run: true, ...itemOptions },
-      onCompleted: (response) => onCompleted(response.configPresetImport.results),
-      onError,
-    });
+    const cancel = { cancelled: false };
+    followConfigPresetImportRun({
+      // Each selection is a new dry run: there is nothing to take again
+      start: () => new Promise((resolve, reject) => {
+        commitMutation<ConfigPresetImportWizardDryRunStartMutation>(environment, {
+          mutation: configPresetImportWizardDryRunStartMutation,
+          variables: { file_id: fileId, selections, ...itemOptions },
+          onCompleted: (response) => resolve(response.configPresetImportDryRunStart),
+          onError: reject,
+        });
+      }),
+      readRun: () => fetchQuery<ConfigPresetImportWizardDryRunQuery>(environment, configPresetImportWizardDryRunQuery, { file_id: fileId }, { fetchPolicy: 'network-only' })
+        .toPromise()
+        .then((data) => data?.configPresetImportRun ?? null),
+      readResult: (runId) => fetchQuery<ConfigPresetImportWizardDryRunResultQuery>(
+        environment,
+        configPresetImportWizardDryRunResultQuery,
+        { file_id: fileId, run_id: runId },
+        { fetchPolicy: 'network-only' },
+      ).toPromise().then((data) => data?.configPresetImportDryRunResult ?? null),
+    }, cancel).then(onCompleted, onError);
+    return () => {
+      cancel.cancelled = true;
+    };
   };
 
   const handleStartOver = () => {
     commitClear({
       variables: { delete_file: true },
       onCompleted: () => {
+        clearConfigPresetImportOptions();
         setSession(null);
         setIsFileMissing(false);
         setHasChosenImport(true);
       },
     });
+  };
+
+  const handleUploaded = () => {
+    setIsFileMissing(false);
+    refresh();
   };
 
   const handleBackToSelection = () => {
@@ -240,9 +431,19 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
     });
   };
 
+  // A clear that fails is notified by the global error toast: the wizard closes anyway, the next opening shows the result again
   const handleClose = () => {
-    commitClear({ variables: { delete_file: false }, onCompleted: onFinish });
+    clearConfigPresetImportOptions();
+    commitClear({ variables: { delete_file: false }, onCompleted: onFinish, onError: onFinish });
   };
+
+  useEffect(() => {
+    if (step !== 'result' || !onStepCloseChange) {
+      return undefined;
+    }
+    onStepCloseChange(handleClose);
+    return () => onStepCloseChange(null);
+  });
 
   const renderStep = () => {
     if (session === undefined) {
@@ -255,13 +456,9 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
       return (
         <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(2) }}>
           {isFileMissing && (
-            <Alert severity="warning" title={t_i18n('The uploaded file no longer exists')} description={t_i18n('Upload the configuration bundle again.')} />
+            <Alert severity="warning" elevation={1} title={t_i18n('The uploaded file no longer exists')} description={t_i18n('Upload the configuration bundle again.')} />
           )}
-          <ConfigPresetImportUpload onUploaded={() => {
-            setIsFileMissing(false);
-            refresh();
-          }}
-          />
+          <ConfigPresetImportUpload onUploaded={handleUploaded} />
         </div>
       );
     }
@@ -284,7 +481,8 @@ const ConfigPresetImportWizard: FunctionComponent<ConfigPresetImportWizardProps>
         onApply={(selections, itemOptions) => handleApply(session!.file_id, selections, itemOptions)}
         onSimulate={handleSimulate}
         onStartOver={handleStartOver}
-        onFileMissing={() => setIsFileMissing(true)}
+        onUploaded={handleUploaded}
+        onFileMissing={handleFileMissing}
       />
     );
   };

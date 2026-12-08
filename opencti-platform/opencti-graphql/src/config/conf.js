@@ -585,6 +585,7 @@ export const ENABLED_FILE_INDEX_MANAGER = booleanConf('file_index_manager:enable
 export const ENABLED_EXPIRED_MANAGER = booleanConf('expiration_scheduler:enabled', false);
 export const ENABLED_TASK_SCHEDULER = booleanConf('task_scheduler:enabled', false);
 export const ENABLED_SYNC_MANAGER = booleanConf('sync_manager:enabled', false);
+export const ENABLED_SYNC_MANAGER_FILE_REFERENCE_MODE = booleanConf('sync_manager:file_reference_mode_enabled', false);
 export const ENABLED_INGESTION_MANAGER = booleanConf('ingestion_manager:enabled', false);
 export const ENABLED_RULE_ENGINE = booleanConf('rule_engine:enabled', false);
 export const ENABLED_HISTORY_MANAGER = booleanConf('history_manager:enabled', false);
@@ -629,11 +630,6 @@ export const ENABLED_FEATURE_FLAGS = nconf.get('app:enabled_dev_features') ?? []
 export const FEATURE_FLAG_ALL = '*';
 export const isFeatureEnabled = (feature) => ENABLED_FEATURE_FLAGS.includes(FEATURE_FLAG_ALL) || ENABLED_FEATURE_FLAGS.includes(feature);
 
-// Extended workflow engine/UI feature flag (use isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) to
-// check activation). When disabled, only DraftWorkspace uses the workflow engine and UI; other
-// entity types with a published WorkflowDefinition behave as before this change.
-export const ENTITIES_WORKFLOW_FEATURE_FLAG = 'ENTITIES_WORKFLOW';
-
 // Connector versions decoupled from the platform version (use isFeatureEnabled(DECOUPLING_VERSIONS_FEATURE_FLAG)
 // to check activation): remote catalog synchronization and connector update detection.
 export const DECOUPLING_VERSIONS_FEATURE_FLAG = 'DECOUPLING_VERSIONS';
@@ -649,13 +645,14 @@ export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
 
-// Logout a session once its last browser tab is closed, until its Phase 2 (shared presence) and Phase 3 (hardening)
-// (use isFeatureEnabled(SESSION_PRESENCE_FEATURE_FLAG) to check activation)
-export const SESSION_PRESENCE_FEATURE_FLAG = 'SESSION_PRESENCE';
-
 // XTM counterparts: the XTM emblem, its surface and the list-row marks, and every counterpart call to another product
 // (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
 export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
+
+// Asynchronous translog durability of the platform indices (use isFeatureEnabled(ES_TRANSLOG_ASYNC_FEATURE_FLAG)
+// to check activation): asks for 'async' instead of the Elasticsearch default 'request', which the platform
+// keeps otherwise. Elasticsearch only.
+export const ES_TRANSLOG_ASYNC_FEATURE_FLAG = 'ES_TRANSLOG_ASYNC';
 
 export const REDIS_PREFIX = nconf.get('redis:namespace') ? `${nconf.get('redis:namespace')}:` : '';
 export const TOPIC_PREFIX = `${REDIS_PREFIX}_OPENCTI_DATA_`;

@@ -1,5 +1,9 @@
 import { FilterMode, FilterOperator, LabelsOrdering, OrderingMode } from '../../../generated/graphql';
+import { elRefreshIndices } from '../../../database/engine';
+import { READ_INDEX_STIX_META_OBJECTS } from '../../../database/utils';
+import { internalFindByIdsMapped } from '../../../database/middleware-loader';
 import { findAllLabels, findLabelPaginated } from '../../../domain/label';
+import { ENTITY_TYPE_LABEL } from '../../../schema/stixMetaObject';
 import { exportLabel } from '../../label/label-export';
 import { getLabelStandardId, importLabel } from '../../label/label-import';
 import type { BasicStoreEntityLabel } from '../../label/label-types';
@@ -29,8 +33,31 @@ const toLabelItem = (label: BasicStoreEntityLabel): ConfigPresetItemDefinition =
   exporter: async () => exportLabel(label),
 });
 
+// The ids of the lookup are the standard ids of the bundle: one query for a slice of the items, never one per label
+const LABELS_PREPARE_SIZE = 1000;
+
 const labelsImporter: ConfigPresetImporter = {
-  compute: async (context, user, item, _plan, mode) => {
+  prepare: async (context, user, items, plan) => {
+    const existing = plan.existingLabels ?? new Map<string, BasicStoreEntityLabel>();
+    const ids = items.map((item) => item.id);
+    for (let i = 0; i < ids.length; i += LABELS_PREPARE_SIZE) {
+      // The read matches every id of a label, its stix ids too (a merge keeps the standard ids of the merged labels there): the labels
+      // come keyed by all of them, as a lookup of one label by its id would find it
+      const slice = ids.slice(i, i + LABELS_PREPARE_SIZE);
+      let labels: Record<string, BasicStoreEntityLabel>;
+      try {
+        labels = await internalFindByIdsMapped(context, user, slice, { type: ENTITY_TYPE_LABEL, mapWithAllIds: true }) as unknown as Record<string, BasicStoreEntityLabel>;
+      } catch (err) {
+        // A map that misses the labels of this read would tell they do not exist: no map, each label is looked up
+        plan.existingLabels = undefined;
+        throw err;
+      }
+      Object.entries(labels).forEach(([id, label]) => existing.set(id, label));
+      plan.onPrepared?.(Math.min(i + LABELS_PREPARE_SIZE, ids.length), ids.length);
+    }
+    plan.existingLabels = existing;
+  },
+  compute: async (context, user, item, plan, mode) => {
     const value = typeof item.configuration.value === 'string' ? item.configuration.value.trim() : item.id;
     const label = { label: value, translatable: false };
     // The bundle id of a label is its standard id: the one of its value
@@ -38,16 +65,22 @@ const labelsImporter: ConfigPresetImporter = {
     if (mismatch) {
       return mismatch;
     }
-    return toComputedItem(label, await importLabel(context, user, item.configuration, { mode, dryRun: true }));
+    return toComputedItem(label, await importLabel(context, user, item.configuration, { mode, dryRun: true }, plan.existingLabels));
   },
-  apply: async (context, user, item, computed, mode) => {
-    return toAppliedStatus(await importLabel(context, user, item.configuration, { mode }), computed);
+  apply: async (context, user, item, computed, mode, plan) => {
+    // The labels read ahead by prepare, when the caller did: no lookup per label (none when the read ahead failed, it looks the label up)
+    return toAppliedStatus(await importLabel(context, user, item.configuration, { mode, deferRefresh: plan.deferRefresh }, plan.existingLabels), computed);
+  },
+  // The labels of a real import were written without a refresh of their index: one refresh makes them all searchable
+  finalize: async () => {
+    await elRefreshIndices([READ_INDEX_STIX_META_OBJECTS]);
   },
 };
 
 // Labels: paged and searched through the label domain. A label has no copy, an import overwrites.
 export const labelsFamily: ConfigPresetFamilyDefinition = {
   importer: labelsImporter,
+  importPaged: true,
   id: LABELS_FAMILY_ID,
   label: 'Labels',
   description: 'Labels and their colors',

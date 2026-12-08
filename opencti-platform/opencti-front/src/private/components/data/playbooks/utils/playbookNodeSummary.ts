@@ -74,6 +74,9 @@ export const hasDeletedReference = (
   return values.some((v) => typeof v === 'string' && v.length > 0 && !known.has(v));
 });
 
+const isUnusedSetting = (key: string, config: Record<string, unknown>): boolean => key === 'triggerTime'
+  && (config.period === 'hour' || config.period === 'minute');
+
 export const playbookNodeSummary = (
   configuration: Record<string, unknown> | null | undefined,
   configurationSchema: string | null | undefined,
@@ -88,7 +91,7 @@ export const playbookNodeSummary = (
   }
   const required = Array.isArray(schema?.required) ? schema.required.filter((r): r is string => typeof r === 'string') : [];
   const config = configuration ?? {};
-  if (required.some((key) => isEmptyValue(config[key])) || hasDeletedReference(config, schema)) {
+  if (required.some((key) => !isUnusedSetting(key, config) && isEmptyValue(config[key])) || hasDeletedReference(config, schema)) {
     return { kind: 'missing' };
   }
   const filters = countSerializedFilters(config.filters);

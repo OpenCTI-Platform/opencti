@@ -13,11 +13,14 @@ import {
   ConfigPresetForcedItems,
   ConfigPresetSelection,
   countConfigPresetCheckedItems,
+  countConfigPresetItems,
   getConfigPresetCheckboxState,
   groupConfigPresetTypes,
   isSingletonConfigPresetType,
   toggleConfigPresetTypes,
 } from './configPresetSelection';
+import ConfigPresetProgressiveList from './ConfigPresetProgressiveList';
+import { isConfigPresetRowToggleClick } from './configPresetRowToggle';
 import { ConfigPresetItemRow } from './ConfigPresetItemRow';
 
 interface ConfigPresetExpandableRowProps {
@@ -50,12 +53,21 @@ const ConfigPresetExpandableRow: FunctionComponent<ConfigPresetExpandableRowProp
   const contentId = useId();
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: theme.spacing(1, 0) }}>
+      <div
+        data-testid="config-preset-expandable-row"
+        role="presentation"
+        style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: theme.spacing(1, 0), cursor: 'pointer' }}
+        onClick={(event) => {
+          if (isConfigPresetRowToggleClick(event)) {
+            onToggleExpanded();
+          }
+        }}
+      >
         <Checkbox label={label} description={description} checked={checked} disabled={disabled} onCheckedChange={(value) => onCheckedChange(value === true)} />
         <div style={{ display: 'flex', alignItems: 'center', gap: theme.spacing(1) }}>
           {actions}
           <IconButton
-            aria-label={`${expanded ? t_i18n('Collapse') : t_i18n('Expand')} ${label}`}
+            aria-label={expanded ? t_i18n('Collapse {name}', { values: { name: label } }) : t_i18n('Expand {name}', { values: { name: label } })}
             aria-expanded={expanded}
             aria-controls={contentId}
             onClick={onToggleExpanded}
@@ -138,6 +150,8 @@ interface ConfigPresetSelectionAccordionProps<T extends ConfigPresetAccordionTyp
   onExpandedGroupsChange?: (expandedGroups: Record<string, boolean>) => void;
   // The tooltip of a type that needs the Enterprise Edition the platform does not have yet, which opens the license dialog
   lockedTitle?: string;
+  // The items that cannot be checked yet (a configuration to enter), by type key: a checkbox whose other items are all checked unchecks them
+  uncheckableItems?: ConfigPresetForcedItems;
 }
 
 // The groups, types and items of a bundle with their checkboxes, counts and chevrons: shared by the export drawer and the import preview
@@ -154,6 +168,7 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
   expandedGroups: controlledGroups,
   onExpandedGroupsChange,
   lockedTitle,
+  uncheckableItems,
 }: ConfigPresetSelectionAccordionProps<T>) => {
   const { t_i18n } = useFormatter();
   const isLocked = (type: T) => !!type.lockedByEnterpriseEdition;
@@ -166,7 +181,15 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
   const typeLabel = (type: T) => `${t_i18n(type.label)} (${countConfigPresetCheckedItems([type], selection, forced)}/${type.itemsPageInfo.globalCount})`;
   const typeState = (type: T) => getConfigPresetCheckboxState([type], selection, forced);
   const isEmpty = (type: T) => type.itemsPageInfo.globalCount === 0;
-  const toggleType = (type: T, checked: boolean) => onSelectionChange(toggleConfigPresetTypes(selection, [type], checked));
+  // An indeterminate checkbox checks its items on a click: when the ones left are the items that cannot be checked, it unchecks them instead
+  const isEveryCheckableChecked = (toggled: ReadonlyArray<T>) => {
+    const uncheckableCount = toggled.reduce((count, type) => count + (uncheckableItems?.[type.key]?.length ?? 0), 0);
+    return countConfigPresetCheckedItems(toggled, selection, forced) >= countConfigPresetItems(toggled) - uncheckableCount;
+  };
+  const toggleTypes = (toggled: ReadonlyArray<T>, checked: boolean) => {
+    onSelectionChange(toggleConfigPresetTypes(selection, toggled, checked && !isEveryCheckableChecked(toggled)));
+  };
+  const toggleType = (type: T, checked: boolean) => toggleTypes([type], checked);
   const theme = useTheme<Theme>();
   return (
     <div>
@@ -176,7 +199,7 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
             label={`${t_i18n(group.label)} (${countConfigPresetCheckedItems(group.types, selection, forced)}/${group.types.reduce((count, type) => count + type.itemsPageInfo.globalCount, 0)})`}
             checked={getConfigPresetCheckboxState(group.types, selection, forced)}
             disabled={disabled || group.types.every((type) => isLocked(type) || isEmpty(type))}
-            onCheckedChange={(checked) => onSelectionChange(toggleConfigPresetTypes(selection, group.types, checked))}
+            onCheckedChange={(checked) => toggleTypes(group.types, checked)}
             expanded={isGroupExpanded(group.key, group.types)}
             onToggleExpanded={() => setExpandedGroups({ ...expandedGroups, [group.key]: !isGroupExpanded(group.key, group.types) })}
           >
@@ -232,9 +255,13 @@ const ConfigPresetSelectionAccordion = <T extends ConfigPresetAccordionType>({
                   expanded={isExpanded(type)}
                   onToggleExpanded={() => setExpandedTypes((current) => ({ ...current, [type.key]: !isExpanded(type) }))}
                 >
-                  {type.items.map((item) => (renderItem
-                    ? <React.Fragment key={item.key}>{renderItem(type, item)}</React.Fragment>
-                    : <ConfigPresetItemRow key={item.key} typeKey={type.key} item={item} selection={selection} forced={forced} onSelectionChange={onSelectionChange} />))}
+                  <ConfigPresetProgressiveList
+                    items={type.items}
+                    getKey={(item) => item.key}
+                    renderItem={(item) => (renderItem
+                      ? renderItem(type, item)
+                      : <ConfigPresetItemRow typeKey={type.key} item={item} selection={selection} forced={forced} onSelectionChange={onSelectionChange} />)}
+                  />
                 </ConfigPresetExpandableRow>
               );
             })}

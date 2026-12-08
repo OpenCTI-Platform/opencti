@@ -3044,7 +3044,7 @@ button.
 
 **Removal test.** At a pin where the icon exists: replace the
 `LocalFireDepartmentOutlined` import in
-`workspaces/investigations/matrix/InvestigationMatrix.tsx` by the library glyph
+`workspaces/investigations/matrix/InvestigationMatrixToolbar.tsx` by the library glyph
 and confirm that the heatmap toggle still shows it at the same size, in both
 themes, in the off, on and disabled states.
 
@@ -3503,3 +3503,157 @@ it, and keeps Escape to close.
 matrix toolbar, typing a platform name and moving the caret with ArrowLeft
 must work, Tab and Shift+Tab must move between the control's fields without
 leaving the menu, and Escape must still close the menu.
+
+## 98. `Header` is the only replacement for MUI `Toolbar`, but a toolbar that is not the page banner cannot use it
+
+**Where.** `private/components/data/DataTableToolBar.tsx`, the selection
+toolbar shown in the bottom drawer of the lists: the number of selected
+elements and the bulk actions.
+
+**Gap.** The regression policy maps `AppBar` and `Toolbar` to `Header`, which
+renders a `<header>` exposing the `banner` landmark; its own documentation
+forbids it for anything but the page banner (a page exposes one banner). MUI
+`Toolbar` there is no banner: it is a plain flex row (a `div` with no role).
+The library has no layout or toolbar container for such a row.
+
+**Workaround.** The MUI `Toolbar` is replaced by a `div` carrying the same
+inline style plus `position: relative`, which is all the MUI `Toolbar` added
+once its inline style overrides its height and gutters: the rendering is
+unchanged. Marked `FDS-WORKAROUND #98`.
+
+**Ask.** Either the policy maps only `AppBar` to `Header`, `Toolbar` being
+left to the product as layout, or the library ships a toolbar container
+(`role="toolbar"` with its arrow key navigation) for action rows.
+
+**Removal test.** With such a container, replace the `div`: the selection
+toolbar keeps its height, its padding and the alignment of its count and
+buttons, and `getByTestId('opencti-toolbar')` still finds it.
+
+## 99. No Snackbar / Toast with an action button
+
+**Needed.** An object created from a container's add panel (Report, Grouping,
+Case) is now added to the container at once. The user is told so by a
+transient message — "Observable created and added to the Report" — that
+carries an **Undo** button and a **Close** button, stays at least 8 s, does not
+hide while hovered or focused, and is announced as a status.
+
+**Today.** The library ships no Snackbar, Toast or transient notification.
+`--explain` does not list one, and the census classes `Snackbar` as
+"no-lib-equivalent — feedback".
+
+**Consequence.** OpenCTI keeps its global message,
+`opencti-front/src/components/Message.tsx` (MUI `Snackbar` + `Alert`, fed by
+`MESSAGING$`). A message may now carry an `action`; the Undo button is the
+library `Button` (`@common/button/Button`), the close button the library
+`IconButton`. The auto-hide pause on focus is done by hand.
+
+**Ask.** A `Toast` / `Snackbar` component with: a severity, an optional action
+button, a close button, an auto-hide duration paused while hovered or focused,
+and `role="status"` (or `alert` for errors).
+
+**Removal test.** Replace the MUI `Snackbar` + `Alert` in `Message.tsx` by the
+library component: a success message with an action shows Undo and Close,
+clicking Undo calls the action and closes the message, focusing Undo keeps the
+message open, and `Message.test.tsx` passes unchanged.
+
+## 100. `Snackbar` paints its close control grey, with no way to give it the product's blue
+
+**Where.** `private/components/settings/config_preset/ConfigPresetResumeToast.tsx`. When the bootstrap
+wizard is closed before the platform is set up, a toast offers to resume it ("Finish setting up your
+platform", Resume set up). Its X is the only control that dismisses the wizard for good, and the design
+asks for the blue X the product's dialogs have.
+
+**Gap.** The close control of `Snackbar` is a tertiary `IconButton` whose `x` icon is forced to
+`text-icon-default`. There is no prop or documented hook for its colour: `closable` only shows or hides it.
+
+**Workaround.** The toast sets `closable={false}` and puts its own X in the `action` slot, next to Resume set
+up: the same tertiary `IconButton` with the same `x` icon, left in the colour of the button (the brand
+blue). The X dismisses the toast itself; a swipe still dismisses it through `onOpenChange`. Marked
+`FDS-WORKAROUND #100`. Pinned by `ConfigPresetBootstrapWizard.test.tsx` (`stores the skip with the X of the
+toast, and shows nothing more`).
+
+**Ask.** A way to choose the tone of the close control of `Snackbar` (or a decision that the close of a
+toast is always grey, which the design of this toast would then follow).
+
+**Removal test.** Drop the X from the action slot and remove `closable={false}`: the X of the resume toast
+must be blue, and the toast test above must pass with the library's own close control.
+
+## 101. `Card` has no external link target, so a card that opens another site is a button
+
+**Where.** `private/components/profile/NewsFeedBlogPostCard.tsx`, the cards of
+the news feed Blogpost tab (#20474).
+
+**Needed.** A card that opens an article of the Filigran blog in a new tab, as
+a link to the user: Ctrl/Cmd-click, middle-click and "open in new tab" work,
+and a screen reader announces a link, not a button.
+
+**Today.** An interactive `Card` is a button: the title renders the stretched
+`<button>` and the card takes an `onClick`. There is no `href` / `target` prop
+and no `asChild` on `Card` or `CardTitle`.
+
+**Workaround.** FDS-WORKAROUND #101 in `NewsFeedBlogPostCard.tsx`: `onClick`
+calls `window.open(href, '_blank', 'noopener,noreferrer')`. The card is exposed
+as one button named by its title. The link clicks (middle-click, "open in new
+tab") stay unavailable.
+
+**Ask.** An external link target on `Card` (`href` with `target` and `rel`, or
+`asChild` on the title), rendering a real anchor under the stretched-link
+pattern, with the card's hover and focus states.
+
+**Removal test.** At a pin where `Card` can render an anchor: give the card the
+link, delete the `onClick` and the marker, and confirm the card is a `link` role
+named by its title, whose `href` is the Hub redirect.
+
+## 102. `CardMedia` has no image fallback, and its children sit above the card's stretched button
+
+**Where.** `private/components/profile/NewsFeedBlogPostCard.tsx`, the cover of
+the news feed blogposts (#20474).
+
+**Needed.** A cover that disappears when its image cannot be loaded (the url
+comes from an external feed), and that opens the article when it is clicked,
+like the rest of the card.
+
+**Today.** `CardMedia` takes `src` / `alt`, which stays under the title's
+stretched button but has no error state: a broken image leaves a broken icon.
+The only way to hide it is to pass an `<img>` as a child, which `CardMedia`
+wraps in a `relative z-10` element on purpose (a `<video>` keeps its own
+controls). That puts the child above the stretched button: a click on the cover
+does nothing and the card's hover state is lost there.
+
+**Workaround.** FDS-WORKAROUND #102 in `NewsFeedBlogPostCard.tsx`: the `<img>`
+is passed as a child, hidden on `onError`, and carries the card's click handler
+and a pointer cursor. The keyboard already goes through the title button and the
+image is not focusable. The card's hover highlight is still lost over the cover.
+
+**Ask.** An error fallback on `CardMedia` `src` (a hidden media, or a
+`fallback` slot / `onError` prop), so the image can stay under the stretched
+link.
+
+**Removal test.** At a pin where `CardMedia` hides or replaces a broken `src`:
+pass `src` / `alt`, delete the `onClick` and the error state of the image and the
+marker, and confirm the cover opens the article (the e2e test of the cover click)
+and the hover highlight covers it.
+
+## 103. `AvatarGroup` avatars are focusable and take the click, so a group inside an interactive card breaks it
+
+**Where.** `private/components/profile/NewsFeedBlogPostCard.tsx`, the authors
+of the footer (#20474).
+
+**Needed.** Avatars that only illustrate names already written next to them,
+inside a card that is itself the only control.
+
+**Today.** Each avatar of `AvatarGroup` has `tabIndex={0}`, for its tooltip.
+Inside an interactive `CardFooter`, a `[tabindex]` element gets
+`pointer-events-auto`. A click on an avatar does not open the card's link, and
+every card adds one tab stop per author (plus the overflow one past four).
+
+**Consequence.** No workaround: this is a known limitation of the card, marked
+by a comment in `NewsFeedBlogPostCard.tsx`. The "single control" unit test counts
+`role=button` only and does not see the tab stops.
+
+**Ask.** A non-interactive `AvatarGroup` (no tooltip, no tab stop, no pointer
+events), for the groups whose names are written next to them.
+
+**Removal test.** At a pin with a non-interactive `AvatarGroup`: use it in the
+card footer, delete the comment, and confirm a click on an avatar opens the
+article and the card has a single tab stop.

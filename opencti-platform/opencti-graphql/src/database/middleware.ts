@@ -161,7 +161,7 @@ import {
   RELATION_OBJECT_MARKING,
   STIX_REF_RELATIONSHIP_TYPES,
 } from '../schema/stixRefRelationship';
-import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
+import { AUDIT_TYPES, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { isStixCoreObject } from '../schema/stixCoreObject';
 import { isBasicRelationship, isStixRelationship } from '../schema/stixRelationship';
 import { schemaTypesDefinition } from '../schema/schema-types';
@@ -190,7 +190,7 @@ import {
 import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
-import conf, { BUS_TOPICS, ENTITIES_WORKFLOW_FEATURE_FLAG, extendedErrors, isFeatureEnabled, logApp } from '../config/conf';
+import conf, { BUS_TOPICS, extendedErrors, logApp } from '../config/conf';
 import { computeDateFromEventId, FROM_START_STR, mergeDeepRightAll, now, prepareDate, UNTIL_END_STR, utcDate } from '../utils/format';
 import { checkObservableSyntax } from '../utils/syntax';
 import { elUpdateRemovedFiles } from './file-search';
@@ -1095,7 +1095,6 @@ export const timeSeriesBreakdownFields = (perspective: WidgetPerspective, types?
   const entityTypes = typesOrDefault(requestedTypes.filter((type) => isStixCoreObject(type)), ABSTRACT_STIX_CORE_OBJECT);
   return listBreakdownFields(ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS, entityTypes);
 };
-const HISTORY_TYPES = [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY];
 export const resolveHistoryBreakdownField = (field: string): BreakdownField => {
   const breakdownField = HISTORY_BREAKDOWN_FIELDS.get(field);
   if (!breakdownField) {
@@ -1342,7 +1341,7 @@ type TimeSeriesBreakdownHistoryArgs = TimeSeriesBreakdownArgs & {
 export const timeSeriesBreakdownHistory = async (context: AuthContext, user: AuthUser, args: TimeSeriesBreakdownHistoryArgs) => {
   const breakdownField = resolveHistoryBreakdownField(args.field);
   // The dates of the logs, whatever the types requested
-  const source = { indices: READ_INDEX_HISTORY, breakdownField, dateAttributeTypes: HISTORY_TYPES, defaultDateAttribute: 'timestamp' };
+  const source = { indices: READ_INDEX_HISTORY, breakdownField, dateAttributeTypes: AUDIT_TYPES, defaultDateAttribute: 'timestamp' };
   return timeSeriesBreakdown(context, user, source, { ...args, types: args.types ?? [ENTITY_TYPE_HISTORY], historyFiltering: true });
 };
 export const timeSeriesBreakdownRelations = async (
@@ -1838,9 +1837,10 @@ const indexCreatedElement = async (
   context: AuthContext,
   user: AuthUser,
   { element, relations }: { element: Record<string, any>; relations: Record<string, any>[] },
+  opts: { refresh?: boolean } = {},
 ) => {
   // Continue the creation of the element and the connected relations
-  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])]);
+  const indexPromise = elIndexElements(context, user, element.entity_type, [element, ...(relations ?? [])], opts);
   const taskPromise = createContainerSharingTask(context, ACTION_TYPE_SHARE, element, relations);
   await BluePromise.all([taskPromise, indexPromise]);
 };
@@ -2458,7 +2458,7 @@ const mergeEntitiesRaw = async (
       // A merge never decides a request: an Approved / Declined status of a source is not copied, only a transition or a bypass reaches it.
       // Its decided request record stays behind with it, so the target never looks decided without its outcome transition.
       const isOutcomeField = targetFieldKey === X_WORKFLOW_ID || targetFieldKey === 'x_opencti_request_access';
-      const isCopiedOutcome = isOutcomeField && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)
+      const isCopiedOutcome = isOutcomeField
         && await isRequestAccessOutcomeStatus(context, targetType, (takenFrom as Record<string, any>)[X_WORKFLOW_ID]);
       if (!isCopiedOutcome) {
         // Single value. Put the data in the merged field only if empty.
@@ -3154,7 +3154,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   if (!opts.workflowInternalWrite && !isBypassUser(user) && updates.some((e) => e.key === X_CLOSING_REASON)) {
     throw FunctionalError('Closing reason can only be changed through a workflow transition', { id: initial.internal_id });
   }
-  if (!opts.workflowInternalWrite && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+  if (!opts.workflowInternalWrite) {
     // A patch can carry several inputs for one key and the last one wins: every status input is checked
     const statusIdOfInput = (input: EditInput) => (input.operation === EditOperation.Remove ? null : (input.value?.[0] ?? null));
     const workflowStatusInputs = updates.filter((input) => input.key === X_WORKFLOW_ID);
@@ -3653,7 +3653,7 @@ export const updateAttribute = async <T extends StoreObject>(
     // If element really updated, try to enrich if needed
     await triggerEntityUpdateAutoEnrichment(context, user, data.element as BasicStoreBase);
   }
-  if (data.workflowStatusChanged && !opts.workflowInternalWrite && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+  if (data.workflowStatusChanged && !opts.workflowInternalWrite) {
     await syncWorkflowInstanceFromExternalWrite(context, user, data.element, (data.element as BasicStoreBase).x_opencti_workflow_id);
   }
   return data;
@@ -4353,7 +4353,7 @@ export const createRelation = async (
   opts: CreateRelationRawOpts = {},
 ) => {
   const data = await createRelationRaw(context, user, input, opts);
-  if (data.isCreation && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+  if (data.isCreation) {
     await initializeEntityWorkflow(context, user, data.element as BasicStoreBase);
   }
   return data.element;
@@ -4439,6 +4439,11 @@ type CreateEntityRawOpts = PatchAttributeOpts & CreateEventOpts & {
   bypassValidation?: boolean;
   bypassMandatoryAttributes?: boolean;
   onUnresolvedRefs?: (ids: string[]) => void;
+  // false: the entity is searchable at the next refresh of the index, not when the write returns. For a caller that creates many of
+  // them and refreshes the index once at the end (elRefreshIndices). Absent: refreshed at once, as every creation.
+  // Not a free speed-up: the lock of the creation is released before the entity is visible to the existence check (a search), so a
+  // concurrent creation of the same standard id in that window does not find it and creates a duplicate. Use it only where that is accepted.
+  refresh?: boolean;
 };
 const cleanEntityForIdsCollision = (
   input: Record<string, any>,
@@ -4689,7 +4694,7 @@ const internalCreateEntityRaw = async (
     // A creation must not supply an outcome status of the request access workflow. Checked here, past every
     // upsert branch, so that restoring or re-importing an existing decided request is not refused.
     // A request record is refused whatever the supplied status: only the request access form creates one.
-    if (!opts.workflowInternalWrite && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+    if (!opts.workflowInternalWrite) {
       if (resolvedInput[X_WORKFLOW_ID]) {
         await assertExternalStatusCreateAllowed(context, type, resolvedInput[X_WORKFLOW_ID]);
       }
@@ -4786,7 +4791,7 @@ const internalCreateEntityRaw = async (
 
     // Index the created element
     lock.signal.throwIfAborted();
-    await indexCreatedElement(context, user, dataEntity);
+    await indexCreatedElement(context, user, dataEntity, { refresh: opts.refresh });
     // Push the input in the stream
     const createdElement = { ...resolvedInput, ...dataEntity.element };
     // In case we have created relation (like Marking for example) the input name is not the database name and the resolution might fail
@@ -4869,14 +4874,12 @@ export const createEntity = async (
   // In case of creation, start an enrichment
   if (data.isCreation) {
     await triggerCreateEntityAutoEnrichment(context, user, data.element);
-    if (isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
-      await initializeEntityWorkflow(context, user, data.element as BasicStoreBase);
-    }
+    await initializeEntityWorkflow(context, user, data.element as BasicStoreBase);
   } else { // upsert
     if (data.event !== null && !opts.noEnrichOnUpdate) {
       await triggerEntityUpdateAutoEnrichment(context, user, data.element);
     }
-    if (data.workflowStatusChanged && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
+    if (data.workflowStatusChanged) {
       await syncWorkflowInstanceFromExternalWrite(context, user, data.element, data.element.x_opencti_workflow_id);
     }
   }
@@ -5066,7 +5069,7 @@ export const internalDeleteElementById = async <T extends StoreObject>(
   const isTrashableElement = !isInferredIndex(element._index)
     && (isStixCoreObject(element.entity_type) || isStixCoreRelationship(element.entity_type) || isStixSightingRelationship(element.entity_type));
   const isPermanentDelete = !!opts.forceDelete || !conf.get('app:trash:enabled') || !isTrashableElement;
-  if (isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) && isPermanentDelete) {
+  if (isPermanentDelete) {
     // Clean up the WorkflowInstance (if any) so it doesn't stay orphaned after its entity is permanently deleted.
     // Skipped for trash (soft) deletions: the `has-workflow` relation is kept for restoration and must still
     // point to a live WorkflowInstance, otherwise restoring the entity from trash would fail.

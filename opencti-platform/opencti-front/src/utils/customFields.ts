@@ -383,7 +383,7 @@ export const getCustomFieldDefinitionsOfTypes = <T extends { entity_types?: read
 // on an abstract type holds concrete ones), the filtered types or else the list types when everything is selected
 export const getTaskTargetedTypes = (
   selectAll: boolean,
-  selectedElements: readonly { entity_type?: string }[],
+  selectedElements: readonly { entity_type?: string | null }[],
   filteredTypes: readonly string[],
   listTypes?: readonly string[] | null,
 ): string[] => {
