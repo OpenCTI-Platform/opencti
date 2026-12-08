@@ -16,7 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import type { AuthContext, AuthUser } from '../../types/user';
 import { fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import { type BasicStoreEntityIngestionJson, type DataParam, ENTITY_TYPE_INGESTION_JSON, type StoreEntityIngestionJson } from './ingestion-types';
-import { addAuthenticationCredentials, removeAuthenticationCredentials, verifyIngestionAuthenticationContent } from './ingestion-common';
+import { addAuthenticationCredentials, FEED_MAX_RESPONSE_SIZE, removeAuthenticationCredentials, runFeedTest, verifyIngestionAuthenticationContent } from './ingestion-common';
 import { createEntity, deleteElementById, patchAttribute, updateAttribute } from '../../database/middleware';
 import { connectorIdFromIngestId, registerConnectorForIngestion, unregisterConnectorForIngestion } from '../../domain/connector';
 import { publishUserAction } from '../../listener/UserActionListener';
@@ -123,7 +123,7 @@ export const executeJsonQuery = async (context: AuthContext, ingestion: BasicSto
       ca: certificateAuthenticationValue.split(':')[2],
     };
   }
-  const httpClientOptions: GetHttpClient = { headers, rejectUnauthorized: false, responseType: 'json', certificates };
+  const httpClientOptions: GetHttpClient = { headers, rejectUnauthorized: false, responseType: 'json', certificates, maxContentLength: FEED_MAX_RESPONSE_SIZE };
   const httpClient = getHttpClient(httpClientOptions);
   // Prepare query params
   const queryVariables = filterVariablesForAttributes(ingestion.query_attributes ?? [], variables, 'query_param');
@@ -348,11 +348,11 @@ export const ingestionJsonResetState = async (context: AuthContext, user: AuthUs
   return notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].EDIT_TOPIC, ingestion, user);
 };
 
-export const testJsonIngestionMapping = async (context: AuthContext, _user: AuthUser, input: IngestionJsonAddInput): Promise<JsonMapperTestResult> => {
+export const testJsonIngestionMapping = async (context: AuthContext, user: AuthUser, input: IngestionJsonAddInput): Promise<JsonMapperTestResult> => {
   if (input.authentication_value) {
     verifyIngestionAuthenticationContent(input.authentication_type, input.authentication_value);
   }
-  const { objects, nextExecutionState } = await executeJsonQuery(context, input as BasicStoreEntityIngestionJson, { maxResults: 50 });
+  const { objects, nextExecutionState } = await runFeedTest(user, () => executeJsonQuery(context, input as BasicStoreEntityIngestionJson, { maxResults: 50 }));
   return {
     objects: JSON.stringify(objects, null, 2),
     nbRelationships: objects.filter((object: StixObject) => object.type === 'relationship').length,
