@@ -1,4 +1,4 @@
-import conf, { booleanConf, logApp } from './conf';
+import conf, { booleanConf, logApp, resolveRenamedConfKey } from './conf';
 import { getRemoteCredentialsProviderFields, getRemoteCredentialsProviderSelector, isSupportedRemoteCredentialsProvider } from './credentials';
 import { ConfigurationError } from './errors';
 
@@ -24,9 +24,11 @@ const REDIS_PAIR: CredentialPair = { userKey: 'redis:username', passwordKey: 're
 const REDIS_SENTINEL_PAIR: CredentialPair = {
   userKey: 'redis:sentinel_username', passwordKey: 'redis:sentinel_password', userField: 'sentinelUsername', passwordField: 'sentinelPassword',
 };
+// The object storage settings, `s3` section or its former `minio` name, resolved as raw-file-storage.ts reads them.
+const storageConfKey = (name: string) => resolveRenamedConfKey(`s3:${name}`, `minio:${name}`);
 // The MinIO keys, and the fields of the resolved credentials that hold them.
-const MINIO_ACCESS_KEY = { key: 'minio:access_key', field: 'accessKeyId' };
-const MINIO_SECRET_KEY = { key: 'minio:secret_key', field: 'secretAccessKey' };
+const MINIO_ACCESS_KEY = { key: () => storageConfKey('access_key'), field: 'accessKeyId' };
+const MINIO_SECRET_KEY = { key: () => storageConfKey('secret_key'), field: 'secretAccessKey' };
 
 export const CREDENTIALS_SECURE_BY_DEFAULT = booleanConf('app:credentials:secure_by_default', false);
 
@@ -56,7 +58,7 @@ const getRemoteTargets = (prefix: string): string[] => {
   return getRemoteCredentialsProviderFields(prefix, provider);
 };
 
-const getMinioRemoteTargets = () => getRemoteTargets('minio');
+const getMinioRemoteTargets = () => getRemoteTargets(storageConfKey('credentials_provider').split(':')[0]);
 
 // The fields a remote credentials provider targets are replaced once resolved, so the configured values are not checked.
 // The provider falls back to the configured values when it fails: that case is not covered here.
@@ -124,7 +126,7 @@ const findRedisDefaultCredentials = (): string[] => {
 };
 
 const findMinioDefaultPair = (accessKey: unknown, secretKey: unknown) => {
-  return findDefaultPair({ key: MINIO_ACCESS_KEY.key, value: accessKey }, { key: MINIO_SECRET_KEY.key, value: secretKey }, MINIO_DEFAULTS);
+  return findDefaultPair({ key: MINIO_ACCESS_KEY.key(), value: accessKey }, { key: MINIO_SECRET_KEY.key(), value: secretKey }, MINIO_DEFAULTS);
 };
 
 // The settings still holding a known default value. Only the names are returned, never the values.
@@ -146,8 +148,8 @@ export const findDefaultCredentials = (): string[] => {
     RABBITMQ_DEFAULTS,
   ));
   // The MinIO keys are not used with an AWS role. With a remote credentials provider, they are checked once resolved.
-  if (!booleanConf('minio:use_aws_role', false) && getMinioRemoteTargets().length === 0) {
-    settings.push(...findMinioDefaultPair(conf.get(MINIO_ACCESS_KEY.key), conf.get(MINIO_SECRET_KEY.key)));
+  if (!booleanConf(storageConfKey('use_aws_role'), false) && getMinioRemoteTargets().length === 0) {
+    settings.push(...findMinioDefaultPair(conf.get(MINIO_ACCESS_KEY.key()), conf.get(MINIO_SECRET_KEY.key())));
   }
   settings.push(...findElasticsearchDefaultCredentials());
   settings.push(...findRedisDefaultCredentials());

@@ -376,6 +376,40 @@ describe('Default credentials', () => {
     expect(findDefaultCredentials()).toEqual(['minio:access_key', 'minio:secret_key']);
   });
 
+  describe('Object storage keys under the s3 name', () => {
+    it('should find the default keys of default.json when no storage key is configured', async () => {
+      const { findDefaultCredentials } = await loadModules({ MINIO__ACCESS_KEY: undefined, MINIO__SECRET_KEY: undefined } as unknown as Record<string, string>);
+
+      expect(findDefaultCredentials()).toEqual(['s3:access_key', 's3:secret_key']);
+    });
+
+    it('should find the s3 keys set to a default, over the former minio names', async () => {
+      const { findDefaultCredentials } = await loadModules({ S3__ACCESS_KEY: 'minioadmin', S3__SECRET_KEY: 'ChangeMe' });
+
+      expect(findDefaultCredentials()).toEqual(['s3:access_key', 's3:secret_key']);
+    });
+
+    it('should skip the s3 keys with an AWS role set under the s3 name', async () => {
+      const { findDefaultCredentials } = await loadModules({
+        S3__USE_AWS_ROLE: 'true', S3__ACCESS_KEY: 'ChangeMe', S3__SECRET_KEY: 'ChangeMe', MINIO__ACCESS_KEY: 'ChangeMe', MINIO__SECRET_KEY: 'ChangeMe',
+      });
+
+      expect(findDefaultCredentials()).toEqual([]);
+    });
+
+    it('should leave the s3 keys to a remote credentials provider set under the s3 name, and check them once resolved', async () => {
+      const { findDefaultCredentials, findResolvedMinioDefaultCredentials } = await loadModules({
+        S3__CREDENTIALS_PROVIDER__SELECTOR: 'cyberark',
+        S3__CREDENTIALS_PROVIDER__FIELD_TARGETS: '["accessKeyId","secretAccessKey"]',
+        S3__ACCESS_KEY: 'ChangeMe',
+        S3__SECRET_KEY: 'ChangeMe',
+      });
+
+      expect(findDefaultCredentials()).toEqual([]);
+      expect(findResolvedMinioDefaultCredentials({ accessKeyId: 'ChangeMe', secretAccessKey: 'ChangeMe' })).toEqual(['s3:access_key', 's3:secret_key']);
+    });
+  });
+
   describe('MinIO keys resolved by a remote credentials provider', () => {
     const PROVIDER = {
       MINIO__CREDENTIALS_PROVIDER__SELECTOR: 'cyberark',
