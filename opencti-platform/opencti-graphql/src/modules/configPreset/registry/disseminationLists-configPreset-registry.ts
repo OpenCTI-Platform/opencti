@@ -1,4 +1,5 @@
 import { DisseminationListOrdering } from '../../../generated/graphql';
+import { CONFIG_PRESET_V2_FEATURE_FLAG } from '../../../config/conf';
 import { ConfigImportMode } from '../../configImport/configImport-types';
 import { findAllDisseminationLists, findDisseminationListPaginated } from '../../disseminationList/disseminationList-domain';
 import { exportDisseminationList } from '../../disseminationList/disseminationList-export';
@@ -45,6 +46,7 @@ export const disseminationListsFamily: ConfigPresetFamilyDefinition = {
   group: securityAccessGroup,
   directory: 'security_access/dissemination_lists',
   requiresEnterpriseEdition: true,
+  featureFlag: CONFIG_PRESET_V2_FEATURE_FLAG,
   listItems: async (context, user, args) => {
     const { first, after, search, ids, excludedIds } = args;
     // An empty list of ids is no list: as a filter value it would match every list
