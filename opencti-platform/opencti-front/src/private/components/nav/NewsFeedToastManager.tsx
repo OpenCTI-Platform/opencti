@@ -7,7 +7,7 @@ import { useTheme } from '@mui/material/styles';
 import useAuth from '../../../utils/hooks/useAuth';
 import NewsFeedToastItem, { NewsFeedToastData, NEWS_FEED_TOAST_WIDTH } from './NewsFeedToastItem';
 import { useFormatter } from '../../../components/i18n';
-import { buildNewsFeedBlogSeeAllUrl, NEWS_FEED_BLOG_POST_TYPE, UNREAD_TOASTS_SESSION_KEY_PREFIX } from '../../../utils/NewsFeed';
+import { addDismissedToastIds, buildNewsFeedBlogSeeAllUrl, getDismissedToastIds, NEWS_FEED_BLOG_POST_TYPE } from '../../../utils/NewsFeed';
 import type { Theme } from '../../../components/Theme';
 import type { NewsFeedToastManagerSubscription, NewsFeedToastManagerSubscription$data } from './__generated__/NewsFeedToastManagerSubscription.graphql';
 import type { NewsFeedToastManagerDeleteSubscription, NewsFeedToastManagerDeleteSubscription$data } from './__generated__/NewsFeedToastManagerDeleteSubscription.graphql';
@@ -65,25 +65,9 @@ const buildUnreadFilters = (unsubscribedTypes: readonly string[]): NewsFeedToast
   filterGroups: [],
 });
 
-// The session storage can be unavailable or throw (private mode, blocked storage), the toasts must not depend on it.
-const hasShownUnreadToasts = (key: string): boolean => {
-  try {
-    return sessionStorage.getItem(key) === 'true';
-  } catch (_) {
-    return false;
-  }
-};
-
-const markUnreadToastsShown = (key: string) => {
-  try {
-    sessionStorage.setItem(key, 'true');
-  } catch (_) {
-    // nothing to do, the unread items will be shown again on the next load
-  }
-};
-
 const NewsFeedToastManager: FunctionComponent = () => {
   const { me, settings } = useAuth();
+  const userId = me.id;
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const [toasts, setToasts] = useState<NewsFeedToastData[]>([]);
@@ -92,9 +76,10 @@ const NewsFeedToastManager: FunctionComponent = () => {
   // Set by "Dismiss all", the unread items still being fetched must not bring the toasts back.
   const isDismissedAllRef = useRef(false);
   // Always the latest preferences, an opt-out made while the unread items are being fetched must still apply.
-  const unsubscribedTypesRef = useRef<readonly string[]>([]);
-  unsubscribedTypesRef.current = me.unsubscribed_news_feed_types ?? [];
-  const unreadSessionKey = `${UNREAD_TOASTS_SESSION_KEY_PREFIX}-${me.id}`;
+  const unsubscribedTypesRef = useRef<readonly string[]>(me.unsubscribed_news_feed_types ?? []);
+  useEffect(() => {
+    unsubscribedTypesRef.current = me.unsubscribed_news_feed_types ?? [];
+  }, [me.unsubscribed_news_feed_types]);
 
   const isXTMHubRegistered = settings.xtm_hub_registration_status === 'registered';
   const isAllNewsFeedUnsubscribed = me.unsubscribed_news_feed_types?.includes('*') ?? false;
@@ -138,7 +123,6 @@ const NewsFeedToastManager: FunctionComponent = () => {
 
   useEffect(() => {
     if (!isEnabled) return undefined;
-    if (hasShownUnreadToasts(unreadSessionKey)) return undefined;
     let isCancelled = false;
     deletedIdsRef.current.clear();
     isDismissedAllRef.current = false;
@@ -147,15 +131,21 @@ const NewsFeedToastManager: FunctionComponent = () => {
       { count: MAX_UNREAD_TOASTS_FETCHED, filters: buildUnreadFilters(unsubscribedTypesRef.current) },
     ).toPromise().then((data) => {
       if (isCancelled) return;
-      markUnreadToastsShown(unreadSessionKey);
-      if (isDismissedAllRef.current) return;
       const items = (data?.myNewsFeeds?.edges ?? [])
         .map((edge) => edge.node)
         .filter((node) => !deletedIdsRef.current.has(node.id) && !unsubscribedTypesRef.current.includes(node.news_feed_type));
-      if (items.length === 0) return;
+      if (isDismissedAllRef.current) {
+        // "Dismiss all" was used while the fetch was pending: these items count as dismissed too.
+        addDismissedToastIds(userId, items.map((item) => item.id));
+        return;
+      }
+      // Read now: the items may have been dismissed in another tab while the fetch was pending.
+      const dismissedIds = new Set(getDismissedToastIds(userId));
+      const newItems = items.filter((item) => !dismissedIds.has(item.id));
+      if (newItems.length === 0) return;
       setToasts((prev) => [
         ...prev,
-        ...items.filter((item) => !prev.some((t) => t.id === item.id)),
+        ...newItems.filter((item) => !prev.some((t) => t.id === item.id)),
       ]);
     }).catch(() => {
       // the unread items will be shown on the next load, the subscriptions are not impacted
@@ -164,7 +154,7 @@ const NewsFeedToastManager: FunctionComponent = () => {
       isCancelled = true;
     };
   // The unsubscribed types are read through a ref: a change of preferences must not restart the fetch.
-  }, [isEnabled, unreadSessionKey]);
+  }, [isEnabled, userId]);
 
   // The queued toasts must not come back, as if they were new, once the notifications are enabled again.
   useEffect(() => {
@@ -173,10 +163,10 @@ const NewsFeedToastManager: FunctionComponent = () => {
 
   const handleDismissAll = useCallback(() => {
     isDismissedAllRef.current = true;
-    // Persisted right away: a reload before the unread fetch settles must not bring the dismissed toasts back.
-    markUnreadToastsShown(unreadSessionKey);
+    // Only the dismissed items are remembered: the new ones, and the unread items never fetched, are toasted at the next load.
+    addDismissedToastIds(userId, toasts.map((toast) => toast.id));
     setToasts([]);
-  }, [unreadSessionKey]);
+  }, [toasts, userId]);
 
   if (!isEnabled || toasts.length === 0) return null;
 

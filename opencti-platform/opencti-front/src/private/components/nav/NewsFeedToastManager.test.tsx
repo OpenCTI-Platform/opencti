@@ -85,7 +85,8 @@ const rejectUnread = async (fetchIndex = 0) => {
   });
 };
 
-const SESSION_KEY = (userId: string) => `news-feed-unread-toasts-shown-${userId}`;
+const DISMISSED_KEY = (userId: string) => `news-feed-dismissed-toasts-${userId}`;
+const storedDismissedIds = (userId: string) => JSON.parse(localStorage.getItem(DISMISSED_KEY(userId)) ?? '[]');
 
 const ENABLED_SETTINGS = {
   id: 'settings-id-1',
@@ -107,7 +108,7 @@ describe('NewsFeedToastManager', () => {
   beforeEach(() => {
     capturedSubscriptions.length = 0;
     pendingFetches.length = 0;
-    sessionStorage.clear();
+    localStorage.clear();
   });
 
   it('renders nothing when the platform is not registered', () => {
@@ -298,7 +299,7 @@ describe('NewsFeedToastManager', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  describe('unread news feed items of the session', () => {
+  describe('unread news feed items at load', () => {
     afterEach(() => {
       vi.restoreAllMocks();
     });
@@ -336,33 +337,92 @@ describe('NewsFeedToastManager', () => {
       expect(screen.getByText('(+2) Click to view all the new resources on the Hub')).toBeInTheDocument();
     });
 
-    it('does not fetch nor toast again once shown in the session', async () => {
+    it('fetches the unread items again at each load', async () => {
       const first = renderManager();
       await resolveUnread(['item-1']);
+      first.unmount();
+
+      renderManager();
+      expect(pendingFetches).toHaveLength(2);
+      await resolveUnread(['item-1'], 1);
+      expect(screen.getByText('Unread item-1')).toBeInTheDocument();
+    });
+
+    it('stores the ids of the dismissed toasts, the queued ones included', async () => {
+      const { user } = renderManager();
+      await resolveUnread(Array.from({ length: 7 }, (_, i) => `item-${i}`));
+      emitAdded({ id: 'item-live' });
+      await user.click(screen.getByRole('button', { name: 'Dismiss all' }));
+      expect(storedDismissedIds('user-1')).toEqual([...Array.from({ length: 7 }, (_, i) => `item-${i}`), 'item-live']);
+    });
+
+    it('does not toast again the dismissed items at the next load', async () => {
+      const first = renderManager();
+      await resolveUnread(['item-1', 'item-2']);
+      await first.user.click(screen.getByRole('button', { name: 'Dismiss all' }));
       first.unmount();
 
       const { container } = renderManager();
-      expect(pendingFetches).toHaveLength(1);
+      await resolveUnread(['item-1', 'item-2'], 1);
       expect(container).toBeEmptyDOMElement();
     });
 
-    it('stores the flag of the session once the fetch succeeded', async () => {
-      renderManager();
-      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBeNull();
-      await resolveUnread(['item-1']);
-      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBe('true');
-    });
-
-    it('fetches again for another user in the same session', async () => {
+    it('toasts only the new items once the others were dismissed', async () => {
       const first = renderManager();
       await resolveUnread(['item-1']);
+      await first.user.click(screen.getByRole('button', { name: 'Dismiss all' }));
+      first.unmount();
+
+      renderManager();
+      await resolveUnread(['item-2', 'item-1'], 1);
+      expect(screen.getByText('Unread item-2')).toBeInTheDocument();
+      expect(screen.queryByText('Unread item-1')).not.toBeInTheDocument();
+    });
+
+    it('does not toast an item dismissed in another tab while the fetch was pending', async () => {
+      const { container } = renderManager();
+      localStorage.setItem(DISMISSED_KEY('user-1'), JSON.stringify(['item-1']));
+      await resolveUnread(['item-1']);
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('still toasts the items received by the subscription after a dismissal', async () => {
+      const { user } = renderManager();
+      emitAdded({ id: 'item-1' });
+      await user.click(screen.getByRole('button', { name: 'Dismiss all' }));
+      emitAdded({ id: 'item-2' });
+      expect(screen.getByText('Title of item-2')).toBeInTheDocument();
+    });
+
+    it('keeps the dismissed items of each user apart', async () => {
+      const first = renderManager();
+      await resolveUnread(['item-1']);
+      await first.user.click(screen.getByRole('button', { name: 'Dismiss all' }));
       first.unmount();
 
       renderManager({ me: { id: 'user-2' } });
-      expect(pendingFetches).toHaveLength(2);
-      await resolveUnread(['item-2'], 1);
-      expect(screen.getByText('Unread item-2')).toBeInTheDocument();
-      expect(sessionStorage.getItem(SESSION_KEY('user-2'))).toBe('true');
+      await resolveUnread(['item-1'], 1);
+      expect(screen.getByText('Unread item-1')).toBeInTheDocument();
+      expect(storedDismissedIds('user-1')).toEqual(['item-1']);
+      expect(storedDismissedIds('user-2')).toEqual([]);
+    });
+
+    it('keeps only the 200 most recent dismissed ids', async () => {
+      localStorage.setItem(DISMISSED_KEY('user-1'), JSON.stringify(Array.from({ length: 200 }, (_, i) => `old-${i}`)));
+      const { user } = renderManager();
+      emitAdded({ id: 'item-new' });
+      await user.click(screen.getByRole('button', { name: 'Dismiss all' }));
+      const stored = storedDismissedIds('user-1');
+      expect(stored).toHaveLength(200);
+      expect(stored[0]).toBe('old-1');
+      expect(stored[199]).toBe('item-new');
+    });
+
+    it('ignores a corrupted list of dismissed ids', async () => {
+      localStorage.setItem(DISMISSED_KEY('user-1'), '{not json');
+      renderManager();
+      await resolveUnread(['item-1']);
+      expect(screen.getByText('Unread item-1')).toBeInTheDocument();
     });
 
     it('drops the unread items of a type the user unsubscribed from', async () => {
@@ -419,14 +479,26 @@ describe('NewsFeedToastManager', () => {
       await user.click(screen.getByRole('button', { name: 'Dismiss all' }));
       await resolveUnread(['item-1']);
       expect(container).toBeEmptyDOMElement();
-      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBe('true');
     });
 
-    it('does not set the flag nor render when the manager unmounted before the fetch resolved', async () => {
+    it('counts the items fetched after "Dismiss all" as dismissed', async () => {
+      const first = renderManager();
+      emitAdded({ id: 'item-new' });
+      await first.user.click(screen.getByRole('button', { name: 'Dismiss all' }));
+      await resolveUnread(['item-1']);
+      expect(storedDismissedIds('user-1')).toEqual(['item-new', 'item-1']);
+      first.unmount();
+
+      const { container } = renderManager();
+      await resolveUnread(['item-1'], 1);
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('does not store nor render when the manager unmounted before the fetch resolved', async () => {
       const { unmount } = renderManager();
       unmount();
       await resolveUnread(['item-1']);
-      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBeNull();
+      expect(localStorage.getItem(DISMISSED_KEY('user-1'))).toBeNull();
       expect(screen.queryByText('Unread item-1')).not.toBeInTheDocument();
     });
 
@@ -450,36 +522,38 @@ describe('NewsFeedToastManager', () => {
       act(() => setUnsubscribed(true));
       await resolveUnread(['item-1']);
       expect(container).toBeEmptyDOMElement();
-      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBeNull();
     });
 
-    it('still renders the toasts when the session storage throws', async () => {
+    it('still renders the toasts and dismisses them when the local storage throws', async () => {
       vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
         throw new Error('storage unavailable');
       });
       vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
         throw new Error('storage unavailable');
       });
-      renderManager();
+      const { user, container } = renderManager();
       await resolveUnread(['item-1']);
       expect(screen.getByText('Unread item-1')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Dismiss all' }));
+      expect(container).toBeEmptyDOMElement();
     });
 
-    it('does not set the flag nor crash when the fetch fails', async () => {
-      const { container } = renderManager();
+    it('does not crash nor hide the unread items of the next load when the fetch fails', async () => {
+      const { user, container } = renderManager();
       await rejectUnread();
       expect(container).toBeEmptyDOMElement();
-      expect(sessionStorage.getItem(SESSION_KEY('user-1'))).toBeNull();
-      emitAdded({ id: 'item-1' });
-      expect(screen.getByText('Title of item-1')).toBeInTheDocument();
+      emitAdded({ id: 'item-live' });
+      await user.click(screen.getByRole('button', { name: 'Dismiss all' }));
+      expect(storedDismissedIds('user-1')).toEqual(['item-live']);
     });
 
-    it('fetches again on the next load after a failed fetch', async () => {
+    it('toasts the unread items on the next load after a failed fetch', async () => {
       const first = renderManager();
       await rejectUnread();
       first.unmount();
       renderManager();
-      expect(pendingFetches).toHaveLength(2);
+      await resolveUnread(['item-1'], 1);
+      expect(screen.getByText('Unread item-1')).toBeInTheDocument();
     });
   });
 

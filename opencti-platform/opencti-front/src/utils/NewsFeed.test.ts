@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ArticleOutlined, InsertChartOutlined, InsightsOutlined, IntegrationInstructionsOutlined, LibraryBooksOutlined, NotificationsOutlined } from '@mui/icons-material';
 import {
   buildNewsFeedBlogSeeAllUrl,
-  clearUnreadToastsShownFlags,
+  addDismissedToastIds,
   getNewsFeedIcon,
   getNewsFeedLabel,
   getNewsFeedLinkLabel,
@@ -10,7 +10,9 @@ import {
   isKnownNewsFeedType,
   parseNewsFeedAuthorNames,
   parseNewsFeedReadMinutes,
-  UNREAD_TOASTS_SESSION_KEY_PREFIX,
+  DISMISSED_TOASTS_STORAGE_KEY_PREFIX,
+  getDismissedToastIds,
+  MAX_DISMISSED_TOASTS_STORED,
 } from './NewsFeed';
 
 describe('isKnownNewsFeedType', () => {
@@ -165,27 +167,57 @@ describe('getNewsFeedLinkLabel', () => {
   });
 });
 
-describe('clearUnreadToastsShownFlags', () => {
+describe('dismissed toasts', () => {
+  const KEY = (userId: string) => `${DISMISSED_TOASTS_STORAGE_KEY_PREFIX}-${userId}`;
+
   afterEach(() => {
     vi.restoreAllMocks();
-    sessionStorage.clear();
+    localStorage.clear();
   });
 
-  it('clears the flag of every user and leaves the other keys untouched', () => {
-    sessionStorage.setItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-1`, 'true');
-    sessionStorage.setItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-2`, 'true');
-    sessionStorage.setItem('another-key', 'value');
-    clearUnreadToastsShownFlags();
-    expect(sessionStorage.getItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-1`)).toBeNull();
-    expect(sessionStorage.getItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-2`)).toBeNull();
-    expect(sessionStorage.getItem('another-key')).toBe('value');
+  it('returns no id when nothing was dismissed', () => {
+    expect(getDismissedToastIds('user-1')).toEqual([]);
   });
 
-  it('does not throw when the session storage throws', () => {
-    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+  it('stores the dismissed ids per user, without duplicates', () => {
+    addDismissedToastIds('user-1', ['a', 'b']);
+    addDismissedToastIds('user-1', ['b', 'c']);
+    addDismissedToastIds('user-2', ['z']);
+    expect(getDismissedToastIds('user-1')).toEqual(['a', 'b', 'c']);
+    expect(getDismissedToastIds('user-2')).toEqual(['z']);
+  });
+
+  it('writes nothing when there is no id to add', () => {
+    addDismissedToastIds('user-1', []);
+    expect(localStorage.getItem(KEY('user-1'))).toBeNull();
+  });
+
+  it('keeps only the most recent ids', () => {
+    addDismissedToastIds('user-1', Array.from({ length: MAX_DISMISSED_TOASTS_STORED }, (_, i) => `old-${i}`));
+    addDismissedToastIds('user-1', ['new-1', 'new-2']);
+    const ids = getDismissedToastIds('user-1');
+    expect(ids).toHaveLength(MAX_DISMISSED_TOASTS_STORED);
+    expect(ids[0]).toBe('old-2');
+    expect(ids.slice(-2)).toEqual(['new-1', 'new-2']);
+  });
+
+  it('ignores a stored value that is not a list of ids', () => {
+    localStorage.setItem(KEY('user-1'), '{not json');
+    expect(getDismissedToastIds('user-1')).toEqual([]);
+    localStorage.setItem(KEY('user-1'), '{"a":1}');
+    expect(getDismissedToastIds('user-1')).toEqual([]);
+    localStorage.setItem(KEY('user-1'), '["a",1,null,"b"]');
+    expect(getDismissedToastIds('user-1')).toEqual(['a', 'b']);
+  });
+
+  it('does not throw when the local storage throws', () => {
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('storage unavailable');
     });
-    sessionStorage.setItem(`${UNREAD_TOASTS_SESSION_KEY_PREFIX}-user-1`, 'true');
-    expect(() => clearUnreadToastsShownFlags()).not.toThrow();
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('storage unavailable');
+    });
+    expect(getDismissedToastIds('user-1')).toEqual([]);
+    expect(() => addDismissedToastIds('user-1', ['a'])).not.toThrow();
   });
 });

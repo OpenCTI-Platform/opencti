@@ -90,16 +90,30 @@ export const buildNewsFeedBlogSeeAllUrl = (platformId?: string | null, xtmHubUrl
   return url.toString();
 };
 
-// The unread items already there when the user logs in are toasted once per browser session (tab),
-// the flag of each user is stored under this prefix and is re-armed when the login page is displayed.
-export const UNREAD_TOASTS_SESSION_KEY_PREFIX = 'news-feed-unread-toasts-shown';
+// The ids of the toasts dismissed with "Dismiss all" are stored per user, so an item already dismissed is not
+// toasted again at the next load (reload, new tab, new login) while the new items still are.
+export const DISMISSED_TOASTS_STORAGE_KEY_PREFIX = 'news-feed-dismissed-toasts';
+export const MAX_DISMISSED_TOASTS_STORED = 200;
 
-export const clearUnreadToastsShownFlags = () => {
+const dismissedToastsKey = (userId: string) => `${DISMISSED_TOASTS_STORAGE_KEY_PREFIX}-${userId}`;
+
+// The storage can be unavailable or throw (private mode, blocked storage), the toasts must not depend on it.
+export const getDismissedToastIds = (userId: string): string[] => {
   try {
-    Object.keys(sessionStorage)
-      .filter((key) => key.startsWith(UNREAD_TOASTS_SESSION_KEY_PREFIX))
-      .forEach((key) => sessionStorage.removeItem(key));
+    const parsed: unknown = JSON.parse(localStorage.getItem(dismissedToastsKey(userId)) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
   } catch (_) {
-    // the session storage is unavailable, there is no flag to clear
+    return [];
+  }
+};
+
+// Only the most recent ids are kept, the list must not grow without bound.
+export const addDismissedToastIds = (userId: string, ids: string[]) => {
+  if (ids.length === 0) return;
+  try {
+    const merged = [...new Set([...getDismissedToastIds(userId), ...ids])].slice(-MAX_DISMISSED_TOASTS_STORED);
+    localStorage.setItem(dismissedToastsKey(userId), JSON.stringify(merged));
+  } catch (_) {
+    // nothing to do, the items will be toasted again on the next load
   }
 };

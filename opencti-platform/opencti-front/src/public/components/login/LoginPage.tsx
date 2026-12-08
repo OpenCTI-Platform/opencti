@@ -17,7 +17,6 @@ import { useLoginContext } from './loginContext';
 import AlertMfa from './AlertMfa';
 import { useFormatter } from '../../../components/i18n';
 import ForcePasswordChange from './ForcePasswordChange';
-import { clearUnreadToastsShownFlags } from '../../../utils/NewsFeed';
 
 interface LoginPageProps {
   settings: LoginRootPublicQuery$data['publicSettings'];
@@ -37,11 +36,6 @@ const LoginPage: FunctionComponent<LoginPageProps> = ({ settings }) => {
   const providers = settings.platform_providers;
   const hasAuthForm = providers.filter((p) => p?.type === 'FORM').length > 0;
   const hasConsentMessage = isNotEmptyField(consentMessage);
-
-  // A new login must toast the unread news feed items again, even in a tab where they were already toasted.
-  useEffect(() => {
-    clearUnreadToastsShownFlags();
-  }, []);
 
   useEffect(() => {
     if (loginMessageRef.current) {
