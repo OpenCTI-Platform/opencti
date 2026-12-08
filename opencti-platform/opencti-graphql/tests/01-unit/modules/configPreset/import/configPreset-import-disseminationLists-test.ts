@@ -87,4 +87,13 @@ describe('Dissemination lists import (registry)', () => {
     vi.mocked(importDisseminationList).mockResolvedValueOnce({ status: 'failed', code: 'invalid', reason: 'name: Invalid input', exists: false });
     await expect(family.importer!.apply(context, user, item(), { ...computed, status: 'created' }, ConfigImportMode.Overwrite, plan)).rejects.toThrow('name: Invalid input');
   });
+
+  it('reports the name a copy is actually added as when it differs from the computed one, with the same status', async () => {
+    // An earlier copy computed as "SOC analysts (1)" failed to write: its name stays free on the platform
+    const computedCopy = { ...computed, status: 'created', reason: 'Added as "SOC analysts (2)"' } as ConfigPresetComputedItem;
+    vi.mocked(importDisseminationList).mockResolvedValueOnce({ status: 'created', exists: true, reason: 'Added as "SOC analysts (1)"' });
+    expect(await family.importer!.apply(context, user, item(), computedCopy, ConfigImportMode.Copy, plan)).toEqual({ status: 'created', reason: 'Added as "SOC analysts (1)"' });
+    vi.mocked(importDisseminationList).mockResolvedValueOnce({ status: 'created', exists: true, reason: 'Added as "SOC analysts (2)"' });
+    expect(await family.importer!.apply(context, user, item(), computedCopy, ConfigImportMode.Copy, plan)).toBeUndefined();
+  });
 });
