@@ -15,7 +15,13 @@ import { type EditInput, IngestionAuthType, type IngestionJsonAddInput, JsonMapp
 import * as uriDenyListConfigMock from '../../../../src/config/uriDenyList';
 import * as httpClientModule from '../../../../src/utils/http-client';
 import type { BasicStoreEntityIngestionJson } from '../../../../src/modules/ingestion/ingestion-types';
-import { createJsonMapper, deleteJsonMapper, JSON_MAPPER_TEST_MAX_RECORDS, jsonMapperTest } from '../../../../src/modules/internal/jsonMapper/jsonMapper-domain';
+import {
+  createJsonMapper,
+  deleteJsonMapper,
+  JSON_MAPPER_TEST_MAX_OBJECTS_PER_REPRESENTATION,
+  JSON_MAPPER_TEST_MAX_RECORDS,
+  jsonMapperTest,
+} from '../../../../src/modules/internal/jsonMapper/jsonMapper-domain';
 import type { FileUploadData } from '../../../../src/database/file-storage';
 import { regexpTestData, representationsFormulaMatrix, representationsRegExpr, stixBundleDataFormulaMatrix } from './ingestionManager-testData/ingestion-json-data';
 import { ENTITY_TYPE_MALWARE, ENTITY_TYPE_TOOL } from '../../../../src/schema/stixDomainObject';
@@ -293,6 +299,52 @@ describe('Ingestion Json domain - complex path coverage', async () => {
     expect(result.nbRelationships).toBe(JSON_MAPPER_TEST_MAX_RECORDS);
     expect(parsedObjects).toHaveLength(3 * JSON_MAPPER_TEST_MAX_RECORDS);
     expect(parsedObjects.some((o: any) => o.name === `malware-${JSON_MAPPER_TEST_MAX_RECORDS + 1}`)).toBe(false);
+  });
+
+  it('should bound the relationships of a many-to-many representation in jsonMapperTest', async () => {
+    const recordsPath = '$.objects[*]';
+    // No identifier on from / to: every record links all the sampled malware to all the sampled tools
+    const representations = [
+      {
+        id: 'malware-representation',
+        type: JsonMapperRepresentationType.Entity,
+        target: { entity_type: ENTITY_TYPE_MALWARE, path: recordsPath },
+        identifier: '$.malware',
+        attributes: [{ mode: 'simple', key: 'name', attr_path: { path: '$.malware' } }],
+      },
+      {
+        id: 'tool-representation',
+        type: JsonMapperRepresentationType.Entity,
+        target: { entity_type: ENTITY_TYPE_TOOL, path: recordsPath },
+        identifier: '$.tool',
+        attributes: [{ mode: 'simple', key: 'name', attr_path: { path: '$.tool' } }],
+      },
+      {
+        id: 'malware-uses-every-tool',
+        type: JsonMapperRepresentationType.Relationship,
+        target: { entity_type: 'uses', path: recordsPath },
+        attributes: [
+          { mode: 'base', key: 'from', based_on: { representations: ['malware-representation'] } },
+          { mode: 'base', key: 'to', based_on: { representations: ['tool-representation'] } },
+        ],
+      },
+    ];
+    const records = Array.from({ length: JSON_MAPPER_TEST_MAX_RECORDS + 10 }, (_, index) => ({
+      malware: `malware-${index + 1}`,
+      tool: `tool-${index + 1}`,
+    }));
+    const configuration = JSON.stringify({ name: 'Mapper test many-to-many', representations });
+    const fileUpload: Promise<FileUploadData> = Promise.resolve({
+      createReadStream: () => Readable.from(Buffer.from(JSON.stringify({ objects: records }))),
+      filename: 'many-to-many-test.json',
+      mimeType: 'application/json',
+    });
+
+    const result = await jsonMapperTest(testContext, ADMIN_USER, configuration, fileUpload);
+
+    // Without the per-representation cap, the sample would expand to 50 x 50 relationships
+    expect(result.nbEntities).toBe(2 * JSON_MAPPER_TEST_MAX_RECORDS);
+    expect(result.nbRelationships).toBe(JSON_MAPPER_TEST_MAX_OBJECTS_PER_REPRESENTATION);
   });
 });
 
