@@ -10,6 +10,10 @@ import GraphToolbarOptionsList from './components/GraphToolbarOptionsList';
 
 // The search field of the platform needs the assistant context; a plain field stands for it.
 vi.mock('../SearchInput', () => ({ default: () => <input aria-label="Search" /> }));
+// The panel adding entities to a container queries the platform: only whether it is offered matters here.
+vi.mock('../../private/components/common/containers/ContainerAddStixCoreObjectsInLine', () => ({
+  default: () => <button type="button" aria-label="Add entities" />,
+}));
 
 const viewActions = (): GraphViewActions => ({
   counters: [{ key: 'entities', label: '2 entities', action: 'Select the entities', onSelect: vi.fn() }],
@@ -98,6 +102,21 @@ describe('GraphToolbar', () => {
     );
     const toolbar = screen.getByRole('toolbar', { name: 'Graph toolbar' });
     expect(!!within(toolbar).queryByRole('group', { name: 'Creation and removal' })).toBe(shown);
+  });
+
+  it.each([
+    ['offers', false, true],
+    ['hides', true, false],
+  ])('%s "Add entities" on a container graph the user can change knowledge in, read-only: %s', (_, readOnly, shown) => {
+    testRender(
+      <GraphProvider objects={[]} context="correlation" readOnly={readOnly}>
+        <GraphViewContext.Provider value={viewActions()}>
+          <GraphToolbar entity={{ id: 'report-1', entity_type: 'Report' }} />
+        </GraphViewContext.Provider>
+      </GraphProvider>,
+      { userContext: knowledgeEditor },
+    );
+    expect(!!screen.queryByRole('button', { name: 'Add entities' })).toBe(shown);
   });
 
   it('keeps the workspace tools of an investigation for a user without Create / Update knowledge', () => {

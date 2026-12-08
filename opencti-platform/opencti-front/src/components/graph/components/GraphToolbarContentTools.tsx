@@ -149,7 +149,7 @@ const GraphToolbarContentTools = ({
 
   return (
     <>
-      {entity && context !== 'investigation' && (
+      {entity && context !== 'investigation' && !readOnly && (
         <ContainerAddStixCoreObjectsInLine
           knowledgeGraph={context !== 'correlation'}
           containerId={entity.id}
