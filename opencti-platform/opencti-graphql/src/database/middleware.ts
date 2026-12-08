@@ -858,9 +858,11 @@ const resolveAggregateDistributions = async <T extends { label: string; value: n
   context: AuthContext,
   user: AuthUser,
   data: T[],
+  loadedLabels?: Record<string, BasicStoreEntity>,
 ): Promise<(T & { entity: BasicStoreEntity | null })[]> => {
-  // resolve all of them with system user
-  const allResolveLabels = await elFindByIds<BasicStoreEntity>(context, SYSTEM_USER, data.map((d) => d.label), { toMap: true }) as Record<string, BasicStoreEntity>;
+  // resolve all of them with system user, unless the caller already loaded them
+  const allResolveLabels = loadedLabels
+    ?? await elFindByIds<BasicStoreEntity>(context, SYSTEM_USER, data.map((d) => d.label), { toMap: true }) as Record<string, BasicStoreEntity>;
   // filter out unresolved data (like the SYSTEM user for instance); keep the synthetic 'unknown' bucket
   const filteredData = data.filter((n) => n.label === 'unknown' || isNotEmptyField(allResolveLabels[n.label.toLowerCase()]));
   // entities not granted shall be sent as "restricted" with limited information, all checked at once.
@@ -893,25 +895,32 @@ const convertAggregateDistributions = async (
   limit: number,
   orderingFunction: any,
   distribution: { label: string; value: number }[],
+  loadedLabels?: Record<string, BasicStoreEntity>,
 ): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
   const data = R.take(limit, R.sortWith([orderingFunction(R.prop('value'))])(distribution)) as { label: string; value: number }[];
-  return resolveAggregateDistributions(context, user, data);
+  return resolveAggregateDistributions(context, user, data, loadedLabels);
 };
 // Each entity type has its own Status for a shared template: a distribution on the status counts a template once,
 // under the Status with the highest value, so it shows the template name and color a single time.
-const mergeStatusDistributionsByTemplate = async <T extends { label: string; value: number }>(
+// The buckets are merged before the limit, so a template whose total is high is never cut.
+const convertStatusDistributions = async (
   context: AuthContext,
-  distribution: T[],
-): Promise<T[]> => {
-  const statuses = await elFindByIds<BasicWorkflowStatus>(context, SYSTEM_USER, distribution.map((d) => d.label), { toMap: true }) as Record<string, BasicWorkflowStatus>;
-  const merged = new Map<string, T>();
+  user: AuthUser,
+  limit: number,
+  orderingFunction: any,
+  distribution: { label: string; value: number }[],
+) => {
+  const statusIds = distribution.map((d) => d.label);
+  const statuses = await elFindByIds<BasicWorkflowStatus>(context, SYSTEM_USER, statusIds, { type: ENTITY_TYPE_STATUS, toMap: true }) as Record<string, BasicWorkflowStatus>;
+  const merged = new Map<string, { label: string; value: number }>();
   for (const bucket of [...distribution].sort((a, b) => b.value - a.value)) {
     // the 'unknown' bucket and the deleted statuses have no template: they keep their own entry
     const key = statuses[bucket.label.toLowerCase()]?.template_id ?? bucket.label;
     const current = merged.get(key);
     merged.set(key, current ? { ...current, value: current.value + bucket.value } : bucket);
   }
-  return Array.from(merged.values());
+  const loadedStatuses = statuses as unknown as Record<string, BasicStoreEntity>;
+  return convertAggregateDistributions(context, user, limit, orderingFunction, Array.from(merged.values()), loadedStatuses);
 };
 export const timeSeriesHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { startDate, endDate, interval } = args;
@@ -1478,8 +1487,7 @@ export const distributionEntities = async (
   // Take a maximum amount of distribution depending on the ordering.
   const orderingFunction = order === 'asc' ? R.ascend : R.descend;
   if (field === 'x_opencti_workflow_id') {
-    const statusDistribution = await mergeStatusDistributionsByTemplate(context, distributionData);
-    return convertAggregateDistributions(context, user, limit as number, orderingFunction, statusDistribution);
+    return convertStatusDistributions(context, user, limit as number, orderingFunction, distributionData);
   }
   if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
     if (field.includes(ID_INTERNAL) || field === 'creator_id') {
@@ -1530,8 +1538,7 @@ export const distributionRelations = async (
   // Take a maximum amount of distribution depending on the ordering.
   const orderingFunction = order === 'asc' ? R.ascend : R.descend;
   if (field === 'x_opencti_workflow_id') {
-    const statusDistribution = await mergeStatusDistributionsByTemplate(context, distributionData);
-    return convertAggregateDistributions(context, user, limit as number, orderingFunction, statusDistribution);
+    return convertStatusDistributions(context, user, limit as number, orderingFunction, distributionData);
   }
   if (field.includes(ID_INTERNAL) || field === 'creator_id' || field.includes('author_id')) {
     return convertAggregateDistributions(context, user, limit as number, orderingFunction, distributionData);

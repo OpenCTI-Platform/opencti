@@ -23,7 +23,7 @@ testCreatedCounter.artifact = 5;
 testCreatedCounter['attack-pattern'] = 62;
 // 2 created and deleted by upsert-limit-dates-test
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-testCreatedCounter.campaign = 11; // 2 by the status distribution tests of stixCoreObject-test
+testCreatedCounter.campaign = 12; // 3 by the status distribution tests of stixCoreObject-test
 // 3 created by workflow-closing-reason-test merge and external status write cases
 testCreatedCounter['case-incident'] = 23;
 // 38 case-rfi and 1 case-rft created by the request access workflow tests (requestAccess-test, requestAccess-domain-test, workflow-test)
@@ -232,7 +232,7 @@ testDeletedCounter.artifact = 4;
 // +1 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
 testDeletedCounter['attack-pattern'] = 57;
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter.campaign = 7; // 2 by upsert-limit-dates-test, 2 by the status distribution tests of stixCoreObject-test
+testDeletedCounter.campaign = 8; // 2 by upsert-limit-dates-test, 3 by the status distribution tests of stixCoreObject-test
 // 2 by workflow-closing-reason-test merge and external status write cases, the merged source has no delete event
 testDeletedCounter['case-incident'] = 20;
 // 37 case-rfi and 1 case-rft deleted by the request access workflow tests (1 more case-rfi is merged)
