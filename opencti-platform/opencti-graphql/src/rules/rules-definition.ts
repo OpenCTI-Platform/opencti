@@ -27,6 +27,7 @@ import SightingObservableDefinition from './sighting-observable/SightingObservab
 import ParentTechniqueUseDefinition from './parent-technique-use/ParentTechniqueUseDefinition';
 import VulnerabilitySoftwareToSystemDefinition from './vulnerability-software-to-system/VulnerabilitySoftwareToSystemDefinition';
 import VulnerabilitySoftwareToInfraDefinition from './vulnerability-software-to-infra/VulnerabilitySoftwareToInfraDefinition';
+import AttributionOriginDefinition from './attribution-origin/AttributionOriginDefinition';
 
 export const rule_definitions = [
   AttributedToAttributedDefinition,
@@ -57,5 +58,6 @@ export const rule_definitions = [
   ParentTechniqueUseDefinition,
   VulnerabilitySoftwareToSystemDefinition,
   VulnerabilitySoftwareToInfraDefinition,
+  AttributionOriginDefinition,
 ];
 // endregion

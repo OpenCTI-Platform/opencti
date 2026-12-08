@@ -39,6 +39,7 @@ import { getEntitiesListFromCache } from '../database/cache';
 import { isModuleActivated } from '../database/cluster-module';
 import { publishUserAction } from '../listener/UserActionListener';
 import VulnerabilitySoftwareToInfraRule from '../rules/vulnerability-software-to-infra/VulnerabilitySoftwareToInfraRule';
+import AttributionOriginRule from '../rules/attribution-origin/AttributionOriginRule';
 
 export const RULES_DECLARATION: Array<RuleRuntime> = [
   AttributedToAttributedRule,
@@ -68,6 +69,7 @@ export const RULES_DECLARATION: Array<RuleRuntime> = [
   ParentTechniqueUseRule,
   VulnerabilitySoftwareToSystemRule,
   VulnerabilitySoftwareToInfraRule,
+  AttributionOriginRule,
 ];
 if (DEV_MODE) {
   RULES_DECLARATION.push(RelatedToRelatedRule);
