@@ -266,10 +266,6 @@ export const computeChartDecayAlgoSerie = (computeChartInput: ComputeDecayChartI
         }
         i += 1;
       }
-      if (i === orderedDecayHistoryAsc.length) {
-        const lastHistoryPoint = orderedDecayHistoryAsc[i - 1];
-        scoreInThePast.push({ updated_at: computeChartInput.decayBaseScoreDate, score: lastHistoryPoint.score });
-      }
       unshiftAll(decayData, scoreInThePast);
     }
     return decayData;
