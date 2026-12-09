@@ -114,6 +114,15 @@ const isConfigPresetFileRestricted = (user: AuthUser, filePath: string) => {
   return removeDraftFilePrefix(filePath).startsWith(`${CONFIG_PRESET_STORAGE_PATH}/`) && !isUserHasCapability(user, BYPASS);
 };
 
+// Global workbenches (import/pending, not attached to an entity) and global imports are reserved to users who can ask for imports.
+// `hasEntity` true means the entity access check decides for pending files: only the import/global rule applies.
+const isImportCapabilityRestricted = (user: AuthUser, filePath: string, hasEntity: boolean) => {
+  const path = removeDraftFilePrefix(filePath);
+  const isGlobalImport = path.startsWith(`${IMPORT_STORAGE_PATH}/global`);
+  const isGlobalWorkbench = !hasEntity && path.startsWith(`${IMPORT_STORAGE_PATH}/pending`);
+  return (isGlobalImport || isGlobalWorkbench) && !isUserHasCapability(user, KNOWLEDGE_KNASKIMPORT);
+};
+
 // Staged sync files are only consumed through raw storage calls: no user, system included, can read them
 const isSyncInflightFile = (filePath: string) => {
   return removeDraftFilePrefix(filePath).startsWith(`${SYNC_INFLIGHT_STORAGE_PATH}/`);
@@ -215,7 +224,7 @@ export const loadFile = async (
       throw fileNotFoundError({ filename: fileS3Path });
     }
     // 01.3. Check if user as enough capability to load import/global files
-    if (pathForPermissionChecks.startsWith(`${IMPORT_STORAGE_PATH}/global`) && !isUserHasCapability(user, KNOWLEDGE_KNASKIMPORT)) {
+    if (isImportCapabilityRestricted(user, fileS3Path, true)) {
       if (opts.dontThrow) {
         return undefined;
       }
@@ -257,6 +266,14 @@ export const loadFile = async (
         return undefined;
       }
       throw fileNotFoundError();
+    }
+    // 02.2. Same for the import capability: the path of the document actually found decides, and a workbench
+    // attached to an entity is covered by the entity access check below
+    if (isImportCapabilityRestricted(user, document.internal_id, !!document.metaData?.entity_id)) {
+      if (opts.dontThrow) {
+        return undefined;
+      }
+      throw fileNotFoundError({ filename: fileS3Path });
     }
     // 03. Check if metadata contains an entity_id, we need to check if the user has real access to this instance
     const { metaData } = document;
