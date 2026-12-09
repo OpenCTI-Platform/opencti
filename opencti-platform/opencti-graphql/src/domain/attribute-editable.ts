@@ -6,6 +6,8 @@ import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS } from '../utils
 import type { AuthContext, AuthUser } from '../types/user';
 import { EditOperation, type EditableAttribute, UpdateUse as GqlUpdateUse } from '../generated/graphql';
 import { getSchemaAttributes } from './attribute';
+import { isAbstract } from '../schema/general';
+import { getParentTypes } from '../schema/schemaUtils';
 
 const USES: Record<GqlUpdateUse, UpdateUse> = { [GqlUpdateUse.BulkEdit]: 'bulkEdit' };
 
@@ -81,12 +83,26 @@ export const computeEditableAttributes = (
   });
 };
 
-// An abstract type (Stix-Domain-Object) offers the attributes it registers, carried by all its sub types;
-// an unknown type offers nothing.
+const parentTypesOf = (type: string): string[] => {
+  try {
+    return getParentTypes(type);
+  } catch {
+    return [];
+  }
+};
+
+// An abstract type (Stix-Domain-Object) stands for its concrete sub types: it offers what all of them can update
+export const concreteTypesOf = (type: string, registeredTypes: string[]): string[] => (isAbstract(type)
+  ? registeredTypes.filter((registered) => !isAbstract(registered) && parentTypesOf(registered).includes(type))
+  : [type]);
+
+// An unknown type, or an abstract type without concrete sub type, offers nothing.
 export const getEditableAttributes = async (context: AuthContext, user: AuthUser, entityTypes: string[], use: GqlUpdateUse) => {
   const registeredTypes = schemaAttributesDefinition.getRegisteredTypes();
   if (entityTypes.length === 0 || entityTypes.some((type) => !registeredTypes.includes(type))) return [];
-  const candidatesOfTypes = await Promise.all(entityTypes.map(async (type) => {
+  const concreteTypes = [...new Set(entityTypes.flatMap((type) => concreteTypesOf(type, registeredTypes)))];
+  if (concreteTypes.length === 0) return [];
+  const candidatesOfTypes = await Promise.all(concreteTypes.map(async (type) => {
     // The attributes as exposed to the user (no internal ones), with the mandatory status of the entity settings.
     // Refs and custom fields have no attribute definition: they keep their own inputs.
     const [{ attributes }] = await getSchemaAttributes(context, user, type);

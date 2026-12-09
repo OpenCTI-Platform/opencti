@@ -200,48 +200,8 @@ const notAddableTypes = ['Playbook', 'Label', 'Vocabulary', 'Case-Template', 'De
 const notUpdatableTypes = ['Playbook', 'Label', 'Vocabulary', 'Case-Template', 'Task', 'DeleteOperation', 'InternalFile', 'PublicDashboard', 'Workspace', 'DraftWorkspace', 'Notification'];
 const notScannableTypes = ['Playbook', 'Label', 'Vocabulary', 'Case-Template', 'Task', 'DeleteOperation', 'InternalFile', 'PublicDashboard', 'Workspace', 'DraftWorkspace', 'Notification'];
 const notEnrichableTypes = ['Playbook', 'Label', 'Vocabulary', 'Case-Template', 'Task', 'DeleteOperation', 'InternalFile', 'PublicDashboard', 'Workspace', 'DraftWorkspace', 'Notification'];
-const typesWithScore = [
-  'Malware',
-  'Stix-Cyber-Observable',
-  'Indicator',
-  'Autonomous-System',
-  'Directory',
-  'Domain-Name',
-  'Email-Addr',
-  'Email-Message',
-  'Email-Mime-Part-Type',
-  'StixFile',
-  'X509-Certificate',
-  'IPv4-Addr',
-  'IPv6-Addr',
-  'Mac-Addr',
-  'Mutex',
-  'Network-Traffic',
-  'Process',
-  'Software',
-  'Url',
-  'User-Account',
-  'Windows-Registry-Key',
-  'Windows-Registry-Value-Type',
-  'Cryptographic-Key',
-  'Cryptocurrency-Wallet',
-  'Hostname',
-  'Text',
-  'Credential',
-  'Tracking-Number',
-  'User-Agent',
-  'Bank-Account',
-  'Phone-Number',
-  'Payment-Card',
-  'Media-Content',
-  'Persona',
-  'Threat-Actor-Group',
-  'Intrusion-Set',
-  'Event',
-];
 // Types carrying both the object-assignee and object-participant references
 const typesWithAssigneeAndParticipant = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report', 'Incident'];
-const typesWithDetection = ['Indicator'];
 const typesWithKillChains = ['Indicator'];
 const typesWithIndicatorTypes = ['Indicator'];
 const typesWithPlatforms = ['Indicator'];
@@ -810,8 +770,6 @@ const DataTableToolBar = ({
         const isBoolean = customFieldDefinition?.field_type === 'boolean' || schemaAttribute?.type === 'boolean';
         if (isBoolean && actionInput.type !== 'REMOVE') {
           actionInput = { ...actionInput, values: ['false'] };
-        } else if (value === 'x_opencti_detection') {
-          actionInput = { ...actionInput, values: ['false'] };
         } else if (value === 'password_valid_until') {
           actionInput = { ...actionInput, values: [new Date().toISOString()] };
         } else if (['start_time', 'stop_time'].includes(value) && actionInput.type === 'REMOVE') {
@@ -1375,10 +1333,7 @@ const DataTableToolBar = ({
         },
         ...(actionsInputs[i]?.type === 'REPLACE' ? [
           { label: t_i18n('Author'), value: 'created-by' },
-          { label: t_i18n('Confidence'), value: 'confidence' },
           { label: t_i18n('Description'), value: 'description' },
-          checkTypes(typesWithScore) && { label: t_i18n('Score'), value: 'x_opencti_score' },
-          checkTypes(typesWithDetection) && { label: t_i18n('Detection'), value: 'x_opencti_detection' },
           selectedTypes.length === 1 && !typesWithoutStatus.includes(selectedTypes[0]) && directStatusAllowed && {
             label: t_i18n('Status'),
             value: 'x_opencti_workflow_id',
@@ -1992,16 +1947,6 @@ const DataTableToolBar = ({
             />
           </Combobox>
         );
-      case 'x_opencti_score':
-      case 'confidence':
-        return (
-          <Input
-            disabled={disabled}
-            label={t_i18n('Values')}
-            type="number"
-            onChange={(event) => handleChangeActionInputValuesReplace(i, event)}
-          />
-        );
       case 'killChainPhases':
         return (
           <Combobox
@@ -2040,14 +1985,6 @@ const DataTableToolBar = ({
               listAriaLabel={t_i18n('Values')}
             />
           </Combobox>
-        );
-      case 'x_opencti_detection':
-        return alignedWithInputs(
-          <Switch
-            onCheckedChange={(checked) => handleChangeSwitchInput(i, checked)}
-            name={`actions-${i}-value`}
-            label={t_i18n('Value')}
-          />,
         );
       case 'organizations':
         return (

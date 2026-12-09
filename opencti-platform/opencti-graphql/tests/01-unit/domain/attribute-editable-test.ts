@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeEditableAttributes, type EditableCandidate, isStandardIdSoleField } from '../../../src/domain/attribute-editable';
+import { computeEditableAttributes, concreteTypesOf, type EditableCandidate, isStandardIdSoleField } from '../../../src/domain/attribute-editable';
 import type { AttributeDefinition } from '../../../src/schema/attribute-definition';
 import { EditOperation } from '../../../src/generated/graphql';
 
@@ -70,5 +70,16 @@ describe('isStandardIdSoleField', () => {
     expect(isStandardIdSoleField('Malware', 'name')).toBe(true);
     // Grouping id is name + context + created: the context can be replaced
     expect(isStandardIdSoleField('Grouping', 'context')).toBe(false);
+  });
+});
+
+describe('concreteTypesOf', () => {
+  const registered = ['Stix-Domain-Object', 'Threat-Actor', 'Threat-Actor-Group', 'Threat-Actor-Individual', 'Malware', 'IPv4-Addr'];
+  it('should replace an abstract type by its registered concrete sub types', () => {
+    expect(concreteTypesOf('Threat-Actor', registered)).toEqual(['Threat-Actor-Group', 'Threat-Actor-Individual']);
+    expect(concreteTypesOf('Stix-Domain-Object', registered)).toEqual(['Threat-Actor-Group', 'Threat-Actor-Individual', 'Malware']);
+  });
+  it('should keep a concrete type', () => {
+    expect(concreteTypesOf('Malware', registered)).toEqual(['Malware']);
   });
 });

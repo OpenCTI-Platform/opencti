@@ -35,8 +35,14 @@ describe('editableAttributes resolver', () => {
 
   it('should offer only the attributes common to every type', async () => {
     expect((await editableAttributes(['Incident', 'Case-Incident'])).map((a) => a.name)).not.toContain('severity');
-    // An abstract type offers the attributes it registers, carried by all its sub types
-    expect((await editableAttributes(['Malware', 'Stix-Domain-Object'])).map((a) => a.name)).toEqual(['created', 'confidence']);
     expect(await editableAttributes(['Malware', 'Unknown-Type'])).toEqual([]);
+  });
+
+  it('should offer for an abstract type the attributes common to its concrete sub types', async () => {
+    // Threat-Actor registers no attribute of its own: its sub types (group, individual) all carry these
+    expect((await editableAttributes(['Threat-Actor'])).map((a) => a.name)).toEqual(expect.arrayContaining(['name', 'first_seen', 'goals']));
+    expect((await editableAttributes(['Malware', 'Stix-Domain-Object'])).map((a) => a.name)).toEqual(['created', 'confidence']);
+    // Observables have no confidence: nothing is common to all the core objects
+    expect(await editableAttributes(['Stix-Core-Object'])).toEqual([]);
   });
 });
