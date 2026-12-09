@@ -26,10 +26,8 @@ import './relationsRef/stixMetaObject-registrationRef';
 import './relationsRef/stixCyberObservable-registrationRef';
 // endregion
 // region registration modules, need to be imported before graphql code registration
-import './session/session-presence';
 
 // incomplete modules
 // endregion
 // region graphql registration
-import './session/session-presence-graphql';
 // endregion

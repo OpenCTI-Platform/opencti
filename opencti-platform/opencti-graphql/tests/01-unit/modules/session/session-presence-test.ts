@@ -198,15 +198,14 @@ const listClusterNodes = (...apiEnabledFlags: (boolean | undefined)[]) => {
   vi.mocked(redis.getClusterInstances).mockResolvedValue(nodes as any);
 };
 
-// The definition of the session presence manager, as registered on a node serving the API or not.
+// The definition of the session presence manager, as the session module lists it on a node serving the API or not.
 // The session store and the API flag are read when the module is loaded.
 const loadPresenceManager = async (isApiEnabled: boolean) => {
   vi.resetModules();
   apiEnabled.value = isApiEnabled;
   try {
-    const { registerManager } = await import('../../../../src/manager/managerModule');
-    await import('../../../../src/modules/session/session-presence-manager');
-    const [definition] = vi.mocked(registerManager).mock.lastCall ?? [];
+    const { default: sessionModule } = await import('../../../../src/modules/session/session-module');
+    const [definition] = sessionModule.managers ?? [];
     return { isRunning: definition?.enabledToStart(), isEnabled: definition?.enabled() };
   } finally {
     apiEnabled.value = true;
