@@ -544,7 +544,7 @@ const EntityStixCoreRelationshipsRelationshipsView: FunctionComponent<EntityStix
         />
       ),
     },
-    [nameColumnKey]: { ...nameColumn, percentWidth: 20 },
+    [nameColumnKey]: { ...nameColumn, percentWidth: 24 },
     createdBy: { ...commonColumns.createdBy, percentWidth: 10 },
     creator: { ...commonColumns.creator, percentWidth: 10 },
     start_time: { ...commonColumns.start_time, percentWidth: 8 },
