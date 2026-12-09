@@ -3378,6 +3378,14 @@ export const assertExternalRequestAccessCreateAllowed = async (
  * elDeleteElements' relation cascade, but the WorkflowInstance document itself is a
  * separate entity and would otherwise be left orphaned. No-op if no instance exists.
  */
+/**
+ * True when the workflow of the entity has a transition still running (actions not completed yet).
+ */
+export const hasPendingWorkflowTransition = async (context: AuthContext, user: AuthUser, entityId: string): Promise<boolean> => {
+  const instanceEntity = await findWorkflowInstanceEntity(bypassDraftContext(context), bypassDraftUser(user), entityId);
+  return !!instanceEntity?.pendingTransition;
+};
+
 export const cleanupEntityWorkflow = async (
   context: AuthContext,
   user: AuthUser,

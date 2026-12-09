@@ -68,6 +68,8 @@ export const ACTION_TYPE_RULE_ELEMENT_RESCAN = 'RULE_ELEMENT_RESCAN';
 export const ACTION_TYPE_ENROLL_PLAYBOOK = 'ENROLL_PLAYBOOK';
 export const ACTION_TYPE_REMOVE_CUSTOM_FIELD_VALUES = 'REMOVE_CUSTOM_FIELD_VALUES';
 export const ACTION_TYPE_ADD_RELATED_COVERED_ENTITIES = 'ADD_RELATED_COVERED_ENTITIES';
+// Change of type of one entity in place (opencti#3571), run by the task manager itself
+export const ACTION_TYPE_CHANGE_TYPE = 'CHANGE_TYPE';
 // Internal routing types, never sent by clients: derived from a REPLACE on the workflow status field
 export const ACTION_TYPE_WORKFLOW_BYPASS = 'WORKFLOW_BYPASS';
 export const ACTION_TYPE_WORKFLOW_TRANSITION = 'WORKFLOW_TRANSITION';
@@ -170,7 +172,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       }
     }
     // 2.3. If merge action, the user should have the capability KNOWLEDGE_MERGE
-    const askForMergeAction = actions.filter((a) => a.type === ACTION_TYPE_MERGE).length > 0;
+    const askForMergeAction = actions.filter((a) => a.type === ACTION_TYPE_MERGE || a.type === ACTION_TYPE_CHANGE_TYPE).length > 0;
     if (askForMergeAction) {
       const isMergeActionAuthorized = isUserHasCapability(user, 'KNOWLEDGE_KNUPDATE_KNMERGE');
       if (!isMergeActionAuthorized) {

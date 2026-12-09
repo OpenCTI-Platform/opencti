@@ -1093,6 +1093,7 @@ enum BackgroundTaskActionType {
   ENROLL_PLAYBOOK
   ADD_RELATED_COVERED_ENTITIES
   REMOVE_CUSTOM_FIELD_VALUES
+  CHANGE_TYPE
 }
 enum BackgroundTaskContextType {
   ATTRIBUTE
@@ -15656,7 +15657,7 @@ input StixDomainObjectFileEditInput {
 
 type StixDomainObjectEditMutations {
   delete: ID @auth(for: [KNOWLEDGE_KNUPDATE_KNDELETE])
-  changeType(newType: String!): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
+  changeType(newType: String!): ListTask @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   fieldPatch(input: [EditInput]!, commitMessage: String, references: [String]): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
   contextPatch(input: EditContext): StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])
   contextClean: StixDomainObject @auth(for: [KNOWLEDGE_KNUPDATE])

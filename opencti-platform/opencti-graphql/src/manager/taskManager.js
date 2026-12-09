@@ -22,6 +22,7 @@ import {
   ACTION_TYPE_ADD,
   ACTION_TYPE_ADD_GROUPS,
   ACTION_TYPE_ADD_ORGANIZATIONS,
+  ACTION_TYPE_CHANGE_TYPE,
   ACTION_TYPE_COMPLETE_DELETE,
   ACTION_TYPE_DELETE,
   ACTION_TYPE_ENRICHMENT,
@@ -74,6 +75,7 @@ import { getEntityFromCache } from '../database/cache';
 import { objects as getContainerObjects } from '../domain/container';
 import { doYield } from '../utils/eventloop-utils';
 import { setWorkflowStatus, triggerWorkflowEvent } from '../modules/workflow/domain/workflow-domain';
+import { changeEntityType } from '../database/change-type';
 
 // Task manager responsible to execute long manual tasks
 // Each API will start is task manager.
@@ -160,7 +162,8 @@ const throwErrorInDraftContext = (context, user, actionType) => {
     || actionType === ACTION_TYPE_RULE_CLEAR
     || actionType === ACTION_TYPE_RULE_ELEMENT_RESCAN
     || actionType === ACTION_TYPE_SEND_EMAIL
-    || actionType === ACTION_TYPE_ENROLL_PLAYBOOK) {
+    || actionType === ACTION_TYPE_ENROLL_PLAYBOOK
+    || actionType === ACTION_TYPE_CHANGE_TYPE) {
     throw FunctionalError('Cannot execute this task type in draft', { actionType });
   }
 };
@@ -690,6 +693,42 @@ export const workflowTransitionOperationCallback = (context, user, task, operati
   });
 };
 
+// Change of type: run here, not by the workers. The progress counts the relations to convert, so it moves
+// while a heavy entity is processed. A failure is listed as a work error.
+export const changeTypeOperationCallback = (context, user, task, operations) => {
+  const { values, options } = operations[0].context;
+  const [toType] = values;
+  let appliedCount = 0;
+  const errors = [];
+  const callback = async (elements) => {
+    for (let index = 0; index < elements.length; index += 1) {
+      const element = elements[index];
+      const fromType = options?.fromType ?? element.entity_type;
+      try {
+        await changeEntityType(context, user, element.internal_id, { fromType, toType }, async ({ processed, expected }) => {
+          await updateTask(context, task.id, { task_processed_number: processed, task_expected_number: expected });
+        });
+      } catch (error) {
+        logApp.error('[OPENCTI-MODULE][TASK-MANAGER] Change of type error', { cause: error, id: element.internal_id, fromType, toType });
+        errors.push({ error: error.message, source: element.internal_id });
+      }
+      appliedCount += 1;
+    }
+  };
+  callback.reportOnWork = async () => {
+    if (!task.work_id) return;
+    if (appliedCount === 0) {
+      await updateProcessedTime(context, user, task.work_id, 'No element to process');
+      return;
+    }
+    await updateExpectationsNumber(context, user, task.work_id, appliedCount);
+    for (let index = 0; index < appliedCount; index += 1) {
+      await reportExpectation(context, user, task.work_id, errors[index]);
+    }
+  };
+  return callback;
+};
+
 const computeOperationCallback = async (context, user, task, actionType, operations) => {
   // Handle specific case of adding elements in container
   if (actionType === 'KNOWLEDGE_CONTAINER') {
@@ -712,6 +751,9 @@ const computeOperationCallback = async (context, user, task, actionType, operati
   }
   if (actionType === ACTION_TYPE_WORKFLOW_TRANSITION) {
     return workflowTransitionOperationCallback(context, user, task, operations);
+  }
+  if (actionType === ACTION_TYPE_CHANGE_TYPE) {
+    return changeTypeOperationCallback(context, user, task, operations);
   }
   // Handle specific sharing operation, as container must share inner object
   if (isShareAction(actionType) || isUnshareAction(actionType)) {
