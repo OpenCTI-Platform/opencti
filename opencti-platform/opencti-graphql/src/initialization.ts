@@ -4,7 +4,7 @@ import semver from 'semver';
 import { elUpdateIndicesMappings, ES_INIT_MAPPING_MIGRATION, ES_IS_INIT_MIGRATION, initializeSchema } from './database/engine';
 import { initializeBucket } from './database/raw-file-storage';
 import { enforceQueuesConsistency, initializeInternalQueues } from './modules/connector/connector-rabbitmq';
-import { ENABLED_FEATURE_FLAGS, GRAPHQL_SECURE_BY_DEFAULT, logApp, PLATFORM_VERSION, TLS_REJECT_UNAUTHORIZED } from './config/conf';
+import { CASE_NUMBERING_FEATURE_FLAG, ENABLED_FEATURE_FLAGS, GRAPHQL_SECURE_BY_DEFAULT, isFeatureEnabled, logApp, PLATFORM_VERSION, TLS_REJECT_UNAUTHORIZED } from './config/conf';
 import { initDefaultNotifiers } from './modules/notifier/notifier-domain';
 import { ENTITY_TYPE_MIGRATION_STATUS, ENTITY_TYPE_SETTINGS } from './schema/internalObject';
 import { applyMigration, lastAvailableMigrationTime } from './database/migration';
@@ -16,6 +16,7 @@ import { initDecayRules } from './modules/decayRule/decayRule-domain';
 import { initManagerConfigurations } from './modules/managerConfiguration/managerConfiguration-domain';
 import { initializeData, patchPlatformId } from './database/data-initialization';
 import { initExclusionListCache } from './database/exclusionListCache';
+import { initShortIdSequences } from './database/short-id';
 import { initFintelTemplates } from './modules/fintelTemplate/fintelTemplate-domain';
 import { initLockedUserEmailTemplate } from './modules/emailTemplate/emailTemplate-domain';
 import { lockResources } from './lock/master-lock';
@@ -174,6 +175,9 @@ const platformInit = async (withMarkings = true) => {
     // New and existing platforms: the built-in template of the local authentication lockout emails
     await initLockedUserEmailTemplate(context);
     await initExclusionListCache();
+    if (isFeatureEnabled(CASE_NUMBERING_FEATURE_FLAG)) {
+      await initShortIdSequences(context);
+    }
 
     // Authentication
     await initializeAuthenticationProviders(context);
