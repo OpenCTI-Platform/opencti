@@ -83,8 +83,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 2 created and deleted by form-submission-test (a verified form import, an existing one left as it is),
 // 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown), and 5 by ingestionDeduplication-domain-test,
 // and 2 by upsert-limit-dates-test
-// Includes 18 created and deleted by pir-apply-decisions-test
-testCreatedCounter.malware = 151; // and 2 by the request access workflow tests
+// Includes 61 created and deleted by pir-apply-decisions-test
+testCreatedCounter.malware = 194; // and 2 by the request access workflow tests
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -287,8 +287,8 @@ testDeletedCounter['mac-addr'] = 1;
 testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test, and 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 5 by ingestionDeduplication-domain-test, and 2 by upsert-limit-dates-test
-// Includes 18 created and deleted by pir-apply-decisions-test
-testDeletedCounter.malware = 124; // and 2 by the request access workflow tests
+// Includes 61 created and deleted by pir-apply-decisions-test
+testDeletedCounter.malware = 167; // and 2 by the request access workflow tests
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;

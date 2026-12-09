@@ -38,6 +38,9 @@ export interface PirDecisionWritePlan {
   unchanged: string[];
   // Entities with no relationship and nothing stored: nothing to do.
   noops: string[];
+  // In-pir relationships of an entity beyond its first one (two flagged entities merged, for instance), deleted:
+  // an entity keeps one relationship at most.
+  duplicates: BasicStoreRelationPir[];
 }
 
 /**
@@ -154,14 +157,15 @@ export const chunkPirDecisionInputs = (
  *
  * @param pir The PIR the entries are for.
  * @param entries The entries, one per entity.
- * @param current The stored in-pir relationships, by id of the entity.
+ * @param current The stored in-pir relationships, by id of the entity: the first one is kept, the others are
+ * duplicates to delete.
  * @param sources The loaded sources, by id of the entity.
- * @returns The creations, updates, deletions, cleanups, and the entities left untouched.
+ * @returns The creations, updates, deletions, cleanups, duplicates, and the entities left untouched.
  */
 export const planPirDecisionWrites = (
   pir: BasicStoreEntityPir,
   entries: PirDecisionInput[],
-  current: Map<string, BasicStoreRelationPir>,
+  current: Map<string, BasicStoreRelationPir[]>,
   sources: Map<string, BasicStoreObject>,
 ): PirDecisionWritePlan => {
   const plan: PirDecisionWritePlan = {
@@ -171,10 +175,14 @@ export const planPirDecisionWrites = (
     cleanups: [],
     unchanged: [],
     noops: [],
+    duplicates: [],
   };
 
   entries.forEach((entry) => {
-    const relation = current.get(entry.sourceId);
+    const [relation, ...duplicates] = current.get(entry.sourceId) ?? [];
+    // Deleted whatever the entry: the relationship kept is enough to apply it.
+    plan.duplicates.push(...duplicates);
+
     const source = sources.get(entry.sourceId);
     const replacing: PirExplanation[] = entry.explanations.map((explanation) => ({
       criterion: { id: explanation.criterion_id },
@@ -213,6 +221,7 @@ export const planPirDecisionWrites = (
       : !info;
     const sameState = arePirExplanationsUnchanged(relation.pir_explanation, explanations)
       && relation.pir_score === score
+      && duplicates.length === 0
       && refCount === 1
       && sameInformation;
 
