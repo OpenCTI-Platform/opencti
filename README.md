@@ -183,7 +183,7 @@ docker compose up -d
 Open http://localhost:8080 and sign in with the admin account of `.env`. The stack also starts XTM One next to OpenCTI.
 
 - **Docker**: [`opencti/platform`](https://hub.docker.com/r/opencti/platform), one tag per [release](https://github.com/OpenCTI-Platform/opencti/releases).
-- **Helm and Terraform**: [installation guide](https://filigran.io/docs/deploy/install/docker-compose/).
+- **Helm and Terraform**: [deployment guides](https://filigran.io/docs/deploy/).
 - **Demonstration**: [demo.opencti.io](https://demo.opencti.io), reset every night on reference data.
 
 ## Editions
