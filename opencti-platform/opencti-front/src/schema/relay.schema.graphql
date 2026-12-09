@@ -1382,6 +1382,7 @@ interface Case implements BasicObject & Container & StixCoreObject & StixDomainO
   x_opencti_graph_data: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -1468,6 +1469,7 @@ type CaseIncident implements BasicObject & Case & Container & StixCoreObject & S
   x_opencti_graph_data: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -1613,6 +1615,7 @@ type CaseRfi implements BasicObject & Case & Container & StixCoreObject & StixDo
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
   x_opencti_request_access: String
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
   x_opencti_workflow_id: String
 }
@@ -1757,6 +1760,7 @@ type CaseRft implements BasicObject & Case & Container & StixCoreObject & StixDo
   x_opencti_graph_data: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -2771,6 +2775,7 @@ interface Container {
   x_opencti_closing_reason: String
   x_opencti_graph_data: String
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -5339,6 +5344,7 @@ type Feedback implements BasicObject & Case & Container & StixCoreObject & StixD
   x_opencti_graph_data: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -5869,6 +5875,7 @@ type Grouping implements BasicObject & Container & StixCoreObject & StixDomainOb
   x_opencti_graph_data: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -6652,6 +6659,7 @@ type Incident implements BasicObject & StixCoreObject & StixDomainObject & StixO
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
   x_opencti_score: Int
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -10335,6 +10343,7 @@ type Note implements BasicObject & Container & StixCoreObject & StixDomainObject
   x_opencti_graph_data: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -10632,6 +10641,7 @@ type ObservedData implements BasicObject & Container & StixCoreObject & StixDoma
   x_opencti_graph_data: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -10817,6 +10827,7 @@ type Opinion implements BasicObject & Container & StixCoreObject & StixDomainObj
   x_opencti_graph_data: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -12923,6 +12934,7 @@ type Report implements BasicObject & Container & StixCoreObject & StixDomainObje
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
   x_opencti_reliability: String
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 
@@ -16038,6 +16050,7 @@ type Task implements BasicObject & Container & StixCoreObject & StixDomainObject
   x_opencti_graph_data: String
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
+  x_opencti_short_id: String
   x_opencti_stix_ids: [StixId]
 }
 

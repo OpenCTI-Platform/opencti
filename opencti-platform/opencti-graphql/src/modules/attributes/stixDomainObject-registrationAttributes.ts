@@ -20,6 +20,8 @@ import {
   xOpenctiAliases,
   xOpenctiModifiedAt,
   xOpenctiReliability,
+  xOpenctiShortId,
+  xOpenctiShortIdSequence,
 } from '../../schema/attribute-definition';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { ABSTRACT_STIX_DOMAIN_OBJECT, ENTITY_TYPE_CONTAINER, ENTITY_TYPE_IDENTITY, ENTITY_TYPE_LOCATION, ENTITY_TYPE_THREAT_ACTOR } from '../../schema/general';
@@ -136,7 +138,10 @@ const stixDomainObjectLocationAttributes: Array<AttributeDefinition> = [
 ];
 schemaAttributesDefinition.registerAttributes(ENTITY_TYPE_LOCATION, stixDomainObjectLocationAttributes);
 
-const stixDomainObjectContainerAttributes: Array<AttributeDefinition> = [];
+const stixDomainObjectContainerAttributes: Array<AttributeDefinition> = [
+  xOpenctiShortId,
+  xOpenctiShortIdSequence,
+];
 schemaAttributesDefinition.registerAttributes(ENTITY_TYPE_CONTAINER, stixDomainObjectContainerAttributes);
 
 const stixDomainObjectsAttributes: { [k: string]: Array<AttributeDefinition<any>> } = {
@@ -323,6 +328,8 @@ const stixDomainObjectsAttributes: { [k: string]: Array<AttributeDefinition<any>
     { name: 'first_seen', label: 'First seen', type: 'date', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
     { name: 'last_seen', label: 'Last seen', type: 'date', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
     { name: 'objective', label: 'Objective', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
+    xOpenctiShortId,
+    xOpenctiShortIdSequence,
   ],
 };
 R.forEachObjIndexed((value, key) => schemaAttributesDefinition.registerAttributes(key as string, value), stixDomainObjectsAttributes);

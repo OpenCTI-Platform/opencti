@@ -101,6 +101,7 @@ type Grouping implements BasicObject & StixObject & StixCoreObject & StixDomainO
     objectParticipant: [Participant!]
     avatar: OpenCtiFile
     # Container
+    x_opencti_short_id: String @ff(flags: ["CASE_NUMBERING"], softFail: true)
     authorized_members: [MemberAccess!]
     authorized_members_activation_date: DateTime
     currentUserAccessRight: String
