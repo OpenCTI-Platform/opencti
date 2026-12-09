@@ -240,7 +240,9 @@ Only the literal boolean `true` disables the check: passing the string `"true"` 
 
 ##### Nonce mismatch alerting
 
-Each OIDC callback whose state parameter does not match the session nonce produces a `warn`-level `Nonce mismatch in OIDC state parameter` entry in the authentication logs. These mismatches are expected on stale or reused OIDC redirects and on back-button retries, but a sudden burst against a single provider is one of the earliest signals of a login CSRF attempt. Monitoring on this entry at `warn` level routes it through typical SIEM pipelines without polluting the `info` stream.
+OpenCTI emits the `warn`-level `Nonce mismatch in OIDC state parameter` log entry when the OIDC callback's state nonce does not match the session nonce that OpenCTI itself stored at the start of the flow. Isolated mismatches are expected on stale or reused OIDC redirects and on back-button retries, but a sudden burst against a single provider is one of the earliest signals of a login CSRF attempt.
+
+This log entry does not cover every tampered callback: openid-client v6 validates the stored `state` and `nonce` inside `authorizationCodeGrant` before the OpenCTI verify callback runs, so callbacks whose state or nonce values are replayed or swapped at the upstream layer are rejected with an error that flows through the strategy's error handler and ultimately ends up in the browser cookie error channel, not in this specific log line. A complete alerting posture therefore monitors both this `warn` line and the authentication-strategy error path.
 
 ##### ID token signing algorithm pinning
 
