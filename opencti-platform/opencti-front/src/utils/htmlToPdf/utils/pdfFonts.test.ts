@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectLanguage, FONTS } from './pdfFonts';
+import { detectLanguage, FONTS, setArabicFontRuns } from './pdfFonts';
 
 describe('Utils: detectLanguage', () => {
   it.each([
@@ -16,6 +16,10 @@ describe('Utils: detectLanguage', () => {
     expect(detectLanguage('<p>APT28 used 10.0.0.1 and example.com</p>')).toBe('Roboto');
   });
 
+  it('ignores a byte order mark in Cyrillic content', () => {
+    expect(detectLanguage('<p>\uFEFFОтчёт APT28</p>')).toBe('Roboto');
+  });
+
   it('keeps the CJK fonts for Japanese and Korean content', () => {
     expect(detectLanguage('<p>報告書</p>')).toBe('NotoSansJp');
     expect(detectLanguage('<p>보고서</p>')).toBe('NotoSansKr');
@@ -25,5 +29,27 @@ describe('Utils: detectLanguage', () => {
 describe('Utils: FONTS', () => {
   it('defines every style for the Arabic-script font, since pdfmake throws on a missing one', () => {
     expect(Object.keys(FONTS.Vazirmatn).sort()).toEqual(['bold', 'bolditalics', 'italics', 'normal']);
+  });
+});
+
+describe('Utils: setArabicFontRuns', () => {
+  it('preserves Cyrillic and existing markup in mixed Arabic and Cyrillic content', () => {
+    const html = '<td><strong>تَقْرِير APT28 (ФСБ)</strong></td>';
+    const table = '<table><tbody><tr>' + html + '</tr></tbody></table>';
+    expect(detectLanguage(table)).toBe('Roboto');
+    const rendered = setArabicFontRuns(table, 'Roboto');
+    const container = document.createElement('div');
+    container.innerHTML = rendered;
+    expect(container.querySelector('td > strong')?.textContent).toBe('تَقْرِير APT28 (ФСБ)');
+    expect(container.querySelector('strong > span')?.textContent).toBe('تَقْرِير');
+    expect(container.querySelector('strong > span')?.getAttribute('data-pdfmake')).toBe('{"font":"Vazirmatn"}');
+    expect(container.querySelector('strong')?.lastChild?.textContent).toBe(' APT28 (ФСБ)');
+  });
+
+  it('keeps Persian joiners in a single font run beside CJK text', () => {
+    const html = '<p>報告 می‌شود</p>';
+    const container = document.createElement('div');
+    container.innerHTML = setArabicFontRuns(html, detectLanguage(html));
+    expect(container.querySelector('p > span')?.textContent).toBe('می‌شود');
   });
 });

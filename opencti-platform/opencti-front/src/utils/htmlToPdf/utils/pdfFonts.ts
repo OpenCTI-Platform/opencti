@@ -1,4 +1,5 @@
 import { APP_BASE_PATH } from '../../../relay/environment';
+import { parseInertHtml } from './inertHtml';
 
 const { protocol, hostname, port } = window.location;
 const url = `${protocol}//${hostname}:${port || ''}`;
@@ -43,12 +44,45 @@ export const FONTS = {
 
 const isJapanese = (htmlData: string) => /[\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\uFF00-\uFFEF\u4E00-\u9FAF\u3400-\u4DBF]/.test(htmlData);
 const isKorean = (htmlData: string) => /[\u1100-\u11FF\u3130-\u318F\uAC00-\uD7AF]/.test(htmlData);
-// Arabic script (Arabic, Persian, Urdu, Pashto, Kurdish...): the Arabic blocks and presentation forms.
-const isArabicScript = (htmlData: string) => /[\u0600-\u06FF\u0750-\u077F\u0870-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/.test(htmlData);
+// Script_Extensions includes Arabic marks and presentation forms, but excludes U+FEFF.
+const arabicScript = /\p{Script_Extensions=Arabic}/u;
+const arabicRuns = /[\p{Script_Extensions=Arabic}\u200C\u200D]+/gu;
+const cyrillicScript = /\p{Script=Cyrillic}/u;
 
 export const detectLanguage = (htmlData: string) => {
   if (isJapanese(htmlData)) return 'NotoSansJp';
   if (isKorean(htmlData)) return 'NotoSansKr';
-  if (isArabicScript(htmlData)) return 'Vazirmatn';
+  if (arabicScript.test(htmlData) && !cyrillicScript.test(htmlData)) return 'Vazirmatn';
   return 'Roboto';
+};
+
+/** Keep the default font for surrounding text and apply Vazirmatn to complete Arabic runs. */
+export const setArabicFontRuns = (html: string, defaultFont: string) => {
+  if (defaultFont === 'Vazirmatn' || !arabicScript.test(html)) return html;
+
+  const container = parseInertHtml(html);
+  const doc = container.ownerDocument;
+  const walker = doc.createTreeWalker(container, NodeFilter.SHOW_TEXT);
+  const textNodes: Text[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest('script, style, textarea') && arabicScript.test(node.textContent ?? '')) {
+      textNodes.push(node as Text);
+    }
+  }
+  for (const node of textNodes) {
+    const fragment = doc.createDocumentFragment();
+    let offset = 0;
+    for (const match of node.data.matchAll(arabicRuns)) {
+      if (!arabicScript.test(match[0])) continue;
+      fragment.append(node.data.slice(offset, match.index));
+      const run = doc.createElement('span');
+      run.setAttribute('data-pdfmake', JSON.stringify({ font: 'Vazirmatn' }));
+      run.textContent = match[0];
+      fragment.append(run);
+      offset = match.index + match[0].length;
+    }
+    fragment.append(node.data.slice(offset));
+    node.replaceWith(fragment);
+  }
+  return container.innerHTML;
 };
