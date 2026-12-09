@@ -8,7 +8,7 @@ import { APP_BASE_PATH } from '../../relay/environment';
 import { capitalizeWords } from '../String';
 import logoWhite from '../../static/images/logo_text_white.png';
 import { getBase64ImageFromURL, isImageFromUrlSvg } from '../Image';
-import { FONTS, detectLanguage } from './utils/pdfFonts';
+import { FONTS, detectLanguage, setArabicFontRuns } from './utils/pdfFonts';
 import determineOrientation from './utils/pdfOrientation';
 import setImagesWidth from './utils/pdfImageWidth';
 import setTableFullWidth, { defaultTableLayout, getMaxTableColumnCount, VERY_WIDE_TABLE_COLUMN_THRESHOLD, WIDE_TABLE_COLUMN_THRESHOLD } from './utils/pdfTableWidth';
@@ -89,9 +89,9 @@ export const htmlToPdf = (
   const selectedFont = detectLanguage(htmlData);
 
   // Transform html string into a JS object that lib pdfmake can understand.
-  const pdfMakeObject = htmlToPdfmake(htmlData, {
+  const pdfMakeObject = htmlToPdfmake(setArabicFontRuns(htmlData, selectedFont), {
     imagesByReference: true,
-    ignoreStyles: ['font-family'], // Ignoring fonts to force Roboto later.
+    ignoreStyles: ['font-family'], // Use the exporter's default and explicit script font runs.
     defaultStyles: {
       th: { bold: true, fillColor: '', font: selectedFont },
       td: { font: selectedFont },
@@ -236,10 +236,10 @@ export const htmlToPdfReport = async (
   const selectedFont = detectLanguage(htmlData);
 
   // Transform html string into a JS object that lib pdfmake can understand.
-  const pdfMakeObject = htmlToPdfmake(htmlData, {
+  const pdfMakeObject = htmlToPdfmake(setArabicFontRuns(htmlData, selectedFont), {
     removeExtraBlanks: true,
     imagesByReference: true,
-    ignoreStyles: ['font-family'], // Ignoring fonts to force Roboto later.
+    ignoreStyles: ['font-family'], // Use the exporter's default and explicit script font runs.
     defaultStyles: {
       h1: { margin: [0, 20, 0, 10], color: DARK, fontSize: 32 },
       h2: { margin: [0, 20, 0, 10], color: DARK, fontSize: 28 },
