@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { ADMIN_USER, AMBER_GROUP, USER_EDITOR, USER_SECURITY } from '../../utils/testQuery';
+import { ADMIN_USER, AMBER_GROUP, testContext, USER_EDITOR, USER_PARTICIPATE, USER_SECURITY } from '../../utils/testQuery';
 import { queryAsAdmin } from '../../utils/testQueryHelper';
 import { EVENT_TYPE_CREATE } from '../../../src/database/utils';
 import { queryAsUser, queryAsUserIsExpectedForbidden } from '../../utils/testQueryHelper';
 import { authorizedMembers } from '../../../src/schema/attribute-definition';
+import { storeLoadById } from '../../../src/database/middleware-loader';
+import { ENTITY_TYPE_TRIGGER } from '../../../src/modules/notification/notification-types';
 
 const LIST_TRIGGERS_KNOWLEDGE_QUERY = gql`
     query triggersKnowledge(
@@ -508,5 +510,129 @@ describe('Trigger activity resolver standard behavior', () => {
     // Verify there is no activity triggers
     const queryResult = await queryAsUser(USER_SECURITY, { query: LIST_TRIGGERS_ACTIVITY_QUERY, variables: { first: 10 } });
     expect(queryResult.data.triggersActivity.edges.length).toEqual(0);
+  });
+});
+
+describe('Trigger edition and deletion restrictions', () => {
+  let participateLiveId;
+  let participateDigestId;
+  let activityLiveId;
+  const loadTrigger = (id) => storeLoadById(testContext, ADMIN_USER, id, ENTITY_TYPE_TRIGGER);
+
+  it('participate user should create a live trigger and a digest for itself', async () => {
+    const live = await queryAsUser(USER_PARTICIPATE, {
+      query: CREATE_TRIGGER_KNOWLEDGE_LIVE_QUERY,
+      variables: { input: { name: 'participate live trigger', description: '', event_types: [EVENT_TYPE_CREATE], notifiers: [], instance_trigger: false } },
+    });
+    participateLiveId = live.data.triggerKnowledgeLiveAdd.id;
+    const digest = await queryAsUser(USER_PARTICIPATE, {
+      query: CREATE_TRIGGER_KNOWLEDGE_DIGEST_QUERY,
+      variables: { input: { name: 'participate digest', description: '', trigger_ids: [participateLiveId], period: 'hour', trigger_time: '', notifiers: [] } },
+    });
+    participateDigestId = digest.data.triggerKnowledgeDigestAdd.id;
+    const activity = await queryAsUser(USER_SECURITY, {
+      query: CREATE_TRIGGER_ACTIVITY_LIVE_QUERY,
+      variables: { input: { name: 'activity trigger for restrictions', description: '', notifiers: ['f4ee7b33-006a-4b0d-b57d-411ad288653d'], recipients: [USER_SECURITY.id] } },
+    });
+    activityLiveId = activity.data.triggerActivityLiveAdd.id;
+  });
+  it('participate user should not patch the attributes that define the scope, type or recipients of its trigger', async () => {
+    const refusedInputs = [
+      { key: 'trigger_scope', value: ['activity'] },
+      { key: 'trigger_type', value: ['digest'] },
+      { key: authorizedMembers.name, value: [{ id: USER_EDITOR.id, access_right: 'view' }, { id: USER_PARTICIPATE.id, access_right: 'admin' }] },
+      { key: 'authorized_authorities', value: ['SETTINGS_SECURITYACTIVITY'] },
+      { key: 'recipients', value: [USER_EDITOR.id] },
+    ];
+    for (let i = 0; i < refusedInputs.length; i += 1) {
+      await queryAsUserIsExpectedForbidden(USER_PARTICIPATE, {
+        query: UPDATE_TRIGGER_KNOWLEDGE_QUERY,
+        variables: { id: participateLiveId, input: refusedInputs[i] },
+      }, `${refusedInputs[i].key} patch should be refused`);
+    }
+    // A refused key refuses the whole input
+    await queryAsUserIsExpectedForbidden(USER_PARTICIPATE, {
+      query: UPDATE_TRIGGER_KNOWLEDGE_QUERY,
+      variables: { id: participateLiveId, input: [{ key: 'name', value: ['renamed'] }, { key: 'trigger_scope', value: ['activity'] }] },
+    });
+    const trigger = await loadTrigger(participateLiveId);
+    expect(trigger.name).toEqual('participate live trigger');
+    expect(trigger.trigger_scope).toEqual('knowledge');
+    expect(trigger.trigger_type).toEqual('live');
+    expect(trigger.restricted_members).toEqual([{ id: USER_PARTICIPATE.id, access_right: 'admin' }]);
+    expect(trigger.authorized_authorities).toEqual(['SETTINGS_SET_ACCESSES', 'VIRTUAL_ORGANIZATION_ADMIN']);
+  });
+  it('participate user should still edit the editable attributes of its live trigger', async () => {
+    const queryResult = await queryAsUser(USER_PARTICIPATE, {
+      query: UPDATE_TRIGGER_KNOWLEDGE_QUERY,
+      variables: { id: participateLiveId, input: [{ key: 'name', value: ['participate live trigger - updated'] }, { key: 'instance_trigger', value: [false] }] },
+    });
+    expect(queryResult.data.triggerKnowledgeFieldPatch.name).toEqual('participate live trigger - updated');
+  });
+  it('participate user should still edit its digest, including its triggers', async () => {
+    const editInputs = [
+      { key: 'trigger_ids', value: [participateLiveId] },
+      { key: 'period', value: ['day'] },
+      { key: 'trigger_time', value: ['09:00:00.000Z'] },
+    ];
+    for (let i = 0; i < editInputs.length; i += 1) {
+      const queryResult = await queryAsUser(USER_PARTICIPATE, {
+        query: UPDATE_TRIGGER_KNOWLEDGE_QUERY,
+        variables: { id: participateDigestId, input: editInputs[i] },
+      });
+      expect(queryResult.errors, `${editInputs[i].key} patch should succeed`).toBeUndefined();
+    }
+    const digest = await loadTrigger(participateDigestId);
+    expect(digest.trigger_ids).toEqual([participateLiveId]);
+    expect(digest.period).toEqual('day');
+    expect(digest.trigger_time).toEqual('09:00:00.000Z');
+  });
+  it('should an activity trigger not be edited or deleted through the knowledge mutations', async () => {
+    await queryAsUserIsExpectedForbidden(USER_SECURITY, {
+      query: UPDATE_TRIGGER_KNOWLEDGE_QUERY,
+      variables: { id: activityLiveId, input: { key: 'name', value: ['renamed through knowledge'] } },
+    });
+    await queryAsUserIsExpectedForbidden(USER_SECURITY, {
+      query: DELETE_TRIGGER_KNOWLEDGE_QUERY,
+      variables: { id: activityLiveId },
+    });
+    const trigger = await loadTrigger(activityLiveId);
+    expect(trigger.name).toEqual('activity trigger for restrictions');
+  });
+  it('should a knowledge trigger not be edited or deleted through the activity mutations', async () => {
+    await queryAsUserIsExpectedForbidden(USER_SECURITY, {
+      query: UPDATE_TRIGGER_ACTIVITY_QUERY,
+      variables: { id: participateLiveId, input: { key: 'name', value: ['renamed through activity'] } },
+    });
+    await queryAsUserIsExpectedForbidden(USER_SECURITY, {
+      query: DELETE_TRIGGER_ACTIVITY_QUERY,
+      variables: { id: participateLiveId },
+    });
+  });
+  it('security user should change the recipients of an activity trigger only through recipients', async () => {
+    await queryAsUserIsExpectedForbidden(USER_SECURITY, {
+      query: UPDATE_TRIGGER_ACTIVITY_QUERY,
+      variables: { id: activityLiveId, input: { key: authorizedMembers.name, value: [{ id: USER_EDITOR.id, access_right: 'admin' }] } },
+    });
+    await queryAsUserIsExpectedForbidden(USER_SECURITY, {
+      query: UPDATE_TRIGGER_ACTIVITY_QUERY,
+      variables: { id: activityLiveId, input: { key: 'authorized_authorities', value: ['KNOWLEDGE'] } },
+    });
+    const queryResult = await queryAsUser(USER_SECURITY, {
+      query: UPDATE_TRIGGER_ACTIVITY_QUERY,
+      variables: { id: activityLiveId, input: { key: 'recipients', value: [USER_SECURITY.id, USER_EDITOR.id] } },
+    });
+    expect(queryResult.errors).toBeUndefined();
+    const trigger = await loadTrigger(activityLiveId);
+    expect(trigger.restricted_members).toEqual([{ id: USER_SECURITY.id, access_right: 'view' }, { id: USER_EDITOR.id, access_right: 'view' }]);
+    expect(trigger.authorized_authorities).toEqual(['SETTINGS_SECURITYACTIVITY']);
+  });
+  it('should delete the triggers through the mutations of their scope', async () => {
+    await queryAsUser(USER_PARTICIPATE, { query: DELETE_TRIGGER_KNOWLEDGE_QUERY, variables: { id: participateDigestId } });
+    await queryAsUser(USER_PARTICIPATE, { query: DELETE_TRIGGER_KNOWLEDGE_QUERY, variables: { id: participateLiveId } });
+    await queryAsUser(USER_SECURITY, { query: DELETE_TRIGGER_ACTIVITY_QUERY, variables: { id: activityLiveId } });
+    expect(await loadTrigger(participateDigestId)).toBeFalsy();
+    expect(await loadTrigger(participateLiveId)).toBeFalsy();
+    expect(await loadTrigger(activityLiveId)).toBeFalsy();
   });
 });
