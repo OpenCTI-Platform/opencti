@@ -229,7 +229,34 @@ def _tactics_to_kill_chain_phases(proc: Dict) -> None:
     proc["kill_chain_phases"] = deduplicated
 
 
-def _fill_fingerprint(proc: Dict) -> None:
+def _attack_pattern_mitre_ids(objects: List[Dict]) -> Dict[str, str]:
+    """Map each attack pattern of the bundle to its ATT&CK id (T1003)."""
+    mitre_ids = {}
+    for o in objects:
+        if o.get("type") != "attack-pattern":
+            continue
+        mitre_id = o.get("x_mitre_id")
+        if not mitre_id:
+            mitre_id = next(
+                (
+                    ref.get("external_id")
+                    for ref in o.get("external_references") or []
+                    if ref.get("source_name") == MITRE_ATTACK_KILL_CHAIN
+                    and ref.get("external_id")
+                ),
+                None,
+            )
+        if mitre_id:
+            mitre_ids[o["id"]] = mitre_id
+    return mitre_ids
+
+
+def _fill_fingerprint(proc: Dict, mitre_ids: Dict[str, str]) -> None:
+    """Compute a missing fingerprint.
+
+    A technique counts by its ATT&CK id, as on the platform; one that is not
+    in the bundle, or has no ATT&CK id, counts by its ref.
+    """
     if proc.get("x_fingerprint"):
         return
     phase_names = [
@@ -238,7 +265,7 @@ def _fill_fingerprint(proc: Dict) -> None:
         if phase.get("kill_chain_name") == MITRE_ATTACK_KILL_CHAIN
     ]
     proc["x_fingerprint"] = compute_procedure_fingerprint(
-        proc.get("x_technique_refs") or [],
+        [mitre_ids.get(ref, ref) for ref in proc.get("x_technique_refs") or []],
         proc.get("platforms") or [],
         phase_names,
     )
@@ -296,6 +323,33 @@ def _report_sources_to_containment(
     proc["x_source_refs"] = kept
 
 
+def _warn_duplicate_components(objects: List[Dict], warnings: List[str]) -> None:
+    """Warn when one observable holds two positions in a procedure sequence.
+
+    The platform keeps one component-of relationship per observable and
+    procedure, and refuses the second position.
+    """
+    positions: Dict[Tuple[str, str], set] = {}
+    for o in objects:
+        if (
+            o.get("type") == "relationship"
+            and o.get("relationship_type") == "component-of"
+        ):
+            key = (o.get("source_ref"), o.get("target_ref"))
+            positions.setdefault(key, set()).add(o.get("x_component_index"))
+    for (source_ref, target_ref), indexes in positions.items():
+        if len(indexes) > 1:
+            warnings.append(
+                "Procedure "
+                + str(target_ref)
+                + ": observable "
+                + str(source_ref)
+                + " is in the sequence more than once (indexes "
+                + ", ".join(str(i) for i in sorted(indexes, key=str))
+                + "), only the first position is imported"
+            )
+
+
 def normalize_procedure_bundle(bundle: Dict) -> Tuple[Dict, List[str]]:
     """Convert the procedures of a STIX bundle to the OpenCTI representation.
 
@@ -330,6 +384,7 @@ def normalize_procedure_bundle(bundle: Dict) -> Tuple[Dict, List[str]]:
         for o in objects
         if o.get("type") == "relationship"
     }
+    mitre_ids = _attack_pattern_mitre_ids(objects)
     warnings = []
     new_relationships = []
     for proc in procedures:
@@ -337,8 +392,9 @@ def normalize_procedure_bundle(bundle: Dict) -> Tuple[Dict, List[str]]:
         _clean_kill_chain_phases(proc, warnings)
         _lowercase_platforms(proc)
         _tactics_to_kill_chain_phases(proc)
-        _fill_fingerprint(proc)
+        _fill_fingerprint(proc, mitre_ids)
         new_relationships += _refs_to_relationships(proc, existing_relationships)
         _report_sources_to_containment(proc, reports, warnings)
     objects.extend(new_relationships)
+    _warn_duplicate_components(objects, warnings)
     return bundle, warnings

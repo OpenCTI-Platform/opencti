@@ -20,6 +20,7 @@ import type { DomainFindById } from '../../domain/domainTypes';
 import { ENTITY_PROCESS } from '../../schema/stixCyberObservable';
 import { ENTITY_TYPE_ATTACK_PATTERN } from '../../schema/stixDomainObject';
 import { ENTITY_TYPE_KILL_CHAIN_PHASE } from '../../schema/stixMetaObject';
+import { RELATION_KILL_CHAIN_PHASE } from '../../schema/stixRefRelationship';
 import { RELATION_COMPONENT_OF, RELATION_HAS_OBSERVABLE, RELATION_IMPLEMENTS_TECHNIQUE } from '../../schema/stixCoreRelationship';
 import { FunctionalError, MissingReferenceError } from '../../config/errors';
 import type { BasicStoreEntityKillChainPhase } from '../killChainPhase/killChainPhase-types';
@@ -86,17 +87,53 @@ const loadMitrePhaseNames = async (context: AuthContext, user: AuthUser, killCha
   return phaseNames;
 };
 
+// A technique counts in the fingerprint by its ATT&CK id (T1003), so the platform and pycti, which only has
+// the bundle, give the same value. A technique without an ATT&CK id counts by its standard id.
+export const procedureTechniqueKey = (technique: BasicStoreEntity): string => {
+  const mitreId = (technique as BasicStoreEntity & { x_mitre_id?: string }).x_mitre_id;
+  return mitreId || technique.standard_id;
+};
+
+/**
+ * Recompute the fingerprint of a procedure from what it holds now: its implements-technique targets,
+ * its platforms and its mitre-attack phases. The fingerprint only groups likely duplicates, so it
+ * must follow these changes instead of keeping the value of the creation.
+ */
+export const refreshProcedureFingerprint = async (context: AuthContext, user: AuthUser, procedureId: string) => {
+  const procedure = await storeLoadById<BasicStoreEntityProcedure>(context, user, procedureId, ENTITY_TYPE_PROCEDURE);
+  if (!procedure) {
+    return null;
+  }
+  const techniques = await fullEntitiesThroughRelationsToList<BasicStoreEntity>(context, user, procedure.id, RELATION_IMPLEMENTS_TECHNIQUE, ENTITY_TYPE_ATTACK_PATTERN);
+  const killChainPhaseIds = (procedure as BasicStoreEntityProcedure & { [RELATION_KILL_CHAIN_PHASE]?: string[] })[RELATION_KILL_CHAIN_PHASE] ?? [];
+  const phaseNames = await loadMitrePhaseNames(context, user, killChainPhaseIds);
+  const fingerprint = computeProcedureFingerprint(techniques.map(procedureTechniqueKey), procedure.x_mitre_platforms ?? [], phaseNames);
+  if (fingerprint === procedure.x_fingerprint) {
+    return procedure;
+  }
+  const { element } = await updateAttribute(context, user, procedure.id, ENTITY_TYPE_PROCEDURE, [{ key: 'x_fingerprint', value: [fingerprint] }]);
+  return notify(BUS_TOPICS[ABSTRACT_STIX_DOMAIN_OBJECT].EDIT_TOPIC, element, user);
+};
+
+// Called after an implements-technique relationship is created or deleted, whatever the path (knowledge tab, import).
+export const refreshProcedureFingerprintOnRelation = async (context: AuthContext, user: AuthUser, relationshipType: string,
+  from: { internal_id?: string; entity_type?: string } | null | undefined) => {
+  if (relationshipType === RELATION_IMPLEMENTS_TECHNIQUE && from?.entity_type === ENTITY_TYPE_PROCEDURE && from.internal_id) {
+    await refreshProcedureFingerprint(context, user, from.internal_id);
+  }
+};
+
 export const addProcedure = async (context: AuthContext, user: AuthUser, input: ProcedureAddInput): Promise<BasicStoreEntityProcedure> => {
   // techniques and observables are not attributes of the procedure (implements-technique and has-observable relationships)
   const { techniques: techniqueIds, procedureObservables: observableIds, ...procedureInput } = input;
   const techniques = await loadTechniques(context, user, nonEmptyStrings(techniqueIds));
   const observables = await loadObservables(context, user, nonEmptyStrings(observableIds));
   const procedureToCreate: Record<string, unknown> = { ...procedureInput, standard_id: procedureStandardId(input.stix_id) };
-  // The fingerprint is set at creation only: an imported value is kept, edits never recompute it.
+  // An imported fingerprint is kept until the techniques, platforms or phases change (see refreshProcedureFingerprint).
   if (!input.x_fingerprint) {
     const phaseNames = await loadMitrePhaseNames(context, user, nonEmptyStrings(input.killChainPhases));
     procedureToCreate.x_fingerprint = computeProcedureFingerprint(
-      techniques.map((technique) => technique.standard_id),
+      techniques.map(procedureTechniqueKey),
       nonEmptyStrings(input.x_mitre_platforms),
       phaseNames,
     );
@@ -152,6 +189,39 @@ export const procedureComponents = async (context: AuthContext, user: AuthUser, 
     }
   }
   return components.sort((a, b) => a.component_index - b.component_index);
+};
+
+// A component-of relationship is identified by its observable and its procedure only: a second one for the same pair
+// would update the first and silently move it to the new index. An observable holds one position in a sequence, so
+// this is refused, unless the input is the same relationship again (same STIX id), as when a bundle is imported again.
+export const checkComponentNotDuplicated = async (context: AuthContext, input: {
+  fromId: string;
+  toId: string;
+  stix_id?: string | null;
+  component_index?: number | null;
+}) => {
+  const observable = await storeLoadById(context, SYSTEM_USER, input.fromId, ABSTRACT_STIX_CYBER_OBSERVABLE);
+  const procedure = await storeLoadById(context, SYSTEM_USER, input.toId, ENTITY_TYPE_PROCEDURE);
+  if (!observable || !procedure) {
+    return; // the creation reports the missing reference
+  }
+  const existing = await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, RELATION_COMPONENT_OF, {
+    fromId: observable.internal_id,
+    toId: procedure.internal_id,
+  });
+  if (existing.length === 0 || input.component_index === undefined || input.component_index === null) {
+    return;
+  }
+  const relationship = existing[0];
+  const knownIds = [relationship.standard_id, ...(relationship.x_opencti_stix_ids ?? [])];
+  if ((input.stix_id && knownIds.includes(input.stix_id)) || Number(input.component_index) === relationship.component_index) {
+    return;
+  }
+  throw FunctionalError('This observable is already in the sequence of the procedure.', {
+    observable: observable.standard_id,
+    procedure: procedure.standard_id,
+    index: relationship.component_index,
+  });
 };
 
 // Replaces the whole sequence: the index of each component is its position in the list.

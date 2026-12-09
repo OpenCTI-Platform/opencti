@@ -7,7 +7,7 @@ import { BUS_TOPICS } from '../config/conf';
 import { FunctionalError } from '../config/errors';
 import { elCount } from '../database/engine';
 import { isEmptyField, isNotEmptyField, READ_INDEX_INFERRED_RELATIONSHIPS, READ_INDEX_STIX_CORE_RELATIONSHIPS } from '../database/utils';
-import { isStixCoreRelationship, stixCoreRelationshipOptions } from '../schema/stixCoreRelationship';
+import { isStixCoreRelationship, RELATION_COMPONENT_OF, RELATION_IMPLEMENTS_TECHNIQUE, stixCoreRelationshipOptions } from '../schema/stixCoreRelationship';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP, buildRefRelationKey } from '../schema/general';
 import { RELATION_CREATED_BY } from '../schema/stixRefRelationship';
 import { buildRelationsFilter, pageRelationsConnection, storeLoadById } from '../database/middleware-loader';
@@ -100,6 +100,23 @@ export const stixCoreRelationshipsExportAsk = async (context, user, args) => {
 };
 // endregion
 
+// The procedure module is loaded on demand: a static import here changes the order the schema attributes register in.
+const checkProcedureComponent = async (context, input) => {
+  if (input.relationship_type !== RELATION_COMPONENT_OF) {
+    return;
+  }
+  const { checkComponentNotDuplicated } = await import('../modules/procedure/procedure-domain');
+  await checkComponentNotDuplicated(context, input);
+};
+
+const refreshProcedureFingerprintOn = async (context, user, relationshipType, from) => {
+  if (relationshipType !== RELATION_IMPLEMENTS_TECHNIQUE) {
+    return;
+  }
+  const { refreshProcedureFingerprintOnRelation } = await import('../modules/procedure/procedure-domain');
+  await refreshProcedureFingerprintOnRelation(context, user, relationshipType, from);
+};
+
 // region mutations
 export const addStixCoreRelationship = async (context, user, stixCoreRelationship) => {
   if (!isStixCoreRelationship(stixCoreRelationship.relationship_type)) {
@@ -110,7 +127,10 @@ export const addStixCoreRelationship = async (context, user, stixCoreRelationshi
   if (shouldHandleHasCoveredRel(stixCoreRelationship)) {
     stixCoreRelationship = await transformHasCoveredFromId(context, user, stixCoreRelationship);
   }
+  await checkProcedureComponent(context, stixCoreRelationship);
   const created = await createRelation(context, user, stixCoreRelationship);
+  const createdFrom = created.from ?? { internal_id: created.fromId, entity_type: created.fromType };
+  await refreshProcedureFingerprintOn(context, user, created.relationship_type, createdFrom);
   return notify(BUS_TOPICS[ABSTRACT_STIX_CORE_RELATIONSHIP].ADDED_TOPIC, created, user);
 };
 
@@ -137,6 +157,12 @@ export const stixCoreRelationshipDelete = async (context, user, stixCoreRelation
     { internal_id: stixCoreRelationship.fromId, entity_type: stixCoreRelationship.fromType },
     { internal_id: stixCoreRelationship.toId, entity_type: stixCoreRelationship.toType },
   );
+  await refreshProcedureFingerprintOn(
+    context,
+    user,
+    stixCoreRelationship.relationship_type,
+    { internal_id: stixCoreRelationship.fromId, entity_type: stixCoreRelationship.fromType },
+  );
   return stixCoreRelationshipId;
 };
 
@@ -147,6 +173,7 @@ export const stixCoreRelationshipDeleteByFromAndTo = async (context, user, fromI
   // from and to are returned resolved, whatever kind of ids the caller gave.
   const { from, to } = await deleteRelationsByFromAndTo(context, user, fromId, toId, relationshipType, ABSTRACT_STIX_CORE_RELATIONSHIP);
   await cleanupSecurityCoverageOnRelationDelete(context, relationshipType, from, to);
+  await refreshProcedureFingerprintOn(context, user, relationshipType, from);
   return true;
 };
 

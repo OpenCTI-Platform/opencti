@@ -16,6 +16,7 @@ X_PROC = "x-procedure--" + PROC_UUID
 OCTI_PROC = "x-opencti-procedure--" + PROC_UUID
 AP1 = "attack-pattern--e94e1030-0b72-4b37-ab03-00e1a81a665e"
 AP2 = "attack-pattern--4c209832-0086-42bf-b4ac-84cdc2434a72"
+AP_NOT_IN_BUNDLE = "attack-pattern--7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d"
 VULN = "vulnerability--0f5f2c9b-3c0e-4d0f-8e64-0a5f7d4c1b2a"
 IDENTITY = "identity--7b1e9a52-1f5a-4bfb-8b1e-3f8c2a9d6e01"
 REPORT = "report--5d3b8c1a-9e2f-4a6b-8c7d-1e0f2a3b4c5d"
@@ -305,10 +306,40 @@ def test_fingerprint_kept_or_computed():
 
 def test_computed_fingerprint_uses_refs_lowercased_platforms_and_mitre_phases():
     p = procedure(normalize_procedure_bundle(sample_bundle())[0])
-    # techniques as written in the bundle, lowercased platforms, and only the
+    # techniques not in the bundle count by their ref, lowercased platforms, and only the
     # mitre-attack phases (lockheed-martin ignored)
     assert p["x_fingerprint"] == compute_procedure_fingerprint(
         [AP1, AP2], ["windows", "linux"], ["execution", "persistence"]
+    )
+
+
+def test_computed_fingerprint_uses_attack_ids_of_bundle_attack_patterns():
+    # Same key as the platform: an attack pattern of the bundle counts by its
+    # ATT&CK id (external reference or x_mitre_id), a missing one by its ref.
+    bundle = _bundle(
+        _procedure_object(
+            x_technique_refs=[AP1, AP2, AP_NOT_IN_BUNDLE], platforms=["Windows"]
+        ),
+        {
+            "type": "attack-pattern",
+            "spec_version": "2.1",
+            "id": AP1,
+            "name": "OS Credential Dumping",
+            "external_references": [
+                {"source_name": "mitre-attack", "external_id": "T1003"}
+            ],
+        },
+        {
+            "type": "attack-pattern",
+            "spec_version": "2.1",
+            "id": AP2,
+            "name": "Scheduled Task",
+            "x_mitre_id": "T1053.005",
+        },
+    )
+    p = procedure(normalize_procedure_bundle(bundle)[0])
+    assert p["x_fingerprint"] == compute_procedure_fingerprint(
+        ["T1003", "T1053.005", AP_NOT_IN_BUNDLE], ["windows"], []
     )
 
 
@@ -547,3 +578,48 @@ def test_import_from_stix2_warns_on_uppercase_platforms_only():
     assert variables["x_mitre_platforms"] == ["windows"]
     message = opencti.app_logger.warning.call_args[0][0]
     assert "platforms" in message and "x_technique_refs" not in message
+
+
+def _component(relationship_id, source_ref, index):
+    return {
+        "type": "relationship",
+        "spec_version": "2.1",
+        "id": relationship_id,
+        "relationship_type": "component-of",
+        "source_ref": source_ref,
+        "target_ref": X_PROC,
+        "x_component_index": index,
+        "x_component_type": "primary" if index == 0 else "secondary",
+    }
+
+
+def test_warns_when_an_observable_holds_two_positions():
+    text = "text--0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e"
+    out, warnings = normalize_procedure_bundle(
+        _bundle(
+            _procedure_object(),
+            _component("relationship--1b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e", text, 0),
+            _component("relationship--2b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e", text, 2),
+        )
+    )
+    assert any(text in w and "more than once" in w for w in warnings)
+    assert len(relationships(out)) == 2
+
+
+def test_no_warning_for_distinct_components():
+    _, warnings = normalize_procedure_bundle(
+        _bundle(
+            _procedure_object(),
+            _component(
+                "relationship--1b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+                "text--0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+                0,
+            ),
+            _component(
+                "relationship--2b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+                "text--1b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e",
+                1,
+            ),
+        )
+    )
+    assert not any("more than once" in w for w in warnings)

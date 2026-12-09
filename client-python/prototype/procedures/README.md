@@ -94,7 +94,20 @@ procedure) carrying its position, `x_component_index` (0, 1, 2…), and its
 type, `x_component_type`: `primary` for a component that defines the action,
 `secondary` for one that modifies or supplies a value to it. The component at
 index 0 must be primary. Tokens that are not an executable or a path are Text
-observables.
+observables. The executable is a primary Process; the tool, its action and its
+flags that take no value make one primary Text (`schtasks /create /f`), so a
+generic token such as `/create` or `-quiet` is never an observable of its own.
+Each flag that takes a value is one secondary Text with its value
+(`/sc onlogon`).
+
+A component is a value that was seen. A slot the attacker fills in, such as
+`<lsass PID>`, is not an observable: the full command, placeholders included,
+goes in the procedure description, and only the values seen become components.
+
+An observable holds one position in a sequence. The platform refuses a second
+`component-of` relationship between the same observable and procedure at
+another index, unless it carries the STIX id of the existing one (the same
+bundle imported again); the normalizer warns when a bundle has one.
 
 A bundle may carry part of a sequence: the platform accepts the gaps and the
 procedure page shows the sequence as incomplete. The edition drawer saves the
@@ -111,17 +124,23 @@ python client-python/prototype/procedures/seed_procedures.py \
 ```
 
 Seeding the file again updates the indexes and types instead of duplicating
-the relationships.
+the relationships. It does not remove components the file no longer lists: to
+replace a sequence, save it from the edition drawer.
 
 ## Fingerprints
 
-An imported `x_fingerprint` is kept as is and not checked against the
-procedure's properties; the POWERSTAR value of the example bundle, for
-instance, is not the one the formula gives. A missing fingerprint is computed
-once, at creation, and never recomputed on edit. On import it is computed from
-the technique ids as written in the bundle; in the UI, from the OpenCTI
-standard ids of the attack patterns. The two are not comparable in this
-prototype.
+The fingerprint groups likely duplicates for an analyst to review; it is not
+the procedure's identity (that is its STIX id, and nothing merges on its own).
+It is computed from the techniques, the platforms and the `mitre-attack`
+phases. A technique counts by its ATT&CK id (`T1003`): the platform reads the
+attack pattern's `x_mitre_id`, the normalizer the `mitre-attack` external
+reference or `x_mitre_id` of the attack pattern in the bundle, so both give
+the same value. A technique without an ATT&CK id, or not in the bundle,
+counts by its id.
+
+An imported `x_fingerprint` is kept as is until one of these changes. The
+platform recomputes the fingerprint when a technique is added or removed,
+and when the platforms or the kill chain phases are edited.
 
 ## Generate procedures at scale
 

@@ -38,7 +38,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--9c9b6624-437b-5383-a177-513149bae262",
+      "id": "relationship--7e828215-8946-5688-b73c-3b2fca09825f",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -50,17 +50,17 @@
     {
       "type": "text",
       "spec_version": "2.1",
-      "id": "text--23f00424-6cbf-5c4e-b0dd-41f73bd25859",
-      "value": "start backup"
+      "id": "text--c07dc438-a8ec-5a7d-aa5d-105c264011df",
+      "value": "wbadmin start backup -quiet"
     },
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--46e6b045-53d4-5dbc-9bf8-0b99ab6da516",
+      "id": "relationship--8fc2adee-311d-5368-84d9-8fedc0612413",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
-      "source_ref": "text--23f00424-6cbf-5c4e-b0dd-41f73bd25859",
+      "source_ref": "text--c07dc438-a8ec-5a7d-aa5d-105c264011df",
       "target_ref": "x-opencti-procedure--8a1f3c52-6d0e-4b7a-9c2e-5f4d3b2a1e07",
       "x_component_index": 1,
       "x_component_type": "primary"
@@ -74,7 +74,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--2b46b75c-cab2-53af-8177-da4499a433bf",
+      "id": "relationship--6172ac11-9e66-5794-b735-6f09e9e8e933",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -92,31 +92,13 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--b52f1918-34bc-5602-8ceb-b7125561f7bb",
+      "id": "relationship--4c1c7fe9-89b6-59ad-b76d-5dd40f0d3e6f",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
       "source_ref": "text--5a5a694c-0e50-5025-84cd-7139aeae51be",
       "target_ref": "x-opencti-procedure--8a1f3c52-6d0e-4b7a-9c2e-5f4d3b2a1e07",
       "x_component_index": 3,
-      "x_component_type": "secondary"
-    },
-    {
-      "type": "text",
-      "spec_version": "2.1",
-      "id": "text--f37ddc42-580a-5a9c-8bdd-41ca8236050a",
-      "value": "-quiet"
-    },
-    {
-      "type": "relationship",
-      "spec_version": "2.1",
-      "id": "relationship--c2f95b6e-81d8-58f7-b0fd-b2e40d6655cf",
-      "created": "2026-11-23T09:00:00.000Z",
-      "modified": "2026-11-23T09:00:00.000Z",
-      "relationship_type": "component-of",
-      "source_ref": "text--f37ddc42-580a-5a9c-8bdd-41ca8236050a",
-      "target_ref": "x-opencti-procedure--8a1f3c52-6d0e-4b7a-9c2e-5f4d3b2a1e07",
-      "x_component_index": 4,
       "x_component_type": "secondary"
     },
     {
@@ -155,7 +137,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--bd38e4fc-be0e-56e3-a6af-cccdc0b77b49",
+      "id": "relationship--a7587210-de79-5d35-bc7f-35909a943219",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -167,17 +149,17 @@
     {
       "type": "text",
       "spec_version": "2.1",
-      "id": "text--46284258-6cfe-53d1-a992-f583a32f49ff",
-      "value": "Set-WmiInstance"
+      "id": "text--72fdb35f-5dff-59d3-b5a7-f75475c0dd80",
+      "value": "powershell Set-WmiInstance"
     },
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--ebe91585-83d1-5319-a5ea-4bf9732b4d80",
+      "id": "relationship--cafd3fc2-e81d-5a5a-887d-8687636cd58a",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
-      "source_ref": "text--46284258-6cfe-53d1-a992-f583a32f49ff",
+      "source_ref": "text--72fdb35f-5dff-59d3-b5a7-f75475c0dd80",
       "target_ref": "x-opencti-procedure--3e9b7d14-2c5a-4f86-8b01-7a6c5d4e3f29",
       "x_component_index": 1,
       "x_component_type": "primary"
@@ -191,7 +173,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--2973e0fd-54bd-5cd5-a3fc-52bc3c942b75",
+      "id": "relationship--80e6bc8f-e180-53e1-853b-052e97442a1f",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -209,7 +191,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--798e772a-f13c-55a6-866c-97e53913583b",
+      "id": "relationship--5f09fc36-edd1-59c7-85b0-e7ae8d6cc4e3",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -227,7 +209,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--5e8c72ef-5563-5d3c-8fad-b9f5095f3bb5",
+      "id": "relationship--d6b5b849-6fc2-5193-861e-5d894f91e7c8",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -245,7 +227,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--a64bc46c-a51c-536d-b35c-2792d3bb714a",
+      "id": "relationship--6deb42a9-a697-5479-bf51-166a85d69830",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -263,7 +245,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--591c8968-6a11-55e2-b537-d8d0fd88bfcf",
+      "id": "relationship--49a25442-174c-585c-a89c-5e7ca67174be",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -281,7 +263,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--6346e5ed-deb5-5be4-b55c-a0c9c1e3449d",
+      "id": "relationship--eed0c1aa-b535-5683-92d5-69820c941c90",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -297,7 +279,7 @@
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "name": "Dump LSASS memory with comsvcs.dll MiniDump",
-      "description": "Write a full memory dump of the LSASS process to disk with the MiniDump export of the signed comsvcs.dll, loaded through rundll32, so credentials can be extracted offline.",
+      "description": "Write a full memory dump of the LSASS process to disk with the MiniDump export of the signed comsvcs.dll, loaded through rundll32, so credentials can be extracted offline.\n\nCommand: `rundll32.exe C:\\Windows\\System32\\comsvcs.dll, MiniDump <lsass PID> C:\\Windows\\Temp\\lsass.dmp full`, where `<lsass PID>` is the process id of lsass.exe on the target.",
       "platforms": [
         "Windows"
       ],
@@ -324,7 +306,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--555b510c-4ade-59f6-9c14-ab0345b4c08f",
+      "id": "relationship--c793c0c3-58ed-5f8c-a2bd-8b1ec1391fe7",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -342,7 +324,7 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--3d684026-0a05-5a1b-985e-af5de60909a9",
+      "id": "relationship--543dfb72-eb6e-5cf8-8486-2343ffd7333a",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
@@ -350,42 +332,6 @@
       "target_ref": "x-opencti-procedure--d36fa086-c251-482a-9b2a-45c971f1e985",
       "x_component_index": 1,
       "x_component_type": "primary"
-    },
-    {
-      "type": "text",
-      "spec_version": "2.1",
-      "id": "text--39f37782-9fd9-574a-afad-82e1ebc327c8",
-      "value": "MiniDump"
-    },
-    {
-      "type": "relationship",
-      "spec_version": "2.1",
-      "id": "relationship--9b8a364c-c2d0-5dcc-a3b2-10e76da84b88",
-      "created": "2026-11-23T09:00:00.000Z",
-      "modified": "2026-11-23T09:00:00.000Z",
-      "relationship_type": "component-of",
-      "source_ref": "text--39f37782-9fd9-574a-afad-82e1ebc327c8",
-      "target_ref": "x-opencti-procedure--d36fa086-c251-482a-9b2a-45c971f1e985",
-      "x_component_index": 2,
-      "x_component_type": "primary"
-    },
-    {
-      "type": "text",
-      "spec_version": "2.1",
-      "id": "text--81547c9b-f1d0-51f5-9c4c-79276e5f8d48",
-      "value": "<lsass PID>"
-    },
-    {
-      "type": "relationship",
-      "spec_version": "2.1",
-      "id": "relationship--efc9fcad-ee4c-50d5-a5c0-ef4443818da9",
-      "created": "2026-11-23T09:00:00.000Z",
-      "modified": "2026-11-23T09:00:00.000Z",
-      "relationship_type": "component-of",
-      "source_ref": "text--81547c9b-f1d0-51f5-9c4c-79276e5f8d48",
-      "target_ref": "x-opencti-procedure--d36fa086-c251-482a-9b2a-45c971f1e985",
-      "x_component_index": 3,
-      "x_component_type": "secondary"
     },
     {
       "type": "file",
@@ -396,31 +342,13 @@
     {
       "type": "relationship",
       "spec_version": "2.1",
-      "id": "relationship--6ec69920-9d10-550f-9e86-c968de581fca",
+      "id": "relationship--a6ab9588-9e13-52ea-8c2d-0c7d31023faa",
       "created": "2026-11-23T09:00:00.000Z",
       "modified": "2026-11-23T09:00:00.000Z",
       "relationship_type": "component-of",
       "source_ref": "file--1dac5a85-6745-50ff-b1cc-6f3355a861a1",
       "target_ref": "x-opencti-procedure--d36fa086-c251-482a-9b2a-45c971f1e985",
-      "x_component_index": 4,
-      "x_component_type": "secondary"
-    },
-    {
-      "type": "text",
-      "spec_version": "2.1",
-      "id": "text--c500c4cb-b962-5a7f-8e31-bcf95345e2aa",
-      "value": "full"
-    },
-    {
-      "type": "relationship",
-      "spec_version": "2.1",
-      "id": "relationship--35fd1a5a-430d-5564-b09d-986def1405df",
-      "created": "2026-11-23T09:00:00.000Z",
-      "modified": "2026-11-23T09:00:00.000Z",
-      "relationship_type": "component-of",
-      "source_ref": "text--c500c4cb-b962-5a7f-8e31-bcf95345e2aa",
-      "target_ref": "x-opencti-procedure--d36fa086-c251-482a-9b2a-45c971f1e985",
-      "x_component_index": 5,
+      "x_component_index": 2,
       "x_component_type": "secondary"
     }
   ]

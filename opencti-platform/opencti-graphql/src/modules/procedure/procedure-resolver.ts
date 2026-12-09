@@ -7,6 +7,7 @@ import {
   procedureComponents,
   procedureObservablesPaginated,
   procedureSources,
+  refreshProcedureFingerprint,
   setProcedureComponents,
 } from './procedure-domain';
 import {
@@ -20,6 +21,10 @@ import {
 import { loadThroughDenormalized } from '../../resolvers/stix';
 import { INPUT_KILLCHAIN } from '../../schema/general';
 import { ENTITY_TYPE_PROCEDURE } from './procedure-types';
+import { RELATION_KILL_CHAIN_PHASE } from '../../schema/stixRefRelationship';
+
+// Fields the fingerprint is computed from: editing one of them recomputes it.
+const FINGERPRINT_SOURCE_KEYS = ['x_mitre_platforms', INPUT_KILLCHAIN];
 
 const procedureResolvers: Resolvers = {
   Query: {
@@ -43,8 +48,12 @@ const procedureResolvers: Resolvers = {
     procedureComponentsSet: (_, { id, components }, context) => {
       return setProcedureComponents(context, context.user, id, components);
     },
-    procedureFieldPatch: (_, { id, input, commitMessage, references }, context) => {
-      return stixDomainObjectEditField(context, context.user, id, input, { commitMessage, references });
+    procedureFieldPatch: async (_, { id, input, commitMessage, references }, context) => {
+      const edited = await stixDomainObjectEditField(context, context.user, id, input, { commitMessage, references });
+      if (!input.some((i) => FINGERPRINT_SOURCE_KEYS.includes(i.key))) {
+        return edited;
+      }
+      return refreshProcedureFingerprint(context, context.user, id);
     },
     procedureContextPatch: (_, { id, input }, context) => {
       return stixDomainObjectEditContext(context, context.user, id, input);
@@ -52,11 +61,19 @@ const procedureResolvers: Resolvers = {
     procedureContextClean: (_, { id }, context) => {
       return stixDomainObjectCleanContext(context, context.user, id);
     },
-    procedureRelationAdd: (_, { id, input }, context) => {
-      return stixDomainObjectAddRelation(context, context.user, id, input);
+    procedureRelationAdd: async (_, { id, input }, context) => {
+      const relation = await stixDomainObjectAddRelation(context, context.user, id, input);
+      if (input.relationship_type === RELATION_KILL_CHAIN_PHASE) {
+        await refreshProcedureFingerprint(context, context.user, id);
+      }
+      return relation;
     },
-    procedureRelationDelete: (_, { id, toId, relationship_type: relationshipType }, context) => {
-      return stixDomainObjectDeleteRelation(context, context.user, id, toId, relationshipType);
+    procedureRelationDelete: async (_, { id, toId, relationship_type: relationshipType }, context) => {
+      const procedure = await stixDomainObjectDeleteRelation(context, context.user, id, toId, relationshipType);
+      if (relationshipType !== RELATION_KILL_CHAIN_PHASE) {
+        return procedure;
+      }
+      return refreshProcedureFingerprint(context, context.user, id);
     },
   },
 };

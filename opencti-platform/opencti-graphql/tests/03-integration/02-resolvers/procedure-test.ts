@@ -300,7 +300,6 @@ describe('Procedure resolver', () => {
   let processStandardId: string;
   let organizationStandardId: string;
   let attackPatternId: string;
-  let attackPatternStandardId: string;
 
   beforeAll(async () => {
     const observable = await queryAsAdminWithSuccess({
@@ -330,7 +329,6 @@ describe('Procedure resolver', () => {
       variables: { input: { name: 'Procedure test technique', x_mitre_id: 'T9999' } },
     });
     attackPatternId = attackPattern.data?.attackPatternAdd.id;
-    attackPatternStandardId = attackPattern.data?.attackPatternAdd.standard_id;
   });
 
   afterAll(async () => {
@@ -462,7 +460,8 @@ describe('Procedure resolver', () => {
       killChainPhases: [killChainPhaseId],
     });
     const procedure = await readProcedure(p.id);
-    expect(procedure.x_fingerprint).toBe(computeProcedureFingerprint([attackPatternStandardId], ['windows'], ['procedure-test-phase']));
+    // The technique counts by its ATT&CK id, as in pycti
+    expect(procedure.x_fingerprint).toBe(computeProcedureFingerprint(['T9999'], ['windows'], ['procedure-test-phase']));
   });
 
   it('keeps a provided fingerprint', async () => {
@@ -471,16 +470,49 @@ describe('Procedure resolver', () => {
     expect(procedure.x_fingerprint).toBe('abc');
   });
 
-  it('does not recompute the fingerprint on edit', async () => {
+  it('recomputes the fingerprint when the platforms change', async () => {
     const p = await addProcedureAsAdmin({ name: 'Procedure edited later', techniques: [attackPatternId], x_mitre_platforms: ['windows'] });
-    const before = (await readProcedure(p.id)).x_fingerprint;
-    expect(before).toBe(computeProcedureFingerprint([attackPatternStandardId], ['windows'], []));
+    expect((await readProcedure(p.id)).x_fingerprint).toBe(computeProcedureFingerprint(['T9999'], ['windows'], []));
     const patched = await queryAsAdminWithSuccess({
       query: PROCEDURE_FIELD_PATCH,
       variables: { id: p.id, input: [{ key: 'x_mitre_platforms', value: ['linux'] }] },
     });
-    expect(patched.data?.procedureFieldPatch.x_fingerprint).toBe(before);
-    expect((await readProcedure(p.id)).x_fingerprint).toBe(before);
+    const expected = computeProcedureFingerprint(['T9999'], ['linux'], []);
+    expect(patched.data?.procedureFieldPatch.x_fingerprint).toBe(expected);
+    expect((await readProcedure(p.id)).x_fingerprint).toBe(expected);
+  });
+
+  it('replaces an imported fingerprint once the platforms change', async () => {
+    const p = await addProcedureAsAdmin({ name: 'Procedure with an imported fingerprint, edited', techniques: [attackPatternId], x_fingerprint: 'abc' });
+    await queryAsAdminWithSuccess({
+      query: PROCEDURE_FIELD_PATCH,
+      variables: { id: p.id, input: [{ key: 'x_mitre_platforms', value: ['linux'] }] },
+    });
+    expect((await readProcedure(p.id)).x_fingerprint).toBe(computeProcedureFingerprint(['T9999'], ['linux'], []));
+  });
+
+  it('keeps the fingerprint when another field changes', async () => {
+    const p = await addProcedureAsAdmin({ name: 'Procedure renamed later', x_fingerprint: 'abc' });
+    await queryAsAdminWithSuccess({
+      query: PROCEDURE_FIELD_PATCH,
+      variables: { id: p.id, input: [{ key: 'name', value: ['Procedure renamed'] }] },
+    });
+    expect((await readProcedure(p.id)).x_fingerprint).toBe('abc');
+  });
+
+  it('recomputes the fingerprint when a technique is added or removed', async () => {
+    const p = await addProcedureAsAdmin({ name: 'Procedure gaining a technique', x_mitre_platforms: ['windows'] });
+    expect((await readProcedure(p.id)).x_fingerprint).toBe(computeProcedureFingerprint([], ['windows'], []));
+    await queryAsAdminWithSuccess({
+      query: RELATIONSHIP_ADD,
+      variables: { input: { fromId: p.id, toId: attackPatternId, relationship_type: 'implements-technique' } },
+    });
+    expect((await readProcedure(p.id)).x_fingerprint).toBe(computeProcedureFingerprint(['T9999'], ['windows'], []));
+    await queryAsAdminWithSuccess({
+      query: RELATIONSHIP_DELETE,
+      variables: { fromId: p.id, toId: attackPatternId, relationship_type: 'implements-technique' },
+    });
+    expect((await readProcedure(p.id)).x_fingerprint).toBe(computeProcedureFingerprint([], ['windows'], []));
   });
 
   it('lowercases a provided stix id', async () => {
@@ -541,10 +573,25 @@ describe('Procedure components', () => {
     expect(read.data?.stixCoreRelationship.component_type).toBe('primary');
   });
 
-  it('updates the index and type when the same component is added again', async () => {
-    await queryAsAdminWithSuccess({
+  it('refuses the same observable at a second position', async () => {
+    const result = await queryAsAdmin({
       query: RELATIONSHIP_ADD,
       variables: { input: { fromId: textId, toId: procedureId, relationship_type: 'component-of', component_index: 3, component_type: 'secondary' } },
+    });
+    expect(result.errors?.[0]?.message).toContain('This observable is already in the sequence of the procedure.');
+    expect(await componentOfRelationshipIds(procedureId)).toEqual([relationshipId]);
+    const read = await queryAsAdmin({ query: COMPONENT_READ, variables: { id: relationshipId } });
+    expect(read.data?.stixCoreRelationship.component_index).toBe(0);
+  });
+
+  it('updates the index and type when the same relationship is imported again', async () => {
+    const before = await queryAsAdmin({ query: COMPONENT_READ, variables: { id: relationshipId } });
+    const stixId = JSON.parse(before.data?.stixCoreRelationship.toStix).id;
+    await queryAsAdminWithSuccess({
+      query: RELATIONSHIP_ADD,
+      variables: {
+        input: { stix_id: stixId, fromId: textId, toId: procedureId, relationship_type: 'component-of', component_index: 3, component_type: 'secondary' },
+      },
     });
     expect(await componentOfRelationshipIds(procedureId)).toEqual([relationshipId]);
     const read = await queryAsAdmin({ query: COMPONENT_READ, variables: { id: relationshipId } });
