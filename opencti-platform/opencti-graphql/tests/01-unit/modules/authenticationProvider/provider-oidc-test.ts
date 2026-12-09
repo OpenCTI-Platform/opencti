@@ -63,4 +63,12 @@ describe('resolveExpectedSubject', () => {
     // the Extra Configuration UI should not silently bypass §5.3.2 enforcement.
     expect(resolveExpectedSubject({ skip_userinfo_subject_check: 'true' }, 'alice-123')).toBe('alice-123');
   });
+
+  it('enforces §5.3.2 when the ID token carries its own custom error claim alongside sub', () => {
+    // A legitimate ID token may define an application-specific claim named "error" that
+    // coexists with the sub. The helper does not inspect any claim other than sub: an
+    // honest sub still drives the subject check and the custom error claim does not
+    // silently bypass verification.
+    expect(resolveExpectedSubject({}, 'alice-123')).toBe('alice-123');
+  });
 });

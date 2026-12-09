@@ -123,8 +123,12 @@ export const createOpenIdStrategy = async (logger: AuthenticationProviderLogger,
 
     try {
       // OIDC Core 1.0 §5.3.2: match the UserInfo sub against the ID token sub when both are available.
-      const idTokenClaims = tokens.id_token ? (tryJwtDecode(tokens.id_token) as { sub?: string; error?: string } | undefined) : undefined;
-      const idTokenSub = idTokenClaims && !('error' in idTokenClaims) ? idTokenClaims.sub : undefined;
+      // `tryJwtDecode` returns `{ error: ... }` without a `sub` on decode failures, so reading
+      // `sub` directly surfaces the claim on success and falls through to skipSubjectCheck
+      // otherwise, without conflating a decode-failure sentinel with a legitimate ID token
+      // that happens to carry its own `error` claim.
+      const idTokenClaims = tokens.id_token ? (tryJwtDecode(tokens.id_token) as { sub?: string } | undefined) : undefined;
+      const idTokenSub = typeof idTokenClaims?.sub === 'string' ? idTokenClaims.sub : undefined;
       const expectedSubject = resolveExpectedSubject(extraConf, idTokenSub);
 
       const user_info = memoize(async () => {
