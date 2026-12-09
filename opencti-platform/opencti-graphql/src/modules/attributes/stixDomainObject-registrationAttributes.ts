@@ -12,6 +12,7 @@ import {
   files,
   iAliasedIds,
   type IdAttribute,
+  iRedirectIds,
   identityClass,
   lang,
   modified,
@@ -95,6 +96,7 @@ const stixDomainObjectAttributes: Array<AttributeDefinition<any>> = [
   { name: 'x_opencti_graph_data', label: 'Graph data', type: 'string', format: 'text', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
   workflowId,
   closingReason,
+  iRedirectIds,
   {
     name: 'pir_information',
     label: 'PIR information',

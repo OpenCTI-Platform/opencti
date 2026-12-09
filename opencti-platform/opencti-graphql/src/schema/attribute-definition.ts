@@ -6,7 +6,7 @@ import type { BasicStoreIdentifier } from '../types/store';
 import type { AuthorizedMembers } from '../utils/authorizedMembers';
 import { DefaultFormating, type Formating, humanizeDate } from '../utils/humanize';
 import type { StixId, StixObject } from '../types/stix-2-1-common';
-import { TEST_MODE } from '../config/conf';
+import { CROSS_TYPE_MERGE_FEATURE_FLAG, TEST_MODE } from '../config/conf';
 import type { OpenCTIFile } from '../modules/internal/document/document-types';
 
 export const shortMapping = {
@@ -228,6 +228,22 @@ export const iAliasedIds: TextAttribute = {
   multiple: true,
   upsert: false,
   isFilterable: false,
+};
+
+// Alias ids an entity had under its previous type, kept after a change of type (opencti#3571).
+// i_aliases_ids is regenerated with the new type, so the old ones would be lost.
+export const iRedirectIds: TextAttribute = {
+  name: 'i_redirect_ids',
+  label: 'Redirected ids',
+  type: 'string',
+  format: 'short', // Not ID as alias is not really an entity
+  update: false,
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: true,
+  upsert: false,
+  isFilterable: false,
+  featureFlag: CROSS_TYPE_MERGE_FEATURE_FLAG,
 };
 
 export const lastEventId: TextAttribute = {
