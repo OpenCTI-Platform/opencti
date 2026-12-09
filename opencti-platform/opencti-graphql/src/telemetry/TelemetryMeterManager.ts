@@ -248,6 +248,9 @@ export class TelemetryMeterManager {
 
   workflowPublishCount = 0;
 
+  // Workflow publications broken down by entity type (since last export)
+  workflowPublishByEntityType: DimensionalGaugeItem[] = [];
+
   workflowRequestAccessPublishCount = 0;
 
   workflowRequestAccessMigrationCount = 0;
@@ -591,6 +594,10 @@ export class TelemetryMeterManager {
     this.sharedSavedFiltersPermissionChangesCount = n;
   }
 
+  setWorkflowPublishByEntityType(items: DimensionalGaugeItem[]) {
+    this.workflowPublishByEntityType = items;
+  }
+
   setWorkflowPublishCount(n: number) {
     this.workflowPublishCount = n;
   }
@@ -845,6 +852,7 @@ export class TelemetryMeterManager {
     this.registerGauge('shared_saved_filters_count', 'Number of saved filters shared with at least one other member (non-creator)', 'sharedSavedFiltersCount');
     this.registerGauge('shared_saved_filters_permission_changes', 'Number of access restriction updates on shared saved filters', 'sharedSavedFiltersPermissionChangesCount');
     this.registerGauge('workflow_publish_count', 'Number of workflow definitions published', 'workflowPublishCount');
+    this.registerDimensionalGauge('workflow_publish_by_entity_type', 'Number of workflow definitions published, broken down by entity type', 'workflowPublishByEntityType');
     this.registerGauge('workflow_request_access_publish_count', 'Number of request-access workflow definitions published', 'workflowRequestAccessPublishCount');
     this.registerGauge('workflow_request_access_migration_count', 'Number of request-access workflow migrations', 'workflowRequestAccessMigrationCount');
     this.registerGauge('request_access_approved_count', 'Number of access requests approved', 'requestAccessApprovedCount');

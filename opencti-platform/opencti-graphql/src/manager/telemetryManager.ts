@@ -60,7 +60,7 @@ import {
 } from '../modules/ingestion/ingestion-types';
 import { ENTITY_TYPE_MANAGER_CONFIGURATION } from '../modules/managerConfiguration/managerConfiguration-types';
 import { FilterMode } from '../generated/graphql';
-import { redisClearTelemetry, redisGetTelemetry, redisSetTelemetryAdd } from '../database/redis';
+import { redisClearTelemetry, redisGetTelemetry, redisGetTelemetryByPrefix, redisSetTelemetryAdd } from '../database/redis';
 import { countOffloadedStreamEvents, rawFetchStreamInfo } from '../database/redis-stream';
 import type { AuthUser } from '../types/user';
 import { ENTITY_TYPE_PIR } from '../modules/pir/pir-types';
@@ -159,6 +159,8 @@ export const TELEMETRY_GAUGE_CUSTOM_VIEW_ENABLED = 'customViewEnabledCount';
 export const TELEMETRY_GAUGE_CUSTOM_FIELD_CREATED = 'customFieldCreatedCount';
 export const TELEMETRY_GAUGE_SAVED_FILTER_PERMISSION_CHANGES = 'sharedSavedFiltersPermissionChangesCount';
 export const TELEMETRY_GAUGE_WORKFLOW_PUBLISH = 'workflowPublishCount';
+// Per entity type publish counter: stored as `workflowPublishCount:<entityType>` fields
+export const TELEMETRY_GAUGE_WORKFLOW_PUBLISH_BY_ENTITY_TYPE_PREFIX = 'workflowPublishCount:';
 export const TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_PUBLISH = 'workflowRequestAccessPublishCount';
 export const TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_MIGRATION = 'workflowRequestAccessMigrationCount';
 export const TELEMETRY_GAUGE_REQUEST_ACCESS_APPROVED = 'requestAccessApprovedCount';
@@ -311,9 +313,11 @@ export const addSharedSavedFiltersPermissionChangesCount = () => {
     .catch((reason) => logApp.warn('Error adding shared saved filters permission changes count to telemetry', { reason }));
 };
 
-export const addWorkflowPublishCount = () => {
-  redisSetTelemetryAdd(TELEMETRY_GAUGE_WORKFLOW_PUBLISH, 1)
-    .catch((reason) => logApp.warn('Error adding workflow publish count to telemetry', { reason }));
+export const addWorkflowPublishCount = (entityType: string) => {
+  Promise.all([
+    redisSetTelemetryAdd(TELEMETRY_GAUGE_WORKFLOW_PUBLISH, 1),
+    redisSetTelemetryAdd(`${TELEMETRY_GAUGE_WORKFLOW_PUBLISH_BY_ENTITY_TYPE_PREFIX}${entityType}`, 1),
+  ]).catch((reason) => logApp.warn('Error adding workflow publish count to telemetry', { reason }));
 };
 
 export const addWorkflowRequestAccessPublishCount = () => {
@@ -849,6 +853,9 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     manager.setSharedSavedFiltersPermissionChangesCount(sharedSavedFiltersPermissionChangesCountInRedis);
     const workflowPublishCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKFLOW_PUBLISH);
     manager.setWorkflowPublishCount(workflowPublishCountInRedis);
+    const workflowPublishByType = await redisGetTelemetryByPrefix(TELEMETRY_GAUGE_WORKFLOW_PUBLISH_BY_ENTITY_TYPE_PREFIX);
+    manager.setWorkflowPublishByEntityType(Object.entries(workflowPublishByType)
+      .map(([entityType, count]) => ({ value: count, attributes: { type: entityType.toLowerCase() } })));
     const workflowRequestAccessPublishCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_PUBLISH);
     manager.setWorkflowRequestAccessPublishCount(workflowRequestAccessPublishCountInRedis);
     const workflowRequestAccessMigrationCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_MIGRATION);

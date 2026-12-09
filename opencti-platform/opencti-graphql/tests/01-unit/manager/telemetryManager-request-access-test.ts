@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   addRequestAccessApprovedCount,
   addRequestAccessDeclinedCount,
+  addWorkflowPublishCount,
   addWorkflowRequestAccessMigrationCount,
   addWorkflowRequestAccessPublishCount,
 } from '../../../src/manager/telemetryManager';
@@ -42,5 +43,24 @@ describe('Request access telemetry counters', () => {
       expect(() => adder()).not.toThrow();
       await vi.waitFor(() => expect(logApp.warn).toHaveBeenCalled());
     });
+  });
+});
+
+describe('Workflow publish telemetry counter', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('should increment the global and the per entity type counters', async () => {
+    vi.mocked(redisSetTelemetryAdd).mockResolvedValue(undefined as never);
+    addWorkflowPublishCount('Report');
+    expect(redisSetTelemetryAdd).toHaveBeenCalledWith('workflowPublishCount', 1);
+    expect(redisSetTelemetryAdd).toHaveBeenCalledWith('workflowPublishCount:Report', 1);
+  });
+
+  it('should not throw when redis fails', async () => {
+    vi.mocked(redisSetTelemetryAdd).mockRejectedValue(new Error('redis down'));
+    expect(() => addWorkflowPublishCount('Report')).not.toThrow();
+    await vi.waitFor(() => expect(logApp.warn).toHaveBeenCalled());
   });
 });
