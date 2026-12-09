@@ -24,7 +24,7 @@ inputs:
     required: false
     default: ""
   build_commit:
-    description: "Commit sha the platform reports as <version>-dev.<sha7> to XTM One (BUILD_COMMIT build-arg). Set by rolling builds only; empty for a release."
+    description: "Commit sha the platform reports as <version>-dev.<sha7> to XTM One (BUILD_COMMIT build-arg). Shown in the UI; suffixed to the XTM One version on a rolling build only (a build with tag_version is a release)."
     required: false
     default: ""
   platform:
