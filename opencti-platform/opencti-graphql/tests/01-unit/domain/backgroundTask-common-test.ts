@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION_TYPE_ADD, ACTION_TYPE_REPLACE, ACTION_TYPE_DELETE, checkActionValidity, TASK_TYPE_QUERY, ACTION_TYPE_MERGE } from '../../../src/domain/backgroundTask-common';
-import { buildStandardUser, testContext } from '../../utils/testQuery';
+import {
+  ACTION_TYPE_ADD,
+  ACTION_TYPE_REPLACE,
+  ACTION_TYPE_DELETE,
+  checkActionValidity,
+  TASK_TYPE_QUERY,
+  ACTION_TYPE_MERGE,
+  isTaskAccessible,
+  TASK_TYPE_LIST,
+  TASK_TYPE_RULE,
+} from '../../../src/domain/backgroundTask-common';
+import { ADMIN_USER, buildStandardUser, testContext } from '../../utils/testQuery';
 import { ENTITY_TYPE_VOCABULARY } from '../../../src/modules/vocabulary/vocabulary-types';
 import { ENTITY_TYPE_WORKSPACE } from '../../../src/modules/workspace/workspace-types';
 import { ENTITY_TYPE_NOTIFICATION } from '../../../src/modules/notification/notification-types';
@@ -430,5 +440,43 @@ describe('Background task validity check (checkActionValidity)', () => {
     it.skip('should throw an error if task LIST and targets are not public dashboards', () => {
       // TODO
     });
+  });
+});
+
+describe('Background task access (isTaskAccessible)', () => {
+  const user = buildStandardUser([], [], [{ name: 'KNOWLEDGE' }]);
+  const otherUserId = '11ec0c6a-13ce-5e39-b486-354fe4a7084f';
+  const userTask = (scope: string) => ({ type: TASK_TYPE_LIST, scope, initiator_id: otherUserId });
+  const ruleTask = { type: TASK_TYPE_RULE, initiator_id: otherUserId };
+
+  it('should give access to the initiator of the task', () => {
+    const task = { ...userTask(BackgroundTaskScope.Playbook), initiator_id: user.internal_id };
+    expect(isTaskAccessible(user, task)).toBe(true);
+  });
+
+  it('should give access to a bypass user', () => {
+    expect(isTaskAccessible(ADMIN_USER, userTask(BackgroundTaskScope.Playbook))).toBe(true);
+    expect(isTaskAccessible(ADMIN_USER, ruleTask)).toBe(true);
+  });
+
+  it('should give access to a user holding the capability of the task scope', () => {
+    const automationUser = buildStandardUser([], [], [{ name: 'AUTOMATION_AUTMANAGE' }]);
+    expect(isTaskAccessible(automationUser, userTask(BackgroundTaskScope.Playbook))).toBe(true);
+    const importUser = buildStandardUser([], [], [{ name: 'KNOWLEDGE_KNASKIMPORT' }]);
+    expect(isTaskAccessible(importUser, userTask(BackgroundTaskScope.Import))).toBe(true);
+    const accessesUser = buildStandardUser([], [], [{ name: 'SETTINGS_SETACCESSES' }]);
+    expect(isTaskAccessible(accessesUser, userTask(BackgroundTaskScope.UserNotification))).toBe(true);
+  });
+
+  it('should give access to a rule task to a user holding the customization capability', () => {
+    const customizationUser = buildStandardUser([], [], [{ name: 'SETTINGS_SETCUSTOMIZATION' }]);
+    expect(isTaskAccessible(customizationUser, ruleTask)).toBe(true);
+  });
+
+  it('should not give access to another user without the capability of the task scope', () => {
+    expect(isTaskAccessible(user, userTask(BackgroundTaskScope.Playbook))).toBe(false);
+    expect(isTaskAccessible(user, userTask(BackgroundTaskScope.Import))).toBe(false);
+    expect(isTaskAccessible(user, userTask(BackgroundTaskScope.UserNotification))).toBe(false);
+    expect(isTaskAccessible(user, ruleTask)).toBe(false);
   });
 });
