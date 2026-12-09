@@ -242,6 +242,15 @@ describe('Relation conversion: guards', () => {
     expect(() => resolve(['Software', 'has', 'Vulnerability', 'from', 'Tool'])).toThrow('Type conversion not allowed');
   });
 
+  // Sightings and refs point to the survivor as they are: converting them would turn them into "related-to"
+  it.each<Row>([
+    ['Indicator', 'stix-sighting-relationship', 'Intrusion-Set', 'to', 'Threat-Actor-Group'],
+    ['Report', 'object', 'Intrusion-Set', 'to', 'Threat-Actor-Group'],
+    ['Malware', 'object-marking', 'Marking-Definition', 'from', 'Tool'],
+  ])('should refuse %s %s %s, which is not a core relationship', (...row) => {
+    expect(() => resolve(row)).toThrow('Only STIX core relationships can be converted');
+  });
+
   it('should always return a relation the schema allows', () => {
     const rows: Row[] = [
       ['Intrusion-Set', 'originates-from', 'Country', 'from', 'Threat-Actor-Group'],

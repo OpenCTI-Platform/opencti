@@ -19,6 +19,7 @@ import { ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL } from '../modules/threatActorIndiv
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
 import { ENTITY_TYPE_VULNERABILITY } from '../modules/vulnerability/vulnerability-types';
 import {
+  isStixCoreRelationship,
   RELATION_ATTRIBUTED_TO,
   RELATION_CITIZEN_OF,
   RELATION_DELIVERS,
@@ -224,8 +225,12 @@ const findEquivalentRelation = (input: RelationConversionInput, sourceType: stri
 // 1. kept when the new type allows it;
 // 2. otherwise the equivalent relation, when there is one;
 // 3. otherwise "related-to", in the same direction.
+// Core relationships only: sightings and refs (object, objectMarking...) are not converted, they point to the survivor as they are.
 export const resolveRelationConversion = (input: RelationConversionInput): RelationConversion => {
   const { relationshipType, fromType, toType, convertedSide, targetType } = input;
+  if (!isStixCoreRelationship(relationshipType)) {
+    throw UnsupportedError('Only STIX core relationships can be converted', { relationshipType });
+  }
   const sourceType = convertedSide === 'from' ? fromType : toType;
   if (!isTypeConversionAllowed(sourceType, targetType)) {
     throw UnsupportedError('Type conversion not allowed', { sourceType, targetType });
