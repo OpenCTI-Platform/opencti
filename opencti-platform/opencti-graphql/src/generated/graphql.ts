@@ -18278,6 +18278,7 @@ export type Mutation = {
   otpUserDeactivation?: Maybe<MeUser>;
   pingConnector?: Maybe<Connector>;
   pirAdd?: Maybe<Pir>;
+  pirApplyDecisions?: Maybe<PirApplyDecisionsResult>;
   pirDelete?: Maybe<Scalars['ID']['output']>;
   pirEditAuthorizedMembers?: Maybe<Pir>;
   pirFieldPatch?: Maybe<Pir>;
@@ -20229,6 +20230,12 @@ export type MutationPingConnectorArgs = {
 
 export type MutationPirAddArgs = {
   input: PirAddInput;
+};
+
+
+export type MutationPirApplyDecisionsArgs = {
+  id: Scalars['ID']['input'];
+  input: Array<PirDecisionInput>;
 };
 
 
@@ -51268,6 +51275,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   otpUserDeactivation?: Resolver<Maybe<ResolversTypes['MeUser']>, ParentType, ContextType, RequireFields<MutationOtpUserDeactivationArgs, 'id'>>;
   pingConnector?: Resolver<Maybe<ResolversTypes['Connector']>, ParentType, ContextType, RequireFields<MutationPingConnectorArgs, 'id'>>;
   pirAdd?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirAddArgs, 'input'>>;
+  pirApplyDecisions?: Resolver<Maybe<ResolversTypes['PirApplyDecisionsResult']>, ParentType, ContextType, RequireFields<MutationPirApplyDecisionsArgs, 'id' | 'input'>>;
   pirDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationPirDeleteArgs, 'id'>>;
   pirEditAuthorizedMembers?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirEditAuthorizedMembersArgs, 'id' | 'input'>>;
   pirFieldPatch?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirFieldPatchArgs, 'id' | 'input'>>;

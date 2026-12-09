@@ -332,6 +332,78 @@ describe('Pir decisions: planPirDecisionWrites()', () => {
     expect(plan.cleanups).toEqual([]);
   });
 
+  describe('at a score of 0', () => {
+    // C1 weighs 1 out of 301: its share rounds down to a score of 0.
+    const TINY_PIR = {
+      id: PIR.id,
+      pir_criteria: [
+        {
+          id: C1,
+          weight: 1,
+          subject_types: [],
+          mode: 'and',
+          rules: [],
+        },
+        {
+          id: C2,
+          weight: 300,
+          subject_types: [],
+          mode: 'and',
+          rules: [],
+        },
+      ],
+    } as unknown as BasicStoreEntityPir;
+
+    /**
+     * Plan one entry for S1 against the PIR whose C1 scores 0.
+     *
+     * @param relation The stored relationship, if any.
+     * @param source The loaded source.
+     * @returns The plan.
+     */
+    const planTiny = (relation: BasicStoreRelationPir | undefined, source: BasicStoreObject) => {
+      return planPirDecisionWrites(
+        TINY_PIR,
+        [flagC1],
+        new Map(relation ? [['S1', relation]] : []),
+        new Map([['S1', source]]),
+      );
+    };
+
+    it('creates the relationship with a score of 0', () => {
+      const plan = planTiny(undefined, buildSource([]));
+
+      expect(plan.creates).toEqual([{
+        sourceId: 'S1',
+        explanations: [buildExplanation(C1, 'e1')],
+        score: 0,
+      }]);
+    });
+
+    it('leaves unchanged a relationship whose source holds the ref and no pir_information', () => {
+      const relation = buildRelation('S1', [buildExplanation(C1, 'e1')]);
+
+      const plan = planTiny(relation, buildSource([PIR.id]));
+
+      expect(plan.unchanged).toEqual(['S1']);
+      expect(plan.updates).toEqual([]);
+    });
+
+    it('updates to drop a pir_information of score 0', () => {
+      const relation = buildRelation('S1', [buildExplanation(C1, 'e1')]);
+
+      const plan = planTiny(relation, buildSource([PIR.id], 0));
+
+      expect(plan.unchanged).toEqual([]);
+      expect(plan.updates).toEqual([{
+        relation,
+        explanations: [buildExplanation(C1, 'e1')],
+        score: 0,
+        refAction: 'none',
+      }]);
+    });
+  });
+
   it('plans several entries at once', () => {
     const s2 = buildRelation('S2', [buildExplanation(C1, 'e1')]);
     const entries: PirDecisionInput[] = [
