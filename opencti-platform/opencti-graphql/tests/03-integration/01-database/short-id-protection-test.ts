@@ -10,6 +10,7 @@ import { ENTITY_TYPE_DELETE_OPERATION } from '../../../src/modules/deleteOperati
 import { restoreDelete } from '../../../src/modules/deleteOperation/deleteOperation-domain';
 import { FilterMode, FilterOperator } from '../../../src/generated/graphql';
 import { wait } from '../../../src/database/utils';
+import { elUpdate } from '../../../src/database/engine';
 import type { BasicStoreEntity } from '../../../src/types/store';
 
 // The short ID (IR-42) and its sequence (42) are given by the platform only:
@@ -33,6 +34,13 @@ const givePlatformShortId = async (id: string, type: string, shortId: string, se
 const loadShortId = async (id: string, type: string) => {
   const element = await storeLoadById<BasicStoreEntity>(testContext, ADMIN_USER, id, type) as Record<string, any>;
   return { shortId: element[SHORT_ID], sequence: element[SHORT_ID_SEQUENCE] };
+};
+
+// Stands for an entity created before the numbering: its short ID is removed from the index
+const removeShortId = async (element: { id: string; _index: string }) => {
+  await elUpdate(testContext, element._index, element.id, {
+    script: { source: `ctx._source.remove('${SHORT_ID}'); ctx._source.remove('${SHORT_ID_SEQUENCE}')` },
+  });
 };
 
 const createIncident = async (name: string, input: Record<string, any> = {}) => {
@@ -59,16 +67,20 @@ describe('Short ID protection', () => {
       [SHORT_ID_SEQUENCE]: 1204,
     });
     createdIds.push({ id: report.id, type: ENTITY_TYPE_CONTAINER_REPORT });
-    expect(await loadShortId(report.id, ENTITY_TYPE_CONTAINER_REPORT)).toEqual({ shortId: undefined, sequence: undefined });
+    // The platform gives its own short ID instead
+    const { shortId, sequence } = await loadShortId(report.id, ENTITY_TYPE_CONTAINER_REPORT);
+    expect(shortId).not.toBe('RPT-1204');
+    expect(shortId).toBe(`RPT-${sequence}`);
   });
 
   it('should refuse a patch of the short ID', async () => {
     const incident = await createIncident(`Short ID patch ${Date.now()}`);
+    const given = await loadShortId(incident.id, ENTITY_TYPE_INCIDENT);
     await expect(updateAttribute(testContext, ADMIN_USER, incident.id, ENTITY_TYPE_INCIDENT, [{ key: SHORT_ID, value: ['IR-1'] }]))
       .rejects.toThrow('You cannot update incompatible attribute');
     await expect(updateAttribute(testContext, ADMIN_USER, incident.id, ENTITY_TYPE_INCIDENT, [{ key: SHORT_ID_SEQUENCE, value: [1] }]))
       .rejects.toThrow('You cannot update incompatible attribute');
-    expect(await loadShortId(incident.id, ENTITY_TYPE_INCIDENT)).toEqual({ shortId: undefined, sequence: undefined });
+    expect(await loadShortId(incident.id, ENTITY_TYPE_INCIDENT)).toEqual(given);
   });
 
   it('should keep the short ID on an upsert, a forced upsert and a synchronized upsert', async () => {
@@ -95,6 +107,7 @@ describe('Short ID protection', () => {
   it('should not fill an empty short ID on an upsert', async () => {
     const name = `Short ID empty upsert ${Date.now()}`;
     const incident = await createIncident(name);
+    await removeShortId(incident);
     const input = { name, created: incident.created, [SHORT_ID]: 'IR-98', [SHORT_ID_SEQUENCE]: 98 };
     const upserted = await addIncident(testContext, ADMIN_USER, input);
     expect(upserted.id).toBe(incident.id);
@@ -118,6 +131,7 @@ describe('Short ID protection', () => {
 
   it('should keep the short ID of the merge target and never take the one of a source', async () => {
     const target = await createIncident(`Short ID merge target ${Date.now()}`);
+    await removeShortId(target);
     const numberedSource = await createIncident(`Short ID merge source ${Date.now()}`);
     await givePlatformShortId(numberedSource.id, ENTITY_TYPE_INCIDENT, 'IR-31', 31);
     await mergeEntities(testContext, ADMIN_USER, target.id, [numberedSource.id]);
