@@ -1,5 +1,5 @@
 import * as R from 'ramda';
-import { ENTITIES_WORKFLOW_FEATURE_FLAG } from '../../config/conf';
+import { CROSS_TYPE_MERGE_FEATURE_FLAG, ENTITIES_WORKFLOW_FEATURE_FLAG } from '../../config/conf';
 
 import {
   aliases,
@@ -13,7 +13,6 @@ import {
   files,
   iAliasedIds,
   type IdAttribute,
-  iRedirectIds,
   identityClass,
   lang,
   modified,
@@ -85,6 +84,22 @@ const closingReason: AttributeDefinition = {
   upsert: false,
   isFilterable: true,
   featureFlag: ENTITIES_WORKFLOW_FEATURE_FLAG,
+};
+
+// Alias ids an entity had under its previous type, kept after a change of type (opencti#3571).
+// i_aliases_ids is regenerated with the new type, so the old ones would be lost.
+const iRedirectIds: AttributeDefinition = {
+  name: 'i_redirect_ids',
+  label: 'Redirected ids',
+  type: 'string',
+  format: 'short', // Not ID as alias is not really an entity
+  update: false,
+  mandatoryType: 'no',
+  editDefault: false,
+  multiple: true,
+  upsert: false,
+  isFilterable: false,
+  featureFlag: CROSS_TYPE_MERGE_FEATURE_FLAG,
 };
 
 const stixDomainObjectAttributes: Array<AttributeDefinition<any>> = [

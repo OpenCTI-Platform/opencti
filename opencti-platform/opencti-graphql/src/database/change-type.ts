@@ -187,6 +187,8 @@ const formatNoteValue = (value: unknown): string => {
   return values
     .map((v) => (v !== null && typeof v === 'object' ? (extractEntityRepresentativeName(v) ?? JSON.stringify(v)) : String(v)))
     .join(', ')
+    // A value is a cell of a markdown table: backslashes first, then the cell separators
+    .replace(/\\/g, '\\\\')
     .replace(/\|/g, '\\|')
     .replace(/\r?\n/g, ' ');
 };
