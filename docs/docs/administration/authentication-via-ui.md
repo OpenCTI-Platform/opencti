@@ -242,6 +242,14 @@ Only the literal boolean `true` disables the check: passing the string `"true"` 
 
 Each OIDC callback whose state parameter does not match the session nonce produces a `warn`-level `Nonce mismatch in OIDC state parameter` entry in the authentication logs. These mismatches are expected on stale or reused OIDC redirects and on back-button retries, but a sudden burst against a single provider is one of the earliest signals of a login CSRF attempt. Monitoring on this entry at `warn` level routes it through typical SIEM pipelines without polluting the `info` stream.
 
+##### ID token signing algorithm pinning
+
+openid-client v6 reads the `id_token_signed_response_alg` client metadata field when it is set, and, when unset, allows any algorithm listed in the Identity Provider's `id_token_signing_alg_values_supported` with `RS256` as the fallback. See the [ClientMetadata.id_token_signed_response_alg](https://github.com/panva/openid-client/blob/main/docs/interfaces/ClientMetadata.md#id_token_signed_response_alg) entry for the exact rules.
+
+Operators who already know which algorithm their IdP must use can pin it as a defence-in-depth measure by adding an **Extra Configuration** field with key `id_token_signed_response_alg` and the algorithm name as value (for example `RS256`). The value flows through the strategy's extra configuration into the openid-client `ClientMetadata`, and the library then rejects any ID token signed with a different algorithm before the sub check runs.
+
+Recommended values are `RS256`, `ES256` and `PS256`. Symmetric algorithms such as `HS256` are discouraged for confidential clients because they would require the client secret to be reused as the signing key, so an attacker who recovers the client secret can forge arbitrary ID tokens. Pinning is optional and leaves the standard openid-client discovery behaviour untouched when unset.
+
 #### SAML
 
 For SAML, the following fields are mandatory (indicated with a "*" in the form):
