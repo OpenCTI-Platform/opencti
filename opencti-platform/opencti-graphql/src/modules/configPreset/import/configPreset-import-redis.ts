@@ -127,6 +127,7 @@ const parseConfigPresetImportResults = (userId: string, raws: string[]): object[
 const typesOfCounters = (fields: string[]) => [...new Set(fields.map((field) => field.split('|')[0]))];
 
 // What a screen shows of a run, whatever its number of results: how many, the counts, the first problems of each type, the last results
+// Legacy sessions before per-type tracking store all problems in a single global list; read that list as a fallback if no per-type lists exist
 export const redisReadConfigPresetImportProgress = async (userId: string, startedAt: string, problemsLimit: number, recentLimit: number) => {
   const answers = await getClientBase().multi()
     .llen(configPresetImportResultsKey(userId, startedAt))
@@ -135,11 +136,21 @@ export const redisReadConfigPresetImportProgress = async (userId: string, starte
     .exec();
   const [processed, counters, recent] = (answers ?? []).map(([, answer]) => answer) as [number, Record<string, string>, string[]];
   const types = typesOfCounters(Object.keys(counters ?? {}));
-  const problems: string[] = [];
+  let problems: string[] = [];
   if (types.length > 0) {
     const tx = getClientBase().multi();
     types.forEach((type) => tx.lrange(configPresetImportProblemsKey(userId, startedAt, type), 0, problemsLimit - 1));
     (await tx.exec() ?? []).forEach(([, answer]) => problems.push(...(answer as string[] ?? [])));
+  }
+  // Legacy fallback: sessions from before per-type tracking store problems in a global list; use it if no per-type lists are found
+  if (problems.length === 0) {
+    const legacyKey = configPresetImportRunKey(userId, startedAt, 'problems');
+    const legacyProblems = await getClientBase().lrange(legacyKey, 0, problemsLimit - 1);
+    if (legacyProblems.length > 0) {
+      problems = legacyProblems;
+      // Clean up the legacy key: its problems are now read; expiry will remove it
+      await getClientBase().del(legacyKey);
+    }
   }
   return {
     processed: processed ?? 0,
@@ -157,6 +168,7 @@ export const redisReadConfigPresetImportResults = async (userId: string, started
 export const redisDeleteConfigPresetImportResults = async (userId: string, startedAt: string) => {
   const types = typesOfCounters(await getClientBase().hkeys(configPresetImportCountsKey(userId, startedAt)));
   const problems = types.map((type) => configPresetImportProblemsKey(userId, startedAt, type));
-  await getClientBase().del(configPresetImportResultsKey(userId, startedAt), configPresetImportCountsKey(userId, startedAt), ...problems);
+  const legacyProblemsKey = configPresetImportRunKey(userId, startedAt, 'problems');
+  await getClientBase().del(configPresetImportResultsKey(userId, startedAt), configPresetImportCountsKey(userId, startedAt), ...problems, legacyProblemsKey);
 };
 // endregion
