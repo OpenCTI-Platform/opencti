@@ -24691,6 +24691,12 @@ export type PirAddInput = {
   pir_type: PirType;
 };
 
+export type PirApplyDecisionsResult = {
+  __typename?: 'PirApplyDecisionsResult';
+  applied: Scalars['Int']['output'];
+  skipped: Scalars['Int']['output'];
+};
+
 export type PirConnection = {
   __typename?: 'PirConnection';
   edges: Array<PirEdge>;
@@ -24713,6 +24719,12 @@ export type PirCriterionInput = {
   rules: Array<PirRuleInput>;
   subject_types: Array<Scalars['String']['input']>;
   weight: Scalars['Int']['input'];
+};
+
+export type PirDecisionInput = {
+  explanations: Array<PirExplanationInput>;
+  sourceId: Scalars['ID']['input'];
+  unflagCriterionIds: Array<Scalars['ID']['input']>;
 };
 
 export type PirDependency = {
@@ -42975,9 +42987,11 @@ export type ResolversTypes = ResolversObject<{
   PhoneNumberAddInput: PhoneNumberAddInput;
   Pir: ResolverTypeWrapper<BasicStoreEntityPir>;
   PirAddInput: PirAddInput;
+  PirApplyDecisionsResult: ResolverTypeWrapper<PirApplyDecisionsResult>;
   PirConnection: ResolverTypeWrapper<Omit<PirConnection, 'edges'> & { edges: Array<ResolversTypes['PirEdge']> }>;
   PirCriterion: ResolverTypeWrapper<PirCriterion>;
   PirCriterionInput: PirCriterionInput;
+  PirDecisionInput: PirDecisionInput;
   PirDependency: ResolverTypeWrapper<PirDependency>;
   PirDependencyInput: PirDependencyInput;
   PirEdge: ResolverTypeWrapper<Omit<PirEdge, 'node'> & { node: ResolversTypes['Pir'] }>;
@@ -44154,9 +44168,11 @@ export type ResolversParentTypes = ResolversObject<{
   PhoneNumberAddInput: PhoneNumberAddInput;
   Pir: BasicStoreEntityPir;
   PirAddInput: PirAddInput;
+  PirApplyDecisionsResult: PirApplyDecisionsResult;
   PirConnection: Omit<PirConnection, 'edges'> & { edges: Array<ResolversParentTypes['PirEdge']> };
   PirCriterion: PirCriterion;
   PirCriterionInput: PirCriterionInput;
+  PirDecisionInput: PirDecisionInput;
   PirDependency: PirDependency;
   PirDependencyInput: PirDependencyInput;
   PirEdge: Omit<PirEdge, 'node'> & { node: ResolversParentTypes['Pir'] };
@@ -52453,6 +52469,11 @@ export type PirResolvers<ContextType = any, ParentType extends ResolversParentTy
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
+export type PirApplyDecisionsResultResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirApplyDecisionsResult'] = ResolversParentTypes['PirApplyDecisionsResult']> = ResolversObject<{
+  applied?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  skipped?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
 export type PirConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['PirConnection'] = ResolversParentTypes['PirConnection']> = ResolversObject<{
   edges?: Resolver<Array<ResolversTypes['PirEdge']>, ParentType, ContextType>;
   pageInfo?: Resolver<ResolversTypes['PageInfo'], ParentType, ContextType>;
@@ -57898,6 +57919,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   Persona?: PersonaResolvers<ContextType>;
   PhoneNumber?: PhoneNumberResolvers<ContextType>;
   Pir?: PirResolvers<ContextType>;
+  PirApplyDecisionsResult?: PirApplyDecisionsResultResolvers<ContextType>;
   PirConnection?: PirConnectionResolvers<ContextType>;
   PirCriterion?: PirCriterionResolvers<ContextType>;
   PirDependency?: PirDependencyResolvers<ContextType>;

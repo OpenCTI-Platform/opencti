@@ -173,6 +173,22 @@ export const isSameExplanation = (explanation: PirExplanation, current: PirExpla
 };
 
 /**
+ * Tell if two lists of explanations hold the same criteria with the same dependencies, whatever their order.
+ *
+ * @param current Explanations currently stored.
+ * @param next Explanations about to be stored.
+ * @returns True when storing next would change nothing.
+ */
+export const arePirExplanationsUnchanged = (current: PirExplanation[], next: PirExplanation[]): boolean => {
+  return current.length === next.length
+    && next.every((explanation) => {
+      const currentExplanation = current.find((item) => item.criterion.id === explanation.criterion.id);
+
+      return !!currentExplanation && isSameExplanation(explanation, currentExplanation);
+    });
+};
+
+/**
  * Replace the explanations of some criteria and drop the ones of others. An explanation is
  * replaced whole: the previous dependencies of its criterion do not survive.
  *

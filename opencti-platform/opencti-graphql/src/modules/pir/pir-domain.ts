@@ -45,7 +45,7 @@ import { BUS_TOPICS, logApp } from '../../config/conf';
 import { deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
-import { computePirScore, extractPirReferencedIds, isSameExplanation, parsePir, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
+import { arePirExplanationsUnchanged, computePirScore, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
 import { toLegacyFlagExplanations } from './pir-legacy';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
 import { validatePirCriteria } from './pir-validation';
@@ -256,22 +256,6 @@ export const updatePir = async (context: AuthContext, user: AuthUser, pirId: str
     throw FunctionalError('Error while updating the PIR, invalid or forbidden key.', { pirId });
   }
   return editInternalObject<StoreEntityPir>(context, user, pirId, ENTITY_TYPE_PIR, input, opts);
-};
-
-/**
- * Tell if two lists of explanations hold the same criteria with the same dependencies, whatever their order.
- *
- * @param current Explanations currently stored.
- * @param next Explanations about to be stored.
- * @returns True when storing next would change nothing.
- */
-const arePirExplanationsUnchanged = (current: PirExplanation[], next: PirExplanation[]): boolean => {
-  return current.length === next.length
-    && next.every((explanation) => {
-      const currentExplanation = current.find((item) => item.criterion.id === explanation.criterion.id);
-
-      return !!currentExplanation && isSameExplanation(explanation, currentExplanation);
-    });
 };
 
 /**

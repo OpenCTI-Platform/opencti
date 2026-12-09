@@ -115,6 +115,9 @@ export interface BasicStoreRelationPir extends BasicStoreRelation {
 export interface StoreRelationPir extends StoreRelation, BasicStoreRelationPir {
 }
 
+// What to do with the in-pir ref of a source: set it, remove it, or leave it.
+export type PirSourceAction = 'set' | 'remove' | 'none';
+
 export interface PirInformation {
   pir_id: string;
   pir_score: number;

@@ -243,6 +243,20 @@ input PirExplanationInput {
     dependencies: [PirDependencyInput!]!
 }
 
+# The decision of one source: the explanations replace the ones of their criteria, the unflagged criteria are dropped
+input PirDecisionInput {
+    sourceId: ID!
+    explanations: [PirExplanationInput!]!
+    unflagCriterionIds: [ID!]!
+}
+
+type PirApplyDecisionsResult {
+    # Entries written: in-pir relationship created, updated or deleted
+    applied: Int!
+    # Entries whose source no longer exists
+    skipped: Int!
+}
+
 input PirAddInput {
     name: String! @constraint(minLength: 2, format: "not-blank")
     pir_type: PirType!
