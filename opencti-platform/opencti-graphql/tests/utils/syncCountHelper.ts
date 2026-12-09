@@ -74,7 +74,8 @@ testCreatedCounter['kill-chain-phase'] = 9;
 // - 3 created and deleted by label-import-test
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
 // - 14 created and deleted by the config preset import tests (apply 12, cache 1, paging 1)
-testCreatedCounter.label = 38;
+// - 1 created and deleted by draftWorkspace-copy-race-test
+testCreatedCounter.label = 39;
 testCreatedCounter.language = 1;
 testCreatedCounter.location = 23; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
 testCreatedCounter['mac-addr'] = 1;
@@ -124,7 +125,8 @@ testCreatedCounter.vocabulary = VOCABULARY_NUMBERS + 5;
 // 1 created and deleted by ingestionDeduplication-test (a type outside the deduplication allowlist)
 // 3 created and deleted by filterGroup-test (nil / not_nil operators on numbers)
 // Includes 6 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-testCreatedCounter.vulnerability = 21;
+// 1 created and deleted by draftWorkspace-copy-race-test
+testCreatedCounter.vulnerability = 22;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
 // - 10 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -277,7 +279,8 @@ testDeletedCounter['kill-chain-phase'] = 5;
 // - 3 deleted by label-import-test
 // - 3 created and deleted by stixCoreObject-test (time series breakdown)
 // - 14 deleted by the config preset import tests (apply 12, cache 1, paging 1)
-testDeletedCounter.label = 25;
+// - 1 by draftWorkspace-copy-race-test
+testDeletedCounter.label = 26;
 testDeletedCounter.language = 1;
 testDeletedCounter.location = 18; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
 testDeletedCounter['mac-addr'] = 1;
@@ -316,7 +319,8 @@ testDeletedCounter.vocabulary = 5;
 // 1 by ingestionDeduplication-test
 // 3 by filterGroup-test (nil / not_nil operators on numbers)
 // Includes 6 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter.vulnerability = 15;
+// 1 by draftWorkspace-copy-race-test
+testDeletedCounter.vulnerability = 16;
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testDeletedCounter.software = 2;
 testDeletedCounter.iccid = 4;
