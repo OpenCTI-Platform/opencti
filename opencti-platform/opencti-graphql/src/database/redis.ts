@@ -1551,21 +1551,21 @@ export const redisDeleteIngestionRecord = async (standardId: string, userId: str
 // roll back the writes of a script that fails.
 // Values are unique but may have gaps: after a reconnection, ioredis sends again the commands left
 // without reply, so a script may run twice. The counter only goes up, so no value is ever given twice.
+// Uniqueness only holds while Redis keeps its writes. After a reload of an older RDB snapshot, or a
+// failover to a replica that lagged behind, the key still exists with a lower value, so values already
+// given can come back. Callers raise the counter with raiseTo to the highest stored short ID at
+// startup, and a background task repairs the few duplicates left.
+// The scripts are private to this module: the TypeScript functions below validate every argument,
+// so the scripts do not check ARGV again. They still check the stored value and the overflow.
 export const SEQUENCE_RESERVE_MAX = 100000;
 const sequenceKey = (name: string) => `sequence:${name}`;
 
-// arg(i): ARGV[i] as a non negative safe integer. current(): the counter, nil when the key is missing,
+// safe(v): v is a non negative safe integer. current(): the counter, nil when the key is missing,
 // WRONGTYPE when the key is not a string. room(value, n): refuses to go past the safe integer range.
 const SEQUENCE_LUA_HELPERS = `
   local MAX_SAFE = 9007199254740991
   local function safe(v)
     return v and string.match(v, '^%d+$') and (v == '0' or string.sub(v, 1, 1) ~= '0') and #v <= 16 and tonumber(v) <= MAX_SAFE
-  end
-  local function arg(i)
-    if not safe(ARGV[i]) then
-      error({ err = 'ERR sequence argument must be a non negative safe integer' })
-    end
-    return tonumber(ARGV[i])
   end
   local function current()
     local v = redis.call('GET', KEYS[1])
@@ -1586,7 +1586,7 @@ const SEQUENCE_NEXT_SCRIPT = `${SEQUENCE_LUA_HELPERS}
 
 // KEYS[1] counter, ARGV[1] floor. Seeds a missing key at the floor, then returns the incremented value.
 const SEQUENCE_NEXT_OR_SEED_SCRIPT = `${SEQUENCE_LUA_HELPERS}
-  local floor = arg(1)
+  local floor = tonumber(ARGV[1])
   local value = current()
   room(value or floor, 1)
   if value == nil then redis.call('SET', KEYS[1], floor) end
@@ -1594,10 +1594,7 @@ const SEQUENCE_NEXT_OR_SEED_SCRIPT = `${SEQUENCE_LUA_HELPERS}
 
 // KEYS[1] counter, ARGV[1] count. Returns the last value of the block, false when the key is missing.
 const SEQUENCE_RESERVE_SCRIPT = `${SEQUENCE_LUA_HELPERS}
-  local count = arg(1)
-  if count < 1 or count > ${SEQUENCE_RESERVE_MAX} then
-    error({ err = 'ERR sequence reserve count must be between 1 and ${SEQUENCE_RESERVE_MAX}' })
-  end
+  local count = tonumber(ARGV[1])
   local value = current()
   if value == nil then return false end
   room(value, count)
@@ -1605,7 +1602,7 @@ const SEQUENCE_RESERVE_SCRIPT = `${SEQUENCE_LUA_HELPERS}
 
 // KEYS[1] counter, ARGV[1] floor. Sets the counter to max(counter, floor), creating it when missing.
 const SEQUENCE_RAISE_TO_SCRIPT = `${SEQUENCE_LUA_HELPERS}
-  local floor = arg(1)
+  local floor = tonumber(ARGV[1])
   local value = current()
   if value ~= nil and value >= floor then return value end
   redis.call('SET', KEYS[1], floor)
