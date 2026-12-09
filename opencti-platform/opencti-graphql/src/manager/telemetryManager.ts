@@ -76,6 +76,7 @@ import { buildCustomFieldsTelemetryItems, isDashboardManifestUsingCustomField, i
 import { type BasicStoreEntityWorkspace, ENTITY_TYPE_WORKSPACE } from '../modules/workspace/workspace-types';
 import { ENTITY_TYPE_SECURITY_COVERAGE_RESULT } from '../modules/securityCoverage/securityCoverageResult/securityCoverageResult-types';
 import { RELATION_HAS_COVERED } from '../schema/stixCoreRelationship';
+import { ENTITY_TYPE_ENTITY_SETTING, type BasicStoreEntityEntitySetting } from '../modules/entitySetting/entitySetting-types';
 import { booleanTrueFilter } from '../utils/filtering/filtering-utils';
 
 const TELEMETRY_MANAGER_KEY = conf.get('telemetry_manager:lock_key');
@@ -101,6 +102,14 @@ const KNOWLEDGE_OBJECT_TYPES = [
   'Threat-Actor-Individual',
   'Incident',
 ];
+
+// One datapoint per entity setting: 1 when a workflow is attached to the entity type (workflow_id set), else 0.
+export const buildWorkflowEnabledItems = (entitySettings: Pick<BasicStoreEntityEntitySetting, 'target_type' | 'workflow_id'>[]): DimensionalGaugeItem[] => {
+  return entitySettings.map((setting) => ({
+    value: setting.workflow_id ? 1 : 0,
+    attributes: { type: setting.target_type.toLowerCase() },
+  }));
+};
 
 // Structural subset used by the cache-based snapshot collectors below - kept
 // minimal so the collectors do not depend on each module's full store type.
@@ -650,6 +659,13 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
       { filters: dashboardFilter, baseData: true, baseFields: ['manifest'] },
     );
     manager.setDashboardsWithCustomFieldFilterCount(dashboards.filter((d) => isDashboardManifestUsingCustomField(d.manifest)).length);
+    // endregion
+
+    // region Workflow adoption
+    const entitySettings = await getEntitiesListFromCache<BasicStoreEntityEntitySetting>(context, TELEMETRY_MANAGER_USER, ENTITY_TYPE_ENTITY_SETTING);
+    const workflowEnabledItems = buildWorkflowEnabledItems(entitySettings);
+    manager.setWorkflowEnabledByEntityType(workflowEnabledItems);
+    manager.setWorkflowsEnabledCount(workflowEnabledItems.filter((item) => item.value === 1).length);
     // endregion
 
     // region Knowledge graph scale

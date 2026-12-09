@@ -3,6 +3,7 @@ import {
   addRequestAccessApprovedCount,
   addRequestAccessDeclinedCount,
   addWorkflowPublishCount,
+  buildWorkflowEnabledItems,
   addWorkflowRequestAccessMigrationCount,
   addWorkflowRequestAccessPublishCount,
 } from '../../../src/manager/telemetryManager';
@@ -62,5 +63,19 @@ describe('Workflow publish telemetry counter', () => {
     vi.mocked(redisSetTelemetryAdd).mockRejectedValue(new Error('redis down'));
     expect(() => addWorkflowPublishCount('Report')).not.toThrow();
     await vi.waitFor(() => expect(logApp.warn).toHaveBeenCalled());
+  });
+});
+
+describe('Workflow enabled telemetry', () => {
+  it('should flag entity types with a workflow_id, lowercased', () => {
+    expect(buildWorkflowEnabledItems([
+      { target_type: 'Report', workflow_id: 'wf-1' },
+      { target_type: 'Case-Incident', workflow_id: null },
+      { target_type: 'Note' },
+    ])).toEqual([
+      { value: 1, attributes: { type: 'report' } },
+      { value: 0, attributes: { type: 'case-incident' } },
+      { value: 0, attributes: { type: 'note' } },
+    ]);
   });
 });
