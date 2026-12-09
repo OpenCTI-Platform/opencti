@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { ADMIN_USER, AMBER_GROUP, testContext, USER_EDITOR, USER_PARTICIPATE, USER_SECURITY } from '../../utils/testQuery';
+import { ADMIN_USER, AMBER_GROUP, getUserIdByEmail, testContext, USER_EDITOR, USER_PARTICIPATE, USER_SECURITY } from '../../utils/testQuery';
 import { queryAsAdmin } from '../../utils/testQueryHelper';
 import { EVENT_TYPE_CREATE } from '../../../src/database/utils';
 import { queryAsUser, queryAsUserIsExpectedForbidden } from '../../utils/testQueryHelper';
@@ -518,7 +518,17 @@ describe('Trigger edition and deletion restrictions', () => {
   let participateLiveId: string;
   let participateDigestId: string;
   let activityLiveId: string;
+  // restricted_members holds internal ids, while the test users' id is their standard id
+  let participateInternalId: string;
+  let securityInternalId: string;
+  let editorInternalId: string;
   const loadTrigger = (id: string) => storeLoadById<BasicStoreEntityTrigger>(testContext, ADMIN_USER, id, ENTITY_TYPE_TRIGGER);
+
+  beforeAll(async () => {
+    participateInternalId = await getUserIdByEmail(USER_PARTICIPATE.email);
+    securityInternalId = await getUserIdByEmail(USER_SECURITY.email);
+    editorInternalId = await getUserIdByEmail(USER_EDITOR.email);
+  });
 
   it('participate user should create a live trigger and a digest for itself', async () => {
     const live = await queryAsUser(USER_PARTICIPATE, {
@@ -560,7 +570,7 @@ describe('Trigger edition and deletion restrictions', () => {
     expect(trigger.name).toEqual('participate live trigger');
     expect(trigger.trigger_scope).toEqual('knowledge');
     expect(trigger.trigger_type).toEqual('live');
-    expect(trigger.restricted_members).toEqual([{ id: USER_PARTICIPATE.id, access_right: 'admin' }]);
+    expect(trigger.restricted_members).toEqual([{ id: participateInternalId, access_right: 'admin' }]);
     expect(trigger.authorized_authorities).toEqual([SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN]);
   });
   it('participate user should still edit the editable attributes of its live trigger', async () => {
@@ -621,11 +631,11 @@ describe('Trigger edition and deletion restrictions', () => {
     });
     const queryResult = await queryAsUser(USER_SECURITY, {
       query: UPDATE_TRIGGER_ACTIVITY_QUERY,
-      variables: { id: activityLiveId, input: { key: 'recipients', value: [USER_SECURITY.id, USER_EDITOR.id] } },
+      variables: { id: activityLiveId, input: { key: 'recipients', value: [securityInternalId, editorInternalId] } },
     });
     expect(queryResult.errors).toBeUndefined();
     const trigger = await loadTrigger(activityLiveId);
-    expect(trigger.restricted_members).toEqual([{ id: USER_SECURITY.id, access_right: 'view' }, { id: USER_EDITOR.id, access_right: 'view' }]);
+    expect(trigger.restricted_members).toEqual([{ id: securityInternalId, access_right: 'view' }, { id: editorInternalId, access_right: 'view' }]);
     expect(trigger.authorized_authorities).toEqual([SETTINGS_SECURITYACTIVITY]);
   });
   it('should delete the triggers through the mutations of their scope', async () => {
