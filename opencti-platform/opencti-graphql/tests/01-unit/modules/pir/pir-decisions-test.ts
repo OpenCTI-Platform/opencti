@@ -213,13 +213,19 @@ describe('Pir decisions: planPirDecisionWrites()', () => {
    * @param entry The entry.
    * @param relation The stored relationship, if any.
    * @param source The loaded source.
+   * @param duplicates The other stored relationships of S1 with the PIR.
    * @returns The plan.
    */
-  const planOne = (entry: PirDecisionInput, relation: BasicStoreRelationPir | undefined, source: BasicStoreObject) => {
+  const planOne = (
+    entry: PirDecisionInput,
+    relation: BasicStoreRelationPir | undefined,
+    source: BasicStoreObject,
+    duplicates: BasicStoreRelationPir[] = [],
+  ) => {
     return planPirDecisionWrites(
       PIR,
       [entry],
-      new Map(relation ? [['S1', relation]] : []),
+      new Map(relation ? [['S1', [relation, ...duplicates]]] : []),
       new Map([['S1', source]]),
     );
   };
@@ -313,6 +319,36 @@ describe('Pir decisions: planPirDecisionWrites()', () => {
     expect(plan.deletes).toEqual([{ relation }]);
   });
 
+  it('deletes every relationship of a source left with no explanation', () => {
+    const relation = buildRelation('S1', [buildExplanation(C1, 'e1')], 25);
+    const duplicate = {
+      ...buildRelation('S1', [buildExplanation(C1, 'e2')], 25),
+      id: 'rel-S1-duplicate',
+    } as BasicStoreRelationPir;
+
+    const plan = planOne(unflagC1, relation, buildSource([PIR.id, PIR.id], 25), [duplicate]);
+
+    expect(plan.deletes).toEqual([{ relation }]);
+    expect(plan.duplicates).toEqual([duplicate]);
+  });
+
+  it('updates a source holding two relationships, keeping the first one and deleting the other', () => {
+    const relation = buildRelation('S1', [buildExplanation(C1, 'e1')], 25);
+    const duplicate = {
+      ...buildRelation('S1', [buildExplanation(C1, 'e2')], 25),
+      id: 'rel-S1-duplicate',
+    } as BasicStoreRelationPir;
+
+    // The whole state matches but for the duplicate, the PIR id left once in the refs.
+    const plan = planOne(flagC1, relation, buildSource([PIR.id], 25), [duplicate]);
+
+    expect(plan.unchanged).toEqual([]);
+    expect(plan.updates).toEqual([
+      { relation, explanations: [buildExplanation(C1, 'e1')], score: 25, refAction: 'none' },
+    ]);
+    expect(plan.duplicates).toEqual([duplicate]);
+  });
+
   it('cleans up a source left with a ref but no relationship', () => {
     const plan = planOne(unflagC1, undefined, buildSource([PIR.id]));
 
@@ -365,7 +401,7 @@ describe('Pir decisions: planPirDecisionWrites()', () => {
       return planPirDecisionWrites(
         TINY_PIR,
         [flagC1],
-        new Map(relation ? [['S1', relation]] : []),
+        new Map(relation ? [['S1', [relation]]] : []),
         new Map([['S1', source]]),
       );
     };
@@ -414,7 +450,7 @@ describe('Pir decisions: planPirDecisionWrites()', () => {
     const plan = planPirDecisionWrites(
       PIR,
       entries,
-      new Map([['S2', s2]]),
+      new Map([['S2', [s2]]]),
       new Map([['S1', buildSource([])], ['S2', buildSource([PIR.id], 25)]]),
     );
 

@@ -14,6 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { Promise as BluePromise } from 'bluebird';
+import type { GraphQLError } from 'graphql';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { BasicStoreObject, StoreObject, StoreRelation } from '../../types/store';
 import { fullRelationsList, internalFindByIds, internalLoadById } from '../../database/middleware-loader';
@@ -21,6 +22,7 @@ import { loadElementsWithDependencies } from '../../database/middleware';
 import { buildRelationData } from '../../database/data-builder';
 import { buildChanges } from '../../database/data-changes';
 import {
+  BULK_MAX_RETRIES,
   BULK_TIMEOUT,
   buildReplaceScriptParams,
   EL_REPLACE_SCRIPT_SOURCE,
@@ -29,12 +31,13 @@ import {
   elIndexElements,
   ES_MAX_CONCURRENCY,
   ES_RETRY_ON_CONFLICT,
+  isTransitoryError,
   prepareElementForIndexing,
 } from '../../database/engine';
 import { storeCreateRelationEvent, storeDeleteEvent, storeUpdateEvent } from '../../database/stream/stream-handler';
-import { redisAddDeletions } from '../../database/redis';
+import { type LockHandle, redisAddDeletions } from '../../database/redis';
 import { lockResources } from '../../lock/master-lock';
-import { ForbiddenAccess, FunctionalError } from '../../config/errors';
+import { ForbiddenAccess, FUNCTIONAL_ERROR, FunctionalError, LOCK_ERROR, PirBatchRetryError, TYPE_LOCK_ERROR, UNSUPPORTED_ERROR } from '../../config/errors';
 import { logApp } from '../../config/conf';
 import { isBypassUser } from '../../utils/access';
 import { getDraftContext } from '../../utils/draftContext';
@@ -50,10 +53,26 @@ import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, 
 // About 5 seconds with the default retry delay: a batch does not wait as long as a single write.
 export const PIR_BATCH_LOCK_RETRY_COUNT = 20;
 
+// The longest a group applies its entries again in halves after a write failure, from the moment its lock is taken.
+// Past it, the entries not applied yet are reported for retry: the lock of the group (its sources and the PIR) is
+// released well before the worker gives up on the request (300 s).
+export const PIR_GROUP_DEADLINE_MS = 60 * 1000;
+
+// The clock of the group deadline, replaced in tests.
+export const pirGroupClock = { now: () => Date.now() };
+
 // The ids a source can be sent under.
 type PirSourceWithIds = BasicStoreObject & { i_aliases_ids?: string[] };
 
 type PirRelationUpdate = PirDecisionWritePlan['updates'][number];
+
+// A write of the source side of a PIR: the source, its new score (0 drops its PIR information) and what to do with
+// its in-pir ref.
+interface PirSourceWrite {
+  sourceId: string;
+  score: number;
+  refAction: PirSourceAction;
+}
 
 interface PirSources {
   // The entries whose source exists, one per source, with the internal id of their source.
@@ -73,7 +92,29 @@ interface PirGroupOutcome {
   skipped: number;
   // The entries whose whole stored state already matched.
   unchanged: number;
+  // The internal ids of the sources whose entry was not applied, to retry.
+  failed: string[];
 }
+
+// The parts of the lock of a group it uses: the direct lock and the lock of the child process both have them.
+type PirGroupLock = Pick<LockHandle, 'signal' | 'unlock'>;
+
+// The state of a group shared by the applications of its halves.
+interface PirGroupRun {
+  // The lock of the group.
+  lock: PirGroupLock;
+  // When the group stops applying its entries again in halves, in pirGroupClock time.
+  deadline: number;
+  // The keys of the events already emitted: an entry applied again in a half does not emit its event again.
+  emitted: Set<string>;
+  // The last error met, logged once for the group.
+  cause?: unknown;
+}
+
+// Marks the error of a PIR deleted while waiting for the lock: the only error of a batch not to retry.
+const PIR_GONE = Symbol('pirGone');
+
+type PirGoneError = GraphQLError & { [PIR_GONE]?: boolean };
 
 interface PirCreatedRelation {
   sourceId: string;
@@ -82,6 +123,132 @@ interface PirCreatedRelation {
   element: Record<string, any>;
   relations: Record<string, any>[];
 }
+
+/**
+ * The outcome of entries none of which was applied.
+ *
+ * @param entries The entries, with the internal id of their source.
+ * @returns The outcome listing every entry as failed.
+ */
+const failedOutcome = (entries: PirDecisionInput[]): PirGroupOutcome => ({
+  applied: 0,
+  skipped: 0,
+  unchanged: 0,
+  failed: entries.map((entry) => entry.sourceId),
+});
+
+/**
+ * Add up the outcomes of two parts of a group.
+ *
+ * @param left The outcome of the first part.
+ * @param right The outcome of the second part.
+ * @returns The outcome of both parts.
+ */
+const addOutcomes = (left: PirGroupOutcome, right: PirGroupOutcome): PirGroupOutcome => ({
+  applied: left.applied + right.applied,
+  skipped: left.skipped + right.skipped,
+  unchanged: left.unchanged + right.unchanged,
+  failed: [...left.failed, ...right.failed],
+});
+
+/**
+ * Split entries in two halves, the first one holding the extra entry; an empty half is left out.
+ *
+ * @param entries The entries.
+ * @returns The halves.
+ */
+const splitInHalves = (entries: PirDecisionInput[]): PirDecisionInput[][] => {
+  const middle = Math.ceil(entries.length / 2);
+
+  return [entries.slice(0, middle), entries.slice(middle)].filter((half) => half.length > 0);
+};
+
+/**
+ * Build the error of a PIR deleted while waiting for the lock: the functional error of getPirWithAccessCheck,
+ * marked so that it is not turned into a retry.
+ *
+ * @param pirId The id of the PIR.
+ * @returns The error.
+ */
+const pirGoneError = (pirId: string): PirGoneError => {
+  const error: PirGoneError = FunctionalError('No PIR found', { pirId });
+  error[PIR_GONE] = true;
+
+  return error;
+};
+
+/**
+ * Tell whether an error is the one of a PIR deleted while waiting for the lock.
+ *
+ * @param err The error.
+ * @returns True for the error built by pirGoneError only.
+ */
+const isPirGoneError = (err: unknown): boolean => (err as PirGoneError | undefined)?.[PIR_GONE] === true;
+
+/**
+ * Tell whether an error is a refused lock: the lock waited too long, or one of its ids was deleted in the last
+ * seconds.
+ *
+ * @param err The error.
+ * @returns True when the lock was refused.
+ */
+const isLockError = (err: unknown): boolean => {
+  return (err as Error).name === TYPE_LOCK_ERROR
+    || (err as GraphQLError).extensions?.code === LOCK_ERROR;
+};
+
+/**
+ * Tell whether an error comes from the engine having spent its retries on a transient failure: a bulk whose items
+ * kept failing (elBulk throws with its attempts at their maximum), or a request that kept failing (thrown as it is
+ * once retryElOperations gives up). Elasticsearch is overloaded: applying the entries again in halves would only
+ * spend the retries again under the lock.
+ *
+ * @param err The error.
+ * @returns True when the engine already retried the failing write.
+ */
+const isEngineRetriesExhausted = (err: unknown): boolean => {
+  const data = (err as GraphQLError).extensions?.data as { attempts?: number } | undefined;
+
+  return data?.attempts === BULK_MAX_RETRIES + 1
+    || isTransitoryError(err);
+};
+
+/**
+ * Load the PIR of a batch and check its access. The errors getPirWithAccessCheck throws by design (PIR not found,
+ * access refused, no Enterprise Edition) are thrown as they are. Any other one (Elasticsearch unavailable to fill
+ * the cache, for instance) becomes a PirBatchRetryError listing every entry, so that the batch is retried rather
+ * than dropped.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param pirStandardId The id of the PIR, as received.
+ * @param inputs The decisions, as received.
+ * @returns The PIR.
+ */
+const getPirToApply = async (
+  context: AuthContext,
+  user: AuthUser,
+  pirStandardId: string,
+  inputs: PirDecisionInput[],
+): Promise<BasicStoreEntityPir> => {
+  try {
+    return await getPirWithAccessCheck(context, user, pirStandardId);
+  } catch (err) {
+    if ([FUNCTIONAL_ERROR, UNSUPPORTED_ERROR].includes((err as GraphQLError).extensions?.code as string)) {
+      throw err;
+    }
+
+    logApp.error('[OPENCTI-MODULE] PIR decisions not applied, to retry', {
+      cause: err,
+      pirId: pirStandardId,
+      count: inputs.length,
+    });
+    throw PirBatchRetryError({
+      pirId: pirStandardId,
+      sourceIds: [...new Set(inputs.map(({ sourceId }) => sourceId))],
+    });
+  }
+};
 
 /**
  * Drop the explanations of criteria the PIR does not have, as pirFlagElement does. An entry left with nothing
@@ -174,7 +341,8 @@ const findExistingSources = async (
 };
 
 /**
- * List the in-pir relationships between sources and a PIR in one query, as stored: enough to plan.
+ * List the in-pir relationships between sources and a PIR in one query, as stored: enough to plan. A source may hold
+ * several of them (two flagged entities merged, for instance).
  *
  * @param context To be able to call engine.
  * @param user User making the request.
@@ -187,7 +355,7 @@ const listInPirRelationships = async (
   user: AuthUser,
   pirId: string,
   sourceIds: string[],
-): Promise<Map<string, BasicStoreRelationPir>> => {
+): Promise<Map<string, BasicStoreRelationPir[]>> => {
   // An empty fromId filter would list every in-pir relationship of the PIR.
   if (sourceIds.length === 0) {
     return new Map();
@@ -203,7 +371,12 @@ const listInPirRelationships = async (
     },
   );
 
-  return new Map(relationships.map((relationship) => [relationship.fromId, relationship]));
+  const bySource = new Map<string, BasicStoreRelationPir[]>();
+  relationships.forEach((relationship) => {
+    bySource.set(relationship.fromId, [...(bySource.get(relationship.fromId) ?? []), relationship]);
+  });
+
+  return bySource;
 };
 
 /**
@@ -359,13 +532,13 @@ const buildInPirUpdateLines = async (update: PirRelationUpdate) => {
  *
  * @param context To be able to call engine.
  * @param pirId The id of the PIR.
- * @param writes The writes: the source, its new score (0 drops its PIR information) and what to do with its ref.
+ * @param writes The writes.
  * @param sources The sources, by internal id.
  */
 const bulkWritePirSources = async (
   context: AuthContext,
   pirId: string,
-  writes: Array<{ sourceId: string; score: number; refAction: PirSourceAction }>,
+  writes: PirSourceWrite[],
   sources: Map<string, BasicStoreObject>,
 ) => {
   const body = writes.flatMap(({
@@ -452,9 +625,49 @@ const writePirSources = async (
 };
 
 /**
+ * The key of the creation event of an in-pir relationship: its source and its target state.
+ *
+ * @param created The relationship to create.
+ * @returns The key.
+ */
+const createdEventKey = (created: PirCreatedRelation): string => JSON.stringify([
+  'create',
+  created.sourceId,
+  created.resolvedInput.pir_explanation,
+  created.score,
+]);
+
+/**
+ * The key of the update event of an in-pir relationship: its source and its target state.
+ *
+ * @param update The planned update.
+ * @returns The key.
+ */
+const changedEventKey = (update: PirRelationUpdate): string => JSON.stringify([
+  'update',
+  update.relation.fromId,
+  update.explanations,
+  update.score,
+]);
+
+/**
+ * The key of the deletion event of an in-pir relationship: its source and the relationship, a source holding
+ * several of them.
+ *
+ * @param relation The relationship to delete.
+ * @returns The key.
+ */
+const deletedEventKey = (relation: BasicStoreRelationPir): string => JSON.stringify([
+  'delete',
+  relation.fromId,
+  relation.internal_id,
+]);
+
+/**
  * Emit one event per created, changed and deleted relationship, before the in-pir writes: a write that fails
  * after them can only make a retry emit an event again, never lose it. The events carry the same content as
- * the single-entity path. A source repaired or cleaned emits nothing: its relationship does not change.
+ * the single-entity path. A source repaired or cleaned emits nothing: its relationship does not change. An event
+ * already emitted for the group is not emitted again when its entry is applied again in a half.
  *
  * @param context To be able to call engine.
  * @param user User making the request.
@@ -462,6 +675,7 @@ const writePirSources = async (
  * @param changed The updates changing their relationship.
  * @param deleted The relationships to delete.
  * @param withDependencies The changed and deleted relationships with their dependencies, by internal id.
+ * @param emitted The keys of the events already emitted for the group, completed with the ones emitted here.
  */
 const emitPirDecisionEvents = async (
   context: AuthContext,
@@ -470,19 +684,18 @@ const emitPirDecisionEvents = async (
   changed: PirRelationUpdate[],
   deleted: BasicStoreRelationPir[],
   withDependencies: Map<string, StoreRelationPir>,
+  emitted: Set<string>,
 ) => {
-  for (const {
-    resolvedInput,
-    element,
-  } of created) {
+  for (const creation of created.filter((item) => !emitted.has(createdEventKey(item)))) {
     const instance = {
-      ...resolvedInput,
-      ...element,
+      ...creation.resolvedInput,
+      ...creation.element,
     } as StoreRelation;
     await storeCreateRelationEvent(context, user, instance);
+    emitted.add(createdEventKey(creation));
   }
 
-  for (const update of changed) {
+  for (const update of changed.filter((item) => !emitted.has(changedEventKey(item)))) {
     const previous = withDependencies.get(update.relation.internal_id) as StoreRelationPir;
     const instance: StoreRelationPir = {
       ...previous,
@@ -518,11 +731,13 @@ const emitPirDecisionEvents = async (
         pir_ids: [],
       },
     );
+    emitted.add(changedEventKey(update));
   }
 
-  for (const relation of deleted) {
+  for (const relation of deleted.filter((item) => !emitted.has(deletedEventKey(item)))) {
     const instance: StoreObject = withDependencies.get(relation.internal_id) as StoreRelationPir;
     await storeDeleteEvent(context, user, instance);
+    emitted.add(deletedEventKey(relation));
   }
 };
 
@@ -535,7 +750,8 @@ const emitPirDecisionEvents = async (
  * @param pirId The id of the PIR.
  * @param created The relationships to create, already built.
  * @param changed The updates changing their relationship.
- * @param deleted The relationships to delete.
+ * @param deleted The relationships to delete, the duplicates included.
+ * @param keptSources The source side of the sources keeping one relationship once their duplicates are deleted.
  * @param sources The sources, by internal id.
  */
 const writeInPirRelationships = async (
@@ -545,6 +761,7 @@ const writeInPirRelationships = async (
   created: PirCreatedRelation[],
   changed: PirRelationUpdate[],
   deleted: BasicStoreRelationPir[],
+  keptSources: PirSourceWrite[],
   sources: Map<string, BasicStoreObject>,
 ) => {
   const body: Record<string, any>[] = [];
@@ -594,32 +811,177 @@ const writeInPirRelationships = async (
       deleted.map((relation) => relation.internal_id),
       getDraftContext(context, user),
     );
+    // Deleting a relationship drops the PIR information and one in-pir ref of its source: the sources keeping one
+    // are written again.
+    await bulkWritePirSources(context, pirId, keptSources, sources);
   }
 };
 
 /**
- * Apply a group of entries under one lock of their sources and of the PIR. The PIR, the sources and their
- * in-pir relationships are read again under the lock; then the sources are written, the events emitted, and
- * the in-pir relationships written if the lock is still held. The entries already in their target state
- * write nothing and emit nothing.
+ * Apply entries under the lock of their group. The sources and their in-pir relationships are read again;
+ * then the sources are written, the events emitted, and the in-pir relationships written if the lock is still
+ * held. The entries already in their target state write nothing and emit nothing. When a write fails, the
+ * entries are applied again in two halves, each one read and planned again from the stored state, while the
+ * deadline of the group is not passed. A write is not tried again when the lock is lost, when it failed for a
+ * single entry, or when the engine already spent its retries on it. The entries that cannot be applied are
+ * reported, never thrown.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param pir The PIR, read under the lock.
+ * @param entries The entries, one per source, with the internal id of their source.
+ * @param run The state of the group: its lock, its deadline, the events it emitted and its last error.
+ * @returns What was applied, skipped, found unchanged and not applied.
+ */
+const applyLockedEntries = async (
+  context: AuthContext,
+  user: AuthUser,
+  pir: BasicStoreEntityPir,
+  entries: PirDecisionInput[],
+  run: PirGroupRun,
+): Promise<PirGroupOutcome> => {
+  try {
+    // Checked before each application too: nothing is written under a lock lost.
+    run.lock.signal.throwIfAborted();
+
+    // A source may also have been deleted while waiting for the lock.
+    const {
+      entries: present,
+      skipped,
+      sources,
+    } = await findExistingSources(context, user, entries, true);
+    const current = await listInPirRelationships(context, user, pir.id, present.map((entry) => entry.sourceId));
+    const plan = planPirDecisionWrites(pir, present, current, sources);
+
+    const changed = plan.updates.filter(isPirRelationChanged);
+    const deleted = [...plan.deletes.map(({ relation }) => relation), ...plan.duplicates];
+    const duplicatedSourceIds = new Set(plan.duplicates.map(({ fromId }) => fromId));
+    const keptSources = plan.updates
+      .filter(({ relation }) => duplicatedSourceIds.has(relation.fromId))
+      .map(({
+        relation,
+        score,
+      }) => ({
+        sourceId: relation.fromId,
+        score,
+        refAction: 'set' as const,
+      }));
+    const withDependencies = await loadRelationshipsForEvents(
+      context,
+      user,
+      [...changed.map(({ relation }) => relation), ...deleted],
+    );
+    const created = await buildInPirRelationships(context, user, pir, plan.creates, sources);
+
+    try {
+      await writePirSources(context, pir.id, plan, sources);
+      await emitPirDecisionEvents(context, user, created, changed, deleted, withDependencies, run.emitted);
+      run.lock.signal.throwIfAborted();
+      await writeInPirRelationships(context, user, pir.id, created, changed, deleted, keptSources, sources);
+    } catch (err) {
+      run.cause = err;
+      // A lock lost, a write failing for a single entry, or the engine out of its retries: reported at once.
+      if (run.lock.signal.aborted || present.length < 2 || isEngineRetriesExhausted(err)) {
+        return {
+          applied: 0,
+          skipped,
+          unchanged: 0,
+          failed: present.map((entry) => entry.sourceId),
+        };
+      }
+
+      let outcome: PirGroupOutcome = {
+        applied: 0,
+        skipped,
+        unchanged: 0,
+        failed: [],
+      };
+      for (const half of splitInHalves(present)) {
+        // Past the deadline, the entries not applied yet are reported, so that the lock is released.
+        const halfOutcome = pirGroupClock.now() < run.deadline
+          ? await applyLockedEntries(context, user, pir, half, run)
+          : failedOutcome(half);
+        outcome = addOutcomes(outcome, halfOutcome);
+      }
+
+      return outcome;
+    }
+
+    return {
+      applied: plan.creates.length + plan.updates.length + plan.deletes.length + plan.cleanups.length,
+      skipped,
+      unchanged: plan.unchanged.length,
+      failed: [],
+    };
+  } catch (err) {
+    run.cause = err;
+
+    return failedOutcome(entries);
+  }
+};
+
+/**
+ * Log the error of a group once, with its counts: the halves it was applied in log nothing themselves.
+ *
+ * @param pirId The id of the PIR.
+ * @param count The number of entries of the group.
+ * @param outcome What the group applied and did not.
+ * @param cause The last error met by the group, if any.
+ */
+const logPirGroupError = (pirId: string, count: number, outcome: PirGroupOutcome, cause: unknown) => {
+  if (cause === undefined) {
+    return;
+  }
+
+  const meta = {
+    cause,
+    pirId,
+    count,
+    applied: outcome.applied,
+    failed: outcome.failed.length,
+  };
+  if (outcome.failed.length > 0) {
+    logApp.error('[OPENCTI-MODULE] PIR decisions not applied, to retry', meta);
+  } else {
+    logApp.warn('[OPENCTI-MODULE] PIR decisions applied again in halves after a write failure', meta);
+  }
+};
+
+/**
+ * Apply a group of entries under one lock of their sources and of the PIR, the PIR read again under the lock.
  *
  * @param context To be able to call engine.
  * @param user User making the request.
  * @param pirId The id of the PIR.
  * @param entries The entries, one per source, with the internal id of their source.
- * @returns What was applied, skipped and found unchanged.
+ * @returns What was applied, skipped, found unchanged and not applied; undefined when the lock is refused.
  */
 const applyPirDecisionGroup = async (
   context: AuthContext,
   user: AuthUser,
   pirId: string,
   entries: PirDecisionInput[],
-): Promise<PirGroupOutcome> => {
-  const lock = await lockResources(
-    [...entries.map((entry) => entry.sourceId), pirId],
-    { retryCount: PIR_BATCH_LOCK_RETRY_COUNT },
-  );
+): Promise<PirGroupOutcome | undefined> => {
+  let lock: PirGroupLock;
   try {
+    lock = await lockResources(
+      [...entries.map((entry) => entry.sourceId), pirId],
+      { retryCount: PIR_BATCH_LOCK_RETRY_COUNT },
+    );
+  } catch (err) {
+    if (isLockError(err)) {
+      return undefined;
+    }
+    throw err;
+  }
+
+  try {
+    const run: PirGroupRun = {
+      lock,
+      deadline: pirGroupClock.now() + PIR_GROUP_DEADLINE_MS,
+      emitted: new Set(),
+    };
+
     // The PIR may have been deleted while waiting for the lock: the stored one, not the cached one.
     const pir = await internalLoadById<BasicStoreEntityPir>(
       context,
@@ -628,37 +990,13 @@ const applyPirDecisionGroup = async (
       { type: ENTITY_TYPE_PIR },
     );
     if (!pir) {
-      throw FunctionalError('No PIR found', { pirId });
+      throw pirGoneError(pirId);
     }
 
-    // A source may also have been deleted while waiting for the lock.
-    const {
-      entries: present,
-      skipped,
-      sources,
-    } = await findExistingSources(context, user, entries, true);
-    const current = await listInPirRelationships(context, user, pirId, present.map((entry) => entry.sourceId));
-    const plan = planPirDecisionWrites(pir, present, current, sources);
+    const outcome = await applyLockedEntries(context, user, pir, entries, run);
+    logPirGroupError(pirId, entries.length, outcome, run.cause);
 
-    const changed = plan.updates.filter(isPirRelationChanged);
-    const deleted = plan.deletes.map(({ relation }) => relation);
-    const withDependencies = await loadRelationshipsForEvents(
-      context,
-      user,
-      [...changed.map(({ relation }) => relation), ...deleted],
-    );
-    const created = await buildInPirRelationships(context, user, pir, plan.creates, sources);
-
-    await writePirSources(context, pirId, plan, sources);
-    await emitPirDecisionEvents(context, user, created, changed, deleted, withDependencies);
-    lock.signal.throwIfAborted();
-    await writeInPirRelationships(context, user, pirId, created, changed, deleted, sources);
-
-    return {
-      applied: plan.creates.length + plan.updates.length + plan.deletes.length + plan.cleanups.length,
-      skipped,
-      unchanged: plan.unchanged.length,
-    };
+    return outcome;
   } finally {
     // The writes are done: a lock not released expires by itself.
     await lock.unlock().catch((err: unknown) => {
@@ -671,11 +1009,57 @@ const applyPirDecisionGroup = async (
 };
 
 /**
+ * Apply entries as one group. When its lock is refused, the sources deleted meanwhile are dropped, and each half
+ * of the others is applied once more under its own lock; a half refused again is reported as not applied.
+ *
+ * @param context To be able to call engine.
+ * @param user User making the request.
+ * @param pirId The id of the PIR.
+ * @param entries The entries, one per source, with the internal id of their source.
+ * @returns What was applied, skipped, found unchanged and not applied.
+ */
+const applyPirDecisionsWithSplit = async (
+  context: AuthContext,
+  user: AuthUser,
+  pirId: string,
+  entries: PirDecisionInput[],
+): Promise<PirGroupOutcome> => {
+  const whole = await applyPirDecisionGroup(context, user, pirId, entries);
+  if (whole) {
+    return whole;
+  }
+
+  // The lock also refuses a source deleted in the last seconds.
+  const {
+    entries: remaining,
+    skipped,
+  } = await findExistingSources(context, user, entries, false);
+  logApp.warn('[OPENCTI-MODULE] PIR decisions lock refused, applying them in two halves', {
+    pirId,
+    count: remaining.length,
+  });
+  let outcome: PirGroupOutcome = {
+    applied: 0,
+    skipped,
+    unchanged: 0,
+    failed: [],
+  };
+  for (const half of splitInHalves(remaining)) {
+    const halfOutcome = await applyPirDecisionGroup(context, user, pirId, half);
+    outcome = addOutcomes(outcome, halfOutcome ?? failedOutcome(half));
+  }
+
+  return outcome;
+};
+
+/**
  * Apply a batch of PIR decisions: the in-pir relationships are created, updated or deleted in bulk, with one
  * stream event per relationship written, emitted before the in-pir writes. An entry whose source no longer
  * exists is skipped; an entry whose stored state already matches writes nothing and emits nothing; an entry
  * with no relationship and nothing stored for the PIR, or with only criteria the PIR does not have, is neither
- * applied nor skipped.
+ * applied nor skipped. When some entries could not be applied, the call fails with a PirBatchRetryError after
+ * applying the others: its data lists the source ids, as received, of the entries to send again. So does a PIR
+ * that cannot be loaded for another reason than a functional one, every entry listed.
  *
  * @param context To be able to call engine.
  * @param user User making the request, a bypass user.
@@ -692,26 +1076,44 @@ export const pirApplyDecisions = async (
   if (!isBypassUser(user)) {
     throw ForbiddenAccess();
   }
-  const pir = await getPirWithAccessCheck(context, user, pirStandardId);
+  const pir = await getPirToApply(context, user, pirStandardId, inputs);
   const start = Date.now();
 
   const merged = mergePirDecisionInputs(keepKnownCriteria(pir, inputs));
-  const outcome: PirGroupOutcome = {
+  let outcome: PirGroupOutcome = {
     applied: 0,
     skipped: 0,
     unchanged: 0,
+    failed: [],
   };
+  let failedSourceIds: string[] = [];
   if (merged.length > 0) {
-    // A source deleted since the decision is skipped, and not locked: the lock of an entity deleted in the
-    // last seconds is refused.
-    const existing = await findExistingSources(context, user, merged, false);
-    outcome.skipped = existing.skipped;
+    try {
+      // A source deleted since the decision is skipped, and not locked: the lock of an entity deleted in the
+      // last seconds is refused.
+      const existing = await findExistingSources(context, user, merged, false);
+      outcome.skipped = existing.skipped;
 
-    if (existing.entries.length > 0) {
-      const group = await applyPirDecisionGroup(context, user, pir.id, existing.entries);
-      outcome.applied = group.applied;
-      outcome.skipped += group.skipped;
-      outcome.unchanged = group.unchanged;
+      if (existing.entries.length > 0) {
+        outcome = addOutcomes(outcome, await applyPirDecisionsWithSplit(context, user, pir.id, existing.entries));
+        // The ids as received: the caller sends again the entries it gave for these sources, and only them. A failed
+        // id is always one of these internal ids: the sources are only ever looked up again by them, which can drop
+        // a source deleted meanwhile but never map it to another one.
+        failedSourceIds = outcome.failed.flatMap((sourceId) => existing.receivedIds.get(sourceId) as string[]);
+      }
+    } catch (err) {
+      // The PIR deleted while waiting for the lock: nothing to retry. Any other error is retried.
+      if (isPirGoneError(err)) {
+        throw err;
+      }
+
+      // Elasticsearch unavailable to load the sources, for instance: no entry is known to be applied.
+      logApp.error('[OPENCTI-MODULE] PIR decisions not applied, to retry', {
+        cause: err,
+        pirId: pir.id,
+        count: merged.length,
+      });
+      failedSourceIds = merged.map((entry) => entry.sourceId);
     }
   }
 
@@ -721,9 +1123,15 @@ export const pirApplyDecisions = async (
     applied: outcome.applied,
     skipped: outcome.skipped,
     unchanged: outcome.unchanged,
-    failed: 0,
+    failed: failedSourceIds.length,
     durationMs: Date.now() - start,
   });
+  if (failedSourceIds.length > 0) {
+    throw PirBatchRetryError({
+      pirId: pir.id,
+      sourceIds: failedSourceIds,
+    });
+  }
 
   return {
     applied: outcome.applied,
