@@ -90,7 +90,8 @@ describe('Config preset bundle storage round trip', () => {
 
   it('stores the bundle in its own folder under config_preset/export with lowercase filename, using the display name in download headers', () => {
     expect(fileId).toMatch(/^config_preset\/export\/[0-9a-f-]{36}\/integration bundle\.zip$/);
-    expect(fileId.endsWith(`/${fileName}`)).toBe(true);
+    expect(fileName).toBe('Integration bundle.zip');
+    expect(fileId.endsWith(`/${fileName.toLowerCase()}`)).toBe(true);
   });
 
   it('serves the zip to an admin through /storage/get', async () => {
