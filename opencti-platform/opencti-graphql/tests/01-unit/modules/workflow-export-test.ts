@@ -48,8 +48,8 @@ describe('Workflow export', () => {
         states: [],
         transitions: [],
       });
-      expect(result?.id).toBeUndefined();
-      expect(result?.name).toBeUndefined();
+      expect(result).not.toHaveProperty('id');
+      expect(result).not.toHaveProperty('name');
     });
 
     it('returns undefined for invalid JSON', () => {
@@ -89,8 +89,8 @@ describe('Workflow export', () => {
         initialState: 'initial-state',
         states: [{ statusId: 'status-1' }],
       });
-      expect(result?.id).toBeUndefined();
-      expect(result?.name).toBeUndefined();
+      expect(result).not.toHaveProperty('id');
+      expect(result).not.toHaveProperty('name');
     });
 
     it('returns empty object for objects without required structure', () => {
@@ -185,7 +185,7 @@ describe('Workflow export', () => {
         expect.anything(),
         expect.anything(),
         ['id-1'],
-        expect.objectContaining({ baseData: true, baseFields: ['name', 'user_email'] })
+        expect.objectContaining({ baseData: true, baseFields: ['name', 'user_email'] }),
       );
     });
 

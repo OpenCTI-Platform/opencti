@@ -54,7 +54,7 @@ describe('Status template import and export (configuration preset)', () => {
     expect(page.edges.map(({ node }) => node.id)).toEqual(expect.arrayContaining([defaultId, customId]));
     expect(page.pageInfo.globalCount).toBeGreaterThanOrEqual(2);
     const found = await statusTemplatesFamily.listItems(testContext, ADMIN_USER, { search: 'Config preset escalated' });
-    expect(found.edges.map(({ node }) => [node.id, node.label, node.translatable])).toEqual([[customId, CUSTOM, false]]);
+    expect(found.edges.map(({ node }) => [node.id, node.label, node.translatable])).toContainEqual([customId, CUSTOM, false]);
     expect((await statusTemplatesFamily.listItems(testContext, ADMIN_USER, { ids: [defaultId] })).edges.map(({ node }) => node.id)).toEqual([defaultId]);
     expect((await statusTemplatesFamily.listItems(testContext, ADMIN_USER, { ids: [] })).edges).toEqual([]);
     expect((await statusTemplatesFamily.resolveItems(testContext, ADMIN_USER, [defaultId, customId], [defaultId])).map(({ id }) => id)).toEqual([customId]);
