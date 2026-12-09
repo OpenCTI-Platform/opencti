@@ -37,6 +37,7 @@ import ProfileSearchShortcut from './ProfileSearchShortcut';
 import ProfileOverviewXtmOneMcp from './ProfileOverviewXtmOneMcp';
 import ProfileLoginHistory from './ProfileLoginHistory';
 import TextareaField from '../../../components/TextareaField';
+import ItemCopy from '../../../components/ItemCopy';
 import { dateDisplayFieldValue } from '../../../utils/dateDisplay';
 import DateDisplayFields from '../settings/DateDisplayFields';
 import type { ProfileOverview_me$key } from './__generated__/ProfileOverview_me.graphql';
@@ -705,8 +706,71 @@ const ProfileOverview: FunctionComponent<ProfileOverviewProps> = ({ me: meKey, a
       </Card>
       <ProfileOverviewXtmOneMcp />
       <ProfileLocalStorage />
+      {about.build_commit && (
+        <Card title={t('Build commit')}>
+          <ItemCopy content={about.build_commit.slice(0, 7)} value={about.build_commit} variant="inLine" />
+        </Card>
+      )}
     </Stack>
   );
 };
 
-export default ProfileOverview;
+ProfileOverviewComponent.propTypes = {
+  t: PropTypes.func,
+  me: PropTypes.object,
+  about: PropTypes.object,
+  settings: PropTypes.object,
+  themes: PropTypes.object,
+};
+
+const ProfileOverview = createFragmentContainer(ProfileOverviewComponent, {
+  me: graphql`
+    fragment ProfileOverview_me on MeUser {
+      id
+      name
+      user_email
+      external
+      firstname
+      lastname
+      language
+      theme
+      otp_activated
+      description
+      unit_system
+      date_format
+      time_format
+      submenu_show_icons
+      submenu_auto_collapse
+      monochrome_labels
+      unsubscribed_news_feed_types
+      personal_notifiers {
+        id
+        name
+      }
+      objectOrganization {
+        edges {
+          node {
+            name
+          }
+        }
+      }
+      ...TokenList_node
+      ...ProfileLoginHistory_me
+    }
+  `,
+  about: graphql`
+    fragment ProfileOverview_about on AppInfo {
+      version
+      build_commit
+    }
+  `,
+  settings: graphql`
+    fragment ProfileOverview_settings on Settings {
+      otp_mandatory
+      platform_notifier_auto_trigger_assignee
+      ...ProfileLoginHistory_settings
+    }
+  `,
+});
+
+export default inject18n(ProfileOverview);
