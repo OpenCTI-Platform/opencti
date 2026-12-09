@@ -105,7 +105,7 @@ const EE_ONLY_ACTION_TYPES = new Set<WorkflowActionConfig['type']>([
   'shareRequestedEntities',
 ]);
 const hasEEActions = (actions?: WorkflowActionConfig[]) => (actions ?? []).some((a) => EE_ONLY_ACTION_TYPES.has(a.type));
-const hasConditions = (conditions?: WorkflowSerializedTransition['conditions']) => !!conditions?.filters;
+const hasConditions = (conditions?: WorkflowSerializedTransition['conditions']) => (conditions?.filters?.length ?? 0) > 0;
 
 // Actions or conditions on transitions, a comment, or onEnter/onExit state actions, except the CE 'validateDraft' action
 export const isWorkflowDefinitionEnterpriseOnly = (definition: { transitions?: WorkflowSerializedTransition[]; states?: WorkflowSerializedState[] }) => (
