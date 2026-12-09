@@ -12,7 +12,9 @@ import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
 import { deletePir, pirAdd, pirFlagElement } from '../../../src/modules/pir/pir-domain';
 import { parsePir, updatePirInformationOnEntity } from '../../../src/modules/pir/pir-utils';
 import { migratePirCriteriaAsRules } from '../../../src/modules/pir/pir-migration';
-import { evaluatePirBatch, toPirFlagElementInput } from '../../../src/modules/pir/engine/pir-engine';
+import { evaluatePirBatch } from '../../../src/modules/pir/engine/pir-engine';
+import { pirApplyDecisions } from '../../../src/modules/pir/pir-apply-decisions';
+import { toPirDecisionInputs } from '../../../src/modules/pir/pir-decisions';
 import { newPirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { parsePirForStream } from '../../../src/manager/pirManager';
 import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../src/utils/access';
@@ -588,7 +590,12 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
     expect(decision?.flag.map((explanation) => explanation.criterion.id).sort())
       .toEqual([franceCriterion.id, duplicateFranceCriterion.id].sort());
 
-    await pirFlagElement(testContext, PIR_MANAGER_USER, migrated.id, toPirFlagElementInput(decision!));
+    await pirApplyDecisions(
+      testContext,
+      PIR_MANAGER_USER,
+      migrated.id,
+      toPirDecisionInputs([decision!]),
+    );
     const is5Flag = flagOf(await listFlags(landscapePir.id), is5);
     expect(is5Flag?.pir_score).toBe(50);
     expect(is5Flag?.pir_explanation.flatMap((explanation) => explanation.dependencies.map((dependency) => dependency.element_id)))

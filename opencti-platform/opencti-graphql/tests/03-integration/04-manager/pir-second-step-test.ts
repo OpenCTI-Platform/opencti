@@ -5,7 +5,9 @@ import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs 
 import { convertStoreToStix_2_1 } from '../../../src/database/stix-2-1-converter';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { stixDomainObjectAddRelation, stixDomainObjectDeleteRelation } from '../../../src/domain/stixDomainObject';
-import { deletePir, pirAdd, pirFlagElement, pirUnflagElement } from '../../../src/modules/pir/pir-domain';
+import { deletePir, pirAdd } from '../../../src/modules/pir/pir-domain';
+import { pirApplyDecisions } from '../../../src/modules/pir/pir-apply-decisions';
+import { toPirDecisionInputs } from '../../../src/modules/pir/pir-decisions';
 import { parsePir } from '../../../src/modules/pir/pir-utils';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
@@ -19,7 +21,7 @@ import type { BasicStoreEntity, BasicStoreRelation, StoreObject } from '../../..
 import type { DataEvent, SseEvent } from '../../../src/types/event';
 import type { StixObject } from '../../../src/types/stix-2-1-common';
 import { newPirEngineMetrics, type PirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
-import { evaluatePirBatch, type PirDecision, toPirFlagElementInput, toPirUnflagElementInput } from '../../../src/modules/pir/engine/pir-engine';
+import { evaluatePirBatch, type PirDecision } from '../../../src/modules/pir/engine/pir-engine';
 
 const PREFIX = 'pir-second-step';
 
@@ -181,20 +183,18 @@ const evaluate = async (pir: ParsedPir, events: SseEvent<DataEvent>[]) => {
 };
 
 /**
- * Apply decisions as the worker does, through the flag and unflag mutations.
+ * Apply decisions as the worker does, through the batch mutation.
  *
  * @param pir The PIR.
  * @param decisions The decisions of a batch.
  */
 const applyDecisions = async (pir: ParsedPir, decisions: PirDecision[]) => {
-  for (const decision of decisions) {
-    if (decision.flag.length > 0) {
-      await pirFlagElement(testContext, PIR_MANAGER_USER, pir.id, toPirFlagElementInput(decision));
-    }
-    if (decision.unflagCriterionIds.length > 0) {
-      await pirUnflagElement(testContext, PIR_MANAGER_USER, pir.id, toPirUnflagElementInput(decision));
-    }
-  }
+  await pirApplyDecisions(
+    testContext,
+    PIR_MANAGER_USER,
+    pir.id,
+    toPirDecisionInputs(decisions),
+  );
 };
 
 describe('Pir engine: second step of relationship rules', () => {
