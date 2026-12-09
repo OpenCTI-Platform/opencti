@@ -41,9 +41,10 @@ export const buildClientAuthentication = (
 // OpenID Connect Core 1.0 §5.3.2 states: "The sub Claim in the UserInfo Response MUST be
 // verified to exactly match the sub Claim in the ID Token." openid-client exposes a
 // skipSubjectCheck sentinel that disables this verification. We pass the ID token sub by
-// default so the library runs the §5.3.2 check, and fall back to skipSubjectCheck only
-// when the ID token has no sub claim, when the operator opts out via extra_conf, or when
-// the ID token payload cannot be parsed.
+// default so the library runs the §5.3.2 check, and only fall back to skipSubjectCheck
+// when the ID token is missing a sub, when the operator opts out via extra_conf, or when
+// the ID token itself is not parseable (an older IdP returning a non-JWT access-token-only
+// response reaches this verify before fetchUserInfo runs).
 export const resolveExpectedSubject = (
   extraConf: Record<string, unknown>,
   idTokenSub: string | undefined,
@@ -116,7 +117,7 @@ export const createOpenIdStrategy = async (logger: AuthenticationProviderLogger,
     const sessionNonce = req.session?.nonce;
     const state = decodeOidcState(req.query?.state as string);
     if (sessionNonce !== state?.nonce) {
-      logger.info('Nonce mismatch in OIDC state parameter', { sessionNonce, stateNonce: state?.nonce });
+      logger.warn('Nonce mismatch in OIDC state parameter', { sessionNonce, stateNonce: state?.nonce });
       return verified(new Error('Invalid state parameter'));
     }
 

@@ -238,6 +238,10 @@ If your Identity Provider returns a different `sub` in UserInfo than in the ID t
 
 Only the literal boolean `true` disables the check: passing the string `"true"` from the UI does not bypass the verification.
 
+##### Nonce mismatch alerting
+
+Each OIDC callback whose state parameter does not match the session nonce produces a `warn`-level `Nonce mismatch in OIDC state parameter` entry in the authentication logs. These mismatches are expected on stale or reused OIDC redirects and on back-button retries, but a sudden burst against a single provider is one of the earliest signals of a login CSRF attempt. Monitoring on this entry at `warn` level routes it through typical SIEM pipelines without polluting the `info` stream.
+
 #### SAML
 
 For SAML, the following fields are mandatory (indicated with a "*" in the form):
