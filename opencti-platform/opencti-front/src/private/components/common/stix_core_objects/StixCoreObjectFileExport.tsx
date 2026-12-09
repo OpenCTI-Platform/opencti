@@ -455,12 +455,14 @@ const StixCoreObjectFileExportComponent = ({
       contentMaxMarkings,
       fileMarkings,
     };
-    commitExport({
+    // Await the mutation so Formik keeps `isSubmitting` (and the Create loader) until it ends.
+    await new Promise<void>((resolve) => commitExport({
       variables: { id: scoId, input },
       updater: (store) => insertOngoingExports(store, scoId, 'stixCoreObjectEdit', input),
       onError: (error) => {
         handleErrorInForm(error, setErrors);
         setSubmitting(false);
+        resolve();
       },
       onCompleted: (exportData) => {
         resetForm();
@@ -473,8 +475,9 @@ const StixCoreObjectFileExportComponent = ({
           pathname: `${resolveLink(scoEntityType)}/${scoId}/${redirectTab}`,
           search: fileId ? `?${createSearchParams({ currentFileId: fileId })}` : '',
         });
+        resolve();
       },
-    });
+    }));
   };
 
   const onSubmitExport = async (

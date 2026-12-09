@@ -3695,3 +3695,23 @@ events), for the groups whose names are written next to them.
 **Removal test.** At a pin with a non-interactive `AvatarGroup`: use it in the
 card footer, delete the comment, and confirm a click on an avatar opens the
 article and the card has a single tab stop.
+
+## 104. `Button` has no prop to translate its `loading` status text
+
+**Where.** `private/components/common/form/StixCoreObjectFileExportForm.tsx`, the
+Create button of the export dialog (#10645).
+
+**Needed.** A localized dialog whose submit button shows a spinner while it runs.
+
+**Today.** With `loading`, the library renders a screen-reader-only
+`role="status"` text "Loading…" hardcoded in English. `Button` has no prop to
+translate it.
+
+**Consequence.** French or Japanese screen-reader users hear English inside a
+localized dialog. The button sets `aria-label` to keep that text out of its
+accessible name, which does not translate the status text itself.
+
+**Ask.** A prop (for example `loadingLabel`) for the status text of `loading`.
+
+**Removal test.** At a pin with that prop: pass `t_i18n('Loading')` on the Create
+button and confirm the status text is localized.

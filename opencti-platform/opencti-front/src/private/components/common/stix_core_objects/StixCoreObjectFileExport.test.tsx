@@ -254,6 +254,7 @@ describe('FINTEL HTML and PDF export', () => {
       relayEnv.mock.rejectMostRecentOperation(new Error('HTML upload failed'));
     });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy');
     expect(notifyError).toHaveBeenCalledExactlyOnceWith('Error trying to export the file');
     expect(notifyRelayError).not.toHaveBeenCalled();
     expect(htmlToPdfReport).not.toHaveBeenCalled();
@@ -292,6 +293,7 @@ describe('FINTEL HTML and PDF export', () => {
       });
     }
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy');
     expect(notifyError).toHaveBeenCalledExactlyOnceWith('The HTML file was saved, but the PDF export failed');
     expect(notifyRelayError).not.toHaveBeenCalled();
     expect(relayEnv.mock.getAllOperations()).toHaveLength(0);
