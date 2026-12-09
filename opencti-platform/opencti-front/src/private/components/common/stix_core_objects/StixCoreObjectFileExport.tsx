@@ -462,6 +462,9 @@ const StixCoreObjectFileExportComponent = ({
       onError: (error) => {
         try {
           handleErrorInForm(error, setErrors);
+        } catch {
+          // Network failure: the error has no `res` to map onto the form fields.
+          MESSAGING$.notifyError(t_i18n('Error trying to export the file'));
         } finally {
           setSubmitting(false);
           resolve();

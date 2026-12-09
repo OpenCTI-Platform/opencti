@@ -272,6 +272,8 @@ describe('FINTEL HTML and PDF export', () => {
   });
 
   it('keeps the loader during a connector export and stops it when the request fails', async () => {
+    // The shared mutation wrapper reads `error.res`, which a network failure does not have.
+    const notifyRelayError = vi.spyOn(MESSAGING$, 'notifyRelayError').mockImplementation(() => {});
     const result = testRender(
       <StixCoreObjectFileExport
         scoId="report-1"
@@ -319,6 +321,7 @@ describe('FINTEL HTML and PDF export', () => {
     });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Create' })).not.toBeDisabled());
     expect(screen.getByRole('button', { name: 'Create' })).not.toHaveAttribute('aria-busy');
+    notifyRelayError.mockRestore();
   });
 
   it('does not dismiss an export while its upload is pending', async () => {
