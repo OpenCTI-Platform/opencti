@@ -46,9 +46,11 @@ describe('Config preset naming', () => {
     expect(buildConfigPresetFileName(new Date('2026-01-02T23:59:58.999Z'))).toBe(`opencti-config-20260102-235958-${PLATFORM_VERSION}.zip`);
   });
 
-  it('prefixes the zip name with the bundle name, spaces replaced by dashes', () => {
-    expect(buildConfigPresetFileName(new Date('2026-01-02T23:59:58.999Z'), 'Big bundle (EU)')).toBe(`Big-bundle-(EU)-20260102-235958-${PLATFORM_VERSION}.zip`);
+  it('uses the bundle name as-is with .zip extension, or generates a default name if empty', () => {
+    expect(buildConfigPresetFileName(new Date('2026-01-02T23:59:58.999Z'), 'my-bundle-name')).toBe('my-bundle-name.zip');
+    expect(buildConfigPresetFileName(new Date('2026-01-02T23:59:58.999Z'), 'Big bundle (EU)')).toBe('Big bundle (EU).zip');
     expect(buildConfigPresetFileName(new Date('2026-01-02T23:59:58.999Z'), null)).toBe(`opencti-config-20260102-235958-${PLATFORM_VERSION}.zip`);
+    expect(buildConfigPresetFileName(new Date('2026-01-02T23:59:58.999Z'), '')).toBe(`opencti-config-20260102-235958-${PLATFORM_VERSION}.zip`);
   });
 
   it('keeps the zip name in UTC whatever the time zone of the platform', () => {

@@ -419,7 +419,7 @@ input ConfigPresetItemModeInput {
 }
 
 extend type Mutation {
-    # Builds the bundle of the selected items, and of the items they depend on, and returns the stored zip; bundle_name goes into metadata.json and prefixes the zip name.
+    # Builds the bundle of the selected items, and of the items they depend on, and returns the stored zip; bundle_name goes into metadata.json and is used as-is for the zip name (with .zip extension). If empty, the zip is named opencti-config-YYYYMMDD-HHMMSS-VERSION.zip.
     configPresetExport(selections: [ConfigPresetSelectionInput!]!, bundle_name: String): File! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])
     # Stores the zip of a configuration bundle for the caller (one pending upload per user) and returns its file; the preview and the import only take its id.
     configPresetImportUpload(file: Upload!): File! @auth(for: [BYPASS]) @ff(flags: ["CONFIG_PRESET"])

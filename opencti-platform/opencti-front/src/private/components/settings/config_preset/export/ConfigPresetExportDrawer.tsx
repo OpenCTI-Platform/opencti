@@ -127,7 +127,7 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
           label={t_i18n('Bundle name')}
           value={bundleName}
           maxLength={BUNDLE_NAME_MAX_LENGTH}
-          onChange={(event) => setBundleName(sanitizeConfigPresetBundleName(event.target.value))}
+          onChange={(event) => setBundleName(event.target.value)}
           placeholder="opencti-config-YYYYMMDD-HHMMSS-VERSION"
         />
       </div>
