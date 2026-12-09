@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import { BUS_TOPICS } from '../../config/conf';
-import { UnsupportedError, ValidationError } from '../../config/errors';
+import { BadUserInputError, ValidationError } from '../../config/errors';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import { createEntity, deleteElementById, updateAttribute } from '../../database/middleware';
 import { internalFindByIds, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
@@ -49,17 +49,17 @@ const validateWebhookHeaders = (headers: NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE['h
 const validateNotifier = (notifier: { notifier_connector_id: string; notifier_configuration: string }) => {
   const notifierConnector = BUILTIN_NOTIFIERS_CONNECTORS[notifier.notifier_connector_id];
   if (isEmptyField(notifierConnector) || isEmptyField(notifierConnector.connector_schema)) {
-    throw UnsupportedError('Invalid notifier connector', { id: notifier.notifier_connector_id });
+    throw BadUserInputError('Invalid notifier connector', { id: notifier.notifier_connector_id });
   }
   // Connector Schema is valued, we have checked that before
   const validate = ajv.compile(JSON.parse(notifierConnector.connector_schema ?? '{}'));
   if (isEmptyField(notifier.notifier_configuration)) {
-    throw UnsupportedError('This configuration is invalid', { configuration: notifier.notifier_configuration });
+    throw BadUserInputError('This configuration is invalid', { configuration: notifier.notifier_configuration });
   }
   const parsedConfiguration = JSON.parse(notifier.notifier_configuration) as unknown;
   const isValidConfiguration = validate(parsedConfiguration);
   if (!isValidConfiguration) {
-    throw UnsupportedError('This configuration is invalid', { configuration: notifier.notifier_configuration, errors: validate.errors });
+    throw BadUserInputError('This configuration is invalid', { configuration: notifier.notifier_configuration, errors: validate.errors });
   }
   if (notifier.notifier_connector_id === NOTIFIER_CONNECTOR_WEBHOOK) {
     const webhookConfiguration = parsedConfiguration as NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE;

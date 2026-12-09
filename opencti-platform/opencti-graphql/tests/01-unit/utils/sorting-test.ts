@@ -59,6 +59,9 @@ describe('Sorting utilities', () => {
 
   it('buildElasticSortingForAttributeCriteria throws on error if sorting criteria not in schema', async () => {
     sorting = async () => buildElasticSortingForAttributeCriteria(testContext, SYSTEM_USER, 'context_data', 'asc');
-    await expect(sorting).rejects.toThrowError('Sorting on [context_data] is not supported: this criteria does not have a sortBy definition in schema');
+    await expect(sorting).rejects.toMatchObject({
+      message: 'Sorting on [context_data] is not supported: this criteria does not have a sortBy definition in schema',
+      extensions: { code: 'BAD_USER_INPUT_ERROR', data: { http_status: 400 } },
+    });
   });
 });

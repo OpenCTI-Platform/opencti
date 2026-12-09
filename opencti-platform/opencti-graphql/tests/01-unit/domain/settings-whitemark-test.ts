@@ -73,7 +73,7 @@ describe('settingsEditField, the whitemark', () => {
     await expect(settingsEditField(context, bypassUser, 'settings-id', [
       { key: 'enterprise_license', value: ['pem'] },
       { key: 'platform_whitemark', value: [true] },
-    ])).rejects.toThrow('Invalid license');
+    ])).rejects.toMatchObject({ message: 'Invalid license', extensions: { code: 'BAD_USER_INPUT_ERROR' } });
     expect(updateAttribute).not.toHaveBeenCalled();
   });
 

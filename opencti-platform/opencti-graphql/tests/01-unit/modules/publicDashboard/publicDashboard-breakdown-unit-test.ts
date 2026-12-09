@@ -99,7 +99,7 @@ describe('buildPublicBreakdownArgs of relationships', () => {
 
   it('should refuse a widget without breakdown, or a request without start date', () => {
     expect(() => relationshipsArgs(storedWidget('relationships', [{ date_attribute: 'created_at', filters: targets }], { interval: 'day' })))
-      .toThrow(refusal('This widget has no breakdown', 'UNSUPPORTED_ERROR'));
+      .toThrow(refusal('This widget has no breakdown', 'BAD_USER_INPUT_ERROR'));
     const widget = storedWidget('relationships', [{ date_attribute: 'created_at', filters: targets }], breakdownParameters);
     expect(() => relationshipsArgs(widget, { startDate: null })).toThrow(refusal('A start date is required for a time series breakdown'));
   });

@@ -27,7 +27,7 @@ import { publishUserAction } from '../listener/UserActionListener';
 import { getEntitiesListFromCache, getEntityFromCache } from '../database/cache';
 import { now } from '../utils/format';
 import { generateInternalId, generateStandardId } from '../schema/identifier';
-import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
+import { BadUserInputError, ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
 import { isEmptyField, isNotEmptyField } from '../database/utils';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { decodeLicensePem, getEnterpriseEditionInfo } from '../modules/settings/licensing';
@@ -371,7 +371,7 @@ export const settingsEditField = async (context, user, settingsId, input) => {
     if (isNotEmptyField(license)) {
       const info = decodeLicensePem(settings, license);
       if (!info.license_validated) {
-        throw UnsupportedError('Invalid license');
+        throw BadUserInputError('Invalid license');
       }
       isLicenseActivated = true;
     }
@@ -388,7 +388,7 @@ export const settingsEditField = async (context, user, settingsId, input) => {
   if (cguStatus && cguStatus.value) {
     const validStatuses = Object.values(CguStatus);
     if (!Array.isArray(cguStatus.value) || cguStatus.value.length > 1 || !validStatuses.includes(cguStatus.value[0])) {
-      throw UnsupportedError(`Invalid CGU status, expected one of ${validStatuses.join(', ')}`);
+      throw BadUserInputError(`Invalid CGU status, expected one of ${validStatuses.join(', ')}`);
     }
   }
 
@@ -412,7 +412,7 @@ export const settingsEditField = async (context, user, settingsId, input) => {
       }
     });
     if (invalidEntries.length > 0) {
-      throw UnsupportedError(`Invalid IP address or CIDR entries in allow list: ${invalidEntries.join(', ')}`);
+      throw BadUserInputError(`Invalid IP address or CIDR entries in allow list: ${invalidEntries.join(', ')}`);
     }
   }
 
@@ -614,7 +614,7 @@ export const getPlatformDefaultTheme = async (context, user) => {
 // The only writer of platform_bootstrap_status
 export const setPlatformBootstrapStatus = async (context, user, status) => {
   if (!PLATFORM_BOOTSTRAP_STATUSES.includes(status)) {
-    throw UnsupportedError(`Invalid platform bootstrap status, expected one of ${PLATFORM_BOOTSTRAP_STATUSES.join(', ')}`);
+    throw BadUserInputError(`Invalid platform bootstrap status, expected one of ${PLATFORM_BOOTSTRAP_STATUSES.join(', ')}`);
   }
   const settings = await getSettings(context);
   const data = [{ key: PLATFORM_BOOTSTRAP_STATUS_KEY, value: [status] }];

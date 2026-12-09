@@ -369,7 +369,7 @@ describe('Playbook resolver standard behavior', () => {
           variables: { id: playbookId, input: addNodeInput },
         },
         'Playbook multiple entrypoint is not supported',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
     });
 
@@ -430,7 +430,7 @@ describe('Playbook resolver standard behavior', () => {
           variables: { id: playbookId, input: addNodeInput },
         },
         'Stix filtering is not compatible with the provided filter key',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
     });
 
@@ -864,7 +864,7 @@ describe('Playbook resolver standard behavior', () => {
           },
         },
         'Stix filtering is not compatible with the provided filter key',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
 
       const playbookDef = await readPlaybookDefinition(playbookId);
@@ -969,7 +969,7 @@ describe('Playbook resolver standard behavior', () => {
           variables: { id: playbookId, input: addLinkInput },
         },
         'Playbook link duplication is not possible',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
     });
 
@@ -1001,7 +1001,7 @@ describe('Playbook resolver standard behavior', () => {
           variables: { id: playbookId, input: addLinkInput },
         },
         'Playbook link invalid from configuration',
-        UNSUPPORTED_ERROR,
+        BAD_USER_INPUT_ERROR,
       );
     });
 

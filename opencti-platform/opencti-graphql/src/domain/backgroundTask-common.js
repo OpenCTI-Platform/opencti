@@ -16,7 +16,7 @@ import {
   SYSTEM_USER,
 } from '../utils/access';
 import { isKnowledge, KNOWLEDGE_UPDATE } from '../schema/general';
-import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
+import { BadUserInputError, ForbiddenAccess, FunctionalError } from '../config/errors';
 import { elIndex } from '../database/engine';
 import { INDEX_INTERNAL_OBJECTS, isNotEmptyField } from '../database/utils';
 import { ENTITY_TYPE_NOTIFICATION } from '../modules/notification/notification-types';
@@ -267,7 +267,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
         throw ForbiddenAccess('The targeted ids are not knowledge.');
       }
     } else {
-      throw UnsupportedError('A background task should be of type query or list.');
+      throw BadUserInputError('A background task should be of type query or list.');
     }
   } else if (scope === BackgroundTaskScope.UserNotification) { // 03. Background task of scope UserNotification (i.e. on Notifications)
     // Check the targeted entities are Notifications
@@ -300,7 +300,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
         throw ForbiddenAccess();
       }
     } else {
-      throw UnsupportedError('A background task should be of type query or list.', { taskType });
+      throw BadUserInputError('A background task should be of type query or list.', { taskType });
     }
   } else if (scope === BackgroundTaskScope.User) { // 04. Background task of scope User
     // 2.1. The user should have the capability SETTINGS_SET_ACCESSES
@@ -323,7 +323,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
         throw ForbiddenAccess('The targeted ids are not users.');
       }
     } else {
-      throw UnsupportedError('A background task should be of type query or list.', { taskType });
+      throw BadUserInputError('A background task should be of type query or list.', { taskType });
     }
   } else if (scope === BackgroundTaskScope.Import) { // 05. Background task of scope Import (i.e. on files and workbenches in Data/import)
     // The user should have the capability KNOWLEDGE_KNASKIMPORT
@@ -333,7 +333,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
     }
     // The only operation authorized on these scope is Deletion
     if (!actions.every((a) => a.type === ACTION_TYPE_DELETE)) {
-      throw UnsupportedError('Background tasks of scope Import can only be deletions.');
+      throw BadUserInputError('Background tasks of scope Import can only be deletions.');
     }
     // Check the targeted entities are files: not needed because the method used only target files
   } else if (scope === BackgroundTaskScope.Dashboard) {
@@ -342,7 +342,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       throw ForbiddenAccess();
     }
     if (!actions.every((a) => a.type === ACTION_TYPE_DELETE)) {
-      throw UnsupportedError('Background tasks of scope dashboard can only be deletions.');
+      throw BadUserInputError('Background tasks of scope dashboard can only be deletions.');
     }
     if (taskType === TASK_TYPE_QUERY) {
       const isWorkspaces = entityTypeFilters.length === 1
@@ -365,7 +365,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       throw ForbiddenAccess();
     }
     if (!actions.every((a) => a.type === ACTION_TYPE_DELETE)) {
-      throw UnsupportedError('Background tasks of scope investigation can only be deletions.');
+      throw BadUserInputError('Background tasks of scope investigation can only be deletions.');
     }
     if (taskType === TASK_TYPE_QUERY) {
       const isWorkspaces = entityTypeFilters.length === 1
@@ -388,7 +388,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       throw ForbiddenAccess();
     }
     if (!actions.every((a) => a.type === ACTION_TYPE_DELETE)) {
-      throw UnsupportedError('Background tasks of scope Public dashboard can only be deletions.');
+      throw BadUserInputError('Background tasks of scope Public dashboard can only be deletions.');
     }
     if (taskType === TASK_TYPE_QUERY) {
       const isPublicDashboards = entityTypeFilters.length === 1
@@ -428,7 +428,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       throw ForbiddenAccess();
     }
     if (!actions.every((a) => a.type === ACTION_TYPE_DELETE)) {
-      throw UnsupportedError('Background tasks of scope Playbook can only be deletions.');
+      throw BadUserInputError('Background tasks of scope Playbook can only be deletions.');
     }
     if (taskType === TASK_TYPE_QUERY) {
       const isPlaybooks = entityTypeFilters.length === 1
@@ -444,7 +444,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       }
     }
   } else { // Background task with an invalid scope
-    throw UnsupportedError('A background task should be of scope: SETTINGS, KNOWLEDGE, USER, IMPORT, DASHBOARD, PUBLIC_DASHBOARD.', { scope });
+    throw BadUserInputError('A background task should be of scope: SETTINGS, KNOWLEDGE, USER, IMPORT, DASHBOARD, PUBLIC_DASHBOARD.', { scope });
   }
 };
 

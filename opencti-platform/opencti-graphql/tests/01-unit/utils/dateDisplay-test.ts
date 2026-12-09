@@ -27,6 +27,11 @@ describe('Date display utilities: checkDateDisplayInput', () => {
       .toThrow('Unsupported time format');
   });
 
+  it('should answer a bad input', async () => {
+    await expect(async () => checkDateDisplayInput([input('platform_date_format', ['DD/MM/YYYY'])], 'platform_date_format', 'platform_time_format'))
+      .rejects.toMatchObject({ message: 'Unsupported date format', extensions: { code: 'BAD_USER_INPUT_ERROR', data: { http_status: 400 } } });
+  });
+
   it('should check every input of a key, not only the first one', () => {
     expect(() => checkDateDisplayInput([input('time_format', ['auto']), input('time_format', ['hours'])], 'date_format', 'time_format'))
       .toThrow('Unsupported time format');

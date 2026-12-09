@@ -1,4 +1,4 @@
-import { UnsupportedError } from '../../config/errors';
+import { BadUserInputError } from '../../config/errors';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import type { IngestionHealthSettings as GraphqlIngestionHealthSettings, IngestionHealthSettingsInput } from '../../generated/graphql';
 import type { AuthContext } from '../../types/user';
@@ -52,7 +52,7 @@ export const validateIngestionHealthSettingsInput = async (
   const { notification_delay, disabled_health_checks } = input;
   if (notification_delay !== undefined) {
     if (!isValidNotificationDelay(notification_delay)) {
-      throw UnsupportedError(`Invalid ingestion health notification delay, expected an integer between 0 and ${MAX_HEALTH_NOTIFICATION_DELAY_MS} ms`);
+      throw BadUserInputError(`Invalid ingestion health notification delay, expected an integer between 0 and ${MAX_HEALTH_NOTIFICATION_DELAY_MS} ms`);
     }
     // Changing the delay is an EE feature since activity events are EE
     if (notification_delay !== resolveIngestionHealthSettings(currentSettings).notification_delay) {
@@ -60,6 +60,6 @@ export const validateIngestionHealthSettingsInput = async (
     }
   }
   if (disabled_health_checks !== undefined && !isValidDisabledHealthChecks(disabled_health_checks)) {
-    throw UnsupportedError(`Invalid disabled health checks, expected distinct codes among ${Object.keys(HEALTH_CHECK_REGISTRY).join(', ')}`);
+    throw BadUserInputError(`Invalid disabled health checks, expected distinct codes among ${Object.keys(HEALTH_CHECK_REGISTRY).join(', ')}`);
   }
 };

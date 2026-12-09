@@ -905,7 +905,7 @@ describe('PublicDashboard resolver', () => {
                 },
               },
               'This widget has no breakdown',
-              'UNSUPPORTED_ERROR',
+              'BAD_USER_INPUT_ERROR',
             );
             expect(data.publicStixCoreObjectsTimeSeriesBreakdown).toBeNull();
           });
@@ -1026,7 +1026,7 @@ describe('PublicDashboard resolver', () => {
                 },
               },
               'This widget has no breakdown',
-              'UNSUPPORTED_ERROR',
+              'BAD_USER_INPUT_ERROR',
             );
             expect(data.publicStixRelationshipsTimeSeriesBreakdown).toBeNull();
           });

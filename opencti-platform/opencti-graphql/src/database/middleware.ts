@@ -13,6 +13,7 @@ import {
   AccessRequiredError,
   ALREADY_DELETED_ERROR,
   AlreadyDeletedError,
+  BadUserInputError,
   DatabaseError,
   DOC_INSUFFICIENT_CONFIDENCE_LEVEL,
   ForbiddenAccess,
@@ -4174,7 +4175,7 @@ export const createRelationRaw = async (
   if (fromId === toId) {
     /* v8 ignore next */
     const errorData = { from: input.fromId, relationshipType, doc_code: 'SELF_REFERENCING_RELATION' };
-    throw UnsupportedError('Relation cant be created with the same source and target', errorData);
+    throw BadUserInputError('Relation cant be created with the same source and target', errorData);
   }
   const entitySetting = await getEntitySettingFromCache(context, relationshipType) as BasicStoreEntityEntitySetting;
 
@@ -4219,7 +4220,7 @@ export const createRelationRaw = async (
       // TODO Handle RELATION_REVOKED_BY special case
     }
     const errorData = { from: input.fromId, to: input.toId, relationshipType, doc_code: 'SELF_REFERENCING_RELATION' };
-    throw UnsupportedError('Relation cant be created with the same source and target', errorData);
+    throw FunctionalError('Relation cant be created with the same source and target', errorData);
   }
   // A single ref already set keeps its target when the same one is added again, and is replaced by another one.
   // Rules and restorations must never overwrite the current target, so they still fail.
@@ -4619,7 +4620,7 @@ const internalCreateEntityRaw = async (
       if (fromRule) {
         // Entity reference must be uniq to be upserted
         if (filteredEntities.length > 1) {
-          throw UnsupportedError('Cant upsert inferred entity. Too many entities resolved', { input, entityIds, doc_code: 'MULTIPLE_REFERENCES_FOUND' });
+          throw FunctionalError('Cant upsert inferred entity. Too many entities resolved', { input, entityIds, doc_code: 'MULTIPLE_REFERENCES_FOUND' });
         }
         // If upsert come from a rule, do a specific upsert.
         return await upsertEntityRule(context, user, filteredEntities[0], input, { ...opts, fromRule, locks: participantIds });

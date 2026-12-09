@@ -45,7 +45,7 @@ import {
 import { FROM_START_STR, streamEventId, utcDate } from '../utils/format';
 import { stixRefsExtractor } from '../schema/stixEmbeddedRelationship';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_OBJECT, buildRefRelationKey, ENTITY_TYPE_CONTAINER, STIX_TYPE_RELATION, STIX_TYPE_SIGHTING } from '../schema/general';
-import { FORBIDDEN_ACCESS, isClientAbort, UnsupportedError } from '../config/errors';
+import { BadUserInputError, FORBIDDEN_ACCESS, isClientAbort } from '../config/errors';
 import { MARKING_FILTER } from '../utils/filtering/filtering-constants';
 import { findFiltersFromKey, isFilterGroupNotEmpty } from '../utils/filtering/filtering-utils';
 import { convertFiltersToQueryOptions } from '../utils/filtering/filtering-resolution';
@@ -973,7 +973,7 @@ const createSseMiddleware = () => {
         // If empty start date, stream all results corresponding to the filters
         // We need to fetch from this start date until the stream existence
         if (isNotEmptyField(recoverIsoDate) && isEmptyField(startIsoDate)) {
-          throw UnsupportedError('Recovery mode is only possible with a start date.');
+          throw BadUserInputError('Recovery mode is only possible with a start date.');
         }
         // Init stream and broadcasting
         let error;

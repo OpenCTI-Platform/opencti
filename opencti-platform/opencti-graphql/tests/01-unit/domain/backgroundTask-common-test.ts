@@ -519,7 +519,10 @@ describe('Background task validity check (checkActionValidity)', () => {
       };
       await expect(async () => {
         await checkActionValidity(testContext, user, input, scope, type);
-      }).rejects.toThrowError('Background tasks of scope Import can only be deletions.');
+      }).rejects.toMatchObject({
+        message: 'Background tasks of scope Import can only be deletions.',
+        extensions: { code: 'BAD_USER_INPUT_ERROR', data: { http_status: 400 } },
+      });
     });
   });
 

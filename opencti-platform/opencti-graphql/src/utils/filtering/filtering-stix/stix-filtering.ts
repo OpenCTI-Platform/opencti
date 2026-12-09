@@ -7,7 +7,7 @@ import { ENTITY_TYPE_RESOLVED_FILTERS } from '../../../schema/stixDomainObject';
 import { type FilterGroup } from '../../../generated/graphql';
 import type { FilterResolutionMap } from '../filtering-resolution';
 import { buildResolutionMapForFilterGroup, resolveFilterGroup } from '../filtering-resolution';
-import { UnsupportedError } from '../../../config/errors';
+import { BadUserInputError } from '../../../config/errors';
 import { checkFiltersFormat, extractFilterKeys } from '../filtering-utils';
 import { getFullFilterKeyTestersMap } from './stix-testers';
 import { isCustomFieldFilterKey } from '../filtering-constants';
@@ -25,10 +25,10 @@ const checkFiltersKeysForStixMatch = (
 ) => {
   filterGroup.filters.forEach((filter) => {
     if (!Array.isArray(filter.key)) {
-      throw UnsupportedError('The provided filter key is not an array', { key: JSON.stringify(filter.key) });
+      throw BadUserInputError('The provided filter key is not an array', { key: JSON.stringify(filter.key) });
     }
     if (filter.key.length !== 1) {
-      throw UnsupportedError('Stix filtering can only be executed on a unique filter key', { key: JSON.stringify(filter.key) });
+      throw BadUserInputError('Stix filtering can only be executed on a unique filter key', { key: JSON.stringify(filter.key) });
     }
     // When matching, a stored filter on a since deleted custom field stays valid, see getFilterKeyTestersMapForFilterGroup
     const isCustomFieldKey = isCustomFieldFilterKey(filter.key[0]);
@@ -38,7 +38,7 @@ const checkFiltersKeysForStixMatch = (
       const message = isCustomFieldKey
         ? `The filter key ${filter.key[0]} does not match any existing custom field`
         : 'Stix filtering is not compatible with the provided filter key';
-      throw UnsupportedError(message, { key: JSON.stringify(filter.key), availableFilters });
+      throw BadUserInputError(message, { key: JSON.stringify(filter.key), availableFilters });
     }
   });
   filterGroup.filterGroups.forEach((fg) => checkFiltersKeysForStixMatch(fg, filtersKeyTestersMap, isUnknownCustomFieldAccepted));

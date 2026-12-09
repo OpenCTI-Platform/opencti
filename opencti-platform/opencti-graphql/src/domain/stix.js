@@ -3,7 +3,7 @@ import { invertObj, map, omit } from 'ramda';
 import { deleteElementById, mergeEntities, updateAttribute } from '../database/middleware';
 import { isStixObject } from '../schema/stixCoreObject';
 import { isStixRelationship } from '../schema/stixRelationship';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { BadUserInputError, FunctionalError, UnsupportedError } from '../config/errors';
 import { connectorsForExport } from '../modules/connector/connector-domain';
 import { findById as findMarkingDefinitionById, markingDefinitionDeleteAndUpdateGroups } from './markingDefinition';
 import { now, observableValue } from '../utils/format';
@@ -46,7 +46,7 @@ export const stixDelete = async (context, user, id, opts = {}) => {
       }
       return element.id;
     }
-    throw UnsupportedError('This method can only delete Stix element', { id: element.id, type: element.entity_type });
+    throw BadUserInputError('This method can only delete Stix element', { id: element.id, type: element.entity_type });
   }
   throw FunctionalError(`Cannot delete the stix element, ${id} cannot be found.`);
 };
@@ -56,40 +56,41 @@ export const stixObjectMerge = async (context, user, targetId, sourceIds) => {
 };
 
 export const sendStixBundle = async (context, user, connectorId, bundle, work_id) => {
+  // 01. Simple check bundle: only a malformed bundle is the caller's mistake, any later failure keeps its own error
+  let jsonBundle;
   try {
-    // 01. Simple check bundle
-    const jsonBundle = JSON.parse(bundle);
-    if (jsonBundle.type !== 'bundle' || !jsonBundle.objects || jsonBundle.objects.length === 0) {
-      throw UnsupportedError('Invalid stix bundle', { work_id });
-    }
-    // To help debug octi and oaev integration
-    if (jsonBundle.objects.find((o) => o.id.startsWith('security-coverage--'))) {
-      logApp.warn('[SECURITY-COVERAGE] OpenAEV debug, bundle received', { jsonBundle });
-    }
-    // 02. Create work and send the bundle to ingestion
-    const connector = await storeLoadById(context, user, connectorId, ENTITY_TYPE_CONNECTOR);
-    if (!connector) {
-      throw UnsupportedError('Invalid connector', { connectorId });
-    }
-    let target_work_id = work_id;
-    const createdWorkHere = isEmptyField(work_id);
-    if (createdWorkHere) {
-      const workName = `${connector.name} run @ ${now()}`;
-      const work = await createWork(context, user, connector, workName, connector.internal_id, { receivedTime: now() });
-      target_work_id = work.id;
-    }
-    const content = Buffer.from(bundle, 'utf-8').toString('base64');
-    await pushBundleToWorker(context, user, connectorId, {
-      type: 'bundle',
-      applicant_id: user.internal_id,
-      content,
-      work_id: target_work_id,
-      update: true,
-    });
-    return true;
+    jsonBundle = JSON.parse(bundle);
   } catch (err) {
-    throw UnsupportedError('Invalid bundle', { cause: err });
+    throw BadUserInputError('Invalid bundle', { cause: err });
   }
+  if (jsonBundle?.type !== 'bundle' || !Array.isArray(jsonBundle.objects) || jsonBundle.objects.length === 0) {
+    throw BadUserInputError('Invalid stix bundle', { work_id });
+  }
+  // To help debug octi and oaev integration
+  if (jsonBundle.objects.some((o) => typeof o?.id === 'string' && o.id.startsWith('security-coverage--'))) {
+    logApp.warn('[SECURITY-COVERAGE] OpenAEV debug, bundle received', { jsonBundle });
+  }
+  // 02. Create work and send the bundle to ingestion
+  const connector = await storeLoadById(context, user, connectorId, ENTITY_TYPE_CONNECTOR);
+  if (!connector) {
+    throw UnsupportedError('Invalid connector', { connectorId });
+  }
+  let target_work_id = work_id;
+  const createdWorkHere = isEmptyField(work_id);
+  if (createdWorkHere) {
+    const workName = `${connector.name} run @ ${now()}`;
+    const work = await createWork(context, user, connector, workName, connector.internal_id, { receivedTime: now() });
+    target_work_id = work.id;
+  }
+  const content = Buffer.from(bundle, 'utf-8').toString('base64');
+  await pushBundleToWorker(context, user, connectorId, {
+    type: 'bundle',
+    applicant_id: user.internal_id,
+    content,
+    work_id: target_work_id,
+    update: true,
+  });
+  return true;
 };
 
 // Filters derived for the connector from the audited export parameters, kept out of the activity event.
