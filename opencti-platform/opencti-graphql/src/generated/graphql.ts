@@ -18443,6 +18443,17 @@ export type Mutation = {
   token?: Maybe<Scalars['String']['output']>;
   toolAdd?: Maybe<Tool>;
   toolEdit?: Maybe<ToolEditMutations>;
+  /**
+   * Internal telemetry endpoint. Reports one UI usage event.
+   *
+   * Counts the event in the platform telemetry. Reads nothing, writes nothing
+   * outside the telemetry counters, and always returns true: a telemetry
+   * failure must never surface to the caller.
+   *
+   * No stability guarantee: the event catalogue and this field may change or be
+   * removed without a deprecation cycle.
+   */
+  trackUsage?: Maybe<Scalars['Boolean']['output']>;
   triggerActivityDelete?: Maybe<Scalars['ID']['output']>;
   triggerActivityDigestAdd?: Maybe<Trigger>;
   triggerActivityFieldPatch?: Maybe<Trigger>;
@@ -21178,6 +21189,11 @@ export type MutationToolAddArgs = {
 
 export type MutationToolEditArgs = {
   id: Scalars['ID']['input'];
+};
+
+
+export type MutationTrackUsageArgs = {
+  event: UsageEvent;
 };
 
 
@@ -38623,6 +38639,19 @@ export type UrlAddInput = {
   value?: InputMaybe<Scalars['String']['input']>;
 };
 
+/**
+ * Usage events reported by the browser.
+ *
+ * Values are append-only. A value is exported as a metric label, so renaming or
+ * removing one silently breaks every dashboard built on it. Prefix every value
+ * with its feature so the catalogue stays readable as it grows.
+ */
+export enum UsageEvent {
+  InvestigationHeatmapEnabled = 'INVESTIGATION_HEATMAP_ENABLED',
+  InvestigationMatrixViewed = 'INVESTIGATION_MATRIX_VIEWED',
+  InvestigationOpened = 'INVESTIGATION_OPENED'
+}
+
 export type User = BasicObject & InternalObject & {
   __typename?: 'User';
   account_lock_after_date?: Maybe<Scalars['DateTime']['output']>;
@@ -43311,6 +43340,7 @@ export type ResolversTypes = ResolversObject<{
   Upload: ResolverTypeWrapper<Scalars['Upload']['output']>;
   Url: ResolverTypeWrapper<Omit<Url, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversTypes['Connector']>>>, containers?: Maybe<ResolversTypes['ContainerConnection']>, createdBy?: Maybe<ResolversTypes['Identity']>, createdIndicator?: Maybe<ResolversTypes['Indicator']>, creators?: Maybe<Array<ResolversTypes['Creator']>>, editContext?: Maybe<Array<ResolversTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversTypes['FileConnection']>, externalReferences?: Maybe<ResolversTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversTypes['GroupingConnection']>, importFiles?: Maybe<ResolversTypes['FileConnection']>, indicators?: Maybe<ResolversTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversTypes['Work']>>>, notes?: Maybe<ResolversTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversTypes['Label']>>, objectMarking?: Maybe<Array<ResolversTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversTypes['Organization']>>, observedData?: Maybe<ResolversTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversTypes['FileConnection']>, reports?: Maybe<ResolversTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversTypes['Inference']>>> }>;
   UrlAddInput: UrlAddInput;
+  UsageEvent: UsageEvent;
   User: ResolverTypeWrapper<BasicStoreEntityUser>;
   UserAccount: ResolverTypeWrapper<Omit<UserAccount, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversTypes['Connector']>>>, containers?: Maybe<ResolversTypes['ContainerConnection']>, createdBy?: Maybe<ResolversTypes['Identity']>, createdIndicator?: Maybe<ResolversTypes['Indicator']>, creators?: Maybe<Array<ResolversTypes['Creator']>>, editContext?: Maybe<Array<ResolversTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversTypes['FileConnection']>, externalReferences?: Maybe<ResolversTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversTypes['GroupingConnection']>, importFiles?: Maybe<ResolversTypes['FileConnection']>, indicators?: Maybe<ResolversTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversTypes['Work']>>>, notes?: Maybe<ResolversTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversTypes['Label']>>, objectMarking?: Maybe<Array<ResolversTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversTypes['Organization']>>, observedData?: Maybe<ResolversTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversTypes['FileConnection']>, reports?: Maybe<ResolversTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversTypes['Inference']>>> }>;
   UserAccountAddInput: UserAccountAddInput;
@@ -51370,6 +51400,7 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   token?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType, Partial<MutationTokenArgs>>;
   toolAdd?: Resolver<Maybe<ResolversTypes['Tool']>, ParentType, ContextType, RequireFields<MutationToolAddArgs, 'input'>>;
   toolEdit?: Resolver<Maybe<ResolversTypes['ToolEditMutations']>, ParentType, ContextType, RequireFields<MutationToolEditArgs, 'id'>>;
+  trackUsage?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType, RequireFields<MutationTrackUsageArgs, 'event'>>;
   triggerActivityDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationTriggerActivityDeleteArgs, 'id'>>;
   triggerActivityDigestAdd?: Resolver<Maybe<ResolversTypes['Trigger']>, ParentType, ContextType, RequireFields<MutationTriggerActivityDigestAddArgs, 'input'>>;
   triggerActivityFieldPatch?: Resolver<Maybe<ResolversTypes['Trigger']>, ParentType, ContextType, RequireFields<MutationTriggerActivityFieldPatchArgs, 'id' | 'input'>>;

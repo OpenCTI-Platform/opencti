@@ -6,6 +6,7 @@ import { TELEMETRY_SERVICE_NAME, TelemetryMeterManager } from '../../../src/tele
 import { PLATFORM_VERSION } from '../../../src/config/conf';
 import {
   addAskAiQueryCount,
+  addUiUsageEventCount,
   addChatbotMessageCount,
   addDisseminationCount,
   addNotificationSentCount,
@@ -18,8 +19,9 @@ import {
   TELEMETRY_GAUGE_EXPORT_GENERATED,
   TELEMETRY_GAUGE_NLQ,
   TELEMETRY_GAUGE_NOTIFICATION_SENT,
+  TELEMETRY_UI_USAGE_EVENT_PREFIX,
 } from '../../../src/manager/telemetryManager';
-import { redisClearTelemetry, redisGetTelemetry, redisSetTelemetryAdd } from '../../../src/database/redis';
+import { redisClearTelemetry, redisClearTelemetryGauge, redisGetTelemetry, redisSetTelemetryAdd } from '../../../src/database/redis';
 import { waitInSec } from '../../../src/database/utils';
 import {
   changeTone,
@@ -40,6 +42,7 @@ import { ADMIN_USER, testContext, USER_EDITOR } from '../../utils/testQuery';
 import { addSavedFilter, deleteSavedFilter, savedFilterEditAuthorizedMembers } from '../../../src/modules/savedFilter/savedFilter-domain';
 import { awaitUntilCondition } from '../../utils/testQueryHelper';
 import { addWorkspace, workspaceDelete } from '../../../src/modules/workspace/workspace-domain';
+import { UsageEvent } from '../../../src/generated/graphql';
 
 describe('Telemetry manager test coverage', () => {
   let filigranTelemetryMeterManager: TelemetryMeterManager;
@@ -289,6 +292,33 @@ describe('Telemetry manager test coverage', () => {
       }, 3000, { message: 'Investigation telemetry data was not updated in time' });
       // THEN the investigation workspaces are counted
       expect(filigranTelemetryMeterManager.investigationCount).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  describe('Verify UI usage events get collected', () => {
+    beforeAll(async () => {
+      // The counters are cumulative and other tests of the suite may feed them.
+      for (const event of Object.values(UsageEvent)) {
+        await redisClearTelemetryGauge(`${TELEMETRY_UI_USAGE_EVENT_PREFIX}${event}`);
+      }
+    });
+
+    test('one datapoint per event that occurred, none for the others', async () => {
+      // GIVEN two events reported by the browser, one of them twice
+      addUiUsageEventCount(UsageEvent.InvestigationOpened);
+      addUiUsageEventCount(UsageEvent.InvestigationOpened);
+      addUiUsageEventCount(UsageEvent.InvestigationMatrixViewed);
+      await waitInSec(1);
+
+      // WHEN telemetry data is fetched
+      await fetchTelemetryData(filigranTelemetryMeterManager);
+
+      // THEN each event is one datapoint, labelled with its name
+      const items = filigranTelemetryMeterManager.uiUsageEvents;
+      expect(items).toContainEqual({ value: 2, attributes: { event: UsageEvent.InvestigationOpened } });
+      expect(items).toContainEqual({ value: 1, attributes: { event: UsageEvent.InvestigationMatrixViewed } });
+      // AND an event with no occurrence emits no datapoint
+      expect(items.map((item) => item.attributes.event)).not.toContain(UsageEvent.InvestigationHeatmapEnabled);
     });
   });
 });
