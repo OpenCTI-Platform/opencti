@@ -58,9 +58,10 @@ jobs:
             dev_features: '["ACCESS_RESTRICTION_CAN_USE"]'
             artifact_suffix: '-workflow-1'
           - name: "e2e workflow tests (2/3)"
-            # Also runs the workflows on standard entity types ('workflow entities e2e'): this job
-            # only carries threatAdvisoryOrgSharingRetry.spec.ts, the shortest workflow slice.
-            grep_args: '--project="workflow e2e (2)" --project="workflow entities e2e" --max-failures=0'
+            # Also runs the workflows on standard entity types ('workflow entities e2e') and the
+            # request access workflow ('workflow request access e2e'): this job only carries
+            # threatAdvisoryOrgSharingRetry.spec.ts, the shortest workflow slice.
+            grep_args: '--project="workflow e2e (2)" --project="workflow entities e2e" --project="workflow request access e2e" --max-failures=0'
             dev_features: '["ACCESS_RESTRICTION_CAN_USE"]'
             artifact_suffix: '-workflow-2'
           - name: "e2e workflow tests (3/3)"
