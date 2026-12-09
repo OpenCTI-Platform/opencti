@@ -577,7 +577,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
       <ConfigPresetImportUpload onUploaded={onUploaded} busyFileName={fileName}>
         <ConfigPresetImportBusyPanel title={t_i18n('Reading your configuration bundle')}>
           <ProgressBar aria-label={t_i18n('Reading progress')} value={loadingPercent} size="lg" />
-          <Text variant="content-base">{t_i18n('{percent}%', { values: { percent: loadingPercent } })} · {t_i18n('A large bundle can take a few seconds to check against the platform.')}</Text>
+          <Text variant="content-base">{t_i18n('{percent}%', { values: { percent: loadingPercent } })} · {t_i18n('A large bundle can take a few minutes to check against the platform.')}</Text>
           <div>
             <Button variant="secondary" onClick={handleCancelLoading}>{t_i18n('Cancel')}</Button>
           </div>

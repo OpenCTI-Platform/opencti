@@ -78,32 +78,38 @@ export const redisExpireConfigPresetImportRun = async (runId: string, ttl: numbe
 const configPresetImportRunKey = (userId: string, startedAt: string, name: string) => `config_preset_import_{${userId}_${startedAt}}_${name}`;
 const configPresetImportResultsKey = (userId: string, startedAt: string) => configPresetImportRunKey(userId, startedAt, 'results');
 // The results that need a look (failed, skipped for a reason), and the counts by type and outcome: what a screen shows of a run of any size
-const configPresetImportProblemsKey = (userId: string, startedAt: string) => configPresetImportRunKey(userId, startedAt, 'problems');
+const configPresetImportProblemsKey = (userId: string, startedAt: string, type: string) => configPresetImportRunKey(userId, startedAt, `problems_${type}`);
 const configPresetImportCountsKey = (userId: string, startedAt: string) => configPresetImportRunKey(userId, startedAt, 'counts');
 
-// A batch of results, in their order, in one transaction. counter: the field of the counts hash a result is counted in; isProblem: the
-// result is also kept in the list of the problems
+// A batch of results, in their order, in one transaction. counter: the field of the counts hash a result is counted in; problemType: the
+// result is also kept in the list of the problems of its type, which keeps its first problemsLimit only
 export const redisAppendConfigPresetImportResults = async (
   userId: string,
   startedAt: string,
-  entries: { result: object; counter: string; isProblem: boolean }[],
+  entries: { result: object; counter: string; problemType: string | null }[],
+  problemsLimit: number,
 ) => {
   if (entries.length === 0) {
     return;
   }
   const results = configPresetImportResultsKey(userId, startedAt);
-  const problems = configPresetImportProblemsKey(userId, startedAt);
   const counts = configPresetImportCountsKey(userId, startedAt);
   const jsons = entries.map(({ result }) => JSON.stringify(result));
   const increments = new Map<string, number>();
   entries.forEach(({ counter }) => increments.set(counter, (increments.get(counter) ?? 0) + 1));
-  const problemJsons = jsons.filter((_, i) => entries[i].isProblem);
+  const problemsByType = new Map<string, string[]>();
+  entries.forEach(({ problemType }, i) => {
+    if (problemType) {
+      problemsByType.set(problemType, [...(problemsByType.get(problemType) ?? []), jsons[i]]);
+    }
+  });
   const tx = getClientBase().multi().rpush(results, ...jsons);
   increments.forEach((increment, counter) => tx.hincrby(counts, counter, increment));
-  if (problemJsons.length > 0) {
-    tx.rpush(problems, ...problemJsons);
-  }
-  await tx.expire(results, CONFIG_PRESET_IMPORT_SESSION_TTL).expire(counts, CONFIG_PRESET_IMPORT_SESSION_TTL).expire(problems, CONFIG_PRESET_IMPORT_SESSION_TTL).exec();
+  problemsByType.forEach((problemJsons, type) => {
+    const problems = configPresetImportProblemsKey(userId, startedAt, type);
+    tx.rpush(problems, ...problemJsons).ltrim(problems, 0, problemsLimit - 1).expire(problems, CONFIG_PRESET_IMPORT_SESSION_TTL);
+  });
+  await tx.expire(results, CONFIG_PRESET_IMPORT_SESSION_TTL).expire(counts, CONFIG_PRESET_IMPORT_SESSION_TTL).exec();
 };
 
 const parseConfigPresetImportResults = (userId: string, raws: string[]): object[] => {
@@ -118,19 +124,27 @@ const parseConfigPresetImportResults = (userId: string, raws: string[]): object[
   return results;
 };
 
-// What a screen shows of a run, in one round trip whatever its number of results: how many, the counts, the first problems, the last results
+const typesOfCounters = (fields: string[]) => [...new Set(fields.map((field) => field.split('|')[0]))];
+
+// What a screen shows of a run, whatever its number of results: how many, the counts, the first problems of each type, the last results
 export const redisReadConfigPresetImportProgress = async (userId: string, startedAt: string, problemsLimit: number, recentLimit: number) => {
   const answers = await getClientBase().multi()
     .llen(configPresetImportResultsKey(userId, startedAt))
     .hgetall(configPresetImportCountsKey(userId, startedAt))
-    .lrange(configPresetImportProblemsKey(userId, startedAt), 0, problemsLimit - 1)
     .lrange(configPresetImportResultsKey(userId, startedAt), -recentLimit, -1)
     .exec();
-  const [processed, counters, problems, recent] = (answers ?? []).map(([, answer]) => answer) as [number, Record<string, string>, string[], string[]];
+  const [processed, counters, recent] = (answers ?? []).map(([, answer]) => answer) as [number, Record<string, string>, string[]];
+  const types = typesOfCounters(Object.keys(counters ?? {}));
+  const problems: string[] = [];
+  if (types.length > 0) {
+    const tx = getClientBase().multi();
+    types.forEach((type) => tx.lrange(configPresetImportProblemsKey(userId, startedAt, type), 0, problemsLimit - 1));
+    (await tx.exec() ?? []).forEach(([, answer]) => problems.push(...(answer as string[] ?? [])));
+  }
   return {
     processed: processed ?? 0,
     counters: counters ?? {},
-    problems: parseConfigPresetImportResults(userId, problems ?? []),
+    problems: parseConfigPresetImportResults(userId, problems),
     recent: parseConfigPresetImportResults(userId, recent ?? []),
   };
 };
@@ -141,6 +155,8 @@ export const redisReadConfigPresetImportResults = async (userId: string, started
 };
 
 export const redisDeleteConfigPresetImportResults = async (userId: string, startedAt: string) => {
-  await getClientBase().del(configPresetImportResultsKey(userId, startedAt), configPresetImportProblemsKey(userId, startedAt), configPresetImportCountsKey(userId, startedAt));
+  const types = typesOfCounters(await getClientBase().hkeys(configPresetImportCountsKey(userId, startedAt)));
+  const problems = types.map((type) => configPresetImportProblemsKey(userId, startedAt, type));
+  await getClientBase().del(configPresetImportResultsKey(userId, startedAt), configPresetImportCountsKey(userId, startedAt), ...problems);
 };
 // endregion
