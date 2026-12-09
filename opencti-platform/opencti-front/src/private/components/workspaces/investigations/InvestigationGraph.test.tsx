@@ -1,5 +1,5 @@
 import React, { Suspense } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useLazyLoadQuery } from 'react-relay';
 import { createMockEnvironment, MockPayloadGenerator } from 'relay-test-utils';
 import type { OperationDescriptor } from 'relay-runtime';
@@ -31,6 +31,27 @@ vi.mock('@components/workspaces/workspaceHeader/WorkspaceHeader', () => ({ defau
 vi.mock('@components/workspaces/investigations/utils/fetchMetaObjectsCount', () => ({ default: async (objects: unknown[]) => objects }));
 // The objects of the investigation load page by page through their own query: an empty investigation is enough here.
 vi.mock('../../../../utils/hooks/useQueryLoading', () => ({ default: () => ({}) }));
+
+// Telemetry: the hook's own guard is covered in useTrackUsage.test.tsx.
+const trackedEvents = vi.hoisted(() => [] as string[]);
+vi.mock('../../../../utils/hooks/useTrackUsage', async () => {
+  const { useEffect, useRef } = await import('react');
+  return {
+    default: () => (event: string) => {
+      trackedEvents.push(event);
+    },
+    useTrackUsageOnMount: (event: string) => {
+      const sent = useRef(false);
+      useEffect(() => {
+        if (sent.current) {
+          return;
+        }
+        sent.current = true;
+        trackedEvents.push(event);
+      }, [event]);
+    },
+  };
+});
 vi.mock('../../../../utils/hooks/usePreloadedPaginationFragment', () => ({
   default: () => ({
     data: { workspace: { objects: { edges: [], pageInfo: { globalCount: 0 } } } },
@@ -92,5 +113,13 @@ describe('InvestigationGraph', () => {
   it('leaves the graph editable for an editor holding the dashboard update capability, which the server also accepts', async () => {
     renderGraph('admin', ['EXPLORE_EXUPDATE']);
     expect(await screen.findByText('editable')).toBeInTheDocument();
+  });
+});
+
+describe('InvestigationGraph telemetry', () => {
+  it('reports the investigation opening once per mount', async () => {
+    trackedEvents.length = 0;
+    renderGraph('admin');
+    await waitFor(() => expect(trackedEvents).toEqual(['INVESTIGATION_OPENED']));
   });
 });

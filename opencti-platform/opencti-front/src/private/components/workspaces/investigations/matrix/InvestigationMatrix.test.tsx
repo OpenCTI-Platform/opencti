@@ -19,6 +19,29 @@ vi.mock('../../../../../utils/hooks/useTopBanner', () => ({ default: () => ({ he
 vi.mock('../../../../../components/graph/GraphContext', () => ({ useGraphContext: vi.fn() }));
 vi.mock('@components/common/stix_domain_objects/useShouldCoverOverlap', () => ({ default: vi.fn() }));
 
+// Telemetry: the hook's own guard is covered in useTrackUsage.test.tsx. Here the
+// mock keeps that guard so the assertions below are about what the matrix triggers.
+const trackedEvents = vi.hoisted(() => [] as string[]);
+vi.mock('../../../../../utils/hooks/useTrackUsage', async () => {
+  const { useEffect, useRef } = await import('react');
+  const track = (event: string) => {
+    trackedEvents.push(event);
+  };
+  return {
+    default: () => track,
+    useTrackUsageOnMount: (event: string) => {
+      const sent = useRef(false);
+      useEffect(() => {
+        if (sent.current) {
+          return;
+        }
+        sent.current = true;
+        track(event);
+      }, [event]);
+    },
+  };
+});
+
 // jsdom cannot drag the range slider: a stand-in moves the range as a drag would, and shows what the panel is given.
 // The real panel is drawn where what it does on its own matters (the slider snaps its values when it mounts).
 const JANUARY: [Date, Date] = [new Date('2026-01-01T00:00:00.000Z'), new Date('2026-02-01T00:00:00.000Z')];
@@ -795,5 +818,43 @@ describe('InvestigationMatrix', () => {
     expect(await screen.findByText('T1001 - Placed')).toBeInTheDocument();
     rerender(ui);
     expect(notifyError).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('InvestigationMatrix telemetry', () => {
+  beforeEach(() => {
+    trackedEvents.length = 0;
+  });
+
+  it('reports the matrix view once when it opens', async () => {
+    await renderMatrix();
+    expect(await screen.findByText('T1001 - Placed')).toBeInTheDocument();
+    expect(trackedEvents).toEqual(['INVESTIGATION_MATRIX_VIEWED']);
+  });
+
+  it('reports the heatmap only when it is switched on', async () => {
+    const { user } = await renderMatrix({ rawObjects: SCORED_OBJECTS, phases: HEAT_PHASES });
+    expect(trackedEvents).toEqual(['INVESTIGATION_MATRIX_VIEWED']);
+
+    await user.click(heatmapToggle());
+    expect(trackedEvents).toEqual(['INVESTIGATION_MATRIX_VIEWED', 'INVESTIGATION_HEATMAP_ENABLED']);
+
+    // Switching it off reports nothing.
+    await user.click(heatmapToggle());
+    expect(trackedEvents).toEqual(['INVESTIGATION_MATRIX_VIEWED', 'INVESTIGATION_HEATMAP_ENABLED']);
+
+    // Switching it on again is a new decision, so it counts again.
+    await user.click(heatmapToggle());
+    expect(trackedEvents).toEqual(['INVESTIGATION_MATRIX_VIEWED', 'INVESTIGATION_HEATMAP_ENABLED', 'INVESTIGATION_HEATMAP_ENABLED']);
+  });
+
+  it('reports the matrix view again after a switch to the graph and back', async () => {
+    const { user } = await renderMatrix();
+    expect(await screen.findByText('T1001 - Placed')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
+    await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
+
+    expect(trackedEvents).toEqual(['INVESTIGATION_MATRIX_VIEWED', 'INVESTIGATION_MATRIX_VIEWED']);
   });
 });
