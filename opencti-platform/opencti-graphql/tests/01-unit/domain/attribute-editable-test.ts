@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { computeEditableAttributes, concreteTypesOf, type EditableCandidate, isStandardIdSoleField } from '../../../src/domain/attribute-editable';
+import '../../../src/modules/index';
+import { computeEditableAttributes, concreteTypesOf, type EditableCandidate, isStandardIdField } from '../../../src/domain/attribute-editable';
 import type { AttributeDefinition } from '../../../src/schema/attribute-definition';
 import { EditOperation } from '../../../src/generated/graphql';
 
 const attribute = (definition: Partial<AttributeDefinition> & Record<string, unknown>, opts: Partial<EditableCandidate> = {}): EditableCandidate => ({
   definition: { label: definition.name, multiple: false, mandatoryType: 'no', upsert: true, isFilterable: true, editDefault: false, ...definition } as AttributeDefinition,
   mandatory: false,
-  standardIdSoleField: false,
+  standardIdField: false,
   ...opts,
 });
 
 const MALWARE = [
-  attribute({ name: 'name', type: 'string', format: 'short' }, { standardIdSoleField: true }),
+  attribute({ name: 'name', type: 'string', format: 'short' }, { standardIdField: true }),
   attribute({ name: 'description', type: 'string', format: 'text' }),
   attribute({ name: 'is_family', type: 'boolean' }),
   attribute({ name: 'malware_types', type: 'string', format: 'vocabulary', multiple: true, vocabularyCategory: 'malware_type_ov' }),
@@ -20,9 +21,9 @@ const MALWARE = [
   attribute({ name: 'x_opencti_secret', type: 'string', format: 'short', updateExcludedFrom: ['bulkEdit'] }),
 ];
 const GROUPING = [
-  attribute({ name: 'name', type: 'string', format: 'short' }),
+  attribute({ name: 'name', type: 'string', format: 'short' }, { standardIdField: true }),
   attribute({ name: 'description', type: 'string', format: 'text' }, { mandatory: true }),
-  attribute({ name: 'context', type: 'string', format: 'vocabulary', vocabularyCategory: 'grouping_context_ov' }, { mandatory: true }),
+  attribute({ name: 'context', type: 'string', format: 'vocabulary', vocabularyCategory: 'grouping_context_ov' }, { mandatory: true, standardIdField: true }),
 ];
 const REPORT = [
   attribute({ name: 'report_types', type: 'string', format: 'vocabulary', multiple: true, vocabularyCategory: 'report_types_ov' }, { mandatory: true }),
@@ -37,8 +38,8 @@ describe('computeEditableAttributes', () => {
   it('should keep only the updatable attributes with a generic input, not excluded from the use', () => {
     expect(names([MALWARE])).toEqual(['description', 'is_family', 'malware_types']);
   });
-  it('should keep a field sharing the standard id with others', () => {
-    expect(names([GROUPING])).toEqual(['name', 'description', 'context']);
+  it('should withhold every field contributing to the standard id', () => {
+    expect(names([GROUPING])).toEqual(['description']);
   });
   it('should keep only the attributes common to every targeted type', () => {
     expect(names([MALWARE, GROUPING])).toEqual(['description']);
@@ -64,12 +65,17 @@ describe('computeEditableAttributes', () => {
   });
 });
 
-describe('isStandardIdSoleField', () => {
-  it('should flag only the attribute building the standard id alone', () => {
-    // Malware id is its name only: a bulk replace would give every malware the same id
-    expect(isStandardIdSoleField('Malware', 'name')).toBe(true);
-    // Grouping id is name + context + created: the context can be replaced
-    expect(isStandardIdSoleField('Grouping', 'context')).toBe(false);
+describe('isStandardIdField', () => {
+  it('should flag every attribute contributing to the standard id', () => {
+    expect(isStandardIdField('Malware', 'name')).toBe(true);
+    expect(isStandardIdField('Grouping', 'context')).toBe(true);
+    expect(isStandardIdField('Indicator', 'pattern')).toBe(true);
+    expect(isStandardIdField('Indicator', 'pattern_type')).toBe(false);
+    expect(isStandardIdField('IPv4-Addr', 'value')).toBe(true);
+    expect(isStandardIdField('Malware', 'description')).toBe(false);
+  });
+  it('should not flag a relationship attribute', () => {
+    expect(isStandardIdField('uses', 'start_time')).toBe(false);
   });
 });
 

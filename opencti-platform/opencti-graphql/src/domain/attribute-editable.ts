@@ -19,19 +19,20 @@ export interface EditableCandidate {
   definition: AttributeDefinition;
   // Mandatory for the type, as configured in the entity settings
   mandatory: boolean;
-  // The attribute alone builds the standard id of the type
-  standardIdSoleField: boolean;
+  // The attribute contributes to the standard id of the type
+  standardIdField: boolean;
 }
 
-// The attribute alone builds the standard id (Malware name): a bulk replace would give every entity
-// the same id, all but one update failing as a duplicate. Sharing the id with other fields (Grouping
-// context, with name and created) keeps the ids distinct.
+// The attribute contributes to the standard id: a bulk replace can give several entities the same id, all but one
+// update failing as a duplicate (Malware name alone, an observable key, Case-Incident name or created).
+// Every contributing field is withheld, even when the other fields usually keep the ids distinct (Grouping context).
 // Relationships do not regenerate their standard id; a type without id resolution (internal) is not concerned.
-export const isStandardIdSoleField = (type: string, name: string): boolean => {
+export const isStandardIdField = (type: string, name: string): boolean => {
   if (isBasicRelationship(type)) return false;
   try {
     const fields = allFieldsContributingToStandardId({ entity_type: type });
-    return Array.isArray(fields) && fields.length === 1 && fields[0] === name;
+    // null: every field contributes
+    return fields === null || (Array.isArray(fields) && fields.includes(name));
   } catch {
     return false;
   }
@@ -40,9 +41,9 @@ export const isStandardIdSoleField = (type: string, name: string): boolean => {
 const formatOf = (definition: AttributeDefinition) => (definition as { format?: string }).format ?? null;
 const vocabularyCategoryOf = (definition: AttributeDefinition) => (definition as { vocabularyCategory?: string }).vocabularyCategory ?? null;
 
-const isEditable = ({ definition, standardIdSoleField }: EditableCandidate, use: UpdateUse) => definition.update !== false
+const isEditable = ({ definition, standardIdField }: EditableCandidate, use: UpdateUse) => definition.update !== false
   && !definition.updateExcludedFrom?.includes(use)
-  && !standardIdSoleField
+  && !standardIdField
   && (EDITABLE_TYPES.includes(definition.type) || (definition.type === 'string' && EDITABLE_STRING_FORMATS.includes(formatOf(definition) ?? '')));
 
 // Same field for the user: same name, type, multiplicity and vocabulary (an Incident severity is not a Case severity)
@@ -109,7 +110,7 @@ export const getEditableAttributes = async (context: AuthContext, user: AuthUser
     return attributes.flatMap((attribute) => {
       const definition = schemaAttributesDefinition.getAttribute(type, attribute.name);
       if (!definition) return [];
-      return [{ definition, mandatory: attribute.mandatory, standardIdSoleField: isStandardIdSoleField(type, attribute.name) }];
+      return [{ definition, mandatory: attribute.mandatory, standardIdField: isStandardIdField(type, attribute.name) }];
     });
   }));
   return computeEditableAttributes(candidatesOfTypes, USES[use], isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS));
