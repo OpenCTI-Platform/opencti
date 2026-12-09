@@ -11,6 +11,9 @@ import { transformSpecialFields } from '../../../../src/modules/form/form-fields
 import { completeEntity } from '../../../../src/modules/form/form-entity-builder';
 import { buildAdditionalEntities, buildMainStixEntities, buildRelationships, wrapInContainerOrPush } from '../../../../src/modules/form/form-bundle-builder';
 import { SYSTEM_USER } from '../../../../src/utils/access';
+import { schemaAttributesDefinition } from '../../../../src/schema/schema-attributes';
+import { schemaRelationsRefDefinition } from '../../../../src/schema/schema-relationsRef';
+import { Stix2Splitter } from '../../../../src/utils/stix2-splitter';
 
 vi.mock('../../../../src/modules/form/form-utils', () => ({
   loadFormEntity: vi.fn(),
@@ -58,14 +61,6 @@ vi.mock('../../../../src/python/pythonBridge', () => ({
   createStixPattern: vi.fn(async () => "[domain-name:value = 'evil.com']"),
 }));
 
-vi.mock('../../../../src/config/errors', () => ({
-  FunctionalError: vi.fn((msg: string, data?: any) => {
-    const err = new Error(msg);
-    Object.assign(err, data);
-    return err;
-  }),
-}));
-
 vi.mock('../../../../src/schema/stixCyberObservable', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../../src/schema/stixCyberObservable')>();
   return {
@@ -74,7 +69,8 @@ vi.mock('../../../../src/schema/stixCyberObservable', async (importOriginal) => 
   };
 });
 
-vi.mock('../../../../src/utils/syntax', () => ({
+vi.mock('../../../../src/utils/syntax', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/utils/syntax')>()),
   checkObservableSyntax: vi.fn(() => true),
 }));
 
@@ -98,10 +94,14 @@ vi.mock('../../../../src/modules/form/form-entity-builder', () => ({
   }),
 }));
 
-// ─── Imports après les mocks ──────────────────────────────────────────────────
+// ─── Imports after mocks ──────────────────────────────────────────────────
 
 const context = {} as AuthContext;
 const user = SYSTEM_USER;
+
+// The schema is not registered in this test: the attributes of the pending objects are checked in form-pending-test
+vi.spyOn(schemaAttributesDefinition, 'getAttribute').mockReturnValue({ type: 'string' } as any);
+vi.spyOn(schemaRelationsRefDefinition, 'getRelationRef').mockReturnValue(null);
 
 const makeField = (overrides = {}): any => ({
   id: 'f1',
@@ -130,10 +130,12 @@ describe('buildMainStixEntities', () => {
       vi.mocked(loadFormEntity).mockResolvedValue({ standard_id: 'malware--00000000-0000-0000-0000-000000000001', name: 'Emotet' } as any);
       const values = { mainEntityLookup: 'entity-id-1' };
 
-      const { mainStixEntities, mainEntityStixId } = await buildMainStixEntities(context, user, schema, values, 'Malware');
+      const result = await buildMainStixEntities(context, user, schema, values, 'Malware');
+      const { mainStixEntities, mainEntityStixId } = result;
       expect(loadFormEntity).toHaveBeenCalledWith(context, user, 'entity-id-1', 'Malware');
       expect(mainStixEntities).toHaveLength(1);
       expect(mainEntityStixId).toBe('malware--00000000-0000-0000-0000-000000000001');
+      expect(result.isExistingMain).toEqual([true]);
     });
 
     it('should handle an array of lookup ids', async () => {
@@ -228,10 +230,11 @@ describe('buildMainStixEntities', () => {
         ],
       };
 
-      const { mainStixEntities } = await buildMainStixEntities(context, user, schema, values, 'Intrusion-Set');
+      const { mainStixEntities, isExistingMain } = await buildMainStixEntities(context, user, schema, values, 'Intrusion-Set');
 
       expect(loadFormEntity).toHaveBeenCalledTimes(1);
       expect(mainStixEntities).toHaveLength(2);
+      expect(isExistingMain).toEqual([true, false]);
     });
 
     it('should map an observable pending creation from its flat variable format', async () => {
@@ -464,6 +467,65 @@ describe('buildMainStixEntities', () => {
       const entityPassedToComplete = vi.mocked(completeEntity).mock.calls[0][1];
       expect(entityPassedToComplete.name).toBeUndefined();
     });
+
+    it('should ask the import to create the indicator of each observable when autoCreateIndicatorFromObservable is on', async () => {
+      vi.mocked(refangValues).mockReturnValue(['1.1.1.1', '2.2.2.2']);
+      vi.mocked(isStixCyberObservable).mockReturnValue(true);
+
+      const schema = makeSchema({
+        mainEntityMultiple: true,
+        mainEntityFieldMode: 'parsed',
+        mainEntityParseFieldMapping: 'value',
+        autoCreateIndicatorFromObservable: true,
+        fields: [],
+      });
+      const values = { mainEntityParsed: ['1.1.1.1', '2.2.2.2'] };
+
+      const { mainStixEntities } = await buildMainStixEntities(context, user, schema, values, 'IPv4-Addr');
+
+      expect(mainStixEntities).toHaveLength(2);
+      expect(mainStixEntities.every((stixEntity) => stixEntity.x_opencti_create_indicator === true)).toBe(true);
+      expect(mainStixEntities.some((stixEntity) => 'x_opencti_create_observables' in stixEntity)).toBe(false);
+    });
+
+    it('should not ask for indicators when autoCreateIndicatorFromObservable is off', async () => {
+      vi.mocked(refangValues).mockReturnValue(['1.1.1.1']);
+      vi.mocked(isStixCyberObservable).mockReturnValue(true);
+
+      const schema = makeSchema({
+        mainEntityMultiple: true,
+        mainEntityFieldMode: 'parsed',
+        mainEntityParseFieldMapping: 'value',
+        autoCreateIndicatorFromObservable: false,
+        fields: [],
+      });
+      const values = { mainEntityParsed: ['1.1.1.1'] };
+
+      const { mainStixEntities } = await buildMainStixEntities(context, user, schema, values, 'IPv4-Addr');
+
+      expect('x_opencti_create_indicator' in mainStixEntities[0]).toBe(false);
+    });
+
+    it('should ask the import to create the observables of each indicator when autoCreateObservableFromIndicator is on', async () => {
+      vi.mocked(refangValues).mockReturnValue(['evil.com']);
+      vi.mocked(isStixCyberObservable).mockReturnValue(false);
+
+      const schema = makeSchema({
+        mainEntityMultiple: true,
+        mainEntityFieldMode: 'parsed',
+        mainEntityParseFieldMapping: 'pattern',
+        mainEntityAutoConvertToStixPattern: true,
+        autoCreateObservableFromIndicator: true,
+        autoCreateIndicatorFromObservable: true,
+        fields: [],
+      });
+      const values = { mainEntityParsed: ['evil.com'] };
+
+      const { mainStixEntities } = await buildMainStixEntities(context, user, schema, values, 'Indicator');
+
+      expect(mainStixEntities[0].x_opencti_create_observables).toBe(true);
+      expect('x_opencti_create_indicator' in mainStixEntities[0]).toBe(false);
+    });
   });
 
   describe('simple entity (no lookup, no multiple)', () => {
@@ -513,6 +575,38 @@ describe('buildMainStixEntities', () => {
   });
 });
 
+describe('buildMainStixEntities entity-source adapters', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(isStixCyberObservable).mockReturnValue(false);
+  });
+
+  it('routes to the lookup adapter when schema.mainEntityLookup is set and values.mainEntityLookup is present', async () => {
+    vi.mocked(loadFormEntity).mockResolvedValue({ standard_id: 'report--entity-1' } as any);
+
+    const schema = makeSchema({ mainEntityLookup: true });
+    const values = { mainEntityLookup: 'entity-1' };
+
+    const result = await buildMainStixEntities(context, user, schema, values, 'Report', false);
+
+    expect(result.mainStixEntities).toHaveLength(1);
+    expect(result.mainEntityStixId).toBe('report--entity-1');
+  });
+
+  it('routes to the default adapter when mainEntityLookup is not set and mainEntityMultiple is false', async () => {
+    const schema = makeSchema({
+      mainEntityMultiple: false,
+      fields: [makeField()],
+    });
+    const values = { name: 'Report A' };
+
+    const result = await buildMainStixEntities(context, user, schema, values, 'Report', false);
+
+    expect(result.mainStixEntities).toHaveLength(1);
+    expect(result.mainEntityStixId).toBeDefined();
+  });
+});
+
 // ─── buildAdditionalEntities ──────────────────────────────────────────────────
 
 describe('buildAdditionalEntities', () => {
@@ -529,14 +623,14 @@ describe('buildAdditionalEntities', () => {
   });
 
   it('should return empty map when no additionalEntities in schema', async () => {
-    const result = await buildAdditionalEntities(context, user, makeSchema(), {}, makeBundle());
+    const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, makeSchema(), {}, makeBundle(), { canUpdateKnowledge: true });
     expect(result).toEqual({});
   });
 
   describe('lookup', () => {
-    it('should load entity by id and push it to the bundle', async () => {
+    // An existing entity is only referenced by its id: sent as an object, it would be re-created from an entity loaded without its refs
+    it('should load entity by id and map its id without pushing it to the bundle', async () => {
       vi.mocked(loadFormEntity).mockResolvedValue({ standard_id: 'identity--abc' } as any);
-      vi.mocked(convertStoreToStix_2_1).mockReturnValue({ id: 'identity--abc' } as any);
 
       const schema = makeSchema({
         additionalEntities: [{ id: 'victim', lookup: true, entityType: 'Identity' }],
@@ -544,15 +638,72 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_victim_lookup: 'identity-id-1' };
 
-      const result = await buildAdditionalEntities(context, user, schema, values, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
-      expect(bundle.objects).toHaveLength(1);
+      expect(bundle.objects).toHaveLength(0);
       expect(result.victim).toEqual(['identity--abc']);
     });
 
+    // A task, note or opinion references its entity itself: kept to add the main entities to its refs
+    it('should keep an existing task, note or opinion to attach, out of the bundle', async () => {
+      vi.mocked(loadFormEntity)
+        .mockResolvedValueOnce({ standard_id: 'task--abc', entity_type: 'Task' } as any)
+        .mockResolvedValueOnce({ standard_id: 'malware--abc', entity_type: 'Malware' } as any);
+      const schema = makeSchema({
+        additionalEntities: [{ id: 't', lookup: true, entityType: 'Task' }, { id: 'm', lookup: true, entityType: 'Malware' }],
+      });
+      const bundle = makeBundle();
+
+      const { additionalEntitiesMap: result, existingToAttach } = await buildAdditionalEntities(context, user, schema, { additional_t_lookup: 'id-1', additional_m_lookup: 'id-2' }, bundle, { canUpdateKnowledge: true });
+
+      expect(bundle.objects).toHaveLength(0);
+      expect(existingToAttach.map((o) => o.id)).toEqual(['task--abc']);
+      expect(result).toEqual({ t: ['task--abc'], m: ['malware--abc'] });
+    });
+
+    // The import would use it as it is (isCreateOnlyFormImport) and the submission would report a success with nothing attached
+    it('should refuse to attach an existing task, note or opinion for an applicant who cannot update knowledge', async () => {
+      vi.mocked(loadFormEntity).mockResolvedValueOnce({ standard_id: 'task--abc', entity_type: 'Task' } as any);
+      const schema = makeSchema({ additionalEntities: [{ id: 't', lookup: true, entityType: 'Task' }] });
+
+      await expect(buildAdditionalEntities(context, user, schema, { additional_t_lookup: 'id-1' }, makeBundle(), { canUpdateKnowledge: false }))
+        .rejects.toThrow('You are not allowed to attach an existing task, note or opinion');
+    });
+
+    it('should still reference any other existing entity for an applicant who cannot update knowledge', async () => {
+      vi.mocked(loadFormEntity).mockResolvedValueOnce({ standard_id: 'malware--abc', entity_type: 'Malware' } as any);
+      const schema = makeSchema({ additionalEntities: [{ id: 'm', lookup: true, entityType: 'Malware' }] });
+
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, { additional_m_lookup: 'id-2' }, makeBundle(), { canUpdateKnowledge: false });
+
+      expect(result).toEqual({ m: ['malware--abc'] });
+    });
+
+    // The upsert adds no ref above the applicant's confidence, unless the entity has none yet (generateRefsInputsForUpsert)
+    describe('applicant confidence below the existing note', () => {
+      const lowConfidenceUser = { ...user, effective_confidence_level: { max_confidence: 20, overrides: [] } } as any;
+      const schema = makeSchema({ additionalEntities: [{ id: 'n', lookup: true, entityType: 'Note' }] });
+
+      it('should refuse to attach it when it already has refs', async () => {
+        vi.mocked(loadFormEntity).mockResolvedValueOnce({ standard_id: 'note--abc', entity_type: 'Note', confidence: 80, object: ['malware-internal-id'] } as any);
+
+        await expect(buildAdditionalEntities(context, lowConfidenceUser, schema, { additional_n_lookup: 'id-1' }, makeBundle(), { canUpdateKnowledge: true }))
+          .rejects.toThrow('User effective max confidence level is insufficient to update this element');
+      });
+
+      it('should attach it when it has no refs yet', async () => {
+        vi.mocked(loadFormEntity).mockResolvedValueOnce({ standard_id: 'note--abc', entity_type: 'Note', confidence: 80 } as any);
+
+        const { existingToAttach } = await buildAdditionalEntities(context, lowConfidenceUser, schema, { additional_n_lookup: 'id-1' }, makeBundle(), { canUpdateKnowledge: true });
+
+        expect(existingToAttach.map((o) => o.id)).toEqual(['note--abc']);
+      });
+    });
+
     it('should handle an array of lookup ids', async () => {
-      vi.mocked(loadFormEntity).mockResolvedValue({ standard_id: 'identity--abc' } as any);
-      vi.mocked(convertStoreToStix_2_1).mockReturnValue({ id: 'identity--abc' } as any);
+      vi.mocked(loadFormEntity)
+        .mockResolvedValueOnce({ standard_id: 'identity--abc' } as any)
+        .mockResolvedValueOnce({ standard_id: 'identity--def' } as any);
 
       const schema = makeSchema({
         additionalEntities: [{ id: 'victim', lookup: true, entityType: 'Identity' }],
@@ -560,10 +711,10 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_victim_lookup: ['id-1', 'id-2'] };
 
-      const result = await buildAdditionalEntities(context, user, schema, values, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
-      expect(bundle.objects).toHaveLength(2);
-      expect(result.victim).toHaveLength(2);
+      expect(bundle.objects).toHaveLength(0);
+      expect(result.victim).toEqual(['identity--abc', 'identity--def']);
     });
 
     it('should skip when lookup value is empty', async () => {
@@ -572,7 +723,7 @@ describe('buildAdditionalEntities', () => {
       });
       const bundle = makeBundle();
 
-      const result = await buildAdditionalEntities(context, user, schema, {}, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, {}, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(0);
       expect(result.victim).toBeUndefined();
@@ -589,7 +740,7 @@ describe('buildAdditionalEntities', () => {
         ],
       };
 
-      const result = await buildAdditionalEntities(context, user, schema, values, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       expect(loadFormEntity).not.toHaveBeenCalled();
       expect(bundle.objects).toHaveLength(1);
@@ -604,7 +755,6 @@ describe('buildAdditionalEntities', () => {
 
     it('should combine existing lookup entities with pending creations in the same field', async () => {
       vi.mocked(loadFormEntity).mockResolvedValue({ standard_id: 'malware--existing' } as any);
-      vi.mocked(convertStoreToStix_2_1).mockReturnValueOnce({ id: 'malware--existing' } as any);
 
       const schema = makeSchema({
         additionalEntities: [{ id: 'threat', lookup: true, entityType: 'Malware' }],
@@ -617,11 +767,12 @@ describe('buildAdditionalEntities', () => {
         ],
       };
 
-      const result = await buildAdditionalEntities(context, user, schema, values, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       expect(loadFormEntity).toHaveBeenCalledTimes(1);
-      expect(bundle.objects).toHaveLength(2);
-      expect(result.threat).toHaveLength(2);
+      // Only the pending creation is sent, the existing entity is referenced
+      expect(bundle.objects).toHaveLength(1);
+      expect(result.threat).toEqual(['malware--existing', bundle.objects[0].id]);
     });
   });
 
@@ -634,7 +785,7 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_victim_groups: [{ name: 'Victim A' }, { name: 'Victim B' }] };
 
-      const result = await buildAdditionalEntities(context, user, schema, values, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(2);
       expect(result.victim).toHaveLength(2);
@@ -647,7 +798,7 @@ describe('buildAdditionalEntities', () => {
       });
       const bundle = makeBundle();
 
-      const result = await buildAdditionalEntities(context, user, schema, {}, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, {}, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(0);
       expect(result.victim).toBeUndefined();
@@ -661,7 +812,7 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_mal_groups: [{ name: 'Emotet' }] };
 
-      await buildAdditionalEntities(context, user, schema, values, bundle);
+      await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       const entityPassedToComplete = vi.mocked(completeEntity).mock.calls[0][1];
       expect(entityPassedToComplete.is_family).toBe(true);
@@ -675,7 +826,7 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_grp_groups: [{ name: 'Group A' }] };
 
-      await buildAdditionalEntities(context, user, schema, values, bundle);
+      await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       const entityPassedToComplete = vi.mocked(completeEntity).mock.calls[0][1];
       expect(entityPassedToComplete.context).toBe('form');
@@ -699,7 +850,7 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_obs_groups: [{ value: 'bad' }] };
 
-      await expect(buildAdditionalEntities(context, user, schema, values, bundle))
+      await expect(buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true }))
         .rejects.toThrow('Observable Observable is not correctly formatted');
     });
   });
@@ -722,7 +873,7 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_observable_parsed: ['evil.com', 'bad.org'] };
 
-      const result = await buildAdditionalEntities(context, user, schema, values, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(2);
       expect(result.observable).toHaveLength(2);
@@ -742,7 +893,7 @@ describe('buildAdditionalEntities', () => {
       });
       const bundle = makeBundle();
 
-      const result = await buildAdditionalEntities(context, user, schema, {}, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, {}, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(0);
       expect(result.observable).toBeUndefined();
@@ -775,7 +926,7 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_indicator_parsed: ['evil.com'] };
 
-      await buildAdditionalEntities(context, user, schema, values, bundle);
+      await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects[0].pattern).toBe("[domain-name:value = 'evil.com']");
       expect(bundle.objects[0].pattern_type).toBe('stix');
@@ -801,7 +952,7 @@ describe('buildAdditionalEntities', () => {
         additional_observable_fields: { name: 'My Observable' },
       };
 
-      await buildAdditionalEntities(context, user, schema, values, bundle);
+      await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(1);
     });
@@ -815,7 +966,7 @@ describe('buildAdditionalEntities', () => {
       });
       const bundle = makeBundle();
 
-      const result = await buildAdditionalEntities(context, user, schema, {}, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, {}, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(0);
       expect(result.victim).toBeUndefined();
@@ -829,7 +980,7 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_victim: { name: '' } };
 
-      const result = await buildAdditionalEntities(context, user, schema, values, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(0);
       expect(result.victim).toBeUndefined();
@@ -843,7 +994,7 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_victim: {} };
 
-      const result = await buildAdditionalEntities(context, user, schema, values, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(1);
       expect(result.victim).toHaveLength(1);
@@ -857,7 +1008,7 @@ describe('buildAdditionalEntities', () => {
       const bundle = makeBundle();
       const values = { additional_victim: { name: 'Victim Corp' } };
 
-      const result = await buildAdditionalEntities(context, user, schema, values, bundle);
+      const { additionalEntitiesMap: result } = await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
       expect(bundle.objects).toHaveLength(1);
       expect(result.victim).toHaveLength(1);
@@ -875,7 +1026,7 @@ describe('buildAdditionalEntities', () => {
     const bundle = makeBundle();
     const values = { additional_victim: { name: '', description: null } };
 
-    await buildAdditionalEntities(context, user, schema, values, bundle);
+    await buildAdditionalEntities(context, user, schema, values, bundle, { canUpdateKnowledge: true });
 
     const entityPassedToComplete = vi.mocked(completeEntity).mock.calls[0][1];
     expect(entityPassedToComplete.name).toBeUndefined();
@@ -1160,6 +1311,59 @@ describe('wrapInContainerOrPush', () => {
     expect(container.object_refs).toEqual([]);
   });
 
+  it('should not push an existing main entity that is not a container', () => {
+    vi.mocked(isStixDomainObjectContainer).mockReturnValue(false);
+
+    const bundle = { objects: [{ id: 'relationship--1' }] as unknown as StixObject[] };
+    const mainStixEntities = [{ id: 'observed-data--existing' }, { id: 'observed-data--new' }];
+
+    wrapInContainerOrPush('Observed-Data', mainStixEntities, bundle, false, { isExistingMain: [true, false] });
+
+    expect(bundle.objects.map((o) => o.id)).toEqual(['relationship--1', 'observed-data--new']);
+  });
+
+  it('should push a main entity created in the form with the same id as an existing one picked in the lookup', () => {
+    vi.mocked(isStixDomainObjectContainer).mockReturnValue(false);
+
+    const bundle = makeBundle();
+    const mainStixEntities = [{ id: 'malware--emotet' }, { id: 'malware--emotet', description: 'typed in the form' }];
+
+    wrapInContainerOrPush('Malware', mainStixEntities, bundle, false, { isExistingMain: [true, false] });
+
+    expect(bundle.objects).toEqual([{ id: 'malware--emotet', description: 'typed in the form' }]);
+  });
+
+  it('should not push an existing container when there is nothing to add into it', () => {
+    vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+
+    const bundle = makeBundle();
+
+    wrapInContainerOrPush('Report', [{ id: 'report--existing' }], bundle, true, { isExistingMain: [true] });
+
+    expect(bundle.objects).toHaveLength(0);
+  });
+
+  it('should push an existing container to add the submitted and existing additional entities into it', () => {
+    vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+
+    const bundle = { objects: [{ id: 'malware--new' }] as unknown as StixObject[] };
+
+    wrapInContainerOrPush('Report', [{ id: 'report--existing' }], bundle, true, { additionalEntitiesMap: { threat: ['malware--new', 'malware--existing'] }, isExistingMain: [true] });
+
+    expect(bundle.objects.map((o) => o.id)).toEqual(['malware--new', 'report--existing']);
+    expect(bundle.objects[1].object_refs).toEqual(['malware--new', 'malware--existing']);
+  });
+
+  it('should reference the existing additional entities in a new container, without duplicates', () => {
+    vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+
+    const bundle = { objects: [{ id: 'malware--new' }] as unknown as StixObject[] };
+
+    wrapInContainerOrPush('Report', [{ id: 'report--new' }], bundle, true, { additionalEntitiesMap: { threat: ['malware--new', 'malware--existing'], obs: ['observed-data--existing'] } });
+
+    expect(bundle.objects[1].object_refs).toEqual(['malware--new', 'malware--existing', 'observed-data--existing']);
+  });
+
   it('should handle empty mainStixEntities without throwing', () => {
     vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
 
@@ -1167,6 +1371,148 @@ describe('wrapInContainerOrPush', () => {
 
     expect(() => wrapInContainerOrPush('Report', [], bundle, true)).not.toThrow();
     expect(bundle.objects).toHaveLength(0);
+  });
+
+  describe('entities attached through their own object_refs (Task, Note, Opinion)', () => {
+    it('should attach the created tasks, notes and opinions to every main entity, whatever its type', () => {
+      vi.mocked(isStixDomainObjectContainer).mockReturnValue(false);
+      const bundle = { objects: [{ id: 'task--1', type: 'task' }, { id: 'note--1', type: 'note' }, { id: 'opinion--1', type: 'opinion' }, { id: 'malware--1', type: 'malware' }] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Incident', [{ id: 'incident--1' }, { id: 'incident--2' }], bundle, false, { additionalEntitiesMap: { t: ['task--1'], n: ['note--1'], o: ['opinion--1'], m: ['malware--1'] } });
+
+      expect(bundle.objects.slice(0, 3).map((o) => o.object_refs)).toEqual([['incident--1', 'incident--2'], ['incident--1', 'incident--2'], ['incident--1', 'incident--2']]);
+      expect(bundle.objects[3].object_refs).toBeUndefined();
+    });
+
+    it('should keep the attached entities out of the container they reference', () => {
+      vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+      const bundle = { objects: [{ id: 'task--1', type: 'task' }, { id: 'malware--1', type: 'malware' }] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }], bundle, true, { additionalEntitiesMap: { t: ['task--1'], m: ['malware--1'] } });
+
+      expect(bundle.objects[0].object_refs).toEqual(['case-incident--1']);
+      expect(bundle.objects[2].object_refs).toEqual(['malware--1']);
+    });
+
+    it('should keep out of the container a relationship that reaches it only through an attached task', () => {
+      vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+      const relationship = { id: 'relationship--1', type: 'relationship', source_ref: 'task--1', target_ref: 'malware--1' };
+      const bundle = { objects: [{ id: 'task--1', type: 'task' }, { id: 'malware--1', type: 'malware' }, relationship] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }], bundle, true, { additionalEntitiesMap: { t: ['task--1'], m: ['malware--1'] } });
+
+      expect(bundle.objects[3].object_refs).toEqual(['malware--1']);
+    });
+
+    it('should attach to an existing main entity picked in the lookup', () => {
+      vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+      const bundle = { objects: [{ id: 'task--1', type: 'task' }] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--existing' }], bundle, false, { additionalEntitiesMap: { t: ['task--1'] }, isExistingMain: [true] });
+
+      expect(bundle.objects.map((o) => o.id)).toEqual(['task--1']);
+      expect(bundle.objects[0].object_refs).toEqual(['case-incident--existing']);
+    });
+
+    // #19876: picked in a lookup, it went into the container's objects and never showed in the case's tasks
+    it('should attach an existing task picked in a lookup to the main entities, out of the container', () => {
+      vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+      const bundle = makeBundle();
+      const existingTask = { id: 'task--existing', type: 'task', object_refs: ['case-incident--old'] } as unknown as StixObject;
+
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }], bundle, true, { additionalEntitiesMap: { t: ['task--existing'] }, existingToAttach: [existingTask] });
+
+      expect(bundle.objects.map((o) => o.id)).toEqual(['task--existing', 'case-incident--1']);
+      expect(bundle.objects[0].object_refs).toEqual(['case-incident--old', 'case-incident--1']);
+      expect(bundle.objects[1].object_refs).toEqual([]);
+    });
+
+    it('should not send an existing task picked in a lookup when there is no main entity', () => {
+      const bundle = makeBundle();
+
+      wrapInContainerOrPush('Case-Incident', [], bundle, true, { additionalEntitiesMap: { t: ['task--existing'] }, existingToAttach: [{ id: 'task--existing', type: 'task' }] as unknown as StixObject[] });
+
+      expect(bundle.objects).toHaveLength(0);
+    });
+
+    it('should not attach anything when there is no main entity', () => {
+      const bundle = { objects: [{ id: 'task--1', type: 'task' }] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Incident', [], bundle, false, { additionalEntitiesMap: { t: ['task--1'] } });
+
+      expect(bundle.objects[0].object_refs).toBeUndefined();
+    });
+
+    it('should keep the notes and opinions out of the container they are about', () => {
+      vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+      const bundle = { objects: [{ id: 'note--1', type: 'note' }, { id: 'opinion--1', type: 'opinion' }, { id: 'malware--1', type: 'malware' }] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Report', [{ id: 'report--1' }], bundle, true, { additionalEntitiesMap: { n: ['note--1'], o: ['opinion--1'], m: ['malware--1'] } });
+
+      expect(bundle.objects.slice(0, 2).map((o) => o.object_refs)).toEqual([['report--1'], ['report--1']]);
+      expect(bundle.objects[3].object_refs).toEqual(['malware--1']);
+    });
+
+    it('should attach a task to every main container, none of them holding it', () => {
+      vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+      const bundle = { objects: [{ id: 'task--1', type: 'task' }, { id: 'malware--1', type: 'malware' }] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }, { id: 'case-incident--2' }], bundle, true, { additionalEntitiesMap: { t: ['task--1'], m: ['malware--1'] } });
+
+      expect(bundle.objects[0].object_refs).toEqual(['case-incident--1', 'case-incident--2']);
+      const containers = bundle.objects.slice(2);
+      expect(containers.map((o) => o.id)).toEqual(['case-incident--1', 'case-incident--2']);
+      containers.forEach((container) => expect(container.object_refs).not.toContain('task--1'));
+    });
+
+    // Pushed one by one, the first container held the relationships of the second one, and the second one held the first
+    it('should give every main container the same objects, without the relationships to any of them nor the other containers', () => {
+      vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+      const bundle = { objects: [
+        { id: 'malware--1', type: 'malware' },
+        { id: 'relationship--1', type: 'relationship', source_ref: 'case-incident--1', target_ref: 'malware--1' },
+        { id: 'relationship--2', type: 'relationship', source_ref: 'case-incident--2', target_ref: 'malware--1' },
+      ] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1' }, { id: 'case-incident--2' }], bundle, true, { additionalEntitiesMap: { m: ['malware--1'] } });
+
+      expect(bundle.objects.slice(3).map((o) => [o.id, o.object_refs])).toEqual([['case-incident--1', ['malware--1']], ['case-incident--2', ['malware--1']]]);
+    });
+
+    // The worker's splitter drops a ref that closes a cycle: the relationship lost an endpoint and was not imported
+    describe('relationships to the container, through the worker splitter', () => {
+      const split = (relationship: Record<string, string>) => {
+        vi.mocked(isStixDomainObjectContainer).mockReturnValue(true);
+        const bundle = { id: 'bundle--1', objects: [{ id: 'task--1', type: 'task' }, { id: 'malware--1', type: 'malware' }, { type: 'relationship', ...relationship }] as unknown as StixObject[] };
+        wrapInContainerOrPush('Case-Incident', [{ id: 'case-incident--1', type: 'case-incident' }], bundle, true, { additionalEntitiesMap: { t: ['task--1'], m: ['malware--1'] } });
+        const { incompatibleItems, bundles } = new Stix2Splitter().splitBundleWithExpectations(structuredClone(bundle), false);
+        return { incompatibleItems, imported: (bundles as any[]).flatMap((b) => b.objects) };
+      };
+
+      it('should import a relationship from the container while a task is attached to it', () => {
+        const { incompatibleItems, imported } = split({ id: 'relationship--1', relationship_type: 'related-to', source_ref: 'case-incident--1', target_ref: 'malware--1' });
+
+        expect(incompatibleItems).toEqual([]);
+        expect(imported.find((o) => o.id === 'relationship--1')).toMatchObject({ source_ref: 'case-incident--1', target_ref: 'malware--1' });
+        expect(imported.find((o) => o.id === 'task--1').object_refs).toEqual(['case-incident--1']);
+      });
+
+      it('should import a relationship from an attached task to the container', () => {
+        const { incompatibleItems, imported } = split({ id: 'relationship--1', relationship_type: 'related-to', source_ref: 'task--1', target_ref: 'case-incident--1' });
+
+        expect(incompatibleItems).toEqual([]);
+        expect(imported.find((o) => o.id === 'relationship--1')).toMatchObject({ source_ref: 'task--1', target_ref: 'case-incident--1' });
+        expect(imported.find((o) => o.id === 'task--1').object_refs).toEqual(['case-incident--1']);
+      });
+    });
+
+    it('should keep the object_refs an attached entity already has', () => {
+      const bundle = { objects: [{ id: 'note--1', type: 'note', object_refs: ['malware--1'] }] as unknown as StixObject[] };
+
+      wrapInContainerOrPush('Malware', [{ id: 'malware--1' }, { id: 'malware--2' }], bundle, false, { additionalEntitiesMap: { n: ['note--1'] } });
+
+      expect(bundle.objects[0].object_refs).toEqual(['malware--1', 'malware--2']);
+    });
   });
 
   it('should handle undefined includeInContainer as falsy', () => {

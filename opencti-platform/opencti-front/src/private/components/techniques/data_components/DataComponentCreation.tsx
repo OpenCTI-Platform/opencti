@@ -4,7 +4,10 @@ import FormButtonContainer from '@common/form/FormButtonContainer';
 import Drawer, { DrawerControlledDialProps } from '@components/common/drawer/Drawer';
 import { DataComponentsLinesPaginationQuery$variables } from '@components/techniques/__generated__/DataComponentsLinesPaginationQuery.graphql';
 import { Stack } from '@mui/material';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import { FormikConfig, FormikHelpers } from 'formik/dist/types';
 import { FunctionComponent, useEffect, useState } from 'react';
 import { graphql } from 'react-relay';
@@ -21,6 +24,7 @@ import { handleErrorInForm } from '../../../../relay/environment';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import { useDynamicSchemaCreationValidation, useIsMandatoryAttribute, yupShapeConditionalRequired } from '../../../../utils/hooks/useEntitySettings';
@@ -63,7 +67,7 @@ interface DataComponentAddInput {
 }
 
 interface DataComponentFormProps {
-  updater: (store: RecordSourceSelectorProxy, key: string) => void;
+  updater: (store: RecordSourceSelectorProxy, key: string, response: DataComponentCreationMutation['response']['dataComponentAdd']) => void;
   onReset?: () => void;
   onCompleted?: () => void;
   inputValue?: string;
@@ -113,13 +117,13 @@ export const DataComponentCreationForm: FunctionComponent<DataComponentFormProps
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<DataComponentCreationMutation>({
     commit,
-    relayUpdater: (store) => {
+    relayUpdater: (store, response) => {
       if (updater) {
-        updater(store, 'dataComponentAdd');
+        updater(store, 'dataComponentAdd', response?.dataComponentAdd);
       }
     },
   });
@@ -141,6 +145,7 @@ export const DataComponentCreationForm: FunctionComponent<DataComponentFormProps
     const allNames = splitMultilines(values.name);
     const variables: DataComponentCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
@@ -183,6 +188,7 @@ export const DataComponentCreationForm: FunctionComponent<DataComponentFormProps
 
   return (
     <Formik<DataComponentAddInput>
+      entityType={DATA_COMPONENT_TYPE}
       initialValues={initialValues}
       validationSchema={dataComponentValidator}
       validateOnChange={true}
@@ -222,7 +228,7 @@ export const DataComponentCreationForm: FunctionComponent<DataComponentFormProps
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
@@ -286,6 +292,7 @@ export const DataComponentCreationForm: FunctionComponent<DataComponentFormProps
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"
@@ -362,7 +369,13 @@ const DataComponentCreation: FunctionComponent<{
         open={open}
         onClose={handleClose}
         title={(
-          <Stack direction="row" justifyContent="space-between" alignContent="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: 'space-between',
+              alignContent: 'center',
+            }}
+          >
             {t_i18n('Create a data component')}
             <BulkTextModalButton onClick={() => setBulkOpen(true)} />
           </Stack>

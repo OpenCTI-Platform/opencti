@@ -137,7 +137,10 @@ type DataSource implements BasicObject & StixObject & StixCoreObject & StixDomai
     jobs(first: Int): [Work]
     status: Status
     workflowEnabled: Boolean
+    workflowInstance: WorkflowInstance
+    x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+    customFieldValues: [CustomFieldValue!]
     # Data Source
     name: String!
     description: String
@@ -213,6 +216,7 @@ input DataSourceAddInput {
     x_opencti_workflow_id: String
     x_opencti_modified_at: DateTime
     upsertOperations: [EditInput!]
+    customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

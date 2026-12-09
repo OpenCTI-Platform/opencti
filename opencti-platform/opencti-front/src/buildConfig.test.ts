@@ -14,20 +14,20 @@ import { describe, it, expect } from 'vitest';
  */
 
 const indexHtml = await readFile('dist/index.html', 'utf8');
-const viteConfig = await readFile('vite.config.ts', 'utf8');
 
 describe('base path build configuration', () => {
   it('index.html — contains BASE_PATH placeholder in <base href> for runtime injection', () => {
     expect(indexHtml).toContain('<base href="%BASE_PATH%/">');
   });
 
+  it('index.html — has no inline script, as the Content-Security-Policy blocks them', () => {
+    expect(indexHtml).not.toMatch(/<script(?![^>]*\ssrc=)[^>]*>/i);
+    expect(indexHtml).toContain('<meta name="base-path" content="%BASE_PATH%">');
+  });
+
   it('index.html — static asset references are relative (not absolute)', () => {
     expect(indexHtml).not.toMatch(/src="\/assets\//);
     expect(indexHtml).not.toMatch(/href="\/assets\//);
     expect(indexHtml).toMatch(/src="\.\/assets\//);
-  });
-
-  it('vite.config.ts — base is set to relative "./" so built assets use relative paths', () => {
-    expect(viteConfig).toMatch(/base:\s*['"]\.\/['"]/);
   });
 });

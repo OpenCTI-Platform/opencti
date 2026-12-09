@@ -15,7 +15,10 @@ It uses **Relay** for data fetching and **Material UI** for styling.
 - **Framework**: React 19
 - **Bundler**: Vite
 - **Data Fetching**: Relay (GraphQL)
-- **UI Library**: Material UI (MUI) v6
+- **UI Library**: the Filigran Design System first, Material UI (MUI) v6 as the
+  fallback. The rule and the per-component status live in `AGENTS.md` at the
+  repository root — read it before writing UI code. Do not infer from the
+  surrounding file: most of this codebase predates the migration.
 - **Routing**: Internal routing
 - **Testing**: Vitest, Playwright (E2E)
 
@@ -28,6 +31,7 @@ It uses **Relay** for data fetching and **Material UI** for styling.
   - `relay/`: Relay environment configuration
 - `packages/`: Monorepo packages (if any)
 - `tests_e2e/`: End-to-End tests
+  - CI runs them on the built front: never select MUI icons by test id (`getByTestId('DeleteIcon')`), they only exist in dev. Use a role or accessible name (ESLint catches literal test ids and `data-testid` selectors naming an `...Icon` id, not ids held in a variable or a prefix match such as `^="Cancel"`).
 
 ### Aliases (tsconfig.json)
 - `@common/*`: `src/components/common/*`
@@ -41,7 +45,7 @@ It uses **Relay** for data fetching and **Material UI** for styling.
 - **Relay Compiler**: Essential for GraphQL fragment generation.
 
 ### Commands
-Before running commands, ensure `.yarnrc.yml` is present (copy from parent).
+The front is a workspace of the repository-root Yarn project: `yarn install` from the root installs it, `yarn workspaces focus opencti-front` installs it alone.
 
 ```bash
 # Installation
@@ -72,6 +76,7 @@ yarn test:e2e     # E2E (Playwright)
 > - [Forms & Validation](frontend/patterns/forms-validation.md)
 > - [Styling](frontend/patterns/styling-mui.md)
 > - [Components](frontend/patterns/components.md)
+> - [Graph badges and node actions](frontend/patterns/graph-badges.md)
 
 ## Common Issues
 - **Missing Data**: Did you run `yarn relay`?

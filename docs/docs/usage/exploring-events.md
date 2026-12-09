@@ -41,7 +41,7 @@ The `Sightings` correspond to events in which an `Observable` (IP, domain name, 
 
 In OpenCTI, as we are in a cybersecurity context, `Sightings` are associated with `Indicators` of Compromise (IoC) and the notion of "True positive" and "False positive". 
 
-It is important to note that Sightings are a type of relationship (not a STIX SDO or STIX SCO), between an Observable and an Entities or Locations.
+It is important to note that Sightings are a type of relationship (not a STIX SDO or STIX SCO), between the sighted object, most often an Indicator or an Observable, and the Entity (for example a Sector, Organization, Individual, System, Event or Security platform) or Location where it has been sighted.
 
 When clicking on the Sightings tab at the top left, you see the list of all the Sightings you have access to, in respect with your [allowed marking definitions](../administration/users.md).
 
@@ -66,6 +66,18 @@ In the MITRE STIX 2.1, the `Observed Data` SDO is defined as such:
 > Observed Data conveys information about cybersecurity related entities such as files, systems, and networks using the STIX Cyber-observable Objects (SCOs). For example, Observed Data can capture information about an IP address, a network connection, a file, or a registry key. Observed Data is not an intelligence assertion, it is simply the raw information without any context for what it means.
 
 When clicking on the `Observed Data` tab at the top left, you see the list of all the `Observed Data` you have access to, in respect with your [allowed marking definitions](../administration/users.md).
+
+### Counters
+
+An `Observed Data` carries three counters that are consolidated each time the same `Observed Data` is ingested again (upsert):
+
+- `Number observed` (STIX `number_observed`): the total number of times the observables have been observed. It is accumulated only when the incoming data extends the observation window (`First observed` / `Last observed`).
+- `Number seen`: the number of observation events, i.e. the number of times the `Observed Data` has been seen or ingested. It is accumulated on every ingestion (by 1 by default, or by the value provided by the source) and defaults to 1 at creation.
+- `Max distinct count`: the maximum number of distinct sources (users, endpoints, etc.) having observed the data at a single point in time. On ingestion, the highest of the existing and incoming values is kept. It stays empty until a source provides it.
+
+`Number seen` and `Max distinct count` are non-negative integers. Like `Number observed`, they follow the standard [confidence level](reliability-confidence.md) policy on ingestion: an ingestion with a lower confidence level than the existing `Observed Data` does not modify them (it only initializes them when they are still empty).
+
+Combined, these counters make it possible to distinguish a single host sending one large batch of requests (`Number observed = 60000`, `Number seen = 1`, `Max distinct count = 1`) from a widely deployed beaconing candidate (`Number observed = 60000`, `Number seen = 60000`, `Max distinct count = 60000`).
 
 ### Visualizing Knowledge associated with an Observed Data
 

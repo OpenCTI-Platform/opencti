@@ -139,7 +139,10 @@ type Language implements BasicObject & StixCoreObject & StixDomainObject & StixO
     jobs(first: Int): [Work]
     status: Status
     workflowEnabled: Boolean
+    workflowInstance: WorkflowInstance
+    x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+    customFieldValues: [CustomFieldValue!]
 }
 
 enum LanguagesOrdering {
@@ -204,6 +207,7 @@ input LanguageAddInput {
     filesMarkings: [[String]]
     noTriggerImport: [Boolean]
     embedded: [Boolean]
+    customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

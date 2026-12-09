@@ -1,11 +1,24 @@
 import { includes } from 'ramda';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP } from '../schema/general';
 import { onlyStableStixIds } from '../database/stix';
-import { isInferredIndex } from '../database/utils';
+import { isInferredIndex, RESTRICTED_INFORMATION } from '../database/utils';
 import { STIX_SIGHTING_RELATIONSHIP } from '../schema/stixSightingRelationship';
 import { ENTITY_TYPE_USER } from '../schema/internalObject';
 import { STIX_REF_RELATIONSHIP_TYPES } from '../schema/stixRefRelationship';
 import { extractRepresentative } from '../database/entity-representative';
+
+// A relationship denormalizes the names of its endpoints (fromName / toName) without their access rights.
+// Same check as the from / to resolvers: an endpoint the user cannot load is not accessible.
+const isEndpointAccessible = async (rel, side, context) => {
+  if (rel[side]) {
+    return true;
+  }
+  const id = rel[`${side}Id`];
+  if (!id) {
+    return true; // nothing to check (relationship not read from the database), keep the stored name
+  }
+  return !!(await context.batch.idsBatchLoader.load({ id, type: rel[`${side}Type`] }));
+};
 
 const stixObjectOrStixRelationshipOrCreatorResolvers = {
   StixObject: {
@@ -16,7 +29,21 @@ const stixObjectOrStixRelationshipOrCreatorResolvers = {
   StixRelationship: {
     is_inferred: (object) => isInferredIndex(object._index),
     x_opencti_stix_ids: (object) => onlyStableStixIds(object.x_opencti_stix_ids || []),
-    representative: (object) => extractRepresentative(object),
+    representative: async (rel, _, context) => {
+      // the representative can already be given (internals set it to "Restricted"): no need to check the endpoints
+      if (rel.representative) {
+        return rel.representative;
+      }
+      const [isFromAccessible, isToAccessible] = await Promise.all([
+        isEndpointAccessible(rel, 'from', context),
+        isEndpointAccessible(rel, 'to', context),
+      ]);
+      return extractRepresentative({
+        ...rel,
+        fromName: isFromAccessible ? rel.fromName : RESTRICTED_INFORMATION,
+        toName: isToAccessible ? rel.toName : RESTRICTED_INFORMATION,
+      });
+    },
   },
   Creator: {
     representative: (object) => extractRepresentative(object),

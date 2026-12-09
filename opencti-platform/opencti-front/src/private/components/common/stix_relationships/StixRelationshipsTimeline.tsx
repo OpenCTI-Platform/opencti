@@ -2,7 +2,6 @@ import React, { ReactNode } from 'react';
 import { graphql, PreloadedQuery, usePreloadedQuery } from 'react-relay';
 import { resolveLink } from '../../../../utils/Entity';
 import { useFormatter } from '../../../../components/i18n';
-import { buildFiltersAndOptionsForWidgets, normalizeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import WidgetContainer from '../../../../components/dashboard/WidgetContainer';
 import WidgetNoData from '../../../../components/dashboard/WidgetNoData';
 import WidgetTimeline from '../../../../components/dashboard/WidgetTimeline';
@@ -15,7 +14,8 @@ import {
   StixRelationshipsOrdering,
   StixRelationshipsTimelineStixRelationshipQuery,
 } from '@components/common/stix_relationships/__generated__/StixRelationshipsTimelineStixRelationshipQuery.graphql';
-import { computeStartEndDates } from '../../../../components/dashboard/dashboardVizUtils';
+import { buildRelationshipSingleWidgetBaseQueryVariables } from '../../../../components/dashboard/dashboardVizUtils';
+import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 
 const stixRelationshipsTimelineStixRelationshipQuery = graphql`
   query StixRelationshipsTimelineStixRelationshipQuery(
@@ -981,10 +981,53 @@ interface StixRelationshipsTimelineComponentProps {
   dataSelection: WidgetDataSelection[];
 }
 
+export const RELATIONSHIP_TIMELINE_DATE_KEY = 'relTimelineDate';
+
+type TimelineEdges = NonNullable<
+  NonNullable<StixRelationshipsTimelineStixRelationshipQuery['response']['stixRelationships']>['edges']
+>;
+
+type TimelineRelationshipNode = TimelineEdges[number]['node'];
+type TimelineRemoteNode = NonNullable<TimelineRelationshipNode['from']> | NonNullable<TimelineRelationshipNode['to']>;
+
+export const buildStixRelationshipsTimelineData = (
+  edges: TimelineEdges,
+  selection: WidgetDataSelection,
+  dateAttribute: string,
+  dateKey: string = RELATIONSHIP_TIMELINE_DATE_KEY,
+) => {
+  const fromId
+    = selection.filters?.filters?.find((o) => o.key === 'fromId')?.values ?? null;
+  return edges.flatMap((edge) => {
+    const rel = edge.node;
+    const remoteNode: TimelineRemoteNode | null | undefined
+      = rel.from
+        && fromId
+        && fromId.includes(rel.from.id)
+        && selection.isTo !== false
+        ? rel.to
+        : rel.from;
+    if (!remoteNode) return [];
+    const restricted = rel.from === null || rel.to === null;
+    const link = restricted
+      ? undefined
+      : `${resolveLink(remoteNode.entity_type)}/${remoteNode.id}/knowledge/relations/${rel.id}`;
+    return [{
+      value: {
+        ...remoteNode,
+        [dateKey]: rel[dateAttribute as keyof TimelineRelationshipNode],
+      },
+      link,
+      relationshipType: rel.relationship_type,
+    }];
+  });
+};
+
 const StixRelationshipsTimelineComponent = ({
   queryRef,
   dataSelection,
 }: StixRelationshipsTimelineComponentProps) => {
+  const { t_i18n } = useFormatter();
   const data = usePreloadedQuery(
     stixRelationshipsTimelineStixRelationshipQuery,
     queryRef,
@@ -997,37 +1040,20 @@ const StixRelationshipsTimelineComponent = ({
   const selection = dataSelection[0];
   const dateAttribute
     = selection.date_attribute?.length ? selection.date_attribute : 'created_at';
-  const fromId
-    = selection.filters?.filters?.find((o) => o.key === 'fromId')?.values ?? null;
-  const edges = data.stixRelationships.edges;
-  const timelineData = edges.flatMap((edge) => {
-    const rel = edge.node;
-    const remoteNode
-      = rel.from
-        && fromId
-        && fromId.includes(rel.from.id)
-        && selection.isTo !== false
-        ? rel.to
-        : rel.from;
-    if (!remoteNode) return [];
-    const restricted = rel.from === null || rel.to === null;
-    const link = restricted
-      ? undefined
-      : `${resolveLink(remoteNode.entity_type)}/${remoteNode.id}/knowledge/relations/${rel.id}`;
-    return {
-      value: {
-        ...remoteNode,
-        created:
-            rel[dateAttribute as keyof typeof rel] ?? rel.created,
-      },
-      link,
-    };
-  });
+  const timelineData = buildStixRelationshipsTimelineData(
+    data.stixRelationships.edges,
+    selection,
+    dateAttribute,
+  );
 
   return (
     <WidgetTimeline
-      data={timelineData}
-      dateAttribute={dateAttribute}
+      // The link opens the relationship, not the entity: say so to assistive technologies.
+      data={timelineData.map((item) => ({
+        ...item,
+        label: `${getMainRepresentative(item.value)} (${t_i18n('Relationship')}: ${t_i18n(`relationship_${item.relationshipType}`)})`,
+      }))}
+      dateAttribute={RELATIONSHIP_TIMELINE_DATE_KEY}
     />
   );
 };
@@ -1037,26 +1063,14 @@ const buildQueryVariables = (
   config: DashboardConfig,
 ): StixRelationshipsTimelineStixRelationshipQuery['variables'] => {
   const selection = resolvedDataSelection[0];
-  const dateAttribute
-    = selection.date_attribute?.length ? selection.date_attribute : 'created_at';
-  const { startDate, endDate } = computeStartEndDates(config);
-  const { filters } = buildFiltersAndOptionsForWidgets(
-    selection.filters,
-    {
-      startDate,
-      endDate,
-      dateAttribute,
-      isKnowledgeRelationshipWidget: true,
-    },
-  );
-
+  const { dateAttribute, filters, dynamicFrom, dynamicTo } = buildRelationshipSingleWidgetBaseQueryVariables(selection, config);
   return {
+    filters,
+    dynamicFrom,
+    dynamicTo,
     first: selection.number ?? 10,
     orderBy: dateAttribute as StixRelationshipsOrdering,
     orderMode: (selection.sort_mode ?? 'desc') as OrderingMode,
-    filters: normalizeFilterGroupForBackend(filters),
-    dynamicFrom: normalizeFilterGroupForBackend(selection.dynamicFrom),
-    dynamicTo: normalizeFilterGroupForBackend(selection.dynamicTo),
   };
 };
 
@@ -1082,7 +1096,7 @@ const StixRelationshipsTimeline = ({
   refreshRate = null,
 }: StixRelationshipsTimelineProps) => {
   const { t_i18n } = useFormatter();
-  const { resolvedDataSelection, isMissingHostEntity, isMissingSavedFilters, isPreviewMode, queryRef } = useDashboardViz<StixRelationshipsTimelineStixRelationshipQuery>({
+  const { resolvedDataSelection, renderGuards, isPreviewMode, queryRef } = useDashboardViz<StixRelationshipsTimelineStixRelationshipQuery>({
     perspective: 'relationships',
     dataSelection,
     host,
@@ -1101,8 +1115,7 @@ const StixRelationshipsTimeline = ({
       showPreviewTag={isPreviewMode}
     >
       <WidgetRenderContent
-        isMissingHostEntity={isMissingHostEntity}
-        isMissingSavedFilters={isMissingSavedFilters}
+        {...renderGuards}
         queryRef={queryRef}
         host={host}
       >

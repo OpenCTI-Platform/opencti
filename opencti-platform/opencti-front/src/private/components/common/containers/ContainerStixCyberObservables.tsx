@@ -342,6 +342,7 @@ const ContainerStixCyberObservablesComponent: FunctionComponent<
               <Security needs={[KNOWLEDGE_KNUPDATE]}>
                 <ContainerAddStixCoreObjectsInLine
                   containerId={container.id}
+                  containerType={container.entity_type}
                   targetStixCoreObjectTypes={['Stix-Cyber-Observable']}
                   containerStixCoreObjects={[...(container.objects?.edges ?? [])]}
                   paginationOptions={queryPaginationOptions}
@@ -352,18 +353,16 @@ const ContainerStixCyberObservablesComponent: FunctionComponent<
             )}
             actions={(row) => {
               return (
-                <div onClick={(e) => e.stopPropagation()}>
-                  <ContainerStixCoreObjectPopover
-                    containerId={container.id}
-                    toId={row.id}
-                    relationshipType="object"
-                    paginationKey="Pagination_objects"
-                    paginationOptions={queryPaginationOptions}
-                    selectedElements={selectedElements}
-                    setSelectedElements={setSelectedElements}
-                    enableReferences={enableReferences}
-                  />
-                </div>
+                <ContainerStixCoreObjectPopover
+                  containerId={container.id}
+                  toId={row.id}
+                  relationshipType="object"
+                  paginationKey="Pagination_objects"
+                  paginationOptions={queryPaginationOptions}
+                  selectedElements={selectedElements}
+                  setSelectedElements={setSelectedElements}
+                  enableReferences={enableReferences}
+                />
               );
             }}
           />
@@ -379,6 +378,7 @@ const ContainerStixCyberObservables = createFragmentContainer(
     container: graphql`
       fragment ContainerStixCyberObservables_container on Container {
         id
+        entity_type
         objectMarking {
           id
           definition

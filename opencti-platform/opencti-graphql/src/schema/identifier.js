@@ -11,7 +11,7 @@ import * as M from './stixMetaObject';
 import { isStixMetaObject } from './stixMetaObject';
 import * as C from './stixCyberObservable';
 import { isStixCyberObservable, isStixCyberObservableHashedObservable } from './stixCyberObservable';
-import { BASE_TYPE_RELATION, OASIS_NAMESPACE, OPENCTI_NAMESPACE, OPENCTI_PLATFORM_UUID, STIX_TYPE_SIGHTING } from './general';
+import { BASE_TYPE_RELATION, OASIS_NAMESPACE, OPENCTI_NAMESPACE, OPENCTI_PLATFORM_UUID, STIX_TYPE_RELATION, STIX_TYPE_SIGHTING } from './general';
 import { isInternalRelationship } from './internalRelationship';
 import { isStixCoreRelationship } from './stixCoreRelationship';
 import { isStixSightingRelationship } from './stixSightingRelationship';
@@ -32,6 +32,9 @@ const SHA_512 = 'SHA-512';
 const SHA3_256 = 'SHA3-256';
 const SHA3_512 = 'SHA3-512';
 const SSDEEP = 'SSDEEP';
+const SDHASH = 'SDHASH';
+const TLSH = 'TLSH';
+const LZJD = 'LZJD';
 const transformObjectToUpperKeys = (data) => {
   return Object.fromEntries(Object.entries(data).map(([k, v]) => [k.toUpperCase(), v]));
 };
@@ -53,6 +56,7 @@ export const REVOKED = 'revoked';
 export const X_MITRE_ID_FIELD = 'x_mitre_id';
 export const X_DETECTION = 'x_opencti_detection';
 export const X_WORKFLOW_ID = 'x_opencti_workflow_id';
+export const X_CLOSING_REASON = 'x_opencti_closing_reason';
 export const X_SCORE = 'x_opencti_score';
 // endregion
 
@@ -77,6 +81,19 @@ export const STATIC_MARKING_IDS = [
   MARKING_TLP_AMBER_STRICT,
   MARKING_TLP_RED,
 ];
+// The OASIS TLP 2.0 common objects (oasis-open/cti-stix-common-objects, extension tlp-2.0)
+// use other ids than the static TLP markings above. Many STIX producers emit them:
+// they are kept as other STIX ids of the matching static markings so every reference resolves.
+export const MARKING_TLP_OASIS_V2_ALIASES = {
+  [MARKING_TLP_CLEAR]: ['marking-definition--94868c89-83c2-464b-929b-a1a8aa3c8487'],
+  [MARKING_TLP_GREEN]: ['marking-definition--bab4a63c-aed9-4cf5-a766-dfca5abac2bb'],
+  [MARKING_TLP_AMBER]: ['marking-definition--55d920b0-5e8b-4f79-9ee9-91f868d9b421'],
+  [MARKING_TLP_AMBER_STRICT]: ['marking-definition--939a9414-2ddd-4d32-a0cd-375ea402b003'],
+  [MARKING_TLP_RED]: ['marking-definition--e828b379-4e03-4974-9ac4-e53a884c97c1'],
+};
+export const getStaticMarkingAliasStixIds = (standardId) => {
+  return MARKING_TLP_OASIS_V2_ALIASES[standardId] ?? [];
+};
 const STATIC_STANDARD_IDS = [
   { id: MARKING_TLP_CLEAR_ID, data: { definition_type: 'TLP', definition: 'TLP:WHITE' } },
   { id: MARKING_TLP_CLEAR_ID, data: { definition_type: 'TLP', definition: 'TLP:CLEAR' } },
@@ -145,10 +162,10 @@ const stixBaseCyberObservableContribution = {
     from(from) {
       return from?.standard_id;
     },
-    src(src) {
+    [INPUT_SRC](src) {
       return src?.standard_id;
     },
-    dst(dst) {
+    [INPUT_DST](dst) {
       return dst?.standard_id;
     },
     hashes(data) {
@@ -162,6 +179,9 @@ const stixBaseCyberObservableContribution = {
       if (hashes[SHA3_256]) return { [SHA3_256]: hashes[SHA3_256] };
       if (hashes[SHA3_512]) return { [SHA3_512]: hashes[SHA3_512] };
       if (hashes[SSDEEP]) return { [SSDEEP]: hashes[SSDEEP] };
+      if (hashes[SDHASH]) return { [SDHASH]: hashes[SDHASH] };
+      if (hashes[TLSH]) return { [TLSH]: hashes[TLSH] };
+      if (hashes[LZJD]) return { [LZJD]: hashes[LZJD] };
       return undefined;
     },
     name(value, data) {
@@ -182,11 +202,8 @@ const stixBaseEntityContribution = {
     [I.ENTITY_TYPE_MIGRATION_STATUS]: () => uuidv4(),
     [I.ENTITY_TYPE_MIGRATION_REFERENCE]: [{ src: 'title' }, { src: 'timestamp' }],
     [I.ENTITY_TYPE_GROUP]: [{ src: NAME_FIELD }],
-    [I.ENTITY_TYPE_USER]: [{ src: 'user_email' }],
     [I.ENTITY_TYPE_ROLE]: [{ src: NAME_FIELD }],
     [I.ENTITY_TYPE_CAPABILITY]: [{ src: NAME_FIELD }],
-    [I.ENTITY_TYPE_CONNECTOR]: () => uuidv4(),
-    [I.ENTITY_TYPE_CONNECTOR_MANAGER]: () => uuidv4(),
     [I.ENTITY_TYPE_RULE_MANAGER]: () => uuidv4(),
     [I.ENTITY_TYPE_RULE]: () => uuidv4(),
     [I.ENTITY_TYPE_HISTORY]: () => uuidv4(),
@@ -222,7 +239,6 @@ const stixBaseEntityContribution = {
     [D.ENTITY_TYPE_MALWARE]: [{ src: NAME_FIELD }],
     [D.ENTITY_TYPE_THREAT_ACTOR_GROUP]: [{ src: NAME_FIELD }, { src: INNER_TYPE, dependencies: [NAME_FIELD] }],
     [D.ENTITY_TYPE_TOOL]: [{ src: NAME_FIELD }],
-    [D.ENTITY_TYPE_VULNERABILITY]: [{ src: NAME_FIELD }],
     [D.ENTITY_TYPE_INCIDENT]: [{ src: NAME_FIELD }, { src: 'created', dependencies: [NAME_FIELD] }],
     // Stix Meta
     [M.ENTITY_TYPE_MARKING_DEFINITION]: [{ src: 'definition', dependencies: ['definition_type'] }, { src: 'definition_type' }],
@@ -517,6 +533,16 @@ export const generateStandardId = (type, data) => {
   if (isStixSightingRelationship(type)) return generateStixId('sighting', data);
   // Unknown
   throw UnsupportedError(`${type} is not supported by the platform`);
+};
+export const getInferredStandardIdPrefix = (type) => {
+  if (isStixCoreRelationship(type)) return STIX_TYPE_RELATION;
+  if (isStixSightingRelationship(type)) return STIX_TYPE_SIGHTING;
+  return undefined;
+};
+// Built from the internal_id (uuid v4) so an inferred relationship never shares the standard_id of a direct one
+export const generateInferredStandardId = (type, internalId) => {
+  const prefix = getInferredStandardIdPrefix(type);
+  return prefix ? `${prefix}--${internalId}` : undefined;
 };
 export const generateAliasesId = (rawAliases, instance) => {
   if (isEmptyField(instance.entity_type)) {

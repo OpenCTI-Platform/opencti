@@ -2,7 +2,7 @@ import Timeline from '@mui/lab/Timeline';
 import TimelineItem from '@mui/lab/TimelineItem';
 import TimelineOppositeContent from '@mui/lab/TimelineOppositeContent';
 import TimelineSeparator from '@mui/lab/TimelineSeparator';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import TimelineDot from '@mui/lab/TimelineDot';
 import TimelineConnector from '@mui/lab/TimelineConnector';
 import TimelineContent from '@mui/lab/TimelineContent';
@@ -14,12 +14,13 @@ import { itemColor } from '../../utils/Colors';
 import { useFormatter } from '../i18n';
 import FieldOrEmpty from '../FieldOrEmpty';
 import Card from '../common/card/Card';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { Theme } from '../Theme';
 
 interface WidgetTimelineProps {
+  // label: accessible name of the link, defaults to the entity name; set it when the link targets something else.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  data: { value: any; link?: string }[];
+  data: { value: any; link?: string; label?: string }[];
   dateAttribute?: string;
 }
 
@@ -37,12 +38,14 @@ const WidgetTimeline = ({ data, dateAttribute = 'created_at' }: WidgetTimelinePr
       }}
     >
       <Timeline position="alternate">
-        {data.map(({ value, link }, index) => {
+        {data.map(({ value, link, label }, index) => {
           return (
             <TimelineItem key={`${value.id}-${index}`}>
               <TimelineOppositeContent
-                sx={{ paddingTop: '18px' }}
-                color="text.secondary"
+                sx={{
+                  color: 'text.secondary',
+                  paddingTop: '18px',
+                }}
               >
                 <FieldOrEmpty source={value[dateAttribute]}>
                   {fldt(value[dateAttribute])}
@@ -50,7 +53,7 @@ const WidgetTimeline = ({ data, dateAttribute = 'created_at' }: WidgetTimelinePr
               </TimelineOppositeContent>
               <TimelineSeparator>
                 {link ? (
-                  <Link to={link}>
+                  <Link to={link} aria-label={label ?? getMainRepresentative(value)}>
                     <TimelineDot
                       sx={{ borderColor: itemColor(value.entity_type) }}
                       variant="outlined"
@@ -75,7 +78,7 @@ const WidgetTimeline = ({ data, dateAttribute = 'created_at' }: WidgetTimelinePr
                   <Typography variant="h2">
                     {getMainRepresentative(value)}
                   </Typography>
-                  <div style={{ marginTop: -5, color: '#a8a8a8' }}>
+                  <div style={{ marginTop: -5, color: theme.palette.text.tertiary }}>
                     <MarkdownDisplay
                       content={getSecondaryRepresentative(value)}
                       limit={150}

@@ -1,5 +1,5 @@
 import React from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router';
 import { Stack, Tooltip, Typography } from '@mui/material';
 import Box from '@mui/material/Box';
 import { alpha, useTheme } from '@mui/material/styles';
@@ -9,13 +9,19 @@ import EnterpriseEditionButton from '@components/common/entreprise_edition/Enter
 import FiligranIcon from '@components/common/FiligranIcon';
 import { CatalogItem } from '@components/integrations/catalog/hooks/useIngestionCatalogFilters';
 import { getConnectorMetadata } from '@components/integrations/catalog/utils/ingestionConnectorTypeMetadata';
+import { canDeployConnector } from '@components/integrations/catalog/utils/isDeployableConnector';
+import useConnectorCompatibilityMessage from '@components/integrations/catalog/hooks/useConnectorCompatibilityMessage';
+import DisabledReasonTooltip from '@components/integrations/catalog/components/DisabledReasonTooltip';
 import { BuiltInIntegrationHubButton, BuiltInIntegrationImport, isImportableBuiltInKind } from '@components/integrations/available/BuiltInIntegrationImport';
 import { DeployedCountChip } from '@components/integrations/components/MarketplaceUi';
+import ErrorObservabilityIndicator from '@components/integrations/components/ErrorObservabilityIndicator';
 import { LogoFiligranIcon } from 'filigran-icon';
 import { useFormatter } from '../../../../components/i18n';
 import useGranted, { INGESTION_SETINGESTIONS } from '../../../../utils/hooks/useGranted';
 import Security from '../../../../utils/Security';
 import { EMPTY_VALUE } from '../../../../utils/String';
+import { stopLinkNavigation } from '../../../../utils/domEvent';
+import { paperBorder } from '../paperSurface';
 
 // Shared column geometry between the header row and the lines, mirroring the
 // deployed tab lines view: the name column absorbs the remaining space and
@@ -55,7 +61,7 @@ export const AvailableIntegrationLinesHeader = () => {
         paddingInline: 1.5,
         paddingBlock: 1,
         backgroundColor: alpha(theme.palette.text.primary, 0.02),
-        borderBottom: `1px solid ${alpha(theme.palette.text.primary, 0.08)}`,
+        borderBottom: `1px solid ${paperBorder(theme)}`,
       }}
     >
       <Typography component="div" sx={{ ...headerCellSx, flex: 1, minWidth: 0 }}>
@@ -83,19 +89,24 @@ export interface AvailableIntegrationLineProps {
   isEnterpriseEdition: boolean;
   onClickDeploy: () => void;
   onClickCreate: () => void;
+  onImported?: () => void;
 }
 
 // Compact row variant of the available tab cards (marketplace connectors and
 // built-in ingestion methods). Cells share their geometry with
 // AvailableIntegrationLinesHeader so rows align like a table.
-const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, onClickCreate }: AvailableIntegrationLineProps) => {
+const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, onClickCreate, onImported }: AvailableIntegrationLineProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme();
-  const navigate = useNavigate();
   const canCreate = useGranted([INGESTION_SETINGESTIONS]);
 
   const connector = item.connector?.connector;
   const BuiltInIcon = item.builtIn?.icon;
+  const canDeploy = canDeployConnector(connector);
+  const compatibilityMessage = useConnectorCompatibilityMessage(connector);
+  // Community Edition: the EE upsell only where EE would make the connector deployable
+  const showEnterpriseUpsell = !isEnterpriseEdition && canDeploy;
+  const shouldRenderDeploy = connector?.manager_supported === true;
 
   const typeLabel = connector
     ? getConnectorMetadata(connector.container_type, t_i18n).label
@@ -104,20 +115,17 @@ const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, on
     ? connector.short_description
     : t_i18n(item.builtIn?.description ?? '');
 
-  // Opening a connector line navigates to its catalog detail; a built-in line
-  // opens its creation drawer (like the matching cards).
-  const handleLineClick = () => {
-    if (connector) {
-      navigate(`/dashboard/integrations/catalog/${connector.slug}`);
-    } else if (canCreate) {
-      onClickCreate();
-    }
-  };
+  // A connector line is a real link to its catalog detail (so ctrl/cmd and
+  // middle click open a new tab); a built-in line opens its creation drawer
+  // (like the matching cards), an action rather than a navigation.
+  const lineProps = connector
+    ? { component: Link, to: `/dashboard/integrations/catalog/${connector.slug}` }
+    : { onClick: canCreate ? () => onClickCreate() : undefined };
 
   return (
     <Box
       data-testid="available-integration-line"
-      onClick={handleLineClick}
+      {...lineProps}
       sx={{
         display: 'flex',
         alignItems: 'center',
@@ -125,6 +133,8 @@ const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, on
         paddingInline: 1.5,
         paddingBlock: 0.75,
         cursor: connector || canCreate ? 'pointer' : undefined,
+        textDecoration: 'none',
+        color: 'inherit',
         transition: 'background-color 0.2s ease-in-out',
         '&:hover': {
           backgroundColor: theme.palette.action.hover,
@@ -135,7 +145,15 @@ const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, on
       }}
     >
       {/* Name column: logo or built-in icon, then the name. */}
-      <Stack direction="row" alignItems="center" gap={1.5} sx={{ flex: 1, minWidth: 0 }}>
+      <Stack
+        direction="row"
+        sx={{
+          alignItems: 'center',
+          gap: 1.5,
+          flex: 1,
+          minWidth: 0,
+        }}
+      >
         <Box
           sx={{
             height: 32,
@@ -159,21 +177,25 @@ const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, on
             BuiltInIcon && <BuiltInIcon sx={{ fontSize: 18, color: theme.palette.primary.main }} />
           )}
         </Box>
-        <Tooltip title={item.title} placement="bottom-start">
-          <Typography
-            sx={{
-              fontSize: 13,
-              // Allow the flex child to shrink so long names truncate with an
-              // ellipsis instead of pushing the other columns.
-              minWidth: 0,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            {item.title}
-          </Typography>
-        </Tooltip>
+        {/* The error observability flag sits right after the name, as on the deployed lines */}
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+          <Tooltip title={item.title} placement="bottom-start">
+            <Typography
+              sx={{
+                fontSize: 13,
+                // Allow the flex child to shrink so long names truncate with an
+                // ellipsis instead of pushing the other columns.
+                minWidth: 0,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {item.title}
+            </Typography>
+          </Tooltip>
+          <ErrorObservabilityIndicator errorObservability={connector?.error_observability} size={14} />
+        </Stack>
       </Stack>
       {/* Type column. */}
       <Box sx={cellSx('type')}>
@@ -209,7 +231,13 @@ const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, on
           title={item.verified ? t_i18n('Supported by Filigran') : t_i18n('Supported by Community')}
           slotProps={{ popper: { sx: { textTransform: 'none' } } }}
         >
-          <Stack direction="row" alignItems="center" gap={0.5}>
+          <Stack
+            direction="row"
+            sx={{
+              alignItems: 'center',
+              gap: 0.5,
+            }}
+          >
             {item.verified ? (
               <span style={{ display: 'inline-flex' }}>
                 <FiligranIcon
@@ -243,34 +271,39 @@ const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, on
         )}
       </Box>
       {/* Actions column. */}
-      <Box onClick={(event) => event.stopPropagation()} sx={cellSx('actions')}>
-        <Security needs={[INGESTION_SETINGESTIONS]}>
-          {item.builtIn ? (
-            <Stack direction="row" alignItems="center">
+      <Box onClick={stopLinkNavigation} onAuxClick={stopLinkNavigation} sx={cellSx('actions')}>
+        {item.builtIn ? (
+          <Security needs={[INGESTION_SETINGESTIONS]}>
+            <Stack
+              direction="row"
+              sx={{
+                alignItems: 'center',
+              }}
+            >
               {isImportableBuiltInKind(item.builtIn.kind) && (
                 <>
-                  <BuiltInIntegrationImport kind={item.builtIn.kind} />
+                  <BuiltInIntegrationImport kind={item.builtIn.kind} onBundleImported={onImported} />
                   <BuiltInIntegrationHubButton kind={item.builtIn.kind} />
                 </>
               )}
-              <Button size="small" onClick={onClickCreate} sx={{ marginLeft: 1 }}>
+              <Button size="default" onClick={onClickCreate} sx={{ marginLeft: 1 }}>
                 {t_i18n('Create')}
               </Button>
             </Stack>
-          ) : (
-            <>
-              {isEnterpriseEdition ? (
-                <Button size="small" onClick={onClickDeploy}>
+          </Security>
+        ) : shouldRenderDeploy ? (
+          <Security needs={[INGESTION_SETINGESTIONS]}>
+            {showEnterpriseUpsell ? (
+              <EnterpriseEditionButton title="Deploy" feature="Connector deployment" withEEChip inLine />
+            ) : (
+              <DisabledReasonTooltip reason={compatibilityMessage}>
+                <Button size="small" disabled={!canDeploy} onClick={onClickDeploy}>
                   {t_i18n('Deploy')}
                 </Button>
-              ) : (
-                <Box sx={{ '& .MuiButton-root': { marginLeft: 0 } }}>
-                  <EnterpriseEditionButton title="Deploy" feature="Connector deployment" withEEChip />
-                </Box>
-              )}
-            </>
-          )}
-        </Security>
+              </DisabledReasonTooltip>
+            )}
+          </Security>
+        ) : null}
       </Box>
     </Box>
   );

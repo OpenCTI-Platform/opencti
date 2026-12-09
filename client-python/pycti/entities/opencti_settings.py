@@ -65,11 +65,9 @@ class Settings:
                 theme_text_color
                 built_in
             }
-            platform_map_tile_server_dark
-            platform_map_tile_server_light
             platform_ai_enabled
             platform_openaev_url
-            platform_opengrc_url
+            platform_opencrq_url
             platform_ai_type
             platform_ai_model
             platform_ai_has_token

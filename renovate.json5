@@ -1,31 +1,124 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   extends: [
-    ':semanticCommits',
     'config:recommended',
     'docker:enableMajor',
+    ':semanticCommits',
   ],
   labels: [
     'dependencies',
     'filigran team',
   ],
   minimumReleaseAge: '3 days',
-  prHourlyLimit: 2,
+  // high limits so that all PRs are created at once during the schedule window rather than being drip-fed across multiple runs
+  prHourlyLimit: 100,
   prConcurrentLimit: 100,
   branchConcurrentLimit: 100,
   timezone: 'Europe/Paris',
+  // weekdays outside working hours (22h-5h) + all weekend
   schedule: [
     '* 0-4,22-23 * * 1-5',
     '* * * * 0,6',
   ],
+  // prevent Renovate from updating existing PRs outside the schedule window
   updateNotScheduled: false,
+  // only rebase when there is a conflict; avoids unnecessary CI runs on every base branch change, can be removed when number of open PR is low
   rebaseWhen: 'conflicted',
+  // run `yarn dedupe --strategy highest` after each update, so that yarn.lock keeps a single copy of a package when one version satisfies every range
+  postUpdateOptions: [
+    'yarnDedupeHighest',
+  ],
   vulnerabilityAlerts: {
     // as we don't rely on Renovate to be informed of dependency security advisories,
     // vulnerabilityAlerts is disabled since it can cause problems by skipping minimumReleaseAge, schedule and others constraints
-    'enabled': false,
+    enabled: false,
   },
   packageRules: [
+    // sticks to Node 22.x, matching engines.node (>= 22.0.0)
+    {
+      matchDepNames: [
+        'node',
+        'cimg/node',
+      ],
+      allowedVersions: '<23',
+      description: 'Keep Node.js docker images and setup-node at version 22.x',
+    },
+    {
+      matchDepNames: [
+        '@types/node',
+      ],
+      allowedVersions: '<23',
+      description: 'Keep @types/node at version 22.x, matching engines.node',
+    },
+    {
+      matchDepNames: [
+        'python',
+        'cimg/python',
+      ],
+      allowedVersions: '<3.13',
+      description: 'Keep Python docker images and setup-python at version 3.12.x',
+    },
+    // Elasticsearch 8 and 9 are both supported: the client is installed twice (@elastic/elasticsearch and its alias
+    // @elastic/elasticsearch-v9, whose package name stays @elastic/elasticsearch) and the CI runs both images.
+    // Each one keeps its own major, read from its current version.
+    {
+      matchPackageNames: [
+        'elasticsearch',
+        'kibana',
+        '@elastic/elasticsearch',
+      ],
+      matchCurrentVersion: '/^8\\./',
+      allowedVersions: '<9',
+      description: 'Keep Elasticsearch, Kibana and the Elasticsearch client at version 8.x where they are on 8.x',
+    },
+    {
+      matchPackageNames: [
+        'elasticsearch',
+        'kibana',
+        '@elastic/elasticsearch',
+      ],
+      matchCurrentVersion: '/^9\\./',
+      allowedVersions: '<10',
+      description: 'Keep Elasticsearch, Kibana and the Elasticsearch client at version 9.x where they are on 9.x',
+    },
+    {
+      matchPackageNames: [
+        'opensearchproject/opensearch',
+        'opensearchproject/opensearch-dashboards',
+      ],
+      allowedVersions: '<3.8',
+      description: 'Keep OpenSearch and OpenSearch Dashboards docker images at version 3.7.x',
+    },
+    {
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'redis',
+      ],
+      allowedVersions: '<8.7',
+      description: 'Keep redis docker image at version 8.6.x',
+    },
+    {
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'rabbitmq',
+      ],
+      allowedVersions: '<4.4',
+      description: 'Keep rabbitmq docker image at version 4.3.x',
+    },
+    {
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'pgsty/silo',
+      ],
+      versioning: 'regex:^RELEASE\\.(?<patch>\\d{4})-(?<build>\\d{2})-(?<revision>\\d{2})T\\d{2}-\\d{2}-\\d{2}Z$',
+      description: 'Read the date-based RELEASE tags of the silo docker image as patch versions',
+    },
     // sticks to MIT version of apexcharts
     {
       matchDepNames: [
@@ -67,6 +160,18 @@
       enabled: false,
       description: 'Do not update openid-clientv5/jose resolution to major versions',
     },
+    // @typescript/old is the TS 6 compiler behind the `typescript` alias (@typescript/typescript6),
+    // pinned by a resolution. It must stay on 6.x until typescript-eslint supports the TS 7.1 API.
+    {
+      matchDepNames: [
+        '@typescript/old',
+      ],
+      matchDepTypes: [
+        'resolutions',
+      ],
+      allowedVersions: '<7',
+      description: 'Keep the @typescript/old resolution (TS 6 API for typescript-eslint) at version 6.x',
+    },
     {
       description: 'Disable updates of images intentionally pinned to older versions for compatibility testing',
       matchFileNames: [
@@ -86,19 +191,49 @@
       extends: [
         'monorepo:aws-sdk-js-v3',
       ],
-      description: 'Update aws-sdk-js-v3 only once a week on Sunday',
-      schedule: ['* * * * 0'],
+      description: 'Update aws-sdk-js-v3 only once a week, on Sunday at 3am',
+      schedule: ['* 3 * * 0'],
     },
-    // group non-major devDependencies once a week to avoid Renovate noise
+    // group non-major devDependencies and GitHub Actions once a week to avoid Renovate noise
     {
       groupName: 'devDependencies (non-major)',
       groupSlug: 'dev-dependencies-non-major',
-      description: 'Batch non-major updates of dev dependencies once a week on Sunday',
+      description: 'Batch non-major updates of dev dependencies and GitHub Actions once a week, on Sunday at 4am',
       schedule: [
-	      '* * * * 0',
+        '* 4 * * 0',
       ],
       matchDepTypes: [
         'devDependencies',
+        'action',
+      ],
+      matchUpdateTypes: [
+        'minor',
+        'patch',
+        'pin',
+        'digest',
+      ],
+      // rebase the grouped PR in its window even without a conflict, so that it is up to date with master
+      rebaseWhen: 'auto',
+    },
+    {
+      groupName: 'devDependencies (non-major)',
+      groupSlug: 'dev-dependencies-non-major',
+      description: 'Batch non-major updates of the development tooling docker images with the dev dependencies once a week, on Sunday at 4am',
+      schedule: [
+        '* 4 * * 0',
+      ],
+      matchDatasources: [
+        'docker',
+      ],
+      matchPackageNames: [
+        'redislabs/redisinsight',
+        'grafana/pyroscope',
+        'jaegertracing/all-in-one',
+        'otel/opentelemetry-collector-contrib',
+        'prom/prometheus',
+        'grafana/grafana',
+        'keycloak/keycloak',
+        'mokapi/mokapi',
       ],
       matchUpdateTypes: [
         'minor',
@@ -109,10 +244,10 @@
       rebaseWhen: 'auto',
     },
   ],
-  // do lock file maintenance once a week on Sunday
+  // do lock file maintenance once a week, on Sunday at 5am, after the aws-sdk-js-v3 and devDependencies (non-major) updates
   lockFileMaintenance: {
     schedule: [
-      '* * * * 0',
+      '* 5 * * 0',
     ],
     rebaseWhen: 'auto',
     enabled: true,

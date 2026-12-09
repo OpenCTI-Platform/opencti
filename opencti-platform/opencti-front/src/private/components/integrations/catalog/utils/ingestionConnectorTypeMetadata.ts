@@ -1,27 +1,27 @@
 import {
-  AutoAwesomeOutlined,
   CloudDownloadOutlined,
   ExtensionOutlined,
   FileDownloadOutlined,
   InputOutlined,
+  PostAdd,
   StreamOutlined,
   TroubleshootOutlined,
   UploadFileOutlined,
 } from '@mui/icons-material';
 import type { SvgIconComponent } from '@mui/icons-material';
 
-export type IngestionConnectorType
-  = | 'INTERNAL_ENRICHMENT'
-    | 'INTERNAL_ANALYSIS'
-    | 'INTERNAL_INGESTION'
-    | 'EXTERNAL_IMPORT'
-    | 'INTERNAL_EXPORT_FILE'
-    | 'INTERNAL_IMPORT_FILE'
-    | 'STREAM';
+export type IngestionConnectorType =
+  | 'INTERNAL_ENRICHMENT'
+  | 'INTERNAL_ANALYSIS'
+  | 'INTERNAL_INGESTION'
+  | 'EXTERNAL_IMPORT'
+  | 'INTERNAL_EXPORT_FILE'
+  | 'INTERNAL_IMPORT_FILE'
+  | 'STREAM';
 
 const CONNECTOR_TYPE_ICONS: Record<IngestionConnectorType, SvgIconComponent> = {
   EXTERNAL_IMPORT: CloudDownloadOutlined,
-  INTERNAL_ENRICHMENT: AutoAwesomeOutlined,
+  INTERNAL_ENRICHMENT: PostAdd,
   INTERNAL_ANALYSIS: TroubleshootOutlined,
   INTERNAL_EXPORT_FILE: FileDownloadOutlined,
   INTERNAL_IMPORT_FILE: UploadFileOutlined,

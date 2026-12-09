@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { getProxyConfigurationForContract, injectProxyConfiguration } from '../../../src/config/proxy-config';
 import type { ConfigAdapter } from '../../../src/config/proxy-config';
+import { TLS_REJECT_UNAUTHORIZED } from '../../../src/config/conf';
 
 // Helper function to create mock certificate content
 const createMockCert = (identifier: string): string => {
@@ -36,7 +37,7 @@ const createTestConfigAdapter = (config: Record<string, any>): ConfigAdapter => 
 
     // Mock certificate loading from file path - in tests, return a mock certificate content
     return createMockCert(cert);
-  }
+  },
 });
 
 describe('Connector Proxy configuration tests', () => {
@@ -47,7 +48,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         no_proxy: 'localhost,127.0.0.1,.internal.domain',
         https_proxy_ca: ['/path/to/ca-cert.pem'],
-        https_proxy_reject_unauthorized: true
+        https_proxy_reject_unauthorized: true,
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -66,14 +67,14 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: '',
         no_proxy: '',
         https_proxy_ca: [],
-        https_proxy_reject_unauthorized: undefined
+        https_proxy_reject_unauthorized: undefined,
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
 
-      // Empty proxy values should not be included (except reject_unauthorized which has default)
+      // Empty proxy values should not be included (except reject_unauthorized which follows the global TLS option)
       expect(result).toEqual({
-        HTTPS_PROXY_REJECT_UNAUTHORIZED: 'true'
+        HTTPS_PROXY_REJECT_UNAUTHORIZED: String(TLS_REJECT_UNAUTHORIZED),
       });
     });
 
@@ -82,7 +83,7 @@ describe('Connector Proxy configuration tests', () => {
         http_proxy: 'http://username:password@proxy.example.com:8080',
         https_proxy: 'https://user:pass@secure-proxy.example.com:8443',
         no_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -97,7 +98,7 @@ describe('Connector Proxy configuration tests', () => {
         no_proxy: 'localhost,127.0.0.1,192.168.1.0/24,*.internal.com,.example.org,specific.domain.com',
         http_proxy: '',
         https_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -119,7 +120,7 @@ describe('Connector Proxy configuration tests', () => {
         no_proxy: 'localhost,127.0.0.1:8080,.example.com,api.example.com,10.0.0.1',
         http_proxy: '',
         https_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -140,7 +141,7 @@ describe('Connector Proxy configuration tests', () => {
         no_proxy: '*.example.com,192.168.0.0/16,10.0.0.0/8,*,*.*.example.com',
         http_proxy: '',
         https_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -155,7 +156,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: ['/path/to/ca-cert.pem', '/path/to/ssl-cert.pem', '/path/to/ca-bundle.pem'],
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -176,7 +177,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: [inlineCert1, inlineCert2],
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -194,7 +195,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: ['/path/to/file-cert.pem', inlineCert, '/path/to/another-cert.pem'],
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -216,7 +217,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy_reject_unauthorized: '0',
         http_proxy: '',
         no_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       let result = getProxyConfigurationForContract(configAdapter1);
@@ -228,23 +229,23 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy_reject_unauthorized: '1',
         http_proxy: '',
         no_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       result = getProxyConfigurationForContract(configAdapter2);
       expect(result.HTTPS_PROXY_REJECT_UNAUTHORIZED).toBe('true');
 
-      // Test with undefined (default to false for proxy)
+      // Test with undefined (follows the global TLS option)
       const configAdapter3 = createTestConfigAdapter({
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_reject_unauthorized: undefined,
         http_proxy: '',
         no_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       result = getProxyConfigurationForContract(configAdapter3);
-      expect(result.HTTPS_PROXY_REJECT_UNAUTHORIZED).toBe('true');
+      expect(result.HTTPS_PROXY_REJECT_UNAUTHORIZED).toBe(String(TLS_REJECT_UNAUTHORIZED));
     });
 
     it('should handle whitespace in NO_PROXY correctly', () => {
@@ -252,7 +253,7 @@ describe('Connector Proxy configuration tests', () => {
         no_proxy: ' localhost , 127.0.0.1 , .internal.com ',
         http_proxy: '',
         https_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -271,7 +272,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: '/path/to/single-cert.pem',
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -285,7 +286,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: ['/path/to/cert1.pem', '', null, '/path/to/cert2.pem'],
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -303,7 +304,7 @@ describe('Connector Proxy configuration tests', () => {
         http_proxy: 'invalid-url-without-protocol',
         https_proxy: 'ftp://unsupported-protocol.com:8080',
         no_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -318,7 +319,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: 'this-should-be-an-array',
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -332,7 +333,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: 12345,
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -346,7 +347,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: [],
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -360,7 +361,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: ['/path/to/cert1.pem', 123, { invalid: 'object' }, '/path/to/cert2.pem'],
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -377,7 +378,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         https_proxy_ca: ['/path/to/valid.pem', '/not/found.pem', '/invalid/cert.pem'],
         http_proxy: '',
-        no_proxy: ''
+        no_proxy: '',
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -393,7 +394,7 @@ describe('Connector Proxy configuration tests', () => {
         no_proxy: 'localhost,localhost,127.0.0.1,localhost,.example.com,.example.com',
         http_proxy: '',
         https_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -412,7 +413,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: '',
         no_proxy: '',
         https_proxy_ca: [],
-        https_proxy_reject_unauthorized: true
+        https_proxy_reject_unauthorized: true,
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -431,7 +432,7 @@ describe('Connector Proxy configuration tests', () => {
         http_proxy: 'socks5://proxy.example.com:1080',
         https_proxy: 'socks4://proxy.example.com:1080',
         no_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -446,7 +447,7 @@ describe('Connector Proxy configuration tests', () => {
         no_proxy: '   ,  ,   ',
         http_proxy: '',
         https_proxy: '',
-        https_proxy_ca: []
+        https_proxy_ca: [],
       });
 
       const result = getProxyConfigurationForContract(configAdapter);
@@ -460,7 +461,7 @@ describe('Connector Proxy configuration tests', () => {
     it('should inject proxy configuration into existing contract configuration', () => {
       const existingConfig = [
         { key: 'IPINFO_TOKEN', value: 'test-token' },
-        { key: 'CONNECTOR_AUTO', value: 'true' }
+        { key: 'CONNECTOR_AUTO', value: 'true' },
       ];
 
       const configAdapter = createTestConfigAdapter({
@@ -468,7 +469,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: 'https://secure-proxy.example.com:8443',
         no_proxy: 'localhost,127.0.0.1',
         https_proxy_ca: [],
-        https_proxy_reject_unauthorized: true
+        https_proxy_reject_unauthorized: true,
       });
 
       const result = injectProxyConfiguration(existingConfig, configAdapter);
@@ -488,7 +489,7 @@ describe('Connector Proxy configuration tests', () => {
       const existingConfig = [
         { key: 'IPINFO_TOKEN', value: 'test-token' },
         { key: 'HTTP_PROXY', value: 'old-proxy' },
-        { key: 'NO_PROXY', value: 'old-no-proxy' }
+        { key: 'NO_PROXY', value: 'old-no-proxy' },
       ];
 
       const configAdapter = createTestConfigAdapter({
@@ -496,7 +497,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: '',
         no_proxy: 'localhost',
         https_proxy_ca: [],
-        https_proxy_reject_unauthorized: false
+        https_proxy_reject_unauthorized: false,
       });
 
       const result = injectProxyConfiguration(existingConfig, configAdapter);
@@ -519,7 +520,7 @@ describe('Connector Proxy configuration tests', () => {
         https_proxy: '',
         no_proxy: '',
         https_proxy_ca: [],
-        https_proxy_reject_unauthorized: true
+        https_proxy_reject_unauthorized: true,
       });
 
       const result = injectProxyConfiguration(existingConfig, configAdapter);

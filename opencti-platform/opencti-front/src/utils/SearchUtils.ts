@@ -1,5 +1,8 @@
-import type { NavigateFunction } from 'react-router-dom';
+import type { NavigateFunction } from 'react-router';
 import { emptyFilterGroup } from './filters/filtersUtils';
+
+// A STIX id (type--uuid) or an internal id (uuid)
+export const isAnId = (value: string) => /^([a-z0-9-]+--)?[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 export const handleSearchByKeyword = (searchKeyword: string, searchScope: string, navigate: NavigateFunction) => {
   const encodeKey = encodeURIComponent(searchKeyword);

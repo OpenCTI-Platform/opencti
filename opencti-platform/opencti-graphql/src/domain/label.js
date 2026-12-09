@@ -1,7 +1,7 @@
 import { assoc, pipe } from 'ramda';
 import { delEditContext, notify, setEditContext } from '../database/redis';
 import { createEntity, deleteElementById, updateAttribute } from '../database/middleware';
-import { pageEntitiesConnection, storeLoadById } from '../database/middleware-loader';
+import { fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../database/middleware-loader';
 import { BUS_TOPICS } from '../config/conf';
 import { ENTITY_TYPE_LABEL } from '../schema/stixMetaObject';
 import { generateStandardId, normalizeName } from '../schema/identifier';
@@ -22,6 +22,10 @@ export const findLabelPaginated = (context, user, args) => {
   return pageEntitiesConnection(context, user, [ENTITY_TYPE_LABEL], args);
 };
 
+export const findAllLabels = (context, user, args = {}) => {
+  return fullEntitiesList(context, user, [ENTITY_TYPE_LABEL], args);
+};
+
 export const stringToColour = (str) => {
   let hash = 0;
   for (let i = 0; i < str.length; i += 1) {
@@ -37,12 +41,20 @@ export const stringToColour = (str) => {
   return colour;
 };
 
-export const addLabel = async (context, user, label) => {
+// knownNotExisting: the caller has just read that no label has this value (an import that read its labels ahead): not read again
+// refresh: false when the caller creates many labels and refreshes the index of the labels once at the end
+export const addLabel = async (context, user, label, { knownNotExisting = false, refresh = true } = {}) => {
+  // Check if a label with the same value (case-insensitive) already exists
+  const standardId = generateStandardId(ENTITY_TYPE_LABEL, { value: normalizeName(label.value) });
+  const existing = knownNotExisting ? undefined : await storeLoadById(context, user, standardId, ENTITY_TYPE_LABEL);
+  if (existing) {
+    return existing;
+  }
   const finalLabel = pipe(
-    assoc('value', normalizeName(label.value).toLowerCase()),
+    assoc('value', label.value.trim()),
     assoc('color', label.color ? label.color : stringToColour(normalizeName(label.value))),
   )(label);
-  const element = await createEntity(context, user, finalLabel, ENTITY_TYPE_LABEL);
+  const element = await createEntity(context, user, finalLabel, ENTITY_TYPE_LABEL, { refresh });
   return notify(BUS_TOPICS[ENTITY_TYPE_LABEL].ADDED_TOPIC, element, user);
 };
 

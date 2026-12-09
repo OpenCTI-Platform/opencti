@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { graphql, useFragment } from 'react-relay';
 import EntityStixCoreRelationships from '../../common/stix_core_relationships/EntityStixCoreRelationships';
 import StixDomainObjectKnowledge from '../../common/stix_domain_objects/StixDomainObjectKnowledge';
@@ -8,6 +8,9 @@ import { CountryKnowledge_country$key } from './__generated__/CountryKnowledge_c
 import EntityStixSightingRelationships from '../../events/stix_sighting_relationships/EntityStixSightingRelationships';
 import useAuth from '../../../../utils/hooks/useAuth';
 import { getRelationshipTypesForEntityType } from '../../../../utils/Relation';
+
+// Relationship types listed by the Observables view, also counted by the knowledge bar (#19499)
+export const COUNTRY_OBSERVABLES_RELATIONSHIP_TYPES = ['related-to', 'located-at'];
 
 const countryKnowledgeFragment = graphql`
   fragment CountryKnowledge_country on Country {
@@ -37,10 +40,7 @@ const CountryKnowledgeComponent = ({
         <Route
           path="/relations/:relationId"
           element={(
-            <StixCoreRelationship
-              entityId={country.id}
-              paddingRight={20}
-            />
+            <StixCoreRelationship />
           )}
         />
         <Route
@@ -271,7 +271,7 @@ const CountryKnowledgeComponent = ({
             <EntityStixCoreRelationships
               key={location.pathname}
               entityId={country.id}
-              relationshipTypes={['related-to', 'located-at']}
+              relationshipTypes={COUNTRY_OBSERVABLES_RELATIONSHIP_TYPES}
               stixCoreObjectTypes={['Stix-Cyber-Observable']}
               entityLink={link}
               allDirections={true}

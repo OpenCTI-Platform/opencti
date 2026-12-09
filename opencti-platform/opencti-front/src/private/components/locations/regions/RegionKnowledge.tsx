@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { graphql, useFragment } from 'react-relay';
 import EntityStixCoreRelationships from '../../common/stix_core_relationships/EntityStixCoreRelationships';
 import StixDomainObjectKnowledge from '../../common/stix_domain_objects/StixDomainObjectKnowledge';
@@ -7,6 +7,9 @@ import StixSightingRelationship from '../../events/stix_sighting_relationships/S
 import { RegionKnowledge_region$key } from './__generated__/RegionKnowledge_region.graphql';
 import useAuth from '../../../../utils/hooks/useAuth';
 import { getRelationshipTypesForEntityType } from '../../../../utils/Relation';
+
+// Relationship types listed by the Observables view, also counted by the knowledge bar (#19499)
+export const REGION_OBSERVABLES_RELATIONSHIP_TYPES = ['related-to', 'located-at'];
 
 const regionKnowledgeFragment = graphql`
   fragment RegionKnowledge_region on Region {
@@ -36,10 +39,7 @@ const RegionKnowledgeComponent = ({
         <Route
           path="/relations/:relationId"
           element={(
-            <StixCoreRelationship
-              entityId={region.id}
-              paddingRight={true}
-            />
+            <StixCoreRelationship />
           )}
         />
         <Route
@@ -283,7 +283,7 @@ const RegionKnowledgeComponent = ({
             <EntityStixCoreRelationships
               key={location.pathname}
               entityId={region.id}
-              relationshipTypes={['related-to', 'located-at']}
+              relationshipTypes={REGION_OBSERVABLES_RELATIONSHIP_TYPES}
               stixCoreObjectTypes={['Stix-Cyber-Observable']}
               entityLink={link}
               allDirections={true}

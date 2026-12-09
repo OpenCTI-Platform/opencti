@@ -1,35 +1,36 @@
-import IconButton from '@common/button/IconButton';
-import { OPEN_BAR_WIDTH, SMALL_BAR_WIDTH } from '@components/nav/LeftBar';
-import { AccountCircleOutlined, AlarmOnOutlined, NotificationsOutlined } from '@mui/icons-material';
-import { alpha, Badge, Divider, Stack } from '@mui/material';
+import { OPEN_BAR_WIDTH, SMALL_BAR_WIDTH } from '@components/nav/navBarConstants';
+import { AccountCircleOutlined, CampaignOutlined, NotificationsOutlined } from '@mui/icons-material';
 import AppBar from '@mui/material/AppBar';
-import Menu from '@mui/material/Menu';
-import MenuItem from '@mui/material/MenuItem';
-import Toolbar from '@mui/material/Toolbar';
-import Tooltip from '@mui/material/Tooltip';
-import { useTheme } from '@mui/styles';
-import makeStyles from '@mui/styles/makeStyles';
+import { Header, HeaderGroup, IconButton, Menu, MenuContent, MenuItem, MenuTrigger, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { useTheme } from '@mui/material/styles';
 import React, { FunctionComponent, useCallback, useEffect, useMemo, useState } from 'react';
 import { graphql, PreloadedQuery, usePreloadedQuery, useSubscription } from 'react-relay';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { usePage } from 'use-analytics';
 import { useFormatter } from '../../../components/i18n';
 import ItemBoolean from '../../../components/ItemBoolean';
 import SearchInput from '../../../components/SearchInput';
 import type { Theme } from '../../../components/Theme';
 import UploadImport from '../../../components/UploadImport';
-import { APP_BASE_PATH, MESSAGING$, requestSubscription } from '../../../relay/environment';
+import { APP_BASE_PATH, fetchQuery, MESSAGING$, requestSubscription } from '../../../relay/environment';
 import { isFilterGroupNotEmpty } from '../../../utils/filters/filtersUtils';
 import useAuth from '../../../utils/hooks/useAuth';
 import useDraftContext from '../../../utils/hooks/useDraftContext';
 import useEnterpriseEdition from '../../../utils/hooks/useEnterpriseEdition';
-import useGranted, { KNOWLEDGE, KNOWLEDGE_KNASKIMPORT } from '../../../utils/hooks/useGranted';
+import useGranted, { KNOWLEDGE, KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE } from '../../../utils/hooks/useGranted';
 import useQueryLoading from '../../../utils/hooks/useQueryLoading';
-import { decodeSearchKeyword, handleSearchByFilter, handleSearchByKeyword } from '../../../utils/SearchUtils';
+import { decodeSearchKeyword, handleSearchByFilter, handleSearchByKeyword, isAnId } from '../../../utils/SearchUtils';
+import { useComputeLink } from '../../../utils/hooks/useAppData';
+import { stixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery } from '../StixObjectOrStixRelationship';
+import { StixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery$data } from '../__generated__/StixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery.graphql';
 import Security from '../../../utils/Security';
 import FeedbackCreation from '../cases/feedbacks/FeedbackCreation';
 import AskArianeButton from '../chatbox/AskArianeButton';
 import CtemCommandCenterButton from '../chatbox/CtemCommandCenterButton';
+import { newsFeedEntry, notificationCenterEntry, profileEntry } from '../profile/ProfileMenu.entries';
+import useVisibleEntries from '../common/menus/useVisibleEntries';
+import { ariaKeyShortcuts, formatSearchShortcut, TOP_BAR_SEARCH_ID } from '../../../utils/searchShortcut';
+import useFocusSearchShortcut from './useFocusSearchShortcut';
 import { CGUStatus } from '../settings/Experience';
 import { useSettingsMessagesBannerHeight } from '../settings/settings_messages/SettingsMessagesBanner';
 import useTopBanner from '../../../utils/hooks/useTopBanner';
@@ -38,21 +39,8 @@ import { TopBarNewsFeedNumberSubscription$data } from './__generated__/TopBarNew
 import { TopBarQuery } from './__generated__/TopBarQuery.graphql';
 import { THEME_DARK_DEFAULT_BACKGROUND } from '../../../components/ThemeDark';
 import { useAINLQ } from '../common/ai/AINLQ';
-
-// Deprecated - https://mui.com/system/styles/basics/
-// Do not use it for new code.
-const useStyles = makeStyles<Theme>((theme) => ({
-  appBar: {
-    zIndex: theme.zIndex.drawer - 1,
-    background: 0,
-    backgroundColor: theme.palette.background.nav,
-    paddingTop: theme.spacing(0.2),
-    borderLeft: 0,
-    borderRight: 0,
-    borderTop: 0,
-    color: theme.palette.text?.primary,
-  },
-}));
+import TopBarIconLink from './TopBarIconLink';
+import { TOP_BAR_SEARCH_MAX_WIDTH, TOP_BAR_SEARCH_MIN_WIDTH } from './topBarConstants';
 
 const topBarNotificationNumberSubscription = graphql`
   subscription TopBarNotificationNumberSubscription {
@@ -86,6 +74,7 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
 }) => {
   const theme = useTheme<Theme>();
   const navigate = useNavigate();
+  const computeLink = useComputeLink();
   const location = useLocation();
   const isEnterpriseEdition = useEnterpriseEdition();
   const { t_i18n } = useFormatter();
@@ -100,7 +89,11 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
   } = useAuth();
   const isAllNewsFeedUnsubscribed = me.unsubscribed_news_feed_types?.includes('*') ?? false;
   const draftContext = useDraftContext();
+  const visibleIcons = useVisibleEntries([notificationCenterEntry, newsFeedEntry]);
+  const searchShortcut = useFocusSearchShortcut();
   const hasKnowledgeAccess = useGranted([KNOWLEDGE]);
+  const showAiCluster = hasKnowledgeAccess
+    && filigran_chatbot_ai_cgu_status !== CGUStatus.disabled;
   const settingsMessagesBannerHeight = useSettingsMessagesBannerHeight();
   const { height: topBannerHeight } = useTopBanner();
   const [notificationsNumber, setNotificationsNumber] = useState<null | number>(
@@ -129,7 +122,6 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
     ? (newsFeedsNumberFromSub !== null ? newsFeedsNumberFromSub : (data.myUnreadNewsFeedsCount ?? 0))
     : 0;
   const isNewNewsFeed = newsFeedCount > 0;
-  const hasUnread = isNewNotification || isNewNewsFeed;
   const subConfig = useMemo(
     () => ({
       subscription: topBarNotificationNumberSubscription,
@@ -165,10 +157,7 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
   useEffect(() => {
     page();
   }, [location.pathname]);
-  const [menuOpen, setMenuOpen] = useState<{
-    open: boolean;
-    anchorEl: HTMLButtonElement | null;
-  }>({ open: false, anchorEl: null });
+  const [menuOpen, setMenuOpen] = useState(false);
   const [openDrawer, setOpenDrawer] = useState(false);
 
   const { search: nlqSearch, isLoading: isNLQLoading } = useAINLQ({
@@ -191,22 +180,29 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
     onError: (msg) => MESSAGING$.notifyError(msg),
   });
 
-  const handleOpenMenu = (
-    event: React.MouseEvent<HTMLButtonElement, MouseEvent>,
-  ) => {
-    event.preventDefault();
-    setMenuOpen({ open: true, anchorEl: event.currentTarget });
-  };
   const handleCloseMenu = () => {
-    setMenuOpen({ open: false, anchorEl: null });
+    setMenuOpen(false);
   };
 
-  const handleSearch = (searchKeyword: string, askAI = false, agentSlug?: string) => {
+  const handleSearch = async (searchKeyword: string, askAI = false, agentSlug?: string, openPage?: (path: string) => void) => {
     if (askAI && isEnterpriseEdition) {
       nlqSearch(searchKeyword, agentSlug);
-    } else {
-      handleSearchByKeyword(searchKeyword, 'knowledge', navigate);
+      return;
     }
+    // An id is opened directly when found (exact match), otherwise it is searched as any keyword
+    const id = searchKeyword.trim();
+    if (openPage && isAnId(id)) {
+      const data = await fetchQuery(stixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery, { id })
+        .toPromise()
+        .catch(() => null) as StixObjectOrStixRelationshipStixObjectOrStixRelationshipQuery$data | null;
+      const node = data?.stixObjectOrStixRelationship;
+      const link = node ? computeLink(node) : undefined;
+      if (link) {
+        openPage(link);
+        return;
+      }
+    }
+    handleSearchByKeyword(searchKeyword, 'knowledge', navigate);
   };
   const handleOpenDrawer = () => {
     setOpenDrawer(true);
@@ -220,156 +216,167 @@ const TopBarComponent: FunctionComponent<TopBarProps> = ({
   // global search keyword
   const keyword = decodeSearchKeyword(location.pathname.match(/(?:\/dashboard\/search\/(?:knowledge|files)\/(.*))/)?.[1] ?? '');
 
-  const getAppTopBarGradient = (): string => {
-    const defaultGradientDark = `${alpha(THEME_DARK_DEFAULT_BACKGROUND, 0.9)} 0%, ${alpha(theme.palette.designSystem.background.bg1, 0.9)}`;
+  // Stops stay OPAQUE: the library's Header carries the glass itself, a ::before layer at
+  // Figma's 94% over a 4px backdrop blur.
+  const getAppTopBarGradient = (): { start: string; end: string } => {
     if (theme.palette.background.gradient?.start && theme.palette.background.gradient?.end) {
-      return `${alpha(theme.palette.background.gradient.start, 0.9)} 0%, ${alpha(theme.palette.background.gradient.end, 0.9)}`;
+      return {
+        start: theme.palette.background.gradient.start,
+        end: theme.palette.background.gradient.end,
+      };
     }
-    return defaultGradientDark;
+    return {
+      start: THEME_DARK_DEFAULT_BACKGROUND,
+      end: theme.palette.designSystem.background.bg1,
+    };
   };
 
   const appBarGradient = getAppTopBarGradient();
 
   return (
-    <AppBar
-      position="fixed"
-      elevation={0}
-      sx={{
-        marginLeft: navOpen ? `${OPEN_BAR_WIDTH}px` : `${SMALL_BAR_WIDTH}px`,
-        width: navOpen ? `calc(100% - ${OPEN_BAR_WIDTH}px)` : `calc(100% - ${SMALL_BAR_WIDTH}px)`,
-        backgroundColor: 'transparent',
-        backdropFilter: 'blur(4px)',
-      }}
-    >
-      {/* Header and Footer Banners containing classification level of system */}
-      <Toolbar
+    // Radix tooltips need a provider in scope; scoped to this bar, not the whole app.
+    <>
+      <Header
+        // FDS-WORKAROUND #14: bar positioned product-side, `fullWidth={false}` with it — see fds-migration/LIBRARY-FEEDBACK.md #14
+        fullWidth={false}
         style={{
-          alignItems: 'center',
-          marginTop: bannerHeightNumber + settingsMessagesBannerHeight + topBannerHeight,
-          height: '100%',
-          minHeight: 68,
-          paddingLeft: theme.spacing(3),
-          paddingRight: theme.spacing(3),
-          display: 'flex',
-          justifyContent: 'space-between',
-          background: `linear-gradient(90deg, ${appBarGradient} 100%)`,
-        }}
+          position: 'fixed',
+          top: bannerHeightNumber + settingsMessagesBannerHeight + topBannerHeight,
+          left: navOpen ? OPEN_BAR_WIDTH : SMALL_BAR_WIDTH,
+          right: 0,
+          zIndex: theme.zIndex.appBar,
+          // FDS-WORKAROUND #15: re-declare the assembled gradient on the element — see fds-migration/LIBRARY-FEEDBACK.md #15
+          '--gradient-default': `linear-gradient(90deg, ${appBarGradient.start} 0%, ${appBarGradient.end} 100%)`,
+        } as React.CSSProperties}
       >
-        {hasKnowledgeAccess && (
+        <HeaderGroup
+          // `grow` caps below this bar's ceiling — see fds-migration/LIBRARY-FEEDBACK.md #17.
+          // NOT `HeaderSearch` (LIBRARY-FEEDBACK.md #54) — see fds-migration/MIGRATION-DECISIONS.md#topbar-search-not-headersearch
+          grow="unbounded"
+          style={{
+            minWidth: TOP_BAR_SEARCH_MIN_WIDTH,
+            maxWidth: TOP_BAR_SEARCH_MAX_WIDTH,
+          }}
+        >
           <SearchInput
             onSubmit={handleSearch}
             keyword={keyword}
             variant="topBar"
-            placeholder={`${t_i18n('Search the platform')}...`}
+            // Without the knowledge capability, the field still finds the pages the user can open
+            pagesOnly={!hasKnowledgeAccess}
+            placeholder={searchShortcut
+              ? t_i18n('Type {shortcut} to search', { values: { shortcut: formatSearchShortcut(searchShortcut) } })
+              : `${t_i18n('Search the platform')}...`}
+            // Target of the shortcut, which the field announces to assistive technologies as well
+            id={TOP_BAR_SEARCH_ID}
+            aria-keyshortcuts={searchShortcut ? ariaKeyShortcuts(searchShortcut) : undefined}
             isNLQLoading={isNLQLoading}
           />
-        )}
-        <div>
-          <Stack direction="row" gap={1} alignItems="center">
-            <Security needs={[KNOWLEDGE]}>
-              <>
-                {
-                  filigran_chatbot_ai_cgu_status !== CGUStatus.disabled && (
-                    <>
-                      <AskArianeButton />
-                      <CtemCommandCenterButton />
-                      {/* Discrete full-height separator between the AI (XTM One)
-                          actions and the standard platform actions. */}
-                      <Divider orientation="vertical" flexItem sx={{ mx: 1.5 }} />
-                    </>
-                  )
-                }
-              </>
-            </Security>
+        </HeaderGroup>
+        <HeaderGroup>
+          <Security needs={[KNOWLEDGE]}>
+            <>
+              {
+                filigran_chatbot_ai_cgu_status !== CGUStatus.disabled && (
+                  <>
+                    <AskArianeButton />
+                    <CtemCommandCenterButton />
+                  </>
+                )
+              }
+            </>
+          </Security>
+          <HeaderGroup separatorBefore={showAiCluster}>
             {!draftContext && (
               <Security needs={[KNOWLEDGE]}>
                 <>
                   {ee.license_type === 'nfr' && <ItemBoolean label="EE DEV LICENSE" status={false} />}
-                  <Security needs={[KNOWLEDGE_KNASKIMPORT]} capabilitiesInDraft={[KNOWLEDGE_KNASKIMPORT]}>
+                  <Security needs={[KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE]} capabilitiesInDraft={[KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE]}>
                     <UploadImport
                       variant="icon"
                       fontSize="medium"
                       size="default"
                     />
                   </Security>
-                  <Tooltip title={t_i18n('Triggers')}>
-                    <IconButton
-                      aria-haspopup="true"
-                      size="default"
-                      component={Link}
-                      to="/dashboard/profile/triggers"
-                      selected={location.pathname === '/dashboard/profile/triggers'}
-                    >
-                      <AlarmOnOutlined fontSize="medium" />
-                    </IconButton>
-                  </Tooltip>
-                  <Tooltip title={t_i18n('Notifications')}>
-                    <IconButton
-                      aria-haspopup="true"
-                      size="default"
-                      component={Link}
-                      to="/dashboard/profile/notifications/alerts"
-                      selected={location.pathname.startsWith('/dashboard/profile/notifications')}
-                    >
-                      <Badge
-                        color="secondary"
-                        variant="dot"
-                        invisible={!hasUnread}
-                      >
-                        <NotificationsOutlined fontSize="medium" />
-                      </Badge>
-                    </IconButton>
-                  </Tooltip>
+                  {/* Same entries, so same rules, as the pages, the left bar and the pages search. */}
+                  {visibleIcons.includes(notificationCenterEntry) && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <TopBarIconLink
+                          aria-label={t_i18n('Notification Center')}
+                          to={notificationCenterEntry.path}
+                          active={location.pathname.startsWith(notificationCenterEntry.path)}
+                          icon={<NotificationsOutlined fontSize="medium" />}
+                          // Marks the control, never the glyph: the glyph sits in an aria-hidden
+                          // span, where the badge's description reaches nobody.
+                          badge={{
+                            content: notificationsNumber ?? 0,
+                            dot: true,
+                            invisible: !isNewNotification,
+                            accessibleText: `${notificationsNumber} ${t_i18n('unread')}`,
+                          }}
+                        />
+                      </TooltipTrigger>
+                      <TooltipContent>{t_i18n('Notification Center')}</TooltipContent>
+                    </Tooltip>
+                  )}
+                  {visibleIcons.includes(newsFeedEntry) && (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <TopBarIconLink
+                          aria-label={t_i18n('News Feed')}
+                          to={newsFeedEntry.path}
+                          active={location.pathname.startsWith(newsFeedEntry.path)}
+                          icon={<CampaignOutlined fontSize="medium" />}
+                          // Marks the control, never the glyph: the glyph sits in an aria-hidden
+                          // span, where the badge's description reaches nobody.
+                          badge={{
+                            content: newsFeedCount ?? 0,
+                            dot: true,
+                            invisible: !isNewNewsFeed,
+                            accessibleText: `${newsFeedCount} ${t_i18n('unread')}`,
+                          }}
+                        />
+                      </TooltipTrigger>
+                      <TooltipContent>{t_i18n('News Feed')}</TooltipContent>
+                    </Tooltip>
+                  )}
                 </>
               </Security>
             )}
-            <IconButton
-              aria-owns={menuOpen.open ? 'menu-appbar' : undefined}
-              size="default"
-              aria-haspopup="true"
-              aria-label={t_i18n('Profile')}
-              id="profile-menu-button"
-              onClick={handleOpenMenu}
-              selected={location.pathname === '/dashboard/profile/me'}
-            >
-              <AccountCircleOutlined fontSize="medium" />
-            </IconButton>
-            <Menu
-              id="menu-appbar"
-              anchorEl={menuOpen.anchorEl}
-              open={menuOpen.open}
-              onClose={handleCloseMenu}
-            >
-              <MenuItem
-                component={Link}
-                to="/dashboard/profile"
-                onClick={handleCloseMenu}
-              >
-                {t_i18n('Profile')}
-              </MenuItem>
-              <MenuItem onClick={handleOpenDrawer}>{t_i18n('Feedback')}</MenuItem>
-              <MenuItem
-                component="a"
-                href={`${APP_BASE_PATH}/logout`}
-                rel="noreferrer"
-              >
-                {t_i18n('Logout')}
-              </MenuItem>
+            <Menu open={menuOpen} onOpenChange={setMenuOpen}>
+              <MenuTrigger asChild>
+                <IconButton
+                  priority="tertiary"
+                  aria-label={t_i18n('Profile')}
+                  id="profile-menu-button"
+                  active={location.pathname === profileEntry.path}
+                  icon={<AccountCircleOutlined fontSize="medium" />}
+                />
+              </MenuTrigger>
+              <MenuContent align="end">
+                <MenuItem asChild onSelect={handleCloseMenu}>
+                  <Link to="/dashboard/profile">{t_i18n('Profile')}</Link>
+                </MenuItem>
+                <MenuItem onSelect={handleOpenDrawer}>{t_i18n('Feedback')}</MenuItem>
+                <MenuItem asChild onSelect={handleCloseMenu}>
+                  <a href={`${APP_BASE_PATH}/logout`} rel="noreferrer">{t_i18n('Logout')}</a>
+                </MenuItem>
+              </MenuContent>
             </Menu>
-          </Stack>
-        </div>
-      </Toolbar>
+          </HeaderGroup>
+        </HeaderGroup>
+      </Header>
       <FeedbackCreation
         openDrawer={openDrawer}
         handleCloseDrawer={handleCloseDrawer}
       />
-    </AppBar>
+    </>
   );
 };
 
 const TopBar: FunctionComponent<Omit<TopBarProps, 'queryRef'>> = () => {
   const queryRef = useQueryLoading<TopBarQuery>(topBarQuery, {});
-  const classes = useStyles();
   return (
     <>
       {queryRef && (
@@ -377,7 +384,16 @@ const TopBar: FunctionComponent<Omit<TopBarProps, 'queryRef'>> = () => {
           fallback={(
             <AppBar
               position="fixed"
-              className={classes.appBar}
+              sx={(theme) => ({
+                zIndex: theme.zIndex.drawer - 1,
+                background: 0,
+                backgroundColor: theme.palette.background.nav,
+                paddingTop: theme.spacing(0.2),
+                borderLeft: '0',
+                borderRight: '0',
+                borderTop: '0',
+                color: theme.palette.text?.primary,
+              })}
               variant="elevation"
               elevation={1}
             />

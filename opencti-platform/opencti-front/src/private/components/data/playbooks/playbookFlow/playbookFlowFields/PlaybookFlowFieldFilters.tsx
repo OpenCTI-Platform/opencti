@@ -13,11 +13,10 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import { Box, FormControl, FormLabel } from '@mui/material';
-import FilterIconButton from '../../../../../../components/FilterIconButton';
-import Filters from '../../../../common/lists/Filters';
+import { FormControl, FormLabel } from '@mui/material';
+import FiltersWithIconButton from '../../../../../../components/filters/FiltersWithIconButton';
 import useFiltersState from '../../../../../../utils/filters/useFiltersState';
-import { stixFilters, useAvailableFilterKeysForEntityTypes } from '../../../../../../utils/filters/filtersUtils';
+import { useAvailableFilterKeysForEntityTypes, useStixFilters } from '../../../../../../utils/filters/filtersUtils';
 import { useTheme } from '@mui/material/styles';
 
 interface PlaybookFlowFieldFiltersProps {
@@ -33,6 +32,7 @@ const PlaybookFlowFieldFilters = ({
 }: PlaybookFlowFieldFiltersProps) => {
   const theme = useTheme();
   const [filters, helpers] = filtersState;
+  const stixFilters = useStixFilters();
   const availableQueryFilterKeys = useAvailableFilterKeysForEntityTypes(
     ['Stix-Core-Object', 'stix-core-relationship'],
   );
@@ -59,28 +59,17 @@ const PlaybookFlowFieldFilters = ({
   };
 
   return (
-    <FormControl sx={{ marginTop: 2 }}>
+    <FormControl fullWidth sx={{ marginTop: 2 }}>
       {label && (
         <FormLabel sx={{ fontSize: 12, marginBottom: theme.spacing(0.5) }}>
           {label}
         </FormLabel>
       )}
-      <Box sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: theme.spacing(1),
-        marginBottom: theme.spacing(1),
-      }}
-      >
-        <Filters
-          helpers={helpers}
-          availableFilterKeys={availableFilterKeys}
-          searchContext={searchContext}
-        />
-      </Box>
-      <FilterIconButton
+      <FiltersWithIconButton
         filters={filters}
         helpers={helpers}
+        availableFilterKeys={availableFilterKeys}
+        keepDeletedCustomFieldFilters
         entityTypes={entityTypes}
         searchContext={searchContext}
         redirection

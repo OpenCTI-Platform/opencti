@@ -52,6 +52,7 @@ import { getPirWithAccessCheck } from './pir-checkPirAccess';
 import { ForbiddenAccess, FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../../config/errors';
 import { ABSTRACT_STIX_REF_RELATIONSHIP, ENTITY_TYPE_CONTAINER } from '../../schema/general';
 import { addDynamicFromAndToToFilters, addFilter, extractFilterKeyValues, isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
+import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
 import {
   INSTANCE_DYNAMIC_REGARDING_OF,
   INSTANCE_REGARDING_OF,
@@ -66,7 +67,7 @@ import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 import { READ_INDEX_HISTORY } from '../../database/utils';
 import { ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY } from '../../schema/internalObject';
 import { elPaginate, type PaginateOpts } from '../../database/engine';
-import { registerConnectorQueues, unregisterConnector } from '../../database/rabbitmq';
+import { registerConnectorQueues, unregisterConnector } from '../connector/connector-rabbitmq';
 import { lockResources } from '../../lock/master-lock';
 import type { LogConnection } from '../../types/log';
 
@@ -196,6 +197,11 @@ export const findPirContainers = async (
 
 export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAddInput) => {
   await checkEnterpriseEdition(context);
+  // Pir filters are evaluated on stream events, they must be compatible with stix matching
+  await validateFilterGroupForStixMatch(context, user, input.pir_filters);
+  for (const criterion of input.pir_criteria) {
+    await validateFilterGroupForStixMatch(context, user, criterion.filters);
+  }
   // -- create Pir --
   const rescanStartDate = now() - (input.pir_rescan_days * 24 * 3600 * 1000); // rescan start date in milliseconds
   const authorized_members = input.authorized_members ?? [

@@ -24,6 +24,7 @@ import ContainerAddStixCoreObjectsInLine from './ContainerAddStixCoreObjectsInLi
 const ContainerStixDomainObjectsFragment = graphql`
     fragment ContainerStixDomainObjects_container on Container {
         id
+        entity_type
         objectMarking {
           id
           definition
@@ -64,6 +65,12 @@ const ContainerStixDomainObjectsFragment = graphql`
     }
 `;
 
+const DEFAULT_SORT_BY = 'name';
+
+// The stored sort can be absent (cleared search): page 1 must still send the same orderBy
+// as the refetch, otherwise the cursor of page 1 has fewer values than the refetch sort.
+export const resolveSortBy = (storedSortBy: string | undefined) => storedSortBy ?? DEFAULT_SORT_BY;
+
 const ContainerStixDomainObjects = ({ container, enableReferences }: {
   container: ContainerStixDomainObjects_container$key;
   enableReferences?: boolean;
@@ -87,7 +94,7 @@ const ContainerStixDomainObjects = ({ container, enableReferences }: {
     {
       filters: emptyFilterGroup,
       searchTerm: '',
-      sortBy: 'name',
+      sortBy: DEFAULT_SORT_BY,
       orderAsc: false,
       openExports: false,
     },
@@ -96,10 +103,11 @@ const ContainerStixDomainObjects = ({ container, enableReferences }: {
     numberOfElements,
     filters,
     searchTerm,
-    sortBy,
+    sortBy: storedSortBy,
     orderAsc,
     openExports,
   } = viewStorage;
+  const sortBy = resolveSortBy(storedSortBy);
 
   const userFilters = useRemoveIdAndIncorrectKeysFromFilterGroupObject(filters, ['Stix-Domain-Object']);
   const contextFilters: FilterGroup = {
@@ -204,6 +212,7 @@ const ContainerStixDomainObjects = ({ container, enableReferences }: {
         <Security needs={[KNOWLEDGE_KNUPDATE]}>
           <ContainerAddStixCoreObjectsInLine
             containerId={containerData.id}
+            containerType={containerData.entity_type}
             targetStixCoreObjectTypes={['Stix-Domain-Object']}
             paginationOptions={queryPaginationOptions}
             containerStixCoreObjects={selectWithoutInferred}

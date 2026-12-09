@@ -24,9 +24,12 @@ type IngestionCsv implements InternalObject & BasicObject {
     current_state_hash: String
     current_state_date: DateTime
     last_execution_date: DateTime
+    last_execution_status: String
+    ingestionLogs: [IngestionEntry]
     markings: [String!]
     toConfigurationExport: String!
     duplicateCsvMapper: CsvMapper!
+    ingestionHealth: IngestionHealth
 }
 
 enum IngestionCsvOrdering {
@@ -63,6 +66,7 @@ type CSVFeedAddInputFromImport {
     csvMapper: CsvMapperAddInputFromImport!
     csv_mapper_type : IngestionCsvMapperType
     scheduling_period: String
+    ssl_verify: Boolean
 }
 
 
@@ -83,6 +87,7 @@ type Query {
     ): CSVFeedAddInputFromImport! @auth(for: [INGESTION, CSVMAPPERS])
     defaultIngestionGroupCount: Int @auth(for: [INGESTION])
     userAlreadyExists(name: String!): Boolean @auth(for: [INGESTION])
+    ingestionCsvLogs(id: String!): [IngestionEntry] @auth(for: [INGESTION])
 }
 
 # Mutations

@@ -6,7 +6,13 @@ import { type ModuleDefinition, registerDefinition } from '../../schema/module';
 
 const generateInputDependencyKeys = () => {
   return Object.values(vocabularyDefinitions)
-    .flatMap(({ entity_types, fields }) => fields.map(({ key }) => ({ src: key, types: entity_types })));
+    .flatMap((definition) => definition.fields.map(({ key }) => ({
+      src: key,
+      // Read on use: some categories resolve their entity types once every module is registered.
+      get types() {
+        return definition.entity_types;
+      },
+    })));
 };
 
 const VOCABULARY_DEFINITION: ModuleDefinition<StoreEntityVocabulary, StixVocabulary> = {
@@ -31,6 +37,10 @@ const VOCABULARY_DEFINITION: ModuleDefinition<StoreEntityVocabulary, StixVocabul
     { name: 'description', label: 'Description', type: 'string', format: 'text', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
     { name: 'category', label: 'Category', type: 'string', format: 'short', mandatoryType: 'external', editDefault: true, multiple: false, upsert: true, isFilterable: true },
     { name: 'order', label: 'Order', type: 'numeric', precision: 'integer', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
+    // Optional display colour of the entry (hex), seeded for the scales that carry a meaning (criticality, exposure, environment, category)
+    { name: 'color', label: 'Color', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: false },
+    // The name of the parent entry (a system subcategory names its system category); kept on a rename of the parent entry
+    { name: 'parent_name', label: 'Parent', type: 'string', format: 'short', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
     { name: 'is_hidden', label: 'Hidden', type: 'boolean', mandatoryType: 'no', editDefault: false, multiple: false, upsert: true, isFilterable: true },
     { name: 'builtIn', label: 'Is built-in', type: 'boolean', mandatoryType: 'no', editDefault: true, multiple: false, upsert: true, isFilterable: true },
   ],

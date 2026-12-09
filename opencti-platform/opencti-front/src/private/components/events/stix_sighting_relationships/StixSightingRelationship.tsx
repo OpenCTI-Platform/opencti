@@ -1,5 +1,5 @@
 import React, { FunctionComponent, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 import { graphql } from 'react-relay';
 import Breadcrumbs from 'src/components/Breadcrumbs';
 import { useFormatter } from 'src/components/i18n';
@@ -84,6 +84,7 @@ const StixSightingRelationship: FunctionComponent<
                 />
                 <StixSightingRelationshipHeader
                   headerName={headerName}
+                  sightingId={sightingId}
                   onOpenEdit={handleOpenEdit}
                   onOpenDelete={handleOpenDelete}
                 />

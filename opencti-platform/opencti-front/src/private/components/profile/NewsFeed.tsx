@@ -1,12 +1,11 @@
 import { NewsFeedLine_node$data } from '@components/profile/__generated__/NewsFeedLine_node.graphql';
 import { NewsFeedLines_data$data } from '@components/profile/__generated__/NewsFeedLines_data.graphql';
 import { NewsFeedLinesPaginationQuery, NewsFeedLinesPaginationQuery$variables } from '@components/profile/__generated__/NewsFeedLinesPaginationQuery.graphql';
-import { Alert, IconButton, Stack, Tooltip } from '@mui/material';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import { OpenInNewOutlined } from '@mui/icons-material';
+import IconButton from '@common/button/IconButton';
 import React, { FunctionComponent, Suspense, useCallback, useEffect, useMemo } from 'react';
 import { graphql, PreloadedQuery, useMutation, useSubscription } from 'react-relay';
-import { Link } from 'react-router-dom';
-import Tag from '../../../components/common/tag/Tag';
 import DataTable from '../../../components/dataGrid/DataTable';
 import { DataTableProps } from '../../../components/dataGrid/dataTableTypes';
 import { defaultRender } from '../../../components/dataGrid/dataTableUtils';
@@ -18,9 +17,9 @@ import useAuth from '../../../utils/hooks/useAuth';
 import { UseLocalStorageHelpers, usePaginationLocalStorage } from '../../../utils/hooks/useLocalStorage';
 import { UsePreloadedPaginationFragment } from '../../../utils/hooks/usePreloadedPaginationFragment';
 import { useQueryLoadingWithLoadQuery } from '../../../utils/hooks/useQueryLoading';
-import useChipOverflow from '../integrations/catalog/components/card/usecases/useChipOverflow';
+import NewsFeedTags from './NewsFeedTags';
 import { useXTMHubResourceLink } from '../../../utils/hooks/useXTMHubResourceLink';
-import { getNewsFeedIcon, isKnownNewsFeedType } from '../../../utils/NewsFeed';
+import { getNewsFeedIcon, isKnownNewsFeedType, NEWS_FEED_BLOG_POST_TYPE, NEWS_FEED_GITHUB_RELEASE_TYPE } from '../../../utils/NewsFeed';
 
 const LOCAL_STORAGE_KEY = 'newsFeed';
 
@@ -122,51 +121,10 @@ const newsFeedItemDeletedSubscription = graphql`
 `;
 
 const markAllNewsFeedItemsAsReadMutation = graphql`
-  mutation NewsFeedMarkAllAsReadMutation {
-    markAllNewsFeedItemsAsRead
+  mutation NewsFeedMarkAllAsReadMutation($category: NewsFeedCategory) {
+    markAllNewsFeedItemsAsRead(category: $category)
   }
 `;
-
-const TagsCell: FunctionComponent<{ tags: readonly (string | null | undefined)[] }> = ({ tags }) => {
-  const tagValues = tags.filter(Boolean) as string[];
-  const { containerRef, chipRefs, visibleCount, shouldTruncate } = useChipOverflow(tagValues);
-  const hiddenCount = tagValues.length - visibleCount;
-
-  return (
-    <div
-      ref={containerRef}
-      style={{ display: 'flex', flexWrap: 'nowrap', alignItems: 'center', overflow: 'hidden', width: '100%', position: 'relative', gap: 4, height: 20 }}
-    >
-      {/* Hidden measurement row */}
-      <Stack direction="row" position="absolute" visibility="hidden" gap={0.5}>
-        {tagValues.map((tag, index) => (
-          <div
-            key={tag}
-            ref={(el) => {
-              chipRefs.current[index] = el;
-            }}
-          >
-            <Tag label={tag} />
-          </div>
-        ))}
-      </Stack>
-
-      {/* Visible tags + overflow tag in the same row */}
-      <Stack direction="row" gap={0.5} overflow="hidden" alignItems="center">
-        {tagValues.slice(0, visibleCount).map((tag) => (
-          <Tag key={tag} label={tag.toLowerCase()} />
-        ))}
-        {shouldTruncate && hiddenCount > 0 && (
-          <Tag
-            label={`+${hiddenCount}`}
-            tooltipTitle={tagValues.slice(visibleCount).map((tag) => tag.toLowerCase()).join(', ')}
-            sx={{ flexShrink: 0, width: 'fit-content' }}
-          />
-        )}
-      </Stack>
-    </div>
-  );
-};
 
 const NewsFeedLineActions: FunctionComponent<{ data: NewsFeedLine_node$data }> = ({ data }) => {
   const { t_i18n } = useFormatter();
@@ -177,16 +135,23 @@ const NewsFeedLineActions: FunctionComponent<{ data: NewsFeedLine_node$data }> =
   if (!href) return null;
 
   return (
-    <Tooltip title={t_i18n('Open in XTM Hub')}>
-      <IconButton
-        component="a"
-        href={href}
-        target="_blank"
-        rel="noopener noreferrer"
-        onClick={(e: React.MouseEvent) => e.stopPropagation()}
-      >
-        <OpenInNewOutlined fontSize="small" color="primary" />
-      </IconButton>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span style={{ display: 'inline-flex' }}>
+          <IconButton
+            component="a"
+            href={href}
+            target="_blank"
+            rel="noopener noreferrer"
+            size="small"
+            aria-label={t_i18n('Open in XTM Hub')}
+            onClick={(e: React.MouseEvent) => e.stopPropagation()}
+          >
+            <OpenInNewOutlined fontSize="small" color="primary" />
+          </IconButton>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{t_i18n('Open in XTM Hub')}</TooltipContent>
     </Tooltip>
   );
 };
@@ -196,16 +161,32 @@ interface NewsFeedComponentProps {
   helpers: UseLocalStorageHelpers;
   contextFilters: FilterGroup;
   onNewItem: () => void;
+  markBlogPostsAsRead: boolean;
+  markGitHubReleasesAsRead: boolean;
 }
 
-const NewsFeedComponent: FunctionComponent<NewsFeedComponentProps> = ({ queryRef, helpers, contextFilters, onNewItem }) => {
+const NewsFeedComponent: FunctionComponent<NewsFeedComponentProps> = ({
+  queryRef,
+  helpers,
+  contextFilters,
+  onNewItem,
+  markBlogPostsAsRead,
+  markGitHubReleasesAsRead,
+}) => {
   const { t_i18n } = useFormatter();
 
   const [commitMarkAllAsRead] = useMutation(markAllNewsFeedItemsAsReadMutation);
 
   useEffect(() => {
-    commitMarkAllAsRead({ variables: {} });
-  }, [commitMarkAllAsRead]);
+    commitMarkAllAsRead({ variables: { category: 'RESOURCE' } });
+    // Without their own tab, nothing else can mark these items as read: do it here, so the badge cannot stay on.
+    if (markBlogPostsAsRead) {
+      commitMarkAllAsRead({ variables: { category: 'BLOG_POST' } });
+    }
+    if (markGitHubReleasesAsRead) {
+      commitMarkAllAsRead({ variables: { category: 'GITHUB_RELEASE' } });
+    }
+  }, [commitMarkAllAsRead, markBlogPostsAsRead, markGitHubReleasesAsRead]);
 
   const subConfig = useMemo(() => ({
     subscription: newsFeedItemSubscription,
@@ -236,8 +217,11 @@ const NewsFeedComponent: FunctionComponent<NewsFeedComponentProps> = ({ queryRef
       isSortable: true,
       render: ({ title }: NewsFeedLine_node$data) => (
         <div style={{ height: 20, fontSize: 13, float: 'left', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', paddingRight: 10 }}>
-          <Tooltip title={title ?? ''}>
-            <span>{title ?? ''}</span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span>{title ?? ''}</span>
+            </TooltipTrigger>
+            <TooltipContent>{title ?? ''}</TooltipContent>
           </Tooltip>
         </div>
       ),
@@ -247,7 +231,7 @@ const NewsFeedComponent: FunctionComponent<NewsFeedComponentProps> = ({ queryRef
       label: 'Original creation date',
       percentWidth: 20,
       isSortable: true,
-      render: ({ creation_date }: NewsFeedLine_node$data, item) => defaultRender(item.fldt(creation_date)),
+      render: ({ creation_date }: NewsFeedLine_node$data, item) => defaultRender(item.ftdt(creation_date, 'long')),
     },
     tags: {
       id: 'tags',
@@ -255,7 +239,7 @@ const NewsFeedComponent: FunctionComponent<NewsFeedComponentProps> = ({ queryRef
       percentWidth: 25,
       isSortable: false,
       render: ({ tags }: NewsFeedLine_node$data) => (
-        <TagsCell tags={tags ?? []} />
+        <NewsFeedTags tags={tags ?? []} lowercase />
       ),
     },
   };
@@ -270,12 +254,6 @@ const NewsFeedComponent: FunctionComponent<NewsFeedComponentProps> = ({ queryRef
 
   return (
     <div>
-      <Alert severity="info" style={{ marginBottom: 16, backgroundColor: 'transparent', border: '1px solid #1976d2' }}>
-        {t_i18n('Want to control which news appear here?')}{' '}
-        <strong>{t_i18n('Manage your News Feed preferences')}</strong>{' '}
-        {t_i18n('in your')}{' '}
-        <Link to="/dashboard/profile/me">{t_i18n('profile settings')}</Link>.
-      </Alert>
       <DataTable
         storageKey={LOCAL_STORAGE_KEY}
         initialValues={newsFeedInitialValues}
@@ -297,7 +275,14 @@ const NewsFeedComponent: FunctionComponent<NewsFeedComponentProps> = ({ queryRef
   );
 };
 
-const NewsFeed: FunctionComponent = () => {
+interface NewsFeedProps {
+  // true when the blogpost tab is not available: this tab then also marks the blogposts as read.
+  markBlogPostsAsRead?: boolean;
+  // true when the last releases tab is not available: this tab then also marks the GitHub releases as read.
+  markGitHubReleasesAsRead?: boolean;
+}
+
+const NewsFeed: FunctionComponent<NewsFeedProps> = ({ markBlogPostsAsRead = false, markGitHubReleasesAsRead = false }) => {
   const { me } = useAuth();
 
   const {
@@ -325,6 +310,19 @@ const NewsFeed: FunctionComponent = () => {
         operator: 'eq',
         mode: 'or',
       },
+      // the blogposts have their own tab
+      {
+        key: 'news_feed_type',
+        values: [NEWS_FEED_BLOG_POST_TYPE],
+        operator: 'not_eq',
+        mode: 'and',
+      },
+      {
+        key: 'news_feed_type',
+        values: [NEWS_FEED_GITHUB_RELEASE_TYPE],
+        operator: 'not_eq',
+        mode: 'and',
+      },
     ],
     filterGroups: userFilters && isFilterGroupNotEmpty(userFilters) ? [userFilters] : [],
   };
@@ -350,6 +348,8 @@ const NewsFeed: FunctionComponent = () => {
         helpers={helpers}
         contextFilters={contextFilters}
         onNewItem={handleNewItem}
+        markBlogPostsAsRead={markBlogPostsAsRead}
+        markGitHubReleasesAsRead={markGitHubReleasesAsRead}
       />
     </Suspense>
   ) : (

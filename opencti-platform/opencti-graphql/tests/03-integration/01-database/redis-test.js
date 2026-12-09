@@ -9,9 +9,13 @@ import {
   getClientBase,
   getLastPlaybookExecutions,
   getRedisVersion,
+  INGESTION_LOG_TTL,
+  killSession,
   lockResource,
   PLAYBOOK_EXECUTIONS_MAX_LENGTH,
   CACHE_RESET_TOPIC,
+  createRedisClient,
+  initializeRedisClients,
   publishCacheResetEvent,
   pubSubSubscription,
   redisAddIngestionHistory,
@@ -21,18 +25,24 @@ import {
   redisGetIngestionHistory,
   redisGetIngestionLogHistory,
   redisGetTelemetry,
+  redisDeleteXtmAgentResponse,
   redisGetXtmAgentResponse,
   redisInit,
   redisPushIngestionLog,
   redisPlaybookUpdate,
   redisSetForgotPasswordOtp,
+  setSession,
   redisSetTelemetryAdd,
   redisSetXtmAgentResponse,
   setEditContext,
+  shutdownRedisClients,
 } from '../../../src/database/redis';
+import conf, { REDIS_PREFIX } from '../../../src/config/conf';
 import { OPENCTI_ADMIN_UUID } from '../../../src/schema/general';
+import { awaitUntilCondition } from '../../utils/testQueryHelper';
 
 const ingestionHistoryKey = (feedId) => `ingestion-${feedId}-history`;
+const ingestionLogKey = (feedId) => `ingestion-log-${feedId}-history`;
 
 describe('Redis basic and utils', () => {
   it('should redis in correct version', async () => {
@@ -88,7 +98,19 @@ describe('Redis basic and utils', () => {
       setTimeout(() => resolve(), (testTTL + 1) * 1000);
     });
     const expired = await redisGetForgotPasswordOtp(id);
-    expect(expired.hashedOtp).toBeUndefined();
+    expect(expired).toBeNull();
+  });
+});
+
+describe('Redis sessions', () => {
+  it('should tell only one of concurrent kills that it deleted the session', async () => {
+    const sessionKey = `sess:${uuid()}`;
+    await setSession(sessionKey, { user: { id: 'user-id' } }, 60);
+
+    const kills = await Promise.all([killSession(sessionKey), killSession(sessionKey), killSession(sessionKey)]);
+
+    expect(kills.filter((kill) => kill.deleted)).toHaveLength(1);
+    expect(await killSession(sessionKey)).toMatchObject({ sessionId: sessionKey, deleted: false });
   });
 });
 
@@ -188,6 +210,22 @@ describe('Redis XTM agent response cache', () => {
     expect(cached).not.toBeNull();
     expect(cached.content).toEqual('<p>Agent summary</p>');
     expect(cached.cached_at).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('should evict a cached agent response on demand', async () => {
+    // Used to drop an approval notice cached by an earlier build: the write guard
+    // in the proxy cannot reach an entry Redis already holds.
+    const cacheKey = `agent-cache-evict-${uuid()}`;
+    await redisSetXtmAgentResponse(cacheKey, 'I need approval before running: opencti_delete_entity.', 60);
+    expect(await redisGetXtmAgentResponse(cacheKey)).not.toBeNull();
+
+    await redisDeleteXtmAgentResponse(cacheKey);
+
+    expect(await redisGetXtmAgentResponse(cacheKey)).toBeNull();
+  });
+
+  it('should be a no-op when evicting a key that does not exist', async () => {
+    await expect(redisDeleteXtmAgentResponse(`agent-cache-absent-${uuid()}`)).resolves.toBeUndefined();
   });
 
   it('should expire a cached agent response after the TTL elapses', async () => {
@@ -379,6 +417,20 @@ describe('Redis ingestion logs', () => {
     const logs = await redisGetIngestionLogHistory(feedId);
     expect(logs).toHaveLength(0);
   });
+
+  it('should expire a history recreated by a log pushed after its deletion', async () => {
+    const feedId = `ingestion-${uuid()}`;
+    const logEntry = { level: 'error', type: 'rss', identifier: feedId, message: 'in-flight', meta: {} };
+    await redisPushIngestionLog(feedId, logEntry);
+    await redisDeleteIngestionLogHistory(feedId);
+    // An execution still running when the feed was deleted logs its failure afterwards
+    await redisPushIngestionLog(feedId, logEntry);
+
+    const ttl = await getClientBase().ttl(ingestionLogKey(feedId));
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(INGESTION_LOG_TTL);
+    await redisDeleteIngestionLogHistory(feedId);
+  });
 });
 
 describe('Redis publishCacheResetEvent', () => {
@@ -391,13 +443,11 @@ describe('Redis publishCacheResetEvent', () => {
     try {
       await publishCacheResetEvent('User');
 
-      const timeout = 5000;
-      const start = Date.now();
-      while (!receivedEvents.some((e) => e.entityType === 'User') && Date.now() - start < timeout) {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 10);
-        });
-      }
+      await awaitUntilCondition(
+        async () => receivedEvents.some((e) => e.entityType === 'User'),
+        3000,
+        { intervalMs: 10, message: 'No cache reset event received for User' },
+      );
 
       expect(receivedEvents.length).toBeGreaterThanOrEqual(1);
       const userEvent = receivedEvents.find((e) => e.entityType === 'User');
@@ -418,22 +468,55 @@ describe('Redis publishCacheResetEvent', () => {
       await publishCacheResetEvent('User');
       await publishCacheResetEvent('Settings');
 
-      const timeout = 5000;
-      const start = Date.now();
-      while (
-        (!receivedEvents.some((e) => e.entityType === 'User') || !receivedEvents.some((e) => e.entityType === 'Settings'))
-        && Date.now() - start < timeout
-      ) {
-        await new Promise((resolve) => {
-          setTimeout(resolve, 10);
-        });
-      }
+      await awaitUntilCondition(
+        async () => receivedEvents.some((e) => e.entityType === 'User') && receivedEvents.some((e) => e.entityType === 'Settings'),
+        3000,
+        { intervalMs: 10, message: 'Cache reset events not received for both User and Settings' },
+      );
 
       expect(receivedEvents.length).toBeGreaterThanOrEqual(2);
       expect(receivedEvents.some((e) => e.entityType === 'User')).toBe(true);
       expect(receivedEvents.some((e) => e.entityType === 'Settings')).toBe(true);
     } finally {
       subscription.unsubscribe();
+    }
+  });
+});
+
+describe('Redis pub/sub with a user restricted to the namespace', () => {
+  it('should subscribe and publish with access to the channels of the namespace only', async () => {
+    const username = `pubsub-${uuid()}`;
+    const password = uuid();
+    const adminClient = await createRedisClient('acl');
+    await adminClient.call('ACL', 'SETUSER', username, 'on', `>${password}`, 'resetkeys', `~${REDIS_PREFIX}*`, 'resetchannels', `&${REDIS_PREFIX}*`, '+@all');
+    const previousUsername = conf.get('redis:username');
+    const previousPassword = conf.get('redis:password');
+    conf.set('redis:username', username);
+    conf.set('redis:password', password);
+    try {
+      shutdownRedisClients();
+      await initializeRedisClients();
+      const receivedEvents = [];
+      const subscription = await pubSubSubscription(CACHE_RESET_TOPIC, (event) => {
+        receivedEvents.push(event);
+      });
+      try {
+        await publishCacheResetEvent('User');
+        await awaitUntilCondition(
+          async () => receivedEvents.some((e) => e.entityType === 'User'),
+          3000,
+          { intervalMs: 10, message: 'No cache reset event received with the restricted user' },
+        );
+      } finally {
+        subscription.unsubscribe();
+      }
+    } finally {
+      shutdownRedisClients();
+      conf.set('redis:username', previousUsername);
+      conf.set('redis:password', previousPassword);
+      await initializeRedisClients();
+      await adminClient.call('ACL', 'DELUSER', username);
+      adminClient.disconnect();
     }
   });
 });

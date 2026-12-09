@@ -23,7 +23,8 @@ import {
 import { elCount, elFindByIds } from '../database/engine';
 import { workToExportFile } from './work';
 import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
-import { isEmptyField, isNotEmptyField, READ_INDEX_INFERRED_ENTITIES, READ_INDEX_STIX_DOMAIN_OBJECTS } from '../database/utils';
+import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
+import { isEmptyField, isNotEmptyField, READ_INDEX_INFERRED_ENTITIES, READ_INDEX_STIX_DOMAIN_OBJECTS, UPDATE_OPERATION_REMOVE } from '../database/utils';
 import {
   ENTITY_TYPE_CONTAINER_NOTE,
   ENTITY_TYPE_CONTAINER_REPORT,
@@ -33,7 +34,7 @@ import {
   isStixDomainObjectLocation,
   isStixDomainObjectThreatActor,
 } from '../schema/stixDomainObject';
-import { ABSTRACT_STIX_CYBER_OBSERVABLE, ABSTRACT_STIX_DOMAIN_OBJECT, buildRefRelationKey, INPUT_CREATED_BY, INPUT_MARKINGS } from '../schema/general';
+import { ABSTRACT_STIX_CYBER_OBSERVABLE, ABSTRACT_STIX_DOMAIN_OBJECT, buildRefRelationKey, INPUT_CREATED_BY, INPUT_MARKINGS, INPUT_OBJECTS } from '../schema/general';
 import { RELATION_CREATED_BY, RELATION_OBJECT_ASSIGNEE } from '../schema/stixRefRelationship';
 import { askEntityExport, askListExport, exportTransformFilters } from './stix';
 import { RELATION_IN_PIR } from '../schema/internalRelationship';
@@ -50,10 +51,13 @@ import { isUserHasCapability, SETTINGS_SET_ACCESSES, validateMarking } from '../
 import { editAuthorizedMembers } from '../utils/authorizedMembers';
 import { getPirWithAccessCheck } from '../modules/pir/pir-checkPirAccess';
 import { isEnterpriseEdition } from '../enterprise-edition/ee';
-import { paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
+import { paginatedForExportContext, paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
 import { ENTITY_TYPE_FINTEL_TEMPLATE } from '../modules/fintelTemplate/fintelTemplate-types';
 
 import { ENTITY_TYPE_CONTAINER_GROUPING } from '../modules/grouping/grouping-types';
+import { COVERED_ENTITIES_TYPE } from '../modules/securityCoverage/securityCoverage-domain';
+import { removeHasCoveredForRemovedEntities } from '../modules/securityCoverage/securityCoverage-utils';
+import { HAS_COVERED_TARGETS_TYPE } from '../modules/securityCoverage/securityCoverageResult/securityCoverageResult-utils';
 
 export const findStixDomainObjectPaginated = async (context, user, args) => {
   let types = [];
@@ -174,6 +178,10 @@ export const getFintelTemplates = async (context, user, stixDomainObject) => {
 };
 
 // region export
+export const stixDomainObjectsExportFiles = async (context, user, exportContext, { first }) => {
+  return paginatedForExportContext(context, user, exportContext, { first });
+};
+
 export const stixDomainObjectsExportAsk = async (context, user, args) => {
   const { exportContext, format, exportType, contentMaxMarkings, selectedIds, fileMarkings } = args;
   const { search, orderBy, orderMode, filters } = args;
@@ -307,16 +315,31 @@ const verifyGrantableGroupInput = (user, input) => {
   }
 };
 
+// The dashboard the members of an organization open on, and its preset, change the home page of everyone in it:
+// reserved to the administrators of the accesses, like the other access settings. Checked here so that every edition
+// path of an organization (organizationFieldPatch, stixDomainObjectEdit) goes through it.
+const ORGANIZATION_ACCESS_SETTINGS_KEYS = ['default_dashboard', 'default_dashboard_preset'];
+const verifyOrganizationAccessSettingsInput = (user, stixDomainObject, input) => {
+  if (stixDomainObject.entity_type !== ENTITY_TYPE_IDENTITY_ORGANIZATION) {
+    return;
+  }
+  const touchesAccessSettings = input.some(({ key }) => ORGANIZATION_ACCESS_SETTINGS_KEYS.includes(key));
+  if (touchesAccessSettings && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
+    throw ForbiddenAccess('The default dashboard of an organization is reserved to the administrators');
+  }
+};
+
 export const stixDomainObjectEditField = async (context, user, stixObjectId, input, opts = {}) => {
   const stixDomainObject = await storeLoadById(context, user, stixObjectId, ABSTRACT_STIX_DOMAIN_OBJECT);
   if (!stixDomainObject) {
     throw FunctionalError('Cannot edit the field, Stix-Domain-Object cannot be found.', { stixObjectId });
   }
   verifyGrantableGroupInput(user, input);
+  verifyOrganizationAccessSettingsInput(user, stixDomainObject, input);
   const scoreEditInput = input.find((e) => e.key === 'x_opencti_score');
   if (scoreEditInput) {
     const newScore = scoreEditInput.value[0];
-    if (newScore !== null && newScore !== undefined && newScore) {
+    if (newScore !== null && newScore !== undefined && newScore !== '') {
       checkScore(newScore);
     }
   }
@@ -334,6 +357,19 @@ export const stixDomainObjectEditField = async (context, user, stixObjectId, inp
   }
   // Start the element edition
   const { element: updatedElem } = await updateAttribute(context, user, stixObjectId, ABSTRACT_STIX_DOMAIN_OBJECT, input, opts);
+  // Objects removed from a covered container by a patch (bulk "remove from container" task, API clients)
+  // may leave the assessed scope, so the has-covered relationships of the security coverage results must follow.
+  if (COVERED_ENTITIES_TYPE.includes(stixDomainObject.entity_type)) {
+    const removedObjectIds = input
+      .filter((inputData) => inputData.key === INPUT_OBJECTS && inputData.operation === UPDATE_OPERATION_REMOVE)
+      .flatMap((inputData) => inputData.value ?? []);
+    if (removedObjectIds.length > 0) {
+      // Values can be standard ids, resolve them since has-covered relationships are indexed on internal ids.
+      // Only the types a has-covered can target are resolved (Artifact included), other removed objects are skipped.
+      const removedEntities = await elFindByIds(context, user, removedObjectIds, { type: HAS_COVERED_TARGETS_TYPE, baseData: true });
+      await removeHasCoveredForRemovedEntities(context, stixDomainObject.internal_id, removedEntities.map((entity) => entity.internal_id));
+    }
+  }
   // If indicator is score patched, we also patch the score of all observables attached to the indicator
   if (stixDomainObject.entity_type === ENTITY_TYPE_INDICATOR && input.key === 'x_opencti_score') {
     const observables = await fullEntitiesThroughRelationsToList(context, user, stixObjectId, RELATION_BASED_ON, ABSTRACT_STIX_CYBER_OBSERVABLE);

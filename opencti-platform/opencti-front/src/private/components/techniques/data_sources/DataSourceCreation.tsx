@@ -5,7 +5,10 @@ import Drawer, { DrawerControlledDialProps } from '@components/common/drawer/Dra
 import CustomFileUploader from '@components/common/files/CustomFileUploader';
 import { DataSourcesLinesPaginationQuery$variables } from '@components/techniques/__generated__/DataSourcesLinesPaginationQuery.graphql';
 import { Stack } from '@mui/material';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import { FormikConfig, FormikHelpers } from 'formik/dist/types';
 import { FunctionComponent, useEffect, useState } from 'react';
 import { graphql } from 'react-relay';
@@ -22,6 +25,7 @@ import { handleErrorInForm } from '../../../../relay/environment';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import { useDynamicSchemaCreationValidation, useIsMandatoryAttribute, yupShapeConditionalRequired } from '../../../../utils/hooks/useEntitySettings';
@@ -73,7 +77,7 @@ interface DataSourceCreationProps {
 }
 
 interface DataSourceFormProps {
-  updater: (store: RecordSourceSelectorProxy, key: string) => void;
+  updater: (store: RecordSourceSelectorProxy, key: string, response: DataSourceCreationMutation['response']['dataSourceAdd']) => void;
   onReset?: () => void;
   onCompleted?: () => void;
   inputValue?: string;
@@ -121,13 +125,13 @@ export const DataSourceCreationForm: FunctionComponent<DataSourceFormProps> = ({
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<DataSourceCreationMutation>({
     commit,
-    relayUpdater: (store) => {
+    relayUpdater: (store, response) => {
       if (updater) {
-        updater(store, 'dataSourceAdd');
+        updater(store, 'dataSourceAdd', response?.dataSourceAdd);
       }
     },
   });
@@ -145,6 +149,7 @@ export const DataSourceCreationForm: FunctionComponent<DataSourceFormProps> = ({
     const allNames = splitMultilines(values.name);
     const variables: DataSourceCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
@@ -188,6 +193,7 @@ export const DataSourceCreationForm: FunctionComponent<DataSourceFormProps> = ({
 
   return (
     <Formik<DataSourceAddInput>
+      entityType={DATA_SOURCE_TYPE}
       initialValues={initialValues}
       validationSchema={dataSourceValidator}
       validateOnChange={true}
@@ -220,7 +226,7 @@ export const DataSourceCreationForm: FunctionComponent<DataSourceFormProps> = ({
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
@@ -302,6 +308,7 @@ export const DataSourceCreationForm: FunctionComponent<DataSourceFormProps> = ({
               containerStyle={fieldSpacingContainerStyle}
               multiple={true}
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"
@@ -375,7 +382,13 @@ const DataSourceCreation: FunctionComponent<DataSourceCreationProps> = ({
         open={open}
         onClose={handleClose}
         title={(
-          <Stack direction="row" justifyContent="space-between" alignContent="center">
+          <Stack
+            direction="row"
+            sx={{
+              justifyContent: 'space-between',
+              alignContent: 'center',
+            }}
+          >
             {t_i18n('Create a data source')}
             <BulkTextModalButton onClick={() => setBulkOpen(true)} />
           </Stack>

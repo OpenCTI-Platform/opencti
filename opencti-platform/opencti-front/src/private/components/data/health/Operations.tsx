@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { graphql, useLazyLoadQuery } from 'react-relay';
 import Tooltip from '@mui/material/Tooltip';
 import Breadcrumbs from '../../../../components/Breadcrumbs';
@@ -29,12 +30,19 @@ const operationsQuery = graphql`
 `;
 
 const Operations = () => {
-  const { t_i18n, fldt } = useFormatter();
+  const { t_i18n, ftdt } = useFormatter();
 
   const { setTitle } = useConnectedDocumentModifier();
   setTitle(t_i18n('Operations | Health | Data'));
 
-  const data = useLazyLoadQuery<OperationsQuery>(operationsQuery, {});
+  const [fetchKey, setFetchKey] = useState(0);
+  const refreshOperations = () => setFetchKey((prev) => prev + 1);
+
+  const data = useLazyLoadQuery<OperationsQuery>(
+    operationsQuery,
+    {},
+    { fetchPolicy: 'store-and-network', fetchKey },
+  );
 
   const operations = data.dataSanityOperations.map((op) => ({
     id: op.identifier,
@@ -122,7 +130,7 @@ const Operations = () => {
       percentWidth: 11,
       isSortable: false,
       render: (row: OperationRow) => (
-        <>{row.last_run_date ? fldt(row.last_run_date) : '-'}</>
+        <>{row.last_run_date ? ftdt(row.last_run_date, 'long') : '-'}</>
       ),
     },
     last_execution_time: {
@@ -181,7 +189,11 @@ const Operations = () => {
         disableLineSelection={true}
         disableToolBar={true}
         actions={(row: OperationRow) => (
-          <OperationPopover operationName={row.id} />
+          <OperationPopover
+            operationName={row.id}
+            isStoppable={row.is_running || row.force_run}
+            onUpdate={refreshOperations}
+          />
         )}
       />
     </div>

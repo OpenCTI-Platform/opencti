@@ -4,10 +4,10 @@ import { INTERNAL_USERS, isBypassUser, isUserHasCapability, KNOWLEDGE_ORGANIZATI
 import { logApp } from '../config/conf';
 import { storeFileConverter, uploadToStorage } from '../database/file-storage';
 import path from 'path';
-import { computeDateFromEventId, truncate, utcDate } from './format';
+import { computeDateFromEventId, FROM_START_STR, truncate, UNTIL_END_STR, utcDate } from './format';
 import { isEmptyField, isNotEmptyField, UPDATE_OPERATION_ADD, UPDATE_OPERATION_REPLACE } from '../database/utils';
 import { hasSameSourceAlreadyUpdateThisScore, INDICATOR_DEFAULT_SCORE } from '../modules/indicator/indicator-utils';
-import { creators as creatorsAttribute, iAttributes, xOpenctiStixIds } from '../schema/attribute-definition';
+import { creators as creatorsAttribute, customFieldValues, iAttributes, xOpenctiStixIds } from '../schema/attribute-definition';
 import { generateStandardId } from '../schema/identifier';
 import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
 import { isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
@@ -21,6 +21,7 @@ import { FunctionalError } from '../config/errors';
 import { getDraftContext } from './draftContext';
 import { getDraftFilePrefix } from '../database/draft-utils';
 import { pushAll } from './arrayUtil';
+import { dateForEndAttributes, dateForLimitsAttributes, dateForStartAttributes } from '../schema/fieldDataAdapter';
 
 const ALIGN_OLDEST = 'oldest';
 const ALIGN_NEWEST = 'newest';
@@ -82,6 +83,30 @@ const buildAttributeUpdate = (isFullSync, attribute, currentData, inputData) => 
   return inputs;
 };
 
+const preserveIndicatorLifecycleAndValidityMetadata = (updatePatch, resolvedElement) => {
+  Object.assign(updatePatch, {
+    x_opencti_score: resolvedElement.x_opencti_score,
+    valid_from: resolvedElement.valid_from,
+    valid_until: resolvedElement.valid_until,
+    revoked: resolvedElement.revoked,
+    decay_base_score: resolvedElement.decay_base_score,
+    decay_base_score_date: resolvedElement.decay_base_score_date,
+    decay_applied_rule: resolvedElement.decay_applied_rule,
+    decay_next_reaction_date: resolvedElement.decay_next_reaction_date,
+    decay_exclusion_applied_rule: resolvedElement.decay_exclusion_applied_rule,
+  });
+  // Do not include decay_history in this guard to avoid accidental replace-to-empty in synchronized upsert.
+  delete updatePatch.decay_history;
+};
+
+// An input without confidence keeps the existing confidence: confidenceLevelToApply only controls the upsert
+// An element without confidence still receives one, as in a standard update
+const applyConfidenceForUpsert = (updatePatch, resolvedElement, basePatch, confidenceLevelToApply) => {
+  if (isNotEmptyField(basePatch.confidence) || isEmptyField(resolvedElement.confidence)) {
+    updatePatch.confidence = confidenceLevelToApply;
+  }
+};
+
 export const buildUpdatePatchForUpsert = (user, resolvedElement, type, basePatch, confidenceForUpsert) => {
   const updatePatch = { ...basePatch };
   const { confidenceLevelToApply, isConfidenceMatch } = confidenceForUpsert;
@@ -124,8 +149,32 @@ export const buildUpdatePatchForUpsert = (user, resolvedElement, type, basePatch
     if (isCFoUpdated || isCLoUpdated) {
       updatePatch.number_observed = resolvedElement.number_observed + updatePatch.number_observed;
     }
+    // number_seen counts observation events: accumulate on every upsert, defaulting the increment to 1
+    // (unlike number_observed which is the total count and only accumulates when the observation window changes)
+    // Like number_observed, the computed counters are then subject to the standard confidence-level upsert policy
+    // applied by generateAttributesInputsForUpsert: a lower confidence ingestion does not override existing counters
+    const incomingNumberSeen = isNotEmptyField(updatePatch.number_seen) ? updatePatch.number_seen : 1;
+    const existingNumberSeen = isNotEmptyField(resolvedElement.number_seen) ? resolvedElement.number_seen : 1;
+    updatePatch.number_seen = existingNumberSeen + incomingNumberSeen;
+    // max_distinct_count keeps the maximum number of distinct sources (users/endpoints)
+    // having observed the data at a single point in time
+    if (isNotEmptyField(updatePatch.max_distinct_count) || isNotEmptyField(resolvedElement.max_distinct_count)) {
+      updatePatch.max_distinct_count = Math.max(updatePatch.max_distinct_count ?? 0, resolvedElement.max_distinct_count ?? 0);
+    }
   }
   if (type === ENTITY_TYPE_INDICATOR) {
+    if (!isConfidenceMatch) {
+      logApp.debug(
+        '[OPENCTI][DECAY] on upsert indicator with insufficient confidence, preserve lifecycle and validity metadata',
+        {
+          elementScore: resolvedElement.x_opencti_score,
+          patchScore: updatePatch.x_opencti_score,
+        },
+      );
+      preserveIndicatorLifecycleAndValidityMetadata(updatePatch, resolvedElement);
+      applyConfidenceForUpsert(updatePatch, resolvedElement, basePatch, confidenceLevelToApply);
+      return updatePatch;
+    }
     // Guard for decay-excluded indicators: when the score is unchanged, preserve valid_until,
     // revoked and x_opencti_score. Mirrors the editField early-return in indicator-domain.ts
     // for excluded indicators (asymmetry reported in issue #16365).
@@ -214,7 +263,7 @@ export const buildUpdatePatchForUpsert = (user, resolvedElement, type, basePatch
     }
   }
   // region confidence control / upsert
-  updatePatch.confidence = confidenceLevelToApply;
+  applyConfidenceForUpsert(updatePatch, resolvedElement, basePatch, confidenceLevelToApply);
   // note that if the existing data has no confidence (null) it will still be updated below, even if isConfidenceMatch = false
   // endregion
   return updatePatch;
@@ -415,6 +464,52 @@ export const mergeUpsertInput = (elementCurrentValue, upsertValue, updatePatchIn
   return finalPatchInput;
 };
 
+// Custom field values have no id: their upsert operations are scoped to the fields they carry (field_id).
+// replace sets a field to exactly the given value, remove clears it (or only the given multi_select options),
+// add merges it (multi_select options united).
+// The bundle values of the other fields are upserted as usual, then the whole array is replaced.
+export const mergeCustomFieldValuesUpsert = (elementCurrentValue, updatePatchInput, upsertOperations) => {
+  if (updatePatchInput && updatePatchInput.operation !== UPDATE_OPERATION_ADD) {
+    return updatePatchInput;
+  }
+  const unionSelectValues = (existing, incoming) => (Array.isArray(existing?.select_values) && Array.isArray(incoming.select_values)
+    ? { ...incoming, select_values: R.uniq([...existing.select_values, ...incoming.select_values]) }
+    : incoming);
+  const valuesByFieldId = new Map((elementCurrentValue ?? []).map((v) => [v.field_id, v]));
+  const operatedFieldIds = new Set();
+  for (let i = 0; i < upsertOperations.length; i += 1) {
+    const { operation, value } = upsertOperations[i];
+    const entries = (value ?? []).filter((entry) => entry?.field_id);
+    for (let j = 0; j < entries.length; j += 1) {
+      const entry = entries[j];
+      operatedFieldIds.add(entry.field_id);
+      if (operation === 'remove') {
+        // A remove carrying select_values only removes these options of the multi_select
+        const existing = valuesByFieldId.get(entry.field_id);
+        const remainingOptions = Array.isArray(entry.select_values) && entry.select_values.length > 0 && Array.isArray(existing?.select_values)
+          ? existing.select_values.filter((option) => !entry.select_values.includes(option))
+          : [];
+        if (remainingOptions.length > 0) {
+          valuesByFieldId.set(entry.field_id, { ...existing, select_values: remainingOptions });
+        } else {
+          valuesByFieldId.delete(entry.field_id);
+        }
+      } else if (operation === 'replace') {
+        valuesByFieldId.set(entry.field_id, entry);
+      } else if (operation === 'add') {
+        valuesByFieldId.set(entry.field_id, unionSelectValues(valuesByFieldId.get(entry.field_id), entry));
+      }
+    }
+  }
+  // The upsert operations take precedence over the bundle values of the same field
+  const patchValues = (updatePatchInput?.value ?? []).filter((entry) => !operatedFieldIds.has(entry.field_id));
+  for (let i = 0; i < patchValues.length; i += 1) {
+    const entry = patchValues[i];
+    valuesByFieldId.set(entry.field_id, unionSelectValues(valuesByFieldId.get(entry.field_id), entry));
+  }
+  return { key: customFieldValues.name, operation: UPDATE_OPERATION_REPLACE, value: Array.from(valuesByFieldId.values()) };
+};
+
 /**
  * should return a merged inputs list with only one element per key
  *
@@ -444,6 +539,11 @@ export const mergeUpsertInputs = (resolvedElement, updatePatch, updatePatchInput
     const upsertOperationKey = upsertOperationsKeys[i];
     const elementCurrentValue = resolvedElement[upsertOperationKey];
     const upsertOperationValues = upsertOperationsByKeyMap.get(upsertOperationKey);
+    if (upsertOperationKey === customFieldValues.name) {
+      const mergedInput = mergeCustomFieldValuesUpsert(elementCurrentValue, updatePatchInputsMap.get(upsertOperationKey), upsertOperationValues);
+      updatePatchInputsMap.set(upsertOperationKey, mergedInput);
+      continue;
+    }
     let finalUpsertOperation;
     if (upsertOperationValues.length > 1) {
       finalUpsertOperation = mergeUpsertOperations(upsertOperationKey, elementCurrentValue, upsertOperationValues);
@@ -461,6 +561,57 @@ export const mergeUpsertInputs = (resolvedElement, updatePatch, updatePatchInput
     }
   }
   return Array.from(updatePatchInputsMap.values());
+};
+
+// A start or end limit date (first_seen, last_seen, start_time, stop_time, valid_from, valid_until, first_observed, last_observed)
+// equal to its FROM_START / UNTIL_END sentinel carries no information: it is the default the creation path writes when the
+// producer gave no date (domain add functions, client libraries sending nothing for a missing STIX field).
+export const isDateLimitSentinel = (attributeKey, inputData) => {
+  if (!dateForLimitsAttributes.includes(attributeKey) || isEmptyField(inputData) || Array.isArray(inputData)) {
+    return false;
+  }
+  const date = utcDate(inputData);
+  if (!date.isValid()) {
+    return false;
+  }
+  const isoDate = date.toISOString();
+  return (dateForStartAttributes.includes(attributeKey) && isoDate === FROM_START_STR)
+    || (dateForEndAttributes.includes(attributeKey) && isoDate === UNTIL_END_STR);
+};
+
+const LIMIT_DATE_PAIRS = {
+  first_seen: 'last_seen',
+  last_seen: 'first_seen',
+  start_time: 'stop_time',
+  stop_time: 'start_time',
+  valid_from: 'valid_until',
+  valid_until: 'valid_from',
+  first_observed: 'last_observed',
+  last_observed: 'first_observed',
+};
+
+// Keeping the stored date instead of a sentinel input is only safe when the stored date still bounds the period the
+// upsert produces: a start date moved after the stored end (or an end moved before the stored start) needs the sentinel,
+// else the update is rejected for an inverted period (e.g. an expired decay-excluded indicator upserted with a later
+// valid_from and no valid_until, issue #19796).
+export const isStoredLimitDateKeptValid = (attributeKey, resolvedElement, updatePatch) => {
+  const pairKey = LIMIT_DATE_PAIRS[attributeKey];
+  const storedValue = resolvedElement[attributeKey];
+  if (!pairKey || isEmptyField(storedValue)) {
+    return true;
+  }
+  const patchPairValue = updatePatch[pairKey];
+  const isPairMoved = pairKey in updatePatch && isNotEmptyField(patchPairValue) && !isDateLimitSentinel(pairKey, patchPairValue);
+  const pairValue = isPairMoved ? patchPairValue : resolvedElement[pairKey];
+  if (isEmptyField(pairValue)) {
+    return true;
+  }
+  const storedDate = utcDate(storedValue);
+  const pairDate = utcDate(pairValue);
+  if (!storedDate.isValid() || !pairDate.isValid()) {
+    return true;
+  }
+  return dateForStartAttributes.includes(attributeKey) ? !storedDate.isAfter(pairDate) : !storedDate.isBefore(pairDate);
 };
 
 export const generateAttributesInputsForUpsert = (context, _user, resolvedElement, type, updatePatch, confidenceForUpsert) => {
@@ -483,7 +634,11 @@ export const generateAttributesInputsForUpsert = (context, _user, resolvedElemen
       // 1. Confidence is correct
       // 2. Attribute is declared upsert=true in the schema
       // 3. Data from the inputs is not empty to prevent any data cleaning
-      const canBeUpsert = isConfidenceMatch && attribute.upsert && isInputWithData;
+      // 4. Data is not a start/end limit sentinel: a sentinel means 'no date given' and must never overwrite a stored date.
+      //    A full synchronization (synchronized-upsert header) or a forced replace keeps its full-replace semantics.
+      //    The sentinel is still applied when the stored date would no longer bound the new period (start after end).
+      const isSentinelInput = isDateLimitSentinel(attributeKey, inputData) && isStoredLimitDateKeptValid(attributeKey, resolvedElement, updatePatch);
+      const canBeUpsert = isConfidenceMatch && attribute.upsert && isInputWithData && !isSentinelInput;
       // Upsert will be done if upsert is well-defined but also in full synchro mode or if the current value is empty
       if (!isOutDatedModification) {
         if (isStructuralUpsert || canBeUpsert || isFullSync || isCurrentlyEmpty) {
@@ -497,7 +652,7 @@ export const generateAttributesInputsForUpsert = (context, _user, resolvedElemen
   return inputs;
 };
 
-const generateRefsInputsForUpsert = (context, user, resolvedElement, _type, updatePatch, confidenceForUpsert, validEnterpriseEdition) => {
+export const generateRefsInputsForUpsert = (context, user, resolvedElement, _type, updatePatch, confidenceForUpsert, validEnterpriseEdition) => {
   const { isConfidenceMatch, isConfidenceUpper } = confidenceForUpsert;
   const inputs = [];
   const metaInputFields = schemaRelationsRefDefinition.getRelationsRef(resolvedElement.entity_type).map((ref) => ref.name);
@@ -552,7 +707,7 @@ const generateRefsInputsForUpsert = (context, user, resolvedElement, _type, upda
           // OR the confidence matches
           // To prevent too much flickering on multi sources the created-by will be replaced only for strict upper confidence
           const isProtectedCreatedBy = relDef.databaseName === RELATION_CREATED_BY && !isCurrentEmptyData && !isConfidenceUpper;
-          const updatable = ((isInputWithData && isCurrentEmptyData) || isConfidenceMatch) && !isProtectedCreatedBy;
+          const updatable = isInputWithData && (isCurrentEmptyData || isConfidenceMatch) && !isProtectedCreatedBy;
           if (isInputDifferentFromCurrent && (isUpsertSynchro || updatable)) {
             inputs.push({ key: inputField, value: [patchInputData] });
           }

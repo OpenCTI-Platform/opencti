@@ -2,10 +2,9 @@ import React, { BaseSyntheticEvent, FunctionComponent, useRef, useState } from '
 import VisuallyHiddenInput from '@components/common/VisuallyHiddenInput';
 import { graphql } from 'react-relay';
 import { FileUploadOutlined } from '@mui/icons-material';
-import ToggleButton from '@mui/material/ToggleButton/ToggleButton';
-import { useNavigate, useParams } from 'react-router-dom';
+import ToggleButton from '@mui/material/ToggleButton';
+import { useNavigate, useParams } from 'react-router';
 import XtmHubDialogConnectivityLost from '@components/xtm_hub/dialog/connectivity-lost';
-import { RelayError } from '../../../relay/relayTypes';
 import { fetchQuery, MESSAGING$ } from '../../../relay/environment';
 import SyncCreation from '@components/data/sync/SyncCreation';
 import { useFormatter } from '../../../components/i18n';
@@ -34,8 +33,10 @@ interface SyncImportProps {
   hideTrigger?: boolean;
   // Called when the prefilled creation drawer closes (creation or cancel).
   onClose?: () => void;
+  // Called with the id of the created feed.
+  onCreated?: (id: string) => void;
 }
-const SyncImport: FunctionComponent<SyncImportProps> = ({ paginationOptions, hideTrigger, onClose }) => {
+const SyncImport: FunctionComponent<SyncImportProps> = ({ paginationOptions, hideTrigger, onClose, onCreated }) => {
   const { fileId, serviceInstanceId } = useParams();
   const navigate = useNavigate();
   const inputFileRef = useRef<HTMLInputElement>(null);
@@ -54,8 +55,7 @@ const SyncImport: FunctionComponent<SyncImportProps> = ({ paginationOptions, hid
         inputFileRef.current.value = '';
       }
     } catch (e) {
-      const { errors } = (e as unknown as RelayError).res;
-      MESSAGING$.notifyError(errors.at(0)?.message);
+      MESSAGING$.notifyRelayError(e);
     }
   };
 
@@ -110,6 +110,7 @@ const SyncImport: FunctionComponent<SyncImportProps> = ({ paginationOptions, hid
       />
       <SyncCreation
         open={open}
+        onCreated={onCreated}
         handleClose={() => {
           setOpen(false);
           onClose?.();

@@ -141,7 +141,10 @@ type Channel implements BasicObject & StixObject & StixCoreObject & StixDomainOb
     jobs(first: Int): [Work]
     status: Status
     workflowEnabled: Boolean
+    workflowInstance: WorkflowInstance
+    x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+    customFieldValues: [CustomFieldValue!]
 }
 
 # Ordering
@@ -211,6 +214,7 @@ input ChannelAddInput {
     noTriggerImport: [Boolean]
     embedded: [Boolean]
     upsertOperations: [EditInput!]
+    customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

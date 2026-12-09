@@ -3,20 +3,25 @@ import { v4 as uuid } from 'uuid';
 import {
   ADMINISTRATOR_ROLE,
   BYPASS,
+  checkOTPValidationStatus,
   checkUserCanAccessStixElement,
   checkUserFilterStoreElements,
   DEFAULT_ROLE,
   getUserAccessRight,
   isMarkingAllowed,
   isOrganizationAllowed,
+  isUserAccountActive,
+  isUserAccountExpired,
   isUserCanAccessStreamUpdateEvent,
   isUserInPlatformOrganization,
   KNOWLEDGE_KNUPDATE_KNMANAGEAUTHMEMBERS,
   MEMBER_ACCESS_RIGHT_ADMIN,
   MEMBER_ACCESS_RIGHT_EDIT,
   MEMBER_ACCESS_RIGHT_VIEW,
+  OTPValidationStatus,
   SYSTEM_USER,
 } from '../../../src/utils/access';
+import type { AuthContext } from '../../../src/types/user';
 import type { BasicStoreCommon, StoreMarkingDefinition } from '../../../src/types/store';
 import { MARKING_TLP_AMBER, MARKING_TLP_CLEAR, MARKING_TLP_GREEN, MARKING_TLP_RED } from '../../../src/schema/identifier';
 import type { AuthUser } from '../../../src/types/user';
@@ -26,7 +31,7 @@ import { RELATION_GRANTED_TO } from '../../../src/schema/stixRefRelationship';
 import type { BasicStoreEntityOrganization } from '../../../src/modules/organization/organization-types';
 import type { StixObject, StixOpenctiExtension } from '../../../src/types/stix-2-1-common';
 import type { Group } from '../../../src/types/group';
-import type { Change, UpdateEvent } from '../../../src/types/event';
+import type { UpdateEvent } from '../../../src/types/event';
 
 const inPlatformContext = { ...testContext, user_inside_platform_organization: true };
 
@@ -230,6 +235,18 @@ describe('User access entity testing', async () => {
   it('User not in authorized members should not access STIX element', () => {
     const hasAccess = checkUserCanAccessStixElement(testContext, user_is_not_allowed as AuthUser, report as StixObject, true);
     expect(hasAccess).toEqual(false);
+  });
+  it('should apply organization check on STIX element with unresolvable type', () => {
+    // Raw stix location without x_opencti_location_type nor OpenCTI extension: deliberately not a complete StixObject
+    const location = { id: 'location--f3e554eb-60f5-587c-9191-4f25e9ba9f32', spec_version: '2.1', type: 'location' } as unknown as StixObject;
+    expect(checkUserCanAccessStixElement(testContext, user_is_allowed as AuthUser, location, false)).toEqual(true);
+    expect(checkUserCanAccessStixElement(testContext, user_is_allowed as AuthUser, location, true)).toEqual(false);
+  });
+  it('should apply organization check on STIX element with unknown type', () => {
+    // Raw stix custom object unknown to the platform schema: deliberately not a complete StixObject
+    const customObject = { id: 'x-acme-thing--f3e554eb-60f5-587c-9191-4f25e9ba9f32', spec_version: '2.1', type: 'x-acme-thing' } as unknown as StixObject;
+    expect(checkUserCanAccessStixElement(testContext, user_is_allowed as AuthUser, customObject, false)).toEqual(true);
+    expect(checkUserCanAccessStixElement(testContext, user_is_allowed as AuthUser, customObject, true)).toEqual(false);
   });
   it('User in authorized members should access stored element', () => {
     const hasAccess = checkUserFilterStoreElements(testContext, user_is_allowed as AuthUser, element as BasicStoreCommon, [], true);
@@ -503,6 +520,84 @@ describe('getUserAccessRight testing - service account behavior', () => {
   });
 });
 
+describe('checkOTPValidationStatus testing', () => {
+  const buildContext = (overrides: Partial<AuthContext>): AuthContext => ({
+    otp_mandatory: false,
+    source: 'test',
+    user: undefined,
+    user_inside_platform_organization: false,
+    ...overrides,
+  } as AuthContext);
+
+  it('should require authentication when no user is set', () => {
+    const context = buildContext({ user: undefined });
+    expect(checkOTPValidationStatus(context)).toEqual(OTPValidationStatus.AUTHENTICATION_REQUIRED);
+  });
+
+  it('should be valid when allowUnprotectedOTP is true even if OTP is not validated', () => {
+    const context = buildContext({
+      user: { otp_activated: true } as AuthUser,
+      otp_mandatory: true,
+      user_otp_validated: false,
+    });
+    expect(checkOTPValidationStatus(context, true)).toEqual(OTPValidationStatus.VALID);
+  });
+
+  it('should require activation when OTP is mandatory, not validated and not activated', () => {
+    const context = buildContext({
+      user: { otp_activated: false } as AuthUser,
+      otp_mandatory: true,
+      user_otp_validated: false,
+    });
+    expect(checkOTPValidationStatus(context)).toEqual(OTPValidationStatus.ACTIVATION_REQUIRED);
+  });
+
+  it('should require validation when OTP is mandatory, activated but not validated', () => {
+    const context = buildContext({
+      user: { otp_activated: true } as AuthUser,
+      otp_mandatory: true,
+      user_otp_validated: false,
+    });
+    expect(checkOTPValidationStatus(context)).toEqual(OTPValidationStatus.VALIDATION_REQUIRED);
+  });
+
+  it('should be valid when OTP is mandatory and session is validated', () => {
+    const context = buildContext({
+      user: { otp_activated: true } as AuthUser,
+      otp_mandatory: true,
+      user_otp_validated: true,
+    });
+    expect(checkOTPValidationStatus(context)).toEqual(OTPValidationStatus.VALID);
+  });
+
+  it('should require validation when OTP self-activated but session not validated', () => {
+    const context = buildContext({
+      user: { otp_activated: true } as AuthUser,
+      otp_mandatory: false,
+      user_otp_validated: false,
+    });
+    expect(checkOTPValidationStatus(context)).toEqual(OTPValidationStatus.VALIDATION_REQUIRED);
+  });
+
+  it('should be valid when OTP is not mandatory and not activated', () => {
+    const context = buildContext({
+      user: { otp_activated: false } as AuthUser,
+      otp_mandatory: false,
+      user_otp_validated: false,
+    });
+    expect(checkOTPValidationStatus(context)).toEqual(OTPValidationStatus.VALID);
+  });
+
+  it('should be valid when OTP is self-activated and session is validated', () => {
+    const context = buildContext({
+      user: { otp_activated: true } as AuthUser,
+      otp_mandatory: false,
+      user_otp_validated: true,
+    });
+    expect(checkOTPValidationStatus(context)).toEqual(OTPValidationStatus.VALID);
+  });
+});
+
 describe('isUserInPlatformOrganization testing', () => {
   const orgaPlatformId = '7b522ce7-j325-6hc8-a2ab-t8a934a1c612';
   const orgaPlatform: Partial<BasicStoreEntityOrganization> = {
@@ -566,5 +661,27 @@ describe('isUserInPlatformOrganization testing', () => {
     };
     const expected = isUserInPlatformOrganization(user as AuthUser, settings as BasicStoreSettings);
     expect(expected).toEqual(false);
+  });
+});
+
+describe('user account activity', () => {
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const PAST = new Date(Date.now() - DAY_MS);
+  const FUTURE = new Date(Date.now() + DAY_MS);
+
+  it('should accept an active account, with or without an expiration date in the future', () => {
+    expect(isUserAccountActive({ account_status: 'Active', account_lock_after_date: undefined })).toBe(true);
+    expect(isUserAccountActive({ account_status: 'Active', account_lock_after_date: FUTURE })).toBe(true);
+    expect(isUserAccountExpired({ account_status: 'Active', account_lock_after_date: FUTURE })).toBe(false);
+  });
+
+  it.each(['Expired', 'Locked', 'Inactive', 'Custom locked status'])('should refuse an account whose status is %s', (status) => {
+    expect(isUserAccountActive({ account_status: status, account_lock_after_date: undefined })).toBe(false);
+    expect(isUserAccountExpired({ account_status: status, account_lock_after_date: undefined })).toBe(false);
+  });
+
+  it('should refuse an active account whose expiration date is past, as expired: its status is updated later by the expiration manager', () => {
+    expect(isUserAccountActive({ account_status: 'Active', account_lock_after_date: PAST })).toBe(false);
+    expect(isUserAccountExpired({ account_status: 'Active', account_lock_after_date: PAST })).toBe(true);
   });
 });

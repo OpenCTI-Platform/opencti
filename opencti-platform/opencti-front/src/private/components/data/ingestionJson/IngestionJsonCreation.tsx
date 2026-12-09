@@ -3,8 +3,9 @@ import { Field, Form, Formik, FormikErrors } from 'formik';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
 import { graphql, PreloadedQuery, useFragment, usePreloadedQuery } from 'react-relay';
-import MenuItem from '@mui/material/MenuItem';
 import Alert from '@mui/material/Alert';
+import { InfoOutlined } from '@mui/icons-material';
+import { fdsLayerClass } from '../../../../utils/fdsLayer';
 import Box from '@mui/material/Box';
 import { FormikConfig } from 'formik/dist/types';
 import JsonMapperField, { jsonMapperQuery } from '@components/common/form/JsonMapperField';
@@ -15,7 +16,7 @@ import { ingestionJsonEditionFragment } from '@components/data/ingestionJson/Ing
 import { IngestionJsonLinesPaginationQuery$variables } from '@components/data/ingestionJson/__generated__/IngestionJsonLinesPaginationQuery.graphql';
 import { IngestionJsonEditionFragment_ingestionJson$key } from '@components/data/ingestionJson/__generated__/IngestionJsonEditionFragment_ingestionJson.graphql';
 import { IngestionJsonEditionContainerQuery } from '@components/data/ingestionJson/__generated__/IngestionJsonEditionContainerQuery.graphql';
-import { IngestionAuthType } from '@components/data/ingestionJson/__generated__/IngestionJsonCreationMutation.graphql';
+import { IngestionAuthType, IngestionJsonCreationMutation$data } from '@components/data/ingestionJson/__generated__/IngestionJsonCreationMutation.graphql';
 import { JsonMapperFieldSearchQuery } from '@components/common/form/__generated__/JsonMapperFieldSearchQuery.graphql';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Switch from '@mui/material/Switch';
@@ -28,7 +29,7 @@ import TextField from '../../../../components/TextField';
 import CreatorField from '../../common/form/CreatorField';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import { insertNode } from '../../../../utils/store';
-import SelectField from '../../../../components/fields/SelectField';
+import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
@@ -45,6 +46,7 @@ import SwitchField from '../../../../components/fields/SwitchField';
 const ingestionJsonCreationMutation = graphql`
   mutation IngestionJsonCreationMutation($input: IngestionJsonAddInput!) {
     ingestionJsonAdd(input: $input) {
+      id
       ...IngestionJsonLine_node
     }
   }
@@ -53,6 +55,8 @@ const ingestionJsonCreationMutation = graphql`
 interface IngestionJsonCreationContainerProps {
   queryRef?: PreloadedQuery<IngestionJsonEditionContainerQuery>;
   handleClose: () => void;
+  // Called with the id of the created feed, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   open: boolean;
   paginationOptions?: IngestionJsonLinesPaginationQuery$variables | null | undefined;
   isDuplicated: boolean;
@@ -89,6 +93,7 @@ export interface IngestionJsonImportedInput {
   }> | null;
   authentication_type?: string | null;
   ssl_verify?: boolean | null;
+  markings?: ReadonlyArray<string> | null;
   jsonMapper: { readonly id: string; readonly name: string };
 }
 
@@ -137,6 +142,8 @@ interface IngestionJsonCreationProps {
   paginationOptions?: IngestionJsonLinesPaginationQuery$variables | null | undefined;
   isDuplicated: boolean;
   handleClose: () => void;
+  // Called with the id of the created feed, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   ingestionJson?: IngestionJsonEditionFragment_ingestionJson$key | null;
   importedInput?: IngestionJsonImportedInput | null;
   drawerSettings?: {
@@ -157,7 +164,15 @@ const resolveHasUserChoiceJsonMapper = (option: FieldOption & {
   );
 };
 
-const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ paginationOptions, isDuplicated, handleClose, ingestionJson, importedInput, drawerSettings }) => {
+const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({
+  paginationOptions,
+  isDuplicated,
+  handleClose,
+  onCreated,
+  ingestionJson,
+  importedInput,
+  drawerSettings,
+}) => {
   const { t_i18n } = useFormatter();
   const [open, setOpen] = useState(false);
   const ingestionJsonData = useFragment(ingestionJsonEditionFragment, ingestionJson);
@@ -251,10 +266,12 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
           'ingestionJsonAdd',
         );
       },
-      onCompleted: () => {
+      onCompleted: (response) => {
         setSubmitting(false);
         setIsCreateDisabled(true);
         resetForm();
+        const createdId = (response as IngestionJsonCreationMutation$data).ingestionJsonAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
       onError: () => {
         setSubmitting(false);
@@ -262,8 +279,8 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
     });
   };
   const queryRef = useQueryLoading<JsonMapperFieldSearchQuery>(jsonMapperQuery);
-  // Prefill from an imported configuration: credentials, user and markings are
-  // platform-specific and are chosen by the user before creation.
+  // Prefill from an imported configuration: credentials and user are platform-specific and are chosen by the user before creation;
+  // the markings of a feed taken from a bundle are the ones the platform has
   const importedInitialValues: IngestionJsonAddInput | null = importedInput ? {
     name: importedInput.name ?? '',
     description: importedInput.description ?? '',
@@ -293,7 +310,8 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
     cert: '',
     key: '',
     ca: '',
-    markings: [],
+    markings: me.allowed_marking?.filter((marking) => importedInput.markings?.includes(marking.id))
+      .map((marking) => ({ label: marking.definition ?? '', value: marking.id })) ?? [],
     ssl_verify: importedInput.ssl_verify ?? true,
   } : null;
   const duplicatedOrDefaultValues: IngestionJsonAddInput = isDuplicated && ingestionJsonData ? {
@@ -362,38 +380,38 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
         <Form>
           <Field
             component={TextField}
-            variant="standard"
+            variant="outlined"
             name="name"
             label={t_i18n('Name')}
             fullWidth={true}
           />
           <Field
             component={TextField}
-            variant="standard"
+            variant="outlined"
             name="description"
             label={t_i18n('Description')}
             fullWidth={true}
-            style={fieldSpacingContainerStyle}
+            className="mt-5"
           />
           <IngestionSchedulingField />
           <Field
             component={TextField}
-            variant="standard"
+            variant="outlined"
             name="uri"
             label={t_i18n('HTTP JSON URL')}
             fullWidth={true}
-            style={fieldSpacingContainerStyle}
+            className="mt-5"
           />
           <Field
-            component={SelectField}
-            variant="standard"
+            component={SelectFieldFds}
+            variant="outlined"
             name="verb"
             label={t_i18n('HTTP VERB')}
             fullWidth={true}
             containerstyle={{ width: '100%', marginTop: 20 }}
           >
-            <MenuItem value="GET">GET</MenuItem>
-            <MenuItem value="POST">POST</MenuItem>
+            <SelectItem value="GET">GET</SelectItem>
+            <SelectItem value="POST">POST</SelectItem>
           </Field>
           {values.verb === 'POST' && (
             <>
@@ -424,10 +442,28 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
             containerStyle={fieldSpacingContainerStyle}
             setFieldValue={setFieldValue}
           />
-          <Alert severity="info" variant="standard" style={{ position: 'relative', marginTop: 20, marginBottom: 20, padding: '0px 10px 10px 10px' }}>
-            <div>
+          <Alert
+            severity="info"
+            variant="standard"
+            // The icon rides inside the message, so the controls below line up with
+            // it rather than with the sentence it introduces.
+            icon={false}
+            className={fdsLayerClass(3)}
+            sx={{
+              position: 'relative',
+              marginTop: 2.5,
+              marginBottom: 2.5,
+              padding: 2,
+              backgroundColor: 'var(--bg-elevation-default)',
+              // MUI scrolls its message; the focus ring of the fields inside was
+              // being clipped by that overflow.
+              '& .MuiAlert-message': { padding: 0, width: '100%', overflow: 'visible' },
+            }}
+          >
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <InfoOutlined fontSize="small" color="info" />
               {t_i18n('For specific api (like Trino), sometimes it required to have sub pagination. To activate only for this specific use cases')}
-            </div>
+            </Box>
             <Box sx={{ display: 'flex', alignItems: 'center', marginTop: '20px' }}>
               <FormControlLabel
                 control={<Switch />}
@@ -440,8 +476,8 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
             {!!values.pagination_with_sub_page && (
               <>
                 <Field
-                  component={SelectField}
-                  variant="standard"
+                  component={SelectFieldFds}
+                  variant="outlined"
                   name="pagination_with_sub_page_query_verb"
                   label={t_i18n('Sub pagination verb')}
                   fullWidth={true}
@@ -450,17 +486,17 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
                     marginTop: 20,
                   }}
                 >
-                  <MenuItem value="GET">GET</MenuItem>
-                  <MenuItem value="POST">POST</MenuItem>
+                  <SelectItem value="GET">GET</SelectItem>
+                  <SelectItem value="POST">POST</SelectItem>
                 </Field>
 
                 <Field
                   component={TextField}
-                  variant="standard"
+                  variant="outlined"
                   name="pagination_with_sub_page_attribute_path"
                   label={t_i18n('Attribute path to get next uri')}
                   fullWidth={true}
-                  style={fieldSpacingContainerStyle}
+                  className="mt-5"
                 />
               </>
             )}
@@ -508,8 +544,8 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
             )
           }
           <Field
-            component={SelectField}
-            variant="standard"
+            component={SelectFieldFds}
+            variant="outlined"
             name="authentication_type"
             label={t_i18n('Authentication type')}
             fullWidth={true}
@@ -518,24 +554,24 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
               marginTop: 20,
             }}
           >
-            <MenuItem value="none">{t_i18n('None')}</MenuItem>
-            <MenuItem value="basic">
+            <SelectItem value="none">{t_i18n('None')}</SelectItem>
+            <SelectItem value="basic">
               {t_i18n('Basic user / password')}
-            </MenuItem>
-            <MenuItem value="bearer">{t_i18n('Bearer token')}</MenuItem>
-            <MenuItem value="certificate">
+            </SelectItem>
+            <SelectItem value="bearer">{t_i18n('Bearer token')}</SelectItem>
+            <SelectItem value="certificate">
               {t_i18n('Client certificate')}
-            </MenuItem>
+            </SelectItem>
           </Field>
           {values.authentication_type === 'basic' && (
             <>
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="username"
                 label={t_i18n('Username')}
                 fullWidth={true}
-                style={fieldSpacingContainerStyle}
+                className="mt-5"
               />
               <PasswordTextField
                 name="password"
@@ -553,11 +589,11 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
             <>
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="cert"
                 label={t_i18n('Certificate (base64)')}
                 fullWidth={true}
-                style={fieldSpacingContainerStyle}
+                className="mt-5"
               />
               <PasswordTextField
                 name="key"
@@ -565,11 +601,11 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
               />
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="ca"
                 label={t_i18n('CA certificate (base64)')}
                 fullWidth={true}
-                style={fieldSpacingContainerStyle}
+                className="mt-5"
               />
             </>
           )}
@@ -602,6 +638,7 @@ const IngestionJsonCreation: FunctionComponent<IngestionJsonCreationProps> = ({ 
               color={isCreateDisabled ? 'secondary' : 'primary'}
               onClick={() => setOpen(true)}
               disabled={!(values.uri && values.json_mapper_id)}
+              keepMui
             >
               {t_i18n('Verify')}
             </Button>
@@ -645,6 +682,7 @@ const CreateIngestionJsonControlledDial = (props: DrawerControlledDialProps) => 
 export const IngestionJsonCreationContainer: FunctionComponent<IngestionJsonCreationContainerProps> = ({
   queryRef,
   handleClose,
+  onCreated,
   open,
   paginationOptions,
   isDuplicated,
@@ -668,6 +706,7 @@ export const IngestionJsonCreationContainer: FunctionComponent<IngestionJsonCrea
         <IngestionJsonCreation
           ingestionJson={ingestionJson}
           handleClose={onClose}
+          onCreated={onCreated}
           paginationOptions={paginationOptions}
           isDuplicated={isDuplicated}
           importedInput={importedInput}

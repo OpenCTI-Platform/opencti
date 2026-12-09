@@ -1,5 +1,8 @@
 import React, { FunctionComponent, useEffect, useState } from 'react';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
 import { graphql } from 'react-relay';
@@ -24,6 +27,7 @@ import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import { splitMultilines } from '../../../../utils/String';
 import { handleErrorInForm } from '../../../../relay/environment';
 import BulkTextModal from '../../../../components/fields/BulkTextField/BulkTextModal';
@@ -114,7 +118,7 @@ export const CityCreationForm: FunctionComponent<CityFormProps> = ({
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<CityCreationMutation>({
     commit,
@@ -138,6 +142,7 @@ export const CityCreationForm: FunctionComponent<CityFormProps> = ({
     const allNames = splitMultilines(values.name);
     const variables: CityCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
@@ -181,6 +186,7 @@ export const CityCreationForm: FunctionComponent<CityFormProps> = ({
 
   return (
     <Formik<CityAddInput>
+      entityType={CITY_TYPE}
       initialValues={initialValues}
       validationSchema={cityValidator}
       validateOnChange={false}
@@ -213,7 +219,7 @@ export const CityCreationForm: FunctionComponent<CityFormProps> = ({
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
@@ -247,7 +253,7 @@ export const CityCreationForm: FunctionComponent<CityFormProps> = ({
               label={t_i18n('Latitude')}
               required={(mandatoryAttributes.includes('latitude'))}
               fullWidth={true}
-              style={fieldSpacingContainerStyle}
+              className="mt-5"
             />
             <Field
               component={TextField}
@@ -255,7 +261,7 @@ export const CityCreationForm: FunctionComponent<CityFormProps> = ({
               label={t_i18n('Longitude')}
               required={(mandatoryAttributes.includes('longitude'))}
               fullWidth={true}
-              style={fieldSpacingContainerStyle}
+              className="mt-5"
             />
             <CreatedByField
               name="createdBy"
@@ -293,6 +299,7 @@ export const CityCreationForm: FunctionComponent<CityFormProps> = ({
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"

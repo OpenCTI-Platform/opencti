@@ -13,6 +13,7 @@ import { convertAssignees, convertCreatedBy, convertMarkings, convertParticipant
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import { useDynamicSchemaEditionValidation, useIsMandatoryAttribute, yupShapeConditionalRequired } from '../../../../utils/hooks/useEntitySettings';
 import useFormEditor, { GenericData } from '../../../../utils/hooks/useFormEditor';
+import CustomFieldValuesEdition from '@components/common/custom_fields/CustomFieldValuesEdition';
 import { adaptFieldValue } from '../../../../utils/String';
 import CommitMessage from '../../common/form/CommitMessage';
 import ConfidenceField from '../../common/form/ConfidenceField';
@@ -64,6 +65,7 @@ export const caseRfiEditionOverviewFocus = graphql`
 const caseRfiEditionOverviewFragment = graphql`
   fragment CaseRfiEditionOverview_case on CaseRfi {
     id
+    ...CustomFieldValuesEdition_values @relay(mask: false)
     name
     revoked
     description
@@ -112,6 +114,9 @@ const caseRfiEditionOverviewFragment = graphql`
       entity_type
     }
     x_opencti_request_access
+    requestAccessConfiguration {
+      isWorkflowDriven
+    }
   }
 `;
 
@@ -202,15 +207,18 @@ const CaseRfiEditionOverview: FunctionComponent<CaseRfiEditionOverviewProps> = (
     editionFocus: caseRfiEditionOverviewFocus,
   };
   const editor = useFormEditor(caseData as GenericData, enableReferences, queries, validator);
+  // A workflow-driven request access RFI changes status through its workflow transitions only
+  const isStatusEditable = caseData.workflowEnabled && !caseData.requestAccessConfiguration?.isWorkflowDriven;
 
   const onSubmit: FormikConfig<CaseRfiEditionFormValues>['onSubmit'] = (values, { setSubmitting }) => {
-    const { message, references, ...otherValues } = values;
+    const { message, references, x_opencti_workflow_id, ...otherValues } = values;
     const commitMessage = message ?? '';
     const commitReferences = (references ?? []).map(({ value }) => value);
     const inputValues = Object.entries({
       ...otherValues,
       createdBy: values.createdBy?.value,
-      x_opencti_workflow_id: values.x_opencti_workflow_id?.value,
+      // The status field is hidden on a workflow-driven RFI: never send its stale value as a status change
+      ...(isStatusEditable ? { x_opencti_workflow_id: x_opencti_workflow_id?.value } : {}),
       objectMarking: (values.objectMarking ?? []).map(({ value }) => value),
       objectAssignee: (values.objectAssignee ?? []).map(({ value }) => value),
       objectParticipant: (values.objectParticipant ?? []).map(({ value }) => value),
@@ -290,7 +298,7 @@ const CaseRfiEditionOverview: FunctionComponent<CaseRfiEditionOverviewProps> = (
           <AlertConfidenceForEntity entity={caseData} />
           <Field
             component={TextField}
-            variant="standard"
+            variant="outlined"
             name="name"
             label={t_i18n('Name')}
             required={(mandatoryAttributes.includes('name'))}
@@ -309,7 +317,7 @@ const CaseRfiEditionOverview: FunctionComponent<CaseRfiEditionOverviewProps> = (
             onSubmit={editor.changeField}
             textFieldProps={{
               label: t_i18n('Request for Information date'),
-              variant: 'standard',
+              variant: 'outlined',
               required: (mandatoryAttributes.includes('created')),
               fullWidth: true,
               helperText: (
@@ -395,7 +403,7 @@ const CaseRfiEditionOverview: FunctionComponent<CaseRfiEditionOverviewProps> = (
             style={fieldSpacingContainerStyle}
             onChange={editor.changeParticipant}
           />
-          {caseData.workflowEnabled && (
+          {isStatusEditable && (
             <StatusField
               name="x_opencti_workflow_id"
               type="Case-Rfi"
@@ -428,6 +436,13 @@ const CaseRfiEditionOverview: FunctionComponent<CaseRfiEditionOverviewProps> = (
             }
             setFieldValue={setFieldValue}
             onChange={editor.changeMarking}
+          />
+          <CustomFieldValuesEdition
+            entityType={caseData.entity_type}
+            entityId={caseData.id}
+            values={caseData.customFieldValues ?? []}
+            fieldPatch={editor.fieldPatch}
+            enableReferences={enableReferences}
           />
           {enableReferences && (
             <CommitMessage

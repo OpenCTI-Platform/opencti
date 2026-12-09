@@ -3,10 +3,11 @@ import { MarkerType, Node } from 'reactflow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SubTypeWorkflowQuery$data } from '../../__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery$data } from '../../__generated__/SubTypeWorkflowDependenciesQuery.graphql';
-import { WorkflowNodeType } from '../utils';
+import { transformToWorkflowDefinition, WorkflowNodeType } from '../utils';
 import { useWorkflowInitialElements } from './useWorkflowInitialElements';
 
-vi.mock('@mui/styles', () => ({
+vi.mock('@mui/material/styles', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@mui/material/styles')>()),
   useTheme: () => ({
     palette: {
       chip: { main: '#00bcd4' },
@@ -52,6 +53,9 @@ describe('useWorkflowInitialElements', () => {
     states: [
       {
         statusId: 'status-open',
+        workflowStatusId: null,
+        order: 0,
+        requestAccessOutcome: null,
         onEnter: [
           {
             type: 'updateAuthorizedMembers',
@@ -72,6 +76,7 @@ describe('useWorkflowInitialElements', () => {
         event: 'close_event',
         conditions: {},
         comment: null,
+        closingReason: null,
         asyncActions: [],
         syncActions: [],
       },
@@ -113,6 +118,23 @@ describe('useWorkflowInitialElements', () => {
     });
   });
 
+  it('should keep a state whose status template does not exist, so autosave does not drop it', () => {
+    // A draft can be saved with an id that matches no status template (STATE_NOT_FOUND)
+    const defWithUnknownState: SubTypeWorkflowQuery$data['workflowDefinition'] = {
+      ...mockWorkflowDefinition!,
+      states: [...mockWorkflowDefinition!.states, { statusId: 'not-a-template', workflowStatusId: null, order: null, requestAccessOutcome: null, onEnter: null, onExit: null }],
+    };
+
+    const { result } = renderHook(() =>
+      useWorkflowInitialElements(defWithUnknownState, mockStatusTemplates, mockMembers),
+    );
+
+    const unknownNode = result.current.initialNodes.find((n: Node) => n.id === 'not-a-template');
+    expect(unknownNode?.data.statusTemplate).toEqual({ id: 'not-a-template', name: 'not-a-template', color: '' });
+    const saved = transformToWorkflowDefinition(result.current.initialNodes, result.current.initialEdges, defWithUnknownState);
+    expect(saved.states.map((state) => state.statusId)).toContain('not-a-template');
+  });
+
   it('should transform transitions into one node and two edges', () => {
     const { result } = renderHook(() =>
       useWorkflowInitialElements(mockWorkflowDefinition, mockStatusTemplates, mockMembers),
@@ -132,6 +154,19 @@ describe('useWorkflowInitialElements', () => {
       type: MarkerType.ArrowClosed,
       color: '#00bcd4',
     });
+  });
+
+  it('should default conditions to an empty object when the API returns null (migrated transitions)', () => {
+    const migratedDefinition: SubTypeWorkflowQuery$data['workflowDefinition'] = {
+      ...mockWorkflowDefinition!,
+      transitions: [{ ...mockWorkflowDefinition!.transitions[0], conditions: null }],
+    };
+    const { result } = renderHook(() =>
+      useWorkflowInitialElements(migratedDefinition, mockStatusTemplates, mockMembers),
+    );
+
+    const transitionNode = result.current.initialNodes.find((n: Node) => n.type === WorkflowNodeType.transition);
+    expect(transitionNode?.data.conditions).toEqual({});
   });
 
   it('should enrich authorized members actions with member data', () => {
@@ -156,6 +191,9 @@ describe('useWorkflowInitialElements', () => {
       states: [
         {
           statusId: 'status-open',
+          workflowStatusId: null,
+          order: 0,
+          requestAccessOutcome: null,
           onEnter: [
             {
               type: 'updateAuthorizedMembers',
@@ -183,6 +221,57 @@ describe('useWorkflowInitialElements', () => {
       id: 'user-1',
       access_right: 'view',
       groups_restriction: [{ id: 'group-1', name: 'Analysts' }],
+    });
+  });
+
+  describe('request access', () => {
+    const requestAccessDefinition: SubTypeWorkflowQuery$data['workflowDefinition'] = {
+      ...mockWorkflowDefinition!,
+      states: [
+        { statusId: 'status-open', workflowStatusId: null, order: 0, onEnter: [], onExit: [], requestAccessOutcome: null },
+        {
+          statusId: 'status-closed',
+          workflowStatusId: null,
+          order: 1,
+          onEnter: [{ type: 'shareRequestedEntities', params: { organizations: ['AUTHOR', 'org-1'] } }],
+          onExit: [],
+          requestAccessOutcome: 'APPROVED',
+        },
+      ],
+      transitions: [],
+    };
+    const membersWithOrg: SubTypeWorkflowDependenciesQuery$data['members'] = {
+      edges: [...mockMembers!.edges, { node: { id: 'org-1', name: 'Org One', entity_type: 'Organization' } }],
+    };
+
+    it('carries requestAccessOutcome onto the status node data', () => {
+      const { result } = renderHook(() => useWorkflowInitialElements(requestAccessDefinition, mockStatusTemplates, membersWithOrg));
+      expect(result.current.initialNodes.find((n: Node) => n.id === 'status-closed')?.data.requestAccessOutcome).toBe('APPROVED');
+      expect(result.current.initialNodes.find((n: Node) => n.id === 'status-open')?.data.requestAccessOutcome).toBeUndefined();
+    });
+
+    it('turns the organization ids of a shareRequestedEntities action into options', () => {
+      const { result } = renderHook(() => useWorkflowInitialElements(requestAccessDefinition, mockStatusTemplates, membersWithOrg));
+      const action = result.current.initialNodes.find((n: Node) => n.id === 'status-closed')?.data.onEnter[0];
+      expect(action.type).toBe('shareRequestedEntities');
+      expect(action.params.organizations).toEqual([
+        { value: 'AUTHOR', label: 'AUTHOR' },
+        { value: 'org-1', label: 'Org One' },
+      ]);
+    });
+
+    it('utils round-trips requestAccessOutcome', () => {
+      const { result } = renderHook(() => useWorkflowInitialElements(requestAccessDefinition, mockStatusTemplates, membersWithOrg));
+      const { states } = transformToWorkflowDefinition(result.current.initialNodes, result.current.initialEdges, requestAccessDefinition);
+      expect(states).toEqual([
+        { statusId: 'status-open', onEnter: [], onExit: [] },
+        {
+          statusId: 'status-closed',
+          onEnter: [{ type: 'shareRequestedEntities', params: { organizations: ['AUTHOR', 'org-1'] } }],
+          onExit: [],
+          requestAccessOutcome: 'APPROVED',
+        },
+      ]);
     });
   });
 
@@ -223,6 +312,7 @@ describe('useWorkflowInitialElements', () => {
           event: 'share_event',
           conditions: {},
           comment: null,
+          closingReason: null,
           asyncActions: [
             {
               type: 'asyncBulkAction',
@@ -265,6 +355,7 @@ describe('useWorkflowInitialElements', () => {
           event: 'unshare_event',
           conditions: {},
           comment: null,
+          closingReason: null,
           asyncActions: [
             {
               type: 'asyncBulkAction',
@@ -305,6 +396,7 @@ describe('useWorkflowInitialElements', () => {
         event: 'draft_event',
         conditions: {},
         comment: null,
+        closingReason: null,
         asyncActions: [],
         syncActions: [],
       }],

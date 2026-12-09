@@ -1,9 +1,8 @@
 # coding: utf-8
 
 import json
+import mimetypes
 import os
-
-import magic
 
 
 class StixDomainObject:
@@ -23,6 +22,17 @@ class StixDomainObject:
         """
         self.opencti = opencti
         self.properties = """
+            customFieldValues {
+                field_id
+                field_name
+                int_value
+                float_value
+                string_value
+                boolean_value
+                date_value
+                select_value
+                select_values
+            }
             id
             standard_id
             entity_type
@@ -33,6 +43,10 @@ class StixDomainObject:
             objectOrganization {
                 id
                 standard_id
+                name
+            }
+            creators {
+                id
                 name
             }
             createdBy {
@@ -63,6 +77,15 @@ class StixDomainObject:
                 ... on Individual {
                     x_opencti_firstname
                     x_opencti_lastname
+                }
+                ... on System {
+                    x_opencti_system_category
+                    x_opencti_system_subcategory
+                    x_opencti_internet_facing
+                    x_opencti_criticality
+                    x_opencti_environment
+                    x_opencti_owner
+                    x_opencti_platform
                 }
             }
             objectMarking {
@@ -304,6 +327,13 @@ class StixDomainObject:
                 name
                 description
                 x_opencti_aliases
+                x_opencti_system_category
+                x_opencti_system_subcategory
+                x_opencti_internet_facing
+                x_opencti_criticality
+                x_opencti_environment
+                x_opencti_owner
+                x_opencti_platform
             }
             ... on Indicator {
                 pattern_type
@@ -336,6 +366,7 @@ class StixDomainObject:
                 resource_level
                 primary_motivation
                 secondary_motivations
+                x_opencti_score
             }
             ... on City {
                 name
@@ -420,6 +451,9 @@ class StixDomainObject:
                 primary_motivation
                 secondary_motivations
                 personal_motivations
+            }
+            ... on ThreatActorGroup {
+                x_opencti_score
             }
             ... on Tool {
                 name
@@ -532,6 +566,9 @@ class StixDomainObject:
                 x_opencti_cvss_v4_availability_impact_v
                 x_opencti_cvss_v4_availability_impact_s
                 x_opencti_cvss_v4_exploit_maturity
+                x_opencti_ssvc_exploitation
+                x_opencti_ssvc_automatable
+                x_opencti_ssvc_technical_impact
                 x_opencti_cwe
                 x_opencti_cisa_kev
                 x_opencti_epss_score
@@ -548,6 +585,17 @@ class StixDomainObject:
             }
         """
         self.properties_with_files = """
+            customFieldValues {
+                field_id
+                field_name
+                int_value
+                float_value
+                string_value
+                boolean_value
+                date_value
+                select_value
+                select_values
+            }
             id
             standard_id
             entity_type
@@ -558,6 +606,10 @@ class StixDomainObject:
             objectOrganization {
                 id
                 standard_id
+                name
+            }
+            creators {
+                id
                 name
             }
             createdBy {
@@ -588,6 +640,15 @@ class StixDomainObject:
                 ... on Individual {
                     x_opencti_firstname
                     x_opencti_lastname
+                }
+                ... on System {
+                    x_opencti_system_category
+                    x_opencti_system_subcategory
+                    x_opencti_internet_facing
+                    x_opencti_criticality
+                    x_opencti_environment
+                    x_opencti_owner
+                    x_opencti_platform
                 }
             }
             objectMarking {
@@ -628,6 +689,17 @@ class StixDomainObject:
                                     metaData {
                                         mimetype
                                         version
+                                    }
+                                    objectMarking {
+                                        id
+                                        standard_id
+                                        entity_type
+                                        definition_type
+                                        definition
+                                        created
+                                        modified
+                                        x_opencti_order
+                                        x_opencti_color
                                     }
                                 }
                             }
@@ -842,6 +914,13 @@ class StixDomainObject:
                 name
                 description
                 x_opencti_aliases
+                x_opencti_system_category
+                x_opencti_system_subcategory
+                x_opencti_internet_facing
+                x_opencti_criticality
+                x_opencti_environment
+                x_opencti_owner
+                x_opencti_platform
             }
             ... on Indicator {
                 pattern_type
@@ -874,6 +953,7 @@ class StixDomainObject:
                 resource_level
                 primary_motivation
                 secondary_motivations
+                x_opencti_score
             }
             ... on City {
                 name
@@ -958,6 +1038,9 @@ class StixDomainObject:
                 primary_motivation
                 secondary_motivations
                 personal_motivations
+            }
+            ... on ThreatActorGroup {
+                x_opencti_score
             }
             ... on Tool {
                 name
@@ -1070,6 +1153,9 @@ class StixDomainObject:
                 x_opencti_cvss_v4_availability_impact_v
                 x_opencti_cvss_v4_availability_impact_s
                 x_opencti_cvss_v4_exploit_maturity
+                x_opencti_ssvc_exploitation
+                x_opencti_ssvc_automatable
+                x_opencti_ssvc_technical_impact
                 x_opencti_cwe
                 x_opencti_cisa_kev
                 x_opencti_epss_score
@@ -1452,7 +1538,9 @@ class StixDomainObject:
                 if file_name.endswith(".json"):
                     mime_type = "application/json"
                 else:
-                    mime_type = magic.from_file(file_name, mime=True)
+                    mime_type = (
+                        mimetypes.guess_type(file_name)[0] or "application/octet-stream"
+                    )
             self.opencti.app_logger.info(
                 "Uploading a file in Stix-Domain-Object",
                 {"file": final_file_name, "id": id},
@@ -2051,6 +2139,17 @@ class StixDomainObject:
                         reports {
                             edges {
                                 node {
+                                    customFieldValues {
+                                        field_id
+                                        field_name
+                                        int_value
+                                        float_value
+                                        string_value
+                                        boolean_value
+                                        date_value
+                                        select_value
+                                        select_values
+                                    }
                                     id
                                     standard_id
                                     entity_type
@@ -2178,6 +2277,17 @@ class StixDomainObject:
                         notes {
                             edges {
                                 node {
+                                    customFieldValues {
+                                        field_id
+                                        field_name
+                                        int_value
+                                        float_value
+                                        string_value
+                                        boolean_value
+                                        date_value
+                                        select_value
+                                        select_values
+                                    }
                                     id
                                     standard_id
                                     entity_type
@@ -2306,6 +2416,17 @@ class StixDomainObject:
                             observedData {
                                 edges {
                                     node {
+                                        customFieldValues {
+                                            field_id
+                                            field_name
+                                            int_value
+                                            float_value
+                                            string_value
+                                            boolean_value
+                                            date_value
+                                            select_value
+                                            select_values
+                                        }
                                         id
                                         standard_id
                                         entity_type

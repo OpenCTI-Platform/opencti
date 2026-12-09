@@ -17,8 +17,12 @@ import { utcDate } from '../utils/format';
 import { schemaRelationsRefDefinition } from './schema-relationsRef';
 import { extendedErrors } from '../config/conf';
 import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS, KNOWLEDGE_KNUPDATE_KNBYPASSREFERENCE } from '../utils/access';
+import { ENTITY_TYPE_KILL_CHAIN_PHASE } from './stixMetaObject';
 
 const ajv = new Ajv();
+
+// Observed data counters are consolidated by accumulation or max on upsert, a negative value would break their semantics
+const NON_NEGATIVE_COUNTER_ATTRIBUTES = ['number_seen', 'max_distinct_count'];
 
 // -- VALIDATE ATTRIBUTE AVAILABILITY AND FORMAT --
 export const validateAndFormatSchemaAttribute = (
@@ -80,8 +84,21 @@ export const validateAndFormatSchemaAttribute = (
   if (attributeDefinition.type === 'numeric') {
     // Test numeric value (Accept string)
     editInput.value.forEach((value) => {
-      if (value && Number.isNaN(Number(value))) {
+      if (value === null || value === undefined || value === '') {
+        return;
+      }
+
+      const parsedValue = Number(value);
+      if (Number.isNaN(parsedValue)) {
         throw ValidationError('Attribute must be a numeric/string', attributeName, extendedErrors({ input: editInput }));
+      }
+
+      if (attributeName === 'x_opencti_score' && (!Number.isInteger(parsedValue) || parsedValue < 0 || parsedValue > 100)) {
+        throw ValidationError('The score should be an integer between 0 and 100', attributeName, extendedErrors({ input: editInput }));
+      }
+
+      if (NON_NEGATIVE_COUNTER_ATTRIBUTES.includes(attributeName) && (!Number.isInteger(parsedValue) || parsedValue < 0)) {
+        throw ValidationError('The counter should be a non-negative integer', attributeName, extendedErrors({ input: editInput }));
       }
     });
   }
@@ -109,6 +126,38 @@ const validateFormatSchemaAttributes = async (context: AuthContext, user: AuthUs
 };
 
 // -- VALIDATE ATTRIBUTE MANDATORY --
+
+// The key is present and its value (or one of its values) is filled
+const isMandatoryValueFilled = (
+  input: Record<string, unknown>,
+  mandatoryKey: string,
+  isFilled: (value: unknown) => boolean = (value) => isNotEmptyField(value),
+) => {
+  const value = input[mandatoryKey];
+  return Array.isArray(value) ? value.some((v) => isFilled(v)) : isFilled(value);
+};
+
+// Strings are trimmed before indexing, so a value made only of spaces would be stored empty
+const isNotBlankField = (value: unknown) => isNotEmptyField(typeof value === 'string' ? value.trim() : value);
+
+// Types whose built-in mandatory attributes are checked at creation.
+// It should cover every type in the end: a type is added once all its write paths are known to fill these attributes.
+const SCHEMA_MANDATORY_ENFORCED_TYPES = [ENTITY_TYPE_KILL_CHAIN_PHASE];
+
+// The attributes declared mandatory in the schema (mandatoryType 'external') must be given at creation.
+// Unlike the mandatory attributes of the entity settings, no capability bypasses them: an element without them is invalid.
+// The 'internal' ones are not checked here, the platform fills them after this validation.
+export const validateSchemaMandatoryAttributesOnCreation = (instanceType: string, input: Record<string, unknown>) => {
+  if (!SCHEMA_MANDATORY_ENFORCED_TYPES.includes(instanceType)) {
+    return;
+  }
+  const attributes = schemaAttributesDefinition.getAttributes(instanceType);
+  attributes.forEach((attribute) => {
+    if (attribute.mandatoryType === 'external' && !isMandatoryValueFilled(input, attribute.name, isNotBlankField)) {
+      throw ValidationError('This attribute is mandatory', attribute.name, { entity_type: instanceType });
+    }
+  });
+};
 
 const validateMandatoryAttributes = (
   user: AuthUser,
@@ -149,8 +198,7 @@ const validateMandatoryAttributesOnCreation = async (
       return;
     }
     // Should have all the mandatory keys and the associated values not null
-    const inputValidValue = (inputKeys: string[], mandatoryKey: string) => (inputKeys.includes(mandatoryKey)
-      && (Array.isArray(input[mandatoryKey]) ? (input[mandatoryKey] as []).some((i: string) => isNotEmptyField(i)) : isNotEmptyField(input[mandatoryKey])));
+    const inputValidValue = (inputKeys: string[], mandatoryKey: string) => inputKeys.includes(mandatoryKey) && isMandatoryValueFilled(input, mandatoryKey);
 
     validateMandatoryAttributes(user, input, entitySetting, true, inputValidValue);
   };
@@ -199,6 +247,7 @@ export const validateInputCreation = async (
     const editInputs: EditInput[] = Object.entries(input)
       .map(([k, v]) => ({ operation: EditOperation.Replace, value: Array.isArray(v) ? v : [v], key: k }));
     await validateFormatSchemaAttributes(context, user, instanceType, editInputs);
+    validateSchemaMandatoryAttributesOnCreation(instanceType, input);
     await validateMandatoryAttributesOnCreation(context, user, input, entitySetting, opts);
     // Functional validator
     const validator = getEntityValidatorCreation(instanceType);

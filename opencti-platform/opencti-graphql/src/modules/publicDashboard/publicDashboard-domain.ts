@@ -1,3 +1,4 @@
+import * as R from 'ramda';
 import { Promise as BluePromise } from 'bluebird';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { internalLoadById, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
@@ -19,29 +20,42 @@ import {
   type QueryPublicStixCoreObjectsDistributionArgs,
   type QueryPublicStixCoreObjectsMultiTimeSeriesArgs,
   type QueryPublicStixCoreObjectsNumberArgs,
+  type QueryPublicStixCoreObjectsTimeSeriesBreakdownArgs,
   type QueryPublicStixRelationshipsArgs,
   type QueryPublicStixRelationshipsDistributionArgs,
   type QueryPublicStixRelationshipsMultiTimeSeriesArgs,
   type QueryPublicStixRelationshipsNumberArgs,
+  type QueryPublicStixRelationshipsTimeSeriesBreakdownArgs,
 } from '../../generated/graphql';
 import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../../config/errors';
-import { getUserAccessRight, MEMBER_ACCESS_RIGHT_ADMIN, SYSTEM_USER } from '../../utils/access';
+import { getUserAccessRight, isUserInPlatformOrganization, MEMBER_ACCESS_RIGHT_ADMIN, SYSTEM_USER } from '../../utils/access';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { findAllWorkspaces } from '../workspace/workspace-domain';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../../schema/stixMetaObject';
-import { getEntitiesMapFromCache } from '../../database/cache';
+import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import type { BasicConnection, BasicStoreRelation, NumberResult, StoreEntity, StoreMarkingDefinition } from '../../types/store';
-import { checkUserIsAdminOnDashboard, getWidgetArguments, sanitizePublicDashboardUriKey } from './publicDashboard-utils';
+import { checkUserIsAdminOnDashboard, getWidgetArguments, omitViewerSwitches, sanitizePublicDashboardUriKey } from './publicDashboard-utils';
+import { buildPublicBreakdownArgs, withPublicBreakdownRefusals } from './publicDashboard-breakdown';
+import { resolveSavedFiltersInDataSelection } from '../dashboard/dashboard-utils';
+import { buildDashboardDateVariableIds, resolveDashboardVariablesInWidgets } from '../dashboard/dashboard-variables-resolution';
+import { applyPublicationTimeRange, buildPublicationVariableValues, toPublicationTimeZone } from './publicDashboard-publication';
 import {
   findStixCoreObjectPaginated,
   stixCoreObjectsDistribution,
   stixCoreObjectsDistributionByEntity,
   stixCoreObjectsMultiTimeSeries,
   stixCoreObjectsNumber,
+  stixCoreObjectsTimeSeriesBreakdown,
 } from '../../domain/stixCoreObject';
 import { ABSTRACT_STIX_CORE_OBJECT } from '../../schema/general';
-import { findStixRelationPaginated, stixRelationshipsDistribution, stixRelationshipsMultiTimeSeries, stixRelationshipsNumber } from '../../domain/stixRelationship';
-import { bookmarks, checkUserCanShareMarkings } from '../../domain/user';
+import {
+  findStixRelationPaginated,
+  stixRelationshipsDistribution,
+  stixRelationshipsMultiTimeSeries,
+  stixRelationshipsNumber,
+  stixRelationshipsTimeSeriesBreakdown,
+} from '../../domain/stixRelationship';
+import { bookmarks, checkUserCanShareMarkings } from '../user/user-domain';
 import { daysAgo } from '../../utils/format';
 import { isStixCoreObject } from '../../schema/stixCoreObject';
 import { ES_MAX_CONCURRENCY } from '../../database/engine';
@@ -49,6 +63,9 @@ import { findById as findMarkingDefinitionById } from '../../domain/markingDefin
 import { addFilter } from '../../utils/filtering/filtering-utils';
 import { fromB64, toB64 } from '../../utils/base64';
 import { computeLoaders } from '../../http/httpAuthenticatedContext';
+import { ENTITY_TYPE_SETTINGS } from '../../schema/internalObject';
+import type { BasicStoreSettings } from '../../types/settings';
+import { DASHBOARD_MANIFEST_SERVER_OWNED_KEYS } from '../workspace/workspace-variables-types';
 
 export const findById = (
   context: AuthContext,
@@ -138,6 +155,69 @@ export const getAllowedMarkings = async (
   return publicDashboardMarkingsIds.flatMap((id: string) => markingsMap.get(id) || []);
 };
 
+/**
+ * Creates the private manifest by resolving saved filter references
+ * (filters_id, dynamicFrom_id, dynamicTo_id) into inline filters,
+ * then dashboard variable tokens into the values frozen at publication.
+ * Date variables are shifted in `timeZone` (UTC when undefined).
+ */
+const createPrivateManifest = async (
+  context: AuthContext,
+  user: AuthUser,
+  parsedManifest: any,
+  variableValues: ReadonlyMap<string, string>,
+  timeZone?: string,
+) => {
+  if (parsedManifest && isNotEmptyField(parsedManifest.widgets)) {
+    const widgetDefinitions = Object.values(parsedManifest.widgets);
+    await Promise.all(widgetDefinitions.map((widget: any) => resolveSavedFiltersInDataSelection(context, user, widget)));
+    // Variable values are frozen at publication: the private manifest never holds a token.
+    // A token without value would otherwise reach the queries as a literal (with not_eq, matching everything).
+    const dateVariableIds = buildDashboardDateVariableIds(parsedManifest.variables);
+    const { widgets, unresolved } = resolveDashboardVariablesInWidgets(parsedManifest.widgets, variableValues, { dateVariableIds, timeZone });
+    if (unresolved.length > 0) {
+      throw FunctionalError('Cannot publish this dashboard, some widgets use dashboard variables without value', { variableIds: unresolved });
+    }
+    return toB64({ ...R.omit([...DASHBOARD_MANIFEST_SERVER_OWNED_KEYS], parsedManifest), widgets });
+  }
+  return toB64(parsedManifest ? R.omit([...DASHBOARD_MANIFEST_SERVER_OWNED_KEYS], parsedManifest) : '{}');
+};
+
+/**
+ * Creates the public manifest by stripping each widget's dataSelection
+ * to only keep display-related properties (no filters, no query data).
+ */
+const createPublicManifest = (manifest: any) => {
+  // Dashboard variables and presets are internal definitions (filters, ids, default values), and the viewer switches
+  // settings of the private dashboard: the public manifest is served to anonymous visitors and must never carry them.
+  const withoutServerKeys = manifest ? R.omit([...DASHBOARD_MANIFEST_SERVER_OWNED_KEYS], manifest) : manifest;
+  const parsedManifest = withoutServerKeys?.config ? { ...withoutServerKeys, config: omitViewerSwitches(withoutServerKeys.config) } : withoutServerKeys;
+  if (parsedManifest && isNotEmptyField(parsedManifest.widgets)) {
+    const publicWidgets = Object.fromEntries(
+      Object.entries(parsedManifest.widgets).map(([widgetId, widget]: [string, any]) => {
+        const publicDataSelection = widget.dataSelection.map((selection: any) => {
+          return {
+            ...(selection.label && { label: selection.label }),
+            // The kind of elements of the dataset: the front only routes a widget to its breakdown when they are the ones of the widget
+            ...(selection.perspective && { perspective: selection.perspective }),
+            ...(selection.attribute && { attribute: selection.attribute }),
+            ...(selection.date_attribute && { date_attribute: selection.date_attribute }),
+            ...(isNotEmptyField(selection.number) && { number: selection.number }),
+            ...(isNotEmptyField(selection.centerLat) && { centerLat: selection.centerLat }),
+            ...(isNotEmptyField(selection.centerLng) && { centerLng: selection.centerLng }),
+            ...(isNotEmptyField(selection.zoom) && { zoom: selection.zoom }),
+            ...(selection.columns && { columns: selection.columns }),
+          };
+        });
+        return [widgetId, { ...widget, dataSelection: publicDataSelection }];
+      }),
+    );
+    const publicManifest = { ...parsedManifest, widgets: publicWidgets };
+    return toB64(publicManifest);
+  }
+  return toB64(parsedManifest ?? '{}');
+};
+
 export const addPublicDashboard = async (
   context: AuthContext,
   user: AuthUser,
@@ -172,7 +252,7 @@ export const addPublicDashboard = async (
     const markingLevels = await Promise.all(input.allowed_markings_ids.map((id) => {
       return findMarkingDefinitionById(context, user, id);
     }));
-    await checkUserCanShareMarkings(context, user, markingLevels);
+    await checkUserCanShareMarkings(context, user, markingLevels as StoreMarkingDefinition[]);
   }
 
   const uriKey = sanitizePublicDashboardUriKey(input.uri_key);
@@ -187,27 +267,16 @@ export const addPublicDashboard = async (
     ...(parsedManifest.config ?? {}),
     refresh_interval: dashboardRefreshInterval,
   };
-  if (parsedManifest && isNotEmptyField(parsedManifest.widgets)) {
-    Object.keys(parsedManifest.widgets).forEach((widgetId) => {
-      parsedManifest.widgets[widgetId].dataSelection = parsedManifest
-        .widgets[widgetId]
-        .dataSelection.map((selection: any) => {
-          return {
-            ...(selection.label && { label: selection.label }),
-            ...(selection.attribute && { attribute: selection.attribute }),
-            ...(selection.date_attribute && { date_attribute: selection.date_attribute }),
-            ...(selection.number && { number: selection.number }),
-            ...(selection.centerLat && { centerLat: selection.centerLat }),
-            ...(selection.centerLng && { centerLng: selection.centerLng }),
-            ...(selection.zoom && { zoom: selection.zoom }),
-            ...(selection.columns && { columns: selection.columns }),
-          };
-        });
-    });
-  }
 
-  // Create public manifest
-  const publicManifest = toB64(parsedManifest ?? '{}');
+  // The author chooses the values frozen in the published dashboard: variable values, time range, and the time zone
+  // the date variables were shown in. Without them, the defaults of the dashboard are published.
+  const variableValues = buildPublicationVariableValues(parsedManifest.variables, input.variable_values);
+  // Before both manifests are built: the public page opens on the published range
+  parsedManifest.config = applyPublicationTimeRange(parsedManifest.config, input.time_range);
+  const timeZone = toPublicationTimeZone(input.time_zone, buildDashboardDateVariableIds(parsedManifest.variables).size > 0);
+
+  const privateManifest = await createPrivateManifest(context, user, parsedManifest, variableValues, timeZone);
+  const publicManifest = createPublicManifest(parsedManifest);
 
   // Create publicDashboard
   const publicDashboardToCreate = {
@@ -215,7 +284,7 @@ export const addPublicDashboard = async (
     enabled: input.enabled,
     description: input.description,
     public_manifest: publicManifest,
-    private_manifest: dashboard.manifest,
+    private_manifest: privateManifest,
     dashboard_id: input.dashboard_id,
     user_id: user.id,
     uri_key: uriKey,
@@ -298,25 +367,32 @@ export const publicDashboardDelete = async (context: AuthContext, user: AuthUser
 };
 
 // region Widgets Public API
-const ensurePublicContext = async (context: AuthContext, uriKey: string, widgetId: string) => {
-  const { user, dataSelection, parameters } = await getWidgetArguments(context, uriKey, widgetId);
-  context.user = user;
-  context.user_inside_platform_organization = true;
-  context.batch = computeLoaders(context, user);
+interface PublicWidgetArgs {
+  uriKey: string;
+  widgetId: string;
+  startDate?: string | null;
+  endDate?: string | null;
+}
 
-  return { user, dataSelection, parameters };
+const ensurePublicContext = async (context: AuthContext, args: PublicWidgetArgs) => {
+  const { user, type, perspective, dataSelection, parameters } = await getWidgetArguments(context, args.uriKey, args.widgetId);
+  context.user = user;
+  const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+  context.user_inside_platform_organization = isUserInPlatformOrganization(user, settings);
+  context.batch = computeLoaders(context, user);
+  return { user, type, perspective, dataSelection, parameters, startDate: args.startDate, endDate: args.endDate };
 };
 
 // heatmap & vertical-bar & line & area
 export const publicStixCoreObjectsMultiTimeSeries = async (context: AuthContext, args: QueryPublicStixCoreObjectsMultiTimeSeriesArgs) => {
-  const { user, dataSelection, parameters } = await ensurePublicContext(context, args.uriKey, args.widgetId);
+  const { user, dataSelection, parameters, startDate, endDate } = await ensurePublicContext(context, args);
 
   const timeSeriesParameters = dataSelection.map((selection) => {
     return { field: selection.date_attribute, filters: selection.filters };
   });
   const standardArgs = {
-    startDate: args.startDate,
-    endDate: args.endDate,
+    startDate,
+    endDate,
     interval: parameters?.interval ?? 'day',
     timeSeriesParameters,
   };
@@ -324,11 +400,33 @@ export const publicStixCoreObjectsMultiTimeSeries = async (context: AuthContext,
   return stixCoreObjectsMultiTimeSeries(context, user, standardArgs);
 };
 
+// vertical-bar & line & area & heatmap with a breakdown: one series per value of a field
+export const publicStixCoreObjectsTimeSeriesBreakdown = async (context: AuthContext, args: QueryPublicStixCoreObjectsTimeSeriesBreakdownArgs) => {
+  const { user, startDate, endDate, ...widget } = await ensurePublicContext(context, args);
+
+  // The dates are the ones the caller sends (the public page sends the published range): they are not enforced here
+  const breakdownArgs = buildPublicBreakdownArgs({ ...args, startDate, endDate }, widget, 'entities');
+  // Use standard API, with the interval the dates are counted in
+  const breakdown = await withPublicBreakdownRefusals(() => stixCoreObjectsTimeSeriesBreakdown(context, user, breakdownArgs));
+  return breakdown && { ...breakdown, interval: breakdownArgs.interval };
+};
+
+// vertical-bar & line & area & heatmap of relationships with a breakdown
+export const publicStixRelationshipsTimeSeriesBreakdown = async (context: AuthContext, args: QueryPublicStixRelationshipsTimeSeriesBreakdownArgs) => {
+  const { user, startDate, endDate, ...widget } = await ensurePublicContext(context, args);
+
+  // The dates are the ones the caller sends (the public page sends the published range): they are not enforced here
+  const breakdownArgs = buildPublicBreakdownArgs({ ...args, startDate, endDate }, widget, 'relationships');
+  // Use standard API, with the interval the dates are counted in
+  const breakdown = await withPublicBreakdownRefusals(() => stixRelationshipsTimeSeriesBreakdown(context, user, breakdownArgs));
+  return breakdown && { ...breakdown, interval: breakdownArgs.interval };
+};
+
 export const publicStixRelationshipsMultiTimeSeries = async (
   context: AuthContext,
   args: QueryPublicStixRelationshipsMultiTimeSeriesArgs,
 ) => {
-  const { user, dataSelection, parameters } = await ensurePublicContext(context, args.uriKey, args.widgetId);
+  const { user, dataSelection, parameters, startDate, endDate } = await ensurePublicContext(context, args);
 
   const timeSeriesParameters = dataSelection.map((selection) => {
     return {
@@ -341,8 +439,8 @@ export const publicStixRelationshipsMultiTimeSeries = async (
 
   const standardArgs = {
     operation: 'count',
-    startDate: args.startDate,
-    endDate: args.endDate,
+    startDate,
+    endDate,
     interval: parameters?.interval ?? 'day',
     timeSeriesParameters,
   };
@@ -356,14 +454,14 @@ export const publicStixCoreObjectsNumber = async (
   context: AuthContext,
   args: QueryPublicStixCoreObjectsNumberArgs,
 ): Promise<NumberResult> => {
-  const { user, dataSelection } = await ensurePublicContext(context, args.uriKey, args.widgetId);
+  const { user, dataSelection, startDate } = await ensurePublicContext(context, args);
 
   const selection = dataSelection[0];
   const { filters } = selection;
 
   const parameters = {
     dateAttribute: selection.date_attribute,
-    startDate: args.startDate,
+    startDate,
     endDate: daysAgo(1),
     filters,
     types: [
@@ -379,13 +477,13 @@ export const publicStixRelationshipsNumber = async (
   context: AuthContext,
   args: QueryPublicStixRelationshipsNumberArgs,
 ): Promise<NumberResult> => {
-  const { user, dataSelection } = await ensurePublicContext(context, args.uriKey, args.widgetId);
+  const { user, dataSelection, startDate } = await ensurePublicContext(context, args);
 
   const selection = dataSelection[0];
   const { filters } = selection;
 
   const parameters = {
-    startDate: args.startDate,
+    startDate,
     endDate: daysAgo(1),
     filters,
     dateAttribute: selection.date_attribute,
@@ -402,15 +500,15 @@ export const publicStixCoreObjectsDistribution = async (
   context: AuthContext,
   args: QueryPublicStixCoreObjectsDistributionArgs,
 ) => {
-  const { user, dataSelection } = await ensurePublicContext(context, args.uriKey, args.widgetId);
+  const { user, dataSelection, startDate, endDate } = await ensurePublicContext(context, args);
 
   const mainSelection = dataSelection[0];
   const breakdownSelection = dataSelection[1];
   const { filters: mainFilters } = mainSelection;
 
   const parameters = {
-    startDate: args.startDate,
-    endDate: args.endDate,
+    startDate,
+    endDate,
     filters: mainFilters,
     toTypes: mainSelection.toTypes,
     field: mainSelection.attribute,
@@ -432,7 +530,7 @@ export const publicStixCoreObjectsDistribution = async (
   return BluePromise.map(
     mainDistribution,
     async (distributionItem) => {
-      if (!isStixCoreObject(distributionItem.entity.entity_type)) {
+      if (!distributionItem.entity || !isStixCoreObject(distributionItem.entity.entity_type)) {
         return distributionItem;
       }
 
@@ -448,8 +546,8 @@ export const publicStixCoreObjectsDistribution = async (
       };
 
       const breakdownParameters = {
-        startDate: args.startDate,
-        endDate: args.endDate,
+        startDate,
+        endDate,
         filters: breakdownFilters,
         toTypes: breakdownSelection.toTypes,
         field: breakdownSelection.attribute,
@@ -474,7 +572,7 @@ export const publicStixRelationshipsDistribution = async (
   context: AuthContext,
   args: QueryPublicStixRelationshipsDistributionArgs,
 ) => {
-  const { user, dataSelection } = await ensurePublicContext(context, args.uriKey, args.widgetId);
+  const { user, dataSelection, startDate, endDate } = await ensurePublicContext(context, args);
 
   const mainSelection = dataSelection[0];
   const breakdownSelection = dataSelection[1];
@@ -483,8 +581,8 @@ export const publicStixRelationshipsDistribution = async (
   const parameters = {
     operation: 'count',
     field: mainSelection.attribute || 'entity_type', // TODO check for StixRelationshipsDonut
-    startDate: args.startDate,
-    endDate: args.endDate,
+    startDate,
+    endDate,
     filters: mainFilters,
     dynamicFrom: mainSelection.dynamicFrom,
     dynamicTo: mainSelection.dynamicTo,
@@ -503,7 +601,7 @@ export const publicStixRelationshipsDistribution = async (
   return BluePromise.map(
     mainDistribution,
     async (distributionItem) => {
-      if (!isStixCoreObject(distributionItem.entity.entity_type)) {
+      if (!distributionItem.entity || !isStixCoreObject(distributionItem.entity.entity_type)) {
         return distributionItem;
       }
 
@@ -521,8 +619,8 @@ export const publicStixRelationshipsDistribution = async (
       const breakdownParameters = {
         operation: 'count',
         field: breakdownSelection.attribute || 'entity_type',
-        startDate: args.startDate,
-        endDate: args.endDate,
+        startDate,
+        endDate,
         filters: breakdownFilters,
         dynamicFrom: breakdownSelection.dynamicFrom,
         dynamicTo: breakdownSelection.dynamicTo,
@@ -567,7 +665,7 @@ export const publicBookmarks = async (
   context: AuthContext,
   args: QueryPublicBookmarksArgs,
 ) => {
-  const { user, dataSelection } = await ensurePublicContext(context, args.uriKey, args.widgetId);
+  const { user, dataSelection } = await ensurePublicContext(context, args);
 
   const selection = dataSelection[0];
   const { filters } = selection;
@@ -585,14 +683,14 @@ export const publicStixCoreObjectsPaginated = async (
   context: AuthContext,
   args: QueryPublicStixCoreObjectsArgs,
 ) => {
-  const { user, dataSelection } = await ensurePublicContext(context, args.uriKey, args.widgetId);
+  const { user, dataSelection, startDate, endDate } = await ensurePublicContext(context, args);
 
   const selection = dataSelection[0];
   const { filters } = selection;
 
   const parameters = {
-    startDate: args.startDate,
-    endDate: args.endDate,
+    startDate,
+    endDate,
     types: [ABSTRACT_STIX_CORE_OBJECT],
     filters,
     orderBy: selection.date_attribute,
@@ -608,14 +706,14 @@ export const publicStixRelationships = async (
   context: AuthContext,
   args: QueryPublicStixRelationshipsArgs,
 ) => {
-  const { user, dataSelection } = await ensurePublicContext(context, args.uriKey, args.widgetId);
+  const { user, dataSelection, startDate, endDate } = await ensurePublicContext(context, args);
 
   const selection = dataSelection[0];
   const { filters } = selection;
 
   const parameters = {
-    startDate: args.startDate,
-    endDate: args.endDate,
+    startDate,
+    endDate,
     filters,
     dynamicFrom: selection.dynamicFrom,
     dynamicTo: selection.dynamicTo,
@@ -625,6 +723,6 @@ export const publicStixRelationships = async (
   };
 
   // Use standard API
-  return (await findStixRelationPaginated(context, user, parameters) as unknown as BasicConnection<BasicStoreRelation>);
+  return await findStixRelationPaginated(context, user, parameters) as unknown as BasicConnection<BasicStoreRelation>;
 };
 // endregion

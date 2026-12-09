@@ -22,6 +22,10 @@ In the ElasticSearch configuration of OpenCTI, it is possible to declare all nod
 - "ELASTICSEARCH__URL=[\"https://user:pass@node1:9200\", \"https://user:pass@node2:9200\", ...]"
 ```
 
+!!! warning "Replication"
+
+    Filigran strongly recommends running the platform indices with at least one replica on a separate node. Declaring several nodes is not enough on its own: without replicas, each shard exists only once, and a node failure can lead to potential data loss.
+
 !!! note "Compatibility"
     
     OpenCTI is also compatible with OpenSearch and AWS / GCP / Azure native search services based on the ElasticSearch query language.
@@ -34,6 +38,8 @@ Redis should be turned to cluster mode:
 - REDIS__MODE=cluster
 - "REDIS__HOSTNAMES=[\"node1:6379\", \"node2:6379\", ...]"
 ```
+
+When TLS is enabled, OpenCTI validates all cluster nodes against the `REDIS__HOSTNAME` certificate by default. Set `REDIS__TLS_SERVERNAME` when every node certificate uses the same Subject Alternative Name (SAN), such as a shared cluster hostname or wildcard. Set `REDIS__TLS_CLUSTER_NODE_MODE` when certificate should be checked on each cluster nodes.
 
 !!! note "Compatibility"
     
@@ -51,9 +57,9 @@ For the RabbitMQ cluster, you will need a TCP load balancer on top of the nodes 
     
     OpenCTI is also compatible with Amazon MQ, CloudAMQP and AWS / GCP / Azure native services based on the AMQP protocol.
 
-#### S3 bucket / MinIO
+#### S3 bucket / Silo
 
-MinIO is an open source server able to serve S3 buckets. It can be deployed in cluster mode and is compatible with several storage backend. OpenCTI is compatible with any tool following the S3 standard.
+[Silo](https://github.com/pgsty/silo), the community-maintained fork of MinIO, is an open source server able to serve S3 buckets. It can be deployed in cluster mode and is compatible with several storage backends. OpenCTI is compatible with any tool following the S3 standard.
 
 ## Platform
 

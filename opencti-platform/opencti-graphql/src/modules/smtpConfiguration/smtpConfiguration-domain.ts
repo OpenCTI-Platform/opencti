@@ -4,7 +4,7 @@ import { ForbiddenAccess, FunctionalError } from '../../config/errors';
 import { SmtpAuthType, type SmtpConfigurationAddInput } from '../../generated/graphql';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { notify } from '../../database/redis';
-import { BUS_TOPICS, isFeatureEnabled } from '../../config/conf';
+import { BUS_TOPICS, TLS_REJECT_UNAUTHORIZED } from '../../config/conf';
 import { ALLOW_EMAIL_REWRITE, SMTP_JSON_CONFIG, smtpTest } from '../../database/smtp';
 import { decryptSmtpSecret, encryptSmtpSecret } from './smtpConfiguration-crypto';
 import type { BasicStoreSettings, SmtpConfiguration } from '../../types/settings';
@@ -12,12 +12,6 @@ import { getEntityFromCache } from '../../database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../../schema/internalObject';
 
 const SMTP_SECRET_FIELDS = ['password', 'oauth_client_secret', 'oauth_refresh_token'] as const;
-
-const checkSmtpConfigurationFeatureEnabled = () => {
-  if (!isFeatureEnabled('SMTP_CONFIGURATION')) {
-    throw ForbiddenAccess('SMTP configuration feature is disabled');
-  }
-};
 
 const encryptSmtpInput = async (input: Record<string, unknown>): Promise<Record<string, unknown>> => {
   const result: Record<string, unknown> = { ...input };
@@ -54,6 +48,18 @@ const validateSmtpConfigurationInput = (input: SmtpConfigurationAddInput) => {
   }
 };
 
+// Values a configuration follows while it does not store its own, also when no configuration exists yet
+export const getSmtpConfigurationDefaults = () => ({
+  require_tls: TLS_REJECT_UNAUTHORIZED,
+});
+
+// Configurations stored before require_tls existed follow the global default: expose the value in effect,
+// so that the form does not show, then save, another one.
+const withEffectiveRequireTls = (config: SmtpConfiguration): SmtpConfiguration => ({
+  ...config,
+  require_tls: config.require_tls ?? getSmtpConfigurationDefaults().require_tls,
+});
+
 // No feature-flag guard: also used internally by database/smtp.js and boot-time checks.
 export const getSmtpConfiguration = async (
   context: AuthContext,
@@ -66,15 +72,7 @@ export const getSmtpConfiguration = async (
     return { ...(stored ?? {}), ...SMTP_JSON_CONFIG } as unknown as SmtpConfiguration;
   }
   if (!stored) return null;
-  return { ...stored, forced_sender_email: false };
-};
-
-export const getSmtpConfigurationForAdmin = async (
-  context: AuthContext,
-  user: AuthUser,
-): Promise<SmtpConfiguration | null> => {
-  checkSmtpConfigurationFeatureEnabled();
-  return getSmtpConfiguration(context, user);
+  return { ...withEffectiveRequireTls(stored), forced_sender_email: false };
 };
 
 export const smtpConfigurationEdit = async (
@@ -82,7 +80,6 @@ export const smtpConfigurationEdit = async (
   user: AuthUser,
   input: SmtpConfigurationAddInput,
 ): Promise<SmtpConfiguration> => {
-  checkSmtpConfigurationFeatureEnabled();
   if (!ALLOW_EMAIL_REWRITE) {
     throw ForbiddenAccess('SMTP configuration is enforced by the backend configuration');
   }
@@ -102,7 +99,7 @@ export const smtpConfigurationEdit = async (
   });
   await notify(BUS_TOPICS[ENTITY_TYPE_SETTINGS].EDIT_TOPIC, element, user);
   const stored = (element as unknown as BasicStoreSettings).smtp_configuration!;
-  return { ...stored, forced_sender_email: !ALLOW_EMAIL_REWRITE };
+  return { ...withEffectiveRequireTls(stored), forced_sender_email: !ALLOW_EMAIL_REWRITE };
 };
 
 export const smtpConfigurationRefreshTokenUpdate = async (
@@ -132,7 +129,6 @@ export const smtpConfigurationDelete = async (
   context: AuthContext,
   user: AuthUser,
 ): Promise<boolean> => {
-  checkSmtpConfigurationFeatureEnabled();
   if (!ALLOW_EMAIL_REWRITE) {
     throw ForbiddenAccess('SMTP configuration is enforced by the backend configuration');
   }
@@ -156,6 +152,5 @@ export const smtpConfigurationTest = async (
   _user: AuthUser,
   email: string,
 ): Promise<boolean> => {
-  checkSmtpConfigurationFeatureEnabled();
   return smtpTest(email);
 };

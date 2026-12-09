@@ -3,18 +3,19 @@ import React, { useCallback, useContext, useEffect, useMemo, useState } from 're
 import Button from '@common/button/Button';
 import Dialog from '@common/dialog/Dialog';
 import { DialogActions, DialogContentText } from '@mui/material';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../../../components/i18n';
 import ConfirmationDialog from './ConfirmationDialog';
 import { UserContext } from '../../../../utils/hooks/useAuth';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useExternalTab from './useExternalTab';
+import { getXtmHubOrigin } from '../../../../utils/xtm-hub-client';
 import ProcessInstructions from './ProcessInstructions';
 import ProcessLoader from './ProcessLoader';
 import ProcessDialog from './ProcessDialog';
 import type { Theme } from '../../../../components/Theme';
 import { LICENSE_OPTION_TRIAL } from '@components/LicenseBanner';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router';
 import { XTM_HUB_AUTO_REGISTER_QUERY_PARAM } from '@components/RedirectByPath';
 
 enum ProcessSteps {
@@ -40,6 +41,7 @@ const xtmHubTabSettingsFieldPatchMutation = graphql`
         xtm_hub_registration_user_name
         xtm_hub_last_connectivity_check
         xtm_hub_token
+        xtm_hub_organization_name
       }
     }
   }
@@ -53,9 +55,14 @@ interface XtmHubTabProps {
    * floated button. The callback receives the dialog opener.
    */
   renderTrigger?: (openDialog: () => void) => React.ReactNode;
+  /**
+   * Called once the platform token is saved after a successful connection,
+   * so the caller can refresh what only the hub knows (e.g. the organization).
+   */
+  onRegistered?: () => void;
 }
 
-const XtmHubTab: React.FC<XtmHubTabProps> = ({ registrationStatus, renderTrigger }) => {
+const XtmHubTab: React.FC<XtmHubTabProps> = ({ registrationStatus, renderTrigger, onRegistered }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -127,6 +134,7 @@ const XtmHubTab: React.FC<XtmHubTabProps> = ({ registrationStatus, renderTrigger
         setShowConfirmation(false);
         setProcessStep(ProcessSteps.INSTRUCTIONS);
         setOperationType(null);
+        onRegistered?.();
       },
       onError: () => {
         setProcessStep(ProcessSteps.ERROR);
@@ -175,12 +183,13 @@ const XtmHubTab: React.FC<XtmHubTabProps> = ({ registrationStatus, renderTrigger
         setProcessStep(ProcessSteps.ERROR);
       }
     },
-    [commitRegistration, commitUnregistration, settings?.id],
+    [commitRegistration, commitUnregistration, settings?.id, onRegistered],
   );
 
   const { openTab, closeTab, focusTab } = useExternalTab({
     url: isRegistered ? unregistrationUrl : registrationUrl,
     tabName: isRegistered ? 'xtmhub-unregistration' : 'xtmhub-registration',
+    expectedOrigin: getXtmHubOrigin(registrationHubUrl),
     onMessage: handleTabMessage,
     onClosingTab: handleClosingTab,
   });
@@ -398,7 +407,7 @@ const XtmHubTab: React.FC<XtmHubTabProps> = ({ registrationStatus, renderTrigger
           <Button variant="secondary" onClick={handleCancelAutoRegistration} color="primary">
             {t_i18n('Cancel')}
           </Button>
-          <Button onClick={handleConfirmAutoRegistration} color="primary" autoFocus>
+          <Button onClick={handleConfirmAutoRegistration} color="primary">
             {t_i18n('Continue')}
           </Button>
         </DialogActions>

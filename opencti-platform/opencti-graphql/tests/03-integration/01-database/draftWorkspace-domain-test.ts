@@ -23,6 +23,8 @@ import * as rabbitMock from '../../../src/database/rabbitmq';
 import { checkDraftInContext } from '../../../src/http/httpServer-draft';
 import { executionContext } from '../../../src/utils/access';
 import { READ_INDEX_DRAFT_OBJECTS } from '../../../src/database/utils';
+import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
+import { UnsupportedError } from '../../../src/config/errors';
 
 describe('Drafts workspace domain testing', () => {
   let testDraftId: string;
@@ -99,6 +101,17 @@ describe('Drafts workspace domain testing', () => {
     }).rejects.toThrowError(`Draft ${testDraftId} cannot be found`);
   });
 
+  it('should draftWorkspaceEditContext as editor without Enterprise Edition', async () => {
+    // Closing the draft edition panel sends an empty focus; drafts are available in Community Edition
+    const eeSpy = vi.spyOn(enterpriseEdition, 'checkEnterpriseEdition').mockRejectedValue(UnsupportedError('Enterprise edition is not enabled'));
+    try {
+      const draft = await draftWorkspaceEditContext(testContext, editorAuthUser, testDraftId, { focusOn: '' });
+      expect(draft).toBeDefined();
+    } finally {
+      eeSpy.mockRestore();
+    }
+  });
+
   it('should editor listDraftObjects', async () => {
     const allDraftObjects = await listDraftObjects(testContext, editorAuthUser, { draftId: testDraftId });
 
@@ -135,8 +148,8 @@ describe('Drafts workspace domain testing', () => {
   });
 
   it('should validateDraftWorkspace as editor', async () => {
-    // Mock pushToWorkerForConnector => we don't want the bundle to be ingested for counters
-    vi.spyOn(rabbitMock, 'pushToWorkerForConnector').mockResolvedValue(true);
+    // Mock pushBundleToWorker => we don't want the bundle to be ingested for counters
+    vi.spyOn(rabbitMock, 'pushBundleToWorker').mockResolvedValue(undefined);
     const validateDraftWorkId = await validateDraftWorkspace(testContext, editorAuthUser, testDraftId);
     expect(validateDraftWorkId).toBeDefined();
   });
@@ -144,7 +157,7 @@ describe('Drafts workspace domain testing', () => {
   it('should checkDraftInContext as editor throw error on closed draft', async () => {
     await expect(async () => {
       await checkDraftInContext(testDraftContext);
-    }).rejects.toThrowError('Draft is in a locked state, no request can be done within this draft');
+    }).rejects.toThrowError('Cannot execute request in a draft that is not in an open state');
   });
 
   it('should return null draft version for non-draft index', () => {

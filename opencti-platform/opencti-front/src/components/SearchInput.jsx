@@ -1,23 +1,19 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import TextField from '@mui/material/TextField';
-import InputAdornment from '@mui/material/InputAdornment';
-import { ManageSearchOutlined, Search, TuneOutlined, KeyboardArrowDownOutlined } from '@mui/icons-material';
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { SearchField, Spinner } from '@filigran/design-system';
+import { ManageSearchOutlined, TuneOutlined, KeyboardArrowDownOutlined } from '@mui/icons-material';
 import { LogoXtmOneIcon } from 'filigran-icon';
-import { useNavigate } from 'react-router-dom';
-import makeStyles from '@mui/styles/makeStyles';
+import { useNavigate } from 'react-router';
 import Tooltip from '@mui/material/Tooltip';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import ToggleButton from '@mui/material/ToggleButton';
 import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Menu from '@mui/material/Menu';
 import MenuItem from '@mui/material/MenuItem';
 import ListItemText from '@mui/material/ListItemText';
 import ListItemIcon from '@mui/material/ListItemIcon';
-import CircularProgress from '@mui/material/CircularProgress';
-import Stack from '@mui/material/Stack';
-import Box from '@mui/material/Box';
 import useEnterpriseEdition from '../utils/hooks/useEnterpriseEdition';
 import { useFormatter } from './i18n';
+import { focusMainContent } from '../utils/focusMainContent';
 import useGranted, { SETTINGS_SETPARAMETERS } from '../utils/hooks/useGranted';
 import useAuth from '../utils/hooks/useAuth';
 import FiligranIcon from '../private/components/common/FiligranIcon';
@@ -29,136 +25,22 @@ import useAI from '../utils/hooks/useAI';
 import { fetchAgentsForIntent } from '../utils/ai/agentApi';
 import { NLQ_INTENT } from '../private/components/common/ai/AINLQ';
 import { useChatbot } from '../private/components/chatbox/ChatbotContext';
+import { hexToRGB } from '../utils/Colors';
+import { isImeComposing } from '../utils/domEvent';
+import { isAnId } from '../utils/SearchUtils';
+import NavSearchSuggestions, { NAV_SEARCH_LISTBOX_ID, navSearchOptionId } from '../private/components/search/NavSearchSuggestions';
 
-// Deprecated - https://mui.com/system/styles/basics/
-// Do not use it for new code.
-const useStyles = makeStyles((theme) => ({
-  searchRoot: {
-    borderRadius: 4,
-    padding: '0 10px 0 10px',
-  },
-  searchRootTopBar: {
-    borderRadius: 4,
-    padding: '1px 10px 0 10px',
-    marginRight: 5,
-    width: '100%',
-  },
-  searchRootInDrawer: {
-    borderRadius: 4,
-    width: '100%',
-    minWidth: 100,
-    maxWidth: '255px',
-  },
-  searchRootThin: {
-    borderRadius: 4,
-    padding: '0 10px 0 10px',
-    height: 30,
-  },
-  searchRootNoAnimation: {
-    borderRadius: 4,
-    padding: '0 10px 0 10px',
-    backgroundColor: theme.palette.background.default,
-  },
-  searchInputTopBar: {
-    width: '100%',
-  },
-  searchInputInDrawer: {
-    width: '100%',
-  },
-  searchInput: {
-    transition: theme.transitions.create('width'),
-    width: 200,
-    '&:focus': {
-      width: 350,
-    },
-  },
-  searchInputSmall: {
-    transition: theme.transitions.create('width'),
-    width: 150,
-    '&:focus': {
-      width: 250,
-    },
-  },
-}));
-
-export function GradientBorderTextField({
-  isActive,
-  ...props
-}) {
-  const theme = useTheme();
-
-  return (
-    <TextField
-      {...props}
-      variant="outlined"
-      sx={{
-        '& .MuiInputBase-input::placeholder': {
-          opacity: 1,
-          color: theme.palette.text.light,
-        },
-        '& .MuiOutlinedInput-root': {
-          position: 'relative',
-          borderRadius: 1,
-          borderWidth: '1px',
-          backgroundColor: theme.palette.background.secondary,
-          '& input': {
-            height: '19px', // textfield is computing something to make the search equal to 36px
-            boxSizing: 'content-box',
-          },
-
-          '& fieldset': {
-            // default mode without border color
-            borderColor: 'transparent',
-          },
-
-          '&.Mui-focused:not(:hover) fieldset': {
-            // when focus and not hover, prevent default mui change borderwidth
-            borderWidth: '1px',
-          },
-
-          ...(isActive && {
-            '&.Mui-focused:not(:hover) fieldset': {
-              // prevent showing the default border when ai mode on and mouse out
-              border: `1px solid ${theme.palette.ai.dark}`,
-            },
-
-            '&::before': {
-              content: '""',
-              position: 'absolute',
-              inset: 0,
-              borderRadius: 'inherit',
-              padding: '1px',
-              background: `linear-gradient(
-                90deg,
-                ${theme.palette.ai?.light},
-                ${theme.palette.ai?.dark}
-              )`,
-              WebkitMask:
-                'linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)',
-              maskComposite: 'exclude',
-              pointerEvents: 'none',
-              opacity: 0.8,
-            },
-
-            '&:hover fieldset': {
-              border: `1px solid ${theme.palette.ai.dark}`,
-            },
-          }),
-        },
-      }}
-    />
-  );
-}
-
-// ── Mode constants ─────────────────────────────────────────────────────────
 const MODE_SEARCH = 'search';
 const MODE_BULK = 'bulk';
 // NLQ modes are dynamic: `nlq:<agentSlug>`
 const isNlqMode = (mode) => typeof mode === 'string' && mode.startsWith('nlq:');
 const nlqSlugFromMode = (mode) => (isNlqMode(mode) ? mode.slice(4) : null);
 
+const SIZE_BY_VARIANT = {
+  thin: 'sm',
+};
+
 const SearchInput = (props) => {
-  const classes = useStyles();
   const navigate = useNavigate();
   const isEnterpriseEdition = useEnterpriseEdition();
   const { enabled, configured, fullyActive } = useAI();
@@ -172,11 +54,23 @@ const SearchInput = (props) => {
     keyword,
     placeholder = `${t_i18n('Search these results')}...`,
     isNLQLoading,
+    // Top bar of a user who cannot search the knowledge: the field only finds pages (no classic, bulk nor AI search).
+    pagesOnly = false,
     ...otherProps
   } = props;
   const [displayEEDialog, setDisplayEEDialog] = useState(false);
   const [displayCGUDialog, setDisplayCGUDialog] = useState(false);
   const [searchValue, setSearchValue] = useState(keyword);
+  // Dropdown rows: "Go to" (an id typed), then "Search" (unless pages only), then pages.
+  const showGoToRow = !pagesOnly && isAnId(searchValue?.trim() ?? '');
+  const searchRow = showGoToRow ? 1 : 0;
+  const firstPageRow = searchRow + (pagesOnly ? 0 : 1);
+
+  // Pages dropdown of the top bar: opened by typing, row -1 = nothing highlighted (Enter runs the classic search).
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const fieldContainerRef = useRef(null);
+  const suggestionsRef = useRef([]);
 
   // Current mode: 'search', 'bulk', or 'nlq:<slug>'
   const [mode, setMode] = useState(MODE_SEARCH);
@@ -188,6 +82,11 @@ const SearchInput = (props) => {
   const [nlqAgentsFetched, setNlqAgentsFetched] = useState(false);
   // Track the default agent slug so clicking NLQ toggle auto-selects it
   const [defaultNlqSlug, setDefaultNlqSlug] = useState(null);
+  // Shared hover state for the whole split-button: hovering EITHER the
+  // icon-toggle zone or the caret zone must tint the entire wrapper as one
+  // continuous button (matching the original single-<ToggleButton> look),
+  // not just the sub-zone under the pointer.
+  const [isNlqSplitHovered, setIsNlqSplitHovered] = useState(false);
 
   useEffect(() => {
     // Don't sync when in bulk mode: navigating to /search_bulk clears the URL
@@ -197,7 +96,7 @@ const SearchInput = (props) => {
     }
   }, [keyword]);
 
-  const isAIEnabled = variant === 'topBar' && isEnterpriseEdition && enabled && configured;
+  const isAIEnabled = variant === 'topBar' && !pagesOnly && isEnterpriseEdition && enabled && configured;
   const isNLQActivated = isAIEnabled && isNlqMode(mode);
   const isAdmin = useGranted([SETTINGS_SETPARAMETERS]);
   const { settings: { id: settingsId } } = useAuth();
@@ -205,27 +104,6 @@ const SearchInput = (props) => {
   // Derive selected agent from mode
   const selectedAgentSlug = nlqSlugFromMode(mode);
   const selectedAgent = nlqAgents.find((a) => a.slug === selectedAgentSlug) ?? null;
-
-  let classRoot = classes.searchRoot;
-  if (variant === 'inDrawer') {
-    classRoot = classes.searchRootInDrawer;
-  } else if (variant === 'noAnimation') {
-    classRoot = classes.searchRootNoAnimation;
-  } else if (variant === 'topBar') {
-    classRoot = classes.searchRootTopBar;
-  } else if (variant === 'thin') {
-    classRoot = classes.searchRootThin;
-  }
-  let classInput = classes.searchInput;
-  if (variant === 'small' || variant === 'thin') {
-    classInput = classes.searchInputSmall;
-  } else if (variant === 'topBar') {
-    classInput = classes.searchInputTopBar;
-  } else if (variant === 'noAnimation') {
-    classInput = classes.searchInputNoAnimation;
-  } else if (variant === 'inDrawer') {
-    classInput = classes.searchInputInDrawer;
-  }
 
   // ── Fetch NLQ agents eagerly on mount when AI is available ──────────────
   const fetchNlqAgentsIfNeeded = useCallback(() => {
@@ -331,9 +209,93 @@ const SearchInput = (props) => {
   };
 
   // ── Submit handler ─────────────────────────────────────────────────────
+  const closeSuggestions = () => {
+    setSuggestionsOpen(false);
+    setActiveIndex(-1);
+  };
+  // One letter matches a dozen pages by substring: wait for two before listing them.
+  const canSuggest = mode === MODE_SEARCH && (searchValue?.trim().length ?? 0) >= 2;
+  const showSuggestions = suggestionsOpen && canSuggest;
+  // Bulk and NLQ modes have no popup: the field must not announce itself as a (collapsed) combobox there.
+  const comboboxProps = mode === MODE_SEARCH
+    ? {
+        role: 'combobox',
+        'aria-autocomplete': 'list',
+        'aria-expanded': showSuggestions,
+        'aria-controls': showSuggestions ? NAV_SEARCH_LISTBOX_ID : undefined,
+        'aria-activedescendant': showSuggestions && activeIndex >= 0 ? navSearchOptionId(activeIndex) : undefined,
+      }
+    : {};
+
+  // A classic search, even for an id: no page opened directly
+  const handleSearchRow = () => {
+    closeSuggestions();
+    if (typeof onSubmit === 'function') onSubmit(searchValue, false, undefined);
+  };
+  // Opens the page of the id, as a picked page (falls back to a search when nothing is found)
+  const handleGoToRow = () => {
+    closeSuggestions();
+    if (typeof onSubmit === 'function') onSubmit(searchValue, false, undefined, handleSelectPage);
+  };
+  // A page was picked: the field did its job, so it is emptied (a classic search keeps its keyword visible instead).
+  // Not through handleValueChange: it would re-submit an empty search and fight with the navigation.
+  const handleSelectPage = (path) => {
+    closeSuggestions();
+    setSearchValue('');
+    navigate(path);
+    focusMainContent();
+  };
+  const handlePageClick = (event) => {
+    // A click with a modifier opens the page in a new tab: this one keeps its field and its list.
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    closeSuggestions();
+    setSearchValue('');
+    focusMainContent(event);
+  };
+
   const handleKeyDown = (event) => {
+    if (isImeComposing(event)) {
+      // The library field empties itself on Escape unless the event was answered: here Escape only cancels the composition.
+      if (event.key === 'Escape') event.preventDefault();
+      return;
+    }
     const { value } = event.target;
-    if (typeof onSubmit === 'function' && event.key === 'Enter') {
+    // preventDefault also tells the library field to skip its own Enter / Escape handling
+    if (showSuggestions) {
+      const rows = suggestionsRef.current.length + firstPageRow; // the "Go to" and "Search" rows + pages
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        if (rows === 0) return;
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        setActiveIndex((i) => (i === -1 && step === -1 ? rows - 1 : (i + step + rows) % rows));
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        closeSuggestions();
+        return;
+      }
+      // The "Search" row of an id must not open its page; "Go to" falls through to the Enter submit below.
+      if (event.key === 'Enter' && showGoToRow && activeIndex === searchRow) {
+        event.preventDefault();
+        handleSearchRow();
+        return;
+      }
+      const page = event.key === 'Enter' ? suggestionsRef.current[activeIndex - firstPageRow] : undefined;
+      if (page) {
+        event.preventDefault();
+        handleSelectPage(page.path);
+        return;
+      }
+    } else if (event.key === 'ArrowDown' && canSuggest) {
+      event.preventDefault();
+      setSuggestionsOpen(true);
+      setActiveIndex(0);
+      return;
+    }
+    // Pages only: Enter without a highlighted page does nothing.
+    if (!pagesOnly && typeof onSubmit === 'function' && event.key === 'Enter') {
+      closeSuggestions();
       if (mode === MODE_BULK) {
         // Navigate to bulk search page with the keyword as a query param
         const encoded = encodeURIComponent(value);
@@ -341,47 +303,55 @@ const SearchInput = (props) => {
       } else {
         // Pass agentSlug only if it's a non-empty string (XTM One mode),
         // otherwise pass undefined so AINLQ falls back to legacy
-        onSubmit(value, isNLQActivated, selectedAgentSlug || undefined);
+        onSubmit(value, isNLQActivated, selectedAgentSlug || undefined, handleSelectPage);
       }
+    }
+  };
+
+  // Emptying the field, by typing or clearing, must drop the keyword still active in the URL:
+  // otherwise it keeps filtering the results unseen, and adding filters afterwards finds nothing.
+  const handleValueChange = (value) => {
+    setSearchValue(value);
+    setSuggestionsOpen(value.trim() !== '');
+    // The first row is pre-selected: Enter runs it, ArrowDown goes to the second one
+    setActiveIndex(0);
+    if (value === '' && keyword && typeof onSubmit === 'function') {
+      onSubmit('');
     }
   };
 
   // ── Non-topBar variant: keep the simple input ──────────────────────────
   if (variant !== 'topBar') {
     return (
-      <>
-        <GradientBorderTextField
-          name="keyword"
-          value={searchValue}
-          variant="outlined"
-          size="small"
-          placeholder={placeholder}
-          onChange={(event) => {
-            const { value } = event.target;
-            setSearchValue(value);
-          }}
-          onKeyDown={(event) => {
-            const { value } = event.target;
-            if (typeof onSubmit === 'function' && event.key === 'Enter') {
-              onSubmit(value);
-            }
-          }}
-          isActive={false}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <Search fontSize="small" sx={{ mr: 0.5 }} />
-              ),
-              classes: {
-                root: classRoot,
-                input: classInput,
-              },
-            },
-          }}
-          {...otherProps}
-          autoComplete="off"
-        />
-      </>
+      <SearchField
+        name="keyword"
+        // WCAG 2.5.3: the announced name must contain the visible text, which here is the placeholder.
+        aria-label={placeholder}
+        size={SIZE_BY_VARIANT[variant] ?? 'md'}
+        value={searchValue}
+        placeholder={placeholder}
+        onChange={(event) => {
+          setSearchValue(event.target.value);
+        }}
+        onSubmit={(value) => {
+          if (typeof onSubmit === 'function') {
+            onSubmit(value);
+          }
+        }}
+        // The library renders a clear cross only when it can act on one, and clearing has to
+        // re-run the search: dropping the keyword locally while leaving the list filtered would
+        // be a worse state than before, when there was no cross at all.
+        onClear={() => {
+          setSearchValue('');
+          if (typeof onSubmit === 'function') {
+            onSubmit('');
+          }
+        }}
+        // Spread last, exactly as the MUI field did: the three call sites that pass their own onChange drive the
+        // value themselves and must keep winning over the internal handler above.
+        {...otherProps}
+        autoComplete="off"
+      />
     );
   }
 
@@ -412,169 +382,213 @@ const SearchInput = (props) => {
 
   const isCGUStatusPending = useXtmOne && !fullyActive;
   const nlqNoAgentAvailable = useXtmOne && nlqAgentsFetched && nlqAgents.length === 0;
+  const nlqSplitDisabled = nlqNoAgentAvailable || (isCGUStatusPending && !isAdmin);
+  const hasCaret = useXtmOne && nlqAgents.length > 0;
+
+  // Same focus-visible ring color the MuiToggleButtonGroup theme override
+  // gives every ToggleButton in this bar, for the caret <button>, which isn't
+  // a ToggleButton so doesn't get it for free (see .nlq-split-caret in index.css).
+  const nlqCaretFocusRingColor = theme.palette.border.focus;
 
   const aiColor = theme.palette.ai?.main;
-  const nlqToggleButtonSx = {
-    ...toggleButtonSx,
-    width: 'auto', // wider than standard because it contains icon + caret
-    minWidth: 36,
-    px: 1,
-    // Always show AI/pink color on the NLQ button — use !important to beat MUI's default ToggleButton color
-    color: `${aiColor} !important`,
-    '&.Mui-selected': {
-      backgroundColor: aiColor ? `${aiColor}24` : undefined,
-      color: `${aiColor} !important`,
-      borderColor: aiColor,
-      '&:hover': {
-        backgroundColor: aiColor ? `${aiColor}30` : undefined,
-      },
-    },
-    '&:hover': {
-      backgroundColor: aiColor ? `${aiColor}12` : undefined,
-    },
-    ...(isNLQActivated && {
-      backgroundColor: aiColor ? `${aiColor}18` : undefined,
-      borderColor: aiColor,
-    }),
-    // Keep AI/pink color even when disabled (no agents available)
-    '&.Mui-disabled': {
-      color: `${aiColor} !important`,
-      opacity: 0.5,
-    },
-  };
+  // Single source of truth for the split-button's background: both the
+  // icon-toggle zone and the caret zone must render the SAME tint at the
+  // SAME time (driven by shared hover state, not each zone's own hover).
+  // Idle/hover-while-unselected match the tint the app-wide
+  // MuiToggleButtonGroup theme override applies to every other button in
+  // this control (theme.palette.primary.main alpha). Once in AI mode
+  // (selected) AND hovered, the background switches to the AI color instead,
+  // so hovering the active AI button reads as distinctly "AI" rather than
+  // generic-selected. Both the ToggleButton and the caret <button> have
+  // their own background neutralized to transparent so this wrapper
+  // background is the only thing visible.
+  const nlqSplitBackground = (() => {
+    if (nlqSplitDisabled) return 'transparent';
+    if (isNLQActivated) {
+      return isNlqSplitHovered && aiColor
+        ? hexToRGB(aiColor, 0.3)
+        : hexToRGB(theme.palette.primary.main, 0.25);
+    }
+    return isNlqSplitHovered ? hexToRGB(theme.palette.primary.main, 0.15) : 'transparent';
+  })();
 
   return (
     <>
-      <Stack
-        direction="row"
-        alignItems="center"
-        spacing={1}
-        sx={{ minWidth: 550, width: '50%', maxWidth: 680 }}
-      >
+      <div style={{ display: 'flex', flexDirection: 'row', alignItems: 'center', gap: 8, width: '100%' }}>
         {/* ── Search Input Field (left, fills remaining space) ──── */}
-        <GradientBorderTextField
-          name="keyword"
-          value={searchValue}
-          variant="outlined"
-          size="small"
-          fullWidth
-          placeholder={getPlaceholder()}
-          onChange={(event) => {
-            const { value } = event.target;
-            setSearchValue(value);
-          }}
-          onKeyDown={handleKeyDown}
-          isActive={isNLQActivated}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <Search
-                  fontSize="small"
-                  sx={{
-                    color: isNLQActivated ? theme.palette.ai.main : 'inherit',
-                    mr: 0.5,
-                  }}
-                />
-              ),
-              endAdornment: isNLQActivated && isNLQLoading ? (
-                <InputAdornment position="end">
-                  <Loader variant="inline" />
-                </InputAdornment>
-              ) : null,
-              classes: {
-                root: classRoot,
-                input: classInput,
-              },
-            },
-          }}
-          {...otherProps}
-          autoComplete="off"
-        />
-
-        {/* ── Mode Toggles (right) ────────────────────────────────── */}
-        <ToggleButtonGroup
-          value={mode}
-          exclusive
-          onChange={handleModeChange}
-          size="small"
-          sx={{
-            flexShrink: 0,
-            // Remove the default grouped border behavior so each button has its own border
-            '& .MuiToggleButtonGroup-grouped': {
-              border: 'none',
-              borderRadius: `${theme.shape.borderRadius}px !important`,
-              '&:not(:first-of-type)': {
-                marginLeft: 0,
-              },
-            },
-          }}
+        {/* Focus events bubble: leaving the field (not the dropdown, which keeps the focus) closes it */}
+        <div
+          ref={fieldContainerRef}
+          style={{ flex: 1, minWidth: 0 }}
+          onBlur={closeSuggestions}
         >
-          {/* Search mode */}
-          <Tooltip title={t_i18n('Advanced search')}>
-            <ToggleButton value={MODE_SEARCH} sx={{ ...toggleButtonSx, mr: 0.75 }}>
-              <TuneOutlined sx={{ fontSize: 18 }} />
-            </ToggleButton>
-          </Tooltip>
-
-          {/* Bulk mode */}
-          <Tooltip title={t_i18n('Bulk search')}>
-            <ToggleButton value={MODE_BULK} sx={{ ...toggleButtonSx, mr: 0.75 }}>
-              <ManageSearchOutlined sx={{ fontSize: 18 }} />
-            </ToggleButton>
-          </Tooltip>
-
-          {/* NLQ split button — icon toggles NLQ, caret opens agent selector */}
-          {isAIEnabled && (
-            <Tooltip
-              title={(isCGUStatusPending && !isAdmin)
-                ? t_i18n('Ask Ariane isn\'t activated yet. Please reach out to your administrator to enable this feature.')
-                : nlqNoAgentAvailable
-                  ? t_i18n('No agent available for this action. Ask your administrator to configure XTM One.')
-                  : isNLQActivated && selectedAgent
-                    ? `${t_i18n('Ask AI')}: ${selectedAgent.name}${selectedAgent.description ? ` — ${selectedAgent.description}` : ''}`
-                    : t_i18n('Ask AI')}
-            >
-              <span>
-                <ToggleButton
-                  value={mode}
-                  selected={isNLQActivated}
-                  sx={nlqToggleButtonSx}
-                  onClick={handleNlqToggleClick}
-                  disabled={nlqNoAgentAvailable || (isCGUStatusPending && !isAdmin)}
-                >
-                  <Stack direction="row" alignItems="center" spacing={0}>
-                    <FiligranIcon
-                      icon={LogoXtmOneIcon}
-                      size="small"
-                      color="ai"
-                    />
-                    {/* Caret click zone — larger hit area with visual separator */}
-                    {useXtmOne && nlqAgents.length > 0 && (
-                      <Box
-                        component="span"
-                        sx={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          ml: 0.5,
-                          pl: 0.5,
-                          borderLeft: `1px solid ${isNLQActivated ? theme.palette.ai?.main + '40' : theme.palette.divider}`,
-                          cursor: 'pointer',
-                        }}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenNlqMenu(e);
-                        }}
-                      >
-                        <KeyboardArrowDownOutlined sx={{ fontSize: 18, color: 'inherit' }} />
-                      </Box>
-                    )}
-                  </Stack>
-                </ToggleButton>
-              </span>
-            </Tooltip>
+          <SearchField
+            name="keyword"
+            // WCAG 2.5.3: the announced name must contain the visible text, which here is the placeholder.
+            aria-label={getPlaceholder()}
+            value={searchValue}
+            fullWidth
+            placeholder={getPlaceholder()}
+            onChange={(event) => handleValueChange(event.target.value)}
+            onKeyDown={handleKeyDown}
+            onClear={() => handleValueChange('')}
+            {...comboboxProps}
+            {...otherProps}
+            autoComplete="off"
+            label={t_i18n('Search')}
+          />
+          {showSuggestions && (
+            <NavSearchSuggestions
+              keyword={searchValue.trim()}
+              anchorEl={fieldContainerRef.current}
+              activeIndex={activeIndex}
+              showSearchRow={!pagesOnly}
+              showGoToRow={showGoToRow}
+              itemsRef={suggestionsRef}
+              onPageClick={handlePageClick}
+              onSearch={handleSearchRow}
+              onGoTo={handleGoToRow}
+            />
           )}
-        </ToggleButtonGroup>
+        </div>
+        {/* FDS-WORKAROUND #20: NLQ loading indicator beside the field, SearchField exposes no busy slot — see fds-migration/LIBRARY-FEEDBACK.md #20 */}
+        {isNLQActivated && isNLQLoading && <Loader variant="inline" />}
+
+        {/* ── Mode Toggles (right): all of them need the knowledge search ── */}
+        {!pagesOnly && (
+          <ToggleButtonGroup
+            value={mode}
+            exclusive
+            onChange={handleModeChange}
+            size="small"
+            sx={{
+              flexShrink: 0,
+              // Remove the default grouped border behavior so each button has its own border
+              '& .MuiToggleButtonGroup-grouped': {
+                border: 'none',
+                borderRadius: `${theme.shape.borderRadius}px !important`,
+                '&:not(:first-of-type)': {
+                  marginLeft: 0,
+                },
+              },
+            }}
+          >
+            {/* Search mode */}
+            <Tooltip title={t_i18n('Advanced search')}>
+              <ToggleButton value={MODE_SEARCH} sx={{ ...toggleButtonSx, mr: 0.75 }}>
+                <TuneOutlined sx={{ fontSize: 18 }} />
+              </ToggleButton>
+            </Tooltip>
+
+            {/* Bulk mode */}
+            <Tooltip title={t_i18n('Bulk search')}>
+              <ToggleButton value={MODE_BULK} sx={{ ...toggleButtonSx, mr: 0.75 }}>
+                <ManageSearchOutlined sx={{ fontSize: 18 }} />
+              </ToggleButton>
+            </Tooltip>
+
+            {/* NLQ split button — icon toggles NLQ, caret opens agent selector.
+              The icon toggle and the caret are two real, independently
+              focusable elements (a <button> cannot validly nest another),
+              but they share one background driven by React state so they
+              still read, hover, and highlight as a single button, matching
+              the rest of the segmented control (no visible outer border). */}
+            {isAIEnabled && (
+              <span
+                onMouseEnter={() => setIsNlqSplitHovered(true)}
+                onMouseLeave={() => setIsNlqSplitHovered(false)}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'stretch',
+                  height: 36,
+                  borderRadius: theme.shape.borderRadius,
+                  backgroundColor: nlqSplitBackground,
+                  // No overflow: hidden here — both zones have their own
+                  // background/border-radius fully neutralized (transparent,
+                  // 0), so nothing needs clipping to this wrapper's rounded
+                  // corners, and clipping would also cut off each zone's
+                  // focus-visible ring when tabbing through them.
+                  opacity: nlqSplitDisabled ? 0.5 : 1,
+                }}
+              >
+                <Tooltip
+                  title={(isCGUStatusPending && !isAdmin)
+                    ? t_i18n('Ask Ariane isn\'t activated yet. Please reach out to your administrator to enable this feature.')
+                    : nlqNoAgentAvailable
+                      ? t_i18n('No agent available for this action. Ask your administrator to configure XTM One.')
+                      : isNLQActivated && selectedAgent
+                        ? `${t_i18n('Ask AI')}: ${selectedAgent.name}${selectedAgent.description ? ` — ${selectedAgent.description}` : ''}`
+                        : t_i18n('Ask AI')}
+                >
+                  <span>
+                    <ToggleButton
+                      value={mode}
+                      selected={isNLQActivated}
+                      disableRipple
+                      disableFocusRipple
+                      sx={{
+                        height: '100%',
+                        minWidth: 36,
+                        width: hasCaret ? 36 : 'auto',
+                        px: 1,
+                        border: '0 !important',
+                        borderRadius: `${theme.shape.borderRadius}px !important`,
+                        textTransform: 'none',
+                        // Neutralized to transparent (with !important, since
+                        // the app-wide MuiToggleButtonGroup theme override
+                        // would otherwise tint this zone on its own hover):
+                        // the wrapping <span> above is the single source of
+                        // truth for the background, so both this zone and the
+                        // caret tint/untint together, as one continuous button.
+                        backgroundColor: 'transparent !important',
+                        color: `${aiColor} !important`,
+                        '&.Mui-disabled': { color: `${aiColor} !important` },
+                      }}
+                      onClick={handleNlqToggleClick}
+                      disabled={nlqSplitDisabled}
+                      // Named here: the tooltip labels the wrapping <span>, not this icon-only toggle
+                      aria-label={t_i18n('Ask AI')}
+                    >
+                      <FiligranIcon
+                        icon={LogoXtmOneIcon}
+                        size="small"
+                        color="ai"
+                      />
+                    </ToggleButton>
+                  </span>
+                </Tooltip>
+                {hasCaret && (
+                  <Tooltip title={t_i18n('Choose AI agent')}>
+                    {/* FDS-WORKAROUND #67: bare <button>, the library Button and IconButton always paint a box — see fds-migration/LIBRARY-FEEDBACK.md #67 */}
+                    <button
+                      type="button"
+                      aria-label={t_i18n('Choose AI agent')}
+                      className="nlq-split-caret"
+                      onClick={handleOpenNlqMenu}
+                      disabled={nlqSplitDisabled}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        paddingLeft: 4,
+                        paddingRight: 4,
+                        border: 0,
+                        borderLeft: `1px solid ${isNLQActivated ? `${aiColor}40` : theme.palette.divider}`,
+                        background: 'transparent',
+                        color: aiColor,
+                        cursor: nlqSplitDisabled ? 'default' : 'pointer',
+                        '--nlq-caret-focus-color': nlqCaretFocusRingColor,
+                        '--nlq-caret-focus-radius': `${theme.shape.borderRadius}px`,
+                      }}
+                    >
+                      <KeyboardArrowDownOutlined sx={{ fontSize: 18, color: 'inherit' }} />
+                    </button>
+                  </Tooltip>
+                )}
+              </span>
+            )}
+          </ToggleButtonGroup>
+        )}
 
         {/* ── NLQ Agent dropdown menu ─────────────────────────────── */}
         <Menu
@@ -593,7 +607,7 @@ const SearchInput = (props) => {
           {nlqAgentsLoading && (
             <MenuItem disabled>
               <ListItemIcon>
-                <CircularProgress size={18} />
+                <Spinner size="md" label={t_i18n('Loading agents...')} />
               </ListItemIcon>
             </MenuItem>
           )}
@@ -635,7 +649,7 @@ const SearchInput = (props) => {
             </MenuItem>
           ))}
         </Menu>
-      </Stack>
+      </div>
 
       {isAdmin ? (
         <EnterpriseEditionAgreement

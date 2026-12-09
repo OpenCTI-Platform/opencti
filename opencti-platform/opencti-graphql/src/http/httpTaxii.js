@@ -2,25 +2,27 @@
 
 import * as R from 'ramda';
 import { v4 as uuidv4 } from 'uuid';
-import nconf from 'nconf';
 import express from 'express';
 import { parse as parseContentType } from 'content-type';
 import { findById as findWorkById } from '../domain/work';
 import { basePath, getBaseUrl, logApp } from '../config/conf';
-import { AuthRequired, error, ForbiddenAccess, UNSUPPORTED_ERROR, UnsupportedError } from '../config/errors';
+import { AuthRequired, error, ForbiddenAccess, UNSUPPORTED_ERROR } from '../config/errors';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
 import { findById, restAllCollections, restBuildCollection, restCollectionManifest, restCollectionStix } from '../modules/dataSharing/taxiiCollection-domain';
-import { executionContext, isUserHasCapability, isUserInPlatformOrganization, SYSTEM_USER } from '../utils/access';
+import { executionContext, isUserHasCapability, isUserInPlatformOrganization, SYSTEM_USER, TAXIIAPI } from '../utils/access';
 import { resolvePublicUser } from '../modules/dataSharing/dataSharing-utils';
 import { getEntityFromCache } from '../database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
 import { findById as findTaxiiCollection } from '../modules/ingestion/ingestion-taxii-collection-domain';
-import { handleConfidenceToScoreTransformation } from '../manager/ingestionManager';
 import { now } from '../utils/format';
 import { computeWorkStatus } from '../domain/connector';
 import { ENTITY_TYPE_INGESTION_TAXII_COLLECTION } from '../modules/ingestion/ingestion-types';
-import { TAXIIAPI } from '../domain/user';
+import { handleConfidenceToScoreTransformation } from '../modules/ingestion/ingestion-taxii-utils';
+import { isIngestionRunning } from '../modules/ingestion/ingestion-common';
+import { getMaxPayloadBodySize, getMaxPayloadBodySizeInBytes } from './httpConfig';
 import { createAuthenticatedContext } from './httpAuthenticatedContext';
+import { checkDraftInContext } from './httpServer-draft';
+import { getRequestId, isUserFacingError, SERVER_ERROR_MESSAGE } from './httpUtils';
 import { pushBundleToConnectorQueue } from '../manager/ingestionManager/ingestionManagerPushToQueue';
 
 const TAXII_REQUEST_ALLOWED_CONTENT_TYPE = ['application/taxii+json', 'application/vnd.oasis.stix+json'];
@@ -35,15 +37,24 @@ const sendJsonResponse = (res, data) => {
   res.json(data);
 };
 
-const errorConverter = (e) => {
+// The TAXII error message resource. A platform failure gets a generic title: its message can name
+// internal components (NIST SP 800-53 SI-11). The full error is logged with the error_id given to the client.
+const errorConverter = (e, res) => {
+  const httpStatus = e?.extensions?.data?.http_status || 500;
+  const errorId = getRequestId(res);
+  const isCallerError = httpStatus < 500 || isUserFacingError(e);
+  if (!isCallerError) {
+    logApp.error('TAXII request failed', { cause: e, request_id: errorId });
+  }
   return {
-    title: e.message,
+    title: isCallerError ? e.message : SERVER_ERROR_MESSAGE,
+    error_id: errorId,
     error_code: e?.extensions?.code,
-    http_status: e?.extensions?.data?.http_status || 500,
+    http_status: httpStatus,
   };
 };
 
-const checkAuthenticationFromRequest = async (req, res) => {
+export const checkAuthenticationFromRequest = async (req, res) => {
   // noinspection UnnecessaryLocalVariableJS
   const context = await createAuthenticatedContext(req, res, 'taxii');
   if (!context.user) {
@@ -53,6 +64,11 @@ const checkAuthenticationFromRequest = async (req, res) => {
   if (!isUserHasCapability(context.user, TAXIIAPI)) {
     throw ForbiddenAccess();
   }
+  // TAXII routes don't go through the GraphQL `checkDraftInContext` middleware,
+  // so validate the draft context explicitly here before it is used further.
+  // Without this guard a caller could forge an `opencti-draft-id` header and
+  // read staged content from a draft they don't have access to.
+  await checkDraftInContext(context);
   return context;
 };
 const rebuildParamsForObject = (id, req) => {
@@ -73,7 +89,7 @@ export const extractUserAndCollection = async (req, res, id) => {
     throw ForbiddenAccess();
   }
   if (findCollection.taxii_public) {
-    const publicUser = await resolvePublicUser(taxiiContext, findCollection.taxii_public_user_id);
+    const publicUser = await resolvePublicUser(taxiiContext, findCollection);
     const settings = await getEntityFromCache(taxiiContext, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
     taxiiContext.user_inside_platform_organization = isUserInPlatformOrganization(publicUser, settings);
     return { context: taxiiContext, user: publicUser, collection: findCollection };
@@ -100,7 +116,7 @@ const JsonTaxiiMiddleware = express.json({
       return false;
     }
   },
-  limit: nconf.get('app:max_payload_body_size') || '50mb',
+  limit: getMaxPayloadBodySize(),
 });
 
 const initTaxiiApi = (app) => {
@@ -117,7 +133,7 @@ const initTaxiiApi = (app) => {
       };
       sendJsonResponse(res, discovery);
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
@@ -128,12 +144,12 @@ const initTaxiiApi = (app) => {
       const rootContent = {
         title: 'OpenCTI TAXII Server',
         description: 'A global and natively segregate taxii root',
-        max_content_length: 100 * 1024 * 1024, // '100mb'
+        max_content_length: getMaxPayloadBodySizeInBytes(),
         versions: [TAXII_RESPONSE_CONTENT_TYPE],
       };
       sendJsonResponse(res, rootContent);
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
@@ -144,7 +160,7 @@ const initTaxiiApi = (app) => {
       const collections = await restAllCollections(context, context.user);
       sendJsonResponse(res, { collections });
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
@@ -152,12 +168,12 @@ const initTaxiiApi = (app) => {
     const { id } = req.params;
     try {
       const { collection } = await extractUserAndCollection(req, res, id);
-      if (collection.entity_type === ENTITY_TYPE_INGESTION_TAXII_COLLECTION && collection.ingestion_running !== true) {
+      if (collection.entity_type === ENTITY_TYPE_INGESTION_TAXII_COLLECTION && !isIngestionRunning(collection)) {
         throw TaxiiError('Collection not found', 404);
       }
       sendJsonResponse(res, restBuildCollection(collection));
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
@@ -175,7 +191,7 @@ const initTaxiiApi = (app) => {
       }
       sendJsonResponse(res, manifest);
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
@@ -193,7 +209,7 @@ const initTaxiiApi = (app) => {
       }
       sendJsonResponse(res, stix);
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
@@ -212,7 +228,7 @@ const initTaxiiApi = (app) => {
       }
       sendJsonResponse(res, stix);
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
@@ -232,7 +248,7 @@ const initTaxiiApi = (app) => {
       const versions = data ? [updatedAt] : [];
       sendJsonResponse(res, { versions });
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
@@ -253,7 +269,7 @@ const initTaxiiApi = (app) => {
       if (!ingestion) {
         throw TaxiiError('Collection not found', 404);
       }
-      if (ingestion.ingestion_running !== true) {
+      if (!isIngestionRunning(ingestion)) {
         throw TaxiiError('Collection not found', 404);
       }
 
@@ -263,7 +279,7 @@ const initTaxiiApi = (app) => {
       // Then parse json body
       return next();
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   }, JsonTaxiiMiddleware, async (req, res) => {
@@ -273,7 +289,7 @@ const initTaxiiApi = (app) => {
       const { objects = [] } = req.body;
 
       if (objects.length === 0) {
-        throw UnsupportedError('Objects required');
+        throw TaxiiError('Objects required', 400);
       }
 
       const stixObjects = handleConfidenceToScoreTransformation(ingestion, objects);
@@ -291,7 +307,7 @@ const initTaxiiApi = (app) => {
         pending_count: objects.length,
       });
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
@@ -301,9 +317,9 @@ const initTaxiiApi = (app) => {
     try {
       const context = await checkAuthenticationFromRequest(req, res);
       const work = await findWorkById(context, context.user, status_id);
-      if (!work) throw UnsupportedError('Work not found', { status_id });
+      if (!work) throw TaxiiError('Work not found', 404);
       const stats = await computeWorkStatus(work);
-      if (!stats) throw UnsupportedError('Work not found', { status_id });
+      if (!stats) throw TaxiiError('Work not found', 404);
       const failure_count = (work.errors ?? []).length;
       const total_count = parseInt(stats.import_expected_number, 10);
       const processed_number = stats.import_processed_number ? parseInt(stats.import_processed_number, 10) : 0;
@@ -319,14 +335,14 @@ const initTaxiiApi = (app) => {
         pending_count,
       });
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });
   // Unsupported api (delete)
   app.delete(`${basePath}/taxii2/root/collections/:id/objects/:object_id/`, async (_req, res) => {
-    const e = UnsupportedError('Unsupported operation');
-    const errorDetail = errorConverter(e);
+    const e = TaxiiError('Unsupported operation', 405);
+    const errorDetail = errorConverter(e, res);
     res.status(errorDetail.http_status).send(errorDetail);
   });
 };

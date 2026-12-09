@@ -9,7 +9,9 @@ import DashboardContent from '../../../components/dashboard/DashboardContent';
 import { CustomView_Query } from './__generated__/CustomView_Query.graphql';
 import { DashboardConfig } from 'src/components/dashboard/dashboard-types';
 import DashboardTimeFilters from 'src/components/dashboard/DashboardTimeFilters';
+import { applyDateChange, pickTimeRange, type DashboardDateField } from 'src/components/dashboard/dashboardTimeRange';
 import { Stack } from '@mui/material';
+import { useFormatter } from 'src/components/i18n';
 
 const customViewQuery = graphql`
   query CustomView_Query($id: ID!) {
@@ -27,9 +29,10 @@ interface CustomViewComponentProps {
 }
 
 const CustomViewComponent = ({ queryRef, entityId, entityType }: CustomViewComponentProps) => {
+  const { t_i18n } = useFormatter();
   const { customView } = usePreloadedQuery(customViewQuery, queryRef);
   if (!customView) {
-    MESSAGING$.notifyError('Failed to load custom view');
+    MESSAGING$.notifyError(t_i18n('Failed to load custom view'));
     return null;
   }
   if (!customView?.manifest) {
@@ -42,31 +45,8 @@ const CustomViewComponent = ({ queryRef, entityId, entityType }: CustomViewCompo
   const [dateOverride, setDateOverride] = useState<DashboardConfig | null>(null);
   const effectiveConfig = dateOverride ?? helpers.config;
 
-  const handleDateChange = (
-    type: 'startDate' | 'endDate' | 'relativeDate',
-    value: string | null,
-  ) => {
-    setDateOverride((prev) => {
-      const base = prev ?? helpers.config;
-      const normalizedValue = value === 'none' ? null : value;
-
-      let nextConfig: DashboardConfig = {
-        startDate: base?.startDate ?? null,
-        endDate: base?.endDate ?? null,
-        relativeDate: base?.relativeDate ?? null,
-        [type]: normalizedValue,
-      };
-
-      if (type === 'relativeDate' && value !== 'none') {
-        nextConfig = {
-          ...nextConfig,
-          startDate: null,
-          endDate: null,
-        };
-      }
-
-      return nextConfig;
-    });
+  const handleDateChange = (type: DashboardDateField, value: string | null) => {
+    setDateOverride((prev) => applyDateChange(pickTimeRange(prev ?? helpers.config), type, value));
   };
 
   const host = useMemo(() => ({
@@ -76,7 +56,10 @@ const CustomViewComponent = ({ queryRef, entityId, entityType }: CustomViewCompo
   }), [entityType]);
 
   return (
-    <Stack gap={2}>
+    <Stack sx={{
+      gap: 2,
+    }}
+    >
       <DashboardTimeFilters
         config={effectiveConfig}
         handleDateChange={handleDateChange}

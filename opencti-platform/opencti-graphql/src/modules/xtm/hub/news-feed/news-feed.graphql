@@ -2,6 +2,7 @@ enum NewsFeedItemsOrdering {
   title
   news_feed_type
   creation_date
+  _score
 }
 
 type NewsFeedItemMetadata {
@@ -36,9 +37,18 @@ type NewsFeedItemEdge {
   node: NewsFeedItem!
 }
 
+enum NewsFeedCategory {
+  BLOG_POST
+  GITHUB_RELEASE
+  RESOURCE
+}
+
 type NewsFeedCount {
   user_id: String
   count: Int
+  blog_post_count: Int
+  resource_count: Int
+  github_release_count: Int
 }
 
 type Query {
@@ -50,11 +60,12 @@ type Query {
     filters: FilterGroup
     search: String
   ): NewsFeedItemConnection @auth
-  myUnreadNewsFeedsCount: Int @auth
+  myUnreadNewsFeedsCount(category: NewsFeedCategory): Int @auth
+  myUnreadNewsFeedsCounts: NewsFeedCount @auth
 }
 
 type Mutation {
-  markAllNewsFeedItemsAsRead: Boolean @auth
+  markAllNewsFeedItemsAsRead(category: NewsFeedCategory): Boolean @auth
 }
 
 type Subscription {

@@ -4,12 +4,14 @@ In OpenCTI, you can filter data to target or view entities that have particular 
 
 ## Filters usages
 
-There are two types of filters that are used in many locations in the platform:
+Filters are used in many locations in the platform:
 
 - in entities lists: to display only the entities matching the filters. If an export or a background task is generated, only the filtered data will be taken into account,
 - in investigations and knowledge graphs: to display only the entities matching the filters,
 - in dashboards: to create widget with only the entities matching the filters,
 - in feeds, TAXII collections, triggers, streams, playbooks, background tasks: to process only the data or events matching the filters.
+
+Depending on where they are used, filters are of two types: [dynamic filters](#dynamic-filters), which are used to filter lists and graphs in the UI and are not saved in the database, and [stored filters](#stored-filters), which are associated with an entity and saved in the database.
 
 ### Dynamic filters
 
@@ -39,6 +41,8 @@ A grey box appears and allows to select:
 You can add as many filters as you want, even use the same key twice with different operators and values.
 
 The boolean modes (and/or) are either **global** (between every attribute filters) or **local** (between values inside a filter). Both can be switched with a single click, changing the logic of your filtering.
+
+To mix `and` and `or` between different attributes, choose **Add Filter Group** in the select box: the group is a set of conditions with its own mode (see `filterGroups` in [Filters format](#filters-format)). Groups can be nested to allow more complex usage.
 
 ## Sharing filters
 
@@ -168,7 +172,7 @@ filters = {
   The operator `not_only_eq_to` is the opposite of `only_eq_to` and returns the values that don't match the same filter with `only_eq_to` instead of `not_only_eq_to`.
 
 
-<details>
+<details markdown="1">
 
 <summary><strong>'Only equal to' and 'Not only equal to' detailed examples</strong></summary>
 
@@ -182,7 +186,7 @@ filters = {
 
 - `only_eq_to` with several values and `and` local mode: fields having exactly all the filter values, and no other values
 
-![Only Equal To filter operator with 'or' mode](./assets/filters-OnlyEqTo-and.png)
+![Only Equal To filter operator with 'and' mode](./assets/filters-OnlyEqTo-and.png)
 
 - `not_only_eq_to` with a single value
 
@@ -194,7 +198,7 @@ filters = {
 
 - `not_only_eq_to` with several values and `and` local mode
 
-![Not Only Equal To filter operator with 'or' mode](./assets/filters-NotOnlyEqTo-and.png)
+![Not Only Equal To filter operator with 'and' mode](./assets/filters-NotOnlyEqTo-and.png)
 
 
 </details>
@@ -217,13 +221,13 @@ filters = {
 - There is a small difference between `search` and `contains`. `search` finds any occurrence of specified words regardless of their order, while `contains` specifically looks for the exact sequence of words you provide.
 
 ```ts
-// Example: contains 'my test'
+// Example: name contains 'my test'
 filters = {
     mode: 'and',
     filters: [{
-        key: 'contains',
+        key: 'name',
         values: ['my test'],
-        operator: 'eq',
+        operator: 'contains',
         mode: 'or',
     }],
     filterGroups: [],
@@ -386,6 +390,8 @@ Only a specific set of key can be used in the filters.
 
 Automatic key checking prevents typing error when constructing filters via the API. If a user write an unhandled key (`object-label` instead of `objectLabel` for instance), the API will return an error instead of an empty list. Doing so, we make sure the platform do not provide misleading results.
 
+The technical name of a [custom field](../administration/custom-fields.md) (for instance `x_opencti_cf_priority`) is also a filter key, for the entity types the custom field is attached to.
+
 #### Allowed filter keys for elastic filters
 
 Query filters are used in a query fetching objects in the database. It concerns:
@@ -456,17 +462,17 @@ filters = {
 !!! warning "This filter may exclude some results for technical reasons"
 
     This filter is based on denormalized information for relationships.
-    In a given entity, we directly store the id of the entities with which the entity has a relationship. 
+    In a given entity, we directly store the id of the entities with which the entity has a relationship.
     This significatively improves query speed.
-    
-    However, this approach might lead to ever-growing entities in database, with hundreds of thousands of ids stored in a given entity. 
-    Take for example a very active Intrusion Set, related to thousands of observables. 
+
+    However, this approach might lead to ever-growing entities in database, with hundreds of thousands of ids stored in a given entity.
+    Take for example a very active Intrusion Set, related to thousands of observables.
     The corresponding denormalization data in the Intrusion Set would represent a significant overhead, leading to dramatical performance drop when manipulating this object.
     For performance reasons, the denormalized information is thus not stored in the source entity for some relationships involving high data volumes.
-    
-    This impacts the ``regardingOf`` filter, that will only look at the denormalized data in search of exiting relationships. 
-    The following relationships will not be detected: 
- 
+
+    This impacts the ``regardingOf`` filter, that will only look at the denormalized data in search of exiting relationships.
+    The following relationships will not be detected:
+
     - the relationships of type ``related_to`` with an ``Observable`` as source type,
 
         Example: given the relationship "Winscp.rnd (file observable) related to APT41 (intrusion set)" present in the platform
@@ -493,7 +499,7 @@ If a values combination may not return all the results because one of the above 
 
 The ``dynamicRegardingOf`` filter key, displayed as `in regards of (dynamic)` in the UI enables to target the entities having a relationship of a certain type with entities matching a given filter.
 The ``values`` of this filter can take two subfilters with the ``eq`` opeartor:
-- the ``relationship_type`` values indicates which relationship types are concerned 
+- the ``relationship_type`` values indicates which relationship types are concerned
 - the ``dynamic`` values contains the filter the entities involved in the relationships should match
 
 Here is an example of filter to fetch the entities targeting malwares with a given label:

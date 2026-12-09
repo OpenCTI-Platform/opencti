@@ -1,12 +1,13 @@
 import React, { BaseSyntheticEvent, FunctionComponent, useRef, useState } from 'react';
 import VisuallyHiddenInput from '@components/common/VisuallyHiddenInput';
+import IngestionFeedImportDialog from '@components/data/IngestionFeedImportDialog';
+import useConfigPresetPartialImportAccess from '@components/settings/config_preset/import/partial/useConfigPresetPartialImportAccess';
 import { graphql } from 'react-relay';
 import { FileUploadOutlined } from '@mui/icons-material';
-import ToggleButton from '@mui/material/ToggleButton/ToggleButton';
-import { useNavigate, useParams } from 'react-router-dom';
+import ToggleButton from '@mui/material/ToggleButton';
+import { useNavigate, useParams } from 'react-router';
 import XtmHubDialogConnectivityLost from '@components/xtm_hub/dialog/connectivity-lost';
 import { fetchQuery, MESSAGING$ } from '../../../relay/environment';
-import { RelayError } from '../../../relay/relayTypes';
 import useXtmHubDownloadDocument from '../../../utils/hooks/useXtmHubDownloadDocument';
 import IngestionRssCreation from '@components/data/ingestionRss/IngestionRssCreation';
 import { IngestionRssImportQuery$data } from '@components/data/__generated__/IngestionRssImportQuery.graphql';
@@ -26,6 +27,11 @@ export const rssFeedImportQuery = graphql`
         label
         value
       }
+      ssl_verify
+      created_by_ref {
+        label
+        value
+      }
     }
   }
 `;
@@ -36,11 +42,17 @@ interface IngestionRssImportProps {
   hideTrigger?: boolean;
   // Called when the prefilled creation drawer closes (creation or cancel).
   onClose?: () => void;
+  // Called with the id of the created feed.
+  onCreated?: (id: string) => void;
+  // Called after feeds are imported from a configuration bundle.
+  onBundleImported?: () => void;
 }
-const IngestionRssImport: FunctionComponent<IngestionRssImportProps> = ({ paginationOptions, hideTrigger, onClose }) => {
+const IngestionRssImport: FunctionComponent<IngestionRssImportProps> = ({ paginationOptions, hideTrigger, onClose, onCreated, onBundleImported }) => {
   const { fileId, serviceInstanceId } = useParams();
   const navigate = useNavigate();
   const inputFileRef = useRef<HTMLInputElement>(null);
+  const canImportFromBundle = useConfigPresetPartialImportAccess();
+  const [bundleImportOpen, setBundleImportOpen] = useState(false);
   const [open, setOpen] = useState<boolean>(false);
   const [ingestRssData, setIngestRssData] = useState<IngestionRssImportQuery$data['ingestionRssAddInputFromImport'] | undefined>(undefined);
   const { t_i18n } = useFormatter();
@@ -56,8 +68,7 @@ const IngestionRssImport: FunctionComponent<IngestionRssImportProps> = ({ pagina
         inputFileRef.current.value = '';
       }
     } catch (e) {
-      const { errors } = (e as unknown as RelayError).res;
-      MESSAGING$.notifyError(errors.at(0)?.message);
+      MESSAGING$.notifyRelayError(e);
     }
   };
 
@@ -99,7 +110,7 @@ const IngestionRssImport: FunctionComponent<IngestionRssImportProps> = ({ pagina
           size="small"
           sx={{ marginLeft: 1 }}
           title={t_i18n('Import an RSS Feed')}
-          onClick={() => inputFileRef?.current?.click()}
+          onClick={() => (canImportFromBundle ? setBundleImportOpen(true) : inputFileRef?.current?.click())}
         >
           <FileUploadOutlined fontSize="small" color="primary" />
         </ToggleButton>
@@ -110,8 +121,20 @@ const IngestionRssImport: FunctionComponent<IngestionRssImportProps> = ({ pagina
         accept="application/JSON"
         onChange={fileImport}
       />
+      {canImportFromBundle && (
+        <IngestionFeedImportDialog
+          open={bundleImportOpen}
+          onClose={() => setBundleImportOpen(false)}
+          title={t_i18n('Import an RSS Feed')}
+          type="rssFeeds"
+          itemsLabel={t_i18n('RSS feeds')}
+          fileInputRef={inputFileRef}
+          onImported={onBundleImported}
+        />
+      )}
       <IngestionRssCreation
         open={open}
+        onCreated={onCreated}
         handleClose={() => {
           setOpen(false);
           onClose?.();

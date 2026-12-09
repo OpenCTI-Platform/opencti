@@ -12,7 +12,7 @@ import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../../../src/schema/general';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { type BasicStoreRelationPir, ENTITY_TYPE_PIR } from '../../../src/modules/pir/pir-types';
 import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
-import { connectorsForWorker } from '../../../src/database/repository';
+import { connectorsForWorker } from '../../../src/modules/connector/connector-domain';
 import { pirRelationshipsDistribution, pirRelationshipsMultiTimeSeries } from '../../../src/modules/pir/pir-domain';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import * as entrepriseEdition from '../../../src/enterprise-edition/ee';
@@ -238,6 +238,44 @@ describe('PIR resolver standard behavior', () => {
     pirInternalId2 = pir2.data?.pirAdd.id;
     // reset cache for Pir
     resetCacheForEntity(ENTITY_TYPE_PIR);
+  });
+
+  it('should not create a pir with filters not supported in stix matching', async () => {
+    const CREATE_QUERY = gql`
+      mutation PirAdd($input: PirAddInput!) {
+        pirAdd(input: $input) {
+          id
+        }
+      }
+    `;
+    const validFilters = {
+      mode: FilterMode.And,
+      filterGroups: [],
+      filters: [{ key: ['toId'], values: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] }],
+    };
+    const invalidFilters = {
+      mode: FilterMode.And,
+      filterGroups: [],
+      filters: [{ key: ['regardingOf'], values: [{ key: 'id', values: ['24b6365f-dd85-4ee3-a28d-bb4b37e1619c'] }] }],
+    };
+    const addPir = (pirFilters: typeof validFilters | typeof invalidFilters, criterionFilters: typeof validFilters | typeof invalidFilters) => queryAsAdmin({
+      query: CREATE_QUERY,
+      variables: {
+        input: {
+          name: 'MyInvalidPir',
+          pir_type: PirType.ThreatLandscape,
+          pir_rescan_days: 0,
+          pir_filters: pirFilters,
+          pir_criteria: [{ weight: 1, filters: criterionFilters }],
+        },
+      },
+    });
+    // Invalid Pir filters
+    const pirFiltersResult = await addPir(invalidFilters, validFilters);
+    expect(pirFiltersResult.errors?.[0].message).toEqual('Stix filtering is not compatible with the provided filter key');
+    // Invalid criterion filters
+    const criterionResult = await addPir({ ...validFilters, filters: [] }, invalidFilters);
+    expect(criterionResult.errors?.[0].message).toEqual('Stix filtering is not compatible with the provided filter key');
   });
 
   it('should pir loaded by internal id', async () => {

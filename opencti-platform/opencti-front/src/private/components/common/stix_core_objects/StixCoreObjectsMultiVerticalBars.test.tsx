@@ -40,8 +40,7 @@ vi.mock('../../../../components/dashboard/useDashboardViz', () => ({
         filters: emptyFilterGroup,
         date_attribute: 'created_at',
       }],
-      isMissingHostEntity: false,
-      isMissingSavedFilters: false,
+      renderGuards: { isMissingHostEntity: false, isMissingSavedFilters: false, hasUnresolvedVariables: false },
       isPreviewMode: false,
       queryRef: null,
     };
@@ -49,7 +48,7 @@ vi.mock('../../../../components/dashboard/useDashboardViz', () => ({
 }));
 
 vi.mock('../../../../components/dashboard/dashboardVizUtils', () => ({
-  computeStartEndDates: () => ({ startDate: null, endDate: null }),
+  computeWidgetFiltersForMultiSelection: () => ({ startDate: null, endDate: null, timeSeriesParameters: [] }),
 }));
 
 import StixCoreObjectsMultiVerticalBars from './StixCoreObjectsMultiVerticalBars';

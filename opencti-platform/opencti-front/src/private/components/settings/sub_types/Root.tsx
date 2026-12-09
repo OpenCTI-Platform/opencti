@@ -1,10 +1,11 @@
 import EEGuard from '@components/common/entreprise_edition/EEGuard';
 import { Suspense } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useParams } from 'react-router';
 import ErrorNotFound from '../../../../components/ErrorNotFound';
 import Loader from '../../../../components/Loader';
 import FintelTemplate from './fintel_templates/FintelTemplate';
 import EntitySettingAttributesCard from './entity_setting/EntitySettingAttributesCard';
+import EntitySettingCustomFields from './entity_setting/EntitySettingCustomFields';
 import EntitySettingCustomOverview from './entity_setting/EntitySettingCustomOverview';
 import FintelTemplatesManager from './fintel_templates/FintelTemplatesManager';
 import CustomViewEdition from './custom_views/CustomViewEdition';
@@ -19,7 +20,6 @@ import {
   useSubTypeOutletContext,
 } from './SubTypeOutletContext';
 import SubType from './SubType';
-import GlobalWorkflowSettingsCard from './global_workflow_request_access/GlobalWorkflowSettingsCard';
 import SubTypeWorkflow from './SubTypeWorkflow';
 
 const SubTypeIndexRedirect = () => {
@@ -45,16 +45,25 @@ const RootSubType = () => {
 
   if (!subTypeId) return <ErrorNotFound />;
 
-  const isDraftWorkspaceType = subTypeId === 'DraftWorkspace';
-
   return (
     <Suspense fallback={<Loader />}>
       <Routes>
         <Route path="/" element={<SubType />}>
           <Route index element={<SubTypeIndexRedirect />} />
-          <Route path={SUBTYPE_TAB_WORKFLOW} element={isDraftWorkspaceType ? <SubTypeWorkflow /> : <GlobalWorkflowSettingsCard />} />
+          <Route
+            path={SUBTYPE_TAB_WORKFLOW}
+            element={<SubTypeWorkflow entityType={subTypeId} heightOffset={290} />}
+          />
           <Route path={SUBTYPE_TAB_TEMPLATES} element={<FintelTemplatesManager />} />
-          <Route path={SUBTYPE_TAB_ATTRIBUTES} element={<EntitySettingAttributesCard />} />
+          <Route
+            path={SUBTYPE_TAB_ATTRIBUTES}
+            element={(
+              <>
+                <EntitySettingAttributesCard />
+                <EntitySettingCustomFields />
+              </>
+            )}
+          />
           <Route path={SUBTYPE_TAB_OVERVIEW_LAYOUT} element={<EntitySettingCustomOverview />} />
           <Route path={SUBTYPE_TAB_CUSTOM_VIEWS} element={<CustomViewsSettings />} />
         </Route>

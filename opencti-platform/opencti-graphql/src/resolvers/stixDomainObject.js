@@ -22,14 +22,15 @@ import {
   stixDomainObjectsTimeSeriesByAuthor,
   getFilesFromTemplate,
   getFintelTemplates,
+  stixDomainObjectsExportFiles,
 } from '../domain/stixDomainObject';
 import { findById as findStatusById, findByType } from '../domain/status';
 import { subscribeToInstanceEvents } from '../graphql/subscriptionWrapper';
-import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../schema/general';
+import { ABSTRACT_STIX_DOMAIN_OBJECT, INPUT_ASSIGNEE, INPUT_PARTICIPANT } from '../schema/general';
+import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { stixDomainObjectOptions as StixDomainObjectsOptions } from '../schema/stixDomainObjectOptions';
-import { stixCoreObjectExportPush, stixCoreObjectImportPush, stixCoreObjectsExportPush } from '../domain/stixCoreObject';
-import { paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
-import { loadAssignees } from '../database/members';
+import { stixCoreObjectExportPush, stixCoreObjectImportPush, stixCoreObjectImportPushRef, stixCoreObjectsExportPush } from '../domain/stixCoreObject';
+import { loadAssignees, loadParticipants } from '../database/members';
 
 const stixDomainObjectResolvers = {
   Query: {
@@ -48,11 +49,7 @@ const stixDomainObjectResolvers = {
       }
       return [];
     },
-    stixDomainObjectsExportFiles: (_, { exportContext, first }, context) => {
-      const path = `export/${exportContext.entity_type}${exportContext.entity_id ? `/${exportContext.entity_id}` : ''}`;
-      const opts = { first, entity_type: exportContext.entity_type };
-      return paginatedForPathWithEnrichment(context, context.user, path, exportContext.entity_id, opts);
-    },
+    stixDomainObjectsExportFiles: (_, { exportContext, first }, context) => stixDomainObjectsExportFiles(context, context.user, exportContext, { first }),
   },
   StixDomainObjectsOrdering: StixDomainObjectsOptions.StixDomainObjectsOrdering,
   StixDomainObject: {
@@ -64,7 +61,16 @@ const stixDomainObjectResolvers = {
     },
     avatar: (stixDomainObject) => stixDomainObjectAvatar(stixDomainObject),
     status: (stixDomainObject, _, context) => (stixDomainObject.x_opencti_workflow_id ? findStatusById(context, context.user, stixDomainObject.x_opencti_workflow_id) : null),
-    objectAssignee: async (stixDomainObject, _, context) => loadAssignees(context, context.user, stixDomainObject),
+    objectAssignee: async (stixDomainObject, _, context) => {
+      // The API declares the field on every domain object, the DB schema only on those that can be assigned (not a Note, for instance)
+      if (!schemaRelationsRefDefinition.getRelationRef(stixDomainObject.entity_type, INPUT_ASSIGNEE)) return [];
+      return loadAssignees(context, context.user, stixDomainObject);
+    },
+    objectParticipant: async (stixDomainObject, _, context) => {
+      // Same API/schema misalignment as objectAssignee: only some entity types (Feedback, for instance, is not one) carry the participant ref
+      if (!schemaRelationsRefDefinition.getRelationRef(stixDomainObject.entity_type, INPUT_PARTICIPANT)) return [];
+      return loadParticipants(context, context.user, stixDomainObject);
+    },
     workflowEnabled: async (stixDomainObject, _, context) => {
       const statusesType = await findByType(context, context.user, stixDomainObject.entity_type);
       return statusesType.length > 0;
@@ -72,6 +78,7 @@ const stixDomainObjectResolvers = {
     pirInformation: (stixDomainObject, { pirId }, context) => stixDomainObjectPirInformation(context, context.user, stixDomainObject, pirId),
     filesFromTemplate: (stixDomainObject, { first, prefixMimeType }, context) => getFilesFromTemplate(context, context.user, stixDomainObject, { first, prefixMimeType }),
     fintelTemplates: (stixDomainObject, _, context) => getFintelTemplates(context, context.user, stixDomainObject),
+    customFieldValues: (stixDomainObject) => stixDomainObject.custom_field_values ?? [],
   },
   Mutation: {
     stixDomainObjectEdit: (_, { id }, context) => ({
@@ -83,6 +90,7 @@ const stixDomainObjectResolvers = {
       relationDelete: ({ toId, relationship_type: relationshipType }) => stixDomainObjectDeleteRelation(context, context.user, id, toId, relationshipType),
       editAuthorizedMembers: ({ input }) => stixDomainObjectEditAuthorizedMembers(context, context.user, id, input),
       importPush: (args) => stixCoreObjectImportPush(context, context.user, id, args.file, args),
+      importPushRef: (args) => stixCoreObjectImportPushRef(context, context.user, id, args.fileRef),
       exportAsk: ({ input }) => stixDomainObjectExportAsk(context, context.user, id, input),
       exportPush: (args) => stixCoreObjectExportPush(context, context.user, id, args),
       stixDomainObjectFileEdit: ({ input }) => stixDomainObjectFileEdit(context, context.user, id, input),

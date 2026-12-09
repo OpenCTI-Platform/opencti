@@ -2,7 +2,7 @@ import * as R from 'ramda';
 import { GraphQLDateTime } from 'graphql-scalars';
 import { RULE_PREFIX } from './general';
 import { FunctionalError, UnsupportedError } from '../config/errors';
-import type { AttributeDefinition, AttrType, ComplexAttributeWithMappings, MappingDefinition } from './attribute-definition';
+import type { AttributeDefinition, AttrType, ComplexAttributeWithMappings, MappingDefinition, NestedObjectAttribute } from './attribute-definition';
 import { shortStringFormats } from './attribute-definition';
 import { getParentTypes } from './schemaUtils';
 import { isFeatureEnabled } from '../config/conf';
@@ -22,8 +22,19 @@ export const depsKeysRegister = {
 
 const isMandatoryAttributeDefinition = (schemaDef: AttributeDefinition) => schemaDef.mandatoryType === 'external' || schemaDef.mandatoryType === 'internal';
 const isDateAttributeDefinition = (schemaDef: AttributeDefinition) => schemaDef.type === 'date';
-const isNonFlatObjectAttributeDefinition = (schemaDef: AttributeDefinition): schemaDef is ComplexAttributeWithMappings => { // handy typeguard
-  return schemaDef.type === 'object' && schemaDef.format !== 'flat';
+const isObjectAttributeWithMappings = (schemaDef: AttributeDefinition): schemaDef is ComplexAttributeWithMappings => { // handy typeguard
+  return schemaDef.type === 'object' && (schemaDef.format === 'standard' || schemaDef.format === 'nested');
+};
+
+// A filterable nested attribute with at least one filterable mapping is exposed as one 'nested_attribute' filter key
+// (its filterable mappings are the subFilters).
+// Nested attributes whose mappings declare associatedFilterKeys (e.g. connections) keep the flattened keys.
+export const isGenericNestedFilterAttribute = (schemaDef: AttributeDefinition): schemaDef is NestedObjectAttribute => {
+  return schemaDef.type === 'object'
+    && schemaDef.format === 'nested'
+    && !!schemaDef.isFilterable
+    && schemaDef.mappings.some((mapping) => mapping.isFilterable)
+    && !schemaDef.mappings.some((mapping) => mapping.associatedFilterKeys);
 };
 
 /**
@@ -35,7 +46,7 @@ const getAttributeMappingFromPath = (path: string, schemaDef: AttributeDefinitio
   if (pathTokens.length === 1) {
     return schemaDef;
   }
-  if (!isNonFlatObjectAttributeDefinition(schemaDef)) {
+  if (!isObjectAttributeWithMappings(schemaDef)) {
     throw FunctionalError(`Cannot resolve path [${path}], [${schemaDef.name}] is not an object`);
   }
   const mapping = schemaDef.mappings.find((m) => m.name === pathTokens[1]);
@@ -49,6 +60,58 @@ const getAttributeMappingFromPath = (path: string, schemaDef: AttributeDefinitio
     return getAttributeMappingFromPath(pathTokens.join('.'), mapping);
   }
   return mapping;
+};
+
+const isEnabledMapping = (mapping: MappingDefinition) => !mapping.featureFlag || isFeatureEnabled(mapping.featureFlag);
+
+/**
+ * Returns a copy of the attribute without the mappings under a disabled feature flag, at every level of the object.
+ */
+const removeDisabledMappings = <T extends AttributeDefinition>(attribute: T): T => {
+  if (!isObjectAttributeWithMappings(attribute)) {
+    return { ...attribute };
+  }
+  return { ...attribute, mappings: attribute.mappings.filter(isEnabledMapping).map(removeDisabledMappings) };
+};
+
+/**
+ * Check that two attributes sharing the same name are stored the same way, as they share the same engine mapping.
+ * Mappings of objects (standard and nested) are checked recursively, path being the dotted path of the mapping inside the object.
+ */
+const checkAttributesHomogeneity = (
+  existingAttribute: AttributeDefinition,
+  attribute: AttributeDefinition,
+  path?: string,
+) => {
+  const errorData = { existingAttribute, attribute, path };
+  if (existingAttribute.type !== attribute.type) {
+    throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', errorData);
+  }
+  if (existingAttribute.type === 'string' && attribute.type === 'string' && existingAttribute.format !== attribute.format) {
+    if (!(shortStringFormats.includes(existingAttribute.format) && shortStringFormats.includes(attribute.format))) {
+      throw UnsupportedError('You can\'t have two string attributes with the same name and different format if the formats are not both short format', errorData);
+    }
+  }
+  if (existingAttribute.type === 'numeric' && attribute.type === 'numeric' && existingAttribute.precision !== attribute.precision) {
+    throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', errorData);
+  }
+  if (existingAttribute.type === 'object' && attribute.type === 'object' && existingAttribute.format !== attribute.format) {
+    throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', errorData);
+  }
+  // Objects with the same name share the same engine mapping, so their mappings must be identical
+  if (isObjectAttributeWithMappings(existingAttribute) && isObjectAttributeWithMappings(attribute)) {
+    const existingMappings = new Map(existingAttribute.mappings.map((m) => [m.name, m]));
+    const mappings = new Map(attribute.mappings.map((m) => [m.name, m]));
+    new Set([...existingMappings.keys(), ...mappings.keys()]).forEach((name) => {
+      const mappingPath = path ? `${path}.${name}` : `${attribute.name}.${name}`;
+      const existingMapping = existingMappings.get(name);
+      const mapping = mappings.get(name);
+      if (!existingMapping || !mapping) {
+        throw UnsupportedError('You can\'t have two object attributes with the same name and different mappings in the platform', { ...errorData, path: mappingPath });
+      }
+      checkAttributesHomogeneity(existingMapping, mapping, mappingPath);
+    });
+  }
 };
 
 // Flag to track if the schema was rea; when read for the first time the schema is then read-only and new registration is diallowed
@@ -76,7 +139,10 @@ export const schemaAttributesDefinition = {
     if (usageProtection) {
       throw UnsupportedError('Register attributes use after usage, please check your imports');
     }
-    this.registeredTypes.push(entityType);
+    // A type can be registered several times: a module can add its attributes to the platform settings
+    if (!this.registeredTypes.includes(entityType)) {
+      this.registeredTypes.push(entityType);
+    }
     const directAttributes = this.attributes[entityType] ?? new Map<string, AttributeDefinition>();
     // Register given attribute
     const currentAttributes = Object.values(this.attributes);
@@ -93,49 +159,12 @@ export const schemaAttributesDefinition = {
             });
           }
         });
+      // Filter feature flagged mappings, so the attribute is checked and registered as it will be stored
+      const registeredAttribute = removeDisabledMappings(attribute);
       // Check the homogeneity of attribute types
       const existingAttribute = currentAttributes.find((a) => a.get(attribute.name))?.get(attribute.name); // Maybe better way ?
       if (existingAttribute) {
-        if (existingAttribute.type === 'string') {
-          if (existingAttribute.type !== attribute.type) {
-            throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', {
-              existingAttribute,
-              attribute,
-            });
-          }
-          if (existingAttribute.format !== attribute.format) {
-            if (!(shortStringFormats.includes(existingAttribute.format) && shortStringFormats.includes(attribute.format))) {
-              throw UnsupportedError('You can\'t have two string attributes with the same name and different format if the formats are not both short format', {
-                existingAttribute,
-                attribute,
-              });
-            }
-          }
-        }
-        if (existingAttribute.type === 'numeric') {
-          if (existingAttribute.type !== attribute.type || existingAttribute.precision !== attribute.precision) {
-            throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', {
-              existingAttribute,
-              attribute,
-            });
-          }
-        }
-        if (existingAttribute.type === 'object') {
-          if (existingAttribute.type !== attribute.type || existingAttribute.format !== attribute.format) {
-            throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', {
-              existingAttribute,
-              attribute,
-            });
-          }
-        }
-        if (existingAttribute.type === 'date' || existingAttribute.type === 'boolean') {
-          if (existingAttribute.type !== attribute.type) {
-            throw UnsupportedError('You can\'t have two attributes with the same name and a different type in the platform', {
-              existingAttribute,
-              attribute,
-            });
-          }
-        }
+        checkAttributesHomogeneity(existingAttribute, registeredAttribute);
       }
       // Check duplicate attributes
       if (directAttributes.has(attribute.name)) {
@@ -145,7 +174,7 @@ export const schemaAttributesDefinition = {
         });
       }
       // Check sortBy on object
-      if (attribute.type === 'object' && attribute.format !== 'flat' && attribute.sortBy) {
+      if (isObjectAttributeWithMappings(attribute) && attribute.sortBy) {
         const correspondingMapping = getAttributeMappingFromPath(attribute.sortBy.path, attribute);
         if (correspondingMapping.type !== attribute.sortBy.type) {
           throw UnsupportedError('You can\'t define a sortBy with path and type that do not match the corresponding mapping', {
@@ -153,14 +182,6 @@ export const schemaAttributesDefinition = {
             entityType,
           });
         }
-      }
-      let registeredAttribute: AttributeDefinition = { ...attribute };
-      if (registeredAttribute.type === 'object' && registeredAttribute.format !== 'flat' && registeredAttribute.mappings.length > 0) {
-        registeredAttribute = {
-          ...registeredAttribute,
-          // filter feature flagged attributes
-          mappings: registeredAttribute.mappings.filter((a) => !a.featureFlag || isFeatureEnabled(a.featureFlag)),
-        };
       }
       // set attribute
       directAttributes.set(registeredAttribute.name, registeredAttribute);
@@ -252,7 +273,9 @@ export const schemaAttributesDefinition = {
   isSpecificTypeAttribute(attributeName: string, ...attributeType: AttrType[]): boolean {
     if (attributeName.includes('.') && !attributeName.endsWith('*')) {
       const attribute = schemaAttributesDefinition.getAttributeByName(attributeName.split('.')[0]);
-      if (attribute && attribute.type === 'object' && attribute.format === 'standard') {
+      // 'nested' objects (e.g. custom_field_values) have typed sub-mappings resolvable the same
+      // way as 'standard' objects; only 'flat' objects have no typed sub-mapping to resolve.
+      if (attribute && attribute.type === 'object' && attribute.format !== 'flat') {
         const { type } = schemaAttributesDefinition.getAttributeMappingFromPath(attributeName);
         return attributeType.includes(type);
       }
@@ -272,6 +295,7 @@ export const schemaAttributesDefinition = {
 };
 
 // -- TYPE --
+
 export const isBooleanAttribute = (k: string): boolean => (
   schemaAttributesDefinition.isSpecificTypeAttribute(k, 'boolean')
 );
@@ -291,6 +315,34 @@ export const isObjectFlatAttribute = (k: string): boolean => {
   const definition = schemaAttributesDefinition.getAttributeByName(k.split('.')[0]);
   if (!definition) return false;
   return definition.type === 'object' && definition.format === 'flat';
+};
+export const isObjectRawAttribute = (k: string): boolean => {
+  const definition = schemaAttributesDefinition.getAttributeByName(k.split('.')[0]);
+  if (!definition) return false;
+  return definition.type === 'object' && definition.format === 'raw';
+};
+// -- INDEXED TYPES --
+
+// Registered types by their lowercase name, built at the first use, once every type is registered, and built
+// again when more types are registered
+let registeredTypesByIndexedName: { size: number; types: Map<string, string> } | null = null;
+/**
+ * Registered type of a type name as the engine indexes it, in lowercase (entity_type.keyword, connections.types.keyword):
+ * the type with its own letter case (IMEI, SecurityPlatform, Intrusion-Set), undefined for a name of no registered type.
+ */
+export const getRegisteredTypeFromIndexedName = (indexedName: string): string | undefined => {
+  const registeredTypes = schemaAttributesDefinition.getRegisteredTypes();
+  if (registeredTypesByIndexedName?.size !== registeredTypes.length) {
+    const types = new Map<string, string>();
+    // The first registered type of a lowercase name keeps it
+    registeredTypes.forEach((type) => {
+      if (!types.has(type.toLowerCase())) {
+        types.set(type.toLowerCase(), type);
+      }
+    });
+    registeredTypesByIndexedName = { size: registeredTypes.length, types };
+  }
+  return registeredTypesByIndexedName.types.get(indexedName);
 };
 
 // -- MULTIPLE --
@@ -318,7 +370,7 @@ const validateInputAgainstSchema = (input: any, schemaDef: AttributeDefinition) 
     }
   }
 
-  if (isNonFlatObjectAttributeDefinition(schemaDef)) {
+  if (isObjectAttributeWithMappings(schemaDef)) {
     if (!isMandatory && R.isNil(input)) {
       return; // nothing to check (happens on 'remove' operation for instance
     }

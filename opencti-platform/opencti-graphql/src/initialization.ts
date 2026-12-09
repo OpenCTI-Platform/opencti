@@ -1,12 +1,12 @@
 // Admin user initialization
 import { v4 as uuidv4 } from 'uuid';
 import semver from 'semver';
-import { ENABLED_FEATURE_FLAGS, logApp, PLATFORM_VERSION } from './config/conf';
 import { elUpdateIndicesMappings, ES_INIT_MAPPING_MIGRATION, ES_IS_INIT_MIGRATION, initializeSchema } from './database/engine';
 import { initializeBucket } from './database/raw-file-storage';
-import { enforceQueuesConsistency, initializeInternalQueues } from './database/rabbitmq';
+import { enforceQueuesConsistency, initializeInternalQueues } from './modules/connector/connector-rabbitmq';
+import { ENABLED_FEATURE_FLAGS, GRAPHQL_SECURE_BY_DEFAULT, logApp, PLATFORM_VERSION, TLS_REJECT_UNAUTHORIZED } from './config/conf';
 import { initDefaultNotifiers } from './modules/notifier/notifier-domain';
-import { ENTITY_TYPE_MIGRATION_STATUS } from './schema/internalObject';
+import { ENTITY_TYPE_MIGRATION_STATUS, ENTITY_TYPE_SETTINGS } from './schema/internalObject';
 import { applyMigration, lastAvailableMigrationTime } from './database/migration';
 import { createEntity, loadEntity } from './database/middleware';
 import { ConfigurationError, LockTimeoutError, TYPE_LOCK_ERROR, UnsupportedError } from './config/errors';
@@ -17,12 +17,18 @@ import { initManagerConfigurations } from './modules/managerConfiguration/manage
 import { initializeData, patchPlatformId } from './database/data-initialization';
 import { initExclusionListCache } from './database/exclusionListCache';
 import { initFintelTemplates } from './modules/fintelTemplate/fintelTemplate-domain';
+import { initLockedUserEmailTemplate } from './modules/emailTemplate/emailTemplate-domain';
 import { lockResources } from './lock/master-lock';
 import { loadEntityMetricsConfiguration } from './modules/metrics/metrics-utils';
 import { initializeStreamStack } from './database/stream/stream-handler';
 import { initializeAuthenticationProviders } from './modules/authenticationProvider/providers';
-import { initializeAdminUser } from './domain/user';
+import { initializeAdminUser } from './modules/user/user-domain';
+import { cleanUpPasswordHistoryWhenDisabled } from './modules/user/user-password-history';
+import { isAuthenticationSecureByDefault } from './modules/user/user-basic-auth';
+import { getHttpMaxRedirects, getInvalidHttpMaxRedirects, isHttpSecureByDefault, isTrustOnlyListedProxies } from './http/httpConfig';
+import { checkTrustedProxies } from './http/httpTrustProxy';
 import type { BasicStoreEntityMigrationStatus } from './types/store';
+import type { BasicStoreSettings } from './types/settings';
 import type { AuthContext } from './types/user';
 
 // region Platform constants
@@ -32,6 +38,54 @@ const PLATFORM_LOCK_ID = 'platform_init_lock';
 export const checkFeatureFlags = () => {
   if (ENABLED_FEATURE_FLAGS.length > 0) {
     logApp.info(`[FEATURE-FLAG] Activated features still in development: ${ENABLED_FEATURE_FLAGS}`);
+  }
+};
+
+export const checkTlsVerification = () => {
+  if (!TLS_REJECT_UNAUTHORIZED) {
+    logApp.warn('[OPENCTI] TLS certificate verification is disabled for the outgoing connections that do not set their own option (tls:reject_unauthorized=false). '
+      + 'It will be enabled by default in an upcoming version: set TLS__REJECT_UNAUTHORIZED=true to opt in now.');
+  }
+};
+
+export const checkGraphqlSecurity = () => {
+  if (!GRAPHQL_SECURE_BY_DEFAULT) {
+    logApp.warn('[OPENCTI] GraphQL secure defaults are disabled for the protections that do not set their own option (app:graphql:secure_by_default=false). '
+      + 'They will be enabled by default in an upcoming version: set APP__GRAPHQL__SECURE_BY_DEFAULT=true to opt in now.');
+  }
+};
+
+export const checkHttpSecurity = () => {
+  try {
+    checkTrustedProxies();
+  } catch (trustedProxiesError) {
+    logApp.error('[OPENCTI] Trusted proxies configuration is invalid', { cause: trustedProxiesError });
+    throw trustedProxiesError;
+  }
+  if (!isHttpSecureByDefault()) {
+    logApp.warn('[OPENCTI] HTTP secure defaults are disabled for the protections that do not set their own option (app:http:secure_by_default=false). '
+      + 'They will be enabled by default in an upcoming version: set APP__HTTP__SECURE_BY_DEFAULT=true to opt in now.');
+  }
+  if (!isTrustOnlyListedProxies()) {
+    logApp.warn('[OPENCTI] The client IP address, protocol and host (X-Forwarded-For, X-Forwarded-Proto, X-Forwarded-Host) are accepted from every link-local and private address, '
+      + 'not only from loopback and trust_proxy_addresses (app:http:trust_only_listed_proxies=false). '
+      + 'Only loopback and trust_proxy_addresses will be trusted by default in an upcoming version: '
+      + 'list your reverse proxies in TRUST_PROXY_ADDRESSES, then set APP__HTTP__TRUST_ONLY_LISTED_PROXIES=true to opt in now.');
+  }
+  const invalidMaxRedirects = getInvalidHttpMaxRedirects();
+  if (invalidMaxRedirects !== undefined) {
+    logApp.warn('[OPENCTI] Invalid value for app:http:max_redirects, it must be a non-negative integer: using the default instead.', {
+      value: invalidMaxRedirects,
+      default: getHttpMaxRedirects(),
+    });
+  }
+};
+
+export const checkAuthenticationSecurity = () => {
+  if (!isAuthenticationSecureByDefault()) {
+    logApp.warn('[OPENCTI] Authentication secure defaults are disabled (app:authentication:secure_by_default=false): '
+      + 'while API Basic authentication is enabled, it is accepted for the accounts with two-factor authentication, without their second factor. '
+      + 'It will be refused by default in an upcoming version: set APP__AUTHENTICATION__SECURE_BY_DEFAULT=true to opt in now.');
   }
 };
 
@@ -64,10 +118,20 @@ const isCompatiblePlatform = async (context: AuthContext) => {
   }
 };
 
+// With the password history rule off, no password history may stay behind
+const cleanUpPasswordHistory = async (context: AuthContext) => {
+  const settings = await loadEntity<BasicStoreSettings>(context, SYSTEM_USER, [ENTITY_TYPE_SETTINGS]);
+  if (!settings) {
+    return;
+  }
+  await cleanUpPasswordHistoryWhenDisabled(settings);
+};
+
 const platformInit = async (withMarkings = true) => {
   let lock;
   try {
-    lock = await lockResources([PLATFORM_LOCK_ID]);
+    const lockOptions = process.env.HOT_RELOAD_WATCH === 'true' ? { retryCount: 30 } : {};
+    lock = await lockResources([PLATFORM_LOCK_ID], lockOptions);
     const context = executionContext('platform_initialization');
     logApp.info('[INIT] Starting platform initialization');
     const alreadyExists = await isExistingPlatform(context);
@@ -102,10 +166,13 @@ const platformInit = async (withMarkings = true) => {
       await isCompatiblePlatform(context);
       await initializeAdminUser(context);
       await applyMigration(context);
+      await cleanUpPasswordHistory(context);
       await initCreateEntitySettings(context, SYSTEM_USER);
       await initManagerConfigurations(context, SYSTEM_USER);
       await initDecayRules(context, SYSTEM_USER);
     }
+    // New and existing platforms: the built-in template of the local authentication lockout emails
+    await initLockedUserEmailTemplate(context);
     await initExclusionListCache();
 
     // Authentication

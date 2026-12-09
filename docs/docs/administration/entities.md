@@ -40,15 +40,37 @@ Draft is the first entity (object) in the platform supporting advanced workflow 
 
 ### Workflow on all other entities 
 
-For now, OpenCTI has a simple workflow approach. They're represented by the "Processing status" field embedded in each object. By default, this field is disabled for most objects but can be activated through the platform settings:
+The progress of an object is shown in its "Processing status" field. The statuses of each entity type, the transitions between them, who can take them and the automatic actions are defined in a workflow:
 
-1. Navigate to "Settings > Customization > Entity types > [Desired object type]."
-2. Click on the small pink pen icon next to "Workflow" to access the object customization window.
-3. Add and configure the desired statuses, defining their order within the workflow.
+1. Navigate to "Settings > Customization > Entity types > [Desired object type]".
+2. Open the "Workflow" tab.
+3. Add statuses and transitions, then publish the workflow.
 
-![Workflow status](./assets/workflow-configuration.png)
+See [Entities workflow](../usage/entities-workflow.md) for the full guide. Statuses configured before entities workflow (legacy statuses) are migrated on upgrade, or from the **Migrate statuses** button: see [Legacy statuses and migration](../usage/entities-workflow.md#legacy-statuses-and-migration).
+
+![Published workflow of an entity type](../usage/assets/entities-workflow-04b-published.jpg)
 
 In addition, the available statuses are defined by a collection of status templates visible in "Settings > Taxonomies > Status templates". This collection can be customized.
+
+
+### Entity status sync between platforms
+
+By default, when an entity is imported from another OpenCTI platform through an [OpenCTI-to-OpenCTI live stream synchronizer](../usage/import/internal-streams.md), its processing status isn't preserved: the remote platform's internal status reference isn't recognized locally, so the imported entity ends up with no visible "Processing status" update.
+
+Enable **Entity status sync** to keep the processing status consistent across platforms instead, provided both platforms define a Workflow with statuses that share the same name for that entity type.
+
+To enable it:
+
+1. Navigate to "Settings > Customization > Entity types > [Desired object type]".
+2. Open the "Workflow" tab and turn on "Entity status sync" on the canvas.
+
+Once enabled, every time this platform receives an entity of this type through a live stream synchronizer, it looks up a local status sharing the same name as the one set on the remote platform:
+
+- If a matching status is found, it's applied to the imported entity.
+- If no matching status is found, the remote status reference isn't kept: a newly created entity falls back to the entity type's default Workflow status (like any manually created entity), while an already-synced entity simply keeps its current local status unchanged.
+
+!!! note
+    This setting only affects entities received through OpenCTI-to-OpenCTI live stream synchronizers ([internal streams](../usage/import/internal-streams.md)). It has no effect on entities created or updated locally, or imported through other connectors and feeds.
 
 
 <a id="fintelTemplates-section"></a>
@@ -92,6 +114,8 @@ Each attribute in an Entity offers several customization options:
 - Different thresholds and their corresponding labels for scalable attributes can be defined.
 
 ![Mandatory attributes and default values](./assets/mandatory_and_default_attributes.png)
+
+The custom fields attached to the entity type are listed below the attributes, with their own mandatory and default value settings. Read the [custom fields page](custom-fields.md#attach-a-custom-field-to-an-entity-type) for full details.
 
 
 ### Confidence scale configuration

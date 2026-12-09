@@ -4,7 +4,7 @@ import { logApp } from '../config/conf';
 import { AlreadyDeletedError, DatabaseError } from '../config/errors';
 import { IMPORT_CSV_CONNECTOR, IMPORT_CSV_CONNECTOR_ID } from '../connector/importCsv/importCsv';
 import { elDeleteInstances, elIndex, elLoadById, elPaginate, elRawDeleteByQuery, elUpdate, ES_MINIMUM_FIXED_PAGINATION } from '../database/engine';
-import { internalLoadById } from '../database/middleware-loader';
+import { internalFindByIds, internalLoadById, storeLoadById } from '../database/middleware-loader';
 import {
   redisAcquireWorkCompletionFlag,
   redisDeleteWorks,
@@ -18,14 +18,19 @@ import {
 import { INDEX_HISTORY, isNotEmptyField, READ_INDEX_HISTORY } from '../database/utils';
 import { publishUserAction } from '../listener/UserActionListener';
 import { DRAFT_VALIDATION_CONNECTOR, DRAFT_VALIDATION_CONNECTOR_ID } from '../modules/draftWorkspace/draftWorkspace-connector';
+import { validateEnrichmentInvestigation } from '../modules/workspace/investigation-enrichment';
+import { ENTITY_TYPE_WORKSPACE } from '../modules/workspace/workspace-types';
 import { reportWorkflowAsyncActionResult } from '../modules/workflow/domain/workflow-async-completion';
 import { buildRefRelationKey, CONNECTOR_INTERNAL_EXPORT_FILE } from '../schema/general';
 import { generateWorkId } from '../schema/identifier';
 import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_WORK } from '../schema/internalObject';
 import { RELATION_OBJECT_MARKING } from '../schema/stixRefRelationship';
+import { isPublicDashboardUser } from '../utils/access';
 import { addFilter } from '../utils/filtering/filtering-utils';
+import { SYSTEM_USER } from '../utils/access';
 import { now, sinceNowInMinutes } from '../utils/format';
 import { addIngestionObjectsProcessedCount } from '../manager/telemetryManager';
+import { buildEnrichmentCompletion } from '../database/work-touched-elements';
 
 export const workToExportFile = (work) => {
   const lastModifiedSinceMin = sinceNowInMinutes(work.updated_at);
@@ -40,6 +45,8 @@ export const workToExportFile = (work) => {
     metaData: {
       messages: work.messages,
       errors: work.errors,
+      // The work holds the user who asked for the export
+      creator_id: work.user_id,
     },
   };
 };
@@ -60,23 +67,37 @@ export const isWorkAlive = async (_context, _user, workId) => {
 
 export const findWorkPaginated = (context, user, args = {}) => {
   const finalArgs = R.pipe(
-    R.assoc('type', ENTITY_TYPE_WORK),
+    R.assoc('types', [ENTITY_TYPE_WORK]),
     R.assoc('orderBy', args.orderBy || 'timestamp'),
     R.assoc('orderMode', args.orderMode || 'desc'),
   )(args);
   return elPaginate(context, user, READ_INDEX_HISTORY, finalArgs);
 };
 
+/**
+ * The works of a connector, most recent first.
+ * @param context
+ * @param user
+ * @param connectorId internal id of the connector
+ * @param {object} [args]
+ * @param {number} [args.first] how many works to read, ES_MINIMUM_FIXED_PAGINATION by default
+ * @param {object|null} [args.filters] filter group added to the connector filter
+ * @param {boolean} [args.baseData] read only the base fields and baseFields, not the whole work (a work may carry up to 100 errors)
+ * @param {string[]} [args.baseFields] the fields read with baseData, a nested one by its path (errors.message)
+ * @returns {Promise<Array<object>>} the works, not in connection format
+ */
 export const worksForConnector = async (context, user, connectorId, args = {}) => {
-  const { first = ES_MINIMUM_FIXED_PAGINATION, filters = null } = args;
+  const { first = ES_MINIMUM_FIXED_PAGINATION, filters = null, baseData = false, baseFields = [] } = args;
   const finalFilters = addFilter(filters, 'connector_id', connectorId);
   return elPaginate(context, user, READ_INDEX_HISTORY, {
-    type: ENTITY_TYPE_WORK,
+    types: [ENTITY_TYPE_WORK],
     connectionFormat: false,
     orderBy: 'timestamp',
     orderMode: 'desc',
     first,
     filters: finalFilters,
+    baseData,
+    baseFields,
   });
 };
 
@@ -95,7 +116,7 @@ export const worksForDraft = async (context, user, draftId, args = {}) => {
     filterGroups: [],
   };
   return elPaginate(context, user, READ_INDEX_HISTORY, {
-    type: ENTITY_TYPE_WORK,
+    types: [ENTITY_TYPE_WORK],
     connectionFormat: false,
     orderBy: 'timestamp',
     orderMode: 'desc',
@@ -105,13 +126,16 @@ export const worksForDraft = async (context, user, draftId, args = {}) => {
 };
 
 export const worksForSource = async (context, user, sourceId, args = {}) => {
+  if (isPublicDashboardUser(user)) {
+    return [];
+  }
   const { first = ES_MINIMUM_FIXED_PAGINATION, filters = null, type } = args;
   let finalFilters = addFilter(filters, 'event_source_id', sourceId);
   if (type) {
     finalFilters = addFilter(finalFilters, 'event_type', type);
   }
   return elPaginate(context, user, READ_INDEX_HISTORY, {
-    type: ENTITY_TYPE_WORK,
+    types: [ENTITY_TYPE_WORK],
     connectionFormat: false,
     orderBy: 'timestamp',
     orderMode: 'desc',
@@ -120,10 +144,20 @@ export const worksForSource = async (context, user, sourceId, args = {}) => {
   });
 };
 
-export const loadExportWorksAsProgressFiles = async (context, user, sourceId) => {
-  const works = await worksForSource(context, user, sourceId, { type: CONNECTOR_INTERNAL_EXPORT_FILE, first: 10 });
+export const loadExportWorksAsProgressFiles = async (context, user, sourceId, opts = {}) => {
+  // userId restricts to the exports asked by this user
+  const filters = opts.userId ? addFilter(null, 'user_id', opts.userId) : null;
+  const works = await worksForSource(context, user, sourceId, { type: CONNECTOR_INTERNAL_EXPORT_FILE, filters, first: 10 });
   const filterSuccessCompleted = works.filter((w) => w.status !== 'complete' || w.errors.length > 0);
   return filterSuccessCompleted.map((item) => workToExportFile(item));
+};
+
+// Export connectors push the generated file with their own user,
+// the export work (named after the expected file) holds the user who asked for it
+export const findExportApplicantId = async (context, user, sourceId, fileName) => {
+  const filters = addFilter(null, 'name', fileName);
+  const works = await worksForSource(context, user, sourceId, { type: CONNECTOR_INTERNAL_EXPORT_FILE, filters, first: 1 });
+  return works[0]?.user_id;
 };
 
 export const deleteWorksRaw = async (context, works) => {
@@ -136,6 +170,10 @@ export const deleteWorksRaw = async (context, works) => {
 export const deleteWork = async (context, user, workId) => {
   const work = await loadWorkById(context, user, workId);
   if (work) {
+    // Only members who can review an investigation's results may delete them; loaded as system so a hidden investigation is still checked.
+    if (work.investigation_id && await storeLoadById(context, SYSTEM_USER, work.investigation_id, ENTITY_TYPE_WORKSPACE)) {
+      await validateEnrichmentInvestigation(context, user, work.investigation_id);
+    }
     await deleteWorksRaw(context, [work]);
     await publishUserAction({
       user,
@@ -212,6 +250,10 @@ export const deleteWorkForSource = async (sourceId) => {
   });
 };
 
+/**
+ * Create a work for a connector. The optional args.investigationId links the work to an investigation,
+ * and the optional args.enrichedEntityId gives the internal id of the entity an enrichment work enriches.
+ */
 export const createWork = async (context, user, connector, friendlyName, sourceId, args = {}) => {
   // Create the new work
   const {
@@ -219,6 +261,9 @@ export const createWork = async (context, user, connector, friendlyName, sourceI
     background_task_id,
     fileMarkings = [],
     draftContext,
+    formSubmission,
+    investigationId,
+    enrichedEntityId,
   } = args;
   const isMultiPartWork = args.isMultiPartWork === true;
   // Create the work and an initial job
@@ -251,11 +296,14 @@ export const createWork = async (context, user, connector, friendlyName, sourceI
   if (draftContext) {
     work.draft_context = draftContext;
   }
+  if (investigationId) {
+    work.investigation_id = investigationId;
+  }
   await elIndex(INDEX_HISTORY, work);
   const createdWork = await loadWorkById(context, user, workId);
   // If work was created, initialize work on redis
   if (createdWork) {
-    await redisInitializeWork(createdWork.id, isMultiPartWork);
+    await redisInitializeWork(createdWork.id, isMultiPartWork, formSubmission, connector.connector_type, investigationId, enrichedEntityId);
   }
   logApp.info('Work initiated', {
     workId,
@@ -327,6 +375,10 @@ const countIngestionObjectsProcessed = (work, objectsCount) => {
     .catch((reason) => logApp.warn('Error acquiring work completion flag for telemetry', { reason }));
 };
 
+/**
+ * Called by worker when an expectation is processed. Completes the work when all expectations are done,
+ * persisting the touched elements of an enrichment work.
+ */
 export const reportExpectation = async (context, user, workId, errorData) => {
   const timestamp = now();
   await redisUpdateWorkFigures(workId);
@@ -368,6 +420,9 @@ export const reportExpectation = async (context, user, workId, errorData) => {
         // Telemetry: objects processed by this completed work (volume proxy,
         // import-side pipelines only, first completion only).
         countIngestionObjectsProcessed(currentWork, total);
+        const touched = await buildEnrichmentCompletion(currentWork);
+        sourceScript += touched.source;
+        Object.assign(params, touched.params);
       }
       await elUpdate(context, currentWork._index, workId, { script: { source: sourceScript, lang: 'painless', params } });
       // If work is associated to a task, we also need to update work to completed on the task
@@ -458,6 +513,10 @@ export const updateReceivedTime = async (context, user, workId, message) => {
   return workId;
 };
 
+/**
+ * Called by connector when it has finished processing a work. Completes the work when all expectations are done,
+ * persisting the touched elements of an enrichment work.
+ */
 export const updateProcessedTime = async (context, user, workId, message, inError = false) => {
   const currentWork = await loadWorkById(context, user, workId);
   if (!currentWork) { // work is no longer exists
@@ -481,6 +540,9 @@ export const updateProcessedTime = async (context, user, workId, message, inErro
     // import-side pipelines only, first completion only). Use the real
     // processed total, not the defaulted-to-1 completed_number.
     countIngestionObjectsProcessed(currentWork, total);
+    const touched = await buildEnrichmentCompletion(currentWork);
+    source += touched.source;
+    Object.assign(params, touched.params);
   }
   if (isNotEmptyField(message)) {
     if (inError) {
@@ -492,4 +554,20 @@ export const updateProcessedTime = async (context, user, workId, message, inErro
   // Update elastic
   await elUpdate(context, currentWork._index, workId, { script: { source, lang: 'painless', params } });
   return workId;
+};
+
+/**
+ * Loads the elements touched by an enrichment work as the requesting user: elements the user cannot
+ * access (markings, organizations) and deleted elements are dropped.
+ * @returns null when the touched ids were never recorded (not an enrichment work, or a work completed
+ * before the feature existed or not completed yet), an empty list when recorded but empty
+ */
+export const workTouchedElements = async (context, user, ids, first = 100) => {
+  if (!ids) {
+    return null;
+  }
+  if (ids.length === 0) {
+    return [];
+  }
+  return internalFindByIds(context, user, ids.slice(0, first));
 };
