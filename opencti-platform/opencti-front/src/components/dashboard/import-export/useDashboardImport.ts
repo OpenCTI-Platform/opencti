@@ -10,9 +10,12 @@ const useDashboardImport = ({ onImport }: {
     const importedFile = event.target.files[0];
     onImport(importedFile)
       .catch((error) => {
-        MESSAGING$.notifyCustomRelayError(error, {
-          name: 'An unknown error has occurred! Please try again later.',
-        });
+        // The imports notify their own errors, then reject without one
+        if (error?.res) {
+          MESSAGING$.notifyCustomRelayError(error, {
+            name: 'An unknown error has occurred! Please try again later.',
+          });
+        }
       })
       .finally(() => {
         if (inputRef.current) {

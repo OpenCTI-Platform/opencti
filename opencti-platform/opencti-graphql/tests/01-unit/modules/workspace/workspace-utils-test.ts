@@ -81,4 +81,15 @@ describe('convertDashboardIds', () => {
     expect(internalFindByIds).not.toHaveBeenCalled();
     expect(widgets[0].dataSelection[0].filters.filters[0].values).toEqual(['Malware']);
   });
+
+  it.each([
+    ['a filter', { key: ['objectLabel'] }],
+    ['a regardingOf filter', { key: ['regardingOf'] }],
+    ['the id of a regardingOf filter', { key: ['regardingOf'], values: [{ key: 'id' }] }],
+    ['the dynamic part of a dynamicRegardingOf filter', { key: ['dynamicRegardingOf'], values: [{ key: 'dynamic' }] }],
+  ])('should refuse %s without values before any lookup', async (_label, filter) => {
+    const widgets = [{ dataSelection: [{ filters: { mode: 'and', filters: [filter], filterGroups: [] } }] }];
+    await expect(convertDashboardIds(context, user, widgets, [], 'stix')).rejects.toThrowError('Invalid filter, its values must be a list');
+    expect(internalFindByIds).not.toHaveBeenCalled();
+  });
 });
