@@ -4144,13 +4144,19 @@ const cleanEntityForIdsCollision = (
   const concurrentAliases = foundEntities.flatMap((c) => [...(c[aliasField] ?? []), c.name]);
   const normedAliases = new Set(concurrentAliases.map((c) => normalizeName(c)));
   const filteredAliases = (input[aliasField] ?? []).filter((i: any) => !normedAliases.has(normalizeName(i)));
+  // The name of another found entity must not be taken either: renaming the target onto it produces a duplicate
+  const otherNames = new Set(foundEntities
+    .filter((c) => c.internal_id !== target.internal_id)
+    .flatMap((c) => [...(c[aliasField] ?? []), c.name])
+    .map((c) => normalizeName(c)));
+  const takenName = isNotEmptyField(input.name) && otherNames.has(normalizeName(input.name));
   // We need also to filter eventual STIX IDs present in other entities
   const concurrentStixIds = foundEntities.flatMap((c) => [...(c.x_opencti_stix_ids ?? []), c.standard_id]);
   const normedStixIds = new Set(concurrentStixIds);
   const filteredStixIds = [...(input.x_opencti_stix_ids ?? []), input.stix_id].filter(
     (i) => isNotEmptyField(i) && !normedStixIds.has(i) && i !== target.standard_id,
   );
-  return { ...input, [aliasField]: filteredAliases, x_opencti_stix_ids: filteredStixIds };
+  return { ...input, ...(takenName ? { name: target.name } : {}), [aliasField]: filteredAliases, x_opencti_stix_ids: filteredStixIds };
 };
 
 const internalCreateEntityRaw = async (
