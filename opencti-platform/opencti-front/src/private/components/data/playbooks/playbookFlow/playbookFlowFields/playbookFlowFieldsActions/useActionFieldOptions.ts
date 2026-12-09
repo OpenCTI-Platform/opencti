@@ -16,8 +16,9 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import { useFormatter } from '../../../../../../../components/i18n';
 import { FieldOption } from '../../../../../../../utils/field';
 import { PlaybookUpdateAction } from './playbookAction-types';
+import type { CustomFieldDefinition } from '../../../../../common/custom_fields/useCustomFieldDefinitions';
 
-const useActionFieldOptions = () => {
+const useActionFieldOptions = (customFieldDefinitions: CustomFieldDefinition[] = []) => {
   const { t_i18n } = useFormatter();
 
   return (action: PlaybookUpdateAction) => {
@@ -30,6 +31,7 @@ const useActionFieldOptions = () => {
         { label: t_i18n('Participants'), value: 'objectParticipant' },
         { label: t_i18n('Kill chains'), value: 'killChainPhases' },
         { label: t_i18n('Indicator types'), value: 'indicator_types' },
+        { label: t_i18n('Report types'), value: 'report_types' },
         { label: t_i18n('Platforms'), value: 'x_mitre_platforms' },
       ];
     } else if (action.op === 'replace') {
@@ -45,6 +47,7 @@ const useActionFieldOptions = () => {
         { label: t_i18n('Priority'), value: 'priority' },
         { label: t_i18n('Kill chains'), value: 'killChainPhases' },
         { label: t_i18n('Indicator types'), value: 'indicator_types' },
+        { label: t_i18n('Report types'), value: 'report_types' },
         { label: t_i18n('Platforms'), value: 'x_mitre_platforms' },
         { label: t_i18n('Detection'), value: 'x_opencti_detection' },
         { label: t_i18n('Status'), value: 'x_opencti_workflow_id' },
@@ -57,8 +60,15 @@ const useActionFieldOptions = () => {
         { label: t_i18n('Participants'), value: 'objectParticipant' },
         { label: t_i18n('Kill chains'), value: 'killChainPhases' },
         { label: t_i18n('Indicator types'), value: 'indicator_types' },
+        { label: t_i18n('Report types'), value: 'report_types' },
         { label: t_i18n('Platforms'), value: 'x_mitre_platforms' },
       ];
+    }
+    // As other attributes, a single value custom field is set by replace, a multi_select also accepts add
+    if (action.op === 'replace' || action.op === 'remove') {
+      fieldOptions = [...fieldOptions, ...customFieldDefinitions.map((d) => ({ label: d.label, value: d.name }))];
+    } else if (action.op === 'add') {
+      fieldOptions = [...fieldOptions, ...customFieldDefinitions.filter((d) => d.field_type === 'multi_select').map((d) => ({ label: d.label, value: d.name }))];
     }
     return fieldOptions;
   };

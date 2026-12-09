@@ -30,6 +30,17 @@ class ThreatActor:
         self.threat_actor_group = ThreatActorGroup(opencti)
         self.threat_actor_individual = ThreatActorIndividual(opencti)
         self.properties = """
+            customFieldValues {
+                field_id
+                field_name
+                int_value
+                float_value
+                string_value
+                boolean_value
+                date_value
+                select_value
+                select_values
+            }
             id
             standard_id
             entity_type
@@ -37,6 +48,10 @@ class ThreatActor:
             spec_version
             created_at
             updated_at
+            creators {
+                id
+                name
+            }
             createdBy {
                 ... on Identity {
                     id
@@ -110,6 +125,17 @@ class ThreatActor:
                                     metaData {
                                         mimetype
                                         version
+                                    }
+                                    objectMarking {
+                                        id
+                                        standard_id
+                                        entity_type
+                                        definition_type
+                                        definition
+                                        created
+                                        modified
+                                        x_opencti_order
+                                        x_opencti_color
                                     }
                                 }
                             }

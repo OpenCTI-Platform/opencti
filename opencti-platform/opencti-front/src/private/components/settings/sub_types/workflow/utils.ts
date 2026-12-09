@@ -1,5 +1,4 @@
 import type { Node, Edge } from 'reactflow';
-import type { SubTypeWorkflowQuery$data } from '../__generated__/SubTypeWorkflowQuery.graphql';
 import { AuthorizedMemberOption } from '../../../../../utils/authorizedMembers';
 import type { FilterGroup } from '../../../../../utils/filters/filtersHelpers-types';
 
@@ -11,11 +10,14 @@ export type Action = {
   params?: unknown;
 };
 
+export type RequestAccessOutcome = 'APPROVED' | 'DECLINED';
+
 export type Status = {
   statusTemplate: { id: string; name: string; color: string };
   color?: string;
   onEnter?: Action[];
   onExit?: Action[];
+  requestAccessOutcome?: RequestAccessOutcome | null;
 };
 
 export enum CommentMode {
@@ -31,6 +33,7 @@ export type Transition = {
   syncActions?: Action[];
   conditions?: { filters: FilterGroup };
   comment?: CommentModeType;
+  closingReason?: CommentModeType;
 };
 
 export const FEATURE_NAME = 'Workflow';
@@ -38,6 +41,15 @@ export const FEATURE_NAME = 'Workflow';
 export const NEW_EVENT_NAME = 'NEW_EVENT';
 
 export const NEW_STATUS_NAME = 'NEW_STATUS';
+
+// Request access exists for Case-Rfi only; the backend rejects the REQUEST_ACCESS scope for any other type.
+export const REQUEST_ACCESS_ENTITY_TYPE = 'Case-Rfi';
+
+// Entity types whose legacy statuses never become a workflow (the API refuses to migrate them)
+export const NON_MIGRATABLE_ENTITY_TYPES = ['DraftWorkspace', 'stix-core-relationship', 'stix-sighting-relationship'];
+
+// Dynamic organization of a shareRequestedEntities action: the organization of the RFI author, i.e. the requesting one.
+export const REQUEST_ACCESS_AUTHOR_KEY = 'AUTHOR';
 
 export enum WorkflowNodeType {
   status = 'status',
@@ -56,12 +68,33 @@ export enum WorkflowDataType {
 
 export enum WorkflowActionType {
   updateAuthorizedMembers = 'updateAuthorizedMembers',
+  resetAuthorizedMembers = 'resetAuthorizedMembers',
   validateDraft = 'validateDraft',
   shareWithOrganizations = 'shareWithOrganizations',
   unshareFromOrganizations = 'unshareFromOrganizations',
+  shareRequestedEntities = 'shareRequestedEntities',
 }
 
+// Only the Approved state may share the requested entities: any other state loses the action.
+export const withoutShareRequestedEntities = (actions: Action[] = []) => actions.filter((a) => a.type !== WorkflowActionType.shareRequestedEntities);
+
+// The share action must stay the last onEnter action of the Approved state (publish refuses any other order).
+export const withShareRequestedEntitiesLast = (actions: Action[] = []) => [
+  ...withoutShareRequestedEntities(actions),
+  ...actions.filter((a) => a.type === WorkflowActionType.shareRequestedEntities),
+];
+
+// Update and reset of authorized members contradict each other on the same transition or status side
+export const AUTHORIZED_MEMBERS_EXCLUSIVE_ACTIONS: Partial<Record<WorkflowActionType, WorkflowActionType>> = {
+  [WorkflowActionType.updateAuthorizedMembers]: WorkflowActionType.resetAuthorizedMembers,
+  [WorkflowActionType.resetAuthorizedMembers]: WorkflowActionType.updateAuthorizedMembers,
+};
+
 export const NODE_SIZE = { width: 160, height: 50 };
+
+// Label weight for nodes lit by a hover. A text shadow, not font-weight: a bolder label could
+// widen a status chip, and React Flow would then re-measure the node and re-run the layout.
+export const HIGHLIGHT_LABEL_SHADOW = '0 0 0.6px currentColor';
 
 const formatActions = (actions: Action[] = []) => {
   return actions.map(({ type, params }) => {
@@ -76,7 +109,7 @@ const formatActions = (actions: Action[] = []) => {
           })) },
       };
     }
-    if (type === 'validateDraft') {
+    if (type === 'validateDraft' || type === 'resetAuthorizedMembers') {
       return {
         type,
       };
@@ -91,6 +124,10 @@ const formatActions = (actions: Action[] = []) => {
           failOnAnyError: true,
         },
       };
+    }
+    if (type === 'shareRequestedEntities') {
+      const orgIds = ((params as { organizations?: (string | { value: string })[] })?.organizations ?? []).map((o) => (typeof o === 'string' ? o : o.value));
+      return { type, params: { organizations: orgIds } };
     }
     if (type === 'unshareFromOrganizations') {
       const orgIds = ((params as { organizations?: (string | { value: string })[] })?.organizations ?? []).map((o) => (typeof o === 'string' ? o : o.value));
@@ -107,18 +144,38 @@ const formatActions = (actions: Action[] = []) => {
   }).filter(Boolean);
 };
 
+// When the graph holds no status node (empty draft / reset), do NOT fall back to the
+// server's initialState: that would carry a stale value into an otherwise empty schema.
+// Use the wildcard '*' instead — the backend treats it as a neutral initial state and
+// skips state-existence checks for it. This also keeps this function's output aligned
+// between handleReset and the autosave effect, preventing a spurious follow-up mutation.
+// The backend requires the initial state to be the only status without an incoming edge
+// (ROOT_STATE_MISMATCH), so that status is the initial one. The saved initial state is kept only
+// where the backend does not decide: no root (every status is reached by a loop), or several roots
+// (MULTIPLE_ROOT_STATES) when it is one of them. Otherwise the first root takes over.
+const getInitialState = (nodes: Node[], edges: Edge[], savedInitialState: string | null | undefined) => {
+  const statusNodes = nodes.filter((node) => node.type === WorkflowNodeType.status);
+  if (statusNodes.length === 0) return '*';
+  const roots: string[] = statusNodes.filter(({ id }) => !edges.some((e) => e.target === id)).map((n) => n.data.statusTemplate.id);
+  if (roots.length === 1) return roots[0];
+  const candidates = roots.length ? roots : statusNodes.map((n) => n.data.statusTemplate?.id);
+  if (savedInitialState && candidates.includes(savedInitialState)) return savedInitialState;
+  return roots[0] || savedInitialState;
+};
+
 const transformToWorkflowDefinition = (
   nodes: Node[],
   edges: Edge[],
-  workflowDefinition: SubTypeWorkflowQuery$data['workflowDefinition'],
+  workflowDefinition: { readonly id?: string; readonly name?: string; readonly initialState?: string | null } | null | undefined,
 ) => {
   // 1. Extract States
-  const states = nodes.flatMap(({ type, data: { onEnter = [], onExit = [], statusTemplate } }) => {
+  const states = nodes.flatMap(({ type, data: { onEnter = [], onExit = [], statusTemplate, requestAccessOutcome } }) => {
     if (type === WorkflowNodeType.status) {
       return [{
         statusId: statusTemplate.id,
         onEnter: formatActions(onEnter),
         onExit: formatActions(onExit),
+        ...(requestAccessOutcome ? { requestAccessOutcome: requestAccessOutcome as RequestAccessOutcome } : {}),
       }];
     }
     return [];
@@ -127,7 +184,7 @@ const transformToWorkflowDefinition = (
   // 2. Extract transitions
   const transitions = nodes.flatMap((node) => {
     if (node.type === WorkflowNodeType.transition) {
-      const { event, conditions = {}, comment, asyncActions = [], syncActions = [] } = node.data;
+      const { event, conditions = {}, comment, closingReason, asyncActions = [], syncActions = [] } = node.data;
       // Find ALL incoming edges (From Status -> This Transition)
       const incomingEdges = edges.filter((e) => e.target === node.id);
       // Find ALL outgoing edges (This Transition -> To Status)
@@ -140,10 +197,11 @@ const transformToWorkflowDefinition = (
 
       const actionPayload = {
         event,
-        conditions,
+        conditions: conditions ?? {},
         asyncActions: formatActions(asyncActions),
         syncActions: formatActions(syncActions),
         comment,
+        closingReason,
       };
 
       // Fan out: one SerializedTransition per (from, to) pair.
@@ -161,17 +219,7 @@ const transformToWorkflowDefinition = (
   });
 
   // 3. Identify Initial State
-  const statusNodes = nodes.filter((node) => node.type === WorkflowNodeType.status);
-  const rootStatusNode = statusNodes.find(({ id }) => !edges.find((e) => e.target === id));
-
-  // When the graph holds no status node (empty draft / reset), do NOT fall back to the
-  // server's initialState: that would carry a stale value into an otherwise empty schema.
-  // Use the wildcard '*' instead — the backend treats it as a neutral initial state and
-  // skips state-existence checks for it. This also keeps this function's output aligned
-  // between handleReset and the autosave effect, preventing a spurious follow-up mutation.
-  const initialState = statusNodes.length === 0
-    ? '*'
-    : (nodes.find((n) => n.id === rootStatusNode?.id)?.data.statusTemplate.id || workflowDefinition?.initialState);
+  const initialState = getInitialState(nodes, edges, workflowDefinition?.initialState);
 
   return {
     id: workflowDefinition?.id,
@@ -185,8 +233,27 @@ const transformToWorkflowDefinition = (
 const isElementStatus = (selectedElement: Node) => (selectedElement?.type === WorkflowNodeType.status || selectedElement?.type === WorkflowNodeType.placeholder);
 const isNewElementStatus = (selectedElement: Node) => (selectedElement?.type === WorkflowNodeType.placeholder);
 
+export type TargetStatusExits = { status: string; events: string[] };
+
+// The transitions leaving a status a transition leads to. A closing reason is only allowed into a final status, left by none:
+// a transition leading to several statuses is checked against each of them, like the backend does.
+const findTargetStatusExits = (transitionId: string, nodes: Node[], edges: Edge[]): TargetStatusExits | undefined => {
+  const targets = nodes.filter((node) => node.type === WorkflowNodeType.status
+    && edges.some((edge) => edge.source === transitionId && edge.target === node.id));
+  for (const target of targets) {
+    const events = edges
+      .filter((edge) => edge.source === target.id)
+      .map((edge) => nodes.find((node) => node.id === edge.target && node.type === WorkflowNodeType.transition)?.data.event)
+      .filter((event): event is string => !!event);
+    if (events.length > 0) return { status: target.data.statusTemplate?.name ?? target.id, events };
+  }
+  return undefined;
+};
+
 export {
+  getInitialState,
   transformToWorkflowDefinition,
   isElementStatus,
   isNewElementStatus,
+  findTargetStatusExits,
 };

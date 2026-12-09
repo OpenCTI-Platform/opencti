@@ -60,6 +60,12 @@ The ingestion manager in OpenCTI is a component that manages the ingestion of da
 
 More information can be found [here](../../usage/getting-started.md).
 
+## Ingestion health manager
+
+The ingestion health manager evaluates every minute the health of each connector, feed and synchronization, and logs an activity event when a health status changes.
+
+More information can be found [here](../../administration/ingestion-health.md).
+
 ## Playbook manager
 
 The playbook manager handles the automation scenarios which can be fully customized and enabled by platform administrators to enrich, filter and modify the data created or updated in the platform.
@@ -85,9 +91,14 @@ More information can be found:
 
 The trash manager is responsible to delete permanently elements stored in the [trash](../../usage/delete-restore.md) after a specified period of time (7 days by default).
 
+## Session presence manager
+
+The session presence manager logs out the sessions whose last browser tab has been closed, at the end of their grace period. It only logs out sessions while the setting [Logout when the last tab is closed](../../administration/session-presence.md) is enabled.
+
 ## Data sanity manager
 
 The data sanity manager runs periodic or on demand operations to improve data consistency.
+There is no UI yet, but some GraphQL operations can be found in the dedicated page: [Data sanity manager](../../usage/dataSanityManager.md).
 
 ## Filigran telemetry manager
 

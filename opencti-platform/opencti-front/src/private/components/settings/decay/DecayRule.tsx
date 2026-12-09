@@ -5,9 +5,9 @@ import Tooltip from '@mui/material/Tooltip';
 import Box from '@mui/material/Box';
 import { InformationOutline } from 'mdi-material-ui';
 import DecayChart, { DecayHistory } from '@components/settings/decay/DecayChart';
-import { useParams } from 'react-router-dom';
+import { useParams } from 'react-router';
 import { DecayRuleQuery } from '@components/settings/decay/__generated__/DecayRuleQuery.graphql';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import DecayRuleEdition from './DecayRuleEdition';
 import DecayRulePopover from './DecayRulePopover';
 import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
@@ -23,6 +23,7 @@ import Card from '../../../../components/common/card/Card';
 import TitleMainEntity from '../../../../components/common/typography/TitleMainEntity';
 import Label from '../../../../components/common/label/Label';
 import FilterIconButton from 'src/components/FilterIconButton';
+import { isFilterGroupNotEmpty } from '../../../../utils/filters/filtersUtils';
 
 const decayRuleQuery = graphql`
   query DecayRuleQuery($id: String!) {
@@ -115,16 +116,16 @@ const DecayRuleComponent = ({ queryRef }: DecayRuleComponentProps) => {
         container={true}
         spacing={3}
       >
-        <Grid item xs={6}>
+        <Grid size={6}>
           <Card title={t_i18n('Configuration')}>
             <Grid container={true} spacing={2}>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Label>
                   {t_i18n('Description')}
                 </Label>
                 <ExpandableMarkdown source={decayRule.description} limit={300} />
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Label action={(
                   <Tooltip title={t_i18n('Matches all indicator main observable types if none is listed.')}>
                     <InformationOutline fontSize="small" color="primary" />
@@ -133,7 +134,7 @@ const DecayRuleComponent = ({ queryRef }: DecayRuleComponentProps) => {
                 >
                   {t_i18n('Decay indicator filter')}
                 </Label>
-                <FieldOrEmpty source={decayRule.decay_filters}>
+                <FieldOrEmpty source={isFilterGroupNotEmpty(decayFilters) ? decayFilters : null}>
                   <Box
                     sx={{
                       '& > div': {
@@ -143,23 +144,23 @@ const DecayRuleComponent = ({ queryRef }: DecayRuleComponentProps) => {
                       },
                     }}
                   >
-                    <FilterIconButton filters={decayFilters} />
+                    <FilterIconButton filters={decayFilters} showGroupsSummaryButtonOnReadOnly />
                   </Box>
                 </FieldOrEmpty>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Label>
                   {t_i18n('Lifetime (in days)')}
                 </Label>
                 {decayRule.decay_lifetime}
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Label>
                   {t_i18n('Decay factor')}
                 </Label>
                 {decayRule.decay_pound}
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Label>
                   {t_i18n('Reaction points')}
                 </Label>
@@ -167,7 +168,7 @@ const DecayRuleComponent = ({ queryRef }: DecayRuleComponentProps) => {
                   <span>{decayRule.decay_points?.join(', ')}</span>
                 </FieldOrEmpty>
               </Grid>
-              <Grid item xs={12}>
+              <Grid size={12}>
                 <Label>
                   {t_i18n('Revoke score')}
                 </Label>
@@ -176,13 +177,19 @@ const DecayRuleComponent = ({ queryRef }: DecayRuleComponentProps) => {
             </Grid>
           </Card>
         </Grid>
-        <Grid item xs={6} container={true} gap={2}>
-          <Grid item xs={12}>
+        <Grid
+          container={true}
+          size={6}
+          sx={{
+            gap: 2,
+          }}
+        >
+          <Grid size={12}>
             <Card title={t_i18n('Impact')}>
               {decayRule.appliedIndicatorsCount} {t_i18n('indicators currently impacted by this rule')}
             </Card>
           </Grid>
-          <Grid item xs={12}>
+          <Grid size={12}>
             <Card title={t_i18n('Life curve')}>
               <DecayChart
                 decayCurvePoint={chartCurvePoints}

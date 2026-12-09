@@ -49,7 +49,6 @@ export const rootPublicQuery = graphql`
       ...LoginLogoFragment
       ...AppIntlProvider_settings
       ...AppThemeProvider_settings
-      ...PublicSettingsProvider_settings
       ...ConsentMessageFragment
       metrics_definition {
         entity_type
@@ -65,6 +64,7 @@ export const rootPublicQuery = graphql`
       password_policy_min_words
       password_policy_min_lowercase
       password_policy_min_uppercase
+      password_policy_history_count
     }
   }
 `;

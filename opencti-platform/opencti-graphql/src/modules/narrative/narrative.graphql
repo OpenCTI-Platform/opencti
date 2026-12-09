@@ -144,7 +144,10 @@ type Narrative implements BasicObject & StixCoreObject & StixDomainObject & Stix
     jobs(first: Int): [Work]
     status: Status
     workflowEnabled: Boolean
+    workflowInstance: WorkflowInstance
+    x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+    customFieldValues: [CustomFieldValue!]
 }
 
 # Ordering
@@ -213,6 +216,7 @@ input NarrativeAddInput {
     x_opencti_modified_at: DateTime
     x_opencti_workflow_id: String
     upsertOperations: [EditInput!]
+    customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

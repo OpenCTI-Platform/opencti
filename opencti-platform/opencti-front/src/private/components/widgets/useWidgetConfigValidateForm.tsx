@@ -1,10 +1,10 @@
 import { useWidgetConfigContext } from './WidgetConfigContext';
-import { getCurrentAvailableParameters, isDataSelectionNumberValid } from '../../../utils/widget/widgetUtils';
+import { checkIfDateAttributeValid, getCurrentAvailableParameters, isDataSelectionNumberValid } from '../../../utils/widget/widgetUtils';
 
 export const fintelTemplateVariableNameChecker = /^[A-Za-z0-9_-]+$/;
 
 const useWidgetConfigValidateForm = () => {
-  const { host, config, step } = useWidgetConfigContext();
+  const { host, config, step, breakdown } = useWidgetConfigContext();
   const { type, parameters, dataSelection } = config.widget;
 
   const alreadyUsedVariables = (host.kind === 'fintelTemplate' ? host.fintelWidgets : [])
@@ -51,6 +51,9 @@ const useWidgetConfigValidateForm = () => {
     || fintelTemplateVariableNameChecker.test(config.fintelVariableName)
   );
 
+  // Check date attribute is valid according to the widget perspective
+  const isDateAttributeValid = checkIfDateAttributeValid(dataSelection);
+
   // Check title is filled in case of fintel
   const isTitleFilled = (
     (host.kind !== 'fintelTemplate')
@@ -60,6 +63,9 @@ const useWidgetConfigValidateForm = () => {
   // Check if the variable name is already used in an other widget
   const isWidgetVarNameAlreadyUsed = !!config.fintelVariableName && isVarNameAlreadyUsed(config.fintelVariableName);
 
+  // Check the breakdown can be kept or dropped: not while the saved filter of its dataset, or its fields, are read
+  const isBreakdownResolved = !(breakdown.field && breakdown.resolution === 'loading');
+
   return {
     isFormValid: (
       isLastStep
@@ -67,13 +73,16 @@ const useWidgetConfigValidateForm = () => {
       && isDataSelectionAttributesFilled
       && isVariableNameFilled
       && isVariableNameValid
+      && isDateAttributeValid
       && isTitleFilled
       && isTypeFilled
       && !isWidgetVarNameAlreadyUsed
+      && isBreakdownResolved
     ),
     isWidgetVarNameAlreadyUsed,
     isVarNameAlreadyUsed,
     isVariableNameValid,
+    isDateAttributeValid,
   };
 };
 

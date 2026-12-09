@@ -7,14 +7,12 @@ import { FormikConfig } from 'formik/dist/types';
 import * as Yup from 'yup';
 import Alert from '@mui/material/Alert';
 import { graphql, PreloadedQuery, usePreloadedQuery, useQueryLoader } from 'react-relay';
-import MenuItem from '@mui/material/MenuItem';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
 import { PublicDashboardCreationFormDashboardsQuery } from '@components/workspaces/dashboards/public_dashboards/__generated__/PublicDashboardCreationFormDashboardsQuery.graphql';
 import { useFormatter } from '../../../../../components/i18n';
 import TextField from '../../../../../components/TextField';
-import { FieldOption, fieldSpacingContainerStyle } from '../../../../../utils/field';
 import SwitchField from '../../../../../components/fields/SwitchField';
-import SelectField from '../../../../../components/fields/SelectField';
+import SelectFieldFds, { SelectItem } from '../../../../../components/fields/SelectFieldFds';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
 import { handleError, MESSAGING$ } from '../../../../../relay/environment';
 import Loader, { LoaderVariant } from '../../../../../components/Loader';
@@ -22,7 +20,15 @@ import useAuth from '../../../../../utils/hooks/useAuth';
 import { ME_FILTER_VALUE } from '../../../../../utils/filters/filtersUtils';
 import { fromB64 } from '../../../../../utils/String';
 import FormButtonContainer from '../../../../../components/common/form/FormButtonContainer';
-import { generatePublicDashboardUriKey } from './public-dashboard-utils';
+import {
+  buildPublicationInput,
+  EMPTY_PUBLISHED_TIME_RANGE,
+  generatePublicDashboardUriKey,
+  isOrderedPublishedTimeRange,
+  type PublicDashboardCreationFormData,
+  type PublishedTimeRange,
+} from './public-dashboard-utils';
+import { PublicDashboardPublishedValuesLoader } from './PublicDashboardPublishedValues';
 
 const publicDashboardCreateMutation = graphql`
   mutation PublicDashboardCreationFormCreateMutation($input: PublicDashboardAddInput!) {
@@ -47,14 +53,6 @@ export const dashboardsQuery = graphql`
   }
 `;
 
-export interface PublicDashboardCreationFormData {
-  name: string;
-  enabled: boolean;
-  uri_key: string;
-  max_markings: FieldOption[];
-  dashboard_id: string;
-}
-
 interface PublicDashboardCreationFormComponentProps {
   queryRef: PreloadedQuery<PublicDashboardCreationFormDashboardsQuery>;
   dashboard_id?: string;
@@ -62,6 +60,8 @@ interface PublicDashboardCreationFormComponentProps {
   onCancel?: () => void;
   onCompleted?: () => void;
 }
+
+const publicDashboardFieldSpacing = { marginTop: 16, width: '100%' };
 
 const PublicDashboardCreationFormComponent = ({
   queryRef,
@@ -93,18 +93,23 @@ const PublicDashboardCreationFormComponent = ({
     enabled: Yup.boolean(),
     max_markings: Yup.array().min(1, 'This field is required').required(t_i18n('This field is required')),
     dashboard_id: Yup.string().required(t_i18n('This field is required')),
+    // The published values must be those of the selected dashboard: no submission, by button or by keyboard,
+    // while they load.
+    published_for: Yup.string().nullable().test('published-values-loaded', t_i18n('The published values of the selected dashboard are still loading'), function isLoaded(value) {
+      return !this.parent.dashboard_id || value === this.parent.dashboard_id;
+    }),
+    // Checked here too, so that the author sees it on the field instead of the refusal of the server
+    time_range: Yup.object().test('ordered-range', t_i18n("The end date can't be before start date"), (range) => (
+      !range || isOrderedPublishedTimeRange(range as PublishedTimeRange)
+    )),
+    // A refused date is shown in its picker but never reaches the range: publishing would freeze another range
+    time_range_invalid: Yup.boolean().test('valid-dates', t_i18n('A date of the time range is not valid'), (invalid) => !invalid),
   });
 
   const onSubmit: FormikConfig<PublicDashboardCreationFormData>['onSubmit'] = (values, { setSubmitting, resetForm }) => {
     commitCreateMutation({
       variables: {
-        input: {
-          name: values.name,
-          enabled: values.enabled,
-          uri_key: values.uri_key,
-          dashboard_id: values.dashboard_id,
-          allowed_markings_ids: values.max_markings.map((marking) => marking.value),
-        },
+        input: buildPublicationInput(values),
       },
       updater: (store) => updater?.(store, 'publicDashboardAdd'),
       onCompleted: () => {
@@ -130,14 +135,18 @@ const PublicDashboardCreationFormComponent = ({
         enabled: true,
         uri_key: '',
         max_markings: [],
+        variable_values: {},
+        time_range: EMPTY_PUBLISHED_TIME_RANGE,
+        published_for: null,
+        time_range_invalid: false,
       }}
       onSubmit={onSubmit}
     >
       {({ isSubmitting, isValid, dirty, handleReset, submitForm, setFieldValue, values }) => (
         <Form>
           <Field
-            component={SelectField}
-            variant="standard"
+            component={SelectFieldFds}
+            variant="outlined"
             name="dashboard_id"
             label={t_i18n('Custom dashboard')}
             fullWidth={true}
@@ -145,9 +154,9 @@ const PublicDashboardCreationFormComponent = ({
             disabled={!!dashboard_id}
           >
             {dashboards?.map((dashboard) => (
-              <MenuItem key={dashboard.id} value={dashboard.id}>
+              <SelectItem key={dashboard.id} value={dashboard.id}>
                 {dashboard.name}
-              </MenuItem>
+              </SelectItem>
             ))}
           </Field>
 
@@ -162,9 +171,9 @@ const PublicDashboardCreationFormComponent = ({
           <Field
             name="name"
             component={TextField}
-            variant="standard"
+            variant="outlined"
             label={t_i18n('Name')}
-            style={fieldSpacingContainerStyle}
+            style={publicDashboardFieldSpacing}
             onChange={(_: string, val: string) => {
               setFieldValue('uri_key', generatePublicDashboardUriKey(val));
             }}
@@ -173,10 +182,10 @@ const PublicDashboardCreationFormComponent = ({
             disabled
             name="uri_key"
             component={TextField}
-            variant="standard"
+            variant="outlined"
             label={t_i18n('Public dashboard URI KEY')}
             helperText={t_i18n('ID of your public dashboard')}
-            style={fieldSpacingContainerStyle}
+            style={publicDashboardFieldSpacing}
             slotProps={{
               input: {
                 startAdornment: (
@@ -192,14 +201,14 @@ const PublicDashboardCreationFormComponent = ({
             type="checkbox"
             name="enabled"
             label={t_i18n('Enabled')}
-            containerstyle={fieldSpacingContainerStyle}
+            containerstyle={publicDashboardFieldSpacing}
             helpertext={t_i18n('Disabled dashboard...')}
           />
           <ObjectMarkingField
             name="max_markings"
             label={t_i18n('Max level markings')}
             helpertext={t_i18n('To prevent people seeing all the data...')}
-            style={fieldSpacingContainerStyle}
+            style={publicDashboardFieldSpacing}
             onChange={() => {}}
             setFieldValue={setFieldValue}
             limitToMaxSharing
@@ -207,6 +216,9 @@ const PublicDashboardCreationFormComponent = ({
           <Alert severity="info" variant="outlined" style={{ marginTop: '10px' }}>
             {t_i18n('You see only marking definitions that can be shared (defined by the admin)')}
           </Alert>
+
+          {/* Another dashboard starts the published values again, the date pickers and what they refused included */}
+          <PublicDashboardPublishedValuesLoader key={values.dashboard_id} dashboardId={values.dashboard_id} />
 
           <FormButtonContainer>
             <Button

@@ -1,5 +1,8 @@
 import React, { FunctionComponent, useEffect, useState } from 'react';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
 import { graphql } from 'react-relay';
@@ -23,6 +26,7 @@ import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import { splitMultilines } from '../../../../utils/String';
 import { handleErrorInForm } from '../../../../relay/environment';
 import BulkTextModal from '../../../../components/fields/BulkTextField/BulkTextModal';
@@ -62,7 +66,7 @@ interface CountryAddInput {
 }
 
 interface CountryFormProps {
-  updater: (store: RecordSourceSelectorProxy, key: string) => void;
+  updater: (store: RecordSourceSelectorProxy, key: string, response: CountryCreationMutation['response']['countryAdd']) => void;
   onReset?: () => void;
   onCompleted?: () => void;
   defaultCreatedBy?: { value: string; label: string };
@@ -106,13 +110,13 @@ export const CountryCreationForm: FunctionComponent<CountryFormProps> = ({
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<CountryCreationMutation>({
     commit,
-    relayUpdater: (store) => {
+    relayUpdater: (store, response) => {
       if (updater) {
-        updater(store, 'countryAdd');
+        updater(store, 'countryAdd', response?.countryAdd);
       }
     },
   });
@@ -130,6 +134,7 @@ export const CountryCreationForm: FunctionComponent<CountryFormProps> = ({
     const allNames = splitMultilines(values.name);
     const variables: CountryCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
@@ -169,6 +174,7 @@ export const CountryCreationForm: FunctionComponent<CountryFormProps> = ({
 
   return (
     <Formik<CountryAddInput>
+      entityType={COUNTRY_TYPE}
       initialValues={initialValues}
       validationSchema={countryValidator}
       validateOnChange={false}
@@ -201,12 +207,12 @@ export const CountryCreationForm: FunctionComponent<CountryFormProps> = ({
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
               component={BulkTextField}
-              variant="standard"
+              variant="outlined"
               name="name"
               label={t_i18n('Name')}
               required={(mandatoryAttributes.includes('name'))}
@@ -266,6 +272,7 @@ export const CountryCreationForm: FunctionComponent<CountryFormProps> = ({
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { graphql, useFragment } from 'react-relay';
 import { getRelationshipTypesForEntityType } from '../../../../utils/Relation';
 import useAuth from '../../../../utils/hooks/useAuth';
@@ -10,6 +10,9 @@ import StixDomainObjectThreatKnowledge from '../../common/stix_domain_objects/St
 import StixSightingRelationship from '../../events/stix_sighting_relationships/StixSightingRelationship';
 import StixDomainObjectVictimology from '../../common/stix_domain_objects/StixDomainObjectVictimology';
 import EntityStixCoreRelationshipsStixCyberObservable from '../../common/stix_core_relationships/views/stix_cyber_observable/EntityStixCoreRelationshipsStixCyberObservable';
+
+// Relationship types listed by the Observables view, also counted by the knowledge bar (#19499)
+export const CHANNEL_OBSERVABLES_RELATIONSHIP_TYPES = ['related-to', 'publishes', 'uses', 'belongs-to'];
 
 const channelKnowledgeFragment = graphql`
   fragment ChannelKnowledge_channel on Channel {
@@ -37,10 +40,7 @@ const ChannelKnowledgeComponent = ({
         <Route
           path="/relations/:relationId"
           element={(
-            <StixCoreRelationship
-              entityId={channel.id}
-              paddingRight={true}
-            />
+            <StixCoreRelationship />
           )}
         />
         <Route
@@ -234,12 +234,7 @@ const ChannelKnowledgeComponent = ({
               defaultStartTime={channel.first_seen}
               defaultStopTime={channel.last_seen}
               isRelationReversed={true}
-              relationshipTypes={[
-                'related-to',
-                'publishes',
-                'uses',
-                'belongs-to',
-              ]}
+              relationshipTypes={CHANNEL_OBSERVABLES_RELATIONSHIP_TYPES}
             />
           )}
         />

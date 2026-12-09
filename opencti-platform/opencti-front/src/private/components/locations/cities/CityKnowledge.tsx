@@ -1,5 +1,5 @@
 import React from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { graphql, useFragment } from 'react-relay';
 import EntityStixCoreRelationships from '../../common/stix_core_relationships/EntityStixCoreRelationships';
 import StixDomainObjectKnowledge from '../../common/stix_domain_objects/StixDomainObjectKnowledge';
@@ -8,6 +8,9 @@ import StixSightingRelationship from '../../events/stix_sighting_relationships/S
 import { CityKnowledge_city$key } from './__generated__/CityKnowledge_city.graphql';
 import useAuth from '../../../../utils/hooks/useAuth';
 import { getRelationshipTypesForEntityType } from '../../../../utils/Relation';
+
+// Relationship types listed by the Observables view, also counted by the knowledge bar (#19499)
+export const CITY_OBSERVABLES_RELATIONSHIP_TYPES = ['related-to', 'located-at'];
 
 const cityKnowledgeFragment = graphql`
   fragment CityKnowledge_city on City {
@@ -33,10 +36,7 @@ const CityKnowledge = ({ cityData }: { cityData: CityKnowledge_city$key }) => {
         <Route
           path="/relations/:relationId"
           element={(
-            <StixCoreRelationship
-              entityId={city.id}
-              paddingRight={true}
-            />
+            <StixCoreRelationship />
           )}
         />
         <Route
@@ -270,7 +270,7 @@ const CityKnowledge = ({ cityData }: { cityData: CityKnowledge_city$key }) => {
             <EntityStixCoreRelationships
               key={location.pathname}
               entityId={city.id}
-              relationshipTypes={['related-to', 'located-at']}
+              relationshipTypes={CITY_OBSERVABLES_RELATIONSHIP_TYPES}
               stixCoreObjectTypes={['Stix-Cyber-Observable']}
               entityLink={link}
               allDirections={true}

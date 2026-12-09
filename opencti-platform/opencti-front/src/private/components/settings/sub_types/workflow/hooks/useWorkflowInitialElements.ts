@@ -1,4 +1,4 @@
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { useMemo } from 'react';
 import { Edge, MarkerType, Node } from 'reactflow';
 import type { Theme } from '../../../../../../components/Theme';
@@ -6,7 +6,7 @@ import { authorizedMembersToOptions } from '../../../../../../utils/authorizedMe
 import { Connection, getNodes } from '../../../../../../utils/connection';
 import { SubTypeWorkflowQuery$data } from '../../__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery$data } from '../../__generated__/SubTypeWorkflowDependenciesQuery.graphql';
-import { Action, CommentMode, CommentModeType, WorkflowNodeType } from '../utils';
+import { Action, CommentMode, CommentModeType, REQUEST_ACCESS_AUTHOR_KEY, WorkflowNodeType } from '../utils';
 
 type ReadOnlyAction = NonNullable<NonNullable<SubTypeWorkflowQuery$data['workflowDefinition']>['states'][0]['onEnter']>[0]
   | NonNullable<NonNullable<SubTypeWorkflowQuery$data['workflowDefinition']>['states'][0]['onExit']>[0]
@@ -35,7 +35,7 @@ export const useWorkflowInitialElements = (
 
     const statusTemplates: StatusTemplate = convertEdgesToObject(statusTemplatesEdges);
     // Members contains both users, groups and organizations
-    const members = {
+    const members: Record<string, { id: string; name: string; entity_type: string }> = {
       ...convertEdgesToObject(membersEdges),
       AUTHOR: { id: 'AUTHOR', name: 'Draft author (org)', entity_type: 'Dynamic from draft' },
       CREATORS: { id: 'CREATORS', name: 'Creators', entity_type: 'Dynamic from draft' },
@@ -80,25 +80,36 @@ export const useWorkflowInitialElements = (
             params: { organizations: orgIds.map((id) => ({ value: id, label: members[id]?.name ?? id })) },
           } as Action;
         }
+        if (action.type === 'shareRequestedEntities') {
+          const orgIds = (action?.params as { organizations?: string[] })?.organizations ?? [];
+          return {
+            type: action.type,
+            params: { organizations: orgIds.map((id) => ({ value: id, label: id === REQUEST_ACCESS_AUTHOR_KEY ? id : members[id]?.name ?? id })) },
+          } as Action;
+        }
         return { ...action } as Action;
       });
     };
 
     // 1. Map states to nodes
     const stateNodes: Node[] = workflowDefinition.states
-      .map(({ statusId, onEnter = [], onExit = [] }) => ({
+      .map(({ statusId, onEnter = [], onExit = [], requestAccessOutcome }) => ({
         id: statusId,
         type: WorkflowNodeType.status,
         data: {
           onEnter: parseActions(onEnter),
           onExit: parseActions(onExit),
-          statusTemplate: statusTemplates[statusId] },
+          statusTemplate: statusTemplates[statusId],
+          ...(requestAccessOutcome ? { requestAccessOutcome } : {}) },
         position: { x: 0, y: 0 },
       }));
 
     // 2. Map transitions to transition nodes
     const transitionNodes: Node[] = workflowDefinition.transitions
-      .map(({ from, to, event, conditions = {}, comment, asyncActions = [], syncActions = [] }) => {
+      .map(({ from, to, event, conditions: rawConditions, comment, closingReason, asyncActions = [], syncActions = [] }) => {
+        // Migrated transitions come back with `conditions: null`, which a destructuring default would keep:
+        // the form only renders the conditions editor for a truthy value.
+        const conditions = rawConditions ?? {};
         const fromIds = (Array.isArray(from) ? from : [from]).join(',');
         return {
           id: `${WorkflowNodeType.transition}-${fromIds}-${event}-${to ?? '_unlinked'}`,
@@ -107,6 +118,7 @@ export const useWorkflowInitialElements = (
             event,
             conditions,
             comment: (comment ?? CommentMode.disabled) as CommentModeType,
+            closingReason: (closingReason ?? CommentMode.disabled) as CommentModeType,
             asyncActions: parseActions((asyncActions ?? []) as ReadonlyArray<ReadOnlyAction>),
             syncActions: parseActions((syncActions ?? []) as ReadonlyArray<ReadOnlyAction>),
           },

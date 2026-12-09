@@ -56,11 +56,10 @@ const markingDefinitionValidation = (t) => Yup.object().shape({
 });
 
 class MarkingDefinitionEditionContainer extends Component {
-  constructor(props) {
-    super(props);
+  componentDidMount() {
     this.sub = requestSubscription({
       subscription,
-      variables: { id: props.markingDefinition.id },
+      variables: { id: this.props.markingDefinition.id },
     });
   }
 
@@ -96,7 +95,7 @@ class MarkingDefinitionEditionContainer extends Component {
   }
 
   render() {
-    const { t, open, handleClose, markingDefinition } = this.props;
+    const { t, open, handleClose, onExited, markingDefinition } = this.props;
     const { editContext } = markingDefinition;
     const initialValues = pick(
       ['definition_type', 'definition', 'x_opencti_color', 'x_opencti_order'],
@@ -107,6 +106,7 @@ class MarkingDefinitionEditionContainer extends Component {
         title={t('Update a marking definition')}
         open={open}
         onClose={handleClose}
+        onExited={onExited}
         context={editContext}
       >
         <Formik
@@ -118,7 +118,7 @@ class MarkingDefinitionEditionContainer extends Component {
             <Form>
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="definition_type"
                 label={t('Type')}
                 fullWidth={true}
@@ -133,11 +133,11 @@ class MarkingDefinitionEditionContainer extends Component {
               />
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="definition"
                 label={t('Definition')}
                 fullWidth={true}
-                style={{ marginTop: 20 }}
+                className="mt-5"
                 onFocus={this.handleChangeFocus.bind(this)}
                 onSubmit={this.handleSubmitField.bind(this)}
                 helperText={(
@@ -164,12 +164,12 @@ class MarkingDefinitionEditionContainer extends Component {
               />
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="x_opencti_order"
                 label={t('Order')}
                 fullWidth={true}
                 type="number"
-                style={{ marginTop: 20 }}
+                className="mt-5"
                 onFocus={this.handleChangeFocus.bind(this)}
                 onSubmit={this.handleSubmitField.bind(this)}
                 helperText={(
@@ -189,6 +189,7 @@ class MarkingDefinitionEditionContainer extends Component {
 
 MarkingDefinitionEditionContainer.propTypes = {
   handleClose: PropTypes.func,
+  onExited: PropTypes.func,
   classes: PropTypes.object,
   markingDefinition: PropTypes.object,
   theme: PropTypes.object,

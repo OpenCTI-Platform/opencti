@@ -1,3 +1,5 @@
+import type { Readable } from 'node:stream';
+import { StringDecoder } from 'node:string_decoder';
 import { v4 as uuid } from 'uuid';
 import type { FileHandle } from 'fs/promises';
 import type { AuthContext, AuthUser } from '../../types/user';
@@ -13,8 +15,8 @@ import {
   type IngestionCsvAddInput,
   IngestionCsvMapperType,
 } from '../../generated/graphql';
-import { notify } from '../../database/redis';
-import conf, { BUS_TOPICS, PLATFORM_VERSION } from '../../config/conf';
+import { notify, redisDeleteIngestionLogHistory } from '../../database/redis';
+import { BUS_TOPICS, PLATFORM_VERSION } from '../../config/conf';
 import { ABSTRACT_INTERNAL_OBJECT } from '../../schema/general';
 import {
   type BasicStoreEntityCsvMapper,
@@ -26,8 +28,18 @@ import {
 import { type CsvBundlerTestOpts, getCsvTestObjects, removeHeaderFromFullFile } from '../../parser/csv-bundler';
 import { findById as findCsvMapperById, transformCsvMapperConfig } from '../internal/csvMapper/csvMapper-domain';
 import { parseCsvMapper } from '../internal/csvMapper/csvMapper-utils';
-import { type GetHttpClient, getHttpClient, OpenCTIHeaders } from '../../utils/http-client';
-import { addAuthenticationCredentials, verifyIngestionAuthenticationContent, encryptIngestionCredential, decryptIngestionCredential, verifyIngestionUri } from './ingestion-common';
+import { contentLengthExceededError, type GetHttpClient, getHttpClient, HttpClientError, OpenCTIHeaders } from '../../utils/http-client';
+import {
+  addAuthenticationCredentials,
+  verifyIngestionAuthenticationContent,
+  encryptIngestionCredential,
+  decryptIngestionCredential,
+  verifyIngestionUri,
+  FEED_MAX_RESPONSE_SIZE,
+  FEED_REQUEST_TIMEOUT,
+  runFeedTest,
+} from './ingestion-common';
+import { isConfigPresetFeedFile, resolveFeedFileMarkings } from './ingestion-file-import';
 import { registerConnectorForIngestion, unregisterConnectorForIngestion } from '../../domain/connector';
 import type { StixObject } from '../../types/stix-2-1-common';
 import { extractContentFrom } from '../../utils/fileToContent';
@@ -36,11 +48,15 @@ import { FunctionalError } from '../../config/errors';
 import { convertRepresentationsIds } from '../internal/mapper-utils';
 import { SYSTEM_USER } from '../../utils/access';
 import { regenerateCsvMapperUUID } from './ingestion-converter';
-import { createOnTheFlyUser } from '../user/user-domain';
 import { findDefaultIngestionGroups } from '../../domain/group';
+import {
+  createIngestionAutomaticUser,
+  validateIngestionExecutionIdentity,
+  validateIngestionExecutionIdentityFromEditInputs,
+  validateStoredIngestionExecutionIdentity,
+} from './ingestion-execution-identity';
 
 const MINIMAL_CSV_FEED_COMPATIBLE_VERSION = '6.6.0';
-const DEFAULT_FEED_REQUEST_TIMEOUT = conf.get('ingestion_manager:feed:request_timeout') || 300000;
 
 export const findById = async (context: AuthContext, user: AuthUser, ingestionId: string) => {
   return storeLoadById<BasicStoreEntityIngestionCsv>(context, user, ingestionId, ENTITY_TYPE_INGESTION_CSV);
@@ -78,12 +94,13 @@ export const addIngestionCsv = async (context: AuthContext, user: AuthUser, inpu
   let onTheFlyCreatedUser;
   let finalInput;
   if (input.automatic_user) {
-    onTheFlyCreatedUser = await createOnTheFlyUser(context, user, { userName: input.user_id, confidenceLevel: input.confidence_level, serviceAccount: true });
+    onTheFlyCreatedUser = await createIngestionAutomaticUser(context, user, { userName: input.user_id, confidenceLevel: input.confidence_level, serviceAccount: true });
     finalInput = {
       ...((({ automatic_user: _, confidence_level: __, ...inputWithoutAutomaticFields }) => inputWithoutAutomaticFields)(input)),
       user_id: onTheFlyCreatedUser.id,
     };
   } else {
+    await validateIngestionExecutionIdentity(context, user, input.user_id);
     finalInput = {
       ...((({ automatic_user: _, confidence_level: __, ...inputWithoutAutomaticFields }) => inputWithoutAutomaticFields)(input)),
     };
@@ -138,6 +155,8 @@ export const ingestionCsvEditField = async (context: AuthContext, user: AuthUser
   if (uriField && uriField.value[0]) {
     verifyIngestionUri(uriField.value[0]);
   }
+  const storedIngestion = await findById(context, user, ingestionId);
+  await validateIngestionExecutionIdentityFromEditInputs(context, user, storedIngestion, input);
 
   const parsedInput = await Promise.all(input.map(async (editInput) => {
     if (editInput.key === 'csv_mapper') {
@@ -205,13 +224,16 @@ export const ingestionCsvEditField = async (context: AuthContext, user: AuthUser
 
 export const ingestionCsvAddAutoUser = async (context: AuthContext, user: AuthUser, ingestionId: string, input: IngestionCsvAddAutoUserInput) => {
   // Create new user
-  const onTheFlyCreatedUser = await createOnTheFlyUser(context, user, { userName: input.user_name, confidenceLevel: input.confidence_level, serviceAccount: true });
+  const onTheFlyCreatedUser = await createIngestionAutomaticUser(context, user, { userName: input.user_name, confidenceLevel: input.confidence_level, serviceAccount: true });
 
   // Associate this user to the CSVFeed
   return ingestionCsvEditField(context, user, ingestionId, [{ key: 'user_id', value: [onTheFlyCreatedUser.id] }]);
 };
 
 export const ingestionCsvResetState = async (context: AuthContext, user: AuthUser, ingestionId: string) => {
+  // Resetting the state replays the source under the ingestion identity, which must stay within the editing user rights.
+  const storedIngestion = await findById(context, user, ingestionId);
+  await validateStoredIngestionExecutionIdentity(context, user, storedIngestion);
   await patchCsvIngestion(context, user, ingestionId, { current_state_hash: '' });
   const ingestionUpdated = await findById(context, user, ingestionId);
   await publishUserAction({
@@ -228,6 +250,7 @@ export const ingestionCsvResetState = async (context: AuthContext, user: AuthUse
 export const deleteIngestionCsv = async (context: AuthContext, user: AuthUser, ingestionId: string) => {
   const deleted = await deleteElementById<StoreEntityIngestionCsv>(context, user, ingestionId, ENTITY_TYPE_INGESTION_CSV);
   await unregisterConnectorForIngestion(context, deleted.id);
+  await redisDeleteIngestionLogHistory(deleted.internal_id);
   await publishUserAction({
     user,
     event_type: 'mutation',
@@ -244,12 +267,64 @@ interface CsvResponseData {
   addedLast: string | undefined | null;
 }
 
+const keepCsvLine = (csvMapper: CsvMapperParsed) => (line: string) => (
+  (!!csvMapper.skipLineChar && !line.startsWith(csvMapper.skipLineChar))
+  || (!csvMapper.skipLineChar && !!line)
+);
+
+// Reads the first `limit` kept lines of a CSV body, then stops the download. Same lines as splitting the whole body on /\r?\n/
+export const readCsvLines = async (body: Readable, keepLine: (line: string) => boolean, limit: number, maxContentLength: number): Promise<string[]> => {
+  const lines: string[] = [];
+  // Returns true once enough lines are kept
+  const addLine = (line: string) => {
+    if (keepLine(line)) {
+      lines.push(line);
+    }
+    return lines.length >= limit;
+  };
+  const decoder = new StringDecoder('utf8');
+  let pending = '';
+  let received = 0;
+  try {
+    if (limit <= 0) {
+      return lines;
+    }
+    for await (const chunk of body) {
+      received += chunk.length;
+      if (received > maxContentLength) {
+        throw contentLengthExceededError(maxContentLength);
+      }
+      const text = decoder.write(chunk);
+      const parts = text.split(/\r?\n/);
+      if (parts.length === 1) {
+        pending += text;
+      } else {
+        // A \r at the end of the previous chunk belongs to the line break that starts this one
+        const firstLine = pending + parts[0];
+        if (addLine(text.startsWith('\n') && pending.endsWith('\r') ? firstLine.slice(0, -1) : firstLine)) {
+          return lines;
+        }
+        for (let index = 1; index < parts.length - 1; index += 1) {
+          if (addLine(parts[index])) {
+            return lines;
+          }
+        }
+        pending = parts[parts.length - 1];
+      }
+    }
+    addLine(pending + decoder.end());
+    return lines;
+  } finally {
+    body.destroy();
+  }
+};
+
 export const fetchCsvFromUrl = async (
   csvMapper: CsvMapperParsed,
   ingestion: BasicStoreEntityIngestionCsv,
   opts: { limit?: number; timeout?: number } = {},
 ): Promise<CsvResponseData> => {
-  const { limit = undefined, timeout = DEFAULT_FEED_REQUEST_TIMEOUT } = opts;
+  const { limit = undefined, timeout = FEED_REQUEST_TIMEOUT } = opts;
   const headers = new OpenCTIHeaders();
   headers.Accept = 'application/csv';
   const decryptedAuthValue = await decryptIngestionCredential(ingestion.authentication_value);
@@ -268,21 +343,45 @@ export const fetchCsvFromUrl = async (
   }
   const httpClientOptions: GetHttpClient = {
     headers,
-    rejectUnauthorized: ingestion.ssl_verify ?? false,
+    rejectUnauthorized: ingestion.ssl_verify,
     timeout,
-    responseType: 'arraybuffer',
+    // Only the first lines are needed with a limit: they are read as they arrive
+    responseType: limit === undefined ? 'arraybuffer' : 'stream',
     certificates,
+    beforeRedirect: verifyIngestionUri,
+    feature: 'CSV feed',
+    maxContentLength: FEED_MAX_RESPONSE_SIZE,
   };
   const httpClient = getHttpClient(httpClientOptions);
+  const keepLine = keepCsvLine(csvMapper);
+  if (limit !== undefined) {
+    const { data, headers: resultHeaders } = await httpClient.get(ingestion.uri).catch((error) => {
+      // The body of an error response is not read: release the connection
+      if (error instanceof HttpClientError) {
+        (error.response?.data as Readable | undefined)?.destroy?.();
+      }
+      throw error;
+    });
+    const csvLines = await readCsvLines(data, keepLine, limit, FEED_MAX_RESPONSE_SIZE);
+    return { csvLines, addedLast: resultHeaders['x-csv-date-added-last'] };
+  }
   const { data, headers: resultHeaders } = await httpClient.get(ingestion.uri);
-  const dataLines = data.toString().split(/\r?\n/);
-  const csvLines = dataLines
-    .filter((line: string) => (
-      (!!csvMapper.skipLineChar && !line.startsWith(csvMapper.skipLineChar))
-      || (!csvMapper.skipLineChar && !!line)
-    ))
-    .slice(0, limit ?? dataLines.length);
+  const csvLines = data.toString().split(/\r?\n/).filter(keepLine);
   return { csvLines, addedLast: resultHeaders['x-csv-date-added-last'] };
+};
+
+/**
+ * Returns the CSV mapper of a feed, parsed for the bundler: the inline JSON mapper,
+ * or the stored mapper referenced by `csv_mapper_id`.
+ */
+export const resolveCsvMapperParsed = async (
+  context: AuthContext,
+  user: AuthUser,
+  feed: { csv_mapper_type?: IngestionCsvMapperType | null; csv_mapper?: string | null; csv_mapper_id?: string | null },
+): Promise<CsvMapperParsed> => {
+  const csvMapper = feed.csv_mapper_type === IngestionCsvMapperType.Inline
+    ? JSON.parse(feed.csv_mapper ?? '') : await findCsvMapperById(context, user, feed.csv_mapper_id!);
+  return parseCsvMapper(csvMapper);
 };
 
 export const testCsvIngestionMapping = async (context: AuthContext, user: AuthUser, input: IngestionCsvAddInput): Promise<CsvMapperTestResult> => {
@@ -290,23 +389,24 @@ export const testCsvIngestionMapping = async (context: AuthContext, user: AuthUs
   if (input.authentication_value) {
     verifyIngestionAuthenticationContent(input.authentication_type, input.authentication_value);
   }
-  const csvMapper = input.csv_mapper_type === IngestionCsvMapperType.Inline ? JSON.parse(input.csv_mapper ?? '') : await findCsvMapperById(context, user, input.csv_mapper_id!);
-  const parsedMapper = parseCsvMapper(csvMapper);
+  const parsedMapper = await resolveCsvMapperParsed(context, user, input);
   const ingestion = {
     uri: input.uri,
     authentication_type: input.authentication_type,
     authentication_value: input.authentication_value ? await encryptIngestionCredential(input.authentication_value) : input.authentication_value,
   } as BasicStoreEntityIngestionCsv;
-  const { csvLines } = await fetchCsvFromUrl(parsedMapper, ingestion, { limit: 10 });
-  if (parsedMapper.has_header) {
-    removeHeaderFromFullFile(csvLines, parsedMapper.skipLineChar);
-  }
-
-  const bundlerOpts: CsvBundlerTestOpts = {
-    applicantUser: user,
-    csvMapper: parsedMapper,
-  };
-  const allObjects = await getCsvTestObjects(context, csvLines, bundlerOpts);
+  // The downloaded lines stay in memory until they are mapped: the test slot covers both
+  const allObjects = await runFeedTest(user, async () => {
+    const { csvLines } = await fetchCsvFromUrl(parsedMapper, ingestion, { limit: 10 });
+    if (parsedMapper.has_header) {
+      removeHeaderFromFullFile(csvLines, parsedMapper.skipLineChar);
+    }
+    const bundlerOpts: CsvBundlerTestOpts = {
+      applicantUser: user,
+      csvMapper: parsedMapper,
+    };
+    return getCsvTestObjects(context, csvLines, bundlerOpts);
+  });
 
   return {
     objects: JSON.stringify(allObjects, null, 2),
@@ -326,10 +426,18 @@ export const csvFeedAddInputFromImport = async (context: AuthContext, user: Auth
     );
   }
 
-  const csvMapperResolved: CsvMapperResolved = await transformCsvMapperConfig(parsedData.configuration.csv_mapper.configuration, context, user);
+  const configuration = isConfigPresetFeedFile(parsedData, 'csvFeeds') ? {
+    ...parsedData.configuration,
+    description: parsedData.configuration.description ?? '',
+    authentication_value: '',
+    markings: (await resolveFeedFileMarkings(context, parsedData.configuration.markings)).map(({ internal_id }) => internal_id),
+    csv_mapper_type: 'inline',
+    csv_mapper: { configuration: parsedData.configuration.csv_mapper },
+  } : parsedData.configuration;
+  const csvMapperResolved: CsvMapperResolved = await transformCsvMapperConfig(configuration.csv_mapper.configuration, context, user);
   return {
     markings: [], // On some config, marking is missing
-    ...parsedData.configuration,
+    ...configuration,
     csvMapper: regenerateCsvMapperUUID(csvMapperResolved),
   };
 };

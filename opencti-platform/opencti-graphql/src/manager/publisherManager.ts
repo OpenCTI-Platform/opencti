@@ -1,6 +1,6 @@
 import { clearIntervalAsync, setIntervalAsync, type SetIntervalAsyncTimer } from 'set-interval-async/fixed';
 import conf, { booleanConf, getBaseUrl, logApp } from '../config/conf';
-import { FunctionalError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
+import { FunctionalError, TYPE_LOCK_ERROR } from '../config/errors';
 import { getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../database/cache';
 import { createStreamProcessor } from '../database/stream/stream-handler';
 import { redisGetManagerEventState, redisSetManagerEventState } from '../database/redis';
@@ -19,12 +19,15 @@ import {
   type NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE,
   SIMPLIFIED_EMAIL_TEMPLATE,
 } from '../modules/notifier/notifier-statics';
+import { compileTitleVariables, normalizeEmailSubject, TITLE_VARIABLES_DATA_KEY } from '../modules/notifier/notifier-title-variables';
 import { type BasicStoreEntityNotifier, ENTITY_TYPE_NOTIFIER } from '../modules/notifier/notifier-types';
 import { ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../schema/internalObject';
+import { ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
+import type { StoreMarkingDefinition } from '../types/store';
 import type { SseEvent, StreamNotifEvent } from '../types/event';
 import type { BasicStoreSettings } from '../types/settings';
 import type { AuthContext, AuthUser, UserOrigin } from '../types/user';
-import { executionContext, SYSTEM_USER } from '../utils/access';
+import { executionContext, isBypassUser, SYSTEM_USER } from '../utils/access';
 import { now } from '../utils/format';
 import type { NotificationData } from '../utils/publisher-mock';
 import {
@@ -44,6 +47,7 @@ import { safeRender } from '../utils/safeEjs.client';
 import { NOTIFICATION_STREAM_NAME, type StreamProcessor } from '../database/stream/stream-utils';
 import { InterruptibleTimer } from './interruptible-timer';
 import { addNotificationSentCount } from './telemetryManager';
+import { resolveNotificationEntityInternalId } from './notification-instance-id';
 
 const DOC_URI = 'https://docs.opencti.io';
 const PUBLISHER_ENGINE_KEY = conf.get('publisher_manager:lock_key');
@@ -58,9 +62,10 @@ export async function processNotificationData(
   notificationMap: Map<string, BasicStoreEntityTrigger>,
   user: NotificationUser,
   data: NotificationData[],
-  usersMap: Map<string, AuthUser>,
+  usersMap: ReadonlyMap<string, AuthUser>,
 ) {
-  const generatedContent: Record<string, NotificationContentEvent[]> = {};
+  // Keyed by element names: without prototype, a name such as constructor or __proto__ does not resolve to an inherited property
+  const generatedContent: Record<string, NotificationContentEvent[]> = Object.create(null);
 
   for (let i = 0; i < data.length; i += 1) {
     const { notification_id, instance, type, message } = data[i];
@@ -70,6 +75,7 @@ export async function processNotificationData(
         operation: type,
         message,
         instance_id: instance.id,
+        entity_internal_id: resolveNotificationEntityInternalId(instance),
         entity_type: instance.entity_type,
       };
 
@@ -93,6 +99,34 @@ export async function processNotificationData(
   return generatedContent;
 }
 
+export type NotificationTemplateMarking = Pick<StoreMarkingDefinition, 'id' | 'standard_id' | 'definition_type' | 'definition' | 'x_opencti_color' | 'x_opencti_order'>;
+
+/**
+ * STIX instances only carry marking ids (object_marking_refs).
+ * Resolve them so notifier templates can display marking information.
+**/
+export function resolveNotificationDataMarkings(
+  data: NotificationData[],
+  markingsMap: ReadonlyMap<string, StoreMarkingDefinition>,
+  user: AuthUser | undefined,
+): NotificationData[] {
+  const canSeeAllMarkings = !!user && isBypassUser(user);
+  const userMarkingIds = new Set((user?.allowed_marking ?? []).map((m) => m.internal_id));
+  return data.map((notificationData) => {
+    const { instance } = notificationData;
+    const markingRefs = 'object_marking_refs' in instance ? (instance.object_marking_refs ?? []) : [];
+    const objectMarking: NotificationTemplateMarking[] = [];
+    for (let i = 0; i < markingRefs.length; i += 1) {
+      const marking = markingsMap.get(markingRefs[i]);
+      if (marking && (canSeeAllMarkings || userMarkingIds.has(marking.internal_id))) {
+        const { id, standard_id, definition_type, definition, x_opencti_color, x_opencti_order } = marking;
+        objectMarking.push({ id, standard_id, definition_type, definition, x_opencti_color, x_opencti_order });
+      }
+    }
+    return { ...notificationData, instance: { ...instance, objectMarking } };
+  });
+}
+
 export function assembleTemplateData(
   content: Array<{ title: string; events: NotificationContentEvent[] }>,
   triggers: BasicStoreEntityTrigger[],
@@ -113,6 +147,20 @@ export function assembleTemplateData(
     background_color: platformBackgroundColor,
   };
 }
+
+// A rejection carrying this marker failed to WRITE the notification, rather than failing to
+// reach a remote notifier or to honour the user's configuration. The stream position advances
+// either way, so a write failure loses the notification with no retry — that is the half of
+// these fire-and-forget catches someone has to act on. The marker is set where the write
+// happens, because a rejection can also come from earlier steps on the same UI notifier.
+const NOTIFICATION_WRITE_FAILURE = Symbol('notification_write_failure');
+const markWriteFailure = (error: unknown) => {
+  if (error && typeof error === 'object') {
+    Object.assign(error, { [NOTIFICATION_WRITE_FAILURE]: true });
+  }
+  return error;
+};
+const isWriteFailure = (error: unknown) => !!(error && typeof error === 'object' && (error as Record<symbol, unknown>)[NOTIFICATION_WRITE_FAILURE]);
 
 export async function handleUINotification(
   context: AuthContext,
@@ -137,8 +185,8 @@ export async function handleUINotification(
   try {
     await addNotification(context, SYSTEM_USER, notificationPayload);
   } catch (error) {
-    logApp.error('[OPENCTI-MODULE] Publisher manager add notification error', { cause: error, manager: 'PUBLISHER_MANAGER' });
-    throw error;
+    // Deliberately not logged here: the caller's catch logs it once and picks the level.
+    throw markWriteFailure(error);
   }
 }
 
@@ -156,8 +204,12 @@ export async function handleEmailNotification(
     url_suffix: urlSuffix,
   };
 
-  const renderedTitle = await safeRender(title, sanitizedData, {
+  // `$variables` are resolved against the same data as the body and passed as data, never spliced into the template.
+  // The subject is plain text: no HTML escaping, and normalized to one line so a value can't inject a header.
+  const { template: titleTemplate, values: titleValues } = compileTitleVariables(title ?? '', sanitizedData);
+  const renderedTitle = await safeRender(titleTemplate, { ...sanitizedData, [TITLE_VARIABLES_DATA_KEY]: titleValues }, {
     useNotificationTool: true,
+    usePlainTextEscape: true,
   });
   const renderedEmail = await safeRender(template, sanitizedData, {
     useNotificationTool: true,
@@ -166,7 +218,7 @@ export async function handleEmailNotification(
   const emailPayload = {
     from: await smtpComputeFrom(),
     to: user.user_email,
-    subject: renderedTitle,
+    subject: normalizeEmailSubject(renderedTitle),
     html: renderedEmail,
   };
 
@@ -218,6 +270,17 @@ export async function handleSimplifiedEmailNotification(
   }
 }
 
+// Header names are typed by users, often copied from a curl command ("Authorization:"),
+// node rejects such names as invalid HTTP tokens.
+export const normalizeWebhookHeaderName = (name: string) => (name ?? '').trim().replace(/:+$/, '').trim();
+
+// Values are often pasted with a trailing new line: trim them so the stored value is the one fetch sends (it strips them too).
+export const normalizeWebhookHeaders = (headers: NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE['headers'] | undefined) => {
+  return (headers ?? [])
+    .map((header) => ({ attribute: normalizeWebhookHeaderName(header.attribute), value: (header.value ?? '').trim() }))
+    .filter((header) => header.attribute);
+};
+
 export async function handleWebhookNotification(configurationString: string | undefined, templateData: object) {
   const { url, template, verb, params, headers } = JSON.parse(configurationString ?? '{}') as NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE;
 
@@ -227,13 +290,14 @@ export async function handleWebhookNotification(configurationString: string | un
   });
   const webhookPayload = JSON.parse(renderedWebhookTemplate);
 
-  const headersObject = Object.fromEntries((headers ?? []).map((header) => [header.attribute, header.value]));
+  const headersObject = Object.fromEntries(normalizeWebhookHeaders(headers).map((header) => [header.attribute, header.value]));
   const paramsObject = Object.fromEntries((params ?? []).map((param) => [param.attribute, param.value]));
 
-  const httpClientOptions: GetHttpClient = { responseType: 'json', headers: headersObject, timeout: WEBHOOK_TIMEOUT };
+  const httpClientOptions: GetHttpClient = { responseType: 'json', headers: headersObject, timeout: WEBHOOK_TIMEOUT, feature: 'Webhook' };
   const httpClient = getHttpClient(httpClientOptions);
 
-  await httpClient.call({ url, method: verb, params: paramsObject, data: webhookPayload });
+  // Notifiers saved before the verb enum was fixed can hold ' DELETE'
+  await httpClient.call({ url, method: verb.trim(), params: paramsObject, data: webhookPayload });
 }
 
 export const internalProcessNotification = async (
@@ -244,10 +308,11 @@ export const internalProcessNotification = async (
   notifier: BasicStoreEntityNotifier | NotifierTestInput,
   notificationData: NotificationData[],
   triggerList: BasicStoreEntityTrigger[],
-  usersMap: Map<string, AuthUser>,
+  usersMap: ReadonlyMap<string, AuthUser>,
 ): Promise<void> => {
-  if (notificationUser.user_service_account) {
-    throw UnsupportedError('Cannot send notification to service account user');
+  // A service account has no mailbox and no UI: it is reached through a webhook notifier only.
+  if (notificationUser.user_service_account && notifier.notifier_connector_id !== NOTIFIER_CONNECTOR_WEBHOOK) {
+    return;
   }
   const notificationName = triggerList.map((trigger) => trigger?.name).join(';');
   const notificationType = triggerList.length > 1 ? 'buffer' : triggerList[0].trigger_type;
@@ -259,7 +324,9 @@ export const internalProcessNotification = async (
 
   const content = Object.entries(contentEventMapping).map(([title, events]) => ({ title, events }));
 
-  const assembledTemplateData = assembleTemplateData(content, triggerList, storeSettings, notificationUser, notificationData);
+  const markingsMap = await getEntitiesMapFromCache<StoreMarkingDefinition>(authContext, SYSTEM_USER, ENTITY_TYPE_MARKING_DEFINITION);
+  const templateNotificationData = resolveNotificationDataMarkings(notificationData, markingsMap, usersMap.get(notificationUser.user_id));
+  const assembledTemplateData = assembleTemplateData(content, triggerList, storeSettings, notificationUser, templateNotificationData);
 
   // Telemetry: notifications sent by channel (attempts semantics, counted
   // before the delivery call; simplified email counts as email).
@@ -292,7 +359,7 @@ export const processNotificationEvent = async (
   notificationId: string,
   user: NotificationUser,
   notificationData: NotificationData[],
-  usersMap: Map<string, AuthUser>,
+  usersMap: ReadonlyMap<string, AuthUser>,
 ): Promise<void> => {
   const storeSettings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
 
@@ -315,20 +382,25 @@ export const processNotificationEvent = async (
     // There is no await in purpose; the goal is to send notification and continue without waiting result.
     internalProcessNotification(context, storeSettings, notificationMap, user, notifier, notificationData, [notificationTrigger], usersMap)
       .catch((reason) => {
-        logApp.error('[OPENCTI-MODULE] Publisher manager notification processing error', {
+        const meta = {
           cause: reason,
           manager: 'PUBLISHER_MANAGER',
           notifierType: notifier.notifier_connector_id,
           userId: user.user_id,
           notificationId,
-        });
+        };
+        if (isWriteFailure(reason)) {
+          logApp.error('[OPENCTI-MODULE] Publisher manager notification write failed', meta);
+        } else {
+          logApp.warn('[OPENCTI-MODULE] Publisher manager notification processing error', meta);
+        }
       });
   }
 };
 
 const createFullNotificationMessage = (
   notificationMessage: string,
-  usersMap: Map<string, AuthUser>,
+  usersMap: ReadonlyMap<string, AuthUser>,
   streamMessage?: string,
   origin?: Partial<UserOrigin>,
   eventType?: string,
@@ -436,16 +508,21 @@ const processBufferedEvents = async (
             triggersInDataToSend as BasicStoreEntityTrigger[],
             usersFromCache,
           ).catch((reason) => {
-            logApp.error('[OPENCTI-MODULE] Publisher manager buffered notification processing error', {
+            const meta = {
               cause: reason,
               manager: 'PUBLISHER_MANAGER',
               notifierType: notifierEntity.notifier_connector_id,
               userId: currentUser.user_id,
               triggerCount: triggersInDataToSend.length,
-            });
+            };
+            if (isWriteFailure(reason)) {
+              logApp.error('[OPENCTI-MODULE] Publisher manager buffered notification write failed', meta);
+            } else {
+              logApp.warn('[OPENCTI-MODULE] Publisher manager buffered notification processing error', meta);
+            }
           });
         } else {
-          logApp.error('[OPENCTI-MODULE] Publisher manager cant find trigger for notification.');
+          logApp.warn('[OPENCTI-MODULE] Publisher manager cant find trigger for notification.');
         }
       }
     }

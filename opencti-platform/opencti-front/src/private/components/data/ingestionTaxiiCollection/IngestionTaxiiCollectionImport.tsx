@@ -2,12 +2,11 @@ import React, { BaseSyntheticEvent, FunctionComponent, useRef, useState } from '
 import VisuallyHiddenInput from '@components/common/VisuallyHiddenInput';
 import { graphql } from 'react-relay';
 import { FileUploadOutlined } from '@mui/icons-material';
-import ToggleButton from '@mui/material/ToggleButton/ToggleButton';
+import ToggleButton from '@mui/material/ToggleButton';
 import IngestionTaxiiCollectionCreation from '@components/data/ingestionTaxiiCollection/IngestionTaxiiCollectionCreation';
 import { IngestionTaxiiCollectionImportQuery$data } from '@components/data/ingestionTaxiiCollection/__generated__/IngestionTaxiiCollectionImportQuery.graphql';
 import { fetchQuery, MESSAGING$ } from '../../../../relay/environment';
 import { useFormatter } from '../../../../components/i18n';
-import { RelayError } from '../../../../relay/relayTypes';
 import { PaginationOptions } from '../../../../components/list_lines';
 
 export const taxiiCollectionImportQuery = graphql`
@@ -26,9 +25,11 @@ interface IngestionTaxiiCollectionImportProps {
   hideTrigger?: boolean;
   // Called when the prefilled creation drawer closes (creation or cancel).
   onClose?: () => void;
+  // Called with the id of the created feed.
+  onCreated?: (id: string) => void;
 }
 
-const IngestionTaxiiCollectionImport: FunctionComponent<IngestionTaxiiCollectionImportProps> = ({ paginationOptions, hideTrigger, onClose }) => {
+const IngestionTaxiiCollectionImport: FunctionComponent<IngestionTaxiiCollectionImportProps> = ({ paginationOptions, hideTrigger, onClose, onCreated }) => {
   const inputFileRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<boolean>(false);
   const [importedInput, setImportedInput] = useState<IngestionTaxiiCollectionImportQuery$data['ingestionTaxiiCollectionAddInputFromImport'] | undefined>(undefined);
@@ -46,8 +47,7 @@ const IngestionTaxiiCollectionImport: FunctionComponent<IngestionTaxiiCollection
         inputFileRef.current.value = '';
       }
     } catch (e) {
-      const { errors } = (e as unknown as RelayError).res;
-      MESSAGING$.notifyError(errors.at(0)?.message);
+      MESSAGING$.notifyRelayError(e);
     }
   };
 
@@ -72,6 +72,7 @@ const IngestionTaxiiCollectionImport: FunctionComponent<IngestionTaxiiCollection
       />
       <IngestionTaxiiCollectionCreation
         open={open}
+        onCreated={onCreated}
         handleClose={() => {
           setOpen(false);
           onClose?.();

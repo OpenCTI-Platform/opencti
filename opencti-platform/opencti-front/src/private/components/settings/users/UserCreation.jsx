@@ -1,7 +1,6 @@
 import Button from '@common/button/Button';
 import FormButtonContainer from '@common/form/FormButtonContainer';
 import Alert from '@mui/material/Alert';
-import MenuItem from '@mui/material/MenuItem';
 import Tooltip from '@mui/material/Tooltip';
 import { Field, Form, Formik } from 'formik';
 import { InformationOutline } from 'mdi-material-ui';
@@ -11,7 +10,7 @@ import CreateEntityControlledDial from '../../../../components/CreateEntityContr
 import DateTimePickerField from '../../../../components/DateTimePickerField';
 import TextField from '../../../../components/TextField';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
-import SelectField from '../../../../components/fields/SelectField';
+import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import SwitchField from '../../../../components/fields/SwitchField';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation } from '../../../../relay/environment';
@@ -25,7 +24,7 @@ import GroupField, { groupsQuery } from '../../common/form/GroupField';
 import ObjectOrganizationField from '../../common/form/ObjectOrganizationField';
 import PasswordPolicies from '../../common/form/PasswordPolicies';
 import UserConfidenceLevelField from './edition/UserConfidenceLevelField';
-import { Stack } from '@mui/material';
+import { Box, Stack } from '@mui/material';
 
 const userMutation = graphql`
   mutation UserCreationMutation($input: UserAddInput!) {
@@ -162,26 +161,34 @@ const UserCreation = ({ paginationOptions, defaultGroupsQueryRef }) => {
             onSubmit={onSubmit}
             onReset={onClose}
           >
-            {({ submitForm, handleReset, isSubmitting, values }) => (
+            {({ submitForm, handleReset, isSubmitting, values, setFieldValue }) => (
               <Form>
                 <Stack sx={{ gap: 2.5 }}>
-                  <div style={{ display: 'flex', alignItems: 'center' }}>
-                    <Field
-                      component={SwitchField}
-                      type="checkbox"
-                      name="user_service_account"
-                      label={t_i18n('This user is a service account')}
-                    />
-                    <Tooltip
-                      title={t_i18n('Service accounts do not have any password and a randomized email address will be generated, if not provided on creation. Service account do not receive notifications. Service account pertains automatically to the main platform organization.')}
-                    >
-                      <InformationOutline
-                        fontSize="small"
-                        color="primary"
-                        style={{ cursor: 'default' }}
+                  {hasSetAccess && (
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                      <Field
+                        component={SwitchField}
+                        type="checkbox"
+                        name="user_service_account"
+                        label={t_i18n('This user is a service account')}
+                        onChange={(_, value) => {
+                          // Service accounts have no password: drop anything typed before the toggle,
+                          // so hidden fields can neither be submitted nor fail validation.
+                          if (value === 'true') {
+                            setFieldValue('password', '');
+                            setFieldValue('confirmation', '');
+                          }
+                        }}
                       />
-                    </Tooltip>
-                  </div>
+                      <Tooltip title={t_i18n('Service accounts do not have any password and a randomized email address will be generated, if not provided on creation. Service account do not receive notifications. Service account pertains automatically to the main platform organization.')}>
+                        <InformationOutline
+                          fontSize="small"
+                          color="primary"
+                          sx={{ position: 'relative', top: '-4px' }}
+                        />
+                      </Tooltip>
+                    </Box>
+                  )}
                   <Field
                     component={TextField}
                     name="name"
@@ -190,7 +197,7 @@ const UserCreation = ({ paginationOptions, defaultGroupsQueryRef }) => {
                   />
                   <Field
                     component={TextField}
-                    variant="standard"
+                    variant="outlined"
                     name="user_email"
                     label={t_i18n('Email address')}
                     fullWidth={true}
@@ -198,14 +205,14 @@ const UserCreation = ({ paginationOptions, defaultGroupsQueryRef }) => {
                   />
                   <Field
                     component={TextField}
-                    variant="standard"
+                    variant="outlined"
                     name="firstname"
                     label={t_i18n('Firstname')}
                     fullWidth={true}
                   />
                   <Field
                     component={TextField}
-                    variant="standard"
+                    variant="outlined"
                     name="lastname"
                     label={t_i18n('Lastname')}
                     fullWidth={true}
@@ -218,26 +225,28 @@ const UserCreation = ({ paginationOptions, defaultGroupsQueryRef }) => {
                     multiline={true}
                     rows={4}
                   />
-                  <Stack sx={{ gap: 2.5 }}>
-                    <PasswordPolicies value={values.password} />
-                    <Field
-                      component={TextField}
-                      variant="standard"
-                      name="password"
-                      label={t_i18n('Password')}
-                      type="password"
-                      fullWidth={true}
-                      data-testid="user-creation-password-input"
-                    />
-                    <Field
-                      component={TextField}
-                      variant="standard"
-                      name="confirmation"
-                      label={t_i18n('Confirmation')}
-                      type="password"
-                      fullWidth={true}
-                    />
-                  </Stack>
+                  {!values.user_service_account && (
+                    <Stack sx={{ gap: 2.5 }}>
+                      <PasswordPolicies value={values.password} hideHistory />
+                      <Field
+                        component={TextField}
+                        variant="outlined"
+                        name="password"
+                        label={t_i18n('Password')}
+                        type="password"
+                        fullWidth={true}
+                        data-testid="user-creation-password-input"
+                      />
+                      <Field
+                        component={TextField}
+                        variant="outlined"
+                        name="confirmation"
+                        label={t_i18n('Confirmation')}
+                        type="password"
+                        fullWidth={true}
+                      />
+                    </Stack>
+                  )}
                   <ObjectOrganizationField
                     outlined={false}
                     name="objectOrganization"
@@ -250,24 +259,26 @@ const UserCreation = ({ paginationOptions, defaultGroupsQueryRef }) => {
                     style={fieldSpacingContainerStyle}
                     showConfidence={true}
                   />
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                    <Field
+                      component={SwitchField}
+                      type="checkbox"
+                      name="prevent_default_groups"
+                      label={t_i18n('Don\'t add the user to the default groups')}
+                    />
+                    <Tooltip
+                      title={`${t_i18n('The default groups are:')} ${defaultGroups.edges.map((g) => g.node.name)}`}
+                    >
+                      <InformationOutline
+                        fontSize="small"
+                        color="primary"
+                        sx={{ position: 'relative', top: '-4px' }}
+                      />
+                    </Tooltip>
+                  </Box>
                   <Field
-                    component={SwitchField}
-                    type="checkbox"
-                    name="prevent_default_groups"
-                    label={(
-                      <div style={{ display: 'flex' }}>
-                        <>{t_i18n('Don\'t add the user to the default groups')}</>
-                        <Tooltip
-                          title={`${t_i18n('The default groups are:')} ${defaultGroups.edges.map((g) => g.node.name)}`}
-                        >
-                          <InformationOutline style={{ marginLeft: 8 }} fontSize="small" color="primary" />
-                        </Tooltip>
-                      </div>
-                    )}
-                  />
-                  <Field
-                    component={SelectField}
-                    variant="standard"
+                    component={SelectFieldFds}
+                    variant="outlined"
                     name="account_status"
                     label={t_i18n('Account Status')}
                     fullWidth={true}
@@ -275,9 +286,9 @@ const UserCreation = ({ paginationOptions, defaultGroupsQueryRef }) => {
                   >
                     {settings.platform_user_statuses.map((s) => {
                       return (
-                        <MenuItem key={s.status} value={s.status}>
+                        <SelectItem key={s.status} value={s.status}>
                           {t_i18n(s.status)}
-                        </MenuItem>
+                        </SelectItem>
                       );
                     })}
                   </Field>
@@ -287,7 +298,7 @@ const UserCreation = ({ paginationOptions, defaultGroupsQueryRef }) => {
                     textFieldProps={{
                       label: t_i18n('Account Expire Date'),
                       style: fieldSpacingContainerStyle,
-                      variant: 'standard',
+                      variant: 'outlined',
                       fullWidth: true,
                     }}
                   />

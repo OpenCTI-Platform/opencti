@@ -9,7 +9,7 @@ import { ThemeManager_lines_data$data } from '@components/settings/themes/__gene
 import { useFormatter } from '../../../../components/i18n';
 import DataTable from '../../../../components/dataGrid/DataTable';
 import { usePaginationLocalStorage } from '../../../../utils/hooks/useLocalStorage';
-import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
+import { useQueryLoadingWithLoadQuery } from '../../../../utils/hooks/useQueryLoading';
 import { UsePreloadedPaginationFragment } from '../../../../utils/hooks/usePreloadedPaginationFragment';
 import ThemePopover from './ThemePopover';
 import { DataTableVariant } from '../../../../components/dataGrid/dataTableTypes';
@@ -131,8 +131,8 @@ const ThemeManager: FunctionComponent<ThemeManagerProps> = ({
   const [displayCreation, setDisplayCreation] = useState<boolean>(false);
 
   const initialValues = {
-    sortBy: 'created_at',
-    orderAsc: false,
+    sortBy: 'name',
+    orderAsc: true,
   };
 
   const { helpers: storageHelpers, paginationOptions } = usePaginationLocalStorage<ThemeManagerQuery>(
@@ -144,15 +144,22 @@ const ThemeManager: FunctionComponent<ThemeManagerProps> = ({
     ...paginationOptions,
   } as unknown as ThemeManagerQuery$variables;
 
-  const queryRef = useQueryLoading<ThemeManagerQuery>(
+  const [queryRef, loadQuery] = useQueryLoadingWithLoadQuery<ThemeManagerQuery>(
     themeManagerQuery,
     queryPaginationOptions,
   );
 
+  // After an import that adds several themes at once (from a configuration bundle): the list is read again, as no mutation
+  // returns the new themes to insert in it, and the settings too (the theme choices of the platform)
+  const handleThemesImported = () => {
+    loadQuery(queryPaginationOptions, { fetchPolicy: 'store-and-network' });
+    handleRefetch();
+  };
+
   const dataColumns = {
     name: {
       percentWidth: 100,
-      isSortable: false,
+      isSortable: true,
     },
   };
 
@@ -173,15 +180,16 @@ const ThemeManager: FunctionComponent<ThemeManagerProps> = ({
     <>
       <Card
         title={t_i18n('Themes')}
-        sx={{ flex: '0 auto' }}
+        data-testid="settings-themes"
         action={(
-          <Box>
+          <Box sx={{ display: 'flex', alignItems: 'center' }}>
             <Tooltip title={t_i18n('Create a custom theme')}>
               <IconButton
                 color="primary"
                 onClick={handleOpenCreation}
                 size="small"
                 data-testid="create-theme-btn"
+                aria-label={t_i18n('Create a custom theme')}
               >
                 <Add fontSize="small" />
               </IconButton>
@@ -189,6 +197,7 @@ const ThemeManager: FunctionComponent<ThemeManagerProps> = ({
 
             <ThemeImporter
               handleRefetch={handleRefetch}
+              onThemesImported={handleThemesImported}
               paginationOptions={queryPaginationOptions}
             />
           </Box>
@@ -218,7 +227,6 @@ const ThemeManager: FunctionComponent<ThemeManagerProps> = ({
             initialValues={initialValues}
             lineFragment={themesLineFragment}
             preloadedPaginationProps={preloadedPaginationOptions}
-
           />
         )}
       </Card>

@@ -4,7 +4,7 @@ import {
 } from '@components/common/stix_core_objects/__generated__/StixCoreObjectHistoryLinesQuery.graphql';
 import React from 'react';
 import { useFormatter } from '../../../../components/i18n';
-import useAuth from '../../../../utils/hooks/useAuth';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import CardListSkeleton from '../CardListSkeleton';
 import StixCoreObjectHistoryLines, { stixCoreObjectHistoryLinesQuery } from './StixCoreObjectHistoryLines';
@@ -15,7 +15,7 @@ type StixCoreObjectLatestHistoryProps = {
 
 const StixCoreObjectLatestHistory = ({ stixCoreObjectId }: StixCoreObjectLatestHistoryProps) => {
   const { t_i18n } = useFormatter();
-  const { tz, locale, unitSystem } = useAuth();
+  const historyFormatting = useHistoryFormatting();
 
   const paginationOptions: StixCoreObjectHistoryLinesQuery$variables = {
     filters: {
@@ -32,9 +32,7 @@ const StixCoreObjectLatestHistory = ({ stixCoreObjectId }: StixCoreObjectLatestH
     first: 7,
     orderBy: 'timestamp',
     orderMode: 'desc',
-    tz,
-    locale: locale,
-    unit_system: unitSystem,
+    ...historyFormatting,
   };
 
   const queryRef = useQueryLoading<StixCoreObjectHistoryLinesQuery>(

@@ -12,10 +12,12 @@ import AuditsRadar from '@components/common/audits/AuditsRadar';
 import AuditsMultiHeatMap from '@components/common/audits/AuditsMultiHeatMap';
 import AuditsTreeMap from '@components/common/audits/AuditsTreeMap';
 import AuditsWordCloud from '@components/common/audits/AuditsWordCloud';
-import { computeRelativeDate, dayStartDate, formatDate } from '../../utils/Time';
 import type { Widget, WidgetHost } from '../../utils/widget/widget';
 import type { DashboardConfig } from './dashboard-types';
+import AuditsTimeSeriesBreakdown from '@components/common/audits/AuditsTimeSeriesBreakdown';
 import WidgetNotImplemented from './WidgetNotImplemented';
+import { computeStartEndDates } from 'src/components/dashboard/dashboardVizUtils';
+import { isWidgetBreakdownActive } from '../../utils/widget/widgetBreakdown';
 
 interface DashboardAuditsVizProps {
   widget: Widget;
@@ -32,13 +34,19 @@ const DashboardAuditsViz = ({
   host,
   refreshRate,
 }: DashboardAuditsVizProps) => {
-  const startDate = config.relativeDate
-    ? computeRelativeDate(config.relativeDate)
-    : config.startDate;
+  const { startDate, endDate } = computeStartEndDates(config);
 
-  const endDate = config.relativeDate
-    ? formatDate(dayStartDate(null, false))
-    : config.endDate;
+  if (isWidgetBreakdownActive(widget, host)) {
+    return (
+      <AuditsTimeSeriesBreakdown
+        widget={widget}
+        popover={popover}
+        host={host}
+        refreshRate={refreshRate}
+        config={config}
+      />
+    );
+  }
 
   switch (widget.type) {
     case 'number':

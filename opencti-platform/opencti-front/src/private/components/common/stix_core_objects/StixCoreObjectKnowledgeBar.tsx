@@ -1,30 +1,42 @@
-import React from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import React, { useEffect } from 'react';
+import { Link, useLocation } from 'react-router';
 import Drawer from '@mui/material/Drawer';
-import MenuList from '@mui/material/MenuList';
-import MenuItem from '@mui/material/MenuItem';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import ListItemText from '@mui/material/ListItemText';
-import ListSubheader from '@mui/material/ListSubheader';
-import { graphql, useFragment } from 'react-relay';
+import { NavbarItem, NavbarTitle } from '@filigran/design-system';
+import { fetchQuery, graphql, useFragment } from 'react-relay';
 import {
   StixCoreObjectKnowledgeBar_stixCoreObject$data,
   StixCoreObjectKnowledgeBar_stixCoreObject$key,
 } from '@components/common/stix_core_objects/__generated__/StixCoreObjectKnowledgeBar_stixCoreObject.graphql';
-import { useTheme } from '@mui/styles';
+import { StixCoreObjectKnowledgeBarRefreshQuery } from '@components/common/stix_core_objects/__generated__/StixCoreObjectKnowledgeBarRefreshQuery.graphql';
+import { useTheme } from '@mui/material/styles';
 import Box from '@mui/material/Box';
+import { KnowledgeBarRefreshEvent } from '@components/common/bulk/useForceUpdate';
 import { useFormatter } from '../../../../components/i18n';
 import useAuth from '../../../../utils/hooks/useAuth';
+import useTopBanner from '../../../../utils/hooks/useTopBanner';
 import { useSettingsMessagesBannerHeight } from '../../settings/settings_messages/SettingsMessagesBanner';
 import ItemIcon from '../../../../components/ItemIcon';
 import type { Theme } from '../../../../components/Theme';
 import useDraftContext from '../../../../utils/hooks/useDraftContext';
+import { RIGHT_BAR_LAYER, fdsLayerClass, layerInputVars } from '../../../../utils/fdsLayer';
+import { environment } from '../../../../relay/environment';
 
 const stixCoreObjectKnowledgeBarFragment = graphql`
   fragment StixCoreObjectKnowledgeBar_stixCoreObject on StixCoreObject
   @argumentDefinitions(
     relatedRelationshipTypes: { type: "[String]", defaultValue: ["related-to"] }
+    # see buildObservablesKnowledgeBarFilters, the default is its result for ["related-to"]: keep the same
+    # shape (key as an array), or a refresh would write to another Relay cache entry than the one displayed
+    observablesFilters: {
+      type: "FilterGroup"
+      defaultValue: {
+        mode: and
+        filters: [{ key: ["regardingOf"], values: [{ key: "relationship_type", values: ["related-to"] }] }]
+        filterGroups: []
+      }
+    }
   ) {
+    id
     # distribution of entities without "related to" relationship
     relationshipsWithoutRelatedToDistribution: stixCoreRelationshipsDistribution(
       field: "entity_type"
@@ -61,10 +73,29 @@ const stixCoreObjectKnowledgeBarFragment = graphql`
       label
       value
     }
-    # distribution for observable and indicator type
-    stixCoreObjectsDistribution(
+    # distribution for observables, with the regardingOf filter of the Observables list (#19499):
+    # distinct observables linked through the relationship types that list shows. Without it, the
+    # distribution matches every ref of the entity, created-by included.
+    observablesDistribution: stixCoreObjectsDistribution(
+      field: "entity_type"
+      operation: count
+      types: ["Stix-Cyber-Observable"]
+      filters: $observablesFilters
+      # one bucket per observable type, summed below: the default limit (10) would drop types
+      limit: 100
+    ) {
+      label
+      value
+    }
+    # distribution for indicators, restricted to "indicates" relationships to match the Indicators list view (#15882)
+    # Uses stixCoreRelationshipsDistribution (queries relationships directly, like the Indicators list)
+    # rather than stixCoreObjectsDistribution, whose regardingOf filter relies on the rel_indicates
+    # denormalized field that is only populated on the Indicator side, not consistently queryable here.
+    indicatorsDistribution: stixCoreRelationshipsDistribution(
       field: "entity_type",
       operation: count,
+      relationship_type: ["indicates"],
+      fromTypes: ["Indicator"],
     ) {
       label
       value
@@ -72,15 +103,46 @@ const stixCoreObjectKnowledgeBarFragment = graphql`
   }
 `;
 
+const stixCoreObjectKnowledgeBarRefreshQuery = graphql`
+  query StixCoreObjectKnowledgeBarRefreshQuery(
+    $id: String!
+    $relatedRelationshipTypes: [String!]
+    $observablesFilters: FilterGroup
+  ) {
+    stixCoreObject(id: $id) {
+      ...StixCoreObjectKnowledgeBar_stixCoreObject @arguments(
+        relatedRelationshipTypes: $relatedRelationshipTypes
+        observablesFilters: $observablesFilters
+      )
+    }
+  }
+`;
+
+const DEFAULT_OBSERVABLES_RELATIONSHIP_TYPES = ['related-to'];
+
+// Filter of the Observables counter: the regardingOf filter of the Observables entities list, whose id
+// the API sets to the entity. A root query that passes other relationship types than the default
+// builds its observablesFilters fragment argument with this function.
+export const buildObservablesKnowledgeBarFilters = (relationshipTypes: string[]) => ({
+  mode: 'and' as const,
+  filters: [{ key: ['regardingOf'], values: [{ key: 'relationship_type', values: relationshipTypes }] }],
+  filterGroups: [],
+});
+
 type ObjectsDistribution = StixCoreObjectKnowledgeBar_stixCoreObject$data['relationshipsWithoutRelatedToDistribution']
   | StixCoreObjectKnowledgeBar_stixCoreObject$data['relationshipsRelatedDistribution']
-  | StixCoreObjectKnowledgeBar_stixCoreObject$data['stixCoreObjectsDistribution'];
+  | StixCoreObjectKnowledgeBar_stixCoreObject$data['observablesDistribution']
+  | StixCoreObjectKnowledgeBar_stixCoreObject$data['indicatorsDistribution'];
 
 interface StixCoreObjectKnowledgeBarProps {
   stixCoreObjectLink: string;
   availableSections: string[];
   data: StixCoreObjectKnowledgeBar_stixCoreObject$key;
   attribution?: string[];
+  relatedRelationshipTypes?: string[];
+  // Must match the relationshipTypes of the entity's Observables view and the
+  // observablesFilters argument its root query passes to the fragment
+  observablesRelationshipTypes?: string[];
 }
 
 interface SectionConfig {
@@ -103,20 +165,17 @@ interface KnowledgeBarProps {
 const KnowledgeBarItem = ({ to, iconType, label, count }: KnowledgeBarProps) => {
   const location = useLocation();
   const { t_i18n, n } = useFormatter();
+  const text = `${t_i18n(label)}${count > 0 ? ` (${n(count)})` : ''}`;
 
   return (
-    <MenuItem
-      component={Link}
-      to={to}
-      selected={location.pathname === to}
-      dense={true}
-      sx={{ height: 38, fontSize: 9 }}
-    >
-      <ListItemIcon style={{ minWidth: 28 }}>
-        <ItemIcon size="small" type={iconType} />
-      </ListItemIcon>
-      <ListItemText primary={`${t_i18n(label)}${count > 0 ? ` (${n(count)})` : ''}`} />
-    </MenuItem>
+    <NavbarItem asChild tooltipLabel={text}>
+      <Link to={to} aria-current={location.pathname === to ? 'page' : undefined}>
+        <span aria-hidden="true" className="flex shrink-0 items-center justify-center">
+          <ItemIcon size="small" type={iconType} />
+        </span>
+        <span className="flex-1 truncate text-left">{text}</span>
+      </Link>
+    </NavbarItem>
   );
 };
 
@@ -125,16 +184,40 @@ const StixCoreObjectKnowledgeBar = ({
   availableSections,
   data,
   attribution,
+  relatedRelationshipTypes,
+  observablesRelationshipTypes,
 }: StixCoreObjectKnowledgeBarProps) => {
   const theme = useTheme<Theme>();
   const draftContext = useDraftContext();
-  const { bannerSettings, schema } = useAuth();
+  const { bannerSettings } = useAuth();
   const settingsMessagesBannerHeight = useSettingsMessagesBannerHeight();
+  const { height: topBannerHeight } = useTopBanner();
   const {
+    id,
     relationshipsWithoutRelatedToDistribution,
     relationshipsRelatedDistribution,
-    stixCoreObjectsDistribution,
+    observablesDistribution,
+    indicatorsDistribution,
   } = useFragment(stixCoreObjectKnowledgeBarFragment, data);
+
+  useEffect(() => {
+    const onKnowledgeBarRefresh = () => {
+      fetchQuery<StixCoreObjectKnowledgeBarRefreshQuery>(
+        environment,
+        stixCoreObjectKnowledgeBarRefreshQuery,
+        {
+          id,
+          relatedRelationshipTypes: relatedRelationshipTypes ?? ['related-to'],
+          observablesFilters: buildObservablesKnowledgeBarFilters(observablesRelationshipTypes ?? DEFAULT_OBSERVABLES_RELATIONSHIP_TYPES),
+        },
+        { fetchPolicy: 'network-only' },
+      ).subscribe({
+        error: (error: unknown) => console.error('Knowledge bar refresh failed', error),
+      });
+    };
+    window.addEventListener(KnowledgeBarRefreshEvent, onKnowledgeBarRefresh);
+    return () => window.removeEventListener(KnowledgeBarRefreshEvent, onKnowledgeBarRefresh);
+  }, [id, relatedRelationshipTypes, observablesRelationshipTypes]);
 
   const indexEntities = (distribution: ObjectsDistribution): Record<string, number> => (
     distribution?.reduce((acc, item) => ({
@@ -146,7 +229,8 @@ const StixCoreObjectKnowledgeBar = ({
   const distributions = {
     withoutRelated: indexEntities(relationshipsWithoutRelatedToDistribution),
     related: indexEntities(relationshipsRelatedDistribution),
-    coreObjects: indexEntities(stixCoreObjectsDistribution),
+    observables: indexEntities(observablesDistribution),
+    indicators: indexEntities(indicatorsDistribution),
   };
 
   const sumEntitiesByKeys = (source: Record<string, number>, keys?: string[]) => {
@@ -338,13 +422,15 @@ const StixCoreObjectKnowledgeBar = ({
           label: 'Indicators',
           iconType: 'Indicator',
           path: 'indicators',
-          count: distributions.coreObjects.Indicator || 0,
+          count: distributions.indicators.Indicator || 0,
         },
         {
           label: 'Observables',
           iconType: 'Stix-Cyber-Observable',
           path: 'observables',
-          count: sumEntitiesByKeys(distributions.coreObjects, [...schema.scos.map((s) => s.id), 'Stixfile', 'Ipv4-Addr', 'Ipv6-Addr']),
+          // the distribution only holds observables: sum every bucket, as its labels are pascalized
+          // (Ssh-Key, Ai-Prompt...) and would not match all the observable type names of the schema
+          count: sumEntitiesByKeys(distributions.observables),
         },
         {
           label: 'Infrastructures',
@@ -394,6 +480,14 @@ const StixCoreObjectKnowledgeBar = ({
     <Drawer
       variant="permanent"
       anchor="right"
+      slotProps={{
+        paper: {
+          // Layer from the shared helper: the class and `layerInputVars` must sit on the SAME
+          // node (LIBRARY-FEEDBACK #57). `slotProps.paper`, not the deprecated `PaperProps`.
+          className: fdsLayerClass(RIGHT_BAR_LAYER),
+          sx: { ...layerInputVars },
+        },
+      }}
       sx={{
         '& .MuiPaper-root': {
           minHeight: '100vh',
@@ -403,17 +497,18 @@ const StixCoreObjectKnowledgeBar = ({
           padding: 0,
           zIndex: theme.zIndex.appBar - 1,
           paddingBottom: draftContext ? '69px' : 0, // Add 69px in case DraftToolbar is opened
-          background: theme.palette.background.nav,
+          background: 'var(--bg-elevation-default)',
+          borderLeft: '1px solid var(--border-elevation-subtle-soft)',
         },
       }}
     >
       <Box sx={{ ...theme.mixins.toolbar }} />
-      <MenuList
-        component="nav"
+      <nav
         style={{
-          marginTop: bannerSettings.bannerHeightNumber + settingsMessagesBannerHeight,
+          // Same sum as the top bar: the top banner has to clear too.
+          marginTop: bannerSettings.bannerHeightNumber + settingsMessagesBannerHeight + topBannerHeight,
           marginBottom: bannerSettings.bannerHeightNumber,
-          paddingBottom: 0,
+          paddingTop: 4, // the 4px slot inset of the Figma node
         }}
       >
         <KnowledgeBarItem
@@ -424,11 +519,11 @@ const StixCoreObjectKnowledgeBar = ({
         />
         {sectionsConfig.map((section, index) => (
           section.items.length > 0 && (
-            <MenuList component="nav" key={index} style={{ paddingBlock: 0 }}>
+            <React.Fragment key={index}>
               {section.title && (
-                <ListSubheader style={{ height: 35 }}>
-                  {section.title}
-                </ListSubheader>
+                // `as="p"`: this bar is page chrome rendered next to the entity's own heading outline, so a real
+                // <h2> here would inject an out-of-order heading (WCAG 1.3.1).
+                <NavbarTitle as="p">{section.title}</NavbarTitle>
               )}
               {section.items.map(({ path, label, iconType, count }) => (
                 <KnowledgeBarItem
@@ -439,10 +534,10 @@ const StixCoreObjectKnowledgeBar = ({
                   count={count ?? 0}
                 />
               ))}
-            </MenuList>
+            </React.Fragment>
           )
         ))}
-      </MenuList>
+      </nav>
     </Drawer>
   );
 };

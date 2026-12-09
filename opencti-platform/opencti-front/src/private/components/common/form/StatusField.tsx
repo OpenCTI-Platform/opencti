@@ -1,16 +1,18 @@
-import React, { FunctionComponent, useCallback, useState } from 'react';
+import React, { FunctionComponent, useCallback, useEffect, useRef, useState } from 'react';
 import { Field } from 'formik';
 import { graphql } from 'react-relay';
 import Avatar from '@mui/material/Avatar';
 import Box from '@mui/material/Box';
 import { fetchQuery } from '../../../../relay/environment';
-import AutocompleteField from '../../../../components/AutocompleteField';
+import { ComboboxChangeMeta } from '@filigran/design-system';
+import ComboboxField from '../../../../components/ComboboxField';
 import { useFormatter } from '../../../../components/i18n';
 import { hexToRGB } from '../../../../utils/Colors';
 import { StatusScopeEnum } from '../../../../utils/statusConstants';
 import { FieldOption } from '../../../../utils/field';
 import useDebounceCallback from '../../../../utils/hooks/useDebounceCallback';
 import type { StatusFieldStatusesSearchQuery$data } from './__generated__/StatusFieldStatusesSearchQuery.graphql';
+import type { StatusFieldWorkflowDefinitionPublishedQuery$data } from './__generated__/StatusFieldWorkflowDefinitionPublishedQuery.graphql';
 
 interface StatusOption extends FieldOption {
   order: number;
@@ -38,6 +40,8 @@ interface StatusFieldProps {
   defaultStatus?: DefaultStatus;
   required?: boolean;
   disabled?: boolean;
+  // With a published workflow for the type, list its statuses instead of making the field read-only
+  workflowStatusesOnly?: boolean;
 }
 
 export const statusFieldStatusesSearchQuery = graphql`
@@ -70,6 +74,21 @@ export const statusFieldStatusesSearchQuery = graphql`
   }
 `;
 
+export const statusFieldWorkflowDefinitionPublishedQuery = graphql`
+  query StatusFieldWorkflowDefinitionPublishedQuery($entityType: String!, $withStatuses: Boolean = false) {
+    workflowDefinitionPublished(entityType: $entityType)
+    workflowStatuses(entityType: $entityType) @include(if: $withStatuses) {
+      id
+      order
+      type
+      template {
+        name
+        color
+      }
+    }
+  }
+`;
+
 const StatusField: FunctionComponent<StatusFieldProps> = ({
   name,
   type,
@@ -80,9 +99,13 @@ const StatusField: FunctionComponent<StatusFieldProps> = ({
   defaultStatus,
   required = false,
   disabled = false,
+  workflowStatusesOnly = false,
 }) => {
   const { t_i18n } = useFormatter();
   const [keyword, setKeyword] = useState<string>('');
+  const [hasPublishedWorkflowDefinition, setHasPublishedWorkflowDefinition] = useState<boolean>(false);
+  // Read by a search still in flight when the workflow statuses arrive
+  const workflowListedRef = useRef<boolean>(false);
   const [statuses, setStatuses] = useState<StatusOption[]>(
     defaultStatus
       ? [{
@@ -114,6 +137,8 @@ const StatusField: FunctionComponent<StatusFieldProps> = ({
     })
       .toPromise()
       .then((data) => {
+        // A search sent before the workflow statuses loaded would add the statuses outside the workflow
+        if (workflowListedRef.current) return;
         const queryData = data as StatusFieldStatusesSearchQuery$data;
         const edges = queryData?.statuses?.edges ?? [];
         const newStatuses: StatusOption[] = edges
@@ -136,37 +161,74 @@ const StatusField: FunctionComponent<StatusFieldProps> = ({
 
   const debouncedSearchStatuses = useDebounceCallback(searchStatuses, 1500);
 
-  const handleSearch = useCallback((_event: React.SyntheticEvent, value: string) => {
-    if (value) {
+  useEffect(() => {
+    workflowListedRef.current = false;
+    if (!type) {
+      setHasPublishedWorkflowDefinition(false);
+      return;
+    }
+    fetchQuery(statusFieldWorkflowDefinitionPublishedQuery, { entityType: type, withStatuses: workflowStatusesOnly })
+      .toPromise()
+      .then((data) => {
+        const queryData = data as StatusFieldWorkflowDefinitionPublishedQuery$data;
+        const isPublished = !!queryData?.workflowDefinitionPublished;
+        setHasPublishedWorkflowDefinition(isPublished);
+        if (isPublished && workflowStatusesOnly) {
+          workflowListedRef.current = true;
+          // Only the workflow statuses can be set, the type statuses outside the workflow are dropped
+          setStatuses((queryData?.workflowStatuses ?? [])
+            .filter((status) => status.template != null)
+            .map((status) => ({
+              label: status.template!.name,
+              value: status.id,
+              order: status.order,
+              color: status.template!.color,
+              type: status.type,
+            })));
+        }
+      });
+  }, [type, workflowStatusesOnly]);
+
+  const isWorkflowManaged = hasPublishedWorkflowDefinition && !workflowStatusesOnly;
+  // The workflow statuses are loaded once with the definition, searching would add the statuses outside the workflow
+  const isWorkflowListed = hasPublishedWorkflowDefinition && workflowStatusesOnly;
+
+  const handleSearch = useCallback((value: string) => {
+    if (value && !isWorkflowListed) {
       setKeyword(value);
       debouncedSearchStatuses(value);
     }
-  }, [debouncedSearchStatuses]);
+  }, [debouncedSearchStatuses, isWorkflowListed]);
 
   const handleFocus = useCallback(() => {
-    searchStatuses(keyword);
-  }, [searchStatuses, keyword]);
+    if (!isWorkflowListed) searchStatuses(keyword);
+  }, [searchStatuses, keyword, isWorkflowListed]);
 
   return (
     <Field
-      component={AutocompleteField}
+      component={ComboboxField}
       style={style}
       name={name}
       required={required}
-      disabled={disabled}
-      textfieldprops={{
-        variant: 'standard',
-        label: t_i18n('Status'),
-        helperText: helpertext,
-        onFocus: handleFocus,
-      }}
+      disabled={disabled || isWorkflowManaged}
+      label={t_i18n('Status')}
+      helperText={isWorkflowManaged
+        ? t_i18n('This entity type is managed by a workflow, status is read-only here')
+        : helpertext}
       noOptionsText={t_i18n('No available options')}
       options={statuses}
-      onInputChange={handleSearch}
+      // Single-value field, so no chip and nothing waiting on the chip tone:
+      // the status colour lives in the row's Avatar, which stays the product's.
+      onInputChange={(value: string, meta: ComboboxChangeMeta) => {
+        if (meta.cause === 'type') handleSearch(value);
+      }}
+      onFocusInput={handleFocus}
       groupBy={type ? undefined : (option: StatusOption) => option.type}
-      onChange={typeof onChange === 'function' ? onChange : null}
-      renderOption={(props: React.HTMLAttributes<HTMLLIElement>, option: StatusOption) => (
-        <li {...props} key={option.value}>
+      onChange={typeof onChange === 'function' ? onChange : undefined}
+      // Was `sx={{ '& .MuiAutocomplete-clearIndicator': { display: 'none' } }}`.
+      clearable={false}
+      renderOption={(option: StatusOption) => (
+        <>
           <Box sx={{ pt: '4px', display: 'inline-block', color: 'primary.main' }}>
             <Avatar
               variant="square"
@@ -180,9 +242,8 @@ const StatusField: FunctionComponent<StatusFieldProps> = ({
             </Avatar>
           </Box>
           <Box sx={{ display: 'inline-block', flexGrow: 1, ml: '10px' }}>{option.label}</Box>
-        </li>
+        </>
       )}
-      sx={{ '& .MuiAutocomplete-clearIndicator': { display: 'none' } }}
     />
   );
 };

@@ -5,9 +5,10 @@ import { graphql, useLazyLoadQuery } from 'react-relay';
 import Alert from '../../../../components/Alert';
 import ChangesTable, { Change } from '../../../../components/common/table/ChangesTable';
 import Loader from '../../../../components/Loader';
-import useAuth from '../../../../utils/hooks/useAuth';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import { HistoryDrawerQuery } from './__generated__/HistoryDrawerQuery.graphql';
 import MarkdownDisplay from '../../../../components/markdownDisplay/MarkdownDisplay';
+import { toPlainHistoryValue, toSingleLineHistoryMessage } from '../history/historyMessage';
 
 interface HistoryDrawerProps {
   open: boolean;
@@ -41,8 +42,7 @@ interface HistoryDrawerContentProps {
 }
 
 const HistoryDrawerContent: FunctionComponent<HistoryDrawerContentProps> = ({ logId }) => {
-  const { locale, tz, unitSystem } = useAuth();
-  const variables = { id: logId, tz, locale: locale, unit_system: unitSystem };
+  const variables = { id: logId, ...useHistoryFormatting() };
   const data = useLazyLoadQuery<HistoryDrawerQuery>(historyDrawerQuery, variables);
 
   const changes = data?.log?.context_data?.changes;
@@ -50,17 +50,21 @@ const HistoryDrawerContent: FunctionComponent<HistoryDrawerContentProps> = ({ lo
     .filter((c): c is NonNullable<typeof c> => !!c)
     .map((c) => ({
       field: c.field,
-      removed: c.changes_removed ?? [],
-      added: c.changes_added ?? [],
+      // Rich text values (html Content, markdown Description) read as text, never as raw source
+      removed: (c.changes_removed ?? []).map(toPlainHistoryValue),
+      added: (c.changes_added ?? []).map(toPlainHistoryValue),
     }));
 
   return (
-    <Stack gap={2}>
+    <Stack sx={{
+      gap: 2,
+    }}
+    >
       <Alert
         content={(
           <>
             <MarkdownDisplay
-              content={data?.log?.context_data?.message ?? ''}
+              content={toSingleLineHistoryMessage(data?.log?.context_data?.message)}
               remarkGfmPlugin={true}
               commonmark={true}
             />
@@ -71,6 +75,7 @@ const HistoryDrawerContent: FunctionComponent<HistoryDrawerContentProps> = ({ lo
       <ChangesTable
         changes={mappedChanges}
         variant="text"
+        wrapValues={true}
       />
     </Stack>
   );

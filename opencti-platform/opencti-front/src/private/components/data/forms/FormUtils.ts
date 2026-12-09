@@ -42,6 +42,15 @@ export const FIELD_TYPE_TO_ATTRIBUTE_TYPE: Record<string, string[]> = {
   openvocab: ['string'], // OpenVocab fields are string attributes with special rendering
 };
 
+// Attribute categories that only have one valid Field Type - locked once picked.
+// Plain string attributes stay free-form (text/textarea/select/multiselect) unless whitelisted as OpenVocab.
+export const getForcedFieldType = (attributeName: string, attrType?: string): string | null => {
+  if (getVocabularyMappingByAttribute(attributeName)) return 'openvocab';
+  if (attrType === 'numeric' || attrType === 'integer' || attrType === 'float') return 'number';
+  if (attrType === 'date') return 'datetime';
+  return null;
+};
+
 // Container types (backend constants)
 export const CONTAINER_TYPES = [
   'Case-Incident',
@@ -70,6 +79,65 @@ export const generateEntityId = () => `entity-${Date.now()}-${Math.random().toSt
  * Generate a unique ID for a relationship
  */
 export const generateRelationshipId = () => `rel-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
+
+/**
+ * When a parsed-mode entity's "map parsed values to attribute" selection changes, any
+ * pre-provisioned field(s) that would now conflict with the parsed mapping must be dropped.
+ * The very first selection for an entity clears all of its pre-provisioned fields (there is no
+ * previous mapping to compare against); any later change only clears the field(s) that map to
+ * the newly selected attribute. Shared between the main entity and additional entities, whose
+ * parsed-mapping selects use this same removal rule keyed by their respective `attributeMapping.entity`
+ * (`'main_entity'` or the additional entity's id).
+ */
+export const removeFieldsSupersededByParsedMapping = (
+  fields: FormFieldAttribute[],
+  entityAttributeId: string,
+  previousMapping: string | undefined,
+  newMapping: string,
+): FormFieldAttribute[] => {
+  if (!newMapping) return fields;
+
+  const wasFirstSelection = !previousMapping;
+  if (wasFirstSelection) {
+    return fields.filter((field) => field.attributeMapping.entity !== entityAttributeId);
+  }
+  return fields.filter((field) => !(
+    field.attributeMapping.entity === entityAttributeId && field.attributeMapping.attributeName === newMapping
+  ));
+};
+
+export interface FormSchemaMappingError {
+  type: 'main-entity-mapping' | 'additional-entity-mappings';
+  missingLabels?: string[];
+}
+
+export const validateFormSchemaMappings = (
+  formBuilderData: FormBuilderData,
+): FormSchemaMappingError | null => {
+  if (formBuilderData.mainEntityFieldMode === 'parsed' && !formBuilderData.mainEntityParseFieldMapping) {
+    return { type: 'main-entity-mapping' };
+  }
+
+  const missingLabels = formBuilderData.additionalEntities
+    .filter((entity) => entity.fieldMode === 'parsed' && !entity.parseFieldMapping)
+    .map((entity) => entity.label);
+  if (missingLabels.length > 0) {
+    return { type: 'additional-entity-mappings', missingLabels };
+  }
+
+  return null;
+};
+
+export const formatFormSchemaMappingError = (
+  error: FormSchemaMappingError,
+  t_i18n: (message: string) => string,
+): string => {
+  if (error.type === 'main-entity-mapping') {
+    return t_i18n('Map parsed values to attribute is required when using parsed mode');
+  }
+
+  return t_i18n('Map parsed values to attribute is required for: ') + (error.missingLabels ?? []).join(', ');
+};
 
 /**
  * Get available field types based on entity attributes
@@ -286,7 +354,7 @@ export const getAvailableRelationships = (
 };
 
 // Helper to convert attribute type to field type for forms
-const mapAttributeTypeToFieldType = (attrType: string, attrName: string): string => {
+export const mapAttributeTypeToFieldType = (attrType: string, attrName: string): string => {
   if (attrName === 'x_opencti_main_observable_type') return 'types';
   if (attrName === 'createdBy') return 'ref';
   if (attrName === 'objectLabel' || attrName === 'objectMarking') return 'refs';
@@ -296,6 +364,25 @@ const mapAttributeTypeToFieldType = (attrType: string, attrName: string): string
   if (attrType === 'markdown' || attrType === 'text') return 'textarea';
   // Default to text for string and other types
   return 'text';
+};
+
+// Entity Settings store a default value as a raw string ('true', '42', '@now'…): convert it to
+// the value the Form builder field expects. A date relative to the creation (@now) cannot be
+// frozen in the form, so it is not pre-filled: the platform still applies it at creation.
+export const toFieldDefaultValue = (fieldType: string, rawValue: string): string | number | boolean | undefined => {
+  if (fieldType === 'checkbox' || fieldType === 'toggle') {
+    if (rawValue.toLowerCase() === 'true') return true;
+    if (rawValue.toLowerCase() === 'false') return false;
+    return undefined;
+  }
+  if (fieldType === 'number') {
+    const numberValue = rawValue.trim() === '' ? Number.NaN : Number(rawValue);
+    return Number.isFinite(numberValue) ? numberValue : undefined;
+  }
+  if (fieldType === 'date' || fieldType === 'datetime') {
+    return Number.isNaN(Date.parse(rawValue)) ? undefined : rawValue;
+  }
+  return rawValue;
 };
 
 /**
@@ -321,7 +408,7 @@ export const getInitialMandatoryFields = (
 
   // Pre-populate fields for mandatory attributes with default values if available
   return mandatoryAttributes.map((attr: AttributeOption & { defaultValues?: Array<{ id: string; name: string }> | null; mandatoryType?: string; type?: string }) => {
-    const defaultValue = (attr.defaultValues && attr.defaultValues.length && attr.defaultValues.length > 0) ? attr.defaultValues[0] : null;
+    const rawDefaultValue = (attr.defaultValues && attr.defaultValues.length && attr.defaultValues.length > 0) ? attr.defaultValues[0] : null;
 
     // Convert attribute type to appropriate field type
     let fieldType = mapAttributeTypeToFieldType(attr.type || 'string', attr.name);
@@ -329,6 +416,8 @@ export const getInitialMandatoryFields = (
     if (vocabMapping) {
       fieldType = 'openvocab';
     }
+    const rawDefault = rawDefaultValue ? (rawDefaultValue.id || rawDefaultValue.name) : null;
+    const defaultValue = rawDefault ? toFieldDefaultValue(fieldType, rawDefault) : undefined;
 
     return {
       id: generateFieldId(),
@@ -344,7 +433,7 @@ export const getInitialMandatoryFields = (
         attributeName: attr.name,
         mappingType: 'direct',
       },
-      ...(defaultValue ? { defaultValue: defaultValue.id || defaultValue.name } : {}),
+      ...(defaultValue !== undefined ? { defaultValue } : {}),
     };
   });
 };
@@ -388,8 +477,9 @@ export const buildEntityTypes = (
   const processEntityType = (s: { id: string; label?: string }) => {
     const settings = settingsMap.get(s.id);
 
-    // Use attributesDefinitions from the query which contains full attribute info
-    const attributesDefinitions = settings?.attributesDefinitions || [];
+    // Use attributesDefinitions from the query which contains full attribute info.
+    // The refs (createdBy, objectMarking…) are left out: the Form builder offers its own special fields for them.
+    const attributesDefinitions = (settings?.attributesDefinitions || []).filter((attr) => attr.type !== 'ref');
     const mandatoryAttrs = settings?.mandatoryAttributes || [];
 
     // Map attributesDefinitions to the format expected by the form

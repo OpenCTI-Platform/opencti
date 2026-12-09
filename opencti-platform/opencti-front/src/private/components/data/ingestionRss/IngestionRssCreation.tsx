@@ -18,6 +18,7 @@ import CreateEntityControlledDial from '../../../../components/CreateEntityContr
 import FormButtonContainer from '@common/form/FormButtonContainer';
 import IngestionCreationUserHandling from '@components/data/IngestionCreationUserHandling';
 import { IngestionRssImportQuery$data } from '@components/data/__generated__/IngestionRssImportQuery.graphql';
+import type { IngestionRssCreationMutation$data } from '@components/data/ingestionRss/__generated__/IngestionRssCreationMutation.graphql';
 import { IngestionRssLinesDataTableQuery$variables } from '@components/data/ingestionRss/__generated__/IngestionRssLinesDataTableQuery.graphql';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import SwitchField from '../../../../components/fields/SwitchField';
@@ -64,6 +65,7 @@ interface IngestionRssAddInput {
 const IngestionRssCreationMutation = graphql`
   mutation IngestionRssCreationMutation($input: IngestionRssAddInput!) {
     ingestionRssAdd(input: $input) {
+      id
       ...IngestionRssLine_ingestionRss
     }
   }
@@ -72,6 +74,8 @@ const IngestionRssCreationMutation = graphql`
 interface IngestionRssCreationProps {
   paginationOptions: IngestionRssLinesDataTableQuery$variables;
   handleClose?: () => void;
+  // Called with the id of the created feed, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   ingestionRssData?: IngestionRssImportQuery$data['ingestionRssAddInputFromImport'];
   triggerButton?: boolean;
   open?: boolean;
@@ -83,6 +87,7 @@ interface IngestionRssCreationProps {
 
 const IngestionRssCreation: FunctionComponent<IngestionRssCreationProps> = ({ paginationOptions,
   handleClose,
+  onCreated,
   ingestionRssData,
   triggerButton = true,
   open = false,
@@ -116,9 +121,11 @@ const IngestionRssCreation: FunctionComponent<IngestionRssCreationProps> = ({ pa
       updater: (store) => {
         insertNode(store, 'Pagination_ingestionRsss', paginationOptions, 'ingestionRssAdd');
       },
-      onCompleted: () => {
+      onCompleted: (response) => {
         setSubmitting(false);
         resetForm();
+        const createdId = (response as IngestionRssCreationMutation$data).ingestionRssAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
       onError: () => {
         setSubmitting(false);
@@ -136,9 +143,9 @@ const IngestionRssCreation: FunctionComponent<IngestionRssCreationProps> = ({ pa
       : [],
     user_id: '',
     automatic_user: true,
-    ssl_verify: true,
+    ssl_verify: ingestionRssData?.ssl_verify ?? true,
     current_state_date: ingestionRssData?.current_state_date ? new Date(ingestionRssData.current_state_date) : undefined,
-    created_by_ref: undefined,
+    created_by_ref: ingestionRssData?.created_by_ref ? { ...ingestionRssData.created_by_ref } : undefined,
     object_marking_refs: ingestionRssData?.object_marking_refs
       ? ingestionRssData.object_marking_refs
           .filter((v): v is { label: string; value: string } => Boolean(v))
@@ -163,27 +170,27 @@ const IngestionRssCreation: FunctionComponent<IngestionRssCreationProps> = ({ pa
             <Form>
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="name"
                 label={t_i18n('Name')}
                 fullWidth={true}
               />
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="description"
                 label={t_i18n('Description')}
                 fullWidth={true}
-                style={fieldSpacingContainerStyle}
+                className="mt-5"
               />
               <IngestionSchedulingField />
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="uri"
                 label={t_i18n('RSS Feed URL')}
                 fullWidth={true}
-                style={fieldSpacingContainerStyle}
+                className="mt-5"
               />
               <IngestionCreationUserHandling
                 default_confidence_level={50}
@@ -196,7 +203,7 @@ const IngestionRssCreation: FunctionComponent<IngestionRssCreationProps> = ({ pa
                   label: t_i18n(
                     'Import from date (empty = all RSS feed possible items)',
                   ),
-                  variant: 'standard',
+                  variant: 'outlined',
                   fullWidth: true,
                   style: { marginTop: 20 },
                 }}

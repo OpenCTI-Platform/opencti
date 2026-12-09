@@ -63,7 +63,7 @@ interface CaseTemplateEditionProps {
   setOpenPanel: (status: boolean) => void;
 }
 
-const caseTemplateValidation = (t: (name: string | object) => string) => Yup.object().shape({
+const caseTemplateValidation = (t: (name: string) => string) => Yup.object().shape({
   name: Yup.string().required(t('This field is required')),
   description: Yup.string().nullable(),
   tasks: Yup.array(),
@@ -152,7 +152,7 @@ const CaseTemplateEdition: FunctionComponent<CaseTemplateEditionProps> = ({
           <Form>
             <Field
               component={TextField}
-              variant="standard"
+              variant="outlined"
               name="name"
               label={t_i18n('Name')}
               fullWidth

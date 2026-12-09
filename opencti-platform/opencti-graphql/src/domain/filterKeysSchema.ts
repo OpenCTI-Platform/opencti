@@ -1,11 +1,12 @@
 import { uniq } from 'ramda';
-import { schemaAttributesDefinition } from '../schema/schema-attributes';
+import { isGenericNestedFilterAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
 import { schemaTypesDefinition } from '../schema/schema-types';
 import type {
   AttributeDefinition,
   ComplexAttributeWithMappings,
   EnumAttribute,
   IdAttribute,
+  NestedObjectAttribute,
   NumericAttribute,
   RefAttribute,
   StringAttribute,
@@ -23,6 +24,7 @@ import {
   CONTEXT_ENTITY_TYPE_FILTER,
   CONTEXT_OBJECT_LABEL_FILTER,
   CONTEXT_OBJECT_MARKING_FILTER,
+  GENERIC_NESTED_FILTER_TYPE,
   INSTANCE_DYNAMIC_REGARDING_OF,
   INSTANCE_REGARDING_OF,
   IS_INFERRED_FILTER,
@@ -37,13 +39,13 @@ import {
   TYPE_FILTER,
   WORKFLOW_FILTER,
   WORKFLOW_GROUP_FILTER,
-  WORKFLOW_INSTANCE_STATUS_FILTER,
   WORKFLOW_ORGANIZATION_FILTER,
   WORKFLOW_USER_FILTER,
 } from '../utils/filtering/filtering-constants';
 import { ABSTRACT_STIX_CORE_OBJECT, INPUT_GRANTED_REFS, isAbstract } from '../schema/general';
 import { getEntityFromCache } from '../database/cache';
 import type { BasicStoreSettings } from '../types/settings';
+import type { AuthContext, AuthUser } from '../types/user';
 import { executionContext, SYSTEM_USER } from '../utils/access';
 import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_GROUP, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_STATUS_TEMPLATE, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../modules/draftWorkspace/draftWorkspace-types';
@@ -51,15 +53,16 @@ import { ENTITY_HASHED_OBSERVABLE_ARTIFACT } from '../schema/stixCyberObservable
 import { ENTITY_TYPE_IDENTITY_INDIVIDUAL, ENTITY_TYPE_IDENTITY_SECTOR, ENTITY_TYPE_IDENTITY_SYSTEM, isStixObjectAliased } from '../schema/stixDomainObject';
 import { ENTITY_TYPE_MALWARE_ANALYSIS } from '../modules/malwareAnalysis/malwareAnalysis-types';
 import { isBasicRelationship, isStixRelationship, isStixRelationshipExceptRef } from '../schema/stixRelationship';
-import { ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
+import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
 import { RELATION_MEMBER_OF, RELATION_PARTICIPATE_TO } from '../schema/internalRelationship';
 import { getEntityMetricsConfiguration } from '../modules/metrics/metrics-utils';
 import { isEnterpriseEditionFromSettings } from '../enterprise-edition/ee';
+import { getCustomFieldDefinitionsForEntityType } from '../modules/customField/custom-field-cache';
 
 export type FilterDefinition = {
   filterKey: string;
-  type: string; // possible values: boolean, date, integer, float, string, id, vocabulary, text, enum, object, nested
+  type: string; // possible values: boolean, date, integer, float, version, string, id, vocabulary, text, enum, object, nested, nested_attribute
   label: string; // filter key translation in English
   multiple: boolean; // if the field can have multiple values
   subEntityTypes: string[]; // entity types that have the given type as parent and have this filter key in their schema
@@ -76,7 +79,7 @@ const buildFilterDefinitionFromAttributeDefinition = (attributeDefinition: Attri
   // construct the filter type (and eventually fill elementsForFilterValuesSearch)
   // depending on the attribute type and format
   if (attributeDefinition.type === 'numeric') {
-    if ((attributeDefinition as NumericAttribute).precision === 'float') {
+    if (['float', 'double'].includes((attributeDefinition as NumericAttribute).precision)) {
       type = 'float';
     } else {
       type = 'integer';
@@ -180,6 +183,31 @@ const completeFilterDefinitionMapWithObjectAttributeWithMappings = (
   });
 };
 
+// a filterable nested attribute is exposed as ONE filter key of type 'nested_attribute',
+// whose subFilters are the filterable mappings of the attribute
+const completeFilterDefinitionMapWithNestedAttribute = (
+  filterDefinitionMap: Map<string, FilterDefinition>, // map in construction
+  nestedAttributeDefinition: NestedObjectAttribute, // nested attribute with mappings
+  types: string[], // entity types to apply
+) => {
+  const existingDefinition = filterDefinitionMap.get(nestedAttributeDefinition.name);
+  if (!existingDefinition) {
+    const subFilters = nestedAttributeDefinition.mappings
+      .filter((mapping) => mapping.isFilterable)
+      .map((mapping) => buildFilterDefinitionFromAttributeDefinition(mapping, []));
+    filterDefinitionMap.set(nestedAttributeDefinition.name, {
+      ...buildFilterDefinitionFromAttributeDefinition(nestedAttributeDefinition, types),
+      type: GENERIC_NESTED_FILTER_TYPE,
+      subFilters,
+    });
+  } else if (!types.every((type) => existingDefinition.subEntityTypes.includes(type))) {
+    filterDefinitionMap.set(
+      nestedAttributeDefinition.name,
+      { ...existingDefinition, subEntityTypes: uniq(existingDefinition.subEntityTypes.concat(types)) },
+    );
+  }
+};
+
 const completeFilterDefinitionMapForType = (
   filterDefinitionMap: Map<string, FilterDefinition>, // filter definition map to complete
   type: string, // type whose attributes and relations refs to study (eventually add them in the map or complete subEntityTypes)
@@ -190,7 +218,9 @@ const completeFilterDefinitionMapForType = (
   const types = subTypes ? subTypes.concat(type) : [type];
   attributesMap.forEach((attributeDefinition, attributeName) => {
     if (attributeDefinition.isFilterable) { // if it is filterable
-      if (attributeDefinition.type === 'object' && ['nested', 'standard'].includes(attributeDefinition.format)) { // case 1.1: attribute with mappings
+      if (isGenericNestedFilterAttribute(attributeDefinition)) { // case 1.3: generic nested attribute, exposed as one 'nested_attribute' key with subFilters
+        completeFilterDefinitionMapWithNestedAttribute(filterDefinitionMap, attributeDefinition, types);
+      } else if (attributeDefinition.type === 'object' && ['nested', 'standard'].includes(attributeDefinition.format)) { // case 1.1: attribute with mappings
         completeFilterDefinitionMapWithObjectAttributeWithMappings(filterDefinitionMap, attributeDefinition as ComplexAttributeWithMappings, types);
       } else { // case 1.2: attribute with no mappings
         completeFilterDefinitionMapWithElement(filterDefinitionMap, types, attributeName, attributeDefinition, 'attribute');
@@ -208,7 +238,9 @@ const completeFilterDefinitionMapForType = (
   }
 };
 
-const completeFilterDefinitionMapWithSpecialKeys = (
+const completeFilterDefinitionMapWithSpecialKeys = async (
+  context: AuthContext,
+  user: AuthUser,
   type: string,
   filterDefinitionsMap: Map<string, FilterDefinition>, // filter definition map to complete
   subEntityTypes: string[],
@@ -235,6 +267,38 @@ const completeFilterDefinitionMapWithSpecialKeys = (
     }
   }
 
+  // Add custom field filters dynamically from loaded definitions
+  const customFieldDefs = await getCustomFieldDefinitionsForEntityType(context, user, type);
+  for (const cfDef of customFieldDefs) {
+    // Map custom field type to filter type
+    let filterType = 'string';
+    if (cfDef.field_type === 'integer') filterType = 'integer';
+    else if (cfDef.field_type === 'decimal') filterType = 'float';
+    else if (cfDef.field_type === 'boolean') filterType = 'boolean';
+    else if (cfDef.field_type === 'date') filterType = 'date';
+    else if (cfDef.field_type === 'select' || cfDef.field_type === 'multi_select') filterType = 'enum';
+
+    const isSelectLike = cfDef.field_type === 'select' || cfDef.field_type === 'multi_select';
+    const elementsForSearch = isSelectLike && cfDef.select_options
+      ? cfDef.select_options
+      : [];
+    // A custom field attached to several types keeps all of them, as a standard attribute
+    const existingSubEntityTypes = filterDefinitionsMap.get(cfDef.name)?.subEntityTypes ?? [];
+
+    filterDefinitionsMap.set(
+      cfDef.name,
+      {
+        filterKey: cfDef.name,
+        type: filterType,
+        label: cfDef.label,
+        multiple: cfDef.multiple ?? false,
+        elementsForFilterValuesSearch: elementsForSearch,
+        subEntityTypes: uniq(existingSubEntityTypes.concat(subEntityTypes)),
+        subFilters: [],
+      },
+    );
+  }
+
   if (isStixCoreObject(type)) {
     // In regards of (exist relationship of the given relationship types for the given entities)
     filterDefinitionsMap.set(INSTANCE_REGARDING_OF, {
@@ -258,7 +322,7 @@ const completeFilterDefinitionMapWithSpecialKeys = (
           type: 'id',
           label: 'Entity',
           multiple: true,
-          elementsForFilterValuesSearch: ['Stix-Core-Object'],
+          elementsForFilterValuesSearch: [ABSTRACT_STIX_CORE_OBJECT, ENTITY_TYPE_EXTERNAL_REFERENCE],
           subEntityTypes: [],
         },
       ],
@@ -284,7 +348,7 @@ const completeFilterDefinitionMapWithSpecialKeys = (
           type: 'filters',
           label: 'Filters',
           multiple: false,
-          elementsForFilterValuesSearch: ['Stix-Core-Object'],
+          elementsForFilterValuesSearch: [ABSTRACT_STIX_CORE_OBJECT, ENTITY_TYPE_EXTERNAL_REFERENCE],
           subEntityTypes: [],
         },
       ],
@@ -462,11 +526,11 @@ const completeFilterDefinitionMapWithSpecialKeys = (
     });
   }
   if (type === ENTITY_TYPE_DRAFT_WORKSPACE) {
-    filterDefinitionsMap.set(WORKFLOW_INSTANCE_STATUS_FILTER, {
-      filterKey: WORKFLOW_INSTANCE_STATUS_FILTER,
+    filterDefinitionsMap.set(WORKFLOW_FILTER, {
+      filterKey: WORKFLOW_FILTER,
       type: 'id',
       label: 'Workflow status',
-      multiple: true,
+      multiple: false,
       subEntityTypes,
       elementsForFilterValuesSearch: [ENTITY_TYPE_STATUS_TEMPLATE],
     });
@@ -485,7 +549,7 @@ const completeFilterDefinitionMapWithSpecialKeys = (
       type: 'filters',
       label: 'Dynamic from',
       multiple: false,
-      elementsForFilterValuesSearch: ['Stix-Core-Object'],
+      elementsForFilterValuesSearch: [ABSTRACT_STIX_CORE_OBJECT],
       subEntityTypes: [],
     });
     filterDefinitionsMap.set(RELATION_DYNAMIC_TO_FILTER, {
@@ -493,7 +557,7 @@ const completeFilterDefinitionMapWithSpecialKeys = (
       type: 'filters',
       label: 'Dynamic to',
       multiple: false,
-      elementsForFilterValuesSearch: ['Stix-Core-Object'],
+      elementsForFilterValuesSearch: [ABSTRACT_STIX_CORE_OBJECT],
       subEntityTypes: [],
     });
   }
@@ -510,14 +574,14 @@ const handleRemoveSpecialKeysFromFilterDefinitionsMap = (filterDefinitionsMap: M
   }
 };
 
-const completeFilterDefinitionsMapForTypeAndSubtypes = (filterDefinitionsMap: Map<string, FilterDefinition>, type: string) => {
+const completeFilterDefinitionsMapForTypeAndSubtypes = async (context: AuthContext, user: AuthUser, filterDefinitionsMap: Map<string, FilterDefinition>, type: string) => {
   const subTypes = schemaTypesDefinition.hasChildren(type) ? schemaTypesDefinition.get(type) : []; // fetch the subtypes
   completeFilterDefinitionMapForType(filterDefinitionsMap, type, subTypes); // add attributes and relations refs of type
-  completeFilterDefinitionMapWithSpecialKeys(type, filterDefinitionsMap, subTypes.concat([type])); // add or remove some special keys
+  await completeFilterDefinitionMapWithSpecialKeys(context, user, type, filterDefinitionsMap, subTypes.concat([type])); // add or remove some special keys
   if (subTypes.length > 0) { // handle the filter definitions of the subtypes
-    subTypes.forEach((subType) => {
-      completeFilterDefinitionsMapForTypeAndSubtypes(filterDefinitionsMap, subType);
-    });
+    for (const subType of subTypes) {
+      await completeFilterDefinitionsMapForTypeAndSubtypes(context, user, filterDefinitionsMap, subType);
+    }
   }
 };
 
@@ -528,12 +592,12 @@ export const generateFilterKeysSchema = async () => {
   const isNotEnterpriseEdition = !isEnterpriseEditionFromSettings(settings);
   // A. build filterKeysSchema map for each entity type
   const registeredTypes = schemaAttributesDefinition.getRegisteredTypes();
-  registeredTypes.forEach((type) => {
+  for (const type of registeredTypes) {
     const filterDefinitionsMap: Map<string, FilterDefinition> = new Map(); // map that will contain the filterKeys schema for the entity type
-    completeFilterDefinitionsMapForTypeAndSubtypes(filterDefinitionsMap, type);
+    await completeFilterDefinitionsMapForTypeAndSubtypes(context, SYSTEM_USER, filterDefinitionsMap, type);
     handleRemoveSpecialKeysFromFilterDefinitionsMap(filterDefinitionsMap, type, isNotEnterpriseEdition);
     filterKeysSchema.set(type, filterDefinitionsMap);
-  });
+  }
   // B. add special types
   // connectedToId special key (for instance triggers)
   filterKeysSchema.set('Instance', new Map([[CONNECTED_TO_INSTANCE_FILTER, {

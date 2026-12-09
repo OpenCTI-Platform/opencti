@@ -9,7 +9,6 @@ import {
   READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED,
 } from './utils';
 import {
-  computeQueryIndices,
   elAggregationNestedTermsWithFilter,
   elAggregationsList,
   elCount,
@@ -22,7 +21,8 @@ import {
   UNIMPACTED_ENTITIES_ROLE,
   type ElFindByIdsOpts,
 } from './engine';
-import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_OBJECT, ABSTRACT_STIX_RELATIONSHIP, buildRefRelationKey } from '../schema/general';
+import { computeQueryIndices } from './engine-indices';
+import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_OBJECT, ABSTRACT_STIX_RELATIONSHIP, buildRefRelationKey, isAbstract } from '../schema/general';
 import type { AuthContext, AuthUser } from '../types/user';
 import type { BasicStoreBase, BasicStoreCommon, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicConnection, StoreProxyRelation } from '../types/store';
 import { FunctionalError, UnsupportedError } from '../config/errors';
@@ -50,6 +50,8 @@ export interface FiltersWithNested extends Filter {
     operator?: FilterOperator;
     mode?: FilterMode;
   }>;
+  // Match the documents having no nested element satisfying all the nested filters
+  negateNested?: boolean;
 }
 
 export interface FilterGroupWithNested extends FilterGroup {
@@ -71,6 +73,13 @@ export interface ListFilter<T extends BasicStoreCommon> {
   noFiltersChecking?: boolean;
   noRegardingOfFilterIdsCheck?: boolean;
   callback?: (result: Array<T>) => Promise<boolean | void>;
+  /**
+   * Trusted, internal-only raw Painless script clauses (ANDed with the rest of the query).
+   * MUST NEVER be populated from user/GraphQL/JSON input: it bypasses the filter grammar
+   * entirely (no key/operator validation, no isFilterFormatCorrect gate). Only set this from
+   * hardcoded backend TS code (e.g. report.js orphan-object detection).
+   */
+  internalScriptFilters?: string[];
 }
 
 // entities
@@ -133,7 +142,18 @@ export interface RelationOptions<T extends BasicStoreCommon> extends RelationFil
   includeDeletedInDraft?: boolean | null;
 }
 
-export const buildAggregationFilter = <T extends BasicStoreCommon>(args: RelationFilters<T>) => {
+// The role of a connection is always `<relationship type>_from` or `<relationship type>_to`.
+// When every relationship type is concrete, filter on the exact roles: a leading wildcard
+// makes the search engine enumerate the role terms of every segment.
+export const buildConnectionRoleFilter = (relationshipTypes: string | Array<string> | undefined | null, side: 'from' | 'to') => {
+  const types = !relationshipTypes ? [] : (Array.isArray(relationshipTypes) ? relationshipTypes : [relationshipTypes]);
+  if (types.length > 0 && types.every((type) => !isAbstract(type))) {
+    return { key: 'role', values: types.map((type) => `${type}_${side}`) };
+  }
+  return { key: 'role', values: [`*_${side}`], operator: FilterOperator.Wildcard };
+};
+
+export const buildAggregationFilter = <T extends BasicStoreCommon>(relationshipTypes: string | Array<string> | undefined | null, args: RelationFilters<T>) => {
   const { fromOrToId = [], isTo = null } = args;
   const { fromId, fromRole, fromTypes = [] } = args;
   const { toId, toRole, toTypes = [] } = args;
@@ -155,7 +175,7 @@ export const buildAggregationFilter = <T extends BasicStoreCommon>(args: Relatio
     if (fromRole) {
       nestedFrom.push({ key: 'role', values: [fromRole] });
     } else {
-      nestedFrom.push({ key: 'role', values: ['*_from'], operator: 'wildcard' });
+      nestedFrom.push(buildConnectionRoleFilter(relationshipTypes, 'from'));
     }
     filtersContent.push({ key: 'connections', nested: nestedFrom });
   }
@@ -170,7 +190,7 @@ export const buildAggregationFilter = <T extends BasicStoreCommon>(args: Relatio
     if (toRole) {
       nestedTo.push({ key: 'role', values: [toRole] });
     } else {
-      nestedTo.push({ key: 'role', values: ['*_to'], operator: 'wildcard' });
+      nestedTo.push(buildConnectionRoleFilter(relationshipTypes, 'to'));
     }
     filtersContent.push({ key: 'connections', nested: nestedTo });
   }
@@ -317,7 +337,7 @@ export const fullRelationsList = async <T extends BasicStoreRelation>(context: A
 
 export const buildAggregationRelationFilter = <T extends BasicStoreCommon>(relationshipTypes: string | Array<string>, args: RelationFilters<T>) => {
   const searchOptions = buildRelationsFilter(relationshipTypes, args);
-  const aggregationOptions = buildAggregationFilter(args);
+  const aggregationOptions = buildAggregationFilter(relationshipTypes, args);
   return { ...args, searchOptions, aggregationOptions };
 };
 
@@ -347,7 +367,7 @@ export const fullEntitiesThoughAggregationConnection = async (context: AuthConte
   const nodeElements = values
     .sort((a: { value: string; label: string }, b: { value: string; label: string }) => a.label.localeCompare(b.label))
     .map((val: { value: string; label: string }) => ({ node: { id: val.value, name: val.label, entity_type: type } }));
-  return buildPagination(0, null, nodeElements, nodeElements.length);
+  return buildPagination<Pick<BasicStoreEntity, 'id' | 'name' | 'entity_type'>>(0, null, nodeElements, nodeElements.length);
 };
 
 export const fullEntitiesList = async <T extends BasicStoreEntity>(
@@ -387,7 +407,7 @@ export const fullEntitiesListThroughRelations = async <T extends BasicStoreCommo
     values: [],
     nested: [
       { key: 'internal_id', values: fromOrToIds },
-      { key: 'role', values: [`*_${relation.sourceSide}`], operator: FilterOperator.Wildcard },
+      buildConnectionRoleFilter(type, relation.sourceSide),
     ],
   };
   // Filter the other side of the relation to have expected toEntityType
@@ -396,7 +416,7 @@ export const fullEntitiesListThroughRelations = async <T extends BasicStoreCommo
     values: [],
     nested: [
       { key: 'types', values: Array.isArray(fromOrToType) ? fromOrToType : [fromOrToType] },
-      { key: 'role', values: [`*_${opposite}`], operator: FilterOperator.Wildcard },
+      buildConnectionRoleFilter(type, opposite),
     ],
   };
   const filters: FilterGroupWithNested = {
@@ -546,6 +566,32 @@ export const loadEntityThroughRelationsPaginated = async <T extends BasicStoreEn
   const args = { first: 1 };
   const pagination = await pageRegardingEntitiesConnection<T>(context, user, connectedEntityId, relationType, entityType, reverse_relation, args);
   return pagination.edges[0]?.node;
+};
+
+export const batchEntitiesThroughRelations = async <T extends BasicStoreEntity>(
+  context: AuthContext,
+  user: AuthUser,
+  targetIds: string[],
+  relationType: string,
+  fromType: string,
+): Promise<BasicConnection<T>[]> => {
+  const relations: { fromId: string; toId: string }[] = [];
+  await fullRelationsList<BasicStoreRelation>(context, user, relationType, {
+    toId: targetIds,
+    fromTypes: [fromType],
+    baseData: true,
+    callback: async (page) => {
+      page.forEach((relation) => relations.push({ fromId: relation.fromId, toId: relation.toId }));
+    },
+  });
+  const entitiesById = await internalFindByIdsMapped<T>(context, user, R.uniq(relations.map((relation) => relation.fromId)), { type: fromType });
+  const relationsByTargetId = R.groupBy((relation) => relation.toId, relations);
+  return targetIds.map((id) => {
+    const nodes = (relationsByTargetId[id] ?? [])
+      .map((relation) => entitiesById[relation.fromId])
+      .filter((node): node is T => !!node);
+    return buildPagination(0, null, nodes.map((node) => ({ node })), nodes.length);
+  });
 };
 
 export const countAllThings = async <T extends BasicStoreCommon>(context: AuthContext, user: AuthUser, args: ListFilter<T> = {}) => {

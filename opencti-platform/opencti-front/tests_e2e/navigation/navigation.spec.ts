@@ -22,6 +22,7 @@ import DataRelationshipsPage from 'tests_e2e/model/dataRelationships.pageModel';
 import SettingsActivityPage from 'tests_e2e/model/settingsActivity.pageModel';
 import { expect, test } from '../fixtures/baseFixtures';
 import LeftBarPage from '../model/menu/leftBar.pageModel';
+import TopBarPage from '../model/menu/topBar.pageModel';
 import ReportPage from '../model/report.pageModel';
 import ReportDetailsPage from '../model/reportDetails.pageModel';
 import ContainerObservablesPage from '../model/containerObservables.pageModel';
@@ -170,7 +171,7 @@ const navigateMalwareAnalyses = async (page: Page) => {
   await page.getByLabel('relationships', { exact: true }).click();
   await expect(page.getByRole('link', { name: 'related to Malware Spelevo EK' })).toBeVisible();
   await page.getByLabel('entities', { exact: true }).click();
-  await expect(page.getByRole('link', { name: 'Malware Spelevo EK - admin covid-19' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Malware Spelevo EK - admin COVID-19' })).toBeVisible();
 
   // -- Content
   await malwareAnalysesDetailsPage.tabs.goToContentTab();
@@ -207,7 +208,7 @@ const navigateGroupings = async (page: Page) => {
   await groupingsDetailsPage.tabs.goToKnowledgeTab();
   await expect(page.getByTestId('groupings-knowledge')).toBeVisible();
   await page.getByLabel('Correlation view').click();
-  await page.getByLabel('Tactics matrix view').click();
+  await page.getByLabel('Matrix view').click();
   await page.getByLabel('Graph view').click();
 
   // -- Content
@@ -267,7 +268,7 @@ const navigateReports = async (page: Page) => {
   await expect(page.getByTestId('report-knowledge')).toBeVisible();
   await page.getByLabel('TimeLine view').click();
   await page.getByLabel('Correlation view').click();
-  await page.getByLabel('Tactics matrix view').click();
+  await page.getByLabel('Matrix view').click();
   await page.getByLabel('Graph view').click();
 
   // -- Content
@@ -318,7 +319,7 @@ const navigateIncidentResponse = async (page: Page) => {
   await expect(page.getByTestId('incident-response-knowledge')).toBeVisible();
   await page.getByLabel('TimeLine view').click();
   await page.getByLabel('Correlation view').click();
-  await page.getByLabel('Tactics matrix view').click();
+  await page.getByLabel('Matrix view').click();
   await page.getByLabel('Graph view').click();
 
   // -- Content
@@ -369,7 +370,7 @@ const navigateRfi = async (page: Page) => {
   await expect(page.getByTestId('case-rfi-knowledge')).toBeVisible();
   await page.getByLabel('TimeLine view').click();
   await page.getByLabel('Correlation view').click();
-  await page.getByLabel('Tactics matrix view').click();
+  await page.getByLabel('Matrix view').click();
   await page.getByLabel('Graph view').click();
 
   // -- Content
@@ -420,7 +421,7 @@ const navigateRft = async (page: Page) => {
   await expect(page.getByTestId('case-rft-knowledge')).toBeVisible();
   await page.getByLabel('TimeLine view').click();
   await page.getByLabel('Correlation view').click();
-  await page.getByLabel('Tactics matrix view').click();
+  await page.getByLabel('Matrix view').click();
   await page.getByLabel('Graph view').click();
 
   // -- Content
@@ -1638,6 +1639,45 @@ const navigateDataManagement = async (page: Page) => {
   await expect(dataManagementPage.getPage()).toBeVisible();
 };
 
+// The top bar links live outside the left menu, so the left-menu tour above never
+// exercises them: #18321 shipped a bell link that matched no route and rendered an
+// empty page. Each check asserts the page actually rendered, not only the URL.
+// Lists sync their filters and sort into the query string, so URL checks stop at the path.
+const navigateTopBar = async (page: Page) => {
+  const topBarPage = new TopBarPage(page);
+  const leftBarPage = new LeftBarPage(page);
+
+  await topBarPage.clickOnIconLink('Notification Center');
+  await expect(page).toHaveURL(/\/dashboard\/profile\/notifications(\?|$)/);
+  await leftBarPage.expectBreadcrumb('Notifications', 'Alerts');
+
+  await page.getByTestId('notifications-tab-triggers').click();
+  await expect(page).toHaveURL(/\/dashboard\/profile\/notifications\/triggers(\?|$)/);
+  await leftBarPage.expectBreadcrumb('Notifications', 'Triggers');
+
+  await topBarPage.clickOnIconLink('News Feed');
+  await expect(page).toHaveURL(/\/dashboard\/news-feed(\?|$)/);
+  await leftBarPage.expectBreadcrumb('XTM Hub News Feed');
+
+  await topBarPage.openProfileMenu();
+  await topBarPage.clickOnProfileMenuItem('Profile');
+  await expect(page).toHaveURL(/\/dashboard\/profile\/me(\?|$)/);
+  await expect(page.getByText('User experience', { exact: true })).toBeVisible();
+
+  // Paths from before the news feed page extraction (#18150) must keep working.
+  await page.goto('/dashboard/profile/notifications/alerts');
+  await expect(page).toHaveURL(/\/dashboard\/profile\/notifications(\?|$)/);
+  await leftBarPage.expectBreadcrumb('Notifications', 'Alerts');
+
+  await page.goto('/dashboard/profile/triggers');
+  await expect(page).toHaveURL(/\/dashboard\/profile\/notifications\/triggers(\?|$)/);
+  await leftBarPage.expectBreadcrumb('Notifications', 'Triggers');
+
+  await page.goto('/dashboard/profile/notifications/news-feed');
+  await expect(page).toHaveURL(/\/dashboard\/news-feed(\?|$)/);
+  await leftBarPage.expectBreadcrumb('XTM Hub News Feed');
+};
+
 const navigateTrash = async (page: Page) => {
   const trashPage = new TrashPage(page);
   await trashPage.navigateFromMenu();
@@ -1866,6 +1906,9 @@ const navigateAllMenu = async (page: Page) => {
   await leftBarPage.expectBreadcrumb('Investigations');
 };
 
+// Tests are independent and slow (35-53 s each): let `--shard` spread them across shards.
+test.describe.configure({ mode: 'parallel' });
+
 test.describe('Navigation available on CE', { tag: ['@ce'] }, () => {
   test('Check navigation on all pages', async ({ page }) => {
     await page.goto('/');
@@ -1990,6 +2033,11 @@ test.describe('Navigation available on CE', { tag: ['@ce'] }, () => {
     const leftBarPage = new LeftBarPage(page);
     await leftBarPage.open();
     await navigateTrash(page);
+  });
+
+  test('Check navigation on top bar', async ({ page }) => {
+    await page.goto('/');
+    await navigateTopBar(page);
   });
 });
 

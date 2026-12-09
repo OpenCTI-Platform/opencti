@@ -5,6 +5,7 @@ import { generateInternalId, generateStandardId } from '../schema/identifier';
 import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { now } from '../utils/format';
 import {
+  isBypassUser,
   isOnlyOrgaAdmin,
   isUserHasCapability,
   KNOWLEDGE_KNASKIMPORT,
@@ -17,7 +18,7 @@ import {
 import { isKnowledge, KNOWLEDGE_UPDATE } from '../schema/general';
 import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
 import { elIndex } from '../database/engine';
-import { INDEX_INTERNAL_OBJECTS } from '../database/utils';
+import { INDEX_INTERNAL_OBJECTS, isNotEmptyField } from '../database/utils';
 import { ENTITY_TYPE_NOTIFICATION } from '../modules/notification/notification-types';
 import { publishUserAction } from '../listener/UserActionListener';
 import { internalFindByIds, pageEntitiesConnection, storeLoadById } from '../database/middleware-loader';
@@ -31,8 +32,10 @@ import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../modules/draftWorkspace/draftWork
 import { ENTITY_TYPE_PLAYBOOK } from '../modules/playbook/playbook-types';
 import { TYPE_FILTER, USER_ID_FILTER } from '../utils/filtering/filtering-constants';
 import { createWork } from './work';
+import { validateEnrichmentInvestigation } from '../modules/workspace/investigation-enrichment';
 import { getBestBackgroundConnectorId } from '../database/rabbitmq';
 import { addUserBackgroundTaskCount } from '../manager/telemetryManager';
+import { COMMENT_MAX_LENGTH } from '../modules/workflow/types/workflow-types';
 
 export const TASK_TYPE_QUERY = 'QUERY';
 export const TASK_TYPE_RULE = 'RULE';
@@ -62,13 +65,125 @@ export const ACTION_TYPE_RULE_APPLY = 'RULE_APPLY';
 export const ACTION_TYPE_RULE_CLEAR = 'RULE_CLEAR';
 export const ACTION_TYPE_RULE_ELEMENT_RESCAN = 'RULE_ELEMENT_RESCAN';
 export const ACTION_TYPE_ENROLL_PLAYBOOK = 'ENROLL_PLAYBOOK';
+export const ACTION_TYPE_REMOVE_CUSTOM_FIELD_VALUES = 'REMOVE_CUSTOM_FIELD_VALUES';
+export const ACTION_TYPE_ADD_RELATED_COVERED_ENTITIES = 'ADD_RELATED_COVERED_ENTITIES';
+// Internal routing types, never sent by clients: derived from a REPLACE on the workflow status field
+export const ACTION_TYPE_WORKFLOW_BYPASS = 'WORKFLOW_BYPASS';
+export const ACTION_TYPE_WORKFLOW_TRANSITION = 'WORKFLOW_TRANSITION';
+
+const isWorkflowStatusAction = (action) => {
+  return action.type === ACTION_TYPE_REPLACE && action.context?.field === 'x_opencti_workflow_id';
+};
+// Real transition triggered by its event name, only applied to elements in an eligible state
+export const isWorkflowTransitionAction = (action) => {
+  return isWorkflowStatusAction(action) && isNotEmptyField(action.context?.options?.eventName);
+};
+// Forced status change through the workflow engine, with or without the onExit/onEnter actions
+export const isWorkflowBypassAction = (action) => {
+  return isWorkflowStatusAction(action) && !isWorkflowTransitionAction(action)
+    && typeof action.context?.options?.applyTransitionActions === 'boolean';
+};
 
 const isDeleteRestrictedAction = ({ type }) => {
   return type === ACTION_TYPE_DELETE || type === ACTION_TYPE_RESTORE || type === ACTION_TYPE_COMPLETE_DELETE;
 };
 const areParentTypesKnowledge = (parentTypes) => parentTypes && parentTypes.flat().every((type) => isKnowledge(type));
 
-// check a user has the right to create a list or a query background task
+// A direct status change is only refused on types that have a published workflow. A target type covers such a
+// type when it is that type or one of its parent (abstract) types. Fails closed when no target type is known.
+const allTargetsWithoutWorkflow = async (context, user, targetTypes) => {
+  if (targetTypes.length === 0) {
+    return false;
+  }
+  // Dynamic import: workflow-domain imports this module
+  const { listTypesWithPublishedWorkflow } = await import('../modules/workflow/domain/workflow-domain');
+  const workflowTypes = await listTypesWithPublishedWorkflow(context, user);
+  // `entity_type` filter values are matched case-insensitively (`report` reaches Reports)
+  const coversWorkflowType = (targetType) => workflowTypes.some((workflowType) => [workflowType, ...getParentTypes(workflowType)]
+    .some((type) => type.toLowerCase() === targetType.toLowerCase()));
+  return !targetTypes.some(coversWorkflowType);
+};
+
+// A type and its parent (abstract) types, lowercased. An unknown type (a lowercase filter value) only matches itself.
+const typeAndParents = (type) => {
+  let parents = [];
+  try {
+    parents = getParentTypes(type);
+  } catch {
+    // Unknown type: no parent to match
+  }
+  return [type, ...parents].map((name) => name.toLowerCase());
+};
+
+// In `and` mode, a type of one bound is reached only when every other bound names it or one of its parents.
+// `[Container, Malware]` and `[Malware, Report]` give `[Malware, Report]`, `[Stix-Domain-Object]` and `[Malware]` give `[Malware]`.
+const intersectBounds = (bounds) => uniq(bounds.flatMap((bound, index) => bound.filter((type) => {
+  const covering = typeAndParents(type);
+  return bounds.every((other, otherIndex) => otherIndex === index || other.some((otherType) => covering.includes(otherType.toLowerCase())));
+})));
+
+// Entity types a query task can reach, read from its `entity_type eq` filters, nested groups included.
+// In `and` mode, the bounds intersect through parent types (see intersectBounds).
+// In `or` mode, the group is only bounded when every member is: their bounds add up.
+// Any other shape (no type filter, `not_eq`, `or` with other filters) returns no type, so the caller fails closed.
+const resolveQueryTargetTypes = (filterGroup) => {
+  if (!filterGroup) {
+    return [];
+  }
+  const filters = filterGroup.filters ?? [];
+  const typeFilters = findFiltersFromKey(filters, TYPE_FILTER).filter((filter) => (filter.operator ?? 'eq') === 'eq');
+  const subGroupBounds = (filterGroup.filterGroups ?? []).map(resolveQueryTargetTypes);
+  const bounds = [...typeFilters.map((filter) => filter.values ?? []), ...subGroupBounds].filter((bound) => bound.length > 0);
+  if (bounds.length === 0) {
+    return [];
+  }
+  if (filterGroup.mode === FilterMode.And) {
+    return intersectBounds(bounds);
+  }
+  const everyMemberBounded = typeFilters.length === filters.length && typeFilters.every((filter) => (filter.values ?? []).length > 0)
+    && subGroupBounds.every((bound) => bound.length > 0);
+  return everyMemberBounded ? bounds.flat() : [];
+};
+
+const checkWorkflowActionsValidity = async (context, user, actions, resolveTargetTypes) => {
+  // An empty event name must not fall back to a plain replace, which would clear the status
+  if (actions.some((a) => isWorkflowStatusAction(a) && a.context.options && 'eventName' in a.context.options && !isWorkflowTransitionAction(a))) {
+    throw FunctionalError('A workflow transition action requires an event name');
+  }
+  // With a published workflow, a status only changes through a transition, unless the user can bypass it
+  // (drafts have no workflow, and types without a published workflow keep the free status change)
+  const hasDirectStatusAction = actions.some((a) => a.context?.field === 'x_opencti_workflow_id' && !isWorkflowTransitionAction(a));
+  if (hasDirectStatusAction && !getDraftContext(context, user) && !isBypassUser(user)) {
+    const targetTypes = uniq(await resolveTargetTypes());
+    if (!(await allTargetsWithoutWorkflow(context, user, targetTypes))) {
+      throw ForbiddenAccess();
+    }
+  }
+  const hasBypassAction = actions.some((a) => isWorkflowBypassAction(a));
+  const hasTransitionAction = actions.some((a) => isWorkflowTransitionAction(a));
+  if (!hasBypassAction && !hasTransitionAction) {
+    return;
+  }
+  if (getDraftContext(context, user)) {
+    throw FunctionalError('Cannot change workflow status in draft');
+  }
+  if (actions.filter((a) => a.context?.field === 'x_opencti_workflow_id').length > 1) {
+    throw FunctionalError('A single task cannot perform several actions on the workflow status');
+  }
+  if (hasBypassAction && !isBypassUser(user)) {
+    throw ForbiddenAccess();
+  }
+  if (actions.some((a) => isWorkflowBypassAction(a) && (a.context.values?.length !== 1 || !isNotEmptyField(a.context.values[0])))) {
+    throw FunctionalError('A workflow status action requires exactly one target status');
+  }
+  if (actions.some((a) => isWorkflowTransitionAction(a) && (a.context.options.comment?.trim().length ?? 0) > COMMENT_MAX_LENGTH)) {
+    throw FunctionalError(`Comment exceeds maximum allowed length of ${COMMENT_MAX_LENGTH} characters.`);
+  }
+};
+
+/**
+ * Check a user has the right to create a list or a query background task.
+ */
 export const checkActionValidity = async (context, user, input, scope, taskType) => {
   const { actions, filters: baseFilterString, ids } = input;
   // check actions validity
@@ -80,8 +195,19 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
   if (severalReplaceOnSameKey || replaceAndOtherActionOnSameKey) {
     throw FunctionalError('A single task cannot perform several actions on the same field if one action is a replace.', { data: replaceActionsFields });
   }
-  // check rights
   const baseFilterObject = baseFilterString ? JSON.parse(baseFilterString) : undefined;
+  const resolveTargetTypes = async () => {
+    if (taskType === TASK_TYPE_LIST) {
+      const objects = await internalFindByIds(context, user, ids, { includeDeletedInDraft: true });
+      return objects.map((o) => o?.entity_type).filter(Boolean);
+    }
+    return resolveQueryTargetTypes(isFilterGroupNotEmpty(baseFilterObject) ? baseFilterObject : undefined);
+  };
+  await checkWorkflowActionsValidity(context, user, actions, resolveTargetTypes);
+  // check rights
+  if (taskType === TASK_TYPE_QUERY && !isFilterGroupNotEmpty(baseFilterObject)) {
+    throw FunctionalError('A background task of type query should have at least one filter.');
+  }
   const filters = isFilterGroupNotEmpty(baseFilterObject)
     ? (baseFilterObject?.filters ?? [])
     : [];
@@ -114,7 +240,16 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
         throw ForbiddenAccess();
       }
     }
-    // 2.4. Check the targeted entities are of type Knowledge
+    // 2.4. If enrichment is linked to an investigation, the user must be allowed to enrich and to edit the investigation
+    const enrichmentInvestigationIds = uniq(
+      actions
+        .filter((a) => a.type === ACTION_TYPE_ENRICHMENT && a.context?.options?.investigationId) // Keep only enrichment with investigation ID
+        .map((a) => a.context.options.investigationId), // Then keep only the investigation ID
+    );
+    for (let index = 0; index < enrichmentInvestigationIds.length; index += 1) {
+      await validateEnrichmentInvestigation(context, user, enrichmentInvestigationIds[index]);
+    }
+    // 2.5. Check the targeted entities are of type Knowledge
     if (taskType === TASK_TYPE_QUERY) {
       const acceptedInternalTypes = entityTypeFiltersValues.every((type) => type === ENTITY_TYPE_DELETE_OPERATION || type === ENTITY_TYPE_DRAFT_WORKSPACE);
       const parentTypes = entityTypeFiltersValues.map((n) => getParentTypes(n));

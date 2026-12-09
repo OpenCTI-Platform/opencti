@@ -10,10 +10,19 @@ import {
   getWorkflowPublishedVersionId,
 } from '../../../src/modules/workflow/domain/workflow-domain';
 import { reportWorkflowAsyncActionResult } from '../../../src/modules/workflow/domain/workflow-async-completion';
+import { readFileSync } from 'node:fs';
+import { makeExecutableSchema } from '@graphql-tools/schema';
+import { graphql } from 'graphql';
+import { authDirectiveBuilder } from '../../../src/graphql/authDirective';
+import type { BasicWorkflowStatus } from '../../../src/types/store';
+import { StatusScope } from '../../../src/generated/graphql';
 
 // Mock all workflow domain functions
 vi.mock('../../../src/modules/workflow/domain/workflow-domain', () => ({
   getWorkflowDefinition: vi.fn(),
+  attachWorkflowStatusIds: vi.fn(),
+  hasPublishedWorkflowDefinition: vi.fn(),
+  getWorkflowMigrationPreview: vi.fn(),
   getWorkflowInstance: vi.fn(),
   getAllowedTransitions: vi.fn(),
   setWorkflowDefinition: vi.fn(),
@@ -23,6 +32,8 @@ vi.mock('../../../src/modules/workflow/domain/workflow-domain', () => ({
   triggerWorkflowEvent: vi.fn(),
   clearWorkflowPendingState: vi.fn(),
   getWorkflowPublishedVersionId: vi.fn(),
+  setWorkflowStatus: vi.fn(),
+  getWorkflowBypassStatuses: vi.fn(),
 }));
 
 vi.mock('../../../src/modules/workflow/domain/workflow-async-completion', () => ({
@@ -33,6 +44,149 @@ const mockContext = { user: { id: 'user-id' } } as any;
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe('Workflow bypass API', () => {
+  const schema = () => authDirectiveBuilder('auth').authDirectiveTransformer(makeExecutableSchema({
+    typeDefs: [
+      `
+        enum Capabilities { BYPASS KNOWLEDGE KNOWLEDGE_KNUPDATE SETTINGS_SETCUSTOMIZATION SETTINGS AUTOMATION_AUTMANAGE }
+        directive @auth(for: [Capabilities!]!, forDraft: [Capabilities!], and: Boolean) on FIELD_DEFINITION | OBJECT
+        directive @public on FIELD_DEFINITION
+        directive @ff(flags: [String!]!, softFail: Boolean = false, defaultValue: String = null) on FIELD_DEFINITION
+        enum StatusScope { GLOBAL REQUEST_ACCESS }
+        scalar JSON
+        scalar DateTime
+        scalar BasicObject
+        type Status { id: ID! }
+        type EntitySetting { id: ID! }
+        type DraftWorkspace { id: ID! }
+        type Query { health: Boolean @public }
+        type Mutation { health: Boolean @public }
+      `,
+      readFileSync(new URL('../../../src/modules/workflow/api/workflow.graphql', import.meta.url), 'utf8'),
+    ],
+    resolvers: { Query: workflowResolvers.Query, Mutation: workflowResolvers.Mutation },
+  }));
+
+  it.each([
+    ['mutation { setWorkflowStatus(entityId: "entity-id", targetStatusId: "status-id", applyTransitionActions: false) { success } }', 'setWorkflowStatus'],
+    ['{ workflowBypassStatuses(entityId: "entity-id") { status { id } onExit { type } onEnter { type } requiresShareOrganizationInput requiresUnshareOrganizationInput } }', 'workflowBypassStatuses'],
+  ])('requires actual BYPASS through the schema for %s', async (source, field) => {
+    vi.mocked(workflowDomain.setWorkflowStatus).mockResolvedValue({ success: true });
+    const statuses = [{ status: { id: 'status-id' } as BasicWorkflowStatus, onExit: [], onEnter: [], requiresShareOrganizationInput: true, requiresUnshareOrganizationInput: false }];
+    vi.mocked(workflowDomain.getWorkflowBypassStatuses).mockResolvedValue(statuses);
+    const executableSchema = schema();
+    const denied = await graphql({ schema: executableSchema, source, contextValue: { user: { id: 'editor', capabilities: [{ name: 'KNOWLEDGE_KNUPDATE' }] } } });
+    expect(denied.errors?.[0].message).toBe('You are not allowed to do this.');
+    expect(workflowDomain.setWorkflowStatus).not.toHaveBeenCalled();
+    expect(workflowDomain.getWorkflowBypassStatuses).not.toHaveBeenCalled();
+    const allowed = await graphql({ schema: executableSchema, source, contextValue: { user: { id: 'admin', capabilities: [{ name: 'BYPASS' }] } } });
+    expect(allowed.errors).toBeUndefined();
+    expect(allowed.data?.[field]).toEqual(field === 'setWorkflowStatus' ? { success: true } : statuses);
+  });
+
+  it('forwards bypass options, normalized comment and runtime params', async () => {
+    const runtimeParams = { shareOrganizationIds: ['org-id'] };
+    await workflowResolvers.Mutation.setWorkflowStatus({}, { entityId: 'entity-id', targetStatusId: 'status-id', applyTransitionActions: true, comment: '  override  ', runtimeParams }, mockContext);
+    expect(workflowDomain.setWorkflowStatus).toHaveBeenCalledWith(mockContext, mockContext.user, 'entity-id', 'status-id', true, 'override', runtimeParams);
+  });
+
+  it('rejects oversized bypass comments before invoking the domain', () => {
+    expect(() => workflowResolvers.Mutation.setWorkflowStatus({}, { entityId: 'entity-id', targetStatusId: 'status-id', applyTransitionActions: false, comment: 'a'.repeat(1001) }, mockContext)).toThrow('1000');
+    expect(workflowDomain.setWorkflowStatus).not.toHaveBeenCalled();
+  });
+});
+
+describe('Workflow definition GraphQL contract', () => {
+  it('returns the request access outcome of a serialized state', async () => {
+    const schema = makeExecutableSchema({
+      typeDefs: [
+        `
+          enum Capabilities { BYPASS KNOWLEDGE KNOWLEDGE_KNUPDATE SETTINGS_SETCUSTOMIZATION SETTINGS AUTOMATION_AUTMANAGE }
+          directive @auth(for: [Capabilities!]!, forDraft: [Capabilities!], and: Boolean) on FIELD_DEFINITION | OBJECT
+          directive @public on FIELD_DEFINITION
+          directive @ff(flags: [String!]!, softFail: Boolean = false, defaultValue: String = null) on FIELD_DEFINITION
+          enum StatusScope { GLOBAL REQUEST_ACCESS }
+          scalar JSON
+          scalar DateTime
+          scalar BasicObject
+          type Status { id: ID! }
+          type EntitySetting { id: ID! }
+          type DraftWorkspace { id: ID! }
+          type Query { health: Boolean @public }
+          type Mutation { health: Boolean @public }
+        `,
+        readFileSync(new URL('../../../src/modules/workflow/api/workflow.graphql', import.meta.url), 'utf8'),
+      ],
+      resolvers: { Query: workflowResolvers.Query },
+    });
+    vi.mocked(workflowDomain.getWorkflowDefinition).mockResolvedValue({
+      id: 'definition-id',
+      name: 'Request access',
+      initialState: 'new',
+      states: [{ statusId: 'new' }, { statusId: 'approved', requestAccessOutcome: 'APPROVED' }],
+      transitions: [],
+    } as any);
+    vi.mocked(workflowDomain.attachWorkflowStatusIds).mockImplementation(async (_context, _user, _entityType, definition) => definition);
+    const result = await graphql({
+      schema: authDirectiveBuilder('auth').authDirectiveTransformer(schema),
+      source: '{ workflowDefinition(entityType: "Case-Rfi", scope: REQUEST_ACCESS) { states { statusId requestAccessOutcome } } }',
+      contextValue: { user: { id: 'admin', capabilities: [{ name: 'SETTINGS_SETCUSTOMIZATION' }] } },
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.workflowDefinition).toEqual({
+      states: [
+        { statusId: 'new', requestAccessOutcome: null },
+        { statusId: 'approved', requestAccessOutcome: 'APPROVED' },
+      ],
+    });
+  });
+});
+
+describe('Workflow status GraphQL contract', () => {
+  it.each(['destination', 'result'])('returns mapped identity and order for %s status', async (field) => {
+    const status = { id: 'report-status-approved', template_id: 'template-approved', order: 1 };
+    const schema = makeExecutableSchema({
+      typeDefs: `
+        type Status { id: ID!, order: Int! }
+        type WorkflowTransition { toStatus: Status }
+        type WorkflowTriggerResult { status: Status }
+        type Query { destination: WorkflowTransition, result: WorkflowTriggerResult }
+      `,
+      resolvers: {
+        Query: {
+          destination: () => ({ toState: 'template-approved', toStatus: status }),
+          result: () => ({ newState: 'template-approved', instance: { currentState: 'template-approved', currentStatus: status } }),
+        },
+        WorkflowTransition: { toStatus: workflowResolvers.WorkflowTransition.toStatus },
+        WorkflowTriggerResult: { status: workflowResolvers.WorkflowTriggerResult.status },
+      },
+    });
+    const statusField = field === 'destination' ? 'toStatus' : 'status';
+    const result = await graphql({ schema, source: `{ ${field} { ${statusField} { id order } } }` });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.[field]).toEqual({ [statusField]: { id: status.id, order: 1 } });
+  });
+
+  it('returns the mapped Status identity and required order for the current state', async () => {
+    const currentStatus = { id: 'report-status-new', template_id: 'template-new', order: 0 };
+    const schema = makeExecutableSchema({
+      typeDefs: `
+        type Status { id: ID!, order: Int! }
+        type WorkflowInstance { currentStatus: Status }
+        type Report { workflowInstance: WorkflowInstance }
+        type Query { report: Report }
+      `,
+      resolvers: {
+        Query: { report: () => ({ workflowInstance: { currentState: 'template-new', currentStatus } }) },
+        WorkflowInstance: { currentStatus: workflowResolvers.WorkflowInstance.currentStatus },
+      },
+    });
+    const result = await graphql({ schema, source: '{ report { workflowInstance { currentStatus { id order } } } }' });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.report).toEqual({ workflowInstance: { currentStatus: { id: 'report-status-new', order: 0 } } });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -103,6 +257,23 @@ describe('WorkflowInstance resolver – lastHistoryEntry comment', () => {
     expect(entry!.comment).toBeUndefined();
   });
 
+  it('should skip external writes that did not change the state', () => {
+    const instance = {
+      id: 'inst-1',
+      currentState: 'reviewed',
+      allowedTransitions: [],
+      history: [
+        { state: 'reviewed', event: 'review', user_id: 'u1', timestamp: '2024-01-02T00:00:00Z', comment: 'Looks good' },
+        { state: 'reviewed', event: 'event_external_ignored', user_id: 'u2', timestamp: '2024-01-03T00:00:00Z' },
+        { state: 'reviewed', event: 'event_external_kept', user_id: 'u2', timestamp: '2024-01-04T00:00:00Z' },
+      ],
+    };
+
+    const entry = workflowResolvers.WorkflowInstance.lastHistoryEntry(instance);
+    expect(entry!.event).toBe('review');
+    expect(entry!.comment).toBe('Looks good');
+  });
+
   it('should return null when history is empty', () => {
     const instance = { id: 'inst-1', currentState: 'draft', allowedTransitions: [], history: [] };
     const entry = workflowResolvers.WorkflowInstance.lastHistoryEntry(instance);
@@ -137,6 +308,7 @@ describe('Mutation.triggerWorkflowEvent resolver – comment forwarding', () => 
       'review',
       'Approved for review',
       {},
+      undefined,
     );
   });
 
@@ -156,7 +328,44 @@ describe('Mutation.triggerWorkflowEvent resolver – comment forwarding', () => 
       'review',
       undefined,
       {},
+      undefined,
     );
+  });
+});
+
+describe('Mutation.triggerWorkflowEvent resolver – closing reason forwarding', () => {
+  it('should forward the closing reason to the domain function', async () => {
+    (triggerWorkflowEvent as any).mockResolvedValue({ success: true, newState: 'closed', instance: {}, entity: {} });
+
+    await workflowResolvers.Mutation.triggerWorkflowEvent(
+      {},
+      { entityId: 'entity-id', eventName: 'close', closingReason: 'duplicate' },
+      mockContext,
+    );
+
+    expect(triggerWorkflowEvent).toHaveBeenCalledWith(mockContext, mockContext.user, 'entity-id', 'close', undefined, {}, 'duplicate');
+  });
+
+  it('should reject a closing reason longer than 255 characters', () => {
+    expect(() => workflowResolvers.Mutation.triggerWorkflowEvent(
+      {},
+      { entityId: 'entity-id', eventName: 'close', closingReason: 'a'.repeat(256) },
+      mockContext,
+    )).toThrow('Closing reason exceeds maximum allowed length of 255 characters.');
+    expect(triggerWorkflowEvent).not.toHaveBeenCalled();
+  });
+
+  it('should check the closing reason length after trimming', async () => {
+    (triggerWorkflowEvent as any).mockResolvedValue({ success: true, newState: 'closed', instance: {}, entity: {} });
+    const reason = 'a'.repeat(255);
+
+    await workflowResolvers.Mutation.triggerWorkflowEvent(
+      {},
+      { entityId: 'entity-id', eventName: 'close', closingReason: `  ${reason}  ` },
+      mockContext,
+    );
+
+    expect(triggerWorkflowEvent).toHaveBeenCalledWith(mockContext, mockContext.user, 'entity-id', 'close', undefined, {}, reason);
   });
 });
 
@@ -184,10 +393,11 @@ describe('Query.allowedTransitions resolver – comment field', () => {
 // ---------------------------------------------------------------------------
 
 describe('WorkflowTriggerResult resolver – status field', () => {
-  it('should return a status object derived from newState when present', () => {
-    const triggerResult = { newState: 'reviewed', instance: {}, entity: {} };
+  it('should return the mapped status of the resulting instance', () => {
+    const currentStatus = { id: 'mapped-reviewed', template_id: 'reviewed', order: 1 };
+    const triggerResult = { newState: 'reviewed', instance: { currentStatus }, entity: {} };
     const status = workflowResolvers.WorkflowTriggerResult.status(triggerResult);
-    expect(status).toEqual({ id: 'reviewed', template_id: 'reviewed' });
+    expect(status).toEqual(currentStatus);
   });
 
   it('should return null when newState is absent', () => {
@@ -227,7 +437,7 @@ describe('Mutation.triggerWorkflowEvent resolver – comment validation', () => 
     ).resolves.not.toThrow();
 
     expect(triggerWorkflowEvent).toHaveBeenCalledWith(
-      mockContext, mockContext.user, 'entity-id', 'review', exactComment, {},
+      mockContext, mockContext.user, 'entity-id', 'review', exactComment, {}, undefined,
     );
   });
 
@@ -241,7 +451,7 @@ describe('Mutation.triggerWorkflowEvent resolver – comment validation', () => 
     );
 
     expect(triggerWorkflowEvent).toHaveBeenCalledWith(
-      mockContext, mockContext.user, 'entity-id', 'review', 'trimmed comment', {},
+      mockContext, mockContext.user, 'entity-id', 'review', 'trimmed comment', {}, undefined,
     );
   });
 
@@ -255,7 +465,7 @@ describe('Mutation.triggerWorkflowEvent resolver – comment validation', () => 
     );
 
     expect(triggerWorkflowEvent).toHaveBeenCalledWith(
-      mockContext, mockContext.user, 'entity-id', 'review', undefined, {},
+      mockContext, mockContext.user, 'entity-id', 'review', undefined, {}, undefined,
     );
   });
 });
@@ -280,7 +490,9 @@ describe('workflow-resolvers', () => {
           states: [],
           transitions: [],
         };
+        const attachedDefinition = { ...mockDefinition, states: [{ statusId: 'tpl-a', workflowStatusId: 'status-a' }] };
         vi.mocked(workflowDomain.getWorkflowDefinition).mockResolvedValue(mockDefinition);
+        vi.mocked(workflowDomain.attachWorkflowStatusIds).mockResolvedValue(attachedDefinition);
 
         const result = await workflowResolvers.Query.workflowDefinition(
           {},
@@ -293,8 +505,10 @@ describe('workflow-resolvers', () => {
           mockContext.user,
           'Case',
           false,
+          StatusScope.Global,
         );
-        expect(result).toBe(mockDefinition);
+        expect(workflowDomain.attachWorkflowStatusIds).toHaveBeenCalledWith(mockContext, mockContext.user, 'Case', mockDefinition, StatusScope.Global);
+        expect(result).toBe(attachedDefinition);
       });
 
       it('should call getWorkflowDefinition with allowDraft=true when specified', async () => {
@@ -307,6 +521,7 @@ describe('workflow-resolvers', () => {
           transitions: [],
         };
         vi.mocked(workflowDomain.getWorkflowDefinition).mockResolvedValue(mockDefinition);
+        vi.mocked(workflowDomain.attachWorkflowStatusIds).mockResolvedValue(mockDefinition);
 
         const result = await workflowResolvers.Query.workflowDefinition(
           {},
@@ -319,8 +534,70 @@ describe('workflow-resolvers', () => {
           mockContext.user,
           'Incident',
           true,
+          StatusScope.Global,
         );
         expect(result).toBe(mockDefinition);
+      });
+
+      it('should return null without attaching status ids when there is no definition', async () => {
+        vi.mocked(workflowDomain.getWorkflowDefinition).mockResolvedValue(null);
+        vi.mocked(workflowDomain.attachWorkflowStatusIds).mockClear();
+
+        const result = await workflowResolvers.Query.workflowDefinition({}, { entityType: 'Case' }, mockContext);
+
+        expect(result).toBeNull();
+        expect(workflowDomain.attachWorkflowStatusIds).not.toHaveBeenCalled();
+      });
+    });
+
+    describe('workflowMigrationPreview', () => {
+      it('should shape byScope into a results array per scope', async () => {
+        vi.mocked(workflowDomain.getWorkflowMigrationPreview).mockResolvedValue({
+          byScope: {
+            GLOBAL: {
+              definition: { initialState: 't1', states: [{ statusId: 't1' }], transitions: [] },
+              diagnostics: [],
+            },
+          },
+          publishedByScope: { GLOBAL: true },
+        } as any);
+
+        const result = await workflowResolvers.Query.workflowMigrationPreview(
+          {},
+          { entityType: 'Incident' },
+          mockContext,
+        );
+
+        expect(workflowDomain.getWorkflowMigrationPreview).toHaveBeenCalledWith(
+          mockContext,
+          mockContext.user,
+          'Incident',
+        );
+        expect(result).toEqual({
+          entityType: 'Incident',
+          results: [
+            {
+              scope: 'GLOBAL',
+              initialState: 't1',
+              hasPublishedVersion: true,
+              states: [{ statusId: 't1' }],
+              transitions: [],
+              diagnostics: [],
+            },
+          ],
+        });
+      });
+
+      it('should return an empty results array when no scope has any Status data', async () => {
+        vi.mocked(workflowDomain.getWorkflowMigrationPreview).mockResolvedValue({ byScope: {} } as any);
+
+        const result = await workflowResolvers.Query.workflowMigrationPreview(
+          {},
+          { entityType: 'Incident' },
+          mockContext,
+        );
+
+        expect(result).toEqual({ entityType: 'Incident', results: [] });
       });
     });
 
@@ -344,9 +621,28 @@ describe('workflow-resolvers', () => {
       });
     });
 
+    describe('workflowDefinitionPublished', () => {
+      it('should call hasPublishedWorkflowDefinition with correct arguments', async () => {
+        vi.mocked(workflowDomain.hasPublishedWorkflowDefinition).mockResolvedValue(true);
+
+        const result = await workflowResolvers.Query.workflowDefinitionPublished(
+          {},
+          { entityType: 'Incident' },
+          mockContext,
+        );
+
+        expect(workflowDomain.hasPublishedWorkflowDefinition).toHaveBeenCalledWith(
+          mockContext,
+          mockContext.user,
+          'Incident',
+        );
+        expect(result).toBe(true);
+      });
+    });
+
     describe('allowedTransitions', () => {
       it('should call getAllowedTransitions with correct arguments', async () => {
-        const mockTransitions = [{ event: 'close', toState: 'closed', actions: [], requiresShareOrganizationInput: false, requiresUnshareOrganizationInput: false }];
+        const mockTransitions = [{ event: 'close', toState: 'closed', toStatus: null, actions: [], requiresShareOrganizationInput: false, requiresUnshareOrganizationInput: false, requestAccessOutcome: null }];
         vi.mocked(workflowDomain.getAllowedTransitions).mockResolvedValue(mockTransitions);
 
         const result = await workflowResolvers.Query.allowedTransitions(
@@ -389,6 +685,7 @@ describe('workflow-resolvers', () => {
           mockContext.user,
           'Report',
           definitionJson,
+          StatusScope.Global,
         );
         expect(result).toBe(mockDefinition);
       });
@@ -415,6 +712,7 @@ describe('workflow-resolvers', () => {
           mockContext,
           mockContext.user,
           'Task',
+          StatusScope.Global,
         );
         expect(result).toBe(mockPublished);
       });
@@ -438,6 +736,7 @@ describe('workflow-resolvers', () => {
           mockContext,
           mockContext.user,
           'Case',
+          StatusScope.Global,
         );
         expect(result).toBe(mockDeleted);
       });
@@ -464,8 +763,51 @@ describe('workflow-resolvers', () => {
           mockContext,
           mockContext.user,
           'Incident',
+          StatusScope.Global,
         );
         expect(result).toBe(mockRestored);
+      });
+    });
+
+    describe('scope argument', () => {
+      it('forwards RequestAccess to every definition query and mutation', async () => {
+        const { Query, Mutation } = workflowResolvers;
+        const args = { entityType: 'Case-Rfi', scope: StatusScope.RequestAccess };
+
+        await Query.workflowDefinition({}, { ...args, allowDraft: true }, mockContext);
+        await Mutation.workflowDefinitionSet({}, { ...args, definition: '{}' }, mockContext);
+        await Mutation.workflowDefinitionPublish({}, args, mockContext);
+        await Mutation.workflowDefinitionRestorePublished({}, args, mockContext);
+        await Mutation.workflowDefinitionDelete({}, args, mockContext);
+
+        expect(workflowDomain.getWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Case-Rfi', true, StatusScope.RequestAccess);
+        expect(workflowDomain.setWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Case-Rfi', '{}', StatusScope.RequestAccess);
+        expect(workflowDomain.publishWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Case-Rfi', StatusScope.RequestAccess);
+        expect(workflowDomain.restorePublishedWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Case-Rfi', StatusScope.RequestAccess);
+        expect(workflowDomain.deleteWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Case-Rfi', StatusScope.RequestAccess);
+      });
+
+      it('treats an explicit null scope as Global on every definition query and mutation', async () => {
+        const { Query, Mutation } = workflowResolvers;
+        const args = { entityType: 'Report', scope: null } as any;
+
+        await Query.workflowDefinition({}, { ...args, allowDraft: false }, mockContext);
+        await Mutation.workflowDefinitionSet({}, { ...args, definition: '{}' }, mockContext);
+        await Mutation.workflowDefinitionPublish({}, args, mockContext);
+        await Mutation.workflowDefinitionRestorePublished({}, args, mockContext);
+        await Mutation.workflowDefinitionDelete({}, args, mockContext);
+
+        expect(workflowDomain.getWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Report', false, StatusScope.Global);
+        expect(workflowDomain.setWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Report', '{}', StatusScope.Global);
+        expect(workflowDomain.publishWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Report', StatusScope.Global);
+        expect(workflowDomain.restorePublishedWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Report', StatusScope.Global);
+        expect(workflowDomain.deleteWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Report', StatusScope.Global);
+      });
+
+      it('workflowDefinitionPublish passes scope', async () => {
+        await workflowResolvers.Mutation.workflowDefinitionPublish({}, { entityType: 'Case-Rfi', scope: StatusScope.RequestAccess }, mockContext);
+
+        expect(workflowDomain.publishWorkflowDefinition).toHaveBeenCalledWith(mockContext, mockContext.user, 'Case-Rfi', StatusScope.RequestAccess);
       });
     });
 
@@ -487,6 +829,7 @@ describe('workflow-resolvers', () => {
           'close',
           undefined,
           {},
+          undefined,
         );
         expect(result).toBe(mockResult);
       });
@@ -517,10 +860,11 @@ describe('workflow-resolvers', () => {
     });
 
     describe('currentStatus', () => {
-      it('should return status object with id and template_id', () => {
-        const instance = { currentState: 'open' };
+      it('should return the complete mapped status', () => {
+        const currentStatus = { id: 'mapped-open', template_id: 'open', order: 0 };
+        const instance = { currentState: 'open', currentStatus };
         const result = workflowResolvers.WorkflowInstance.currentStatus(instance);
-        expect(result).toEqual({ id: 'open', template_id: 'open' });
+        expect(result).toEqual(currentStatus);
       });
     });
 
@@ -535,11 +879,18 @@ describe('workflow-resolvers', () => {
   });
 
   describe('WorkflowTransition type resolvers', () => {
+    describe('closingReason', () => {
+      it('should return the closing reason mode or null', () => {
+        expect(workflowResolvers.WorkflowTransition.closingReason({ closingReason: 'required' })).toBe('required');
+        expect(workflowResolvers.WorkflowTransition.closingReason({})).toBeNull();
+      });
+    });
     describe('toStatus', () => {
-      it('should return status object from toState', () => {
-        const transition = { toState: 'closed' };
+      it('should return the complete mapped destination status', () => {
+        const toStatus = { id: 'mapped-closed', template_id: 'closed', order: 2 };
+        const transition = { toState: 'closed', toStatus };
         const result = workflowResolvers.WorkflowTransition.toStatus(transition);
-        expect(result).toEqual({ id: 'closed', template_id: 'closed' });
+        expect(result).toEqual(toStatus);
       });
     });
 
@@ -567,10 +918,10 @@ describe('workflow-resolvers', () => {
 
   describe('WorkflowTriggerResult type resolvers', () => {
     describe('status', () => {
-      it('should return status object when newState is present', () => {
+      it('should return null when the resulting state has no mapped status', () => {
         const result = { newState: 'completed' };
         const status = workflowResolvers.WorkflowTriggerResult.status(result);
-        expect(status).toEqual({ id: 'completed', template_id: 'completed' });
+        expect(status).toBeNull();
       });
 
       it('should return null when newState is not present', () => {
@@ -877,6 +1228,45 @@ describe('DraftWorkspace.workflowInstance resolver', () => {
 });
 
 // ---------------------------------------------------------------------------
+// StixDomainObject.workflowInstance / Container.workflowInstance /
+// StixCoreRelationship.workflowInstance / StixSightingRelationship.workflowInstance
+// ---------------------------------------------------------------------------
+
+describe.each([
+  ['StixDomainObject', () => workflowResolvers.StixDomainObject.workflowInstance],
+  ['Container', () => workflowResolvers.Container.workflowInstance],
+  ['StixCoreRelationship', () => workflowResolvers.StixCoreRelationship.workflowInstance],
+  ['StixSightingRelationship', () => workflowResolvers.StixSightingRelationship.workflowInstance],
+])('%s.workflowInstance resolver', (_typeName, getResolver) => {
+  it('calls getWorkflowInstance with the entity id', async () => {
+    (getWorkflowInstance as any).mockResolvedValue({ id: 'inst-id', currentState: 'reviewed' });
+
+    const resolver = getResolver();
+    const result = await resolver(
+      { id: 'entity-id', internal_id: 'entity-id' },
+      {},
+      mockContext,
+    );
+
+    expect(getWorkflowInstance).toHaveBeenCalledWith(mockContext, mockContext.user, 'entity-id');
+    expect(result).toEqual({ id: 'inst-id', currentState: 'reviewed' });
+  });
+
+  it('uses internal_id when id is not present', async () => {
+    (getWorkflowInstance as any).mockResolvedValue(null);
+
+    const resolver = getResolver();
+    await resolver(
+      { internal_id: 'entity-internal-id' },
+      {},
+      mockContext,
+    );
+
+    expect(getWorkflowInstance).toHaveBeenCalledWith(mockContext, mockContext.user, 'entity-internal-id');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // EntitySetting.workflow_published_version_id
 // ---------------------------------------------------------------------------
 
@@ -891,7 +1281,7 @@ describe('EntitySetting.workflow_published_version_id resolver', () => {
       mockContext,
     );
 
-    expect(getWorkflowPublishedVersionId).toHaveBeenCalledWith(mockContext, entitySetting);
+    expect(getWorkflowPublishedVersionId).toHaveBeenCalledWith(mockContext, mockContext.user, entitySetting);
     expect(result).toBe('pub-v1');
   });
 
@@ -918,7 +1308,7 @@ describe('EntitySetting.workflow_published_version_id resolver', () => {
       mockContext,
     );
 
-    expect(getWorkflowPublishedVersionId).toHaveBeenCalledWith(mockContext, entitySetting);
+    expect(getWorkflowPublishedVersionId).toHaveBeenCalledWith(mockContext, mockContext.user, entitySetting);
     expect(result).toBeNull();
   });
 });

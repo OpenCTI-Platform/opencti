@@ -20,6 +20,25 @@ When clicking on the Observables tab at the top left, you see the list of all th
 
 ![Observables list](assets/observables-list-view.png)
 
+### Creating multiple observables
+
+When creating Observables manually, some observable types support multiple
+creation by pasting one value per line. This is available when OpenCTI can map
+each line to a single identifying field for the selected observable type, such
+as a domain name, an IP address, a URL, or a file hash.
+
+Some observable types cannot be created this way because they are identified
+by several fields rather than one pasted value. For example, `Software` can
+require information such as a name, vendor, version, Common Platform
+Enumeration (CPE), or Software Identification (SWID), so a single line of text
+cannot reliably describe one complete `Software` observable.
+
+For these observable types, use the standard creation form for individual
+observables. If you need to create many structured observables at once, use a
+CSV mapper and import a CSV file with columns mapped to the required fields.
+For more information, see [CSV Mappers](../administration/csv-mappers.md) and
+[Import files](import-files.md).
+
 ### Visualizing Knowledge associated with an Observable
 
 When clicking on an `Observable` in the list, you land on its Overview tab. For an Observable, the following tabs are accessible:
@@ -66,8 +85,8 @@ When clicking on an `Artefact` in the list, you land on its Overview tab. For an
 
 An Indicator is a detection object. It is defined by a search pattern, which could be expressed in various formats such as STIX, Sigma, YARA, among others. This pattern serves as a key to identify potential threats within the data. Furthermore, an Indicator includes additional information that enriches its detection context. This information encompasses:
 
-- Validity dates: Indicators are accompanied by a time frame, specifying the duration of their relevance, and modeled by the `Valid from` and `Valid until` dates.
-- Actionable fields: Linked to the validity dates, the `Revoked` and `Detection` fields can be used to sort Indicators for detection purposes.
+- Validity dates: Indicators are accompanied by a time frame, specifying the duration of their relevance, and modeled by the `Valid from` and `Valid until` dates. To learn how the platform computes these dates, see [Indicators lifecycle management](indicators-lifecycle.md#setting-validity-dates).
+- Actionable fields: Linked to the validity dates, the `Revoked` and `Detection` fields can be used to sort Indicators for detection purposes. When the score of an Indicator reaches the revoke score of its [decay rule](../administration/decay-rules.md), the platform revokes it and sets `Detection` to false.
 - Kill chain phase: They indicate the phase within the cyber kill chain where they are applicable, offering insights into the progression of a potential threat.
 - Types: Indicators are categorized based on their nature, aiding in classification and analysis.
 

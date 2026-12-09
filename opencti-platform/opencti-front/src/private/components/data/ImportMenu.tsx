@@ -1,33 +1,24 @@
 import React from 'react';
-import Tab from '@mui/material/Tab';
-import { Link, useLocation } from 'react-router-dom';
-import Tabs from '@mui/material/Tabs';
+import { Link, useLocation } from 'react-router';
+import { Tabs, TabsList, TabsTrigger } from '@filigran/design-system';
 import { useFormatter } from '../../../components/i18n';
+import menuEntries from './ImportMenu.entries';
+import useVisibleEntries from '../common/menus/useVisibleEntries';
 
 const ImportMenu = () => {
   const { t_i18n } = useFormatter();
   const location = useLocation();
+  const entries = useVisibleEntries(menuEntries);
 
   return (
-    <Tabs value={location.pathname} sx={{ paddingBottom: 3 }}>
-      <Tab
-        component={Link}
-        to="/dashboard/data/import/file"
-        value="/dashboard/data/import/file"
-        label={t_i18n('Global files')}
-      />
-      <Tab
-        component={Link}
-        to="/dashboard/data/import/draft"
-        value="/dashboard/data/import/draft"
-        label={t_i18n('Drafts')}
-      />
-      <Tab
-        component={Link}
-        to="/dashboard/data/import/workbench"
-        value="/dashboard/data/import/workbench"
-        label={t_i18n('Analyst workbenches')}
-      />
+    <Tabs value={location.pathname} panels="external">
+      <TabsList className="mb-6">
+        {entries.map(({ path, label }) => (
+          <TabsTrigger key={path} value={path} asChild>
+            <Link to={path}>{t_i18n(label)}</Link>
+          </TabsTrigger>
+        ))}
+      </TabsList>
     </Tabs>
   );
 };

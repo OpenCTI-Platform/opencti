@@ -11,6 +11,7 @@ import ListLines from '../../../../components/list_lines/ListLines';
 import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
 import Drawer from '../../common/drawer/Drawer';
 import { usePaginationLocalStorage } from '../../../../utils/hooks/useLocalStorage';
+import StixDomainObjectCreation from '../../common/stix_domain_objects/StixDomainObjectCreation';
 
 const InvestigationAddStixCoreObjects = (props) => {
   const {
@@ -23,10 +24,15 @@ const InvestigationAddStixCoreObjects = (props) => {
     handleClose,
     mapping,
     workspaceStixCoreObjects,
+    open: controlledOpen,
+    onOpenChange,
   } = props;
   const { t_i18n } = useFormatter();
   const { stixDomainObjectTypes, stixCyberObservableTypes } = useAttributes();
-  const [open, setOpen] = useState(false);
+  // The graph controls the drawer when it can be opened from elsewhere than this button (the empty state).
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+  const setOpen = onOpenChange ?? setLocalOpen;
 
   const isTypeDomainObject = (types) => {
     return !types
@@ -149,6 +155,7 @@ const InvestigationAddStixCoreObjects = (props) => {
           <IconButton
             color="primary"
             onClick={() => setOpen(true)}
+            aria-label={t_i18n('Add an entity to this investigation')}
           >
             <Add />
           </IconButton>
@@ -164,6 +171,24 @@ const InvestigationAddStixCoreObjects = (props) => {
           }
         }}
         title={t_i18n('Add entities')}
+        header={(
+          <div style={{
+            width: '100%',
+            display: 'flex',
+            justifyContent: 'space-between',
+          }}
+          >
+            <StixDomainObjectCreation
+              display={true}
+              inputValue={searchTerm}
+              paginationKey="Pagination_stixCoreObjects"
+              paginationOptions={searchPaginationOptions}
+              speeddial={false}
+              controlledDialStyles={{ marginRight: '24px' }}
+              stixDomainObjectTypes={['Stix-Domain-Object']}
+            />
+          </div>
+        )}
         containerRef={containerRef}
       >
         <ListLines

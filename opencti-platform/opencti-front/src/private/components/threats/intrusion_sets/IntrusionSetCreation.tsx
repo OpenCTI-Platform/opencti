@@ -1,5 +1,8 @@
 import React, { FunctionComponent, useEffect, useState } from 'react';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
 import { graphql } from 'react-relay';
@@ -8,6 +11,7 @@ import { FormikConfig } from 'formik/dist/types';
 import Drawer, { DrawerControlledDialProps } from '@components/common/drawer/Drawer';
 import { useFormatter } from '../../../../components/i18n';
 import { handleErrorInForm } from '../../../../relay/environment';
+import TextField from '../../../../components/TextField';
 import CreatedByField from '../../common/form/CreatedByField';
 import ObjectLabelField from '../../common/form/ObjectLabelField';
 import ObjectMarkingField from '../../common/form/ObjectMarkingField';
@@ -23,6 +27,7 @@ import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import { splitMultilines } from '../../../../utils/String';
 import BulkTextField from '../../../../components/fields/BulkTextField/BulkTextField';
@@ -55,6 +60,7 @@ interface IntrusionSetAddInput {
   name: string;
   description: string;
   confidence: number | null;
+  x_opencti_score: string | undefined;
   createdBy: FieldOption | null;
   objectMarking: FieldOption[];
   objectLabel: FieldOption[];
@@ -96,6 +102,10 @@ export const IntrusionSetCreationForm: FunctionComponent<
   const basicShape = yupShapeConditionalRequired({
     name: Yup.string().trim().min(2),
     confidence: Yup.number(),
+    x_opencti_score: Yup.number().integer(t_i18n('The value must be an integer'))
+      .nullable()
+      .min(0, t_i18n('The value must be greater than or equal to 0'))
+      .max(100, t_i18n('The value must be less than or equal to 100')),
     description: Yup.string().nullable(),
   }, mandatoryAttributes);
   const intrusionSetValidator = useDynamicSchemaCreationValidation(
@@ -112,7 +122,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<IntrusionSetCreationMutation>({
     commit,
@@ -136,10 +146,12 @@ export const IntrusionSetCreationForm: FunctionComponent<
     const allNames = splitMultilines(values.name);
     const variables: IntrusionSetCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
         confidence: parseInt(String(values.confidence), 10),
+        x_opencti_score: values.x_opencti_score ? parseInt(values.x_opencti_score, 10) : undefined,
         createdBy: values.createdBy?.value,
         objectMarking: values.objectMarking.map((v) => v.value),
         objectLabel: values.objectLabel.map((v) => v.value),
@@ -165,6 +177,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
   const initialValues = useDefaultValues(INTRUSION_SET_TYPE, {
     name: inputValue ?? '',
     confidence: defaultConfidence ?? null,
+    x_opencti_score: undefined,
     description: '',
     createdBy: defaultCreatedBy ?? null,
     objectMarking: defaultMarkingDefinitions ?? [],
@@ -175,6 +188,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
 
   return (
     <Formik<IntrusionSetAddInput>
+      entityType={INTRUSION_SET_TYPE}
       initialValues={initialValues}
       validationSchema={intrusionSetValidator}
       validateOnChange={true}
@@ -207,7 +221,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
@@ -227,6 +241,16 @@ export const IntrusionSetCreationForm: FunctionComponent<
             <ConfidenceField
               entityType="Intrusion-Set"
               containerStyle={fieldSpacingContainerStyle}
+            />
+            <Field
+              component={TextField}
+              variant="outlined"
+              name="x_opencti_score"
+              required={(mandatoryAttributes.includes('x_opencti_score'))}
+              label={t_i18n('Score')}
+              fullWidth={true}
+              type="number"
+              className="mt-5"
             />
             <Field
               component={MarkdownField}
@@ -277,6 +301,7 @@ export const IntrusionSetCreationForm: FunctionComponent<
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"

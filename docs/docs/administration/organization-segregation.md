@@ -4,38 +4,10 @@
 
     Platform segregation by organization is available under the "OpenCTI Enterprise Edition" license. Please read the [dedicated page](enterprise.md) to have all the information.
 
+Organization-based segregation lets a single OpenCTI platform serve multiple organizations, such as internal business units, external partners, ISAC members or customers, while controlling which knowledge each organization's users can see. It complements the core RBAC system of users, groups and roles: once you enable it, organizations become the primary mechanism for need-to-know access control on the platform.
 
-<!-- Introduction of the feature -->
+The guide has three parts:
 
-<!-- 
-PART 1
-About set-up/parameterization section: 
-- prerequisites (e.g. all users must be in an organization, otherwise they won't be able to connect to the platform + connector users must be in the main platform organization)
-- Where to enable it (Settings > Security > Policy)
--->
-
-<!-- 
-PART 2
-How it works / How to use it:
-- who will see what 
-- click on the button existing in each entity OR/AND automating with playbooks
-- if a container is shared -> its contents are shared automatically
-- ...
--->
-
-## Organization administration
-
-Platform administrators can promote members of an organization as "Organization administrator". This elevated role grants them the necessary capabilities to create, edit and delete users from the corresponding Organization. Additionally, administrators have the flexibility to define a list of groups that can be granted to newly created members by the organization administrators. This feature simplifies the process of granting appropriate access and privileges to individuals joining the organization.
-
-![Organization admin Settings view](assets/organization_admin_view.png)
-
-The platform administrator can promote/demote an organization admin through its user edition form.
-
-![Organization admin promoting/demoting](assets/define_organization_admin.png)
-
-!!! info "Organization admin rights"
-
-    The "Organization admin" has restricted access to Settings. They can only manage the members of the organizations for which they have been promoted as "admins".
-
-
-[Request for access on knowledge restricted by organization segregation](request-access.md)
+- [Part 1 — Concept, installation and RBAC setup](<Part 1 - Organization-Based Segregation Concept, Installation & RBAC Setup.md>): what segregation is, its prerequisites, where to enable it, and how to set up groups and roles for a segregated platform.
+- [Part 2 — Customizing the platform as the main organization](<Part 2 - Customizing the Platform as the Main Organization.md>): the administrative levers the main organization has to shape the experience of every other organization.
+- [Part 3 — How to share data with organizations](<Part 3 - How to Share Data With Organizations.md>): how sharing works in practice, and how to design reliable, automated sharing workflows with playbooks.

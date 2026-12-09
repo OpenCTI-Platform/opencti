@@ -1,5 +1,8 @@
 import React, { FunctionComponent, useEffect, useState } from 'react';
-import { Field, Form, Formik } from 'formik';
+import { Field, Form } from 'formik';
+import Formik from '@components/common/custom_fields/CustomFieldsFormik';
+import CustomFieldValuesCreation from '@components/common/custom_fields/CustomFieldValuesCreation';
+import { getCustomFieldValues } from '../../../../utils/customFields';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
 import { graphql } from 'react-relay';
@@ -25,6 +28,7 @@ import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import { splitMultilines } from '../../../../utils/String';
 import BulkTextModal from '../../../../components/fields/BulkTextField/BulkTextModal';
 import ProgressBar from '../../../../components/ProgressBar';
@@ -32,6 +36,7 @@ import BulkTextField from '../../../../components/fields/BulkTextField/BulkTextF
 import BulkTextModalButton from '../../../../components/fields/BulkTextField/BulkTextModalButton';
 import FormButtonContainer from '@common/form/FormButtonContainer';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
+import SystemFields from './SystemFields';
 
 const systemMutation = graphql`
   mutation SystemCreationMutation($input: SystemAddInput!) {
@@ -58,6 +63,13 @@ interface SystemAddInput {
   description: string;
   confidence: number | null;
   x_opencti_reliability: string | undefined;
+  x_opencti_system_category: string | undefined;
+  x_opencti_system_subcategory: string | undefined;
+  x_opencti_internet_facing: string | undefined;
+  x_opencti_criticality: string | undefined;
+  x_opencti_environment: string | undefined;
+  x_opencti_owner: string | undefined;
+  x_opencti_platform: string | undefined;
   createdBy: FieldOption | undefined;
   objectMarking: FieldOption[];
   objectLabel: FieldOption[];
@@ -66,7 +78,7 @@ interface SystemAddInput {
 }
 
 interface SystemFormProps {
-  updater: (store: RecordSourceSelectorProxy, key: string) => void;
+  updater: (store: RecordSourceSelectorProxy, key: string, response: SystemCreationMutation['response']['systemAdd']) => void;
   onReset?: () => void;
   onCompleted?: () => void;
   defaultCreatedBy?: { value: string; label: string };
@@ -96,6 +108,13 @@ export const SystemCreationForm: FunctionComponent<SystemFormProps> = ({
     confidence: Yup.number().nullable(),
     x_opencti_reliability: Yup.string()
       .nullable(),
+    x_opencti_system_category: Yup.string().nullable(),
+    x_opencti_system_subcategory: Yup.string().nullable(),
+    x_opencti_internet_facing: Yup.string().nullable(),
+    x_opencti_criticality: Yup.string().nullable(),
+    x_opencti_environment: Yup.string().nullable(),
+    x_opencti_owner: Yup.string().nullable(),
+    x_opencti_platform: Yup.string().nullable(),
     createdBy: Yup.object().nullable(),
     objectMarking: Yup.array().nullable(),
   }, mandatoryAttributes);
@@ -111,13 +130,13 @@ export const SystemCreationForm: FunctionComponent<SystemFormProps> = ({
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<SystemCreationMutation>({
     commit,
-    relayUpdater: (store) => {
+    relayUpdater: (store, response) => {
       if (updater) {
-        updater(store, 'systemAdd');
+        updater(store, 'systemAdd', response?.systemAdd);
       }
     },
   });
@@ -139,10 +158,18 @@ export const SystemCreationForm: FunctionComponent<SystemFormProps> = ({
     const allNames = splitMultilines(values.name);
     const variables: SystemCreationMutation$variables[] = allNames.map((name) => ({
       input: {
+        ...getCustomFieldValues(values),
         ...buildCreationFilesInput(values.file ? [values.file] : []),
         name,
         description: values.description,
         x_opencti_reliability: values.x_opencti_reliability,
+        x_opencti_system_category: values.x_opencti_system_category,
+        x_opencti_system_subcategory: values.x_opencti_system_subcategory,
+        x_opencti_internet_facing: values.x_opencti_internet_facing,
+        x_opencti_criticality: values.x_opencti_criticality,
+        x_opencti_environment: values.x_opencti_environment,
+        x_opencti_owner: values.x_opencti_owner,
+        x_opencti_platform: values.x_opencti_platform,
         createdBy: values.createdBy?.value,
         confidence: parseInt(String(values.confidence), 10),
         objectMarking: values.objectMarking.map((v) => v.value),
@@ -173,6 +200,13 @@ export const SystemCreationForm: FunctionComponent<SystemFormProps> = ({
       description: '',
       confidence: null,
       x_opencti_reliability: undefined,
+      x_opencti_system_category: undefined,
+      x_opencti_system_subcategory: undefined,
+      x_opencti_internet_facing: undefined,
+      x_opencti_criticality: undefined,
+      x_opencti_environment: undefined,
+      x_opencti_owner: undefined,
+      x_opencti_platform: undefined,
       createdBy: defaultCreatedBy ?? undefined, // undefined for Require Fields Flagging, if Configured Mandatory Field
       objectMarking: defaultMarkingDefinitions ?? [],
       objectLabel: [],
@@ -183,6 +217,7 @@ export const SystemCreationForm: FunctionComponent<SystemFormProps> = ({
 
   return (
     <Formik<SystemAddInput>
+      entityType={SYSTEM_TYPE}
       initialValues={initialValues}
       validationSchema={systemValidator}
       validateOnChange={false}
@@ -222,12 +257,12 @@ export const SystemCreationForm: FunctionComponent<SystemFormProps> = ({
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field
               component={BulkTextField}
-              variant="standard"
+              variant="outlined"
               name="name"
               label={t_i18n('Name')}
               required={(mandatoryAttributes.includes('name'))}
@@ -259,6 +294,10 @@ export const SystemCreationForm: FunctionComponent<SystemFormProps> = ({
               containerStyle={fieldSpacingContainerStyle}
               multiple={false}
               onChange={setFieldValue}
+            />
+            <SystemFields
+              mandatoryAttributes={mandatoryAttributes}
+              setFieldValue={setFieldValue}
             />
             <CreatedByField
               name="createdBy"
@@ -296,6 +335,7 @@ export const SystemCreationForm: FunctionComponent<SystemFormProps> = ({
                 : undefined
               }
             />
+            <CustomFieldValuesCreation />
             <FormButtonContainer>
               <Button
                 variant="secondary"

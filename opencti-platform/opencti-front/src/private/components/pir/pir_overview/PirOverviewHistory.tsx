@@ -16,7 +16,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import Typography from '@mui/material/Typography';
 import Box from '@mui/material/Box';
 import Tooltip from '@mui/material/Tooltip';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import React from 'react';
 import { graphql, useFragment } from 'react-relay';
 import { useTheme } from '@mui/material/styles';
@@ -56,7 +56,7 @@ const pirHistoryFragment = graphql`
             name
           }
           entity_type
-          context_data {
+          context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
             entity_id
             entity_type
             entity_name

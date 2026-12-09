@@ -3,6 +3,7 @@ import IconButton from '@common/button/IconButton';
 import Card from '@common/card/Card';
 import Dialog from '@common/dialog/Dialog';
 import { Add, BrushOutlined, Delete } from '@mui/icons-material';
+import Box from '@mui/material/Box';
 import DialogActions from '@mui/material/DialogActions';
 import Grid from '@mui/material/Grid';
 import List from '@mui/material/List';
@@ -37,6 +38,8 @@ import ObjectAssigneeField from '../form/ObjectAssigneeField';
 import ObjectParticipantField from '../form/ObjectParticipantField';
 import StixCoreObjectLabelsView from '../stix_core_objects/StixCoreObjectLabelsView';
 import { stixDomainObjectMutation } from './StixDomainObjectHeader';
+import { WorkflowClosingReasonForEntity, WorkflowStatusForEntity } from '../workflow/WorkflowStatus';
+import { WorkflowTransitionsForEntity } from '../workflow/WorkflowTransitions';
 
 const StixDomainObjectOverview = ({
   stixDomainObject,
@@ -132,6 +135,9 @@ const StixDomainObjectOverview = ({
     : stixDomainObject.x_opencti_reliability;
 
   const isRequestAccessRFI = stixDomainObject.x_opencti_request_access;
+  const legacyStatus = (
+    <ItemStatus status={stixDomainObject.status} disabled={!stixDomainObject.workflowEnabled} />
+  );
 
   return (
     <>
@@ -142,7 +148,7 @@ const StixDomainObjectOverview = ({
           )}
         </Grid>
         <Grid container={true} spacing={3}>
-          <Grid item xs={6}>
+          <Grid size={6}>
             {stixDomainObject.objectMarking && (
               <>
                 <Label>{t_i18n('Marking')}</Label>
@@ -154,10 +160,10 @@ const StixDomainObjectOverview = ({
             <div>
               <Label sx={{
                 mt:
-                    withPattern
-                    || (!withoutMarking && stixDomainObject.objectMarking)
-                      ? 2
-                      : 0,
+                  withPattern
+                  || (!withoutMarking && stixDomainObject.objectMarking)
+                    ? 2
+                    : 0,
               }}
               >{t_i18n('Author')}
               </Label>
@@ -168,7 +174,7 @@ const StixDomainObjectOverview = ({
             {(displayConfidence || displayReliability) && (
               <Grid container={true} columnSpacing={1}>
                 {displayReliability && (
-                  <Grid item xs={6}>
+                  <Grid size={6}>
                     <Label sx={{ mt: 2 }}>
                       {t_i18n('Reliability')}
                       {isReliabilityOfSource && (
@@ -186,7 +192,7 @@ const StixDomainObjectOverview = ({
                   </Grid>
                 )}
                 {displayConfidence && (
-                  <Grid item xs={6}>
+                  <Grid size={6}>
                     <Label sx={{ marginTop: 2 }}>
                       {t_i18n('Confidence level')}
                     </Label>
@@ -208,7 +214,7 @@ const StixDomainObjectOverview = ({
             </Label>
             {fldt(stixDomainObject.modified)}
           </Grid>
-          <Grid item xs={6}>
+          <Grid size={6}>
             {withPattern && (
               <>
                 <Label>
@@ -222,10 +228,14 @@ const StixDomainObjectOverview = ({
                 <Label sx={{ marginTop: withPattern ? 2 : 0 }}>
                   {t_i18n('Processing status')}
                 </Label>
-                <ItemStatus
-                  status={stixDomainObject.status}
-                  disabled={!stixDomainObject.workflowEnabled}
-                />
+                <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
+                  <WorkflowStatusForEntity data={stixDomainObject} fallback={legacyStatus}>
+                    <Security needs={[KNOWLEDGE_KNUPDATE]}>
+                      <WorkflowTransitionsForEntity data={stixDomainObject} />
+                    </Security>
+                  </WorkflowStatusForEntity>
+                </Box>
+                <WorkflowClosingReasonForEntity data={stixDomainObject} />
               </>
             )}
             {displayAssignees && (

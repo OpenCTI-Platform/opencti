@@ -1,6 +1,6 @@
 import * as C from '@mui/material/colors';
 import { resolveLink } from './Entity';
-import { truncate } from './String';
+import { sanitize, truncate } from './String';
 import { isColorCloseToWhite } from './Colors';
 import { alpha } from '@mui/material/styles';
 import { shouldOpenInNewTabMouseEvent } from './domEvent';
@@ -26,6 +26,80 @@ export const colors = (temp) => [
   C.orange[temp],
   C.grey[temp],
 ];
+
+/**
+ * Turns the animations of chart options off: entirely, or only when the series of a drawn chart are updated.
+ * @param {object} options
+ * @param {boolean} isAnimated
+ * @param {boolean} isUpdateAnimated
+ */
+export const withChartAnimations = (options, isAnimated = true, isUpdateAnimated = true) => {
+  if (!isAnimated) {
+    return { ...options, chart: { ...options.chart, animations: { enabled: false } } };
+  }
+  if (!isUpdateAnimated) {
+    return { ...options, chart: { ...options.chart, animations: { ...options.chart?.animations, dynamicAnimation: { enabled: false } } } };
+  }
+  return options;
+};
+
+/**
+ * Draws the legend of chart options in rows of about 20 pixels instead of 56: its items are 2 pixels apart
+ * vertically, for a legend of many series in a small chart.
+ * @param {object} options
+ */
+export const withCompactLegend = (options) => ({
+  ...options,
+  legend: { ...options.legend, itemMargin: { ...options.legend?.itemMargin, vertical: 2 } },
+});
+
+/**
+ * Highest value the y axis of time series shows: the highest sum of the values at a same x when stacked.
+ * @param {{ data: unknown[] }[]} series points `{ x, y }`, `[x, y]` or values, `null` for none
+ * @param {boolean} isStacked
+ */
+export const getSeriesMaxValue = (series, isStacked = false) => {
+  const sums = new Map();
+  let maxValue = 0;
+  series.forEach(({ data }) => data.forEach((point, index) => {
+    let x = index;
+    let y = point;
+    if (Array.isArray(point)) {
+      [x, y] = point;
+    } else if (typeof point === 'object' && point !== null) {
+      ({ x, y } = point);
+    }
+    const value = Number(y) || 0;
+    if (isStacked) {
+      // Dates stack by their time, not by their object
+      const key = x instanceof Date ? x.getTime() : x;
+      const sum = (sums.get(key) ?? 0) + value;
+      sums.set(key, sum);
+      maxValue = Math.max(maxValue, sum);
+    } else {
+      maxValue = Math.max(maxValue, value);
+    }
+  }));
+  return maxValue;
+};
+
+/**
+ * Labels the y axis of a chart of counts with integers only, from 0: about 5 ticks, a step of 1, 2 or 5 times
+ * a power of 10, and at least 1. ApexCharts would otherwise label fractions of a small count.
+ * @param {object} options
+ * @param {number} maxValue the highest value the axis shows
+ */
+export const withIntegerYAxis = (options, maxValue) => {
+  if (!(maxValue > 0)) {
+    return { ...options, yaxis: { ...options.yaxis, min: 0 } };
+  }
+  const rawStep = maxValue / 5;
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  const niceStep = [1, 2, 5, 10].map((factor) => factor * magnitude).find((step) => step >= rawStep) ?? 10 * magnitude;
+  const step = Math.max(1, Math.round(niceStep));
+  const max = Math.ceil(maxValue / step) * step;
+  return { ...options, yaxis: { ...options.yaxis, min: 0, max, tickAmount: max / step, forceNiceScale: false } };
+};
 
 const toolbarOptions = {
   show: false,
@@ -54,6 +128,11 @@ const handleNavigate = (event, navigate, link) => {
   }
 };
 
+// theme colors are always stored as 6-digit hex (see themeValidation.ts), so any other
+// value is untrusted input and must be rejected rather than interpolated into CSS
+const HEX_COLOR_REGEX = /^#[0-9a-fA-F]{6}$/;
+const sanitizeCssColor = (value, fallback) => (HEX_COLOR_REGEX.test(value) ? value : fallback);
+
 /**
  * A custom tooltip for ApexChart.
  * This tooltip only display the label of the data it hovers.
@@ -63,11 +142,34 @@ const handleNavigate = (event, navigate, link) => {
  *
  * @param {Theme} theme
  */
-const simpleLabelTooltip = (theme) => ({ seriesIndex, w }) => (`
-  <div style="background: ${theme.palette.background.nav}; color: ${theme.palette.text.primary}; padding: 2px 6px; font-size: 12px">
-    ${w.config.labels[seriesIndex]}
+export const simpleLabelTooltip = (theme) => ({ seriesIndex, w }) => {
+  const safeNavColor = sanitizeCssColor(theme.palette.background.nav, 'inherit');
+  const safeTextColor = sanitizeCssColor(theme.palette.text.primary, 'inherit');
+  const safeLabel = sanitize(String(w.config.labels[seriesIndex] ?? ''), true);
+  return (`
+  <div style="background: ${safeNavColor}; color: ${safeTextColor}; padding: 2px 6px; font-size: 12px">
+    ${safeLabel}
   </div>
 `);
+};
+
+/**
+ * Tooltip header formatter of a line or area chart.
+ *
+ * On a category x axis (month, quarter and year intervals) ApexCharts gives the tooltip
+ * the index of the hovered point, not its date: formatting that index as a date shows
+ * the epoch (December 1969 / January 1970) on every point. The header is built from the
+ * x value of the hovered point instead, the same value the axis labels are built from.
+ *
+ * @param {function | null} [xFormatter]
+ * @returns {(value: unknown, opts?: { seriesIndex?: number, dataPointIndex?: number, w?: any }) => unknown}
+ */
+export const pointXTooltipFormatter = (xFormatter = null) => (value, opts = {}) => {
+  const { seriesIndex, dataPointIndex, w } = opts;
+  const point = w?.config?.series?.[seriesIndex]?.data?.[dataPointIndex];
+  const x = point && typeof point === 'object' && 'x' in point ? point.x : value;
+  return xFormatter ? xFormatter(x) : x;
+};
 
 /**
  * @param {Theme} theme
@@ -89,7 +191,7 @@ export const lineChartOptions = (
 ) => ({
   chart: {
     type: 'line',
-    background: theme.palette.background.secondary,
+    background: theme.palette.background.paper,
     toolbar: toolbarOptions,
     foreColor: theme.palette.text.secondary,
     width: '100%',
@@ -133,6 +235,7 @@ export const lineChartOptions = (
   },
   tooltip: {
     theme: theme.palette.mode,
+    ...(xFormatter && { x: { formatter: pointXTooltipFormatter(xFormatter) } }),
   },
   xaxis: {
     type: isTimeSeries ? 'datetime' : 'category',
@@ -183,7 +286,7 @@ export const areaChartOptions = (
 ) => ({
   chart: {
     type: 'area',
-    background: theme.palette.background.secondary,
+    background: theme.palette.background.paper,
     toolbar: toolbarOptions,
     foreColor: theme.palette.text.secondary,
     stacked: isStacked,
@@ -228,6 +331,7 @@ export const areaChartOptions = (
   },
   tooltip: {
     theme: theme.palette.mode,
+    ...(xFormatter && { x: { formatter: pointXTooltipFormatter(xFormatter) } }),
   },
   fill: {
     type: 'gradient',
@@ -280,6 +384,7 @@ export const areaChartOptions = (
  * @param {boolean} isStacked
  * @param {boolean} legend
  * @param {number | 'dataPoints'} tickAmount
+ * @param {boolean} hoverFilter
  */
 export const verticalBarsChartOptions = (
   theme,
@@ -290,10 +395,11 @@ export const verticalBarsChartOptions = (
   isStacked = false,
   legend = false,
   tickAmount = undefined,
+  hoverFilter = true,
 ) => ({
   chart: {
     type: 'bar',
-    background: theme.palette.background.secondary,
+    background: theme.palette.background.paper,
     toolbar: toolbarOptions,
     foreColor: theme.palette.text.secondary,
     stacked: isStacked,
@@ -312,10 +418,9 @@ export const verticalBarsChartOptions = (
   ],
   states: {
     hover: {
-      filter: {
-        type: 'lighten',
-        value: 0.05,
-      },
+      filter: hoverFilter
+        ? { type: 'lighten', value: 0.05 }
+        : { type: 'none' },
     },
   },
   grid: {
@@ -404,7 +509,7 @@ export const horizontalBarsChartOptions = (
   events: ['xAxisLabelClick'],
   chart: {
     type: 'bar',
-    background: theme.palette.background.secondary,
+    background: theme.palette.background.paper,
     toolbar: toolbarOptions,
     foreColor: theme.palette.text.secondary,
     stacked,
@@ -597,7 +702,8 @@ export const radarChartOptions = (
   xFormatter = null,
   chartColors = [],
   legend = false,
-  background = theme.palette.background.secondary,
+  // Ninth factory.
+  background = theme.palette.background.paper,
   size = undefined,
   handleClick = undefined,
 ) => ({
@@ -683,7 +789,8 @@ export const radarChartOptions = (
           theme.palette.mode === 'dark'
             ? 'rgba(255, 255, 255, .1)'
             : 'rgba(0, 0, 0, .1)',
-        fill: { colors: [theme.palette.background.secondary] },
+        // Coincides with the carrying surface, same rule as the chart background.
+        fill: { colors: [theme.palette.background.paper] },
       },
     },
   },
@@ -716,7 +823,7 @@ export const polarAreaChartOptions = (
   return {
     chart: {
       type: 'polarArea',
-      background: theme.palette.background.secondary,
+      background: theme.palette.background.paper,
       toolbar: toolbarOptions,
       foreColor: theme.palette.text.secondary,
       width: '100%',
@@ -833,7 +940,7 @@ export const donutChartOptions = (
   return {
     chart: {
       type: 'donut',
-      background: withBackground ? theme.palette.background.secondary : 'transparent',
+      background: withBackground ? theme.palette.background.paper : 'transparent',
       toolbar: toolbarOptions,
       foreColor: theme.palette.text.secondary,
       width: '100%',
@@ -858,7 +965,9 @@ export const donutChartOptions = (
     stroke: {
       curve: 'smooth',
       width: 3,
-      colors: [theme.palette.background.secondary],
+      // The slice separator reads as the surface showing through, so it follows
+      // the surface: layer 1, not the hardcoded literal.
+      colors: [theme.palette.background.paper],
     },
     tooltip: {
       enabled: displayTooltip,
@@ -891,7 +1000,7 @@ export const donutChartOptions = (
           value: {
             show: displayValue,
           },
-          background: theme.palette.background.secondary,
+          background: theme.palette.background.paper,
           size: `${size}%`,
         },
       },
@@ -915,7 +1024,7 @@ export const treeMapOptions = (
   return {
     chart: {
       type: 'treemap',
-      background: theme.palette.background.secondary,
+      background: theme.palette.background.paper,
       toolbar: toolbarOptions,
       foreColor: theme.palette.text.secondary,
       width: '100%',
@@ -946,7 +1055,9 @@ export const treeMapOptions = (
     stroke: {
       curve: 'smooth',
       width: 3,
-      colors: [theme.palette.background.secondary],
+      // The slice separator reads as the surface showing through, so it follows
+      // the surface: layer 1, not the hardcoded literal.
+      colors: [theme.palette.background.paper],
     },
     legend: {
       show: true,
@@ -997,7 +1108,7 @@ export const heatMapOptions = (
 ) => ({
   chart: {
     type: 'heatmap',
-    background: theme.palette.background.secondary,
+    background: theme.palette.background.paper,
     toolbar: toolbarOptions,
     foreColor: theme.palette.text.secondary,
     stacked: isStacked,
@@ -1009,7 +1120,8 @@ export const heatMapOptions = (
     enabled: false,
   },
   stroke: {
-    colors: [theme.palette.background.secondary],
+    // Same rule as the other separators: it follows the carrying surface.
+    colors: [theme.palette.background.paper],
     width: 1,
   },
   states: {
@@ -1028,7 +1140,7 @@ export const heatMapOptions = (
     strokeDashArray: 3,
   },
   legend: {
-    show: false,
+    show: true,
   },
   tooltip: {
     theme: theme.palette.mode,

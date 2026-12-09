@@ -15,26 +15,28 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { Field } from 'formik';
 import TextField from '../../../../../../components/TextField';
-import { fieldSpacingContainerStyle } from '../../../../../../utils/field';
 
 interface PlaybookFlowFieldNumberProps {
   name: string;
   label: string;
+  required?: boolean;
 }
 
 const PlaybookFlowFieldNumber = ({
   name,
   label,
+  required = false,
 }: PlaybookFlowFieldNumberProps) => {
   return (
     <Field
       fullWidth
-      variant="standard"
+      variant="outlined"
       type="number"
       name={name}
       label={label}
+      required={required}
       component={TextField}
-      style={fieldSpacingContainerStyle}
+      className="mt-5"
     />
   );
 };

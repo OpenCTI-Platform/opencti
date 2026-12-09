@@ -23,6 +23,7 @@ import type { WidgetDataSelection, WidgetHost, WidgetParameters } from '../../..
 import WidgetListAudits from '../../../../components/dashboard/WidgetListAudits';
 import WidgetNoData from '../../../../components/dashboard/WidgetNoData';
 import useDashboardViz from '../../../../components/dashboard/useDashboardViz';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import type { DashboardConfig } from '../../../../components/dashboard/dashboard-types';
 import AuditsWidgetRenderContent from '../../../../components/dashboard/AuditsWidgetRenderContent';
 
@@ -33,6 +34,9 @@ const auditsListComponentQuery = graphql`
     $orderBy: LogsOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
+    $tz: String
+    $locale: String
+    $unit_system: String
   ) {
     audits(
       types: $types
@@ -54,7 +58,7 @@ const auditsListComponentQuery = graphql`
             entity_type
             name
           }
-          context_data {
+          context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
             entity_id
             entity_type
             entity_name
@@ -111,6 +115,7 @@ const AuditsList: FunctionComponent<AuditsListProps> = ({
   host,
 }) => {
   const { t_i18n } = useFormatter();
+  const historyFormatting = useHistoryFormatting();
 
   const buildQueryVariables = useCallback((resolvedSelection: WidgetDataSelection[]): AuditsListComponentQuery['variables'] => {
     const selection = resolvedSelection[0];
@@ -128,10 +133,11 @@ const AuditsList: FunctionComponent<AuditsListProps> = ({
       orderBy: dateAttribute,
       orderMode: (selection.sort_mode ?? 'desc') as OrderingMode,
       filters: normalizeFilterGroupForBackend(filters),
+      ...historyFormatting,
     };
-  }, [startDate, endDate]);
+  }, [startDate, endDate, historyFormatting.tz, historyFormatting.locale, historyFormatting.unit_system]);
 
-  const { isMissingHostEntity, isMissingSavedFilters, isPreviewMode, queryRef } = useDashboardViz<AuditsListComponentQuery>({
+  const { renderGuards, isPreviewMode, queryRef } = useDashboardViz<AuditsListComponentQuery>({
     perspective: 'audits',
     dataSelection,
     host,
@@ -152,8 +158,7 @@ const AuditsList: FunctionComponent<AuditsListProps> = ({
       showPreviewTag={isPreviewMode}
     >
       <AuditsWidgetRenderContent
-        isMissingHostEntity={isMissingHostEntity}
-        isMissingSavedFilters={isMissingSavedFilters}
+        {...renderGuards}
         queryRef={queryRef}
         host={host}
       >

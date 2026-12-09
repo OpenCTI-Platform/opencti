@@ -15,19 +15,26 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import Button from '@common/button/Button';
 import OpenVocabField from '@components/common/form/OpenVocabField';
-import MenuItem from '@mui/material/MenuItem';
 import { Field, Form, Formik, FormikConfig } from 'formik';
 import * as Yup from 'yup';
 import TextField from '../../../../../components/TextField';
 import FormButtonContainer from '../../../../../components/common/form/FormButtonContainer';
 import PeriodicityField from '../../../../../components/fields/PeriodicityField';
-import SelectField from '../../../../../components/fields/SelectField';
+import SelectFieldFds, { SelectItem } from '../../../../../components/fields/SelectFieldFds';
 import { useFormatter } from '../../../../../components/i18n';
 import { parse } from '../../../../../utils/Time';
 import { fieldSpacingContainerStyle } from '../../../../../utils/field';
 import { deserializeFilterGroupForFrontend, emptyFilterGroup, serializeFilterGroupForBackend } from '../../../../../utils/filters/filtersUtils';
 import useFiltersState from '../../../../../utils/filters/useFiltersState';
-import type { PlaybookBundleElementsToApply, PlaybookComponentConfigSchema, PlaybookComponents, PlaybookConfig, PlaybookNode } from '../types/playbook-types';
+import type {
+  PlaybookAction,
+  PlaybookBundleElementsToApply,
+  PlaybookComponentConfigSchema,
+  PlaybookComponents,
+  PlaybookConfig,
+  PlaybookConfigHandler,
+  PlaybookNode,
+} from '../types/playbook-types';
 import PlaybookFlowFieldAccessRestrictions from './playbookFlowFields/PlaybookFlowFieldAccessRestrictions';
 import PlaybookFlowFieldArray, { PlaybookFlowFieldArrayProps } from './playbookFlowFields/PlaybookFlowFieldArray';
 import PlaybookFlowFieldAuthorizedMembers from './playbookFlowFields/PlaybookFlowFieldAuthorizedMembers';
@@ -43,8 +50,8 @@ import PlaybookFlowFieldString from './playbookFlowFields/PlaybookFlowFieldStrin
 import PlaybookFlowFieldTargets from './playbookFlowFields/PlaybookFlowFieldTargets';
 import PlaybookFlowFieldTriggerTime from './playbookFlowFields/PlaybookFlowFieldTriggerTime';
 import PlaybookFlowFieldActions from './playbookFlowFields/playbookFlowFieldsActions/PlaybookFlowFieldActions';
-import { PlaybookUpdateActionsForm } from './playbookFlowFields/playbookFlowFieldsActions/playbookAction-types';
-import { computeInitialComponentConfigValues } from './playbookComponents-utils';
+import { isPlaybookUpdateActionValid, PlaybookUpdateActionsForm } from './playbookFlowFields/playbookFlowFieldsActions/playbookAction-types';
+import { computeInitialComponentConfigValues, isRequiredChoiceMissing, missingRequiredChoices, requiredChoiceFields } from './playbookComponents-utils';
 
 export type PlaybookFlowFormData
   // Component: update knowledge
@@ -67,12 +74,12 @@ export type PlaybookFlowFormData
     };
 
 interface PlaybookFlowFormProps {
-  action: string | null;
+  action: PlaybookAction | null;
   selectedNode: PlaybookNode | null;
   playbookComponents: PlaybookComponents;
   componentId: string | null;
-  onConfigAdd: (component: unknown, name: string, config: unknown, description?: string) => void;
-  onConfigReplace: (component: unknown, name: string, config: unknown, description?: string) => void;
+  onConfigAdd: PlaybookConfigHandler;
+  onConfigReplace: PlaybookConfigHandler;
   handleClose: () => void;
 }
 
@@ -150,8 +157,15 @@ const PlaybookFlowForm = ({
 
   const requiredProperties = configurationSchema?.required ?? [];
 
+  // A required choice (a connector, notifiers, organizations...) left empty is a field error and keeps
+  // the submit disabled; the server refuses such a step with the same rule (#8353).
+  const requiredChoices = requiredChoiceFields(configurationSchema);
   const addComponentValidation = Yup.object().shape({
     name: Yup.string().trim().required(t_i18n('This field is required')),
+    ...Object.fromEntries(requiredChoices.map((field) => [
+      field,
+      Yup.mixed().test('required-choice', t_i18n('This field is required'), (value) => !isRequiredChoiceMissing(configurationSchema, field, value)),
+    ])),
   });
 
   const initialValues = computeInitialComponentConfigValues({ action, currentConfig, configurationSchema, nodeData, selectedComponent });
@@ -165,16 +179,14 @@ const PlaybookFlowForm = ({
         onReset={handleClose}
       >
         {({ submitForm, handleReset, isSubmitting, values }) => {
-          const actionsAreValid = (values.actions ?? []).every((a) => {
-            if (a.attribute === 'x_opencti_detection') return true;
-            return a.op && a.attribute && a.value && a.value.length > 0;
-          });
+          const actionsAreValid = (values.actions ?? []).every(isPlaybookUpdateActionValid);
+          const choicesAreSet = missingRequiredChoices(configurationSchema, values as unknown as Record<string, unknown>).length === 0;
 
           return (
             <Form>
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="name"
                 value={values.name ? t_i18n(values.name) : ''}
                 label={t_i18n('Name')}
@@ -183,7 +195,7 @@ const PlaybookFlowForm = ({
               />
               <Field
                 component={TextField}
-                variant="standard"
+                variant="outlined"
                 name="description"
                 label={t_i18n('Description')}
                 placeholder={t_i18n(selectedComponent?.description ?? '')}
@@ -197,7 +209,7 @@ const PlaybookFlowForm = ({
                     return <PlaybookFlowFieldAccessRestrictions key={propName} />;
                   }
                   if (propName === 'authorized_members') {
-                    return <PlaybookFlowFieldAuthorizedMembers key={propName} />;
+                    return <PlaybookFlowFieldAuthorizedMembers key={propName} required={requiredProperties.includes(propName)} />;
                   }
                   if (propName === 'run_as') {
                     return (
@@ -216,6 +228,7 @@ const PlaybookFlowForm = ({
                         name={propName}
                         label={t_i18n(property.$ref)}
                         style={fieldSpacingContainerStyle}
+                        required={requiredProperties.includes(propName)}
                       />
                     );
                   }
@@ -223,16 +236,17 @@ const PlaybookFlowForm = ({
                     return (
                       <Field
                         key={propName}
-                        component={SelectField}
-                        variant="standard"
+                        component={SelectFieldFds}
+                        variant="outlined"
                         name="type_affinity"
                         label={t_i18n('Type affinity')}
                         fullWidth={true}
                         containerstyle={{ width: '100%', marginTop: 20 }}
+                        required={requiredProperties.includes(propName)}
                       >
-                        <MenuItem key="ENDPOINT" value="ENDPOINT">
+                        <SelectItem key="ENDPOINT" value="ENDPOINT">
                           {t_i18n('Endpoint')}
-                        </MenuItem>
+                        </SelectItem>
                       </Field>
                     );
                   }
@@ -245,20 +259,21 @@ const PlaybookFlowForm = ({
                         label={t_i18n(property.$ref)}
                         containerStyle={fieldSpacingContainerStyle}
                         multiple={true}
+                        required={requiredProperties.includes(propName)}
                       />
                     );
                   }
                   if (propName === 'organizations') {
-                    return <PlaybookFlowFieldOrganizations key={propName} />;
+                    return <PlaybookFlowFieldOrganizations key={propName} required={requiredProperties.includes(propName)} />;
                   }
                   if (propName === 'inPirFilters') {
                     return <PlaybookFlowFieldInPirFilters key={propName} />;
                   }
                   if (propName === 'targets') {
-                    return <PlaybookFlowFieldTargets key={propName} />;
+                    return <PlaybookFlowFieldTargets key={propName} required={requiredProperties.includes(propName)} />;
                   }
                   if (propName === 'caseTemplates') {
-                    return <PlaybookFlowFieldCaseTemplates key={propName} />;
+                    return <PlaybookFlowFieldCaseTemplates key={propName} required={requiredProperties.includes(propName)} />;
                   }
                   if (propName === 'filters') {
                     return (
@@ -280,10 +295,10 @@ const PlaybookFlowForm = ({
                     );
                   }
                   if (propName === 'period') {
-                    return <PlaybookFlowFieldPeriod key={propName} />;
+                    return <PlaybookFlowFieldPeriod key={propName} required={requiredProperties.includes(propName)} />;
                   }
                   if (propName === 'triggerTime') {
-                    return <PlaybookFlowFieldTriggerTime key={propName} />;
+                    return <PlaybookFlowFieldTriggerTime key={propName} required={requiredProperties.includes(propName)} />;
                   }
                   if (propName === 'actions') {
                     return (
@@ -299,6 +314,7 @@ const PlaybookFlowForm = ({
                         key={propName}
                         name={propName}
                         label={t_i18n(property.$ref ?? propName)}
+                        required={requiredProperties.includes(propName)}
                       />
                     );
                   }
@@ -335,6 +351,7 @@ const PlaybookFlowForm = ({
                         label={t_i18n(property.$ref ?? propName)}
                         options={(property.items?.oneOf ?? []) as PlaybookFlowFieldArrayProps['options']}
                         multiple
+                        required={requiredProperties.includes(propName)}
                       />
                     );
                   }
@@ -346,6 +363,7 @@ const PlaybookFlowForm = ({
                       label={t_i18n(property.$ref ?? propName)}
                       multiline={isTextarea}
                       rows={isTextarea ? 3 : undefined}
+                      required={requiredProperties.includes(propName)}
                     />
                   );
                 },
@@ -360,7 +378,7 @@ const PlaybookFlowForm = ({
                 </Button>
                 <Button
                   onClick={submitForm}
-                  disabled={!actionsAreValid || isSubmitting}
+                  disabled={!actionsAreValid || !choicesAreSet || isSubmitting}
                 >
                   {selectedNode?.data?.component?.id
                     ? t_i18n('Update')

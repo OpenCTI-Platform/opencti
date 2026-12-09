@@ -167,7 +167,10 @@ type Grouping implements BasicObject & StixObject & StixCoreObject & StixDomainO
     jobs(first: Int): [Work]
     status: Status
     workflowEnabled: Boolean
+    workflowInstance: WorkflowInstance
+    x_opencti_closing_reason: String
     pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+    customFieldValues: [CustomFieldValue!]
     securityCoverage: SecurityCoverage
 }
 
@@ -277,6 +280,7 @@ input GroupingAddInput {
     embedded: [Boolean]
     authorized_members: [MemberAccessInput!]
     upsertOperations: [EditInput!]
+    customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

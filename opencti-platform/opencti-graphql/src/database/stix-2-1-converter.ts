@@ -70,7 +70,6 @@ import {
   ENTITY_TYPE_MALWARE,
   ENTITY_TYPE_THREAT_ACTOR_GROUP,
   ENTITY_TYPE_TOOL,
-  ENTITY_TYPE_VULNERABILITY,
   isStixDomainObject,
   isStixDomainObjectIdentity,
   isStixDomainObjectLocation,
@@ -127,6 +126,7 @@ import { isInternalId, isStixId } from '../schema/schemaUtils';
 import { assertType, cleanObject, convertObjectReferences, convertToStixDate, isValidStix } from './stix-converter-utils';
 import { type StoreRelationPir } from '../modules/pir/pir-types';
 import { pushAll } from '../utils/arrayUtil';
+import { flattenCustomFieldValuesForStix } from '../modules/customField/custom-field-stix-utils';
 
 export const isTrustedStixId = (stixId: string): boolean => {
   const segments = stixId.split('--');
@@ -201,6 +201,7 @@ export const buildOCTIExtensions = (instance: StoreObject): S.StixOpenctiExtensi
     participant_ids: (instance[INPUT_PARTICIPANT] ?? []).map((m) => m.internal_id),
     authorized_members: instance.restricted_members ?? undefined,
     workflow_id: instance.x_opencti_workflow_id,
+    closing_reason: instance.x_opencti_closing_reason,
     labels_ids: (instance[INPUT_LABELS] ?? []).map((m) => m.internal_id).filter((id) => isNotEmptyField(id)),
     created_by_ref_id: instance[INPUT_CREATED_BY]?.internal_id,
     created_by_ref_type: instance[INPUT_CREATED_BY]?.entity_type,
@@ -243,7 +244,7 @@ export const buildKillChainPhases = (instance: StoreEntity | StoreRelation): Arr
     return cleanObject(data);
   });
 };
-const buildExternalReferences = (instance: StoreObject): Array<SMO.StixInternalExternalReference> => {
+export const buildExternalReferences = (instance: StoreObject): Array<SMO.StixInternalExternalReference> => {
   return (instance[INPUT_EXTERNAL_REFS] ?? []).map((e) => {
     const data: SMO.StixInternalExternalReference = {
       source_name: e.source_name,
@@ -279,8 +280,12 @@ const buildEmailBodyMultipart = (instance: StoreCyberObservable): Array<SCO.Stix
 
 // General
 export const buildStixDomain = (instance: StoreEntity | StoreRelation): S.StixDomainObject => {
+  const stixObject = buildStixObject(instance);
+  // custom_field_values only exists on StoreEntity (not StoreRelation); shared here so any entity
+  // type adopting custom fields gets STIX flattening for free, without per-type converter wiring.
+  const customFieldValues = 'custom_field_values' in instance ? instance.custom_field_values : undefined;
   return {
-    ...buildStixObject(instance),
+    ...stixObject,
     created: convertToStixDate(instance.created),
     modified: convertToStixDate(instance.modified),
     revoked: instance.revoked,
@@ -290,6 +295,12 @@ export const buildStixDomain = (instance: StoreEntity | StoreRelation): S.StixDo
     object_marking_refs: (instance[INPUT_MARKINGS] ?? []).map((m) => m.standard_id),
     created_by_ref: instance[INPUT_CREATED_BY]?.standard_id,
     external_references: buildExternalReferences(instance),
+    extensions: {
+      [STIX_EXT_OCTI]: cleanObject({
+        ...stixObject.extensions[STIX_EXT_OCTI],
+        ...flattenCustomFieldValuesForStix(customFieldValues),
+      }),
+    },
   };
 };
 const buildStixRelationship = (instance: StoreRelation): S.StixRelationshipObject => {
@@ -359,6 +370,13 @@ export const convertIdentityToStix = (instance: StoreEntityIdentity, type: strin
         organization_type: instance.x_opencti_organization_type,
         reliability: instance.x_opencti_reliability,
         score: instance.x_opencti_score,
+        system_category: instance.x_opencti_system_category,
+        system_subcategory: instance.x_opencti_system_subcategory,
+        internet_facing: instance.x_opencti_internet_facing,
+        criticality: instance.x_opencti_criticality,
+        environment: instance.x_opencti_environment,
+        owner: instance.x_opencti_owner,
+        platform: instance.x_opencti_platform,
       }),
     },
   };
@@ -372,8 +390,8 @@ export const convertLocationToStix = (instance: StoreEntity, type: string): SDO.
     ...location,
     name: instance.name,
     description: instance.description,
-    latitude: instance.latitude ? parseFloat(instance.latitude) : undefined,
-    longitude: instance.longitude ? parseFloat(instance.longitude) : undefined,
+    latitude: isNotEmptyField(instance.latitude) ? parseFloat(instance.latitude) : undefined,
+    longitude: isNotEmptyField(instance.longitude) ? parseFloat(instance.longitude) : undefined,
     precision: instance.precision,
     region: instance.entity_type === ENTITY_TYPE_LOCATION_REGION ? instance.name : undefined,
     country: instance.entity_type === ENTITY_TYPE_LOCATION_COUNTRY ? instance.name : undefined,
@@ -403,10 +421,11 @@ const convertIncidentToStix = (instance: StoreEntity, type: string): SDO.StixInc
     severity: instance.severity,
     source: instance.source,
     extensions: {
-      [STIX_EXT_OCTI]: {
+      [STIX_EXT_OCTI]: cleanObject({
         ...incident.extensions[STIX_EXT_OCTI],
         extension_type: 'new-sdo',
-      },
+        score: instance.x_opencti_score,
+      }),
     },
   };
 };
@@ -434,76 +453,11 @@ const convertToolToStix = (instance: StoreEntity, type: string): SDO.StixTool =>
     tool_version: instance.tool_version,
   };
 };
-const convertVulnerabilityToStix = (instance: StoreEntity, type: string): SDO.StixVulnerability => {
-  assertType(ENTITY_TYPE_VULNERABILITY, type);
-  const vulnerability = buildStixDomain(instance);
-  return {
-    ...vulnerability,
-    name: instance.name,
-    description: instance.description,
-    extensions: {
-      [STIX_EXT_OCTI]: cleanObject({
-        ...vulnerability.extensions[STIX_EXT_OCTI],
-        // CVSS3
-        cvss_vector: instance.x_opencti_cvss_vector_string,
-        cvss_base_score: instance.x_opencti_cvss_base_score,
-        cvss_base_severity: instance.x_opencti_cvss_base_severity,
-        cvss_attack_vector: instance.x_opencti_cvss_attack_vector,
-        cvss_attack_complexity: instance.x_opencti_cvss_attack_complexity,
-        cvss_privileges_required: instance.x_opencti_cvss_privileges_required,
-        cvss_user_interaction: instance.x_opencti_cvss_user_interaction,
-        cvss_scope: instance.x_opencti_cvss_scope,
-        cvss_confidentiality_impact: instance.x_opencti_cvss_confidentiality_impact,
-        cvss_integrity_impact: instance.x_opencti_cvss_integrity_impact,
-        cvss_availability_impact: instance.x_opencti_cvss_availability_impact,
-        cvss_exploit_code_maturity: instance.x_opencti_cvss_exploit_code_maturity,
-        cvss_remediation_level: instance.x_opencti_cvss_remediation_level,
-        cvss_report_confidence: instance.x_opencti_cvss_report_confidence,
-        cvss_temporal_score: instance.x_opencti_cvss_temporal_score,
-        // CVSS2
-        cvss_v2_vector: instance.x_opencti_cvss_v2_vector_string,
-        cvss_v2_base_score: instance.x_opencti_cvss_v2_base_score,
-        cvss_v2_access_vector: instance.x_opencti_cvss_v2_access_vector,
-        cvss_v2_access_complexity: instance.x_opencti_cvss_v2_access_complexity,
-        cvss_v2_authentication: instance.x_opencti_cvss_v2_authentication,
-        cvss_v2_confidentiality_impact: instance.x_opencti_cvss_v2_confidentiality_impact,
-        cvss_v2_integrity_impact: instance.x_opencti_cvss_v2_integrity_impact,
-        cvss_v2_availability_impact: instance.x_opencti_cvss_v2_availability_impact,
-        cvss_v2_exploitability: instance.x_opencti_cvss_v2_exploitability,
-        cvss_v2_remediation_level: instance.x_opencti_cvss_v2_remediation_level,
-        cvss_v2_report_confidence: instance.x_opencti_cvss_v2_report_confidence,
-        cvss_v2_temporal_score: instance.x_opencti_cvss_v2_temporal_score,
-        // CVSS4
-        cvss_v4_vector: instance.x_opencti_cvss_v4_vector_string,
-        cvss_v4_base_score: instance.x_opencti_cvss_v4_base_score,
-        cvss_v4_base_severity: instance.x_opencti_cvss_v4_base_severity,
-        cvss_v4_attack_vector: instance.x_opencti_cvss_v4_attack_vector,
-        cvss_v4_attack_complexity: instance.x_opencti_cvss_v4_attack_complexity,
-        cvss_v4_attack_requirements: instance.x_opencti_cvss_v4_attack_requirements,
-        cvss_v4_privileges_required: instance.x_opencti_cvss_v4_privileges_required,
-        cvss_v4_user_interaction: instance.x_opencti_cvss_v4_user_interaction,
-        cvss_v4_confidentiality_impact_v: instance.x_opencti_cvss_v4_confidentiality_impact_v,
-        cvss_v4_confidentiality_impact_s: instance.x_opencti_cvss_v4_confidentiality_impact_s,
-        cvss_v4_integrity_impact_v: instance.x_opencti_cvss_v4_integrity_impact_v,
-        cvss_v4_integrity_impact_s: instance.x_opencti_cvss_v4_integrity_impact_s,
-        cvss_v4_availability_impact_v: instance.x_opencti_cvss_v4_availability_impact_v,
-        cvss_v4_availability_impact_s: instance.x_opencti_cvss_v4_availability_impact_s,
-        cvss_v4_exploit_maturity: instance.x_opencti_cvss_v4_exploit_maturity,
-        // Others
-        cwe: instance.x_opencti_cwe,
-        cisa_kev: instance.x_opencti_cisa_kev,
-        epss_score: instance.x_opencti_epss_score,
-        epss_percentile: instance.x_opencti_epss_percentile,
-        score: instance.x_opencti_score,
-        first_seen_active: instance.x_opencti_first_seen_active,
-      }),
-    },
-  };
-};
 const convertThreatActorGroupToStix = (instance: StoreEntity, type: string): SDO.StixThreatActor => {
   assertType(ENTITY_TYPE_THREAT_ACTOR_GROUP, type);
+  const threatActorGroup = buildStixDomain(instance);
   return {
-    ...buildStixDomain(instance),
+    ...threatActorGroup,
     name: instance.name,
     description: instance.description,
     threat_actor_types: instance.threat_actor_types,
@@ -517,6 +471,12 @@ const convertThreatActorGroupToStix = (instance: StoreEntity, type: string): SDO
     primary_motivation: instance.primary_motivation,
     secondary_motivations: instance.secondary_motivations,
     personal_motivations: instance.personal_motivations,
+    extensions: {
+      [STIX_EXT_OCTI]: cleanObject({
+        ...threatActorGroup.extensions[STIX_EXT_OCTI],
+        score: instance.x_opencti_score,
+      }),
+    },
   };
 };
 const convertInfrastructureToStix = (instance: StoreEntity, type: string): SDO.StixInfrastructure => {
@@ -534,8 +494,9 @@ const convertInfrastructureToStix = (instance: StoreEntity, type: string): SDO.S
 };
 const convertIntrusionSetToStix = (instance: StoreEntity, type: string): SDO.StixIntrusionSet => {
   assertType(ENTITY_TYPE_INTRUSION_SET, type);
+  const intrusionSet = buildStixDomain(instance);
   return {
-    ...buildStixDomain(instance),
+    ...intrusionSet,
     name: instance.name,
     description: instance.description,
     aliases: instance.aliases,
@@ -545,6 +506,12 @@ const convertIntrusionSetToStix = (instance: StoreEntity, type: string): SDO.Sti
     resource_level: instance.resource_level,
     primary_motivation: instance.primary_motivation,
     secondary_motivations: instance.secondary_motivations,
+    extensions: {
+      [STIX_EXT_OCTI]: cleanObject({
+        ...intrusionSet.extensions[STIX_EXT_OCTI],
+        score: instance.x_opencti_score,
+      }),
+    },
   };
 };
 
@@ -563,8 +530,9 @@ const convertCourseOfActionToStix = (instance: StoreEntity, type: string): SDO.S
 };
 const convertMalwareToStix = (instance: StoreEntity, type: string): SDO.StixMalware => {
   assertType(ENTITY_TYPE_MALWARE, type);
+  const malware = buildStixDomain(instance);
   return {
-    ...buildStixDomain(instance),
+    ...malware,
     name: instance.name,
     description: instance.description,
     malware_types: instance.malware_types,
@@ -578,6 +546,12 @@ const convertMalwareToStix = (instance: StoreEntity, type: string): SDO.StixMalw
     capabilities: instance.capabilities,
     operating_system_refs: (instance[INPUT_OPERATING_SYSTEM] ?? []).map((m) => m.standard_id),
     sample_refs: (instance[INPUT_SAMPLE] ?? []).map((m) => m.standard_id),
+    extensions: {
+      [STIX_EXT_OCTI]: cleanObject({
+        ...malware.extensions[STIX_EXT_OCTI],
+        score: instance.x_opencti_score,
+      }),
+    },
   };
 };
 const convertAttackPatternToStix = (instance: StoreEntity, type: string): SDO.StixAttackPattern => {
@@ -603,7 +577,7 @@ const convertReportToStix = (instance: StoreEntity, type: string): SDO.StixRepor
     name: instance.name,
     description: instance.description,
     report_types: instance.report_types,
-    published: convertToStixDate(instance.published),
+    published: convertToStixDate(instance.published, { allowEpoch: true }),
     object_refs: convertObjectReferences(instance),
     extensions: {
       [STIX_EXT_OCTI]: cleanObject({
@@ -653,6 +627,8 @@ const convertObservedDataToStix = (instance: StoreEntity, type: string): SDO.Sti
         extension_type: 'property-extension',
         content: instance.content,
         content_mapping: instance.content_mapping,
+        number_seen: instance.number_seen,
+        max_distinct_count: instance.max_distinct_count,
         object_refs_inferred: convertObjectReferences(instance, true),
       }),
     },
@@ -955,6 +931,7 @@ const convertSoftwareToStix = (instance: StoreCyberObservable, type: string): SC
       [STIX_EXT_OCTI_SCO]: cleanObject({
         ...stixCyberObject.extensions[STIX_EXT_OCTI_SCO],
         product: instance.x_opencti_product,
+        purl: instance.x_opencti_purl,
       }),
     },
   };
@@ -1314,6 +1291,12 @@ const convertRelationToStix = (instance: StoreRelation): SRO.StixRelation => {
     start_time: convertToStixDate(instance.start_time),
     stop_time: convertToStixDate(instance.stop_time),
     external_references: buildExternalReferences(instance),
+    // Scores of a has-covered relationship. Top level, not in the extension:
+    // pycti reads them there and, being prefixed with x_, they also exist in STIX 2.0.
+    ...(instance.coverage_information ? {
+      x_opencti_coverage: instance.coverage_information
+        .map(({ coverage_name, coverage_score }) => ({ name: coverage_name, score: coverage_score })),
+    } : {}),
     extensions: {
       [STIX_EXT_OCTI]: cleanObject({
         ...stixRelationship.extensions[STIX_EXT_OCTI],
@@ -1331,7 +1314,6 @@ const convertRelationToStix = (instance: StoreRelation): SRO.StixRelation => {
         target_ref_granted_refs: resolvedTo[RELATION_GRANTED_TO] ?? [],
         target_ref_pir_refs: resolvedTo[RELATION_IN_PIR] ?? [],
         kill_chain_phases: buildKillChainPhases(instance),
-        coverage: instance.coverage,
       }),
     },
   };
@@ -1400,7 +1382,6 @@ const convertInPirRelToStix = (instance: StoreRelationPir): SRO.StixRelation => 
         target_ref_granted_refs: resolvedTo[RELATION_GRANTED_TO] ?? [],
         target_ref_pir_refs: resolvedTo[RELATION_IN_PIR] ?? [],
         kill_chain_phases: [],
-        coverage: instance.coverage,
         pir_score: instance.pir_score,
         pir_explanation: instance.pir_explanation,
       }),
@@ -1609,9 +1590,6 @@ const convertToStix_2_1 = (instance: StoreCommon): S.StixObject => {
     }
     if (ENTITY_TYPE_TOOL === type) {
       return convertToolToStix(basic, type);
-    }
-    if (ENTITY_TYPE_VULNERABILITY === type) {
-      return convertVulnerabilityToStix(basic, type);
     }
     // No converter_2_1 found
     throw UnsupportedError(`No entity converter available for ${type}`);

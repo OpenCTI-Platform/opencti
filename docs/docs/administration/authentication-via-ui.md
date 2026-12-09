@@ -2,7 +2,7 @@
 
 !!! tip "Enterprise edition"
 
-     Please read the information below. The ability to log in via SSO is covered by the [OpenCTI Enterprise Edition license](https://docs.opencti.io/latest/administration/enterprise/?h=ente).
+     Please read the information below. The ability to log in via SSO is covered by the [OpenCTI Enterprise Edition license](enterprise.md).
  
 All the configurations listed below require an Enterprise Edition to work, except the Local strategy.
 
@@ -40,6 +40,29 @@ The "Enforce Two-Factor Authentication" button is available, allowing administra
 It is possible to specify the amount of concurrent sessions allowed on your platform.
 By default, there is no limit (0 means that there is no maximum number of sessions). If you want to restrict it, simply replace this value by the amount of concurrent sessions you want to allow on OpenCTI.
 
+### Last logins shown in the user profile
+
+!!! tip "Enterprise edition"
+
+    The last logins are read from the [activity log](audit/overview.md), which is available under the "OpenCTI Enterprise Edition" license.
+
+Each user can see their own last successful logins in their profile, in a "Last logins" card. It lets them spot a login they did not make with their identity, and then change their password and contact an administrator.
+
+The number of logins shown is set in the "Sessions" card, with "Last logins shown in the user profile". It accepts an integer from 0 to 50. By default, it is 0, and the card is hidden from every profile.
+
+For each login, the card shows:
+
+- the date and time of the login;
+- the authentication provider used: `local` for the local login form, the identifier of the strategy for an SSO or LDAP login, `cert` for a client certificate, `headers` for HTTP headers.
+
+A user only ever sees their own logins: the card never shows the logins of another user, whatever their capabilities. Administrators keep reading all the logins, successful or failed, in the activity log.
+
+The logins come from the login events of the activity log, so:
+
+- logins made before the Enterprise Edition was activated are not shown;
+- logins deleted by an "Activity" [retention policy](retentions.md) are not shown;
+- a login is recorded once the first factor is validated: a login stopped at the two-factor authentication step is still listed.
+
 ## Create a new configuration
 
 When navigating to Parameters / Authentications, you will land on a screen to manage your authentication strategies.
@@ -50,7 +73,8 @@ Click on the button to create a new strategy. Only the following strategies will
 - OpenID
 - SAML
 
-Each configuration has some mandatory fields. Once these are provided, you will be able to create your configuration. Providing a group mapping or an org mapping is not mandatory to create your authentication.
+Each configuration has some mandatory fields. Once these are provided, you will be able to create your configuration.
+Providing a group mapping or an org mapping is not mandatory to create your authentication.
 
 By default, a created authentication will be enabled, meaning it will be visible on your login screen. You can update this behavior by toggling off the field in the creation form.
 
@@ -70,6 +94,17 @@ Please be careful before disabling it:
 
 - you should ensure that you have at least another authentication working (meaning that not only you get successfully authenticated, but that both your group mapping & organization mapping are correct) before disabling it.
 
+#### API Basic authentication
+
+The API can authenticate a request with HTTP Basic authentication (`Authorization: Basic ...`): the email and local password of a user whose role grants the `Allow basic auth usage` capability. It sends a password with every request, so scripts and integrations should use [API tokens](../reference/api.md#authentication) instead.
+
+In the local authentication drawer, the **Allow API Basic authentication** switch controls it:
+
+- A new platform starts with it disabled. A platform upgraded from a version without this setting starts with it enabled: disable it once your scripts and integrations use API tokens.
+- While it is disabled, every Basic request is refused, for every user, administrators and the `Bypass all capabilities` capability included. The request is handled as unauthenticated, and it is not counted as a failed login attempt.
+
+While it is enabled, Basic authentication never asks for the second factor. The `app:authentication:secure_by_default` [configuration key](../deployment/configuration.md) refuses it to the accounts that two-factor authentication applies to: the accounts that enabled it, or every account when two-factor authentication is mandatory. Those accounts must use an API token: their requests are refused before the password is checked, and are not counted as failed login attempts. The key is disabled by default for now, and will be enabled by default in an upcoming version. Until then, the platform logs a warning with the id of each account that still uses Basic authentication with two-factor authentication, at most once per hour, to find the integrations to migrate.
+
 #### Define password policy
 
 By clicking on the local authentication you can manage your local password policies. Administrators can specify requirements such as minimum/maximum number of characters, symbols, digits, and more to ensure robust password security across the platform. Here are all the parameters available:
@@ -83,6 +118,93 @@ By clicking on the local authentication you can manage your local password polic
 | `Number of words (split on hyphen, space) must be greater or equals to` | Enforce a minimum count of words in a password.               |
 | `Number of lowercase chars must be greater or equals to`                | Specify the minimum number of lowercase characters.           |
 | `Number of uppercase chars must be greater or equals to`                | Specify the minimum number of uppercase characters.           |
+| `Password validity duration in days (0 equals unlimited)`              | Define how long a password remains valid before the user is forced to change it. A value of `0` means passwords never expire. |
+| `Number of recent passwords that cannot be reused (0 equals disabled)` | Refuse a new password equal to the current one or to one of the previous ones, from `0` to `24`. See [Password rotation](#password-rotation). |
+
+#### Password rotation
+
+Password rotation, also called password history, prevents users from going back to a password they used recently, so that a password change always brings a new password. It applies to local accounts only: accounts that sign in through an external provider (SSO, LDAP, etc.) and service accounts are not concerned.
+
+##### Configure the rule
+
+In the local authentication drawer, set "Number of recent passwords that cannot be reused" to a value between `1` and `24`. `0`, the default, disables the rule.
+
+The value includes the current password:
+
+| Value | A new password must differ from                         |
+|:------|:--------------------------------------------------------|
+| `0`   | Nothing: the rule is disabled.                          |
+| `1`   | The current password.                                   |
+| `5`   | The current password and the 4 passwords set before it. |
+
+Pairing this rule with a [password validity duration](policies.md#password-validity-and-forced-password-change) makes users rotate their password regularly without cycling back to an old one.
+
+##### Which password changes are checked
+
+Every way of setting the password of a local account is checked:
+
+| Channel              | Who submits the password                                                                 |
+|:---------------------|:-----------------------------------------------------------------------------------------|
+| Profile              | The user, from their profile, after confirming their current password.                   |
+| Forced change        | The user, when their password has expired or an administrator forced a change.           |
+| Forgot password      | The requester, after validating the emailed code and completing MFA if enabled, on the new password step of the login page. |
+| Administration       | An administrator, when setting a user's password in the user edition (Password tab).     |
+
+A new password goes through these checks, in this order:
+
+1. **Current password** (profile only): a wrong current password is refused first.
+2. **Password policy**: the length and character rules of the table above. A password that breaks them is refused with the usual message.
+3. **Attempt limit**: the change is counted, see [Limit on attempts](#limit-on-attempts).
+4. **Recent passwords**: the new password is compared with the current one and the previous ones the rule keeps.
+
+The comparison is an exact match: a slightly different password (`Summer2025!` instead of `Summer2024!`) is accepted. Only the password hashes are kept, never the passwords themselves.
+
+!!! warning "Long passwords"
+
+    Passwords are compared on their first 72 bytes, a limit of the bcrypt hashing algorithm. Two passwords that share their first 72 bytes are considered identical.
+
+##### What users see
+
+- The password rules shown next to the password fields include "Must be different from your last N passwords", or "Must be different from your current password" when the value is `1`. Administrators setting another user's password see "Must be different from the last N passwords". This rule cannot be checked while typing, since only the platform knows the previous passwords.
+- In the profile, forced-change and forgot-password forms, a reused password shows "This password has already been used recently. Please choose a different one." under the new password field, and the new-password fields are cleared. In administration, the refusal appears as an error notification and the fields are not cleared. In the forgot password flow, the user stays on the new password step and can try again with the same code, as long as it has not expired.
+
+##### Limit on attempts
+
+Since each refusal tells whether a password was used recently, the number of password changes is limited to slow down guessing. By default, each submitter can make at most **5 password changes on an account every 15 minutes**.
+
+- **One counter per account and per submitter**, so nobody can block the others:
+    - the user has one counter, shared by the profile and the forced change;
+    - each administrator has their own counter on each account: an administrator can always reset the password of a compromised account, even after someone used up the attempts of the user;
+    - the forgot password flow has one counter per account, shared by every reset request on that account.
+- **What counts**: every password change that passes the current password and password policy checks, whether it is then accepted or refused. A password refused by the policy, or a wrong current password, does not count.
+- **The window**: it starts with the first counted change and lasts 15 minutes. It is not reset by a successful change, and does not slide: once it ends, the counter starts again from zero.
+- **Beyond the limit**: the change is refused with "Too many password change attempts. Please try again in a few minutes.", without comparing the password.
+- **Only while the rule is enabled**: with a value of `0`, password changes are not limited.
+
+Both values can be changed with `app:password_change:max_attempts` and `app:password_change:window_seconds` (see [Configuration](../deployment/configuration.md#network-and-security)). Each must be a positive integer: any other value, `0` included, is ignored and the default applies, with a warning in the application log. The counters live in Redis.
+
+##### Changing the value
+
+- **Enabling the rule**: the history starts from that moment. Passwords set before are not known to the platform, so the first change of each user is only compared with their current password.
+- **Raising the value**: users keep what they already have, and their history grows with each new change up to the new value.
+- **Lowering the value**: the oldest passwords beyond the new value are deleted for every user, right away.
+- **Setting it back to `0`**: the rule is disabled and every user's password history is deleted, so enabling it again starts from scratch.
+
+A user's history is also deleted when the account stops being a local account: when it is turned into a service account, when it starts signing in through an external provider, or when it is merged into another user (the history of the merged account is deleted).
+
+##### Audit and alerting
+
+With an Enterprise Edition license, each refused reuse is recorded in the audit log as an unauthorized action (`password_reuse`), with the target user and the channel (`self` for the profile and forced change, `admin`, or `reset` for forgot password), and never with the password itself. You can build alerts on these activity events. On every platform, a warning line is also written in the application log.
+
+##### Backups and API
+
+Password hashes, current and previous, are stored in the user documents of Elasticsearch / OpenSearch: protect backups of the database accordingly. The history cannot be read or written through the API.
+
+While the rule is enabled (a value of `1` or more), a local account's password change must be sent on its own: combining it with other fields is refused with "The password must be changed on its own". The exception is `user_service_account`, which may accompany the password; when switching account type, the supplied password is ignored. With the rule disabled, existing API calls are unchanged.
+
+#### Account lockout policy
+
+To lock accounts after repeated failed login attempts, see [Account lockout policy](local-auth-lockout.md).
 
 ### HTTP headers
 Unless this authentication strategy was defined before migrating, it should be disabled by default.
@@ -102,6 +224,12 @@ For OpenID, the following fields are mandatory (indicated with a "*" in the form
 - Client ID: The ID of your client access on the Identity Provider
 - Client secret: The secret of your client access on the Identity Provider
 
+##### Token endpoint authentication method
+
+By default, OpenCTI sends the client secret in the body of the token request (`client_secret_post`). Some Identity Providers (e.g. Okta, Authelia) only accept it in the `Authorization` header and reject the request with `invalid_client`. In that case, add an **Extra Configuration** field (see "Add a custom field not present in SAML, LDAP, OpenID" below) with key `token_endpoint_auth_method` and value `client_secret_basic`.
+
+Supported values: `client_secret_basic`, `client_secret_post`. Any other value is ignored and a warning is written to the authentication logs.
+
 #### SAML
 
 For SAML, the following fields are mandatory (indicated with a "*" in the form):
@@ -114,6 +242,50 @@ For SAML, the following fields are mandatory (indicated with a "*" in the form):
 
 The Private key (PEM format) is optional and is only required if you want to sign the SAML client request.
 
+
+##### Sign your SAML authentication requests
+
+Signing your SAML authentication requests means that OpenCTI (the Service Provider, or SP) cryptographically signs the `AuthnRequest` (and `LogoutRequest`/`LogoutResponse`) it sends to your Identity Provider (IdP), using a private key. The IdP then verifies this signature using the matching public certificate, ensuring the request genuinely came from your OpenCTI instance and was not tampered with.
+
+In the SAML configuration form, under the **Security & Signing** section, fill in the following fields:
+
+| Field                 | Description                                                                                                                                                                                                                                                            |
+|:----------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Private key`         | The private key (PEM format), used to sign outgoing requests. This is a secret that is stored encrypted in the database.                                                                                                                                               |
+| `Signing certificate` | The public certificate (PEM format) matching the private key above. This certificate is what you must also register on your IdP so it can verify the signature.                                                                                                        |
+| `Signature algorithm` | The algorithm used to sign the request, for example `sha256`. It must match what your IdP expects.                                                                                                                                                                     |
+| `Digest algorithm`    | The algorithm used to hash the signed content, for example `sha256`.                                                                                                                                                                                                   |
+| `SSO Binding type`    | In 'Request behavior' section. How the signed request is transmitted to the IdP: `HTTP-Redirect` (signature passed as query string parameters) or `HTTP-POST` (signature embedded in the posted XML). Choose the binding your IdP expects for authentication requests. |
+
+Note that for `Private key` and `Signing certificate` PEM, there is 2 way to use them:
+
+1. multiline: it must start by the `-----BEGIN` and ends with `-----END`, and keep the return character.
+Example (key truncated for brevity):
+```
+-----BEGIN PRIVATE KEY-----
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQDnxI0CWT26SJzC
+kRYdcnrfaqiCcQpHzHg7AU5pF+gUjlRGDqy/O/ryEwNEmuwfaXuojaQoRA692ukR
+aSEDhCRue+esK3FUelH0SzleWxWMyzMwOZiB+DAOMo27qCI2tiFq0TU4+i1VKmO4
+HC7G+/saFoXs9cVdVEukGXEmPEp2wcU9xwUauErtgT9njEzDHS4iIm3v9RKcWT28
+...
+MM4dRhXugVQ22dWdMFNwTsowiVI7PU0nqk16H3EXAoGBAJ9qNVivHHHp0WiuIMfy
+UiB18zFRgisBvbs4GMnEziK+tWzp5aU2qAgYPOn8zM71zl9Pg3bRqQveuXGG27rP
+hXy+MTsgc/QblhVxnE8R/uK3zRFKrjtwEKOK3ixCmavZpzsabsYCmsF9YJxgvVYo
+favy+noqpadMb94wlHlvWqua
+-----END PRIVATE KEY-----
+```
+
+1. one line: it can be store as one line but the whole `-----BEGIN` and `-----END` lines should be removed.
+Example (text is cut in the middle):
+```
+MIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBA...3zRFKrjtwEKOK3ixCmavZpzsabsYCmsF9YJxgvVYofavy+noqpadMb94wlHlvWqua
+```
+
+You can also control how OpenCTI validates the IdP's response using:
+
+- `Want assertion signed`: require the SAML assertion returned by the IdP to be signed.
+- `Want authn response signed`: require the whole SAML response returned by the IdP to be signed.
+
 !!! note "Certificates"
 
     Be careful to specify the `IdP certificate` and `Private key` using PEM format. Many systems export keys in X.509 or PKCS12 format, so you may need to convert them.
@@ -121,6 +293,48 @@ The Private key (PEM format) is optional and is only required if you want to sig
     ```bash
     openssl pkcs12 -in keystore.p12 -out newfile.pem -nodes
     ```
+
+
+!!! warning "Troubleshooting a signature error"
+
+    If your IdP rejects the request with a signature-related error:
+
+    - Double-check that the certificate registered on the IdP is **exactly** the same as the `Signing certificate` configured in OpenCTI (compare their SHA-256 fingerprints with `openssl x509 -in signing-cert.pem -noout -fingerprint -sha256`), and ensure that this certificate corresponds to the configured `Private key`.
+    - Confirm the `Signature algorithm` configured in OpenCTI matches what the IdP expects.
+    - Confirm the `SSO Binding type` matches the binding your IdP is configured to accept.
+    - If the request is rejected with an error about an unknown or invalid requester (client not found), verify that the `Issuer` value exactly matches the client/application identifier registered on your IdP, and that this client exists in the correct realm/tenant.
+
+##### Encrypt the SAML assertions
+
+Encrypting SAML assertions means that your Identity Provider (IdP) encrypts the user identity and attributes it returns, so that only OpenCTI can read them.
+This protects sensitive user data if the SAML response transits through the user's browser.
+
+Encryption always applies to the **Identity Provider to OpenCTI** direction: the IdP encrypts the assertion using your public certificate, and OpenCTI decrypts it using the matching private key.
+The authentication request sent by OpenCTI to the IdP is never encrypted, since it contains no confidential data.
+
+In the SAML configuration form, under the **Security & Signing** section, fill in the following fields:
+
+| Field                    | Description                                                                                                                                                                                                         |
+|:-------------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Decryption private key` | The private key (PEM format) used to decrypt the encrypted assertions sent by the IdP. This is a secret that is stored encrypted in the database. It is mandatory to enable decryption.                             |
+| `Decryption certificate` | The public certificate (PEM format) matching the private key above. OpenCTI does not use it to decrypt: you must provide it to your IdP so it can encrypt the assertions. It can be added in SAML request metadata. |
+
+The same PEM formatting rules as for the signing fields apply (multiline with `-----BEGIN`/`-----END`, or a single line without the header and footer).
+
+On the IdP side, select algorithms supported by OpenCTI:
+
+| Setting                   | Supported values                                                               |
+|:--------------------------|:-------------------------------------------------------------------------------|
+| Assertion encryption      | `AES-128-CBC`, `AES-256-CBC`, `AES-128-GCM`, `AES-256-GCM`                     |
+| Key encryption (key wrap) | `RSA-OAEP-MGF1P` (recommended), `RSA-v1.5` (deprecated, avoid unless required) |
+
+!!! warning "Troubleshooting a decryption error"
+
+    If the login fails after the IdP has authenticated the user, with a decryption-related error:
+
+    - `key encryption algorithm ... not supported`: your IdP uses a key encryption algorithm that OpenCTI does not support. Try another one, for example `RSA-OAEP-MGF1P` on the IdP.
+    - `oaep decoding error`: either the `Decryption private key` does not match the certificate registered on the IdP, or the OAEP digest used by the IdP is not the expected one. Try another digest algorithm, for example set the OAEP digest to `SHA-1` on the IdP.
+    - `encryption algorithm ... not supported`: select one of the supported assertion encryption algorithms listed above.
 
 #### LDAP
 For LDAP, the following fields are mandatory:
@@ -140,6 +354,7 @@ The UI covers the most commonly used configuration. However, for specific use ca
 Custom fields are directly bound to the underlying authentication library we use (passport). This means that any field supported by the passport library can be added as a custom field in the UI.
 
 In each form, you can use the **Extra Configuration** section to add a new custom field:
+
 - Click on the "+" to add a new field
 - Specify a field type
 - Add a key (the name of the field in the passport library to map to)
@@ -190,11 +405,14 @@ The secret name (`oidc_client_secret` in this example) will appear in the **Use 
 
 Now that a configuration is defined, you can define the group mapping for all authentications (except Local).
 
-All authentications have these two options: 
+All authentications have these options: 
+
 - **Prevent platform default group association:** in OpenCTI you can allow some groups to be granted by default at user creation. This option allows you to define whether you want any new user created through the defined authentication to get these default groups granted by default. **By default, users will be granted platform default group**.
 - **Auto create groups:** you can decide to automatically create the groups that you have mapped. Please be aware that a group requires a role for a user to have rights [(more information)](../administration/users.md). When performing group mapping, you can enable an option to automatically create specific groups within OpenCTI.
+- **Extend platform groups:** you can decide to have the system retain groups set within OpenCTI that aren't managed by the authentication provider. This option allows you to manage assigning users to groups that are specific to OpenCTI and not have the groups overwritten when the user logs in.
 
 Then for each authentication, you need to provide: 
+
 - the group expression: identification of where to find the group information 
 - the group splitter: if the group information contains multiple groups, this splitter character will be used to extract the individual group names 
 - the group mapping: the mapping between the value of the group in your provider and the groups that exist in the platform. Be sure to type the exact same group name as it exists in the platform to avoid group duplication. 
@@ -333,6 +551,7 @@ Enabling the **app:authentication:force_env** variable will remove any stored au
 In case you have locked yourself out of the application, by disabling local authentication without verifying that you have another working strategy, there is a solution.
 
 This solution however relies on one of the following pre-requisites: 
+
 - a local account with the capability to [Manage Authentication](users.md) exists, and you know its credentials.
 - you have access to the administrator credentials defined in your configuration file.
 

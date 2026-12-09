@@ -1,5 +1,6 @@
 import https from 'node:https';
 import http from 'node:http';
+import { promisify } from 'node:util';
 import graphqlUploadExpress from 'graphql-upload/graphqlUploadExpress.mjs';
 
 import nconf from 'nconf';
@@ -14,19 +15,30 @@ import passport from 'passport';
 import conf, { basePath, booleanConf, loadCert, logApp, PORT } from '../config/conf';
 import rateLimit from 'express-rate-limit';
 import createApp from './httpPlatform';
-import createApolloServer from '../graphql/graphql';
-import { applicationSession } from '../database/session';
-import { executionContext, SYSTEM_USER } from '../utils/access';
-import { ForbiddenAccess, WorkNotALiveError } from '../config/errors';
-import { getEntitiesMapFromCache } from '../database/cache';
-import { ENTITY_TYPE_USER } from '../schema/internalObject';
-import { createAuthenticatedContext } from './httpAuthenticatedContext';
+import createApolloServer, { createSubscriptionServerOptions } from '../graphql/graphql';
+import { getSessionMiddleware, isSessionOverMaxLifetime } from '../database/session';
+import { executionContext } from '../utils/access';
+import { ForbiddenAccess } from '../config/errors';
 import { getSettings } from '../domain/settings';
-import { isWorkAlive } from '../domain/work';
 import { computeLoaders } from './httpAuthenticatedContext';
-import { buildRateLimiterOptions } from './httpUtils';
-import { checkDraftInContext } from './httpServer-draft';
+import { createGraphqlContext } from './httpGraphqlContext';
+import {
+  applyKeepAliveTimeout,
+  buildGraphqlUploadOptions,
+  buildRateLimiterOptions,
+  clientErrorResponse,
+  DEFAULT_MAX_UPLOAD_FILE_SIZE,
+  DEFAULT_MAX_UPLOAD_FILES,
+  isClientRequestError,
+  logMalformedRequest,
+  normalizeUploadError,
+  requestIdMiddleware,
+} from './httpUtils';
+import { getMaxPayloadBodySize } from './httpConfig';
 import ipWhitelistMiddleware from './ipWhitelistMiddleware';
+import { configureTrustedProxies } from './httpTrustProxy';
+import { onSessionPresenceClose, onSessionPresenceConnect } from '../modules/session/session-presence-ws';
+import { resolveSessionUser } from '../modules/user/user-domain';
 
 const MIN_20 = 20 * 60 * 1000;
 const REQ_TIMEOUT = conf.get('app:request_timeout');
@@ -50,16 +62,10 @@ export const extractWsSessionContext = async (context) => {
   const req = context.extra.request;
   const webSocket = context.extra.socket;
   // This will be run every time the client sends a subscription request
-  const wsSession = await new Promise((resolve) => {
-    // use same session parser as normal gql queries
-    const { session } = applicationSession;
-    session(req, {}, () => {
-      if (req.session) {
-        resolve(req.session);
-      }
-      return false;
-    });
-  });
+  // use same session parser as normal gql queries
+  const session = await getSessionMiddleware();
+  await promisify(session)(req, {});
+  const wsSession = req.session;
   // We have a good session. attach to context
 
   if (wsSession?.user) {
@@ -71,11 +77,23 @@ export const extractWsSessionContext = async (context) => {
       group_ids: wsSession.user?.groups?.map((g) => g.internal_id) ?? [],
       organization_ids: wsSession.user?.organizations?.map((o) => o.internal_id) ?? [],
     };
-    const platformUsers = await getEntitiesMapFromCache(sessionContext, SYSTEM_USER, ENTITY_TYPE_USER);
-    const logged = platformUsers.get(wsSession?.user.id);
-    sessionContext.user = { ...wsSession?.user, ...logged, origin };
-    sessionContext.batch = computeLoaders(sessionContext, sessionContext.user);
-    return sessionContext;
+    // A subscription is authenticated by the session as well: its maximum lifetime applies.
+    // It is only checked when a subscription is requested: a subscription already open when the session reaches
+    // its maximum lifetime stays alive. This is accepted, as the next HTTP request of the front then fails and sends
+    // the user back to the login page, which closes the WebSocket. The check compares dates only, so it also works
+    // with the copy of the session this connection keeps from its first subscription request.
+    // The subscription is only refused here, the session is not ended: the activity listener ignores the actions
+    // of a subscription, so a logout published from here would never be recorded. The next HTTP request ends the
+    // session and records the logout.
+    if (isSessionOverMaxLifetime(wsSession.user)) {
+      throw ForbiddenAccess('User must be authenticated');
+    }
+    const logged = await resolveSessionUser(sessionContext, wsSession, wsSession.user);
+    if (logged) {
+      sessionContext.user = { ...logged, origin };
+      sessionContext.batch = computeLoaders(sessionContext, sessionContext.user);
+      return sessionContext;
+    }
   }
   throw ForbiddenAccess('User must be authenticated');
 };
@@ -83,12 +101,18 @@ export const extractWsSessionContext = async (context) => {
 const createHttpServer = async () => {
   logApp.info('[INIT] Configuring HTTP/HTTPS server');
   const app = express();
-  // Rate limiter must be first registered so it applies to all requests including /graphql
+  // Disable the X-Powered-By header to avoid leaking framework information.
+  app.disable('x-powered-by');
+  // Request id first, so every response carries it, the rate limited ones included.
+  app.use(requestIdMiddleware);
+  // Trusted proxies before every middleware and route reading the client IP address, protocol or host
+  configureTrustedProxies(app);
+  // Rate limiter must be registered before the other middlewares so it applies to all requests including /graphql
   // Even before session so it avoid creating session on rate limited requests.
   app.use(rateLimit(buildRateLimiterOptions()));
-  app.use(applicationSession.session);
+  app.use(await getSessionMiddleware());
   app.use(passport.initialize({}));
-  const { schema, apolloServer } = createApolloServer();
+  const { schema, apolloServer, protection } = createApolloServer();
   let httpServer;
   if (CERT_KEY_PATH && CERT_KEY_CERT) {
     try {
@@ -111,6 +135,8 @@ const createHttpServer = async () => {
     logApp.info('[INIT] HTTP server initialization done.');
   }
   httpServer.setTimeout(REQ_TIMEOUT || MIN_20);
+  const keepAliveTimeout = applyKeepAliveTimeout(httpServer);
+  logApp.info(`[INIT] HTTP server keep-alive timeout set to ${keepAliveTimeout}ms`);
   // subscriptionServer
   const wsServer = new WebSocketServer({
     server: httpServer,
@@ -119,9 +145,15 @@ const createHttpServer = async () => {
   wsServer.on('error', (e) => {
     throw e;
   });
+  // Like express does for every http request, give the upgrade request the express request API
+  // (ip resolved behind the trusted proxies, header()...). Registered before the graphql-ws listener.
+  wsServer.on('connection', (_socket, request) => {
+    Object.setPrototypeOf(request, app.request);
+  });
   const serverCleanup = useServer({
-    schema,
-    context: extractWsSessionContext,
+    ...createSubscriptionServerOptions({ schema, protection, context: extractWsSessionContext }),
+    onConnect: onSessionPresenceConnect,
+    onClose: onSessionPresenceClose,
   }, wsServer);
 
   apolloServer.addPlugin(ApolloServerPluginDrainHttpServer({ httpServer }));
@@ -148,8 +180,11 @@ const createHttpServer = async () => {
   });
   await apolloServer.start();
 
-  const requestSizeLimit = nconf.get('app:max_payload_body_size') || '50mb';
+  const requestSizeLimit = getMaxPayloadBodySize();
   app.use(express.json({ limit: requestSizeLimit }));
+  const uploadFileSizeLimit = nconf.get('app:max_upload_file_size') || DEFAULT_MAX_UPLOAD_FILE_SIZE;
+  const uploadMaxFiles = nconf.get('app:max_upload_files') || DEFAULT_MAX_UPLOAD_FILES;
+  const graphqlUpload = graphqlUploadExpress(buildGraphqlUploadOptions(requestSizeLimit, uploadFileSizeLimit, uploadMaxFiles));
   // IP whitelist middleware — must be after session middleware to detect session-based auth
   app.use(`${basePath}/graphql`, ipWhitelistMiddleware);
   app.use(`${basePath}/graphql`, graphqlMethodRestriction);
@@ -158,7 +193,20 @@ const createHttpServer = async () => {
     if (req.path.startsWith(`${basePath}/chatbot/`)) {
       return next();
     }
-    return graphqlUploadExpress()(req, res, next);
+    return graphqlUpload(req, res, (uploadError) => {
+      // Body not following the graphql multipart request spec, or not parsable as multipart at all:
+      // answer the caller, do not 500.
+      const error = normalizeUploadError(uploadError);
+      if (error && isClientRequestError(error)) {
+        logMalformedRequest(req, error, 'Malformed graphql request call');
+        const { status, body } = clientErrorResponse(error);
+        // graphql-upload patches res.send to wait for the request to close, and busboy can throw
+        // before the body is piped, so it has to be drained here or the answer never flushes.
+        req.resume();
+        return res.status(status).send(body);
+      }
+      return next(error);
+    });
   });
   app.use(
     `${basePath}/graphql`,
@@ -167,18 +215,7 @@ const createHttpServer = async () => {
     expressMiddleware(apolloServer, {
       app,
       path: `${basePath}/graphql`,
-      context: async ({ req, res }) => {
-        const executeContext = await createAuthenticatedContext(req, res, 'api');
-        // When context is related to a work, we need to check work status
-        if (executeContext.workId) {
-          const workStillAlive = await isWorkAlive(executeContext, executeContext.user, executeContext.workId);
-          if (!workStillAlive) {
-            throw WorkNotALiveError();
-          }
-        }
-        await checkDraftInContext(executeContext);
-        return executeContext;
-      },
+      context: ({ req, res }) => createGraphqlContext(req, res),
     }),
   );
   const { sseMiddleware } = await createApp(app, schema);

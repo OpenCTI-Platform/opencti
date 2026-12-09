@@ -137,6 +137,7 @@ type Organization implements BasicObject & StixObject & StixCoreObject & StixDom
   subOrganizations: OrganizationConnection
   parentOrganizations: OrganizationConnection
   default_dashboard: Workspace
+  default_dashboard_preset: String
   default_hidden_types: [String!]
   restrict_access: Boolean
   # Technical
@@ -165,7 +166,10 @@ type Organization implements BasicObject & StixObject & StixCoreObject & StixDom
   jobs(first: Int): [Work]
   status: Status
   workflowEnabled: Boolean
+  workflowInstance: WorkflowInstance
+  x_opencti_closing_reason: String
   pirInformation(pirId: ID!): PirInformation @auth(for: [PIRAPI])
+  customFieldValues: [CustomFieldValue!]
 }
 
 # Ordering
@@ -247,6 +251,7 @@ input OrganizationAddInput {
   noTriggerImport: [Boolean]
   embedded: [Boolean]
   upsertOperations: [EditInput!]
+  customFieldValues: [CustomFieldValueAddInput!]
 }
 
 type Mutation {

@@ -1,35 +1,40 @@
 import React from 'react';
-import TextField from '@mui/material/TextField';
-import IconButton from '@common/button/IconButton';
-import { Add } from '@mui/icons-material';
-import MUIAutocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
-import { fieldToTextField } from 'formik-mui';
+import {
+  Combobox,
+  ComboboxChips,
+  ComboboxClear,
+  ComboboxContent,
+  ComboboxControls,
+  ComboboxField,
+  ComboboxHelperText,
+  ComboboxInput,
+  ComboboxLabel,
+  ComboboxTrigger,
+} from '@filigran/design-system';
 import { useField } from 'formik';
 import { isNil } from 'ramda';
-import { useFormatter } from './i18n';
-
-const filter = createFilterOptions();
 
 const AutocompleteFreeSoloField = (props) => {
   const {
     form: { setFieldValue, setFieldTouched },
-    field: { name },
+    field: { name, value },
     onChange,
     onFocus,
-    noOptionsText,
+    multiple,
+    options = [],
     renderOption,
-    textfieldprops,
-    openCreate,
+    textfieldprops = {},
     createLabel,
+    style,
+    className,
   } = props;
   const [, meta] = useField(name);
-  const { t_i18n } = useFormatter();
 
-  const internalOnChange = React.useCallback(
-    (_, value) => {
-      setFieldValue(name, value);
+  const emit = React.useCallback(
+    (next) => {
+      setFieldValue(name, next);
       if (typeof onChange === 'function') {
-        onChange(name, value || '');
+        onChange(name, next || '');
       }
     },
     [setFieldValue, name, onChange],
@@ -41,63 +46,56 @@ const AutocompleteFreeSoloField = (props) => {
   }, [onFocus, name]);
   const internalOnBlur = React.useCallback(() => {
     setFieldTouched(name, true);
-  }, [setFieldTouched]);
-  const fieldProps = fieldToTextField(props);
-  delete fieldProps.helperText;
-  delete fieldProps.openCreate;
-  return (
-    <div style={{ position: 'relative' }}>
-      <MUIAutocomplete
-        size="small"
-        selectOnFocus={true}
-        autoHighlight={true}
-        handleHomeEndKeys={true}
-        freeSolo={true}
-        filterOptions={(options, params) => {
-          const filtered = filter(options, params);
-          const { inputValue } = params;
-          // Suggest the creation of a new value
-          const isExisting = options.some((option) => inputValue === option);
-          if (inputValue !== '' && !isExisting) {
-            filtered.push({
-              value: inputValue,
-              label: createLabel
-                ? `${createLabel} "${inputValue}"`
-                : inputValue,
-            });
-          }
-          return filtered;
-        }}
-        getOptionLabel={(option) => (option.value ? option.value : option)}
-        noOptionsText={noOptionsText}
-        {...fieldProps}
-        renderOption={renderOption}
-        renderInput={(params) => (
-          <TextField
-            {...params}
-            {...textfieldprops}
-            name={name}
-            fullWidth={true}
-            error={!isNil(meta.error)}
-            helperText={meta.error || textfieldprops.helperText}
-          />
-        )}
-        onChange={internalOnChange}
-        onFocus={internalOnFocus}
-        onBlur={internalOnBlur}
-      />
-      {typeof openCreate === 'function' && (
-        <IconButton
-          onClick={() => openCreate()}
-          edge="end"
-          style={{ position: 'absolute', top: 5, right: 35 }}
-          title={t_i18n('Add')}
-        >
-          <Add />
-        </IconButton>
-      )}
-    </div>
+  }, [setFieldTouched, name]);
+
+  // Every consumer submits `values[name].map((v) => v.value)`, so a created value has to be an object, never the
+  // bare string MUI's freeSolo produced when the user pressed Enter instead of clicking the suggestion row.
+  const onCreateOption = React.useCallback(
+    (input) => {
+      const created = { value: input, label: input };
+      emit(multiple ? [...(value ?? []), created] : created);
+    },
+    [emit, multiple, value],
   );
+
+  const error = !isNil(meta.error);
+  const helperText = meta.error || textfieldprops.helperText;
+  const combobox = (
+    <Combobox
+      multiple={multiple}
+      options={options}
+      value={multiple ? (value ?? []) : (value ?? null)}
+      getOptionLabel={(option) => (option?.value ? option.value : option)}
+      onValueChange={(next) => emit(next)}
+      onCreateOption={onCreateOption}
+      createOptionLabel={createLabel ? (input) => `${createLabel} "${input}"` : undefined}
+      renderOption={renderOption}
+      error={error}
+      className={className}
+    >
+      {textfieldprops.label && (
+        <ComboboxLabel>{textfieldprops.label}</ComboboxLabel>
+      )}
+      <ComboboxField>
+        {multiple && <ComboboxChips aria-label={textfieldprops.label} />}
+        <ComboboxInput
+          name={name}
+          onFocus={internalOnFocus}
+          onBlur={internalOnBlur}
+          placeholder={textfieldprops.placeholder}
+        />
+        <ComboboxControls>
+          <ComboboxClear />
+          <ComboboxTrigger />
+        </ComboboxControls>
+      </ComboboxField>
+      <ComboboxContent listAriaLabel={textfieldprops.label} />
+      {helperText && <ComboboxHelperText>{helperText}</ComboboxHelperText>}
+    </Combobox>
+  );
+  // FDS-WORKAROUND #83: the spacing a form passes as `style` goes on a wrapper, Combobox takes no style — see fds-migration/LIBRARY-FEEDBACK.md #83
+  if (!style) return combobox;
+  return <div style={style}>{combobox}</div>;
 };
 
 export default AutocompleteFreeSoloField;

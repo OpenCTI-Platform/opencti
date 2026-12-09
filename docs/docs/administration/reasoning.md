@@ -174,6 +174,21 @@ The rules engine comprises a set of predefined rules (named inference rules) tha
 
 ![Targeting_when_located](assets/targeting_when_located.png)
 
+#### Vulnerability propagation via software usage
+
+| Conditions                                                                  | Creations                            |
+|:----------------------------------------------------------------------------|:-------------------------------------|
+| A System A uses a Software B and this Software B has a Vulnerability C.     | The System A has the Vulnerability C |
+
+![software_has_when_software_has](assets/software_has_when_software_has.png)
+
+#### Software Vulnerability propagation to Infrastructure
+
+| Conditions                                                                                  | Creations                                    |
+|:--------------------------------------------------------------------------------------------|:---------------------------------------------|
+| An Infrastructure A consists of a Software B and this Software B has a Vulnerability C.     | The Infrastructure A has the Vulnerability C |
+
+![infra_has_when_software_has](assets/infra_has_when_software_has.png)
 
 ## Rule execution
 
@@ -195,4 +210,4 @@ The rules engine empowers OpenCTI with the capability to automatically establish
 ## Additional resources
 
 - **Usefulness:** To understand the benefits and results of these rules, refer to the [Inferences and reasoning](../usage/inferences.md) page in the User Guide section of the documentation.
-- **New inference rule:** Given the potential impact of a rule on your data, users are not allowed to add new rules. However, users can submit rule suggestions via a GitHub issue for evaluation. These suggestions are carefully evaluated by our team, ensuring continuous improvement and innovation.
+- **New inference rule:** Given the potential impact of a rule on your data, users are not allowed to add new rules. However, users can submit rule suggestions via a [GitHub issue](https://github.com/OpenCTI-Platform/opencti/issues/new/choose) for evaluation. These suggestions are carefully evaluated by our team, ensuring continuous improvement and innovation.

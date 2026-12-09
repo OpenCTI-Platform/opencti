@@ -13,6 +13,7 @@ import { useFormatter } from '../../../../components/i18n';
 import { PaginationOptions } from '../../../../components/list_lines';
 import SimpleTextField from '../../../../components/SimpleTextField';
 import { commitMutation, defaultCommitMutation, handleErrorInForm } from '../../../../relay/environment';
+import { useDeferredCreation } from '../../../../utils/hooks/useDeferredCreation';
 import { insertNode } from '../../../../utils/store';
 import Drawer, { DrawerControlledDialProps } from '../../common/drawer/Drawer';
 import { LabelAddInput, LabelCreationContextualMutation$data } from './__generated__/LabelCreationContextualMutation.graphql';
@@ -30,6 +31,7 @@ const labelContextualMutation = graphql`
     labelAdd(input: $input) {
       id
       value
+      color
     }
   }
 `;
@@ -67,77 +69,55 @@ const LabelCreation: FunctionComponent<LabelCreationProps> = ({
   dryrun,
 }) => {
   const { t_i18n } = useFormatter();
+  const { isDeferredMode, registerPending } = useDeferredCreation();
+  // Form Intake: the label is created on submission from its value only, the platform assigns its color
+  const isDeferred = isDeferredMode && contextual;
   const labelValidation = Yup.object().shape({
     value: Yup.string().required(t_i18n('This field is required')),
-    color: Yup.string().required(t_i18n('This field is required')),
+    color: isDeferred ? Yup.string() : Yup.string().required(t_i18n('This field is required')),
   });
   const initialValues: LabelAddInput = {
     value: contextual ? inputValueContextual : '',
     color: '',
   };
-  const onSubmit = (
-    values: typeof initialValues,
-    { setSubmitting, resetForm }: {
-      setSubmitting: (flag: boolean) => void;
-      resetForm: () => void;
-    },
-  ) => {
-    const finalValues = {
-      ...values,
-    };
-    commitMutation({
-      ...defaultCommitMutation,
-      mutation: contextual
-        ? labelContextualMutation
-        : labelMutation,
-      variables: { input: finalValues },
-      updater: (store: RecordSourceSelectorProxy) => {
-        insertNode(
-          store,
-          'Pagination_labels',
-          paginationOptions,
-          'labelAdd',
-        );
-      },
-      setSubmitting,
-      onCompleted: () => {
-        setSubmitting(false);
-        resetForm();
-      },
-    });
-  };
-
-  const onSubmitContextual: FormikConfig<LabelAddInput>['onSubmit'] = (values, { setSubmitting, setErrors, resetForm }) => {
-    const finalValues = {
-      ...values,
-    };
+  const onSubmit: FormikConfig<LabelAddInput>['onSubmit'] = async (values, { setSubmitting, setErrors, resetForm }) => {
     if (dryrun && contextual) {
-      creationCallback({
-        labelAdd: values,
-      } as LabelCreationContextualMutation$data);
+      creationCallback({ labelAdd: values } as LabelCreationContextualMutation$data);
+      handleClose();
+      return;
+    }
+    if (isDeferred) {
+      // The field keeps the pending id, the label is created on submission
+      const id = registerPending({ entityType: 'Label', input: { value: values.value } });
+      creationCallback({ labelAdd: { value: values.value, id } } as LabelCreationContextualMutation$data);
+      resetForm();
       handleClose();
       return;
     }
     commitMutation({
       ...defaultCommitMutation,
-      mutation: labelContextualMutation,
-      variables: { input: finalValues },
+      mutation: contextual ? labelContextualMutation : labelMutation,
+      variables: { input: values },
+      updater: contextual ? undefined : (store: RecordSourceSelectorProxy) => {
+        insertNode(store, 'Pagination_labels', paginationOptions, 'labelAdd');
+      },
+      setSubmitting,
       onError: (error: Error) => {
         handleErrorInForm(error, setErrors);
         setSubmitting(false);
       },
-      onCompleted: (
-        response: LabelCreationContextualMutation$data,
-      ) => {
+      onCompleted: (response: LabelCreationContextualMutation$data) => {
         setSubmitting(false);
         resetForm();
-        creationCallback(response);
-        handleClose();
+        if (contextual) {
+          creationCallback(response);
+          handleClose();
+        }
       },
     });
   };
 
-  const onResetContextual = () => handleClose();
+  const onReset = () => handleClose();
 
   const renderClassic = () => {
     return (
@@ -156,7 +136,7 @@ const LabelCreation: FunctionComponent<LabelCreationProps> = ({
               <Form>
                 <Field
                   component={SimpleTextField}
-                  variant="standard"
+                  variant="outlined"
                   name="value"
                   label={t_i18n('Value')}
                   fullWidth={true}
@@ -199,8 +179,8 @@ const LabelCreation: FunctionComponent<LabelCreationProps> = ({
           initialValues={initialValues}
           required={required}
           validationSchema={labelValidation}
-          onSubmit={onSubmitContextual}
-          onReset={onResetContextual}
+          onSubmit={onSubmit}
+          onReset={onReset}
         >
           {({ submitForm, handleReset, isSubmitting }) => (
             <Form>
@@ -211,18 +191,20 @@ const LabelCreation: FunctionComponent<LabelCreationProps> = ({
               >
                 <Field
                   component={SimpleTextField}
-                  variant="standard"
+                  variant="outlined"
                   name="value"
                   label={t_i18n('Value')}
                   fullWidth={true}
                 />
-                <Field
-                  component={ColorPickerField}
-                  name="color"
-                  label={t_i18n('Color')}
-                  fullWidth={true}
-                  style={{ marginTop: 20 }}
-                />
+                {!isDeferred && (
+                  <Field
+                    component={ColorPickerField}
+                    name="color"
+                    label={t_i18n('Color')}
+                    fullWidth={true}
+                    style={{ marginTop: 20 }}
+                  />
+                )}
                 <DialogActions>
                   <Button variant="secondary" onClick={handleReset} disabled={isSubmitting}>
                     {t_i18n('Cancel')}

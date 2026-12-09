@@ -1,14 +1,14 @@
 import * as R from 'ramda';
 import type Express from 'express';
 import nconf from 'nconf';
-import { TAXIIAPI } from '../domain/user';
-import { basePath } from '../config/conf';
+import { basePath, logApp } from '../config/conf';
 import { ForbiddenAccess } from '../config/errors';
-import { isUserHasCapability, isUserInPlatformOrganization, SYSTEM_USER } from '../utils/access';
+import { isUserHasCapability, isUserInPlatformOrganization, SYSTEM_USER, TAXIIAPI } from '../utils/access';
 import { resolvePublicUser } from '../modules/dataSharing/dataSharing-utils';
 import { getEntityFromCache } from '../database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
 import type { BasicStoreSettings } from '../types/settings';
+import { getRequestId, isUserFacingError, SERVER_ERROR_MESSAGE } from './httpUtils';
 import { findById as findFeed } from '../modules/dataSharing/feed-domain';
 import { fullEntitiesOrRelationsList } from '../database/middleware';
 import { minutesAgo } from '../utils/format';
@@ -16,25 +16,38 @@ import { isNotEmptyField } from '../database/utils';
 import { convertFiltersToQueryOptions } from '../utils/filtering/filtering-resolution';
 import { isMultipleAttribute, isObjectAttribute } from '../schema/schema-attributes';
 import { createAuthenticatedContext } from './httpAuthenticatedContext';
+import { checkDraftInContext } from './httpServer-draft';
 import type { BasicStoreBase, BasicStoreEntityFeed, BasicStoreRelation } from '../types/store';
 import type { AuthContext, AuthUser } from '../types/user';
-import { FilterMode, FilterOperator } from '../generated/graphql';
-import { fullRelationsList } from '../database/middleware-loader';
+import { FilterMode } from '../generated/graphql';
+import { buildConnectionRoleFilter, fullRelationsList } from '../database/middleware-loader';
 import type { FilterGroupWithNested, FiltersWithNested } from '../database/middleware-loader';
 import { elFindByIds } from '../database/engine';
 import { READ_RELATIONSHIPS_INDICES } from '../database/utils';
+import { extractStringifiedCustomFieldValueFromStoreEntity } from '../modules/customField/custom-field-validator';
 
 const SIZE_LIMIT = nconf.get('data_sharing:max_csv_feed_result') || 5000;
 
 type NeighborsMap = Map<string, Map<string, BasicStoreBase[]>>;
 
-const errorConverter = (e: any) => {
-  const details = R.pipe(R.dissoc('reason'), R.dissoc('http_status'))(e.data);
+// A platform failure gets a generic title and no details: its message and data can name internal
+// components (NIST SP 800-53 SI-11). The full error is logged with the request_id given to the client.
+// The typed errors (config/errors) are GraphQL errors: their code and data are in `extensions`.
+export const errorConverter = (e: any, res: Express.Response) => {
+  const requestId = getRequestId(res);
+  const data = e?.extensions?.data ?? {};
+  const httpStatus = data.http_status || 500;
+  if (!isUserFacingError(e)) {
+    logApp.error('CSV feed request failed', { cause: e, request_id: requestId });
+    return { title: SERVER_ERROR_MESSAGE, request_id: requestId, http_status: httpStatus };
+  }
+  const details = R.pipe(R.dissoc('reason'), R.dissoc('http_status'), R.dissoc('genre'))(data);
   return {
     title: e.message,
-    error_code: e.name,
-    description: e.data?.reason,
-    http_status: e.data?.http_status || 500,
+    request_id: requestId,
+    error_code: e.extensions?.code,
+    description: data.reason,
+    http_status: httpStatus,
     details,
   };
 };
@@ -92,7 +105,7 @@ export const resolveNeighborsForFeed = async (
       values: [],
       nested: [
         { key: 'internal_id', values: elementIds },
-        { key: 'role', values: ['*_from'], operator: FilterOperator.Wildcard },
+        buildConnectionRoleFilter(relType, 'from'),
       ],
     };
     const toTypeFilter: FiltersWithNested = {
@@ -100,7 +113,7 @@ export const resolveNeighborsForFeed = async (
       values: [],
       nested: [
         { key: 'types', values: [targetType] },
-        { key: 'role', values: ['*_to'], operator: FilterOperator.Wildcard },
+        buildConnectionRoleFilter(relType, 'to'),
       ],
     };
     const filtersFrom: FilterGroupWithNested = {
@@ -114,7 +127,7 @@ export const resolveNeighborsForFeed = async (
       values: [],
       nested: [
         { key: 'internal_id', values: elementIds },
-        { key: 'role', values: ['*_to'], operator: FilterOperator.Wildcard },
+        buildConnectionRoleFilter(relType, 'to'),
       ],
     };
     const fromTypeFilter: FiltersWithNested = {
@@ -122,7 +135,7 @@ export const resolveNeighborsForFeed = async (
       values: [],
       nested: [
         { key: 'types', values: [targetType] },
-        { key: 'role', values: ['*_from'], operator: FilterOperator.Wildcard },
+        buildConnectionRoleFilter(relType, 'from'),
       ],
     };
     const filtersTo: FilterGroupWithNested = {
@@ -214,7 +227,7 @@ export const resolveNeighborsForFeed = async (
   return neighborsMap;
 };
 
-export const buildCsvLines = (elements: any[], feed: BasicStoreEntityFeed, neighborsMap?: NeighborsMap): string[] => {
+export const buildCsvLines = async (context: any, user: any, elements: any[], feed: BasicStoreEntityFeed, neighborsMap?: NeighborsMap): Promise<string[]> => {
   const lines: string[] = [];
   const separator = feed.separator ?? ',';
   for (let index = 0; index < elements.length; index += 1) {
@@ -264,7 +277,12 @@ export const buildCsvLines = (elements: any[], feed: BasicStoreEntityFeed, neigh
               dataElements.push(escapeCsvField(separator, String(data)));
             }
           } else {
-            dataElements.push(escapeCsvField(separator, ''));
+            const customFieldValue = await extractStringifiedCustomFieldValueFromStoreEntity(context, user, element, baseKey);
+            if (customFieldValue) {
+              dataElements.push(escapeCsvField(separator, customFieldValue));
+            } else {
+              dataElements.push(escapeCsvField(separator, ''));
+            }
           }
         }
       }
@@ -277,7 +295,7 @@ export const buildCsvLines = (elements: any[], feed: BasicStoreEntityFeed, neigh
 };
 
 export const resolveUserForFeed = async (context: AuthContext, feed: BasicStoreEntityFeed): Promise<AuthUser> => {
-  if (feed.feed_public) return resolvePublicUser(context, feed.feed_public_user_id);
+  if (feed.feed_public) return resolvePublicUser(context, feed);
   if (context.user) return context.user;
   throw ForbiddenAccess();
 };
@@ -285,7 +303,7 @@ export const resolveUserForFeed = async (context: AuthContext, feed: BasicStoreE
 const initHttpRollingFeeds = (app: Express.Application) => {
   app.get(`${basePath}/feeds/:id`, async (req: Express.Request, res: Express.Response) => {
     const { id } = req.params as { id: string };
-    res.set({ 'content-type': 'text/plain; charset=utf-8' });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     try {
       const context = await createAuthenticatedContext(req, res, 'rolling_feeds');
       const feed = await findFeed(context, SYSTEM_USER, id);
@@ -307,6 +325,11 @@ const initHttpRollingFeeds = (app: Express.Application) => {
           throw ForbiddenAccess();
         }
       }
+      // This route doesn't go through the GraphQL `checkDraftInContext` middleware,
+      // so validate the draft context explicitly before it is used to resolve entities
+      // below. Without this guard a caller could forge an `opencti-draft-id` header and
+      // leak staged content from a draft they don't have access to.
+      await checkDraftInContext(context);
       // User is available or feed is public
       const user = await resolveUserForFeed(context, feed);
       if (feed.feed_public) {
@@ -326,14 +349,14 @@ const initHttpRollingFeeds = (app: Express.Application) => {
         res.write(`${feed.feed_attributes.map((a) => a.attribute).join(feed.separator)}\r\n`);
       }
 
-      const lines = buildCsvLines(elements, feed, neighborsMap);
+      const lines = await buildCsvLines(context, context.user, elements, feed, neighborsMap);
       lines.forEach((l) => {
         res.write(l);
         res.write('\r\n');
       });
       res.send();
     } catch (e) {
-      const errorDetail = errorConverter(e);
+      const errorDetail = errorConverter(e, res);
       res.status(errorDetail.http_status).send(errorDetail);
     }
   });

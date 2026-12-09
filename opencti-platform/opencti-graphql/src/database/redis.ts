@@ -18,6 +18,8 @@ import { enrichWithRemoteCredentials } from '../config/credentials';
 import type { ExclusionListCacheItem } from './exclusionListCache';
 import { refreshLocalCacheForEntity } from './cache';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
+import { ENTITY_TYPE_USER } from '../modules/user/user-types';
+import { withoutUserSecrets } from '../modules/user/user-secrets';
 
 const USE_SSL = booleanConf('redis:use_ssl', false);
 const REDIS_CA = conf.get('redis:ca').map((path: string) => loadCert(path));
@@ -25,14 +27,15 @@ const PLAYBOOK_LOG_MAX_SIZE = conf.get('playbook_manager:log_max_size') || 10000
 
 const connectionName = (provider: string) => `${REDIS_PREFIX}${provider.replaceAll(' ', '_')}`;
 
-const redisOptions = async (provider: string, autoReconnect = false): Promise<RedisOptions> => {
+const redisOptions = async (provider: string, autoReconnect = false, tlsServername?: string): Promise<RedisOptions> => {
   const baseAuth = { username: conf.get('redis:username'), password: conf.get('redis:password') };
   const userPasswordAuth = await enrichWithRemoteCredentials('redis', baseAuth);
   return {
     connectionName: connectionName(provider),
     keyPrefix: REDIS_PREFIX,
+    protocol: 2,
     ...userPasswordAuth,
-    tls: USE_SSL ? { ...configureCA(REDIS_CA), servername: conf.get('redis:hostname') } : undefined,
+    tls: USE_SSL ? { ...configureCA(REDIS_CA), ...(tlsServername ? { servername: tlsServername } : {}) } : undefined,
     retryStrategy: /* v8 ignore next */ (times) => {
       if (getStoppingState()) {
         return null;
@@ -72,7 +75,9 @@ export const generateNatMap = (mappings: string[]): Record<string, { host: strin
 };
 
 const clusterOptions = async (provider: string): Promise<ClusterOptions> => {
-  const redisOpts = await redisOptions(provider);
+  const tlsServername = conf.get('redis:tls_servername') || conf.get('redis:hostname');
+  const omitTLSServerName = booleanConf('redis:tls_cluster_node_mode');
+  const redisOpts = await redisOptions(provider, false, omitTLSServerName ? undefined : tlsServername);
   return {
     keyPrefix: REDIS_PREFIX,
     lazyConnect: true,
@@ -97,6 +102,7 @@ const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelA
     connectionName: connectionName(provider),
     ...passwordAuth,
     keyPrefix: REDIS_PREFIX,
+    protocol: 2,
     name: conf.get('redis:sentinel_master_name'),
     role: conf.get('redis:sentinel_role'),
     preferredSlaves: conf.get('redis:sentinel_preferred_slaves'),
@@ -118,7 +124,8 @@ export const createRedisClient = async (provider: string, autoReconnect = false)
     const sentinelOpts = await sentinelOptions(provider, clusterNodes);
     client = new Redis(sentinelOpts);
   } else {
-    const singleOptions = await redisOptions(provider, autoReconnect);
+    const tlsServername = conf.get('redis:tls_servername') || conf.get('redis:hostname');
+    const singleOptions = await redisOptions(provider, autoReconnect, tlsServername);
     client = new Redis({ ...singleOptions, db: conf.get('redis:database') ?? 0, port: conf.get('redis:port'), host: conf.get('redis:hostname') });
   }
 
@@ -178,7 +185,7 @@ export const pubSubAsyncIterator = (topic: string | string[]) => {
   return getClientPubSub().asyncIterator(topic);
 };
 export const pubSubSubscription = async <T>(topic: string, onMessage: (message: T) => void) => {
-  const subscription = await getClientPubSub().subscribe(topic, onMessage, { pattern: true });
+  const subscription = await getClientPubSub().subscribe(topic, onMessage);
   const unsubscribe = () => getClientPubSub().unsubscribe(subscription);
   return { topic, unsubscribe };
 };
@@ -221,10 +228,12 @@ const setInList = async (listId: string, keyId: string, expirationTime: number, 
     await deleteOldestKeysFromList(listId, maxLength);
   }
 };
+// Returns the number of deleted keys: 1 only for the call that actually deleted it, as DEL is atomic
 const delKeyWithList = async (keyId: string, listIds: string[]) => {
   const keyPromise = getClientBase().del(keyId);
   const listsPromise = listIds.map((listId) => getClientBase().zrem(listId, keyId));
-  await Promise.all([keyPromise, ...listsPromise]);
+  const [deletedKeys] = await Promise.all([keyPromise, ...listsPromise]);
+  return deletedKeys;
 };
 const setKeyWithList = async (keyId: string, listIds: string[], keyData: any, expirationTime: number, maxLength?: number) => {
   const keyPromise = getClientBase().set(keyId, JSON.stringify(keyData), 'EX', expirationTime);
@@ -283,10 +292,11 @@ export const getSessionTtl = (key: string) => {
 export const setSession = (key: string, value: any, expirationTime: number) => {
   return setKeyWithList(key, ['platform_sessions'], value, expirationTime);
 };
+// `deleted` is true only for the call that removed the session, even when several nodes kill it at the same time
 export const killSession = async (key: string) => {
   const currentSession = await getSession(key);
-  await delKeyWithList(key, ['platform_sessions']);
-  return { sessionId: key, session: currentSession };
+  const deletedKeys = await delKeyWithList(key, ['platform_sessions']);
+  return { sessionId: key, session: currentSession, deleted: deletedKeys === 1 };
 };
 export const getSessionKeys = () => {
   return getClientBase().zrange('platform_sessions', 0, -1);
@@ -322,7 +332,7 @@ export const redisInit = async () => {
   }
 };
 export const getRedisVersion = async () => {
-  const serverInfo = await getClientBase().call('INFO') as string;
+  const serverInfo = await getClientBase().info();
   const versionString = serverInfo.split('\r\n')[1];
   return versionString.split(':')[1];
 };
@@ -355,7 +365,9 @@ export const notify = async (topic: string, instance: any, user: AuthUser) => {
 
 export const removeResolvedRefs = (instance: any) => {
   const refInputNames = new Set([INPUT_OBJECTS, ...schemaRelationsRefDefinition.getAllInputNames()]);
-  return Object.fromEntries(Object.entries(instance).filter(([k]) => !refInputNames.has(k)));
+  const data = Object.fromEntries(Object.entries(instance).filter(([k]) => !refInputNames.has(k)));
+  // Password hashes never travel between nodes
+  return instance.entity_type === ENTITY_TYPE_USER ? withoutUserSecrets(data) : data;
 };
 
 // region user context (clientContext)
@@ -372,9 +384,20 @@ export const delEditContext = async (user: AuthUser, instanceId: string) => {
   const listIds = [`context:instance:${instanceId}`, `context:user:${user.id}`];
   return delKeyWithList(`edit:${instanceId}:${user.id}`, listIds);
 };
+export const fetchUserContextIds = async (userId: string) => {
+  return getClientBase().zrange(`context:user:${userId}`, 0, -1);
+};
 export const delUserContext = async (user: AuthUser) => {
-  const contextIds = await getClientBase().zrange(`context:user:${user.id}`, 0, -1);
-  return Promise.all(contextIds.map((id) => getClientBase().del(id)));
+  const contextIds = await fetchUserContextIds(user.id);
+  // Deleting the `edit:` key alone leaves its member in both sorted sets, and nothing prunes
+  // `context:user:*` by score the way `keysFromList` does for the instance side — so the user
+  // would keep being reported as holding locks it has already released.
+  const suffix = `:${user.id}`;
+  await Promise.all(contextIds.map((id) => {
+    const instanceId = id.slice('edit:'.length, id.length - suffix.length);
+    return delKeyWithList(id, [`context:instance:${instanceId}`, `context:user:${user.id}`]);
+  }));
+  return contextIds;
 };
 // endregion
 
@@ -409,13 +432,29 @@ const getStackTrace = () => {
   Error.captureStackTrace(obj, getStackTrace);
   return obj.stack;
 };
-export const lockResource = async (resources: Array<string>, opts: LockOptions = defaultLockOpts) => {
+export interface LockHandle {
+  signal: AbortSignal;
+  extend: () => Promise<void>;
+  acquireWaitMs: number;
+  acquireAttempts: number;
+  unlock: () => Promise<void>;
+}
+
+// The redlock key of a resource: shared by the lock and by the check that tells whether a resource is locked
+const buildLockKey = (id: string, draftId = '') => `{locks}:${id}${draftId}`;
+
+// Whether a resource is locked right now, without taking the lock (no draftId: such a lock is platform-wide)
+export const isResourceLocked = async (id: string): Promise<boolean> => {
+  return (await getClientLock().exists(buildLockKey(id))) > 0;
+};
+
+export const lockResource = async (resources: Array<string>, opts: LockOptions = defaultLockOpts): Promise<LockHandle> => {
   let timeout: NodeJS.Timeout | undefined;
   let extension: undefined | Promise<void>;
   const { retryCount = defaultLockOpts.retryCount, automaticExtension = defaultLockOpts.automaticExtension, draftId = defaultLockOpts.draftId } = opts;
   const initialCallStack = getStackTrace();
   const resourcesId = R.uniq(resources).map((id) => `${id}${draftId}`);
-  const locks = R.uniq(resourcesId).map((id) => `{locks}:${id}${draftId}`);
+  const locks = R.uniq(resourcesId).map((id) => buildLockKey(id, draftId));
   const automaticExtensionThreshold = conf.get('app:concurrency:extension_threshold');
   const retryDelay = conf.get('app:concurrency:retry_delay');
   const retryJitter = conf.get('app:concurrency:retry_jitter');
@@ -424,7 +463,14 @@ export const lockResource = async (resources: Array<string>, opts: LockOptions =
   const { signal } = controller;
   const redlock = new Redlock([getClientLock()], { retryCount, retryDelay, retryJitter });
   // Get the lock
+  const acquireStart = performance.now(); // monotonic: immune to system clock adjustments
   let lock = await redlock.acquire(locks, maxTtl); // Force unlock after maxTtl
+  // A contended acquisition waits in silent retry polls (retry_delay) and emits no signal until full
+  // retry exhaustion throws a LOCK_ERROR. Expose the measured wait and the attempt count on the
+  // returned lock: recording is done by the caller (master-lock) in the MAIN process, because with
+  // app:child_locking_process this code runs in the lock child, where no metric exporter lives.
+  const acquireWaitMs = Math.round(performance.now() - acquireStart);
+  const acquireAttempts = lock.attempts.length;
   const queue = () => {
     timeout = setTimeout(
       () => {
@@ -467,6 +513,8 @@ export const lockResource = async (resources: Array<string>, opts: LockOptions =
   return {
     signal,
     extend,
+    acquireWaitMs,
+    acquireAttempts,
     unlock: async () => {
       // First, wait for an in-flight extension to finish.
       if (extension) {
@@ -492,9 +540,73 @@ export const lockResource = async (resources: Array<string>, opts: LockOptions =
 // endregion
 
 // region work handling
+
+const WORKS_TTL = (conf.get('connector_manager:works_day_range') || 7);
+export const WORK_TOUCHED_TTL = WORKS_TTL * 24 * 60 * 60;
+export const WORK_TOUCHED_CAP = 1000; // safety net, enrichments touch far fewer elements
+
+// Touched elements of enrichment works: ids of elements created or updated while
+// processing the work. A separate key (not a field of the work hash) so that writing
+// it can never recreate an orphaned work hash. All operations are single-key (cluster safe).
+// work_touched:${workId} => Redis key of the set holding the ids touched by a work.
+const workTouchedKey = (workId: string) => `work_touched:${workId}`;
+
+// Cap checks, adds and TTL refresh in one atomic round-trip on a single key (cluster safe).
+// KEYS[1] touched set, ARGV[1] cap, ARGV[2] ttl, ARGV[3..] element ids.
+// Returns the number of ids refused by the cap; an id already in the set is never refused.
+const WORK_TOUCHED_ADD_SCRIPT = `
+  local refused = 0
+  for i = 3, #ARGV do
+    if redis.call('SCARD', KEYS[1]) < tonumber(ARGV[1]) then
+      redis.call('SADD', KEYS[1], ARGV[i])
+    elseif redis.call('SISMEMBER', KEYS[1], ARGV[i]) == 0 then
+      refused = refused + 1
+    end
+  end
+  redis.call('EXPIRE', KEYS[1], ARGV[2])
+  return refused`;
+
+/**
+ * Record element ids as touched by a work. The cap checks, the adds and the TTL refresh run
+ * atomically in one Lua script, so the cap is exact even under concurrent writers.
+ * @param cap maximum number of ids kept per work, beyond it new ids are dropped
+ * @returns false when at least one id was refused by the cap
+ */
+export const redisAddWorkTouchedElements = async (
+  workId: string,
+  elementIds: string[],
+  cap = WORK_TOUCHED_CAP,
+): Promise<boolean> => {
+  if (elementIds.length === 0) {
+    return true;
+  }
+  const refused = await getClientBase().eval(WORK_TOUCHED_ADD_SCRIPT, 1, workTouchedKey(workId), cap, WORK_TOUCHED_TTL, ...elementIds);
+  return refused === 0;
+};
+
+/**
+ * Read the ids touched by a work.
+ */
+export const redisGetWorkTouchedElements = async (workId: string) => {
+  const touched = await getClientBase().smembers(workTouchedKey(workId));
+  return { touched_ids: touched };
+};
+
+/**
+ * Delete the touched ids of the given works.
+ */
+export const redisDeleteWorkTouchedElements = async (workIds: Array<string>) => {
+  await Promise.all(workIds.map((id) => getClientBase().del(workTouchedKey(id))));
+};
+
+/**
+ * Delete the work hashes together with their touched elements sets.
+ */
 export const redisDeleteWorks = async (internalIds: Array<string>) => {
+  await redisDeleteWorkTouchedElements(internalIds);
   return Promise.all(internalIds.map((id) => getClientBase().del(id)));
 };
+
 export const redisGetWork = async (internalId: string) => {
   return getClientBase().hgetall(internalId);
 };
@@ -538,14 +650,43 @@ export const redisUpdateActionExpectation = async (user: AuthUser, workId: strin
   });
   return workId;
 };
-export const redisInitializeWork = async (workId: string, isMultiPartWork: boolean) => {
+
+// A work created by a Form Intake submission is bound to its applicant, its form and its draft:
+// the API only lets the import write on behalf of a form-only user for that exact work.
+export interface FormSubmissionBinding {
+  applicant_id: string;
+  form_id: string;
+  draft_id?: string | null;
+}
+
+/**
+ * Initialize the work hash. The event type, the investigation id and the internal id of the enriched entity
+ * are only stored when given: they tell whether and how the touched elements of the work are tracked.
+ */
+export const redisInitializeWork = async (
+  workId: string,
+  isMultiPartWork: boolean,
+  formSubmission?: FormSubmissionBinding,
+  eventType?: string,
+  investigationId?: string,
+  enrichedEntityId?: string,
+) => {
   await redisTx(getClientBase(), async (tx) => {
     await updateObjectRaw(tx, workId, {
       is_initialized: true,
       is_multipart: isMultiPartWork,
+      ...(formSubmission ? {
+        form_applicant_id: formSubmission.applicant_id,
+        form_id: formSubmission.form_id,
+        form_draft_id: formSubmission.draft_id ?? '',
+      } : {}),
+      ...(eventType ? { event_type: eventType } : {}),
+      ...(investigationId ? { investigation_id: investigationId } : {}),
+      ...(enrichedEntityId ? { enriched_entity_id: enrichedEntityId } : {}),
     });
   });
 };
+
 // Atomic first-completion marker for a work: SET NX guarantees that exactly
 // one caller wins, whichever completion path (reportExpectation vs
 // updateProcessedTime) and whichever node observes the completion first.
@@ -712,7 +853,10 @@ export const redisSetForgotPasswordOtp = async (
 };
 export const redisGetForgotPasswordOtp = async (id: string) => {
   const keyName = `forgot_password_otp_${id}`;
-  const str = await getClientBase().get(keyName) ?? '{}';
+  const str = await getClientBase().get(keyName);
+  if (!str) {
+    return null;
+  }
   const values: { hashedOtp: string; email: string; mfa_activated: boolean; mfa_validated: boolean; userId: string } = JSON.parse(str);
   const ttl = await getClientBase().ttl(keyName);
   return { ...values, ttl };
@@ -731,6 +875,142 @@ export const redisDelForgotPassword = async (id: string, email: string) => {
 };
 
 // endregion - forgot password handling
+
+// region - password change throttling
+
+// Only a positive integer is usable: 0 attempts would refuse every change, and a 0 second window never throttles
+export const readPasswordChangeLimit = (key: string, value: unknown, defaultValue: number): number => {
+  if (value === undefined || value === null) {
+    return defaultValue;
+  }
+  const limit = Number(value);
+  if (!Number.isInteger(limit) || limit < 1) {
+    logApp.warn('[PASSWORD_HISTORY] Ignoring an invalid password change limit, using the default', { key, value, default: defaultValue });
+    return defaultValue;
+  }
+  return limit;
+};
+
+const PASSWORD_CHANGE_MAX_ATTEMPTS = readPasswordChangeLimit('app:password_change:max_attempts', conf.get('app:password_change:max_attempts'), 5);
+const PASSWORD_CHANGE_WINDOW_SECONDS = readPasswordChangeLimit('app:password_change:window_seconds', conf.get('app:password_change:window_seconds'), 900);
+
+// Counts one password change attempt on this account by this submitter and tells whether it is still within
+// the limit. One counter per submitter: whoever uses up their attempts on an account never blocks the others,
+// such as an administrator resetting the password of a compromised account.
+// The window starts with the first attempt and a success never resets it.
+export const redisConsumePasswordChangeAttempt = async (targetUserId: string, submitterId: string): Promise<boolean> => {
+  const keyName = `password_change_attempts_${targetUserId}_${submitterId}`;
+  const attempts = await getClientBase().incr(keyName);
+  // Also set when a previous expire was lost, so the counter can never stay forever
+  if (attempts === 1 || await getClientBase().ttl(keyName) < 0) {
+    await getClientBase().expire(keyName, PASSWORD_CHANGE_WINDOW_SECONDS);
+  }
+  return attempts <= PASSWORD_CHANGE_MAX_ATTEMPTS;
+};
+
+// endregion - password change throttling
+
+// region - local authentication lockout
+// The keys of an email share a hash tag, so that the lockout scripts can run on a Redis cluster.
+// The failures are a hash: their count, and the id of their window (the token of the attempt that started it),
+// so that releasing an attempt never decrements the failures of a later window
+export const localAuthLockoutKeys = (emailHash: string) => ({
+  failures: `local_auth_lockout:{${emailHash}}:attempts`,
+  lock: `local_auth_lockout:{${emailHash}}:lock`,
+  // Set when the administrators get the email of a lock: no other email for this account until it expires
+  emailed: `local_auth_lockout:{${emailHash}}:emailed`,
+});
+
+export type LocalAuthLockType = 'temporary' | 'permanent';
+export type LocalAuthLockoutTimings = { maxAttempts: number; windowMs: number; finalLockMs: number; finalAction: LocalAuthLockType };
+
+// Records an attempt as a failure before its password is checked, in one atomic step with the lock check,
+// so that concurrent attempts never check more passwords than the max attempts. An accepted attempt clears or releases it.
+// - The failure window starts on the first failure and is never extended. A window of 0 removes its time limit:
+//   the failures are kept until an accepted login, the end of a temporary lock, or an administrator resets them.
+// - Below the max attempts, a failure is only counted: no lock.
+// - At the max attempts, the final action locks the email for finalLockMs, or until it is cleared when finalLockMs is 0.
+//   The lock holds the final action, so that a permanent lock is reported the same way for an existing account and an unknown email,
+//   and the token of the attempt that set it, so that releasing another attempt never lifts it.
+//   The failures expire with a temporary lock, with or without a window, so that the count starts over once the lock is lifted.
+// Returns [allowed, remainingMs, lockType, isFinal, windowId]:
+// - [0, remaining, type, 0, '']: the email is locked (remaining is -1 without expiry), the attempt is neither checked nor counted
+// - [1, 0, type, 0, window]: the attempt is counted in this window, below the max attempts, its password can be checked
+// - [1, finalLockMs, type, 1, window]: the attempt reaches the max attempts and locks the email, its password can still be checked
+const LOCAL_AUTH_LOCKOUT_ATTEMPT_SCRIPT = `
+local lockRemaining = redis.call('PTTL', KEYS[2])
+if lockRemaining > 0 or lockRemaining == -1 then
+  local lock = redis.call('GET', KEYS[2])
+  return {0, lockRemaining, string.match(lock, '^[^:]+'), 0, ''}
+end
+redis.call('HSETNX', KEYS[1], 'window', ARGV[5])
+local failures = redis.call('HINCRBY', KEYS[1], 'count', 1)
+if failures == 1 and tonumber(ARGV[1]) > 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+local window = redis.call('HGET', KEYS[1], 'window')
+if failures >= tonumber(ARGV[2]) then
+  local lock = ARGV[4] .. ':' .. ARGV[5]
+  if tonumber(ARGV[3]) > 0 then
+    redis.call('SET', KEYS[2], lock, 'PX', ARGV[3])
+    redis.call('PEXPIRE', KEYS[1], ARGV[3])
+  else
+    redis.call('SET', KEYS[2], lock)
+  end
+  return {1, tonumber(ARGV[3]), ARGV[4], 1, window}
+end
+return {1, 0, ARGV[4], 0, window}
+`;
+
+export const redisRecordLocalAuthAttempt = async (emailHash: string, timings: LocalAuthLockoutTimings, attemptToken: string) => {
+  const keys = localAuthLockoutKeys(emailHash);
+  const [allowed, remainingMs, lockType, isFinal, windowId] = await getClientBase().eval(
+    LOCAL_AUTH_LOCKOUT_ATTEMPT_SCRIPT,
+    2,
+    keys.failures,
+    keys.lock,
+    timings.windowMs,
+    timings.maxAttempts,
+    timings.finalLockMs,
+    timings.finalAction,
+    attemptToken,
+  ) as [number, number, LocalAuthLockType, number, string];
+  return { allowed: Number(allowed) === 1, remainingMs: Number(remainingMs), lockType, isFinal: Number(isFinal) === 1, windowId };
+};
+
+// Undoes an attempt whose password was right: the attempt is not a failure, but the other failures are kept,
+// so that for a user with MFA only a valid MFA code resets them.
+// - The count is decremented only in the window of the attempt: once it expired or was cleared,
+//   the attempt is no longer counted, and the failures of the new window are kept.
+// - The lock is lifted only when this attempt set it: a concurrent failure that reached the max attempts keeps its lock
+const LOCAL_AUTH_LOCKOUT_RELEASE_SCRIPT = `
+if redis.call('HGET', KEYS[1], 'window') == ARGV[2] and tonumber(redis.call('HGET', KEYS[1], 'count') or '0') > 0 then
+  redis.call('HINCRBY', KEYS[1], 'count', -1)
+end
+local lock = redis.call('GET', KEYS[2])
+if lock and string.match(lock, ':(.*)$') == ARGV[1] then
+  redis.call('DEL', KEYS[2])
+end
+return 1
+`;
+
+export const redisReleaseLocalAuthAttempt = async (emailHash: string, attempt: { attemptToken: string; windowId: string }) => {
+  const keys = localAuthLockoutKeys(emailHash);
+  await getClientBase().eval(LOCAL_AUTH_LOCKOUT_RELEASE_SCRIPT, 2, keys.failures, keys.lock, attempt.attemptToken, attempt.windowId);
+};
+
+export const redisClearLocalAuthLockout = async (emailHash: string) => {
+  const keys = localAuthLockoutKeys(emailHash);
+  await getClientBase().del(keys.failures, keys.lock, keys.emailed);
+};
+
+// Claims the email of a lock for this account, once for all the nodes: false while an email of a previous lock
+// is more recent than the cooldown. A login accepted or an account set back to Active ends the cooldown (redisClearLocalAuthLockout)
+export const redisClaimLocalAuthLockEmail = async (emailHash: string, cooldownMs: number) => {
+  const result = await getClientBase().set(localAuthLockoutKeys(emailHash).emailed, '1', 'PX', cooldownMs, 'NX');
+  return result === 'OK';
+};
+// endregion - local authentication lockout
 
 // region - telemetry gauges
 const TELEMETRY_EVENT_KEY = 'telemetry_events';
@@ -771,6 +1051,29 @@ export const redisClearTelemetryGauge = async (gaugeName: string) => {
 };
 // endregion - telemetry gauges
 
+// region - platform usage metrics cluster cache
+// Usage metrics are expensive to compute (full bucket scan, engine stats), so the
+// value is shared cluster wide instead of being recomputed on every node.
+const PLATFORM_USAGE_METRICS_KEY = 'platform_usage_metrics';
+
+export const redisGetPlatformUsageMetrics = async (): Promise<object | null> => {
+  const raw = await getClientBase().get(PLATFORM_USAGE_METRICS_KEY);
+  if (!raw) {
+    return null;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    logApp.error('[HEALTH] Platform usage metrics in Redis could not be parsed', { raw });
+    return null;
+  }
+};
+
+export const redisSetPlatformUsageMetrics = async (metrics: object, ttlSeconds: number) => {
+  await getClientBase().set(PLATFORM_USAGE_METRICS_KEY, JSON.stringify(metrics), 'EX', ttlSeconds);
+};
+// endregion - platform usage metrics cluster cache
+
 // region - manager stream state
 const MANAGER_EVENT_STATE_KEY = 'manager_stream_state_';
 export const redisSetManagerEventState = async (managerName: string, event_state_id: string) => {
@@ -790,15 +1093,6 @@ export interface FeedLog {
   messages: string[];
   count?: number;
 }
-
-export const redisSetConnectorLogs = async (connectorId: string, logs: string[]) => {
-  const data = JSON.stringify(logs);
-  await getClientBase().set(`connector-${connectorId}-logs`, data);
-};
-export const redisGetConnectorLogs = async (connectorId: string): Promise<string[]> => {
-  const rawLogs = await getClientBase().get(`connector-${connectorId}-logs`);
-  return rawLogs ? JSON.parse(rawLogs) : [];
-};
 
 const getIngestionLogKey = (feedId: string) => `ingestion-${feedId}-history`;
 
@@ -859,26 +1153,6 @@ export const redisGetIngestionHistory = async (feedId: string): Promise<FeedLog[
 };
 // endregion
 
-// region connector health metrics
-export interface ConnectorHealthMetrics {
-  restart_count: number;
-  started_at: string;
-  last_update: string;
-  is_in_reboot_loop: boolean;
-}
-
-export const redisSetConnectorHealthMetrics = async (connectorId: string, metrics: ConnectorHealthMetrics) => {
-  const data = JSON.stringify(metrics);
-  // TTL of 5 minutes (300 seconds)
-  await getClientBase().set(`connector-${connectorId}-health`, data, 'EX', 300);
-};
-
-export const redisGetConnectorHealthMetrics = async (connectorId: string): Promise<ConnectorHealthMetrics | null> => {
-  const rawMetrics = await getClientBase().get(`connector-${connectorId}-health`);
-  return rawMetrics ? JSON.parse(rawMetrics) : null;
-};
-// endregion
-
 // region auth log history (FIFO, last 50 per provider)
 const AUTH_LOG_LIST_KEY_PREFIX = 'auth_logs:';
 const AUTH_LOG_MAX_SIZE = 50;
@@ -930,6 +1204,9 @@ export const redisDeleteAuthLogHistory = async (id: string): Promise<void> => {
 // region ingestion log history (FIFO, last 20 per feed)
 const INGESTION_LOG_KEY_PREFIX = 'ingestion-log-';
 const INGESTION_LOG_MAX_SIZE = 20;
+// Refreshed on every push: an execution still in flight when its feed is deleted can log after the
+// cleanup and recreate the list, so the key must never live forever.
+export const INGESTION_LOG_TTL = 30 * 24 * 60 * 60; // 30 days
 
 export interface IngestionLogEntry {
   timestamp: number;
@@ -949,6 +1226,7 @@ export const redisPushIngestionLog = async (feedId: string, entry: Omit<Ingestio
     await redisTx(getClientBase(), async (tx) => {
       tx.lpush(key, value);
       tx.ltrim(key, 0, INGESTION_LOG_MAX_SIZE - 1);
+      tx.expire(key, INGESTION_LOG_TTL);
     });
   } catch (err) {
     logApp.error('Failed to push ingestion log entry to Redis', { cause: err });
@@ -1048,4 +1326,154 @@ export const redisSetXtmAgentResponse = async (cacheKey: string, content: string
     logApp.warn('[XTM One] Agent response cache write failed', { cause: err });
   }
 };
+
+export const redisDeleteXtmAgentResponse = async (cacheKey: string): Promise<void> => {
+  try {
+    await getClientBase().del(`${XTM_AGENT_CACHE_KEY_PREFIX}${cacheKey}`);
+  } catch (err) {
+    logApp.warn('[XTM One] Agent response cache eviction failed', { cause: err });
+  }
+};
 // endregion - XTM agent response cache
+
+// region user merge journal
+/**
+ * The merge journal is diagnostic, not evidential: what authorizes deleting the source
+ * account is the coverage manifest, derived from the register and the registered handlers.
+ * So it does not need to be an indexed entity — and it should not be one, because every new
+ * entity type spends from a mapping budget shared by all indices and already largely
+ * consumed, permanently, for a feature meant to run once.
+ *
+ * Keeping it out of the indices also removes a self-reference: the journal would otherwise
+ * live in a live index and carry a creator_id, the very field a merge rewrites.
+ */
+const USER_MERGE_JOURNAL_TTL = 30 * 24 * 60 * 60; // 30 days
+const USER_MERGE_JOURNAL_LIST = 'user_merge_journal_entries';
+const userMergeEntryKey = (entryId: string) => `user_merge_journal_entry_${entryId}`;
+const userMergeJournalList = (mergeId: string) => `${USER_MERGE_JOURNAL_LIST}_${mergeId}`;
+
+export const redisUserMergeJournalUpsert = async (entryId: string, mergeId: string, patch: object) => {
+  const key = userMergeEntryKey(entryId);
+  const existing = await getClientBase().get(key);
+  const entry = { ...(existing ? JSON.parse(existing) : {}), ...patch };
+  // Indexed both globally and per merge: an operator who lost the id returned by the
+  // mutation also lost the only way to name the run they need to follow.
+  await setKeyWithList(key, [USER_MERGE_JOURNAL_LIST, userMergeJournalList(mergeId)], entry, USER_MERGE_JOURNAL_TTL);
+  return entry;
+};
+
+export const redisUserMergeJournalRead = async (mergeId?: string) => {
+  const listId = mergeId ? userMergeJournalList(mergeId) : USER_MERGE_JOURNAL_LIST;
+  return keysFromList(listId, USER_MERGE_JOURNAL_TTL);
+};
+// endregion - user merge journal
+
+// region config preset import session
+// The wizard state of an administrator, one JSON document per user. Not an indexed entity, for the same reason as the user merge journal.
+export const CONFIG_PRESET_IMPORT_SESSION_TTL = 30 * 24 * 60 * 60; // 30 days, renewed on every write
+const configPresetImportSessionKey = (userId: string) => `config_preset_import_session_${userId}`;
+
+export const redisSetConfigPresetImportSession = async (userId: string, session: object) => {
+  await getClientBase().set(configPresetImportSessionKey(userId), JSON.stringify(session), 'EX', CONFIG_PRESET_IMPORT_SESSION_TTL);
+};
+
+// The parsed document, null when absent or unreadable: the caller checks its content
+export const redisGetConfigPresetImportSession = async (userId: string): Promise<unknown | null> => {
+  const raw = await getClientBase().get(configPresetImportSessionKey(userId));
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    logApp.warn('[CONFIG PRESET] The import session in Redis could not be parsed', { user_id: userId });
+    return null;
+  }
+};
+
+export const redisDeleteConfigPresetImportSession = async (userId: string) => {
+  await getClientBase().del(configPresetImportSessionKey(userId));
+};
+
+// The running record of a real import: who, since when, how far. The other administrators read their banner from it.
+// The 24 h TTL is a safety net for a record left by a dead node, set in seconds on every write.
+const CONFIG_PRESET_IMPORT_RUNNING_KEY = 'config_preset_import_running';
+const CONFIG_PRESET_IMPORT_RUNNING_TTL = 24 * 60 * 60;
+const CONFIG_PRESET_IMPORT_LAST_FINISHED_KEY = 'config_preset_import_last_finished';
+const CONFIG_PRESET_IMPORT_LAST_FINISHED_TTL = 30 * 24 * 60 * 60; // 30 days
+
+export const redisSetConfigPresetImportRunning = async (record: object) => {
+  await getClientBase().set(CONFIG_PRESET_IMPORT_RUNNING_KEY, JSON.stringify(record), 'EX', CONFIG_PRESET_IMPORT_RUNNING_TTL);
+};
+
+// The parsed record, null when absent or unreadable; a Redis error is thrown: the callers handle it
+export const redisGetConfigPresetImportRunning = async (): Promise<unknown | null> => {
+  const raw = await getClientBase().get(CONFIG_PRESET_IMPORT_RUNNING_KEY);
+  try {
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    logApp.warn('[CONFIG PRESET] The running record of the import in Redis could not be parsed');
+    return null;
+  }
+};
+
+// Compare-and-update and compare-and-delete: only while the record still holds this run's user and start date, so that a
+// run that lost its lock never touches the record of the import that took over. The key is KEYS[1]: ioredis prefixes the
+// key arguments only, a key built in the script would miss the namespace.
+const RUNNING_RECORD_UPDATE_SCRIPT = `
+local raw = redis.call('get', KEYS[1])
+if not raw then return 0 end
+local record = cjson.decode(raw)
+if record.user_id ~= ARGV[1] or record.started_at ~= ARGV[2] then return 0 end
+record.processed = tonumber(ARGV[3])
+redis.call('set', KEYS[1], cjson.encode(record), 'EX', ARGV[4])
+return 1
+`;
+const RUNNING_RECORD_DELETE_SCRIPT = `
+local raw = redis.call('get', KEYS[1])
+if not raw then return 0 end
+local record = cjson.decode(raw)
+if record.user_id ~= ARGV[1] or record.started_at ~= ARGV[2] then return 0 end
+redis.call('del', KEYS[1])
+return 1
+`;
+
+export const redisUpdateConfigPresetImportRunning = async (userId: string, startedAt: string, processed: number): Promise<boolean> => {
+  const ttl = String(CONFIG_PRESET_IMPORT_RUNNING_TTL);
+  const updated = await getClientBase().eval(RUNNING_RECORD_UPDATE_SCRIPT, 1, CONFIG_PRESET_IMPORT_RUNNING_KEY, userId, startedAt, String(processed), ttl);
+  return updated === 1;
+};
+
+export const redisDeleteConfigPresetImportRunning = async (userId: string, startedAt: string): Promise<boolean> => {
+  const deleted = await getClientBase().eval(RUNNING_RECORD_DELETE_SCRIPT, 1, CONFIG_PRESET_IMPORT_RUNNING_KEY, userId, startedAt);
+  return deleted === 1;
+};
+
+export const redisSetConfigPresetImportLastFinished = async (finishedAt: string) => {
+  await getClientBase().set(CONFIG_PRESET_IMPORT_LAST_FINISHED_KEY, finishedAt, 'EX', CONFIG_PRESET_IMPORT_LAST_FINISHED_TTL);
+};
+
+export const redisGetConfigPresetImportLastFinished = async (): Promise<string | null> => {
+  return getClientBase().get(CONFIG_PRESET_IMPORT_LAST_FINISHED_KEY);
+};
+// endregion - config preset import session
+
+// region - ingestion deduplication
+// dedup:${standardId}:${userId} => hash of the last content this user imported for the entity, and the entity's updated_at right after, each key with its own TTL
+const ingestionDeduplicationKey = (standardId: string, userId: string) => `dedup:${standardId}:${userId}`;
+
+export interface IngestionRecord {
+  hash: string;
+  updatedAt: number;
+}
+
+export const redisGetIngestionRecord = async (standardId: string, userId: string): Promise<IngestionRecord | null> => {
+  const record = await getClientBase().get(ingestionDeduplicationKey(standardId, userId));
+  return record ? JSON.parse(record) : null;
+};
+
+export const redisSetIngestionRecord = async (standardId: string, userId: string, record: IngestionRecord, ttl: number) => {
+  await getClientBase().set(ingestionDeduplicationKey(standardId, userId), JSON.stringify(record), 'EX', ttl);
+};
+
+export const redisDeleteIngestionRecord = async (standardId: string, userId: string) => {
+  await getClientBase().del(ingestionDeduplicationKey(standardId, userId));
+};
+// endregion - ingestion deduplication

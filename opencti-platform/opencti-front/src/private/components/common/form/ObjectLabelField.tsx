@@ -1,7 +1,8 @@
-import { makeStyles } from '@mui/styles';
+import { styled } from '@mui/material/styles';
 import { Field } from 'formik';
 import React, { FunctionComponent, useState } from 'react';
-import AutocompleteField from '../../../../components/AutocompleteField';
+import { ComboboxChangeMeta } from '@filigran/design-system';
+import ComboboxField from '../../../../components/ComboboxField';
 import { useFormatter } from '../../../../components/i18n';
 import { fetchQuery } from '../../../../relay/environment';
 import { LabelsQuerySearchQuery$data } from '../../settings/__generated__/LabelsQuerySearchQuery.graphql';
@@ -10,27 +11,24 @@ import LabelCreation from '../../settings/labels/LabelCreation';
 import { labelsSearchQuery } from '../../settings/LabelsQuery';
 import ItemIcon from '../../../../components/ItemIcon';
 import { FieldOption } from '../../../../utils/field';
+import { useDeferredCreation } from '../../../../utils/hooks/useDeferredCreation';
+import useGranted, { SETTINGS_SETLABELS } from '../../../../utils/hooks/useGranted';
 
-// Deprecated - https://mui.com/system/styles/basics/
-// Do not use it for new code.
-const useStyles = makeStyles({
-  icon: {
-    paddingTop: 4,
-    display: 'inline-block',
-  },
-  text: {
-    display: 'inline-block',
-    flexGrow: 1,
-    marginLeft: 10,
-  },
-  autoCompleteIndicator: {
-    display: 'none',
-  },
+const OptionIcon = styled('div')({
+  paddingTop: 4,
+  display: 'inline-block',
+});
+
+const OptionText = styled('div')({
+  display: 'inline-block',
+  flexGrow: 1,
+  marginLeft: 10,
 });
 
 interface ObjectLabelFieldProps {
   style?: React.CSSProperties;
   name: string;
+  label?: string;
   helpertext?: string;
   dryrun?: boolean;
   required?: boolean;
@@ -43,6 +41,7 @@ interface ObjectLabelFieldProps {
 const ObjectLabelField: FunctionComponent<ObjectLabelFieldProps> = ({
   style,
   name,
+  label,
   helpertext,
   dryrun = false,
   required = false,
@@ -51,18 +50,21 @@ const ObjectLabelField: FunctionComponent<ObjectLabelFieldProps> = ({
   onChange,
   disabled,
 }) => {
-  const classes = useStyles();
   const { t_i18n } = useFormatter();
+  // Form Intake: the labels are created on submission with the rights of the user (in the draft scope too for a submission
+  // to a draft), do not offer what would fail then
+  const { isDeferredMode, toDraft } = useDeferredCreation();
+  const canCreateLabel = useGranted([SETTINGS_SETLABELS], false, { capabilitiesInDraft: toDraft ? [SETTINGS_SETLABELS] : [] });
 
   const [labelCreation, setLabelCreation] = useState(false);
   const [labels, setLabels] = useState<FieldOption[]>([]);
   const [labelInput, setLabelInput] = useState('');
 
-  const searchLabels = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    setLabelInput(event?.target?.value ? event.target.value : '');
+  const searchLabels = async (inputValue: string) => {
+    setLabelInput(inputValue);
 
     const data = await fetchQuery(labelsSearchQuery, {
-      search: event?.target?.value ? event.target.value : '',
+      search: inputValue.toLowerCase(),
       orderBy: 'value',
       orderMode: 'asc',
     }).toPromise();
@@ -82,35 +84,36 @@ const ObjectLabelField: FunctionComponent<ObjectLabelFieldProps> = ({
   return (
     <>
       <Field
-        component={AutocompleteField}
+        component={ComboboxField}
+        // MUI hid its clear indicator here with display:none; the library defaults
+        // clearable to true, so the affordance must be declined explicitly.
         disabled={disabled}
         style={style}
         name={name}
         required={required}
         multiple={true}
-        textfieldprops={{
-          variant: 'standard',
-          label: t_i18n('Labels'),
-          helperText: helpertext,
-          onFocus: searchLabels,
-        }}
+        label={label || t_i18n('Labels')}
+        helperText={helpertext}
+
         noOptionsText={t_i18n('No available options')}
         options={labels}
-        onInputChange={searchLabels}
-        openCreate={() => setLabelCreation(true)}
+        // Keystroke only — a pick or a clear used to re-query.
+        onInputChange={(search: string, meta: ComboboxChangeMeta) => {
+          if (meta.cause === 'type') searchLabels(search);
+        }}
+        onFocusInput={() => searchLabels('')}
+        // The label's own colour, straight from the database.
+        getChipColor={(option: FieldOption) => option.color}
+        openCreate={isDeferredMode && !canCreateLabel ? undefined : () => setLabelCreation(true)}
         onChange={onChange}
-        renderOption={(
-          props: React.HTMLAttributes<HTMLLIElement>,
-          option: FieldOption,
-        ) => (
-          <li {...props}>
-            <div className={classes.icon} style={{ color: option.color }}>
+        renderOption={(option: FieldOption) => (
+          <>
+            <OptionIcon style={{ color: option.color }}>
               <ItemIcon type="Label" color={option.color} />
-            </div>
-            <div className={classes.text}>{option.label}</div>
-          </li>
+            </OptionIcon>
+            <OptionText>{option.label}</OptionText>
+          </>
         )}
-        classes={{ clearIndicator: classes.autoCompleteIndicator }}
       />
       <LabelCreation
         contextual={true}
@@ -123,7 +126,7 @@ const ObjectLabelField: FunctionComponent<ObjectLabelFieldProps> = ({
           if (data.labelAdd) {
             setFieldValue?.(name, [
               ...(values ?? []),
-              { label: data.labelAdd.value ?? '', value: data.labelAdd.id },
+              { label: data.labelAdd.value ?? '', value: data.labelAdd.id, color: data.labelAdd.color ?? undefined },
             ]);
           }
         }}
