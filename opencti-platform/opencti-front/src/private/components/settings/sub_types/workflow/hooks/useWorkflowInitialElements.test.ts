@@ -118,6 +118,21 @@ describe('useWorkflowInitialElements', () => {
     });
   });
 
+  it('should skip a state whose status template does not exist', () => {
+    // A draft can be saved with an id that matches no status template (STATE_NOT_FOUND)
+    const defWithUnknownState: SubTypeWorkflowQuery$data['workflowDefinition'] = {
+      ...mockWorkflowDefinition!,
+      states: [...mockWorkflowDefinition!.states, { statusId: 'not-a-template', workflowStatusId: null, order: null, requestAccessOutcome: null, onEnter: null, onExit: null }],
+    };
+
+    const { result } = renderHook(() =>
+      useWorkflowInitialElements(defWithUnknownState, mockStatusTemplates, mockMembers),
+    );
+
+    const statusNodeIds = result.current.initialNodes.filter((n: Node) => n.type === WorkflowNodeType.status).map((n: Node) => n.id);
+    expect(statusNodeIds).toEqual(['status-open']);
+  });
+
   it('should transform transitions into one node and two edges', () => {
     const { result } = renderHook(() =>
       useWorkflowInitialElements(mockWorkflowDefinition, mockStatusTemplates, mockMembers),

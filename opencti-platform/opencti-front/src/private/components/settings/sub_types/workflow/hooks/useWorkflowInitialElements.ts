@@ -92,7 +92,9 @@ export const useWorkflowInitialElements = (
     };
 
     // 1. Map states to nodes
+    // A draft can reference an id that matches no status template (STATE_NOT_FOUND): such a state has no node to draw
     const stateNodes: Node[] = workflowDefinition.states
+      .filter(({ statusId }) => !!statusTemplates[statusId])
       .map(({ statusId, onEnter = [], onExit = [], requestAccessOutcome }) => ({
         id: statusId,
         type: WorkflowNodeType.status,
