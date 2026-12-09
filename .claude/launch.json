@@ -1,0 +1,34 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "schema-viz",
+      "runtimeExecutable": "yarn",
+      "runtimeArgs": [
+        "--cwd",
+        "opencti-platform/opencti-schema-viz",
+        "dev",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173
+    },
+    {
+      "name": "opencti-front",
+      "url": "http://localhost:3000",
+      "port": 3000
+    },
+    {
+      "name": "token-usage",
+      "runtimeExecutable": "python3",
+      "runtimeArgs": [
+        "/Users/sarah.bocognano@filigran.io/.claude/skills/token-usage/usage.py",
+        "serve",
+        "--port",
+        "8787"
+      ],
+      "port": 8787
+    }
+  ]
+}

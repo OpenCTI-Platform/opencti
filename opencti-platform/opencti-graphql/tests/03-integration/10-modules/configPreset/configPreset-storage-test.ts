@@ -88,10 +88,9 @@ describe('Config preset bundle storage round trip', () => {
     }
   });
 
-  it('stores the bundle in its own folder under config_preset/export under a lowercased file name', () => {
-    expect(fileId).toMatch(/^config_preset\/export\/[0-9a-f-]{36}\/integration bundle\.zip$/);
-    expect(fileName).toBe('Integration bundle.zip');
-    expect(fileId.endsWith(`/${fileName.toLowerCase()}`)).toBe(true);
+  it('stores the bundle in its own folder under config_preset/export, named after the bundle', () => {
+    expect(fileId).toMatch(/^config_preset\/export\/[0-9a-f-]{36}\/Integration-bundle-\d{8}-\d{6}-.+\.zip$/);
+    expect(fileId.endsWith(`/${fileName}`)).toBe(true);
   });
 
   it('serves the zip to an admin through /storage/get', async () => {
