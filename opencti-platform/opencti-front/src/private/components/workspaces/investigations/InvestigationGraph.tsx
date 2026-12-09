@@ -6,6 +6,7 @@ import { knowledgeGraphStixCoreObjectQuery, knowledgeGraphStixRelationshipQuery 
 import fetchMetaObjectsCount from '@components/workspaces/investigations/utils/fetchMetaObjectsCount';
 import WorkspaceHeader from '@components/workspaces/workspaceHeader/WorkspaceHeader';
 import { useInvestigationState } from '@components/workspaces/investigations/utils/useInvestigationState';
+import { useTrackUsageOnMount } from '../../../../utils/hooks/useTrackUsage';
 import useInvestigationObjects from '@components/workspaces/investigations/utils/useInvestigationObjects';
 import { InvestigationGraphObjectsQuery } from './__generated__/InvestigationGraphObjectsQuery.graphql';
 import { InvestigationGraphObjects_fragment$key } from './__generated__/InvestigationGraphObjects_fragment.graphql';
@@ -467,6 +468,10 @@ const InvestigationGraphComponent = ({
   } = useGraphInteractions();
 
   const investigation = useFragment(investigationGraphFragment, dataInvestigation);
+
+  // Telemetry. Once per graph mount: the graph stays mounted on a view switch,
+  // so going to the matrix and back does not count a second opening.
+  useTrackUsageOnMount('INVESTIGATION_OPENED');
 
   // Held here, not in the matrix, which unmounts on the graph view: the toolbar settings survive a view switch.
   const [matrixSettings, changeMatrixSettings] = useInvestigationMatrixSettings(investigation.id);

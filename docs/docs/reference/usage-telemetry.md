@@ -113,6 +113,7 @@ All AI usage counters are backend-agnostic: the same counter is incremented whet
 
 - The number of knowledge objects, broken down by a curated list of entity types (reports, groupings, notes, opinions, cases, tasks, feedbacks, indicators, malware, intrusion sets, threat actors, incidents), plus the total number of observables and the total number of relationships. No knowledge content is ever collected, only counts.
 - The number of investigations
+- The number of investigation usage events reported by the browser, broken down by event (`INVESTIGATION_OPENED`, `INVESTIGATION_MATRIX_VIEWED`, `INVESTIGATION_HEATMAP_ENABLED`): an investigation opened, its matrix view opened, and its heatmap switched on. These three actions happen in the browser only, so the platform cannot observe them otherwise. The event name is the whole payload: no investigation identifier, no content, no user identifier is collected. They count actions, not unique users: the same user acting repeatedly counts repeatedly, and a page reload counts again.
 - The number of built-in ingesters, broken down by type (`rss`, `taxii`, `taxii-collection`, `csv`, `json`) and running state
 - The number of OpenCTI-to-OpenCTI synchronizers
 - The number of data sharing surfaces, broken down by type (`live_stream`, `feed`, `taxii_collection`, `public_dashboard`) and public (anonymous access) state

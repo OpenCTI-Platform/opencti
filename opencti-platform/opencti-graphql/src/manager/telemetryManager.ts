@@ -59,7 +59,7 @@ import {
   ENTITY_TYPE_INGESTION_TAXII_COLLECTION,
 } from '../modules/ingestion/ingestion-types';
 import { ENTITY_TYPE_MANAGER_CONFIGURATION } from '../modules/managerConfiguration/managerConfiguration-types';
-import { FilterMode } from '../generated/graphql';
+import { FilterMode, UsageEvent } from '../generated/graphql';
 import { redisClearTelemetry, redisGetTelemetry, redisSetTelemetryAdd } from '../database/redis';
 import { countOffloadedStreamEvents, rawFetchStreamInfo } from '../database/redis-stream';
 import type { AuthUser } from '../types/user';
@@ -179,6 +179,12 @@ export const TELEMETRY_GAUGE_PLAYBOOK_EXECUTION = 'playbookExecutionCount';
 export const TELEMETRY_GAUGE_NOTIFICATION_SENT = 'notificationSentCount';
 export const TELEMETRY_GAUGE_EXPORT_GENERATED = 'exportGeneratedCount';
 export const TELEMETRY_GAUGE_INGESTION_OBJECTS_PROCESSED = 'ingestionObjectsProcessedCount';
+
+// UI usage events reported by the browser through the trackUsage mutation.
+// One Redis key per event, all exported as datapoints of a single dimensional
+// gauge. The UsageEvent enum is the closed list of keys: a caller cannot
+// invent one, so the key space and the metric cardinality stay bounded.
+export const TELEMETRY_UI_USAGE_EVENT_PREFIX = 'uiUsageEvent:';
 
 // Bounded enums for dimensional counters (cardinality discipline: every
 // dimension value set is a closed list, mirrored by the warehouse models).
@@ -397,6 +403,16 @@ export const addIngestionObjectsProcessedCount = (count: number) => {
   }
   redisSetTelemetryAdd(TELEMETRY_GAUGE_INGESTION_OBJECTS_PROCESSED, objectsCount)
     .catch((reason) => logApp.warn('Error adding ingestion objects processed count to telemetry', { reason }));
+};
+
+/**
+ * Count one UI usage event reported by the browser.
+ * Fire and forget: the caller is a telemetry call with no UI bound to it, so a
+ * Redis failure is logged and never propagated.
+ */
+export const addUiUsageEventCount = (event: UsageEvent) => {
+  redisSetTelemetryAdd(`${TELEMETRY_UI_USAGE_EVENT_PREFIX}${event}`, 1)
+    .catch((reason) => logApp.warn('Error adding UI usage event to telemetry', { reason, event }));
 };
 
 // End Region user event counters
@@ -829,6 +845,19 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     manager.setConnectorDeployedCount(connectorDeployedCountInRedis);
     const userLoginCountInRedis = await redisGetTelemetry(TELEMETRY_USER_LOGIN);
     manager.setUserLoginCount(userLoginCountInRedis);
+    // UI usage events: the UsageEvent enum is the single source of truth for
+    // the keys, so a new event needs no change here. Events with no occurrence
+    // in the interval emit no datapoint: the export is delta-temporal and the
+    // telemetry hash is cleared after each collection, so an absent datapoint
+    // already means zero.
+    const uiUsageEvents: DimensionalGaugeItem[] = [];
+    for (const event of Object.values(UsageEvent)) {
+      const eventCountInRedis = await redisGetTelemetry(`${TELEMETRY_UI_USAGE_EVENT_PREFIX}${event}`);
+      if (eventCountInRedis > 0) {
+        uiUsageEvents.push({ value: eventCountInRedis, attributes: { event } });
+      }
+    }
+    manager.setUiUsageEvents(uiUsageEvents);
     const formIntakeCreatedCountInRedis = await redisGetTelemetry(TELEMETRY_FORM_INTAKE_CREATED);
     manager.setFormIntakeCreatedCount(formIntakeCreatedCountInRedis);
     const formIntakeUpdatedCountInRedis = await redisGetTelemetry(TELEMETRY_FORM_INTAKE_UPDATED);

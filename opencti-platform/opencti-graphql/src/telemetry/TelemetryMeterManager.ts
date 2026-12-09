@@ -352,6 +352,9 @@ export class TelemetryMeterManager {
   // Notifications sent broken down by channel (email | webhook | ui)
   notificationSentItems: DimensionalGaugeItem[] = [];
 
+  // UI usage events reported by the browser, broken down by event name
+  uiUsageEvents: DimensionalGaugeItem[] = [];
+
   // Number of export generations requested
   exportGeneratedCount = 0;
 
@@ -735,6 +738,10 @@ export class TelemetryMeterManager {
     this.notificationSentItems = items;
   }
 
+  setUiUsageEvents(items: DimensionalGaugeItem[]) {
+    this.uiUsageEvents = items;
+  }
+
   setExportGeneratedCount(n: number) {
     this.exportGeneratedCount = n;
   }
@@ -887,6 +894,11 @@ export class TelemetryMeterManager {
     this.registerDimensionalGauge('notification_sent_count', 'notifications sent broken down by channel (email, webhook, ui)', 'notificationSentItems');
     this.registerGauge('export_generated_count', 'number of export generations requested', 'exportGeneratedCount');
     this.registerGauge('ingestion_objects_processed_count', 'number of objects processed by completed works', 'ingestionObjectsProcessedCount');
+    this.registerDimensionalGauge(
+      'ui_usage_event_count',
+      'UI usage events reported by the browser, broken down by event name. Counts events, not unique users: one user acting repeatedly counts repeatedly',
+      'uiUsageEvents',
+    );
     // endregion
     // region Stream storage
     this.registerGauge('offloaded_stream_events_count', 'current total number of stream events offloaded to file storage (too large for redis)', 'offloadedStreamEventsCount');

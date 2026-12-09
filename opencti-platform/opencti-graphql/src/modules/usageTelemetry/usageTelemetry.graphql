@@ -1,0 +1,26 @@
+"""
+Usage events reported by the browser.
+
+Values are append-only. A value is exported as a metric label, so renaming or
+removing one silently breaks every dashboard built on it. Prefix every value
+with its feature so the catalogue stays readable as it grows.
+"""
+enum UsageEvent {
+    INVESTIGATION_OPENED
+    INVESTIGATION_MATRIX_VIEWED
+    INVESTIGATION_HEATMAP_ENABLED
+}
+
+type Mutation {
+    """
+    Internal telemetry endpoint. Reports one UI usage event.
+
+    Counts the event in the platform telemetry. Reads nothing, writes nothing
+    outside the telemetry counters, and always returns true: a telemetry
+    failure must never surface to the caller.
+
+    No stability guarantee: the event catalogue and this field may change or be
+    removed without a deprecation cycle.
+    """
+    trackUsage(event: UsageEvent!): Boolean @auth
+}

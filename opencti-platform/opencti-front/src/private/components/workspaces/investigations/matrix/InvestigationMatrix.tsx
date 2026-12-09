@@ -1,4 +1,4 @@
-import React, { Suspense, useMemo } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef } from 'react';
 import { PreloadedQuery } from 'react-relay';
 import { Text } from '@filigran/design-system';
 import AttackPatternsMatrix, { attackPatternsMatrixQuery } from '@components/techniques/attack_patterns/attack_patterns_matrix/AttackPatternsMatrix';
@@ -14,6 +14,7 @@ import Loader from '../../../../../components/Loader';
 import { useFormatter } from '../../../../../components/i18n';
 import useQueryLoading from '../../../../../utils/hooks/useQueryLoading';
 import usePreloadedFragment from '../../../../../utils/hooks/usePreloadedFragment';
+import useTrackUsage, { useTrackUsageOnMount } from '../../../../../utils/hooks/useTrackUsage';
 import { INVESTIGATION_MATRIX_EXPORT_ID } from '../InvestigationViewSwitcher';
 import { getScoringLinks } from './ttpAnalyser';
 import HeatmapLegend from './HeatmapLegend';
@@ -165,6 +166,20 @@ const InvestigationMatrixProgress = ({ graphState: { loadingCurrent, loadingTota
 const InvestigationMatrix = ({ settings, onSettingsChange, filters, onFiltersChange, onFiltersClear, exportName }: InvestigationMatrixProps) => {
   const { rawObjects, graphState } = useGraphContext();
   const queryRef = useQueryLoading<AttackPatternsMatrixQuery>(attackPatternsMatrixQuery, {});
+
+  // Telemetry. Reported from here, not from the content below: the content
+  // remounts on every Suspense fallback, this component does not.
+  useTrackUsageOnMount('INVESTIGATION_MATRIX_VIEWED');
+  const trackUsage = useTrackUsage();
+  const heatmapWasOn = useRef(settings.heatmap);
+  useEffect(() => {
+    // Only the off-to-on switch counts. Opening a matrix whose heatmap was
+    // already on is not a decision to turn it on.
+    if (settings.heatmap && !heatmapWasOn.current) {
+      trackUsage('INVESTIGATION_HEATMAP_ENABLED');
+    }
+    heatmapWasOn.current = settings.heatmap;
+  }, [settings.heatmap, trackUsage]);
 
   // Never render, nor score, from a partially loaded investigation.
   if (isInvestigationLoading(graphState)) {

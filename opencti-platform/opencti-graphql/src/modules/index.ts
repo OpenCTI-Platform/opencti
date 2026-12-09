@@ -192,6 +192,7 @@ import './workflow/api/workflow-graphql';
 import './customField/custom-field-graphql';
 import './configPreset/configPreset-graphql';
 import './session/session-presence-graphql';
+import './usageTelemetry/usageTelemetry-graphql';
 // endregion
 
 // region modules static init

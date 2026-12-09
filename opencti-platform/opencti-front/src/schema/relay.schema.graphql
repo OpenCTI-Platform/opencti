@@ -9885,6 +9885,18 @@ type Mutation {
   token(input: UserLoginInput): String
   toolAdd(input: ToolAddInput!): Tool
   toolEdit(id: ID!): ToolEditMutations
+
+  """
+  Internal telemetry endpoint. Reports one UI usage event.
+  
+  Counts the event in the platform telemetry. Reads nothing, writes nothing
+  outside the telemetry counters, and always returns true: a telemetry
+  failure must never surface to the caller.
+  
+  No stability guarantee: the event catalogue and this field may change or be
+  removed without a deprecation cycle.
+  """
+  trackUsage(event: UsageEvent!): Boolean
   triggerActivityDelete(id: ID!): ID
   triggerActivityDigestAdd(input: TriggerActivityDigestAddInput!): Trigger
   triggerActivityFieldPatch(id: ID!, input: [EditInput!]!): Trigger
@@ -17233,6 +17245,19 @@ input UrlAddInput {
   noTriggerImport: [Boolean]
   upsertOperations: [EditInput!]
   value: String
+}
+
+"""
+Usage events reported by the browser.
+
+Values are append-only. A value is exported as a metric label, so renaming or
+removing one silently breaks every dashboard built on it. Prefix every value
+with its feature so the catalogue stays readable as it grows.
+"""
+enum UsageEvent {
+  INVESTIGATION_HEATMAP_ENABLED
+  INVESTIGATION_MATRIX_VIEWED
+  INVESTIGATION_OPENED
 }
 
 type User implements BasicObject & InternalObject {
