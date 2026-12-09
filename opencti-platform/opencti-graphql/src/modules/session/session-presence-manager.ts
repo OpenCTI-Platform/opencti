@@ -1,5 +1,5 @@
 import conf, { booleanConf, ENABLED_API } from '../../config/conf';
-import { type ManagerDefinition, registerManager } from '../../manager/managerModule';
+import type { ManagerDefinition } from '../../manager/managerModule';
 import { IS_SHARED_SESSION_STORE, logoutAbandonedSessions, SESSION_PRESENCE_MANAGER_ID } from './session-presence-domain';
 
 // Logout the sessions whose last tab is gone, whichever node held their sockets.
@@ -9,7 +9,7 @@ const SESSION_PRESENCE_MANAGER_ENABLED = booleanConf('session_presence_manager:e
 const SESSION_PRESENCE_MANAGER_KEY = conf.get('session_presence_manager:lock_key') || 'session_presence_manager_lock';
 const SCHEDULE_TIME = conf.get('session_presence_manager:interval') || 5000;
 
-const SESSION_PRESENCE_MANAGER_DEFINITION: ManagerDefinition = {
+export const SESSION_PRESENCE_MANAGER_DEFINITION: ManagerDefinition = {
   id: SESSION_PRESENCE_MANAGER_ID,
   label: 'Session presence manager',
   executionContext: 'session_presence_manager',
@@ -26,5 +26,3 @@ const SESSION_PRESENCE_MANAGER_DEFINITION: ManagerDefinition = {
     return this.enabledByConfig;
   },
 };
-
-registerManager(SESSION_PRESENCE_MANAGER_DEFINITION);

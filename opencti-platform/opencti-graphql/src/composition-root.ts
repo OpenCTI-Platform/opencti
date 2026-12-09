@@ -90,6 +90,7 @@ import attackPatternModule from './modules/attackPattern/attackPattern-module';
 import courseOfActionModule from './modules/courseOfAction/courseOfAction-module';
 import customFieldModule from './modules/customField/custom-field-module';
 import configPresetModule from './modules/configPreset/configPreset-module';
+import sessionModule from './modules/session/session-module';
 
 // Modules migrated to explicit registration.
 // The others still register themselves on import, through modules/index and manager/index.
@@ -179,6 +180,7 @@ export const MODULE_DESCRIPTORS: ModuleDescriptor[] = [
   courseOfActionModule,
   customFieldModule,
   configPresetModule,
+  sessionModule,
 ];
 
 let modulesRegistered = false;
