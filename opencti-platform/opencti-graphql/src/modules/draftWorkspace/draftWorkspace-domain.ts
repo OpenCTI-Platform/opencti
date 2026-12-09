@@ -314,7 +314,8 @@ export const getProcessingCount = async (context: AuthContext, user: AuthUser, d
     types: [ENTITY_TYPE_BACKGROUND_TASK],
     filters: draftTasksFilter,
   };
-  const draftIncompleteTasksCount = await elCount(context, user, READ_INDEX_INTERNAL_OBJECTS, tasksOpts);
+  // Every task of the draft counts, whoever started it: tasks are restricted to their initiator
+  const draftIncompleteTasksCount = await elCount(context, SYSTEM_USER, READ_INDEX_INTERNAL_OBJECTS, tasksOpts);
   return draftIncompleteTasksCount + draftIncompleteWorksCount;
 };
 
