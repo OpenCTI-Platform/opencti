@@ -399,7 +399,8 @@ export const getDefinitionData = async (
       const declaredStates: { statusId?: string }[] = workflowContent.states ?? [];
       const declaredIds = new Set(declaredStates.map((state) => state.statusId));
       const implicitStates = [...extractCanonicalStateIds({ ...workflowContent, states: declaredStates, transitions: workflowContent.transitions ?? [] })]
-        .filter((statusId) => !declaredIds.has(statusId))
+        // A draft saved with validation errors may have a transition without `from` or `to`
+        .filter((statusId) => typeof statusId === 'string' && !declaredIds.has(statusId))
         .map((statusId) => ({ statusId }));
 
       return {
