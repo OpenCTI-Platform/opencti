@@ -3141,7 +3141,15 @@ export const loadDraftElement = async (
   try {
     lock = await lockResources([lockKey]);
     const loadedElement = await elLoadById(context, user, element.internal_id);
-    if (loadedElement && isDraftIndex(loadedElement._index)) return loadedElement;
+    if (loadedElement && isDraftIndex(loadedElement._index)) {
+      // Already copied by a concurrent request: point the given element to the draft copy, as copyLiveElementToDraft does.
+      // Returning the loaded element instead would make the caller write every key it carries,
+      // including the relation types rebuilt from rel_* fields (object-label, has...) that the strict mapping rejects.
+      const draftElement = structuredClone(element);
+      draftElement._id = loadedElement._id;
+      draftElement._index = loadedElement._index;
+      return draftElement;
+    }
 
     return await copyLiveElementToDraft(context, user, element);
   } catch (e: any) {
