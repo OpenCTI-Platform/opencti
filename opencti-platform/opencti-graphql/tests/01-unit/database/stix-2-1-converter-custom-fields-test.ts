@@ -19,11 +19,14 @@ describe('STIX 2.1 converter - custom field values in the OpenCTI extension', ()
     ['Attack-Pattern', ATTACK_PATTERN_INSTANCE],
     ['Course-Of-Action', COURSE_OF_ACTION_INSTANCE],
     ['Report', REPORT_INSTANCE],
-  ])('should keep custom field values on %s', (_type, instance) => {
-    const stix = convertStoreToStix_2_1({ ...instance, custom_field_values: CUSTOM_FIELD_VALUES } as any) as any;
+  ])('should keep custom field values on %s', (type, instance) => {
+    const internalId = 'b3f6c1a2-4d5e-4f60-8a7b-9c0d1e2f3a4b';
+    const stix = convertStoreToStix_2_1({ ...instance, internal_id: internalId, custom_field_values: CUSTOM_FIELD_VALUES } as any) as any;
     expect(stix.extensions[STIX_EXT_OCTI].x_opencti_cf_review_note).toBe('to review');
     expect(stix.extensions[STIX_EXT_OCTI].x_opencti_cf_review_score).toBe(42);
-    expect(stix.extensions[STIX_EXT_OCTI].id).toBe(instance.internal_id);
+    // the rest of the OpenCTI extension is still there
+    expect(stix.extensions[STIX_EXT_OCTI].id).toBe(internalId);
+    expect(stix.extensions[STIX_EXT_OCTI].type).toBe(type);
   });
 
   it.each([
