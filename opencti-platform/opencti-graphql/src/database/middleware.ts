@@ -383,6 +383,20 @@ export const canRequestAccess = async (context: AuthContext, user: AuthUser, ele
   }
   return elementsThatRequiresAccess;
 };
+
+// The user can't see the existing entities they would create: refused, with "request access" when it's enabled.
+export const throwRestrictedEntityExists = async (context: AuthContext, user: AuthUser, existingEntities: BasicStoreCommon[]): Promise<never> => {
+  const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+  const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
+  const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
+  if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
+    const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
+    if (entitiesThatRequiresAccess.length > 0) {
+      throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
+    }
+  }
+  throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
+};
 // end region request access
 
 // region Loader common
@@ -4603,18 +4617,7 @@ const internalCreateEntityRaw = async (
       const entityIds = R.map((i) => i.standard_id, filteredEntities);
       // If nothing accessible for this user, throw ForbiddenAccess
       if (filteredEntities.length === 0) {
-        const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
-        const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
-        const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
-        if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
-          const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
-          if (entitiesThatRequiresAccess.length > 0) {
-            throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
-          }
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        } else {
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        }
+        await throwRestrictedEntityExists(context, user, existingEntities);
       }
       // If inferred entity
       if (fromRule) {
