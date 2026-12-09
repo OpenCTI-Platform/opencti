@@ -419,13 +419,13 @@ describe('identifier', () => {
   });
 });
 
-describe('Function generateHashedObservableStandardIds - all supported hashes', () => {
-  it.each(FUZZY_HASH_ALGORITHMS)('should generate an id for all fuzzy hashes | fail if not added in identifier hashes list', (algo) => {
+describe('Function generateHashedObservableStandardIds - fuzzy hashes excluded', () => {
+  it.each(FUZZY_HASH_ALGORITHMS)('should NOT generate an id for fuzzy hash %s', (algo) => {
     const ids = generateHashedObservableStandardIds({
       hashes: { [algo]: 'dummyhashvalue' },
       entity_type: ENTITY_HASHED_OBSERVABLE_STIX_FILE,
     });
-    expect(ids.length).toBe(1);
+    expect(ids.length).toBe(0);
   });
 });
 

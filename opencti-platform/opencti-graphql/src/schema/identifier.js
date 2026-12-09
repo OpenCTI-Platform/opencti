@@ -23,6 +23,7 @@ import { INPUT_DST, INPUT_SRC, isStixRefRelationship } from './stixRefRelationsh
 import { cleanObject } from '../database/stix-converter-utils';
 import nconf from 'nconf';
 import { pushAll } from '../utils/arrayUtil';
+import { FUZZY_HASH_ALGORITHMS } from './fieldDataAdapter';
 
 // region hashes
 const MD5 = 'MD5';
@@ -573,6 +574,7 @@ export const generateHashedObservableStandardIds = (instance) => {
   if (isStixCyberObservableHashedObservable(entity_type)) {
     if (instance.hashes) {
       const hashIds = Object.entries(instance.hashes)
+        .filter(([hashKey]) => !FUZZY_HASH_ALGORITHMS.includes(hashKey.toUpperCase()))
         .flatMap(([hashKey, hashValue]) => {
           if (!hashValue) return [];
           return generateStandardId(entity_type, {
@@ -589,6 +591,7 @@ const getHashIds = (type, hashes) => {
   const ids = [];
   if (isStixCyberObservableHashedObservable(type) && isNotEmptyField(hashes)) {
     const hashIds = Object.entries(hashes)
+      .filter(([hashKey]) => !FUZZY_HASH_ALGORITHMS.includes(hashKey.toUpperCase()))
       .map(([, s]) => s)
       .filter((s) => isNotEmptyField(s));
     pushAll(ids, hashIds);
