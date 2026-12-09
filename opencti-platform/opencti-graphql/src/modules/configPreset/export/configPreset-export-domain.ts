@@ -321,14 +321,15 @@ export const configPresetExport = async (
   }
   const families = await addConfigPresetDependencies(context, user, await resolveConfigPresetSelections(context, user, selections));
   const generatedAt = new Date();
-  const fileName = buildConfigPresetFileName(generatedAt);
+  const sanitizedBundleName = sanitizeBundleName(bundleName);
+  const fileName = buildConfigPresetFileName(generatedAt, sanitizedBundleName);
   // Each export in its own folder, like support packages
   const exportFolder = `${CONFIG_PRESET_EXPORT_PATH}/${crypto.randomUUID()}`;
   const tmpZipPath = path.join(os.tmpdir(), `opencti-config-preset-${crypto.randomUUID()}.zip`);
   try {
     const summary = await writeConfigPresetZip(context, user, families, tmpZipPath, {
       generated_at: generatedAt.toISOString(),
-      bundle_name: sanitizeBundleName(bundleName),
+      bundle_name: sanitizedBundleName,
     });
     const { upload } = await uploadToStorage(
       context,
