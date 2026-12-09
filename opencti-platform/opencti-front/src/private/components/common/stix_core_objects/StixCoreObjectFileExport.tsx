@@ -460,22 +460,28 @@ const StixCoreObjectFileExportComponent = ({
       variables: { id: scoId, input },
       updater: (store) => insertOngoingExports(store, scoId, 'stixCoreObjectEdit', input),
       onError: (error) => {
-        handleErrorInForm(error, setErrors);
-        setSubmitting(false);
-        resolve();
+        try {
+          handleErrorInForm(error, setErrors);
+        } finally {
+          setSubmitting(false);
+          resolve();
+        }
       },
       onCompleted: (exportData) => {
-        resetForm();
-        close();
-        setSubmitting(false);
-        const fileId = exportData.stixCoreObjectEdit?.exportAsk?.[0].id;
-        const redirectTab = values.format === 'application/pdf' && redirectToContentTab ? 'content' : 'files';
-        MESSAGING$.notifySuccess('Export successfully started');
-        navigate({
-          pathname: `${resolveLink(scoEntityType)}/${scoId}/${redirectTab}`,
-          search: fileId ? `?${createSearchParams({ currentFileId: fileId })}` : '',
-        });
-        resolve();
+        try {
+          resetForm();
+          close();
+          setSubmitting(false);
+          const fileId = exportData.stixCoreObjectEdit?.exportAsk?.[0]?.id;
+          const redirectTab = values.format === 'application/pdf' && redirectToContentTab ? 'content' : 'files';
+          MESSAGING$.notifySuccess('Export successfully started');
+          navigate({
+            pathname: `${resolveLink(scoEntityType)}/${scoId}/${redirectTab}`,
+            search: fileId ? `?${createSearchParams({ currentFileId: fileId })}` : '',
+          });
+        } finally {
+          resolve();
+        }
       },
     }));
   };
