@@ -429,6 +429,19 @@ const filteredIdContributions = (contrib, way, data) => {
 
 const generateDataUUID = (type, input) => {
   const data = { ...input, opencti_type: type }; // Enforce type
+  // Exclude fuzzy hash algorithms from standard ID generation to prevent
+  // different files with the same fuzzy hash (e.g. empty files) from
+  // collapsing into one observable via the primary-ID resolver.
+  if (data.hashes) {
+    data.hashes = Object.fromEntries(
+      Object.entries(data.hashes).filter(
+        ([k]) => !FUZZY_HASH_ALGORITHMS.includes(k.toUpperCase())
+      )
+    );
+    if (Object.keys(data.hashes).length === 0) {
+      delete data.hashes;
+    }
+  }
   const contrib = resolveContribution(type);
   const properties = contrib.definition[type];
   if (!properties) {
@@ -525,7 +538,18 @@ export const generateStandardId = (type, data) => {
   // Entities
   if (isStixMetaObject(type)) return generateStixId(type, data);
   if (isStixDomainObject(type)) return generateStixId(type, data);
-  if (isStixCyberObservable(type)) return generateStixId(type, data);
+  if (isStixCyberObservable(type)) {
+    try {
+      return generateStixId(type, data);
+    } catch (e) {
+      if (e instanceof FunctionalError) {
+        // No identifying attributes remain after excluding fuzzy hashes;
+        // return undefined so callers can fall back to other identifiers.
+        return undefined;
+      }
+      throw e;
+    }
+  }
   if (isInternalObject(type)) return generateObjectId(type, data);
   // Relations
   if (isInternalRelationship(type)) return `internal-relationship--${generateInternalId()}`;

@@ -4,6 +4,7 @@ import {
   generateHashedObservableStandardIds,
   generateInferredStandardId,
   generateStandardId,
+  getInputIds,
   getStaticMarkingAliasStixIds,
   MARKING_TLP_AMBER,
   MARKING_TLP_AMBER_STRICT,
@@ -426,6 +427,67 @@ describe('Function generateHashedObservableStandardIds - fuzzy hashes excluded',
       entity_type: ENTITY_HASHED_OBSERVABLE_STIX_FILE,
     });
     expect(ids.length).toBe(0);
+  });
+});
+
+describe('Standard ID generation - fuzzy hashes excluded from resolver (#20912)', () => {
+  const fuzzyHashes = { SSDEEP: '3:abcdefgh:abcdefgh', SDHASH: '1.0.somedhash' };
+
+  it('returns undefined for generateStandardId when only fuzzy hashes exist', () => {
+    const id = generateStandardId('StixFile', {
+      entity_type: 'StixFile',
+      hashes: fuzzyHashes,
+    });
+    expect(id).toBeUndefined();
+  });
+
+  it('falls back to name when fuzzy hashes are the only other attribute', () => {
+    const id = generateStandardId('StixFile', {
+      entity_type: 'StixFile',
+      name: 'report-2026.pdf',
+      hashes: fuzzyHashes,
+    });
+    expect(id).toBeDefined();
+    expect(id.startsWith('StixFile--')).toBe(true);
+  });
+
+  it('produces different standard IDs for different names with same fuzzy hash', () => {
+    const idA = generateStandardId('StixFile', {
+      entity_type: 'StixFile',
+      name: 'file-a.txt',
+      hashes: fuzzyHashes,
+    });
+    const idB = generateStandardId('StixFile', {
+      entity_type: 'StixFile',
+      name: 'file-b.txt',
+      hashes: fuzzyHashes,
+    });
+    expect(idA).toBeDefined();
+    expect(idB).toBeDefined();
+    expect(idA).not.toBe(idB);
+  });
+
+  it('getInputIds does not collide for different files with same fuzzy hash', () => {
+    const fileA = getInputIds('StixFile', {
+      entity_type: 'StixFile',
+      name: 'file-a.txt',
+      hashes: fuzzyHashes,
+    });
+    const fileB = getInputIds('StixFile', {
+      entity_type: 'StixFile',
+      name: 'file-b.txt',
+      hashes: fuzzyHashes,
+    });
+    expect(fileA).not.toEqual(fileB);
+  });
+
+  it('still generates standard ID from regular (non-fuzzy) hashes', () => {
+    const id = generateStandardId('StixFile', {
+      entity_type: 'StixFile',
+      hashes: { MD5: 'd41d8cd98f00b204e9800998ecf8427e' },
+    });
+    expect(id).toBeDefined();
+    expect(id.startsWith('StixFile--')).toBe(true);
   });
 });
 
