@@ -412,7 +412,7 @@ export const addIngestionObjectsProcessedCount = (count: number) => {
  */
 export const addUiUsageEventCount = (event: UsageEvent) => {
   redisSetTelemetryAdd(`${TELEMETRY_UI_USAGE_EVENT_PREFIX}${event}`, 1)
-    .catch((reason) => logApp.info('Error adding UI usage event to telemetry', { reason, event }));
+    .catch((reason) => logApp.warn('Error adding UI usage event to telemetry', { reason, event }));
 };
 
 // End Region user event counters

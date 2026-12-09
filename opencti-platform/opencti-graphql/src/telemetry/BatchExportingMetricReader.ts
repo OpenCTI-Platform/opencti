@@ -70,15 +70,8 @@ export class BatchExportingMetricReader extends MetricReader {
     const doCollect = async () => {
       if (this._resourceMetrics.resource !== EMPTY_RESOURCE) {
         // Append result
-        const metrics = resourceMetrics.scopeMetrics.map((scopeMetric) => scopeMetric.metrics).flat();
-        this._resourceMetrics.scopeMetrics.forEach((value) => {
-          value.metrics.forEach((metric) => {
-            const findMetric = metrics.filter((newMetric) => newMetric.descriptor.name === metric.descriptor.name);
-            const newDataPoints: DataPoint<any>[] = findMetric ? findMetric.map((f) => f.dataPoints).flat() : [];
-            pushAll(metric.dataPoints, newDataPoints);
-          });
-        });
-        logApp.debug('[TELEMETRY] metrics collected.', { metrics });
+        this._appendToBatch(resourceMetrics);
+        logApp.debug('[TELEMETRY] metrics collected.', { metrics: resourceMetrics.scopeMetrics.map((scopeMetric) => scopeMetric.metrics).flat() });
         if (this._collectCallback) {
           this._collectCallback();
         }
@@ -95,6 +88,34 @@ export class BatchExportingMetricReader extends MetricReader {
     } else {
       await doCollect();
     }
+  }
+
+  /**
+   * Append one collection to the batch exported at the end of the window.
+   *
+   * A metric with no datapoint is absent from a collection, so a gauge that
+   * only reports what happened is missing from the batch when the first
+   * collection of a window is quiet. Such a metric joins the batch on the
+   * first collection that carries it, instead of having its datapoints
+   * dropped until the next export.
+   */
+  private _appendToBatch(resourceMetrics: ResourceMetrics): void {
+    resourceMetrics.scopeMetrics.forEach((collectedScope) => {
+      const batchScope = this._resourceMetrics.scopeMetrics.find((scope) => scope.scope.name === collectedScope.scope.name
+        && scope.scope.version === collectedScope.scope.version);
+      if (!batchScope) {
+        this._resourceMetrics.scopeMetrics.push(collectedScope);
+        return;
+      }
+      collectedScope.metrics.forEach((collectedMetric) => {
+        const batchMetric = batchScope.metrics.find((metric) => metric.descriptor.name === collectedMetric.descriptor.name);
+        if (!batchMetric) {
+          batchScope.metrics.push(collectedMetric);
+          return;
+        }
+        pushAll(batchMetric.dataPoints, collectedMetric.dataPoints as DataPoint<any>[]);
+      });
+    });
   }
 
   private async _runExportOnce(): Promise<void> {
