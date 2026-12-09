@@ -33,7 +33,8 @@ const ProcessingMenu = () => {
   const { bannerSettings: { bannerHeightNumber } } = useAuth();
   const settingsMessagesBannerHeight = useSettingsMessagesBannerHeight();
   const isAutomationManager = useGranted([AUTOMATION_AUTMANAGE]);
-  const isKnowledgeUpdater = useGranted([KNOWLEDGE_KNUPDATE]);
+  // Playbook mass deletions are launched with AUTOMATION_AUTMANAGE only
+  const isTaskViewer = useGranted([KNOWLEDGE_KNUPDATE, AUTOMATION_AUTMANAGE]);
   const isMapperUpdater = useGranted([CSVMAPPERS]);
 
   return (
@@ -65,7 +66,7 @@ const ProcessingMenu = () => {
             <ListItemText primary={<EEMenu>{t_i18n('Automation')}</EEMenu>} />
           </MenuItem>
         )}
-        {isKnowledgeUpdater && (
+        {isTaskViewer && (
           <MenuItem
             component={Link}
             to="/dashboard/data/processing/tasks"

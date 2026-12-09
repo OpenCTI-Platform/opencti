@@ -229,7 +229,7 @@ const Root = () => {
           path="/processing/tasks"
           element={(
             <Security
-              needs={[KNOWLEDGE_KNUPDATE]}
+              needs={[KNOWLEDGE_KNUPDATE, AUTOMATION_AUTMANAGE]}
               placeholder={<Navigate to="/dashboard" />}
             >
               <Tasks />
