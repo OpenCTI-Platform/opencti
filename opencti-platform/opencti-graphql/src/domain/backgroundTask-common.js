@@ -529,8 +529,7 @@ const authorizedAuthoritiesForTask = (scope, taskType) => {
 };
 
 // A task can be read and deleted by its initiator, a bypass user, or a user holding the authority of its scope.
-// Checked explicitly, not through restricted_members: tasks created before every task had its initiator as admin
-// member carry an empty list, which grants admin access to everyone.
+// Checked explicitly, not through restricted_members, so that older tasks follow the same rule.
 export const isTaskAccessible = (user, task) => {
   if (isBypassUser(user) || task.initiator_id === user.internal_id) {
     return true;
