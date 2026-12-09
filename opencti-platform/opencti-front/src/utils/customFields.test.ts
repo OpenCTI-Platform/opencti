@@ -13,6 +13,7 @@ import {
   customFieldValueToTaskValues,
   getCustomFieldDefinitionsOfTypes,
   getTaskTargetedTypes,
+  isCustomFieldMandatoryForTypes,
   taskValuesToCustomFieldValue,
   getCustomFieldLabelFromFilterKeysSchema,
   getCustomFieldCurrentValue,
@@ -333,6 +334,20 @@ describe('custom fields in background tasks', () => {
     expect(getCustomFieldDefinitionsOfTypes(definitions, ['Case-Incident', 'Report'], isRelationship).map((d) => d.name)).toEqual(['x_opencti_cf_note']);
     expect(getCustomFieldDefinitionsOfTypes(definitions, ['targets'], isRelationship).map((d) => d.name)).toEqual(['x_opencti_cf_rel']);
     expect(getCustomFieldDefinitionsOfTypes(definitions, ['Stix-Domain-Object'], isRelationship)).toEqual([]);
+  });
+
+  it('tells if a custom field is mandatory on one of the targeted types', () => {
+    const definition = {
+      entity_type_settings: [
+        { entity_type: 'Case-Incident', mandatory: true },
+        { entity_type: 'Report', mandatory: false },
+        { entity_type: 'stix-core-relationship', mandatory: true },
+      ],
+    };
+    expect(isCustomFieldMandatoryForTypes(definition, ['Report'], isRelationship)).toBe(false);
+    expect(isCustomFieldMandatoryForTypes(definition, ['Report', 'Case-Incident'], isRelationship)).toBe(true);
+    expect(isCustomFieldMandatoryForTypes(definition, ['targets'], isRelationship)).toBe(true);
+    expect(isCustomFieldMandatoryForTypes({ entity_type_settings: null }, ['Report'], isRelationship)).toBe(false);
   });
 
   it('converts a custom field value to task values and back', () => {

@@ -678,6 +678,20 @@ type AttributesMap {
   type: String!
   attributes: [TypeAttribute!]!
 }
+# Generic update features offering the attributes of the schema
+enum UpdateUse {
+  BULK_EDIT
+}
+# An attribute a generic update can change on every targeted type, and how
+type EditableAttribute {
+  name: String!
+  label: String!
+  type: String!
+  format: String
+  multiple: Boolean!
+  vocabularyCategory: String
+  operations: [EditOperation!]!
+}
 enum AttributesOrdering {
   value
   _score
@@ -14412,6 +14426,7 @@ type Query {
   ): AttributeConnection @auth(for: [KNOWLEDGE])
   schemaAttributeNames(elementType: [String]!) : AttributeConnection @auth(for: [KNOWLEDGE, TAXIIAPI_SETCOLLECTIONS])
   schemaAttributes(entityType: String): [AttributesMap] @auth(for: [KNOWLEDGE])
+  editableAttributes(entityTypes: [String!]!, use: UpdateUse!): [EditableAttribute!]! @auth(for: [KNOWLEDGE_KNUPDATE])
   statusTemplate(id: String!): StatusTemplate @auth
   statusTemplates(
     first: Int

@@ -1,0 +1,42 @@
+import { describe, expect, it } from 'vitest';
+import gql from 'graphql-tag';
+import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+
+const EDITABLE_ATTRIBUTES_QUERY = gql`
+  query EditableAttributes($entityTypes: [String!]!) {
+    editableAttributes(entityTypes: $entityTypes, use: BULK_EDIT) {
+      name
+      format
+      multiple
+      vocabularyCategory
+      operations
+    }
+  }
+`;
+
+const editableAttributes = async (entityTypes: string[]) => {
+  const result = await queryAsAdminWithSuccess({ query: EDITABLE_ATTRIBUTES_QUERY, variables: { entityTypes } });
+  return result.data?.editableAttributes as { name: string; operations: string[] }[];
+};
+
+describe('editableAttributes resolver', () => {
+  it('should offer the attributes of the schema, without the standard id sole field, internal attributes and refs', async () => {
+    const names = (await editableAttributes(['Malware'])).map((a) => a.name);
+    expect(names).toEqual(expect.arrayContaining(['description', 'is_family', 'malware_types']));
+    expect(names).not.toContain('name');
+    expect(names).not.toContain('standard_id');
+    expect(names).not.toContain('objectLabel');
+  });
+
+  it('should give the operations of a vocabulary attribute', async () => {
+    const reportTypes = (await editableAttributes(['Report'])).find((a) => a.name === 'report_types');
+    expect(reportTypes).toMatchObject({ format: 'vocabulary', multiple: true, vocabularyCategory: 'report_types_ov', operations: ['replace', 'add', 'remove'] });
+  });
+
+  it('should offer only the attributes common to every type', async () => {
+    expect((await editableAttributes(['Incident', 'Case-Incident'])).map((a) => a.name)).not.toContain('severity');
+    // An abstract type offers the attributes it registers, carried by all its sub types
+    expect((await editableAttributes(['Malware', 'Stix-Domain-Object'])).map((a) => a.name)).toEqual(['created', 'confidence']);
+    expect(await editableAttributes(['Malware', 'Unknown-Type'])).toEqual([]);
+  });
+});

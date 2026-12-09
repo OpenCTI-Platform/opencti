@@ -379,6 +379,14 @@ export const getCustomFieldDefinitionsOfTypes = <T extends { entity_types?: read
   return definitionTypes.includes(entityType) || (isRelationship(entityType) && definitionTypes.includes('stix-core-relationship'));
 }));
 
+// Mandatory on one of the given entity types: a relationship type inherits the setting of stix-core-relationship
+export const isCustomFieldMandatoryForTypes = (
+  definition: { entity_type_settings?: readonly { entity_type: string; mandatory?: boolean | null }[] | null },
+  entityTypes: string[],
+  isRelationship: (entityType: string) => boolean,
+): boolean => entityTypes.some((entityType) => (definition.entity_type_settings ?? []).some((setting) => setting.mandatory === true
+  && (setting.entity_type === entityType || (isRelationship(entityType) && setting.entity_type === 'stix-core-relationship'))));
+
 // Types targeted by a background task: the types of the selected rows for a manual selection (a list filtered
 // on an abstract type holds concrete ones), the filtered types or else the list types when everything is selected
 export const getTaskTargetedTypes = (

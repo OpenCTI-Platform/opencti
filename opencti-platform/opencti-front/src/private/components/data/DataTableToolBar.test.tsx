@@ -111,6 +111,12 @@ describe('DataTableToolBar', () => {
   });
 
   it('offers only the vocabularies of the category of the field to update', async () => {
+    // Severity is offered from the editable attributes of the targeted type, as computed by the backend
+    mocks.fetchQuery.mockImplementation((_query, variables) => ({
+      toPromise: () => Promise.resolve(variables?.entityTypes ? {
+        editableAttributes: [{ name: 'severity', label: 'Severity', type: 'string', format: 'vocabulary', multiple: false, vocabularyCategory: 'case_severity_ov', operations: ['replace'] }],
+      } : {}),
+    }));
     const { user } = testRender(toolbar({
       selectedElements: { 'case-1': { id: 'case-1', entity_type: 'Case-Incident', name: 'case1' } },
     }), { userContext });
@@ -119,7 +125,7 @@ describe('DataTableToolBar', () => {
     await user.click(screen.getByRole('combobox', { name: /Action type/ }));
     await user.click(screen.getByRole('option', { name: 'Replace' }));
     await user.click(screen.getByRole('combobox', { name: /Field/ }));
-    await user.click(screen.getByRole('option', { name: 'Severity' }));
+    await user.click(await screen.findByRole('option', { name: 'Severity' }));
     fireEvent.focus(screen.getByRole('combobox', { name: /Select Value/ }));
 
     const vocabularySearch = mocks.fetchQuery.mock.calls.find(([, variables]) => variables?.orderBy === 'name');
