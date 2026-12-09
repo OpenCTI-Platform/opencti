@@ -394,8 +394,17 @@ export const getDefinitionData = async (
       const published = !draftVersion || (publishedVersion?.id === draftVersion?.id);
       const errors = version.validation_errors || [];
 
+      // `states` is optional in the saved definition: a state may be referenced only by initialState or a transition.
+      // Readers (GraphQL schema, editor) expect every state in the array, so the implicit ones are added without actions.
+      const declaredStates: { statusId?: string }[] = workflowContent.states ?? [];
+      const declaredIds = new Set(declaredStates.map((state) => state.statusId));
+      const implicitStates = [...extractCanonicalStateIds({ ...workflowContent, states: declaredStates, transitions: workflowContent.transitions ?? [] })]
+        .filter((statusId) => !declaredIds.has(statusId))
+        .map((statusId) => ({ statusId }));
+
       return {
         ...workflowContent,
+        states: [...declaredStates, ...implicitStates],
         id: workflowDefinitionEntity.id,
         name: workflowDefinitionEntity.name,
         published,
