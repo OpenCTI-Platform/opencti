@@ -207,10 +207,14 @@ export const planPirDecisionWrites = (
     }
 
     const refAction = refCount === 1 ? 'none' : 'set';
+    // A score of 0 is stored as no pir_information for the PIR, as updatePirInformationOnEntity does.
+    const sameInformation = score > 0
+      ? info?.pir_score === score
+      : !info;
     const sameState = arePirExplanationsUnchanged(relation.pir_explanation, explanations)
       && relation.pir_score === score
       && refCount === 1
-      && info?.pir_score === score;
+      && sameInformation;
 
     if (sameState) {
       plan.unchanged.push(entry.sourceId);

@@ -9728,6 +9728,7 @@ type Mutation {
   otpUserDeactivation(id: ID!): MeUser
   pingConnector(connectorInfo: ConnectorInfoInput, id: ID!, state: String): Connector
   pirAdd(input: PirAddInput!): Pir
+  pirApplyDecisions(id: ID!, input: [PirDecisionInput!]!): PirApplyDecisionsResult
   pirDelete(id: ID!): ID
   pirEditAuthorizedMembers(id: ID!, input: [MemberAccessInput!]!): Pir
   pirFieldPatch(id: ID!, input: [EditInput!]!): Pir
