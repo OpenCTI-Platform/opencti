@@ -162,6 +162,7 @@ interface RenderOptions {
   graphState?: Partial<GraphState>;
   phases?: unknown[];
   postureError?: Error | null;
+  initialSettings?: Partial<InvestigationMatrixSettings>;
 }
 
 const setGraphState = vi.fn();
@@ -171,6 +172,7 @@ const renderMatrix = async ({
   graphState = {},
   phases = MITRE_PHASES,
   postureError = null,
+  initialSettings = {},
 }: RenderOptions = {}) => {
   vi.mocked(useGraphContext).mockReturnValue({
     rawObjects,
@@ -182,7 +184,7 @@ const renderMatrix = async ({
     setSecurityPlatformIds: vi.fn(),
     error: postureError,
   });
-  const ui = <MatrixWithSettings />;
+  const ui = <MatrixWithSettings initialSettings={initialSettings} />;
   const rendered = testRender(ui);
   const { mock } = rendered.relayEnv;
   // Queries are issued in effects, some only once an earlier one has answered (the posture
@@ -196,8 +198,8 @@ const renderMatrix = async ({
 };
 
 // Stands in for the investigation graph: it holds the matrix settings and filters, and unmounts the matrix on a view switch.
-const MatrixWithSettings = () => {
-  const [settings, setSettings] = useState<InvestigationMatrixSettings>(DEFAULT_INVESTIGATION_MATRIX_SETTINGS);
+const MatrixWithSettings = ({ initialSettings = {} }: { initialSettings?: Partial<InvestigationMatrixSettings> }) => {
+  const [settings, setSettings] = useState<InvestigationMatrixSettings>({ ...DEFAULT_INVESTIGATION_MATRIX_SETTINGS, ...initialSettings });
   const [filters, changeFilters, clearFilters] = useInvestigationMatrixFilters(INVESTIGATION_ID);
   const [isMatrixShown, setIsMatrixShown] = useState(true);
   return (
@@ -846,6 +848,13 @@ describe('InvestigationMatrix telemetry', () => {
     // Switching it on again is a new decision, so it counts again.
     await user.click(heatmapToggle());
     expect(trackedEvents).toEqual(['INVESTIGATION_MATRIX_VIEWED', 'INVESTIGATION_HEATMAP_ENABLED', 'INVESTIGATION_HEATMAP_ENABLED']);
+  });
+
+  it('reports nothing about a heatmap that is already on when the matrix opens', async () => {
+    // Opening a matrix whose heatmap was left on is not a decision to turn it on.
+    await renderMatrix({ rawObjects: SCORED_OBJECTS, phases: HEAT_PHASES, initialSettings: { heatmap: true } });
+
+    expect(trackedEvents).toEqual(['INVESTIGATION_MATRIX_VIEWED']);
   });
 
   it('reports the matrix view again after a switch to the graph and back', async () => {

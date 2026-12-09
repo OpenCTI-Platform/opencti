@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { commitMutation, graphql } from 'react-relay';
-import type { UsageEvent } from './__generated__/useTrackUsageMutation.graphql';
-import type { useTrackUsageMutation } from './__generated__/useTrackUsageMutation.graphql';
+import type { UsageEvent, useTrackUsageMutation } from './__generated__/useTrackUsageMutation.graphql';
 import { environment } from '../../relay/environment';
 
 const trackUsageMutation = graphql`

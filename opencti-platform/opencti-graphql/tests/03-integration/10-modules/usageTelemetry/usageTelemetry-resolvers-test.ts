@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { queryAsAdmin, queryAsAdminWithSuccess, queryAsUserWithSuccess, queryUnauthenticatedIsExpectedForbidden } from '../../../utils/testQueryHelper';
-import { USER_PARTICIPATE } from '../../../utils/testQuery';
+import { queryAsAdmin, queryAsAdminWithSuccess, queryAsAuthUser, queryAsUserWithSuccess, queryUnauthenticatedIsExpectedForbidden } from '../../../utils/testQueryHelper';
+import { buildStandardUser, USER_PARTICIPATE } from '../../../utils/testQuery';
 import { redisClearTelemetryGauge, redisGetTelemetry } from '../../../../src/database/redis';
 import { TELEMETRY_UI_USAGE_EVENT_PREFIX } from '../../../../src/manager/telemetryManager';
 import { UsageEvent } from '../../../../src/generated/graphql';
@@ -71,6 +71,21 @@ describe('Usage telemetry resolver', () => {
 
     const counters = await readAllCounters();
     expect(counters[UsageEvent.InvestigationHeatmapEnabled]).toBe(1);
+  });
+
+  it('should accept an authenticated user holding no capability at all', async () => {
+    // USER_PARTICIPATE above carries the capabilities of its group, so it would still
+    // pass if the mutation asked for one of them. A built user holds none.
+    const withoutAnyCapability = { ...buildStandardUser([], [], []), capabilitiesInDraft: [] };
+    const result = await queryAsAuthUser(withoutAnyCapability, {
+      query: TRACK_USAGE_MUTATION,
+      variables: { event: UsageEvent.InvestigationMatrixViewed },
+    });
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.trackUsage).toBe(true);
+
+    const counters = await readAllCounters();
+    expect(counters[UsageEvent.InvestigationMatrixViewed]).toBe(1);
   });
 
   it('should reject an unauthenticated caller', async () => {
