@@ -1234,6 +1234,7 @@ const runBatchLoop = async () => {
     const plan = buildBatchPlan(batch, (id) => sequencerIdentityMap.resolveInternalId(id), forceDirect, {
       parkSoftRefs: SEQUENCER_CONFIG.parkSoftRefs,
       memberWaitLimit: SEQUENCER_CONFIG.memberWaitLimit,
+      coalesce: SEQUENCER_CONFIG.coalesce,
       queueHas: (id) => queue.hasCandidate(id) || lanes.hasResident(id), // s9.8.3 queue index + B10 lane residents
     });
     sequencerMetrics.phase('order', (Date.now() - t0) / 1000, m0);

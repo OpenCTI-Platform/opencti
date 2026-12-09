@@ -81,6 +81,29 @@ describe('sequencer batch plan (plan 0009 D1/D2/D3)', () => {
     expect(unresolved.deferred).toEqual([{ intent: fresh[1], reason: 'unresolved_target' }]);
   });
 
+  it('absorbs nothing with coalesce off: an identical intent chains on an existing target, defers on a new one (task 0050)', () => {
+    const sector = () => intentOf({ kind: 'entity', type: 'Sector', input: graphqlInput({ name: 'Technology' }), candidateIds: ['identity--sector'] });
+    const [first, second, third] = [sector(), sector(), sector()];
+    const resolved = buildBatchPlan([first, second, third], resolveSector, new Set(), { coalesce: false });
+    expect(resolved.order.map((g) => g.leader)).toEqual([first, second, third]);
+    expect(resolved.order.flatMap((g) => g.absorbed)).toEqual([]);
+    expect(resolved.order.map((g) => g.dependsOn ?? [])).toEqual([[], [0], [1]]); // arrival order, each on its predecessor
+    expect(resolved.chainedSteps).toBe(2);
+    const [created, again] = [sector(), sector()];
+    const unresolved = buildBatchPlan([created, again], noResolve, new Set(), { coalesce: false });
+    expect(unresolved.order.map((g) => g.leader)).toEqual([created]);
+    expect(unresolved.order[0].absorbed).toEqual([]);
+    expect(unresolved.deferred).toEqual([{ intent: again, reason: 'unresolved_target' }]);
+    const uses = () => intentOf({ kind: 'relation', input: graphqlInput({ fromId: 'malware--a', toId: 'attack-pattern--b' }), candidateIds: ['malware--a', 'attack-pattern--b'] });
+    const [relation, sameRelation] = [uses(), uses()];
+    const relations = buildBatchPlan([relation, sameRelation], (id: string) => `int-${id}`, new Set(), { coalesce: false });
+    expect(relations.order.map((g) => g.leader)).toEqual([relation]);
+    expect(relations.deferred).toEqual([{ intent: sameRelation, reason: 'relation' }]);
+    // default unchanged: the identical intents are absorbed
+    const coalesced = buildBatchPlan([first, second, third], resolveSector);
+    expect(coalesced.order.map((g) => g.absorbed)).toEqual([[second, third]]);
+  });
+
   it('compares a nested date by its instant in a GraphQL input (null prototype objects, lists)', () => {
     const malware = (at: string) => intentOf({ kind: 'entity', input: graphqlInput({ name: 'm', killChainPhases: [graphqlInput({ phase_name: 'p', at: [new Date(at)] })] }), candidateIds: ['identity--sector'] });
     const a = malware('2020-06-01T00:00:00.000Z');

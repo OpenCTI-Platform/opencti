@@ -19,6 +19,7 @@ export interface SequencerConfig {
   queueMaxBytes: number;
   identityMapSize: number;
   identityMapTtlS: number;
+  coalesce: boolean;
   coalesceUpdateEvents: boolean;
   // A batch's stream events pushed in one Redis pipeline instead of one XADD awaited per event
   pipelineEvents: boolean;
@@ -125,6 +126,9 @@ const readConfig = (): SequencerConfig => {
     queueMaxBytes: Number(conf.get('app:ingestion_sequencer:queue_max_bytes') ?? 268435456),
     identityMapSize: Number(conf.get('app:ingestion_sequencer:identity_map_size') ?? 200000),
     identityMapTtlS: Number(conf.get('app:ingestion_sequencer:identity_map_ttl_s') ?? 600),
+    // Off: no intent is absorbed by a same-target leader, each one chains or defers and the upsert itself finds the
+    // no-ops (task 0050, measurement of dropping coalescing)
+    coalesce: booleanConf('app:ingestion_sequencer:coalesce', true),
     coalesceUpdateEvents: booleanConf('app:ingestion_sequencer:coalesce_update_events', true),
     // Default on since 2026-11-10: -28 s of events phase, +3% throughput on mix285k (task 0040)
     pipelineEvents: booleanConf('app:ingestion_sequencer:pipeline_events', true),

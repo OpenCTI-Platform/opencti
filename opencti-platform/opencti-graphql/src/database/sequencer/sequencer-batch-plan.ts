@@ -225,6 +225,8 @@ export interface BatchPlanOptions {
   // s9.8.2 K: plan passes a member ref may stay unseen (transport jitter) before it is
   // declared dead
   memberWaitLimit?: number;
+  // task 0050: false = no absorption, a same-target intent with an identical norm chains or defers like any other
+  coalesce?: boolean;
 }
 
 // s9.8.2 classification of ONE missing id (not resolved, no in-batch producer):
@@ -455,7 +457,7 @@ export const buildBatchPlan = (
     // task 0040 lead 36: an expired intent never joins a fresh leader (nor the reverse): it would park again past
     // its deadline with the group
     const expired = forceDirect.has(intent.id);
-    const sameStep = chain.steps.find((step) => {
+    const sameStep = options.coalesce === false ? undefined : chain.steps.find((step) => {
       step.norm ??= normOf(step.leader);
       return step.norm === norm && forceDirect.has(step.leader.id) === expired;
     });
