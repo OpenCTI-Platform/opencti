@@ -60,7 +60,7 @@ import {
 } from '../modules/ingestion/ingestion-types';
 import { ENTITY_TYPE_MANAGER_CONFIGURATION } from '../modules/managerConfiguration/managerConfiguration-types';
 import { FilterMode } from '../generated/graphql';
-import { redisClearTelemetry, redisGetTelemetry, redisSetTelemetryAdd } from '../database/redis';
+import { redisClearTelemetry, redisGetTelemetry, redisGetTelemetryByPrefix, redisSetTelemetryAdd } from '../database/redis';
 import { countOffloadedStreamEvents, rawFetchStreamInfo } from '../database/redis-stream';
 import type { AuthUser } from '../types/user';
 import { ENTITY_TYPE_PIR } from '../modules/pir/pir-types';
@@ -76,6 +76,9 @@ import { buildCustomFieldsTelemetryItems, isDashboardManifestUsingCustomField, i
 import { type BasicStoreEntityWorkspace, ENTITY_TYPE_WORKSPACE } from '../modules/workspace/workspace-types';
 import { ENTITY_TYPE_SECURITY_COVERAGE_RESULT } from '../modules/securityCoverage/securityCoverageResult/securityCoverageResult-types';
 import { RELATION_HAS_COVERED } from '../schema/stixCoreRelationship';
+import { getAvailableSettings } from '../modules/entitySetting/entitySetting-utils';
+import { ENTITY_TYPE_WORKFLOW_DEFINITION } from '../modules/workflow/types/workflow-types';
+import { ENTITY_TYPE_ENTITY_SETTING, type BasicStoreEntityEntitySetting } from '../modules/entitySetting/entitySetting-types';
 import { booleanTrueFilter } from '../utils/filtering/filtering-utils';
 
 const TELEMETRY_MANAGER_KEY = conf.get('telemetry_manager:lock_key');
@@ -101,6 +104,55 @@ const KNOWLEDGE_OBJECT_TYPES = [
   'Threat-Actor-Individual',
   'Incident',
 ];
+
+const hasAvailableSetting = (entityType: string, setting: string): boolean => {
+  try {
+    return getAvailableSettings(entityType).includes(setting);
+  } catch (_error) {
+    return false;
+  }
+};
+
+// Entity types that can hold a workflow (the others never get a datapoint: their ratio would be meaningless).
+const getWorkflowEligibleSettings = <T extends Pick<BasicStoreEntityEntitySetting, 'target_type'>>(entitySettings: T[]): T[] => {
+  return entitySettings.filter((setting) => hasAvailableSetting(setting.target_type, 'workflow_id'));
+};
+
+// One datapoint per entity type able to hold a workflow: 1 when its workflow definition is published, else 0.
+// A definition only saved as a draft is not a live workflow, so it does not count.
+export const buildWorkflowEnabledItems = (
+  entitySettings: Pick<BasicStoreEntityEntitySetting, 'target_type' | 'workflow_id'>[],
+  publishedDefinitionIds: Set<string>,
+): DimensionalGaugeItem[] => {
+  return getWorkflowEligibleSettings(entitySettings).map((setting) => ({
+    value: setting.workflow_id && publishedDefinitionIds.has(setting.workflow_id) ? 1 : 0,
+    attributes: { type: setting.target_type.toLowerCase() },
+  }));
+};
+
+// Publications per entity type and scope. A zero datapoint is always emitted for every eligible type and scope:
+// the metric reader only appends datapoints to metrics present in the first collect of an export window, so a
+// metric that is empty at that moment would lose the publications counted later in the window.
+export const buildWorkflowPublishItems = (
+  entityTypes: string[],
+  counts: Record<string, number>,
+): DimensionalGaugeItem[] => {
+  const items = new Map<string, DimensionalGaugeItem>();
+  entityTypes.forEach((entityType) => {
+    const type = entityType.toLowerCase();
+    items.set(`${type}:global`, { value: 0, attributes: { type, scope: 'global' } });
+    if (hasAvailableSetting(entityType, 'request_access_workflow')) {
+      items.set(`${type}:request_access`, { value: 0, attributes: { type, scope: 'request_access' } });
+    }
+  });
+  Object.entries(counts).forEach(([field, value]) => {
+    const separator = field.lastIndexOf(':');
+    const type = field.slice(0, separator);
+    const scope = field.slice(separator + 1);
+    items.set(field, { value, attributes: { type, scope } });
+  });
+  return Array.from(items.values());
+};
 
 // Structural subset used by the cache-based snapshot collectors below - kept
 // minimal so the collectors do not depend on each module's full store type.
@@ -159,6 +211,8 @@ export const TELEMETRY_GAUGE_CUSTOM_VIEW_ENABLED = 'customViewEnabledCount';
 export const TELEMETRY_GAUGE_CUSTOM_FIELD_CREATED = 'customFieldCreatedCount';
 export const TELEMETRY_GAUGE_SAVED_FILTER_PERMISSION_CHANGES = 'sharedSavedFiltersPermissionChangesCount';
 export const TELEMETRY_GAUGE_WORKFLOW_PUBLISH = 'workflowPublishCount';
+// Per entity type publish counter: stored as `workflowPublishCount:<entityType>:<scope>` fields (lowercased type)
+export const TELEMETRY_GAUGE_WORKFLOW_PUBLISH_BY_ENTITY_TYPE_PREFIX = 'workflowPublishCount:';
 export const TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_PUBLISH = 'workflowRequestAccessPublishCount';
 export const TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_MIGRATION = 'workflowRequestAccessMigrationCount';
 export const TELEMETRY_GAUGE_REQUEST_ACCESS_APPROVED = 'requestAccessApprovedCount';
@@ -311,9 +365,14 @@ export const addSharedSavedFiltersPermissionChangesCount = () => {
     .catch((reason) => logApp.warn('Error adding shared saved filters permission changes count to telemetry', { reason }));
 };
 
-export const addWorkflowPublishCount = () => {
-  redisSetTelemetryAdd(TELEMETRY_GAUGE_WORKFLOW_PUBLISH, 1)
-    .catch((reason) => logApp.warn('Error adding workflow publish count to telemetry', { reason }));
+export type WorkflowPublishScope = 'global' | 'request_access';
+
+export const addWorkflowPublishCount = (entityType: string, scope: WorkflowPublishScope = 'global') => {
+  // Keyed on the lowercased type: the exported attribute is lowercased, so differently cased calls must sum up.
+  Promise.all([
+    redisSetTelemetryAdd(TELEMETRY_GAUGE_WORKFLOW_PUBLISH, 1),
+    redisSetTelemetryAdd(`${TELEMETRY_GAUGE_WORKFLOW_PUBLISH_BY_ENTITY_TYPE_PREFIX}${entityType.toLowerCase()}:${scope}`, 1),
+  ]).catch((reason) => logApp.warn('Error adding workflow publish count to telemetry', { reason }));
 };
 
 export const addWorkflowRequestAccessPublishCount = () => {
@@ -648,6 +707,20 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     manager.setDashboardsWithCustomFieldFilterCount(dashboards.filter((d) => isDashboardManifestUsingCustomField(d.manifest)).length);
     // endregion
 
+    // region Workflow adoption
+    const entitySettings = await getEntitiesListFromCache<BasicStoreEntityEntitySetting>(context, TELEMETRY_MANAGER_USER, ENTITY_TYPE_ENTITY_SETTING);
+    const workflowDefinitions = await fullEntitiesList<BasicStoreEntity & { published_version?: { id: string } }>(
+      context,
+      TELEMETRY_MANAGER_USER,
+      [ENTITY_TYPE_WORKFLOW_DEFINITION],
+      { baseData: true, baseFields: ['published_version.id'] },
+    );
+    const publishedDefinitionIds = new Set(workflowDefinitions.filter((definition) => !!definition.published_version?.id).map((definition) => definition.id));
+    const workflowEnabledItems = buildWorkflowEnabledItems(entitySettings, publishedDefinitionIds);
+    manager.setWorkflowEnabledByEntityType(workflowEnabledItems);
+    manager.setWorkflowsEnabledCount(workflowEnabledItems.filter((item) => item.value === 1).length);
+    // endregion
+
     // region Knowledge graph scale
     // The three independent ES queries run in parallel.
     const [knowledgeAggregation, observablesCount, relationshipsCount] = await Promise.all([
@@ -849,6 +922,11 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     manager.setSharedSavedFiltersPermissionChangesCount(sharedSavedFiltersPermissionChangesCountInRedis);
     const workflowPublishCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKFLOW_PUBLISH);
     manager.setWorkflowPublishCount(workflowPublishCountInRedis);
+    const workflowPublishByType = await redisGetTelemetryByPrefix(TELEMETRY_GAUGE_WORKFLOW_PUBLISH_BY_ENTITY_TYPE_PREFIX);
+    manager.setWorkflowPublishByEntityType(buildWorkflowPublishItems(
+      getWorkflowEligibleSettings(entitySettings).map((setting) => setting.target_type),
+      workflowPublishByType,
+    ));
     const workflowRequestAccessPublishCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_PUBLISH);
     manager.setWorkflowRequestAccessPublishCount(workflowRequestAccessPublishCountInRedis);
     const workflowRequestAccessMigrationCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_MIGRATION);

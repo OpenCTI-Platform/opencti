@@ -1829,7 +1829,7 @@ const publishWorkflowDraftUnderLock = async (
     }
   }
 
-  addWorkflowPublishCount();
+  addWorkflowPublishCount(entityType, scope === StatusScope.RequestAccess ? 'request_access' : 'global');
   if (scope === StatusScope.RequestAccess) {
     addWorkflowRequestAccessPublishCount();
   }

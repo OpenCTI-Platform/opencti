@@ -1037,6 +1037,23 @@ export const redisGetTelemetry = async (gaugeName: string) => {
 };
 
 /**
+ * Get all gauges whose name starts with the given prefix, as a map suffix -> count.
+ * Used by per-dimension counters stored as `<prefix><dimension>` fields of the telemetry hash.
+ * @param prefix
+ */
+export const redisGetTelemetryByPrefix = async (prefix: string): Promise<Record<string, number>> => {
+  const all = await getClientBase().hgetall(TELEMETRY_EVENT_KEY);
+  const result: Record<string, number> = {};
+  Object.entries(all ?? {}).forEach(([field, value]) => {
+    const count = +value;
+    if (field.startsWith(prefix) && !Number.isNaN(count)) {
+      result[field.slice(prefix.length)] = count;
+    }
+  });
+  return result;
+};
+
+/**
  * delete the telemetry hset totally
  */
 export const redisClearTelemetry = async () => {
