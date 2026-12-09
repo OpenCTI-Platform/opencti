@@ -139,6 +139,7 @@ jobs:
             -e APP__SESSION_TIMEOUT=3600000 \
             -e APP__HEALTH_ACCESS_KEY=cihealthkey \
             -e APP__GRAPHQL__ARMOR_PROTECTION__DISABLED=false \
+            -e APP__GRAPHQL__CSRF_PREVENTION__ENABLED=true \
             -e "APP__ENTERPRISE_EDITION_LICENSE=${{ env.EE_LICENSE }}" \
             -e REDIS__HOSTNAME=redis \
             -e REDIS__NAMESPACE=e2e-start \

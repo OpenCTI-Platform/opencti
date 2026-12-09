@@ -12,6 +12,7 @@ import conf, {
   ENABLED_METRICS,
   ENABLED_TRACING,
   GRAPHQL_ARMOR_DISABLED,
+  GRAPHQL_CSRF_PREVENTION_ENABLED,
   GRAPHQL_SECURE_BY_DEFAULT,
   logApp,
   PLAYGROUND_ENABLED,
@@ -320,7 +321,11 @@ const createApolloServer = (schema = createSchema()) => {
     persistedQueries: false,
     validationRules: protection.validationRules,
     parseOptions: protection.parseOptions,
-    csrfPrevention: false, // CSRF is handled by helmet
+    // A browser sends a cross-site request without asking the server first (no CORS preflight) only when it is "simple",
+    // such as a multipart/form-data upload (GET is already refused before Apollo). Once enabled, such a request is rejected
+    // unless it carries the x-apollo-operation-name or apollo-require-preflight header, that a cross-site page cannot add
+    // without a preflight. Otherwise, only the session cookie SameSite attribute protects, and not when it is set to none.
+    csrfPrevention: GRAPHQL_CSRF_PREVENTION_ENABLED,
     tracing: DEV_MODE,
     plugins: apolloPlugins,
     logger: {

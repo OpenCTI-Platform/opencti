@@ -160,11 +160,9 @@ const subscribeFn = (request: RequestParameters, variables: Variables) => {
 const fetchMiddleware = urlMiddleware({
   url: `${APP_BASE_PATH}/graphql`,
   credentials: 'same-origin',
-  // --- to add when we enable csrfPrevention in ApolloServer ---
-  // headers: (request) => {
-  //   return { 'x-apollo-operation-name': request.operation.operationKind };
-  // },
-  // -----------
+  // Passes the GraphQL CSRF prevention (app:graphql:csrf_prevention:enabled), that rejects the uploads (multipart/form-data)
+  // without it: a cross-site page cannot set a custom header without a CORS preflight. Kept by uploadMiddleware, that runs after.
+  headers: (request) => ({ 'x-apollo-operation-name': request.operation.name }),
 });
 const network = new RelayNetworkLayer([fetchMiddleware, uploadMiddleware()], {
   subscribeFn: subscribeFn as unknown as SubscribeFunction,
