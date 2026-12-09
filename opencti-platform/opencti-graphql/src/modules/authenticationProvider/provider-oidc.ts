@@ -38,6 +38,20 @@ export const buildClientAuthentication = (
   return undefined;
 };
 
+// OpenID Connect Core 1.0 §5.3.2 states: "The sub Claim in the UserInfo Response MUST be
+// verified to exactly match the sub Claim in the ID Token." openid-client exposes a
+// skipSubjectCheck sentinel that disables this verification. We pass the ID token sub by
+// default so the library runs the §5.3.2 check, and fall back to skipSubjectCheck only
+// when the ID token has no sub claim, when the operator opts out via extra_conf, or when
+// the ID token payload cannot be parsed.
+export const resolveExpectedSubject = (
+  extraConf: Record<string, unknown>,
+  idTokenSub: string | undefined,
+): string | typeof skipSubjectCheck => {
+  if (extraConf.skip_userinfo_subject_check === true) return skipSubjectCheck;
+  return typeof idTokenSub === 'string' && idTokenSub.length > 0 ? idTokenSub : skipSubjectCheck;
+};
+
 export const createOpenIdStrategy = async (logger: AuthenticationProviderLogger, meta: ProviderMeta, conf: OidcStoreConfiguration) => {
   const secretsProvider = await retrieveSecrets(conf);
   const client_secret = await secretsProvider.mandatory('client_secret');
@@ -48,6 +62,13 @@ export const createOpenIdStrategy = async (logger: AuthenticationProviderLogger,
   const issuer = new URL(conf.issuer);
   const customFetchImpl = conf.use_proxy ? buildProxiedFetch(issuer) : undefined;
   const clientAuthentication = buildClientAuthentication(logger, extraConf, client_secret);
+
+  if (extraConf.skip_userinfo_subject_check === true) {
+    logger.warn(
+      'skip_userinfo_subject_check is enabled: the OIDC Core §5.3.2 UserInfo sub check is bypassed for this provider',
+      { identifier: meta.identifier },
+    );
+  }
 
   const config = await oidcDiscovery(
     issuer,
@@ -100,8 +121,13 @@ export const createOpenIdStrategy = async (logger: AuthenticationProviderLogger,
     }
 
     try {
+      // OIDC Core 1.0 §5.3.2: match the UserInfo sub against the ID token sub when both are available.
+      const idTokenClaims = tokens.id_token ? (tryJwtDecode(tokens.id_token) as { sub?: string; error?: string } | undefined) : undefined;
+      const idTokenSub = idTokenClaims && !('error' in idTokenClaims) ? idTokenClaims.sub : undefined;
+      const expectedSubject = resolveExpectedSubject(extraConf, idTokenSub);
+
       const user_info = memoize(async () => {
-        const userInfo = await fetchUserInfo(config, tokens.access_token, skipSubjectCheck);
+        const userInfo = await fetchUserInfo(config, tokens.access_token, expectedSubject);
         logger.info('User info fetched', userInfo);
         return userInfo;
       });

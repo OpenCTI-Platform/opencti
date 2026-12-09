@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildClientAuthentication } from '../../../../src/modules/authenticationProvider/provider-oidc';
+import { skipSubjectCheck } from 'openid-client';
+import { buildClientAuthentication, resolveExpectedSubject } from '../../../../src/modules/authenticationProvider/provider-oidc';
 import type { AuthenticationProviderLogger } from '../../../../src/modules/authenticationProvider/providers-logger';
 
 const createLogger = (): AuthenticationProviderLogger => ({
@@ -37,5 +38,29 @@ describe('buildClientAuthentication', () => {
       'Unsupported token_endpoint_auth_method, falling back to client_secret_post',
       { token_endpoint_auth_method: 'private_key_jwt' },
     );
+  });
+});
+
+describe('resolveExpectedSubject', () => {
+  it('returns the ID token sub when present and no opt-out is set', () => {
+    expect(resolveExpectedSubject({}, 'alice-123')).toBe('alice-123');
+  });
+
+  it('returns skipSubjectCheck when the ID token sub is missing', () => {
+    expect(resolveExpectedSubject({}, undefined)).toBe(skipSubjectCheck);
+  });
+
+  it('returns skipSubjectCheck when the ID token sub is an empty string', () => {
+    expect(resolveExpectedSubject({}, '')).toBe(skipSubjectCheck);
+  });
+
+  it('returns skipSubjectCheck when extra_conf opts out explicitly', () => {
+    expect(resolveExpectedSubject({ skip_userinfo_subject_check: true }, 'alice-123')).toBe(skipSubjectCheck);
+  });
+
+  it('respects the ID token sub when extra_conf opt-out is a non-boolean truthy value', () => {
+    // Only the literal boolean `true` should disable the check: a string "true" from
+    // the Extra Configuration UI should not silently bypass §5.3.2 enforcement.
+    expect(resolveExpectedSubject({ skip_userinfo_subject_check: 'true' }, 'alice-123')).toBe('alice-123');
   });
 });

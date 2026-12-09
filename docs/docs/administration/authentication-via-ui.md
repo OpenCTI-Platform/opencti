@@ -230,6 +230,14 @@ By default, OpenCTI sends the client secret in the body of the token request (`c
 
 Supported values: `client_secret_basic`, `client_secret_post`. Any other value is ignored and a warning is written to the authentication logs.
 
+##### UserInfo subject verification
+
+OpenCTI verifies that the `sub` claim returned by the UserInfo endpoint exactly matches the `sub` claim in the ID token, as required by OIDC Core 1.0 §5.3.2. The check runs by default whenever both claims are present.
+
+If your Identity Provider returns a different `sub` in UserInfo than in the ID token and you cannot change that server-side, add an **Extra Configuration** field with key `skip_userinfo_subject_check` and the boolean value `true`. The check is then disabled for this provider and a `warn` entry is written to the authentication logs each time the provider starts.
+
+Only the literal boolean `true` disables the check: passing the string `"true"` from the UI does not bypass the verification.
+
 #### SAML
 
 For SAML, the following fields are mandatory (indicated with a "*" in the form):
