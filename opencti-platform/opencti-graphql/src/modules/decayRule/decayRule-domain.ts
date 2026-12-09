@@ -263,6 +263,9 @@ export const computeChartDecayAlgoSerie = (computeChartInput: ComputeDecayChartI
         scoreInThePast.push({ updated_at: historyPointToProcess.updated_at, score: historyPointToProcess.score });
         if (i + 1 < orderedDecayHistoryAsc.length) {
           scoreInThePast.push({ updated_at: orderedDecayHistoryAsc[i + 1].updated_at, score: historyPointToProcess.score });
+        } else {
+          // If this is the last history point, add a transition point at decayBaseScoreDate with the same score
+          scoreInThePast.push({ updated_at: computeChartInput.decayBaseScoreDate, score: historyPointToProcess.score });
         }
         i += 1;
       }
