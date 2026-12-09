@@ -64,20 +64,27 @@ const emitDeleted = (id: string | null) => act(() => {
   capturedSubscriptions[1].onNext({ newsFeedItemDeleted: id });
 });
 
-const unreadResponse = (ids: string[]) => ({
+const RESOURCE_TYPE = 'RESOURCE_CUSTOM_DASHBOARD';
+
+// The type of the unread item at the given position in the response, a resource by default.
+type UnreadTypeOf = (index: number) => string;
+
+const unreadResponse = (ids: string[], typeOf: UnreadTypeOf = () => RESOURCE_TYPE) => ({
   myNewsFeeds: {
-    edges: ids.map((id) => ({
-      node: { id, title: `Unread ${id}`, news_feed_type: 'RESOURCE_CUSTOM_DASHBOARD', metadata: [] },
+    edges: ids.map((id, index) => ({
+      node: { id, title: `Unread ${id}`, news_feed_type: typeOf(index), metadata: [] },
     })),
   },
 });
 
 /** The unread items fetch is the first (and only) one of a mount, it stays pending until resolved. */
-const resolveUnread = async (ids: string[], fetchIndex = 0) => {
+const resolveUnread = async (ids: string[], fetchIndex = 0, typeOf?: UnreadTypeOf) => {
   await act(async () => {
-    pendingFetches[fetchIndex].resolve(unreadResponse(ids));
+    pendingFetches[fetchIndex].resolve(unreadResponse(ids, typeOf));
   });
 };
+
+const unreadIds = (count: number) => Array.from({ length: count }, (_, i) => `item-${i}`);
 
 const rejectUnread = async (fetchIndex = 0) => {
   await act(async () => {
@@ -335,6 +342,44 @@ describe('NewsFeedToastManager', () => {
       await resolveUnread(Array.from({ length: 7 }, (_, i) => `item-${i}`));
       expect(screen.getAllByTestId('toast-item')).toHaveLength(5);
       expect(screen.getByText('(+2) Click to view all the new resources on the Hub')).toBeInTheDocument();
+    });
+
+    describe('overflow banner when the first page of unread items is full', () => {
+      it('does not claim an exact count when the query returns the 50 items it asked for', async () => {
+        renderManager();
+        await resolveUnread(unreadIds(50));
+        expect(screen.getAllByTestId('toast-item')).toHaveLength(5);
+        expect(screen.getByText('(45+) Click to view all the new resources on the Hub')).toBeInTheDocument();
+        expect(screen.queryByText('(+45) Click to view all the new resources on the Hub')).not.toBeInTheDocument();
+      });
+
+      it('keeps the exact count when the query returns fewer items than asked for', async () => {
+        renderManager();
+        await resolveUnread(unreadIds(49));
+        expect(screen.getByText('(+44) Click to view all the new resources on the Hub')).toBeInTheDocument();
+      });
+
+      it('uses the lower bound for the blogposts banner', async () => {
+        renderManager();
+        await resolveUnread(unreadIds(50), 0, () => 'BLOG_POST');
+        expect(screen.getByText('(45+) Click to view all the new blogposts')).toBeInTheDocument();
+      });
+
+      it('uses the lower bound for the banner of mixed items', async () => {
+        renderManager();
+        await resolveUnread(unreadIds(50), 0, (index) => (index % 2 === 0 ? 'BLOG_POST' : RESOURCE_TYPE));
+        expect(screen.getByText('(45+) Click to view all the new items')).toBeInTheDocument();
+      });
+
+      it('gives the exact count back once the toasts are dismissed and only live items overflow', async () => {
+        const { user } = renderManager();
+        await resolveUnread(unreadIds(50));
+        await user.click(screen.getByRole('button', { name: 'Dismiss all' }));
+        for (let i = 0; i < 7; i += 1) {
+          emitAdded({ id: `live-${i}` });
+        }
+        expect(screen.getByText('(+2) Click to view all the new resources on the Hub')).toBeInTheDocument();
+      });
     });
 
     it('fetches the unread items again at each load', async () => {

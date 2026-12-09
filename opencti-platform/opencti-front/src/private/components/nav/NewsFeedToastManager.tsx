@@ -71,6 +71,8 @@ const NewsFeedToastManager: FunctionComponent = () => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const [toasts, setToasts] = useState<NewsFeedToastData[]>([]);
+  // True when the unread query returned a full page: the overflow banner then shows "(N+)" instead of an exact count.
+  const [hasMoreUnread, setHasMoreUnread] = useState(false);
   // Ids of the news feed items deleted while the unread items are being fetched, the fetch must not bring them back.
   const deletedIdsRef = useRef<Set<string>>(new Set());
   // Set by "Dismiss all", the unread items still being fetched must not bring the toasts back.
@@ -131,7 +133,8 @@ const NewsFeedToastManager: FunctionComponent = () => {
       { count: MAX_UNREAD_TOASTS_FETCHED, filters: buildUnreadFilters(unsubscribedTypesRef.current) },
     ).toPromise().then((data) => {
       if (isCancelled) return;
-      const items = (data?.myNewsFeeds?.edges ?? [])
+      const edges = data?.myNewsFeeds?.edges ?? [];
+      const items = edges
         .map((edge) => edge.node)
         .filter((node) => !deletedIdsRef.current.has(node.id) && !unsubscribedTypesRef.current.includes(node.news_feed_type));
       if (isDismissedAllRef.current) {
@@ -143,6 +146,8 @@ const NewsFeedToastManager: FunctionComponent = () => {
       const dismissedIds = new Set(getDismissedToastIds(userId));
       const newItems = items.filter((item) => !dismissedIds.has(item.id));
       if (newItems.length === 0) return;
+      // A full page means older unread items may exist that were not fetched.
+      setHasMoreUnread(edges.length >= MAX_UNREAD_TOASTS_FETCHED);
       setToasts((prev) => [
         ...prev,
         ...newItems.filter((item) => !prev.some((t) => t.id === item.id)),
@@ -158,11 +163,16 @@ const NewsFeedToastManager: FunctionComponent = () => {
 
   // The queued toasts must not come back, as if they were new, once the notifications are enabled again.
   useEffect(() => {
-    if (!isEnabled) setToasts([]);
+    if (!isEnabled) {
+      setToasts([]);
+      setHasMoreUnread(false);
+    }
   }, [isEnabled]);
 
   const handleDismissAll = useCallback(() => {
     isDismissedAllRef.current = true;
+    // The toasts are gone: a later overflow only holds live items, its count is exact again.
+    setHasMoreUnread(false);
     // Only the dismissed items are remembered: the new ones, and the unread items never fetched, are toasted at the next load.
     addDismissedToastIds(userId, toasts.map((toast) => toast.id));
     setToasts([]);
@@ -179,13 +189,21 @@ const NewsFeedToastManager: FunctionComponent = () => {
   // The blogposts live on the Filigran blog, the resources on the XTM Hub.
   const hubLibraryLink = xtmHubUrl ? `${xtmHubUrl}/app` : undefined;
   const overflowLink = isOnlyBlogPostHidden ? buildNewsFeedBlogSeeAllUrl(settings?.id, xtmHubUrl) : hubLibraryLink;
-  let overflowMessage = t_i18n('(+{count}) Click to view all the new items', { values: { count: hiddenCount } });
+  // Only the newest unread items are fetched: when the query was full, more may exist, so the count is a lower bound.
+  const countValues = { values: { count: hiddenCount } };
+  let overflowMessage = hasMoreUnread
+    ? t_i18n('({count}+) Click to view all the new items', countValues)
+    : t_i18n('(+{count}) Click to view all the new items', countValues);
   let overflowTooltip = t_i18n('View all');
   if (isOnlyBlogPostHidden) {
-    overflowMessage = t_i18n('(+{count}) Click to view all the new blogposts', { values: { count: hiddenCount } });
+    overflowMessage = hasMoreUnread
+      ? t_i18n('({count}+) Click to view all the new blogposts', countValues)
+      : t_i18n('(+{count}) Click to view all the new blogposts', countValues);
     overflowTooltip = t_i18n('See all');
   } else if (isOnlyResourceHidden) {
-    overflowMessage = t_i18n('(+{count}) Click to view all the new resources on the Hub', { values: { count: hiddenCount } });
+    overflowMessage = hasMoreUnread
+      ? t_i18n('({count}+) Click to view all the new resources on the Hub', countValues)
+      : t_i18n('(+{count}) Click to view all the new resources on the Hub', countValues);
     overflowTooltip = t_i18n('View all on XTM Hub');
   }
 
