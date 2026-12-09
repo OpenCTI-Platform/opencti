@@ -97,6 +97,7 @@ import {
   ROLE_FROM,
   ROLE_TO,
 } from './engine';
+import { generateShortId, isShortIdNumberedType } from './short-id';
 import {
   FIRST_OBSERVED,
   FIRST_SEEN,
@@ -190,7 +191,7 @@ import {
 import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_LABEL, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
-import conf, { BUS_TOPICS, ENTITIES_WORKFLOW_FEATURE_FLAG, extendedErrors, isFeatureEnabled, logApp } from '../config/conf';
+import conf, { BUS_TOPICS, CASE_NUMBERING_FEATURE_FLAG, ENTITIES_WORKFLOW_FEATURE_FLAG, extendedErrors, isFeatureEnabled, logApp } from '../config/conf';
 import { computeDateFromEventId, FROM_START_STR, mergeDeepRightAll, now, prepareDate, UNTIL_END_STR, utcDate } from '../utils/format';
 import { checkObservableSyntax } from '../utils/syntax';
 import { elUpdateRemovedFiles } from './file-search';
@@ -268,6 +269,7 @@ import {
   modified,
   type RefAttribute,
   SHORT_ID_ATTRIBUTES,
+  xOpenctiShortId,
   updatedAt,
   type VocabAttribute,
 } from '../schema/attribute-definition';
@@ -4712,6 +4714,12 @@ const internalCreateEntityRaw = async (
         await assertExternalStatusCreateAllowed(context, type, resolvedInput[X_WORKFLOW_ID]);
       }
       await assertExternalRequestAccessCreateAllowed(context, user, type, resolvedInput.x_opencti_request_access);
+    }
+    // Short ID of a numbered type, given once at the creation, past every upsert branch. Live only: an entity
+    // created in a draft gets it at the draft validation, an inferred one never. A restore keeps its own.
+    if (isFeatureEnabled(CASE_NUMBERING_FEATURE_FLAG) && isShortIdNumberedType(type) && !draftId && !fromRule
+      && isEmptyField(resolvedInput[xOpenctiShortId.name])) {
+      resolvedInput = { ...resolvedInput, ...(await generateShortId(context, type)) };
     }
     // Create the object
     const dataEntity = await buildEntityData(context, user, resolvedInput, type, opts) as { element: Record<string, any>; relations: Record<string, any>[] };
