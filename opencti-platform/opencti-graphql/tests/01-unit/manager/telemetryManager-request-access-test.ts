@@ -4,6 +4,7 @@ import {
   addRequestAccessDeclinedCount,
   addWorkflowPublishCount,
   buildWorkflowEnabledItems,
+  buildWorkflowPublishItems,
   addWorkflowRequestAccessMigrationCount,
   addWorkflowRequestAccessPublishCount,
 } from '../../../src/manager/telemetryManager';
@@ -56,7 +57,13 @@ describe('Workflow publish telemetry counter', () => {
     vi.mocked(redisSetTelemetryAdd).mockResolvedValue(undefined as never);
     addWorkflowPublishCount('Report');
     expect(redisSetTelemetryAdd).toHaveBeenCalledWith('workflowPublishCount', 1);
-    expect(redisSetTelemetryAdd).toHaveBeenCalledWith('workflowPublishCount:Report', 1);
+    expect(redisSetTelemetryAdd).toHaveBeenCalledWith('workflowPublishCount:report:global', 1);
+  });
+
+  it('should key the counter on the lowercased type and the scope', async () => {
+    vi.mocked(redisSetTelemetryAdd).mockResolvedValue(undefined as never);
+    addWorkflowPublishCount('Case-Rfi', 'request_access');
+    expect(redisSetTelemetryAdd).toHaveBeenCalledWith('workflowPublishCount:case-rfi:request_access', 1);
   });
 
   it('should not throw when redis fails', async () => {
@@ -67,15 +74,47 @@ describe('Workflow publish telemetry counter', () => {
 });
 
 describe('Workflow enabled telemetry', () => {
-  it('should flag entity types with a workflow_id, lowercased', () => {
+  it('should flag only entity types whose workflow is published, lowercased', () => {
     expect(buildWorkflowEnabledItems([
-      { target_type: 'Report', workflow_id: 'wf-1' },
-      { target_type: 'Case-Incident', workflow_id: null },
-      { target_type: 'Note' },
-    ])).toEqual([
+      { target_type: 'Report', workflow_id: 'wf-published' },
+      { target_type: 'Case-Incident', workflow_id: 'wf-draft-only' },
+      { target_type: 'Note', workflow_id: null },
+      { target_type: 'Malware' },
+    ], new Set(['wf-published']))).toEqual([
       { value: 1, attributes: { type: 'report' } },
       { value: 0, attributes: { type: 'case-incident' } },
       { value: 0, attributes: { type: 'note' } },
+      { value: 0, attributes: { type: 'malware' } },
     ]);
+  });
+
+  it('should skip entity types that can never hold a workflow', () => {
+    const items = buildWorkflowEnabledItems([
+      { target_type: 'External-Reference', workflow_id: null },
+      { target_type: 'IPv4-Addr', workflow_id: null },
+      { target_type: 'Report', workflow_id: null },
+    ], new Set());
+    expect(items.map((item) => item.attributes.type)).toEqual(['report']);
+  });
+});
+
+describe('Workflow publish telemetry items', () => {
+  it('should always emit a zero datapoint per eligible type and scope', () => {
+    const items = buildWorkflowPublishItems(['Report', 'Case-Rfi'], {});
+    expect(items).toEqual([
+      { value: 0, attributes: { type: 'report', scope: 'global' } },
+      { value: 0, attributes: { type: 'case-rfi', scope: 'global' } },
+      { value: 0, attributes: { type: 'case-rfi', scope: 'request_access' } },
+    ]);
+  });
+
+  it('should fill the counts read from redis, split by scope', () => {
+    const items = buildWorkflowPublishItems(['Report', 'Case-Rfi'], {
+      'report:global': 2,
+      'case-rfi:request_access': 1,
+    });
+    expect(items.find((i) => i.attributes.type === 'report')?.value).toBe(2);
+    expect(items.find((i) => i.attributes.type === 'case-rfi' && i.attributes.scope === 'request_access')?.value).toBe(1);
+    expect(items.find((i) => i.attributes.type === 'case-rfi' && i.attributes.scope === 'global')?.value).toBe(0);
   });
 });

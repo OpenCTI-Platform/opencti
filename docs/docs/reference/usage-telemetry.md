@@ -183,8 +183,8 @@ All AI usage counters are backend-agnostic: the same counter is incremented whet
 ### Workflows
 
 - The number of workflow definitions published
-- The number of workflow definitions published, broken down by entity type (e.g. `report`), since the last telemetry export
-- Whether a workflow is attached to each entity type (1 or 0), and the number of entity types with a workflow
+- The number of workflow definitions published, broken down by entity type (e.g. `report`) and scope (`global` or `request_access`), since the last telemetry export
+- Whether a published workflow exists for each entity type that can hold one (1 or 0; a draft that was never published does not count), and the number of entity types with a published workflow
 - The number of request-access workflow definitions published
 - The number of request-access workflow migrations
 - The number of access requests approved

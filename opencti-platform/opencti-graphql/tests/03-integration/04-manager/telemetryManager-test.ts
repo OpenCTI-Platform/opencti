@@ -169,7 +169,7 @@ describe('Telemetry manager test coverage', () => {
 
     // AND GIVEN workflow publications on several entity types
     addWorkflowPublishCount('Report');
-    addWorkflowPublishCount('Report');
+    addWorkflowPublishCount('report');
     addWorkflowPublishCount('Case-Incident');
 
     const isRedisUpdatedCallback = async () => {
@@ -178,8 +178,8 @@ describe('Telemetry manager test coverage', () => {
       const askAiGaugeValue = await redisGetTelemetry(`${TELEMETRY_GAUGE_ASK_AI_QUERY}:summarize`);
       const notificationGaugeValue = await redisGetTelemetry(`${TELEMETRY_GAUGE_NOTIFICATION_SENT}:email`);
       const workflowPublishGlobal = await redisGetTelemetry('workflowPublishCount');
-      const workflowPublishReport = await redisGetTelemetry('workflowPublishCount:Report');
-      const workflowPublishCaseIncident = await redisGetTelemetry('workflowPublishCount:Case-Incident');
+      const workflowPublishReport = await redisGetTelemetry('workflowPublishCount:report:global');
+      const workflowPublishCaseIncident = await redisGetTelemetry('workflowPublishCount:case-incident:global');
       return workflowPublishGlobal === 3 && workflowPublishReport === 2 && workflowPublishCaseIncident === 1
         && disseminationGaugeValue === (DISSEMINATION_EVENT_NODE1 + DISSEMINATION_EVENT_NODE2)
         && chatbotGaugeValue === CHATBOT_MESSAGE_EVENTS
@@ -214,9 +214,11 @@ describe('Telemetry manager test coverage', () => {
     expect(webhookItem?.value).toBe(0);
     // AND the workflow publications are broken down by lowercased entity type, without the unrelated counters
     const workflowPublishItems = filigranTelemetryMeterManager.workflowPublishByEntityType;
-    expect(workflowPublishItems.find((item) => item.attributes.type === 'report')?.value).toBe(2);
-    expect(workflowPublishItems.find((item) => item.attributes.type === 'case-incident')?.value).toBe(1);
-    expect(workflowPublishItems).toHaveLength(2);
+    const globalItem = (type: string) => workflowPublishItems.find((item) => item.attributes.type === type && item.attributes.scope === 'global');
+    expect(globalItem('report')?.value).toBe(2); // differently cased publications sum up
+    expect(globalItem('case-incident')?.value).toBe(1);
+    expect(globalItem('malware')?.value).toBe(0); // zero-valued datapoints are kept
+    expect(workflowPublishItems.some((item) => item.attributes.type === 'ipv4-addr')).toBe(false); // no workflow possible
     // filigranTelemetryMeterManager.activeConnectorsCount : count cannot be verified since there are many ways to create internal connectors.
     // expect(filigranTelemetryMeterManager.draftCount).toBe(getCounterTotal(ENTITY_TYPE_DRAFT_WORKSPACE));
     // expect(filigranTelemetryMeterManager.workbenchCount).toBe(getCounterTotal(ENTITY_TYPE_WORKSPACE));
@@ -226,16 +228,16 @@ describe('Telemetry manager test coverage', () => {
     // GIVEN a workflow publication on an entity type
     await redisClearTelemetry();
     addWorkflowPublishCount('Report');
-    await awaitUntilCondition(async () => (await redisGetTelemetry('workflowPublishCount:Report')) === 1, 3000, { message: 'Workflow publish counter was not updated in time' });
+    await awaitUntilCondition(async () => (await redisGetTelemetry('workflowPublishCount:report:global')) === 1, 3000, { message: 'Workflow publish counter was not updated in time' });
     await fetchTelemetryData(filigranTelemetryMeterManager);
-    expect(filigranTelemetryMeterManager.workflowPublishByEntityType.find((item) => item.attributes.type === 'report')?.value).toBe(1);
+    expect(filigranTelemetryMeterManager.workflowPublishByEntityType.find((item) => item.attributes.type === 'report' && item.attributes.scope === 'global')?.value).toBe(1);
 
     // WHEN the telemetry counters are cleared
     await redisClearTelemetry();
     await fetchTelemetryData(filigranTelemetryMeterManager);
 
-    // THEN the previous breakdown is gone
-    expect(filigranTelemetryMeterManager.workflowPublishByEntityType).toEqual([]);
+    // THEN the previous counts are gone (zero-valued datapoints stay)
+    expect(filigranTelemetryMeterManager.workflowPublishByEntityType.every((item) => item.value === 0)).toBe(true);
   });
 
   test('AI and export feature entry points increment the usage counters', async () => {
