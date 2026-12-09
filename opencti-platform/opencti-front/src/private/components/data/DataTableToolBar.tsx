@@ -46,6 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
   Switch,
+  Textarea,
   Tooltip as FdsTooltip,
   TooltipContent,
   TooltipTrigger,
@@ -1467,6 +1468,14 @@ const DataTableToolBar = ({
             listAriaLabel={t_i18n('Select Value')}
           />
         </Combobox>
+      );
+    }
+    if (attribute.format === 'text') {
+      return (
+        <Textarea
+          label={t_i18n('Values')}
+          onChange={(event) => handleChangeActionInputValuesReplace(i, event)}
+        />
       );
     }
     return (

@@ -134,6 +134,23 @@ describe('DataTableToolBar', () => {
     });
   });
 
+  it('edits a long text attribute in a multi-line field', async () => {
+    mocks.fetchQuery.mockImplementation((_query, variables) => ({
+      toPromise: () => Promise.resolve(variables?.entityTypes ? {
+        editableAttributes: [{ name: 'content', label: 'Content', type: 'string', format: 'text', multiple: false, vocabularyCategory: null, operations: ['replace'] }],
+      } : {}),
+    }));
+    const { user } = testRender(toolbar(), { userContext });
+
+    fireEvent.click(toolbarButton('update'));
+    await user.click(screen.getByRole('combobox', { name: /Action type/ }));
+    await user.click(screen.getByRole('option', { name: 'Replace' }));
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(await screen.findByRole('option', { name: 'Content' }));
+
+    expect(screen.getByRole('textbox', { name: 'Values' }).tagName).toBe('TEXTAREA');
+  });
+
   describe('assignees and participants', () => {
     const incidents = {
       'incident-1': { id: 'incident-1', entity_type: 'Incident', name: 'incident1' },
