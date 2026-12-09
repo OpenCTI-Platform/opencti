@@ -6,7 +6,7 @@ description: "OpenCTI documentation writing style, page structure, and MkDocs co
 # Documentation (docs/)
 
 ## Scope
-The `docs/` directory is a **MkDocs Material** site for the OpenCTI platform documentation, published at [docs.opencti.io](https://docs.opencti.io).
+The `docs/` directory is a **MkDocs Material** site for the OpenCTI platform documentation, published at [filigran.io/docs/opencti](https://filigran.io/docs/opencti/).
 
 ## Architecture
 

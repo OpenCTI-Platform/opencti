@@ -6,7 +6,7 @@
   <a href="https://hub.docker.com/r/opencti/platform"><img src="https://img.shields.io/docker/pulls/opencti/platform?style=flat-square&labelColor=0A0C1C&logo=docker&logoColor=white&color=001BDA" alt="docker pulls"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0%20%2B%20EE-001BDA?style=flat-square&labelColor=0A0C1C" alt="license"></a>
   <a href="https://github.com/OpenCTI-Platform/opencti/actions/workflows/ci-main.yml"><img src="https://img.shields.io/github/actions/workflow/status/OpenCTI-Platform/opencti/ci-main.yml?branch=master&label=CI&style=flat-square&labelColor=0A0C1C&logo=githubactions&logoColor=white&color=001BDA" alt="CI"></a>
-  <a href="https://docs.opencti.io"><img src="https://img.shields.io/badge/docs-read-001BDA?style=flat-square&labelColor=0A0C1C" alt="docs"></a>
+  <a href="https://filigran.io/docs/opencti/"><img src="https://img.shields.io/badge/docs-read-001BDA?style=flat-square&labelColor=0A0C1C" alt="docs"></a>
   <a href="https://community.filigran.io"><img src="https://img.shields.io/badge/community-slack-001BDA?style=flat-square&labelColor=0A0C1C&logo=slack&logoColor=white" alt="community"></a>
 </p>
 
@@ -183,7 +183,7 @@ docker compose up -d
 Open http://localhost:8080 and sign in with the admin account of `.env`. The stack also starts XTM One next to OpenCTI.
 
 - **Docker**: [`opencti/platform`](https://hub.docker.com/r/opencti/platform), one tag per [release](https://github.com/OpenCTI-Platform/opencti/releases).
-- **Helm and Terraform**: [installation guide](https://docs.opencti.io/latest/deployment/installation/).
+- **Helm and Terraform**: [installation guide](https://filigran.io/docs/deploy/install/docker-compose/).
 - **Demonstration**: [demo.opencti.io](https://demo.opencti.io), reset every night on reference data.
 
 ## Editions
@@ -195,7 +195,7 @@ Open http://localhost:8080 and sign in with the admin account of `.env`. The sta
 | Playbooks and priority intelligence requirements | | Yes |
 | AI: reports, file to STIX, natural language search, Ariane | | Yes |
 
-The [documentation](https://docs.opencti.io) marks every Enterprise Edition feature; to get a license, [contact Filigran](https://filigran.io/contact).
+The [documentation](https://filigran.io/docs/opencti/) marks every Enterprise Edition feature; to get a license, [contact Filigran](https://filigran.io/contact).
 
 ## Integrations and ecosystem
 
