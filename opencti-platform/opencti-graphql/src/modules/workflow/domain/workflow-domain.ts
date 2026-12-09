@@ -394,8 +394,25 @@ export const getDefinitionData = async (
       const published = !draftVersion || (publishedVersion?.id === draftVersion?.id);
       const errors = version.validation_errors || [];
 
+      // A draft is stored even when it fails validation, so any part of it may be missing or incomplete.
+      // The GraphQL schema and the editor expect a complete definition: default what is missing.
+      // '*' is the neutral initial state, as for an empty draft.
+      const initialState: string = workflowContent.initialState || '*';
+      const transitions = workflowContent.transitions ?? [];
+      // `states` is optional: a state may be referenced only by initialState or a transition.
+      // The editor draws only the states of this array, so the implicit ones are added without actions.
+      const declaredStates: { statusId?: string }[] = workflowContent.states ?? [];
+      const declaredIds = new Set(declaredStates.map((state) => state.statusId));
+      const implicitStates = [...extractCanonicalStateIds({ ...workflowContent, initialState, states: declaredStates, transitions })]
+        // A transition may lack `from` or `to`, or hold an empty id
+        .filter((statusId) => typeof statusId === 'string' && statusId !== '' && !declaredIds.has(statusId))
+        .map((statusId) => ({ statusId }));
+
       return {
         ...workflowContent,
+        initialState,
+        transitions,
+        states: [...declaredStates, ...implicitStates],
         id: workflowDefinitionEntity.id,
         name: workflowDefinitionEntity.name,
         published,
