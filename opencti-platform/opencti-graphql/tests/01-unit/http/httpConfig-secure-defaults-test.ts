@@ -27,7 +27,6 @@ describe('HTTP secure defaults', () => {
     expect(httpConfig.getInvalidHttpMaxRedirects()).toBeUndefined();
     expect(httpConfig.isTrustOnlyListedProxies()).toBe(false);
     expect(httpConfig.getTrustProxyAddresses()).toEqual([]);
-    expect(httpConfig.isCrossOriginPublicStreamAllowed()).toBe(true);
   });
 
   it('should apply the secure defaults when enabled globally', async () => {
@@ -43,7 +42,6 @@ describe('HTTP secure defaults', () => {
     expect(httpConfig.getMaxPayloadBodySizeInBytes()).toBe(10 * 1024 * 1024);
     expect(httpConfig.getHttpMaxRedirects()).toBe(5);
     expect(httpConfig.isTrustOnlyListedProxies()).toBe(true);
-    expect(httpConfig.isCrossOriginPublicStreamAllowed()).toBe(false);
   });
 
   it('should let the HTTP options override the global option', async () => {
@@ -55,11 +53,9 @@ describe('HTTP secure defaults', () => {
       APP__MAX_PAYLOAD_BODY_SIZE: '50mb',
       APP__HTTP__MAX_REDIRECTS: '21',
       APP__HTTP__TRUST_ONLY_LISTED_PROXIES: 'false',
-      APP__HTTP__ALLOW_CROSS_ORIGIN_PUBLIC_STREAMS: 'true',
     });
 
     expect(httpConfig.isTrustOnlyListedProxies()).toBe(false);
-    expect(httpConfig.isCrossOriginPublicStreamAllowed()).toBe(true);
     expect(httpConfig.isUnsecureHttpResourceAllowed()).toBe(true);
     expect(httpConfig.getRateProtectionTimeWindowMs()).toBe(1000);
     expect(httpConfig.getRateProtectionMaxRequests()).toBe(10000);
@@ -72,12 +68,10 @@ describe('HTTP secure defaults', () => {
       APP__ALLOW_UNSECURE_HTTP_RESOURCES: 'false',
       APP__HTTP__MAX_REDIRECTS: '0',
       APP__HTTP__TRUST_ONLY_LISTED_PROXIES: 'true',
-      APP__HTTP__ALLOW_CROSS_ORIGIN_PUBLIC_STREAMS: 'false',
     });
 
     expect(httpConfig.isHttpSecureByDefault()).toBe(false);
     expect(httpConfig.isTrustOnlyListedProxies()).toBe(true);
-    expect(httpConfig.isCrossOriginPublicStreamAllowed()).toBe(false);
     expect(httpConfig.isUnsecureHttpResourceAllowed()).toBe(false);
     expect(httpConfig.isUpgradeInsecureRequestsEnabled()).toBe(true);
     expect(httpConfig.getHttpMaxRedirects()).toBe(0);

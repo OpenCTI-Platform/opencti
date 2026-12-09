@@ -33,7 +33,6 @@ import { storeLoadByIdsWithRefs } from '../../../src/database/middleware';
 import { getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../../../src/database/cache';
 import { isStixMatchFilterGroup } from '../../../src/utils/filtering/filtering-stix/stix-filtering';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
-import * as httpConfig from '../../../src/http/httpConfig';
 // eslint-disable-next-line import/extensions
 import createSseMiddleware from '../../../src/graphql/sseMiddleware.js';
 
@@ -247,96 +246,5 @@ describe('Live stream access refresh', () => {
 
     expect(isStixMatchFilterGroup).toHaveBeenCalledTimes(1);
     expect(publishedIds(res)).toEqual(['malware--a']);
-  });
-});
-
-describe('Live stream cross-origin header', () => {
-  const processor = { info: vi.fn(async () => ({})), start: vi.fn(), shutdown: vi.fn() };
-  const crossOriginHeader = (res: any) => res.writeHead.mock.calls[0][1]['Access-Control-Allow-Origin'];
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(createStreamProcessor).mockReturnValue(processor as any);
-    vi.mocked(getEntityFromCache).mockResolvedValue({ platform_organization: undefined } as any);
-  });
-
-  afterEach(() => {
-    middleware?.shutdown();
-    middleware = undefined;
-    vi.restoreAllMocks();
-  });
-
-  it('should let any website read a public stream while the switch is on', async () => {
-    // Given
-    vi.spyOn(httpConfig, 'isCrossOriginPublicStreamAllowed').mockReturnValue(true);
-    const publicUser = buildUser({ id: 'public-a', internal_id: 'public-a' });
-    const collection = buildCollection({ stream_public: true, stream_public_user_id: 'public-a' });
-    mockPlatformUsers(publicUser);
-    mockCollection(collection);
-    const res = makeResponse();
-
-    // When
-    await openLiveStream(res, { user: publicUser, collection });
-
-    // Then
-    expect(res.writeHead).toHaveBeenCalledWith(200, expect.objectContaining({ 'Content-Type': 'text/event-stream; charset=utf-8' }));
-    expect(crossOriginHeader(res)).toBe('*');
-  });
-
-  it('should not let other websites read a public stream once the switch is off', async () => {
-    // Given
-    vi.spyOn(httpConfig, 'isCrossOriginPublicStreamAllowed').mockReturnValue(false);
-    const publicUser = buildUser({ id: 'public-a', internal_id: 'public-a' });
-    const collection = buildCollection({ stream_public: true, stream_public_user_id: 'public-a' });
-    mockPlatformUsers(publicUser);
-    mockCollection(collection);
-    const res = makeResponse();
-
-    // When
-    await openLiveStream(res, { user: publicUser, collection });
-
-    // Then
-    expect(res.writeHead).toHaveBeenCalledWith(200, expect.objectContaining({ 'Content-Type': 'text/event-stream; charset=utf-8' }));
-    expect(crossOriginHeader(res)).toBeUndefined();
-  });
-
-  it('should never open an authenticated stream to other websites', async () => {
-    // Given
-    vi.spyOn(httpConfig, 'isCrossOriginPublicStreamAllowed').mockReturnValue(true);
-    const user = buildUser();
-    mockPlatformUsers(user);
-    mockCollection(buildCollection());
-    const res = makeResponse();
-
-    // When
-    await openLiveStream(res, { user, collection: buildCollection() });
-
-    // Then
-    expect(res.writeHead).toHaveBeenCalledWith(200, expect.objectContaining({ 'Content-Type': 'text/event-stream; charset=utf-8' }));
-    expect(crossOriginHeader(res)).toBeUndefined();
-  });
-
-  it('should never open the generic stream to other websites', async () => {
-    // Given
-    vi.spyOn(httpConfig, 'isCrossOriginPublicStreamAllowed').mockReturnValue(true);
-    const user = buildUser({ capabilities: [{ name: 'BYPASS' }] });
-    const app = { get: vi.fn(), post: vi.fn() };
-    middleware = createSseMiddleware();
-    middleware.applyMiddleware({ app });
-    const [, , genericStreamHandler] = app.get.mock.calls.find(([path]) => path.endsWith('/stream'))!;
-    const req: any = new EventEmitter();
-    req.query = {};
-    req.headers = {};
-    req.user = user;
-    req.userId = user.id;
-    req.context = { user };
-    const res = makeResponse();
-
-    // When
-    await genericStreamHandler(req, res);
-
-    // Then
-    expect(res.writeHead).toHaveBeenCalledWith(200, expect.objectContaining({ 'Content-Type': 'text/event-stream; charset=utf-8' }));
-    expect(crossOriginHeader(res)).toBeUndefined();
   });
 });

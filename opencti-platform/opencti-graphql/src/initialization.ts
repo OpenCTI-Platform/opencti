@@ -25,7 +25,7 @@ import { initializeAuthenticationProviders } from './modules/authenticationProvi
 import { initializeAdminUser } from './modules/user/user-domain';
 import { cleanUpPasswordHistoryWhenDisabled } from './modules/user/user-password-history';
 import { isAuthenticationSecureByDefault } from './modules/user/user-basic-auth';
-import { getHttpMaxRedirects, getInvalidHttpMaxRedirects, isCrossOriginPublicStreamAllowed, isHttpSecureByDefault, isTrustOnlyListedProxies } from './http/httpConfig';
+import { getHttpMaxRedirects, getInvalidHttpMaxRedirects, isHttpSecureByDefault, isTrustOnlyListedProxies } from './http/httpConfig';
 import { checkTrustedProxies } from './http/httpTrustProxy';
 import type { BasicStoreEntityMigrationStatus } from './types/store';
 import type { BasicStoreSettings } from './types/settings';
@@ -71,12 +71,6 @@ export const checkHttpSecurity = () => {
       + 'not only from loopback and trust_proxy_addresses (app:http:trust_only_listed_proxies=false). '
       + 'Only loopback and trust_proxy_addresses will be trusted by default in an upcoming version: '
       + 'list your reverse proxies in TRUST_PROXY_ADDRESSES, then set APP__HTTP__TRUST_ONLY_LISTED_PROXIES=true to opt in now.');
-  }
-  if (isCrossOriginPublicStreamAllowed()) {
-    logApp.warn('[OPENCTI] Any website can read the public live streams from the browser of its visitors (app:http:allow_cross_origin_public_streams=true), '
-      + 'even when the platform is only reachable from an internal network. '
-      + 'Other websites will not be allowed by default in an upcoming version: unless a page hosted on another website reads a public live stream, '
-      + 'set APP__HTTP__ALLOW_CROSS_ORIGIN_PUBLIC_STREAMS=false to opt in now.');
   }
   const invalidMaxRedirects = getInvalidHttpMaxRedirects();
   if (invalidMaxRedirects !== undefined) {

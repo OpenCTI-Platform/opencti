@@ -82,14 +82,6 @@ For a fully secure platform, you should disable the loading of unsecure (HTTP) r
 
 Setting `app:allow_unsecure_http_resources` to `false` explicitly also makes the browser upgrade every HTTP request of the platform to HTTPS (`upgrade-insecure-requests`): the platform must then be served over HTTPS, or its interface no longer loads. `app:http:secure_by_default` alone does not upgrade the requests.
 
-## Public live streams read by other websites
-
-A public live stream is served without authentication. By default for now, the platform also lets any website read it from the browser of its visitors (`Access-Control-Allow-Origin: *`). On a platform only reachable from an internal network, a website visited by an employee can then read the public live streams through the browser of that employee.
-
-To opt in now, set `app:http:allow_cross_origin_public_streams` to `false`, or `app:http:secure_by_default` to `true`. A browser page hosted on another website can then no longer read the public live streams, and its console shows a CORS error. Set the option to `true` to keep such a page working.
-
-Authenticated live streams are never readable from another website. Connectors, synchronizers, scripts and the platform interface are not affected: the browser rule only applies to pages hosted on another website.
-
 ## Inline scripts
 
 The Content-Security-Policy of the platform blocks inline scripts (no `'unsafe-inline'` in `script-src`).

@@ -4,7 +4,6 @@ import { LRUCache } from 'lru-cache';
 import { now } from 'moment';
 import conf, { basePath, logApp } from '../config/conf';
 import { getRequestId, isUserFacingError, safeErrorMessage } from '../http/httpUtils';
-import { isCrossOriginPublicStreamAllowed } from '../http/httpConfig';
 import { createStreamProcessor } from '../database/stream/stream-handler';
 import { generateInternalId } from '../schema/identifier';
 import { stixLoadById, storeLoadByIdsWithRefs } from '../database/middleware';
@@ -585,7 +584,7 @@ const createSseMiddleware = () => {
     return paramData;
   };
   // Returns array of { store, stix } to avoid duplicate STIX conversions
-  const initBroadcasting = async (req, res, client, processor, isPublicStream = false) => {
+  const initBroadcasting = async (req, res, client, processor) => {
     const broadcasterInfo = processor ? await processor.info() : {};
     let closed = false;
     const close = () => {
@@ -606,8 +605,7 @@ const createSseMiddleware = () => {
     res.writeHead(200, {
       Connection: 'keep-alive',
       'Content-Type': 'text/event-stream; charset=utf-8',
-      // Only a public stream is opened to other origins: a browser never sends credentials with the wildcard.
-      ...(isPublicStream && isCrossOriginPublicStreamAllowed() ? { 'Access-Control-Allow-Origin': '*' } : {}),
+      'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'no-cache, no-transform', // no-transform is required for dev proxy
     });
     broadcastClients[client.id] = client;
@@ -1136,7 +1134,7 @@ const createSseMiddleware = () => {
           }
           channel.setLastEventId(lastEventId);
         }, opts);
-        await initBroadcasting(req, res, client, processor, collection?.stream_public === true);
+        await initBroadcasting(req, res, client, processor);
         // After recovery start the stream listening
         const startMessage = startStreamId ? `${startStreamId} / ${startIsoDate}` : 'now';
         const recoveringMessage = recoverIsoDate ? ` - recovering to ${recoverIsoDate}` : '';

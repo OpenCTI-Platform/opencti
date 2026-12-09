@@ -27,7 +27,6 @@ describe('checkHttpSecurity', () => {
     // Given
     vi.spyOn(httpConfig, 'isHttpSecureByDefault').mockReturnValue(true);
     vi.spyOn(httpConfig, 'isTrustOnlyListedProxies').mockReturnValue(false);
-    vi.spyOn(httpConfig, 'isCrossOriginPublicStreamAllowed').mockReturnValue(false);
     vi.spyOn(httpConfig, 'getInvalidHttpMaxRedirects').mockReturnValue(undefined);
     const warn = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
 
@@ -39,27 +38,10 @@ describe('checkHttpSecurity', () => {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('app:http:trust_only_listed_proxies=false'));
   });
 
-  it('should warn at startup when any website can read the public live streams', () => {
-    // Given
-    vi.spyOn(httpConfig, 'isHttpSecureByDefault').mockReturnValue(true);
-    vi.spyOn(httpConfig, 'isTrustOnlyListedProxies').mockReturnValue(true);
-    vi.spyOn(httpConfig, 'isCrossOriginPublicStreamAllowed').mockReturnValue(true);
-    vi.spyOn(httpConfig, 'getInvalidHttpMaxRedirects').mockReturnValue(undefined);
-    const warn = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
-
-    // When
-    checkHttpSecurity();
-
-    // Then
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('app:http:allow_cross_origin_public_streams=true'));
-  });
-
   it('should not warn when the HTTP switch is on', () => {
     // Given
     vi.spyOn(httpConfig, 'isHttpSecureByDefault').mockReturnValue(true);
     vi.spyOn(httpConfig, 'isTrustOnlyListedProxies').mockReturnValue(true);
-    vi.spyOn(httpConfig, 'isCrossOriginPublicStreamAllowed').mockReturnValue(false);
     vi.spyOn(httpConfig, 'getInvalidHttpMaxRedirects').mockReturnValue(undefined);
     const warn = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
 
@@ -86,7 +68,6 @@ describe('checkHttpSecurity', () => {
     // Given
     vi.spyOn(httpConfig, 'isHttpSecureByDefault').mockReturnValue(true);
     vi.spyOn(httpConfig, 'isTrustOnlyListedProxies').mockReturnValue(true);
-    vi.spyOn(httpConfig, 'isCrossOriginPublicStreamAllowed').mockReturnValue(false);
     vi.spyOn(httpConfig, 'getInvalidHttpMaxRedirects').mockReturnValue('3x');
     vi.spyOn(httpConfig, 'getHttpMaxRedirects').mockReturnValue(5);
     const warn = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
