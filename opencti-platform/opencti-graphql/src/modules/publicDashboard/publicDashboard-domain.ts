@@ -28,9 +28,9 @@ import {
   type QueryPublicStixRelationshipsTimeSeriesBreakdownArgs,
 } from '../../generated/graphql';
 import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../../config/errors';
-import { getUserAccessRight, isUserInPlatformOrganization, MEMBER_ACCESS_RIGHT_ADMIN, SYSTEM_USER } from '../../utils/access';
+import { getUserAccessRight, isPublicDashboardUser, isUserInPlatformOrganization, MEMBER_ACCESS_RIGHT_ADMIN, SYSTEM_USER } from '../../utils/access';
 import { publishUserAction } from '../../listener/UserActionListener';
-import { findAllWorkspaces } from '../workspace/workspace-domain';
+import { findAllWorkspaces, findById as findWorkspaceById } from '../workspace/workspace-domain';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../../schema/stixMetaObject';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import type { BasicConnection, BasicStoreRelation, NumberResult, StoreEntity, StoreMarkingDefinition } from '../../types/store';
@@ -149,6 +149,27 @@ export const getEnabledPublicDashboardByUriKey = async (
 ) => {
   const publicDashboard = await getPublicDashboardByUriKey(context, uri_key);
   return publicDashboard?.enabled ? publicDashboard : null;
+};
+
+// The public dashboard is loaded by its uri key with the system user: reading its private fields
+// (private manifest, owner, backing workspace, markings...) requires the access to the backing workspace.
+// One check per loaded public dashboard, shared by all the fields resolved on it.
+const workspaceAccessByPublicDashboard = new WeakMap<object, Promise<boolean>>();
+export const canReadPrivateFields = (
+  context: AuthContext,
+  publicDashboard: BasicStoreEntityPublicDashboard | PublicDashboardCached,
+): Promise<boolean> => {
+  const { user } = context;
+  // A widget of the same request replaces the user by the restricted identity of the publication: not a caller
+  if (!user || isPublicDashboardUser(user)) {
+    return Promise.resolve(false);
+  }
+  let access = workspaceAccessByPublicDashboard.get(publicDashboard);
+  if (!access) {
+    access = Promise.resolve(findWorkspaceById(context, user, publicDashboard.dashboard_id)).then((workspace) => !!workspace);
+    workspaceAccessByPublicDashboard.set(publicDashboard, access);
+  }
+  return access;
 };
 
 export const getAllowedMarkings = async (

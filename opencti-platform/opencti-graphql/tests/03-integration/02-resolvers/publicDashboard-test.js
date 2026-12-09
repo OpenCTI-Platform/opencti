@@ -527,6 +527,97 @@ describe('PublicDashboard resolver', () => {
         expect((await readAnonymously()).id).toEqual(publicDashboardInternalId);
       });
 
+      it('should resolve the public dashboard fields according to the access of the caller', async () => {
+        const READ_ALL_FIELDS_QUERY = gql`
+          query PublicDashboardByUriKeyAllFields($uri_key: String!) {
+            publicDashboardByUriKey(uri_key: $uri_key) {
+              id
+              name
+              public_manifest
+              private_manifest
+              allowed_markings_ids
+              owner { id }
+              user_id
+              dashboard_id
+              dashboard { id name }
+              created_at
+            }
+          }
+        `;
+        const variables = { uri_key: publicDashboardUriKey };
+        // Admin and USER_EDITOR are authorized members of the workspace (see above)
+        for (const reader of [queryAsAdmin, (request) => queryAsUser(USER_EDITOR, request)]) {
+          const member = await reader({ query: READ_ALL_FIELDS_QUERY, variables });
+          expect(member.errors).toBeUndefined();
+          expect(member.data.publicDashboardByUriKey.private_manifest).not.toBeNull();
+          expect(member.data.publicDashboardByUriKey.dashboard_id).toEqual(privateDashboardInternalId);
+          expect(member.data.publicDashboardByUriKey.dashboard.id).toEqual(privateDashboardInternalId);
+          expect(member.data.publicDashboardByUriKey.owner).not.toBeNull();
+        }
+        // A user without access to the workspace
+        const otherUser = await queryAsUser(USER_PARTICIPATE, { query: READ_ALL_FIELDS_QUERY, variables });
+        expect(otherUser.data.publicDashboardByUriKey).toBeNull();
+        const OPTIONAL_FIELDS_QUERY = gql`
+          query PublicDashboardByUriKeyOptional($uri_key: String!) {
+            publicDashboardByUriKey(uri_key: $uri_key) {
+              id
+              name
+              public_manifest
+              private_manifest
+              allowed_markings_ids
+              owner { id }
+              created_at
+            }
+          }
+        `;
+        const otherUserOptional = await queryAsUser(USER_PARTICIPATE, { query: OPTIONAL_FIELDS_QUERY, variables });
+        expect(otherUserOptional.errors).toBeUndefined();
+        const result = otherUserOptional.data.publicDashboardByUriKey;
+        expect(result.name).toEqual(publicDashboardName);
+        expect(result.public_manifest).not.toBeNull();
+        expect(result.private_manifest).toBeNull();
+        expect(result.allowed_markings_ids).toBeNull();
+        expect(result.owner).toBeNull();
+        expect(result.created_at).toBeNull();
+        // Anonymous callers keep reading the public fields only
+        const anonymous = await queryAsAnonymous({ query: OPTIONAL_FIELDS_QUERY, variables });
+        expect(anonymous.data.publicDashboardByUriKey?.private_manifest ?? null).toBeNull();
+      });
+
+      it('should resolve the fields of the public dashboard in a request that includes public widgets', async () => {
+        const REQUEST_WITH_WIDGET_QUERY = gql`
+          query PublicDashboardWithWidget($uri_key: String!, $widgetId: String!) {
+            widget: publicStixCoreObjectsNumber(uriKey: $uri_key, widgetId: $widgetId) {
+              total
+            }
+            publicDashboardByUriKey(uri_key: $uri_key) {
+              name
+              public_manifest
+              private_manifest
+              owner { id }
+              created_at
+            }
+          }
+        `;
+        const variables = { uri_key: publicDashboardUriKey, widgetId: 'ebb25410-7048-4de7-9288-704e962215f6' };
+        const callers = [
+          (request) => queryAsUser(USER_PARTICIPATE, request),
+          (request) => queryAsAnonymous(request),
+        ];
+        for (const call of callers) {
+          // Repeated: the widget and the fields of the dashboard are resolved concurrently
+          for (let i = 0; i < 5; i += 1) {
+            const result = await call({ query: REQUEST_WITH_WIDGET_QUERY, variables });
+            expect(result.data.widget).not.toBeNull();
+            const dashboard = result.data.publicDashboardByUriKey;
+            expect(dashboard.public_manifest).not.toBeNull();
+            expect(dashboard.private_manifest).toBeNull();
+            expect(dashboard.owner).toBeNull();
+            expect(dashboard.created_at).toBeNull();
+          }
+        }
+      });
+
       it('should list publicDashboards', async () => {
         const queryResult = await queryAsAdmin({
           query: LIST_QUERY,
