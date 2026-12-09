@@ -713,7 +713,7 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
       context,
       TELEMETRY_MANAGER_USER,
       [ENTITY_TYPE_WORKFLOW_DEFINITION],
-      { baseData: true, baseFields: ['id', 'published_version'] },
+      { baseData: true, baseFields: ['published_version.id'] },
     );
     const publishedDefinitionIds = new Set(workflowDefinitions.filter((definition) => !!definition.published_version?.id).map((definition) => definition.id));
     const workflowEnabledItems = buildWorkflowEnabledItems(entitySettings, publishedDefinitionIds);
