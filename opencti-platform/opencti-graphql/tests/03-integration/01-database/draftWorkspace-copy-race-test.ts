@@ -49,14 +49,16 @@ describe('Draft copy of a live element updated concurrently', () => {
     }
   });
 
-  // Same partial instance as updateAttributeMetaResolved builds for an AddLabel: only the impacted attributes
-  const buildPartialLiveUpdate = (): BasicStoreBase => ({
+  // Same partial instance as updateAttributeMetaResolved builds: only the impacted attributes, still pointing to the live index
+  const buildPartialLiveUpdate = (attributeName: string, attributes: Record<string, any> = {}): BasicStoreBase => ({
     _index: liveVulnerability._index,
     _id: liveVulnerability._id,
     internal_id: liveVulnerability.internal_id,
     entity_type: liveVulnerability.entity_type,
-    i_attributes: [{ name: 'objectLabel', updated_at: new Date().toISOString(), confidence: 100, user_id: ADMIN_USER.internal_id }],
+    ...attributes,
+    i_attributes: [{ name: attributeName, updated_at: new Date().toISOString(), confidence: 100, user_id: ADMIN_USER.internal_id }],
   } as unknown as BasicStoreBase);
+  const attributeNames = (element: BasicStoreEntity) => (element.i_attributes ?? []).map((attribute: any) => attribute.name);
 
   it('should the live element have a rel_ ref loaded as a relation type key', async () => {
     expect(isDraftIndex(liveVulnerability._index)).toBe(false);
@@ -64,12 +66,25 @@ describe('Draft copy of a live element updated concurrently', () => {
   });
 
   it('should the first update copy the live element into the draft', async () => {
-    await elUpdateElement(draftContext, ADMIN_USER, buildPartialLiveUpdate());
+    await elUpdateElement(draftContext, ADMIN_USER, buildPartialLiveUpdate('objectLabel'));
     const draftVersion = await storeLoadById<BasicStoreEntity>(draftContext, ADMIN_USER, vulnerabilityId, ENTITY_TYPE_VULNERABILITY);
     expect(isDraftIndex(draftVersion._index)).toBe(true);
   });
 
-  it('should an update holding the live version succeed once the element is already copied into the draft', async () => {
-    await expect(elUpdateElement(draftContext, ADMIN_USER, buildPartialLiveUpdate())).resolves.toBeDefined();
+  it('should an update holding the live version be applied to the draft copy only', async () => {
+    const description = 'Updated in draft after the copy';
+    await elUpdateElement(draftContext, ADMIN_USER, buildPartialLiveUpdate('description', { description }));
+    // The draft copy has the second update and keeps its existing refs
+    const draftVersion = await storeLoadById<BasicStoreEntity>(draftContext, ADMIN_USER, vulnerabilityId, ENTITY_TYPE_VULNERABILITY);
+    expect(isDraftIndex(draftVersion._index)).toBe(true);
+    expect(draftVersion.description).toEqual(description);
+    expect(attributeNames(draftVersion)).toContain('description');
+    expect((draftVersion as any)['object-label']).toEqual([labelId]);
+    // The live entity is unchanged
+    const liveVersion = await storeLoadById<BasicStoreEntity>(testContext, ADMIN_USER, vulnerabilityId, ENTITY_TYPE_VULNERABILITY);
+    expect(isDraftIndex(liveVersion._index)).toBe(false);
+    expect(liveVersion.description).toEqual(liveVulnerability.description);
+    expect(attributeNames(liveVersion)).not.toContain('description');
+    expect((liveVersion as any)['object-label']).toEqual([labelId]);
   });
 });
