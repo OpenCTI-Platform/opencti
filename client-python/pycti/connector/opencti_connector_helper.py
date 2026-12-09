@@ -2685,56 +2685,9 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
                 }
             )
             if len(groups) > 0:
-                user_email = normalize_email_prefix(
-                    self.connect_name.lower() + "@connector.octi.filigran.io"
+                self.opencti_token = self._service_account_token(
+                    temp_api, groups[0]["id"]
                 )
-                # Resolve user
-                user = temp_api.user.read(
-                    filters={
-                        "mode": "and",
-                        "filters": [{"key": "user_email", "values": [user_email]}],
-                        "filterGroups": [],
-                    },
-                    include_tokens=True,
-                )
-                token_name = "Connector auto generated token"
-                if user is None:
-                    # Create user
-                    user = temp_api.user.create(
-                        name="[C] " + self.connect_name,
-                        user_email=user_email,
-                        user_confidence_level={
-                            "max_confidence": self.connect_auto_create_service_account_confidence_level,
-                            "overrides": [],
-                        },
-                        groups=[groups[0]["id"]],
-                        user_service_account=True,
-                    )
-                    token = temp_api.user.create_token(
-                        user_id=user["id"], token_name=token_name
-                    )
-                    # Create a token
-                    user["api_tokens"] = [token]
-                if user is not None:
-                    # Renew the token (deleting by name + recreating)
-                    # Find the existing one and delete if exists
-                    existing_token = next(
-                        (
-                            item
-                            for item in user["api_tokens"]
-                            if item["name"] == token_name
-                        ),
-                        None,
-                    )
-                    if existing_token is not None:
-                        temp_api.user.remove_token(
-                            user_id=user["id"], token_id=existing_token["id"]
-                        )
-                    # Create new one
-                    token = temp_api.user.create_token(
-                        user_id=user["id"], token_name=token_name
-                    )
-                    self.opencti_token = token["plaintext_token"]
 
         # - Classic API that will be directly attached to the connector rights
         self.api = OpenCTIApiClient(
@@ -2922,6 +2875,49 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
 
         # self.listen_stream = None
         self.listen_queue = None
+
+    def _service_account_token(self, api: OpenCTIApiClient, group_id: str) -> str:
+        """Return a fresh token of the connector service account, creating it if needed.
+
+        The user is looked up by its connector email and created in `group_id`
+        when missing. Its auto generated token is then renewed: the previous one,
+        if any, is removed and a new one is created, so a single token exists.
+
+        :param api: API client of the admin token given to the connector
+        :param group_id: id of the Connectors group
+        :return: plaintext token of the service account
+        """
+
+        token_name = "Connector auto generated token"
+        user_email = normalize_email_prefix(
+            self.connect_name.lower() + "@connector.octi.filigran.io"
+        )
+        user = api.user.read(
+            filters={
+                "mode": "and",
+                "filters": [{"key": "user_email", "values": [user_email]}],
+                "filterGroups": [],
+            },
+            include_tokens=True,
+        )
+        if user is None:
+            user = api.user.create(
+                name="[C] " + self.connect_name,
+                user_email=user_email,
+                user_confidence_level={
+                    "max_confidence": self.connect_auto_create_service_account_confidence_level,
+                    "overrides": [],
+                },
+                groups=[group_id],
+                user_service_account=True,
+            )
+        else:
+            # Remove the previous auto generated token, found by name
+            for item in user.get("api_tokens") or []:
+                if item.get("name") == token_name:
+                    api.user.remove_token(user_id=user["id"], token_id=item["id"])
+        token = api.user.create_token(user_id=user["id"], token_name=token_name)
+        return token["plaintext_token"]
 
     def _init_s3_config(self, backend_s3_config: Dict) -> None:
         """Initialize S3 config using backend values with local overrides.
