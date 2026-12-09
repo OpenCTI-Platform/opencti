@@ -1,3 +1,4 @@
+import { DateFormat, TimeFormat } from '../../generated/graphql';
 import type { EditContext, EditInput, InternalRelationshipAddInput, Resolvers, UnitSystem } from '../../generated/graphql';
 import type { AuthContext } from '../../types/user';
 import { ENTITY_TYPE_USER, type BasicStoreEntityUser } from './user-types';
@@ -66,6 +67,7 @@ import { getNotifiers } from '../notifier/notifier-domain';
 import { RELATION_HAS_CAPABILITY_IN_DRAFT } from '../../schema/internalRelationship';
 import { loadCreator } from '../../database/members';
 import { issueConnectorJWT } from '../connector/connector-domain';
+import { findUserLoginHistory } from './user-login-history';
 
 const userResolvers: Resolvers = {
   Query: {
@@ -113,6 +115,8 @@ const userResolvers: Resolvers = {
   MeUser: {
     language: (current) => current.language ?? 'auto',
     unit_system: (current) => (current.unit_system ?? 'auto') as UnitSystem,
+    date_format: (current) => (current.date_format ?? DateFormat.Auto) as DateFormat,
+    time_format: (current) => (current.time_format ?? TimeFormat.Auto) as TimeFormat,
     submenu_show_icons: (current) => current.submenu_show_icons ?? false,
     submenu_auto_collapse: (current) => current.submenu_auto_collapse ?? true,
     monochrome_labels: (current) => current.monochrome_labels ?? false,
@@ -125,6 +129,8 @@ const userResolvers: Resolvers = {
     effective_confidence_level: (current, _, context) => getUserEffectiveConfidenceLevel(current, context) as any,
     personal_notifiers: (current, _, context) => getNotifiers(context, context.user, current.personal_notifiers),
     api_tokens: async (current, _, context) => context.batch.tokenBatchLoader.load(current),
+    // Only the logins of the authenticated user, whatever the resolved element
+    login_history: (_, __, context) => findUserLoginHistory(context, context.user),
   },
   UserSession: {
     user: (session, _, context) => loadCreator(context, context.user, session.user_id),

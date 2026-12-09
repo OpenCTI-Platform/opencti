@@ -3,7 +3,7 @@ import * as cache from '../../../src/database/cache';
 import { autoRegisterOpenCTI, checkXTMHubConnectivity, loadAndSaveLatestNewsFeed } from '../../../src/domain/xtm-hub';
 import { testContext } from '../../utils/testQuery';
 import { HUB_REGISTRATION_MANAGER_USER } from '../../../src/utils/access';
-import { type AutoRegisterInput, type PlatformEe, XtmHubRegistrationStatus } from '../../../src/generated/graphql';
+import { type AutoRegisterInput, type PlatformEe, XtmHubCommercialModel, XtmHubRegistrationStatus } from '../../../src/generated/graphql';
 import { type ProvisionedNewsFeedItem, xtmHubClient } from '../../../src/modules/xtm/hub/xtm-hub-client';
 import type { BasicStoreSettings } from '../../../src/types/settings';
 import * as middleware from '../../../src/database/middleware';
@@ -75,7 +75,7 @@ describe('XTM hub', () => {
       };
 
       getEntityFromCacheSpy.mockResolvedValue(settings);
-      xtmHubClientRefreshStatusSpy.mockResolvedValue('not_found');
+      xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'not_found', commercialModel: null, organizationName: null });
 
       const result = await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -92,6 +92,8 @@ describe('XTM hub', () => {
           { key: 'xtm_hub_registration_user_name', value: [] },
           { key: 'xtm_hub_registration_date', value: [] },
           { key: 'xtm_hub_last_connectivity_check', value: [] },
+          { key: 'xtm_hub_commercial_model', value: [] },
+          { key: 'xtm_hub_organization_name', value: [] },
         ],
       );
     });
@@ -103,7 +105,7 @@ describe('XTM hub', () => {
         xtm_hub_registration_status: XtmHubRegistrationStatus.Registered,
       };
       getEntityFromCacheSpy.mockResolvedValue(settings);
-      xtmHubClientRefreshStatusSpy.mockResolvedValue('inactive');
+      xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'inactive', commercialModel: null, organizationName: null });
 
       const result = await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -125,7 +127,7 @@ describe('XTM hub', () => {
         xtm_hub_should_send_connectivity_email: false,
       };
       getEntityFromCacheSpy.mockResolvedValue(settings);
-      xtmHubClientRefreshStatusSpy.mockResolvedValue('active');
+      xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'active', commercialModel: null, organizationName: null });
 
       const result = await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -154,7 +156,7 @@ describe('XTM hub', () => {
       };
       getEntityFromCacheSpy.mockResolvedValue(settings);
       vi.spyOn(licensing, 'getEnterpriseEditionInfo').mockReturnValue({ license_validated: licenseValidated } as PlatformEe);
-      xtmHubClientRefreshStatusSpy.mockResolvedValue('active');
+      xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'active', commercialModel: null, organizationName: null });
 
       await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -169,7 +171,7 @@ describe('XTM hub', () => {
         xtm_hub_registration_status: XtmHubRegistrationStatus.LostConnectivity,
       };
       getEntityFromCacheSpy.mockResolvedValue(settings);
-      xtmHubClientRefreshStatusSpy.mockResolvedValue('inactive');
+      xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'inactive', commercialModel: null, organizationName: null });
 
       await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -189,7 +191,7 @@ describe('XTM hub', () => {
         xtm_hub_registration_status: XtmHubRegistrationStatus.LostConnectivity,
       };
       getEntityFromCacheSpy.mockResolvedValue(settings);
-      xtmHubClientRefreshStatusSpy.mockResolvedValue('inactive');
+      xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'inactive', commercialModel: null, organizationName: null });
 
       const result = await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -211,7 +213,7 @@ describe('XTM hub', () => {
         xtm_hub_should_send_connectivity_email: true,
       };
       getEntityFromCacheSpy.mockResolvedValue(settings);
-      xtmHubClientRefreshStatusSpy.mockResolvedValue('active');
+      xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'active', commercialModel: null, organizationName: null });
 
       const result = await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -225,6 +227,109 @@ describe('XTM hub', () => {
       );
     });
 
+    describe('commercial model', () => {
+      it('should store the commercial model returned by the hub when it changes', async () => {
+        const settings: Partial<BasicStoreSettings> = {
+          id: 'id',
+          xtm_hub_token,
+          xtm_hub_registration_status: XtmHubRegistrationStatus.Registered,
+          xtm_hub_should_send_connectivity_email: true,
+        };
+        getEntityFromCacheSpy.mockResolvedValue(settings);
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'active', commercialModel: 'saas', organizationName: null });
+
+        await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
+
+        expect(updateAttributeSpy).toHaveBeenCalledWith(
+          testContext,
+          HUB_REGISTRATION_MANAGER_USER,
+          'id',
+          ENTITY_TYPE_SETTINGS,
+          [
+            { key: 'xtm_hub_last_connectivity_check', value: [expect.any(Date)] },
+            { key: 'xtm_hub_commercial_model', value: ['saas'] },
+          ],
+        );
+      });
+
+      it.each([
+        { case: 'the hub returns the same commercial model', commercialModel: 'saas' },
+        { case: 'the hub returns no commercial model', commercialModel: null },
+      ])('should keep the stored commercial model when $case', async ({ commercialModel }) => {
+        const settings: Partial<BasicStoreSettings> = {
+          id: 'id',
+          xtm_hub_token,
+          xtm_hub_registration_status: XtmHubRegistrationStatus.Registered,
+          xtm_hub_should_send_connectivity_email: true,
+          xtm_hub_commercial_model: XtmHubCommercialModel.Saas,
+        };
+        getEntityFromCacheSpy.mockResolvedValue(settings);
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'active', commercialModel, organizationName: null });
+
+        await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
+
+        expect(updateAttributeSpy).toHaveBeenCalledWith(
+          testContext,
+          HUB_REGISTRATION_MANAGER_USER,
+          'id',
+          ENTITY_TYPE_SETTINGS,
+          [{ key: 'xtm_hub_last_connectivity_check', value: [expect.any(Date)] }],
+        );
+      });
+    });
+
+    describe('organization name', () => {
+      it('should store the organization name returned by the hub when it changes', async () => {
+        const settings: Partial<BasicStoreSettings> = {
+          id: 'id',
+          xtm_hub_token,
+          xtm_hub_registration_status: XtmHubRegistrationStatus.Registered,
+          xtm_hub_should_send_connectivity_email: true,
+          xtm_hub_organization_name: 'Former organization',
+        };
+        getEntityFromCacheSpy.mockResolvedValue(settings);
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'active', commercialModel: null, organizationName: 'Filigran' });
+
+        await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
+
+        expect(updateAttributeSpy).toHaveBeenCalledWith(
+          testContext,
+          HUB_REGISTRATION_MANAGER_USER,
+          'id',
+          ENTITY_TYPE_SETTINGS,
+          [
+            { key: 'xtm_hub_last_connectivity_check', value: [expect.any(Date)] },
+            { key: 'xtm_hub_organization_name', value: ['Filigran'] },
+          ],
+        );
+      });
+
+      it.each([
+        { case: 'the hub returns the same organization name', organizationName: 'Filigran' },
+        { case: 'the hub returns no organization name', organizationName: null },
+      ])('should keep the stored organization name when $case', async ({ organizationName }) => {
+        const settings: Partial<BasicStoreSettings> = {
+          id: 'id',
+          xtm_hub_token,
+          xtm_hub_registration_status: XtmHubRegistrationStatus.Registered,
+          xtm_hub_should_send_connectivity_email: true,
+          xtm_hub_organization_name: 'Filigran',
+        };
+        getEntityFromCacheSpy.mockResolvedValue(settings);
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'active', commercialModel: null, organizationName });
+
+        await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
+
+        expect(updateAttributeSpy).toHaveBeenCalledWith(
+          testContext,
+          HUB_REGISTRATION_MANAGER_USER,
+          'id',
+          ENTITY_TYPE_SETTINGS,
+          [{ key: 'xtm_hub_last_connectivity_check', value: [expect.any(Date)] }],
+        );
+      });
+    });
+
     describe('lost connectivity email send', () => {
       it('should send connectivity email when 24 hours passed and connectivity is lost', async () => {
         const settings: Partial<BasicStoreSettings> = {
@@ -235,7 +340,7 @@ describe('XTM hub', () => {
           xtm_hub_should_send_connectivity_email: true,
         };
         getEntityFromCacheSpy.mockResolvedValue(settings);
-        xtmHubClientRefreshStatusSpy.mockResolvedValue('inactive');
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'inactive', commercialModel: null, organizationName: null });
 
         await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -258,7 +363,7 @@ describe('XTM hub', () => {
           xtm_hub_should_send_connectivity_email: true,
         };
         getEntityFromCacheSpy.mockResolvedValue(settings);
-        xtmHubClientRefreshStatusSpy.mockResolvedValue('inactive');
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'inactive', commercialModel: null, organizationName: null });
 
         await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -274,7 +379,7 @@ describe('XTM hub', () => {
           xtm_hub_should_send_connectivity_email: false,
         };
         getEntityFromCacheSpy.mockResolvedValue(settings);
-        xtmHubClientRefreshStatusSpy.mockResolvedValue('inactive');
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'inactive', commercialModel: null, organizationName: null });
 
         await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -288,7 +393,7 @@ describe('XTM hub', () => {
           xtm_hub_registration_status: XtmHubRegistrationStatus.Registered,
         };
         getEntityFromCacheSpy.mockResolvedValue(settings);
-        xtmHubClientRefreshStatusSpy.mockResolvedValue('active');
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'active', commercialModel: null, organizationName: null });
 
         await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
@@ -304,12 +409,38 @@ describe('XTM hub', () => {
           xtm_hub_should_send_connectivity_email: true,
         };
         getEntityFromCacheSpy.mockResolvedValue(settings);
-        xtmHubClientRefreshStatusSpy.mockResolvedValue('inactive');
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'inactive', commercialModel: null, organizationName: null });
         vi.spyOn(conf, 'booleanConf').mockReturnValue(false);
 
         await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
 
         expect(sendAdministratorsLostConnectivityEmailSpy).not.toHaveBeenCalled();
+      });
+
+      it('should complete the connectivity check and keep the email flag when the email cannot be sent', async () => {
+        const settings: Partial<BasicStoreSettings> = {
+          id: 'id',
+          xtm_hub_token,
+          xtm_hub_registration_status: XtmHubRegistrationStatus.Registered,
+          xtm_hub_last_connectivity_check: new Date(new Date().getTime() - 1000 * 60 * 60 * 24),
+          xtm_hub_should_send_connectivity_email: true,
+        };
+        getEntityFromCacheSpy.mockResolvedValue(settings);
+        xtmHubClientRefreshStatusSpy.mockResolvedValue({ status: 'inactive', commercialModel: null, organizationName: null });
+        sendAdministratorsLostConnectivityEmailSpy.mockRejectedValue(new Error('SMTP send failed'));
+
+        const result = await checkXTMHubConnectivity(testContext, HUB_REGISTRATION_MANAGER_USER);
+
+        expect(result.status).toBe(XtmHubRegistrationStatus.LostConnectivity);
+        expect(sendAdministratorsLostConnectivityEmailSpy).toHaveBeenCalled();
+        // The registration status is still saved, without the email flag, so the next check sends the email again.
+        expect(updateAttributeSpy).toHaveBeenLastCalledWith(
+          testContext,
+          HUB_REGISTRATION_MANAGER_USER,
+          'id',
+          ENTITY_TYPE_SETTINGS,
+          [{ key: 'xtm_hub_registration_status', value: [XtmHubRegistrationStatus.LostConnectivity] }],
+        );
       });
     });
   });
@@ -467,6 +598,18 @@ describe('XTM hub', () => {
         ENTITY_TYPE_SETTINGS,
         [{ key: 'xtm_hub_available_news_feed_types', value: ['type-1', 'type-2'] }],
       );
+    });
+
+    it('should keep the saved xtm_hub_available_news_feed_types when the hub could not answer', async () => {
+      consumeProvisionedNewsFeedItemsSpy.mockResolvedValue({
+        news_feed_items: [],
+        available_news_feed_types: null,
+      });
+
+      await loadAndSaveLatestNewsFeed(testContext, HUB_REGISTRATION_MANAGER_USER);
+
+      expect(updateAttributeSpy).not.toHaveBeenCalled();
+      expect(upsertNewsFeedSpy).not.toHaveBeenCalled();
     });
 
     it('should call loadProvisionedNewsFeedItems with correct platform credentials', async () => {

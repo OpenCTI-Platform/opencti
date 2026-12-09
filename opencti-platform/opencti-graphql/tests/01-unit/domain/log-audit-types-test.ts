@@ -7,7 +7,7 @@
  *
  * Secondary goal: light coverage of every other exported function (findHistory,
  * findById, findAudits, findAuditById, auditsNumber, auditsTimeSeries,
- * auditsMultiTimeSeries, auditsDistribution) — asserting they wire arguments through
+ * auditsMultiTimeSeries, auditsTimeSeriesBreakdown, auditsDistribution) — asserting they wire arguments through
  * to the underlying database primitives and apply computeAuditTypes where relevant.
  *
  * All database primitives are mocked; these are pure unit tests.
@@ -27,10 +27,12 @@ vi.mock('../../../src/database/engine', () => ({
 
 const distributionHistory = vi.fn().mockResolvedValue([]);
 const timeSeriesHistory = vi.fn().mockResolvedValue([]);
+const timeSeriesBreakdownHistory = vi.fn().mockResolvedValue({ truncated: false, dates: [], series: [] });
 
 vi.mock('../../../src/database/middleware', () => ({
   distributionHistory: (...args: any[]) => distributionHistory(...args),
   timeSeriesHistory: (...args: any[]) => timeSeriesHistory(...args),
+  timeSeriesBreakdownHistory: (...args: any[]) => timeSeriesBreakdownHistory(...args),
 }));
 
 const pageEntitiesConnection = vi.fn().mockResolvedValue({ edges: [] });
@@ -51,9 +53,11 @@ import {
   auditsDistribution,
   auditsTimeSeries,
   auditsMultiTimeSeries,
+  auditsTimeSeriesBreakdown,
 } from '../../../src/domain/log';
 
 import type { AuthContext, AuthUser } from '../../../src/types/user';
+import { OrderingMode } from '../../../src/generated/graphql';
 
 const ENTITY_TYPE_ACTIVITY = 'Activity';
 const ENTITY_TYPE_HISTORY = 'History';
@@ -121,7 +125,41 @@ describe('computeAuditTypes — audit log-type authorization', () => {
 
   it('ignores unknown requested types but keeps allowed ones', () => {
     expect(computeAuditTypes(knowledgeAndSecurityUser, ['Unknown', ENTITY_TYPE_ACTIVITY]))
-      .toEqual(['Unknown', ENTITY_TYPE_ACTIVITY]);
+      .toEqual([ENTITY_TYPE_ACTIVITY]);
+  });
+
+  it('reads the requested types whatever their case', () => {
+    expect(() => computeAuditTypes(orgAdmin, ['activity'])).toThrowError();
+    expect(() => computeAuditTypes(orgAdmin, ['ACTIVITY'])).toThrowError();
+    expect(() => computeAuditTypes(orgAdmin, ['aCtIvItY'])).toThrowError();
+    expect(computeAuditTypes(orgAdmin, ['history', 'activity'])).toEqual([ENTITY_TYPE_HISTORY]);
+  });
+
+  it('reads History whatever its case for a user without knowledge access', () => {
+    expect(() => computeAuditTypes(securityUser, ['history'])).toThrowError();
+  });
+
+  it('does not accept abstract types in place of the log types', () => {
+    expect(() => computeAuditTypes(orgAdmin, ['Internal-Object'])).toThrowError();
+    expect(() => computeAuditTypes(orgAdmin, ['basic-object'])).toThrowError();
+    expect(computeAuditTypes(knowledgeAndSecurityUser, ['Internal-Object', ENTITY_TYPE_HISTORY])).toEqual([ENTITY_TYPE_HISTORY]);
+  });
+
+  // The aggregations accept null entries in their types ([String])
+  it('ignores the null requested types', () => {
+    expect(computeAuditTypes(securityUser, [null, ENTITY_TYPE_ACTIVITY])).toEqual([ENTITY_TYPE_ACTIVITY]);
+    expect(computeAuditTypes(orgAdmin, [null, undefined])).toEqual([ENTITY_TYPE_HISTORY]);
+  });
+
+  it('removes the types that are not audit types', () => {
+    expect(computeAuditTypes(knowledgeAndSecurityUser, ['test', 'Report', ENTITY_TYPE_HISTORY])).toEqual([ENTITY_TYPE_HISTORY]);
+    // Nothing left to query
+    expect(() => computeAuditTypes(knowledgeAndSecurityUser, ['test', 'Report'])).toThrowError();
+  });
+
+  it('gives back the log types as registered, once each', () => {
+    expect(computeAuditTypes(knowledgeAndSecurityUser, ['activity', 'HISTORY', 'Activity']))
+      .toEqual([ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY]);
   });
 });
 
@@ -161,6 +199,11 @@ describe('findAudits — applies computeAuditTypes', () => {
     expect(elPaginate).not.toHaveBeenCalled();
   });
 
+  it('reads the requested types whatever their case before querying', () => {
+    expect(() => findAudits(context, orgAdmin, { types: ['activity'] } as any)).toThrowError();
+    expect(elPaginate).not.toHaveBeenCalled();
+  });
+
   it('paginates the history index with the resolved types', async () => {
     await findAudits(context, securityUser, { types: [ENTITY_TYPE_ACTIVITY] } as any);
     expect(elPaginate).toHaveBeenCalledTimes(1);
@@ -176,7 +219,7 @@ describe('findAuditById — applies computeAuditTypes', () => {
     expect(storeLoadById).toHaveBeenCalledTimes(1);
     const [, , auditId, types, opts] = storeLoadById.mock.calls[0];
     expect(auditId).toBe('audit-1');
-    expect(types).toEqual([ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY]);
+    expect(types).toEqual([ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY]);
     expect(opts).toEqual({ historyFiltering: true });
   });
 
@@ -207,6 +250,11 @@ describe('auditsNumber — applies computeAuditTypes', () => {
     expect(() => auditsNumber(context, orgAdmin, { unique: true, field: 'context_data.message', types: [ENTITY_TYPE_ACTIVITY] }))
       .toThrowError();
     expect(elCardinalityCount).not.toHaveBeenCalled();
+  });
+
+  it('counts the requested types, ignoring the null ones', async () => {
+    await auditsNumber(context, securityUser, { field: 'context_data.message', types: [null, ENTITY_TYPE_ACTIVITY] });
+    expect(elCount.mock.calls[0][3].types).toEqual([ENTITY_TYPE_ACTIVITY]);
   });
 
   it('forwards Activity to elCardinalityCount for an authorized security user', async () => {
@@ -271,5 +319,69 @@ describe('auditsMultiTimeSeries — applies computeAuditTypes per series', () =>
     expect(timeSeriesHistory).toHaveBeenCalledTimes(2);
     expect(timeSeriesHistory.mock.calls[0][2].types).toEqual([ENTITY_TYPE_HISTORY]);
     expect(timeSeriesHistory.mock.calls[1][2].types).toEqual([ENTITY_TYPE_ACTIVITY]);
+  });
+});
+
+describe('auditsTimeSeriesBreakdown — applies computeAuditTypes like auditsMultiTimeSeries', () => {
+  const breakdownArgs = { field: 'event_scope', startDate: new Date('2026-01-01'), interval: 'day' };
+
+  it('an org admin breakdown over Activity is denied and does not query', () => {
+    expect(() => auditsTimeSeriesBreakdown(context, orgAdmin, { ...breakdownArgs, types: [ENTITY_TYPE_ACTIVITY] })).toThrowError();
+    expect(timeSeriesBreakdownHistory).not.toHaveBeenCalled();
+  });
+
+  // Not an integration test: every user of the platform gets the default group, and its knowledge access
+  it('a security activity user without knowledge access is denied a history breakdown and does not query', () => {
+    expect(() => auditsTimeSeriesBreakdown(context, securityUser, { ...breakdownArgs, types: [ENTITY_TYPE_HISTORY] })).toThrowError();
+    expect(timeSeriesBreakdownHistory).not.toHaveBeenCalled();
+  });
+
+  it('a user with no audit capability is denied, whatever the requested types', () => {
+    expect(() => auditsTimeSeriesBreakdown(context, noAuditUser, breakdownArgs)).toThrowError();
+    expect(() => auditsTimeSeriesBreakdown(context, noAuditUser, { ...breakdownArgs, types: [ENTITY_TYPE_HISTORY] })).toThrowError();
+    expect(timeSeriesBreakdownHistory).not.toHaveBeenCalled();
+  });
+
+  it('narrows the requested types to the ones the user can see, with the history filtering', async () => {
+    await auditsTimeSeriesBreakdown(context, orgAdmin, { ...breakdownArgs, types: [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY] });
+    expect(timeSeriesBreakdownHistory).toHaveBeenCalledTimes(1);
+    const [, , finalArgs] = timeSeriesBreakdownHistory.mock.calls[0];
+    expect(finalArgs.types).toEqual([ENTITY_TYPE_HISTORY]);
+    expect(finalArgs.historyFiltering).toBe(true);
+    expect(finalArgs.field).toEqual('event_scope');
+  });
+
+  it('defaults to the types of the user, ignoring empty requested types', async () => {
+    await auditsTimeSeriesBreakdown(context, securityUser, { ...breakdownArgs, types: [null] });
+    expect(timeSeriesBreakdownHistory.mock.calls[0][2].types).toEqual([ENTITY_TYPE_ACTIVITY]);
+    await auditsTimeSeriesBreakdown(context, knowledgeAndSecurityUser, breakdownArgs);
+    expect(timeSeriesBreakdownHistory.mock.calls[1][2].types).toEqual([ENTITY_TYPE_ACTIVITY]);
+  });
+
+  it('forwards the breakdown arguments to the logs breakdown', async () => {
+    const filters = { mode: 'and', filters: [], filterGroups: [] } as any;
+    await auditsTimeSeriesBreakdown(context, knowledgeAndSecurityUser, {
+      ...breakdownArgs,
+      types: [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY],
+      dateAttribute: 'timestamp',
+      endDate: new Date('2026-02-01'),
+      limit: 5,
+      orderMode: OrderingMode.Asc,
+      includeOther: true,
+      filters,
+      search: 'report',
+    });
+    expect(timeSeriesBreakdownHistory.mock.calls[0][2]).toMatchObject({
+      field: 'event_scope',
+      dateAttribute: 'timestamp',
+      interval: 'day',
+      limit: 5,
+      orderMode: 'asc',
+      includeOther: true,
+      filters,
+      search: 'report',
+      types: [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY],
+      historyFiltering: true,
+    });
   });
 });

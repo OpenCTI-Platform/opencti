@@ -1,11 +1,12 @@
 import { uniq } from 'ramda';
-import { schemaAttributesDefinition } from '../schema/schema-attributes';
+import { isGenericNestedFilterAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
 import { schemaTypesDefinition } from '../schema/schema-types';
 import type {
   AttributeDefinition,
   ComplexAttributeWithMappings,
   EnumAttribute,
   IdAttribute,
+  NestedObjectAttribute,
   NumericAttribute,
   RefAttribute,
   StringAttribute,
@@ -23,6 +24,7 @@ import {
   CONTEXT_ENTITY_TYPE_FILTER,
   CONTEXT_OBJECT_LABEL_FILTER,
   CONTEXT_OBJECT_MARKING_FILTER,
+  GENERIC_NESTED_FILTER_TYPE,
   INSTANCE_DYNAMIC_REGARDING_OF,
   INSTANCE_REGARDING_OF,
   IS_INFERRED_FILTER,
@@ -37,7 +39,6 @@ import {
   TYPE_FILTER,
   WORKFLOW_FILTER,
   WORKFLOW_GROUP_FILTER,
-  WORKFLOW_INSTANCE_STATUS_FILTER,
   WORKFLOW_ORGANIZATION_FILTER,
   WORKFLOW_USER_FILTER,
 } from '../utils/filtering/filtering-constants';
@@ -58,11 +59,10 @@ import { RELATION_MEMBER_OF, RELATION_PARTICIPATE_TO } from '../schema/internalR
 import { getEntityMetricsConfiguration } from '../modules/metrics/metrics-utils';
 import { isEnterpriseEditionFromSettings } from '../enterprise-edition/ee';
 import { getCustomFieldDefinitionsForEntityType } from '../modules/customField/custom-field-cache';
-import { CUSTOM_FIELDS_FEATURE_FLAG, isFeatureEnabled } from '../config/conf';
 
 export type FilterDefinition = {
   filterKey: string;
-  type: string; // possible values: boolean, date, integer, float, version, string, id, vocabulary, text, enum, object, nested
+  type: string; // possible values: boolean, date, integer, float, version, string, id, vocabulary, text, enum, object, nested, nested_attribute
   label: string; // filter key translation in English
   multiple: boolean; // if the field can have multiple values
   subEntityTypes: string[]; // entity types that have the given type as parent and have this filter key in their schema
@@ -79,7 +79,7 @@ const buildFilterDefinitionFromAttributeDefinition = (attributeDefinition: Attri
   // construct the filter type (and eventually fill elementsForFilterValuesSearch)
   // depending on the attribute type and format
   if (attributeDefinition.type === 'numeric') {
-    if ((attributeDefinition as NumericAttribute).precision === 'float') {
+    if (['float', 'double'].includes((attributeDefinition as NumericAttribute).precision)) {
       type = 'float';
     } else {
       type = 'integer';
@@ -183,6 +183,31 @@ const completeFilterDefinitionMapWithObjectAttributeWithMappings = (
   });
 };
 
+// a filterable nested attribute is exposed as ONE filter key of type 'nested_attribute',
+// whose subFilters are the filterable mappings of the attribute
+const completeFilterDefinitionMapWithNestedAttribute = (
+  filterDefinitionMap: Map<string, FilterDefinition>, // map in construction
+  nestedAttributeDefinition: NestedObjectAttribute, // nested attribute with mappings
+  types: string[], // entity types to apply
+) => {
+  const existingDefinition = filterDefinitionMap.get(nestedAttributeDefinition.name);
+  if (!existingDefinition) {
+    const subFilters = nestedAttributeDefinition.mappings
+      .filter((mapping) => mapping.isFilterable)
+      .map((mapping) => buildFilterDefinitionFromAttributeDefinition(mapping, []));
+    filterDefinitionMap.set(nestedAttributeDefinition.name, {
+      ...buildFilterDefinitionFromAttributeDefinition(nestedAttributeDefinition, types),
+      type: GENERIC_NESTED_FILTER_TYPE,
+      subFilters,
+    });
+  } else if (!types.every((type) => existingDefinition.subEntityTypes.includes(type))) {
+    filterDefinitionMap.set(
+      nestedAttributeDefinition.name,
+      { ...existingDefinition, subEntityTypes: uniq(existingDefinition.subEntityTypes.concat(types)) },
+    );
+  }
+};
+
 const completeFilterDefinitionMapForType = (
   filterDefinitionMap: Map<string, FilterDefinition>, // filter definition map to complete
   type: string, // type whose attributes and relations refs to study (eventually add them in the map or complete subEntityTypes)
@@ -193,7 +218,9 @@ const completeFilterDefinitionMapForType = (
   const types = subTypes ? subTypes.concat(type) : [type];
   attributesMap.forEach((attributeDefinition, attributeName) => {
     if (attributeDefinition.isFilterable) { // if it is filterable
-      if (attributeDefinition.type === 'object' && ['nested', 'standard'].includes(attributeDefinition.format)) { // case 1.1: attribute with mappings
+      if (isGenericNestedFilterAttribute(attributeDefinition)) { // case 1.3: generic nested attribute, exposed as one 'nested_attribute' key with subFilters
+        completeFilterDefinitionMapWithNestedAttribute(filterDefinitionMap, attributeDefinition, types);
+      } else if (attributeDefinition.type === 'object' && ['nested', 'standard'].includes(attributeDefinition.format)) { // case 1.1: attribute with mappings
         completeFilterDefinitionMapWithObjectAttributeWithMappings(filterDefinitionMap, attributeDefinition as ComplexAttributeWithMappings, types);
       } else { // case 1.2: attribute with no mappings
         completeFilterDefinitionMapWithElement(filterDefinitionMap, types, attributeName, attributeDefinition, 'attribute');
@@ -241,36 +268,35 @@ const completeFilterDefinitionMapWithSpecialKeys = async (
   }
 
   // Add custom field filters dynamically from loaded definitions
-  if (isFeatureEnabled(CUSTOM_FIELDS_FEATURE_FLAG)) {
-    const customFieldDefs = await getCustomFieldDefinitionsForEntityType(context, user, type);
-    for (const cfDef of customFieldDefs) {
-      // Map custom field type to filter type
-      let filterType = 'string';
-      if (cfDef.field_type === 'integer') filterType = 'integer';
-      else if (cfDef.field_type === 'boolean') filterType = 'boolean';
-      else if (cfDef.field_type === 'date') filterType = 'date';
-      else if (cfDef.field_type === 'select' || cfDef.field_type === 'multi_select') filterType = 'enum';
+  const customFieldDefs = await getCustomFieldDefinitionsForEntityType(context, user, type);
+  for (const cfDef of customFieldDefs) {
+    // Map custom field type to filter type
+    let filterType = 'string';
+    if (cfDef.field_type === 'integer') filterType = 'integer';
+    else if (cfDef.field_type === 'decimal') filterType = 'float';
+    else if (cfDef.field_type === 'boolean') filterType = 'boolean';
+    else if (cfDef.field_type === 'date') filterType = 'date';
+    else if (cfDef.field_type === 'select' || cfDef.field_type === 'multi_select') filterType = 'enum';
 
-      const isSelectLike = cfDef.field_type === 'select' || cfDef.field_type === 'multi_select';
-      const elementsForSearch = isSelectLike && cfDef.select_options
-        ? cfDef.select_options
-        : [];
-      // A custom field attached to several types keeps all of them, as a standard attribute
-      const existingSubEntityTypes = filterDefinitionsMap.get(cfDef.name)?.subEntityTypes ?? [];
+    const isSelectLike = cfDef.field_type === 'select' || cfDef.field_type === 'multi_select';
+    const elementsForSearch = isSelectLike && cfDef.select_options
+      ? cfDef.select_options
+      : [];
+    // A custom field attached to several types keeps all of them, as a standard attribute
+    const existingSubEntityTypes = filterDefinitionsMap.get(cfDef.name)?.subEntityTypes ?? [];
 
-      filterDefinitionsMap.set(
-        cfDef.name,
-        {
-          filterKey: cfDef.name,
-          type: filterType,
-          label: cfDef.label,
-          multiple: cfDef.multiple ?? false,
-          elementsForFilterValuesSearch: elementsForSearch,
-          subEntityTypes: uniq(existingSubEntityTypes.concat(subEntityTypes)),
-          subFilters: [],
-        },
-      );
-    }
+    filterDefinitionsMap.set(
+      cfDef.name,
+      {
+        filterKey: cfDef.name,
+        type: filterType,
+        label: cfDef.label,
+        multiple: cfDef.multiple ?? false,
+        elementsForFilterValuesSearch: elementsForSearch,
+        subEntityTypes: uniq(existingSubEntityTypes.concat(subEntityTypes)),
+        subFilters: [],
+      },
+    );
   }
 
   if (isStixCoreObject(type)) {
@@ -500,11 +526,11 @@ const completeFilterDefinitionMapWithSpecialKeys = async (
     });
   }
   if (type === ENTITY_TYPE_DRAFT_WORKSPACE) {
-    filterDefinitionsMap.set(WORKFLOW_INSTANCE_STATUS_FILTER, {
-      filterKey: WORKFLOW_INSTANCE_STATUS_FILTER,
+    filterDefinitionsMap.set(WORKFLOW_FILTER, {
+      filterKey: WORKFLOW_FILTER,
       type: 'id',
       label: 'Workflow status',
-      multiple: true,
+      multiple: false,
       subEntityTypes,
       elementsForFilterValuesSearch: [ENTITY_TYPE_STATUS_TEMPLATE],
     });

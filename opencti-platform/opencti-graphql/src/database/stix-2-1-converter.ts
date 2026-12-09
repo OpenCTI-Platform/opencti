@@ -201,6 +201,7 @@ export const buildOCTIExtensions = (instance: StoreObject): S.StixOpenctiExtensi
     participant_ids: (instance[INPUT_PARTICIPANT] ?? []).map((m) => m.internal_id),
     authorized_members: instance.restricted_members ?? undefined,
     workflow_id: instance.x_opencti_workflow_id,
+    closing_reason: instance.x_opencti_closing_reason,
     labels_ids: (instance[INPUT_LABELS] ?? []).map((m) => m.internal_id).filter((id) => isNotEmptyField(id)),
     created_by_ref_id: instance[INPUT_CREATED_BY]?.internal_id,
     created_by_ref_type: instance[INPUT_CREATED_BY]?.entity_type,
@@ -243,7 +244,7 @@ export const buildKillChainPhases = (instance: StoreEntity | StoreRelation): Arr
     return cleanObject(data);
   });
 };
-const buildExternalReferences = (instance: StoreObject): Array<SMO.StixInternalExternalReference> => {
+export const buildExternalReferences = (instance: StoreObject): Array<SMO.StixInternalExternalReference> => {
   return (instance[INPUT_EXTERNAL_REFS] ?? []).map((e) => {
     const data: SMO.StixInternalExternalReference = {
       source_name: e.source_name,
@@ -369,6 +370,13 @@ export const convertIdentityToStix = (instance: StoreEntityIdentity, type: strin
         organization_type: instance.x_opencti_organization_type,
         reliability: instance.x_opencti_reliability,
         score: instance.x_opencti_score,
+        system_category: instance.x_opencti_system_category,
+        system_subcategory: instance.x_opencti_system_subcategory,
+        internet_facing: instance.x_opencti_internet_facing,
+        criticality: instance.x_opencti_criticality,
+        environment: instance.x_opencti_environment,
+        owner: instance.x_opencti_owner,
+        platform: instance.x_opencti_platform,
       }),
     },
   };
@@ -382,8 +390,8 @@ export const convertLocationToStix = (instance: StoreEntity, type: string): SDO.
     ...location,
     name: instance.name,
     description: instance.description,
-    latitude: instance.latitude ? parseFloat(instance.latitude) : undefined,
-    longitude: instance.longitude ? parseFloat(instance.longitude) : undefined,
+    latitude: isNotEmptyField(instance.latitude) ? parseFloat(instance.latitude) : undefined,
+    longitude: isNotEmptyField(instance.longitude) ? parseFloat(instance.longitude) : undefined,
     precision: instance.precision,
     region: instance.entity_type === ENTITY_TYPE_LOCATION_REGION ? instance.name : undefined,
     country: instance.entity_type === ENTITY_TYPE_LOCATION_COUNTRY ? instance.name : undefined,
@@ -923,6 +931,7 @@ const convertSoftwareToStix = (instance: StoreCyberObservable, type: string): SC
       [STIX_EXT_OCTI_SCO]: cleanObject({
         ...stixCyberObject.extensions[STIX_EXT_OCTI_SCO],
         product: instance.x_opencti_product,
+        purl: instance.x_opencti_purl,
       }),
     },
   };
@@ -1282,6 +1291,12 @@ const convertRelationToStix = (instance: StoreRelation): SRO.StixRelation => {
     start_time: convertToStixDate(instance.start_time),
     stop_time: convertToStixDate(instance.stop_time),
     external_references: buildExternalReferences(instance),
+    // Scores of a has-covered relationship. Top level, not in the extension:
+    // pycti reads them there and, being prefixed with x_, they also exist in STIX 2.0.
+    ...(instance.coverage_information ? {
+      x_opencti_coverage: instance.coverage_information
+        .map(({ coverage_name, coverage_score }) => ({ name: coverage_name, score: coverage_score })),
+    } : {}),
     extensions: {
       [STIX_EXT_OCTI]: cleanObject({
         ...stixRelationship.extensions[STIX_EXT_OCTI],
@@ -1299,7 +1314,6 @@ const convertRelationToStix = (instance: StoreRelation): SRO.StixRelation => {
         target_ref_granted_refs: resolvedTo[RELATION_GRANTED_TO] ?? [],
         target_ref_pir_refs: resolvedTo[RELATION_IN_PIR] ?? [],
         kill_chain_phases: buildKillChainPhases(instance),
-        coverage: instance.coverage,
       }),
     },
   };
@@ -1368,7 +1382,6 @@ const convertInPirRelToStix = (instance: StoreRelationPir): SRO.StixRelation => 
         target_ref_granted_refs: resolvedTo[RELATION_GRANTED_TO] ?? [],
         target_ref_pir_refs: resolvedTo[RELATION_IN_PIR] ?? [],
         kill_chain_phases: [],
-        coverage: instance.coverage,
         pir_score: instance.pir_score,
         pir_explanation: instance.pir_explanation,
       }),

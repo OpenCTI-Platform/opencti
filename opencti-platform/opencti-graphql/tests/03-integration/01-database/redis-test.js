@@ -9,9 +9,13 @@ import {
   getClientBase,
   getLastPlaybookExecutions,
   getRedisVersion,
+  INGESTION_LOG_TTL,
+  killSession,
   lockResource,
   PLAYBOOK_EXECUTIONS_MAX_LENGTH,
   CACHE_RESET_TOPIC,
+  createRedisClient,
+  initializeRedisClients,
   publishCacheResetEvent,
   pubSubSubscription,
   redisAddIngestionHistory,
@@ -27,14 +31,18 @@ import {
   redisPushIngestionLog,
   redisPlaybookUpdate,
   redisSetForgotPasswordOtp,
+  setSession,
   redisSetTelemetryAdd,
   redisSetXtmAgentResponse,
   setEditContext,
+  shutdownRedisClients,
 } from '../../../src/database/redis';
+import conf, { REDIS_PREFIX } from '../../../src/config/conf';
 import { OPENCTI_ADMIN_UUID } from '../../../src/schema/general';
 import { awaitUntilCondition } from '../../utils/testQueryHelper';
 
 const ingestionHistoryKey = (feedId) => `ingestion-${feedId}-history`;
+const ingestionLogKey = (feedId) => `ingestion-log-${feedId}-history`;
 
 describe('Redis basic and utils', () => {
   it('should redis in correct version', async () => {
@@ -90,7 +98,19 @@ describe('Redis basic and utils', () => {
       setTimeout(() => resolve(), (testTTL + 1) * 1000);
     });
     const expired = await redisGetForgotPasswordOtp(id);
-    expect(expired.hashedOtp).toBeUndefined();
+    expect(expired).toBeNull();
+  });
+});
+
+describe('Redis sessions', () => {
+  it('should tell only one of concurrent kills that it deleted the session', async () => {
+    const sessionKey = `sess:${uuid()}`;
+    await setSession(sessionKey, { user: { id: 'user-id' } }, 60);
+
+    const kills = await Promise.all([killSession(sessionKey), killSession(sessionKey), killSession(sessionKey)]);
+
+    expect(kills.filter((kill) => kill.deleted)).toHaveLength(1);
+    expect(await killSession(sessionKey)).toMatchObject({ sessionId: sessionKey, deleted: false });
   });
 });
 
@@ -397,6 +417,20 @@ describe('Redis ingestion logs', () => {
     const logs = await redisGetIngestionLogHistory(feedId);
     expect(logs).toHaveLength(0);
   });
+
+  it('should expire a history recreated by a log pushed after its deletion', async () => {
+    const feedId = `ingestion-${uuid()}`;
+    const logEntry = { level: 'error', type: 'rss', identifier: feedId, message: 'in-flight', meta: {} };
+    await redisPushIngestionLog(feedId, logEntry);
+    await redisDeleteIngestionLogHistory(feedId);
+    // An execution still running when the feed was deleted logs its failure afterwards
+    await redisPushIngestionLog(feedId, logEntry);
+
+    const ttl = await getClientBase().ttl(ingestionLogKey(feedId));
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(INGESTION_LOG_TTL);
+    await redisDeleteIngestionLogHistory(feedId);
+  });
 });
 
 describe('Redis publishCacheResetEvent', () => {
@@ -445,6 +479,44 @@ describe('Redis publishCacheResetEvent', () => {
       expect(receivedEvents.some((e) => e.entityType === 'Settings')).toBe(true);
     } finally {
       subscription.unsubscribe();
+    }
+  });
+});
+
+describe('Redis pub/sub with a user restricted to the namespace', () => {
+  it('should subscribe and publish with access to the channels of the namespace only', async () => {
+    const username = `pubsub-${uuid()}`;
+    const password = uuid();
+    const adminClient = await createRedisClient('acl');
+    await adminClient.call('ACL', 'SETUSER', username, 'on', `>${password}`, 'resetkeys', `~${REDIS_PREFIX}*`, 'resetchannels', `&${REDIS_PREFIX}*`, '+@all');
+    const previousUsername = conf.get('redis:username');
+    const previousPassword = conf.get('redis:password');
+    conf.set('redis:username', username);
+    conf.set('redis:password', password);
+    try {
+      shutdownRedisClients();
+      await initializeRedisClients();
+      const receivedEvents = [];
+      const subscription = await pubSubSubscription(CACHE_RESET_TOPIC, (event) => {
+        receivedEvents.push(event);
+      });
+      try {
+        await publishCacheResetEvent('User');
+        await awaitUntilCondition(
+          async () => receivedEvents.some((e) => e.entityType === 'User'),
+          3000,
+          { intervalMs: 10, message: 'No cache reset event received with the restricted user' },
+        );
+      } finally {
+        subscription.unsubscribe();
+      }
+    } finally {
+      shutdownRedisClients();
+      conf.set('redis:username', previousUsername);
+      conf.set('redis:password', previousPassword);
+      await initializeRedisClients();
+      await adminClient.call('ACL', 'DELUSER', username);
+      adminClient.disconnect();
     }
   });
 });

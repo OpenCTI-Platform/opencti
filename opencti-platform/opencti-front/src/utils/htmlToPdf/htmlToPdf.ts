@@ -14,6 +14,7 @@ import setImagesWidth from './utils/pdfImageWidth';
 import setTableFullWidth, { defaultTableLayout, getMaxTableColumnCount, VERY_WIDE_TABLE_COLUMN_THRESHOLD, WIDE_TABLE_COLUMN_THRESHOLD } from './utils/pdfTableWidth';
 import addPageBreaks, { pdfPageBreaks } from './utils/pdfPageBreaks';
 import removeUnnecessaryHtml from './utils/pdfUnnecessarytHtml';
+import normalizeLineHeights from './utils/pdfLineHeight';
 import pdfBackground from './utils/pdfBackground';
 import pdfHeader from './utils/pdfHeader';
 import pdfFooter from './utils/pdfFooter';
@@ -80,6 +81,7 @@ export const htmlToPdf = (
     htmlData = renderToString(compiler(htmlData, { wrapper: null }));
   }
   htmlData = setTableFullWidth(htmlData);
+  htmlData = normalizeLineHeights(htmlData);
 
   // Detect CJK characters and pick a font that has CJK glyphs.
   // Roboto (the pdfmake default) has no CJK glyphs, so Japanese/Korean text
@@ -145,6 +147,16 @@ const normalizePdfMakeImageReferences = (
   );
 };
 
+// The markdown upload stores the file name already percent-encoded: normalize it before
+// encoding it for the URL, otherwise the server receives a double-encoded name.
+const encodeEmbeddedFileName = (fileName: string): string => {
+  try {
+    return encodeURIComponent(decodeURIComponent(fileName));
+  } catch {
+    return encodeURIComponent(fileName);
+  }
+};
+
 export const resolvePdfMakeEmbeddedImages = async (
   images: TDocumentDefinitions['images'],
   resolvedEntityBaseUrl: string,
@@ -157,7 +169,7 @@ export const resolvePdfMakeEmbeddedImages = async (
       if (!strValue?.startsWith('embedded/')) return [key, value] as const;
 
       const fileName = strValue.slice('embedded/'.length);
-      const url = `${resolvedEntityBaseUrl}/embedded/${encodeURIComponent(fileName)}`;
+      const url = `${resolvedEntityBaseUrl}/embedded/${encodeEmbeddedFileName(fileName)}`;
 
       const img = await getBase64ImageFromURL(url);
       const resolved = img.startsWith('data:') ? img : `data:image/png;base64,${img}`;
@@ -216,9 +228,10 @@ export const htmlToPdfReport = async (
   const pageSize: PdfPageSize = containsVeryWideTable ? 'A3' : 'A4';
   const pageOrientation: PdfPageOrientation = containsWideTable ? 'landscape' : 'portrait';
   const { pageWidth, pageHeight, backPageLogoMarginTop } = resolvePdfPageGeometry(pageSize, pageOrientation);
-  const pageMargins: [number, number] = containsVeryWideTable ? [8, 12] : containsWideTable ? [10, 20] : [20, 30];
+  const pageMargins: [number, number] = containsVeryWideTable ? [8, 20] : containsWideTable ? [10, 20] : [20, 30];
   htmlData = setTableFullWidth(htmlData, pageWidth - 2 * pageMargins[0]);
   htmlData = addPageBreaks(htmlData);
+  htmlData = normalizeLineHeights(htmlData);
 
   const selectedFont = detectLanguage(htmlData);
 

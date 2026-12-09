@@ -25,6 +25,7 @@ import './relationsRef/stixCyberObservable-registrationRef';
 // region registration modules, need to be imported before graphql code registration
 import './channel/channel';
 import './connector/connector';
+import './ingestionHealth/ingestionHealth';
 import './language/language';
 import './event/event';
 import './grouping/grouping';
@@ -61,6 +62,7 @@ import './dataSharing/streamCollection';
 import './indicator/indicator';
 import './decayRule/decayRule';
 import './decayRule/exclusions/decayExclusionRule';
+import './ingestionDeduplication/ingestionDeduplicationRule';
 import './organization/organization';
 import './internal/csvMapper/csvMapper';
 import './internal/jsonMapper/jsonMapper';
@@ -87,6 +89,7 @@ import './retentionRules/retentionRules';
 import './dataSanity/dataSanity';
 import './xtm/hub/news-feed/news-feed';
 import './user/user';
+import './session/session-presence';
 
 // incomplete modules
 import './report/report';
@@ -143,6 +146,7 @@ import './indicator/indicator-graphql';
 import './vulnerability/vulnerability-graphql';
 import './decayRule/decayRule-graphql';
 import './decayRule/exclusions/decayExclusionRule-graphql';
+import './ingestionDeduplication/ingestionDeduplicationRule-graphql';
 import './organization/organization-graphql';
 import './internal/csvMapper/csvMapper-graphql';
 import './internal/jsonMapper/jsonMapper-graphql';
@@ -168,6 +172,12 @@ import './emailTemplate/emailTemplate-graphql';
 import './form/form-graphql';
 import './xtm/hub/xtm-hub-graphql';
 import './xtm/hub/news-feed/news-feed-graphql';
+import './xtm/counterpart/core/counterpart-graphql';
+// Each XTM product registers its counterpart provider; the order is the order of the answers
+// and of the emblems (Contract v3: XTM One, OpenAEV, OpenCRQ).
+import './xtm/counterpart/xtmone/xtmone-provider';
+import './xtm/counterpart/openaev/openaev-provider';
+import './xtm/counterpart/opencrq/opencrq-provider';
 import './metrics/metrics-graphql';
 import './authenticationProvider/authenticationProvider-graphql';
 import './customView/customView-graphql';
@@ -181,6 +191,7 @@ import './userMerge/userMerge-graphql';
 import './workflow/api/workflow-graphql';
 import './customField/custom-field-graphql';
 import './configPreset/configPreset-graphql';
+import './session/session-presence-graphql';
 // endregion
 
 // region modules static init

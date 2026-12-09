@@ -1,5 +1,6 @@
 import * as R from 'ramda';
 import moment from 'moment/moment';
+import type { Moment } from 'moment';
 import { createEntity, createRelation, distributionEntities, inputResolveRefs, patchAttribute, storeLoadByIdWithRefs, timeSeriesEntities } from '../../database/middleware';
 import { type EntityOptions, fullEntitiesList, pageEntitiesConnection, pageRegardingEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import { BUS_TOPICS, extendedErrors, logApp } from '../../config/conf';
@@ -24,7 +25,7 @@ import { cleanupIndicatorPattern, extractObservablesFromIndicatorPattern, extrac
 import { computeValidPeriod, hasSameSourceAlreadyUpdateThisScore, INDICATOR_DEFAULT_SCORE, isDecayEnabled } from './indicator-utils';
 import { addFilter } from '../../utils/filtering/filtering-utils';
 import type { AuthContext, AuthUser } from '../../types/user';
-import { type BasicStoreEntityIndicator, ENTITY_TYPE_INDICATOR, type StoreEntityIndicator } from './indicator-types';
+import { type BasicStoreEntityIndicator, ENTITY_TYPE_INDICATOR, type IndicatorDecayRule, type StoreEntityIndicator } from './indicator-types';
 import {
   type EditInput,
   FilterMode,
@@ -58,8 +59,10 @@ import { stixHashesToInput } from '../../schema/fieldDataAdapter';
 import { REVOKED, VALID_FROM, VALID_UNTIL, X_DETECTION, X_SCORE } from '../../schema/identifier';
 import { checkDecayExclusionRules, getActiveDecayExclusionRules } from '../decayRule/exclusions/decayExclusionRule-domain';
 import { getEntitySettingFromCache } from '../../modules/entitySetting/entitySetting-utils';
+import { transformCustomFieldValueAddInput } from '../customField/custom-field-validator';
 import { pushAll } from '../../utils/arrayUtil';
 import type { BasicStoreEntityEntitySetting } from '../entitySetting/entitySetting-types';
+import type { BasicStoreEntityDecayRule } from '../decayRule/decayRule-types';
 
 export const NO_DECAY_DEFAULT_VALID_PERIOD: number = dayToMs(90);
 export const NO_DECAY_DEFAULT_REVOKED_SCORE: number = 0;
@@ -234,8 +237,12 @@ const validateIndicatorPattern = async (context: AuthContext, user: AuthUser, pa
   const loweredPatternType = patternType.toLowerCase();
   const formattedPattern = cleanupIndicatorPattern(loweredPatternType, patternValue);
   const check = await checkIndicatorSyntax(context, user, loweredPatternType, formattedPattern);
-  if (check === false) {
-    throw FunctionalError(`Indicator of type ${patternType} is not correctly formatted.`, { doc_code: DOC_INCORRECT_INDICATOR_FORMAT });
+  if (check.valid === false) {
+    // reason: the validator's error (class and message), so the caller knows what to change
+    throw FunctionalError(`Indicator of type ${patternType} is not correctly formatted.`, {
+      doc_code: DOC_INCORRECT_INDICATOR_FORMAT,
+      ...(check.reason ? { reason: check.reason } : {}),
+    });
   }
 
   // Check that indicator is not excluded from an exclusion list
@@ -255,6 +262,35 @@ const validateIndicatorPattern = async (context: AuthContext, user: AuthUser, pa
   }
 
   return { formattedPattern };
+};
+
+/**
+ * Compute the decay attributes of an indicator created under a decay rule.
+ * Reaction points are optional on a rule: without them, the indicator decays straight to the revoke score.
+ */
+export const computeIndicatorDecayOnCreation = (
+  decayRule: Pick<BasicStoreEntityDecayRule, 'id' | 'decay_lifetime' | 'decay_pound' | 'decay_points' | 'decay_revoke_score'>,
+  baseScore: number,
+  validFrom: Moment,
+  userId: string,
+) => {
+  const decayAppliedRule: IndicatorDecayRule = {
+    decay_rule_id: decayRule.id,
+    decay_lifetime: decayRule.decay_lifetime,
+    decay_pound: decayRule.decay_pound,
+    decay_points: [...(decayRule.decay_points ?? [])],
+    decay_revoke_score: decayRule.decay_revoke_score,
+  };
+  const decayHistory: DecayHistory[] = [{ updated_at: validFrom.toDate(), score: baseScore, updated_by: userId }];
+  const revokeDate = computeDecayPointReactionDate(baseScore, decayAppliedRule, validFrom, decayAppliedRule.decay_revoke_score);
+  return {
+    decay_next_reaction_date: computeNextScoreReactionDate(baseScore, baseScore, decayAppliedRule, validFrom),
+    decay_base_score: baseScore,
+    decay_base_score_date: validFrom.toISOString(),
+    decay_applied_rule: decayAppliedRule,
+    decay_history: decayHistory,
+    valid_until: revokeDate.toISOString(),
+  };
 };
 
 export const addIndicator = async (context: AuthContext, user: AuthUser, indicator: IndicatorAddInput) => {
@@ -291,13 +327,20 @@ export const addIndicator = async (context: AuthContext, user: AuthUser, indicat
   const isDecayActivated: boolean = await isDecayEnabled();
 
   const entitySetting = await getEntitySettingFromCache(context, ENTITY_TYPE_INDICATOR);
-  const resolvedIndicator = await inputResolveRefs(context, user, baseIndicator, ENTITY_TYPE_INDICATOR, entitySetting as BasicStoreEntityEntitySetting);
+  const { customFieldValues, ...indicatorInput } = await inputResolveRefs(context, user, baseIndicator, ENTITY_TYPE_INDICATOR, entitySetting as BasicStoreEntityEntitySetting);
 
-  const decayRule = await checkDecayRules(context, user, resolvedIndicator);
+  // The input custom field values are transformed once, in the stored format: the decay rules select the indicator
+  // on these values, and the indicator is created with the same values. As for the other attributes, the default
+  // values are not used: they are only filled on creation, not on upsert
+  const custom_field_values = await transformCustomFieldValueAddInput(context, user, customFieldValues ?? [], ENTITY_TYPE_INDICATOR);
+  // Without input custom field values, none are given, so that an upsert keeps the stored ones
+  const resolvedIndicator = customFieldValues ? { ...indicatorInput, custom_field_values } : indicatorInput;
+  const decayIndicator = { ...resolvedIndicator, custom_field_values };
+  const decayRule = await checkDecayRules(context, user, decayIndicator);
   const { validFrom, validUntil, revoked, validPeriod } = await computeValidPeriod(indicator, decayRule.decay_lifetime);
 
   const activeDecayExclusionRuleList = await getActiveDecayExclusionRules(context, user);
-  const exclusionRule = await checkDecayExclusionRules(context, user, resolvedIndicator, activeDecayExclusionRuleList);
+  const exclusionRule = await checkDecayExclusionRules(context, user, decayIndicator, activeDecayExclusionRuleList);
   const indicatorToCreate = {
     ...resolvedIndicator,
     valid_from: validFrom.toISOString(),
@@ -309,9 +352,11 @@ export const addIndicator = async (context: AuthContext, user: AuthUser, indicat
 
   if (isDecayActivated && exclusionRule) {
     finalIndicatorToCreate = {
-      valid_until: UNTIL_END_STR,
       ...resolvedIndicator,
       valid_from: validFrom.toISOString(),
+      // Excluded indicators never expire unless a valid_until is explicitly provided.
+      // Input may carry valid_until: null (e.g. pycti), which must not override the default.
+      valid_until: isEmptyField(indicator.valid_until) ? UNTIL_END_STR : validUntil.toISOString(),
       decay_exclusion_applied_rule: {
         decay_exclusion_id: exclusionRule.id,
         decay_exclusion_name: exclusionRule.name,
@@ -320,29 +365,9 @@ export const addIndicator = async (context: AuthContext, user: AuthUser, indicat
       },
     };
   } else if (isDecayActivated && !revoked) {
-    const indicatorDecayRule = {
-      decay_rule_id: decayRule.id,
-      decay_lifetime: decayRule.decay_lifetime,
-      decay_pound: decayRule.decay_pound,
-      decay_points: [...decayRule.decay_points],
-      decay_revoke_score: decayRule.decay_revoke_score,
-    };
-    const nextScoreReactionDate = computeNextScoreReactionDate(indicatorBaseScore, indicatorBaseScore, decayRule, validFrom);
-    const decayHistory: DecayHistory[] = [];
-    decayHistory.push({
-      updated_at: validFrom.toDate(),
-      score: indicatorBaseScore,
-      updated_by: user.id,
-    });
-    const revokeDate = computeDecayPointReactionDate(indicatorBaseScore, decayRule, validFrom, decayRule.decay_revoke_score);
     finalIndicatorToCreate = {
       ...indicatorToCreate,
-      decay_next_reaction_date: nextScoreReactionDate,
-      decay_base_score: indicatorBaseScore,
-      decay_base_score_date: validFrom.toISOString(),
-      decay_applied_rule: indicatorDecayRule,
-      decay_history: decayHistory,
-      valid_until: revokeDate.toISOString(),
+      ...computeIndicatorDecayOnCreation(decayRule, indicatorBaseScore, validFrom, user.id),
     };
   } else {
     finalIndicatorToCreate = { ...indicatorToCreate };

@@ -22,8 +22,12 @@ import { useFormatter } from '../../../components/i18n';
 import DataTable from '../../../components/dataGrid/DataTable';
 import { UsePreloadedPaginationFragment } from '../../../utils/hooks/usePreloadedPaginationFragment';
 import useConnectedDocumentModifier from '../../../utils/hooks/useConnectedDocumentModifier';
-import { KNOWLEDGE_KNUPDATE } from '../../../utils/hooks/useGranted';
+import { KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNUPDATE, KNOWLEDGE_KNFORMINTAKE } from '../../../utils/hooks/useGranted';
 import Security from '../../../utils/Security';
+import { Box, Stack } from '@mui/material';
+import { defaultRender } from '../../../components/dataGrid/dataTableUtils';
+import OpenAevRowMark from '../common/xtm/counterpart/openaev/OpenAevRowMark';
+import OpenCrqRowMark from '../common/xtm/counterpart/opencrq/OpenCrqRowMark';
 
 const LOCAL_STORAGE_KEY = 'threatActorsGroups';
 
@@ -96,7 +100,7 @@ const ThreatActorsGroup = () => {
         numberOfElements={numberOfElements}
         handleChangeView={helpers.handleChangeView}
         additionalHeaderButtons={[
-          <Security key="form-intake" needs={[KNOWLEDGE_KNUPDATE]}>
+          <Security key="form-intake" needs={[KNOWLEDGE_KNUPDATE, KNOWLEDGE_KNFORMINTAKE]} capabilitiesInDraft={[KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE]}>
             <StixCoreObjectForms entityType="Threat-Actor-Group" />
           </Security>,
         ]}
@@ -135,6 +139,13 @@ const ThreatActorsGroup = () => {
     const dataColumns = {
       name: {
         percentWidth: 15,
+        render: (data: { id: string; name: string; draftVersion?: unknown }) => (
+          <Stack direction="row" sx={{ alignItems: 'center', minWidth: 0, maxWidth: '100%' }}>
+            <Box sx={{ minWidth: 0 }}>{defaultRender(data.name, !!data.draftVersion)}</Box>
+            <OpenAevRowMark objectId={data.id} />
+            <OpenCrqRowMark objectId={data.id} />
+          </Stack>
+        ),
       },
       threat_actor_types: {
         label: 'Type',
@@ -169,7 +180,7 @@ const ThreatActorsGroup = () => {
             lineFragment={ThreatActorGroupCardFragment}
             exportContext={{ entity_type: 'Threat-Actor-Group' }}
             additionalHeaderButtons={[
-              <Security key="form-intake" needs={[KNOWLEDGE_KNUPDATE]}>
+              <Security key="form-intake" needs={[KNOWLEDGE_KNUPDATE, KNOWLEDGE_KNFORMINTAKE]} capabilitiesInDraft={[KNOWLEDGE_KNASKIMPORT, KNOWLEDGE_KNFORMINTAKE]}>
                 <StixCoreObjectForms entityType="Threat-Actor-Group" />
               </Security>,
             ]}

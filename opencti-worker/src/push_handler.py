@@ -38,6 +38,8 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
             ssl_verify=self.ssl_verify,
             provider="worker/" + __version__,
         )
+        # For sync queues, the queue id is the sync id.
+        self.api.sync_id = self.connector_id
 
     def send_bundle_to_specific_queue(
         self,
@@ -277,7 +279,9 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
             try:
                 self.bundles_global_counter.add(len(imported_items))
                 processing_delta = datetime.datetime.now() - start_processing
-                self.bundles_processing_time_gauge.record(processing_delta.seconds)
+                self.bundles_processing_time_gauge.record(
+                    processing_delta.total_seconds()
+                )
             except Exception as telemetry_ex:  # pylint: disable=broad-except
                 self.logger.error(
                     "Failed to record bundle processing telemetry",

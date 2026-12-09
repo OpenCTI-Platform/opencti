@@ -28,6 +28,7 @@ import { ThreatActorGroupCreationMutation, ThreatActorGroupCreationMutation$vari
 import CustomFileUploader from '../../common/files/CustomFileUploader';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import BulkTextModalButton from '../../../../components/fields/BulkTextField/BulkTextModalButton';
 import { splitMultilines } from '../../../../utils/String';
@@ -125,7 +126,7 @@ export const ThreatActorGroupCreationForm: FunctionComponent<
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<ThreatActorGroupCreationMutation>({
     commit,
@@ -226,7 +227,7 @@ export const ThreatActorGroupCreationForm: FunctionComponent<
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field

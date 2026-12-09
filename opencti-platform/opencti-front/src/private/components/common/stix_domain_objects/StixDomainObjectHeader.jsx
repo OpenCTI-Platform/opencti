@@ -12,7 +12,7 @@ import ListItem from '@mui/material/ListItem';
 import ListItemText from '@mui/material/ListItemText';
 import MenuItem from '@mui/material/MenuItem';
 import { Select, SelectContent, SelectItem, SelectLabel, SelectTrigger, SelectValue } from '@filigran/design-system';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { Field, Form, Formik } from 'formik';
 import * as R from 'ramda';
 import React, { useRef, useState } from 'react';
@@ -53,6 +53,8 @@ import StixCoreObjectMenuItemUnderEE from '../stix_core_objects/StixCoreObjectMe
 import StixCoreObjectQuickSubscription from '../stix_core_objects/StixCoreObjectQuickSubscription';
 import StixCoreObjectSharing from '../stix_core_objects/StixCoreObjectSharing';
 import StixCoreObjectSharingList from '../stix_core_objects/StixCoreObjectSharingList';
+import { XtmEmblem } from '../xtm/counterpart/core/XtmEmblem';
+import { xtmProductsFor } from '../xtm/counterpart/core/xtmProducts';
 import { stixCoreObjectQuickSubscriptionContentQuery } from '../stix_core_objects/stixCoreObjectTriggersUtils';
 
 export const stixDomainObjectMutation = graphql`
@@ -293,6 +295,9 @@ const StixDomainObjectHeader = (props) => {
     enableEnrollPlaybook,
     enableAuthorizedMembers,
     redirectToContent,
+    // id of an object the other XTM products can also hold: one icon-only emblem per product that
+    // holds this entity type (xtmProductsFor), the server reads its key and answers per product
+    xtmCounterpartId,
   } = props;
   const currentAccessRight = useGetCurrentUserAccessRight(stixDomainObject.currentUserAccessRight);
   const enableManageAuthorizedMembers = currentAccessRight.canManage && enableAuthorizedMembers;
@@ -520,6 +525,9 @@ const StixDomainObjectHeader = (props) => {
         }
         rightActions={(
           <>
+            {xtmCounterpartId && (
+              <XtmEmblem products={xtmProductsFor(stixDomainObject.entity_type ?? entityType)} objectId={xtmCounterpartId} />
+            )}
             {disableSharing !== true && (
               <StixCoreObjectSharing
                 elementId={stixDomainObject.id}
@@ -646,34 +654,33 @@ const StixDomainObjectHeader = (props) => {
                 getKey={(label) => label}
                 getLabel={(label) => label}
                 onTagCounterClick={handleToggleOpenAliases}
-                renderTag={(label) => (
-                  <Security
-                    needs={[KNOWLEDGE_KNUPDATE]}
+                renderTag={(label) => (isKnowledgeUpdater ? (
+                  <Tag
                     key={label}
-                    placeholder={<Tag label={label} />}
-                  >
-                    <Tag
-                      label={label}
-                      onDelete={
-                        enableReferences
-                          ? () => handleOpenCommitDelete(label)
-                          : () => deleteAlias(label)
-                      }
-                      maxWidth={150}
-                    />
-                  </Security>
-                )}
+                    label={label}
+                    onDelete={
+                      enableReferences
+                        ? () => handleOpenCommitDelete(label)
+                        : () => deleteAlias(label)
+                    }
+                    maxWidth={150}
+                  />
+                ) : (
+                  <Tag key={label} label={label} />
+                ))}
               >
-                <Button
-                  color="primary"
-                  aria-label="Alias"
-                  onClick={handleToggleOpenAliases}
-                  size="small"
-                  variant="tertiary"
-                  startIcon={openAlias ? <Close sx={{ fontSize: 16 }} /> : <Add sx={{ fontSize: 16 }} />}
-                >
-                  {t_i18n('add alias')}
-                </Button>
+                {isKnowledgeUpdater && (
+                  <Button
+                    color="primary"
+                    aria-label="Alias"
+                    onClick={handleToggleOpenAliases}
+                    size="small"
+                    variant="tertiary"
+                    startIcon={openAlias ? <Close sx={{ fontSize: 16 }} /> : <Add sx={{ fontSize: 16 }} />}
+                  >
+                    {t_i18n('add alias')}
+                  </Button>
+                )}
               </TagsOverflow>
             )}
           </>
@@ -697,53 +704,55 @@ const StixDomainObjectHeader = (props) => {
             transition: { onEntered: () => newAliasInputRef.current?.focus() },
           }}
         >
-          <Formik
-            initialValues={{ new_alias: '' }}
-            onSubmit={onSubmitAliasForm}
-            // References are only asked for in the commit dialog, so they are
-            // only required once it is open.
-            validationSchema={enableReferences && !isBypassEnforcedRef && openCommitCreate ? aliasValidation(t_i18n) : null}
-          >
-            {({ submitForm, isSubmitting, setFieldValue, values }) => (
-              <Form>
-                <label className="sr-only" htmlFor="dialog-new-alias-input">{t_i18n('New alias')}</label>
-                <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
-                  <Box sx={{ flex: 1 }}>
-                    <Field
-                      id="dialog-new-alias-input"
-                      component={TextField}
-                      variant="outlined"
-                      name="new_alias"
-                      fullWidth={true}
-                      innerRef={(node) => {
-                        newAliasInputRef.current = node;
-                      }}
-                      placeholder={t_i18n('New alias')}
-                      onChange={handleChangeNewAlias}
-                      value={newAlias}
-                    />
+          {isKnowledgeUpdater && (
+            <Formik
+              initialValues={{ new_alias: '' }}
+              onSubmit={onSubmitAliasForm}
+              // References are only asked for in the commit dialog, so they are
+              // only required once it is open.
+              validationSchema={enableReferences && !isBypassEnforcedRef && openCommitCreate ? aliasValidation(t_i18n) : null}
+            >
+              {({ submitForm, isSubmitting, setFieldValue, values }) => (
+                <Form>
+                  <label className="sr-only" htmlFor="dialog-new-alias-input">{t_i18n('New alias')}</label>
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
+                    <Box sx={{ flex: 1 }}>
+                      <Field
+                        id="dialog-new-alias-input"
+                        component={TextField}
+                        variant="outlined"
+                        name="new_alias"
+                        fullWidth={true}
+                        innerRef={(node) => {
+                          newAliasInputRef.current = node;
+                        }}
+                        placeholder={t_i18n('New alias')}
+                        onChange={handleChangeNewAlias}
+                        value={newAlias}
+                      />
+                    </Box>
+                    {/* Not disabled while empty (an empty submit is a no-op): the
+                        field is cleared on submit, which would disable the focused
+                        button and drop the focus to <body>. */}
+                    <Button type="submit">
+                      {t_i18n('Add')}
+                    </Button>
                   </Box>
-                  {/* Not disabled while empty (an empty submit is a no-op): the
-                      field is cleared on submit, which would disable the focused
-                      button and drop the focus to <body>. */}
-                  <Button type="submit">
-                    {t_i18n('Add')}
-                  </Button>
-                </Box>
-                {enableReferences && (
-                  <CommitMessage
-                    handleClose={handleCloseCommitCreate}
-                    open={openCommitCreate}
-                    submitForm={submitForm}
-                    disabled={isSubmitting}
-                    setFieldValue={setFieldValue}
-                    values={values.references}
-                    id={stixDomainObject.id}
-                  />
-                )}
-              </Form>
-            )}
-          </Formik>
+                  {enableReferences && (
+                    <CommitMessage
+                      handleClose={handleCloseCommitCreate}
+                      open={openCommitCreate}
+                      submitForm={submitForm}
+                      disabled={isSubmitting}
+                      setFieldValue={setFieldValue}
+                      values={values.references}
+                      id={stixDomainObject.id}
+                    />
+                  )}
+                </Form>
+              )}
+            </Formik>
+          )}
 
           <List>
             {R.propOr(
@@ -756,7 +765,7 @@ const StixDomainObjectHeader = (props) => {
                   key={label}
                   disableGutters={true}
                   dense={true}
-                  secondaryAction={(
+                  secondaryAction={isKnowledgeUpdater && (
                     <IconButton
                       edge="end"
                       aria-label="delete"

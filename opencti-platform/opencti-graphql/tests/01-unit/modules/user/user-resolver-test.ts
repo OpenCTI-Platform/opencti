@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import userResolvers from '../../../../src/modules/user/user-resolver';
+import { findUserLoginHistory } from '../../../../src/modules/user/user-login-history';
 import { ENTITY_TYPE_USER } from '../../../../src/modules/user/user-types';
 import { ENTITY_TYPE_GROUP } from '../../../../src/schema/internalObject';
 
@@ -8,6 +9,11 @@ type FieldResolver<R> = (parent: unknown, args: unknown, context: unknown, info:
 const resolveField = <R>(resolver: unknown, parent: unknown, context: unknown = {}): R => {
   return (resolver as FieldResolver<R>)(parent, {}, context, {});
 };
+
+vi.mock('../../../../src/modules/user/user-login-history', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../src/modules/user/user-login-history')>()),
+  findUserLoginHistory: vi.fn(async () => []),
+}));
 
 const meUserResolvers = userResolvers.MeUser as Record<string, unknown>;
 const memberResolvers = userResolvers.Member as Record<string, unknown>;
@@ -18,6 +24,8 @@ describe('User resolvers', () => {
     it('should fall back on defaults when preferences are not set', () => {
       expect(resolveField(meUserResolvers.language, {})).toEqual('auto');
       expect(resolveField(meUserResolvers.unit_system, {})).toEqual('auto');
+      expect(resolveField(meUserResolvers.date_format, {})).toEqual('auto');
+      expect(resolveField(meUserResolvers.time_format, {})).toEqual('auto');
       expect(resolveField(meUserResolvers.submenu_show_icons, {})).toEqual(false);
       expect(resolveField(meUserResolvers.submenu_auto_collapse, {})).toEqual(true);
       expect(resolveField(meUserResolvers.monochrome_labels, {})).toEqual(false);
@@ -27,10 +35,25 @@ describe('User resolvers', () => {
     it('should expose the stored preferences when they are set', () => {
       expect(resolveField(meUserResolvers.language, { language: 'fr-fr' })).toEqual('fr-fr');
       expect(resolveField(meUserResolvers.unit_system, { unit_system: 'Metric' })).toEqual('Metric');
+      expect(resolveField(meUserResolvers.date_format, { date_format: 'iso' })).toEqual('iso');
+      expect(resolveField(meUserResolvers.time_format, { time_format: 'seconds' })).toEqual('seconds');
       expect(resolveField(meUserResolvers.submenu_show_icons, { submenu_show_icons: true })).toEqual(true);
       expect(resolveField(meUserResolvers.submenu_auto_collapse, { submenu_auto_collapse: false })).toEqual(false);
       expect(resolveField(meUserResolvers.monochrome_labels, { monochrome_labels: true })).toEqual(true);
       expect(resolveField(meUserResolvers.unsubscribed_news_feed_types, { unsubscribed_news_feed_types: ['alert'] })).toEqual(['alert']);
+    });
+  });
+
+  describe('MeUser login history', () => {
+    it('should read the logins of the authenticated user, never of the resolved user', async () => {
+      // A mutation such as otpUserDeactivation(id) resolves a MeUser of another user (B):
+      // the login history must still be the one of the caller (A)
+      const caller = { id: 'user-a' };
+      const resolvedUser = { id: 'user-b', entity_type: ENTITY_TYPE_USER };
+      const context = { user: caller };
+      await resolveField(meUserResolvers.login_history, resolvedUser, context);
+      expect(findUserLoginHistory).toHaveBeenCalledTimes(1);
+      expect(findUserLoginHistory).toHaveBeenCalledWith(context, caller);
     });
   });
 

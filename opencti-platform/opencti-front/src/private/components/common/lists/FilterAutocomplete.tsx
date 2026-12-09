@@ -1,6 +1,6 @@
 import React, { Dispatch, FunctionComponent, SyntheticEvent, useState } from 'react';
 import { Combobox, ComboboxContent, ComboboxControls, ComboboxField, ComboboxInput, ComboboxLabel, ComboboxTrigger } from '@filigran/design-system';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import ItemIcon from '../../../../components/ItemIcon';
 import { useFormatter } from '../../../../components/i18n';
 import useSearchEntities from '../../../../utils/filters/useSearchEntities';
@@ -21,6 +21,7 @@ export interface FilterOptionValue extends FilterOption {
   type: string;
   parentTypes?: string[];
   group?: string;
+  ranked?: boolean; // found by a search ranked by relevance (see rankOptions)
 }
 
 export interface FilterAutocompleteInputValue {

@@ -6,8 +6,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { KeyboardArrowRightOutlined } from '@mui/icons-material';
 import Skeleton from '@mui/material/Skeleton';
-import makeStyles from '@mui/styles/makeStyles';
-import { Theme } from '@mui/material/styles';
+import { styled } from '@mui/material/styles';
 import { SystemLine_node$key } from '@components/entities/systems/__generated__/SystemLine_node.graphql';
 import { DraftChip } from '@components/common/draft/DraftChip';
 import { ListItemButton } from '@mui/material';
@@ -17,23 +16,12 @@ import ItemIcon from '../../../../components/ItemIcon';
 import { DataColumns } from '../../../../components/list_lines';
 import { HandleAddFilter } from '../../../../utils/hooks/useLocalStorage';
 import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
+import ItemOpenVocab from '../../../../components/ItemOpenVocab';
+import XtmOneRowMark from '../../common/xtm/counterpart/xtmone/XtmOneRowMark';
+import OpenAevRowMark from '../../common/xtm/counterpart/openaev/OpenAevRowMark';
+import OpenCrqRowMark from '../../common/xtm/counterpart/opencrq/OpenCrqRowMark';
 
-// Deprecated - https://mui.com/system/styles/basics/
-// Do not use it for new code.
-const useStyles = makeStyles<Theme>((theme) => ({
-  item: {
-    paddingLeft: 10,
-    height: 50,
-  },
-  itemIcon: {
-    color: theme.palette.primary.main,
-  },
-  bodyItem: bodyItemStyle,
-  goIcon: {
-    position: 'absolute',
-    right: -10,
-  },
-}));
+const BodyItem = styled('div')(bodyItemStyle);
 
 interface SystemLineProps {
   node: SystemLine_node$key;
@@ -47,6 +35,8 @@ const systemLineFragment = graphql`
           name
           created
           modified
+          x_opencti_criticality
+          x_opencti_environment
           draftVersion {
               draft_id
               draft_operation
@@ -71,31 +61,43 @@ export const SystemLine: FunctionComponent<SystemLineProps> = ({
   node,
   onLabelClick,
 }) => {
-  const classes = useStyles();
-  const { fd } = useFormatter();
+  const { ftd } = useFormatter();
   const data = useFragment(systemLineFragment, node);
   return (
     <ListItemButton
-      classes={{ root: classes.item }}
+      sx={{ paddingLeft: '10px', height: 50 }}
       divider={true}
       component={Link}
       to={`/dashboard/entities/systems/${data.id}`}
     >
-      <ListItemIcon classes={{ root: classes.itemIcon }}>
+      <ListItemIcon sx={{ color: 'primary.main' }}>
         <ItemIcon type="System" />
       </ListItemIcon>
       <ListItemText
         primary={(
           <div>
-            <div
-              className={classes.bodyItem}
+            <BodyItem
               style={{ width: dataColumns.name.width }}
             >
-              {data.name}
-              {data.draftVersion && (<DraftChip />)}
-            </div>
-            <div
-              className={classes.bodyItem}
+              <span style={{ display: 'inline-flex', alignItems: 'center', maxWidth: '100%', overflow: 'hidden' }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>{data.name}</span>
+                {data.draftVersion && (<DraftChip />)}
+                <XtmOneRowMark objectId={data.id} />
+                <OpenAevRowMark objectId={data.id} />
+                <OpenCrqRowMark objectId={data.id} />
+              </span>
+            </BodyItem>
+            <BodyItem
+              style={{ width: dataColumns.x_opencti_criticality.width }}
+            >
+              <ItemOpenVocab displayMode="chip" humanLabel={true} type="system_criticality_ov" value={data.x_opencti_criticality} />
+            </BodyItem>
+            <BodyItem
+              style={{ width: dataColumns.x_opencti_environment.width }}
+            >
+              <ItemOpenVocab displayMode="chip" humanLabel={true} type="system_environment_ov" value={data.x_opencti_environment} />
+            </BodyItem>
+            <BodyItem
               style={{ width: dataColumns.objectLabel.width }}
             >
               <StixCoreObjectLabels
@@ -103,23 +105,21 @@ export const SystemLine: FunctionComponent<SystemLineProps> = ({
                 labels={data.objectLabel}
                 onClick={onLabelClick.bind(this)}
               />
-            </div>
-            <div
-              className={classes.bodyItem}
+            </BodyItem>
+            <BodyItem
               style={{ width: dataColumns.created.width }}
             >
-              {fd(data.created)}
-            </div>
-            <div
-              className={classes.bodyItem}
+              {ftd(data.created)}
+            </BodyItem>
+            <BodyItem
               style={{ width: dataColumns.modified.width }}
             >
-              {fd(data.modified)}
-            </div>
+              {ftd(data.modified)}
+            </BodyItem>
           </div>
         )}
       />
-      <ListItemIcon classes={{ root: classes.goIcon }}>
+      <ListItemIcon sx={{ position: 'absolute', right: -10 }}>
         <KeyboardArrowRightOutlined />
       </ListItemIcon>
     </ListItemButton>
@@ -131,10 +131,9 @@ export const SystemLineDummy = ({
 }: {
   dataColumns: DataColumns;
 }) => {
-  const classes = useStyles();
   return (
-    <ListItem classes={{ root: classes.item }} divider={true}>
-      <ListItemIcon classes={{ root: classes.itemIcon }}>
+    <ListItem sx={{ paddingLeft: '10px', height: 50 }} divider={true}>
+      <ListItemIcon sx={{ color: 'primary.main' }}>
         <Skeleton
           animation="wave"
           variant="circular"
@@ -145,8 +144,7 @@ export const SystemLineDummy = ({
       <ListItemText
         primary={(
           <div>
-            <div
-              className={classes.bodyItem}
+            <BodyItem
               style={{ width: dataColumns.name.width }}
             >
               <Skeleton
@@ -155,9 +153,8 @@ export const SystemLineDummy = ({
                 width="90%"
                 height="100%"
               />
-            </div>
-            <div
-              className={classes.bodyItem}
+            </BodyItem>
+            <BodyItem
               style={{ width: dataColumns.objectLabel.width }}
             >
               <Skeleton
@@ -166,9 +163,18 @@ export const SystemLineDummy = ({
                 width="90%"
                 height="100%"
               />
-            </div>
-            <div
-              className={classes.bodyItem}
+            </BodyItem>
+            <BodyItem
+              style={{ width: dataColumns.x_opencti_criticality.width }}
+            >
+              <Skeleton animation="wave" variant="rectangular" width="80%" height="100%" />
+            </BodyItem>
+            <BodyItem
+              style={{ width: dataColumns.x_opencti_environment.width }}
+            >
+              <Skeleton animation="wave" variant="rectangular" width="80%" height="100%" />
+            </BodyItem>
+            <BodyItem
               style={{ width: dataColumns.created.width }}
             >
               <Skeleton
@@ -177,9 +183,8 @@ export const SystemLineDummy = ({
                 width={140}
                 height="100%"
               />
-            </div>
-            <div
-              className={classes.bodyItem}
+            </BodyItem>
+            <BodyItem
               style={{ width: dataColumns.modified.width }}
             >
               <Skeleton
@@ -188,11 +193,11 @@ export const SystemLineDummy = ({
                 width={140}
                 height="100%"
               />
-            </div>
+            </BodyItem>
           </div>
         )}
       />
-      <ListItemIcon classes={{ root: classes.goIcon }}>
+      <ListItemIcon sx={{ position: 'absolute', right: -10 }}>
         <KeyboardArrowRightOutlined />
       </ListItemIcon>
     </ListItem>

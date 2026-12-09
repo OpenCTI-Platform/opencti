@@ -31,11 +31,17 @@ import { READ_DATA_INDICES } from '../database/utils';
 import { internalFindByIds } from '../database/middleware-loader';
 import { getEnterpriseEditionInfo, IS_LTS_PLATFORM } from '../modules/settings/licensing';
 import { isRequestAccessEnabled } from '../modules/requestAccess/requestAccess-domain';
-import { CguStatus, PlatformType } from '../generated/graphql';
+import { CguStatus, DateFormat, PlatformType, TimeFormat } from '../generated/graphql';
 import { getEntityMetricsConfiguration } from '../modules/metrics/metrics-utils';
 import { isEmailRewriteAllowed, smtpConfiguredEmail } from '../database/smtp';
 import { isAuthenticationForcedFromEnv } from '../modules/authenticationProvider/providers-configuration';
 import { updateCertAuth, updateHeaderAuth, updateLocalAuth } from '../domain/setting-auth';
+import { readPasswordHistoryCount } from '../modules/user/user-password-history';
+import { LOCAL_AUTH_LOCKOUT_DEFAULTS } from '../domain/local-auth-lockout-defaults';
+import { isApiBasicAuthEnabled } from '../modules/user/user-basic-auth';
+import { readXtmHubTokenFor } from '../utils/settings.helper';
+import { getSessionMaxLifetime } from '../database/session';
+import { readLoginHistoryCount } from '../modules/user/user-login-history';
 
 const settingsResolvers = {
   Query: {
@@ -51,6 +57,7 @@ const settingsResolvers = {
     platform_type: () => (IS_LTS_PLATFORM ? PlatformType.Lts : PlatformType.Standard),
     platform_session_idle_timeout: () => Number(nconf.get('app:session_idle_timeout')),
     platform_session_timeout: () => Number(nconf.get('app:session_timeout')),
+    platform_session_max_lifetime: () => getSessionMaxLifetime(),
     platform_organization: (settings, __, context) => findById(context, context.user, settings.platform_organization),
     platform_critical_alerts: (_, __, context) => getCriticalAlerts(context, context.user),
     platform_protected_sensitive_config: (_, __, context) => getProtectedSensitiveConfig(context, context.user),
@@ -58,7 +65,9 @@ const settingsResolvers = {
     platform_ip_whitelist_enabled: (settings) => settings.platform_ip_whitelist_enabled ?? false,
     platform_ip_whitelist_exclusions: (settings, __, context) => internalFindByIds(context, context.user, settings.platform_ip_whitelist_exclusion_ids),
     otp_mandatory: (settings) => settings.otp_mandatory ?? false,
+    platform_login_history_count: (settings) => readLoginHistoryCount(settings),
     platform_email: (settings) => smtpConfiguredEmail(settings),
+    xtm_hub_token: (settings, __, context) => readXtmHubTokenFor(context.user, settings),
     platform_email_configurable: () => isEmailRewriteAllowed(),
     password_policy_min_length: (settings) => settings.password_policy_min_length ?? 0,
     password_policy_max_length: (settings) => settings.password_policy_max_length ?? 0,
@@ -68,14 +77,22 @@ const settingsResolvers = {
     password_policy_min_lowercase: (settings) => settings.password_policy_min_lowercase ?? 0,
     password_policy_min_uppercase: (settings) => settings.password_policy_min_uppercase ?? 0,
     password_policy_validity_days: (settings) => settings.password_policy_validity_days ?? 0,
+    password_policy_history_count: (settings) => readPasswordHistoryCount(settings),
+    // Each lockout field falls back to its default when the settings hold none
+    ...Object.fromEntries(Object.entries(LOCAL_AUTH_LOCKOUT_DEFAULTS).map(([key, defaultValue]) => [key, (settings) => settings[key] ?? defaultValue])),
+    api_basic_auth_enabled: (settings) => isApiBasicAuthEnabled(settings),
     editContext: (settings) => fetchEditContext(settings.id),
     platform_messages: (settings, _, context) => getMessagesFilteredByRecipients(context.user, settings),
     messages_administration: (settings) => JSON.parse(settings.platform_messages ?? '[]'),
     platform_enterprise_edition: (settings) => getEnterpriseEditionInfo(settings),
     request_access_enabled: (_, __, context) => isRequestAccessEnabled(context, context.user),
+    platform_date_format: (settings) => settings.platform_date_format ?? DateFormat.Auto,
+    platform_time_format: (settings) => settings.platform_time_format ?? TimeFormat.Auto,
     platform_ai_enabled: (settings) => settings.platform_ai_enabled ?? true,
     platform_notifier_auto_trigger_assignee: (settings) => settings.platform_notifier_auto_trigger_assignee ?? true,
     filigran_chatbot_ai_cgu_status: (settings) => settings.filigran_chatbot_ai_cgu_status ?? CguStatus.Pending,
+    // No default: an existing platform has no status, so the wizard never opens by itself
+    platform_bootstrap_status: (settings) => (['pending', 'completed'].includes(settings.platform_bootstrap_status) ? settings.platform_bootstrap_status : null),
     platform_https_enabled: () => !!(nconf.get('app:https_cert:key') && nconf.get('app:https_cert:crt')),
     caller_ip: (_, __, context) => context.req?.ip ?? null,
     metrics_definition: () => getEntityMetricsConfiguration(),
@@ -98,6 +115,10 @@ const settingsResolvers = {
         size: meta.contentLength ?? 0,
       };
     },
+  },
+  PublicSettings: {
+    // Read by the login page: 0 whenever the rule is off, so no screen shows it
+    password_policy_history_count: (settings) => readPasswordHistoryCount(settings),
   },
   AppInfo: {
     memory: getMemoryStatistics(),

@@ -5,6 +5,8 @@ import uuid
 
 from stix2.canonicalization.Canonicalize import canonicalize
 
+from pycti.utils.opencti_stix2_utils import build_custom_field_values_input
+
 
 class SecurityCoverageResult:
     """Main SecurityCoverageResult class for OpenCTI
@@ -57,6 +59,7 @@ class SecurityCoverageResult:
                 field_id
                 field_name
                 int_value
+                float_value
                 string_value
                 boolean_value
                 date_value
@@ -262,6 +265,8 @@ class SecurityCoverageResult:
         :type objectMarking: list
         :param objectLabel: (optional) list of label IDs
         :type objectLabel: list
+        :param objectOrganization: (optional) list of organization IDs the result is shared with
+        :type objectOrganization: list
         :param externalReferences: (optional) list of external reference IDs
         :type externalReferences: list
         :param external_uri: (optional) external URI
@@ -278,8 +283,8 @@ class SecurityCoverageResult:
         :type files: list
         :param filesMarkings: (optional) list of lists of marking definition IDs for each file
         :type filesMarkings: list
-        :param custom_properties: (optional) list of custom field name/value inputs
-        :type custom_properties: list
+        :param custom_field_values: (optional) list of custom field name/value inputs
+        :type custom_field_values: list
         :return: Security Coverage Result object
         :rtype: dict or None
         """
@@ -289,6 +294,7 @@ class SecurityCoverageResult:
         created_by = kwargs.get("createdBy", None)
         object_marking = kwargs.get("objectMarking", None)
         object_label = kwargs.get("objectLabel", None)
+        granted_refs = kwargs.get("objectOrganization", None)
         result_of = kwargs.get("resultOf", None)
         external_references = kwargs.get("externalReferences", None)
         external_uri = kwargs.get("external_uri", None)
@@ -301,7 +307,11 @@ class SecurityCoverageResult:
         files_markings = kwargs.get("filesMarkings", None)
         no_trigger_import = kwargs.get("noTriggerImport", None)
         embedded = kwargs.get("embedded", None)
-        custom_properties = kwargs.get("custom_properties", None)
+        custom_field_values = build_custom_field_values_input(
+            kwargs.get("custom_field_values", None),
+            kwargs.get("custom_properties", None),
+            self.opencti.app_logger,
+        )
 
         if result_of is not None:
             self.opencti.app_logger.info(
@@ -327,6 +337,7 @@ class SecurityCoverageResult:
                         "createdBy": created_by,
                         "objectMarking": object_marking,
                         "objectLabel": object_label,
+                        "objectOrganization": granted_refs,
                         "resultOf": result_of,
                         "external_uri": external_uri,
                         "externalReferences": external_references,
@@ -339,7 +350,7 @@ class SecurityCoverageResult:
                         "filesMarkings": files_markings,
                         "noTriggerImport": no_trigger_import,
                         "embedded": embedded,
-                        "customFieldValues": custom_properties,
+                        "customFieldValues": custom_field_values,
                     }
                 },
             )
@@ -439,11 +450,16 @@ class SecurityCoverageResult:
                     if "x_opencti_stix_ids" in stix_object
                     else None
                 ),
+                objectOrganization=(
+                    stix_object["x_opencti_granted_refs"]
+                    if "x_opencti_granted_refs" in stix_object
+                    else None
+                ),
                 files=extras.get("files"),
                 filesMarkings=extras.get("filesMarkings"),
                 noTriggerImport=extras.get("noTriggerImport", None),
                 embedded=extras.get("embedded", None),
-                custom_properties=extras.get("custom_properties", None),
+                custom_field_values=extras.get("custom_field_values", None),
             )
         else:
             self.opencti.app_logger.error(

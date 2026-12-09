@@ -25,6 +25,7 @@ import type {
 } from '@components/common/stix_core_objects/__generated__/StixCoreObjectContentFilesUploadStixCoreObjectMutation.graphql';
 import { stixCoreObjectContentFilesUploadStixCoreObjectMutation } from './StixCoreObjectContentFiles';
 import { stixCoreObjectMappableContentFieldPatchMutation } from './StixCoreObjectMappableContent';
+import { isContainerWithContent } from './StixCoreObjectContentFileUtils';
 import FilesNativeField from '../form/FilesNativeField';
 import { useFormatter } from '../../../../components/i18n';
 import ResponseDialog, { type ResponseAgentAction } from '../../../../utils/ai/ResponseDialog';
@@ -50,8 +51,6 @@ interface StixCoreObjectAskAiProps {
   optionsOpen: boolean;
   handleCloseOptions: () => void;
 }
-
-const isContainerWithContent = (type: string) => ['Report', 'Grouping', 'Case-Incident', 'Case-Rfi', 'Case-Rft'].includes(type);
 
 const stixCoreObjectAskAIContainerReportMutation = graphql`
   mutation StixCoreObjectAskAIContainerReportMutation($id: ID!, $containerId: String!, $paragraphs: Int, $tone: Tone, $format: Format, $language: String) {
@@ -128,7 +127,8 @@ const StixCoreObjectAskAI: FunctionComponent<StixCoreObjectAskAiProps> = ({
   const handleCloseAskAI = () => {
     setContent('');
     setDisplayAskAI(false);
-    // An agent-mode dialog is unmounted on close: the next generation starts
+    // The dialog is unmounted on close, which ends its subscription. An
+    // agent-mode dialog also drops its bus id: the next generation starts
     // from a fresh agent selection instead of re-running the previous one.
     if (agentMode) setBusId(null);
   };
@@ -210,7 +210,7 @@ const StixCoreObjectAskAI: FunctionComponent<StixCoreObjectAskAiProps> = ({
 
   const handleCancelDestination = () => {
     setAcceptedResult(null);
-    // An agent-mode dialog was unmounted on accept; only the legacy one reopens.
+    // An agent-mode dialog dropped its bus id on accept; only the legacy one reopens.
     if (busId) setDisplayAskAI(true);
   };
 
@@ -440,7 +440,7 @@ const StixCoreObjectAskAI: FunctionComponent<StixCoreObjectAskAiProps> = ({
           </Button>
         </DialogActions>
       </Dialog>
-      {busId && (
+      {busId && displayAskAI && (
         <ResponseDialog
           key={busId}
           id={busId}

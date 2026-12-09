@@ -26,8 +26,9 @@ import {
 } from '../../schema/stixCyberObservable';
 import { unshiftAll } from '../../utils/arrayUtil';
 import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
+import { flattenCustomFieldValuesForStix } from '../customField/custom-field-stix-utils';
 import { convertTypeToStixType } from '../../database/stix-2-1-converter';
-import { isStixMatchFilterGroup } from '../../utils/filtering/filtering-stix/stix-filtering';
+import { isStixMatchFilterGroup, validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { addDecayRuleCreationCount } from '../../manager/telemetryManager';
 
 const DECAY_FACTOR: number = 3.0;
@@ -39,7 +40,7 @@ export interface DecayChartData {
 export interface DecayModel {
   decay_lifetime: number; // in days
   decay_pound: number; // can be changed in other model when feature is ready.
-  decay_points: number[]; // reactions points
+  decay_points?: number[]; // reactions points, optional in the schema
   decay_revoke_score: number; // revoked when score is <= 20
 }
 
@@ -89,7 +90,23 @@ export const findDecayRulePaginated = (context: AuthContext, user: AuthUser, arg
   return pageEntitiesConnection<BasicStoreEntityDecayRule>(context, user, [ENTITY_TYPE_DECAY_RULE], args);
 };
 
+/**
+ * The decay rules and their exclusions select an indicator with stix filtering, at its creation (checkDecayRules):
+ * their filters are validated as such when saved, a key stix filtering does not support would make the creation fail.
+ */
+export const validateDecayFilters = async (context: AuthContext, user: AuthUser, filters?: string | null) => {
+  if (!filters) return; // no filters: the rule applies to every indicator
+  const filterGroup = JSON.parse(filters);
+  // An empty group is validated too: its format is checked when matching, as the format of any other group
+  if (filterGroup) {
+    await validateFilterGroupForStixMatch(context, user, filterGroup);
+  }
+};
+
 export const addDecayRule = async (context: AuthContext, user: AuthUser, input: DecayRuleAddInput, builtIn?: boolean) => {
+  if (!builtIn) {
+    await validateDecayFilters(context, user, input.decay_filters);
+  }
   const defaultOps = {
     created_at: now(),
     updated_at: now(),
@@ -124,6 +141,12 @@ export const fieldPatchDecayRule = async (context: AuthContext, user: AuthUser, 
   }
   if (decayRule.built_in) {
     throw FunctionalError(`Cannot update built-in decay rule ${id}`);
+  }
+
+  // When the key is repeated, the last decay_filters edit is the one stored: it is the one validated
+  const decayFiltersInput = finalInput.findLast((editInput) => editInput.key === 'decay_filters');
+  if (decayFiltersInput) {
+    await validateDecayFilters(context, user, decayFiltersInput.value[0]);
   }
 
   const decayPointsInput = finalInput.find((editInput) => editInput.key === 'decay_points');
@@ -395,6 +418,7 @@ export const checkDecayRules = async (context: AuthContext, user: AuthUser, reso
       [STIX_EXT_OCTI]: {
         main_observable_type: resolvedIndicator.x_opencti_main_observable_type,
         creator_ids: [user.internal_id],
+        ...flattenCustomFieldValuesForStix(resolvedIndicator.custom_field_values),
       },
     },
   } as ResolvedDecayRule;

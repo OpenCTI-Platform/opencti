@@ -12,8 +12,10 @@ import stylistic from '@stylistic/eslint-plugin';
 import jsxA11y from 'eslint-plugin-jsx-a11y';
 
 export default defineConfig([
-  // Build and tool output is already named once, in `.gitignore`.
-  includeIgnoreFile(fileURLToPath(new URL('.gitignore', import.meta.url))),
+  includeIgnoreFile(
+    [fileURLToPath(new URL('../../.gitignore', import.meta.url)), fileURLToPath(new URL('.gitignore', import.meta.url))],
+    { gitignoreResolution: true },
+  ),
 
   {
     ignores: [
@@ -134,6 +136,8 @@ export default defineConfig([
       '@stylistic/jsx-curly-newline': 'off',
       '@stylistic/jsx-one-expression-per-line': 'off',
       '@stylistic/multiline-ternary': 'off',
+      // Added to the recommended config in @stylistic v6; it reports about 900 errors in this workspace.
+      '@stylistic/list-style': 'off',
       '@stylistic/brace-style': ['error', '1tbs'],
       '@stylistic/arrow-parens': ['error', 'always'],
       '@stylistic/space-before-blocks': 'error',
@@ -141,10 +145,11 @@ export default defineConfig([
       '@stylistic/quotes': ['error', 'single', { avoidEscape: true }],
       '@stylistic/member-delimiter-style': ['error', { singleline: { requireLast: false } }],
       '@stylistic/semi': ['error', 'always'],
-      'custom-rules/classes-rule': 1,
       'custom-rules/no-deprecated-components': 'warn',
       'custom-rules/no-fragment-ref-anchor': 'error',
       'custom-rules/no-replaced-components': 'error',
+      'custom-rules/no-subscription-effect-without-deps': 'error',
+      'custom-rules/no-subscription-in-constructor': 'error',
       'no-restricted-syntax': 0,
       'react/no-unused-prop-types': 0,
       'react/prop-types': 0,
@@ -207,6 +212,86 @@ export default defineConfig([
       ],
       'react/jsx-closing-bracket-location': 'error',
       'react/react-in-jsx-scope': 'off',
+    },
+  },
+
+  // Pickers go through the wrappers of `components/common/input/picker`, which own the section
+  // selection (#19228). Their types stay importable.
+  {
+    files: ['src/**/*.{js,jsx,ts,tsx}'],
+    ignores: ['src/components/common/input/picker/**'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': ['error', {
+        patterns: [{
+          regex: '^@mui/x-date-pickers(/(DatePicker|DateTimePicker|TimePicker))?$',
+          importNames: ['DatePicker', 'DateTimePicker', 'TimePicker'],
+          allowTypeImports: true,
+          message: 'Use the wrappers of components/common/input/picker, which own the section selection (#19228).',
+        }],
+      }],
+    },
+  },
+
+  // `*.entries.ts(x)` files are imported eagerly by the pages search (import.meta.glob), so any
+  // component or module-heavy import in them drags that code into the main bundle. Whitelist only.
+  {
+    files: ['**/*.entries.{ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              // Regex, not gitignore globs: a glob cannot re-include a path whose parent dir is matched.
+              regex: '^(?!(react|mdi-material-ui|@mui/icons-material|@filigran/design-system|(\\.{1,2}/)+utils/hooks/capabilities)$)',
+              allowTypeImports: true,
+              message: '*.entries.ts(x) are eagerly loaded by the pages search: only type imports, capability constants (utils/hooks/capabilities) and icons are allowed.',
+            },
+            {
+              // The design system is already in the main bundle (left bar): only its Icon component is allowed here.
+              regex: '^@filigran/design-system$',
+              allowImportNames: ['Icon'],
+              allowTypeImports: true,
+              message: '*.entries.ts(x) are eagerly loaded by the pages search: only the Icon component of @filigran/design-system is allowed.',
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // A route reads its capabilities from its menu entry, through `EntryGuard`. A literal `needs={[...]}` on a route
+  // is a second copy of these capabilities: it would silently drift from the left bar and the pages search.
+  {
+    files: [
+      'src/private/components/settings/Root.tsx',
+      'src/private/components/settings/{accesses,activity,customization,vocabularies}/Root.tsx',
+      'src/private/components/data/Root.tsx',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "JSXElement[openingElement.name.name='Route'] JSXAttribute[name.name='needs'] > JSXExpressionContainer > ArrayExpression",
+        message: 'Use EntryGuard: a route reads its capabilities from its menu entry, not from a copy.',
+      }],
+    },
+  },
+
+  // MUI only renders the `<Name>Icon` test ids in dev: CI runs the e2e on the built front, where they do not exist.
+  // Covers getByTestId with a string, template or regex argument, and data-testid in any selector string.
+  // A test id held in a variable still gets through.
+  {
+    files: ['tests_e2e/**'],
+    rules: {
+      'no-restricted-syntax': ['error', ...[
+        "CallExpression[callee.property.name='getByTestId'] > Literal[value=/Icon$/]",
+        "CallExpression[callee.property.name='getByTestId'] > Literal[regex.pattern=/Icon\\$?$/]",
+        "CallExpression[callee.property.name='getByTestId'] > TemplateLiteral > TemplateElement:last-child[value.raw=/Icon$/]",
+        'Literal[value=/data-testid[~|^$*]?=.?[A-Za-z]*Icon\\b/]',
+        'TemplateElement[value.raw=/data-testid[~|^$*]?=.?[A-Za-z]*Icon\\b/]',
+      ].map((selector) => ({
+        selector,
+        message: 'MUI icon test ids only exist in dev. Select by role or accessible name instead.',
+      }))],
     },
   },
 

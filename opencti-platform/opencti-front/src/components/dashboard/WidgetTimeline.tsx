@@ -14,12 +14,13 @@ import { itemColor } from '../../utils/Colors';
 import { useFormatter } from '../i18n';
 import FieldOrEmpty from '../FieldOrEmpty';
 import Card from '../common/card/Card';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { Theme } from '../Theme';
 
 interface WidgetTimelineProps {
+  // label: accessible name of the link, defaults to the entity name; set it when the link targets something else.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  data: { value: any; link?: string }[];
+  data: { value: any; link?: string; label?: string }[];
   dateAttribute?: string;
 }
 
@@ -37,7 +38,7 @@ const WidgetTimeline = ({ data, dateAttribute = 'created_at' }: WidgetTimelinePr
       }}
     >
       <Timeline position="alternate">
-        {data.map(({ value, link }, index) => {
+        {data.map(({ value, link, label }, index) => {
           return (
             <TimelineItem key={`${value.id}-${index}`}>
               <TimelineOppositeContent
@@ -52,7 +53,7 @@ const WidgetTimeline = ({ data, dateAttribute = 'created_at' }: WidgetTimelinePr
               </TimelineOppositeContent>
               <TimelineSeparator>
                 {link ? (
-                  <Link to={link}>
+                  <Link to={link} aria-label={label ?? getMainRepresentative(value)}>
                     <TimelineDot
                       sx={{ borderColor: itemColor(value.entity_type) }}
                       variant="outlined"

@@ -1,14 +1,21 @@
 import { environment, getStoppingState, logApp, setStoppingState } from './config/conf';
-import platformInit, { checkFeatureFlags } from './initialization';
+import platformInit, { checkAuthenticationSecurity, checkFeatureFlags, checkGraphqlSecurity, checkHttpSecurity, checkTlsVerification } from './initialization';
+import { checkOutboundRequests } from './utils/internal-destination';
 import cacheManager from './manager/cacheManager';
 import { shutdownRedisClients } from './database/redis';
 import { shutdownModules, startModules } from './managers';
 import { initLockFork } from './lock/master-lock';
 import { checkSystemDependencies } from './boot-utils';
+import { checkDefaultCredentials } from './config/default-credentials';
+import { getSessionMaxLifetime } from './database/session';
+import { checkSmtpSecurity } from './database/smtp';
+import { checkPublicSharingsWithoutUser } from './modules/dataSharing/dataSharing-utils';
+import { executionContext } from './utils/access';
 import { startLivenessServer, stopLivenessServer } from './http/httpLiveness';
 import { startEngineHealthMonitor, stopEngineHealthMonitor } from './database/engine-monitoring';
 import { startPlatformHealthMonitor, stopPlatformHealthMonitor } from './telemetry/platformHealthMetrics';
 import { shutdownSafeEjsPool } from './utils/safeEjs.pool';
+import { shutdownJsonPathPool } from './utils/jsonPath.client';
 
 // region platform start and stop
 // Track the in-flight startup so a shutdown signal received while the platform is still
@@ -35,6 +42,28 @@ const doPlatformStart = async () => {
       throw livenessError;
     }
     checkFeatureFlags();
+    checkTlsVerification();
+    checkGraphqlSecurity();
+    checkHttpSecurity();
+    checkAuthenticationSecurity();
+    try {
+      checkDefaultCredentials();
+    } catch (credentialsError) {
+      logApp.error('[OPENCTI] Default credentials check failed', { cause: credentialsError });
+      throw credentialsError;
+    }
+    try {
+      checkOutboundRequests();
+    } catch (outboundRequestsError) {
+      logApp.error('[OPENCTI] Outbound requests configuration is invalid', { cause: outboundRequestsError });
+      throw outboundRequestsError;
+    }
+    try {
+      getSessionMaxLifetime();
+    } catch (sessionConfigurationError) {
+      logApp.error('[OPENCTI] Session configuration is invalid', { cause: sessionConfigurationError });
+      throw sessionConfigurationError;
+    }
     // Check all dependencies access
     try {
       await checkSystemDependencies();
@@ -62,6 +91,14 @@ const doPlatformStart = async () => {
     } catch (platformError) {
       logApp.error('[OPENCTI] Platform default initialization failed', { cause: platformError });
       throw platformError;
+    }
+    // Needs the settings in cache, to read the SMTP configuration stored in the database
+    await checkSmtpSecurity();
+    // Needs the platform initialized, to list the public collections stored in the database
+    try {
+      await checkPublicSharingsWithoutUser(executionContext('public_sharing_check'));
+    } catch (publicSharingError) {
+      logApp.error('[OPENCTI] Public collections check failed', { cause: publicSharingError });
     }
     // Start the platform health monitoring before the API so /health can answer from collected state
     try {
@@ -98,6 +135,8 @@ export const platformStop = async () => {
   await shutdownModules();
   // Shutdown the safe-ejs worker pool
   await shutdownSafeEjsPool();
+  // Shutdown the JSONPath worker pool
+  await shutdownJsonPathPool();
   // Shutdown the redis clients
   shutdownRedisClients();
   logApp.info(`[OPENCTI] Platform stopped ${new Date().getTime() - stopTime} ms`);

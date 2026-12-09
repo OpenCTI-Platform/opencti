@@ -1,8 +1,8 @@
 import { graphql, loadQuery, useFragment, usePreloadedQuery } from 'react-relay';
 import ListItemText from '@mui/material/ListItemText';
 import React from 'react';
-import makeStyles from '@mui/styles/makeStyles';
-import Chip from '@mui/material/Chip';
+import { styled } from '@mui/material/styles';
+import Tag from '@common/tag/Tag';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItem from '@mui/material/ListItem';
 import { Tooltip } from '@mui/material';
@@ -21,21 +21,7 @@ import { copyToClipboard } from '../../../../utils/utils';
 import ItemIcon from '../../../../components/ItemIcon';
 import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
 
-// Deprecated - https://mui.com/system/styles/basics/
-// Do not use it for new code.
-const useStyles = makeStyles({
-  bodyItem: bodyItemStyle,
-  item: {
-    paddingLeft: 10,
-    height: 50,
-  },
-  chipInList: {
-    fontSize: 12,
-    height: 20,
-    maxWidth: 120,
-    display: 'table-cell',
-  },
-});
+const BodyItem = styled('div')(bodyItemStyle);
 
 const publicStreamLinesFragment = graphql`
   fragment PublicStreamLines_node on StreamCollection {
@@ -88,11 +74,10 @@ const dataColumns: DataColumns = {
     label: 'Status',
     width: '20%',
     isSortable: false,
-    render: (node, { t, classes }) => (
-      <Chip
-        classes={{ root: classes.chipInList }}
-        color={node.stream_live ? 'success' : 'error'}
-        variant="outlined"
+    render: (node, { t }) => (
+      <Tag
+        maxWidth={120}
+        severity={node.stream_live ? 'low' : 'critical'}
         label={t(node.stream_live ? 'Started' : 'Stopped')}
       />
     ),
@@ -100,7 +85,6 @@ const dataColumns: DataColumns = {
 };
 
 const PublicStreamLine = ({ node }: { node: PublicStreamLines_node$key }) => {
-  const classes = useStyles();
   const { t_i18n } = useFormatter();
   const stream = useFragment(publicStreamLinesFragment, node);
   const browseClick = () => {
@@ -111,7 +95,10 @@ const PublicStreamLine = ({ node }: { node: PublicStreamLines_node$key }) => {
   };
   return (
     <ListItem
-      classes={{ root: classes.item }}
+      sx={{
+        paddingLeft: '10px',
+        height: 50,
+      }}
       color="primary"
       divider={true}
       secondaryAction={(
@@ -150,13 +137,12 @@ const PublicStreamLine = ({ node }: { node: PublicStreamLines_node$key }) => {
         primary={(
           <div>
             {Object.values(dataColumns).map((value) => (
-              <div
+              <BodyItem
                 key={value.label}
-                className={classes.bodyItem}
                 style={{ width: value.width }}
               >
-                {value.render?.(stream, { t: t_i18n, classes })}
-              </div>
+                {value.render?.(stream, { t: t_i18n })}
+              </BodyItem>
             ))}
           </div>
         )}

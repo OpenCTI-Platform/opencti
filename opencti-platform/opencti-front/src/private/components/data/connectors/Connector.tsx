@@ -1,6 +1,6 @@
 import ConnectorPopover from '@components/data/connectors/ConnectorPopover';
-import ConnectorStatusChip from '@components/data/connectors/ConnectorStatusChip';
-import IngestionHealthChip from '@components/data/connectors/IngestionHealthChip';
+import IntegrationStatusChip from '@components/data/connectors/IntegrationStatusChip';
+import ConnectorHealthAlerts from '@components/data/connectors/ConnectorHealthAlerts';
 import ManagedConnectorEdition from '@components/data/connectors/ManagedConnectorEdition';
 import UpdateIcon from '@mui/icons-material/Update';
 import Alert from '@mui/material/Alert';
@@ -12,12 +12,12 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import Tooltip from '@mui/material/Tooltip';
 import Grid from '@mui/material/Grid';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { InformationOutline } from 'mdi-material-ui';
 import { Link } from 'react-router';
 import { interval } from 'rxjs';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { useFormatter } from '../../../../components/i18n';
 import ItemBoolean from '../../../../components/ItemBoolean';
 import ItemCopy from '../../../../components/ItemCopy';
@@ -40,7 +40,6 @@ import useGranted, { MODULES_MODMANAGE, SETTINGS_SETACCESSES } from '../../../..
 import useHelper from '../../../../utils/hooks/useHelper';
 import Security from '../../../../utils/Security';
 import { FIVE_SECONDS, formatUptime } from '../../../../utils/Time';
-import Filters from '../../common/lists/Filters';
 import { Connector_connector$data } from './__generated__/Connector_connector.graphql';
 import { ConnectorUpdateStatusMutation } from './__generated__/ConnectorUpdateStatusMutation.graphql';
 import { ConnectorUpdateTriggerMutation, EditInput } from './__generated__/ConnectorUpdateTriggerMutation.graphql';
@@ -337,15 +336,6 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
               </Grid>
               <Grid size={6}>
                 <Label>
-                  {t_i18n('Automatic trigger')}
-                </Label>
-                <ItemBoolean
-                  status={connectorTriggerStatus.status}
-                  label={connectorTriggerStatus.label}
-                />
-              </Grid>
-              <Grid size={connectorFiltersEnabled ? 6 : 12}>
-                <Label>
                   {t_i18n('Scope')}
                 </Label>
                 <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
@@ -357,8 +347,17 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
                   ))}
                 </Box>
               </Grid>
+              <Grid size={12}>
+                <Label>
+                  {t_i18n('Automatic trigger')}
+                </Label>
+                <ItemBoolean
+                  status={connectorTriggerStatus.status}
+                  label={connectorTriggerStatus.label}
+                />
+              </Grid>
               {connectorFiltersEnabled && (
-                <Grid size={6}>
+                <Grid size={12}>
                   <Label action={(
                     <Tooltip
                       title={t_i18n('Trigger filters can be used to trigger automatically this connector on entities matching the filters and scope.')}
@@ -369,30 +368,14 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
                   >
                     {t_i18n('Trigger filters')}
                   </Label>
-                  <Box sx={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: theme.spacing(1),
-                    marginBottom: theme.spacing(1),
-                  }}
-                  >
-                    <Filters
-                      availableFilterKeys={connectorAvailableFilterKeys}
-                      helpers={helpers}
-                      searchContext={filtersSearchContext}
-                    />
-                  </Box>
-                  {filters && (
-                    <Box sx={{ overflow: 'hidden' }} key="filter-icon-button-container">
-                      <FilterIconButton
-                        key="connector-filter-icon-button"
-                        filters={filters}
-                        helpers={helpers}
-                        searchContext={filtersSearchContext}
-                        entityTypes={connectorFiltersScope}
-                      />
-                    </Box>
-                  )}
+                  <FiltersWithIconButton
+                    filters={filters}
+                    helpers={helpers}
+                    availableFilterKeys={connectorAvailableFilterKeys}
+                    keepDeletedCustomFieldFilters
+                    searchContext={filtersSearchContext}
+                    entityTypes={connectorFiltersScope}
+                  />
                 </Grid>
               )}
               <Security needs={[SETTINGS_SETACCESSES]}>
@@ -759,6 +742,7 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
     );
   }, [connector.manager_connector_logs, theme, t_i18n]);
 
+  const connectorStatus = computeConnectorStatus(connector);
   const managedConnectorDisplayName = (() => {
     if (!connector.is_managed) {
       return connector.name;
@@ -992,8 +976,7 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
                 </span>
               </Tooltip>
               <div style={{ display: 'flex', flexShrink: 0, gap: theme.spacing(1) }}>
-                <ConnectorStatusChip connector={connector} />
-                <IngestionHealthChip ingestionHealth={connector.ingestionHealth} />
+                <IntegrationStatusChip status={connectorStatus.integrationStatus} />
               </div>
             </TitleMainEntity>
           </Box>
@@ -1014,7 +997,7 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
               />
               {connector.is_managed && (
                 <Button
-                  disabled={computeConnectorStatus(connector).processing}
+                  disabled={connectorStatus.processing}
                   color={connector.manager_current_status === 'started' ? 'error' : 'primary'}
                   onClick={() => commitUpdateStatus({
                     variables: {
@@ -1033,6 +1016,8 @@ const ConnectorComponent: FunctionComponent<ConnectorComponentProps> = ({ connec
           </Security>
         </div>
       </div>
+
+      <ConnectorHealthAlerts ingestionHealth={connector.ingestionHealth} />
 
       <Tabs value={tabValue} onValueChange={setTabValue}>
         <TabsList className="mb-6">
@@ -1090,7 +1075,7 @@ const Connector = createRefetchContainer(
         connector_user_id
         is_managed
         ingestionHealth {
-          ...IngestionHealthChip_ingestionHealth
+          ...ConnectorHealthAlerts_ingestionHealth
         }
         manager_contract_configuration {
           key

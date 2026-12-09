@@ -14,12 +14,11 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import React, { useRef, useState, useEffect } from 'react';
-import makeStyles from '@mui/styles/makeStyles';
+import { styled } from '@mui/material/styles';
 import FormControlLabel from '@mui/material/FormControlLabel';
 import Alert from '@mui/material/Alert';
 import { CSVLink } from 'react-csv';
 import { graphql } from 'react-relay';
-import type { Theme } from '../../../../../components/Theme';
 import ListLines from '../../../../../components/list_lines/ListLines';
 import { usePaginationLocalStorage } from '../../../../../utils/hooks/useLocalStorage';
 import useEntityToggle from '../../../../../utils/hooks/useEntityToggle';
@@ -29,6 +28,7 @@ import AuditLines, { AuditLinesQuery } from './AuditLines';
 import { AuditLine_node$data } from './__generated__/AuditLine_node.graphql';
 import { AuditLineDummy } from './AuditLine';
 import useAuth from '../../../../../utils/hooks/useAuth';
+import useHistoryFormatting from '../../../../../utils/hooks/useHistoryFormatting';
 import { useFormatter } from '../../../../../components/i18n';
 import { emptyFilterGroup } from '../../../../../utils/filters/filtersUtils';
 import { fetchQuery } from '../../../../../relay/environment';
@@ -37,14 +37,10 @@ import useGranted, { KNOWLEDGE, SETTINGS_SECURITYACTIVITY } from '../../../../..
 import useConnectedDocumentModifier from '../../../../../utils/hooks/useConnectedDocumentModifier';
 import { Checkbox } from '@filigran/design-system';
 
-// Deprecated - https://mui.com/system/styles/basics/
-// Do not use it for new code.
-const useStyles = makeStyles<Theme>(() => ({
-  container: {
-    margin: 0,
-    padding: '0 200px 50px 0',
-  },
-}));
+const Container = styled('div')({
+  margin: 0,
+  padding: '0 200px 50px 0',
+});
 
 const LOCAL_STORAGE_KEY = 'audit';
 
@@ -56,6 +52,9 @@ export const AuditCSVQuery = graphql`
     $orderBy: LogsOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
+    $tz: String
+    $locale: String
+    $unit_system: String
   ) {
     audits(
       search: $search
@@ -79,7 +78,7 @@ export const AuditCSVQuery = graphql`
             name
           }
           user_metadata
-          context_data {
+          context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
             entity_id
             entity_type
             entity_name
@@ -177,7 +176,6 @@ export const buildAuditCsvData = (nodes: Array<{ node: AuditCsvNode }>): AuditCs
 }));
 
 const Audit = () => {
-  const classes = useStyles();
   const csvLink = useRef<
   CSVLink & HTMLAnchorElement & { link: HTMLAnchorElement }
   >(null);
@@ -211,6 +209,8 @@ const Audit = () => {
     },
   );
   const { numberOfElements, filters, searchTerm, sortBy, orderAsc, types } = viewStorage;
+  // The messages are written in the user's time zone, language and unit system, which are not stored with the view.
+  const queryPaginationOptions = { ...paginationOptions, ...useHistoryFormatting() };
   const { selectedElements, deSelectedElements, selectAll, onToggleEntity } = useEntityToggle<AuditLine_node$data>(LOCAL_STORAGE_KEY);
   const dataColumns = {
     timestamp: {
@@ -241,7 +241,7 @@ const Audit = () => {
   };
   const queryRef = useQueryLoading<AuditLinesPaginationQuery>(
     AuditLinesQuery,
-    paginationOptions,
+    queryPaginationOptions,
   );
   useEffect(() => {
     if (!loading && hasPageRendered.current) {
@@ -251,7 +251,7 @@ const Audit = () => {
   }, [loading]);
   const handleExportCsv = async () => {
     setLoading(true);
-    await fetchQuery(AuditCSVQuery, { ...paginationOptions, first: 5000 })
+    await fetchQuery(AuditCSVQuery, { ...queryPaginationOptions, first: 5000 })
       .toPromise()
       .then((result) => {
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -286,7 +286,7 @@ const Audit = () => {
     </div>
   ) : <></>;
   return (
-    <div className={classes.container} data-testid="audit-page">
+    <Container data-testid="audit-page">
       <Breadcrumbs elements={[
         { label: t_i18n('Settings') },
         { label: t_i18n('Activity') },
@@ -335,7 +335,7 @@ const Audit = () => {
           >
             <AuditLines
               queryRef={queryRef}
-              paginationOptions={paginationOptions}
+              paginationOptions={queryPaginationOptions}
               dataColumns={dataColumns}
               onLabelClick={storageHelpers.handleAddFilter}
               selectedElements={selectedElements}
@@ -348,7 +348,7 @@ const Audit = () => {
         )}
       </ListLines>
       <CSVLink filename={`${t_i18n('Audit logs')}.csv`} ref={csvLink} data={data} />
-    </div>
+    </Container>
   );
 };
 

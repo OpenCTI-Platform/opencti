@@ -1,7 +1,7 @@
 import React from 'react';
 import Tooltip from '@mui/material/Tooltip';
 import CircularProgress from '@mui/material/CircularProgress';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { useFormatter } from './i18n';
 import Tag from '@common/tag/Tag';
 import type { Theme } from './Theme';
@@ -31,7 +31,7 @@ const ItemBoolean = ({
       return (
         <Tag
           label={label}
-          color={reverse ? theme.palette.error.main : theme.palette.success.main}
+          severity={reverse ? 'critical' : 'low'}
           labelTextTransform={labelTextTransform}
         />
       );
@@ -68,7 +68,7 @@ const ItemBoolean = ({
     return (
       <Tag
         label={label}
-        color={reverse ? theme.palette.success.main : theme.palette.error.main}
+        severity={reverse ? 'low' : 'critical'}
         labelTextTransform={labelTextTransform}
       />
     );

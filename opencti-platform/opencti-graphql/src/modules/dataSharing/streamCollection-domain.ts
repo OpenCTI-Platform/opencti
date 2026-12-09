@@ -4,14 +4,13 @@ import { pageEntitiesConnection, storeLoadById } from '../../database/middleware
 import { delEditContext, notify, setEditContext } from '../../database/redis';
 import { BUS_TOPICS } from '../../config/conf';
 import { FunctionalError } from '../../config/errors';
-import { isUserHasCapability, MEMBER_ACCESS_RIGHT_VIEW, SETTINGS_SET_ACCESSES, SYSTEM_USER, TAXIIAPI_SETCOLLECTIONS } from '../../utils/access';
+import { isUserHasCapability, MEMBER_ACCESS_RIGHT_VIEW, SETTINGS_SET_ACCESSES, SYSTEM_USER, TAXIIAPI, TAXIIAPI_SETCOLLECTIONS } from '../../utils/access';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { addFilter } from '../../utils/filtering/filtering-utils';
 import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { validateFilterGroupForStreamOriginMatch } from '../../utils/filtering/filtering-stream-origin/stream-origin-filtering';
 import { authorizedMembers } from '../../schema/attribute-definition';
-import { TAXIIAPI } from '../user/user-domain';
-import { validatePublicUserId } from './dataSharing-utils';
+import { assertSingleSharingInputs, isPublicUserMissingAfterEdit, validatePublicUserId } from './dataSharing-utils';
 import { getConsumersForCollection, getLocalConsumerMetrics } from '../../graphql/streamConsumerRegistry';
 import { fetchStreamInfo } from '../../database/stream/stream-handler';
 import { computeProcessingLagMetrics } from '../../utils/consumer-metrics';
@@ -87,17 +86,14 @@ export const streamCollectionEditField = async (context: AuthContext, user: Auth
   if (input.some((item) => publicFields.includes(item.key)) && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
     throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to modify public stream collection settings');
   }
+  assertSingleSharingInputs(ENTITY_TYPE_STREAM_COLLECTION, input);
   const publicUserIdItem = input.find((item) => item.key === 'stream_public_user_id');
   if (publicUserIdItem?.value?.[0]) {
     await validatePublicUserId(context, publicUserIdItem.value[0]);
   }
-  const settingPublicTrue = input.find((item) => item.key === 'stream_public' && item.value?.[0] === 'true');
-  if (settingPublicTrue) {
-    const existingCollection = await findById(context, user, collectionId);
-    const effectiveUserId = publicUserIdItem?.value?.[0] ?? existingCollection?.stream_public_user_id;
-    if (!effectiveUserId) {
-      throw FunctionalError('A user must be configured when the stream collection is public');
-    }
+  // A public collection needs a public user: when it is made public, and when its public user is cleared
+  if (await isPublicUserMissingAfterEdit(ENTITY_TYPE_STREAM_COLLECTION, input, () => findById(context, user, collectionId))) {
+    throw FunctionalError('A user must be configured when the stream collection is public');
   }
   const finalInput = input.map(({ key, value }) => {
     const item = { key, value };

@@ -1,8 +1,8 @@
 import { graphql, loadQuery, useFragment, usePreloadedQuery } from 'react-relay';
 import ListItemText from '@mui/material/ListItemText';
 import React from 'react';
-import makeStyles from '@mui/styles/makeStyles';
-import Chip from '@mui/material/Chip';
+import { styled } from '@mui/material/styles';
+import Tag from '@common/tag/Tag';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItem from '@mui/material/ListItem';
 import { Tooltip } from '@mui/material';
@@ -17,26 +17,11 @@ import ListLines from '../../../../components/list_lines/ListLines';
 import ListLinesContent from '../../../../components/list_lines/ListLinesContent';
 import { DataColumns } from '../../../../components/list_lines';
 import { useFormatter } from '../../../../components/i18n';
-import type { Theme } from '../../../../components/Theme';
 import { copyToClipboard } from '../../../../utils/utils';
 import ItemIcon from '../../../../components/ItemIcon';
 import { bodyItemStyle } from '../../../../components/list_lines/listLineStyles';
 
-// Deprecated - https://mui.com/system/styles/basics/
-// Do not use it for new code.
-const useStyles = makeStyles<Theme>(() => ({
-  bodyItem: bodyItemStyle,
-  item: {
-    paddingLeft: 10,
-    height: 50,
-  },
-  chipInList: {
-    fontSize: 12,
-    height: 20,
-    maxWidth: 120,
-    display: 'table-cell',
-  },
-}));
+const BodyItem = styled('div')(bodyItemStyle);
 
 const publicTaxiiLinesFragment = graphql`
   fragment PublicTaxiiLines_node on TaxiiCollection {
@@ -88,11 +73,10 @@ const dataColumns: DataColumns = {
     label: 'Status',
     width: '20%',
     isSortable: false,
-    render: (node, { t, classes }) => (
-      <Chip
-        classes={{ root: classes.chipInList }}
-        color="success"
-        variant="outlined"
+    render: (node, { t }) => (
+      <Tag
+        maxWidth={120}
+        severity="low"
         label={t('Started')}
       />
     ),
@@ -100,7 +84,6 @@ const dataColumns: DataColumns = {
 };
 
 const PublicTaxiiLine = ({ node }: { node: PublicTaxiiLines_node$key }) => {
-  const classes = useStyles();
   const { t_i18n } = useFormatter();
   const collection = useFragment(publicTaxiiLinesFragment, node);
   const browseClick = () => {
@@ -114,7 +97,10 @@ const PublicTaxiiLine = ({ node }: { node: PublicTaxiiLines_node$key }) => {
   };
   return (
     <ListItem
-      classes={{ root: classes.item }}
+      sx={{
+        paddingLeft: '10px',
+        height: 50,
+      }}
       color="primary"
       divider={true}
       secondaryAction={(
@@ -140,20 +126,19 @@ const PublicTaxiiLine = ({ node }: { node: PublicTaxiiLines_node$key }) => {
         </>
       )}
     >
-      <ListItemIcon classes={{ root: classes.itemIcon }}>
+      <ListItemIcon>
         <ItemIcon type="taxiicollection" />
       </ListItemIcon>
       <ListItemText
         primary={(
           <div>
             {Object.values(dataColumns).map((value) => (
-              <div
+              <BodyItem
                 key={value.label}
-                className={classes.bodyItem}
                 style={{ width: value.width }}
               >
-                {value.render?.(collection, { t: t_i18n, classes })}
-              </div>
+                {value.render?.(collection, { t: t_i18n })}
+              </BodyItem>
             ))}
           </div>
         )}

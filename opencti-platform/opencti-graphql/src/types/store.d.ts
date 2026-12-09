@@ -124,6 +124,7 @@ interface BasicStoreBase extends BasicStoreIdentifier {
   i_aliases_ids?: Array<string>;
   x_opencti_stix_ids?: Array<StixId>;
   x_opencti_workflow_id?: string;
+  x_opencti_closing_reason?: string;
   creator_id?: string | string[];
   type?: string;
   draft_ids?: string[];
@@ -257,7 +258,7 @@ interface BasicStoreRelation extends StoreRawRelation {
   toRole: string;
   toType: string;
   toName: string;
-  coverage: Array<{ name: string; score: number }>;
+  coverage_information?: Array<{ coverage_name: string; coverage_score: number }>;
 }
 
 interface StoreRelation extends BasicStoreRelation, StoreCommon {
@@ -339,6 +340,14 @@ interface BasicStoreEntity extends BasicStoreCommon {
   x_opencti_main_observable_type: string;
   x_opencti_lastname: string;
   x_opencti_firstname: string;
+  // System asset fields
+  x_opencti_system_category: string;
+  x_opencti_system_subcategory: string;
+  x_opencti_internet_facing: string;
+  x_opencti_criticality: string;
+  x_opencti_environment: string;
+  x_opencti_owner: string;
+  x_opencti_platform: string;
   x_opencti_inferences: Array<StoreRule> | undefined;
   // internal
   i_relation: BasicStoreRelation; // internal related relation for refs
@@ -408,6 +417,7 @@ interface BasicStoreEntity extends BasicStoreCommon {
     field_id: string;
     field_name: string;
     int_value?: number;
+    float_value?: number;
     string_value?: string;
     boolean_value?: boolean;
     date_value?: string;
@@ -532,6 +542,7 @@ interface BasicStoreCyberObservable extends BasicStoreCommon {
   comment: string;
   // custom
   x_opencti_product: string;
+  x_opencti_purl: string;
   // date
   attribute_date: Date;
   ctime: Date;

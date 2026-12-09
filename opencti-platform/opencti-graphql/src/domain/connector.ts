@@ -8,8 +8,8 @@ import { FunctionalError, ValidationError } from '../config/errors';
 import { elLoadById } from '../database/engine';
 import { isEmptyField, READ_INDEX_HISTORY } from '../database/utils';
 import { OPENCTI_NAMESPACE } from '../schema/general';
-import { SYSTEM_USER } from '../utils/access';
-import { delEditContext, notify, redisGetWork, setEditContext } from '../database/redis';
+import { isPublicDashboardUser, SYSTEM_USER } from '../utils/access';
+import { delEditContext, notify, redisDeleteIngestionLogHistory, redisGetWork, setEditContext } from '../database/redis';
 import { internalLoadById, pageEntitiesConnection, storeLoadById } from '../database/middleware-loader';
 import { completeContextDataForEntity, publishUserAction, type UserImportActionContextData } from '../listener/UserActionListener';
 import type { AuthContext, AuthUser } from '../types/user';
@@ -48,6 +48,9 @@ const MINIMAL_SYNCHRONIZER_COMPATIBLE_VERSION = '6.9.6';
 
 // region works
 export const connectorForWork = async (context: AuthContext, user: AuthUser, id: string) => {
+  if (isPublicDashboardUser(user)) {
+    return null;
+  }
   const work = await elLoadById<Work>(context, user, id, { type: ENTITY_TYPE_WORK, indices: READ_INDEX_HISTORY });
   if (work) return connector(context, user, work.connector_id);
   return null;
@@ -153,7 +156,7 @@ export const fetchRemoteStreams = async (context: AuthContext, user: AuthUser, i
   `;
 
     const headers = !isEmptyField(token) ? { authorization: `Bearer ${token}` } : undefined;
-    const httpClientOptions: GetHttpClient = { headers, rejectUnauthorized: ssl_verify ?? false, responseType: 'json' };
+    const httpClientOptions: GetHttpClient = { headers, rejectUnauthorized: ssl_verify, responseType: 'json', feature: 'Synchronizer' };
     const httpClient = getHttpClient(httpClientOptions);
     const remoteUri = computeStreamRemoteUrl(uri);
     const { data } = await httpClient.post(remoteUri, { query });
@@ -285,6 +288,7 @@ export const syncEditField = async (context: AuthContext, user: AuthUser, syncId
 export const syncDelete = async (context: AuthContext, user: AuthUser, syncId: string) => {
   const deleted = await deleteElementById<StoreEntity>(context, user, syncId, ENTITY_TYPE_SYNC);
   await unregisterConnector(syncId);
+  await redisDeleteIngestionLogHistory(deleted.internal_id);
   await publishUserAction({
     user,
     event_type: 'mutation',

@@ -15,7 +15,6 @@ const item: DeployedIntegrationItem = {
   sectionKey: 'EXTERNAL_IMPORT',
   name: 'My connector',
   status: 'active',
-  statusLabel: 'Active',
   messagesCount: null,
   throughputRate: null,
   lastRunDate: null,
@@ -45,6 +44,17 @@ describe('DeployedIntegrationCard', () => {
     renderCard({ kind: 'csv', sectionKey: 'csv', updatedAt: '2026-02-01T00:00:00.000Z' });
     expect(screen.getByText('Modified')).toBeInTheDocument();
     expect(screen.queryByText('Last seen')).not.toBeInTheDocument();
+  });
+
+  it('shows the error observability of a connector only when its manifest says it is supported', () => {
+    const { unmount } = renderCard({ errorObservability: true });
+    expect(screen.getByTestId('error-observability-indicator')).toBeInTheDocument();
+    unmount();
+    const { unmount: unmountFalse } = renderCard({ errorObservability: false });
+    expect(screen.queryByTestId('error-observability-indicator')).not.toBeInTheDocument();
+    unmountFalse();
+    renderCard({ errorObservability: null });
+    expect(screen.queryByTestId('error-observability-indicator')).not.toBeInTheDocument();
   });
 
   it('shows no activity date without heartbeat nor modification date', () => {

@@ -11,6 +11,8 @@ vi.mock('../../../../src/utils/http-client', async (importOriginal) => {
   return { ...original, getHttpClient: vi.fn() };
 });
 
+vi.mock('../../../../src/config/uriDenyList', () => ({ uriDenyList: () => ['*.denied.example'] }));
+
 const buildIngestion = (overrides: Partial<BasicStoreEntityIngestionRss> = {}) => ({
   name: 'My feed',
   uri: 'https://feed.example.com/rss',
@@ -96,9 +98,16 @@ describe('ingestion-rss-utils', () => {
       expect(options.headers).toMatchObject({ 'User-Agent': expect.any(String) });
     });
 
-    it('should not verify SSL unless the feed asks for it', () => {
-      expect(rssHttpClientOptions(buildIngestion()).rejectUnauthorized).toBe(false);
+    it('should defer SSL verification to the global TLS default unless the feed sets it', () => {
+      expect(rssHttpClientOptions(buildIngestion()).rejectUnauthorized).toBeUndefined();
       expect(rssHttpClientOptions(buildIngestion({ ssl_verify: true })).rejectUnauthorized).toBe(true);
+      expect(rssHttpClientOptions(buildIngestion({ ssl_verify: false })).rejectUnauthorized).toBe(false);
+    });
+
+    it('should check redirect targets against the URI deny list', () => {
+      const { beforeRedirect } = rssHttpClientOptions(buildIngestion());
+      expect(() => beforeRedirect?.('http://feed.denied.example/rss')).toThrow('This URI is not allowed for ingestion.');
+      expect(() => beforeRedirect?.('https://mirror.example.com/rss')).not.toThrow();
     });
   });
 

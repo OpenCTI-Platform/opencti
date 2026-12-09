@@ -9,9 +9,12 @@ import {
   findFiltersFromKeys,
   formatFiltersInPirContext,
   getAvailableOperatorForFilter,
+  getFilterDefinitionFromFilterKeysMap,
+  isGenericNestedFilterDefinition,
   getEntityTypeThreeFirstLevelsFilterValues,
   getSelectedOptions,
   isDraftWorkspaceFilterGroup,
+  isFilterOnKey,
   isFilterGroupFormatCorrect,
   isFilterGroupNotEmpty,
   isRegardingOfFilterWarning,
@@ -33,7 +36,7 @@ import {
 import { createMockUserContext, testRenderHook } from '../tests/test-render';
 import { expectNoFrontendIds } from '../tests/filtersTestHelpers';
 import filterKeysSchema from '../tests/FilterUtilsConstants';
-import { FilterGroup } from './filtersHelpers-types';
+import { Filter, FilterGroup } from './filtersHelpers-types';
 import { FilterDefinition } from '../hooks/useAuth';
 
 describe('Filters utils', () => {
@@ -69,6 +72,13 @@ describe('Filters utils', () => {
       expect(removeEmptyFiltersFromList(filtersList)).toEqual([
         { key: 'entity_type', values: ['Report'] },
       ]);
+    });
+  });
+
+  describe('removeEmptyFiltersFromList: nested filters', () => {
+    it('keeps a nested filter whose sub-filters have no value: the backend ignores it', () => {
+      const nested = { key: 'coverage_information', operator: 'eq', values: [{ key: 'coverage_score', operator: 'lt', values: [] }] };
+      expect(removeEmptyFiltersFromList([nested])).toEqual([nested]);
     });
   });
 
@@ -1582,6 +1592,25 @@ describe('isDraftWorkspaceFilterGroup', () => {
     const filters: FilterGroup = { mode: 'and', filters: [{ key: 'entity_type', values: [{ id: 'DraftWorkspace' }] }], filterGroups: [] };
     expect(isDraftWorkspaceFilterGroup(filters)).toBe(true);
   });
+
+  it('should return true when the entity_type key is stored as a list', () => {
+    const filters = { mode: 'and', filters: [{ key: ['entity_type'], values: ['DraftWorkspace'] }], filterGroups: [] } as unknown as FilterGroup;
+    expect(isDraftWorkspaceFilterGroup(filters)).toBe(true);
+  });
+
+  it('should return false, without throwing, when the stored filters or values are missing', () => {
+    expect(isDraftWorkspaceFilterGroup({ mode: 'and', filterGroups: [] } as unknown as FilterGroup)).toBe(false);
+    expect(isDraftWorkspaceFilterGroup({ mode: 'and', filters: [{ key: 'entity_type' }], filterGroups: [] } as unknown as FilterGroup)).toBe(false);
+  });
+});
+
+describe('isFilterOnKey', () => {
+  it('should read a key stored as a string or as a list', () => {
+    expect(isFilterOnKey({ key: 'entity_type', values: [] }, 'entity_type')).toBe(true);
+    expect(isFilterOnKey({ key: ['entity_type'], values: [] } as unknown as Filter, 'entity_type')).toBe(true);
+    expect(isFilterOnKey({ key: ['objectLabel'], values: [] } as unknown as Filter, 'entity_type')).toBe(false);
+    expect(isFilterOnKey({ key: 'objectLabel', values: [] }, 'entity_type')).toBe(false);
+  });
 });
 
 describe('getStixFiltersDisplayedKeys', () => {
@@ -1617,6 +1646,14 @@ describe('useStixFilters', () => {
     expect(hook.result.current).toContain('x_opencti_ssvc_automatable');
     expect(hook.result.current).toContain('x_opencti_ssvc_technical_impact');
   });
+
+  it('should include the closing reason filter key', () => {
+    const { hook } = testRenderHook(
+      () => useStixFilters(),
+      { userContext: createMockUserContext({ settings: { platform_feature_flags: [] } }) },
+    );
+    expect(hook.result.current).toContain('x_opencti_closing_reason');
+  });
 });
 
 describe('getAvailableOperatorForFilter', () => {
@@ -1650,12 +1687,12 @@ describe('getAvailableOperatorForFilter', () => {
     });
 
     it('should allow the default operators on the subKeys of other filters', () => {
-      const filterDefinition = buildFilterDefinition({ filterKey: 'dynamic', type: 'nested' });
+      const filterDefinition = buildFilterDefinition({ filterKey: 'dynamic' });
       expect(getAvailableOperatorForFilter(filterDefinition, 'id')).toEqual(['eq', 'not_eq', 'nil', 'not_nil']);
     });
 
     it('should ignore the stix filtering option', () => {
-      const filterDefinition = buildFilterDefinition({ filterKey: 'dynamic', type: 'nested' });
+      const filterDefinition = buildFilterDefinition({ filterKey: 'dynamic' });
       expect(getAvailableOperatorForFilter(filterDefinition, 'id', { isStixFiltering: true }))
         .toEqual(['eq', 'not_eq', 'nil', 'not_nil']);
     });
@@ -1677,7 +1714,7 @@ describe('getAvailableOperatorForFilter', () => {
     });
 
     it('should return the numeric operators for integer and float filters', () => {
-      const numericOperators = ['gt', 'gte', 'lt', 'lte', 'eq', 'not_eq'];
+      const numericOperators = ['gt', 'gte', 'lt', 'lte', 'eq', 'not_eq', 'nil', 'not_nil'];
       ['integer', 'float'].forEach((type) => {
         const filterDefinition = buildFilterDefinition({ filterKey: 'confidence', type });
         expect(getAvailableOperatorForFilter(filterDefinition)).toEqual(numericOperators);
@@ -2527,5 +2564,37 @@ describe('getSelectedOptions with dashboard variable tokens', () => {
       { value: 'label-1', type: 'Label', parentTypes: [], group: 'Selected', label: 'APT', color: '#ff0000' },
       { value: token, type: 'deleted', parentTypes: [], group: 'Selected', label: 'deleted', color: undefined },
     ]);
+  });
+
+  describe('generic nested filter keys', () => {
+    const coverageDefinition: FilterDefinition = { filterKey: 'coverage_information', type: 'nested_attribute', label: 'Coverage', multiple: true, subEntityTypes: [], elementsForFilterValuesSearch: [], subFilters: [
+      { filterKey: 'coverage_name', type: 'vocabulary', label: 'Coverage name', multiple: false, subEntityTypes: [], elementsForFilterValuesSearch: ['coverage_ov'] },
+      { filterKey: 'coverage_score', type: 'float', label: 'Coverage score', multiple: false, subEntityTypes: [], elementsForFilterValuesSearch: [] },
+    ] };
+    it('recognizes a generic nested key by its type, not by its name', () => {
+      expect(isGenericNestedFilterDefinition(coverageDefinition)).toBe(true);
+      expect(isGenericNestedFilterDefinition({ ...coverageDefinition, type: 'nested' })).toBe(false);
+    });
+    it('gives the nested key itself eq, empty and not empty', () => {
+      expect(getAvailableOperatorForFilter(coverageDefinition)).toEqual(['eq', 'nil', 'not_nil']);
+      expect(getAvailableOperatorForFilter(coverageDefinition, undefined, { isStixFiltering: true }))
+        .toEqual(['eq', 'nil', 'not_nil', 'has_changed', 'not_has_changed']);
+    });
+    it('gives a sub-filter the operators of its own type, without empty / not empty', () => {
+      expect(getAvailableOperatorForFilter(coverageDefinition, 'coverage_name')).toEqual(['eq', 'not_eq']);
+      expect(getAvailableOperatorForFilter(coverageDefinition, 'coverage_score')).toEqual(['gt', 'gte', 'lt', 'lte', 'eq', 'not_eq']);
+    });
+    it('keeps the regardingOf operators', () => {
+      const regardingOf: FilterDefinition = { ...coverageDefinition, filterKey: 'regardingOf', type: 'nested', subFilters: [
+        { filterKey: 'relationship_type', type: 'string', label: 'Relationship type', multiple: true, subEntityTypes: [], elementsForFilterValuesSearch: [] },
+        { filterKey: 'id', type: 'id', label: 'Entity', multiple: true, subEntityTypes: [], elementsForFilterValuesSearch: [] },
+      ] };
+      expect(getAvailableOperatorForFilter(regardingOf, 'relationship_type')).toEqual(['eq', 'not_eq']);
+      expect(getAvailableOperatorForFilter(regardingOf, 'id')).toEqual([]);
+    });
+    it('finds a sub-filter definition from its parent key', () => {
+      const map = new Map([['coverage_information', coverageDefinition]]);
+      expect(getFilterDefinitionFromFilterKeysMap('coverage_name', map, 'coverage_information')?.type).toEqual('vocabulary');
+    });
   });
 });

@@ -4,12 +4,11 @@ import { LockOutlined, NoEncryptionOutlined } from '@mui/icons-material';
 import { ListItem, ListItemText, Stack, Switch } from '@mui/material';
 import Alert from '@mui/material/Alert';
 import Dialog from '@common/dialog/Dialog';
-import { useTheme } from '@mui/styles';
-import withStyles from '@mui/styles/withStyles';
+import { useTheme } from '@mui/material/styles';
 import { Field, Form, Formik } from 'formik';
 import * as PropTypes from 'prop-types';
 import qrcode from 'qrcode';
-import { compose, pick } from 'ramda';
+import { pick } from 'ramda';
 import { useEffect, useState } from 'react';
 import { createFragmentContainer, graphql } from 'react-relay';
 import { Link } from 'react-router';
@@ -27,6 +26,7 @@ import { fieldSpacingContainerStyle } from '../../../utils/field';
 import useConnectedDocumentModifier from '../../../utils/hooks/useConnectedDocumentModifier';
 import useGranted, { APIACCESS_USETOKEN, KNOWLEDGE } from '../../../utils/hooks/useGranted';
 import useHelper from '../../../utils/hooks/useHelper';
+import { PASSWORD_REUSED, passwordChangeErrorCode, passwordChangeErrorMessages, showPasswordFieldError } from '../../../utils/passwordChangeErrors';
 import NotifierField from '../common/form/NotifierField';
 import ObjectOrganizationField from '../common/form/ObjectOrganizationField';
 import PasswordPolicies from '../common/form/PasswordPolicies';
@@ -34,27 +34,11 @@ import HomeDashboardSettings from '../HomeDashboardSettings';
 import TokenCreationDrawer from './api_tokens/TokenCreationDrawer';
 import TokenList from './api_tokens/TokenList';
 import ProfileLocalStorage from './ProfileLocalStorage';
+import ProfileSearchShortcut from './ProfileSearchShortcut';
 import ProfileOverviewXtmOneMcp from './ProfileOverviewXtmOneMcp';
+import ProfileLoginHistory from './ProfileLoginHistory';
 import TextareaField from '../../../components/TextareaField';
-
-const styles = () => ({
-  container: {
-    width: 900,
-    margin: '0 auto',
-  },
-  paper: {
-    width: '100%',
-    margin: '0 auto',
-    marginBottom: 24,
-    padding: 20,
-    textAlign: 'left',
-    borderRadius: 4,
-    position: 'relative',
-  },
-  switchField: {
-    padding: '20px 0 0',
-  },
-});
+import { dateFormatOptions, timeFormatOptions } from '../../../utils/dateDisplay';
 
 const profileOverviewFieldPatch = graphql`
   mutation ProfileOverviewFieldPatchMutation(
@@ -105,6 +89,8 @@ const userValidation = (t) => Yup.object().shape({
   description: Yup.string().nullable(),
   otp_activated: Yup.boolean(),
   unit_system: Yup.string().nullable(),
+  date_format: Yup.string().nullable(),
+  time_format: Yup.string().nullable(),
   submenu_show_icons: Yup.boolean(),
   submenu_auto_collapse: Yup.boolean(),
   monochrome_labels: Yup.boolean(),
@@ -203,7 +189,7 @@ const OtpComponent = ({ closeFunction }) => (
 );
 
 const ProfileOverviewComponent = (props) => {
-  const { t, me, classes, about, settings, themes } = props;
+  const { t, me, about, settings, themes } = props;
   const { external, otp_activated: useOtp } = me;
   const { t_i18n } = useFormatter();
   const { isPlaygroundEnable } = useHelper();
@@ -225,6 +211,8 @@ const ProfileOverviewComponent = (props) => {
     'language',
     'otp_activated',
     'unit_system',
+    'date_format',
+    'time_format',
     'submenu_show_icons',
     'submenu_auto_collapse',
     'monochrome_labels',
@@ -254,7 +242,7 @@ const ProfileOverviewComponent = (props) => {
       .catch(() => false);
   };
 
-  const handleSubmitPasswords = (values, { setSubmitting, resetForm }) => {
+  const handleSubmitPasswords = (values, { setSubmitting, resetForm, setFieldValue, setFieldTouched, setFieldError }) => {
     const field = { key: 'password', value: values.password };
     commitMutation({
       mutation: profileOverviewFieldPatch,
@@ -267,6 +255,17 @@ const ProfileOverviewComponent = (props) => {
         setSubmitting(false);
         MESSAGING$.notifySuccess('The password has been updated');
         resetForm();
+      },
+      onError: (error) => {
+        if (passwordChangeErrorCode(error) === PASSWORD_REUSED) {
+          // The current password stays filled: only the new one has to change
+          showPasswordFieldError(
+            { setFieldValue, setFieldTouched, setFieldError },
+            passwordChangeErrorMessages(t_i18n)[PASSWORD_REUSED],
+            'password',
+            ['password', 'confirmation'],
+          );
+        }
       },
     });
   };
@@ -423,6 +422,30 @@ const ProfileOverviewComponent = (props) => {
                 <SelectItem value="Imperial">{t('Imperial')}</SelectItem>
                 <SelectItem value="Metric">{t('Metric')}</SelectItem>
               </Field>
+              <Field
+                component={SelectFieldFds}
+                variant="outlined"
+                name="date_format"
+                label={t('Date format in tables')}
+                fullWidth={true}
+                inputProps={{ name: 'date_format', id: 'date_format' }}
+                containerstyle={fieldSpacingContainerStyle}
+                onChange={handleSubmitField}
+              >
+                {dateFormatOptions(t, 'user').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+              </Field>
+              <Field
+                component={SelectFieldFds}
+                variant="outlined"
+                name="time_format"
+                label={t('Time in tables')}
+                fullWidth={true}
+                inputProps={{ name: 'time_format', id: 'time_format' }}
+                containerstyle={fieldSpacingContainerStyle}
+                onChange={handleSubmitField}
+              >
+                {timeFormatOptions(t, 'user').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
+              </Field>
               <ListItem style={{ padding: '20px 0 0 0' }}>
                 <ListItemText
                   primary={t('Show left navigation submenu icons')}
@@ -479,6 +502,7 @@ const ProfileOverviewComponent = (props) => {
             </Form>
           )}
         </Formik>
+        <ProfileSearchShortcut />
       </Card>
       {hasKnowledgeAccess ? (
         <Card title={t('Dashboard settings')}>
@@ -492,7 +516,7 @@ const ProfileOverviewComponent = (props) => {
               type="button"
               startIcon={<NoEncryptionOutlined />}
               onClick={disableOtp}
-              classes={{ root: classes.button }}
+              keepMui
               disabled={settings.otp_mandatory}
             >
               {t('Disable two-factor authentication')}
@@ -504,7 +528,7 @@ const ProfileOverviewComponent = (props) => {
               color="secondary"
               startIcon={<LockOutlined />}
               onClick={() => setDisplay2FA(true)}
-              classes={{ root: classes.button }}
+              keepMui
             >
               {t('Enable two-factor authentication')}
             </Button>
@@ -562,7 +586,7 @@ const ProfileOverviewComponent = (props) => {
                     type="button"
                     onClick={submitForm}
                     disabled={external || isSubmitting}
-                    classes={{ root: classes.button }}
+                    keepMui
                   >
                     {t('Update')}
                   </Button>
@@ -572,6 +596,7 @@ const ProfileOverviewComponent = (props) => {
           </Formik>
         )}
       </Card>
+      <ProfileLoginHistory me={me} settings={settings} />
       <Card title={t('API access')}>
         <div>
           <Label>{t('OpenCTI version')}</Label>
@@ -616,8 +641,6 @@ const ProfileOverviewComponent = (props) => {
 };
 
 ProfileOverviewComponent.propTypes = {
-  classes: PropTypes.object,
-  theme: PropTypes.object,
   t: PropTypes.func,
   me: PropTypes.object,
   about: PropTypes.object,
@@ -639,6 +662,8 @@ const ProfileOverview = createFragmentContainer(ProfileOverviewComponent, {
       otp_activated
       description
       unit_system
+      date_format
+      time_format
       submenu_show_icons
       submenu_auto_collapse
       monochrome_labels
@@ -655,6 +680,7 @@ const ProfileOverview = createFragmentContainer(ProfileOverviewComponent, {
         }
       }
       ...TokenList_node
+      ...ProfileLoginHistory_me
     }
   `,
   about: graphql`
@@ -666,8 +692,9 @@ const ProfileOverview = createFragmentContainer(ProfileOverviewComponent, {
     fragment ProfileOverview_settings on Settings {
       otp_mandatory
       platform_notifier_auto_trigger_assignee
+      ...ProfileLoginHistory_settings
     }
   `,
 });
 
-export default compose(inject18n, withStyles(styles))(ProfileOverview);
+export default inject18n(ProfileOverview);

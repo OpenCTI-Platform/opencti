@@ -5,6 +5,7 @@ import type { ConfidenceLevel, UserSession } from '../../generated/graphql';
 import type { NestedObjectAttribute } from '../../schema/attribute-definition';
 
 export const ENTITY_TYPE_USER = 'User';
+export const AVAILABLE_LANGUAGES = ['auto', 'es-es', 'fr-fr', 'ja-jp', 'zh-cn', 'en-us', 'de-de', 'ko-kr', 'ru-ru', 'it-it'];
 
 export const apiTokens: NestedObjectAttribute = {
   name: 'api_tokens',
@@ -23,6 +24,8 @@ export const apiTokens: NestedObjectAttribute = {
     { name: 'masked_token', label: 'Masked Token', type: 'string', format: 'short', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
     { name: 'created_at', label: 'Created at', type: 'date', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
     { name: 'expires_at', label: 'Expires at', type: 'date', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
+    { name: 'managed_by_type', label: 'Managed by type', type: 'string', format: 'short', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
+    { name: 'managed_by_id', label: 'Managed by id', type: 'string', format: 'short', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
   ],
 };
 
@@ -36,6 +39,7 @@ export interface BasicStoreEntityUser extends BasicStoreEntity {
   user_email: string;
   personal_notifiers: Array<string>;
   password: string;
+  password_history?: Array<string>;
   name: string;
   description: string;
   firstname: string;
@@ -50,6 +54,7 @@ export interface BasicStoreEntityUser extends BasicStoreEntity {
   otp_activated: boolean;
   password_valid_until: Date | null;
   default_dashboard: string;
+  default_dashboard_preset?: string | null;
   draft_context: string;
   default_time_field: string;
   account_status: string;
@@ -57,7 +62,10 @@ export interface BasicStoreEntityUser extends BasicStoreEntity {
   merged_into: string;
   administrated_organizations: string;
   unit_system: string;
+  date_format: string;
+  time_format: string;
   submenu_show_icons: boolean;
+  bootstrap_wizard_skipped?: boolean;
   submenu_auto_collapse: boolean;
   monochrome_labels: boolean;
   unsubscribed_news_feed_types: Array<string>;

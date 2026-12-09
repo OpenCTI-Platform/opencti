@@ -1,11 +1,12 @@
 import { graphql, PreloadedQuery, useFragment } from 'react-relay';
-import React, { CSSProperties, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import React, { CSSProperties, Suspense, useEffect, useMemo, useRef } from 'react';
 import { useSettingsMessagesBannerHeight } from '@components/settings/settings_messages/SettingsMessagesBanner';
 import { useTheme } from '@mui/material/styles';
 import { knowledgeGraphStixCoreObjectQuery, knowledgeGraphStixRelationshipQuery } from '@components/common/containers/KnowledgeGraphQuery';
 import fetchMetaObjectsCount from '@components/workspaces/investigations/utils/fetchMetaObjectsCount';
 import WorkspaceHeader from '@components/workspaces/workspaceHeader/WorkspaceHeader';
 import { useInvestigationState } from '@components/workspaces/investigations/utils/useInvestigationState';
+import useInvestigationObjects from '@components/workspaces/investigations/utils/useInvestigationObjects';
 import { InvestigationGraphObjectsQuery } from './__generated__/InvestigationGraphObjectsQuery.graphql';
 import { InvestigationGraphObjects_fragment$key } from './__generated__/InvestigationGraphObjects_fragment.graphql';
 import { InvestigationGraphQuery$data } from './__generated__/InvestigationGraphQuery.graphql';
@@ -16,7 +17,6 @@ import { InvestigationGraph_fragment$key } from './__generated__/InvestigationGr
 import type { Theme } from '../../../../components/Theme';
 import Graph from '../../../../components/graph/Graph';
 import { OctiGraphPositions } from '../../../../components/graph/graph.types';
-import { getObjectsToParse } from '../../../../components/graph/utils/graphUtils';
 import { GraphProvider, useGraphContext } from '../../../../components/graph/GraphContext';
 import GraphToolbar, { GraphToolbarProps } from '../../../../components/graph/GraphToolbar';
 import { deserializeObjectB64, serializeObjectB64 } from '../../../../utils/object';
@@ -26,6 +26,13 @@ import useDebounceCallback from '../../../../utils/hooks/useDebounceCallback';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
 import Loader from '../../../../components/Loader';
 import { ObjectToParse } from '../../../../components/graph/utils/useGraphParser';
+import { useFormatter } from '../../../../components/i18n';
+import { useGetCurrentUserAccessRight } from '../../../../utils/authorizedMembers';
+import useGranted, { EXPLORE_EXUPDATE, INVESTIGATION_INUPDATE } from '../../../../utils/hooks/useGranted';
+import InvestigationViewSwitcher, { INVESTIGATION_MATRIX_EXPORT_ID, useInvestigationView } from './InvestigationViewSwitcher';
+import InvestigationMatrix from './matrix/InvestigationMatrix';
+import { useInvestigationMatrixFilters, useInvestigationMatrixSettings } from './matrix/investigationMatrixSettings';
+import prepareMatrixCapture from './matrix/prepareMatrixCapture';
 
 const investigationGraphDataFragment = graphql`
   fragment InvestigationGraphData_fragment on Workspace {
@@ -315,6 +322,7 @@ const investigationGraphObjectsFragment = graphql`
               }
             }
             ... on StixRefRelationship {
+              relationship_type
               created_at
             }
             ... on StixCoreRelationship {
@@ -446,8 +454,10 @@ const InvestigationGraphComponent = ({
 }: InvestigationGraphComponentProps) => {
   const ref = useRef(null);
   const theme = useTheme<Theme>();
+  const { t_i18n } = useFormatter();
+  const view = useInvestigationView();
   const bannerHeight = useSettingsMessagesBannerHeight();
-  const { rawObjects } = useGraphContext();
+  const { rawObjects, readOnly } = useGraphContext();
 
   const {
     addLink,
@@ -457,6 +467,10 @@ const InvestigationGraphComponent = ({
   } = useGraphInteractions();
 
   const investigation = useFragment(investigationGraphFragment, dataInvestigation);
+
+  // Held here, not in the matrix, which unmounts on the graph view: the toolbar settings survive a view switch.
+  const [matrixSettings, changeMatrixSettings] = useInvestigationMatrixSettings(investigation.id);
+  const [matrixFilters, changeMatrixFilters, clearMatrixFilters] = useInvestigationMatrixFilters(investigation.id);
 
   const {
     addInvestigationOpInStack,
@@ -479,9 +493,12 @@ const InvestigationGraphComponent = ({
   const graphContainerStyle: CSSProperties = {
     margin: `0 -${theme.spacing(3)}`,
     height: `calc(100vh - ${totalHeight}px)`,
+    position: 'relative',
   };
 
   const savePositions = (positions: OctiGraphPositions) => {
+    // The server refuses the positions of a member who cannot change the investigation: they stay in this view only.
+    if (readOnly) return;
     commitEditPositions({
       variables: {
         id: investigation.id,
@@ -579,6 +596,9 @@ const InvestigationGraphComponent = ({
     addRelationInGraph(rel);
   };
 
+  // The image (matrix toolbar) and the PDF (header) of the matrix view share their name.
+  const matrixExportName = `${investigation.name} - ${t_i18n('Matrix view')}`;
+
   return (
     <div style={{ display: 'flex', flexFlow: 'column' }}>
       <WorkspaceHeader
@@ -586,20 +606,39 @@ const InvestigationGraphComponent = ({
         variant="investigation"
         handleAddWidget={undefined}
         adjust={undefined}
+        exportElementId={view === 'matrix' ? INVESTIGATION_MATRIX_EXPORT_ID : undefined}
+        exportName={view === 'matrix' ? matrixExportName : undefined}
+        prepareExportCapture={view === 'matrix' ? prepareMatrixCapture : undefined}
+        viewSwitcher={<InvestigationViewSwitcher investigationId={investigation.id} />}
       />
       <div style={graphContainerStyle} ref={ref}>
-        <Graph parentRef={ref} onPositionsChanged={savePositions}>
-          <GraphToolbar
-            onUnfixNodes={() => savePositions({})}
-            stixCoreObjectRefetchQuery={knowledgeGraphStixCoreObjectQuery}
-            relationshipRefetchQuery={knowledgeGraphStixRelationshipQuery}
-            entity={investigation}
-            onAddRelation={addRelation}
-            onRemove={remove}
-            onInvestigationExpand={expand}
-            onInvestigationRollback={rollback}
-          />
-        </Graph>
+        {/* The graph is never unmounted: hiding it keeps zoom, positions and selection. */}
+        <div style={{ visibility: view === 'matrix' ? 'hidden' : 'visible', height: '100%' }}>
+          <Graph parentRef={ref} onPositionsChanged={savePositions}>
+            <GraphToolbar
+              onUnfixNodes={() => savePositions({})}
+              stixCoreObjectRefetchQuery={knowledgeGraphStixCoreObjectQuery}
+              relationshipRefetchQuery={knowledgeGraphStixRelationshipQuery}
+              entity={investigation}
+              onAddRelation={addRelation}
+              onRemove={remove}
+              onInvestigationExpand={expand}
+              onInvestigationRollback={rollback}
+            />
+          </Graph>
+        </div>
+        {view === 'matrix' && (
+          <div style={{ position: 'absolute', inset: 0, overflow: 'auto' }}>
+            <InvestigationMatrix
+              settings={matrixSettings}
+              onSettingsChange={changeMatrixSettings}
+              filters={matrixFilters}
+              onFiltersChange={changeMatrixFilters}
+              onFiltersClear={clearMatrixFilters}
+              exportName={matrixExportName}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -623,7 +662,10 @@ const InvestigationGraphLoader = ({
   ...otherProps
 }: InvestigationGraphLoaderProps) => {
   const localStorageKey = `investigation-graph-${investigationId}`;
-  const [dataLoaded, setDataLoaded] = useState(0);
+  const { currentUserAccessRight } = useFragment(investigationGraphFragment, otherProps.dataInvestigation);
+  const { canEdit } = useGetCurrentUserAccessRight(currentUserAccessRight);
+  // Every change to the graph goes through workspaceFieldPatch, which needs one of these capabilities.
+  const canUpdateWorkspace = useGranted([EXPLORE_EXUPDATE, INVESTIGATION_INUPDATE]);
 
   const {
     data: { workspace },
@@ -653,20 +695,10 @@ const InvestigationGraphLoader = ({
     }
   }, [isLoadingMore(), hasMore()]);
 
-  useEffect(() => {
-    setDataLoaded(workspace?.objects?.edges?.length ?? 0);
-  }, [workspace]);
-
   const { graph_data } = useFragment(investigationGraphDataFragment, dataPositions);
 
-  const [objects, setObjects] = useState<ObjectToParse[]>([]);
-  useEffect(() => {
-    const workspaceObjects = workspace ? getObjectsToParse(workspace) : [];
-    async function fetchCounts() {
-      setObjects(await fetchMetaObjectsCount(workspaceObjects));
-    }
-    fetchCounts();
-  }, [workspace]);
+  // The loaded count only moves once the matching objects are published.
+  const { objects, loadedCount: dataLoaded } = useInvestigationObjects(workspace);
 
   const positions = useMemo(() => deserializeObjectB64(graph_data), [graph_data]);
 
@@ -676,6 +708,7 @@ const InvestigationGraphLoader = ({
       objects={objects}
       positions={positions}
       context="investigation"
+      readOnly={!canEdit || !canUpdateWorkspace}
     >
       <InvestigationGraphComponent
         currentData={dataLoaded}
@@ -705,7 +738,10 @@ const InvestigationGraph = ({
 
   return (
     <Suspense fallback={<Loader />}>
+      {/* Keyed by investigation: opening another one remounts the graph, its objects and the matrix, so
+          nothing of the previous investigation is shown while the new one loads. */}
       <InvestigationGraphLoader
+        key={id}
         pageSize={PAGE_SIZE}
         queryObjectsRef={queryObjectsRef}
         investigationId={id}

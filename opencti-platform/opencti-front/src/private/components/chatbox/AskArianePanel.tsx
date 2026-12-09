@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useIntl } from 'react-intl';
 import { ChatPanel, ChatMode } from '@filigran/chatbot';
 import { useLocation, useNavigate } from 'react-router';
-import { useTheme } from '@mui/styles';
+import { useTheme } from '@mui/material/styles';
 import { LogoXtmOneIcon } from 'filigran-icon';
 import type { Theme } from '../../../components/Theme';
 import { useFormatter } from '../../../components/i18n';
@@ -12,8 +12,7 @@ import { APP_BASE_PATH, MESSAGING$ } from '../../../relay/environment';
 import { useSettingsMessagesBannerHeight } from '../settings/settings_messages/SettingsMessagesBanner';
 import useTopBanner from '../../../utils/hooks/useTopBanner';
 import FiligranIcon from '@components/common/FiligranIcon';
-
-const TOP_BAR_HEIGHT = 64;
+import { TOP_BAR_HEIGHT_FALLBACK } from '../nav/topBarConstants';
 
 interface AskArianePanelProps {
   mode: ChatMode;
@@ -64,7 +63,9 @@ const AskArianePanel: React.FC<AskArianePanelProps> = ({
   // Stack all the floating banners that sit above the top bar so the chatbot
   // panel sticks right under the actual top bar in every configuration.
   // See `TopBar.tsx` which uses the same sum to offset its toolbar.
-  const topOffset = TOP_BAR_HEIGHT
+  // `topOffset` is a number of pixels, so the bar height is the shared pixel
+  // value rather than the `TOP_BAR_HEIGHT` CSS expression.
+  const topOffset = TOP_BAR_HEIGHT_FALLBACK
     + bannerHeightNumber
     + topBannerHeight
     + settingsMessagesBannerHeight;
@@ -137,8 +138,21 @@ const AskArianePanel: React.FC<AskArianePanelProps> = ({
   useEffect(() => {
     if (container) {
       container.className = isDarkMode ? 'dark' : '';
+      // The design system controls inside the panel (icon highlight, Button,
+      // Chip focus ring) paint from the host's brand family, which is the
+      // OpenCTI blue. Ask Ariane is an AI surface: its brand family is the AI
+      // purple, as in XTM One mode. Declared on the portal itself because the
+      // `dark` class re-declares the family on this element. The dark hover
+      // step lightens (purple-200) to keep AA under the dark label (F18).
+      container.style.setProperty('--color-filigran-brand-primary', accentColor);
+      container.style.setProperty('--color-filigran-brand-secondary', 'var(--color-filigran-ia-secondary)');
+      container.style.setProperty(
+        '--color-filigran-brand-tertiary',
+        isDarkMode ? 'var(--purple-200)' : 'var(--color-filigran-ia-tertiary)',
+      );
+      container.style.setProperty('--icon-highlight', accentColor);
     }
-  }, [isDarkMode, container]);
+  }, [isDarkMode, accentColor, container]);
 
   if (!container) {
     return null;

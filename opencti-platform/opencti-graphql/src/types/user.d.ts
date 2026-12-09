@@ -36,6 +36,9 @@ interface UserApiToken {
   created_at: string;
   expires_at: string | null;
   masked_token: string;
+  // Set by the platform only, for a token it issues and revokes on behalf of an entity (e.g. a managed connector)
+  managed_by_type?: string;
+  managed_by_id?: string;
 }
 
 interface AuthUser extends BasicStoreIdentifier {
@@ -79,6 +82,10 @@ interface AuthContext {
   user: AuthUser | undefined;
   draft_context?: string | undefined;
   workId?: string;
+  trackWorkTouchedIds?: boolean;
+  enrichedEntityId?: string;
+  form_submission?: boolean; // the request is the import of a verified Form Intake submission
+  real_authentication_id?: string; // owner of the credential when the request impersonates an applicant (worker)
   batch?: Record<string, any>;
   changeDraftContext?: (draftId: string) => void;
   eventId?: string | undefined;

@@ -44,8 +44,23 @@ export const workflowStatusWorkflowInstanceFragment = graphql`
       toState
       actions
       comment
+      closingReason
       requiresShareOrganizationInput
       requiresUnshareOrganizationInput
+      requestAccessOutcome
+      toStatus {
+        id
+        order
+        template {
+          name
+          color
+        }
+      }
+    }
+    blockedTransitions {
+      event
+      toState
+      blockingConditions
       toStatus {
         id
         order
@@ -74,15 +89,55 @@ export const workflowStatusStixDomainObjectFragment = graphql`
     id
     entity_type
     currentUserAccessRight
+    x_opencti_closing_reason
+    updated_at
+    objectAssignee {
+      id
+    }
+    objectParticipant {
+      id
+    }
     workflowInstance {
       ...WorkflowStatus_workflowInstance @relay(mask: false)
     }
   }
 `;
 
+// A transition can reset the access restriction, and the headers read it from the store: every operation that
+// returns the entity after a transition selects it. Kept out of the fragment the entity pages embed, so loading a
+// page never resolves members for nothing.
+export const workflowStatusAuthorizedMembersFragment = graphql`
+  fragment WorkflowStatusAuthorizedMembers_data on StixDomainObject {
+    ... on Container {
+      authorized_members {
+        ...WorkflowStatusMemberAccess_data @relay(mask: false)
+      }
+    }
+    ... on Organization {
+      authorized_members {
+        ...WorkflowStatusMemberAccess_data @relay(mask: false)
+      }
+    }
+  }
+`;
+
+export const workflowStatusMemberAccessFragment = graphql`
+  fragment WorkflowStatusMemberAccess_data on MemberAccess {
+    id
+    member_id
+    name
+    entity_type
+    access_right
+    groups_restriction {
+      id
+      name
+    }
+  }
+`;
+
 export const workflowStatusTriggerMutation = graphql`
-  mutation WorkflowStatusTriggerMutation($entityId: String!, $eventName: String!, $comment: String, $runtimeParams: JSON) {
-    triggerWorkflowEvent(entityId: $entityId, eventName: $eventName, comment: $comment, runtimeParams: $runtimeParams) {
+  mutation WorkflowStatusTriggerMutation($entityId: String!, $eventName: String!, $comment: String, $runtimeParams: JSON, $closingReason: String) {
+    triggerWorkflowEvent(entityId: $entityId, eventName: $eventName, comment: $comment, runtimeParams: $runtimeParams, closingReason: $closingReason) {
       success
       reason
       newState
@@ -93,10 +148,14 @@ export const workflowStatusTriggerMutation = graphql`
       entity {
         ... on DraftWorkspace {
           ...WorkflowStatus_data
+          authorizedMembers {
+            ...WorkflowStatusMemberAccess_data @relay(mask: false)
+          }
         }
         ... on StixDomainObject {
           ...WorkflowStatusStixDomainObject_data
         }
+        ...WorkflowStatusAuthorizedMembers_data
       }
     }
   }
@@ -107,6 +166,8 @@ export const workflowStatusEntityQuery = graphql`
     stixDomainObject(id: $id) {
       id
       ...WorkflowStatusStixDomainObject_data
+      # Polled while a transition with async actions runs: its sync actions (reset authorized members...) run then
+      ...WorkflowStatusAuthorizedMembers_data
       status {
         id
         order
@@ -184,6 +245,7 @@ export const workflowSetStatusMutation = graphql`
         ... on StixDomainObject {
           ...WorkflowStatusStixDomainObject_data
         }
+        ...WorkflowStatusAuthorizedMembers_data
       }
     }
   }

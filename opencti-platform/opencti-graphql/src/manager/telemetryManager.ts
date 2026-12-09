@@ -30,6 +30,7 @@ import {
   ENTITY_TYPE_USER,
 } from '../schema/internalObject';
 import { BatchExportingMetricReader } from '../telemetry/BatchExportingMetricReader';
+import { buildFiligranPrometheusExporter } from '../telemetry/filigranPrometheusExporter';
 import type { BasicStoreSettings } from '../types/settings';
 import { getHttpClient } from '../utils/http-client';
 import type { BasicStoreEntityConnector, CachedConnector } from '../modules/connector/connector-types';
@@ -108,6 +109,9 @@ type DataShareLike = BasicStoreEntity & { stream_public?: boolean; enabled?: boo
 const TELEMETRY_CONSOLE_DEBUG = conf.get('telemetry_manager:console_debug') ?? false;
 const SCHEDULE_TIME = conf.get('telemetry_manager:interval') || 60000; // 1 minute default
 const TELEMETRY_MANAGER_ENABLED = booleanConf('telemetry_manager:enabled', true);
+// Unset by default: the Filigran metrics are only exposed to Prometheus when a port is configured.
+const TELEMETRY_PROMETHEUS_PORT = conf.get('telemetry_manager:exporter_prometheus');
+const TELEMETRY_PROMETHEUS_HOST = conf.get('telemetry_manager:exporter_prometheus_host') || '0.0.0.0';
 const FILIGRAN_OTLP_TELEMETRY = DEV_MODE
   ? 'https://telemetry.staging.filigran.io/v1/metrics'
   : 'https://telemetry.filigran.io/v1/metrics';
@@ -155,6 +159,10 @@ export const TELEMETRY_GAUGE_CUSTOM_VIEW_ENABLED = 'customViewEnabledCount';
 export const TELEMETRY_GAUGE_CUSTOM_FIELD_CREATED = 'customFieldCreatedCount';
 export const TELEMETRY_GAUGE_SAVED_FILTER_PERMISSION_CHANGES = 'sharedSavedFiltersPermissionChangesCount';
 export const TELEMETRY_GAUGE_WORKFLOW_PUBLISH = 'workflowPublishCount';
+export const TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_PUBLISH = 'workflowRequestAccessPublishCount';
+export const TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_MIGRATION = 'workflowRequestAccessMigrationCount';
+export const TELEMETRY_GAUGE_REQUEST_ACCESS_APPROVED = 'requestAccessApprovedCount';
+export const TELEMETRY_GAUGE_REQUEST_ACCESS_DECLINED = 'requestAccessDeclinedCount';
 export const TELEMETRY_GAUGE_CONFIG_PRESET_EXPORT = 'configPresetExportCount';
 // AI usage counters. Backend-agnostic by design: a chatbot message or an Ask AI
 // call is the SAME feature whether it is served by the legacy path or by
@@ -308,6 +316,26 @@ export const addWorkflowPublishCount = () => {
     .catch((reason) => logApp.warn('Error adding workflow publish count to telemetry', { reason }));
 };
 
+export const addWorkflowRequestAccessPublishCount = () => {
+  redisSetTelemetryAdd(TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_PUBLISH, 1)
+    .catch((reason) => logApp.warn('Error adding workflow request access publish count to telemetry', { reason }));
+};
+
+export const addWorkflowRequestAccessMigrationCount = () => {
+  redisSetTelemetryAdd(TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_MIGRATION, 1)
+    .catch((reason) => logApp.warn('Error adding workflow request access migration count to telemetry', { reason }));
+};
+
+export const addRequestAccessApprovedCount = () => {
+  redisSetTelemetryAdd(TELEMETRY_GAUGE_REQUEST_ACCESS_APPROVED, 1)
+    .catch((reason) => logApp.warn('Error adding request access approved count to telemetry', { reason }));
+};
+
+export const addRequestAccessDeclinedCount = () => {
+  redisSetTelemetryAdd(TELEMETRY_GAUGE_REQUEST_ACCESS_DECLINED, 1)
+    .catch((reason) => logApp.warn('Error adding request access declined count to telemetry', { reason }));
+};
+
 export const addConfigPresetExportCount = () => {
   redisSetTelemetryAdd(TELEMETRY_GAUGE_CONFIG_PRESET_EXPORT, 1)
     .catch((reason) => logApp.warn('Error adding config preset export count to telemetry', { reason }));
@@ -391,9 +419,15 @@ const telemetryInitializer = async (): Promise<HandlerInput> => {
   filigranMetricReaders.push(fileExporterReader);
   logApp.info('[TELEMETRY] File exporter activated');
   // endregion
+  // region Prometheus exporter, to read the Filigran metrics locally
+  const prometheusExporter = buildFiligranPrometheusExporter(TELEMETRY_PROMETHEUS_PORT, TELEMETRY_PROMETHEUS_HOST);
+  if (prometheusExporter) {
+    filigranMetricReaders.push(prometheusExporter);
+  }
+  // endregion
   // region OTLP Exporter
   try {
-    const connectivityQuery = await getHttpClient({ responseType: 'json' }).post(FILIGRAN_OTLP_TELEMETRY, {});
+    const connectivityQuery = await getHttpClient({ responseType: 'json', trusted: true }).post(FILIGRAN_OTLP_TELEMETRY, {});
     if (connectivityQuery.status === 200) {
       // OtlpExporterReader can be deactivated if connectivity fail at manager start.
       const OtlpExporterReader = new BatchExportingMetricReader({
@@ -518,6 +552,17 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     // region Draft information
     const draftWorkspaces = await getEntitiesListFromCache(context, TELEMETRY_MANAGER_USER, ENTITY_TYPE_DRAFT_WORKSPACE);
     manager.setDraftCount(draftWorkspaces.length);
+    // endregion
+
+    // region Investigation information
+    // Investigations are restricted to their authorized members: includeAuthorities lets the
+    // bypass telemetry user count all of them.
+    const investigationCount = await elCount(context, TELEMETRY_MANAGER_USER, READ_INDEX_INTERNAL_OBJECTS, {
+      types: [ENTITY_TYPE_WORKSPACE],
+      includeAuthorities: true,
+      filters: { mode: FilterMode.And, filters: [{ key: ['type'], values: ['investigation'] }], filterGroups: [] },
+    });
+    manager.setInvestigationCount(investigationCount);
     // endregion
 
     // region Workbenches information
@@ -804,6 +849,14 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     manager.setSharedSavedFiltersPermissionChangesCount(sharedSavedFiltersPermissionChangesCountInRedis);
     const workflowPublishCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKFLOW_PUBLISH);
     manager.setWorkflowPublishCount(workflowPublishCountInRedis);
+    const workflowRequestAccessPublishCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_PUBLISH);
+    manager.setWorkflowRequestAccessPublishCount(workflowRequestAccessPublishCountInRedis);
+    const workflowRequestAccessMigrationCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_WORKFLOW_REQUEST_ACCESS_MIGRATION);
+    manager.setWorkflowRequestAccessMigrationCount(workflowRequestAccessMigrationCountInRedis);
+    const requestAccessApprovedCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_REQUEST_ACCESS_APPROVED);
+    manager.setRequestAccessApprovedCount(requestAccessApprovedCountInRedis);
+    const requestAccessDeclinedCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_REQUEST_ACCESS_DECLINED);
+    manager.setRequestAccessDeclinedCount(requestAccessDeclinedCountInRedis);
     const configPresetExportCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_CONFIG_PRESET_EXPORT);
     manager.setConfigPresetExportCount(configPresetExportCountInRedis);
     const chatbotMessageCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_CHATBOT_MESSAGE);

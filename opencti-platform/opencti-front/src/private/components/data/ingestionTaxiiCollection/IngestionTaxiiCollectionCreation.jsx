@@ -1,11 +1,9 @@
 import React from 'react';
 import * as PropTypes from 'prop-types';
 import { Field, Form, Formik } from 'formik';
-import withStyles from '@mui/styles/withStyles';
 import Button from '@common/button/Button';
 import * as Yup from 'yup';
 import { graphql } from 'react-relay';
-import * as R from 'ramda';
 import Drawer from '../../common/drawer/Drawer';
 import inject18n from '../../../../components/i18n';
 import { commitMutation } from '../../../../relay/environment';
@@ -18,19 +16,10 @@ import SwitchField from '../../../../components/fields/SwitchField';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import FormButtonContainer from '@common/form/FormButtonContainer';
 
-const styles = (theme) => ({
-  buttons: {
-    marginTop: 20,
-    textAlign: 'right',
-  },
-  button: {
-    marginLeft: theme.spacing(2),
-  },
-});
-
 const IngestionTaxiiCollectionCreationMutation = graphql`
   mutation IngestionTaxiiCollectionCreationMutation($input: IngestionTaxiiCollectionAddInput!) {
     ingestionTaxiiCollectionAdd(input: $input) {
+      id
       ...IngestionTaxiiCollectionLine_node
     }
   }
@@ -54,7 +43,7 @@ const CreateIngestionTaxiiCollectionControlledDial = (props) => (
 const IngestionTaxiiCollectionCreation = (props) => {
   // importedInput carries prefilled values coming from a configuration import
   // (JSON file upload); user and authorized members stay platform-specific.
-  const { t, open, handleClose, importedInput, drawerSettings } = props;
+  const { t, open, handleClose, onCreated, importedInput, drawerSettings } = props;
 
   const onSubmit = (values, { setSubmitting, resetForm }) => {
     const authorized_members = values.authorized_members.map(({ value }) => ({
@@ -82,9 +71,12 @@ const IngestionTaxiiCollectionCreation = (props) => {
         );
       },
       setSubmitting,
-      onCompleted: () => {
+      onCompleted: (response) => {
         setSubmitting(false);
         resetForm();
+        // onCreated receives the id of the created feed, once the creation drawer has closed.
+        const createdId = response?.ingestionTaxiiCollectionAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
     });
   };
@@ -170,16 +162,12 @@ const IngestionTaxiiCollectionCreation = (props) => {
 
 IngestionTaxiiCollectionCreation.propTypes = {
   paginationOptions: PropTypes.object,
-  classes: PropTypes.object,
-  theme: PropTypes.object,
   t: PropTypes.func,
   open: PropTypes.bool,
   handleClose: PropTypes.func,
+  onCreated: PropTypes.func,
   importedInput: PropTypes.object,
   drawerSettings: PropTypes.object,
 };
 
-export default R.compose(
-  inject18n,
-  withStyles(styles, { withTheme: true }),
-)(IngestionTaxiiCollectionCreation);
+export default inject18n(IngestionTaxiiCollectionCreation);

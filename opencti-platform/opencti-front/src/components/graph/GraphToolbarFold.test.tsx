@@ -8,6 +8,9 @@ import GraphToolbar from './GraphToolbar';
 
 // The search field of the platform needs the assistant context; a plain field stands for it.
 vi.mock('../SearchInput', () => ({ default: () => <input aria-label="Search" /> }));
+// A user who can change knowledge: the lock has its own tests (GraphKnowledgeLock, GraphToolbar).
+vi.mock('./utils/useKnowledgeLocked', () => ({ default: () => false }));
+
 // A narrow graph: the row is 400 px wide and every fixed part of it 120 px.
 const row = vi.hoisted(() => ({ width: 400 }));
 vi.mock('../../utils/hooks/useResizeObserver', () => ({ default: () => ({ width: row.width, height: 54 }) }));
@@ -34,16 +37,14 @@ const view: GraphViewActions = {
 
 describe('GraphToolbar on a narrow graph', () => {
   beforeEach(() => {
-    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
-      configurable: true,
-      get() {
-        return (this as HTMLElement).hasAttribute('data-toolbar-pinned') ? 120 : 0;
-      },
+    // A spy, not a deleted getter: the next test files of the worker need jsdom's.
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function offsetWidth(this: HTMLElement) {
+      return this.hasAttribute('data-toolbar-pinned') ? 120 : 0;
     });
   });
 
   afterEach(() => {
-    delete (HTMLElement.prototype as { offsetWidth?: number }).offsetWidth;
+    vi.restoreAllMocks();
     row.width = 400;
   });
 
