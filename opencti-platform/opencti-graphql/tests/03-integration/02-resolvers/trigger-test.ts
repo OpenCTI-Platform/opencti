@@ -6,7 +6,8 @@ import { EVENT_TYPE_CREATE } from '../../../src/database/utils';
 import { queryAsUser, queryAsUserIsExpectedForbidden } from '../../utils/testQueryHelper';
 import { authorizedMembers } from '../../../src/schema/attribute-definition';
 import { storeLoadById } from '../../../src/database/middleware-loader';
-import { ENTITY_TYPE_TRIGGER } from '../../../src/modules/notification/notification-types';
+import { type BasicStoreEntityDigestTrigger, type BasicStoreEntityTrigger, ENTITY_TYPE_TRIGGER } from '../../../src/modules/notification/notification-types';
+import { SETTINGS_SECURITYACTIVITY, SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN } from '../../../src/utils/access';
 
 const LIST_TRIGGERS_KNOWLEDGE_QUERY = gql`
     query triggersKnowledge(
@@ -166,11 +167,11 @@ const LIST_TRIGGERS_QUERY = gql`
 // end region
 
 describe('Trigger knowledge resolver standard behavior', () => {
-  let triggerInternalId;
-  let digestInternalId;
-  let triggerUserInternalId;
-  let triggerGroupInternalId;
-  let triggerOrganizationInternalId;
+  let triggerInternalId: string;
+  let digestInternalId: string;
+  let triggerUserInternalId: string;
+  let triggerGroupInternalId: string;
+  let triggerOrganizationInternalId: string;
   // region User trigger
   it('should live trigger created', async () => {
     // Create the trigger
@@ -185,9 +186,9 @@ describe('Trigger knowledge resolver standard behavior', () => {
     };
     const trigger = await queryAsAdmin({ query: CREATE_TRIGGER_KNOWLEDGE_LIVE_QUERY, variables: TRIGGER_TO_CREATE });
     expect(trigger).not.toBeNull();
-    expect(trigger.data.triggerKnowledgeLiveAdd).not.toBeNull();
-    expect(trigger.data.triggerKnowledgeLiveAdd.name).toEqual('live trigger');
-    triggerInternalId = trigger.data.triggerKnowledgeLiveAdd.id;
+    expect(trigger.data?.triggerKnowledgeLiveAdd).not.toBeNull();
+    expect(trigger.data?.triggerKnowledgeLiveAdd.name).toEqual('live trigger');
+    triggerInternalId = trigger.data?.triggerKnowledgeLiveAdd.id;
   });
   it('should regular digest created', async () => {
     // Create the digest
@@ -203,15 +204,15 @@ describe('Trigger knowledge resolver standard behavior', () => {
     };
     const digest = await queryAsAdmin({ query: CREATE_TRIGGER_KNOWLEDGE_DIGEST_QUERY, variables: DIGEST_TO_CREATE });
     expect(digest).not.toBeNull();
-    expect(digest.data.triggerKnowledgeDigestAdd).not.toBeNull();
-    expect(digest.data.triggerKnowledgeDigestAdd.name).toEqual('regular digest');
-    digestInternalId = digest.data.triggerKnowledgeDigestAdd.id;
+    expect(digest.data?.triggerKnowledgeDigestAdd).not.toBeNull();
+    expect(digest.data?.triggerKnowledgeDigestAdd.name).toEqual('regular digest');
+    digestInternalId = digest.data?.triggerKnowledgeDigestAdd.id;
   });
   it('should trigger loaded by internal id', async () => {
     const queryResult = await queryAsAdmin({ query: READ_TRIGGER_KNOWLEDGE_QUERY, variables: { id: triggerInternalId } });
     expect(queryResult).not.toBeNull();
-    expect(queryResult.data.triggerKnowledge).not.toBeNull();
-    expect(queryResult.data.triggerKnowledge.id).toEqual(triggerInternalId);
+    expect(queryResult.data?.triggerKnowledge).not.toBeNull();
+    expect(queryResult.data?.triggerKnowledge.id).toEqual(triggerInternalId);
   });
   it('security user should create trigger for Admin user', async () => {
     // Create the trigger
@@ -227,13 +228,13 @@ describe('Trigger knowledge resolver standard behavior', () => {
     };
     const trigger = await queryAsUser(USER_SECURITY, { query: CREATE_TRIGGER_KNOWLEDGE_LIVE_QUERY, variables: TRIGGER_TO_CREATE_FOR_USER });
     expect(trigger).not.toBeNull();
-    expect(trigger.data.triggerKnowledgeLiveAdd).not.toBeNull();
-    expect(trigger.data.triggerKnowledgeLiveAdd.name).toEqual('trigger');
-    triggerUserInternalId = trigger.data.triggerKnowledgeLiveAdd.id;
+    expect(trigger.data?.triggerKnowledgeLiveAdd).not.toBeNull();
+    expect(trigger.data?.triggerKnowledgeLiveAdd.name).toEqual('trigger');
+    triggerUserInternalId = trigger.data?.triggerKnowledgeLiveAdd.id;
   });
   it('should list triggers', async () => {
     const queryResult = await queryAsAdmin({ query: LIST_TRIGGERS_KNOWLEDGE_QUERY, variables: { first: 10 } });
-    expect(queryResult.data.triggersKnowledge.edges.length).toEqual(3);
+    expect(queryResult.data?.triggersKnowledge.edges.length).toEqual(3);
   });
   it('security user should list Admin triggers', async () => {
     const variables = {
@@ -245,14 +246,14 @@ describe('Trigger knowledge resolver standard behavior', () => {
       },
     };
     const queryResult = await queryAsUser(USER_SECURITY, { query: LIST_TRIGGERS_KNOWLEDGE_QUERY, variables });
-    expect(queryResult.data.triggersKnowledge.edges.length).toEqual(3);
+    expect(queryResult.data?.triggersKnowledge.edges.length).toEqual(3);
   });
   it('should update trigger', async () => {
     const queryResult = await queryAsAdmin({
       query: UPDATE_TRIGGER_KNOWLEDGE_QUERY,
       variables: { id: triggerInternalId, input: { key: 'name', value: ['live trigger - updated'] } },
     });
-    expect(queryResult.data.triggerKnowledgeFieldPatch.name).toEqual('live trigger - updated');
+    expect(queryResult.data?.triggerKnowledgeFieldPatch.name).toEqual('live trigger - updated');
   });
   it('should trigger deleted', async () => {
     // Delete the trigger
@@ -260,7 +261,7 @@ describe('Trigger knowledge resolver standard behavior', () => {
     // Verify is no longer found
     const queryResult = await queryAsAdmin({ query: READ_TRIGGER_KNOWLEDGE_QUERY, variables: { id: triggerInternalId } });
     expect(queryResult).not.toBeNull();
-    expect(queryResult.data.triggerKnowledge).toBeNull();
+    expect(queryResult.data?.triggerKnowledge).toBeNull();
   });
   it('should regular digest deleted', async () => {
     // Delete the digest
@@ -268,7 +269,7 @@ describe('Trigger knowledge resolver standard behavior', () => {
     // Verify is no longer found
     const queryResult = await queryAsAdmin({ query: READ_TRIGGER_KNOWLEDGE_QUERY, variables: { id: digestInternalId } });
     expect(queryResult).not.toBeNull();
-    expect(queryResult.data.triggerKnowledge).toBeNull();
+    expect(queryResult.data?.triggerKnowledge).toBeNull();
   });
   it('security user should Admin trigger deleted', async () => {
     // Delete the trigger
@@ -279,7 +280,7 @@ describe('Trigger knowledge resolver standard behavior', () => {
     // Verify is no longer found
     const queryResult = await queryAsUser(USER_SECURITY, { query: READ_TRIGGER_KNOWLEDGE_QUERY, variables: { id: triggerUserInternalId } });
     expect(queryResult).not.toBeNull();
-    expect(queryResult.data.triggerKnowledge).toBeNull();
+    expect(queryResult.data?.triggerKnowledge).toBeNull();
   });
   // endregion
   // region Group trigger
@@ -300,17 +301,17 @@ describe('Trigger knowledge resolver standard behavior', () => {
       variables: GROUP_TRIGGER_TO_CREATE,
     });
     expect(trigger).not.toBeNull();
-    expect(trigger.data.triggerKnowledgeLiveAdd).not.toBeNull();
-    expect(trigger.data.triggerKnowledgeLiveAdd.name).toEqual('group trigger');
-    triggerGroupInternalId = trigger.data.triggerKnowledgeLiveAdd.id;
+    expect(trigger.data?.triggerKnowledgeLiveAdd).not.toBeNull();
+    expect(trigger.data?.triggerKnowledgeLiveAdd.name).toEqual('group trigger');
+    triggerGroupInternalId = trigger.data?.triggerKnowledgeLiveAdd.id;
   });
   it('editor user should list group triggers via knowledge triggers API', async () => {
     const queryResult = await queryAsUser(USER_EDITOR, { query: LIST_TRIGGERS_KNOWLEDGE_QUERY, variables: { first: 10 } });
-    expect(queryResult.data.triggersKnowledge.edges.length).toEqual(1);
+    expect(queryResult.data?.triggersKnowledge.edges.length).toEqual(1);
   });
   it('editor user should list group triggers via triggers API', async () => {
     const queryResult = await queryAsUser(USER_EDITOR, { query: LIST_TRIGGERS_QUERY, variables: { first: 10 } });
-    expect(queryResult.data.triggers.edges.length).toEqual(1);
+    expect(queryResult.data?.triggers.edges.length).toEqual(1);
   });
   it('editor user should not update group trigger', async () => {
     await queryAsUserIsExpectedForbidden(USER_EDITOR, {
@@ -324,7 +325,7 @@ describe('Trigger knowledge resolver standard behavior', () => {
     // Verify is no longer found
     const queryResult = await queryAsUser(USER_SECURITY, { query: READ_TRIGGER_KNOWLEDGE_QUERY, variables: { id: triggerGroupInternalId } });
     expect(queryResult).not.toBeNull();
-    expect(queryResult.data.triggerKnowledge).toBeNull();
+    expect(queryResult.data?.triggerKnowledge).toBeNull();
   });
   // endregion
   // region Organization trigger
@@ -345,13 +346,13 @@ describe('Trigger knowledge resolver standard behavior', () => {
       variables: ORGANIZATION_TRIGGER_TO_CREATE,
     });
     expect(trigger).not.toBeNull();
-    expect(trigger.data.triggerKnowledgeLiveAdd).not.toBeNull();
-    expect(trigger.data.triggerKnowledgeLiveAdd.name).toEqual('organization trigger');
-    triggerOrganizationInternalId = trigger.data.triggerKnowledgeLiveAdd.id;
+    expect(trigger.data?.triggerKnowledgeLiveAdd).not.toBeNull();
+    expect(trigger.data?.triggerKnowledgeLiveAdd.name).toEqual('organization trigger');
+    triggerOrganizationInternalId = trigger.data?.triggerKnowledgeLiveAdd.id;
   });
   it('editor user should list organization trigger', async () => {
     const queryResult = await queryAsUser(USER_EDITOR, { query: LIST_TRIGGERS_KNOWLEDGE_QUERY, variables: { first: 10 } });
-    expect(queryResult.data.triggersKnowledge.edges.length).toEqual(1);
+    expect(queryResult.data?.triggersKnowledge.edges.length).toEqual(1);
   });
   it('editor user should not update organization trigger', async () => {
     await queryAsUserIsExpectedForbidden(USER_EDITOR, {
@@ -365,7 +366,7 @@ describe('Trigger knowledge resolver standard behavior', () => {
     // Verify is no longer found
     const queryResult = await queryAsUser(USER_SECURITY, { query: READ_TRIGGER_KNOWLEDGE_QUERY, variables: { id: triggerOrganizationInternalId } });
     expect(queryResult).not.toBeNull();
-    expect(queryResult.data.triggerKnowledge).toBeNull();
+    expect(queryResult.data?.triggerKnowledge).toBeNull();
   });
   // endregion
 });
@@ -379,15 +380,15 @@ describe('Trigger activity resolver standard behavior', () => {
       recipients: [USER_SECURITY.id],
     },
   };
-  let triggerActivityLiveInternalId;
-  let triggerActivityDigestInternalId;
+  let triggerActivityLiveInternalId: string;
+  let triggerActivityDigestInternalId: string;
   it('should activity live trigger created', async () => {
     // Create the trigger
     const trigger = await queryAsUser(USER_SECURITY, { query: CREATE_TRIGGER_ACTIVITY_LIVE_QUERY, variables: TRIGGER_ACTIVITY_LIVE_TO_CREATE });
     expect(trigger).not.toBeNull();
-    expect(trigger.data.triggerActivityLiveAdd).not.toBeNull();
-    expect(trigger.data.triggerActivityLiveAdd.name).toEqual('activity live trigger');
-    triggerActivityLiveInternalId = trigger.data.triggerActivityLiveAdd.id;
+    expect(trigger.data?.triggerActivityLiveAdd).not.toBeNull();
+    expect(trigger.data?.triggerActivityLiveAdd.name).toEqual('activity live trigger');
+    triggerActivityLiveInternalId = trigger.data?.triggerActivityLiveAdd.id;
   });
   it('should activity regular digest created', async () => {
     const TRIGGER_ACTIVITY_DIGEST_TO_CREATE = {
@@ -402,23 +403,23 @@ describe('Trigger activity resolver standard behavior', () => {
     // Create the digest
     const digest = await queryAsUser(USER_SECURITY, { query: CREATE_TRIGGER_ACTIVITY_DIGEST_QUERY, variables: TRIGGER_ACTIVITY_DIGEST_TO_CREATE });
     expect(digest).not.toBeNull();
-    expect(digest.data.triggerActivityDigestAdd).not.toBeNull();
-    expect(digest.data.triggerActivityDigestAdd.name).toEqual('activity regular digest');
-    triggerActivityDigestInternalId = digest.data.triggerActivityDigestAdd.id;
+    expect(digest.data?.triggerActivityDigestAdd).not.toBeNull();
+    expect(digest.data?.triggerActivityDigestAdd.name).toEqual('activity regular digest');
+    triggerActivityDigestInternalId = digest.data?.triggerActivityDigestAdd.id;
   });
   it('should activity live trigger loaded by internal id', async () => {
     const queryResult = await queryAsUser(USER_SECURITY, { query: READ_TRIGGER_ACTIVITY_QUERY, variables: { id: triggerActivityLiveInternalId } });
     expect(queryResult).not.toBeNull();
-    expect(queryResult.data.triggerActivity).not.toBeNull();
-    expect(queryResult.data.triggerActivity.id).toEqual(triggerActivityLiveInternalId);
-    expect(queryResult.data.triggerActivity.name).toEqual('activity live trigger');
+    expect(queryResult.data?.triggerActivity).not.toBeNull();
+    expect(queryResult.data?.triggerActivity.id).toEqual(triggerActivityLiveInternalId);
+    expect(queryResult.data?.triggerActivity.name).toEqual('activity live trigger');
   });
   it('should activity digest trigger loaded by internal id', async () => {
     const queryResult = await queryAsUser(USER_SECURITY, { query: READ_TRIGGER_ACTIVITY_QUERY, variables: { id: triggerActivityDigestInternalId } });
     expect(queryResult).not.toBeNull();
-    expect(queryResult.data.triggerActivity).not.toBeNull();
-    expect(queryResult.data.triggerActivity.id).toEqual(triggerActivityDigestInternalId);
-    expect(queryResult.data.triggerActivity.name).toEqual('activity regular digest');
+    expect(queryResult.data?.triggerActivity).not.toBeNull();
+    expect(queryResult.data?.triggerActivity.id).toEqual(triggerActivityDigestInternalId);
+    expect(queryResult.data?.triggerActivity.name).toEqual('activity regular digest');
   });
   // make sure editor can't call activity APIs (missing capa)
   it('editor user should not create / read / list / update / delete activity live trigger', async () => {
@@ -464,7 +465,7 @@ describe('Trigger activity resolver standard behavior', () => {
   // list activity triggers
   it('security user should list activity triggers', async () => {
     const queryResult = await queryAsUser(USER_SECURITY, { query: LIST_TRIGGERS_ACTIVITY_QUERY, variables: { first: 10 } });
-    expect(queryResult.data.triggersActivity.edges.length).toEqual(2);
+    expect(queryResult.data?.triggersActivity.edges.length).toEqual(2);
   });
   // update activity trigger
   it('should update trigger', async () => {
@@ -472,7 +473,7 @@ describe('Trigger activity resolver standard behavior', () => {
       query: UPDATE_TRIGGER_ACTIVITY_QUERY,
       variables: { id: triggerActivityLiveInternalId, input: { key: 'name', value: ['activity live trigger - updated'] } },
     });
-    expect(queryResult.data.triggerActivityFieldPatch.name).toEqual('activity live trigger - updated');
+    expect(queryResult.data?.triggerActivityFieldPatch.name).toEqual('activity live trigger - updated');
   });
   // create knowledge trigger & list all triggers & delete knowledge trigger
   it('security user should list all triggers', async () => {
@@ -488,19 +489,19 @@ describe('Trigger activity resolver standard behavior', () => {
     };
     const trigger = await queryAsUser(USER_SECURITY, { query: CREATE_TRIGGER_KNOWLEDGE_LIVE_QUERY, variables: TRIGGER_TO_CREATE });
     expect(trigger).not.toBeNull();
-    expect(trigger.data.triggerKnowledgeLiveAdd).not.toBeNull();
-    const triggerToDeleteId = trigger.data.triggerKnowledgeLiveAdd.id;
+    expect(trigger.data?.triggerKnowledgeLiveAdd).not.toBeNull();
+    const triggerToDeleteId = trigger.data?.triggerKnowledgeLiveAdd.id;
     // list activity triggers
     const activityTriggersList = await queryAsUser(USER_SECURITY, { query: LIST_TRIGGERS_ACTIVITY_QUERY, variables: { first: 10 } });
-    expect(activityTriggersList.data.triggersActivity.edges.length).toEqual(2);
+    expect(activityTriggersList.data?.triggersActivity.edges.length).toEqual(2);
     // list all triggers => we should have now 3 triggers : 2 activity & 1 knowledge
     let queryResult = await queryAsUser(USER_SECURITY, { query: LIST_TRIGGERS_QUERY, variables: { first: 10 } });
-    expect(queryResult.data.triggers.edges.length, `triggers ${JSON.stringify(queryResult)}`).toEqual(3);
+    expect(queryResult.data?.triggers.edges.length, `triggers ${JSON.stringify(queryResult)}`).toEqual(3);
     // delete the live trigger
     await queryAsUser(USER_SECURITY, { query: DELETE_TRIGGER_KNOWLEDGE_QUERY, variables: { id: triggerToDeleteId } });
     // list all triggers => we should have now only 2 triggers
     queryResult = await queryAsUser(USER_SECURITY, { query: LIST_TRIGGERS_QUERY, variables: { first: 10 } });
-    expect(queryResult.data.triggers.edges.length).toEqual(2);
+    expect(queryResult.data?.triggers.edges.length).toEqual(2);
   });
   // delete activity triggers
   it('security user should delete all activity triggers', async () => {
@@ -509,39 +510,39 @@ describe('Trigger activity resolver standard behavior', () => {
     await queryAsUser(USER_SECURITY, { query: DELETE_TRIGGER_ACTIVITY_QUERY, variables: { id: triggerActivityDigestInternalId } });
     // Verify there is no activity triggers
     const queryResult = await queryAsUser(USER_SECURITY, { query: LIST_TRIGGERS_ACTIVITY_QUERY, variables: { first: 10 } });
-    expect(queryResult.data.triggersActivity.edges.length).toEqual(0);
+    expect(queryResult.data?.triggersActivity.edges.length).toEqual(0);
   });
 });
 
 describe('Trigger edition and deletion restrictions', () => {
-  let participateLiveId;
-  let participateDigestId;
-  let activityLiveId;
-  const loadTrigger = (id) => storeLoadById(testContext, ADMIN_USER, id, ENTITY_TYPE_TRIGGER);
+  let participateLiveId: string;
+  let participateDigestId: string;
+  let activityLiveId: string;
+  const loadTrigger = (id: string) => storeLoadById<BasicStoreEntityTrigger>(testContext, ADMIN_USER, id, ENTITY_TYPE_TRIGGER);
 
   it('participate user should create a live trigger and a digest for itself', async () => {
     const live = await queryAsUser(USER_PARTICIPATE, {
       query: CREATE_TRIGGER_KNOWLEDGE_LIVE_QUERY,
       variables: { input: { name: 'participate live trigger', description: '', event_types: [EVENT_TYPE_CREATE], notifiers: [], instance_trigger: false } },
     });
-    participateLiveId = live.data.triggerKnowledgeLiveAdd.id;
+    participateLiveId = live.data?.triggerKnowledgeLiveAdd.id;
     const digest = await queryAsUser(USER_PARTICIPATE, {
       query: CREATE_TRIGGER_KNOWLEDGE_DIGEST_QUERY,
       variables: { input: { name: 'participate digest', description: '', trigger_ids: [participateLiveId], period: 'hour', trigger_time: '', notifiers: [] } },
     });
-    participateDigestId = digest.data.triggerKnowledgeDigestAdd.id;
+    participateDigestId = digest.data?.triggerKnowledgeDigestAdd.id;
     const activity = await queryAsUser(USER_SECURITY, {
       query: CREATE_TRIGGER_ACTIVITY_LIVE_QUERY,
       variables: { input: { name: 'activity trigger for restrictions', description: '', notifiers: ['f4ee7b33-006a-4b0d-b57d-411ad288653d'], recipients: [USER_SECURITY.id] } },
     });
-    activityLiveId = activity.data.triggerActivityLiveAdd.id;
+    activityLiveId = activity.data?.triggerActivityLiveAdd.id;
   });
   it('participate user should not patch the attributes that define the scope, type or recipients of its trigger', async () => {
     const refusedInputs = [
       { key: 'trigger_scope', value: ['activity'] },
       { key: 'trigger_type', value: ['digest'] },
       { key: authorizedMembers.name, value: [{ id: USER_EDITOR.id, access_right: 'view' }, { id: USER_PARTICIPATE.id, access_right: 'admin' }] },
-      { key: 'authorized_authorities', value: ['SETTINGS_SECURITYACTIVITY'] },
+      { key: 'authorized_authorities', value: [SETTINGS_SECURITYACTIVITY] },
       { key: 'recipients', value: [USER_EDITOR.id] },
     ];
     for (let i = 0; i < refusedInputs.length; i += 1) {
@@ -560,14 +561,14 @@ describe('Trigger edition and deletion restrictions', () => {
     expect(trigger.trigger_scope).toEqual('knowledge');
     expect(trigger.trigger_type).toEqual('live');
     expect(trigger.restricted_members).toEqual([{ id: USER_PARTICIPATE.id, access_right: 'admin' }]);
-    expect(trigger.authorized_authorities).toEqual(['SETTINGS_SET_ACCESSES', 'VIRTUAL_ORGANIZATION_ADMIN']);
+    expect(trigger.authorized_authorities).toEqual([SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN]);
   });
   it('participate user should still edit the editable attributes of its live trigger', async () => {
     const queryResult = await queryAsUser(USER_PARTICIPATE, {
       query: UPDATE_TRIGGER_KNOWLEDGE_QUERY,
       variables: { id: participateLiveId, input: [{ key: 'name', value: ['participate live trigger - updated'] }, { key: 'instance_trigger', value: [false] }] },
     });
-    expect(queryResult.data.triggerKnowledgeFieldPatch.name).toEqual('participate live trigger - updated');
+    expect(queryResult.data?.triggerKnowledgeFieldPatch.name).toEqual('participate live trigger - updated');
   });
   it('participate user should still edit its digest, including its triggers', async () => {
     const editInputs = [
@@ -582,7 +583,7 @@ describe('Trigger edition and deletion restrictions', () => {
       });
       expect(queryResult.errors, `${editInputs[i].key} patch should succeed`).toBeUndefined();
     }
-    const digest = await loadTrigger(participateDigestId);
+    const digest = await storeLoadById<BasicStoreEntityDigestTrigger>(testContext, ADMIN_USER, participateDigestId, ENTITY_TYPE_TRIGGER);
     expect(digest.trigger_ids).toEqual([participateLiveId]);
     expect(digest.period).toEqual('day');
     expect(digest.trigger_time).toEqual('09:00:00.000Z');
@@ -625,7 +626,7 @@ describe('Trigger edition and deletion restrictions', () => {
     expect(queryResult.errors).toBeUndefined();
     const trigger = await loadTrigger(activityLiveId);
     expect(trigger.restricted_members).toEqual([{ id: USER_SECURITY.id, access_right: 'view' }, { id: USER_EDITOR.id, access_right: 'view' }]);
-    expect(trigger.authorized_authorities).toEqual(['SETTINGS_SECURITYACTIVITY']);
+    expect(trigger.authorized_authorities).toEqual([SETTINGS_SECURITYACTIVITY]);
   });
   it('should delete the triggers through the mutations of their scope', async () => {
     await queryAsUser(USER_PARTICIPATE, { query: DELETE_TRIGGER_KNOWLEDGE_QUERY, variables: { id: participateDigestId } });
