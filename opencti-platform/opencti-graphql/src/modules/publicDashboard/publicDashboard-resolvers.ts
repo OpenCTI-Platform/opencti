@@ -4,7 +4,7 @@ import {
   findPublicDashboardPaginated,
   findById,
   getAllowedMarkings,
-  getPublicDashboardByUriKey,
+  getEnabledPublicDashboardByUriKey,
   publicBookmarks,
   publicDashboardDelete,
   publicDashboardEditField,
@@ -27,7 +27,7 @@ const publicDashboardResolvers: Resolvers = {
   Query: {
     publicDashboard: (_, { id }, context) => findById(context, context.user, id),
     publicDashboards: (_, args, context) => findPublicDashboardPaginated(context, context.user, args),
-    publicDashboardByUriKey: (_, { uri_key }, context) => getPublicDashboardByUriKey(context, uri_key),
+    publicDashboardByUriKey: (_, { uri_key }, context) => getEnabledPublicDashboardByUriKey(context, uri_key),
     publicStixCoreObjectsNumber: (_, args, context) => publicStixCoreObjectsNumber(context, args),
     publicStixCoreObjectsMultiTimeSeries: (_, args, context) => publicStixCoreObjectsMultiTimeSeries(context, args),
     publicStixCoreObjectsTimeSeriesBreakdown: (_, args, context) => publicStixCoreObjectsTimeSeriesBreakdown(context, args),

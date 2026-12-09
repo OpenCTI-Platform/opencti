@@ -141,6 +141,16 @@ export const getPublicDashboardByUriKey = (
   ) as Promise<BasicStoreEntityPublicDashboard>;
 };
 
+// Anonymous entry point: a disabled public dashboard answers like an unknown or deleted uri key,
+// so that disabling it also revokes the name, description and display manifest.
+export const getEnabledPublicDashboardByUriKey = async (
+  context: AuthContext,
+  uri_key: string,
+) => {
+  const publicDashboard = await getPublicDashboardByUriKey(context, uri_key);
+  return publicDashboard?.enabled ? publicDashboard : null;
+};
+
 export const getAllowedMarkings = async (
   context: AuthContext,
   user: AuthUser,

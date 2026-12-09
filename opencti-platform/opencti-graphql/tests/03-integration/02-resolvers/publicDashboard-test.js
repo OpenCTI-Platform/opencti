@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import gql from 'graphql-tag';
 import { ADMIN_USER, getUserIdByEmail, testContext, USER_EDITOR, USER_PARTICIPATE } from '../../utils/testQuery';
-import { createUploadFromTestDataFile, queryAsAdmin, queryAsAdminWithError } from '../../utils/testQueryHelper';
+import { createUploadFromTestDataFile, queryAsAdmin, queryAsAdminWithError, queryAsAnonymous } from '../../utils/testQueryHelper';
 import { PRIVATE_DASHBOARD_MANIFEST } from './publicDashboard-data';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { ENTITY_TYPE_PUBLIC_DASHBOARD } from '../../../src/modules/publicDashboard/publicDashboard-types';
@@ -487,6 +487,44 @@ describe('PublicDashboard resolver', () => {
         expect(queryResult.data.publicDashboardByUriKey).not.toBeNull();
         expect(queryResult.data.publicDashboardByUriKey.id).toEqual(publicDashboardInternalId);
         expect(queryResult.data.publicDashboardByUriKey.uri_key).toEqual(publicDashboardUriKey);
+      });
+
+      it('should follow the lifecycle of the public dashboard for anonymous callers of its uri key', async () => {
+        const READ_ANONYMOUS_QUERY = gql`
+          query PublicDashboardByUriKey($uri_key: String!) {
+            publicDashboardByUriKey(uri_key: $uri_key) {
+              id
+              name
+              description
+              enabled
+              public_manifest
+            }
+          }
+        `;
+        const readAnonymously = async () => {
+          const result = await queryAsAnonymous({ query: READ_ANONYMOUS_QUERY, variables: { uri_key: publicDashboardUriKey } });
+          expect(result.errors).toBeUndefined();
+          return result.data.publicDashboardByUriKey;
+        };
+        const setEnabled = async (value) => {
+          await queryAsAdmin({
+            query: UPDATE_QUERY,
+            variables: { id: publicDashboardInternalId, input: { key: 'enabled', value } },
+          });
+          resetCacheForEntity(ENTITY_TYPE_PUBLIC_DASHBOARD);
+        };
+        // enabled
+        const enabledResult = await readAnonymously();
+        expect(enabledResult.id).toEqual(publicDashboardInternalId);
+        expect(enabledResult.public_manifest).not.toBeNull();
+        // disabled: same answer as an unknown key
+        await setEnabled(false);
+        expect(await readAnonymously()).toBeNull();
+        const unknownResult = await queryAsAnonymous({ query: READ_ANONYMOUS_QUERY, variables: { uri_key: 'unknown-uri-key' } });
+        expect(unknownResult.data.publicDashboardByUriKey).toBeNull();
+        // re-enabled
+        await setEnabled(true);
+        expect((await readAnonymously()).id).toEqual(publicDashboardInternalId);
       });
 
       it('should list publicDashboards', async () => {
@@ -1438,6 +1476,13 @@ describe('PublicDashboard resolver', () => {
         });
         expect(queryResult).not.toBeNull();
         expect(queryResult.data.publicDashboards.edges.length).toEqual(0);
+
+        // Anonymous callers get nothing once deleted
+        const anonymousResult = await queryAsAnonymous({
+          query: READ_URI_KEY_QUERY,
+          variables: { uri_key: publicDashboardUriKey },
+        });
+        expect(anonymousResult.data.publicDashboardByUriKey).toBeNull();
       });
     });
 
