@@ -645,6 +645,8 @@ const StixCoreObjectFileExportForm = ({
                 </Button>
                 <Button
                   onClick={submitForm}
+                  loading={isSubmitting}
+                  aria-label={t_i18n('Create')}
                   disabled={isSubmitting || stepIndex === 0}
                 >
                   {t_i18n('Create')}
