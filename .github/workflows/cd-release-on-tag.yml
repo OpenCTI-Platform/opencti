@@ -438,6 +438,7 @@ jobs:
           image_tag: ${{ needs.validate.outputs.tag }}
           tag_version: ${{ needs.validate.outputs.tag }}
           revision: ${{ needs.validate.outputs.commit_sha }}
+          build_commit: ${{ needs.validate.outputs.commit_sha }}
           docker_image_suffix: ${{ matrix.suffix }}
           platform: linux/${{ matrix.arch }}
           artifact_suffix: -${{ matrix.arch }}

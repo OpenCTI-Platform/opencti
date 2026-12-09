@@ -348,6 +348,10 @@ type AppInfo {
   """
   version: String! @auth
   """
+  The commit the platform image was built from, null when not provided at build time
+  """
+  build_commit: String @auth
+  """
   The OpenCTI api current memory usage
   """
   memory: AppMemory @auth(for: [SETTINGS_SETPARAMETERS])

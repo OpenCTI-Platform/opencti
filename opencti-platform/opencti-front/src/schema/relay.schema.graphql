@@ -285,6 +285,11 @@ type AppDebugStatistics {
 
 """Retrieve the application information version add dependencies"""
 type AppInfo {
+  """
+  The commit the platform image was built from, null when not provided at build time
+  """
+  build_commit: String
+
   """The objects statistics"""
   debugStats: AppDebugStatistics
 

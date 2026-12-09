@@ -845,6 +845,7 @@
   "Browse, deploy and monitor all the integrations feeding your platform with threat intelligence.": "Durchsuchen, implementieren und überwachen Sie alle Integrationen, die Ihre Plattform mit Threat Intelligence versorgen.",
   "Browse, filter and deploy connectors to feed your platform with threat intelligence.": "Durchsuchen, filtern und stellen Sie Konnektoren bereit, um Ihre Plattform mit Bedrohungsdaten zu versorgen.",
   "Buffering: ": "Pufferung:",
+  "Build commit": "Build-Commit",
   "Building management": "Gebäudeleittechnik",
   "Built-in": "Integriert",
   "Built-in ingestion": "Integrierte Datenaufnahme",
