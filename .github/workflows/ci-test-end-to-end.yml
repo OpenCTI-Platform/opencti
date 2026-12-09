@@ -16,6 +16,7 @@ jobs:
   opencti-frontend-e2e-test:
     name: ${{ matrix.name }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -229,6 +230,7 @@ jobs:
   e2e-tests:
     name: e2e tests
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     needs: opencti-frontend-e2e-test
     if: always()
     steps:
