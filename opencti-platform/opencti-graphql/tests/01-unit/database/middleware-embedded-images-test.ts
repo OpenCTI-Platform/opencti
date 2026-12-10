@@ -12,6 +12,7 @@ import { getFileContent } from '../../../src/database/raw-file-storage';
 import { getDraftContext } from '../../../src/utils/draftContext';
 import { getDraftFilePrefix } from '../../../src/database/draft-utils';
 import { wait } from '../../../src/database/utils';
+import { logApp } from '../../../src/config/conf';
 
 vi.mock('../../../src/database/file-storage', () => ({
   uploadToStorage: vi.fn(),
@@ -329,6 +330,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
   });
 
   it('should keep the original URI and skip the file read when the context has no user', async () => {
+    const warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => logApp);
     vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
 
     const payload = { description: '![x](embedded/Report/r1/own.png)' };
@@ -341,6 +343,10 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     expect(rewritten.description).toBe(payload.description);
     expect(loadFile).not.toHaveBeenCalled();
     expect(getFileContent).not.toHaveBeenCalled();
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[OPENCTI] Embedded markdown image not inlined: no user in context',
+      { storagePath: 'embedded/Report/r1/own.png' },
+    );
   });
 
   it('should check read access on the draft-prefixed candidate when the raw path is not found in a draft', async () => {

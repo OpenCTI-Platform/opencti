@@ -368,6 +368,7 @@ const resolveEmbeddedImageDataUriForExport = async (
 ): Promise<string | null> => {
   const { user } = context;
   if (!user) {
+    logApp.warn('[OPENCTI] Embedded markdown image not inlined: no user in context', { storagePath });
     return null;
   }
   const draftContext = getDraftContext(context);
