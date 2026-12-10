@@ -1,27 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import gql from 'graphql-tag';
 import { Readable } from 'node:stream';
 import { ADMIN_USER, API_URI, generateBasicAuth, getAuthUser, testContext, USER_CONNECTOR, USER_EDITOR } from '../../utils/testQuery';
-import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+import { MARKING_TLP_CLEAR } from '../../../src/schema/identifier';
 import { basePath } from '../../../src/config/conf';
 import { deleteFile, loadFile, uploadToStorage } from '../../../src/database/file-storage';
 import { internalLoadById } from '../../../src/database/middleware-loader';
-
-const MALWARE_ADD = gql`
-  mutation ImportPendingStorageTestMalwareAdd($input: MalwareAddInput!) {
-    malwareAdd(input: $input) {
-      id
-    }
-  }
-`;
-
-const MALWARE_DELETE = gql`
-  mutation ImportPendingStorageTestMalwareDelete($id: ID!) {
-    malwareEdit(id: $id) {
-      delete
-    }
-  }
-`;
 
 const NOT_FOUND = 'File not found or restricted';
 const ROUTES = ['get', 'view', 'html'] as const;
@@ -47,12 +30,10 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
   let attachedWorkbenchId: string;
   let globalImportId: string;
   let supportFileId: string;
-  let malwareId: string;
 
   beforeAll(async () => {
-    const { data } = await queryAsAdminWithSuccess({ query: MALWARE_ADD, variables: { input: { name: `import-pending-storage-${suffix}` } } });
-    malwareId = data.malwareAdd.id;
-    const entity = await internalLoadById(testContext, ADMIN_USER, malwareId);
+    // An existing entity every user can read: the upload only records its id in the file metadata, nothing is created or updated
+    const entity = await internalLoadById(testContext, ADMIN_USER, MARKING_TLP_CLEAR);
     const globalUpload = await uploadToStorage(testContext, ADMIN_USER, 'import/pending', workbenchFile(`global-workbench-${suffix}.json`), {});
     globalWorkbenchId = globalUpload.upload.id;
     const attachedUpload = await uploadToStorage(testContext, ADMIN_USER, 'import/pending', workbenchFile(`attached-workbench-${suffix}.json`), { entity });
@@ -65,12 +46,9 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
 
   afterAll(async () => {
     // Every cleanup runs, whatever the outcome of the others
-    await Promise.allSettled([
-      ...[globalWorkbenchId, attachedWorkbenchId, globalImportId, supportFileId]
-        .filter((fileId) => !!fileId)
-        .map((fileId) => deleteFile(testContext, ADMIN_USER, fileId)),
-      malwareId ? queryAsAdminWithSuccess({ query: MALWARE_DELETE, variables: { id: malwareId } }) : Promise.resolve(),
-    ]);
+    await Promise.allSettled([globalWorkbenchId, attachedWorkbenchId, globalImportId, supportFileId]
+      .filter((fileId) => !!fileId)
+      .map((fileId) => deleteFile(testContext, ADMIN_USER, fileId)));
   });
 
   it('stores the workbenches under import/pending', () => {
