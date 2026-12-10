@@ -13,6 +13,10 @@ const NAME_B = 'ConfigPresetDisseminationB';
 const NAME_DUPLICATE = 'ConfigPresetDisseminationDuplicate';
 const NAME_COPY_1 = `${NAME_A} (1)`;
 const NAME_COPY_2 = `${NAME_A} (2)`;
+const NAME_CASE = 'ConfigPresetDisseminationCase';
+const NAME_CASE_LOWER = NAME_CASE.toLowerCase();
+const NAME_SPECIAL = 'ConfigPresetDisseminationSpecial "SOC" / (Tier-1) & Zürich: *?';
+const NAME_SPECIAL_OTHER = 'ConfigPresetDisseminationSpecial "SOC" / (Tier-2) & Zürich: *?';
 const mode = ConfigImportMode.Overwrite;
 const configuration = {
   name: NAME_A,
@@ -30,7 +34,7 @@ describe('Dissemination list import and export (configuration preset)', () => {
   });
 
   afterAll(async () => {
-    for (const name of [NAME_A, NAME_B, NAME_DUPLICATE, NAME_COPY_1, NAME_COPY_2]) {
+    for (const name of [NAME_A, NAME_B, NAME_DUPLICATE, NAME_COPY_1, NAME_COPY_2, NAME_CASE, NAME_CASE_LOWER, NAME_SPECIAL, NAME_SPECIAL_OTHER]) {
       for (const list of await find(name)) {
         await deleteDisseminationList(testContext, ADMIN_USER, list.id);
       }
@@ -100,6 +104,33 @@ describe('Dissemination list import and export (configuration preset)', () => {
     await addDisseminationList(testContext, ADMIN_USER, { ...duplicate, emails: ['other@example.com'] });
     expect(await importDisseminationList(testContext, ADMIN_USER, duplicate, { mode })).toMatchObject({ status: 'failed', code: 'ambiguous', exists: true });
     expect(await find(NAME_DUPLICATE)).toHaveLength(2);
+  });
+
+  it('matches the name exactly: two names that differ only by their case are two lists', async () => {
+    await addDisseminationList(testContext, ADMIN_USER, { ...configuration, name: NAME_CASE });
+    const [upper] = await find(NAME_CASE);
+    // The engine search ignores the case: the exact match is the post-filter
+    expect(await find(NAME_CASE_LOWER)).toHaveLength(0);
+    const lower = { ...configuration, name: NAME_CASE_LOWER, emails: ['lower@example.com'] };
+    expect(await importDisseminationList(testContext, ADMIN_USER, lower, { mode })).toMatchObject({ status: 'created', exists: false });
+    expect(await find(NAME_CASE_LOWER)).toHaveLength(1);
+    expect(await find(NAME_CASE)).toHaveLength(1);
+    expect((await find(NAME_CASE))[0]).toMatchObject({ id: upper.id, emails: configuration.emails });
+    // Each name finds its own list, and an overwrite of one leaves the other untouched
+    expect(await importDisseminationList(testContext, ADMIN_USER, lower, { mode })).toMatchObject({ status: 'skipped', code: 'unchanged' });
+    expect(await importDisseminationList(testContext, ADMIN_USER, { ...lower, emails: ['lower.two@example.com'] }, { mode })).toMatchObject({ status: 'overwritten' });
+    expect((await find(NAME_CASE))[0].emails).toEqual(configuration.emails);
+  });
+
+  it('matches a name with special characters exactly, and not a close one', async () => {
+    const special = { ...configuration, name: NAME_SPECIAL };
+    expect(await importDisseminationList(testContext, ADMIN_USER, special, { mode })).toMatchObject({ status: 'created', exists: false });
+    expect(await find(NAME_SPECIAL)).toHaveLength(1);
+    expect(await importDisseminationList(testContext, ADMIN_USER, special, { mode })).toMatchObject({ status: 'skipped', code: 'unchanged', exists: true });
+    // A name that shares every word but one is another list
+    expect(await importDisseminationList(testContext, ADMIN_USER, { ...special, name: NAME_SPECIAL_OTHER }, { mode })).toMatchObject({ status: 'created', exists: false });
+    expect(await find(NAME_SPECIAL)).toHaveLength(1);
+    expect(await find(NAME_SPECIAL_OTHER)).toHaveLength(1);
   });
 
   it('adds a copy under the first free name, and leaves the list it copies untouched', async () => {
