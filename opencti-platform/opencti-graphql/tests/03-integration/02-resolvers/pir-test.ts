@@ -17,6 +17,7 @@ import { pirRelationshipsDistribution, pirRelationshipsMultiTimeSeries } from '.
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import * as entrepriseEdition from '../../../src/enterprise-edition/ee';
 import { LAST_PIR_SCORE_DATE_FILTER, PIR_SCORE_FILTER } from '../../../src/utils/filtering/filtering-constants';
+import { fetchStreamInfo } from '../../../src/database/stream/stream-handler';
 
 const LIST_QUERY = gql`
   query pirs(
@@ -1048,6 +1049,23 @@ describe('PIR resolver standard behavior', () => {
       { type: ENTITY_TYPE_MALWARE },
     );
     expect(malwareAfterUnflag.pir_information!.filter((s) => s.pir_id === pirInternalId1)[0].pir_score).toEqual(67);
+  });
+
+  it('should not write anything when unflagging a criterion the source is not flagged for', async () => {
+    const before = await readFlagDates(pirInternalId1);
+    const { lastEventId } = await fetchStreamInfo();
+    // the element is flagged for the "ransomware" criterion only, not for "Targets finance" any more
+    await queryAsAdmin({
+      query: gql`
+        mutation pirUnflagElement($id: ID!, $input: PirUnflagElementInput!) {
+          pirUnflagElement(id: $id, input: $input)
+        }
+      `,
+      variables: { id: pirInternalId1, input: { sourceId: flaggedElementId, criterionIds: [pirCriteria1[1].id] } },
+    });
+    expect(await readFlagDates(pirInternalId1)).toEqual(before);
+    expect((await readFlagExplanations(pirInternalId1)).map((explanation) => explanation.criterion.id)).toEqual([pirCriteria1[0].id]);
+    expect((await fetchStreamInfo()).lastEventId).toEqual(lastEventId);
   });
 
   it('should unflag an element', async () => {

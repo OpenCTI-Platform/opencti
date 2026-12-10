@@ -6,7 +6,6 @@ import { fullRelationsList, internalLoadById } from '../../../src/database/middl
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src/database/stream/stream-handler';
 import * as rabbitmq from '../../../src/database/rabbitmq';
-import * as connectorRabbitmq from '../../../src/modules/connector/connector-rabbitmq';
 import { addLabel } from '../../../src/domain/label';
 import { addVocabulary } from '../../../src/modules/vocabulary/vocabulary-domain';
 import { ENTITY_TYPE_VOCABULARY } from '../../../src/modules/vocabulary/vocabulary-types';
@@ -14,10 +13,10 @@ import { stixDomainObjectAddRelation, stixDomainObjectDeleteRelation, stixDomain
 import { deletePir, pirAdd, pirFlagElement, pirUnflagElement } from '../../../src/modules/pir/pir-domain';
 import { parsePir } from '../../../src/modules/pir/pir-utils';
 import { processStreamEventsForPir } from '../../../src/manager/pirManager';
-import { PIR_PENDING_GRACE_MS } from '../../../src/modules/pir/engine/pir-engine-pending';
+import { evaluatePirBatch, type PirDecision, toPirFlagElementInput, toPirUnflagElementInput } from '../../../src/modules/pir/engine/pir-engine';
+import { newPirEngineMetrics } from '../../../src/modules/pir/engine/pir-engine-metrics';
 import { createRuleContent } from '../../../src/rules/rules-utils';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
-import { logApp } from '../../../src/config/conf';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
 import {
   type FilterGroup,
@@ -211,9 +210,8 @@ const pushedOperations = (pushSpy: { mock: { calls: unknown[][] } }): PushedOper
 });
 
 /**
- * Run the manager on a PIR: evaluate the stream events since its cursor with the batch handler of the manager, the
- * queue looking drained, then apply the pushed operations as the worker does. The cursor of the PIR moves to the last
- * event read.
+ * Run the manager on a PIR: evaluate the stream events since its cursor with the batch handler of the manager, then
+ * apply the pushed operations as the worker does. The cursor of the PIR moves to the last event read.
  *
  * @param managed The PIR.
  * @returns The pushed operations.
@@ -226,14 +224,12 @@ const runManager = async (managed: ManagedPir): Promise<PushedOperation[]> => {
   }
 
   const pushSpy = vi.spyOn(rabbitmq, 'pushBundleToWorker').mockResolvedValue(true as never);
-  const queueSpy = vi.spyOn(connectorRabbitmq, 'getConnectorQueueSize').mockResolvedValue(0);
   let operations: PushedOperation[];
   try {
     await processStreamEventsForPir(testContext, managed.stored, managed.pir)(events);
     operations = pushedOperations(pushSpy);
   } finally {
     pushSpy.mockRestore();
-    queueSpy.mockRestore();
   }
 
   for (const {
@@ -671,12 +667,18 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     await expectFlagged(managed, listedGroup, [criterion.id]);
     await expectNotFlagged(managed, unlistedActor);
 
-    // An update of the unlisted actor still flags nothing.
+    // An update of the unlisted actor still flags nothing: its "no flag" is sent, and the apply writes nothing.
     await updateAttribute(testContext, ADMIN_USER, unlistedActor.id, ENTITY_TYPE_INTRUSION_SET, [{
       key: 'description',
       value: [`${PREFIX} updated`],
     }]);
-    expect(await runManager(managed)).toEqual([]);
+    expect(await runManager(managed)).toEqual([{
+      operation: 'pir_unflag_element',
+      input: {
+        sourceId: unlistedActor.id,
+        criterionIds: [criterion.id],
+      },
+    }]);
     await expectNotFlagged(managed, unlistedActor);
   });
 
@@ -757,8 +759,14 @@ describe('Pir manager: criteria scenarios and scoring', () => {
     );
     const [criterion] = managed.pir.pir_criteria;
 
-    // Only one of the two relationships: not flagged.
-    expect(await runManager(managed)).toEqual([]);
+    // Only one of the two relationships: not flagged. Its "no flag" is sent, and the apply writes nothing.
+    expect(await runManager(managed)).toEqual([{
+      operation: 'pir_unflag_element',
+      input: {
+        sourceId: actor.id,
+        criterionIds: [criterion.id],
+      },
+    }]);
     await expectNotFlagged(managed, actor);
 
     const actorTargetsHealthcare = await relate(actor, 'targets', healthcare);
@@ -1218,163 +1226,239 @@ describe('Pir manager: criteria scenarios and scoring', () => {
       await runManager(managed);
       await expectFlagged(managed, malware, [backdoorCriterion.id, targetsCriterion.id], 100);
 
-      // The update re-checks the backdoor criterion only, which still matches with the same explanation.
+      // The update re-checks the backdoor criterion only, which still matches with the same explanation: it is sent
+      // again, and the apply writes nothing.
       await updateAttribute(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE, [{
         key: 'description',
         value: [`${PREFIX} partial scoring updated`],
       }]);
-      expect(await runManager(managed)).toEqual([]);
+      expect(await runManager(managed)).toEqual([{
+        operation: 'pir_flag_element',
+        input: {
+          sourceId: malware.id,
+          explanations: [{
+            criterion_id: backdoorCriterion.id,
+            dependencies: [{
+              element_id: malware.id,
+              author_id: null,
+            }],
+          }],
+        },
+      }]);
       await expectFlagged(managed, malware, [backdoorCriterion.id, targetsCriterion.id], 100);
     });
   });
 
-  describe('decisions pending in the queue', () => {
-    it('are kept with a warning when the queue size of the PIR cannot be read', async () => {
+  describe('decisions not applied yet', () => {
+    /**
+     * Evaluate a batch of events for a PIR with the engine, with fresh metrics, without applying anything.
+     *
+     * @param managed The PIR.
+     * @param events The events of the batch.
+     * @returns The decisions and the metrics of the batch.
+     */
+    const decide = async (managed: ManagedPir, events: SseEvent<DataEvent>[]) => {
+      const metrics = newPirEngineMetrics(managed.pir.id);
+      const decisions = await evaluatePirBatch(
+        testContext,
+        managed.pir,
+        events,
+        metrics,
+      );
+
+      return {
+        decisions,
+        metrics,
+      };
+    };
+
+    /**
+     * Apply decisions as the worker does, through the flag and unflag mutations, in order.
+     *
+     * @param managed The PIR.
+     * @param decisions The decisions of a batch.
+     */
+    const apply = async (managed: ManagedPir, decisions: PirDecision[]) => {
+      for (const decision of decisions) {
+        if (decision.flag.length > 0) {
+          await pirFlagElement(testContext, PIR_MANAGER_USER, managed.pir.id, toPirFlagElementInput(decision));
+        }
+        if (decision.unflagCriterionIds.length > 0) {
+          await pirUnflagElement(testContext, PIR_MANAGER_USER, managed.pir.id, toPirUnflagElementInput(decision));
+        }
+      }
+    };
+
+    /**
+     * List the in-pir relationships of a source in a PIR.
+     *
+     * @param managed The PIR.
+     * @param source The source.
+     * @returns The in-pir relationships.
+     */
+    const inPirsOf = (managed: ManagedPir, source: BasicStoreEntity) => fullRelationsList<BasicStoreRelationPir>(
+      testContext,
+      ADMIN_USER,
+      RELATION_IN_PIR,
+      {
+        fromId: source.id,
+        toId: managed.pir.id,
+      },
+    );
+
+    /**
+     * Read what a write of a flag would move: the update date of the in-pir relationship of a source and the score
+     * date of the source for the PIR.
+     *
+     * @param managed The PIR.
+     * @param source The source.
+     * @returns The relationship update date and the last score date of the source.
+     */
+    const flagDatesOf = async (managed: ManagedPir, source: BasicStoreEntity) => {
+      const [inPir] = await inPirsOf(managed, source);
+      const loaded = await internalLoadById<BasicStoreEntity>(testContext, ADMIN_USER, source.id);
+
+      return {
+        relationshipUpdatedAt: inPir?.updated_at,
+        lastScoreDate: loaded.pir_information?.find((information) => information.pir_id === managed.pir.id)?.last_pir_score_date,
+      };
+    };
+
+    /**
+     * Create a rootkit and a PIR flagging the rootkits, its cursor set before the rootkit.
+     *
+     * @param name The name of the fixtures.
+     * @returns The rootkit, the PIR, its criterion and the cursor read before the rootkit.
+     */
+    const rootkitFixture = async (name: string) => {
       const cursor = await currentCursor();
       const malware = await create(ENTITY_TYPE_MALWARE, {
-        name: `${PREFIX} pending malware`,
+        name: `${PREFIX} ${name} malware`,
         malware_types: ['rootkit'],
       });
       const managed = await addPir(
-        'pending',
+        name,
         [buildCriterion(
-          'pending rootkit',
+          `${name} rootkit`,
           [ENTITY_TYPE_MALWARE],
           [entityRule(buildFilters([['malware_types', ['rootkit']]]))],
         )],
         cursor,
       );
-      const handleBatch = processStreamEventsForPir(testContext, managed.stored, managed.pir);
-      const pushSpy = vi.spyOn(rabbitmq, 'pushBundleToWorker').mockResolvedValue(true as never);
-      const queueSpy = vi.spyOn(connectorRabbitmq, 'getConnectorQueueSize').mockRejectedValue(new Error('Queue not available for the test'));
-      const warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => {});
-      try {
-        // Batch N: the flag is pushed, the worker has not applied it.
-        await handleBatch(await readEventsSince(cursor));
-        expect(pushedOperations(pushSpy).map(({ operation }) => operation)).toEqual(['pir_flag_element']);
-        pushSpy.mockClear();
+      const [criterion] = managed.pir.pir_criteria;
 
-        // Batch N+1: the same events again. The queue size cannot be read, the pending flag is kept: nothing is sent
-        // again although Elasticsearch has no flag yet.
-        await handleBatch(await readEventsSince(cursor));
-
-        expect(queueSpy).toHaveBeenCalled();
-        expect(pushSpy).not.toHaveBeenCalled();
-        const queueWarnings = warnSpy.mock.calls
-          .filter(([message]) => message === '[OPENCTI-MODULE] Queue size of the Pir not available, its pending decisions are kept');
-        expect(queueWarnings).toHaveLength(1);
-        expect(queueWarnings[0][1]).toMatchObject({ pirId: managed.pir.id });
-        await expectNotFlagged(managed, malware);
-      } finally {
-        pushSpy.mockRestore();
-        queueSpy.mockRestore();
-        warnSpy.mockRestore();
-      }
-    });
-
-    it('are forgotten once the queue of the PIR is drained', async () => {
-      const cursor = await currentCursor();
-      await create(ENTITY_TYPE_MALWARE, {
-        name: `${PREFIX} drained malware`,
-        malware_types: ['rootkit'],
-      });
-      const managed = await addPir(
-        'drained',
-        [buildCriterion(
-          'drained rootkit',
-          [ENTITY_TYPE_MALWARE],
-          [entityRule(buildFilters([['malware_types', ['rootkit']]]))],
-        )],
+      return {
         cursor,
-      );
-      const handleBatch = processStreamEventsForPir(testContext, managed.stored, managed.pir);
-      const pushSpy = vi.spyOn(rabbitmq, 'pushBundleToWorker').mockResolvedValue(true as never);
-      const queueSpy = vi.spyOn(connectorRabbitmq, 'getConnectorQueueSize').mockResolvedValue(0);
-      try {
-        // Batch N: the flag is pushed, and lost: the queue is drained but the flag was never applied.
-        await handleBatch(await readEventsSince(cursor));
-        expect(pushedOperations(pushSpy).map(({ operation }) => operation)).toEqual(['pir_flag_element']);
-        pushSpy.mockClear();
-
-        // Batch N+1, after the grace period: the same events again. The pending flag is forgotten, Elasticsearch has
-        // no flag: it is sent again.
-        const events = await readEventsSince(cursor);
-        const realNow = Date.now.bind(Date);
-        const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + PIR_PENDING_GRACE_MS);
-        try {
-          await handleBatch(events);
-        } finally {
-          nowSpy.mockRestore();
-        }
-
-        expect(queueSpy).toHaveBeenCalledTimes(1);
-        expect(queueSpy.mock.calls[0][2]).toBe(managed.pir.id);
-        expect(pushedOperations(pushSpy).map(({ operation }) => operation)).toEqual(['pir_flag_element']);
-      } finally {
-        pushSpy.mockRestore();
-        queueSpy.mockRestore();
-      }
-    });
-
-    it('are forgotten one by one while the PIR keeps pushing, the recent ones kept', async () => {
-      const cursor = await currentCursor();
-      const firstMalware = await create(ENTITY_TYPE_MALWARE, {
-        name: `${PREFIX} busy first malware`,
-        malware_types: ['rootkit'],
-      });
-      const managed = await addPir(
-        'busy',
-        [buildCriterion(
-          'busy rootkit',
-          [ENTITY_TYPE_MALWARE],
-          [entityRule(buildFilters([['malware_types', ['rootkit']]]))],
-        )],
-        cursor,
-      );
-      const firstEvents = await readEventsSince(cursor);
-      const secondCursor = await currentCursor();
-      const secondMalware = await create(ENTITY_TYPE_MALWARE, {
-        name: `${PREFIX} busy second malware`,
-        malware_types: ['rootkit'],
-      });
-      const secondEvents = await readEventsSince(secondCursor);
-      const handleBatch = processStreamEventsForPir(testContext, managed.stored, managed.pir);
-      const pushSpy = vi.spyOn(rabbitmq, 'pushBundleToWorker').mockResolvedValue(true as never);
-      const queueSpy = vi.spyOn(connectorRabbitmq, 'getConnectorQueueSize').mockResolvedValue(0);
-      const realNow = Date.now.bind(Date);
-      const nowSpy = vi.spyOn(Date, 'now');
-
-      /**
-       * Run the batch handler later than now.
-       *
-       * @param events The events of the batch.
-       * @param delay How much later.
-       */
-      const handleBatchLater = async (events: SseEvent<DataEvent>[], delay: number) => {
-        nowSpy.mockImplementation(() => realNow() + delay);
-        await handleBatch(events);
+        malware,
+        managed,
+        criterion,
       };
-      try {
-        // Batch N: the flag of the first malware is pushed, and lost: the queue looks empty but it is never applied.
-        await handleBatchLater(firstEvents, 0);
-        // Batch N+1, half a grace period later: the PIR pushes the flag of the second malware.
-        await handleBatchLater(secondEvents, PIR_PENDING_GRACE_MS / 2);
-        expect(pushedOperations(pushSpy).map(({ input }) => input.sourceId)).toEqual([firstMalware.id, secondMalware.id]);
-        pushSpy.mockClear();
+    };
 
-        // Batch N+2, a grace period after the first push: the same events again. The first flag is forgotten and sent
-        // again, the second one is recent and still pending.
-        await handleBatchLater([...firstEvents, ...secondEvents], PIR_PENDING_GRACE_MS);
+    /**
+     * Change the malware types of a malware.
+     *
+     * @param malware The malware.
+     * @param malwareTypes The new malware types.
+     */
+    const setMalwareTypes = async (malware: BasicStoreEntity, malwareTypes: string[]) => {
+      await updateAttribute(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE, [{
+        key: 'malware_types',
+        value: malwareTypes,
+      }]);
+    };
 
-        expect(pushedOperations(pushSpy)).toEqual([{
-          operation: 'pir_flag_element',
-          input: expect.objectContaining({ sourceId: firstMalware.id }),
-        }]);
-      } finally {
-        nowSpy.mockRestore();
-        pushSpy.mockRestore();
-        queueSpy.mockRestore();
-      }
+    it('sends an unflag for a flag still in the queue when the entity no longer matches', async () => {
+      const {
+        cursor,
+        malware,
+        managed,
+        criterion,
+      } = await rootkitFixture('queued flag');
+
+      // Batch N: the malware matches, the flag is not applied yet.
+      const { decisions: firstDecisions } = await decide(managed, await readEventsSince(cursor));
+      expect(firstDecisions.map(({ sourceId }) => sourceId)).toEqual([malware.id]);
+      expect(firstDecisions[0].flag.map((explanation) => explanation.criterion.id)).toEqual([criterion.id]);
+
+      // Batch N+1: the malware no longer matches. Elasticsearch has no flag yet, the unflag is sent anyway.
+      const secondCursor = await currentCursor();
+      await setMalwareTypes(malware, ['backdoor']);
+      const { decisions: secondDecisions } = await decide(managed, await readEventsSince(secondCursor));
+      expect(secondDecisions).toEqual([{
+        sourceId: malware.id,
+        flag: [],
+        unflagCriterionIds: [criterion.id],
+      }]);
+
+      await apply(managed, firstDecisions);
+      await apply(managed, secondDecisions);
+      expect(await inPirsOf(managed, malware)).toEqual([]);
+      await expectNotFlagged(managed, malware);
+    });
+
+    it('sends the flag again when an unflag is still in the queue and the entity matches again', async () => {
+      const {
+        cursor,
+        malware,
+        managed,
+        criterion,
+      } = await rootkitFixture('queued unflag');
+      const { decisions: flagDecisions } = await decide(managed, await readEventsSince(cursor));
+      await apply(managed, flagDecisions);
+      await expectFlagged(managed, malware, [criterion.id]);
+
+      // Batch N: the malware no longer matches, the unflag is not applied yet.
+      const firstCursor = await currentCursor();
+      await setMalwareTypes(malware, ['backdoor']);
+      const { decisions: firstDecisions } = await decide(managed, await readEventsSince(firstCursor));
+      expect(firstDecisions).toEqual([{
+        sourceId: malware.id,
+        flag: [],
+        unflagCriterionIds: [criterion.id],
+      }]);
+
+      // Batch N+1: the malware matches again. Elasticsearch still holds the same explanation, the flag is sent anyway.
+      const secondCursor = await currentCursor();
+      await setMalwareTypes(malware, ['rootkit']);
+      const { decisions: secondDecisions } = await decide(managed, await readEventsSince(secondCursor));
+      expect(secondDecisions).toEqual([{
+        sourceId: malware.id,
+        flag: flagDecisions[0].flag,
+        unflagCriterionIds: [],
+      }]);
+
+      await apply(managed, firstDecisions);
+      await apply(managed, secondDecisions);
+      await expectFlagged(managed, malware, [criterion.id]);
+    });
+
+    it('sends the flag of a pair whose explanation is unchanged, and the apply writes nothing', async () => {
+      const {
+        cursor,
+        malware,
+        managed,
+      } = await rootkitFixture('unchanged');
+      const events = await readEventsSince(cursor);
+      const { decisions: flagDecisions } = await decide(managed, events);
+      await apply(managed, flagDecisions);
+      const before = await flagDatesOf(managed, malware);
+      expect(before.relationshipUpdatedAt).toBeDefined();
+      expect(before.lastScoreDate).toBeDefined();
+
+      // The same events again: the explanation equals the stored one, it is sent anyway.
+      const {
+        decisions,
+        metrics,
+      } = await decide(managed, events);
+      expect(decisions).toEqual(flagDecisions);
+      expect(metrics.flags).toBe(1);
+      expect(metrics.unchanged).toBe(1);
+
+      const streamCursor = await currentCursor();
+      await apply(managed, decisions);
+      expect(await flagDatesOf(managed, malware)).toEqual(before);
+      expect(await currentCursor()).toEqual(streamCursor);
     });
   });
 

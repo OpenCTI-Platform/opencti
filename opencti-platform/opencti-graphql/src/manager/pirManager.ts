@@ -35,9 +35,7 @@ import type { PirFlagElementInput, PirUnflagElementInput } from '../generated/gr
 import { evaluatePirBatch, toPirFlagElementInput, toPirUnflagElementInput } from '../modules/pir/engine/pir-engine';
 import { newPirEngineMetrics, reportPirBatchMetrics } from '../modules/pir/engine/pir-engine-metrics';
 import { buildPirRuleProfiles, getRuleProfile } from '../modules/pir/engine/pir-engine-rules';
-import { createPirPendingDecisions } from '../modules/pir/engine/pir-engine-pending';
 import { isRelationshipPayloadAnswerable, payloadMatchedFilters } from '../modules/pir/engine/pir-engine-evaluate';
-import { getConnectorQueueSize } from '../modules/connector/connector-rabbitmq';
 import conf, { booleanConf, logApp } from '../config/conf';
 
 const PIR_MANAGER_ID = 'PIR_MANAGER';
@@ -252,36 +250,10 @@ export const forgetDeletedPirsStreamMatchability = (existingPirIds: string[]) =>
   }
 };
 
-// The decisions each PIR pushed to its queue, until the worker has applied them (see createPirPendingDecisions).
-// Per process: after a failover of the manager, the next node starts with none.
-const pirPendingDecisions = createPirPendingDecisions();
-
-/**
- * Forget the pending decisions of a PIR the worker has applied: with its queue empty, the ones pushed long enough
- * ago (see forgetApplied). When the queue size cannot be read, they are all kept.
- *
- * @param context To call internal stuff.
- * @param pir The PIR.
- */
-const forgetAppliedPendingDecisions = async (context: AuthContext, pir: BasicStoreEntityPir) => {
-  if (!pirPendingDecisions.get(pir.id)) {
-    return;
-  }
-  try {
-    const queueSize = await getConnectorQueueSize(context, PIR_MANAGER_USER, pir.id);
-    pirPendingDecisions.forgetApplied(pir.id, queueSize);
-  } catch (err) {
-    logApp.warn('[OPENCTI-MODULE] Queue size of the Pir not available, its pending decisions are kept', {
-      cause: err,
-      pirId: pir.id,
-    });
-  }
-};
-
 /**
  * Stream events handler of a PIR: evaluate the batch (evaluatePirBatch), push the flags and unflags to the queue of
- * the PIR, then log the metrics of the batch (with failed: true when it fails). Every pushed decision is kept as
- * pending until the worker has applied it, and the next batches evaluate on top of it.
+ * the PIR, then log the metrics of the batch (with failed: true when it fails). The decisions hold the full state of
+ * each re-checked criterion: the worker writes nothing when it does not change.
  * An error fails the batch: the PIR cursor does not move, and the batch is read again on the next run.
  *
  * @param context To call internal stuff.
@@ -297,13 +269,11 @@ export const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreE
     const start = Date.now();
     const metrics = newPirEngineMetrics(pir.id);
     try {
-      await forgetAppliedPendingDecisions(context, pir);
       const decisions = await evaluatePirBatch(
         context,
         parsedPir,
         streamEvents,
         metrics,
-        { pending: pirPendingDecisions.get(pir.id) },
       );
       for (const decision of decisions) {
         if (decision.flag.length > 0) {
@@ -312,7 +282,6 @@ export const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreE
         if (decision.unflagCriterionIds.length > 0) {
           await pirUnflagElementFromQueue(context, pir, toPirUnflagElementInput(decision));
         }
-        pirPendingDecisions.record(pir.id, decision);
       }
     } catch (err) {
       metrics.totalMs = Date.now() - start;
@@ -337,7 +306,6 @@ export const pirManagerHandler = async () => {
   const context = executionContext(PIR_MANAGER_CONTEXT);
   const allPirs = await getEntitiesListFromCache<BasicStoreEntityPir>(context, PIR_MANAGER_USER, ENTITY_TYPE_PIR);
   forgetDeletedPirsStreamMatchability(allPirs.map((pir) => pir.id));
-  pirPendingDecisions.forgetDeleted(allPirs.map((pir) => pir.id));
 
   // Loop through all Pirs by group
   await BluePromise.map(allPirs, async (pir) => {

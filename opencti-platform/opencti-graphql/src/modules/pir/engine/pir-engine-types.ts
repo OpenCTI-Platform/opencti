@@ -27,6 +27,8 @@ export interface BatchElement {
   entityType: string;
   // Delete event, or negative (false positive) sighting: never evidence.
   deleted: boolean;
+  // The only event of the element in the batch is its create: its payload is its creation state.
+  created: boolean;
   // Payload of the last event of the element in the batch.
   stix: StixObject;
   // Relationships and sightings: internal ids and types of their ends.

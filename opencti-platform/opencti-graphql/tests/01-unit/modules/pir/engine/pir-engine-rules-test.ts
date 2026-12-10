@@ -62,6 +62,7 @@ const buildEntityElement = (entity: FixtureElement, deleted = false): BatchEleme
   kind: entity.type === 'Report' ? 'container' : 'entity',
   entityType: entity.type,
   deleted,
+  created: !deleted,
   stix: buildEntityStix(entity),
   attributesChanged: true,
 });
@@ -79,6 +80,7 @@ const buildRelationshipElement = (relationshipType: string, from: FixtureElement
   kind: 'relationship',
   entityType: relationshipType,
   deleted: false,
+  created: true,
   stix: buildRelationshipStix(`${relationshipType}-internal-id`, relationshipType, from, to),
   fromId: from.id,
   fromType: from.type,
