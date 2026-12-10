@@ -643,6 +643,34 @@ describe('Trigger edition and deletion restrictions', () => {
     expect(trigger.restricted_members).toEqual([{ id: securityInternalId, access_right: 'view' }, { id: editorInternalId, access_right: 'view' }]);
     expect(trigger.authorized_authorities).toEqual([SETTINGS_SECURITYACTIVITY]);
   });
+  it('should validate the filters of a live trigger against its scope', async () => {
+    const knowledgeFilters = { mode: 'and', filters: [{ key: ['entity_type'], values: ['Report'], operator: 'eq', mode: 'or' }], filterGroups: [] };
+    const knowledgeResult = await queryAsUser(USER_PARTICIPATE.client, {
+      query: UPDATE_TRIGGER_KNOWLEDGE_QUERY,
+      variables: { id: participateLiveId, input: [{ key: 'filters', value: [JSON.stringify(knowledgeFilters)] }] },
+    });
+    expect(knowledgeResult.errors).toBeUndefined();
+    const activityFilters = { mode: 'and', filters: [{ key: ['event_scope'], values: ['login'], operator: 'eq', mode: 'or' }], filterGroups: [] };
+    const activityResult = await queryAsUser(USER_SECURITY.client, {
+      query: UPDATE_TRIGGER_ACTIVITY_QUERY,
+      variables: { id: activityLiveId, input: { key: 'filters', value: [JSON.stringify(activityFilters)] } },
+    });
+    expect(activityResult.errors).toBeUndefined();
+    // entity_type is a knowledge filter key, not compatible with the activity events
+    const refusedResult = await queryAsUser(USER_SECURITY.client, {
+      query: UPDATE_TRIGGER_ACTIVITY_QUERY,
+      variables: { id: activityLiveId, input: { key: 'filters', value: [JSON.stringify(knowledgeFilters)] } },
+    });
+    expect(refusedResult.errors).toBeDefined();
+    const activityTrigger = await loadTrigger(activityLiveId);
+    expect(JSON.parse(activityTrigger.filters).filters[0].key).toEqual(['event_scope']);
+  });
+  it('should not delete a trigger that does not exist', async () => {
+    await queryAsUserIsExpectedForbidden(USER_SECURITY.client, {
+      query: DELETE_TRIGGER_ACTIVITY_QUERY,
+      variables: { id: 'f9e9c9a1-0000-4000-8000-000000000000' },
+    });
+  });
   it('should delete the triggers through the mutations of their scope', async () => {
     await queryAsUser(USER_PARTICIPATE.client, { query: DELETE_TRIGGER_KNOWLEDGE_QUERY, variables: { id: participateDigestId } });
     await queryAsUser(USER_PARTICIPATE.client, { query: DELETE_TRIGGER_KNOWLEDGE_QUERY, variables: { id: participateLiveId } });
