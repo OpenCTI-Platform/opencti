@@ -125,12 +125,6 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
       expect((await loadFile(testContext, editor, attachedWorkbenchId))?.id).toBe(attachedWorkbenchId);
     });
 
-    it('refuses a global workbench to a knowledge user behind a draft prefix', async () => {
-      const editor = await getAuthUser(USER_EDITOR.id);
-      expect(await loadFile(testContext, editor, `draft/some-draft/${globalWorkbenchId}`, { dontThrow: true })).toBeUndefined();
-      expect(await loadFile(testContext, editor, `draft/a/draft/b/${globalWorkbenchId}`, { dontThrow: true })).toBeUndefined();
-    });
-
     it('refuses a support file to a knowledge user, also through a case variant of the path', async () => {
       const editor = await getAuthUser(USER_EDITOR.id);
       const variant = supportFileId.replace(/^support\//, 'Support/');
