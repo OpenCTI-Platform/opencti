@@ -119,7 +119,6 @@ describe('planPirScan()', () => {
         entityTypesToFlag: ['Malware'],
         criterionIds: ['c1'],
       },
-      flagged('c1'),
     ]);
   });
 
@@ -137,7 +136,6 @@ describe('planPirScan()', () => {
         entityTypesToFlag: ['Malware'],
         criterionIds: ['c1'],
       },
-      flagged('c1'),
     ]);
   });
 
@@ -153,7 +151,6 @@ describe('planPirScan()', () => {
         entityTypesToFlag: ['Malware', 'Intrusion-Set'],
         criterionIds: ['c1', 'c2'],
       },
-      flagged('c1', 'c2'),
     ]);
   });
 
@@ -168,7 +165,7 @@ describe('planPirScan()', () => {
     const steps = planPirScan(pir);
 
     expect(steps.map((step) => step.kind)).toEqual(['entity', 'entity', 'sweep', 'flagged']);
-    expect(steps.map((step) => step.criterionIds)).toEqual([['c2'], ['c4'], ['c1', 'c3'], ['c1', 'c2', 'c3', 'c4']]);
+    expect(steps.map((step) => step.criterionIds)).toEqual([['c2'], ['c4'], ['c1', 'c3'], ['c2', 'c4']]);
     expect((steps[2] as { entityTypesToFlag: string[] }).entityTypesToFlag).toEqual(['Malware', 'Intrusion-Set']);
   });
 
@@ -181,17 +178,26 @@ describe('planPirScan()', () => {
     expect(planPirScan(pir).some((step) => step.kind === 'sweep')).toBe(false);
   });
 
-  it('plans only an empty flagged step for a PIR without criterion', () => {
-    expect(planPirScan(buildPir([]))).toEqual([flagged()]);
+  it('plans nothing for a PIR without criterion', () => {
+    expect(planPirScan(buildPir([]))).toEqual([]);
   });
 
-  it('ends with the flagged step, with every criterion, when every criterion has an entity driver', () => {
+  it('ends with the flagged step, with the criteria of the entity steps, when every criterion has an entity driver', () => {
     const pir = buildPir([
       buildCriterion('c1', 'and', ['Malware'], [buildRule('entity', MALWARE_TYPES)]),
       buildCriterion('c2', 'and', ['Sector'], [buildRule('entity', SECTOR_LABEL)]),
     ]);
 
     expect(planPirScan(pir).at(-1)).toEqual(flagged('c1', 'c2'));
+  });
+
+  it('leaves the sweep criteria out of the flagged step', () => {
+    const pir = buildPir([
+      buildCriterion('c1', 'and', ['Malware'], [buildRule('relationship', RELATIONSHIP_FILTERS, 'from')]),
+      buildCriterion('c2', 'and', ['Malware'], [buildRule('entity', MALWARE_TYPES)]),
+    ]);
+
+    expect(planPirScan(pir).at(-1)).toEqual(flagged('c2'));
   });
 
   it('is deterministic for a given PIR', () => {
