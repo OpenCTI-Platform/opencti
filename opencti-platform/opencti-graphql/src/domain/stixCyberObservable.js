@@ -19,6 +19,7 @@ import {
 } from '../database/middleware-loader';
 import { BUS_TOPICS, logApp } from '../config/conf';
 import { elCount } from '../database/engine';
+import { restrictTypes } from '../schema/stixCoreObject';
 import { isEmptyField, isNotEmptyField, READ_INDEX_STIX_CYBER_OBSERVABLES } from '../database/utils';
 import { workToExportFile } from './work';
 import { addIndicator } from '../modules/indicator/indicator-domain';
@@ -71,7 +72,7 @@ export const stixCyberObservablesNumber = (context, user, args) => ({
 
 // region time series
 export const stixCyberObservablesTimeSeries = (context, user, args) => {
-  const { types = [ABSTRACT_STIX_CYBER_OBSERVABLE] } = args;
+  const types = restrictTypes(args.types, isStixCyberObservable, ABSTRACT_STIX_CYBER_OBSERVABLE);
   return timeSeriesEntities(context, user, types, args);
 };
 // endregion
@@ -376,12 +377,13 @@ export const stixCyberObservableExportAsk = async (context, user, stixCyberObser
 
 // region mutation
 export const stixCyberObservableDistribution = async (context, user, args) => {
-  const { types = [ABSTRACT_STIX_CYBER_OBSERVABLE] } = args;
+  const types = restrictTypes(args.types, isStixCyberObservable, ABSTRACT_STIX_CYBER_OBSERVABLE);
   return distributionEntities(context, user, types, args);
 };
 
 export const stixCyberObservableDistributionByEntity = async (context, user, args) => {
-  const { relationship_type, objectId, types = [ABSTRACT_STIX_CYBER_OBSERVABLE] } = args;
+  const { relationship_type, objectId } = args;
+  const types = restrictTypes(args.types, isStixCyberObservable, ABSTRACT_STIX_CYBER_OBSERVABLE);
   const filters = addFilter(args.filters, relationship_type.map((n) => buildRefRelationKey(n, '*')), objectId);
   return distributionEntities(context, user, types, { ...args, filters });
 };
