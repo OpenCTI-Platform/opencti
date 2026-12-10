@@ -32,6 +32,8 @@ import {
   PasswordChangeRequired,
   RESOURCE_NOT_FOUND_ERROR,
   ResourceNotFoundError,
+  TOO_MANY_SUBSCRIPTIONS,
+  TooManySubscriptionsError,
   WORK_NOT_ALIVE_ERROR,
 } from '../config/errors';
 import { getRequestId, resolveRequestId, SERVER_ERROR_MESSAGE } from '../http/httpUtils';
@@ -156,6 +158,7 @@ const CLIENT_ERROR_CODES = new Set([
   DRAFT_LOCKED_ERROR,
   WORK_NOT_ALIVE_ERROR,
   ACCESS_REQUIRED,
+  TOO_MANY_SUBSCRIPTIONS,
   ApolloServerErrorCode.GRAPHQL_PARSE_FAILED,
   ApolloServerErrorCode.GRAPHQL_VALIDATION_FAILED,
   ApolloServerErrorCode.BAD_USER_INPUT,
@@ -188,12 +191,23 @@ export const hideGraphqlErrorDetails = (formattedError, error) => {
   return { ...position, message, extensions: clientExtensions };
 };
 
+// A ceiling must be a positive integer: any other value keeps the default
+const ceilingConf = (key, defaultValue) => {
+  const value = Number(conf.get(key));
+  return Number.isInteger(value) && value > 0 ? value : defaultValue;
+};
+
 // graphql-ws validates the operation before building its context: authenticate, parse and validate in onSubscribe instead.
 // The context function is the one of the HTTP server, it throws when the user is not authenticated.
 // That refusal is answered to the client like any other error: thrown, graphql-ws would log it as an internal error
 // and close the socket. Any other failure of the context stays an internal error.
 export const createSubscriptionServerOptions = ({ schema, protection, context }) => {
   const { validationRules, parseOptions, formatGraphqlErrorMessage, hideErrorDetails } = protection;
+  // graphql-ws handles each message of a socket on its own: without a ceiling, one socket can build any number of contexts at once
+  const ceilings = {
+    maxSubscriptions: ceilingConf('app:graphql:ws:max_subscriptions_per_socket', 500),
+    maxPendingSubscribe: ceilingConf('app:graphql:ws:max_pending_subscribe_per_socket', 100),
+  };
   const formatError = (error, requestId) => {
     const formattedError = { ...error.toJSON(), message: formatGraphqlErrorMessage(error.message) };
     const isClientError = isClientGraphqlError(formattedError, error);
@@ -256,7 +270,13 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
     schema,
     onSubscribe: async (ctx, id, payload) => {
       const subscriptionSocket = trackSubscriptionSocket(ctx.extra.socket);
-      subscriptionSocket.startSubscribe();
+      // Checked and reserved in the same tick, before any await: concurrent subscribes of the socket cannot all pass
+      if (!subscriptionSocket.tryStartSubscribe(ceilings)) {
+        const error = TooManySubscriptionsError();
+        wsFailureLog.record(payload.operationName, error.extensions.code, ctx.extra.request);
+        // Returned for this subscription only: the socket and its other subscriptions stay open
+        return [error];
+      }
       try {
         const execArgsOrErrors = await buildExecutionArgs(ctx, payload);
         if (!Array.isArray(execArgsOrErrors)) {
