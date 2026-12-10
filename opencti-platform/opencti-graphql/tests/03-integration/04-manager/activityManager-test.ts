@@ -1,23 +1,11 @@
-import { describe, expect, it } from 'vitest';
-import { testContext } from '../../utils/testQuery';
+import { beforeAll, describe, expect, it, afterAll } from 'vitest';
+import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import activityManager, { buildActivityHistoryElements, getLiveActivityNotifications } from '../../../src/manager/activityManager';
 import { INDEX_HISTORY } from '../../../src/database/utils';
 import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY } from '../../../src/schema/internalObject';
 import type { ActivityStreamEvent, SseEvent } from '../../../src/types/event';
-import { type ActionHandler, registerUserActionListener, type UserAction } from '../../../src/listener/UserActionListener';
-import { askEntityExport, askListExport, EXPORT_CONNECTOR_ONLY_FIELDS } from '../../../src/domain/stix';
 import { storeLoadById } from '../../../src/database/middleware-loader';
-import * as connectorDomain from '../../../src/modules/connector/connector-domain';
-import * as workDomain from '../../../src/domain/work';
-import * as rabbitmq from '../../../src/modules/connector/connector-rabbitmq';
-import { schemaAttributesDefinition } from '../../../src/schema/schema-attributes';
-import { RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
-import { elIndexElements, elRawDeleteByQuery, elRawGet } from '../../../src/database/engine';
-import { SETTINGS_SECURITYACTIVITY, SYSTEM_USER } from '../../../src/utils/access';
-import { ENTITY_TYPE_CONTAINER_REPORT } from '../../../src/schema/stixDomainObject';
-import { ENTITY_TYPE_MARKING_DEFINITION } from '../../../src/schema/stixMetaObject';
-import { MARKING_TLP_CLEAR, MARKING_TLP_GREEN } from '../../../src/schema/identifier';
-import type { BasicStoreEntity, StoreMarkingDefinition } from '../../../src/types/store';
+import { SETTINGS_SECURITYACTIVITY } from '../../../src/utils/access';
 import { addTrigger, addTriggerActivity } from '../../../src/modules/notification/notification-domain';
 import { type BasicStoreEntityTrigger, ENTITY_TYPE_TRIGGER } from '../../../src/modules/notification/notification-types';
 import { TriggerEventType, TriggerType } from '../../../src/generated/graphql';
@@ -262,4 +250,3 @@ describe('Activity manager - buildActivityHistoryElements', () => {
     expect(elements[0].context_data.message).toBe('user logged in successfully');
   });
 });
-

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { isLiveActivity } from '../../../src/manager/activityManager';
 import type { ResolvedTrigger } from '../../../src/manager/notificationManager';
-import { SETTINGS_SECURITYACTIVITY, SETTINGS_SET_ACCESSES, SYSTEM_USER, VIRTUAL_ORGANIZATION_ADMIN } from '../../../src/utils/access';
+import { SETTINGS_SECURITYACTIVITY, SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN } from '../../../src/utils/access';
 
 const buildResolvedTrigger = (trigger_type: string, trigger_scope: string, authorized_authorities?: string[]): ResolvedTrigger => {
   return {
@@ -54,4 +54,3 @@ describe('Activity manager - isLiveActivity', () => {
     expect(isLiveActivity(trigger)).toBe(false);
   });
 });
-
