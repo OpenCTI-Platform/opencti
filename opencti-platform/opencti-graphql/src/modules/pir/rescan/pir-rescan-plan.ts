@@ -52,7 +52,8 @@ const buildEntityStep = (criterion: ParsedPirCriterion): EntityScanStep | null =
  * Decide, from the criteria of a PIR alone, which listings a scan runs:
  * an entity step per criterion an entity rule can drive, in criterion order,
  * then one sweep step for the remaining criteria, if any,
- * then one flagged step, always last, with every criterion.
+ * then one flagged step, last, with the criteria of the entity steps (none: no flagged step), as the sweep step
+ * already lists every entity to flag of its criteria.
  * The plan is deterministic for a given PIR: a resumed scan relies on its step indexes.
  * The global filters of the PIR are not part of a listing, they apply to the evidence.
  *
@@ -79,13 +80,14 @@ export const planPirScan = (pir: ParsedPir): PirScanStep[] => {
     sweepCriterionIds.push(criterion.id);
   });
 
-  const flaggedStep: PirScanStep = {
-    kind: 'flagged',
-    criterionIds: pir.pir_criteria.map((criterion) => criterion.id),
-  };
+  // The sweep step lists every entity to flag of its criteria: only the entity-driven criteria need the flagged step.
+  const entityCriterionIds = entitySteps.flatMap((step) => step.criterionIds);
+  const flaggedSteps: PirScanStep[] = entityCriterionIds.length > 0
+    ? [{ kind: 'flagged', criterionIds: entityCriterionIds }]
+    : [];
 
   if (sweepCriterionIds.length === 0) {
-    return [...entitySteps, flaggedStep];
+    return [...entitySteps, ...flaggedSteps];
   }
 
   return [
@@ -95,6 +97,6 @@ export const planPirScan = (pir: ParsedPir): PirScanStep[] => {
       entityTypesToFlag: sweepTypes,
       criterionIds: sweepCriterionIds,
     },
-    flaggedStep,
+    ...flaggedSteps,
   ];
 };
