@@ -179,6 +179,7 @@ export const TELEMETRY_GAUGE_PLAYBOOK_EXECUTION = 'playbookExecutionCount';
 export const TELEMETRY_GAUGE_NOTIFICATION_SENT = 'notificationSentCount';
 export const TELEMETRY_GAUGE_EXPORT_GENERATED = 'exportGeneratedCount';
 export const TELEMETRY_GAUGE_INGESTION_OBJECTS_PROCESSED = 'ingestionObjectsProcessedCount';
+export const TELEMETRY_GAUGE_INVESTIGATION_ENRICHMENT_TRIGGERED = 'investigationEnrichmentTriggeredCount';
 
 // UI usage events reported by the browser through the trackUsage mutation.
 // One Redis key per event, all exported as datapoints of a single dimensional
@@ -413,6 +414,18 @@ export const addIngestionObjectsProcessedCount = (count: number) => {
 export const addUiUsageEventCount = (event: UsageEvent) => {
   redisSetTelemetryAdd(`${TELEMETRY_UI_USAGE_EVENT_PREFIX}${event}`, 1)
     .catch((reason) => logApp.warn('Error adding UI usage event to telemetry', { reason, event }));
+};
+
+/**
+ * Count one enrichment started from an investigation.
+ * Counted once per request, whatever the number of connectors it asks or the
+ * number of entities a background task covers: the metric measures how often
+ * analysts enrich from an investigation, not how many works it produces.
+ * Fire and forget: a Redis failure must never fail the enrichment itself.
+ */
+export const addInvestigationEnrichmentTriggeredCount = () => {
+  redisSetTelemetryAdd(TELEMETRY_GAUGE_INVESTIGATION_ENRICHMENT_TRIGGERED, 1)
+    .catch((reason) => logApp.warn('Error adding investigation enrichment count to telemetry', { reason }));
 };
 
 // End Region user event counters
@@ -858,6 +871,8 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
       }
     }
     manager.setUiUsageEvents(uiUsageEvents);
+    const investigationEnrichmentTriggeredCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_INVESTIGATION_ENRICHMENT_TRIGGERED);
+    manager.setInvestigationEnrichmentTriggeredCount(investigationEnrichmentTriggeredCountInRedis);
     const formIntakeCreatedCountInRedis = await redisGetTelemetry(TELEMETRY_FORM_INTAKE_CREATED);
     manager.setFormIntakeCreatedCount(formIntakeCreatedCountInRedis);
     const formIntakeUpdatedCountInRedis = await redisGetTelemetry(TELEMETRY_FORM_INTAKE_UPDATED);

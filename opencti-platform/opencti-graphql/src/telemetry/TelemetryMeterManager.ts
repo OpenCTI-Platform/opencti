@@ -355,6 +355,9 @@ export class TelemetryMeterManager {
   // UI usage events reported by the browser, broken down by event name
   uiUsageEvents: DimensionalGaugeItem[] = [];
 
+  // Number of enrichments started from an investigation
+  investigationEnrichmentTriggeredCount = 0;
+
   // Number of export generations requested
   exportGeneratedCount = 0;
 
@@ -742,6 +745,10 @@ export class TelemetryMeterManager {
     this.uiUsageEvents = items;
   }
 
+  setInvestigationEnrichmentTriggeredCount(n: number) {
+    this.investigationEnrichmentTriggeredCount = n;
+  }
+
   setExportGeneratedCount(n: number) {
     this.exportGeneratedCount = n;
   }
@@ -898,6 +905,11 @@ export class TelemetryMeterManager {
       'ui_usage_event_count',
       'UI usage events reported by the browser, broken down by event name. Counts events, not unique users: one user acting repeatedly counts repeatedly',
       'uiUsageEvents',
+    );
+    this.registerGauge(
+      'investigation_enrichment_triggered_count',
+      'number of enrichments started from an investigation, counted once per request whatever the number of connectors asked or entities targeted',
+      'investigationEnrichmentTriggeredCount',
     );
     // endregion
     // region Stream storage

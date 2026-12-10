@@ -6,6 +6,7 @@ import { TELEMETRY_SERVICE_NAME, TelemetryMeterManager } from '../../../src/tele
 import { PLATFORM_VERSION } from '../../../src/config/conf';
 import {
   addAskAiQueryCount,
+  addInvestigationEnrichmentTriggeredCount,
   addUiUsageEventCount,
   addChatbotMessageCount,
   addDisseminationCount,
@@ -18,6 +19,7 @@ import {
   TELEMETRY_GAUGE_DRAFT_CREATION,
   TELEMETRY_GAUGE_EXPORT_GENERATED,
   TELEMETRY_GAUGE_NLQ,
+  TELEMETRY_GAUGE_INVESTIGATION_ENRICHMENT_TRIGGERED,
   TELEMETRY_GAUGE_NOTIFICATION_SENT,
   TELEMETRY_UI_USAGE_EVENT_PREFIX,
 } from '../../../src/manager/telemetryManager';
@@ -319,6 +321,27 @@ describe('Telemetry manager test coverage', () => {
       expect(items).toContainEqual({ value: 1, attributes: { event: UsageEvent.InvestigationMatrixViewed } });
       // AND an event with no occurrence emits no datapoint
       expect(items.map((item) => item.attributes.event)).not.toContain(UsageEvent.InvestigationHeatmapEnabled);
+    });
+  });
+
+  describe('Verify the enrichments started from an investigation get collected', () => {
+    beforeAll(async () => {
+      // The counter is cumulative and other tests of the suite may feed it.
+      await redisClearTelemetryGauge(TELEMETRY_GAUGE_INVESTIGATION_ENRICHMENT_TRIGGERED);
+    });
+
+    test('every enrichment started from an investigation is counted', async () => {
+      // GIVEN three enrichments started from an investigation
+      addInvestigationEnrichmentTriggeredCount();
+      addInvestigationEnrichmentTriggeredCount();
+      addInvestigationEnrichmentTriggeredCount();
+      await waitInSec(1);
+
+      // WHEN telemetry data is fetched
+      await fetchTelemetryData(filigranTelemetryMeterManager);
+
+      // THEN the gauge holds the number of enrichments of the interval
+      expect(filigranTelemetryMeterManager.investigationEnrichmentTriggeredCount).toEqual(3);
     });
   });
 });

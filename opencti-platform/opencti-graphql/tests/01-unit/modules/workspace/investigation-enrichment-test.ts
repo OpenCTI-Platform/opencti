@@ -1,7 +1,23 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as loader from '../../../../src/database/middleware-loader';
-import { validateEnrichmentInvestigation } from '../../../../src/modules/workspace/investigation-enrichment';
+import { editWorkInvestigationStatus, validateEnrichmentInvestigation } from '../../../../src/modules/workspace/investigation-enrichment';
 import { buildStandardUser, testContext } from '../../../utils/testQuery';
+import { addInvestigationEnrichmentTriggeredCount } from '../../../../src/manager/telemetryManager';
+import { loadWorkById } from '../../../../src/domain/work';
+import { elUpdate } from '../../../../src/database/engine';
+
+vi.mock('../../../../src/manager/telemetryManager', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/manager/telemetryManager')>();
+  return { ...actual, addInvestigationEnrichmentTriggeredCount: vi.fn() };
+});
+vi.mock('../../../../src/domain/work', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/domain/work')>();
+  return { ...actual, loadWorkById: vi.fn() };
+});
+vi.mock('../../../../src/database/engine', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../../src/database/engine')>();
+  return { ...actual, elUpdate: vi.fn() };
+});
 
 /**
  * Build a standard user holding exactly the given capabilities, with an id usable in restricted members.
@@ -60,5 +76,28 @@ describe('validateEnrichmentInvestigation', () => {
     const spy = vi.spyOn(loader, 'storeLoadById').mockResolvedValue(investigation());
     await expect(validateEnrichmentInvestigation(testContext, userWith(['INVESTIGATION_INUPDATE']), 'inv-1')).rejects.toThrow('You are not allowed to do this.');
     expect(spy).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * The enrichment telemetry counts the enrichments started from an investigation. Reviewing a work is not one of them,
+ * and it goes through the same rights check: counting inside that check would report every review as an enrichment.
+ */
+describe('Enrichment telemetry of a review', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    vi.mocked(addInvestigationEnrichmentTriggeredCount).mockReset();
+  });
+
+  it('should not count the review of a work as an enrichment', async () => {
+    const user = userWith(ENRICHER);
+    vi.spyOn(loader, 'storeLoadById').mockResolvedValue(investigation([{ id: user.id, access_right: 'edit' }]));
+    vi.mocked(loadWorkById).mockResolvedValue({ id: 'work-1', _index: 'history', investigation_id: 'inv-1', investigation_status: 'to_review' } as any);
+    vi.mocked(elUpdate).mockResolvedValue(undefined as any);
+
+    await editWorkInvestigationStatus(testContext, user, 'work-1', 'reviewed' as any);
+
+    expect(elUpdate).toHaveBeenCalledOnce();
+    expect(addInvestigationEnrichmentTriggeredCount).not.toHaveBeenCalled();
   });
 });

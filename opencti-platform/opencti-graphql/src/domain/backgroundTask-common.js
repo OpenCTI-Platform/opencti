@@ -34,7 +34,7 @@ import { TYPE_FILTER, USER_ID_FILTER } from '../utils/filtering/filtering-consta
 import { createWork } from './work';
 import { validateEnrichmentInvestigation } from '../modules/workspace/investigation-enrichment';
 import { getBestBackgroundConnectorId } from '../database/rabbitmq';
-import { addUserBackgroundTaskCount } from '../manager/telemetryManager';
+import { addInvestigationEnrichmentTriggeredCount, addUserBackgroundTaskCount } from '../manager/telemetryManager';
 import { COMMENT_MAX_LENGTH } from '../modules/workflow/types/workflow-types';
 
 export const TASK_TYPE_QUERY = 'QUERY';
@@ -182,6 +182,16 @@ const checkWorkflowActionsValidity = async (context, user, actions, resolveTarge
 };
 
 /**
+ * The distinct investigations an enrichment action of the given task actions is made on behalf of.
+ * Used to check the rights on those investigations, and to count the enrichments started from an investigation.
+ */
+const enrichmentInvestigationIdsOf = (actions = []) => uniq(
+  actions
+    .filter((a) => a.type === ACTION_TYPE_ENRICHMENT && a.context?.options?.investigationId) // Keep only enrichment with investigation ID
+    .map((a) => a.context.options.investigationId), // Then keep only the investigation ID
+);
+
+/**
  * Check a user has the right to create a list or a query background task.
  */
 export const checkActionValidity = async (context, user, input, scope, taskType) => {
@@ -241,11 +251,7 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       }
     }
     // 2.4. If enrichment is linked to an investigation, the user must be allowed to enrich and to edit the investigation
-    const enrichmentInvestigationIds = uniq(
-      actions
-        .filter((a) => a.type === ACTION_TYPE_ENRICHMENT && a.context?.options?.investigationId) // Keep only enrichment with investigation ID
-        .map((a) => a.context.options.investigationId), // Then keep only the investigation ID
-    );
+    const enrichmentInvestigationIds = enrichmentInvestigationIdsOf(actions);
     for (let index = 0; index < enrichmentInvestigationIds.length; index += 1) {
       await validateEnrichmentInvestigation(context, user, enrichmentInvestigationIds[index]);
     }
@@ -496,6 +502,9 @@ export const createDefaultTask = async (context, user, input, taskType, taskExpe
   if (scope === BackgroundTaskScope.User) {
     await addUserBackgroundTaskCount();
   }
+  // Telemetry: one count per investigation this task enriches on behalf of. Counted at creation,
+  // once the rights are checked, so a refused task never counts.
+  enrichmentInvestigationIdsOf(input.actions).forEach(() => addInvestigationEnrichmentTriggeredCount());
   return task;
 };
 

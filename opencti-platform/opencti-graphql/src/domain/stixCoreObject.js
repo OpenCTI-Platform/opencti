@@ -115,7 +115,7 @@ import { ENTITY_TYPE_CONTAINER_GROUPING } from '../modules/grouping/grouping-typ
 import { convertStoreToStix_2_1 } from '../database/stix-2-1-converter';
 import { findById as findDraftById } from '../modules/draftWorkspace/draftWorkspace-domain';
 import { buildTranslatedIdsMap } from '../database/data-changes';
-import { addAskAiQueryCount } from '../manager/telemetryManager';
+import { addAskAiQueryCount, addInvestigationEnrichmentTriggeredCount } from '../manager/telemetryManager';
 import { validateEnrichmentInvestigation } from '../modules/workspace/investigation-enrichment';
 
 const AI_INSIGHTS_REFRESH_TIMEOUT = conf.get('ai:insights_refresh_timeout');
@@ -410,6 +410,10 @@ export const askElementEnrichmentForConnectors = async (context, user, enrichedI
   let stix_objects;
   const workMessage = draftContext ? `Manual enrichment in draft ${draftContext}` : 'Manual enrichment';
   const stix_entity = JSON.stringify(convertStoreToStix_2_1(element));
+  // Telemetry: one count per enrichment request made from an investigation, whatever the number of connectors it asks.
+  if (investigationInternalId) {
+    addInvestigationEnrichmentTriggeredCount();
+  }
   const works = [];
   for (let index = 0; index < connectors.length; index += 1) {
     const connector = connectors[index];
