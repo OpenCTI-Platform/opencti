@@ -12,6 +12,7 @@ jobs:
   license-check:
     name: License check
     runs-on: ubuntu-26.04
+    timeout-minutes: 15
     steps:
 
       - name: OpenCTI checkout

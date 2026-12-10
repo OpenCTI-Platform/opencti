@@ -44,8 +44,8 @@ describe('trackWorkTouchedElement', () => {
     const context = trackedContext('work_b');
     await trackWorkTouchedElement(context, event('create', 'id-1'));
     await trackWorkTouchedElement(context, event('update', 'id-2'));
-    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_b', ['id-1']);
-    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_b', ['id-2']);
+    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_b', ['id-1'], { reservedId: 'enriched-1' });
+    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_b', ['id-2'], { reservedId: 'enriched-1' });
   });
 
   it('should ignore events without internal id', async () => {
@@ -56,17 +56,17 @@ describe('trackWorkTouchedElement', () => {
   it('should record the refs starting or ending on the enriched entity with the event element', async () => {
     const refs = [ref('ref-contains', 'note-1', 'enriched-1', 'IPv4-Addr'), ref('ref-label', 'enriched-1', 'label-1')];
     await trackWorkTouchedElement(trackedContext('work_n'), event('create', 'note-1'), refs);
-    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_n', ['note-1', 'ref-contains', 'ref-label']);
+    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_n', ['note-1', 'ref-contains', 'ref-label'], { reservedId: 'enriched-1' });
   });
 
   it('should ignore the refs of other entities', async () => {
     await trackWorkTouchedElement(trackedContext('work_o'), event('create', 'malware-1'), [ref('ref-label', 'malware-1', 'label-1')]);
-    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_o', ['malware-1']);
+    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_o', ['malware-1'], { reservedId: 'enriched-1' });
   });
 
   it('should ignore the refs to users, as the investigation expand does', async () => {
     await trackWorkTouchedElement(trackedContext('work_p'), event('update', 'enriched-1'), [ref('ref-assignee', 'enriched-1', 'user-1', 'User')]);
-    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_p', ['enriched-1']);
+    expect(redis.redisAddWorkTouchedElements).toHaveBeenCalledWith('work_p', ['enriched-1'], { reservedId: 'enriched-1' });
   });
 
   it('should ignore delete and merge events', async () => {

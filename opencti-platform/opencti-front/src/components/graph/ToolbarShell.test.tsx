@@ -13,11 +13,14 @@ type Group = 'a' | 'b' | 'posture';
 const GROUPS: Group[] = ['a', 'b', 'posture'];
 const LABELS: Record<Group, string> = { a: 'Group A', b: 'Group B', posture: 'Security posture' };
 
+type WideControlAction = Extract<ToolbarAction<Group>, { render: unknown }>;
+type PanelAction = Extract<ToolbarAction<Group>, { panel: unknown }>;
+
 const icon = (id: string, group: Group, priority = 50): ToolbarAction<Group> => (
   { id, group, priority, label: id, icon: <span />, onSelect: vi.fn() }
 );
 
-const posture = (render = vi.fn(() => <button type="button">Kill chain</button>)): ToolbarAction<Group> => ({
+const posture = (render = vi.fn(() => <button type="button">Kill chain</button>)): WideControlAction => ({
   id: 'posture',
   group: 'posture',
   priority: 40,
@@ -28,22 +31,26 @@ const posture = (render = vi.fn(() => <button type="button">Kill chain</button>)
   submenu: () => <input aria-label="Platform" />,
 });
 
-const renderShell = (actions: ToolbarAction<Group>[], layout: ToolbarSlot<Group>[] = [
+const DEFAULT_LAYOUT: ToolbarSlot<Group>[] = [
   { kind: 'group', group: 'a' },
   { kind: 'group', group: 'b' },
   { kind: 'group', group: 'posture' },
-]) => {
-  const element = (
-    <ToolbarShell<Group>
-      label="Test toolbar"
-      layout={layout}
-      actions={actions}
-      groups={GROUPS}
-      groupLabels={LABELS}
-      height={54}
-      pushMoreActionsRight
-    />
-  );
+];
+
+const shellElement = (actions: ToolbarAction<Group>[], layout: ToolbarSlot<Group>[] = DEFAULT_LAYOUT) => (
+  <ToolbarShell<Group>
+    label="Test toolbar"
+    layout={layout}
+    actions={actions}
+    groups={GROUPS}
+    groupLabels={LABELS}
+    height={54}
+    pushMoreActionsRight
+  />
+);
+
+const renderShell = (actions: ToolbarAction<Group>[], layout: ToolbarSlot<Group>[] = DEFAULT_LAYOUT) => {
+  const element = shellElement(actions, layout);
   return { element, ...testRender(element) };
 };
 
@@ -52,7 +59,10 @@ describe('ToolbarShell', () => {
     // A spy, not a deleted getter: the next test files of the worker need jsdom's.
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function offsetWidth(this: HTMLElement) {
       const id = this.getAttribute('data-toolbar-action');
-      return id ? (widths[id] ?? 0) : 0;
+      if (id) return widths[id] ?? 0;
+      // A pinned part is as wide as the test content it holds says.
+      if (this.hasAttribute('data-toolbar-pinned')) return Number(this.querySelector('[data-test-width]')?.getAttribute('data-test-width') ?? 0);
+      return 0;
     });
   });
 
@@ -161,7 +171,7 @@ describe('ToolbarShell', () => {
     // The caller holds the value: the control itself unmounts while it is in "More actions".
     const Caller = () => {
       const [count, setCount] = React.useState(0);
-      const action: ToolbarAction<Group> = {
+      const action: WideControlAction = {
         ...posture(),
         // A hook written in the render function itself, as a caller may do.
         render: () => {
@@ -268,7 +278,7 @@ describe('ToolbarShell', () => {
 
   it('moves Tab and Shift+Tab between the fields of a submenu, wrapping around, past what the control keeps out of the tab order', async () => {
     row.width = 200;
-    const action: ToolbarAction<Group> = {
+    const action: WideControlAction = {
       ...posture(),
       submenu: () => (
         <>
@@ -293,6 +303,292 @@ describe('ToolbarShell', () => {
     expect(input).toHaveFocus();
     await user.keyboard('{Shift>}{Tab}{/Shift}');
     expect(clear).toHaveFocus();
+  });
+
+  describe('panel action', () => {
+    const panelAction = (patch: Partial<PanelAction> = {}): PanelAction => ({
+      id: 'linked',
+      group: 'a',
+      priority: 50,
+      label: 'Filter by linked entity',
+      icon: <span />,
+      panel: () => (
+        <>
+          <input aria-label="Entity" />
+          <button type="button">Pick</button>
+        </>
+      ),
+      ...patch,
+    });
+
+    it('takes a panel or a wide control, not both: the type refuses the pair', () => {
+      // @ts-expect-error `render` and `panel` are exclusive: one of them would be silently ignored.
+      const both: ToolbarAction<Group> = { ...panelAction(), render: () => <span /> };
+      expect(both.panel).toBeDefined();
+    });
+
+    it('opens a panel action in a popover anchored to its button, out of the row\'s keyboard path', async () => {
+      const onKeyDown = vi.fn();
+      const { user } = testRender(
+        // eslint-disable-next-line jsx-a11y/no-static-element-interactions
+        <div onKeyDown={onKeyDown}>
+          <ToolbarShell<Group>
+            label="Test toolbar"
+            layout={[{ kind: 'group', group: 'a' }]}
+            actions={[icon('one', 'a'), panelAction(), icon('two', 'a')]}
+            groups={GROUPS}
+            groupLabels={LABELS}
+            height={54}
+          />
+        </div>,
+      );
+      const toolbar = screen.getByRole('toolbar', { name: 'Test toolbar' });
+      const button = within(toolbar).getByRole('button', { name: 'Filter by linked entity' });
+      expect(button).toHaveAttribute('aria-haspopup', 'dialog');
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+
+      await user.click(button);
+      const dialog = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      expect(button).toHaveAttribute('aria-expanded', 'true');
+      expect(toolbar).not.toContainElement(dialog);
+      // The first field takes the focus, and the keys typed in the panel stay there.
+      const input = within(dialog).getByRole('textbox', { name: 'Entity' });
+      await vi.waitFor(() => expect(input).toHaveFocus());
+      await user.keyboard('ab');
+      expect(input).toHaveValue('ab');
+      const pick = within(dialog).getByRole('button', { name: 'Pick' });
+      act(() => pick.focus());
+      await user.keyboard('{ArrowRight}{End}');
+      expect(pick).toHaveFocus();
+      expect(pick).not.toHaveAttribute('tabindex', '-1');
+      expect(onKeyDown).not.toHaveBeenCalled();
+
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(button).toHaveFocus();
+      expect(button).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    it('leaves the panel open when a field inside it takes Escape for its own list', async () => {
+      const action = panelAction({
+        panel: () => (
+          <input
+            aria-label="Entity"
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') event.preventDefault();
+            }}
+          />
+        ),
+      });
+      const { user } = renderShell([action]);
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      const input = await screen.findByRole('textbox', { name: 'Entity' });
+      await vi.waitFor(() => expect(input).toHaveFocus());
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('dialog', { name: 'Filter by linked entity' })).toBeInTheDocument();
+    });
+
+    it('opens no panel while the action is disabled', async () => {
+      const { user } = renderShell([panelAction({ disabledReason: 'No link' })]);
+      const control = screen.getByRole('button', { name: 'Filter by linked entity' });
+      expect(control).toHaveAttribute('aria-disabled', 'true');
+      await user.click(control);
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    // A picked value drawn as a chip before the field: its delete button comes first in the panel.
+    const pickedPanel = () => (
+      <>
+        <button type="button">Remove APT A</button>
+        <input aria-label="Entity" data-autofocus="" />
+      </>
+    );
+
+    it('focuses the field the panel marks, not the first one, when it opens', async () => {
+      const { user } = renderShell([panelAction({ panel: pickedPanel })]);
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      const input = await screen.findByRole('textbox', { name: 'Entity' });
+      await vi.waitFor(() => expect(input).toHaveFocus());
+    });
+
+    it('focuses the first field inside a marked control that is not itself a field', async () => {
+      const panel = () => (
+        <>
+          <button type="button">Reset</button>
+          <div data-autofocus="">
+            <span role="slider" tabIndex={0} aria-label="Minimum" aria-valuenow={1} />
+          </div>
+        </>
+      );
+      const { user } = renderShell([panelAction({ panel })]);
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      const slider = await screen.findByRole('slider', { name: 'Minimum' });
+      await vi.waitFor(() => expect(slider).toHaveFocus());
+    });
+
+    it('focuses the field the panel marks in its "More actions" submenu too', async () => {
+      row.width = 60;
+      const { user } = renderShell([panelAction({ panel: pickedPanel })]);
+      await user.click(screen.getByRole('button', { name: 'More actions' }));
+      const trigger = await screen.findByRole('menuitem', { name: 'Filter by linked entity' });
+      act(() => trigger.focus());
+      await user.keyboard('{ArrowRight}');
+      const input = await screen.findByRole('textbox', { name: 'Entity' });
+      await vi.waitFor(() => expect(input).toHaveFocus());
+    });
+
+    it('closes the panel when the action becomes disabled, and keeps it closed once available again', async () => {
+      const { user, rerender } = renderShell([panelAction()]);
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+
+      rerender(shellElement([panelAction({ disabledReason: 'No link' })]));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      rerender(shellElement([panelAction()]));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Filter by linked entity' })).toHaveAttribute('aria-expanded', 'false');
+    });
+
+    // A note before the actions that a pick inside the panel shows or hides, as the matrix note follows its filters.
+    // The row holds both actions without the note, one with it: "one" goes first by priority.
+    const NoteCaller = ({ noteShown }: { noteShown: boolean }) => {
+      const [note, setNote] = React.useState(noteShown);
+      return (
+        <ToolbarShell<Group>
+          label="Test toolbar"
+          layout={[
+            { kind: 'pinned', key: 'note', render: () => (note ? <span data-test-width="100">Note</span> : null) },
+            { kind: 'group', group: 'a' },
+          ]}
+          actions={[
+            icon('one', 'a', 90),
+            panelAction({ panel: () => <button type="button" onClick={() => setNote(!note)}>Pick</button> }),
+          ]}
+          groups={GROUPS}
+          groupLabels={LABELS}
+          height={54}
+        />
+      );
+    };
+
+    it('keeps an open panel in the row when a pick in it takes room from the row', async () => {
+      row.width = 200;
+      const { user } = testRender(<NoteCaller noteShown={false} />);
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      const pick = within(await screen.findByRole('dialog', { name: 'Filter by linked entity' })).getByRole('button', { name: 'Pick' });
+      await user.click(pick);
+      expect(screen.getByText('Note')).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: 'Filter by linked entity' })).toBeInTheDocument();
+      expect(pick).toHaveFocus();
+      // The other action made room for it.
+      expect(screen.queryByRole('button', { name: 'one' })).toBeNull();
+    });
+
+    it('keeps an open "More actions" submenu there when a pick in it gives room back to the row', async () => {
+      row.width = 200;
+      const { user } = testRender(<NoteCaller noteShown />);
+      expect(screen.queryByRole('button', { name: 'Filter by linked entity' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'More actions' }));
+      const trigger = await screen.findByRole('menuitem', { name: 'Filter by linked entity' });
+      act(() => trigger.focus());
+      await user.keyboard('{ArrowRight}');
+      const pick = await screen.findByRole('button', { name: 'Pick' });
+      await vi.waitFor(() => expect(pick).toHaveFocus());
+      await user.keyboard('{Enter}');
+      expect(screen.queryByText('Note')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Pick' })).toBe(pick);
+      expect(screen.queryByRole('button', { name: 'Filter by linked entity' })).toBeNull();
+    });
+
+    it('keeps the panel where it opened while a pick in it moves its button along the row', async () => {
+      // The note a pick shows pushes the button 200 px to the right.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: HTMLElement) {
+        const isButton = this.getAttribute('aria-label') === 'Filter by linked entity' && this.tagName === 'BUTTON';
+        const left = isButton && screen.queryByText('Note') ? 300 : 100;
+        return { left, top: 500, right: left + 32, bottom: 532, width: isButton ? 32 : 0, height: isButton ? 32 : 0, x: left, y: 500, toJSON: () => ({}) } as DOMRect;
+      });
+      const { user } = testRender(<NoteCaller noteShown={false} />);
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      await vi.waitFor(() => expect(dialog.style.left).not.toBe(''));
+      const openedAt = dialog.style.left;
+
+      await user.click(within(dialog).getByRole('button', { name: 'Pick' }));
+      expect(screen.getByText('Note')).toBeInTheDocument();
+      expect(dialog.style.left).toBe(openedAt);
+    });
+
+    it('opens the panel above the toolbar, not over it', async () => {
+      // The toolbar starts 20 px above its buttons.
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function rect(this: HTMLElement) {
+        const top = this.getAttribute('role') === 'toolbar' ? 480 : 500;
+        return { left: 100, top, right: 132, bottom: top + 32, width: 32, height: 32, x: 100, y: top, toJSON: () => ({}) } as DOMRect;
+      });
+      const { user } = renderShell([panelAction()]);
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      // The panel ends 8 px above the toolbar: jsdom gives it no height, so its top is its bottom.
+      await vi.waitFor(() => expect(dialog.style.top).toBe('472px'));
+    });
+
+    it('keeps the toolbar one tab stop after a pick in the panel changed the row and Escape closed it', async () => {
+      // While the panel is open, MUI hides the rest of the page from assistive technologies, the toolbar with it.
+      const { user } = testRender(<NoteCaller noteShown={false} />);
+      const button = screen.getByRole('button', { name: 'Filter by linked entity' });
+      await user.click(button);
+      const dialog = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      await user.click(within(dialog).getByRole('button', { name: 'Pick' }));
+      expect(screen.getByText('Note')).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(button).toHaveFocus();
+      expect(button).toHaveAttribute('tabindex', '0');
+
+      // Out of the toolbar and back: the keyboard comes back to the button.
+      act(() => button.blur());
+      await user.tab();
+      expect(button).toHaveFocus();
+    });
+
+    it('forgets a panel opened from the row once its action leaves the row, and does not bring it back with the room', async () => {
+      row.width = 200;
+      const shell = (noteWidth: number) => shellElement(
+        [panelAction()],
+        [
+          { kind: 'pinned', key: 'note', render: () => <span data-test-width={noteWidth}>Note</span> },
+          { kind: 'group', group: 'a' },
+        ],
+      );
+      const { user, rerender } = testRender(shell(0));
+      await user.click(screen.getByRole('button', { name: 'Filter by linked entity' }));
+      await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+
+      // The pinned part takes more than the row: not even the open action fits.
+      rerender(shell(300));
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(screen.queryByRole('button', { name: 'Filter by linked entity' })).toBeNull();
+
+      rerender(shell(0));
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Filter by linked entity' })).toHaveAttribute('aria-expanded', 'false');
+      expect(screen.queryByRole('textbox', { name: 'Entity' })).toBeNull();
+      expect(document.body).toHaveFocus();
+    });
+
+    it('becomes a submenu of "More actions" holding the panel when the row has no room for it', async () => {
+      // The padding leaves 36 px: not enough for a button and its divider.
+      row.width = 60;
+      const { user } = renderShell([panelAction()]);
+      expect(screen.queryByRole('button', { name: 'Filter by linked entity' })).toBeNull();
+      await user.click(screen.getByRole('button', { name: 'More actions' }));
+      const trigger = await screen.findByRole('menuitem', { name: 'Filter by linked entity' });
+      act(() => trigger.focus());
+      await user.keyboard('{ArrowRight}');
+      const input = await screen.findByRole('textbox', { name: 'Entity' });
+      await vi.waitFor(() => expect(input).toHaveFocus());
+      await user.keyboard('ab{ArrowLeft}c');
+      expect(input).toHaveValue('acb');
+    });
   });
 
   it('names a disabled wide control and says why, in the row as in "More actions"', async () => {

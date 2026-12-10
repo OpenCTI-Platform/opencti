@@ -14,7 +14,8 @@ const menuEntries: MenuEntry[] = [
     path: '/dashboard/data/processing/tasks',
     label: 'Tasks',
     keywords: ['bulk', 'batch', 'queue', 'mass', 'job', 'background'],
-    requiredCapabilities: [KNOWLEDGE_KNUPDATE],
+    // Playbook mass deletions are launched with AUTOMATION_AUTMANAGE only
+    requiredCapabilities: [KNOWLEDGE_KNUPDATE, AUTOMATION_AUTMANAGE],
   },
   {
     path: '/dashboard/data/processing/csv_mapper',

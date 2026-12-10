@@ -40,6 +40,8 @@ const MarkingDefinitionPopover = ({
   const { isSensitive, isAllowed } = useSensitiveModifications('markings', markingDefinition.standard_id);
   const [anchorEl, setAnchorEl] = useState(null);
   const [displayUpdate, setDisplayUpdate] = useState(false);
+  // The edition (its query and subscription) is mounted while its drawer is shown, until its closing slide ends
+  const [updateMounted, setUpdateMounted] = useState(false);
   const disabled = !isAllowed && isSensitive;
 
   const handleOpen = (event) => {
@@ -52,11 +54,16 @@ const MarkingDefinitionPopover = ({
 
   const handleOpenUpdate = () => {
     setDisplayUpdate(true);
+    setUpdateMounted(true);
     handleClose();
   };
 
   const handleCloseUpdate = () => {
     setDisplayUpdate(false);
+  };
+
+  const handleExitedUpdate = () => {
+    setUpdateMounted(false);
   };
 
   const [commit] = useApiMutation(markingDefinitionPopoverDeletionMutation);
@@ -102,22 +109,25 @@ const MarkingDefinitionPopover = ({
           {t_i18n('Delete')}
         </MenuItem>
       </Menu>
-      <QueryRenderer
-        query={markingDefinitionEditionQuery}
-        variables={{ id: markingDefinition.id }}
-        render={({ props }) => {
-          if (props) {
-            return (
-              <MarkingDefinitionEdition
-                markingDefinition={props.markingDefinition}
-                handleClose={handleCloseUpdate}
-                open={displayUpdate}
-              />
-            );
-          }
-          return <div />;
-        }}
-      />
+      {updateMounted && (
+        <QueryRenderer
+          query={markingDefinitionEditionQuery}
+          variables={{ id: markingDefinition.id }}
+          render={({ props }) => {
+            if (props) {
+              return (
+                <MarkingDefinitionEdition
+                  markingDefinition={props.markingDefinition}
+                  handleClose={handleCloseUpdate}
+                  onExited={handleExitedUpdate}
+                  open={displayUpdate}
+                />
+              );
+            }
+            return <div />;
+          }}
+        />
+      )}
       <DeleteDialog
         deletion={deletion}
         submitDelete={submitDelete}

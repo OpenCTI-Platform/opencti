@@ -8,14 +8,13 @@ import InvestigationEnrichmentExpandEmpty from './InvestigationEnrichmentExpandE
 /**
  * Renders the empty state in an open dialog, as the review of works does.
  */
-const renderEmpty = (onOpenGraphExpand?: () => void) => testRender(
+const renderEmpty = (onDismiss: () => void) => testRender(
   <Dialog open>
     <DialogContent>
       <DialogTitle>Enrichment Results</DialogTitle>
       <InvestigationEnrichmentExpandEmpty
         onClose={() => {}}
-        onDismiss={() => {}}
-        onOpenGraphExpand={onOpenGraphExpand}
+        onDismiss={onDismiss}
         canEdit
       />
     </DialogContent>
@@ -23,19 +22,13 @@ const renderEmpty = (onOpenGraphExpand?: () => void) => testRender(
 );
 
 describe('InvestigationEnrichmentExpandEmpty', () => {
-  it('opens the expand of the graph from the alert', () => {
-    const onOpenGraphExpand = vi.fn();
-    renderEmpty(onOpenGraphExpand);
+  it('says there is nothing to add and lets the run be marked as reviewed, without suggesting an expand', () => {
+    const onDismiss = vi.fn();
+    renderEmpty(onDismiss);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Expand' }));
-
-    expect(onOpenGraphExpand).toHaveBeenCalledOnce();
-  });
-
-  it('has no alert when no enriched entity is on the graph', () => {
-    renderEmpty();
-
-    expect(screen.queryByText('Expand with data in the platform')).toBeNull();
+    expect(screen.getByText('Nothing to add to the graph')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Expand' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as reviewed' }));
+    expect(onDismiss).toHaveBeenCalledOnce();
   });
 });

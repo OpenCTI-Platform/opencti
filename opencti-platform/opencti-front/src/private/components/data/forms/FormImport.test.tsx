@@ -1,11 +1,14 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import testRender from '../../../../utils/tests/test-render';
 import useConfigPresetPartialImportAccess from '../../settings/config_preset/import/partial/useConfigPresetPartialImportAccess';
 import FormImport from './FormImport';
 
 vi.mock('../../settings/config_preset/import/partial/useConfigPresetPartialImportAccess', () => ({ default: vi.fn() }));
+
+// The shape of the errors the API hands back (read by the error notification).
+const relayError = (message: string) => Object.assign(new Error(message), { res: { errors: [{ message }] } });
 
 type Rendered = ReturnType<typeof testRender>;
 
@@ -61,6 +64,33 @@ describe('FormImport', () => {
     await rendered.user.upload(fileInput(), file);
     expect(operation(rendered, 'FormImportMutation')?.request.variables).toEqual({ file });
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('hands the id of the imported form intake to onCreated, after onClose', async () => {
+    (useConfigPresetPartialImportAccess as Mock).mockReturnValue(false);
+    const calls: string[] = [];
+    const onClose = vi.fn(() => calls.push('close'));
+    const onCreated = vi.fn((id: string) => calls.push(`created ${id}`));
+    const rendered = testRender(<FormImport onClose={onClose} onCreated={onCreated} />);
+    await rendered.user.upload(fileInput(), new File(['{}'], 'form.json', { type: 'application/json' }));
+    act(() => {
+      rendered.relayEnv.mock.resolveMostRecentOperation({ data: { formImport: { id: 'form-1', name: 'Imported form' } } });
+    });
+    expect(onCreated).toHaveBeenCalledWith('form-1');
+    expect(calls).toEqual(['close', 'created form-1']);
+  });
+
+  it('does not call onCreated when the import fails', async () => {
+    (useConfigPresetPartialImportAccess as Mock).mockReturnValue(false);
+    const onClose = vi.fn();
+    const onCreated = vi.fn();
+    const rendered = testRender(<FormImport onClose={onClose} onCreated={onCreated} />);
+    await rendered.user.upload(fileInput(), new File(['{}'], 'form.json', { type: 'application/json' }));
+    act(() => {
+      rendered.relayEnv.mock.rejectMostRecentOperation(relayError('Invalid form intake'));
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onCreated).not.toHaveBeenCalled();
   });
 
   it('reads the bundle for the form intakes type, and never runs the form intake file import for it', async () => {
