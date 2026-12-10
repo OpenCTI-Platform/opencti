@@ -4681,6 +4681,7 @@
   "Pir targeted locations...": "任何至少针对其中一个地点的威胁都会被列入 PIR。威胁针对的地点越多，威胁的得分就越高",
   "Pir targeted sectors...": "任何针对至少一个行业的威胁都将被纳入 PIR。威胁针对的行业越多，威胁的得分就越高",
   "PIR_MANAGER": "PIR 管理员",
+  "PIR_RESCAN_MANAGER": "PIR 重新扫描管理器",
   "pivot": "数据转储",
   "Place of Birth": "出生地",
   "Place of birth": "出生地",

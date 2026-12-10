@@ -4681,6 +4681,7 @@
   "Pir targeted locations...": "이러한 위치 중 하나 이상을 대상으로 하는 모든 위협은 PIR에 포함됩니다. 위협의 표적이 되는 위치가 많을수록 위협의 점수가 높아집니다",
   "Pir targeted sectors...": "이 산업 중 하나 이상을 대상으로 하는 모든 위협은 PIR에 포함됩니다. 위협의 표적이 되는 산업이 많을수록 위협의 점수는 더 높아집니다",
   "PIR_MANAGER": "PIR 관리자",
+  "PIR_RESCAN_MANAGER": "PIR 재스캔 관리자",
   "pivot": "피벗",
   "Place of Birth": "출생지",
   "Place of birth": "출생지",

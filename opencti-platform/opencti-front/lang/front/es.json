@@ -4681,6 +4681,7 @@
   "Pir targeted locations...": "Cualquier amenaza que tenga como objetivo al menos una de estas ubicaciones se incluirá en el PIR. Cuantas más ubicaciones sean objetivo de una amenaza, mayor será la puntuación de su amenaza",
   "Pir targeted sectors...": "Cualquier amenaza dirigida al menos a una de estas industrias se incluirá en el PIR. Cuantas más industrias sean objetivo de una amenaza, mayor será la puntuación de su amenaza",
   "PIR_MANAGER": "Gestor PIR",
+  "PIR_RESCAN_MANAGER": "Gestor de reescaneo PIR",
   "pivot": "pivote",
   "Place of Birth": "Lugar de nacimiento",
   "Place of birth": "Lugar de nacimiento",

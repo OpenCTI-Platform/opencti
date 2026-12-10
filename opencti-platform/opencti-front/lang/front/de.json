@@ -4681,6 +4681,7 @@
   "Pir targeted locations...": "Jede Bedrohung, die auf mindestens einen dieser Orte abzielt, wird in den PIR aufgenommen. Je mehr Standorte von einer Bedrohung betroffen sind, desto höher ist die Bewertung der Bedrohung",
   "Pir targeted sectors...": "Jede Bedrohung, die auf mindestens eine dieser Branchen abzielt, wird in den PIR aufgenommen. Je mehr Branchen von einer Bedrohung betroffen sind, desto höher ist die Punktzahl Ihrer Bedrohung",
   "PIR_MANAGER": "PIR-Manager",
+  "PIR_RESCAN_MANAGER": "PIR-Rescan-Manager",
   "pivot": "Pivot",
   "Place of Birth": "Geburtsort",
   "Place of birth": "Geburtsort",

@@ -4681,6 +4681,7 @@
   "Pir targeted locations...": "これらの場所の少なくとも 1 つを標的とする脅威は PIR に含まれます。脅威の標的となる場所が多ければ多いほど、脅威のスコアは高くなります。",
   "Pir targeted sectors...": "これらの産業の少なくとも1つを標的とした脅威は、PIRに含まれます。脅威の標的となる業種が多ければ多いほど、脅威のスコアは高くなる",
   "PIR_MANAGER": "PIRマネージャー",
+  "PIR_RESCAN_MANAGER": "PIR再スキャンマネージャー",
   "pivot": "ピボット",
   "Place of Birth": "出生地",
   "Place of birth": "出生地",

@@ -13,7 +13,6 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
-import { now } from 'moment';
 import * as R from 'ramda';
 import type { AuthContext, AuthUser } from '../../types/user';
 import {
@@ -32,6 +31,8 @@ import {
   type MemberAccessInput,
   type PirAddInput,
   type PirFlagElementInput,
+  type PirRescan,
+  PirRescanStatus,
   type PirUnflagElementInput,
   type QueryPirLogsArgs,
   type QueryPirRelationshipsArgs,
@@ -56,7 +57,7 @@ import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering
 import { INSTANCE_DYNAMIC_REGARDING_OF, INSTANCE_REGARDING_OF, OBJECT_CONTAINS_FILTER, RELATION_TYPE_SUBFILTER } from '../../utils/filtering/filtering-constants';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { editAuthorizedMembers } from '../../utils/authorizedMembers';
-import { isBypassUser, MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW } from '../../utils/access';
+import { isBypassUser, MEMBER_ACCESS_ALL, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_VIEW, PIR_MANAGER_USER } from '../../utils/access';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 import { READ_INDEX_HISTORY } from '../../database/utils';
 import { ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY } from '../../schema/internalObject';
@@ -64,6 +65,9 @@ import { elPaginate, type PaginateOpts } from '../../database/engine';
 import { registerConnectorQueues, unregisterConnector } from '../connector/connector-rabbitmq';
 import { lockResources } from '../../lock/master-lock';
 import type { LogConnection } from '../../types/log';
+import type { PirRescanState } from './rescan/pir-rescan-types';
+import { newPirRescanState, parsePirRescanState, serializePirRescanState } from './rescan/pir-rescan-state';
+import { pirRescanPeriodStart } from './rescan/pir-rescan-period';
 
 export const findById = async (context: AuthContext, user: AuthUser, id: string) => {
   await checkEnterpriseEdition(context);
@@ -198,7 +202,18 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
   // Pir filters are evaluated on stream events, they must be compatible with stix matching
   await validateFilterGroupForStixMatch(context, user, input.pir_filters);
   // -- create Pir --
-  const rescanStartDate = now() - (input.pir_rescan_days * 24 * 3600 * 1000); // rescan start date in milliseconds
+  // The live stream is read from the creation of the PIR, the past is covered by its scan (none with 0 rescan days).
+  // created_at is set while the PIR is stored, a few milliseconds after this date.
+  const creationDate = new Date();
+  const rescan = input.pir_rescan_days > 0
+    ? newPirRescanState(
+        pirRescanPeriodStart({
+          created_at: creationDate,
+          pir_rescan_days: input.pir_rescan_days,
+        }),
+        creationDate,
+      )
+    : null;
   const authorized_members = input.authorized_members ?? [
     {
       id: user.id,
@@ -211,7 +226,8 @@ export const pirAdd = async (context: AuthContext, user: AuthUser, input: PirAdd
   ];
   const finalInput = {
     ...serializePir(input),
-    lastEventId: `${rescanStartDate}-0`,
+    lastEventId: `${creationDate.getTime()}-0`,
+    ...(rescan ? { pir_rescan: serializePirRescanState(rescan) } : {}),
     authorized_members,
   };
   const created: BasicStoreEntityPir = await createEntity(
@@ -256,6 +272,64 @@ export const updatePir = async (context: AuthContext, user: AuthUser, pirId: str
     throw FunctionalError('Error while updating the PIR, invalid or forbidden key.', { pirId });
   }
   return editInternalObject<StoreEntityPir>(context, user, pirId, ENTITY_TYPE_PIR, input, opts);
+};
+
+// The statuses of a rescan state, as exposed in the API.
+const PIR_RESCAN_STATUSES: Record<PirRescanState['status'], PirRescanStatus> = {
+  pending: PirRescanStatus.Pending,
+  running: PirRescanStatus.Running,
+  completed: PirRescanStatus.Completed,
+  failed: PirRescanStatus.Failed,
+};
+
+/**
+ * Give the rescan of a PIR as exposed in the API: its state without the resume cursor nor the retry bookkeeping.
+ *
+ * @param pir The PIR, as stored.
+ * @returns The rescan, null when the PIR has never been scanned.
+ */
+export const findPirRescan = (pir: BasicStoreEntityPir): PirRescan | null => {
+  const state = parsePirRescanState(pir);
+  if (!state) {
+    return null;
+  }
+
+  const {
+    after: _after,
+    failures: _failures,
+    retry_at: _retryAt,
+    status,
+    ...exposed
+  } = state;
+
+  return {
+    ...exposed,
+    status: PIR_RESCAN_STATUSES[status],
+  };
+};
+
+/**
+ * Save the state of the scan of a PIR, as the PIR manager: only pir_rescan is written, without audit log, like the
+ * live cursor (lastEventId). Like any update of the PIR, it emits an update event (the PIR cache is refreshed) and does
+ * not take the lock of the decisions of the PIR (pirDecisionsLockId), so it never waits on a decisions write.
+ *
+ * @param context To call internal stuff.
+ * @param pirId The id of the PIR.
+ * @param state The state to save.
+ */
+export const savePirRescanState = async (
+  context: AuthContext,
+  pirId: string,
+  state: PirRescanState,
+): Promise<void> => {
+  await editInternalObject<StoreEntityPir>(
+    context,
+    PIR_MANAGER_USER,
+    pirId,
+    ENTITY_TYPE_PIR,
+    [{ key: 'pir_rescan', value: [serializePirRescanState(state)] }],
+    { auditLogEnabled: false },
+  );
 };
 
 /**
