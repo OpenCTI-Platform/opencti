@@ -3539,21 +3539,21 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@jsonforms/core@npm:3.9.0-alpha.4":
-  version: 3.9.0-alpha.4
-  resolution: "@jsonforms/core@npm:3.9.0-alpha.4"
+"@jsonforms/core@npm:3.9.0":
+  version: 3.9.0
+  resolution: "@jsonforms/core@npm:3.9.0"
   dependencies:
     "@types/json-schema": "npm:^7.0.15"
     ajv: "npm:^8.18.0"
     ajv-formats: "npm:^2.1.1"
     lodash: "npm:^4.18.1"
-  checksum: 10c0/c35b68635e36f93f475c42a34c3657589c3b3ead4e6bbe9bec21305fc608687d587e812a51db721f68448462a08e08c70a3406067df4ee82b0ab252f8a907606
+  checksum: 10c0/d67d58c719efad427031b0a3957579bc27cd30bed3d47d5533e9339002c3f937ed9aa552a8011577cda074ae19abf15f65db101dd7d76bb2def9824bba061e7b
   languageName: node
   linkType: hard
 
-"@jsonforms/material-renderers@npm:3.9.0-alpha.4":
-  version: 3.9.0-alpha.4
-  resolution: "@jsonforms/material-renderers@npm:3.9.0-alpha.4"
+"@jsonforms/material-renderers@npm:3.9.0":
+  version: 3.9.0
+  resolution: "@jsonforms/material-renderers@npm:3.9.0"
   dependencies:
     "@date-io/dayjs": "npm:^3.0.0"
     dayjs: "npm:^1.11.11"
@@ -3561,25 +3561,25 @@ __metadata:
   peerDependencies:
     "@emotion/react": ^11.5.0
     "@emotion/styled": ^11.3.0
-    "@jsonforms/core": 3.9.0-alpha.4
-    "@jsonforms/react": 3.9.0-alpha.4
+    "@jsonforms/core": 3.9.0
+    "@jsonforms/react": 3.9.0
     "@mui/icons-material": ^9.0.0
     "@mui/material": ^9.0.0
     "@mui/x-date-pickers": ^9.0.0
     react: ^16.12.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-  checksum: 10c0/761730cfa1ff7b113892e89bf9363c467f85b2ab51a58402e2a66479267d9827d7bfb3c9389bd7f854f7b5ad9688fc9265ebc30c27ddf6c0aff92fcc215d249c
+  checksum: 10c0/0535a57e26f22c7c909e8313c7de69c1537e96d504b3082f3717618ef90f0b1f6869b4bbb10613726aaf22c0bab1f9d9f511bdbd7442ca9580fb77642f3104ed
   languageName: node
   linkType: hard
 
-"@jsonforms/react@npm:3.9.0-alpha.4":
-  version: 3.9.0-alpha.4
-  resolution: "@jsonforms/react@npm:3.9.0-alpha.4"
+"@jsonforms/react@npm:3.9.0":
+  version: 3.9.0
+  resolution: "@jsonforms/react@npm:3.9.0"
   dependencies:
     lodash: "npm:^4.18.1"
   peerDependencies:
-    "@jsonforms/core": 3.9.0-alpha.4
+    "@jsonforms/core": 3.9.0
     react: ^16.12.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-  checksum: 10c0/14e5b07551576e5500f3ab188a4de0686d38bc71d1ac7cbd90e6b92edef78a28678a6247d5549646c92269c019c2cc466e7a28c2e7600d808537b87264ee6466
+  checksum: 10c0/d41b0c17a85f87904d4015d00df094b0be8bb5a0827012b00aabe09a1d4137c7ba4e46b9037698e3a7a9d4945353539afe0a6ce19e9e99583753295ebb1350c5
   languageName: node
   linkType: hard
 
@@ -18612,9 +18612,9 @@ __metadata:
     "@fontsource/roboto": "npm:5.3.1"
     "@graphiql/toolkit": "npm:1.0.1"
     "@hello-pangea/dnd": "npm:18.0.1"
-    "@jsonforms/core": "npm:3.9.0-alpha.4"
-    "@jsonforms/material-renderers": "npm:3.9.0-alpha.4"
-    "@jsonforms/react": "npm:3.9.0-alpha.4"
+    "@jsonforms/core": "npm:3.9.0"
+    "@jsonforms/material-renderers": "npm:3.9.0"
+    "@jsonforms/react": "npm:3.9.0"
     "@mui/icons-material": "npm:9.6.0"
     "@mui/lab": "npm:9.0.0-beta.11"
     "@mui/material": "npm:9.6.0"
