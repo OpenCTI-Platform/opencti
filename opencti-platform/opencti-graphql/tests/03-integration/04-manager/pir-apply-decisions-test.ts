@@ -409,7 +409,7 @@ describe('PIR apply decisions in batches', () => {
       'M1', 'M2', 'M3', 'U1', 'U2', 'I1', 'D1', 'D2', 'R1', 'R2', 'R3', 'R4', 'K1', 'Z1', 'Z2', 'G1',
       'L1', 'L2', 'L3', 'L4', 'P1', 'P2', 'W1', 'W2', 'W3', 'W4', 'X1', 'E1', 'E2', 'G2', 'C1', 'C2',
       'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'N1', 'F1', 'Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6',
-      'J1', 'J2',
+      'J1', 'J2', 'O1', 'O2',
     ];
     for (const name of names) {
       malwares[name] = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} ${name}` }, ENTITY_TYPE_MALWARE);
@@ -556,6 +556,32 @@ describe('PIR apply decisions in batches', () => {
     expect(secondU2.updated_at).toEqual(firstU2.updated_at);
     expect(await storedStateOf(pir, U1.id)).toEqual(flaggedState([0], 25));
     expect(await storedStateOf(pir, U2.id)).toEqual(flaggedState([0, 1], 100));
+  });
+
+  it('writes nothing and emits no event for a full-state message on unchanged sources', async () => {
+    const {
+      O1,
+      O2,
+    } = malwares;
+    expect(await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [flag(pir, O1.id, [0])])).toEqual({ applied: 1, skipped: 0 });
+    const [firstO1] = await inPirOf(pir, O1.id);
+    const cursor = await currentCursor();
+
+    // O1: its flag as stored, and an unflag of the heavy criterion it does not hold. O2: never flagged, unflagged.
+    const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [
+      {
+        ...flag(pir, O1.id, [0]),
+        unflagCriterionIds: [pir.pir_criteria[1].id],
+      },
+      unflag(pir, O2.id, [0]),
+    ]);
+
+    expect(result).toEqual({ applied: 0, skipped: 0 });
+    expect(await currentCursor()).toEqual(cursor);
+    const [secondO1] = await inPirOf(pir, O1.id);
+    expect(secondO1.updated_at).toEqual(firstO1.updated_at);
+    expect(await storedStateOf(pir, O1.id)).toEqual(flaggedState([0], 25));
+    expect(await storedStateOf(pir, O2.id)).toEqual(NOT_FLAGGED);
   });
 
   it('applies once a source sent under its standard id and its internal id', async () => {
