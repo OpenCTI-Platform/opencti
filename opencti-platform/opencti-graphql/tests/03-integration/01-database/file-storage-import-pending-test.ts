@@ -24,9 +24,9 @@ const MALWARE_DELETE = gql`
 `;
 
 const NOT_FOUND = 'File not found or restricted';
-const ROUTES = ['get', 'view'] as const;
+const ROUTES = ['get', 'view', 'html'] as const;
 
-const storageRead = (route: 'get' | 'view', fileId: string, authorization?: string) => fetch(`${API_URI}${basePath}/storage/${route}/${encodeURIComponent(fileId)}`, {
+const storageRead = (route: (typeof ROUTES)[number], fileId: string, authorization?: string) => fetch(`${API_URI}${basePath}/storage/${route}/${encodeURIComponent(fileId)}`, {
   headers: authorization ? { authorization } : {},
 });
 
@@ -46,6 +46,7 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
   let globalWorkbenchId: string;
   let attachedWorkbenchId: string;
   let globalImportId: string;
+  let supportFileId: string;
   let malwareId: string;
 
   beforeAll(async () => {
@@ -58,13 +59,18 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
     attachedWorkbenchId = attachedUpload.upload.id;
     const globalImportUpload = await uploadToStorage(testContext, ADMIN_USER, 'import/global', workbenchFile(`global-import-${suffix}.json`), {});
     globalImportId = globalImportUpload.upload.id;
+    const supportUpload = await uploadToStorage(testContext, ADMIN_USER, 'support', workbenchFile(`support-file-${suffix}.json`), {});
+    supportFileId = supportUpload.upload.id;
   });
 
   afterAll(async () => {
-    if (globalWorkbenchId) await deleteFile(testContext, ADMIN_USER, globalWorkbenchId);
-    if (attachedWorkbenchId) await deleteFile(testContext, ADMIN_USER, attachedWorkbenchId);
-    if (globalImportId) await deleteFile(testContext, ADMIN_USER, globalImportId);
-    if (malwareId) await queryAsAdminWithSuccess({ query: MALWARE_DELETE, variables: { id: malwareId } });
+    // Every cleanup runs, whatever the outcome of the others
+    await Promise.allSettled([
+      ...[globalWorkbenchId, attachedWorkbenchId, globalImportId, supportFileId]
+        .filter((fileId) => !!fileId)
+        .map((fileId) => deleteFile(testContext, ADMIN_USER, fileId)),
+      malwareId ? queryAsAdminWithSuccess({ query: MALWARE_DELETE, variables: { id: malwareId } }) : Promise.resolve(),
+    ]);
   });
 
   it('stores the workbenches under import/pending', () => {
@@ -101,6 +107,16 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
       expect(((await res.json()) as { error: string }).error).toBe(NOT_FOUND);
     });
 
+    it('refuses a support file to a knowledge user through a case variant of the path', async () => {
+      const variant = supportFileId.replace(/^support\//, 'Support/');
+      const adminRes = await storageRead(route, variant, generateBasicAuth());
+      expect(adminRes.status).toBe(200);
+      await adminRes.arrayBuffer();
+      const res = await storageRead(route, variant, editorAuthorization);
+      expect(res.status).toBe(404);
+      expect(((await res.json()) as { error: string }).error).toBe(NOT_FOUND);
+    });
+
     it('refuses a global workbench to an anonymous caller', async () => {
       const res = await storageRead(route, globalWorkbenchId);
       expect(res.status).toBe(403);
@@ -129,6 +145,19 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
     it('returns an entity workbench to a knowledge user', async () => {
       const editor = await getAuthUser(USER_EDITOR.id);
       expect((await loadFile(testContext, editor, attachedWorkbenchId))?.id).toBe(attachedWorkbenchId);
+    });
+
+    it('refuses a global workbench to a knowledge user behind a draft prefix', async () => {
+      const editor = await getAuthUser(USER_EDITOR.id);
+      expect(await loadFile(testContext, editor, `draft/some-draft/${globalWorkbenchId}`, { dontThrow: true })).toBeUndefined();
+      expect(await loadFile(testContext, editor, `draft/a/draft/b/${globalWorkbenchId}`, { dontThrow: true })).toBeUndefined();
+    });
+
+    it('refuses a support file to a knowledge user, also through a case variant of the path', async () => {
+      const editor = await getAuthUser(USER_EDITOR.id);
+      const variant = supportFileId.replace(/^support\//, 'Support/');
+      expect(await loadFile(testContext, editor, supportFileId, { dontThrow: true })).toBeUndefined();
+      expect(await loadFile(testContext, editor, variant, { dontThrow: true })).toBeUndefined();
     });
 
     it('refuses a global import to a knowledge user, also through a case variant of the path', async () => {

@@ -107,19 +107,36 @@ interface S3FileObject {
   mimeType: string;
 }
 
-const removeDraftFilePrefix = (filePath: string) => filePath.replace(/^draft\/[^/]+\//, '');
+// Draft files live under draft/<draft id>/: strip every leading draft prefix before applying path based rules
+const removeDraftFilePrefix = (filePath: string) => filePath.replace(/^(draft\/[^/]+\/)+/, '');
 
-// Configuration preset bundles hold the platform configuration: only BYPASS users can read them
-const isConfigPresetFileRestricted = (user: AuthUser, filePath: string) => {
-  return removeDraftFilePrefix(filePath).startsWith(`${CONFIG_PRESET_STORAGE_PATH}/`) && !isUserHasCapability(user, BYPASS);
-};
-
-// Global workbenches (import/pending, not attached to an entity) and global imports are reserved to users who can ask for imports.
-// `hasEntity` true means the entity access check decides for pending files: only the import/global rule applies.
-const isImportCapabilityRestricted = (user: AuthUser, filePath: string, hasEntity: boolean) => {
+/**
+ * Path based access rules of the storage, shared by the requested path and by the path of the resolved document
+ * (the document lookup ignores case and accents, so a variant of a protected path can resolve to a protected file).
+ * `resolved` is only given once the document is found: `hasEntity` true means the entity access check decides for
+ * pending files, false means a global workbench reserved to users who can ask for imports.
+ */
+export const isFileAccessRestricted = (user: AuthUser, filePath: string, resolved?: { hasEntity: boolean }) => {
   const path = removeDraftFilePrefix(filePath);
-  const isGlobalImport = path.startsWith(`${IMPORT_STORAGE_PATH}/global`);
-  const isGlobalWorkbench = !hasEntity && path.startsWith(`${IMPORT_STORAGE_PATH}/pending`);
+  // Support packages
+  if (path.startsWith(SUPPORT_STORAGE_PATH) && !isUserHasCapability(user, SETTINGS_SUPPORT)) {
+    return true;
+  }
+  // Configuration preset bundles hold the platform configuration: only BYPASS users can read them
+  if (path.startsWith(`${CONFIG_PRESET_STORAGE_PATH}/`) && !isUserHasCapability(user, BYPASS)) {
+    return true;
+  }
+  // Import / export / template knowledge files
+  const isKnowledgeRoot = path.startsWith(IMPORT_STORAGE_PATH)
+    || path.startsWith(EMBEDDED_STORAGE_PATH)
+    || path.startsWith(EXPORT_STORAGE_PATH)
+    || path.startsWith(FROM_TEMPLATE_STORAGE_PATH);
+  if (isKnowledgeRoot && !isUserHasCapability(user, KNOWLEDGE)) {
+    return true;
+  }
+  // Global imports and global workbenches (import/pending, not attached to an entity) are reserved to users who can ask for imports
+  const isGlobalImport = path.startsWith(`${IMPORT_STORAGE_PATH}/global/`);
+  const isGlobalWorkbench = !!resolved && !resolved.hasEntity && path.startsWith(`${IMPORT_STORAGE_PATH}/pending/`);
   return (isGlobalImport || isGlobalWorkbench) && !isUserHasCapability(user, KNOWLEDGE_KNASKIMPORT);
 };
 
@@ -191,40 +208,14 @@ export const loadFile = async (
     if (!fileS3Path) {
       throw FunctionalError('File path not specified');
     }
-    const pathForPermissionChecks = removeDraftFilePrefix(fileS3Path);
     if (isSyncInflightFile(fileS3Path)) {
       if (opts.dontThrow) {
         return undefined;
       }
       throw fileNotFoundError();
     }
-    // 01. Check if user as enough capability to get support packages
-    if (pathForPermissionChecks.startsWith(SUPPORT_STORAGE_PATH) && !isUserHasCapability(user, SETTINGS_SUPPORT)) {
-      if (opts.dontThrow) {
-        return undefined;
-      }
-      throw fileNotFoundError({ filename: fileS3Path });
-    }
-    // 01.1. Check if user has enough capability to get configuration preset bundles
-    if (isConfigPresetFileRestricted(user, fileS3Path)) {
-      if (opts.dontThrow) {
-        return undefined;
-      }
-      throw fileNotFoundError({ filename: fileS3Path });
-    }
-    // 01.2. Check if user as enough capability to load import / export / template knowledge files
-    if ((pathForPermissionChecks.startsWith(IMPORT_STORAGE_PATH)
-      || pathForPermissionChecks.startsWith(EMBEDDED_STORAGE_PATH)
-      || pathForPermissionChecks.startsWith(EXPORT_STORAGE_PATH)
-      || pathForPermissionChecks.startsWith(FROM_TEMPLATE_STORAGE_PATH))
-    && !isUserHasCapability(user, KNOWLEDGE)) {
-      if (opts.dontThrow) {
-        return undefined;
-      }
-      throw fileNotFoundError({ filename: fileS3Path });
-    }
-    // 01.3. Check if user as enough capability to load import/global files
-    if (isImportCapabilityRestricted(user, fileS3Path, true)) {
+    // 01. Path based capability rules (support packages, configuration presets, knowledge files, global imports)
+    if (isFileAccessRestricted(user, fileS3Path)) {
       if (opts.dontThrow) {
         return undefined;
       }
@@ -253,9 +244,9 @@ export const loadFile = async (
       }
       throw fileNotFoundError({ filename: fileS3Path });
     }
-    // 02.1. The lookup ignores case and accents (Config_preset/... finds config_preset/...), so the configuration
-    // preset rule is checked again on the path of the document actually found
-    if (isConfigPresetFileRestricted(user, document.internal_id)) {
+    // 02.1. The lookup ignores case and accents (Support/... finds support/...), so the path rules are checked again
+    // on the path of the document actually found. A workbench attached to an entity is covered by the entity check below
+    if (isFileAccessRestricted(user, document.internal_id, { hasEntity: !!document.metaData?.entity_id })) {
       if (opts.dontThrow) {
         return undefined;
       }
@@ -266,14 +257,6 @@ export const loadFile = async (
         return undefined;
       }
       throw fileNotFoundError();
-    }
-    // 02.2. Same for the import capability: the path of the document actually found decides, and a workbench
-    // attached to an entity is covered by the entity access check below
-    if (isImportCapabilityRestricted(user, document.internal_id, !!document.metaData?.entity_id)) {
-      if (opts.dontThrow) {
-        return undefined;
-      }
-      throw fileNotFoundError({ filename: fileS3Path });
     }
     // 03. Check if metadata contains an entity_id, we need to check if the user has real access to this instance
     const { metaData } = document;
