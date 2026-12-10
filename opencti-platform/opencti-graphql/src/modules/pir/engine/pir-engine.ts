@@ -29,7 +29,6 @@ import { collectCandidates, containerChangedObjectIds, containerMembershipChange
 import { buildPirRuleProfiles, getRuleProfile, rulesToRecheck } from './pir-engine-rules';
 import { isTypeMatching } from './pir-engine-type-matching';
 import { changedOtherEndSources, isContainerTrigger, type OtherEndReach } from './pir-engine-second-step';
-import { mergePendingExplanations, type PendingDecisions } from './pir-engine-pending';
 import { type Evidence, evaluateRule, isRelationshipPayloadAnswerable, PIR_ENGINE_IDS_CHUNK, RELATIONSHIP_QUERY_TYPES, type RuleResult } from './pir-engine-evaluate';
 import { PIR_MANAGER_USER, SYSTEM_USER } from '../../../utils/access';
 import { getFullFilterKeyTestersMap } from '../../../utils/filtering/filtering-stix/stix-testers';
@@ -42,8 +41,8 @@ import { RELATION_IN_PIR } from '../../../schema/internalRelationship';
 import { DATABASE_ERROR } from '../../../config/errors';
 import { logApp } from '../../../config/conf';
 
-// What the manager sends for one entity after a batch: the new explanation of each re-checked criterion that matches
-// with a different explanation, and the re-checked criteria that no longer match.
+// What the manager sends for one entity after a batch: the explanation of each re-checked criterion that matches,
+// changed or not, and the re-checked criteria that do not match and are not eligible for the payload gate.
 export interface PirDecision {
   sourceId: string;
   flag: PirExplanation[];
@@ -799,24 +798,35 @@ const evaluateCriterionIsolatingErrors = async (
  *    with dynamicFrom / dynamicTo, to an entity of the batch or to an end whose relationships the rule reads changed
  *    in the batch, become candidates for that rule's criterion.
  * 3. Select the criteria to re-check per candidate; all rules of a selected criterion are evaluated.
- * 4. Read the current explanations of the candidates (step 5 uses them to gate payload checks): those
- *    stored in Elasticsearch, with the decisions already pushed to the queue and maybe not applied yet on top
- *    (options.pending). Both the decisions and the gate read this merged view.
+ * 4. Read the explanations of the candidates stored in Elasticsearch. They feed the payload gate of step 5 and
+ *    metrics.unchanged only, never the decisions: they lag behind the messages still in the queue of the PIR.
  * 5. Evaluate each criterion once over all its candidates, rules in cheap-first order (short-circuit under AND only,
  *    every rule under OR), and build one explanation per matched (candidate, criterion) from the evidence of all its
  *    satisfied rules, dependencies deduplicated by element.
- * 6. Decide per candidate: flag a matched criterion whose explanation changed (unchanged ones are only counted),
- *    unflag a criterion that no longer matches and is in the current explanations.
+ * 6. Decide per candidate the full state of each re-checked criterion, whatever is stored: a matched criterion is
+ *    flagged with its explanation (counted in metrics.unchanged too when it equals the stored one), a criterion that
+ *    does not match is unflagged, unless the pair is eligible for the payload gate (see below): then nothing is sent.
+ *    The apply writes nothing when the state does not change. Nothing is sent either for a criterion whose
+ *    evaluation failed for the candidate.
  *
- * payloadDecidesNo is set for a (criterion, rule, candidate) when the rule allows it (see
- * canPayloadDecideNo), the candidate is not currently flagged for the criterion, and every source of the candidate
- * is one of the rule's own objects in the batch.
+ * The payload gate: payloadDecidesNo is set for a (criterion, rule, candidate) when the rule allows it (see
+ * canPayloadDecideNo), the candidate is not flagged for the criterion in Elasticsearch, and every source of the
+ * candidate is one of the rule's own objects whose only event in the batch is its create. Such a pair is eligible
+ * for the gate: a failed payload check decides "no" without querying Elasticsearch, and a "no" for that pair is not
+ * sent. A flag of the pair still in the queue may rest on objects Elasticsearch held when an earlier batch was
+ * evaluated, including ones whose create comes later in the stream (Elasticsearch is written before the stream
+ * event). The payload of such a source is its creation state: if the earlier batch saw it in that state, the flag
+ * still holds and an unflag would wrongly undo it; if it saw a later state, the event producing that state comes in
+ * a later batch, where the source is not eligible. An own object updated or deleted in the batch, created in it or
+ * not, may explain such a flag: its pair is not eligible, it is evaluated through the normal path, and a "no" is
+ * sent.
+ * Accepted limit, as on master: messages applied out of order (several workers on one PIR queue) can leave a wrong
+ * flag until the next event re-checking that criterion on the entity.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
  * @param events The stream events of the batch, in stream order.
  * @param metrics The metrics of the batch, completed in place.
- * @param options options.pending: the decisions pushed to the queue of the PIR and maybe not applied yet.
  * @returns One decision per candidate having something to flag or unflag.
  */
 export const evaluatePirBatch = async (
@@ -824,7 +834,6 @@ export const evaluatePirBatch = async (
   pir: ParsedPir,
   events: SseEvent<DataEvent>[],
   metrics: PirEngineMetrics,
-  options: { pending?: PendingDecisions } = {},
 ): Promise<PirDecision[]> => {
   metrics.events += events.length;
   const elements = prepareBatch(events);
@@ -864,24 +873,20 @@ export const evaluatePirBatch = async (
     return [];
   }
 
-  // 4: current flags, needed by the payload gate.
-  const recheckedIds = rechecked.map((entry) => entry.candidate.id);
+  // 4: stored flags, read by the payload gate and metrics.unchanged only.
   const storedExplanations = await loadCurrentExplanations(
     context,
     pir,
-    recheckedIds,
+    rechecked.map((entry) => entry.candidate.id),
     metrics,
-  );
-  const currentExplanations = mergePendingExplanations(
-    storedExplanations,
-    options.pending,
-    recheckedIds,
   );
   const resolvedFilters = await getEntitiesMapFromCache<StixObject>(context, SYSTEM_USER, ENTITY_TYPE_RESOLVED_FILTERS);
 
   // 5: evaluate each criterion over its candidates.
   const results = new Map<string, RuleResult>();
   const failed = new Set<string>();
+  // The (criterion, candidate) pairs eligible for the payload gate: a "no" for them is not sent.
+  const gated = new Set<string>();
   for (const criterion of pir.pir_criteria) {
     const criterionEntries = rechecked.filter((entry) => entry.criterionIds.has(criterion.id));
     if (criterionEntries.length === 0) {
@@ -896,14 +901,17 @@ export const evaluatePirBatch = async (
       }
       payloadDecidesNo.set(ruleIndex, new Set(criterionEntries
         .filter((entry) => {
-          const isFlagged = (currentExplanations.get(entry.candidate.id) ?? [])
+          const isFlagged = (storedExplanations.get(entry.candidate.id) ?? [])
             .some((explanation) => explanation.criterion.id === criterion.id);
 
+          // Only own objects whose only event is their create: an updated or deleted one may explain a flag still in
+          // the queue.
           return !isFlagged
-            && entry.sources.every((source) => isOwnObjectOf(rule, entry.candidate.id, source));
+            && entry.sources.every((source) => source.element.created && isOwnObjectOf(rule, entry.candidate.id, source));
         })
         .map((entry) => entry.candidate.id)));
     });
+    payloadDecidesNo.forEach((candidateIds) => candidateIds.forEach((candidateId) => gated.add(`${criterion.id}:${candidateId}`)));
 
     const {
       matched,
@@ -923,11 +931,11 @@ export const evaluatePirBatch = async (
     failedIds.forEach((candidateId) => failed.add(`${criterion.id}:${candidateId}`));
   }
 
-  // 6: decide.
+  // 6: decide the full state of each re-checked pair.
   const decisions: PirDecision[] = [];
   rechecked.forEach((entry) => {
     const candidateId = entry.candidate.id;
-    const current = currentExplanations.get(candidateId) ?? [];
+    const stored = storedExplanations.get(candidateId) ?? [];
     const decision: PirDecision = {
       sourceId: candidateId,
       flag: [],
@@ -937,16 +945,15 @@ export const evaluatePirBatch = async (
       .filter((criterion) => entry.criterionIds.has(criterion.id) && !failed.has(`${criterion.id}:${candidateId}`))
       .forEach((criterion) => {
         const evidence = results.get(criterion.id)?.get(candidateId);
-        const currentExplanation = current.find((explanation) => explanation.criterion.id === criterion.id);
         if (evidence) {
           const explanation = toExplanation(criterion.id, evidence);
-          if (currentExplanation && isSameExplanation(explanation, currentExplanation)) {
+          const storedExplanation = stored.find((item) => item.criterion.id === criterion.id);
+          decision.flag.push(explanation);
+          metrics.flags += 1;
+          if (storedExplanation && isSameExplanation(explanation, storedExplanation)) {
             metrics.unchanged += 1;
-          } else {
-            decision.flag.push(explanation);
-            metrics.flags += 1;
           }
-        } else if (currentExplanation) {
+        } else if (!gated.has(`${criterion.id}:${candidateId}`)) {
           decision.unflagCriterionIds.push(criterion.id);
           metrics.unflags += 1;
         }

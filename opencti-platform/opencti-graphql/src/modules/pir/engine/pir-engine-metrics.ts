@@ -48,7 +48,8 @@ export interface PirEngineMetrics {
   // Rule evaluations (rulesFrom*) of a criterion run that failed and was run again candidate by candidate: set aside,
   // so that rulesFrom* only count the retry. Its Elasticsearch calls stay in elasticQueries / elasticMs / dynamicEndLookups.
   retriedRuleEvaluations: number;
-  // Decisions, per (candidate, criterion): flagged with a new explanation, unflagged, or left as is.
+  // Decisions sent, per re-checked (candidate, criterion): flag entries and "no flag" entries. unchanged counts the
+  // flags sent whose explanation equals the stored one (a subset of flags, sent anyway).
   flags: number;
   unflags: number;
   unchanged: number;

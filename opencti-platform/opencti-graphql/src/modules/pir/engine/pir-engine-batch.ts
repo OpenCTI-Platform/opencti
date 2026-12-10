@@ -211,6 +211,7 @@ const toBatchElement = (event: SseEvent<DataEvent>): BatchElement | null => {
     kind,
     entityType: extension.type,
     deleted: eventType === 'delete',
+    created: eventType === 'create',
     stix,
     attributesChanged: true,
   };
@@ -257,7 +258,9 @@ const toBatchElement = (event: SseEvent<DataEvent>): BatchElement | null => {
  * The stream is ordered, so the last event of an element holds its latest state (a relationship created then
  * deleted in the batch is only deleted). What the events of an element changed accumulates over the batch:
  * attributesChanged is true if any event changed an attribute, objectIdsChanged unites the objects every
- * update added or removed, membershipKnown is true only if it is true for every event.
+ * update added or removed, membershipKnown is true only if it is true for every event. created is true only when
+ * the single event of the element in the batch is its create, so that its payload is its creation state (a trash
+ * restore is a create event too, after the delete in the same batch).
  *
  * @param events The stream events of the batch, in stream order.
  * @returns One element per element id, with the payload of its last event.
@@ -271,6 +274,8 @@ export const prepareBatch = (events: SseEvent<DataEvent>[]): BatchElement[] => {
     }
     const previous = elements.get(element.id);
     if (previous) {
+      // More than one event in the batch: never created-only, even when the last one is a create (a trash restore).
+      element.created = false;
       element.attributesChanged = previous.attributesChanged || element.attributesChanged;
       if (element.objectIdsChanged) {
         element.objectIdsChanged = [...new Set([

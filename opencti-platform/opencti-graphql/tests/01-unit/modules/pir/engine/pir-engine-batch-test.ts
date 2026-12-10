@@ -44,6 +44,44 @@ describe('Pir engine: prepareBatch()', () => {
     });
   });
 
+  it('marks an element as created only when its single event in the batch is its create', () => {
+    const uses = buildRelationshipStix('uses-internal-id', 'uses', INTRUSION_SET, MALWARE);
+    const updatedUses = buildRelationshipStix('uses-internal-id', 'uses', INTRUSION_SET, MALWARE, { confidence: 90 });
+
+    expect(prepareBatch([buildEvent('create', uses)])[0].created).toBe(true);
+    // Created then changed in the batch: its payload is no longer its creation state.
+    expect(prepareBatch([
+      buildEvent('create', uses),
+      buildUpdateEvent(uses, updatedUses),
+    ])[0].created).toBe(false);
+    expect(prepareBatch([
+      buildEvent('create', uses),
+      buildEvent('delete', uses),
+    ])[0].created).toBe(false);
+    // Restored from the trash: the restore is a create event of the same id, after other events in the batch.
+    expect(prepareBatch([
+      buildEvent('delete', uses),
+      buildEvent('create', uses),
+    ])[0].created).toBe(false);
+    expect(prepareBatch([
+      buildUpdateEvent(uses, updatedUses),
+      buildEvent('delete', updatedUses),
+      buildEvent('create', updatedUses),
+    ])[0].created).toBe(false);
+  });
+
+  it('does not mark an element that existed before the batch as created', () => {
+    const uses = buildRelationshipStix('uses-internal-id', 'uses', INTRUSION_SET, MALWARE);
+    const updatedUses = buildRelationshipStix('uses-internal-id', 'uses', INTRUSION_SET, MALWARE, { confidence: 90 });
+
+    expect(prepareBatch([buildUpdateEvent(uses, updatedUses)])[0].created).toBe(false);
+    expect(prepareBatch([buildEvent('delete', uses)])[0].created).toBe(false);
+    expect(prepareBatch([
+      buildUpdateEvent(uses, updatedUses),
+      buildEvent('delete', updatedUses),
+    ])[0].created).toBe(false);
+  });
+
   it('negative sighting is deleted', () => {
     const sighting = buildSightingStix('sighting-internal-id', MALWARE, SECTOR, false);
     const negativeSighting = buildSightingStix('sighting-internal-id', MALWARE, SECTOR, true);

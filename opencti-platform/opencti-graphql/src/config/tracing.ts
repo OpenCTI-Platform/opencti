@@ -197,7 +197,7 @@ class MeterManager {
     });
     this.pirManagerFlags = meter.createCounter('opencti_pir_manager_flags', {
       valueType: ValueType.INT,
-      description: 'Counts the flag decisions of the PIR manager, by PIR',
+      description: 'Counts the flag decisions sent by the PIR manager, unchanged ones included (see unchanged in the batch metrics log), by PIR',
     });
     this.pirManagerUnflags = meter.createCounter('opencti_pir_manager_unflags', {
       valueType: ValueType.INT,
