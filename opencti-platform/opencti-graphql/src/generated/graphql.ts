@@ -26030,9 +26030,11 @@ export type Query = {
   stixCyberObservablesNumber?: Maybe<Number>;
   stixCyberObservablesTimeSeries?: Maybe<Array<Maybe<TimeSeries>>>;
   stixDomainObject?: Maybe<StixDomainObject>;
+  stixDomainObjectChangeTypePreview?: Maybe<TypeChangePreview>;
   stixDomainObjects?: Maybe<StixDomainObjectConnection>;
   stixDomainObjectsDistribution?: Maybe<Array<Maybe<Distribution>>>;
   stixDomainObjectsExportFiles?: Maybe<FileConnection>;
+  stixDomainObjectsMergePreview?: Maybe<TypeChangePreview>;
   stixDomainObjectsNumber?: Maybe<Number>;
   stixDomainObjectsTimeSeries?: Maybe<Array<Maybe<TimeSeries>>>;
   stixMetaObject?: Maybe<StixMetaObject>;
@@ -28740,6 +28742,12 @@ export type QueryStixDomainObjectArgs = {
 };
 
 
+export type QueryStixDomainObjectChangeTypePreviewArgs = {
+  id: Scalars['String']['input'];
+  newType: Scalars['String']['input'];
+};
+
+
 export type QueryStixDomainObjectsArgs = {
   after?: InputMaybe<Scalars['ID']['input']>;
   filters?: InputMaybe<FilterGroup>;
@@ -28771,6 +28779,12 @@ export type QueryStixDomainObjectsDistributionArgs = {
 export type QueryStixDomainObjectsExportFilesArgs = {
   exportContext: ExportContext;
   first?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryStixDomainObjectsMergePreviewArgs = {
+  sourceId: Scalars['String']['input'];
+  survivorId: Scalars['String']['input'];
 };
 
 
@@ -38288,6 +38302,87 @@ export type TypeAttribute = {
   upsert: Scalars['Boolean']['output'];
 };
 
+export type TypeChangePreview = {
+  __typename?: 'TypeChangePreview';
+  content: Array<TypeChangePreviewContent>;
+  fields: Array<TypeChangePreviewField>;
+  hasHiddenContent: Scalars['Boolean']['output'];
+  relationGroups: Array<TypeChangePreviewRelationGroup>;
+  relationsSummary: TypeChangePreviewRelationsSummary;
+  sourceId: Scalars['String']['output'];
+  sourceType: Scalars['String']['output'];
+  survivorId?: Maybe<Scalars['String']['output']>;
+  targetType: Scalars['String']['output'];
+};
+
+export type TypeChangePreviewContent = {
+  __typename?: 'TypeChangePreviewContent';
+  count: Scalars['Int']['output'];
+  entityType: Scalars['String']['output'];
+};
+
+export type TypeChangePreviewField = {
+  __typename?: 'TypeChangePreviewField';
+  kind: TypeChangePreviewFieldKind;
+  label: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  sourceValue?: Maybe<Scalars['String']['output']>;
+  status: TypeChangePreviewFieldStatus;
+  survivorValue?: Maybe<Scalars['String']['output']>;
+  value?: Maybe<Scalars['String']['output']>;
+};
+
+export enum TypeChangePreviewFieldKind {
+  Attribute = 'attribute',
+  Custom = 'custom',
+  Ref = 'ref'
+}
+
+export enum TypeChangePreviewFieldStatus {
+  Kept = 'kept',
+  Merged = 'merged',
+  Note = 'note'
+}
+
+export enum TypeChangePreviewRelationAction {
+  Changed = 'changed',
+  Kept = 'kept',
+  RelatedTo = 'related_to',
+  Removed = 'removed'
+}
+
+export type TypeChangePreviewRelationGroup = {
+  __typename?: 'TypeChangePreviewRelationGroup';
+  action: TypeChangePreviewRelationAction;
+  combined: Scalars['Int']['output'];
+  count: Scalars['Int']['output'];
+  newRelationshipType?: Maybe<Scalars['String']['output']>;
+  otherId?: Maybe<Scalars['String']['output']>;
+  otherType: Scalars['String']['output'];
+  relations?: Maybe<StixCoreRelationshipConnection>;
+  relationshipType: Scalars['String']['output'];
+  side: TypeChangePreviewSide;
+};
+
+
+export type TypeChangePreviewRelationGroupRelationsArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+};
+
+export type TypeChangePreviewRelationsSummary = {
+  __typename?: 'TypeChangePreviewRelationsSummary';
+  changed: Scalars['Int']['output'];
+  kept: Scalars['Int']['output'];
+  relatedTo: Scalars['Int']['output'];
+  removed: Scalars['Int']['output'];
+};
+
+export enum TypeChangePreviewSide {
+  From = 'from',
+  To = 'to'
+}
+
 export enum UnitSystem {
   Imperial = 'Imperial',
   Metric = 'Metric',
@@ -43187,6 +43282,15 @@ export type ResolversTypes = ResolversObject<{
   TriggerType: TriggerType;
   TriggersOrdering: TriggersOrdering;
   TypeAttribute: ResolverTypeWrapper<TypeAttribute>;
+  TypeChangePreview: ResolverTypeWrapper<Omit<TypeChangePreview, 'relationGroups'> & { relationGroups: Array<ResolversTypes['TypeChangePreviewRelationGroup']> }>;
+  TypeChangePreviewContent: ResolverTypeWrapper<TypeChangePreviewContent>;
+  TypeChangePreviewField: ResolverTypeWrapper<TypeChangePreviewField>;
+  TypeChangePreviewFieldKind: TypeChangePreviewFieldKind;
+  TypeChangePreviewFieldStatus: TypeChangePreviewFieldStatus;
+  TypeChangePreviewRelationAction: TypeChangePreviewRelationAction;
+  TypeChangePreviewRelationGroup: ResolverTypeWrapper<Omit<TypeChangePreviewRelationGroup, 'relations'> & { relations?: Maybe<ResolversTypes['StixCoreRelationshipConnection']> }>;
+  TypeChangePreviewRelationsSummary: ResolverTypeWrapper<TypeChangePreviewRelationsSummary>;
+  TypeChangePreviewSide: TypeChangePreviewSide;
   UnitSystem: UnitSystem;
   UnknownStixCoreObjectsOrdering: UnknownStixCoreObjectsOrdering;
   UpdateConnectorManagerStatusInput: UpdateConnectorManagerStatusInput;
@@ -44296,6 +44400,11 @@ export type ResolversParentTypes = ResolversObject<{
   TriggerEdge: Omit<TriggerEdge, 'node'> & { node: ResolversParentTypes['Trigger'] };
   TriggerLiveAddInput: TriggerLiveAddInput;
   TypeAttribute: TypeAttribute;
+  TypeChangePreview: Omit<TypeChangePreview, 'relationGroups'> & { relationGroups: Array<ResolversParentTypes['TypeChangePreviewRelationGroup']> };
+  TypeChangePreviewContent: TypeChangePreviewContent;
+  TypeChangePreviewField: TypeChangePreviewField;
+  TypeChangePreviewRelationGroup: Omit<TypeChangePreviewRelationGroup, 'relations'> & { relations?: Maybe<ResolversParentTypes['StixCoreRelationshipConnection']> };
+  TypeChangePreviewRelationsSummary: TypeChangePreviewRelationsSummary;
   UpdateConnectorManagerStatusInput: UpdateConnectorManagerStatusInput;
   Upload: Scalars['Upload']['output'];
   Url: Omit<Url, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversParentTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversParentTypes['Connector']>>>, containers?: Maybe<ResolversParentTypes['ContainerConnection']>, createdBy?: Maybe<ResolversParentTypes['Identity']>, creators?: Maybe<Array<ResolversParentTypes['Creator']>>, editContext?: Maybe<Array<ResolversParentTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversParentTypes['FileConnection']>, externalReferences?: Maybe<ResolversParentTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversParentTypes['GroupingConnection']>, importFiles?: Maybe<ResolversParentTypes['FileConnection']>, indicators?: Maybe<ResolversParentTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversParentTypes['Work']>>>, notes?: Maybe<ResolversParentTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversParentTypes['Label']>>, objectMarking?: Maybe<Array<ResolversParentTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversParentTypes['Organization']>>, observedData?: Maybe<ResolversParentTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversParentTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversParentTypes['FileConnection']>, reports?: Maybe<ResolversParentTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversParentTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversParentTypes['Inference']>>> };
@@ -53058,9 +53167,11 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   stixCyberObservablesNumber?: Resolver<Maybe<ResolversTypes['Number']>, ParentType, ContextType, Partial<QueryStixCyberObservablesNumberArgs>>;
   stixCyberObservablesTimeSeries?: Resolver<Maybe<Array<Maybe<ResolversTypes['TimeSeries']>>>, ParentType, ContextType, Partial<QueryStixCyberObservablesTimeSeriesArgs>>;
   stixDomainObject?: Resolver<Maybe<ResolversTypes['StixDomainObject']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectArgs, 'id'>>;
+  stixDomainObjectChangeTypePreview?: Resolver<Maybe<ResolversTypes['TypeChangePreview']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectChangeTypePreviewArgs, 'id' | 'newType'>>;
   stixDomainObjects?: Resolver<Maybe<ResolversTypes['StixDomainObjectConnection']>, ParentType, ContextType, Partial<QueryStixDomainObjectsArgs>>;
   stixDomainObjectsDistribution?: Resolver<Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsDistributionArgs, 'field' | 'operation'>>;
   stixDomainObjectsExportFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsExportFilesArgs, 'exportContext'>>;
+  stixDomainObjectsMergePreview?: Resolver<Maybe<ResolversTypes['TypeChangePreview']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsMergePreviewArgs, 'sourceId' | 'survivorId'>>;
   stixDomainObjectsNumber?: Resolver<Maybe<ResolversTypes['Number']>, ParentType, ContextType, Partial<QueryStixDomainObjectsNumberArgs>>;
   stixDomainObjectsTimeSeries?: Resolver<Maybe<Array<Maybe<ResolversTypes['TimeSeries']>>>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsTimeSeriesArgs, 'field' | 'interval' | 'operation' | 'startDate'>>;
   stixMetaObject?: Resolver<Maybe<ResolversTypes['StixMetaObject']>, ParentType, ContextType, RequireFields<QueryStixMetaObjectArgs, 'id'>>;
@@ -56061,6 +56172,52 @@ export type TypeAttributeResolvers<ContextType = any, ParentType extends Resolve
   upsert?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
+export type TypeChangePreviewResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreview'] = ResolversParentTypes['TypeChangePreview']> = ResolversObject<{
+  content?: Resolver<Array<ResolversTypes['TypeChangePreviewContent']>, ParentType, ContextType>;
+  fields?: Resolver<Array<ResolversTypes['TypeChangePreviewField']>, ParentType, ContextType>;
+  hasHiddenContent?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  relationGroups?: Resolver<Array<ResolversTypes['TypeChangePreviewRelationGroup']>, ParentType, ContextType>;
+  relationsSummary?: Resolver<ResolversTypes['TypeChangePreviewRelationsSummary'], ParentType, ContextType>;
+  sourceId?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sourceType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  survivorId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  targetType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type TypeChangePreviewContentResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreviewContent'] = ResolversParentTypes['TypeChangePreviewContent']> = ResolversObject<{
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  entityType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type TypeChangePreviewFieldResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreviewField'] = ResolversParentTypes['TypeChangePreviewField']> = ResolversObject<{
+  kind?: Resolver<ResolversTypes['TypeChangePreviewFieldKind'], ParentType, ContextType>;
+  label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sourceValue?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['TypeChangePreviewFieldStatus'], ParentType, ContextType>;
+  survivorValue?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  value?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type TypeChangePreviewRelationGroupResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreviewRelationGroup'] = ResolversParentTypes['TypeChangePreviewRelationGroup']> = ResolversObject<{
+  action?: Resolver<ResolversTypes['TypeChangePreviewRelationAction'], ParentType, ContextType>;
+  combined?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  newRelationshipType?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  otherId?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  otherType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  relations?: Resolver<Maybe<ResolversTypes['StixCoreRelationshipConnection']>, ParentType, ContextType, Partial<TypeChangePreviewRelationGroupRelationsArgs>>;
+  relationshipType?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  side?: Resolver<ResolversTypes['TypeChangePreviewSide'], ParentType, ContextType>;
+}>;
+
+export type TypeChangePreviewRelationsSummaryResolvers<ContextType = any, ParentType extends ResolversParentTypes['TypeChangePreviewRelationsSummary'] = ResolversParentTypes['TypeChangePreviewRelationsSummary']> = ResolversObject<{
+  changed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  kept?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  relatedTo?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  removed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
 export interface UploadScalarConfig extends GraphQLScalarTypeConfig<ResolversTypes['Upload'], any> {
   name: 'Upload';
 }
@@ -57879,6 +58036,11 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   TriggerConnection?: TriggerConnectionResolvers<ContextType>;
   TriggerEdge?: TriggerEdgeResolvers<ContextType>;
   TypeAttribute?: TypeAttributeResolvers<ContextType>;
+  TypeChangePreview?: TypeChangePreviewResolvers<ContextType>;
+  TypeChangePreviewContent?: TypeChangePreviewContentResolvers<ContextType>;
+  TypeChangePreviewField?: TypeChangePreviewFieldResolvers<ContextType>;
+  TypeChangePreviewRelationGroup?: TypeChangePreviewRelationGroupResolvers<ContextType>;
+  TypeChangePreviewRelationsSummary?: TypeChangePreviewRelationsSummaryResolvers<ContextType>;
   Upload?: GraphQLScalarType;
   Url?: UrlResolvers<ContextType>;
   User?: UserResolvers<ContextType>;

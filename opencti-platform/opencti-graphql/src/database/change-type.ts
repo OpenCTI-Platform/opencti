@@ -60,7 +60,7 @@ export interface ChangeTypeRelationGroup {
 
 let lowercaseTypes: Map<string, string> | undefined;
 // Keyword fields are indexed lowercase: aggregation keys must be mapped back to the entity types.
-const resolveTypeFromKeyword = (key: string): string | undefined => {
+export const resolveTypeFromKeyword = (key: string): string | undefined => {
   if (!lowercaseTypes) {
     const types: string[] = schemaAttributesDefinition.getRegisteredTypes();
     lowercaseTypes = new Map(types.filter((type) => !isAbstract(type)).map((type) => [type.toLowerCase(), type]));
@@ -71,18 +71,35 @@ const resolveTypeFromKeyword = (key: string): string | undefined => {
 // Relations of the entity grouped by (relationship type, side, type of the other end), in one aggregation.
 // Direct STIX core relationships only: inferred ones are handled by the rule manager.
 // A relation from the entity to itself can't be created, so every relation has another end.
+// Options for the preview: the user's access restrictions, and the ends left out (the other entity of a merge).
+export interface RelationGroupsOptions {
+  index?: string;
+  restrictions?: { must: unknown[]; must_not: unknown[] };
+  excludedOtherIds?: string[];
+}
 export const computeRelationGroups = async (
   context: AuthContext,
   entityId: string,
   sourceType: string,
   targetType: string,
-  index = READ_INDEX_STIX_CORE_RELATIONSHIPS,
+  opts: RelationGroupsOptions = {},
 ): Promise<ChangeTypeRelationGroup[]> => {
+  const { index = READ_INDEX_STIX_CORE_RELATIONSHIPS, restrictions, excludedOtherIds = [] } = opts;
+  const withConnection = (query: Record<string, unknown>) => ({ nested: { path: 'connections', query } });
   const query = {
     index,
     body: {
       size: 0,
-      query: { nested: { path: 'connections', query: { term: { 'connections.internal_id.keyword': entityId } } } },
+      query: {
+        bool: {
+          filter: [withConnection({ term: { 'connections.internal_id.keyword': entityId } })],
+          must: restrictions?.must ?? [],
+          must_not: [
+            ...(restrictions?.must_not ?? []),
+            ...(excludedOtherIds.length > 0 ? [withConnection({ terms: { 'connections.internal_id.keyword': excludedOtherIds } })] : []),
+          ],
+        },
+      },
       aggs: {
         relationship_types: {
           terms: { field: 'relationship_type.keyword', size: AGGREGATION_SIZE },
@@ -201,35 +218,40 @@ export const checkChangeType = async (context: AuthContext, user: AuthUser, enti
 // endregion
 
 // region note
-interface DroppedValue {
+export interface DroppedValue {
+  name: string;
   label: string;
-  value: string;
+  kind: 'attribute' | 'ref' | 'custom';
+  // As shown to a user: names of the objects for a ref
+  display: string;
 }
 
-const formatNoteValue = (value: unknown): string => {
+export const formatDisplayValue = (value: unknown): string => {
   const values = Array.isArray(value) ? value : [value];
   return values
     .map((v) => (v !== null && typeof v === 'object' ? (extractEntityRepresentativeName(v) ?? JSON.stringify(v)) : String(v)))
-    .join(', ')
-    // A value is a cell of a markdown table: backslashes first, then the cell separators
-    .replace(/\\/g, '\\\\')
-    .replace(/\|/g, '\\|')
-    .replace(/\r?\n/g, ' ');
+    .join(', ');
 };
 
-const formatCustomFieldValue = (value: CustomFieldValue) => {
+// A value is a cell of a markdown table: backslashes first, then the cell separators
+const formatNoteCell = (display: string): string => display
+  .replace(/\\/g, '\\\\')
+  .replace(/\|/g, '\\|')
+  .replace(/\r?\n/g, ' ');
+
+export const formatCustomFieldValue = (value: CustomFieldValue) => {
   const { int_value, float_value, string_value, boolean_value, date_value, select_value, select_values } = value;
   return [int_value, float_value, string_value, boolean_value, date_value, select_value, select_values].find((v) => v !== null && v !== undefined);
 };
 
-const isEmptyValue = (value: unknown) => value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+export const isEmptyValue = (value: unknown) => value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 
 // The note keeps the values the new type has no field for, with the entity's markings and author, plus the markings of
 // the objects whose names it copies (a sample marked more strictly than the entity, for example).
 // Published as any creation: a platform that replays the change through a stream gets the note from it (see mergeAsChangeOfType).
 const createDroppedValuesNote = async (context: AuthContext, user: AuthUser, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
   const name = extractEntityRepresentativeName(entity);
-  const rows = dropped.values.map(({ label, value }) => `| ${label} | ${value} |`);
+  const rows = dropped.values.map(({ label, display }) => `| ${label} | ${formatNoteCell(display)} |`);
   const content = [
     `\`${name}\` changed from ${entity.entity_type} to ${targetType}. ${targetType} has no field for these values:`,
     '',
@@ -330,7 +352,7 @@ const relationEndDate = (value: unknown, defaultValue: string) => {
   const date = new Date(value as string).toISOString();
   return date === defaultValue ? '' : date;
 };
-const relationKey = (fromId: string, toId: string, startTime: unknown, stopTime: unknown) => {
+export const relationKey = (fromId: string, toId: string, startTime: unknown, stopTime: unknown) => {
   return [fromId, toId, relationEndDate(startTime, FROM_START_STR), relationEndDate(stopTime, UNTIL_END_STR)].join('|');
 };
 
@@ -647,7 +669,7 @@ const reviewInferences = async (
       ...ends, indices: [READ_INDEX_STIX_CORE_RELATIONSHIPS], baseData: true, callback,
     });
   }
-  const inferredGroups = await computeRelationGroups(context, entityId, fromType, toType, READ_INDEX_INFERRED_RELATIONSHIPS);
+  const inferredGroups = await computeRelationGroups(context, entityId, fromType, toType, { index: READ_INDEX_INFERRED_RELATIONSHIPS });
   for (const group of inferredGroups.filter((g) => g.action !== RelationConversionAction.Kept)) {
     const ends = group.side === 'from' ? { fromId: entityId, toTypes: [group.otherType] } : { toId: entityId, fromTypes: [group.otherType] };
     const inferred = await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, group.relationshipType, {
@@ -658,7 +680,8 @@ const reviewInferences = async (
   return applications;
 };
 
-const computeDroppedValues = async (context: AuthContext, entity: StoreEntity, targetType: string) => {
+// What the new type has no field for. The entity is loaded with the refs the caller can see: the preview shows only those.
+export const computeDroppedValues = async (context: AuthContext, entity: StoreEntity, targetType: string) => {
   const sourceType = entity.entity_type;
   const droppedAttributes = Array.from(schemaAttributesDefinition.getAttributes(sourceType).values())
     .filter((attribute) => !attribute.name.startsWith('i_') && !schemaAttributesDefinition.getAttribute(targetType, attribute.name));
@@ -675,13 +698,18 @@ const computeDroppedValues = async (context: AuthContext, entity: StoreEntity, t
   const values: DroppedValue[] = [
     ...droppedAttributes
       .filter((attribute) => !isEmptyValue((entity as any)[attribute.name]))
-      .map((attribute) => ({ label: attribute.label, value: formatNoteValue((entity as any)[attribute.name]) })),
+      .map((attribute) => ({ name: attribute.name, label: attribute.label, kind: 'attribute' as const, display: formatDisplayValue((entity as any)[attribute.name]) })),
     ...droppedRefs
       .filter((ref) => !isEmptyValue((entity as any)[ref.name]))
-      .map((ref) => ({ label: ref.label, value: formatNoteValue((entity as any)[ref.name]) })),
+      .map((ref) => ({ name: ref.name, label: ref.label, kind: 'ref' as const, display: formatDisplayValue((entity as any)[ref.name]) })),
     ...droppedCustomFields
       .filter((value) => !isEmptyValue(formatCustomFieldValue(value)))
-      .map((value) => ({ label: definitionsById.get(value.field_id)?.label ?? value.field_name, value: formatNoteValue(formatCustomFieldValue(value)) })),
+      .map((value) => ({
+        name: value.field_name,
+        label: definitionsById.get(value.field_id)?.label ?? value.field_name,
+        kind: 'custom' as const,
+        display: formatDisplayValue(formatCustomFieldValue(value)),
+      })),
   ];
   // Markings of the objects whose names go into the note
   const refTargetIds = droppedRefs.flatMap((ref) => [(entity as any)[ref.name]].flat().filter(Boolean)).map((target: BasicStoreBase) => target.internal_id);

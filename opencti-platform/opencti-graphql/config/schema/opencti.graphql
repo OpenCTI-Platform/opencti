@@ -14617,6 +14617,8 @@ type Query {
     search: String
   ): StixDomainObjectConnection @auth(for: [KNOWLEDGE])
   stixDomainObjectsExportFiles(first: Int, exportContext: ExportContext!): FileConnection @auth(for: [KNOWLEDGE_KNGETEXPORT])
+  stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
+  stixDomainObjectsMergePreview(survivorId: String!, sourceId: String!): TypeChangePreview @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
   stixDomainObjectsTimeSeries(
     authorId: String
     field: String!
@@ -15655,6 +15657,67 @@ input StixDomainObjectFileEditInput {
   inCarousel: Boolean
 }
 
+enum TypeChangePreviewFieldKind {
+  attribute
+  ref
+  custom
+}
+enum TypeChangePreviewFieldStatus {
+  kept
+  merged
+  note
+}
+enum TypeChangePreviewRelationAction {
+  kept
+  changed
+  related_to
+  removed
+}
+enum TypeChangePreviewSide {
+  from
+  to
+}
+type TypeChangePreviewField {
+  name: String!
+  label: String!
+  kind: TypeChangePreviewFieldKind!
+  status: TypeChangePreviewFieldStatus!
+  survivorValue: String
+  sourceValue: String
+  value: String
+}
+type TypeChangePreviewRelationGroup {
+  relationshipType: String!
+  side: TypeChangePreviewSide!
+  otherType: String!
+  otherId: String
+  action: TypeChangePreviewRelationAction!
+  newRelationshipType: String
+  count: Int!
+  combined: Int!
+  relations(first: Int, after: ID): StixCoreRelationshipConnection
+}
+type TypeChangePreviewRelationsSummary {
+  kept: Int!
+  changed: Int!
+  relatedTo: Int!
+  removed: Int!
+}
+type TypeChangePreviewContent {
+  entityType: String!
+  count: Int!
+}
+type TypeChangePreview {
+  sourceId: String!
+  sourceType: String!
+  targetType: String!
+  survivorId: String
+  fields: [TypeChangePreviewField!]!
+  relationGroups: [TypeChangePreviewRelationGroup!]!
+  relationsSummary: TypeChangePreviewRelationsSummary!
+  content: [TypeChangePreviewContent!]!
+  hasHiddenContent: Boolean!
+}
 type StixDomainObjectEditMutations {
   delete: ID @auth(for: [KNOWLEDGE_KNUPDATE_KNDELETE])
   changeType(newType: String!): ListTask @auth(for: [KNOWLEDGE_KNUPDATE_KNMERGE]) @ff(flags: ["CROSS_TYPE_MERGE"])
