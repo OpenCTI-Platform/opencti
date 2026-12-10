@@ -416,7 +416,7 @@ export const checkUserCanShareMarkings = async (context, user, markingsToShare) 
   const contentMaxMarkingsIsShareable = markingsToShare.every((m) => (
     shareableMarkings.some((shareableMarking) => m.definition_type === shareableMarking.definition_type && m.x_opencti_order <= shareableMarking.x_opencti_order)));
   if (!contentMaxMarkingsIsShareable) {
-    throw ForbiddenAccess('You are not allowed to share these markings', { markings: markingsToShare });
+    throw ForbiddenAccess('You are not allowed to share these markings', { markings: markingsToShare.map((m) => m.id) });
   }
 };
 
@@ -474,16 +474,16 @@ export const findCapabilities = async (context, user, args, relationship_type = 
 };
 
 export const findRolesWithCapabilityInDraft = async (context, user, args) => {
-  return R.uniqBy((relation) => relation.fromId,
-    await fullRelationsList(
-      context,
-      user,
-      RELATION_HAS_CAPABILITY_IN_DRAFT, {
-        ...args,
-        fromTypes: [ENTITY_TYPE_ROLE],
-        toTypes: [ENTITY_TYPE_CAPABILITY],
-      }),
-  );
+  return R.uniqBy((relation) => relation.fromId, await fullRelationsList(
+    context,
+    user,
+    RELATION_HAS_CAPABILITY_IN_DRAFT,
+    {
+      ...args,
+      fromTypes: [ENTITY_TYPE_ROLE],
+      toTypes: [ENTITY_TYPE_CAPABILITY],
+    },
+  ));
 };
 
 export const roleDelete = async (context, user, roleId) => {
