@@ -17,9 +17,10 @@ import createApp from './httpPlatform';
 import createApolloServer from '../graphql/graphql';
 import { applicationSession } from '../database/session';
 import { executionContext, SYSTEM_USER } from '../utils/access';
-import { ForbiddenAccess, WorkNotALiveError } from '../config/errors';
+import { ForbiddenAccess, PasswordChangeRequired, WorkNotALiveError } from '../config/errors';
 import { getEntitiesMapFromCache } from '../database/cache';
 import { ENTITY_TYPE_USER } from '../schema/internalObject';
+import { isLocalPasswordSession, isPasswordExpired, sessionPasswordValidUntil } from '../domain/user';
 import { createAuthenticatedContext } from './httpAuthenticatedContext';
 import { getSettings } from '../domain/settings';
 import { isWorkAlive } from '../domain/work';
@@ -73,7 +74,13 @@ export const extractWsSessionContext = async (context) => {
     };
     const platformUsers = await getEntitiesMapFromCache(sessionContext, SYSTEM_USER, ENTITY_TYPE_USER);
     const logged = platformUsers.get(wsSession?.user.id);
-    sessionContext.user = { ...wsSession?.user, ...logged, origin };
+    // Refresh password validity from the live user so a change takes effect without re-login.
+    const user = { ...wsSession?.user, ...logged, origin, password_valid_until: sessionPasswordValidUntil(wsSession?.user, logged) };
+    // A session whose local password has expired cannot open subscriptions until it is changed.
+    if (isPasswordExpired(user, { localPassword: isLocalPasswordSession(wsSession) })) {
+      throw PasswordChangeRequired();
+    }
+    sessionContext.user = user;
     sessionContext.batch = computeLoaders(sessionContext, sessionContext.user);
     return sessionContext;
   }

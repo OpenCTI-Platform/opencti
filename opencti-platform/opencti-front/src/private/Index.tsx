@@ -1,5 +1,5 @@
 import React, { lazy, Suspense, useEffect } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import Box from '@mui/material/Box';
 import CssBaseline from '@mui/material/CssBaseline';
 import { useTheme } from '@mui/styles';
@@ -47,15 +47,12 @@ const RootSettings = lazy(() => import('./components/settings/Root'));
 const RootAudit = lazy(() => import('./components/settings/activity/audit/Root'));
 const RootPir = lazy(() => import('./components/pir/Root'));
 const RootXTMHub = lazy(() => import('@components/xtm_hub/Root'));
-const ForcePasswordChange = lazy(() => import('./components/profile/ForcePasswordChange'));
 
 interface IndexProps {
   settings: RootSettings$data;
 }
 
 const Index = ({ settings }: IndexProps) => {
-  const location = useLocation();
-  const isForcePasswordChangeRoute = location.pathname.startsWith('/dashboard/change-password');
   const theme = useTheme<Theme>();
   const { isTrashEnable } = useHelper();
   const {
@@ -84,16 +81,14 @@ const Index = ({ settings }: IndexProps) => {
     flexGrow: 1,
     overflowY: 'hidden',
     height: '100vh',
-    paddingTop: isForcePasswordChangeRoute
-      ? 0
-      : `calc(16px + 64px + ${settingsMessagesBannerHeight ?? 0}px + ${topBannerHeight}px)`,
+    paddingTop: `calc(16px + 64px + ${settingsMessagesBannerHeight ?? 0}px + ${topBannerHeight}px)`,
     marginRight: 'var(--chatbot-sidebar-width, 0px)',
   };
 
   const boxSx: SxProps = {
-    px: isForcePasswordChangeRoute ? 0 : 3,
+    px: 3,
     flex: 1,
-    overflowY: isForcePasswordChangeRoute ? 'hidden' : 'auto',
+    overflowY: 'auto',
     minHeight: 0,
   };
 
@@ -107,14 +102,14 @@ const Index = ({ settings }: IndexProps) => {
       <Box
         sx={{
           display: 'flex',
-          minWidth: isForcePasswordChangeRoute ? 0 : 1400,
+          minWidth: 1400,
           marginTop: `calc(${topBannerHeight}px + ${bannerHeight})`,
           marginBottom: bannerHeight,
         }}
       >
         <CssBaseline />
-        {!isForcePasswordChangeRoute && <TopBar />}
-        {!isForcePasswordChangeRoute && <LeftBar />}
+        <TopBar />
+        <LeftBar />
         <Message />
         <NewsFeedToastManager />
         <Stack component="main" sx={mainSx}>
@@ -151,14 +146,13 @@ const Index = ({ settings }: IndexProps) => {
                 <Route path="/settings/*" element={boundaryWrapper(RootSettings)} />
                 <Route path="/audits/*" element={boundaryWrapper(RootAudit)} />
                 <Route path="/profile/*" element={boundaryWrapper(RootProfile)} />
-                <Route path="/change-password" element={boundaryWrapper(ForcePasswordChange)} />
                 <Route path="/observations/*" element={boundaryWrapper(RootObservations)} />
                 <Route path="/xtm-hub/*" element={boundaryWrapper(RootXTMHub)} />
                 <Route path="/*" element={<NoMatch />} />
               </Routes>
             </Suspense>
           </Box>
-          {!isForcePasswordChangeRoute && <DraftToolbar />}
+          <DraftToolbar />
         </Stack>
       </Box>
     </ChatbotProvider>

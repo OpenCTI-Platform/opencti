@@ -65,6 +65,7 @@ interface AuthUser extends BasicStoreIdentifier {
   personal_notifiers?: Array<string>;
   draft_context?: string | undefined;
   otp_activated?: boolean;
+  external?: boolean;
   password_valid_until?: Date | null;
   otp_secret?: string;
   creator_id?: string | string[];
@@ -84,6 +85,7 @@ interface AuthContext {
   user_inside_platform_organization: boolean;
   user_otp_validated?: boolean;
   user_with_session?: boolean;
+  password_change_required?: boolean;
   synchronizedUpsert?: boolean;
   previousStandard?: string;
   req?: Express.Request;

@@ -77,8 +77,10 @@ const createApolloServer = () => {
             if (isIntrospectionDisabled) {
               throw muteError(ResourceNotFoundError('GraphQL introspection not authorized!'));
             }
+            // A session pending a forced password change is treated as anonymous for introspection.
+            const introspectionUser = contextValue?.password_change_required ? undefined : contextValue?.user;
             // is user authenticated
-            if (!contextValue?.user) {
+            if (!introspectionUser) {
               throw AuthRequired();
             }
           }
