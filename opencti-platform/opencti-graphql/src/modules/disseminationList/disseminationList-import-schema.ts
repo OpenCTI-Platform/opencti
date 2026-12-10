@@ -30,7 +30,7 @@ export const disseminationListImportSchema = z.strictObject({
     .max(DISSEMINATION_LIST_NAME_MAX_LENGTH, `Name must have at most ${DISSEMINATION_LIST_NAME_MAX_LENGTH} characters`),
   // Absent or null: a new list has none, an existing one keeps its own
   description: z.string().trim().nullable().optional(),
-  // In the order of the list: an overwrite writes them as they are
+  // The recipients of the list: an overwrite replaces them as a whole. Their order is not compared, so a bundle that only reorders them is unchanged
   emails: z.array(z.string().trim().regex(emailChecker, 'Emails are not correctly formatted'))
     .max(MAX_DISSEMINATION_LIST_SIZE, `You cannot have more than ${MAX_DISSEMINATION_LIST_SIZE} e-mail addresses`),
 });

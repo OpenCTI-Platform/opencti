@@ -131,7 +131,7 @@ describe('importDisseminationList', () => {
       expect(fieldPatchDisseminationList).not.toHaveBeenCalled();
     });
 
-    it('replaces the emails of the list with the ones of the configuration, in their order', async () => {
+    it('replaces the emails of the list with the ones of the configuration', async () => {
       const emails = ['analyst.two@example.com', 'new@example.com'];
       expect(await importDisseminationList(context, user, { ...configuration, emails }, overwrite)).toMatchObject({ status: 'overwritten', exists: true });
       expect(fieldPatchDisseminationList).toHaveBeenCalledWith(context, user, stored.id, [{ key: 'emails', value: emails }]);
