@@ -29,6 +29,7 @@ import { ENTITY_TYPE_PUBLIC_DASHBOARD, type PublicDashboardCached } from '../pub
 import { createInternalObject, editInternalObject } from '../../domain/internalObject';
 import { withWorkspaceManifestLock } from './workspace-variables-domain';
 import { preserveServerOwnedManifestKeys, stripServerOwnedManifestKeys, validateManifestVariables } from './workspace-variables-utils';
+import { checkManifestFilters } from '../dashboard/dashboard-utils';
 
 export const PLATFORM_DASHBOARD = 'cf093b57-713f-404b-a210-a1c5c8cb3791';
 
@@ -269,6 +270,7 @@ export const workspaceEditField = async (
   inputs: EditInput[],
 ) => {
   await checkInvestigatedEntitiesInputs(context, user, inputs);
+  inputs.filter((input) => input.key === 'manifest').forEach((input) => input.value?.forEach((value) => checkManifestFilters(user, value)));
   const opts = { auditLogContextSanitizer: sanitizeWorkspaceAuditInput };
   if (!inputs.some((input) => input.key === 'manifest')) {
     return editInternalObject<StoreEntityWorkspace>(context, user, workspaceId, ENTITY_TYPE_WORKSPACE, inputs, opts);
@@ -317,6 +319,7 @@ export const workspaceEditContext = async (
 // TODO: Refactor dashboard duplication to load and validate the source by ID, as investigationDuplicate does.
 // Preserve the legacy metadata input until a separate change addresses API compatibility.
 export const duplicateWorkspace = async (context: AuthContext, user: AuthUser, input: WorkspaceDuplicateInput) => {
+  checkManifestFilters(user, input.manifest);
   const authorizedMembers = initializeAuthorizedMembers([], user);
   // The manifest comes from the client: its dashboard variables go through the same validation as the typed API.
   // Only a dashboard holds variables: duplicated into another kind of workspace, they are dropped.

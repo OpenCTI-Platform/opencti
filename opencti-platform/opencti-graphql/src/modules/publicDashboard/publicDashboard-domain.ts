@@ -36,7 +36,7 @@ import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cach
 import type { BasicConnection, BasicStoreRelation, NumberResult, StoreEntity, StoreMarkingDefinition } from '../../types/store';
 import { checkUserIsAdminOnDashboard, getWidgetArguments, omitViewerSwitches, sanitizePublicDashboardUriKey } from './publicDashboard-utils';
 import { buildPublicBreakdownArgs, withPublicBreakdownRefusals } from './publicDashboard-breakdown';
-import { resolveSavedFiltersInDataSelection } from '../dashboard/dashboard-utils';
+import { checkManifestFilters, resolveSavedFiltersInDataSelection } from '../dashboard/dashboard-utils';
 import { buildDashboardDateVariableIds, resolveDashboardVariablesInWidgets } from '../dashboard/dashboard-variables-resolution';
 import { applyPublicationTimeRange, buildPublicationVariableValues, toPublicationTimeZone } from './publicDashboard-publication';
 import {
@@ -307,6 +307,8 @@ export const addPublicDashboard = async (
   const timeZone = toPublicationTimeZone(input.time_zone, buildDashboardDateVariableIds(parsedManifest.variables).size > 0);
 
   const privateManifest = await createPrivateManifest(context, user, parsedManifest, variableValues, timeZone);
+  // the filters of the widgets are run by the server for the public dashboard, with the saved filters resolved
+  checkManifestFilters(user, privateManifest);
   const publicManifest = createPublicManifest(parsedManifest);
 
   // Create publicDashboard

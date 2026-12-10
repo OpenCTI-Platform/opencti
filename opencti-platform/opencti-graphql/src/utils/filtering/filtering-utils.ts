@@ -552,6 +552,8 @@ export const getNonFilterableAttributeNames = (): Set<string> => {
       'id',
       'internal_id',
       'standard_id',
+      // history and activity are filtered on the data of the event (context_data.id, context_data.entity_type...)
+      'context_data',
       ...SPECIAL_FILTER_KEYS,
       ...schemaRelationsRefDefinition.getAllInputNames(),
       ...getConvertedRelationsNames(schemaRelationsRefDefinition.getAllDatabaseName()),
@@ -616,6 +618,22 @@ export const checkApiFilterGroup = (user: AuthUser, filterGroup: FilterGroup | n
     checkApiFilterValues(user, filter.values ?? []);
   });
   (filterGroup.filterGroups ?? []).forEach((group) => checkApiFilterGroup(user, group));
+};
+
+/**
+ * Check the filters stored as a JSON string (retention rules, feeds, collections, background tasks...)
+ * with the user who writes them, because the server executes them later.
+ * Empty and unparsable values are ignored: they cannot be executed.
+ */
+export const checkApiFilterGroupString = (user: AuthUser, filters: string | null | undefined) => {
+  if (!filters) return;
+  let parsedFilters: FilterGroup;
+  try {
+    parsedFilters = JSON.parse(filters);
+  } catch {
+    return;
+  }
+  checkApiFilterGroup(user, parsedFilters);
 };
 
 export const checkFiltersFormat = (filterGroup: FilterGroup) => {

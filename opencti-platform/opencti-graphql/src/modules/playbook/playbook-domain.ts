@@ -42,6 +42,7 @@ import { isCompatibleVersionWithMinimal } from '../../utils/version';
 import { buildPagination } from '../../database/utils';
 import {
   assertNodeConfigurationIsComplete,
+  checkPlaybookDefinitionFilters,
   checkPlaybookFiltersAndBuildConfigWithCorrectFilters,
   deleteLinksAndAllChildren,
   parsePlaybookDefinition,
@@ -331,12 +332,17 @@ export const assertPlaybookDefinitionIsValid = (definition: ComponentDefinition)
  * @param rawDefinition Stringified playbook definition. An empty one is skipped.
  * @throws FunctionalError if the definition is invalid.
  */
-export const assertPlaybookDefinitionStringIsValid = (rawDefinition: string | null | undefined) => {
+export const assertPlaybookDefinitionStringIsValid = (rawDefinition: string | null | undefined, user?: AuthUser) => {
   if (!rawDefinition) {
     return;
   }
 
-  assertPlaybookDefinitionIsValid(parsePlaybookDefinition(rawDefinition));
+  const definition = parsePlaybookDefinition(rawDefinition);
+  assertPlaybookDefinitionIsValid(definition);
+  if (user) {
+    // the filters of the nodes run against the database must be accepted for the user who writes them
+    checkPlaybookDefinitionFilters(user, definition);
+  }
 };
 
 export const playbookAddNode = async (context: AuthContext, user: AuthUser, id: string, input: PlaybookAddNodeInput) => {
@@ -862,7 +868,7 @@ export const playbookEdit = async (context: AuthContext, user: AuthUser, id: str
   // run_as guardrail on any such crafted call so it cannot be bypassed.
   const definitionInput = input.find((editInput) => editInput.key === 'playbook_definition');
   if (definitionInput) {
-    assertPlaybookDefinitionStringIsValid(definitionInput.value?.[0]);
+    assertPlaybookDefinitionStringIsValid(definitionInput.value?.[0], user);
     await assertDefinitionRunAsAllowed(context, user, definitionInput.value?.[0]);
   }
   const { element: updatedElem } = await updateAttribute(context, user, id, ENTITY_TYPE_PLAYBOOK, input);
@@ -901,7 +907,7 @@ export const playbookImport = async (context: AuthContext, user: AuthUser, file:
   // node configuration of an older export: a malformed one would otherwise
   // reach the user as a raw SyntaxError. The migration and the run_as reset
   // below only rewrite node configurations, so the result stays valid.
-  assertPlaybookDefinitionStringIsValid(config.playbook_definition);
+  assertPlaybookDefinitionStringIsValid(config.playbook_definition, user);
   const updatedPlaybookDefinition = updateImportedPlaybookDefinitionScope(config.playbook_definition, parsedData.openCTI_version);
   // Imported definitions carry user ids from another platform; reset any
   // disallowed AI-agent run_as to the importing user so the import cannot set

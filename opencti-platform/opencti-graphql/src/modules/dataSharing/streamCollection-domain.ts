@@ -6,7 +6,7 @@ import { BUS_TOPICS } from '../../config/conf';
 import { FunctionalError } from '../../config/errors';
 import { isUserHasCapability, MEMBER_ACCESS_RIGHT_VIEW, SETTINGS_SET_ACCESSES, SYSTEM_USER, TAXIIAPI, TAXIIAPI_SETCOLLECTIONS } from '../../utils/access';
 import { publishUserAction } from '../../listener/UserActionListener';
-import { addFilter } from '../../utils/filtering/filtering-utils';
+import { addFilter, checkApiFilterGroupString } from '../../utils/filtering/filtering-utils';
 import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { validateFilterGroupForStreamOriginMatch } from '../../utils/filtering/filtering-stream-origin/stream-origin-filtering';
 import { authorizedMembers } from '../../schema/attribute-definition';
@@ -20,6 +20,7 @@ import type { EditContext, EditInput, QueryStreamCollectionsArgs, StreamCollecti
 
 // Stream graphQL handlers
 export const createStreamCollection = async (context: AuthContext, user: AuthUser, input: StreamCollectionAddInput) => {
+  checkApiFilterGroupString(user, input.filters);
   // our stix matching is currently limited, we need to validate the input filters
   if (input.filters) {
     await validateFilterGroupForStixMatch(context, user, JSON.parse(input.filters));
@@ -73,6 +74,7 @@ export const findStreamCollectionPaginated = (context: AuthContext, user: AuthUs
 };
 export const streamCollectionEditField = async (context: AuthContext, user: AuthUser, collectionId: string, input: EditInput[]) => {
   const filtersItem = input.find((item) => item.key === 'filters');
+  filtersItem?.value?.forEach((value) => checkApiFilterGroupString(user, value));
   if (filtersItem?.value) {
     // our stix matching is currently limited, we need to validate the input filters
     await validateFilterGroupForStixMatch(context, user, JSON.parse(filtersItem.value[0]));
