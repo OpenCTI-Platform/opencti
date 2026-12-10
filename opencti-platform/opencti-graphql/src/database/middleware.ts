@@ -251,7 +251,7 @@ import {
 } from '../schema/schema-attributes';
 import { fillDefaultCustomFieldValues, fillDefaultValues, getAttributesConfiguration, getEntitySettingFromCache } from '../modules/entitySetting/entitySetting-utils';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
-import { validateInputCreation, validateInputUpdate } from '../schema/schema-validator';
+import { validateInputCreation, validateInputUpdate, validateMandatoryAttributesAfterRemove } from '../schema/schema-validator';
 import { meterManager, telemetry } from '../config/tracing';
 import { cleanMarkings, handleMarkingOperations } from '../utils/markingDefinition-utils';
 import { buildUpdatePatchForUpsert, generateInputsForUpsert } from '../utils/upsert-utils';
@@ -2061,6 +2061,23 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
   }
   return { key, value: finalVal, operation };
 };
+// The value of the attribute once the remove is applied, like the write does:
+// - refs: the removes of the same key add up, each one removes from what is left (`values`)
+// - attributes: every input is applied on the initial instance, so the last one wins
+const valueAfterRemove = (initial: Record<string, any>, values: Record<string, unknown>, input: EditInput) => {
+  if (schemaRelationsRefDefinition.getRelationRef(initial.entity_type, input.key)) {
+    // Refs are not resolved yet, they are removed by one of their ids
+    const removedIds = input.value ?? [];
+    const currentRefs = [values[input.key] ?? initial[input.key] ?? []].flat();
+    return currentRefs.filter((ref) => !extractIdsFromStoreObject(ref).some((id) => removedIds.includes(id)));
+  }
+  const merged = rebuildAndMergeInputFromExistingData(input, initial);
+  return R.isEmpty(merged) ? initial[input.key] : (merged as EditInput).value;
+};
+// The value of each removed attribute once its removes are applied
+const valuesAfterRemove = (initial: Record<string, any>, inputs: EditInput[]) => inputs
+  .filter((input) => input.operation === UPDATE_OPERATION_REMOVE)
+  .reduce<Record<string, unknown>>((values, input) => ({ ...values, [input.key]: valueAfterRemove(initial, values, input) }), {});
 // The instance is not mutated, no need to clone it.
 // The result shares the nested values of the attributes that are not updated with the instance: do not mutate it.
 const mergeInstanceWithUpdateInputs = (instance: Record<string, any>, inputs: EditInput[]) => {
@@ -3660,6 +3677,7 @@ export const updateAttribute = async <T extends StoreObject>(
   // Validate input attributes
   const entitySetting = await getEntitySettingFromCache(context, initial.entity_type);
   await validateInputUpdate(context, user, initial.entity_type, initial as Record<string, any>, inputs, entitySetting as BasicStoreEntityEntitySetting);
+  validateMandatoryAttributesAfterRemove(user, valuesAfterRemove(initial as Record<string, any>, inputs), entitySetting as BasicStoreEntityEntitySetting);
   // Validate custom field values against their definitions (mandatory / min-max / select options)
   let finalInputs = inputs;
   const customFieldValuesInputs = inputs.filter((inputData) => inputData.key === customFieldValues.name);

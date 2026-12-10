@@ -1,8 +1,9 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { testContext, USER_EDITOR } from '../../utils/testQuery';
+import { ADMIN_USER, testContext, USER_EDITOR } from '../../utils/testQuery';
 import { queryAsAdmin } from '../../utils/testQueryHelper';
-import { ENTITY_TYPE_DATA_COMPONENT } from '../../../src/schema/stixDomainObject';
+import { ENTITY_TYPE_DATA_COMPONENT, ENTITY_TYPE_INCIDENT, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
+import { MARKING_TLP_CLEAR } from '../../../src/schema/identifier';
 import { SYSTEM_USER } from '../../../src/utils/access';
 import { type AttributeConfiguration, type BasicStoreEntityEntitySetting, ENTITY_TYPE_ENTITY_SETTING } from '../../../src/modules/entitySetting/entitySetting-types';
 import { validateInputCreation, validateInputUpdate } from '../../../src/schema/schema-validator';
@@ -53,10 +54,10 @@ const UPDATE_ENTITY_SETTING_QUERY = gql`
   }
 `;
 
-const updateEntitySetting = async (attributesConfiguration: AttributeConfiguration[]) => {
+const updateEntitySetting = async (attributesConfiguration: AttributeConfiguration[], targetType = ENTITY_TYPE_DATA_COMPONENT) => {
   const queryResult = await queryAsAdmin({
     query: READ_ENTITY_SETTING_QUERY_BY,
-    variables: { targetType: ENTITY_TYPE_DATA_COMPONENT },
+    variables: { targetType },
   });
   const entitySettingIdDataComponent = queryResult.data?.entitySettingByType.id;
 
@@ -161,5 +162,115 @@ describe('Create and Update Validation', () => {
   afterAll(async () => {
     await queryAsAdmin({ query: DELETE_DATA_COMPONENT_QUERY, variables: { id: dataComponentStixId } });
     await updateEntitySetting([{ name: 'description', mandatory: false }]);
+  });
+});
+
+describe('Mandatory attributes when removing values', () => {
+  const MALWARE_ADD_QUERY = gql`
+    mutation MalwareAdd($input: MalwareAddInput!) {
+      malwareAdd(input: $input) { id }
+    }
+  `;
+  const MALWARE_EDIT_QUERY = gql`
+    mutation MalwareEdit($id: ID!, $input: [EditInput]!) {
+      malwareEdit(id: $id) {
+        fieldPatch(input: $input) {
+          id
+          malware_types
+          objectMarking { standard_id }
+        }
+      }
+    }
+  `;
+  const MALWARE_DELETE_QUERY = gql`
+    mutation MalwareDelete($id: ID!) {
+      malwareEdit(id: $id) { delete }
+    }
+  `;
+  const INCIDENT_ADD_QUERY = gql`
+    mutation IncidentAdd($input: IncidentAddInput!) {
+      incidentAdd(input: $input) { id }
+    }
+  `;
+  const INCIDENT_EDIT_QUERY = gql`
+    mutation IncidentEdit($id: ID!, $input: [EditInput]!) {
+      incidentEdit(id: $id) {
+        fieldPatch(input: $input) { id }
+      }
+    }
+  `;
+  const INCIDENT_DELETE_QUERY = gql`
+    mutation IncidentDelete($id: ID!) {
+      incidentEdit(id: $id) { delete }
+    }
+  `;
+  let malwareId: string;
+  const removeAsEditor = (key: string, value: string[]) => queryAsUser(USER_EDITOR, {
+    query: MALWARE_EDIT_QUERY,
+    variables: { id: malwareId, input: { key, value, operation: EditOperation.Remove } },
+  });
+  const expectMandatoryError = (queryResult: Awaited<ReturnType<typeof queryAsUser>>, field: string) => {
+    expect(queryResult.errors?.length).toBe(1);
+    expect(queryResult.errors?.[0].message).toEqual('This attribute is mandatory');
+    expect((queryResult.errors?.[0].extensions?.data as any).field).toEqual(field);
+  };
+
+  beforeAll(async () => {
+    const queryResult = await queryAsAdminWithSuccess({
+      query: MALWARE_ADD_QUERY,
+      variables: { input: { name: 'Malware mandatory remove', malware_types: ['backdoor', 'bot'], objectMarking: [MARKING_TLP_CLEAR] } },
+    });
+    malwareId = queryResult.data?.malwareAdd.id;
+    await updateEntitySetting([{ name: 'malware_types', mandatory: true }, { name: 'objectMarking', mandatory: true }], ENTITY_TYPE_MALWARE);
+  });
+
+  // The removes of the same ref key add up in the write, unlike the ones of an attribute (the last one wins)
+  it('should reject the removal of all the refs of a mandatory ref split in several inputs', async () => {
+    await updateEntitySetting([{ name: 'objectAssignee', mandatory: true }], ENTITY_TYPE_INCIDENT);
+    const created = await queryAsAdminWithSuccess({
+      query: INCIDENT_ADD_QUERY,
+      variables: { input: { name: 'Incident mandatory remove refs', objectAssignee: [ADMIN_USER.id, USER_EDITOR.id] } },
+    });
+    const id = created.data?.incidentAdd.id;
+    const queryResult = await queryAsUser(USER_EDITOR, {
+      query: INCIDENT_EDIT_QUERY,
+      variables: {
+        id,
+        input: [
+          { key: 'objectAssignee', value: [ADMIN_USER.id], operation: EditOperation.Remove },
+          { key: 'objectAssignee', value: [USER_EDITOR.id], operation: EditOperation.Remove },
+        ],
+      },
+    });
+    expectMandatoryError(queryResult, 'objectAssignee');
+    await queryAsAdmin({ query: INCIDENT_DELETE_QUERY, variables: { id } });
+    await updateEntitySetting([], ENTITY_TYPE_INCIDENT);
+  });
+
+  it('should accept the removal of some values of a mandatory attribute', async () => {
+    const queryResult = await removeAsEditor('malware_types', ['bot']);
+    expect(queryResult.errors).toBeUndefined();
+    expect(queryResult.data?.malwareEdit.fieldPatch.malware_types).toEqual(['backdoor']);
+  });
+
+  it('should reject the removal of the last value of a mandatory attribute', async () => {
+    expectMandatoryError(await removeAsEditor('malware_types', ['backdoor']), 'malware_types');
+  });
+
+  it('should reject the removal of the last ref of a mandatory ref', async () => {
+    expectMandatoryError(await removeAsEditor('objectMarking', [MARKING_TLP_CLEAR]), 'objectMarking');
+  });
+
+  it('should accept the removal of the last value for a user allowed to bypass the mandatory attributes', async () => {
+    const queryResult = await queryAsAdminWithSuccess({
+      query: MALWARE_EDIT_QUERY,
+      variables: { id: malwareId, input: { key: 'malware_types', value: ['backdoor'], operation: EditOperation.Remove } },
+    });
+    expect(queryResult.data?.malwareEdit.fieldPatch.malware_types ?? []).toEqual([]);
+  });
+
+  afterAll(async () => {
+    await updateEntitySetting([], ENTITY_TYPE_MALWARE);
+    await queryAsAdmin({ query: MALWARE_DELETE_QUERY, variables: { id: malwareId } });
   });
 });

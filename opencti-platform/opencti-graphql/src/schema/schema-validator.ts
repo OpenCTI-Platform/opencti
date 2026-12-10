@@ -233,6 +233,16 @@ const validateMandatoryAttributesOnUpdate = async (
     [SEMATTRS_DB_OPERATION]: 'mandatory',
   }, validateMandatoryAttributesOnUpdateFn);
 };
+// A remove sends the values to remove, not the result: the mandatory attributes are checked on the values left once applied.
+// Same rule as at creation, a mandatory attribute keeps at least one value.
+export const validateMandatoryAttributesAfterRemove = (
+  user: AuthUser,
+  valuesAfterRemove: Record<string, unknown>,
+  entitySetting: BasicStoreEntityEntitySetting,
+) => {
+  const isStillFilled = (inputKeys: string[], mandatoryKey: string) => !inputKeys.includes(mandatoryKey) || isMandatoryValueFilled(valuesAfterRemove, mandatoryKey);
+  validateMandatoryAttributes(user, valuesAfterRemove, entitySetting, false, isStillFilled);
+};
 
 export const validateInputCreation = async (
   context: AuthContext,
