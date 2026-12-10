@@ -48,14 +48,14 @@ import type { PirDecisionInput } from '../../generated/graphql';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
 import { mergePirDecisionInputs, type PirDecisionWritePlan, planPirDecisionWrites } from './pir-decisions';
 import { arePirExplanationsUnchanged, buildPirSourceScript } from './pir-utils';
-import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type PirSourceAction, type StoreRelationPir } from './pir-types';
+import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, pirDecisionsLockId, type PirSourceAction, type StoreRelationPir } from './pir-types';
 
 // About 5 seconds with the default retry delay: a batch does not wait as long as a single write.
 export const PIR_BATCH_LOCK_RETRY_COUNT = 20;
 
 // The longest a group applies its entries again in halves after a write failure, from the moment its lock is taken.
-// Past it, the entries not applied yet are reported for retry: the lock of the group (its sources and the PIR) is
-// released well before the worker gives up on the request (300 s).
+// Past it, the entries not applied yet are reported for retry: the lock of the group (its sources and the decisions
+// of the PIR) is released well before the worker gives up on the request (300 s).
 export const PIR_GROUP_DEADLINE_MS = 60 * 1000;
 
 // The clock of the group deadline, replaced in tests.
@@ -948,7 +948,8 @@ const logPirGroupError = (pirId: string, count: number, outcome: PirGroupOutcome
 };
 
 /**
- * Apply a group of entries under one lock of their sources and of the PIR, the PIR read again under the lock.
+ * Apply a group of entries under one lock of their sources and of the decisions of the PIR (so the PIR cannot be
+ * deleted meanwhile), the PIR read again under the lock.
  *
  * @param context To be able to call engine.
  * @param user User making the request.
@@ -965,7 +966,7 @@ const applyPirDecisionGroup = async (
   let lock: PirGroupLock;
   try {
     lock = await lockResources(
-      [...entries.map((entry) => entry.sourceId), pirId],
+      [...entries.map((entry) => entry.sourceId), pirDecisionsLockId(pirId)],
       { retryCount: PIR_BATCH_LOCK_RETRY_COUNT },
     );
   } catch (err) {
