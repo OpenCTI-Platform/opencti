@@ -4,9 +4,7 @@ import type { BasicStoreObject } from '../types/store';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
 import { ABSTRACT_STIX_OBJECT, ABSTRACT_STIX_RELATIONSHIP, CONNECTOR_INTERNAL_ENRICHMENT } from '../schema/general';
 import { ENTITY_TYPE_USER } from '../schema/internalObject';
-import { isStixMetaObject } from '../schema/stixMetaObject';
-import { RELATION_CREATED_BY, RELATION_EXTERNAL_REFERENCE, RELATION_KILL_CHAIN_PHASE, RELATION_OBJECT_LABEL, RELATION_OBJECT_MARKING } from '../schema/stixRefRelationship';
-import { redisAddWorkTouchedElements, redisGetWork, redisGetWorkTouchedElements } from './redis';
+import { redisAddWorkTouchedElements, redisGetWorkTouchedElements } from './redis';
 import { internalFindByIds } from './middleware-loader';
 import { SYSTEM_USER } from '../utils/access';
 import { logApp } from '../config/conf';
@@ -50,30 +48,26 @@ export const trackWorkTouchedElement = async (context: AuthContext, event: BaseE
   }
 };
 
-// The Redis set only grows, so a smaller list comes from a stale concurrent completion and is not written.
-const TOUCHED_IDS_COMPLETION_SCRIPT = `
+// decideReviewStatus compares later completions with these ids: a stale concurrent completion must not shrink them
+const KEEP_LONGEST_TOUCHED_IDS_SCRIPT = `
   if (ctx._source.touched_ids == null || params.touched_ids.size() >= ctx._source.touched_ids.size()) { ctx._source.touched_ids = params.touched_ids; }`;
 
-// DONE never overwrites the TO_REVIEW that a concurrent completion of the same work may have written.
-const INVESTIGATION_STATUS_SCRIPTS: Record<string, string> = {
+// DONE is decided on the work loaded before the update: it must not hide a TO_REVIEW written meanwhile
+const GUARDED_STATUS_SCRIPTS: Record<string, string> = {
   [WORK_INVESTIGATION_STATUS_TO_REVIEW]: `
   ctx._source.investigation_status = params.investigation_status;`,
   [WORK_INVESTIGATION_STATUS_DONE]: `
   if (ctx._source.investigation_status == null) { ctx._source.investigation_status = params.investigation_status; }`,
 };
 
-// Refs shown as properties of the enriched entity, not on the graph.
-const PROPERTY_REF_TYPES = [RELATION_OBJECT_LABEL, RELATION_OBJECT_MARKING, RELATION_CREATED_BY, RELATION_EXTERNAL_REFERENCE, RELATION_KILL_CHAIN_PHASE];
-
 type CompletedWork = {
   internal_id: string;
+  timestamp?: string;
   event_type?: string;
   investigation_id?: string;
   investigation_status?: string;
   touched_ids?: string[];
 };
-
-const isPropertyRef = (element: BasicStoreObject) => PROPERTY_REF_TYPES.includes(element.entity_type);
 
 // Read as system: the worker completing the work may not be a member of the investigation.
 const hasSomethingNewForGraph = async (context: AuthContext, work: CompletedWork, touchedIds: string[]) => {
@@ -90,21 +84,14 @@ const hasSomethingNewForGraph = async (context: AuthContext, work: CompletedWork
   if (offGraph.length === 0) {
     return false;
   }
-  const { enriched_entity_id: enrichedEntityId } = await redisGetWork(work.internal_id);
-  const candidateIds = offGraph.filter((id) => id !== enrichedEntityId);
-  if (candidateIds.length === 0) {
-    return false;
-  }
-  // The enriched entity comes in the same lookup: the ref ids it returns by default include its author
-  const elements = await internalFindByIds<BasicStoreObject>(context, SYSTEM_USER, enrichedEntityId ? [...candidateIds, enrichedEntityId] : candidateIds, {
+  const elements = await internalFindByIds<BasicStoreObject>(context, SYSTEM_USER, offGraph, {
     type: [ABSTRACT_STIX_OBJECT, ABSTRACT_STIX_RELATIONSHIP],
     baseData: true,
+    baseFields: ['created_at'],
   }) as BasicStoreObject[];
-  const enriched = elements.find((element) => element.internal_id === enrichedEntityId) as Record<string, unknown> | undefined;
-  // What the enriched entity points to through a property ref, such as its author, is a property too
-  const propertyIds = new Set(PROPERTY_REF_TYPES.flatMap((type) => [enriched?.[type] ?? []].flat()));
-  return elements.some((element) => element.internal_id !== enrichedEntityId
-    && !isStixMetaObject(element.entity_type) && !isPropertyRef(element) && !propertyIds.has(element.internal_id));
+  // Elements that existed before the run, the enriched entity included, were only updated by it: they are not new
+  const startedAt = new Date(work.timestamp ?? 0);
+  return elements.some((element) => new Date(element.created_at) >= startedAt);
 };
 
 // A later completion only checks the newly touched ids: the earlier ones were already reviewed.
@@ -128,8 +115,8 @@ const decideReviewStatus = async (context: AuthContext, work: CompletedWork, tou
 
 /**
  * Build the painless fragment and params to append to the update that completes an enrichment work.
- * The fragment replaces the persisted ids with the ids read from Redis unless they are fewer (see TOUCHED_IDS_COMPLETION_SCRIPT)
- * and sets the investigation status that decideReviewStatus returns, if any (see INVESTIGATION_STATUS_SCRIPTS).
+ * The fragment replaces the persisted ids with the ids read from Redis unless they are fewer (see KEEP_LONGEST_TOUCHED_IDS_SCRIPT)
+ * and sets the investigation status that decideReviewStatus returns, if any (see GUARDED_STATUS_SCRIPTS).
  * Empty for any other kind of work.
  * @param work the work as loaded before the update, with its investigation fields and persisted touched ids
  */
@@ -141,10 +128,10 @@ export const buildEnrichmentCompletion = async (context: AuthContext, work: Comp
   const touched = await redisGetWorkTouchedElements(work.internal_id);
   const status = await decideReviewStatus(context, work, touched.touched_ids);
   if (!status) {
-    return { source: TOUCHED_IDS_COMPLETION_SCRIPT, params: { ...touched } };
+    return { source: KEEP_LONGEST_TOUCHED_IDS_SCRIPT, params: { ...touched } };
   }
   return {
-    source: TOUCHED_IDS_COMPLETION_SCRIPT + INVESTIGATION_STATUS_SCRIPTS[status],
+    source: KEEP_LONGEST_TOUCHED_IDS_SCRIPT + GUARDED_STATUS_SCRIPTS[status],
     params: { ...touched, investigation_status: status },
   };
 };

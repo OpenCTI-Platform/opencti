@@ -11,7 +11,7 @@ import { ABSTRACT_STIX_OBJECT, ABSTRACT_STIX_RELATIONSHIP } from '../../../src/s
 
 vi.mock('../../../src/database/redis', async (importOriginal) => {
   const actual: object = await importOriginal();
-  return { ...actual, redisAddWorkTouchedElements: vi.fn(), redisGetWorkTouchedElements: vi.fn(), redisGetWork: vi.fn() };
+  return { ...actual, redisAddWorkTouchedElements: vi.fn(), redisGetWorkTouchedElements: vi.fn() };
 });
 
 vi.mock('../../../src/database/middleware-loader', async (importOriginal) => {
@@ -95,20 +95,19 @@ describe('trackWorkTouchedElement', () => {
 });
 
 describe('buildEnrichmentCompletion', () => {
-  const enrichmentWork = { internal_id: 'work_k', event_type: 'INTERNAL_ENRICHMENT', investigation_id: 'investigation-1' };
-  const STIX_LOOKUP = { type: [ABSTRACT_STIX_OBJECT, ABSTRACT_STIX_RELATIONSHIP], baseData: true };
+  const enrichmentWork = { internal_id: 'work_k', timestamp: '2026-12-03T10:00:00.000Z', event_type: 'INTERNAL_ENRICHMENT', investigation_id: 'investigation-1' };
+  const STIX_LOOKUP = { type: [ABSTRACT_STIX_OBJECT, ABSTRACT_STIX_RELATIONSHIP], baseData: true, baseFields: ['created_at'] };
+  const BEFORE_RUN = '2026-12-03T09:59:59.999Z';
+  const DURING_RUN = '2026-12-03T10:00:01.000Z';
 
-  // Mocks the touched ids, the graph (null: no investigation), the element types and the enriched entity's refs
-  const mockRun = (touchedIds: string[], onGraph: string[] | null, types: Record<string, string> = {}, enrichedRefs: Record<string, string | string[]> = {}) => {
+  // Mocks the touched ids, the graph (null: no investigation) and the creation date of each element still in the platform
+  const mockRun = (touchedIds: string[], onGraph: string[] | null, createdAt: Record<string, string> = {}) => {
     vi.mocked(redis.redisGetWorkTouchedElements).mockResolvedValue({ touched_ids: touchedIds });
     vi.mocked(loader.internalFindByIds).mockImplementation(async (_context, _user, ids, args) => {
       if (args?.type === ENTITY_TYPE_WORKSPACE) {
         return onGraph ? [{ investigated_entities_ids: onGraph }] : [];
       }
-      return ids.map((id) => {
-        if (types[id]) return { internal_id: id, entity_type: types[id] };
-        return id === 'enriched-1' ? { internal_id: id, entity_type: 'Domain-Name', ...enrichedRefs } : undefined;
-      }).filter(Boolean) as any;
+      return ids.filter((id) => createdAt[id]).map((id) => ({ internal_id: id, created_at: createdAt[id] })) as any;
     });
   };
 
@@ -118,7 +117,6 @@ describe('buildEnrichmentCompletion', () => {
   beforeEach(() => {
     vi.mocked(redis.redisGetWorkTouchedElements).mockReset();
     vi.mocked(loader.internalFindByIds).mockReset();
-    vi.mocked(redis.redisGetWork).mockReset().mockResolvedValue({ enriched_entity_id: 'enriched-1' });
   });
 
   it('should leave works of other kinds untouched', async () => {
@@ -149,7 +147,7 @@ describe('buildEnrichmentCompletion', () => {
   });
 
   it('should write to review unconditionally', async () => {
-    mockRun(['org-1'], [], { 'org-1': 'Organization' });
+    mockRun(['org-1'], [], { 'org-1': DURING_RUN });
     const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
     expect(statusSet(completion)).toEqual('TO_REVIEW');
     expect(completion.source).toContain('ctx._source.investigation_status = params.investigation_status;');
@@ -175,78 +173,40 @@ describe('buildEnrichmentCompletion', () => {
     });
   });
 
-  it('should not count the enriched entity, even when it was removed from the graph', async () => {
-    mockRun(['enriched-1'], []);
+  it('should not count the enriched entity, even when it was removed from the graph, as it existed before the run', async () => {
+    mockRun(['enriched-1'], [], { 'enriched-1': BEFORE_RUN });
     const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
     expect(statusSet(completion)).toEqual('DONE');
-    expect(loader.internalFindByIds).toHaveBeenCalledOnce();
+    expect(loader.internalFindByIds).toHaveBeenLastCalledWith(testContext, SYSTEM_USER, ['enriched-1'], STIX_LOOKUP);
   });
 
-  it('should count labels, markings, author, external references and kill chain phases as property updates', async () => {
-    const types = {
-      'label-1': 'Label',
-      'marking-1': 'Marking-Definition',
-      'ref-label': 'object-label',
-      'ref-marking': 'object-marking',
-      'ref-author': 'created-by',
-      'ref-external': 'external-reference',
-      'ref-phase': 'kill-chain-phase',
-    };
-    mockRun(['enriched-1', ...Object.keys(types)], ['enriched-1'], types);
+  it('should put a work straight to done when it only updated existing elements that are not on the graph, such as the author', async () => {
+    mockRun(['enriched-1', 'org-1'], ['enriched-1'], { 'org-1': BEFORE_RUN });
     const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
     expect(statusSet(completion)).toEqual('DONE');
   });
 
-  it('should count the author the enrichment created and set as a property update', async () => {
-    mockRun(['enriched-1', 'org-1', 'ref-author'], ['enriched-1'], { 'org-1': 'Organization', 'ref-author': 'created-by' }, { 'created-by': 'org-1' });
+  it('should put a work to review when it created an entity that is not on the graph, even unlinked, loading only the off-graph stix elements', async () => {
+    mockRun(['enriched-1', 'org-1'], ['enriched-1'], { 'org-1': DURING_RUN });
     const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
-    expect(statusSet(completion)).toEqual('DONE');
+    expect(statusSet(completion)).toEqual('TO_REVIEW');
+    expect(loader.internalFindByIds).toHaveBeenLastCalledWith(testContext, SYSTEM_USER, ['org-1'], STIX_LOOKUP);
   });
 
-  it('should count an update of the current author as a property update, even when its ref was not touched', async () => {
-    mockRun(['org-1'], ['enriched-1'], { 'org-1': 'Organization' }, { 'created-by': 'org-1' });
-    const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
-    expect(statusSet(completion)).toEqual('DONE');
-  });
-
-  it('should keep the status when a later completion only updated the author set by an earlier one', async () => {
-    mockRun(['enriched-1', 'ref-author', 'org-1'], ['enriched-1'], { 'org-1': 'Organization' }, { 'created-by': 'org-1' });
-    const completion = await buildEnrichmentCompletion(testContext, { ...enrichmentWork, investigation_status: 'DONE', touched_ids: ['enriched-1', 'ref-author'] });
-    expect(statusSet(completion)).toBeUndefined();
-    expect(loader.internalFindByIds).toHaveBeenLastCalledWith(testContext, SYSTEM_USER, ['org-1', 'enriched-1'], STIX_LOOKUP);
-  });
-
-  it('should put a work to review when the created identity is not the current author', async () => {
-    mockRun(['enriched-1', 'org-1', 'org-2', 'ref-author'], ['enriched-1'], { 'org-1': 'Organization', 'org-2': 'Organization', 'ref-author': 'created-by' }, { 'created-by': 'org-1' });
+  it('should count an element created in the same millisecond as the work', async () => {
+    mockRun(['org-1'], [], { 'org-1': enrichmentWork.timestamp });
     const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
     expect(statusSet(completion)).toEqual('TO_REVIEW');
   });
 
-  it('should put a work to review when the enriched entity is gone, as its author cannot be known', async () => {
-    mockRun(['org-1'], [], { 'org-1': 'Organization' });
-    vi.mocked(loader.internalFindByIds).mockImplementation(async (_context, _user, ids, args) => {
-      if (args?.type === ENTITY_TYPE_WORKSPACE) return [];
-      return ids.filter((id) => id === 'org-1').map((id) => ({ internal_id: id, entity_type: 'Organization' })) as any;
-    });
+  it('should put a work to review for a ref it added to the enriched entity, such as a marking', async () => {
+    mockRun(['enriched-1', 'ref-marking'], ['enriched-1'], { 'enriched-1': BEFORE_RUN, 'ref-marking': DURING_RUN });
     const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
     expect(statusSet(completion)).toEqual('TO_REVIEW');
-  });
-
-  it('should put a work to review when it created an entity that is not on the graph, even unlinked, loading only stix elements', async () => {
-    mockRun(['enriched-1', 'org-1'], ['enriched-1'], { 'org-1': 'Organization' });
-    const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
-    expect(statusSet(completion)).toEqual('TO_REVIEW');
-    expect(loader.internalFindByIds).toHaveBeenLastCalledWith(testContext, SYSTEM_USER, ['org-1', 'enriched-1'], STIX_LOOKUP);
   });
 
   it('should put a work to review for a new relationship to an entity already on the graph', async () => {
-    mockRun(['enriched-1', 'rel-1'], ['enriched-1', 'ip-1'], { 'rel-1': 'resolves-to' });
-    const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
-    expect(statusSet(completion)).toEqual('TO_REVIEW');
-  });
-
-  it('should put a work to review for a ref that is not a property of the entity', async () => {
-    mockRun(['enriched-1', 'ref-object'], ['enriched-1'], { 'ref-object': 'object' });
+    mockRun(['enriched-1', 'rel-1'], ['enriched-1', 'ip-1'], { 'rel-1': DURING_RUN });
     const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
     expect(statusSet(completion)).toEqual('TO_REVIEW');
   });
@@ -258,32 +218,46 @@ describe('buildEnrichmentCompletion', () => {
   });
 
   it('should compare with an empty graph when the investigation is gone', async () => {
-    mockRun(['ip-1'], null, { 'ip-1': 'IPv4-Addr' });
+    mockRun(['ip-1'], null, { 'ip-1': DURING_RUN });
     const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
     expect(statusSet(completion)).toEqual('TO_REVIEW');
   });
 
-  it('should play safe and count the enriched entity when the work hash is gone from redis', async () => {
-    vi.mocked(redis.redisGetWork).mockResolvedValue({});
-    mockRun(['enriched-1'], [], { 'enriched-1': 'IPv4-Addr' });
-    const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
+  it('should play safe and count every element found when the work has no timestamp', async () => {
+    mockRun(['org-1'], [], { 'org-1': BEFORE_RUN });
+    const completion = await buildEnrichmentCompletion(testContext, { ...enrichmentWork, timestamp: undefined });
     expect(statusSet(completion)).toEqual('TO_REVIEW');
-    expect(loader.internalFindByIds).toHaveBeenLastCalledWith(testContext, SYSTEM_USER, ['enriched-1'], STIX_LOOKUP);
   });
 
   it('should put a reviewed work back to review when the new ids bring something new', async () => {
-    mockRun(['id-1', 'id-2'], [], { 'id-1': 'Malware', 'id-2': 'IPv4-Addr' });
+    mockRun(['id-1', 'id-2'], [], { 'id-1': DURING_RUN, 'id-2': DURING_RUN });
     const completion = await buildEnrichmentCompletion(testContext, { ...enrichmentWork, investigation_status: 'DONE', touched_ids: ['id-1'] });
     expect(statusSet(completion)).toEqual('TO_REVIEW');
-    expect(loader.internalFindByIds).toHaveBeenLastCalledWith(testContext, SYSTEM_USER, ['id-2', 'enriched-1'], STIX_LOOKUP);
+    expect(loader.internalFindByIds).toHaveBeenLastCalledWith(testContext, SYSTEM_USER, ['id-2'], STIX_LOOKUP);
   });
 
-  it.each(['DONE', 'TO_REVIEW'])('should keep the %s status when the new ids are only property updates', async (status) => {
-    mockRun(['id-1', 'ref-label'], [], { 'id-1': 'Malware', 'ref-label': 'object-label' });
+  it.each(['DONE', 'TO_REVIEW'])('should keep the %s status when the new ids are only updates of existing elements', async (status) => {
+    mockRun(['id-1', 'org-1'], [], { 'id-1': DURING_RUN, 'org-1': BEFORE_RUN });
     const completion = await buildEnrichmentCompletion(testContext, { ...enrichmentWork, investigation_status: status, touched_ids: ['id-1'] });
     expect(statusSet(completion)).toBeUndefined();
     expect(completion.source).not.toContain('investigation_status');
-    expect(completion.params).toEqual({ touched_ids: ['id-1', 'ref-label'] });
+    expect(completion.params).toEqual({ touched_ids: ['id-1', 'org-1'] });
+  });
+
+  it('should keep the status of a later completion whose new ids are all on the graph, reading only the graph', async () => {
+    mockRun(['id-1', 'id-2'], ['id-2'], { 'id-1': DURING_RUN, 'id-2': DURING_RUN });
+    const completion = await buildEnrichmentCompletion(testContext, { ...enrichmentWork, investigation_status: 'DONE', touched_ids: ['id-1'] });
+    expect(statusSet(completion)).toBeUndefined();
+    expect(loader.internalFindByIds).toHaveBeenCalledOnce();
+  });
+
+  it('should put a reviewed work back to review when the check of a later completion fails', async () => {
+    mockRun(['id-1', 'id-2'], []);
+    vi.mocked(loader.internalFindByIds).mockRejectedValue(new Error('search down'));
+    const warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => logApp);
+    const completion = await buildEnrichmentCompletion(testContext, { ...enrichmentWork, investigation_status: 'DONE', touched_ids: ['id-1'] });
+    expect(statusSet(completion)).toEqual('TO_REVIEW');
+    warnSpy.mockRestore();
   });
 
   it('should keep the review status without loading anything when nothing new was touched', async () => {
@@ -301,16 +275,6 @@ describe('buildEnrichmentCompletion', () => {
     expect(statusSet(completion)).toEqual('TO_REVIEW');
     expect(completion.params).toEqual({ touched_ids: ['ip-1'], investigation_status: 'TO_REVIEW' });
     expect(warnSpy).toHaveBeenCalledWith('[WORK] Unable to tell whether an enrichment brought something new', expect.objectContaining({ workId: 'work_k' }));
-    warnSpy.mockRestore();
-  });
-
-  it('should put the work to review when the work hash cannot be read', async () => {
-    mockRun(['ip-1'], []);
-    vi.mocked(redis.redisGetWork).mockRejectedValue(new Error('redis down'));
-    const warnSpy = vi.spyOn(logApp, 'warn').mockImplementation(() => logApp);
-    const completion = await buildEnrichmentCompletion(testContext, enrichmentWork);
-    expect(statusSet(completion)).toEqual('TO_REVIEW');
-    expect(warnSpy).toHaveBeenCalledOnce();
     warnSpy.mockRestore();
   });
 
