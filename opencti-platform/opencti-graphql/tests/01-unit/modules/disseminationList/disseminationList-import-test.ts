@@ -7,12 +7,8 @@ vi.mock('../../../../src/modules/disseminationList/disseminationList-domain', as
   findDisseminationListsByName: vi.fn(),
 }));
 
-import {
-  addDisseminationList,
-  fieldPatchDisseminationList,
-  findDisseminationListsByName,
-  MAX_DISSEMINATION_LIST_SIZE,
-} from '../../../../src/modules/disseminationList/disseminationList-domain';
+import { addDisseminationList, fieldPatchDisseminationList, findDisseminationListsByName } from '../../../../src/modules/disseminationList/disseminationList-domain';
+import { MAX_DISSEMINATION_LIST_SIZE } from '../../../../src/modules/disseminationList/disseminationList-constants';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
 import { importDisseminationList } from '../../../../src/modules/disseminationList/disseminationList-import';
 import { disseminationListImportSchema } from '../../../../src/modules/disseminationList/disseminationList-import-schema';
