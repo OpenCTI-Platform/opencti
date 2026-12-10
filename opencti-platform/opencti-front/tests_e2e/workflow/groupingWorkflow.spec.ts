@@ -23,6 +23,7 @@ import {
   inGroupCondition,
   readEntityWorkflow,
   setAndPublishWorkflow,
+  runCleanup,
   snapshotStatuses,
   statusNameOf,
   triggerWorkflowEvent,
@@ -60,7 +61,7 @@ const openGrouping = async (page: Page, id: string, event?: string) => {
   const transitions = new WorkflowTransitionsPageModel(page);
   await expect(async () => {
     await page.goto(`/dashboard/analyses/groupings/${id}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await expect(transitions.getActions()).toBeVisible({ timeout: 20000 });
+    await transitions.waitForTransitions();
     if (event) expect(await transitions.getShownTransitions()).toContain(event);
   }).toPass({ timeout: 120000, intervals: [1000] });
   return transitions;
@@ -113,8 +114,8 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
       await deleteGrouping(admin, id).catch(() => undefined);
     }
     if (ownsWorkflow) await deleteWorkflow(admin, 'Grouping').catch(() => undefined);
-    await restoreStatuses?.().catch(() => undefined);
-    await admin.dispose();
+    await runCleanup({ statuses: restoreStatuses });
+    await admin?.dispose();
   });
 
   test('Scenario 1: transitions follow the conditions, and on enter actions apply', async ({ browser }, testInfo) => {

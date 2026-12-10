@@ -21,7 +21,7 @@ export default class WorkflowTransitionsPageModel {
    * Waits for the transitions to render: the actions box is `display: contents`, so its visibility
    * says nothing. At least one button (a transition, or "Next status") is expected.
    */
-  private async waitForTransitions() {
+  async waitForTransitions() {
     await expect(this.getActions().getByRole('button').first()).toBeVisible();
   }
 

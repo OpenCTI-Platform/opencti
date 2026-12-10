@@ -19,6 +19,7 @@ import {
   getStatusTemplateIds,
   readEntityWorkflow,
   setAndPublishWorkflow,
+  runCleanup,
   snapshotStatuses,
   triggerWorkflowEvent,
   waitForStatus,
@@ -61,8 +62,8 @@ test.describe('Case-Incident workflow closing reason', { tag: ['@ee', '@workflow
       await deleteCaseIncident(admin, id).catch(() => undefined);
     }
     if (ownsWorkflow) await deleteWorkflow(admin, 'Case-Incident').catch(() => undefined);
-    await restoreStatuses?.().catch(() => undefined);
-    await admin.dispose();
+    await runCleanup({ statuses: restoreStatuses });
+    await admin?.dispose();
   });
 
   test('Scenario 3: a required closing reason blocks the transition until picked, then shows on the case', async ({ browser, page }, testInfo) => {

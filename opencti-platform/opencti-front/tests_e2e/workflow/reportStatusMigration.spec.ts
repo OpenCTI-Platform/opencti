@@ -34,7 +34,7 @@ test.describe('Report legacy status migration', { tag: ['@ee', '@workflow'] }, (
     if (reportId) await deleteReport(admin, reportId).catch(() => undefined);
     // afterAll also runs when beforeAll refused to start: never delete a workflow this spec did not create.
     if (ownsWorkflow) await deleteWorkflow(admin, 'Report').catch(() => undefined);
-    await admin.dispose();
+    await admin?.dispose();
   });
 
   test('Scenario 7: migrated statuses keep the existing reports where they are, and add transitions', async ({ page }) => {

@@ -17,13 +17,12 @@ import { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '../fixtures/baseFixtures';
 import { authenticateAdminApi, newApiContext } from '../dataForTesting/session.data';
 import { loginApi, PERSONAS, withLoginRateLimit } from '../dataForTesting/threatAdvisory.data';
-import { expectNoWorkflow, getGroupIds, snapshotStatuses, waitForStatus } from '../dataForTesting/workflow.data';
+import { deleteWorkflow, expectNoWorkflow, getGroupIds, runCleanup, snapshotStatuses, waitForStatus } from '../dataForTesting/workflow.data';
 import {
   canRead,
   createMalware,
   deleteCaseRfi,
   deleteMalware,
-  deleteRequestAccessWorkflow,
   findRequestAccessRfiIds,
   getOrganizationIds,
   migrateRequestAccessWorkflow,
@@ -39,7 +38,7 @@ const ACCEPT = 'Accept';
 const REJECT = 'Reject';
 
 let admin: APIRequestContext;
-let restoreSetup: (() => Promise<void>) | undefined;
+let restoreSetup: Awaited<ReturnType<typeof snapshotRequestAccessSetup>> | undefined;
 let restoreStatuses: (() => Promise<void>) | undefined;
 let ownsWorkflow = false;
 const malwares: { id: string; name: string }[] = [];
@@ -98,7 +97,9 @@ const newRestrictedMalware = async () => {
 test.describe('Request access workflow', { tag: ['@ee', '@workflow'] }, () => {
   test.describe.configure({ mode: 'default' });
 
-  test.beforeAll(async ({ playwright, baseURL }) => {
+  test.beforeAll(async ({ playwright, baseURL }, testInfo) => {
+    // The platform organization is a global setting that changes what every persona sees.
+    if (testInfo.config.workers > 1) throw new Error('This spec sets the platform organization: run it alone, with --workers=1.');
     admin = await newApiContext(playwright, baseURL);
     await withLoginRateLimit(() => authenticateAdminApi(admin));
     // The migrate refuses to replace a published workflow: refuse to start rather than delete it.
@@ -121,9 +122,13 @@ test.describe('Request access workflow', { tag: ['@ee', '@workflow'] }, () => {
       await deleteMalware(admin, id).catch(() => undefined);
     }
     // afterAll also runs when beforeAll refused to start: never delete a workflow this spec did not create.
-    if (ownsWorkflow) await deleteRequestAccessWorkflow(admin).catch(() => undefined);
-    await restoreSetup?.().catch(() => undefined);
-    await restoreStatuses?.().catch(() => undefined);
+    if (ownsWorkflow) await deleteWorkflow(admin, 'Case-Rfi', 'REQUEST_ACCESS').catch(() => undefined);
+    // The configuration goes back before the statuses it points at are removed.
+    await runCleanup({
+      'request access configuration': restoreSetup?.restoreConfiguration,
+      'platform organization': restoreSetup?.restorePlatformOrganization,
+      statuses: restoreStatuses,
+    });
     await admin?.dispose();
   });
 

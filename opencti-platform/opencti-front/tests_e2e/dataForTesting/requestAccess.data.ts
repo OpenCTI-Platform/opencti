@@ -1,15 +1,13 @@
 import { APIRequestContext } from '@playwright/test';
 import { executeGraphql } from './query-utils';
+import { byName, Connection, Named } from './workflow.data';
 
 /**
  * GraphQL fixtures for the request access e2e spec. Request access needs the platform organization,
  * a validator group and (here) the request access workflow of Case-Rfi: `snapshotRequestAccessSetup`
- * records the first two before the spec changes them, and returns the function that puts them back.
+ * records the first two (and the approved / declined statuses) before the spec changes them, and returns the functions that put them back.
  * The spec migrates the workflow itself, only on a platform that has none, and deletes it after.
  */
-
-interface Named { id: string; name: string }
-interface Connection<T> { edges: { node: T }[] }
 
 export const getOrganizationIds = async <N extends string>(request: APIRequestContext, names: N[]): Promise<Record<N, string>> => {
   const { organizations } = await executeGraphql<{ organizations: Connection<Named> }>(
@@ -17,11 +15,7 @@ export const getOrganizationIds = async <N extends string>(request: APIRequestCo
     'Read organizations',
     'query FixtureOrganizations { organizations(first: 500) { edges { node { id name } } } }',
   );
-  return Object.fromEntries(names.map((name) => {
-    const organization = organizations.edges.find(({ node }) => node.name === name);
-    if (!organization) throw new Error(`Organization "${name}" not found`);
-    return [name, organization.node.id];
-  })) as Record<N, string>;
+  return byName(organizations.edges.map(({ node }) => node), names, 'Organization') as Record<N, string>;
 };
 
 const readSettings = async (request: APIRequestContext) => {
@@ -44,13 +38,23 @@ export const setPlatformOrganization = async (request: APIRequestContext, organi
   );
 };
 
-const readValidatorGroupIds = async (request: APIRequestContext) => {
-  const { subType } = await executeGraphql<{ subType: { settings: { requestAccessConfiguration: { approval_admin: Named[] | null } | null } } }>(
+/** The validator groups and the approved / declined status templates the request access is configured with. */
+const readRequestAccessConfiguration = async (request: APIRequestContext) => {
+  const { subType } = await executeGraphql<{ subType: { settings: { requestAccessConfiguration: {
+    approval_admin: Named[] | null;
+    approved_status: { template: { id: string } | null } | null;
+    declined_status: { template: { id: string } | null } | null;
+  } | null; }; }; }>(
     request,
-    'Read the request access validator group',
-    'query FixtureRequestAccessConfiguration { subType(id: "Case-Rfi") { settings { requestAccessConfiguration { approval_admin { id name } } } } }',
+    'Read the request access configuration',
+    'query FixtureRequestAccessConfiguration { subType(id: "Case-Rfi") { settings { requestAccessConfiguration { approval_admin { id name } approved_status { template { id } } declined_status { template { id } } } } } }',
   );
-  return (subType.settings.requestAccessConfiguration?.approval_admin ?? []).map(({ id }) => id);
+  const configuration = subType.settings.requestAccessConfiguration;
+  return {
+    approval_admin: (configuration?.approval_admin ?? []).map(({ id }) => id),
+    approved_status_id: configuration?.approved_status?.template?.id,
+    declined_status_id: configuration?.declined_status?.template?.id,
+  };
 };
 
 export const setValidatorGroups = (request: APIRequestContext, groupIds: string[]) => executeGraphql(
@@ -67,20 +71,17 @@ export const migrateRequestAccessWorkflow = (request: APIRequestContext) => exec
   'mutation FixtureRequestAccessMigrate { workflowMigrate(entityType: "Case-Rfi", scope: REQUEST_ACCESS, publish: true) { id } }',
 );
 
-/** Removes the request access workflow: request access goes back to its legacy statuses. */
-export const deleteRequestAccessWorkflow = (request: APIRequestContext) => executeGraphql(
-  request,
-  'Delete the request access workflow',
-  'mutation FixtureRequestAccessWorkflowDelete { workflowDefinitionDelete(entityType: "Case-Rfi", scope: REQUEST_ACCESS) { id } }',
-);
-
 export const snapshotRequestAccessSetup = async (request: APIRequestContext) => {
   const platformOrganizationId = (await readSettings(request)).platform_organization?.id ?? null;
-  const validatorGroupIds = await readValidatorGroupIds(request);
-  return async () => {
-    await setValidatorGroups(request, validatorGroupIds).catch(() => undefined);
-    await setPlatformOrganization(request, platformOrganizationId);
-  };
+  const configuration = await readRequestAccessConfiguration(request);
+  // Publishing the migrated workflow moves the approved / declined statuses to its own: put the legacy ones back.
+  const restoreConfiguration = () => executeGraphql(
+    request,
+    'Restore the request access configuration',
+    'mutation FixtureRequestAccessRestore($input: RequestAccessConfigureInput!) { requestAccessConfigure(input: $input) { id } }',
+    { input: configuration },
+  );
+  return { restoreConfiguration, restorePlatformOrganization: () => setPlatformOrganization(request, platformOrganizationId) };
 };
 
 export const createMalware = async (request: APIRequestContext, name: string) => {

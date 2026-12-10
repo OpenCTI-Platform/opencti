@@ -40,10 +40,10 @@ export interface WorkflowDefinition {
   transitions: WorkflowTransition[];
 }
 
-interface Named { id: string; name: string }
-interface Connection<T> { edges: { node: T }[] }
+export interface Named { id: string; name: string }
+export interface Connection<T> { edges: { node: T }[] }
 
-const byName = (items: Named[], names: string[], kind: string) => {
+export const byName = (items: Named[], names: string[], kind: string) => {
   return Object.fromEntries(names.map((name) => {
     const item = items.find((candidate) => candidate.name === name);
     if (!item) throw new Error(`${kind} "${name}" not found`);
@@ -122,6 +122,23 @@ export const expectNoWorkflow = async (request: APIRequestContext, entityType: s
     throw new Error(`${entityType}${scope ? ` (${scope})` : ''} already has a workflow (published or draft): this spec builds its own and needs none. `
       + 'Delete it (workflowDefinitionDelete) on a throwaway platform, or run the spec on a fresh one.');
   }
+};
+
+/**
+ * Runs every cleanup step of an `afterAll` (a step left undefined is skipped), then throws one error
+ * naming the steps that failed: a global setting left behind would otherwise break the later specs of
+ * the job with failures that do not point back here.
+ */
+export const runCleanup = async (steps: Record<string, (() => Promise<unknown>) | undefined>) => {
+  const failures: string[] = [];
+  for (const [name, step] of Object.entries(steps)) {
+    try {
+      await step?.();
+    } catch (error) {
+      failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  if (failures.length > 0) throw new Error(`Cleanup failed, the platform may need a manual reset:\n${failures.join('\n')}`);
 };
 
 export interface WorkflowInstanceSnapshot {
