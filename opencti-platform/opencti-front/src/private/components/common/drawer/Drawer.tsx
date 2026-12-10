@@ -2,7 +2,7 @@ import DrawerHeader from '@common/drawer/DrawerHeader';
 import DrawerMUI from '@mui/material/Drawer';
 import { styled, useTheme } from '@mui/material/styles';
 import { fdsLayerClass, layerInputVars, SURFACE_LAYER } from '../../../../utils/fdsLayer';
-import React, { CSSProperties, forwardRef, isValidElement, useEffect, useState } from 'react';
+import React, { CSSProperties, forwardRef, isValidElement, useEffect, useId, useState } from 'react';
 import { SubscriptionAvatars } from '../../../../components/Subscription';
 import type { Theme } from '../../../../components/Theme';
 import useAuth from '../../../../utils/hooks/useAuth';
@@ -34,6 +34,10 @@ interface DrawerProps {
   | null;
   open?: boolean;
   onClose?: () => void;
+  // Called once the closing slide is over. A parent that mounts the drawer only while it is shown unmounts it
+  // here rather than on close: until then the focus is restored outside the drawer, so a field being edited
+  // gets its blur (and submits) before it unmounts, even when the drawer is closed with Escape.
+  onExited?: () => void;
   context?: readonly (GenericContext | null)[] | null;
   header?: React.ReactElement;
   subHeader?: {
@@ -66,6 +70,7 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
   children,
   open: defaultOpen = false,
   onClose,
+  onExited,
   context,
   header,
   subHeader,
@@ -80,6 +85,7 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
   } = useAuth();
 
   const theme = useTheme<Theme>();
+  const titleId = useId();
   const [open, setOpen] = useState(defaultOpen);
   useEffect(() => {
     if (open !== defaultOpen) {
@@ -192,11 +198,12 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
           zIndex: 1202,
         }}
         slotProps={{
+          transition: { onExited },
           paper: {
             ref,
             className: fdsLayerClass(SURFACE_LAYER),
             'aria-modal': 'true',
-            'aria-labelledby': 'drawer-title',
+            'aria-labelledby': titleId,
             role: 'dialog',
             sx: {
               ...layerInputVars,
@@ -217,6 +224,7 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
       >
         <DrawerHeader
           title={title}
+          titleId={titleId}
           endContent={(
             <>
               {context && <SubscriptionAvatars context={context} />}

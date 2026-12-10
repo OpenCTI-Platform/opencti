@@ -11,6 +11,7 @@ import IngestionHealthChip from '@components/data/connectors/IngestionHealthChip
 import useHealthCheckMessage from '@components/data/connectors/useHealthCheckMessage';
 import DeployedIntegrationPopover from '@components/integrations/deployed/DeployedIntegrationPopover';
 import { DeployedIntegrationItem } from '@components/integrations/deployed/useDeployedIntegrations';
+import ErrorObservabilityIndicator from '@components/integrations/components/ErrorObservabilityIndicator';
 import { useFormatter } from '../../../../components/i18n';
 import IntegrationStatusChip from '@components/data/connectors/IntegrationStatusChip';
 import { capitalizeFirstLetter, EMPTY_VALUE } from '../../../../utils/String';
@@ -217,7 +218,7 @@ const DeployedIntegrationLine = ({
           )}
         </Box>
         <Box sx={{ minWidth: 0 }}>
-          {/* The managed flag sits on the name line, right after the name */}
+          {/* The managed and error observability flags sit on the name line, right after the name */}
           <Stack
             direction="row"
             sx={{
@@ -251,6 +252,7 @@ const DeployedIntegrationLine = ({
                 />
               </Tooltip>
             )}
+            <ErrorObservabilityIndicator errorObservability={item.errorObservability} size={14} />
           </Stack>
           {healthIssue && (
             <Stack

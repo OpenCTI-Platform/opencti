@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gunzipSync } from 'node:zlib';
 import gql from 'graphql-tag';
 import { head } from 'ramda';
@@ -6,7 +6,13 @@ import { createUploadFromTestDataFile, queryAsAdmin, queryAsUserIsExpectedForbid
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../../../src/schema/internalObject';
 import { downloadFile, downloadFileRange } from '../../../src/database/raw-file-storage';
-import { USER_EDITOR, USER_SECURITY } from '../../utils/testQuery';
+import { testContext, USER_EDITOR, USER_PLATFORM_ADMIN, USER_SECURITY } from '../../utils/testQuery';
+import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
+import { buildActivityHistoryElements } from '../../../src/manager/activityManager';
+import { elIndexElements, elRawDeleteByQuery } from '../../../src/database/engine';
+import { READ_INDEX_HISTORY } from '../../../src/database/utils';
+import { ENTITY_TYPE_ACTIVITY } from '../../../src/schema/internalObject';
+import { SYSTEM_USER } from '../../../src/utils/access';
 
 const ABOUT_QUERY = gql`
   query about {
@@ -448,6 +454,139 @@ const REMOVE_MESSAGE_QUERY = gql`
   }
 `;
 
+const EDIT_LOGIN_HISTORY_QUERY = gql`
+  mutation SettingsLoginHistoryEdit($id: ID!, $input: [EditInput]!) {
+    settingsEdit(id: $id) {
+      fieldPatch(input: $input) {
+        id
+        platform_login_history_count
+      }
+    }
+  }
+`;
+
+const ME_LOGIN_HISTORY_QUERY = gql`
+  query meLoginHistory {
+    me {
+      id
+      login_history {
+        id
+        timestamp
+        provider
+      }
+    }
+  }
+`;
+
+describe('Settings resolver login history', () => {
+  let settingsInternalId;
+  const editLoginHistoryCount = async (value) => {
+    const queryResult = await queryAsAdmin({
+      query: EDIT_LOGIN_HISTORY_QUERY,
+      variables: { id: settingsInternalId, input: [{ key: 'platform_login_history_count', value: [value] }] },
+    });
+    // The login history reads the count from the settings cache
+    resetCacheForEntity(ENTITY_TYPE_SETTINGS);
+    return queryResult;
+  };
+
+  beforeAll(async () => {
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: {} });
+    settingsInternalId = queryResult.data.settings.id;
+  });
+
+  afterAll(async () => {
+    await editLoginHistoryCount('0');
+  });
+
+  it('should update the login history count', async () => {
+    const queryResult = await editLoginHistoryCount('5');
+    expect(queryResult.data.settingsEdit.fieldPatch.platform_login_history_count).toEqual(5);
+  });
+
+  it('should reject a login history count out of range', async () => {
+    const queryResult = await editLoginHistoryCount('51');
+    expect(queryResult.errors).toBeDefined();
+    expect(queryResult.errors[0].message).toContain('between 0 and 50');
+  });
+
+  it('should reject a login history count edited by a user without the capability', async () => {
+    await queryAsUserIsExpectedForbidden(USER_SECURITY, {
+      query: EDIT_LOGIN_HISTORY_QUERY,
+      variables: { id: settingsInternalId, input: [{ key: 'platform_login_history_count', value: ['3'] }] },
+    });
+  });
+
+  describe('with the logins of two users in the activity log', () => {
+    const eventIds = [];
+    let editorLoginId;
+    let securityLoginId;
+
+    // A successful login event, as published at the session creation and stored by the activity manager
+    const loginEvent = (id, userId, provider) => ({
+      id,
+      event: 'authentication',
+      data: {
+        version: '4',
+        type: 'authentication',
+        event_access: 'administration',
+        prevent_indexing: false,
+        event_scope: 'login',
+        message: 'successfully logged in',
+        status: 'success',
+        origin: { user_id: userId, group_ids: [], organization_ids: [], user_metadata: {} },
+        data: { provider },
+      },
+    });
+    const meLoginHistory = async (user) => {
+      const queryResult = await queryAsUserWithSuccess(user, { query: ME_LOGIN_HISTORY_QUERY, variables: {} });
+      return queryResult.data.me;
+    };
+
+    beforeAll(async () => {
+      // The activity log is only filled with an Enterprise Edition licence
+      vi.spyOn(enterpriseEdition, 'isEnterpriseEditionFromSettings').mockReturnValue(true);
+      await editLoginHistoryCount('5');
+      // The users are logged in by token here: their login events are indexed directly, as the newest ones
+      const { id: editorId } = await meLoginHistory(USER_EDITOR);
+      const { id: securityId } = await meLoginHistory(USER_SECURITY);
+      const now = Date.now();
+      editorLoginId = `${now}-0`;
+      securityLoginId = `${now + 1}-0`;
+      eventIds.push(editorLoginId, securityLoginId);
+      const elements = await buildActivityHistoryElements(testContext, [
+        loginEvent(editorLoginId, editorId, 'local'),
+        loginEvent(securityLoginId, securityId, 'local'),
+      ]);
+      await elIndexElements(testContext, SYSTEM_USER, ENTITY_TYPE_ACTIVITY, elements);
+    });
+
+    afterAll(async () => {
+      await elRawDeleteByQuery({ index: READ_INDEX_HISTORY, refresh: true, body: { query: { ids: { values: eventIds } } } });
+      vi.restoreAllMocks();
+    });
+
+    it('should give each user their own logins only', async () => {
+      const editor = await meLoginHistory(USER_EDITOR);
+      const editorLoginIds = editor.login_history.map((login) => login.id);
+      expect(editorLoginIds).toContain(editorLoginId);
+      expect(editorLoginIds).not.toContain(securityLoginId);
+      expect(editor.login_history.find((login) => login.id === editorLoginId).provider).toEqual('local');
+      const security = await meLoginHistory(USER_SECURITY);
+      const securityLoginIds = security.login_history.map((login) => login.id);
+      expect(securityLoginIds).toContain(securityLoginId);
+      expect(securityLoginIds).not.toContain(editorLoginId);
+    });
+
+    it('should give no login without an Enterprise Edition licence', async () => {
+      vi.spyOn(enterpriseEdition, 'isEnterpriseEditionFromSettings').mockReturnValue(false);
+      const editor = await meLoginHistory(USER_EDITOR);
+      expect(editor.login_history).toEqual([]);
+      vi.spyOn(enterpriseEdition, 'isEnterpriseEditionFromSettings').mockReturnValue(true);
+    });
+  });
+});
+
 describe('Settings resolver messages behavior', () => {
   it('should edit messages', async () => {
     // -- PREPARE -
@@ -727,5 +866,74 @@ describe('Settings countries source management', () => {
   it('should have no custom countries file after deletion', async () => {
     const queryResult = await queryAsAdmin({ query: COUNTRIES_SETTINGS_QUERY });
     expect(queryResult.data.settings.platform_map_countries_custom_file).toBeNull();
+  });
+});
+
+describe('Settings resolver XTM Hub token visibility', () => {
+  const XTM_HUB_TOKEN = 'xtm-hub-token-visibility-test';
+  const READ_XTM_HUB_TOKEN_QUERY = gql`
+    query settingsXtmHubToken {
+      settings {
+        id
+        xtm_hub_token
+      }
+    }
+  `;
+  const EDIT_XTM_HUB_TOKEN_QUERY = gql`
+    mutation SettingsEditXtmHubToken($id: ID!, $input: [EditInput]!) {
+      settingsEdit(id: $id) {
+        fieldPatch(input: $input) {
+          id
+          platform_title
+          xtm_hub_token
+        }
+      }
+    }
+  `;
+  let settingsInternalId;
+  let initialToken;
+  let initialTitle;
+
+  beforeAll(async () => {
+    const queryResult = await queryAsAdmin({ query: READ_XTM_HUB_TOKEN_QUERY, variables: {} });
+    settingsInternalId = queryResult.data.settings.id;
+    initialToken = queryResult.data.settings.xtm_hub_token;
+    const titleResult = await queryAsAdmin({ query: READ_QUERY, variables: {} });
+    initialTitle = titleResult.data.settings.platform_title;
+    // Only the token is written: without the registered status, no registration data is added
+    await queryAsAdmin({
+      query: EDIT_XTM_HUB_TOKEN_QUERY,
+      variables: { id: settingsInternalId, input: [{ key: 'xtm_hub_token', value: [XTM_HUB_TOKEN] }] },
+    });
+  });
+
+  afterAll(async () => {
+    await queryAsAdmin({
+      query: EDIT_XTM_HUB_TOKEN_QUERY,
+      variables: { id: settingsInternalId, input: [{ key: 'xtm_hub_token', value: initialToken ? [initialToken] : [] }] },
+    });
+  });
+
+  it('should give the token to a user who manages the XTM Hub registration', async () => {
+    const queryResult = await queryAsAdmin({ query: READ_XTM_HUB_TOKEN_QUERY, variables: {} });
+    expect(queryResult.data.settings.xtm_hub_token).toEqual(XTM_HUB_TOKEN);
+  });
+
+  it('should give null, not an error, to a user without the capability', async () => {
+    const editorResult = await queryAsUserWithSuccess(USER_EDITOR, { query: READ_XTM_HUB_TOKEN_QUERY, variables: {} });
+    expect(editorResult.data.settings.id).toEqual(settingsInternalId);
+    expect(editorResult.data.settings.xtm_hub_token).toBeNull();
+    // A settings administrator does not manage the XTM Hub registration either
+    const platformAdminResult = await queryAsUserWithSuccess(USER_PLATFORM_ADMIN, { query: READ_XTM_HUB_TOKEN_QUERY, variables: {} });
+    expect(platformAdminResult.data.settings.xtm_hub_token).toBeNull();
+  });
+
+  it('should hide the token in the settings returned by an edit of a user without the capability', async () => {
+    const editResult = await queryAsUserWithSuccess(USER_PLATFORM_ADMIN, {
+      query: EDIT_XTM_HUB_TOKEN_QUERY,
+      variables: { id: settingsInternalId, input: [{ key: 'platform_title', value: [initialTitle] }] },
+    });
+    expect(editResult.data.settingsEdit.fieldPatch.platform_title).toEqual(initialTitle);
+    expect(editResult.data.settingsEdit.fieldPatch.xtm_hub_token).toBeNull();
   });
 });

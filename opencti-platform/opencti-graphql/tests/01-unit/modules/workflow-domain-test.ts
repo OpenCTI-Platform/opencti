@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { booleanConf, isFeatureEnabled, logApp } from '../../../src/config/conf';
+import { booleanConf, logApp } from '../../../src/config/conf';
 import { extractEntityRepresentativeName } from '../../../src/database/entity-representative';
 import { loadAssignees, loadParticipants } from '../../../src/database/members';
 import { createEntity, createRelation, deleteElementById, loadEntity, updateAttribute } from '../../../src/database/middleware';
 import { fullEntitiesList, internalLoadById, storeLoadById, storeLoadByIds } from '../../../src/database/middleware-loader';
+import { notify } from '../../../src/database/redis';
+import { BUS_TOPICS } from '../../../src/config/conf';
+import { ABSTRACT_INTERNAL_OBJECT } from '../../../src/schema/general';
 import { resolveUserById } from '../../../src/modules/user/user-domain';
 import { createStatus, findByType as findStatusesByType } from '../../../src/domain/status';
-import { elAggregationCount } from '../../../src/database/engine';
+import { elAggregationCount, elRawUpdateByQuery } from '../../../src/database/engine';
 import * as ee from '../../../src/enterprise-edition/ee';
 import { getEntitiesListFromCache } from '../../../src/database/cache';
 import { bypassDraftContext, getDraftContext } from '../../../src/utils/draftContext';
@@ -17,6 +20,7 @@ import { findByType } from '../../../src/modules/entitySetting/entitySetting-dom
 import { ENTITY_TYPE_ENTITY_SETTING } from '../../../src/modules/entitySetting/entitySetting-types';
 import { addNotification } from '../../../src/modules/notification/notification-domain';
 import {
+  hasOnlyDefaultLegacyStatuses,
   __resetReadRepairRateLimitForTest,
   assertExternalStatusWriteAllowed,
   assertExternalStatusCreateAllowed,
@@ -26,6 +30,7 @@ import {
   clearWorkflowPendingState,
   deleteWorkflowDefinition,
   getAllowedTransitions,
+  getWorkflowTransitions,
   getWorkflowDefinition,
   getWorkflowInstance,
   getWorkflowPublishedVersionId,
@@ -44,12 +49,14 @@ import {
   cleanupEntityWorkflow,
   setWorkflowStatus,
   getWorkflowBypassStatuses,
+  attachWorkflowStatusIds,
   syncWorkflowInstanceFromExternalWrite,
   resolveScopedDefinitionId,
   resolveDefinitionEntityName,
   assertScopeAllowed,
   isStatusOrphaned,
 } from '../../../src/modules/workflow/domain/workflow-domain';
+import workflowResolvers from '../../../src/modules/workflow/api/workflow-resolvers';
 import { projectWorkflowState, resolveMappedStatusId } from '../../../src/modules/workflow/domain/workflow-projection';
 import { ENTITY_TYPE_WORKFLOW_INSTANCE } from '../../../src/modules/workflow/types/workflow-types';
 import { FilterMode } from '../../../src/generated/graphql';
@@ -77,6 +84,11 @@ vi.mock('../../../src/database/middleware', () => ({
   // An id is kept as is; a name gets the case insensitive vocabulary id, like the real identifier
   idVocabulary: (nameOrId: string) => (nameOrId.startsWith('vocabulary--') ? nameOrId : `vocabulary--${nameOrId.toLowerCase()}`),
 }));
+
+vi.mock('../../../src/database/redis', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../src/database/redis')>();
+  return { ...actual, notify: vi.fn() };
+});
 
 vi.mock('../../../src/database/middleware-loader', () => ({
   fullEntitiesList: vi.fn(),
@@ -120,22 +132,26 @@ vi.mock('../../../src/modules/workflow/domain/workflow-async-completion', async 
   cancelPendingContainerTasks: vi.fn().mockResolvedValue([]),
 }));
 
-vi.mock('../../../src/modules/workflow/engine/workflow-factory', () => ({
-  WorkflowFactory: {
-    createDefinition: vi.fn(() => ({
-      getInitialState: () => 'open',
-      hasState: () => true,
-      getTransitions: () => [
-        { event: 'close', to: 'closed', actionTypes: ['log'] },
-      ],
-    })),
-    getInstance: vi.fn(() => ({
-      start: vi.fn().mockResolvedValue(undefined),
-      trigger: vi.fn().mockResolvedValue({ success: true }),
-      getCurrentState: () => 'closed',
-    })),
-  },
-}));
+vi.mock('../../../src/modules/workflow/engine/workflow-factory', async (importOriginal) => {
+  const actual = (await importOriginal<typeof import('../../../src/modules/workflow/engine/workflow-factory')>()).WorkflowFactory;
+  return {
+    WorkflowFactory: {
+      residualKnowledgeConditions: actual.residualKnowledgeConditions.bind(actual),
+      createDefinition: vi.fn(() => ({
+        getInitialState: () => 'open',
+        hasState: () => true,
+        getTransitions: () => [
+          { event: 'close', to: 'closed', actionTypes: ['log'] },
+        ],
+      })),
+      getInstance: vi.fn(() => ({
+        start: vi.fn().mockResolvedValue(undefined),
+        trigger: vi.fn().mockResolvedValue({ success: true }),
+        getCurrentState: () => 'closed',
+      })),
+    },
+  };
+});
 
 vi.mock('../../../src/database/members', () => ({
   loadAssignees: vi.fn(),
@@ -173,6 +189,7 @@ vi.mock('../../../src/database/engine', async (importOriginal) => {
   return {
     ...actual,
     elAggregationCount: vi.fn(),
+    elRawUpdateByQuery: vi.fn(),
   };
 });
 
@@ -217,7 +234,6 @@ vi.mock('../../../src/config/conf', async (importOriginal) => {
       warn: vi.fn(),
     },
     booleanConf: vi.fn(actual.booleanConf),
-    isFeatureEnabled: vi.fn().mockReturnValue(true),
   };
 });
 
@@ -252,7 +268,6 @@ describe('Workflow bypass', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(isFeatureEnabled).mockReturnValue(true);
     vi.mocked(lockResources).mockResolvedValue({ unlock: vi.fn() });
     entity = { id: 'entity-id', internal_id: 'entity-id', entity_type: 'Incident', x_opencti_workflow_id: 'status-open' };
     instance = { id: 'instance-id', internal_id: 'instance-id', entity_id: entity.id, currentState: 'open', scope: 'standard', history: '[]' };
@@ -481,15 +496,7 @@ describe('Workflow bypass', () => {
     expect(createEntity).not.toHaveBeenCalled();
   });
 
-  it('gates non-draft mutation and picker with ENTITIES_WORKFLOW', async () => {
-    vi.mocked(isFeatureEnabled).mockReturnValue(false);
-    await expect(setWorkflowStatus(context, user, entity.id, target.id, false)).rejects.toThrow('ENTITIES_WORKFLOW');
-    await expect(getWorkflowBypassStatuses(context, user, entity.id)).rejects.toThrow('ENTITIES_WORKFLOW');
-    expect(createEntity).not.toHaveBeenCalled();
-  });
-
-  it('keeps DraftWorkspace bypass and picker available with flag off', async () => {
-    vi.mocked(isFeatureEnabled).mockReturnValue(false);
+  it('keeps DraftWorkspace bypass and picker available', async () => {
     entity.entity_type = 'DraftWorkspace';
     target.type = 'DraftWorkspace';
     legacy.type = 'DraftWorkspace';
@@ -863,6 +870,52 @@ describe('Workflow bypass', () => {
 describe('Workflow Domain', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    // clearAllMocks keeps implementations: a test's store fixture must not leak into the next test
+    vi.mocked(storeLoadById).mockReset();
+    vi.mocked(findByType).mockReset();
+    // The real updateAttribute always resolves { element }; Status writes notify the cache with it.
+    vi.mocked(updateAttribute).mockImplementation(async (_context, _user, id) => ({ element: { id } }) as any);
+  });
+
+  // The publish reads the workflow definition before its write and again after it: `before` until the
+  // definition is written, `after` from then on. Keyed on the id and the write rather than on the call
+  // order, so a change in how often the publish reads it does not shift the fixtures.
+  const mockWorkflowLoads = (before: { id: string }, after: object) => {
+    vi.mocked(storeLoadById).mockImplementation((async (_context: unknown, _user: unknown, id: string) => {
+      if (id !== before.id) return undefined;
+      const written = vi.mocked(updateAttribute).mock.calls.some((call) => call[2] === before.id);
+      return written ? after : before;
+    }) as any);
+  };
+
+  it.each([
+    ['save', () => setWorkflowDefinition(mockContext, mockUser, 'Incident', '{}')],
+    ['publish', () => publishWorkflowDefinition(mockContext, mockUser, 'Incident')],
+    ['restore', () => restorePublishedWorkflowDefinition(mockContext, mockUser, 'Incident')],
+  ])('%s holds the workflow status lock of the entity type, and releases it on failure', async (_name, write) => {
+    const unlock = vi.fn();
+    vi.mocked(lockResources).mockResolvedValueOnce({ unlock } as any);
+    (findByType as any).mockResolvedValue(undefined);
+
+    await expect(write()).rejects.toThrow('Entity setting not found for type');
+
+    expect(lockResources).toHaveBeenCalledExactlyOnceWith(['workflow-status-lifecycle:Incident']);
+    expect(unlock).toHaveBeenCalledOnce();
+  });
+
+  it('delete holds the workflow status lock of the entity type while it unlinks, and releases it on failure', async () => {
+    const unlock = vi.fn();
+    vi.mocked(lockResources).mockResolvedValueOnce({ unlock } as any);
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    vi.mocked(updateAttribute).mockImplementationOnce(async () => {
+      expect(unlock).not.toHaveBeenCalled();
+      throw new Error('unlink failed');
+    });
+
+    await expect(deleteWorkflowDefinition(mockContext, mockUser, 'Incident')).rejects.toThrow('unlink failed');
+
+    expect(lockResources).toHaveBeenCalledExactlyOnceWith(['workflow-status-lifecycle:Incident']);
+    expect(unlock).toHaveBeenCalledOnce();
   });
 
   it('denies workflow bypass without BYPASS before accessing or changing an entity', async () => {
@@ -927,6 +980,8 @@ describe('Workflow Domain', () => {
       ['non-empty conditions filters on transition', { transitions: [{ from: 'open', to: 'closed', event: 'close', conditions: { mode: 'and', filters: [{ key: 'entity_type', values: ['Incident'] }], filterGroups: [] } }] }],
       ['updateAuthorizedMembers on state onEnter', { states: [{ statusId: 'status-1', onEnter: [{ type: 'updateAuthorizedMembers', mode: 'sync' }] }] }],
       ['updateAuthorizedMembers on state onExit', { states: [{ statusId: 'status-1', onExit: [{ type: 'updateAuthorizedMembers', mode: 'sync' }] }] }],
+      ['resetAuthorizedMembers on transition syncActions', { transitions: [{ from: 'open', to: 'closed', event: 'close', syncActions: [{ type: 'resetAuthorizedMembers', mode: 'sync' }] }] }],
+      ['resetAuthorizedMembers on state onEnter', { states: [{ statusId: 'status-1', onEnter: [{ type: 'resetAuthorizedMembers', mode: 'sync' }] }] }],
     ])('calls checkEnterpriseEdition when definition has %s', async (_label, overrides) => {
       const def = ceDefinition(overrides);
       await setWorkflowDefinition(mockContext, mockUser, 'Incident', def);
@@ -1327,20 +1382,19 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    });
 
     const result = await publishWorkflowDefinition(mockContext, mockUser, 'Incident');
 
@@ -1383,20 +1437,19 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    });
 
     // Only tpl-open already has a Status record for this entity type/scope.
     (fullEntitiesList as any).mockResolvedValue([
@@ -1435,20 +1488,19 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    });
 
     (fullEntitiesList as any).mockResolvedValue([
       { id: 'status-open', type: 'Incident', scope: StatusScope.Global, template_id: 'tpl-open', order: 0 },
@@ -1477,20 +1529,19 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    });
 
     // Both states already have a Status record, but tpl-progress carries a stale order (0
     // instead of the freshly computed 1).
@@ -1517,6 +1568,34 @@ describe('Workflow Domain', () => {
       ENTITY_TYPE_STATUS,
       expect.arrayContaining([expect.objectContaining({ key: 'order' })]),
     );
+  });
+
+  it('should notify the Status edit after syncing its order, so cached statuses show the new order (WF-007)', async () => {
+    const draftVersion = {
+      id: 'draft-version-1',
+      timestamp: '2024-01-01T00:00:00Z',
+      createdBy: 'user-1',
+      content: JSON.stringify({
+        name: 'Test Workflow',
+        initialState: 'tpl-open',
+        states: [{ statusId: 'tpl-open' }, { statusId: 'tpl-progress' }],
+        transitions: [{ from: 'tpl-open', to: 'tpl-progress', event: 'start' }],
+      }),
+      validation_errors: [],
+    };
+    const updatedStatus = { id: 'status-progress', entity_type: ENTITY_TYPE_STATUS, order: 1 };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    const workflowBeforePublish = { id: 'workflow-id', name: 'Test Workflow', draft_version: draftVersion, all_versions: [draftVersion] };
+    mockWorkflowLoads(workflowBeforePublish, { id: 'workflow-id', name: 'Test Workflow', published_version: draftVersion, draft_version: draftVersion, all_versions: [draftVersion] });
+    (fullEntitiesList as any).mockResolvedValue([
+      { id: 'status-open', type: 'Incident', scope: StatusScope.Global, template_id: 'tpl-open', order: 0 },
+      { id: 'status-progress', type: 'Incident', scope: StatusScope.Global, template_id: 'tpl-progress', order: 0 },
+    ]);
+    vi.mocked(updateAttribute).mockResolvedValueOnce({ element: updatedStatus } as any);
+
+    await publishWorkflowDefinition(mockContext, mockUser, 'Incident');
+
+    expect(notify).toHaveBeenCalledWith(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].EDIT_TOPIC, updatedStatus, mockUser);
   });
 
   it('should be a no-op republish for a DraftWorkspace-shaped definition matching realistic production data (regression, Step 4.9)', async () => {
@@ -1552,21 +1631,20 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Draft workflow',
-        published_version: publishedVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion, publishedVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Draft workflow',
-        published_version: draftVersion,
-        draft_version: null,
-        all_versions: [draftVersion, publishedVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Draft workflow',
+      published_version: publishedVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion, publishedVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Draft workflow',
+      published_version: draftVersion,
+      draft_version: null,
+      all_versions: [draftVersion, publishedVersion],
+    });
 
     // All three states already have a matching, fully-mapped, unmarked Status record — matching
     // the real production dataset (existing DraftWorkspace installs already have complete mappings).
@@ -1611,20 +1689,19 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    });
 
     // Only tpl-a already has a Status record for this entity type/scope.
     (fullEntitiesList as any).mockResolvedValue([
@@ -1668,21 +1745,20 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: publishedVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion, publishedVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: null,
-        all_versions: [draftVersion, publishedVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: publishedVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion, publishedVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: null,
+      all_versions: [draftVersion, publishedVersion],
+    });
 
     (fullEntitiesList as any).mockImplementation((_ctx: any, _user: any, types: string[]) => {
       if (types[0] === ENTITY_TYPE_STATUS) {
@@ -1747,21 +1823,20 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: publishedVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion, publishedVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: null,
-        all_versions: [draftVersion, publishedVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: publishedVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion, publishedVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: null,
+      all_versions: [draftVersion, publishedVersion],
+    });
 
     (fullEntitiesList as any).mockImplementation((_ctx: any, _user: any, types: string[]) => {
       if (types[0] === ENTITY_TYPE_STATUS) {
@@ -1878,21 +1953,20 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: publishedVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion, publishedVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: null,
-        all_versions: [draftVersion, publishedVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: publishedVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion, publishedVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: null,
+      all_versions: [draftVersion, publishedVersion],
+    });
 
     (fullEntitiesList as any).mockImplementation((_ctx: any, _user: any, types: string[]) => {
       if (types[0] === ENTITY_TYPE_STATUS) {
@@ -1950,21 +2024,20 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: publishedVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion, publishedVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: null,
-        all_versions: [draftVersion, publishedVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: publishedVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion, publishedVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: null,
+      all_versions: [draftVersion, publishedVersion],
+    });
 
     (fullEntitiesList as any).mockImplementation((_ctx: any, _user: any, types: string[]) => {
       if (types[0] === ENTITY_TYPE_STATUS) {
@@ -2034,6 +2107,55 @@ describe('Workflow Domain', () => {
     await expect(publishWorkflowDefinition(mockContext, mockUser, 'Incident')).rejects.toThrow('Cannot publish workflow with validation errors');
   });
 
+  it('should return the fresh validation errors when publish is refused', async () => {
+    const draftVersion = {
+      id: 'draft-version-1',
+      timestamp: '2024-01-01T00:00:00Z',
+      createdBy: 'user-1',
+      content: '{"name":"Invalid Workflow","initialState":"open","states":[],"transitions":[]}',
+      validation_errors: [],
+    };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Invalid Workflow', draft_version: draftVersion, all_versions: [draftVersion] });
+    const freshErrors = [{ type: 'STATUS_IN_USE', message: 'Cannot remove statuses new', path: [{ id: 'incident-1', entity_type: 'Incident' }] }];
+    (validateWorkflowDefinitionData as any).mockResolvedValueOnce(freshErrors);
+
+    await expect(publishWorkflowDefinition(mockContext, mockUser, 'Incident')).rejects.toMatchObject({
+      extensions: { data: { errors: freshErrors } },
+    });
+  });
+
+  it('should not carry the draft stale validation errors into the published version', async () => {
+    const draftVersion = {
+      id: 'draft-version-1',
+      timestamp: '2024-01-01T00:00:00Z',
+      createdBy: 'user-1',
+      content: '{"name":"Test Workflow","initialState":"open","states":[],"transitions":[]}',
+      // Computed at save time, before the entities moved out of the removed status
+      validation_errors: [{ type: 'STATUS_IN_USE', message: 'Cannot remove statuses new', path: [] }],
+    };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion],
+    });
+
+    await publishWorkflowDefinition(mockContext, mockUser, 'Incident');
+
+    expect(updateAttribute).toHaveBeenCalledWith(
+      mockContext,
+      mockUser,
+      'workflow-id',
+      'WorkflowDefinition',
+      expect.arrayContaining([
+        { key: 'published_version', value: [{ ...draftVersion, validation_errors: [] }] },
+      ]),
+    );
+  });
+
   it('should fail to publish workflow when no draft_version exists', async () => {
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
     (storeLoadById as any).mockResolvedValue({
@@ -2069,21 +2191,20 @@ describe('Workflow Domain', () => {
 
     // Mock with existing published_version that matches draft
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Same Content',
-        published_version: version, // Already has this published
-        draft_version: version, // Draft is the same
-        all_versions: [version],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Same Content',
-        published_version: version,
-        draft_version: null, // Should be cleared
-        all_versions: [version],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Same Content',
+      published_version: version, // Already has this published
+      draft_version: version, // Draft is the same
+      all_versions: [version],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Same Content',
+      published_version: version,
+      draft_version: null, // Should be cleared
+      all_versions: [version],
+    });
 
     await publishWorkflowDefinition(mockContext, mockUser, 'Incident');
 
@@ -2280,21 +2401,20 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: publishedVersion,
-        draft_version: draftVersion,
-        all_versions: [draftVersion, publishedVersion],
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        name: 'Test Workflow',
-        published_version: draftVersion,
-        draft_version: null,
-        all_versions: [draftVersion, publishedVersion],
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: publishedVersion,
+      draft_version: draftVersion,
+      all_versions: [draftVersion, publishedVersion],
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      name: 'Test Workflow',
+      published_version: draftVersion,
+      draft_version: null,
+      all_versions: [draftVersion, publishedVersion],
+    });
 
     // An instance is in the ending state state-b, but that should not block publication
     (fullEntitiesList as any).mockImplementation((_ctx: any, _user: any, types: string[]) => {
@@ -2467,19 +2587,18 @@ describe('Workflow Domain', () => {
     };
 
     (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    (storeLoadById as any)
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        all_versions: [draftVersion],
-        draft_version: draftVersion,
-        published_version: null,
-      })
-      .mockResolvedValueOnce({
-        id: 'workflow-id',
-        all_versions: [draftVersion],
-        draft_version: null,
-        published_version: draftVersion,
-      });
+    const workflowBeforePublish = {
+      id: 'workflow-id',
+      all_versions: [draftVersion],
+      draft_version: draftVersion,
+      published_version: null,
+    };
+    mockWorkflowLoads(workflowBeforePublish, {
+      id: 'workflow-id',
+      all_versions: [draftVersion],
+      draft_version: null,
+      published_version: draftVersion,
+    });
     (fullEntitiesList as any).mockResolvedValue([]);
 
     const result = await publishWorkflowDefinition(mockContext, mockUser, 'Incident');
@@ -2546,6 +2665,59 @@ describe('Workflow Domain', () => {
     expect(result).toBeDefined();
     expect(result?.name).toBe('Test Workflow'); // Name comes from entity, not content
     expect(result?.initialState).toBe('draft'); // Draft version content
+  });
+
+  it('should return a states array when the stored content has no states', async () => {
+    // The schema allows a definition without `states` (its states are then only referenced by initialState and transitions)
+    const draftVersion = { id: 'draft-1', content: JSON.stringify({ initialState: 'open', transitions: [] }), validation_errors: [] };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Test Workflow', draft_version: draftVersion, all_versions: [draftVersion] });
+
+    const result = await workflowResolvers.Query.workflowDefinition(null, { entityType: 'Incident', allowDraft: true }, mockContext);
+
+    expect(result?.states.map((state: { statusId: string }) => state.statusId)).toEqual(['open']);
+    expect(result?.initialState).toBe('open');
+  });
+
+  it('should list the states referenced only by initialState and transitions', async () => {
+    const content = {
+      initialState: 'open',
+      states: [{ statusId: 'open', onEnter: [] }],
+      transitions: [{ event: 'start', from: 'open', to: 'progress' }, { event: 'close', from: ['progress', '*'], to: 'closed' }],
+    };
+    const draftVersion = { id: 'draft-1', content: JSON.stringify(content), validation_errors: [] };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Test Workflow', draft_version: draftVersion, all_versions: [draftVersion] });
+
+    const result = await workflowResolvers.Query.workflowDefinition(null, { entityType: 'Incident', allowDraft: true }, mockContext);
+
+    expect(result?.states.map((state: { statusId: string }) => state.statusId)).toEqual(['open', 'progress', 'closed']);
+    expect(result?.states[0].onEnter).toEqual([]);
+  });
+
+  it('should not add a state for a transition endpoint that was omitted', async () => {
+    // A draft can be saved with validation errors, such as a transition missing `from` or `to`
+    const content = { initialState: 'open', transitions: [{ event: 'start', to: 'progress' }, { event: 'close', from: 'progress' }, { event: 'reopen', from: 'progress', to: '' }] };
+    const draftVersion = { id: 'draft-1', content: JSON.stringify(content), validation_errors: [] };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Test Workflow', draft_version: draftVersion, all_versions: [draftVersion] });
+
+    const result = await workflowResolvers.Query.workflowDefinition(null, { entityType: 'Incident', allowDraft: true }, mockContext);
+
+    expect(result?.states.map((state: { statusId: string }) => state.statusId)).toEqual(['open', 'progress']);
+  });
+
+  it('should default transitions and initialState when the stored content has none', async () => {
+    // A draft is saved even when it fails schema validation, e.g. without transitions or initialState
+    const draftVersion = { id: 'draft-1', content: JSON.stringify({}), validation_errors: [] };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Test Workflow', draft_version: draftVersion, all_versions: [draftVersion] });
+
+    const result = await workflowResolvers.Query.workflowDefinition(null, { entityType: 'Incident', allowDraft: true }, mockContext);
+
+    expect(result?.transitions).toEqual([]);
+    expect(result?.initialState).toBe('*');
+    expect(result?.states).toEqual([]);
   });
 
   it('should return null when no entity setting exists', async () => {
@@ -2848,11 +3020,9 @@ describe('Workflow Domain', () => {
       content: JSON.stringify({ id: 'workflow-1', name: 'Incident Workflow', initialState: 'open', states: [{ statusId: 'open' }], transitions: [] }),
       validation_errors: [],
     };
-    // The user of a draft request carries the draft context: the live entity is loaded without it
-    const draftUser = { ...mockUser, draft_context: 'draft-id' };
-    const mockEntityVersions = (versions: { draft: any; live: any }) => {
-      (storeLoadById as any).mockImplementation((_ctx: any, user: any, _id: any, type: any) => {
-        if (type === 'Basic-Object') return Promise.resolve(user.draft_context ? versions.draft : versions.live);
+    const mockEntity = (entity: any) => {
+      (storeLoadById as any).mockImplementation((_ctx: any, _user: any, _id: any, type: any) => {
+        if (type === 'Basic-Object') return Promise.resolve(entity);
         if (type === 'WorkflowDefinition') return Promise.resolve({ id: 'workflow-id', published_version: workflowVersion });
         return Promise.resolve(null);
       });
@@ -2866,7 +3036,7 @@ describe('Workflow Domain', () => {
 
     it('should refuse a trigger when the user confidence level is too low', async () => {
       const entity = { id: 'entity-1', entity_type: 'Incident', confidence: 90 };
-      mockEntityVersions({ draft: entity, live: entity });
+      mockEntity(entity);
       vi.mocked(controlUserConfidenceAgainstElement).mockReturnValue(false);
 
       const result = await triggerWorkflowEvent(mockContext, mockUser, 'entity-1', 'test');
@@ -2884,40 +3054,6 @@ describe('Workflow Domain', () => {
       const result = await triggerWorkflowEvent(mockContext, mockUser, 'entity-1', 'test');
 
       expect(result.reason).toContain('not configured');
-    });
-
-    it('should check the confidence level against the live entity when triggered from a draft', async () => {
-      // Draft version at 50, live entity at 90: the status is written on the live one
-      mockEntityVersions({ draft: { id: 'entity-1', entity_type: 'Incident', confidence: 50 }, live: { id: 'entity-1', entity_type: 'Incident', confidence: 90 } });
-      vi.mocked(getDraftContext).mockReturnValue('draft-id');
-      vi.mocked(controlUserConfidenceAgainstElement).mockImplementation((_user, element: any) => element.confidence <= 50);
-
-      const result = await triggerWorkflowEvent(mockContext, draftUser, 'entity-1', 'test');
-
-      expect(result).toEqual({ success: false, reason: 'Your confidence level is too low to update this entity' });
-      expect(lockResources).not.toHaveBeenCalled();
-    });
-
-    it('should refuse a transition from a draft when the entity has no live version', async () => {
-      // Created inside the draft, or hidden from the user outside it: the status write would fail
-      mockEntityVersions({ draft: { id: 'entity-1', entity_type: 'Incident', draft_change: { draft_operation: 'create' } }, live: null });
-      vi.mocked(getDraftContext).mockReturnValue('draft-id');
-
-      expect(await getAllowedTransitions(mockContext, draftUser, 'entity-1')).toEqual([]);
-      const result = await triggerWorkflowEvent(mockContext, draftUser, 'entity-1', 'test');
-
-      expect(result).toEqual({ success: false, reason: 'This entity has no live version to write the workflow status on' });
-      expect(lockResources).not.toHaveBeenCalled();
-      expect(updateAttribute).not.toHaveBeenCalled();
-    });
-
-    it('should report a forbidden access when the live entity of a draft copy is hidden from the user', async () => {
-      mockEntityVersions({ draft: { id: 'entity-1', entity_type: 'Incident', draft_change: { draft_operation: 'update' } }, live: null });
-      vi.mocked(getDraftContext).mockReturnValue('draft-id');
-
-      expect(await getAllowedTransitions(mockContext, draftUser, 'entity-1')).toEqual([]);
-      await expect(triggerWorkflowEvent(mockContext, draftUser, 'entity-1', 'test')).rejects.toThrow('You are not allowed to do this');
-      expect(lockResources).not.toHaveBeenCalled();
     });
   });
 
@@ -2957,6 +3093,46 @@ describe('Workflow Domain', () => {
   });
 
   // Tests for successful triggerWorkflowEvent (lines 566-577, 585-612)
+  it.each([
+    { label: 'the entity reloaded after the sync actions', reload: async () => ({ id: 'entity-1', internal_id: 'entity-1', entity_type: 'Incident', name: 'after actions' }), expected: 'after actions' },
+    { label: 'the loaded entity when the reload fails', reload: async () => Promise.reject(new Error('reload failed')), expected: 'before actions' },
+  ])('should return $label from a completed transition', async ({ reload, expected }) => {
+    const entity = { id: 'entity-1', internal_id: 'entity-1', entity_type: 'Incident', name: 'before actions' };
+    const workflowContent = {
+      id: 'workflow-1',
+      name: 'Test Workflow',
+      initialState: 'open',
+      states: [{ statusId: 'open' }, { statusId: 'closed' }],
+      transitions: [{ from: 'open', to: 'closed', event: 'close' }],
+    };
+    const version = { id: 'v1', content: JSON.stringify(workflowContent), validation_errors: [] };
+    // After the state is persisted the entity is loaded twice: by getWorkflowInstance, then by the reload
+    const stateWritten = () => vi.mocked(updateAttribute).mock.calls.some((call) => (call[4] as { key: string }[]).some((input) => input.key === 'currentState'));
+    let loadsAfterWrite = 0;
+    (storeLoadById as any).mockImplementation(async (ctx: any, user: any, id: any, type: any) => {
+      if (type === 'Basic-Object') {
+        if (!stateWritten()) return entity;
+        loadsAfterWrite += 1;
+        return loadsAfterWrite === 2 ? reload() : entity;
+      }
+      if (type === 'WorkflowDefinition') {
+        return { id: 'workflow-id', name: 'Workflow', published_version: version, all_versions: [version] };
+      }
+      if (type === 'WorkflowInstance') return { id: 'instance-1', currentState: 'closed', history: '[]' };
+      return null;
+    });
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (loadEntity as any).mockResolvedValue(null);
+    (createEntity as any).mockResolvedValue({ id: 'instance-1', internal_id: 'instance-1', currentState: 'open', history: '[]' });
+    (createRelation as any).mockResolvedValue({ id: 'rel-1' });
+    (updateAttribute as any).mockResolvedValue({ element: { id: 'instance-1' } });
+
+    const result = await triggerWorkflowEvent(mockContext, mockUser, 'entity-1', 'close');
+
+    expect(result.success).toBe(true);
+    expect(result.entity.name).toBe(expected);
+  });
+
   it('should successfully trigger workflow event and create instance', async () => {
     const entity = { id: 'entity-1', internal_id: 'entity-1', entity_type: 'Incident' };
     const workflowContent = {
@@ -3082,22 +3258,6 @@ describe('Transition comments – Domain', () => {
     afterEach(() => {
       vi.mocked(getDraftContext).mockReturnValue(undefined);
       vi.mocked(controlUserConfidenceAgainstElement).mockReturnValue(true);
-    });
-
-    it('should check the confidence level against the live entity from a draft', async () => {
-      // Draft version at 90, live entity at 50: the status is written on the live one
-      (storeLoadById as any).mockImplementation((_ctx: any, user: any, id: string) => {
-        if (id === 'entity-id') return Promise.resolve({ id: 'entity-id', internal_id: 'entity-id', entity_type: 'Incident', confidence: user.draft_context ? 90 : 50 });
-        if (id === 'workflow-def-id') return Promise.resolve({ id: 'workflow-def-id', published_version: { id: 'v1', content: definitionWithComments, timestamp: '', createdBy: '', validation_errors: [] } });
-        return Promise.resolve(null);
-      });
-      (loadEntity as any).mockResolvedValue({ id: 'instance-id', internal_id: 'instance-id', currentState: 'draft', history: '[]' });
-      vi.mocked(getDraftContext).mockReturnValue('draft-id');
-      vi.mocked(controlUserConfidenceAgainstElement).mockImplementation((_user, element: any) => element.confidence <= 50);
-
-      const transitions = await getAllowedTransitions(mockContext, { ...mockUser, draft_context: 'draft-id' }, 'entity-id');
-
-      expect(transitions.map((transition) => transition.event)).toEqual(['review']);
     });
 
     it('should expose the comment field on allowed transitions when comment is defined', async () => {
@@ -3289,6 +3449,13 @@ describe('Transition comments – Domain', () => {
       (updateAttribute as any).mockResolvedValue({ element: { id: 'instance-id' } });
     };
 
+    const mockTransition = (transition: Record<string, unknown>) => {
+      (WorkflowFactory.createDefinition as any).mockImplementation(() => ({ ...defaultCreateDefinition(), getTransitions: () => [{ event: 'review', to: 'reviewed', ...transition }] }));
+    };
+    afterEach(() => {
+      (WorkflowFactory.createDefinition as any).mockImplementation(defaultCreateDefinition);
+    });
+
     const getLastHistoryEntry = () => {
       const updateCall = (updateAttribute as any).mock.calls[0];
       const historyArg = updateCall[4].find((a: any) => a.key === 'history');
@@ -3298,6 +3465,7 @@ describe('Transition comments – Domain', () => {
 
     it('should include the user-provided comment in the history entry', async () => {
       setupMocks();
+      mockTransition({ comment: 'allowed' });
 
       await triggerWorkflowEvent(mockContext, mockUser, 'entity-id', 'review', 'Reviewed and approved');
 
@@ -3320,14 +3488,26 @@ describe('Transition comments – Domain', () => {
       expect(getLastHistoryEntry()).not.toHaveProperty('comment');
     });
 
-    describe('required inputs', () => {
-      const mockTransition = (transition: Record<string, unknown>) => {
-        (WorkflowFactory.createDefinition as any).mockImplementation(() => ({ ...defaultCreateDefinition(), getTransitions: () => [{ event: 'review', to: 'reviewed', ...transition }] }));
-      };
-      afterEach(() => {
-        (WorkflowFactory.createDefinition as any).mockImplementation(defaultCreateDefinition);
-      });
+    it.each([undefined, 'disabled', '', 'unexpected'])('should reject a comment on a transition whose comment mode is %j, before any action runs', async (mode) => {
+      setupMocks();
+      mockTransition({ comment: mode });
 
+      const result = await triggerWorkflowEvent(mockContext, mockUser, 'entity-id', 'review', 'Sneaky comment');
+
+      expect(result).toMatchObject({ success: false, reason: 'A comment is not allowed for this transition' });
+      expect(WorkflowFactory.getInstance).not.toHaveBeenCalled();
+      expect(updateAttribute).not.toHaveBeenCalled();
+    });
+
+    it('should accept a blank comment on a transition whose comment mode is disabled', async () => {
+      setupMocks();
+      mockTransition({ comment: 'disabled' });
+
+      expect(await triggerWorkflowEvent(mockContext, mockUser, 'entity-id', 'review', '   ')).toMatchObject({ success: true });
+      expect(getLastHistoryEntry()).not.toHaveProperty('comment');
+    });
+
+    describe('required inputs', () => {
       it('should reject a transition that requires a comment when none is given, before any action runs', async () => {
         setupMocks();
         mockTransition({ comment: 'required' });
@@ -3345,6 +3525,15 @@ describe('Transition comments – Domain', () => {
 
         expect(await triggerWorkflowEvent(mockContext, mockUser, 'entity-id', 'review', 'Reviewed')).toMatchObject({ success: true });
         expect(await triggerWorkflowEvent(mockContext, bypassFieldsUser, 'entity-id', 'review')).toMatchObject({ success: true });
+      });
+
+      it('should not let a draft-only bypass-fields capability skip a required comment', async () => {
+        setupMocks();
+        mockTransition({ comment: 'required' });
+        const draftOnlyUser = { id: 'user-id', draft_context: 'draft-1', capabilities: [], capabilitiesInDraft: [{ name: 'KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS' }] } as any;
+
+        expect(await triggerWorkflowEvent(mockContext, draftOnlyUser, 'entity-id', 'review'))
+          .toMatchObject({ success: false, reason: 'A comment is required for this transition' });
       });
 
       it.each([
@@ -3387,12 +3576,18 @@ describe('Transition comments – Domain', () => {
       // Default: every recipient resolves to a user object that has access.
       (resolveUserById as any).mockImplementation((_ctx: any, id: string) => Promise.resolve({ id }));
       (internalLoadById as any).mockResolvedValue(mockEntity);
+      // The notified comment must be one the transition allows
+      (WorkflowFactory.createDefinition as any).mockImplementation(() => ({ ...defaultCreateDefinition(), getTransitions: () => [{ event: 'review', to: 'reviewed', comment: 'allowed' }] }));
     };
 
     beforeEach(() => {
       vi.clearAllMocks();
       (addNotification as any).mockResolvedValue({});
       (extractEntityRepresentativeName as any).mockReturnValue('Test Entity');
+    });
+
+    afterEach(() => {
+      (WorkflowFactory.createDefinition as any).mockImplementation(defaultCreateDefinition);
     });
 
     it('should call addNotification for each assignee and participant when a comment is provided', async () => {
@@ -3606,6 +3801,48 @@ describe('getWorkflowInstance', () => {
     expect(result.allowedTransitions[0].toStatus).toEqual(toStatus);
     expect(findStatusesByType).toHaveBeenCalledOnce();
     expect(findStatusesByType).toHaveBeenCalledWith(mockContext, { ...mockUser, draft_context: undefined }, 'Incident');
+  });
+
+  it.each([
+    ['truncated JSON', '[{"state":"dra'],
+    ['an object instead of an array', '{}'],
+    ['a string instead of an array', '"x"'],
+    ['an array holding only null', '[null]'],
+  ])('returns no last history entry instead of throwing when the stored history is %s', async (_label, history) => {
+    makeBaseSetup();
+    (loadEntity as any).mockResolvedValue({ id: 'inst-id', internal_id: 'inst-id', currentState: 'draft', history });
+
+    const result = await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(result.currentState).toBe('draft');
+    expect(workflowResolvers.WorkflowInstance.lastHistoryEntry(result)).toBeNull();
+  });
+
+  it('warns with the instance id, and without the history content, when the stored history is unusable', async () => {
+    makeBaseSetup();
+    (loadEntity as any).mockResolvedValue({ id: 'inst-id', internal_id: 'inst-id', currentState: 'draft', history: '[{"secret":"dra' });
+
+    await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    // The history may be parsed more than once per read (e.g. by the read-repair path), so do not count the calls.
+    const warnCalls = vi.mocked(logApp.warn).mock.calls as unknown as [string, object][];
+    expect(warnCalls.length).toBeGreaterThan(0);
+    for (const [message, meta] of warnCalls) {
+      expect(meta).toEqual({ instanceId: 'inst-id' });
+      expect(message).not.toContain('secret');
+    }
+  });
+
+  it('keeps the valid entries of a history that also holds invalid ones', async () => {
+    makeBaseSetup();
+    const valid = { state: 'draft', event: 'init', user_id: 'u1', timestamp: '2024-01-01T00:00:00Z' };
+    (loadEntity as any).mockResolvedValue({ id: 'inst-id', internal_id: 'inst-id', currentState: 'draft', history: JSON.stringify([null, valid, 'x']) });
+
+    const result = await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(result.history).toEqual([valid]);
+    expect(workflowResolvers.WorkflowInstance.lastHistoryEntry(result)).toEqual(valid);
+    expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), { instanceId: 'inst-id', dropped: 2 });
   });
 
   it('returns null status mappings when no Status exists', async () => {
@@ -4507,14 +4744,6 @@ describe('getMassWorkflowTransitions', () => {
     expect(result).toEqual([]);
   });
 
-  it('should offer nothing when ENTITIES_WORKFLOW is disabled', async () => {
-    vi.mocked(isFeatureEnabled).mockReturnValueOnce(false);
-
-    const result = await getMassWorkflowTransitions(mockContext, mockUser, 'Report', { entityIds: ['report-a', 'report-b'] });
-
-    expect(result).toEqual([]);
-  });
-
   it('should offer nothing when the entity type has no published workflow', async () => {
     (findByType as any).mockResolvedValue(undefined);
 
@@ -4524,9 +4753,22 @@ describe('getMassWorkflowTransitions', () => {
   });
 });
 
+// The workflow guard of `initializeEntityWorkflow` / `cleanupEntityWorkflow` reads the entity settings from the cache,
+// the status lookup reads the statuses from the same cache: answer each by the requested type
+const WORKFLOW_ENTITY_SETTINGS = [
+  { target_type: 'Incident', workflow_id: 'workflow-def-id' },
+  { target_type: 'Case-Rfi', workflow_id: 'global-def', request_access_workflow: { workflow_definition_id: 'ra-def' } },
+];
+const mockCacheContent = (statuses: unknown[] = [], entitySettings: unknown[] = WORKFLOW_ENTITY_SETTINGS) => {
+  (getEntitiesListFromCache as any).mockImplementation((_context: unknown, _user: unknown, type: string) => {
+    return Promise.resolve(type === ENTITY_TYPE_ENTITY_SETTING ? entitySettings : statuses);
+  });
+};
+
 describe('cleanupEntityWorkflow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCacheContent();
   });
 
   it('is a no-op when the deleted entity is itself a WorkflowInstance', async () => {
@@ -4552,6 +4794,25 @@ describe('cleanupEntityWorkflow', () => {
       },
     });
     expect(deleteElementById).not.toHaveBeenCalled();
+  });
+
+  it('skips the instance search for a type that has no entity setting', async () => {
+    mockCacheContent([], []);
+    const entity = { id: 'rel-id', internal_id: 'rel-id', entity_type: 'uses' };
+
+    await cleanupEntityWorkflow(mockContext, mockUser, entity);
+
+    expect(loadEntity).not.toHaveBeenCalled();
+    expect(deleteElementById).not.toHaveBeenCalled();
+  });
+
+  it('keeps searching the instance of a type whose workflow was unlinked, so no instance is orphaned', async () => {
+    mockCacheContent([], [{ target_type: 'Incident' }]);
+    (loadEntity as any).mockResolvedValue({ id: 'inst-id', internal_id: 'inst-id', entity_type: ENTITY_TYPE_WORKFLOW_INSTANCE });
+
+    await cleanupEntityWorkflow(mockContext, mockUser, { id: 'entity-id', internal_id: 'entity-id', entity_type: 'Incident' });
+
+    expect(deleteElementById).toHaveBeenCalledWith(mockContext, mockUser, 'inst-id', ENTITY_TYPE_WORKFLOW_INSTANCE);
   });
 
   it('deletes the WorkflowInstance found for the deleted entity', async () => {
@@ -4596,6 +4857,7 @@ describe('cleanupEntityWorkflow', () => {
 describe('initializeEntityWorkflow — creation-time status resolution', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockCacheContent();
   });
 
   const definitionContent = JSON.stringify({
@@ -4611,6 +4873,20 @@ describe('initializeEntityWorkflow — creation-time status resolution', () => {
     (createRelation as any).mockResolvedValue({});
   };
 
+  it.each([
+    ['has no entity setting', []],
+    ['has an entity setting without a workflow', [{ target_type: 'Incident' }]],
+  ])('returns before any store search when the type %s', async (_label, entitySettings) => {
+    setupCommon();
+    mockCacheContent([], entitySettings);
+
+    await initializeEntityWorkflow(mockContext, mockUser, { id: 'entity-1', internal_id: 'entity-1', entity_type: 'Incident' });
+
+    expect(findByType).not.toHaveBeenCalled();
+    expect(loadEntity).not.toHaveBeenCalled();
+    expect(createEntity).not.toHaveBeenCalled();
+  });
+
   it('case (a): an explicit status that resolves to a valid state starts the instance there, with no projection write', async () => {
     setupCommon();
     (storeLoadById as any).mockImplementation((_ctx: any, _user: any, id: string) => {
@@ -4619,7 +4895,7 @@ describe('initializeEntityWorkflow — creation-time status resolution', () => {
       }
       return Promise.resolve(null);
     });
-    (getEntitiesListFromCache as any).mockResolvedValue([
+    mockCacheContent([
       { id: 'status-reviewing-id', internal_id: 'status-reviewing-id', template_id: 'reviewing', scope: StatusScope.Global },
     ]);
 
@@ -4647,7 +4923,7 @@ describe('initializeEntityWorkflow — creation-time status resolution', () => {
       }
       return Promise.resolve(null);
     });
-    (getEntitiesListFromCache as any).mockResolvedValue([
+    mockCacheContent([
       { id: 'status-foreign-id', internal_id: 'status-foreign-id', template_id: 'some-other-state', scope: StatusScope.Global },
     ]);
 
@@ -4673,7 +4949,7 @@ describe('initializeEntityWorkflow — creation-time status resolution', () => {
       }
       return Promise.resolve(undefined);
     });
-    (getEntitiesListFromCache as any).mockResolvedValue([]); // status lookup misses entirely
+    mockCacheContent([]); // status lookup misses entirely
 
     const entity = {
       id: 'entity-1', internal_id: 'entity-1', entity_type: 'Incident', x_opencti_workflow_id: 'status-does-not-exist',
@@ -4702,7 +4978,7 @@ describe('initializeEntityWorkflow — creation-time status resolution', () => {
       }
       return Promise.resolve(null);
     });
-    (getEntitiesListFromCache as any).mockResolvedValue([
+    mockCacheContent([
       { id: 'status-reviewing-id', internal_id: 'status-reviewing-id', template_id: 'reviewing', scope: StatusScope.Global },
     ]);
 
@@ -4781,6 +5057,64 @@ describe('getWorkflowInstance — lazy backfill', () => {
       ENTITY_TYPE_WORKFLOW_INSTANCE,
     );
     expect(result.id).toBe('backfilled-instance-id');
+  });
+
+  it('backfills the instance without replaying the initial state onEnter actions on a read', async () => {
+    setupCommon();
+    (loadEntity as any).mockResolvedValue(null); // no pre-existing instance
+    (createEntity as any).mockResolvedValue({ id: 'backfilled-instance-id', internal_id: 'backfilled-instance-id', currentState: 'draft', history: '[]' });
+    (createRelation as any).mockResolvedValue({});
+
+    await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(createEntity).toHaveBeenCalled();
+    expect(WorkflowFactory.getInstance).not.toHaveBeenCalled();
+  });
+
+  it('backfills an entity without status without writing one, and records the unset status as kept without a pendingError', async () => {
+    setupCommon();
+    (loadEntity as any).mockResolvedValue(null); // no pre-existing instance
+    (createEntity as any).mockResolvedValue({ id: 'backfilled-instance-id', internal_id: 'backfilled-instance-id', currentState: 'draft', history: '[]' });
+    (createRelation as any).mockResolvedValue({});
+
+    await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(projectWorkflowState).not.toHaveBeenCalled();
+    const input = (createEntity as any).mock.calls[0][2];
+    expect(input.pendingError).toBeUndefined();
+    expect(JSON.parse(input.history).at(-1)).toEqual(expect.objectContaining({ event: 'event_external_kept', status_id: null, reason: 'unset' }));
+  });
+
+  it('backfills an entity with a dangling status without overwriting it, and records it as kept', async () => {
+    setupCommon();
+    (storeLoadById as any).mockImplementation((_ctx: any, _user: any, id: string) => {
+      if (id === 'entity-id') return Promise.resolve({ id: 'entity-id', internal_id: 'entity-id', entity_type: 'Incident', x_opencti_workflow_id: 'legacy-status-id' });
+      if (id === 'workflow-def-id') {
+        return Promise.resolve({ id: 'workflow-def-id', name: 'wf', published_version: { id: 'v1', content: definitionContent, validation_errors: [] } });
+      }
+      return Promise.resolve(null);
+    });
+    (loadEntity as any).mockResolvedValue(null); // no pre-existing instance
+    (createEntity as any).mockResolvedValue({ id: 'backfilled-instance-id', internal_id: 'backfilled-instance-id', currentState: 'draft', history: '[]' });
+    (createRelation as any).mockResolvedValue({});
+
+    await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(projectWorkflowState).not.toHaveBeenCalled();
+    const input = (createEntity as any).mock.calls[0][2];
+    expect(JSON.parse(input.history).at(-1)).toEqual(expect.objectContaining({ event: 'event_external_kept', status_id: 'legacy-status-id', reason: 'unmapped' }));
+  });
+
+  it('does not backfill, nor run initial state actions, when the entity is read from a draft', async () => {
+    setupCommon();
+    (loadEntity as any).mockResolvedValue(null); // no pre-existing instance
+    (getDraftContext as any).mockReturnValue('draft-id');
+
+    const result = await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(createEntity).not.toHaveBeenCalled();
+    expect(result.id).toBe('initial-entity-id');
+    (getDraftContext as any).mockReturnValue(undefined);
   });
 
   it('falls back to the synthesized instance when the backfill write fails, without failing the read', async () => {
@@ -5028,27 +5362,31 @@ describe('getWorkflowInstance — read-repair', () => {
     expect(resolveMappedStatusId).toHaveBeenCalledTimes(1);
   });
 
-  it('returns null without backfill nor repair for a non-DraftWorkspace entity when ENTITIES_WORKFLOW is disabled', async () => {
-    setup();
-    (isFeatureEnabled as any).mockReturnValue(false);
-    (resolveMappedStatusId as any).mockResolvedValue('correct-status-id');
-
-    try {
-      const result = await getWorkflowInstance(mockContext, mockUser, 'entity-id');
-
-      expect(result).toBeNull();
-      expect(createEntity).not.toHaveBeenCalled();
-      expect(projectWorkflowState).not.toHaveBeenCalled();
-    } finally {
-      (isFeatureEnabled as any).mockReturnValue(true);
-    }
-  });
-
   it('keeps a Status recorded as a kept external write', async () => {
     setup();
     (loadEntity as any).mockResolvedValue({
       ...instance,
       history: JSON.stringify([{ state: 'reviewing', event: 'event_external_kept', status_id: 'stale-status-id', reason: 'unmapped' }]),
+    });
+    (resolveMappedStatusId as any).mockResolvedValue('correct-status-id');
+
+    await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(projectWorkflowState).not.toHaveBeenCalled();
+  });
+
+  it('leaves an entity without status unset when its instance recorded the unset status as kept', async () => {
+    setup();
+    (storeLoadById as any).mockImplementation((_ctx: any, _user: any, id: string) => {
+      if (id === 'entity-id') return Promise.resolve({ ...entity, x_opencti_workflow_id: undefined });
+      if (id === 'workflow-def-id') {
+        return Promise.resolve({ id: 'workflow-def-id', name: 'wf', published_version: { id: 'v1', content: definitionContent, validation_errors: [] } });
+      }
+      return Promise.resolve(null);
+    });
+    (loadEntity as any).mockResolvedValue({
+      ...instance,
+      history: JSON.stringify([{ state: 'draft', event: 'event_external_kept', status_id: null, reason: 'unset' }]),
     });
     (resolveMappedStatusId as any).mockResolvedValue('correct-status-id');
 
@@ -5274,6 +5612,14 @@ describe('getWorkflowMigrationPreview', () => {
 
   it('rejects DraftWorkspace, whose workflow needs a validateDraft action', async () => {
     await expect(getWorkflowMigrationPreview(mockContext, mockUser, 'DraftWorkspace')).rejects.toThrow('DraftWorkspace statuses cannot be migrated');
+    expect(fullEntitiesList).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['stix-core-relationship', 'Relationship statuses cannot be migrated'],
+    ['stix-sighting-relationship', 'Sighting statuses cannot be migrated'],
+  ])('rejects the abstract relationship setting %s, whose workflow the engine never reads', async (entityType, message) => {
+    await expect(getWorkflowMigrationPreview(mockContext, mockUser, entityType)).rejects.toThrow(message);
     expect(fullEntitiesList).not.toHaveBeenCalled();
   });
 
@@ -5797,7 +6143,6 @@ describe('getWorkflowStatuses', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(isFeatureEnabled).mockReturnValue(true);
     (findByType as any).mockResolvedValue({ id: 'setting-id', workflow_id: 'workflow-def-id' });
     (storeLoadById as any).mockResolvedValue({ id: 'workflow-def-id', published_version: { id: 'v1', content: JSON.stringify(definition) } });
   });
@@ -5836,11 +6181,77 @@ describe('getWorkflowStatuses', () => {
 
     expect(await getWorkflowStatuses(mockContext, mockUser, 'Report')).toEqual([]);
   });
+});
 
-  it('should list nothing while ENTITIES_WORKFLOW is disabled', async () => {
-    vi.mocked(isFeatureEnabled).mockReturnValue(false);
+describe('attachWorkflowStatusIds', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
 
-    expect(await getWorkflowStatuses(mockContext, mockUser, 'Report')).toEqual([]);
+  it('sets the mapped Status id on published states and null on new ones', async () => {
+    vi.mocked(fullEntitiesList).mockResolvedValue([
+      { entity_type: 'Status', type: 'Case-Incident', scope: 'GLOBAL', template_id: 'tpl-a', id: 'status-a', order: 1 },
+    ] as any);
+    const definition = {
+      initialState: 'tpl-a',
+      states: [{ statusId: 'tpl-a' }, { statusId: 'tpl-new' }],
+      transitions: [],
+      published: true,
+    } as any;
+
+    const result = await attachWorkflowStatusIds(mockContext, mockUser, 'Case-Incident', definition);
+
+    expect(result.states).toEqual([
+      { statusId: 'tpl-a', workflowStatusId: 'status-a' },
+      { statusId: 'tpl-new', workflowStatusId: null },
+    ]);
+    expect(fullEntitiesList).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.anything(),
+      ['Status'],
+      expect.objectContaining({ filters: expect.objectContaining({ filters: expect.arrayContaining([{ key: ['type'], values: ['Case-Incident'] }]) }) }),
+    );
+  });
+
+  it('ignores a Status marked for deletion, so a state re-added in the draft shows no id', async () => {
+    vi.mocked(fullEntitiesList).mockResolvedValue([
+      { entity_type: 'Status', type: 'Case-Incident', scope: 'GLOBAL', template_id: 'tpl-a', id: 'status-a', order: 1, to_be_deleted_at: '2026-11-13T10:00:00.000Z' },
+      { entity_type: 'Status', type: 'Case-Incident', scope: 'GLOBAL', template_id: 'tpl-b', id: 'status-b', order: 2, to_be_deleted_at: null },
+    ] as any);
+    const definition = {
+      initialState: 'tpl-a',
+      states: [{ statusId: 'tpl-a' }, { statusId: 'tpl-b' }],
+      transitions: [],
+      published: true,
+    } as any;
+
+    const result = await attachWorkflowStatusIds(mockContext, mockUser, 'Case-Incident', definition);
+
+    expect(result.states).toEqual([
+      { statusId: 'tpl-a', workflowStatusId: null },
+      { statusId: 'tpl-b', workflowStatusId: 'status-b' },
+    ]);
+  });
+
+  it('ignores a Status of another scope or another type with the same template', async () => {
+    vi.mocked(fullEntitiesList).mockResolvedValue([
+      { entity_type: 'Status', type: 'Case-Incident', scope: 'REQUEST_ACCESS', template_id: 'tpl-a', id: 'status-other-scope', order: 1 },
+      { entity_type: 'Status', type: 'Report', scope: 'GLOBAL', template_id: 'tpl-a', id: 'status-other-type', order: 2 },
+    ] as any);
+    const definition = { initialState: 'tpl-a', states: [{ statusId: 'tpl-a' }], transitions: [], published: true } as any;
+
+    const result = await attachWorkflowStatusIds(mockContext, mockUser, 'Case-Incident', definition);
+
+    expect(result.states).toEqual([{ statusId: 'tpl-a', workflowStatusId: null }]);
+  });
+
+  it('returns no states and does not query the Statuses when the definition has no states', async () => {
+    const definition = { initialState: '*', states: [], transitions: [], published: false } as any;
+
+    const result = await attachWorkflowStatusIds(mockContext, mockUser, 'Case-Incident', definition);
+
+    expect(result.states).toEqual([]);
+    expect(fullEntitiesList).not.toHaveBeenCalled();
   });
 });
 
@@ -6195,12 +6606,14 @@ describe('migrateWorkflowFromStatuses', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(storeLoadById).mockReset();
+    vi.mocked(findByType).mockReset();
+    vi.mocked(createEntity).mockReset();
     (fullEntitiesList as any).mockResolvedValue(legacyStatuses);
     (storeLoadByIds as any).mockResolvedValue(templates);
     const createdVersion = { id: 'v1', timestamp: '2024-01-01T00:00:00Z', createdBy: 'user-1', content: '{}', validation_errors: [] };
     (createEntity as any).mockResolvedValue({ id: 'workflow-id', draft_version: createdVersion, all_versions: [createdVersion] });
     (updateAttribute as any).mockResolvedValue({ element: { id: 'entity-setting-id', workflow_id: 'workflow-id' } });
-    vi.mocked(isFeatureEnabled).mockReturnValue(true);
     vi.mocked(lockResources).mockResolvedValue({ unlock: vi.fn() } as any);
   });
 
@@ -6240,43 +6653,118 @@ describe('migrateWorkflowFromStatuses', () => {
     expect(updateAttribute).not.toHaveBeenCalled();
   });
 
-  it('refuses to publish while the ENTITIES_WORKFLOW feature is disabled, before taking any lock', async () => {
-    (findByType as any).mockResolvedValue({ id: 'entity-setting-id' });
-    vi.mocked(isFeatureEnabled).mockReturnValueOnce(false);
-
-    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true)).rejects.toThrow('ENTITIES_WORKFLOW feature is disabled');
-    expect(lockResources).not.toHaveBeenCalled();
-    expect(createEntity).not.toHaveBeenCalled();
-  });
-
   it('rejects DraftWorkspace before reading any data', async () => {
     await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'DraftWorkspace', false)).rejects.toThrow('DraftWorkspace statuses cannot be migrated');
     expect(findByType).not.toHaveBeenCalled();
   });
 
-  it('holds a per-type migration lock from the existence check to the end, and releases it on failure', async () => {
+  it.each(['stix-core-relationship', 'stix-sighting-relationship'])('rejects the abstract relationship setting %s before reading any data', async (entityType) => {
+    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, entityType, true)).rejects.toThrow('statuses cannot be migrated');
+    expect(findByType).not.toHaveBeenCalled();
+    expect(createEntity).not.toHaveBeenCalled();
+  });
+
+  // A store that reads back what was written, as the real one does: the rollback compares the stored
+  // draft with the one the migration saved, whose id is generated. `failPublish`: the write of the
+  // published version fails before it lands, or lands and the publish fails after it.
+  const mockStore = ({ setting = {}, workflow, failPublish }: { setting?: object; workflow?: { id: string }; failPublish?: 'before-write' | 'after-write' } = {}) => {
+    const state: { setting: any; workflows: Record<string, any> } = {
+      setting: { id: 'entity-setting-id', ...setting },
+      workflows: workflow ? { [workflow.id]: { ...workflow } } : {},
+    };
+    (findByType as any).mockImplementation(async () => ({ ...state.setting }));
+    (storeLoadById as any).mockImplementation(async (_context: unknown, _user: unknown, id: string) => (state.workflows[id] ? { ...state.workflows[id] } : undefined));
+    (createEntity as any).mockImplementation(async (_context: unknown, _user: unknown, input: object) => {
+      state.workflows['workflow-id'] = { id: 'workflow-id', ...input };
+      return { ...state.workflows['workflow-id'] };
+    });
+    (updateAttribute as any).mockImplementation(async (_context: unknown, _user: unknown, id: string, _type: string, inputs: any[]) => {
+      const target = id === state.setting.id ? state.setting : state.workflows[id];
+      if (!target) return { element: { id } };
+      const publishes = inputs.some((input) => input.key === 'published_version');
+      if (publishes && failPublish === 'before-write') throw new Error('publish write failed');
+      inputs.forEach((input) => {
+        target[input.key] = input.key === 'all_versions' ? input.value : (input.value[0] ?? null);
+      });
+      if (publishes && failPublish === 'after-write') throw new Error('failed after the publish write');
+      return { element: { ...target } };
+    });
+    return state;
+  };
+  const oldVersion = { id: 'old', timestamp: '2024-01-01T00:00:00Z', createdBy: 'user-1', content: '{"initialState":"x","states":[],"transitions":[]}', validation_errors: [] };
+
+  it('holds the workflow status lock of the entity type for the save, the publish and the rollback, and releases it', async () => {
     const unlock = vi.fn();
     vi.mocked(lockResources).mockResolvedValueOnce({ unlock } as any);
-    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'existing-workflow' });
+    mockStore({ failPublish: 'before-write' });
 
-    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', false)).rejects.toThrow('already has a workflow');
+    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true)).rejects.toThrow('publish write failed');
 
-    expect(lockResources).toHaveBeenCalledWith(['workflow-migrate:Grouping']);
+    // Taken once: the save and the publish run under the migration's lock instead of taking it again
+    expect(lockResources).toHaveBeenCalledExactlyOnceWith(['workflow-status-lifecycle:Grouping']);
     expect(unlock).toHaveBeenCalledOnce();
   });
 
   it('removes the workflow it created when the publish fails, so a retry needs no overwrite', async () => {
-    (findByType as any)
-      .mockResolvedValueOnce({ id: 'entity-setting-id' })
-      .mockResolvedValueOnce({ id: 'entity-setting-id' })
-      .mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
-    // No draft version on the stored workflow: publishWorkflowDefinition throws after the save.
-    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id' });
+    const state = mockStore({ failPublish: 'before-write' });
 
-    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true)).rejects.toThrow('No draft version to publish');
+    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true)).rejects.toThrow('publish write failed');
 
-    expect(updateAttribute).toHaveBeenCalledWith(mockContext, mockUser, 'entity-setting-id', 'EntitySetting', [{ key: 'workflow_id', value: [null] }]);
+    expect(state.setting.workflow_id).toBeNull();
     expect(deleteElementById).toHaveBeenCalledWith(mockContext, mockUser, 'workflow-id', 'WorkflowDefinition');
+  });
+
+  it('removes the workflow it created in place of a missing linked one when the publish fails', async () => {
+    const state = mockStore({ setting: { workflow_id: 'missing-workflow' }, failPublish: 'before-write' });
+
+    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true, true)).rejects.toThrow('publish write failed');
+
+    expect(state.setting.workflow_id).toBeNull();
+    expect(deleteElementById).toHaveBeenCalledWith(mockContext, mockUser, 'workflow-id', 'WorkflowDefinition');
+  });
+
+  it('restores the overwritten draft and history when the publish of an overwrite fails', async () => {
+    const state = mockStore({ setting: { workflow_id: 'workflow-id' }, workflow: { id: 'workflow-id', name: 'Old', draft_version: oldVersion, all_versions: [oldVersion] } as any, failPublish: 'before-write' });
+
+    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true, true)).rejects.toThrow('publish write failed');
+
+    expect(state.workflows['workflow-id']).toMatchObject({ name: 'Old', draft_version: oldVersion, all_versions: [oldVersion] });
+    expect(deleteElementById).not.toHaveBeenCalled();
+  });
+
+  it('clears the draft again when the overwritten workflow had none', async () => {
+    mockStore({ setting: { workflow_id: 'workflow-id' }, workflow: { id: 'workflow-id', name: 'Old', all_versions: [oldVersion] } as any, failPublish: 'before-write' });
+
+    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true, true)).rejects.toThrow('publish write failed');
+
+    expect(updateAttribute).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), 'workflow-id', 'WorkflowDefinition', [
+      { key: 'draft_version', value: [] },
+      { key: 'all_versions', value: [oldVersion] },
+      { key: 'name', value: ['Old'] },
+    ]);
+  });
+
+  it.each([
+    ['it created', {}, false],
+    ['it overwrote', { setting: { workflow_id: 'workflow-id' }, workflow: { id: 'workflow-id', name: 'Old', draft_version: oldVersion, all_versions: [oldVersion] } }, true],
+  ])('leaves the workflow %s live when the publish fails after writing it', async (_case, store, overwrite) => {
+    const state = mockStore({ ...store, failPublish: 'after-write' } as any);
+
+    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true, overwrite)).rejects.toThrow('failed after the publish write');
+
+    expect(state.setting.workflow_id).toBe('workflow-id');
+    expect(state.workflows['workflow-id'].published_version).toBeTruthy();
+    expect(state.workflows['workflow-id'].name).not.toBe('Old');
+    expect(deleteElementById).not.toHaveBeenCalled();
+  });
+
+  it('logs a rollback that fails and rethrows the publish error', async () => {
+    mockStore({ failPublish: 'before-write' });
+    vi.mocked(deleteElementById).mockRejectedValueOnce(new Error('delete failed'));
+
+    await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Grouping', true)).rejects.toThrow('publish write failed');
+
+    expect(logApp.error).toHaveBeenCalledWith('Failed to roll back a workflow migration whose publish failed', expect.objectContaining({ entityType: 'Grouping' }));
   });
 
   it('throws when there are no GLOBAL legacy statuses', async () => {
@@ -6519,15 +7007,13 @@ describe('migrateWorkflowFromStatuses', () => {
     });
 
     it('removes only the request access definition it created when the publish fails', async () => {
-      (findByType as any)
-        .mockResolvedValueOnce(rfiSetting)
-        .mockResolvedValueOnce(rfiSetting)
-        .mockResolvedValue({ ...rfiSetting, request_access_workflow: { ...requestAccessConfiguration, workflow_definition_id: 'workflow-id' } });
-      (storeLoadById as any).mockResolvedValue({ id: 'workflow-id' });
+      // Fails before any write: with these fixtures the publish's outcome check refuses the migrated draft
+      const state = mockStore({ setting: rfiSetting });
 
-      await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Case-Rfi', true, false, StatusScope.RequestAccess)).rejects.toThrow('No draft version to publish');
+      await expect(migrateWorkflowFromStatuses(mockContext, mockUser, 'Case-Rfi', true, false, StatusScope.RequestAccess)).rejects.toThrow('Cannot publish workflow with validation errors');
 
-      expect(updateAttribute).toHaveBeenCalledWith(mockContext, mockUser, 'entity-setting-id', 'EntitySetting', [{ key: 'request_access_workflow', value: [requestAccessConfiguration] }]);
+      expect(state.setting.request_access_workflow).toEqual(requestAccessConfiguration);
+      expect(state.setting.workflow_id).toBe('global-def');
       expect(deleteElementById).toHaveBeenCalledWith(mockContext, mockUser, 'workflow-id', 'WorkflowDefinition');
       expect(telemetryManager.addWorkflowRequestAccessMigrationCount).not.toHaveBeenCalled();
     });
@@ -6626,28 +7112,6 @@ describe('scope-aware workflow definitions', () => {
     it('accepts Global on any type', () => {
       expect(() => assertScopeAllowed('Report', StatusScope.Global)).not.toThrow();
       expect(() => assertScopeAllowed('Case-Rfi', StatusScope.Global)).not.toThrow();
-    });
-
-    it('rejects a non-Global scope while ENTITIES_WORKFLOW is disabled, so the legacy request flow keeps its statuses', () => {
-      vi.mocked(isFeatureEnabled).mockReturnValue(false);
-      try {
-        expect(() => assertScopeAllowed('Case-Rfi', StatusScope.RequestAccess)).toThrow('Workflow scope is not available while the ENTITIES_WORKFLOW feature is disabled');
-        expect(() => assertScopeAllowed('Case-Rfi', StatusScope.Global)).not.toThrow();
-        expect(() => assertScopeAllowed('DraftWorkspace', StatusScope.Global)).not.toThrow();
-      } finally {
-        vi.mocked(isFeatureEnabled).mockReturnValue(true);
-      }
-    });
-
-    it('refuses to save or publish a request access workflow while ENTITIES_WORKFLOW is disabled', async () => {
-      vi.mocked(isFeatureEnabled).mockReturnValue(false);
-      try {
-        const refusal = 'Workflow scope is not available while the ENTITIES_WORKFLOW feature is disabled';
-        await expect(setWorkflowDefinition(mockContext, mockUser, 'Case-Rfi', '{}', StatusScope.RequestAccess)).rejects.toThrow(refusal);
-        await expect(publishWorkflowDefinition(mockContext, mockUser, 'Case-Rfi', StatusScope.RequestAccess)).rejects.toThrow(refusal);
-      } finally {
-        vi.mocked(isFeatureEnabled).mockReturnValue(true);
-      }
     });
   });
 
@@ -6770,6 +7234,26 @@ describe('scope-aware workflow definitions', () => {
       await deleteWorkflowDefinition(mockContext, mockUser, 'Case-Rfi');
 
       expect(updateAttribute).toHaveBeenCalledWith(mockContext, mockUser, 'entity-setting-id', 'EntitySetting', [{ key: 'workflow_id', value: [null] }]);
+      expect(elRawUpdateByQuery).not.toHaveBeenCalled();
+    });
+
+    it('clears the projected status of drafts when the DraftWorkspace workflow is deleted', async () => {
+      (findByType as any).mockResolvedValue(globalOnlySetting);
+      (updateAttribute as any).mockResolvedValue({ element: { id: 'entity-setting-id' } });
+
+      await deleteWorkflowDefinition(mockContext, mockUser, 'DraftWorkspace');
+
+      expect(elRawUpdateByQuery).toHaveBeenCalledTimes(1);
+      const [{ body }] = (elRawUpdateByQuery as any).mock.calls[0];
+      expect(body.script.source).toContain('remove(\'x_opencti_workflow_id\')');
+    });
+
+    it('still deletes the DraftWorkspace workflow when clearing draft statuses fails', async () => {
+      (findByType as any).mockResolvedValue(globalOnlySetting);
+      (updateAttribute as any).mockResolvedValue({ element: { id: 'entity-setting-id' } });
+      (elRawUpdateByQuery as any).mockRejectedValueOnce(new Error('es down'));
+
+      await expect(deleteWorkflowDefinition(mockContext, mockUser, 'DraftWorkspace')).resolves.toBeDefined();
     });
   });
 
@@ -7150,7 +7634,7 @@ describe('Instance scope as the single source of truth', () => {
     __resetReadRepairRateLimitForTest();
     (booleanConf as any).mockReturnValue(false);
     (findStatusesByType as any).mockResolvedValue(statuses);
-    (getEntitiesListFromCache as any).mockResolvedValue(statuses);
+    mockCacheContent(statuses);
     (loadEntity as any).mockResolvedValue(null);
     (createEntity as any).mockResolvedValue({ id: 'instance-id', internal_id: 'instance-id' });
     (createRelation as any).mockResolvedValue({});
@@ -7211,7 +7695,7 @@ describe('Instance scope as the single source of truth', () => {
 
   it('creates the instance with the scope that resolved the definition, even when the status maps to no state', async () => {
     (findByType as any).mockResolvedValue(bothDefinitions);
-    (getEntitiesListFromCache as any).mockResolvedValue([status('ra-unmapped', 'unmapped', StatusScope.RequestAccess)]);
+    mockCacheContent([status('ra-unmapped', 'unmapped', StatusScope.RequestAccess)]);
 
     await initializeEntityWorkflow(mockContext, mockUser, { ...rfi, x_opencti_workflow_id: 'ra-unmapped' });
 
@@ -7332,7 +7816,7 @@ describe('Instance scope as the single source of truth', () => {
         return Promise.resolve(null);
       });
       const reviewStatuses = [...statuses, status('global-review', 'review', StatusScope.Global), status('ra-review', 'review', StatusScope.RequestAccess)];
-      (getEntitiesListFromCache as any).mockResolvedValue(reviewStatuses);
+      mockCacheContent(reviewStatuses);
       (findStatusesByType as any).mockResolvedValue(reviewStatuses);
     };
 
@@ -8021,13 +8505,11 @@ describe('assertExternalStatusWriteAllowed', () => {
       await expect(assertExternalRequestAccessCreateAllowed(mockContext, mockUser, 'Case-Rfi', forged)).rejects.toThrow(refusal);
     });
 
-    it('lets the request access form, a plain RFI, another type, the legacy flow or a disabled feature create', async () => {
+    it('lets the request access form, a plain RFI, another type or the legacy flow create', async () => {
       const record = JSON.stringify({ entities: ['malware-1'], members: ['org-1'], status: 'NEW' });
       await expect(assertExternalRequestAccessCreateAllowed(mockContext, SYSTEM_USER, 'Case-Rfi', record)).resolves.toBeUndefined();
       await expect(assertExternalRequestAccessCreateAllowed(mockContext, mockUser, 'Case-Rfi', undefined)).resolves.toBeUndefined();
       await expect(assertExternalRequestAccessCreateAllowed(mockContext, mockUser, 'Report', record)).resolves.toBeUndefined();
-      vi.mocked(isFeatureEnabled).mockReturnValueOnce(false);
-      await expect(assertExternalRequestAccessCreateAllowed(mockContext, mockUser, 'Case-Rfi', record)).resolves.toBeUndefined();
       (findByType as any).mockResolvedValue({ id: 'setting-id' });
       await expect(assertExternalRequestAccessCreateAllowed(mockContext, mockUser, 'Case-Rfi', record)).resolves.toBeUndefined();
     });
@@ -8097,5 +8579,263 @@ describe('assertExternalStatusWriteAllowed', () => {
     expect(findByType).not.toHaveBeenCalled();
     expect(loadEntity).not.toHaveBeenCalled();
     expect(getEntitiesListFromCache).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Draft guard: entity workflows are read-only inside a draft
+// ---------------------------------------------------------------------------
+
+describe('Workflow mutations inside a draft', () => {
+  const bypassUser = { id: 'admin', capabilities: [{ name: 'BYPASS' }] } as any;
+  const definition = JSON.stringify({
+    initialState: 'draft',
+    states: [{ statusId: 'draft' }, { statusId: 'reviewing' }],
+    transitions: [{ from: 'draft', to: 'reviewing', event: 'submit' }],
+  });
+  const mockStore = (entity: any) => {
+    (storeLoadById as any).mockImplementation((_ctx: any, _user: any, id: string) => {
+      if (id === entity.id) return Promise.resolve(entity);
+      if (id === 'workflow-def-id') return Promise.resolve({ id: 'workflow-def-id', name: 'Test Workflow', published_version: { id: 'v1', content: definition, validation_errors: [] } });
+      return Promise.resolve(null);
+    });
+    (findByType as any).mockResolvedValue({ id: 'setting-id', workflow_id: 'workflow-def-id' });
+    (loadEntity as any).mockResolvedValue({ id: 'inst-id', internal_id: 'inst-id', currentState: 'draft', history: '[]' });
+  };
+  const incident = { id: 'entity-id', internal_id: 'entity-id', entity_type: 'Incident' };
+  const draftWorkspace = { id: 'draft-id', internal_id: 'draft-id', entity_type: 'DraftWorkspace' };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(lockResources).mockResolvedValue({ unlock: vi.fn() });
+    vi.mocked(getDraftContext).mockReturnValue('draft-id');
+  });
+
+  afterEach(() => {
+    vi.mocked(getDraftContext).mockReturnValue(undefined);
+  });
+
+  it('refuses triggerWorkflowEvent on an entity', async () => {
+    mockStore(incident);
+
+    await expect(triggerWorkflowEvent(mockContext, bypassUser, 'entity-id', 'submit'))
+      .rejects.toThrow('Workflow transitions cannot be applied to an entity while in a draft');
+    expect(updateAttribute).not.toHaveBeenCalled();
+    expect(lockResources).not.toHaveBeenCalled();
+  });
+
+  it('refuses setWorkflowStatus on an entity, even for a bypass user', async () => {
+    mockStore(incident);
+
+    await expect(setWorkflowStatus(mockContext, bypassUser, 'entity-id', 'status-reviewing', false))
+      .rejects.toThrow('Workflow transitions cannot be applied to an entity while in a draft');
+    expect(lockResources).not.toHaveBeenCalled();
+  });
+
+  it('refuses clearWorkflowPendingState on an entity', async () => {
+    mockStore(incident);
+
+    await expect(clearWorkflowPendingState(mockContext, bypassUser, 'entity-id'))
+      .rejects.toThrow('Workflow transitions cannot be applied to an entity while in a draft');
+    expect(lockResources).not.toHaveBeenCalled();
+  });
+
+  it('lists no allowed transition for an entity', async () => {
+    mockStore(incident);
+
+    const transitions = await getAllowedTransitions(mockContext, bypassUser, 'entity-id');
+
+    expect(transitions).toEqual([]);
+    // Refused before the workflow config is read, not because of a missing definition
+    expect(findByType).not.toHaveBeenCalled();
+  });
+
+  it('lists the allowed transitions of the same entity outside a draft', async () => {
+    mockStore(incident);
+    vi.mocked(getDraftContext).mockReturnValue(undefined);
+
+    const transitions = await getAllowedTransitions(mockContext, bypassUser, 'entity-id');
+
+    expect(transitions.length).toBeGreaterThan(0);
+  });
+
+  it('lists no mass transition for an entity type', async () => {
+    mockStore(incident);
+
+    const transitions = await getMassWorkflowTransitions(mockContext, bypassUser, 'Incident', { entityIds: ['entity-id'] });
+
+    expect(transitions).toEqual([]);
+    expect(findByType).not.toHaveBeenCalled();
+  });
+
+  it('still runs the transition of a draft workspace', async () => {
+    mockStore(draftWorkspace);
+
+    await expect(triggerWorkflowEvent(mockContext, bypassUser, 'draft-id', 'submit')).resolves.toBeDefined();
+
+    expect(lockResources).toHaveBeenCalledWith(['workflow-mutation-draft-id']);
+    expect(updateAttribute).toHaveBeenCalled();
+  });
+});
+
+// ===========================================================================
+// getWorkflowTransitions — transitions blocked by a knowledge condition
+// ===========================================================================
+
+describe('getWorkflowTransitions – blocked transitions', () => {
+  const assigneeConditions = {
+    mode: 'and',
+    filters: [{ key: ['objectAssignee'], values: ['@me'], operator: 'eq', mode: 'or' }],
+    filterGroups: [],
+  };
+  // Fails for real, passes when knowledge conditions are assumed met: the user is in the audience, the entity data is missing
+  const knowledgeOnlyCondition = (ctx: any) => Promise.resolve(!!ctx.assumeKnowledgeConditionsMet);
+
+  const setup = (transitions: any[], instance: any = { id: 'instance-id', internal_id: 'instance-id', currentState: 'draft', history: '[]' }) => {
+    vi.mocked(WorkflowFactory.createDefinition).mockImplementation((() => ({
+      getInitialState: () => 'draft',
+      hasState: () => true,
+      getTransitions: (fromState: string) => (fromState === 'draft' ? transitions : []),
+    })) as any);
+    (storeLoadById as any).mockImplementation((_ctx: any, _user: any, id: string) => {
+      if (id === 'entity-id') return Promise.resolve({ id: 'entity-id', internal_id: 'entity-id', entity_type: 'Incident' });
+      if (id === 'workflow-def-id') return Promise.resolve({ id: 'workflow-def-id', name: 'Test Workflow', published_version: { id: 'v1', content: '{}', timestamp: '', createdBy: '', validation_errors: [] } });
+      return Promise.resolve(null);
+    });
+    (findByType as any).mockResolvedValue({ id: 'setting-id', workflow_id: 'workflow-def-id' });
+    (loadEntity as any).mockResolvedValue(instance);
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(findStatusesByType).mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.mocked(WorkflowFactory.createDefinition).mockReset();
+  });
+
+  it('classifies a transition failing only knowledge conditions as blocked', async () => {
+    setup([{ event: 'review', to: 'reviewed', actionTypes: [], conditions: [knowledgeOnlyCondition], conditionFilters: assigneeConditions }]);
+
+    const { allowed, blocked } = await getWorkflowTransitions(mockContext, mockUser, 'entity-id');
+
+    expect(allowed).toEqual([]);
+    expect(blocked).toHaveLength(1);
+    expect(blocked[0].event).toBe('review');
+    expect(JSON.parse(blocked[0].blockingConditions as string)).toEqual(assigneeConditions);
+    expect(await getAllowedTransitions(mockContext, mockUser, 'entity-id')).toEqual([]);
+  });
+
+  it('states only the knowledge conditions that can still open the transition for this user', async () => {
+    const otherUserBranch = {
+      mode: 'and',
+      filters: [{ key: ['workflow_user'], values: ['another-user'], operator: 'eq', mode: 'or' }, { key: ['objectLabel'], values: ['label-a'], operator: 'eq', mode: 'or' }],
+      filterGroups: [],
+    };
+    const conditionFilters = { mode: 'or', filters: assigneeConditions.filters, filterGroups: [otherUserBranch] };
+    setup([{ event: 'review', to: 'reviewed', actionTypes: [], conditions: [knowledgeOnlyCondition], conditionFilters }]);
+
+    const { blocked } = await getWorkflowTransitions(mockContext, mockUser, 'entity-id');
+
+    expect(JSON.parse(blocked[0].blockingConditions as string)).toEqual({ mode: 'or', filters: assigneeConditions.filters, filterGroups: [] });
+  });
+
+  it('hides a transition failing audience conditions', async () => {
+    setup([{ event: 'review', to: 'reviewed', actionTypes: [], conditions: [() => Promise.resolve(false)], conditionFilters: assigneeConditions }]);
+
+    const { allowed, blocked } = await getWorkflowTransitions(mockContext, mockUser, 'entity-id');
+
+    expect(allowed).toEqual([]);
+    expect(blocked).toEqual([]);
+  });
+
+  it('allows a transition without conditions', async () => {
+    setup([{ event: 'review', to: 'reviewed', actionTypes: [], conditions: [], conditionFilters: null }]);
+
+    const { allowed, blocked } = await getWorkflowTransitions(mockContext, mockUser, 'entity-id');
+
+    expect(allowed.map((t) => t.event)).toEqual(['review']);
+    expect(blocked).toEqual([]);
+  });
+
+  it('returns no blocked transition when the instance is completed', async () => {
+    setup(
+      [{ event: 'review', to: 'reviewed', actionTypes: [], conditions: [knowledgeOnlyCondition], conditionFilters: assigneeConditions }],
+      { id: 'instance-id', internal_id: 'instance-id', currentState: 'draft', history: '[]', completed: true },
+    );
+
+    const { allowed, blocked } = await getWorkflowTransitions(mockContext, mockUser, 'entity-id');
+
+    expect(allowed).toEqual([]);
+    expect(blocked).toEqual([]);
+  });
+
+  it('getWorkflowInstance exposes blockedTransitions', async () => {
+    setup([{ event: 'review', to: 'reviewed', actionTypes: [], conditions: [knowledgeOnlyCondition], conditionFilters: assigneeConditions }]);
+
+    const instance = await getWorkflowInstance(mockContext, mockUser, 'entity-id');
+
+    expect(instance.allowedTransitions).toEqual([]);
+    expect(instance.blockedTransitions.map((t: any) => t.event)).toEqual(['review']);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// hasOnlyDefaultLegacyStatuses
+// ---------------------------------------------------------------------------
+
+describe('hasOnlyDefaultLegacyStatuses', () => {
+  const SEEDED = ['NEW', 'IN_PROGRESS', 'ANALYZED', 'CLOSED'];
+  const status = (name: string, order: number, extra: Record<string, unknown> = {}) => (
+    { id: `status-${name}`, type: 'Report', scope: StatusScope.Global, template_id: `template-${name}`, order, ...extra }
+  );
+  const givenStatuses = (statuses: any[], names: Record<string, string> = {}) => {
+    vi.mocked(fullEntitiesList).mockResolvedValue(statuses as any);
+    vi.mocked(storeLoadByIds).mockImplementation((async (_ctx: any, _user: any, ids: string[]) => ids.map((id) => (
+      { id, name: names[id] ?? id.replace('template-', '') }
+    ))) as any);
+  };
+
+  beforeEach(() => {
+    vi.mocked(fullEntitiesList).mockReset();
+    vi.mocked(storeLoadByIds).mockReset();
+  });
+
+  it('is true for the 4 seeded Report statuses, whatever order they are listed in', async () => {
+    givenStatuses(SEEDED.map((name, index) => status(name, index + 1)).reverse());
+    expect(await hasOnlyDefaultLegacyStatuses(mockContext, mockUser, 'Report')).toBe(true);
+  });
+
+  it('is false for another type, without reading its statuses', async () => {
+    expect(await hasOnlyDefaultLegacyStatuses(mockContext, mockUser, 'Grouping')).toBe(false);
+    expect(fullEntitiesList).not.toHaveBeenCalled();
+  });
+
+  it('is false once a status is added', async () => {
+    givenStatuses([...SEEDED.map((name, index) => status(name, index + 1)), status('PENDING', 5)]);
+    expect(await hasOnlyDefaultLegacyStatuses(mockContext, mockUser, 'Report')).toBe(false);
+  });
+
+  it('is false once a status is removed or marked for deletion', async () => {
+    givenStatuses(SEEDED.slice(0, 3).map((name, index) => status(name, index + 1)));
+    expect(await hasOnlyDefaultLegacyStatuses(mockContext, mockUser, 'Report')).toBe(false);
+    givenStatuses(SEEDED.map((name, index) => status(name, index + 1, index === 3 ? { to_be_deleted_at: new Date() } : {})));
+    expect(await hasOnlyDefaultLegacyStatuses(mockContext, mockUser, 'Report')).toBe(false);
+  });
+
+  it('is false once the statuses are reordered', async () => {
+    givenStatuses([status('NEW', 1), status('IN_PROGRESS', 3), status('ANALYZED', 2), status('CLOSED', 4)]);
+    expect(await hasOnlyDefaultLegacyStatuses(mockContext, mockUser, 'Report')).toBe(false);
+  });
+
+  it('is false once a status points at another template', async () => {
+    givenStatuses(SEEDED.map((name, index) => status(name, index + 1)), { 'template-ANALYZED': 'TO_BE_QUALIFIED' });
+    expect(await hasOnlyDefaultLegacyStatuses(mockContext, mockUser, 'Report')).toBe(false);
+  });
+
+  it('ignores the statuses of another scope', async () => {
+    givenStatuses([...SEEDED.map((name, index) => status(name, index + 1)), status('APPROVED', 1, { scope: StatusScope.RequestAccess })]);
+    expect(await hasOnlyDefaultLegacyStatuses(mockContext, mockUser, 'Report')).toBe(true);
   });
 });

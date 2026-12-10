@@ -23,6 +23,7 @@ import { FieldOption } from '../../../../utils/field';
 import { DeferredCreationContext, FORM_UNCREATABLE_TYPES, useDeferredCreation } from '../../../../utils/hooks/useDeferredCreation';
 import { Checkbox } from '@filigran/design-system';
 import { buildPendingOptions, PendingCreationOption } from './pendingOptions';
+import { CreationFeedbackContext } from '../../../../utils/hooks/useCreationFeedback';
 
 export const stixCoreObjectsFieldSearchQuery = graphql`
   query StixCoreObjectsFieldSearchQuery($search: String, $types: [String]) {
@@ -33,6 +34,9 @@ export const stixCoreObjectsFieldSearchQuery = graphql`
           entity_type
           parent_types
           created_at
+          representative {
+            main
+          }
           createdBy {
             ... on Identity {
               id
@@ -239,12 +243,12 @@ interface StixCoreObjectsFieldProps {
 
 interface CreatedEntity {
   id: string;
-  name?: string;
-  observable_value?: string;
+  name?: string | null;
+  observable_value?: string | null;
   entity_type: string;
   representative?: {
-    main?: string;
-  };
+    main?: string | null;
+  } | null;
 }
 
 const StixCoreObjectsField: FunctionComponent<StixCoreObjectsFieldProps> = ({
@@ -702,73 +706,75 @@ const StixCoreObjectsField: FunctionComponent<StixCoreObjectsFieldProps> = ({
         isOptionEqualToValue={(option: StixCoreObjectOption, value: FieldOption) => option.value === value.value}
       />
 
-      <DeferredCreationContext.Provider value={deferredContextValue}>
-        <StixDomainObjectCreation
-          display={true}
-          open={openSDOCreation}
-          handleClose={() => {
-            // Deferred path: mutation was intercepted, input was captured
-            if (applyDeferredCapture()) {
-              setOpenSDOCreation(false);
-              setCreateEntityType(null);
-              setValueBeforeCreate(null);
-              return;
-            }
-            if (entityCreatedSuccessfully.current) {
-              setOpenSDOCreation(false);
-              setCreateEntityType(null);
-              setValueBeforeCreate(null);
-              return;
-            }
-            setOpenSDOCreation(false);
-            setCreateEntityType(null);
-            if (valueBeforeCreate !== null) {
-              setFieldValue(name, valueBeforeCreate);
-            }
-            setValueBeforeCreate(null);
-          }}
-          speeddial={true}
-          stixDomainObjectTypes={createEntityType ? [createEntityType] : (types ?? undefined)}
-          inputValue={currentSearchTerm}
-          creationCallback={handleSDOEntityCreated}
-          confidence={undefined}
-          defaultCreatedBy={undefined}
-          defaultMarkingDefinitions={undefined}
-          paginationKey={undefined}
-          paginationOptions={undefined}
-          onCompleted={undefined}
-          isFromBulkRelation={false}
-        />
-
-        {openSCOCreation && (
-          <StixCyberObservableCreation
+      {/* Not the creation of the surrounding form: e.g. in a container's add panel, the objects created here are not added to the */}
+      {/* container, so their bulk creation is not the panel's one (no line from the panel, success messages shown) */}
+      <CreationFeedbackContext.Provider value={{}}>
+        <DeferredCreationContext.Provider value={deferredContextValue}>
+          <StixDomainObjectCreation
             display={true}
-            open={openSCOCreation}
+            open={openSDOCreation}
             handleClose={() => {
-              if (entityCreatedSuccessfully.current) {
-                setOpenSCOCreation(false);
+              // Deferred path: mutation was intercepted, input was captured
+              if (applyDeferredCapture()) {
+                setOpenSDOCreation(false);
                 setCreateEntityType(null);
                 setValueBeforeCreate(null);
                 return;
               }
-              setOpenSCOCreation(false);
+              if (entityCreatedSuccessfully.current) {
+                setOpenSDOCreation(false);
+                setCreateEntityType(null);
+                setValueBeforeCreate(null);
+                return;
+              }
+              setOpenSDOCreation(false);
               setCreateEntityType(null);
               if (valueBeforeCreate !== null) {
                 setFieldValue(name, valueBeforeCreate);
               }
               setValueBeforeCreate(null);
             }}
-            contextual={true}
             speeddial={true}
-            type={createEntityType ?? undefined}
+            stixDomainObjectTypes={createEntityType ? [createEntityType] : (types ?? undefined)}
             inputValue={currentSearchTerm}
-            // eslint-disable-next-line @typescript-eslint/ban-ts-comment
-            // @ts-ignore JSX component without proper TypeScript types
-            stixCyberObservableTypes={types || undefined}
-            onCompleted={handleSCOEntityCreated}
+            creationCallback={handleSDOEntityCreated}
+            confidence={undefined}
+            defaultCreatedBy={undefined}
+            defaultMarkingDefinitions={undefined}
+            paginationKey={undefined}
+            paginationOptions={undefined}
+            onCompleted={undefined}
+            isFromBulkRelation={false}
           />
-        )}
-      </DeferredCreationContext.Provider>
+
+          {openSCOCreation && (
+            <StixCyberObservableCreation
+              display={true}
+              open={openSCOCreation}
+              handleClose={() => {
+                if (entityCreatedSuccessfully.current) {
+                  setOpenSCOCreation(false);
+                  setCreateEntityType(null);
+                  setValueBeforeCreate(null);
+                  return;
+                }
+                setOpenSCOCreation(false);
+                setCreateEntityType(null);
+                if (valueBeforeCreate !== null) {
+                  setFieldValue(name, valueBeforeCreate);
+                }
+                setValueBeforeCreate(null);
+              }}
+              contextual={true}
+              speeddial={true}
+              type={createEntityType ?? undefined}
+              inputValue={currentSearchTerm}
+              stixCyberObservableTypes={types || undefined}
+              onCompleted={handleSCOEntityCreated}
+            />
+          )}
+        </DeferredCreationContext.Provider>
+      </CreationFeedbackContext.Provider>
     </>
   );
 };

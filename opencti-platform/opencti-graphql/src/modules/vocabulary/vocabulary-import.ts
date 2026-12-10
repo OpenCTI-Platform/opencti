@@ -9,8 +9,9 @@ import { type VocabularyCategoryImportConfiguration, vocabularyCategoryImportSch
 import { type BasicStoreEntityVocabulary, ENTITY_TYPE_VOCABULARY } from './vocabulary-types';
 import { cleanVocabularyAliases } from './vocabulary-utils';
 
-// An entry costs a few reads: the dry run of a category reads a few entries at a time, whatever the number of entries of the file
-const DRY_RUN_BATCH_SIZE = 10;
+// An entry costs a few reads, and a write when it is new: a category is read and written a few entries at a time, whatever the number of
+// entries of the file (a category of the platform holds up to a thousand)
+const ENTRY_BATCH_SIZE = 10;
 
 export type VocabularyImportCode = 'invalid' | 'exists' | 'category_closed' | 'alias_conflict';
 
@@ -55,7 +56,7 @@ export const importVocabulary = async (
   if (!parsed.success) {
     return refused('failed', 'invalid', configImportValidationReason(parsed.error), false);
   }
-  const { name, category, description, aliases, order, is_hidden: isHidden, color } = parsed.data;
+  const { name, category, description, aliases, order, is_hidden: isHidden, color, parent_name: parentName } = parsed.data;
   const found = await loadEntry(context, user, name, category);
   if (found) {
     // Found by its name: the entry exists. Found by an alias of another entry: the name is taken
@@ -81,6 +82,7 @@ export const importVocabulary = async (
       order: order ?? 0,
       ...(isHidden !== null && isHidden !== undefined ? { is_hidden: isHidden } : {}),
       ...(color !== null && color !== undefined ? { color } : {}),
+      ...(parentName ? { parent_name: parentName } : {}),
     });
   }
   return { status: 'created', exists: false, configuration: parsed.data };
@@ -92,8 +94,10 @@ export type VocabularyCategoryImportResult = ConfigImportResult<VocabularyCatego
 // (found by its name and its category, created when it is new, skipped when it exists, never changed or deleted). Every entry is decided on a
 // dry run first, and nothing is written when one of them fails. A category that has no new entry is skipped: an export holds the entries of the
 // platform, the ones that are new are the only ones added.
+// The new entries are written a few at a time: no two of them can be found by the same name or alias (the schema refuses a category where
+// a name or an alias is held by two entries), so one never makes the platform write another.
 // The writes are not a transaction: an entry that fails on the real pass (it changed since the dry run) is reported, the entries written
-// before it stay.
+// before it and with it stay, and no entry after its batch is written.
 export const importVocabularyCategory = async (
   context: AuthContext,
   user: AuthUser,
@@ -107,7 +111,7 @@ export const importVocabularyCategory = async (
   const { category, entries } = parsed.data;
   // A dry run writes nothing: the entries are read a few at a time
   const decided: { entry: VocabularyImportConfiguration; result: VocabularyImportResult }[] = [];
-  for (const batch of R.splitEvery(DRY_RUN_BATCH_SIZE, entries)) {
+  for (const batch of R.splitEvery(ENTRY_BATCH_SIZE, entries)) {
     decided.push(...await Promise.all(batch.map(async (entry) => {
       const entryConfiguration = { ...entry, category };
       return { entry: entryConfiguration, result: await importVocabulary(context, user, entryConfiguration, { mode, dryRun: true }) };
@@ -125,10 +129,18 @@ export const importVocabularyCategory = async (
     return { status: 'skipped', code: 'exists', reason: 'Vocabulary entries already exist', exists, configuration: parsed.data };
   }
   if (!dryRun) {
-    for (const { entry } of created) {
-      const written = await importVocabulary(context, user, entry, { mode });
-      if (written.status === 'failed') {
-        return { status: 'failed', code: written.code, reason: `${configImportReasonValue(entry.name)}: ${written.reason}`, exists, configuration: parsed.data };
+    for (const batch of R.splitEvery(ENTRY_BATCH_SIZE, created)) {
+      // Every write of the batch ends before a failure is reported: none is left running once the category is done
+      const settled = await Promise.allSettled(batch.map(({ entry }) => importVocabulary(context, user, entry, { mode })));
+      for (let index = 0; index < settled.length; index += 1) {
+        const written = settled[index];
+        if (written.status === 'rejected') {
+          throw written.reason;
+        }
+        if (written.value.status === 'failed') {
+          const { entry } = batch[index];
+          return { status: 'failed', code: written.value.code, reason: `${configImportReasonValue(entry.name)}: ${written.value.reason}`, exists, configuration: parsed.data };
+        }
       }
     }
   }

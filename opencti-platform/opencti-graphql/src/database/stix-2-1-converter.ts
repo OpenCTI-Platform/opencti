@@ -931,6 +931,7 @@ const convertSoftwareToStix = (instance: StoreCyberObservable, type: string): SC
       [STIX_EXT_OCTI_SCO]: cleanObject({
         ...stixCyberObject.extensions[STIX_EXT_OCTI_SCO],
         product: instance.x_opencti_product,
+        purl: instance.x_opencti_purl,
       }),
     },
   };
@@ -1290,6 +1291,12 @@ const convertRelationToStix = (instance: StoreRelation): SRO.StixRelation => {
     start_time: convertToStixDate(instance.start_time),
     stop_time: convertToStixDate(instance.stop_time),
     external_references: buildExternalReferences(instance),
+    // Scores of a has-covered relationship. Top level, not in the extension:
+    // pycti reads them there and, being prefixed with x_, they also exist in STIX 2.0.
+    ...(instance.coverage_information ? {
+      x_opencti_coverage: instance.coverage_information
+        .map(({ coverage_name, coverage_score }) => ({ name: coverage_name, score: coverage_score })),
+    } : {}),
     extensions: {
       [STIX_EXT_OCTI]: cleanObject({
         ...stixRelationship.extensions[STIX_EXT_OCTI],
@@ -1307,7 +1314,6 @@ const convertRelationToStix = (instance: StoreRelation): SRO.StixRelation => {
         target_ref_granted_refs: resolvedTo[RELATION_GRANTED_TO] ?? [],
         target_ref_pir_refs: resolvedTo[RELATION_IN_PIR] ?? [],
         kill_chain_phases: buildKillChainPhases(instance),
-        coverage: instance.coverage,
       }),
     },
   };
@@ -1376,7 +1382,6 @@ const convertInPirRelToStix = (instance: StoreRelationPir): SRO.StixRelation => 
         target_ref_granted_refs: resolvedTo[RELATION_GRANTED_TO] ?? [],
         target_ref_pir_refs: resolvedTo[RELATION_IN_PIR] ?? [],
         kill_chain_phases: [],
-        coverage: instance.coverage,
         pir_score: instance.pir_score,
         pir_explanation: instance.pir_explanation,
       }),

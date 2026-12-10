@@ -258,7 +258,7 @@ interface BasicStoreRelation extends StoreRawRelation {
   toRole: string;
   toType: string;
   toName: string;
-  coverage: Array<{ name: string; score: number }>;
+  coverage_information?: Array<{ coverage_name: string; coverage_score: number }>;
 }
 
 interface StoreRelation extends BasicStoreRelation, StoreCommon {
@@ -542,6 +542,7 @@ interface BasicStoreCyberObservable extends BasicStoreCommon {
   comment: string;
   // custom
   x_opencti_product: string;
+  x_opencti_purl: string;
   // date
   attribute_date: Date;
   ctime: Date;

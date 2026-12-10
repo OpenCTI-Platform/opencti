@@ -223,6 +223,7 @@ nav:
       - Background tasks: usage/background-tasks.md
       - Dashboards:
         - Custom dashboards: usage/dashboards.md
+        - Dashboard variables and presets: usage/dashboards-variables.md
         - Share custom dashboards: usage/dashboards-share.md
         - Widget creation: usage/widgets.md
         - Time series breakdown: usage/time-series-breakdown.md
@@ -230,7 +231,8 @@ nav:
       - Custom views: usage/custom-views.md
       - Workflows:
          - Draft workflow: usage/draft-workflow.md
-         - Entities workflow: usage/workflows.md
+         - Entities workflow: usage/entities-workflow.md
+         - Workflows and assignation: usage/workflows.md
       - Indicators lifecycle: usage/indicators-lifecycle.md
       - Playbook automation:
         - Introduction: usage/playbook-automation.md
@@ -256,8 +258,10 @@ nav:
       - Parameters: administration/parameters.md
       - Security:
         - Authentication: administration/authentication-via-ui.md
+        - Account lockout policy: administration/local-auth-lockout.md
         - SMTP configuration: administration/smtp-configuration.md
         - Cookies: administration/cookies.md
+        - Logout when the last tab is closed: administration/session-presence.md
         - Policies: administration/policies.md
         - Users and RBAC:
           - Users and RBAC: administration/users.md

@@ -14,7 +14,6 @@
       "reject_unauthorized": true,
       "cookie_secure": false
     },
-    "allow_unsecure_http_resources": true,
     "uri_deny_list": [],
     "public_dashboard_authorized_domains": "",
     "app_logs": {
@@ -50,8 +49,12 @@
       "enabled": false,
       "max_time": 1000
     },
+    "http": {
+      "secure_by_default": false
+    },
     "graphql": {
       "secure_by_default": false,
+      "show_error_details": true,
       "armor_protection": {
         "max_depth": 20,
         "max_directives": 20,
@@ -86,6 +89,15 @@
         "exporter_prometheus_host": "0.0.0.0"
       }
     },
+    "credentials": {
+      "secure_by_default": false
+    },
+    "authentication": {
+      "secure_by_default": false
+    },
+    "data_sharing": {
+      "secure_by_default": false
+    },
     "health_access_key": "ChangeMe",
     "health_monitoring": {
       "dependency_check_interval": 30000,
@@ -104,13 +116,11 @@
     },
     "account_statuses_default": "Active",
     "session_idle_timeout": 0,
+    "session_max_lifetime": 0,
     "session_manager": "shared",
     "session_presence": {
-      "grace_period": 30000
-    },
-    "rate_protection": {
-      "time_window": 1,
-      "max_requests": 10000
+      "grace_period": 30000,
+      "lease_ttl": 30000
     },
     "concurrency": {
       "retry_count": 100,
@@ -140,7 +150,8 @@
       "email": "admin@opencti.io",
       "password": "ChangeMe",
       "token": "ChangeMe",
-      "externally_managed": false
+      "externally_managed": false,
+      "secure_by_default": false
     },
     "group_confidence_level": {
       "max_confidence_default": 100
@@ -170,6 +181,10 @@
   "demo_mode": false,
   "tls": {
     "reject_unauthorized": false
+  },
+  "outbound_requests": {
+    "block_internal_destinations": false,
+    "allow_list": []
   },
   "http_proxy": "",
   "https_proxy": "",
@@ -239,7 +254,10 @@
     "xtm_one_url": "https://common.xtm1.filigran.io",
     "xtm_one_token": "",
     "openaev_url": "",
-    "openaev_token": "",
+    "openaev_tenant_id": "",
+    "opencrq_url": "",
+    "opencrq_api_url": "",
+    "opencrq_token": "",
     "opengrc_url": "",
     "opengrc_token": "",
     "xtmhub_url": "https://hub.filigran.io",
@@ -343,7 +361,15 @@
     "enabled": true,
     "lock_key": "sync_manager_lock",
     "interval": 10000,
-    "file_fetch_timeout": 300000
+    "file_fetch_timeout": 300000,
+    "file_reference_mode_enabled": false,
+    "file_reference_mode_size_threshold_kb": 5000,
+    "file_reference_mode_max_size_mb": 5120
+  },
+  "sync_inflight_cleanup_manager": {
+    "lock_key": "sync_inflight_cleanup_manager_lock",
+    "interval": 3600000,
+    "ttl": 604800000
   },
   "ingestion_manager": {
     "enabled": true,
@@ -367,6 +393,11 @@
     "enabled": true,
     "lock_key": "retention_manager_lock",
     "interval": 30000
+  },
+  "session_presence_manager": {
+    "enabled": true,
+    "lock_key": "session_presence_manager_lock",
+    "interval": 5000
   },
   "file_index_manager": {
     "enabled": true,
@@ -409,6 +440,7 @@
   },
   "safe_ejs": {
     "idle_pool_size": 2,
+    "max_pool_size": 4,
     "max_renders_per_worker": 1000,
     "resource_limits": {
       "max_old_generation_size_mb": 50,

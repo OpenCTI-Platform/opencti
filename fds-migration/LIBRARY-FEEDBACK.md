@@ -807,6 +807,28 @@ a MUI `Popover`. It needs `keepMounted`: the tools own their creation dialogs
 the popover is closed. A library popover will have to offer the same
 keep-mounted behaviour to replace it.
 
+**Third consumer, 2026-11-20:** the investigation matrix view (TTP analyzer 3)
+will open its linked-entity and frequency filters in a non-modal floating panel
+anchored to a toolbar button. Until the library has a popover, that panel is a
+MUI `Popover` too. It must not trap focus, and the keys typed in its fields must
+not reach the toolbar's roving focus.
+
+**Built, 2026-12-02:** the toolbar shell's `panel` action kind
+(`components/graph/components/ToolbarPanelItem.tsx`, used by the shared
+`ToolbarShell`) opens the panel in a MUI `Popover` anchored above its button,
+with `disableEnforceFocus` and `disableScrollLock`; the linked-entity filter of
+the matrix (`MatrixLinkedEntityPanel.tsx`) is its first panel. A library popover
+replacing it must offer what this one needed: an anchor read through a function
+(the button is redrawn when its badge appears), Escape left to a field that
+handles it first (a `Combobox` closing its list marks the key as handled), and
+no focus trap, since the `Combobox` list is portalled outside the panel. MUI
+still hides the rest of the page from assistive technologies while it is open
+(`ModalManager` has no opt-out in MUI 9): a library popover should not.
+
+**Second panel, 2026-12-02:** the frequency filter of the matrix
+(`MatrixFrequencyPanel.tsx`: a library `Slider` and a number `Input`) opens in
+the same `Popover`.
+
 **Not exempted, and now closed:** `Stack` and `Box` were still inside the NLQ
 toggle — MUI layout, not the control. Replaced by plain elements at the same
 geometry (4px caret margin and padding, unchanged 1px divider). The guard reads
@@ -1686,6 +1708,13 @@ unnamed combobox. That is Sandy's call, not a migration's.
 It is a change to the accessibility tree, and the accessibility tree is what the
 E2E suite queries. `aria-label` on a converted trigger must be checked against
 every other control in the same container, not just against the field it names.
+
+**Met again, 2026-12-02:** the frequency filter of the investigation matrix
+(`MatrixFrequencyPanel.tsx`) draws one minimum twice, a `Slider` and a number
+`Input`. With no visible label in the panel, both need a name, so they get two:
+`Minimum frequency` (slider) and `Minimum frequency value` (field). Playwright's
+`getByLabel` matches a substring by default: a spec must pass `exact: true` to
+reach the slider alone.
 
 ## 49. Select orphans its panel on Tab — and it is NOT the CI blocker
 
@@ -2635,7 +2664,7 @@ root are native buttons passed `disabled`, with `disabled:pointer-events-none`,
 and neither has an `aria-disabled` mode. No mode works as a tooltip trigger on
 its own.
 
-**Workaround.** FDS-WORKAROUND #68 at five sites, where the disabled
+**Workaround.** FDS-WORKAROUND #68 at six sites, where the disabled
 control sits in a focusable `<span>` or `<div>` (`tabIndex={0}`) that takes
 the hover and the focus for the tooltip:
 - `DisabledReasonTooltip`, around the library `Button` of the Deploy
@@ -2645,6 +2674,10 @@ the hover and the focus for the tooltip:
   the library `IconButton` and `Tooltip`, which hit this same gap, so the
   span stays: it carries `role="button"`, `aria-disabled` and the disabled
   reason.
+- `WideControl` (`ToolbarParts`), around a wide toolbar control (a select,
+  a combobox) that has a disabled reason, in the same way: the span carries
+  `role="button"`, `aria-disabled`, the label and the reason, and the field
+  inside it is `inert`.
 - `WidgetCreationDataSelection`, around the add-dataset buttons of a broken
   down widget: the library `IconButton` (entities) and `Button` (audits) in a
   span each, and the two relationships `Button`s in one div. They render
@@ -2654,7 +2687,7 @@ the hover and the focus for the tooltip:
 - `WidgetBreakdownSelection`, around the breakdown controls (the field
   `Select`) of a widget with several datasets or counting distinct values.
 
-Except in `GraphToolbarItem`, the wrapper is a focusable element with no role,
+Except in `GraphToolbarItem` and `WideControl`, the wrapper is a focusable element with no role,
 which `jsx-a11y/no-noninteractive-tabindex` flags and is disabled there. At
 every site the Tab stop lands on that wrapper, not on the control.
 
@@ -2665,7 +2698,8 @@ and pointer events, and blocks activation in JavaScript, for example a
 trigger.
 
 **Removal test.** At a pin with that mode: pass the disabled state through
-it on the three Deploy buttons, on `GraphToolbarItem`, on the add-dataset
+it on the three Deploy buttons, on `GraphToolbarItem`, on a disabled wide
+toolbar control (`WideControl`), on the add-dataset
 buttons and the Distinct checkbox of a broken down widget and on the
 breakdown field select of a widget with two datasets; delete the wrappers
 with their markers and eslint-disable, and check that the tooltip shows on
@@ -2773,6 +2807,21 @@ entities of the same name hit the same defect.
 already taken (`benign`, `benign (2)`).
 
 **Ask.** Key the chips by position, or by a `getOptionKey` the host provides.
+
+**Met again, 2026-12-02:** the linked-entity filter of the investigation matrix
+(`MatrixLinkedEntityPanel.tsx`) picks entities by id and shows them by name. Two
+picked entities of the same name (an intrusion set and a threat actor both called
+`APT28`) got the same chip key: React warned, and could duplicate or drop a chip
+when the picks changed. The filter itself stayed right, since it keeps ids.
+FDS-WORKAROUND #72 there: a name shared by another linked entity gets its type
+(`APT28 (Intrusion Set)`, `APT28 (Threat Actor Group)`), and a number only when
+the type is shared too (`linkedEntityLabels` in `matrixFilters.ts`). A number
+alone (`APT28 (2)`) would hide which entity is which. Closes with the same
+library fix.
+
+**Removal test (matrix).** Drop `linkedEntityLabels`; pick an intrusion set and a
+malware of the same name, remove one chip: exactly one chip left, no React key
+warning.
 
 **Removal test.** Drop the numbering; select three labels, two of the same name,
 switch the restriction mode away and back: exactly three chips, no `Loading` chip
@@ -2922,6 +2971,8 @@ do so.
 **Removal test.** On a decimal custom field holding `0.125`, a click on the up
 arrow sets `1.125` and logs no error.
 
+---
+
 ## 78. A clearable `Select` with a value is narrower than its own trigger, so a flex row overlaps it
 
 **Where it bit.** The dashboard preset selector (`DashboardPresetSelector.tsx`)
@@ -2963,3 +3014,704 @@ does, drop the span and the test case.
 bar (issue 18808) replaced the preset `Select` with a `Menu` pill, so the span
 and its test case are gone. The library gap itself stands for any clearable
 `Select` placed in a flex row.
+
+---
+
+## 79. `Menu` needs its own trigger, so one menu shared by hundreds of cells cannot convert
+
+Raised by the investigation tactics matrix (matrix view and frequency heatmap),
+measured against the installed `@filigran/design-system` 1.2.0 types.
+
+**Needed.** In the ATT&CK matrix, clicking a technique cell opens a menu (*View*,
+and *Add* on the screens that can add). A matrix holds several hundred cells, so
+the screen keeps **one** menu and moves it: `AttackPatternsMatrixColumns.tsx`
+stores the clicked cell as `anchorEl` and the technique as
+`selectedAttackPattern`, and renders a single MUI `Menu` anchored to that element.
+Each cell is also the trigger of its own `Tooltip` (the linked-entities list) and
+is a native `<button>` that the keyboard activates with Enter.
+
+**Today.** `Menu` is a Radix dropdown: `MenuTrigger` is the element that opens the
+menu and must be rendered inside the `Menu` root, "always meant to be used with
+`asChild` around a real library component". `Menu` takes a controlled `open` and
+`onOpenChange`, and no anchor: there is no `anchorEl`, no virtual or detached
+trigger and no `MenuAnchor` part. A menu cannot be positioned on an element
+that is not its own trigger.
+
+**Workaround.** None in the library; the screen stays on MUI `Menu` and
+`MenuItem` (existing imports, no new one). Converting would mean one `Menu` root
+per cell, each wrapping a cell that already carries a `TooltipTrigger asChild`
+and the `handleOpen` click, so several hundred roots, and the shared selection
+state would be lost.
+
+**Ask.** A way to open a `Menu` from an element it does not wrap: an `anchor`
+(element, ref or `{ x, y }` rect) prop on `Menu` or `MenuContent`, or a
+`MenuAnchor` part, as Radix `Popper` already offers underneath. Opening from a
+click on a cell would then be `open` plus the clicked element.
+
+**Related.** #70 asks for the same anchor for the graph context menu at the
+pointer; one `anchor` on `Menu` would close both.
+
+**Removal test.** At a pin where `Menu` can anchor to an arbitrary element:
+replace the MUI `Menu` in `AttackPatternsMatrixColumns.tsx` by the library one
+anchored to `anchorEl`. On the investigation matrix, a click and the Enter key
+on a cell must both open *View* next to that cell, and *Add* must stay on the
+report and entity matrices, with one `Menu` root in the DOM.
+
+---
+
+## 80. The flame icon of the heatmap toggle has no library mapping
+
+Raised by the same screen. The matrix toolbar toggles a frequency heatmap with an
+icon button that shows a flame.
+
+**Needed.** A flame glyph for the heatmap toggle.
+
+**Today.** `Icon` has no flame, fire or heat name. The design handoff has one:
+`icon-mapping.json` lists `custom/fire` with `lucideName: null` and
+`status: "no-lucide"`, so it is a custom drawing that the library does not
+ship as a component or an `Icon` name.
+
+**Workaround.** The toggle is a library `IconButton active` and its glyph is
+MUI's `LocalFireDepartmentOutlined`, passed through the `icon` slot (an existing
+dependency; no new MUI component is imported). Every other glyph of that
+toolbar is a library `Icon`.
+
+**Ask.** Ship `custom/fire` as a library icon (an `Icon` name, or a custom icon
+export next to `Icon`), so a product does not mix a MUI glyph into a library
+button.
+
+**Removal test.** At a pin where the icon exists: replace the
+`LocalFireDepartmentOutlined` import in
+`workspaces/investigations/matrix/InvestigationMatrixToolbar.tsx` by the library glyph
+and confirm that the heatmap toggle still shows it at the same size, in both
+themes, in the off, on and disabled states.
+
+---
+
+## 81. There is no data-visualisation colour scale
+
+Raised by the same screen. The heatmap colours each technique by how many
+entities of the investigation use it, from low to high, and draws a legend of
+that scale.
+
+**Needed.** An ordered, sequential scale for data (five steps, low to high) whose
+steps keep a readable label in the light and dark themes, plus the rule that
+says how to use it. The heatmap needs a label of one ink on every step, at least
+4.5:1, and the cell borders at least 3:1.
+
+**Today.** The library ships the colour families (`--yellow-300`, `--yellow-400`,
+`--orange-400`, `--orange-500`, `--red-400`...) and the semantic roles
+(`--border-elevation-default`...), and no scale: no token names a data step and
+no ordering is defined.
+
+**Workaround.** `heatScale.ts` picks five existing family tokens in order, as
+`var(--...)` references and no hex, and fills the cells with the solid token.
+The `--black-1000` label is 5.6:1 or more on every step, in both themes. (The
+second step and the label ink are substitutes: see #82.) The product defines
+the scale; it does not invent a token value.
+
+**Ask.** A sequential data-visualisation scale in the tokens (for example
+`--dataviz-seq-1` to `--dataviz-seq-5`), with a value per theme designed in Figma
+so that one label ink holds 4.5:1 on every step, and a line in the design
+guidelines on how a product draws the legend.
+
+**Removal test.** At a pin where the scale exists: replace `HEAT_STOPS` in
+`heatScale.ts` by the library tokens, and confirm the label contrast (4.5:1) on
+every step and the border contrast (3:1) in both themes, by the same manual
+check as the heatmap review.
+
+---
+
+## 82. Primitive tokens in `theme.css` are missing from the compiled `dist/index.css`
+
+Raised by the same screen, after a review found three colours that never
+resolved in the browser.
+
+**Needed.** Every primitive colour token the library publishes is usable as
+`var(--token)` once the product loads the library stylesheet. The product loads
+only `@filigran/design-system/dist/index.css` (`src/front.tsx`).
+
+**Today.** At 1.2.0, `dist/tokens/theme.css`, `llms-full.txt` and the generated
+token data (`fds-tokens.generated.ts`) define `--yellow-500` (`#eaa510`),
+`--black-800` (`#000000e5`) and `--black-900` (`#000000f2`), but
+`dist/index.css` does not. It holds `--yellow-{200,300,400,600,800}` and
+`--black-{100,200,300,400,1000}` only. The header of `dist/index.css` says
+Tailwind v4, which emits only the theme variables the library itself uses, so
+any primitive no library component uses is dropped from the build. A `var()`
+on a dropped token is invalid at computed-value time: a fill goes transparent
+and a text colour falls back to the inherited one, with no error. Unit tests
+and a `toHaveCSS` against a colour resolved in the same page cannot see it,
+because both sides resolve to the same nothing.
+
+**Workaround.** The matrix uses the nearest token that is compiled, with the
+same intent, and a unit test (`investigations/matrix/matrixTokens.test.ts`)
+fails when a `var(--…)` of the matrix code is not defined in
+`dist/index.css`:
+
+- Heat step 2: `--yellow-400` instead of `--yellow-500` (it keeps the
+  luminance order between `--yellow-300` and `--orange-400`).
+- Heat label ink: `--black-1000` instead of `--black-900`.
+- Investigation badge background: `--gray-800` instead of `--black-800`
+  (text `--gray-100`, 11.5:1).
+
+**Ask.** Either compile every primitive of `theme.css` into `dist/index.css`
+(Tailwind `@theme static`, or a plain `:root` block), or publish `theme.css`
+as an entry point a product imports next to `index.css`, and state which file
+is the token source in the README.
+
+**Removal test.** At a pin where `dist/index.css` defines all three: switch
+back to `--yellow-500`, `--black-900` and `--black-800` if the design asks for
+them, run `matrixTokens.test.ts`, recompute the label contrast table of the
+heatmap review (4.5:1 on every step, both themes), and check the cells, the
+legend and the badge in a browser in both themes.
+
+---
+
+## 83. `Combobox` takes no `style`, so a form's field spacing is dropped
+
+**Needed.** OpenCTI forms space their fields with an inline `style` handed to the
+Formik field (`fieldSpacingContainerStyle`, `{ marginTop: 20 }`).
+`AutocompleteFreeSoloField.jsx` renders the library `Combobox`, and the vocabulary
+drawers pass such a style to it: `VocabularyCreation.tsx` (Aliases) and
+`VocabularyEdition.tsx`.
+
+**Today.** Measured on the installed build (`@filigran/design-system` 1.5.1,
+`components/combobox/Combobox.mjs`): `ComboboxProps` has `className`, set on the
+`data-combobox-root` div, but no `style`, and the remaining props go to the
+combobox engine, not to the DOM. The style was dropped, so Aliases sat flush under
+Description in the "Create a vocabulary" drawer.
+
+**What the product did.** `className` is passed to `Combobox`. A `style` goes on a
+plain `div` around it (`FDS-WORKAROUND #83`).
+
+**Ask.** Accept `style` on `Combobox` and set it on the root, next to `className`.
+
+**Removal test.** With `style` passed straight to `Combobox` and the wrapper
+removed, the "Create a vocabulary" drawer keeps a 20px gap between Description and
+Aliases.
+
+---
+
+## 84. No component pairs `SearchField` with a suggestions dropdown, so the top-bar pages list is a MUI `Popper`
+
+**Where.** `SearchInput.jsx` (top bar variant) and
+`search/NavSearchSuggestions.tsx`. Typing in the top-bar search lists the
+platform pages matching the keyword, with a first `Search: <keyword>` row.
+The list is keyboard-navigable (ArrowUp/ArrowDown), Enter on a page opens it,
+and Enter with nothing highlighted starts the classic search.
+
+**Gap.** `Combobox` owns its own input (`ComboboxInput`) and treats Enter as
+"pick the highlighted option": there is always a value to commit, and no
+"nothing highlighted, Enter submits the typed text" state. `SearchField`, the
+field this bar uses (#20, #54), has no listbox or popup slot, no
+`aria-activedescendant` wiring and no highlighted-row state. `HeaderSearch`
+does not fit either (#54). So neither can host a free-text search with a
+suggestions list.
+
+**Workaround.** `SearchField` stays the input. A MUI `Popper` (not in the
+enforced list) renders the rows from `List` and `ListItemButton`. The field
+and rows are wired by hand: `role="combobox"`, `aria-expanded`,
+`aria-controls`, `aria-activedescendant`, and `role="listbox"` / `"option"` on
+the rows. The surface is a `Box` rather than `Paper`, which is enforced.
+Marked `FDS-WORKAROUND #84`.
+
+**Ask.** Either a `suggestions` slot on `SearchField` (and `HeaderSearch`)
+that owns the popup, the ARIA wiring and the highlighted row, with Enter
+submitting the typed text when no row is highlighted. Or a `Combobox` mode
+where the input value is free text and Enter submits it unless an option is
+highlighted.
+
+**Removal test.** Replace the `Popper` by the library slot: typing must list
+the pages, ArrowDown must highlight the first row (the screen reader announces
+it), Enter on a page opens it, Enter with no highlight starts the classic
+search, Escape closes the list without clearing the field, and a click on a
+row must not blur the input first.
+
+---
+
+## 85. Pastel is the product default, against `Chip` RULE-07 — a recorded deviation, not a gap (resolved by 1.13.0)
+
+**Status. Resolved (#20361).** `@filigran/design-system` 1.13.0 (#436, #439)
+draws one chip style (tone fill and a 1px hairline in the tone ink) and makes
+`.pastel` a no-op. OpenCTI pins 1.13.0 and removes the `pastel_colours`
+preference, the Profile switch and the root class: no deviation is left.
+
+**Where.** `useFdsThemeScope.ts` and the user preference `pastel_colours`
+(#20305, #20306). An unset value resolves to `true`, so the document root
+carries the `pastel` class and every severity chip draws the pastel fill.
+
+**Library contract.** The `Chip` contract of `@filigran/design-system` 1.11.0,
+RULE-07: never set pastel as a product default; the standard outlined colour
+is the default and pastel is a user opt-in.
+
+**Deviation.** OpenCTI keeps pastel on by default. Decision of Samuel
+Hassine, 23 Nov 2026, to avoid a breaking change for existing users and
+instances. XTM One and OpenCRQ follow the contract (standard by default).
+Raised by the UX review of #20306 (advisory A2), not a finding.
+
+**Ask.** The library either names this exception in RULE-07 (a product may
+ship pastel as its default during a transition) or the OpenCTI default flips
+to standard in a later release.
+
+**Removal test.** At a release where an unset `pastel_colours` resolves to
+`false`, or at a library pin whose RULE-07 allows the exception, close this
+entry.
+
+---
+
+## 86. No hover card, so the XTM counterpart preview is a Tooltip laid out as a card
+
+**Where.** `common/xtm/counterpart/core/XtmPivotPreview.tsx`, the preview the
+XTM row marks open on hover and keyboard focus (#20153).
+
+**Needed.** A small anchored card that opens on hover and on keyboard focus,
+holds structured content (a mark, a title, a few facts, one line of action) and
+stays readable by a screen reader, as a hover card.
+
+**Today.** The library offers `Tooltip` (plain content, closes on leave) and
+`Popover` (opens on click). Neither opens on hover with rich content.
+
+**Consequence.** The preview is the content of the FDS `Tooltip`, laid out as
+a card with `Box` and `Chip`. The same choice is made in OpenAEV and OpenCRQ.
+
+**Ask.** A `HoverCard` (open on hover and focus, delay props, rich content,
+the tooltip's positioning and portal).
+
+**Removal test.** At a library pin that ships a hover card, the preview
+renders inside it, opens on hover and on keyboard focus, and the row-mark tests
+still pass.
+
+---
+
+## 87. `RichTextField`'s Ask AI cannot carry the product's gating, so OpenCTI lays its own button over the field
+
+**Needed.** The Ask AI button of an HTML field (report, grouping and case
+content, mappable content, the HTML file editor) is OpenCTI's `TextFieldAskAI`.
+It renders in three states the library button does not have: without Enterprise
+Edition it stays visible and its tooltip offers the upgrade (`EETooltip forAi`);
+while the XTM One terms are pending it is disabled for non-administrators, with
+"Ask Ariane isn't activated yet…" as its tooltip; and for an administrator a
+click opens the terms dialog instead of the menu.
+
+**Today.** Measured on the installed build (`@filigran/design-system` 1.5.1,
+`components/rich-text-field/RichTextField.mjs`): the button renders only with
+`aiActions` and `onAiAction`, is inert below `aiMinLength` with the
+`askAiTooShort` label, and otherwise opens the action menu. There is no slot for
+a product tooltip on the button, no disabled-with-reason state, and no way to
+intercept the click before the menu opens.
+
+**What the product did.** `FDS-WORKAROUND #87`. The field gets no `aiActions`;
+`TextFieldAskAI` is positioned over the right end of the label row
+(`components/fields/RichTextField.tsx`) or of the toolbar (no label:
+`StixCoreObjectContent.tsx`), and `[role="status"]` / `[role="toolbar"]` get a
+32px right padding so the unsaved-changes text and the toolbar tools stay clear
+of it. Known limit, seen in the browser on 1.13.0 (2026-11-25): in fullscreen
+the editing area moves into the library's dialog, away from the button laid
+over the field, so Ask AI cannot be reached there.
+
+**Ask.** Either a slot for the button's tooltip content plus a
+disabled-with-reason state, or an `onAiOpen` callback that can cancel the menu,
+so the product can gate the library button instead of drawing its own.
+
+**Removal test.** On a report creation form without Enterprise Edition, the
+library Ask AI button shows the upgrade tooltip; with XTM One terms pending, it
+is disabled for a non-administrator with the explanation as its tooltip; and no
+`TextFieldAskAI` is rendered by the two files above.
+
+---
+
+## 88. `RichTextField` does not expose its fullscreen state, so the mapping cannot tell where a selection was made
+
+**Needed.** On a container's mapping view, selecting text in the read-only
+content field (`readOnly` + `onTextSelection`) opens the drawer that maps the
+selection to an entity. In fullscreen, that drawer opens underneath the
+fullscreen dialog, out of sight. The product ignored selections made in
+fullscreen before the migration.
+
+**Today.** Measured on the installed build (`@filigran/design-system` 1.5.2,
+`components/rich-text-field/RichTextField.mjs`): fullscreen is internal state
+(`isFullscreen`) with no callback and no controlled prop, and `onTextSelection`
+fires in fullscreen as well (the button is only off while `disabled`).
+
+**What the product did.** `FDS-WORKAROUND #88`
+(`components/fields/RichTextField.tsx`). The product forwards a selection only
+when its anchor node lies inside the product's own container. In fullscreen
+the library renders the editing area in its dialog, outside that container.
+
+**Ask.** An `onFullscreenChange(open)` callback, or a controlled `fullscreen`
+open state, so the host knows when the field is in fullscreen.
+
+**Removal test.** On a report's mapping view, a selection made in fullscreen
+does not open the mapping drawer, and the product no longer checks where the
+selection's anchor lies.
+
+---
+
+## 89. `RichTextField` lets subscript and superscript stack on the same text
+
+**Needed.** Subscript and superscript are exclusive: applying one to text that
+carries the other replaces it, as the previous editor did.
+
+**Today.** Measured in the browser on `@filigran/design-system` 1.13.0
+(2026-11-25): Superscript on subscripted text writes `<sub><sup>…</sup></sub>`,
+and both buttons show as pressed.
+
+**What the product did.** Nothing: no workaround, no marker.
+
+**Ask.** Make the two marks exclude each other (TipTap's `excludes` on the
+`subscript` and `superscript` marks).
+
+**Removal test.** Superscript on subscripted text gives `<sup>…</sup>` alone,
+and the reverse gives `<sub>…</sub>` alone.
+
+---
+
+## 90. `RichTextField` to-do items put the checkbox on its own line
+
+**Needed.** A to-do item reads as a checkbox followed by its text on one line.
+
+**Today.** Measured in the browser on 1.13.0 (2026-11-25): the library styles
+`ul[data-type=taskList]` (flex column, no bullets) but not its `li`, so each
+item renders its `label` (the checkbox) above its `div` (the text).
+
+**What the product did.** Nothing: no workaround, no marker.
+
+**Ask.** Lay out `ul[data-type=taskList] > li` as a row (`display: flex`,
+aligned to the first line), with the text taking the remaining width.
+
+**Removal test.** In a to-do list, each checkbox sits on the same line as the
+start of its text.
+
+---
+
+## 91. `RichTextField` does not show an image's caption or link while editing
+
+**Needed.** An image's caption and link, set in Image options, are visible in
+the editing area, as they are once the content is displayed.
+
+**Today.** Measured in the browser on 1.13.0 (2026-11-25): Image options saves
+both (`<figure><a href><img></a><figcaption>…</figcaption></figure>` in the
+HTML), but the editing view renders only the image, so the author sees no sign
+that either was set until reopening Image options.
+
+**What the product did.** Nothing: no workaround, no marker.
+
+**Ask.** Render the caption under the image in the editing view, and mark a
+linked image (an icon or the link's address).
+
+**Removal test.** After setting a caption and a link in Image options, the
+caption shows under the image and the image shows that it carries a link.
+
+---
+
+## 92. `RichTextField` highlight keeps the text colour, so light highlights are unreadable on a dark theme
+
+**Needed.** Highlighted text stays readable whatever the theme.
+
+**Today.** Measured in the browser on 1.13.0 (2026-11-25): Highlight writes
+`<mark style="background-color: …; color: inherit">`, so in the dark theme the
+light text is drawn on the light highlight (for example `#fff59d`) and can
+barely be read.
+
+**What the product did.** Nothing: no workaround, no marker.
+
+**Ask.** Give highlighted text a colour that contrasts with the highlight (for
+example dark text on light highlights), while keeping an explicit text colour
+the author set.
+
+**Removal test.** In the dark theme, text highlighted with a light colour
+meets 4.5:1 contrast against the highlight.
+
+---
+
+## 93. Leaving `RichTextField` fullscreen scrolls the page back to the top
+
+**Needed.** Leaving fullscreen returns the author to where they were on the
+page.
+
+**Today.** Measured in the browser on 1.13.0 (2026-11-25), on a report's
+Content tab: the page's scroll container went from 311px to 0 after entering
+and leaving fullscreen. The editing area moves into the fullscreen dialog, the
+page loses its height meanwhile, and the scroll position is not restored.
+
+**What the product did.** Nothing: no workaround, no marker.
+
+**Ask.** Keep the field's height in the page while fullscreen is open, or
+restore the scroll position on exit.
+
+**Removal test.** Scroll a page down to the field, enter and leave fullscreen:
+the page keeps its scroll position.
+
+---
+
+## 94. Switching list type with everything selected adds empty list items
+
+**Needed.** Changing a list's type keeps its items as they are.
+
+**Today.** Measured in the browser on 1.13.0 (2026-11-25): the editor keeps an
+empty trailing paragraph after a list. With the whole content selected, each
+switch (bullet, then numbered, then to-do) also wraps that paragraph, and a new
+one is added after the list, so one empty item more appears at each switch.
+
+**What the product did.** Nothing: no workaround, no marker.
+
+**Ask.** Leave the trailing empty paragraph out of list commands, or drop the
+empty item they create from it.
+
+**Removal test.** Select all on a two-item list and switch its type three
+times: the list still has two items.
+
+---
+
+## 95. `RichTextField` "Align left" writes an explicit `text-align: left`
+
+**Needed.** Left is the default alignment, so choosing it removes the
+alignment instead of storing one.
+
+**Today.** Measured in the browser on 1.13.0 (2026-11-25): Align left writes
+`style="text-align: left;"` on the paragraph, which then overrides an
+inherited alignment (for example a right-to-left template) and adds noise to
+the saved HTML.
+
+**What the product did.** Nothing: no workaround, no marker.
+
+**Ask.** Make Align left unset the alignment (`unsetTextAlign`) rather than set
+it to `left`.
+
+**Removal test.** Centre a paragraph, then choose Align left: the paragraph
+has no `text-align` style left.
+
+---
+
+## 96. Entering `RichTextField` fullscreen opens the first toolbar tooltip at the top-left of the screen
+
+**Needed.** Entering fullscreen puts the author back in the text, with no
+tooltip left open.
+
+**Today.** Measured on 1.13.0 (`components/rich-text-field/RichTextField.mjs`)
+and unchanged in 1.14.0: the fullscreen `DialogContent` sets `onCloseAutoFocus`
+but not `onOpenAutoFocus`, so the dialog focuses its first focusable element,
+the first toolbar control ("Text style"). That control's tooltip opens on focus,
+at the top-left of the full-screen dialog, and stays until focus moves. Reported
+by review on #20144 (report Content tab, Editor view) and reproduced in a jsdom
+test: after the Fullscreen click, the active element is the "Text style" button
+and its tooltip is open.
+
+**What the product did.** Nothing: no workaround, no marker. The product cannot
+pass props to the library's dialog.
+
+**Ask.** On open, prevent the default auto focus and focus the editor
+(`onOpenAutoFocus`: `event.preventDefault()`, then `editor.commands.focus()`),
+the way `onCloseAutoFocus` already returns focus on close.
+
+**Removal test.** Click Fullscreen on a report's content field: the caret is in
+the text and no tooltip is shown.
+
+---
+
+## 97. A field inside a `MenuSubContent` loses its arrow and letter keys to the menu
+
+**Where.** `components/graph/components/GraphToolbarMoreActions.tsx`. A docked
+toolbar sends the controls it has no room for to "More actions". A wide control
+(the "Compare with my security posture" selector of the investigation matrix, at
+laptop width) is listed there as an entry that opens a submenu holding the
+control itself, as in the product mockup.
+
+**Gap.** The submenu content handles every key pressed inside it: ArrowLeft
+closes the submenu, Tab is prevented, and a letter starts the typeahead search.
+A text field or a combobox inside it cannot move its caret with ArrowLeft, and
+the submenu closes under the user. The library documents no way to host a field
+in a menu.
+
+**Workaround.** The submenu content wraps the control in an element that stops
+the propagation of every key but Escape, so the field keeps its keys and
+Escape still closes the menu. Tab and Shift+Tab move between the fields of the
+control, wrapping around: the focus stays in the menu as in any menu (the
+library prevents Tab; let through, it would leave the portalled menu and drop
+the focus on the page), and no field traps it. Marked `FDS-WORKAROUND #97`. Pinned by
+`ToolbarShell.test.tsx` (`lets a field inside a submenu take the keys typed in it`,
+`keeps the focus in a submenu field on Tab, as in any menu`,
+`moves Tab and Shift+Tab between the fields of a submenu, wrapping around`).
+
+**Ask.** A supported way to put a form control in a `MenuSubContent` (or a
+`MenuItem` variant holding one): the menu leaves the keys of a focused field to
+it, and keeps Escape to close.
+
+**Removal test.** Remove the wrapper: in the "More actions" submenu of the
+matrix toolbar, typing a platform name and moving the caret with ArrowLeft
+must work, Tab and Shift+Tab must move between the control's fields without
+leaving the menu, and Escape must still close the menu.
+
+## 98. `Header` is the only replacement for MUI `Toolbar`, but a toolbar that is not the page banner cannot use it
+
+**Where.** `private/components/data/DataTableToolBar.tsx`, the selection
+toolbar shown in the bottom drawer of the lists: the number of selected
+elements and the bulk actions.
+
+**Gap.** The regression policy maps `AppBar` and `Toolbar` to `Header`, which
+renders a `<header>` exposing the `banner` landmark; its own documentation
+forbids it for anything but the page banner (a page exposes one banner). MUI
+`Toolbar` there is no banner: it is a plain flex row (a `div` with no role).
+The library has no layout or toolbar container for such a row.
+
+**Workaround.** The MUI `Toolbar` is replaced by a `div` carrying the same
+inline style plus `position: relative`, which is all the MUI `Toolbar` added
+once its inline style overrides its height and gutters: the rendering is
+unchanged. Marked `FDS-WORKAROUND #98`.
+
+**Ask.** Either the policy maps only `AppBar` to `Header`, `Toolbar` being
+left to the product as layout, or the library ships a toolbar container
+(`role="toolbar"` with its arrow key navigation) for action rows.
+
+**Removal test.** With such a container, replace the `div`: the selection
+toolbar keeps its height, its padding and the alignment of its count and
+buttons, and `getByTestId('opencti-toolbar')` still finds it.
+
+## 99. No Snackbar / Toast with an action button
+
+**Needed.** An object created from a container's add panel (Report, Grouping,
+Case) is now added to the container at once. The user is told so by a
+transient message — "Observable created and added to the Report" — that
+carries an **Undo** button and a **Close** button, stays at least 8 s, does not
+hide while hovered or focused, and is announced as a status.
+
+**Today.** The library ships no Snackbar, Toast or transient notification.
+`--explain` does not list one, and the census classes `Snackbar` as
+"no-lib-equivalent — feedback".
+
+**Consequence.** OpenCTI keeps its global message,
+`opencti-front/src/components/Message.tsx` (MUI `Snackbar` + `Alert`, fed by
+`MESSAGING$`). A message may now carry an `action`; the Undo button is the
+library `Button` (`@common/button/Button`), the close button the library
+`IconButton`. The auto-hide pause on focus is done by hand.
+
+**Ask.** A `Toast` / `Snackbar` component with: a severity, an optional action
+button, a close button, an auto-hide duration paused while hovered or focused,
+and `role="status"` (or `alert` for errors).
+
+**Removal test.** Replace the MUI `Snackbar` + `Alert` in `Message.tsx` by the
+library component: a success message with an action shows Undo and Close,
+clicking Undo calls the action and closes the message, focusing Undo keeps the
+message open, and `Message.test.tsx` passes unchanged.
+
+## 100. `Snackbar` paints its close control grey, with no way to give it the product's blue
+
+**Where.** `private/components/settings/config_preset/ConfigPresetResumeToast.tsx`. When the bootstrap
+wizard is closed before the platform is set up, a toast offers to resume it ("Finish setting up your
+platform", Resume set up). Its X is the only control that dismisses the wizard for good, and the design
+asks for the blue X the product's dialogs have.
+
+**Gap.** The close control of `Snackbar` is a tertiary `IconButton` whose `x` icon is forced to
+`text-icon-default`. There is no prop or documented hook for its colour: `closable` only shows or hides it.
+
+**Workaround.** The toast sets `closable={false}` and puts its own X in the `action` slot, next to Resume set
+up: the same tertiary `IconButton` with the same `x` icon, left in the colour of the button (the brand
+blue). The X dismisses the toast itself; a swipe still dismisses it through `onOpenChange`. Marked
+`FDS-WORKAROUND #100`. Pinned by `ConfigPresetBootstrapWizard.test.tsx` (`stores the skip with the X of the
+toast, and shows nothing more`).
+
+**Ask.** A way to choose the tone of the close control of `Snackbar` (or a decision that the close of a
+toast is always grey, which the design of this toast would then follow).
+
+**Removal test.** Drop the X from the action slot and remove `closable={false}`: the X of the resume toast
+must be blue, and the toast test above must pass with the library's own close control.
+
+## 101. `Card` has no external link target, so a card that opens another site is a button
+
+**Where.** `private/components/profile/NewsFeedBlogPostCard.tsx`, the cards of
+the news feed Blogpost tab (#20474).
+
+**Needed.** A card that opens an article of the Filigran blog in a new tab, as
+a link to the user: Ctrl/Cmd-click, middle-click and "open in new tab" work,
+and a screen reader announces a link, not a button.
+
+**Today.** An interactive `Card` is a button: the title renders the stretched
+`<button>` and the card takes an `onClick`. There is no `href` / `target` prop
+and no `asChild` on `Card` or `CardTitle`.
+
+**Workaround.** FDS-WORKAROUND #101 in `NewsFeedBlogPostCard.tsx`: `onClick`
+calls `window.open(href, '_blank', 'noopener,noreferrer')`. The card is exposed
+as one button named by its title. The link clicks (middle-click, "open in new
+tab") stay unavailable.
+
+**Ask.** An external link target on `Card` (`href` with `target` and `rel`, or
+`asChild` on the title), rendering a real anchor under the stretched-link
+pattern, with the card's hover and focus states.
+
+**Removal test.** At a pin where `Card` can render an anchor: give the card the
+link, delete the `onClick` and the marker, and confirm the card is a `link` role
+named by its title, whose `href` is the Hub redirect.
+
+## 102. `CardMedia` has no image fallback, and its children sit above the card's stretched button
+
+**Where.** `private/components/profile/NewsFeedBlogPostCard.tsx`, the cover of
+the news feed blogposts (#20474).
+
+**Needed.** A cover that disappears when its image cannot be loaded (the url
+comes from an external feed), and that opens the article when it is clicked,
+like the rest of the card.
+
+**Today.** `CardMedia` takes `src` / `alt`, which stays under the title's
+stretched button but has no error state: a broken image leaves a broken icon.
+The only way to hide it is to pass an `<img>` as a child, which `CardMedia`
+wraps in a `relative z-10` element on purpose (a `<video>` keeps its own
+controls). That puts the child above the stretched button: a click on the cover
+does nothing and the card's hover state is lost there.
+
+**Workaround.** FDS-WORKAROUND #102 in `NewsFeedBlogPostCard.tsx`: the `<img>`
+is passed as a child, hidden on `onError`, and carries the card's click handler
+and a pointer cursor. The keyboard already goes through the title button and the
+image is not focusable. The card's hover highlight is still lost over the cover.
+
+**Ask.** An error fallback on `CardMedia` `src` (a hidden media, or a
+`fallback` slot / `onError` prop), so the image can stay under the stretched
+link.
+
+**Removal test.** At a pin where `CardMedia` hides or replaces a broken `src`:
+pass `src` / `alt`, delete the `onClick` and the error state of the image and the
+marker, and confirm the cover opens the article (the e2e test of the cover click)
+and the hover highlight covers it.
+
+## 103. `AvatarGroup` avatars are focusable and take the click, so a group inside an interactive card breaks it
+
+**Where.** `private/components/profile/NewsFeedBlogPostCard.tsx`, the authors
+of the footer (#20474).
+
+**Needed.** Avatars that only illustrate names already written next to them,
+inside a card that is itself the only control.
+
+**Today.** Each avatar of `AvatarGroup` has `tabIndex={0}`, for its tooltip.
+Inside an interactive `CardFooter`, a `[tabindex]` element gets
+`pointer-events-auto`. A click on an avatar does not open the card's link, and
+every card adds one tab stop per author (plus the overflow one past four).
+
+**Consequence.** No workaround: this is a known limitation of the card, marked
+by a comment in `NewsFeedBlogPostCard.tsx`. The "single control" unit test counts
+`role=button` only and does not see the tab stops.
+
+**Ask.** A non-interactive `AvatarGroup` (no tooltip, no tab stop, no pointer
+events), for the groups whose names are written next to them.
+
+**Removal test.** At a pin with a non-interactive `AvatarGroup`: use it in the
+card footer, delete the comment, and confirm a click on an avatar opens the
+article and the card has a single tab stop.
+
+## 104. `Button` has no prop to translate its `loading` status text
+
+**Where.** `private/components/common/form/StixCoreObjectFileExportForm.tsx`, the
+Create button of the export dialog (#10645).
+
+**Needed.** A localized dialog whose submit button shows a spinner while it runs.
+
+**Today.** With `loading`, the library renders a screen-reader-only
+`role="status"` text "Loading…" hardcoded in English. `Button` has no prop to
+translate it.
+
+**Consequence.** French or Japanese screen-reader users hear English inside a
+localized dialog. The button sets `aria-label` to keep that text out of its
+accessible name, which does not translate the status text itself.
+
+**Ask.** A prop (for example `loadingLabel`) for the status text of `loading`.
+
+**Removal test.** At a pin with that prop: pass `t_i18n('Loading')` on the Create
+button and confirm the status text is localized.

@@ -7,7 +7,7 @@ import { createEntity, deleteElementById, loadEntity, updateAttribute } from '..
 import { type BasicStoreEntityWorkspace } from '../workspace/workspace-types';
 import { isNotEmptyField } from '../../database/utils';
 import { notify } from '../../database/redis';
-import { BUS_TOPICS, isFeatureEnabled, logApp } from '../../config/conf';
+import { BUS_TOPICS, logApp } from '../../config/conf';
 import {
   type EditInput,
   type FilterGroup,
@@ -28,16 +28,16 @@ import {
   type QueryPublicStixRelationshipsTimeSeriesBreakdownArgs,
 } from '../../generated/graphql';
 import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../../config/errors';
-import { getUserAccessRight, isUserInPlatformOrganization, MEMBER_ACCESS_RIGHT_ADMIN, SYSTEM_USER } from '../../utils/access';
+import { getUserAccessRight, isPublicDashboardUser, isUserInPlatformOrganization, MEMBER_ACCESS_RIGHT_ADMIN, SYSTEM_USER } from '../../utils/access';
 import { publishUserAction } from '../../listener/UserActionListener';
-import { findAllWorkspaces } from '../workspace/workspace-domain';
+import { findAllWorkspaces, findById as findWorkspaceById } from '../workspace/workspace-domain';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../../schema/stixMetaObject';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import type { BasicConnection, BasicStoreRelation, NumberResult, StoreEntity, StoreMarkingDefinition } from '../../types/store';
 import { checkUserIsAdminOnDashboard, getWidgetArguments, omitViewerSwitches, sanitizePublicDashboardUriKey } from './publicDashboard-utils';
 import { buildPublicBreakdownArgs, withPublicBreakdownRefusals } from './publicDashboard-breakdown';
 import { resolveSavedFiltersInDataSelection } from '../dashboard/dashboard-utils';
-import { buildDashboardDateVariableIds, buildDashboardVariableDefaultValues, resolveDashboardVariablesInWidgets } from '../dashboard/dashboard-variables-resolution';
+import { buildDashboardDateVariableIds, resolveDashboardVariablesInWidgets } from '../dashboard/dashboard-variables-resolution';
 import { applyPublicationTimeRange, buildPublicationVariableValues, toPublicationTimeZone } from './publicDashboard-publication';
 import {
   findStixCoreObjectPaginated,
@@ -139,6 +139,37 @@ export const getPublicDashboardByUriKey = (
       } as FilterGroup,
     },
   ) as Promise<BasicStoreEntityPublicDashboard>;
+};
+
+// Anonymous entry point: a disabled public dashboard answers like an unknown or deleted uri key,
+// so that disabling it also revokes the name, description and display manifest.
+export const getEnabledPublicDashboardByUriKey = async (
+  context: AuthContext,
+  uri_key: string,
+) => {
+  const publicDashboard = await getPublicDashboardByUriKey(context, uri_key);
+  return publicDashboard?.enabled ? publicDashboard : null;
+};
+
+// The public dashboard is loaded by its uri key with the system user: reading its private fields
+// (private manifest, owner, backing workspace, markings...) requires the access to the backing workspace.
+// One check per loaded public dashboard, shared by all the fields resolved on it.
+const workspaceAccessByPublicDashboard = new WeakMap<object, Promise<boolean>>();
+export const canReadPrivateFields = (
+  context: AuthContext,
+  publicDashboard: BasicStoreEntityPublicDashboard | PublicDashboardCached,
+): Promise<boolean> => {
+  const { user } = context;
+  // A widget of the same request replaces the user by the restricted identity of the publication: not a caller
+  if (!user || isPublicDashboardUser(user)) {
+    return Promise.resolve(false);
+  }
+  let access = workspaceAccessByPublicDashboard.get(publicDashboard);
+  if (!access) {
+    access = Promise.resolve(findWorkspaceById(context, user, publicDashboard.dashboard_id)).then((workspace) => !!workspace);
+    workspaceAccessByPublicDashboard.set(publicDashboard, access);
+  }
+  return access;
 };
 
 export const getAllowedMarkings = async (
@@ -269,15 +300,11 @@ export const addPublicDashboard = async (
   };
 
   // The author chooses the values frozen in the published dashboard: variable values, time range, and the time zone
-  // the date variables were shown in. Without the feature, the defaults of the dashboard are published as before.
-  let variableValues = buildDashboardVariableDefaultValues(parsedManifest.variables);
-  let timeZone: string | undefined;
-  if (isFeatureEnabled('DASHBOARD_VARIABLES')) {
-    variableValues = buildPublicationVariableValues(parsedManifest.variables, input.variable_values);
-    // Before both manifests are built: the public page opens on the published range
-    parsedManifest.config = applyPublicationTimeRange(parsedManifest.config, input.time_range);
-    timeZone = toPublicationTimeZone(input.time_zone, buildDashboardDateVariableIds(parsedManifest.variables).size > 0);
-  }
+  // the date variables were shown in. Without them, the defaults of the dashboard are published.
+  const variableValues = buildPublicationVariableValues(parsedManifest.variables, input.variable_values);
+  // Before both manifests are built: the public page opens on the published range
+  parsedManifest.config = applyPublicationTimeRange(parsedManifest.config, input.time_range);
+  const timeZone = toPublicationTimeZone(input.time_zone, buildDashboardDateVariableIds(parsedManifest.variables).size > 0);
 
   const privateManifest = await createPrivateManifest(context, user, parsedManifest, variableValues, timeZone);
   const publicManifest = createPublicManifest(parsedManifest);
@@ -727,6 +754,6 @@ export const publicStixRelationships = async (
   };
 
   // Use standard API
-  return (await findStixRelationPaginated(context, user, parameters) as unknown as BasicConnection<BasicStoreRelation>);
+  return await findStixRelationPaginated(context, user, parameters) as unknown as BasicConnection<BasicStoreRelation>;
 };
 // endregion

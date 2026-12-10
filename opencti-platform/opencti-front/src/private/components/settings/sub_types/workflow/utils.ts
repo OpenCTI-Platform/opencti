@@ -45,6 +45,9 @@ export const NEW_STATUS_NAME = 'NEW_STATUS';
 // Request access exists for Case-Rfi only; the backend rejects the REQUEST_ACCESS scope for any other type.
 export const REQUEST_ACCESS_ENTITY_TYPE = 'Case-Rfi';
 
+// Entity types whose legacy statuses never become a workflow (the API refuses to migrate them)
+export const NON_MIGRATABLE_ENTITY_TYPES = ['DraftWorkspace', 'stix-core-relationship', 'stix-sighting-relationship'];
+
 // Dynamic organization of a shareRequestedEntities action: the organization of the RFI author, i.e. the requesting one.
 export const REQUEST_ACCESS_AUTHOR_KEY = 'AUTHOR';
 
@@ -65,6 +68,7 @@ export enum WorkflowDataType {
 
 export enum WorkflowActionType {
   updateAuthorizedMembers = 'updateAuthorizedMembers',
+  resetAuthorizedMembers = 'resetAuthorizedMembers',
   validateDraft = 'validateDraft',
   shareWithOrganizations = 'shareWithOrganizations',
   unshareFromOrganizations = 'unshareFromOrganizations',
@@ -79,6 +83,12 @@ export const withShareRequestedEntitiesLast = (actions: Action[] = []) => [
   ...withoutShareRequestedEntities(actions),
   ...actions.filter((a) => a.type === WorkflowActionType.shareRequestedEntities),
 ];
+
+// Update and reset of authorized members contradict each other on the same transition or status side
+export const AUTHORIZED_MEMBERS_EXCLUSIVE_ACTIONS: Partial<Record<WorkflowActionType, WorkflowActionType>> = {
+  [WorkflowActionType.updateAuthorizedMembers]: WorkflowActionType.resetAuthorizedMembers,
+  [WorkflowActionType.resetAuthorizedMembers]: WorkflowActionType.updateAuthorizedMembers,
+};
 
 export const NODE_SIZE = { width: 160, height: 50 };
 
@@ -99,7 +109,7 @@ const formatActions = (actions: Action[] = []) => {
           })) },
       };
     }
-    if (type === 'validateDraft') {
+    if (type === 'validateDraft' || type === 'resetAuthorizedMembers') {
       return {
         type,
       };

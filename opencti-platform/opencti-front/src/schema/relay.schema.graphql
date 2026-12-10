@@ -1,3 +1,5 @@
+directive @allowExpiredPassword on FIELD_DEFINITION | OBJECT
+
 directive @allowUnlicensedLTS on FIELD_DEFINITION | OBJECT
 
 directive @allowUnprotectedOTP on FIELD_DEFINITION | OBJECT
@@ -30,6 +32,7 @@ type AIPrompt implements BasicObject & StixCoreObject & StixCyberObservable & St
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -325,6 +328,7 @@ type Artifact implements BasicObject & HashedObservable & StixCoreObject & StixC
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -785,6 +789,7 @@ type AutonomousSystem implements BasicObject & StixCoreObject & StixCyberObserva
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -990,6 +995,7 @@ type BankAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -1084,6 +1090,7 @@ type CSVFeedAddInputFromImport {
   markings: [String!]!
   name: String!
   scheduling_period: String
+  ssl_verify: Boolean
   uri: String!
 }
 
@@ -2280,6 +2287,11 @@ type ConfigPresetExportableType {
   lockedByEnterpriseEdition: Boolean!
 }
 
+type ConfigPresetImportAbortError {
+  message: String!
+  reason: String
+}
+
 type ConfigPresetImportCounts {
   created: Int!
   failed: Int!
@@ -2296,6 +2308,12 @@ type ConfigPresetImportCredential {
   type: String!
 }
 
+type ConfigPresetImportExpected {
+  code: String
+  reason: String
+  status: ConfigPresetImportResultStatus!
+}
+
 type ConfigPresetImportField {
   key: String!
   value: String
@@ -2306,12 +2324,26 @@ type ConfigPresetImportItem {
   credentials: [ConfigPresetImportCredential!]!
   dependsOn: [ConfigPresetItemReference!]!
   exists: Boolean!
+  existsAsDefault: Boolean!
+  expected: ConfigPresetImportExpected
   fields: [ConfigPresetImportField!]!
+  incompatibility: String
   isDefault: Boolean!
   isEnabled: Boolean
   key: String!
   label: String!
+  serviceAccountRequired: Boolean!
   translatable: Boolean!
+}
+
+type ConfigPresetImportItemConnection {
+  edges: [ConfigPresetImportItemEdge!]!
+  pageInfo: PageInfo!
+}
+
+type ConfigPresetImportItemEdge {
+  cursor: String!
+  node: ConfigPresetImportItem!
 }
 
 enum ConfigPresetImportOutcome {
@@ -2354,6 +2386,28 @@ enum ConfigPresetImportResultStatus {
   SKIPPED
 }
 
+type ConfigPresetImportRun {
+  error_message: String
+  error_reason: String
+  file_id: ID!
+  kind: ConfigPresetImportRunKind!
+  percent: Int!
+  run_id: ID!
+  status: ConfigPresetImportRunStatus!
+}
+
+enum ConfigPresetImportRunKind {
+  DRY_RUN
+  PREVIEW
+}
+
+enum ConfigPresetImportRunStatus {
+  DONE
+  FAILED
+  LOST
+  RUNNING
+}
+
 type ConfigPresetImportRunning {
   last_finished_at: DateTime
   running: ConfigPresetImportRunningDetails
@@ -2368,10 +2422,14 @@ type ConfigPresetImportRunningDetails {
 }
 
 type ConfigPresetImportSession {
+  abort_error: ConfigPresetImportAbortError
   available_events: [ConfigPresetImportSessionEvent!]!
   counts: ConfigPresetImportCounts
   file_id: ID!
   outcome: ConfigPresetImportOutcome
+  problems: [ConfigPresetImportResult!]!
+  processed: Int!
+  recent: [ConfigPresetImportResult!]!
   report_id: String
   results: [ConfigPresetImportResult!]!
   revision: Int!
@@ -2379,6 +2437,8 @@ type ConfigPresetImportSession {
   started_at: DateTime
   status: ConfigPresetImportSessionStatus!
   total: Int!
+  type_counts: [ConfigPresetImportTypeCounts!]!
+  type_totals: [ConfigPresetImportTypeTotal!]
 }
 
 enum ConfigPresetImportSessionEvent {
@@ -2408,13 +2468,33 @@ enum ConfigPresetImportSessionStatus {
 }
 
 type ConfigPresetImportType {
+  conflictsCount: Int!
   description: String!
   group: ConfigPresetExportableGroup!
+  incompatibleCount: Int!
   items: [ConfigPresetImportItem!]!
+  itemsPageInfo: PageInfo!
   key: String!
   label: String!
   lockedByEnterpriseEdition: Boolean!
   modes: [ConfigImportMode!]!
+}
+
+type ConfigPresetImportTypeCounts {
+  created: Int!
+  failed: Int!
+  group: ConfigPresetExportableGroup!
+  overwritten: Int!
+  skipped: Int!
+  type: String!
+  type_index: Int!
+  type_label: String!
+  unchanged: Int!
+}
+
+type ConfigPresetImportTypeTotal {
+  total: Int!
+  type: String!
 }
 
 input ConfigPresetItemCredentialsInput {
@@ -3054,6 +3134,7 @@ type Credential implements BasicObject & StixCoreObject & StixCyberObservable & 
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -3115,6 +3196,7 @@ type CryptocurrencyWallet implements BasicObject & StixCoreObject & StixCyberObs
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -3176,6 +3258,7 @@ type CryptographicKey implements BasicObject & StixCoreObject & StixCyberObserva
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4121,6 +4204,7 @@ type Directory implements BasicObject & StixCoreObject & StixCyberObservable & S
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   ctime: DateTime
@@ -4262,6 +4346,7 @@ type DomainName implements BasicObject & StixCoreObject & StixCyberObservable & 
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4523,6 +4608,7 @@ type EmailAddr implements BasicObject & StixCoreObject & StixCyberObservable & S
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4589,6 +4675,7 @@ type EmailMessage implements BasicObject & StixCoreObject & StixCyberObservable 
   containersNumber: Number
   content_type: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -4662,6 +4749,7 @@ type EmailMimePartType implements BasicObject & StixCoreObject & StixCyberObserv
   content_disposition: String
   content_type: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -5074,6 +5162,7 @@ type ExternalReferenceEditMutations {
   delete: ID
   fieldPatch(input: [EditInput]!): ExternalReference
   importPush(embedded: Boolean, file: Upload!, fileMarkings: [String], noTriggerImport: Boolean, version: DateTime): File
+  importPushRef(fileRef: FileRefInput!): File
   relationAdd(input: StixRefRelationshipAddInput!): StixRefRelationship
   relationDelete(fromId: StixRef!, relationship_type: String!): ExternalReference
 }
@@ -5376,6 +5465,17 @@ enum FileOrdering {
   lastModified
   name
   objectMarking
+}
+
+input FileRefInput {
+  embedded: Boolean
+  file_markings: [String]
+  mime_type: String
+  name: String!
+  no_trigger_import: Boolean
+  storage_key: String!
+  sync_id: ID!
+  version: DateTime
 }
 
 type FilesMetrics {
@@ -5895,6 +5995,7 @@ interface HashedObservable {
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -5984,6 +6085,7 @@ type Hostname implements BasicObject & StixCoreObject & StixCyberObservable & St
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6045,6 +6147,7 @@ type ICCID implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6100,6 +6203,7 @@ type IMEI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6155,6 +6259,7 @@ type IMSI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6211,6 +6316,7 @@ type IPv4Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   containersNumber: Number
   countries: CountryConnection
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -6275,6 +6381,7 @@ type IPv6Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   containersNumber: Number
   countries: CountryConnection
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -7396,6 +7503,7 @@ type IngestionJsonAddInputFromImport {
   description: String
   headers: [IngestionHeader!]
   jsonMapper: IngestionJsonMapperFromImport!
+  markings: [String!]
   name: String!
   pagination_with_sub_page: Boolean
   pagination_with_sub_page_attribute_path: String
@@ -7502,12 +7610,14 @@ input IngestionRssAddInput {
 }
 
 type IngestionRssAddInputFromImport {
+  created_by_ref: DefaultMarkingDefinition
   current_state_date: DateTime
   description: String
   name: String!
   object_marking_refs: [DefaultMarkingDefinition]
   report_types: [String!]
   scheduling_period: String
+  ssl_verify: Boolean
   uri: String
 }
 
@@ -8298,6 +8408,7 @@ type LocalAuthConfig {
 }
 
 input LocalAuthConfigInput {
+  api_basic_auth_enabled: Boolean
   enabled: Boolean!
   local_auth_lockout_admin_max_attempts: Int
   local_auth_lockout_duration: Int
@@ -8498,6 +8609,7 @@ type MacAddr implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -8898,6 +9010,7 @@ type ManagerContractConfiguration {
 }
 
 type ManagerContractExcerpt {
+  error_observability: Boolean
   logo: String!
   slug: String!
   title: String!
@@ -9072,6 +9185,7 @@ type MeUser implements BasicObject & InternalObject {
   individual_id: String
   language: String
   lastname: String
+  login_history: [UserLogin!]
   max_shareable_marking: [MarkingDefinition!]
   metrics: [Metric]
   monochrome_labels: Boolean
@@ -9115,6 +9229,7 @@ type MediaContent implements BasicObject & StixCoreObject & StixCyberObservable 
   containersNumber: Number
   content: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -9362,12 +9477,15 @@ type Mutation {
   clearWorkflowPendingState(entityId: String!): WorkflowInstance!
   configPresetExport(bundle_name: String, selections: [ConfigPresetSelectionInput!]!): File!
   configPresetImport(credentials: [ConfigPresetItemCredentialsInput!], dry_run: Boolean, file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportOutput!
+  configPresetImportDryRunStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportRun!
+  configPresetImportPreviewStart(file_id: ID!, restart: Boolean): ConfigPresetImportRun!
   configPresetImportSessionBackToSelection: ConfigPresetImportSession!
   configPresetImportSessionClear(delete_file: Boolean): Boolean!
   configPresetImportSessionSave(file_id: ID!, revision: Int!, selections: [ConfigPresetSelectionInput!]!): ConfigPresetImportSession!
+  configPresetImportStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportSession
   configPresetImportUpload(file: Upload!): File!
-  configPresetPartialImport(file: Upload!, item_modes: [ConfigPresetItemModeInput!], items: [ID!]!, type: ID!): ConfigPresetPartialImportOutput!
-  configPresetPartialImportPreview(file: Upload!, type: ID!): ConfigPresetPartialImportPreview!
+  configPresetPartialImport(credentials: [ConfigPresetItemCredentialsInput!], file: Upload!, item_modes: [ConfigPresetItemModeInput!], items: [ID!]!, scope: String, service_accounts: [ConfigPresetItemServiceAccountInput!], type: ID!): ConfigPresetPartialImportOutput!
+  configPresetPartialImportPreview(file: Upload!, scope: String, type: ID!): ConfigPresetPartialImportPreview!
   connectorJWT: String!
   connectorMigrateToManaged(input: MigrateConnectorToManagedInput!): ManagedConnector!
   contactUsXtmHub(message: String!): Success!
@@ -9615,12 +9733,22 @@ type Mutation {
   playbookAddNode(id: ID!, input: PlaybookAddNodeInput!): String!
   playbookDelete(id: ID!): ID
   playbookDeleteLink(id: ID!, linkId: ID!): Playbook
-  playbookDeleteNode(id: ID!, nodeId: ID!): Playbook
+  playbookDeleteNode(id: ID!, keepChildren: Boolean, nodeId: ID!): Playbook
   playbookDuplicate(id: ID!): String!
   playbookExecute(entityId: String!, id: ID!): Boolean
   playbookFieldPatch(commitMessage: String, id: ID!, input: [EditInput!]!, references: [String]): Playbook
   playbookImport(file: Upload!): String!
   playbookInsertNode(childNodeId: ID!, id: ID!, input: PlaybookAddNodeInput!, parentNodeId: ID!, parentPortId: ID!): PlaybookInsertResult!
+
+  """
+  Move a node and its branch under another out port in a single write: every link reaching the node is replaced by one link from parentNodeId / parentPortId.
+  """
+  playbookMoveNode(id: ID!, nodeId: ID!, parentNodeId: ID!, parentPortId: ID!): String!
+
+  """
+  Re-point one link in a single write: a new target node, and optionally a new source node and out port. Refuses a cycle and a node left without a parent.
+  """
+  playbookRelink(fromNodeId: ID, fromPortId: ID, id: ID!, linkId: ID!, toNodeId: ID!): String!
   playbookReplaceNode(id: ID!, input: PlaybookAddNodeInput!, nodeId: ID!): String!
   playbookStepExecution(bundle: String!, data_instance_id: ID!, event_id: ID!, execution_id: ID!, execution_start: DateTime!, playbook_id: ID!, previous_bundle: String!, previous_step_id: ID!, step_id: ID!): Boolean
   playbookUpdatePositions(id: ID!, positions: String!): ID
@@ -9683,6 +9811,7 @@ type Mutation {
   securityPlatformRelationDelete(id: ID!, relationship_type: String!, toId: StixRef!): SecurityPlatform
   sendUserMail(input: SendUserMailInput!): Boolean
   sessionKill(id: ID!): ID
+  sessionPresenceSettingsEdit(input: SessionPresenceSettingsInput!): SessionPresenceSettings
   setWorkflowStatus(applyTransitionActions: Boolean!, comment: String, entityId: String!, runtimeParams: JSON, targetStatusId: String!): WorkflowTriggerResult!
   settingsEdit(id: ID!): SettingsEditMutations
   setupEnterpriseLicense(input: LicenseActivationInput!): Settings
@@ -9824,6 +9953,7 @@ type Mutex implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -10015,6 +10145,7 @@ type NetworkTraffic implements BasicObject & StixCoreObject & StixCyberObservabl
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -10095,12 +10226,14 @@ input NetworkTrafficAddInput {
 
 enum NewsFeedCategory {
   BLOG_POST
+  GITHUB_RELEASE
   RESOURCE
 }
 
 type NewsFeedCount {
   blog_post_count: Int
   count: Int
+  github_release_count: Int
   resource_count: Int
   user_id: String
 }
@@ -10137,6 +10270,7 @@ type NewsFeedItemMetadata {
 }
 
 enum NewsFeedItemsOrdering {
+  _score
   creation_date
   news_feed_type
   title
@@ -11020,6 +11154,7 @@ type PaymentCard implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11086,6 +11221,7 @@ type Persona implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11151,6 +11287,7 @@ type PhoneNumber implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -11494,6 +11631,14 @@ input PlaybookAddNodeInput {
 
   "*Constraints:*\n* Minimal length: `2`\n* Must match format: `not-blank`\n"
   name: String!
+
+  """
+  Node this node is linked from: required for every node but the entry point, given with parentPortId.
+  """
+  parentNodeId: ID
+
+  """Out port of parentNodeId the link leaves from."""
+  parentPortId: ID
   position: PositionInput!
 }
 
@@ -11706,6 +11851,7 @@ type Process implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   created_time: DateTime
   creators: [Creator!]
@@ -11995,7 +12141,10 @@ type Query {
   city(id: String): City
   configPresetExportableItems(after: ID, excludedIds: [ID!], first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetExportableItemConnection!
   configPresetExportableTypes: [ConfigPresetExportableType!]!
-  configPresetImportPreview(file_id: ID!): ConfigPresetImportPreview!
+  configPresetImportDryRunResult(file_id: ID!, run_id: ID!): [ConfigPresetImportResult!]
+  configPresetImportItems(after: ID, conflictsOnly: Boolean, excludedIds: [ID!], file_id: ID!, first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetImportItemConnection!
+  configPresetImportPreviewResult(file_id: ID!, run_id: ID!): ConfigPresetImportPreview
+  configPresetImportRun(file_id: ID!, kind: ConfigPresetImportRunKind!): ConfigPresetImportRun
   configPresetImportRunning: ConfigPresetImportRunning!
   configPresetImportSession: ConfigPresetImportSession
   connector(id: String!): Connector
@@ -12172,6 +12321,7 @@ type Query {
   myNotifications(after: ID, filters: FilterGroup, first: Int, orderBy: NotificationsOrdering, orderMode: OrderingMode, search: String): NotificationConnection
   myOpinion(id: String!): Opinion
   myUnreadNewsFeedsCount(category: NewsFeedCategory): Int
+  myUnreadNewsFeedsCounts: NewsFeedCount
   myUnreadNotificationsCount: Int
   narrative(id: String!): Narrative
   narratives(after: ID, filters: FilterGroup, first: Int, orderBy: NarrativesOrdering, orderMode: OrderingMode, search: String): NarrativeConnection
@@ -12245,7 +12395,7 @@ type Query {
   reportsNumber(authorId: String, endDate: DateTime, filters: FilterGroup, objectId: String, reportType: String, search: String): Number
   reportsTimeSeries(authorId: String, endDate: DateTime!, field: String!, filters: FilterGroup, interval: String!, objectId: String, operation: StatsOperation!, reportType: String, search: String, startDate: DateTime!): [TimeSeries]
   retentionRule(id: String!): RetentionRule
-  retentionRules(after: ID, first: Int, orderBy: RetentionRuleOrdering, orderMode: OrderingMode, search: String): RetentionRuleConnection
+  retentionRules(after: ID, filters: FilterGroup, first: Int, orderBy: RetentionRuleOrdering, orderMode: OrderingMode, search: String): RetentionRuleConnection
   role(id: String!): Role
   roles(after: ID, first: Int, orderBy: RolesOrdering, orderMode: OrderingMode, search: String): RoleConnection
   rule(id: String!): Rule
@@ -12255,7 +12405,7 @@ type Query {
   savedFilter(id: ID!): SavedFilter
   savedFilters(after: ID, filters: FilterGroup, first: Int, orderBy: SavedFilterOrdering, orderMode: OrderingMode, search: String): SavedFilterConnection
   schemaAttributeNames(elementType: [String]!): AttributeConnection
-  schemaAttributes: [AttributesMap]
+  schemaAttributes(entityType: String): [AttributesMap]
   schemaRelationsRefTypesMapping: [StixRelationshipRefSchema!]!
   schemaRelationsTypesMapping: [StixRelationshipSchema!]!
   sector(id: String): Sector
@@ -12267,9 +12417,11 @@ type Query {
   securityOrganizations(after: ID, filters: FilterGroup, first: Int, orderBy: OrganizationsOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): OrganizationConnection
   securityPlatform(id: String!): SecurityPlatform
   securityPlatforms(after: ID, filters: FilterGroup, first: Int, orderBy: SecurityPlatformOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): SecurityPlatformConnection
+  sessionPresenceSettings: SessionPresenceSettings
   sessions: [UserSession]
   settings: Settings!
   smtpConfiguration: SmtpConfiguration
+  smtpConfigurationDefaults: SmtpConfigurationDefaults!
   status(id: String!): Status
   statusTemplate(id: String!): StatusTemplate
   statusTemplates(after: ID, first: Int, orderBy: StatusTemplateOrdering, orderMode: OrderingMode, search: String): StatusTemplateConnection
@@ -12454,6 +12606,8 @@ type Query {
   works(after: ID, filters: FilterGroup, first: Int, orderBy: WorksOrdering, orderMode: OrderingMode, search: String): WorkConnection
   workspace(id: String!): Workspace
   workspaces(after: ID, filters: FilterGroup, first: Int, includeAuthorities: Boolean, orderBy: WorkspacesOrdering, orderMode: OrderingMode, search: String): WorkspaceConnection
+  xtmConnections: [XtmConnection!]!
+  xtmCounterpartsOf(ids: [String!]!): [XtmCounterpartResult!]!
 }
 
 input QueryAttribute {
@@ -12925,6 +13079,11 @@ type RetentionRule {
   filters: String!
   id: ID!
   last_deleted_count: Int
+
+  """
+  Message of the last delete that failed in the last execution, empty when the last execution had no error
+  """
+  last_error: String
   last_execution_date: DateTime
   max_retention: Int!
   name: String!
@@ -12974,6 +13133,7 @@ enum RetentionRuleOrdering {
 
 enum RetentionRuleScope {
   activity
+  draft
   file
   history
   knowledge
@@ -13101,6 +13261,7 @@ type SSHKey implements BasicObject & StixCoreObject & StixCyberObservable & Stix
   containersNumber: Number
   created: DateTime
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -13681,6 +13842,7 @@ input SecurityCoverageResultAddInput {
   noTriggerImport: [Boolean]
   objectLabel: [String]
   objectMarking: [String]
+  objectOrganization: [String]
   resultOf: String!
   revoked: Boolean
   stix_id: StixId
@@ -13866,9 +14028,21 @@ type SessionDetail {
   ttl: Int
 }
 
+type SessionPresenceSettings {
+  enabled: Boolean!
+  grace_period: Int!
+  manager_enabled: Boolean!
+  supported: Boolean!
+}
+
+input SessionPresenceSettingsInput {
+  enabled: Boolean
+}
+
 type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSettings {
   activity_listeners: [Member!]
   analytics_google_analytics_v4: String
+  api_basic_auth_enabled: Boolean!
   caller_ip: String
   cert_auth: CertAuthConfig
   created_at: DateTime!
@@ -13924,6 +14098,7 @@ type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSett
   platform_ip_whitelist_enabled: Boolean
   platform_ip_whitelist_exclusions: [Member!]
   platform_language: String
+  platform_login_history_count: Int
   platform_login_message: String
   platform_map_countries_custom_file: MapCustomFile
   platform_map_custom_file: MapCustomFile
@@ -13934,15 +14109,15 @@ type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSett
   platform_no_access_message: String
   platform_notifier_auto_trigger_assignee: Boolean!
   platform_openaev_url: String
-  platform_opengrc_url: String
+  platform_opencrq_url: String
+  platform_opengrc_url: String @deprecated(reason: "OpenGRC was renamed OpenCRQ. Use platform_opencrq_url, which returns the same value.")
   platform_organization: Organization
   platform_protected_sensitive_config: PlatformProtectedSensitiveConfig!
   platform_providers: [Provider!]!
   platform_reference_attachment: Boolean
   platform_session_idle_timeout: Int
   platform_session_max_concurrent: Int
-  platform_session_presence_enabled: Boolean!
-  platform_session_presence_supported: Boolean!
+  platform_session_max_lifetime: Int
   platform_session_timeout: Int
   platform_theme: Theme
   platform_time_format: TimeFormat
@@ -13965,6 +14140,7 @@ type Settings implements BasicObject & InternalObject & IntlSettings & ThemeSett
   xtm_hub_backend_is_reachable: Boolean
   xtm_hub_commercial_model: XTMHubCommercialModel
   xtm_hub_last_connectivity_check: DateTime
+  xtm_hub_organization_name: String
   xtm_hub_registration_date: DateTime
   xtm_hub_registration_status: XTMHubRegistrationStatus
   xtm_hub_registration_user_id: String
@@ -14022,6 +14198,7 @@ type SmtpConfiguration {
   oauth_user: String
   port: Int
   reject_unauthorized: Boolean
+  require_tls: Boolean
   sender_email_address: String
   smtp_enabled: Boolean!
   use_db_config: Boolean!
@@ -14042,11 +14219,16 @@ input SmtpConfigurationAddInput {
   password: String
   port: Int
   reject_unauthorized: Boolean
+  require_tls: Boolean
   sender_email_address: String
   smtp_enabled: Boolean
   use_db_config: Boolean
   use_ssl: Boolean
   username: String
+}
+
+type SmtpConfigurationDefaults {
+  require_tls: Boolean!
 }
 
 type Software implements BasicObject & StixCoreObject & StixCyberObservable & StixObject {
@@ -14056,6 +14238,7 @@ type Software implements BasicObject & StixCoreObject & StixCyberObservable & St
   containersNumber: Number
   cpe: String
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -14102,6 +14285,7 @@ type Software implements BasicObject & StixCoreObject & StixCyberObservable & St
   x_opencti_inferences: [Inference]
   x_opencti_modified_at: DateTime
   x_opencti_product: String
+  x_opencti_purl: String
   x_opencti_score: Int
   x_opencti_stix_ids: [StixId]
 }
@@ -14121,6 +14305,7 @@ input SoftwareAddInput {
   vendor: String
   version: String
   x_opencti_product: String
+  x_opencti_purl: String
 }
 
 type SoftwareConnection {
@@ -14567,6 +14752,11 @@ interface StixCyberObservable {
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+
+  """
+  Only in the response of stixCyberObservableAdd with createIndicator: the indicator it created or upserted. Null everywhere else
+  """
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -14627,6 +14817,7 @@ type StixCyberObservableEditMutations {
   exportPush(file: Upload!): Boolean
   fieldPatch(commitMessage: String, input: [EditInput]!, references: [String]): StixCyberObservable
   importPush(embedded: Boolean, file: Upload!, fileMarkings: [String], noTriggerImport: Boolean, version: DateTime): File
+  importPushRef(fileRef: FileRefInput!): File
   promote: StixCyberObservable @deprecated(reason: "[>=6.2 & <6.8]. Use `promoteToIndicator`.")
   promoteToIndicator: Indicator
   relationAdd(input: StixRefRelationshipAddInput!): StixRefRelationship
@@ -14767,6 +14958,7 @@ type StixDomainObjectEditMutations {
   exportPush(file: Upload!, file_markings: [String]!): Boolean
   fieldPatch(commitMessage: String, input: [EditInput]!, references: [String]): StixDomainObject
   importPush(embedded: Boolean, file: Upload!, fileMarkings: [String], fintelTemplateId: String, fromTemplate: Boolean, noTriggerImport: Boolean, version: DateTime): File
+  importPushRef(fileRef: FileRefInput!): File
   relationAdd(input: StixRefRelationshipAddInput!): StixRefRelationship
   relationDelete(relationship_type: String, toId: StixRef!): StixDomainObject
   relationsAdd(input: StixRefRelationshipsAddInput!): StixDomainObject
@@ -14842,6 +15034,7 @@ type StixFile implements BasicObject & HashedObservable & StixCoreObject & StixC
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   ctime: DateTime
@@ -15433,6 +15626,7 @@ type SubAttackPatternForMatrix {
   attack_pattern_id: String!
   description: String
   name: String!
+  x_mitre_id: String
 }
 
 type SubType {
@@ -15695,8 +15889,6 @@ type System implements BasicObject & Identity & StixCoreObject & StixDomainObjec
   workflowEnabled: Boolean
   workflowInstance: WorkflowInstance
   x_opencti_aliases: [String]
-  x_opencti_system_category: String
-  x_opencti_system_subcategory: String
   x_opencti_closing_reason: String
   x_opencti_criticality: String
   x_opencti_environment: String
@@ -15710,6 +15902,8 @@ type System implements BasicObject & Identity & StixCoreObject & StixDomainObjec
   x_opencti_platform: String
   x_opencti_reliability: String
   x_opencti_stix_ids: [StixId]
+  x_opencti_system_category: String
+  x_opencti_system_subcategory: String
 }
 
 input SystemAddInput {
@@ -15741,8 +15935,6 @@ input SystemAddInput {
   update: Boolean
   upsertOperations: [EditInput!]
   x_opencti_aliases: [String]
-  x_opencti_system_category: String
-  x_opencti_system_subcategory: String
   x_opencti_criticality: String
   x_opencti_environment: String
   x_opencti_firstname: String
@@ -15753,6 +15945,8 @@ input SystemAddInput {
   x_opencti_platform: String
   x_opencti_reliability: String
   x_opencti_stix_ids: [StixId]
+  x_opencti_system_category: String
+  x_opencti_system_subcategory: String
   x_opencti_workflow_id: String
 }
 
@@ -16003,9 +16197,11 @@ type TaxiiFeedAddInputFromImport {
   authentication_type: String!
   authentication_value: String!
   collection: String!
+  confidence_to_score: Boolean
   description: String!
   name: String!
   scheduling_period: String
+  ssl_verify: Boolean
   uri: String!
   version: String!
 }
@@ -16022,6 +16218,7 @@ type Text implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -16778,6 +16975,7 @@ type TrackingNumber implements BasicObject & StixCoreObject & StixCyberObservabl
   containers(elementId: [String], entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -16947,6 +17145,7 @@ enum TriggersOrdering {
 
 type TypeAttribute {
   defaultValues: [DefaultValue!]
+  description: String
   editDefault: Boolean!
   label: String
   mandatory: Boolean!
@@ -16982,6 +17181,7 @@ type Url implements BasicObject & StixCoreObject & StixCyberObservable & StixObj
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -17103,6 +17303,7 @@ type UserAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   credential: String
@@ -17212,6 +17413,7 @@ type UserAgent implements BasicObject & StixCoreObject & StixCyberObservable & S
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -17300,6 +17502,12 @@ input UserInfoMappingInput {
   firstname_expr: String
   lastname_expr: String
   name_expr: String!
+}
+
+type UserLogin {
+  id: ID!
+  provider: String
+  timestamp: DateTime!
 }
 
 input UserLoginInput {
@@ -17492,6 +17700,7 @@ type Vocabulary implements BasicObject & StixMetaObject & StixObject {
   modified: DateTime
   name: String!
   order: Int
+  parent_name: String
   parent_types: [String!]!
   refreshed_at: DateTime
   representative: Representative!
@@ -17515,6 +17724,7 @@ input VocabularyAddInput {
   "*Constraints:*\n* Minimal length: `1`\n* Must match format: `not-blank`\n"
   name: String!
   order: Int
+  parent_name: String
   stix_id: StixId
   update: Boolean
   x_opencti_stix_ids: [StixId]
@@ -17924,6 +18134,7 @@ type WindowsRegistryKey implements BasicObject & StixCoreObject & StixCyberObser
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -17988,6 +18199,7 @@ type WindowsRegistryValueType implements BasicObject & StixCoreObject & StixCybe
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   currentUserAccessRight: String
@@ -18151,6 +18363,11 @@ enum WorkflowExecutionStatus {
 
 type WorkflowInstance {
   allowedTransitions: [WorkflowTransition!]!
+
+  """
+  Transitions the user is targeted by but whose entity conditions are not met yet
+  """
+  blockedTransitions: [WorkflowTransition!]!
   currentState: String!
   currentStatus: Status
   id: ID!
@@ -18248,6 +18465,7 @@ type WorkflowSerializedState {
   order: Int
   requestAccessOutcome: WorkflowRequestAccessOutcome
   statusId: String!
+  workflowStatusId: String
 }
 
 type WorkflowSerializedTransition {
@@ -18263,6 +18481,11 @@ type WorkflowSerializedTransition {
 
 type WorkflowTransition {
   actions: [String!]
+
+  """
+  Blocked transitions only: JSON filter group of the entity conditions not met yet
+  """
+  blockingConditions: String
   closingReason: String
   comment: String
   event: String!
@@ -18379,6 +18602,7 @@ type X509Certificate implements BasicObject & HashedObservable & StixCoreObject 
   containers(entityTypes: [String!], first: Int): ContainerConnection
   containersNumber: Number
   createdBy: Identity
+  createdIndicator: Indicator
   created_at: DateTime!
   creators: [Creator!]
   crl_distribution_points: String
@@ -18494,4 +18718,38 @@ enum XTMHubRegistrationStatus {
   lost_connectivity
   registered
   unregistered
+}
+
+type XtmConnection {
+  connected: Boolean!
+  product: String!
+}
+
+type XtmCounterpart {
+  facts: [XtmCounterpartFact!]!
+  key: String!
+  object_id: String!
+  object_name: String
+  object_type: String!
+  object_url: String!
+  product: String!
+}
+
+type XtmCounterpartFact {
+  key: String!
+  value: String!
+}
+
+type XtmCounterpartResult {
+  counterpart: XtmCounterpart
+  id: String!
+  product: String!
+  status: XtmCounterpartStatus!
+}
+
+enum XtmCounterpartStatus {
+  found
+  not_found
+  not_supported
+  unavailable
 }

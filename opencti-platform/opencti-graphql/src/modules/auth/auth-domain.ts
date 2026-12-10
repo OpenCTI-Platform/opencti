@@ -158,11 +158,12 @@ export const verifyMfa = async (context: AuthContext, input: VerifyMfaInput) => 
     throw AuthenticationFailure();
   }
   const { hashedOtp, email, mfa_activated, ttl, userId } = transaction;
+  // The user may have been deleted since the code was sent
   const mfaUser = await findById(context, SYSTEM_USER, userId);
-  const { otp_secret: mfa_secret } = mfaUser;
-  if (!mfa_activated || !mfa_secret) {
+  if (!mfa_activated || !mfaUser?.otp_secret) {
     throw AuthenticationFailure();
   }
+  const mfa_secret = mfaUser.otp_secret;
   // A failed MFA code counts like a failed password, so that the second factor cannot be brute-forced
   const lockout = await loadLocalAuthLockout(email, userId);
   const attempt = await lockout?.recordAttempt();

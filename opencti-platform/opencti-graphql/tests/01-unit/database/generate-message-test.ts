@@ -9,12 +9,15 @@ import {
   generateMessageFromChanges,
   generateRestoreMessage,
   humanizeRawValue,
+  toHistoryPlainText,
+  truncateHistoryValue,
 } from '../../../src/database/data-changes';
 import {
   type AttributeDefinition,
   authorizedMembers,
   authorizedMembersActivationDate,
   confidence,
+  coverageInformation,
   creators,
   customFieldValues,
   files,
@@ -27,7 +30,7 @@ import { height, type Measurement, weight } from '../../../src/modules/threatAct
 import { workflowId } from '../../../src/modules/attributes/stixDomainObject-registrationAttributes';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import type { EntityFileReference } from '../../../src/modules/internal/document/document-types';
-import { RELATION_USES } from '../../../src/schema/stixCoreRelationship';
+import { RELATION_HAS_COVERED, RELATION_USES } from '../../../src/schema/stixCoreRelationship';
 import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
 
 describe('generateUpdatePatchMessage tests', () => {
@@ -105,6 +108,23 @@ describe('generateUpdatePatchMessage tests', () => {
       .toEqual('Due date: October 12 2026, 3:26:00 PM');
     expect(humanizeRawValue({}, customFieldValues as AttributeDefinition, value, DefaultFormating))
       .toEqual('x_opencti_cf_due: October 12 2026, 3:26:00 PM');
+  });
+  it('should generate message for coverage score update with each coverage name and score', () => {
+    const changes: Change[] = [
+      {
+        field: RELATION_HAS_COVERED + '--' + coverageInformation.name,
+        changes_added: [{ raw: JSON.stringify({ coverage_name: 'Detection', coverage_score: 80 }) }],
+        changes_removed: [{ raw: JSON.stringify({ coverage_name: 'Detection', coverage_score: 50 }) }],
+      },
+    ];
+    const message = generateMessageFromChanges({}, changes);
+    expect(message).toEqual('adds `Detection: 80%` in `Coverage` | removes `Detection: 50%` in `Coverage`');
+  });
+  it('should humanize coverage information with a dash for a missing name or score', () => {
+    const withoutScore = { raw: JSON.stringify({ coverage_name: 'Detection' }) };
+    expect(humanizeRawValue({}, coverageInformation as AttributeDefinition, withoutScore, DefaultFormating)).toEqual('Detection: -');
+    const withoutName = { raw: JSON.stringify({ coverage_score: 0 }) };
+    expect(humanizeRawValue({}, coverageInformation as AttributeDefinition, withoutName, DefaultFormating)).toEqual('-: 0%');
   });
   it('should generate message fail for unexisting attribute', () => {
     const changes: Change[] = [
@@ -389,6 +409,76 @@ describe('generateMessageFromChanges edge cases', () => {
       { field: ENTITY_TYPE_MALWARE + '--name', changes_added: [{ raw: 'extra' }], changes_removed: [] }, // 4th, only counted
     ];
     const message = generateMessageFromChanges({}, changes);
-    expect(message).toContain('and 1 more operations');
+    expect(message).toContain(' and 1 more operation');
+    expect(message).not.toContain('operations');
+  });
+  it('should pluralize the remaining operations', () => {
+    const changes: Change[] = [
+      { field: ENTITY_TYPE_MALWARE + '--description', changes_added: [{ raw: 'desc' }], changes_removed: [] },
+      { field: ENTITY_TYPE_MALWARE + '--name', changes_added: [{ raw: 'a' }], changes_removed: [] },
+      { field: ENTITY_TYPE_MALWARE + '--name', changes_added: [{ raw: 'b' }], changes_removed: [] },
+      { field: ENTITY_TYPE_MALWARE + '--name', changes_added: [{ raw: 'c' }], changes_removed: [] },
+      { field: ENTITY_TYPE_MALWARE + '--name', changes_added: [{ raw: 'd' }], changes_removed: [] },
+    ];
+    expect(generateMessageFromChanges({}, changes)).toMatch(/ and 2 more operations$/);
+  });
+});
+
+describe('generateMessageFromChanges plain text values', () => {
+  it('should strip html and line breaks from a rich text value and cut it on a word', () => {
+    const changes: Change[] = [
+      {
+        field: ENTITY_TYPE_MALWARE + '--description',
+        changes_added: [{ raw: '<h1>CERT-FR Advisory</h1>\n<p>Subject: Multiple vulnerabilities in a well known product</p>' }],
+        changes_removed: [],
+      },
+    ];
+    const message = generateMessageFromChanges({}, changes);
+    expect(message).toEqual('replaces `CERT-FR Advisory Subject: Multiple vulnerabilities…` in `Description`');
+    expect(message).not.toMatch(/[<>\n]/);
+  });
+  it('should collapse a multi-line markdown value on one line', () => {
+    const changes: Change[] = [
+      {
+        field: ENTITY_TYPE_MALWARE + '--description',
+        changes_added: [{ raw: '# Title\n\n- **first** point\n- [a link](https://example.com)' }],
+        changes_removed: [],
+      },
+    ];
+    expect(generateMessageFromChanges({}, changes)).toEqual('replaces `Title first point a link` in `Description`');
+  });
+  it('should neutralize backticks that would break the code span', () => {
+    const changes: Change[] = [
+      {
+        field: ENTITY_TYPE_MALWARE + '--description',
+        changes_added: [{ raw: 'run `whoami` then ```ls```' }],
+        changes_removed: [],
+      },
+    ];
+    expect(generateMessageFromChanges({}, changes)).toEqual('replaces `run \'whoami\' then \'ls\'` in `Description`');
+  });
+  it('should write nothing for a value made only of markup', () => {
+    const changes: Change[] = [
+      {
+        field: ENTITY_TYPE_MALWARE + '--description',
+        changes_added: [{ raw: '<p>\n</p>' }],
+        changes_removed: [],
+      },
+    ];
+    expect(generateMessageFromChanges({}, changes)).toEqual('replaces `nothing` in `Description`');
+  });
+  it('should keep short and plain values untouched', () => {
+    expect(toHistoryPlainText('APT 28 > APT 29')).toEqual('APT 28 > APT 29');
+    expect(toHistoryPlainText('a &amp; b')).toEqual('a & b');
+    expect(truncateHistoryValue('short')).toEqual('short');
+    expect(toHistoryPlainText('__init__ module')).toEqual('__init__ module');
+  });
+  it('should cut on the last word boundary before the limit', () => {
+    const value = 'An advisory about several vulnerabilities affecting products';
+    expect(truncateHistoryValue(value)).toEqual('An advisory about several vulnerabilities…');
+  });
+  it('should cut a value without spaces at the limit', () => {
+    const value = 'x'.repeat(80);
+    expect(truncateHistoryValue(value)).toEqual(`${'x'.repeat(50)}…`);
   });
 });

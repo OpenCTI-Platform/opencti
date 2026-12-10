@@ -17,7 +17,8 @@ import {
 import { ENTITY_PERSONA, ENTITY_PROCESS, ENTITY_SSH_KEY, ENTITY_USER_ACCOUNT } from '../../schema/stixCyberObservable';
 import { ENTITY_TYPE_EVENT } from '../event/event-types';
 import { ENTITY_TYPE_CHANNEL } from '../channel/channel-types';
-import type { StixObject } from '../../types/stix-2-1-common';
+import type { StixObject, StixOpenctiExtension } from '../../types/stix-2-1-common';
+import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
 import type { VocabularyCategory } from '../../generated/graphql';
 import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../case/case-rfi/case-rfi-types';
 import { ENTITY_TYPE_CONTAINER_CASE_RFT } from '../case/case-rft/case-rft-types';
@@ -30,7 +31,6 @@ import { ENTITY_TYPE_IDENTITY_SECURITY_PLATFORM } from '../securityPlatform/secu
 import { ENTITY_TYPE_SECURITY_COVERAGE } from '../securityCoverage/securityCoverage-types';
 import { RELATION_HAS_COVERED } from '../../schema/stixCoreRelationship';
 import { schemaTypesDefinition } from '../../schema/schema-types';
-import { ENTITIES_WORKFLOW_FEATURE_FLAG, isFeatureEnabled } from '../../config/conf';
 import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../../schema/general';
 
 import { ENTITY_TYPE_CONTAINER_GROUPING } from '../grouping/grouping-types';
@@ -41,8 +41,9 @@ export interface VocabularyDefinition {
   description?: string;
   // A closed vocabulary only accepts its default values (see openVocabularies)
   closed?: boolean;
-  // A category behind a feature flag is left out of the category list while the flag is off
-  featureFlag?: string;
+  // The category whose entries this category's entries belong to: each entry names its parent entry in parent_name,
+  // and a rename of the parent entry is carried to its children
+  parent?: VocabularyCategory;
   entity_types: string[];
   fields: {
     key: string;
@@ -51,11 +52,6 @@ export interface VocabularyDefinition {
     multiple: boolean;
   }[];
 }
-
-// A category behind a disabled feature flag is hidden, and its field is neither registered nor resolved on any entity type
-export const isVocabularyCategoryEnabled = (definition: { featureFlag?: string }) => {
-  return !definition.featureFlag || isFeatureEnabled(definition.featureFlag);
-};
 
 export const vocabularyDefinitions: Record<VocabularyCategory, VocabularyDefinition> = {
   // A
@@ -117,7 +113,8 @@ export const vocabularyDefinitions: Record<VocabularyCategory, VocabularyDefinit
     }],
   },
   system_subcategory_ov: {
-    description: 'The subcategory of an asset (level 2 of the OpenAEV asset taxonomy); the description of each value names its category.',
+    description: 'The subcategory of an asset (level 2 of the OpenAEV asset taxonomy); each value names its category in parent_name.',
+    parent: 'system_category_ov' as VocabularyCategory,
     entity_types: [ENTITY_TYPE_IDENTITY_SYSTEM],
     fields: [{
       key: 'x_opencti_system_subcategory',
@@ -188,11 +185,7 @@ export const vocabularyDefinitions: Record<VocabularyCategory, VocabularyDefinit
   },
   closing_reason_ov: {
     description: 'Reasons given when a workflow transition closes an entity',
-    // Both resolved lazily: config/conf is still loading when this file is evaluated,
-    // and modules register their domain object types after it
-    get featureFlag() {
-      return ENTITIES_WORKFLOW_FEATURE_FLAG;
-    },
+    // Resolved lazily: modules register their domain object types after this file is evaluated
     get entity_types() {
       return schemaTypesDefinition.get(ABSTRACT_STIX_DOMAIN_OBJECT);
     },
@@ -585,6 +578,8 @@ export interface BasicStoreEntityVocabulary extends BasicStoreEntity {
   order?: number;
   is_hidden?: boolean;
   builtIn?: boolean;
+  // The name of the parent entry, in the parent category of this entry's category
+  parent_name?: string;
 }
 
 export interface StoreEntityVocabulary extends StoreEntity {
@@ -592,14 +587,23 @@ export interface StoreEntityVocabulary extends StoreEntity {
   description: string;
   category: VocabularyCategory;
   builtIn?: boolean;
+  parent_name?: string;
 }
 
 // region Stix type
+export interface StixVocabularyExtension extends StixOpenctiExtension {
+  // The name of the parent entry: it must reach a synchronized platform, else its subcategories lose their category
+  parent_name?: string;
+}
+
 export interface StixVocabulary extends StixObject {
   name: string;
   aliases: string[];
   description?: string;
   category: VocabularyCategory;
+  extensions: {
+    [STIX_EXT_OCTI]: StixVocabularyExtension;
+  };
 }
 
 // endregion

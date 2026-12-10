@@ -1,6 +1,6 @@
 import { createServer, type Server } from 'node:net';
 import { APIRequestContext } from '@playwright/test';
-import { graphqlQuery } from './query-utils';
+import { executeGraphql, graphqlQuery } from './query-utils';
 
 const settingsQuery = () => `
   query {
@@ -50,6 +50,22 @@ export const patchSettings = async (
     throw new Error(`Cannot patch settings ${key}: ${JSON.stringify(data.errors ?? data)}`);
   }
   return data;
+};
+
+/**
+ * Turn the logout when the last tab is closed on or off. Not part of the platform settings:
+ * it has its own mutation.
+ */
+export const setSessionPresenceEnabled = async (request: APIRequestContext, enabled: boolean) => {
+  const { sessionPresenceSettingsEdit } = await executeGraphql<{ sessionPresenceSettingsEdit: { enabled: boolean } }>(
+    request,
+    `${enabled ? 'Enable' : 'Disable'} the logout when the last tab is closed`,
+    'mutation SessionPresenceSettingsEdit($input: SessionPresenceSettingsInput!) { sessionPresenceSettingsEdit(input: $input) { enabled } }',
+    { input: { enabled } },
+  );
+  if (sessionPresenceSettingsEdit?.enabled !== enabled) {
+    throw new Error(`Cannot set the session presence setting to ${enabled}`);
+  }
 };
 
 const themesQuery = (search: string) => `

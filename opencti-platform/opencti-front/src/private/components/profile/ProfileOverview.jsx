@@ -34,7 +34,9 @@ import HomeDashboardSettings from '../HomeDashboardSettings';
 import TokenCreationDrawer from './api_tokens/TokenCreationDrawer';
 import TokenList from './api_tokens/TokenList';
 import ProfileLocalStorage from './ProfileLocalStorage';
+import ProfileSearchShortcut from './ProfileSearchShortcut';
 import ProfileOverviewXtmOneMcp from './ProfileOverviewXtmOneMcp';
+import ProfileLoginHistory from './ProfileLoginHistory';
 import TextareaField from '../../../components/TextareaField';
 import { dateFormatOptions, timeFormatOptions } from '../../../utils/dateDisplay';
 
@@ -500,6 +502,7 @@ const ProfileOverviewComponent = (props) => {
             </Form>
           )}
         </Formik>
+        <ProfileSearchShortcut />
       </Card>
       {hasKnowledgeAccess ? (
         <Card title={t('Dashboard settings')}>
@@ -593,6 +596,7 @@ const ProfileOverviewComponent = (props) => {
           </Formik>
         )}
       </Card>
+      <ProfileLoginHistory me={me} settings={settings} />
       <Card title={t('API access')}>
         <div>
           <Label>{t('OpenCTI version')}</Label>
@@ -676,6 +680,7 @@ const ProfileOverview = createFragmentContainer(ProfileOverviewComponent, {
         }
       }
       ...TokenList_node
+      ...ProfileLoginHistory_me
     }
   `,
   about: graphql`
@@ -687,6 +692,7 @@ const ProfileOverview = createFragmentContainer(ProfileOverviewComponent, {
     fragment ProfileOverview_settings on Settings {
       otp_mandatory
       platform_notifier_auto_trigger_assignee
+      ...ProfileLoginHistory_settings
     }
   `,
 });
