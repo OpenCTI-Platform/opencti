@@ -4,7 +4,9 @@ import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
-import { changeEntityType } from '../../../src/database/change-type';
+import { buildChangeTypeEvent, changeEntityType } from '../../../src/database/change-type';
+import { stixObjectMerge } from '../../../src/domain/stix';
+import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
 import { resolveRelationConversion } from '../../../src/database/type-conversion';
 import { checkStixCoreRelationshipMapping } from '../../../src/database/stix';
 import { generateAliasesIdsForInstance, generateStandardId, MARKING_TLP_RED } from '../../../src/schema/identifier';
@@ -346,5 +348,42 @@ describe('Change of type in place', () => {
     const changed = await internalLoadById<any>(testContext, ADMIN_USER, tool.internal_id);
     expect(changed.entity_type).toBe(ENTITY_TYPE_MALWARE);
     await deleteTask(testContext, ADMIN_USER, task.id);
+  });
+
+  it('publishes the change as a merge of the previous identity into the entity', async () => {
+    const malware = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, track(await createEntity(testContext, ADMIN_USER, {
+      name: `CT event ${suffix}`, is_family: true,
+    }, ENTITY_TYPE_MALWARE) as BasicStoreEntity).internal_id);
+    const tool = { ...malware, entity_type: ENTITY_TYPE_TOOL, standard_id: generateStandardId(ENTITY_TYPE_TOOL, { ...malware, entity_type: ENTITY_TYPE_TOOL }) };
+    const event = await buildChangeTypeEvent(ADMIN_USER, malware, tool);
+    expect(event.type).toBe('merge');
+    expect(event.message).toBe(`changes the type of \`CT event ${suffix}\` from Malware to Tool`);
+    expect(event.data.id).toBe(tool.standard_id);
+    expect(event.context.sources.map((source) => source.id)).toEqual([malware.standard_id]);
+    // Same entity: only its identity changes
+    expect(event.context.sources[0].extensions[STIX_EXT_OCTI].id).toBe(event.data.extensions[STIX_EXT_OCTI].id);
+  });
+
+  it('replays a change of type received as a merge into an unknown entity, without its note', async () => {
+    // A platform that receives the stream knows the entity under its old identity only
+    const malware = track(await createEntity(testContext, ADMIN_USER, { name: `CT replay ${suffix}`, is_family: true }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+    await createRelation(testContext, ADMIN_USER, { fromId: malware.internal_id, toId: ends.vulnerability.internal_id, relationship_type: RELATION_EXPLOITS });
+    const targetId = generateStandardId(ENTITY_TYPE_TOOL, { ...malware, entity_type: ENTITY_TYPE_TOOL });
+    const replayed = await stixObjectMerge(testContext, ADMIN_USER, targetId, [malware.standard_id]);
+    expect(replayed.internal_id).toBe(malware.internal_id);
+    const changed = await internalLoadById<any>(testContext, ADMIN_USER, malware.internal_id);
+    expect(changed.entity_type).toBe(ENTITY_TYPE_TOOL);
+    expect(changed.standard_id).toBe(targetId);
+    const relations = await fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, ABSTRACT_STIX_CORE_RELATIONSHIP, { fromId: malware.internal_id });
+    expect(relations.map((r) => r.relationship_type)).toEqual([RELATION_TARGETS]);
+    // The note comes through the stream with its own creation event
+    const notes = await fullEntitiesList<any>(testContext, ADMIN_USER, [ENTITY_TYPE_CONTAINER_NOTE], {
+      filters: { mode: 'and', filters: [{ key: [buildRefRelationKey(RELATION_OBJECT)], values: [malware.internal_id] }], filterGroups: [] },
+    } as any);
+    notes.forEach((note) => track(note));
+    expect(notes).toEqual([]);
+    // The same event replayed again changes nothing
+    const again = await stixObjectMerge(testContext, ADMIN_USER, targetId, [malware.standard_id]);
+    expect(again.internal_id).toBe(malware.internal_id);
   });
 });

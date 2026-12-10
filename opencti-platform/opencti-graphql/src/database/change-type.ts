@@ -17,10 +17,9 @@ import { deleteElementById } from './middleware';
 import { elBulk, elRawSearch, elRawUpdateByQuery, elRefreshIndices, elReplace, isImpactedTypeAndSide } from './engine';
 import { READ_DATA_INDICES, READ_INDEX_STIX_CORE_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES } from './utils';
 import { checkStixCoreRelationshipMapping } from './stix';
-import { getDroppedRefs, isTypeConversionAllowed, RelationConversionAction, resolveRelationConversion } from './type-conversion';
-import { buildUpdateEvent } from './stream/stream-utils';
-import { buildChanges } from './data-changes';
-import { publishStixToStream } from './stream/stream-handler';
+import { getDroppedRefs, getTypeConversionTargets, isTypeConversionAllowed, RelationConversionAction, resolveRelationConversion } from './type-conversion';
+import { buildMergeEvent } from './stream/stream-utils';
+import { publishMergeEventToStream } from './stream/stream-handler';
 import { getEntitiesListFromCache } from './cache';
 import { moveAllFilesFromEntityToAnother } from './file-storage';
 import { extractEntityRepresentativeName } from './entity-representative';
@@ -216,7 +215,7 @@ const isEmptyValue = (value: unknown) => value === null || value === undefined |
 
 // The note keeps the values the new type has no field for, with the entity's markings and author, plus the markings of
 // the objects whose names it copies (a sample marked more strictly than the entity, for example).
-// Created silently: the change of type publishes a single event.
+// Published as any creation: a platform that replays the change through a stream gets the note from it (see mergeAsChangeOfType).
 const createDroppedValuesNote = async (context: AuthContext, user: AuthUser, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
   const name = extractEntityRepresentativeName(entity);
   const rows = dropped.values.map(({ label, value }) => `| ${label} | ${value} |`);
@@ -235,7 +234,7 @@ const createDroppedValuesNote = async (context: AuthContext, user: AuthUser, ent
     createdBy: entity[INPUT_CREATED_BY]?.internal_id,
     created: now(),
   };
-  return createEntity(context, user, input, ENTITY_TYPE_CONTAINER_NOTE, CHANGE_TYPE_SILENT_WRITE) as Promise<BasicStoreEntity>;
+  return createEntity(context, user, input, ENTITY_TYPE_CONTAINER_NOTE) as Promise<BasicStoreEntity>;
 };
 // endregion
 
@@ -690,20 +689,17 @@ const moveEntityFiles = async (context: AuthContext, entity: StoreEntity, target
   }
 };
 
-// Published before the document is written: if the run stops in between, a replay starts over and publishes again,
-// rather than never publishing it
+// Published as a merge of the previous identity into the entity, before the document is written: if the run stops in
+// between, a replay starts over and publishes again, rather than never publishing it. A platform that replays the stream
+// gets a merge into an entity it doesn't know, which it runs as the same change of type (see mergeAsChangeOfType).
+export const buildChangeTypeEvent = async (user: AuthUser, previous: StoreEntity, changed: StoreEntity) => {
+  const event = await buildMergeEvent(user, previous, changed, [previous]);
+  event.message = `changes the type of \`${extractEntityRepresentativeName(previous)}\` from ${previous.entity_type} to ${changed.entity_type}`;
+  return event;
+};
+
 const publishChangeTypeEvent = async (context: AuthContext, user: AuthUser, previous: StoreEntity, changed: StoreEntity) => {
-  const targetType = changed.entity_type;
-  // The previous status is traced in the history entry: it belongs to the old type's workflow
-  const inputs = [{ key: 'entity_type', previous: [previous.entity_type], value: [targetType] }];
-  if (previous.x_opencti_workflow_id !== changed.x_opencti_workflow_id) {
-    const statusIds = (status: string | undefined) => (status ? [status] : []);
-    inputs.push({ key: 'x_opencti_workflow_id', previous: statusIds(previous.x_opencti_workflow_id), value: statusIds(changed.x_opencti_workflow_id) });
-  }
-  const changes = await buildChanges(context, user, targetType, inputs);
-  const event = buildUpdateEvent(user, previous, changed, changes, {});
-  event.message = `changes the type of \`${extractEntityRepresentativeName(previous)}\` from ${previous.entity_type} to ${targetType}`;
-  await publishStixToStream(context, user, event);
+  await publishMergeEventToStream(context, user, await buildChangeTypeEvent(user, previous, changed));
 };
 
 // Changes the type of the entity in place. Replayable: when the entity already has the new type (a previous run stopped
@@ -714,7 +710,10 @@ export const changeEntityType = async (
   entityId: string,
   types: { fromType: string; toType: string },
   onProgress: (progress: ChangeTypeProgress) => Promise<void> = async () => {},
+  // A replay of a change of type made on another platform: its note comes through the stream
+  opts: { withNote?: boolean } = {},
 ): Promise<ChangeTypeResult> => {
+  const { withNote = true } = opts;
   const { fromType, toType } = types;
   // Duration of each step in ms, logged at the end: heavy entities can take a while
   const timings: Record<string, number> = {};
@@ -759,7 +758,7 @@ export const changeEntityType = async (
     if (!isResume) {
       // The note is created before anything is deleted: a replay never loses its values, at worst creates it twice
       const dropped = await computeDroppedValues(context, entity, toType);
-      if (dropped.values.length > 0) {
+      if (withNote && dropped.values.length > 0) {
         const note = await createDroppedValuesNote(context, user, entity, toType, dropped);
         noteId = note.internal_id;
       }
@@ -815,3 +814,32 @@ export const changeEntityType = async (
     if (lock) await lock.unlock();
   }
 };
+
+// region replay
+// A merge into an entity this platform doesn't know, with a single source whose type can change into the target's: the
+// stream of another platform publishes a change of type this way (see buildChangeTypeEvent). Run here as the same change
+// of type. The target's type is the one that gives the source the target's id. The note isn't created: it comes through
+// the stream. Returns undefined when the merge is not a change of type.
+export const mergeAsChangeOfType = async (context: AuthContext, user: AuthUser, targetId: string, sourceIds: string[]) => {
+  if (!isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG) || sourceIds.length !== 1) {
+    return undefined;
+  }
+  const source = await storeLoadByIdWithRefs<StoreEntity>(context, user, sourceIds[0]);
+  if (!source) {
+    return undefined;
+  }
+  const [target] = await internalFindByIds<BasicStoreEntity>(context, user, [targetId]) as BasicStoreEntity[];
+  if (target) {
+    // The same event replayed again: the source already is the target
+    return target.internal_id === source.internal_id ? target : undefined;
+  }
+  const targetType = getTypeConversionTargets(source.entity_type)
+    .find((type) => generateStandardId(type, { ...source, entity_type: type }) === targetId);
+  if (!targetType) {
+    return undefined;
+  }
+  await changeEntityType(context, user, source.internal_id, { fromType: source.entity_type, toType: targetType }, undefined, { withNote: false });
+  const [changed] = await internalFindByIds<BasicStoreEntity>(context, user, [source.internal_id]) as BasicStoreEntity[];
+  return changed;
+};
+// endregion
