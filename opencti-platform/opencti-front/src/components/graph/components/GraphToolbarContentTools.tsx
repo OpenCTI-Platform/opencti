@@ -22,6 +22,7 @@ import InvestigationEnrichmentTool from '../../../private/components/workspaces/
 import Security from '../../../utils/Security';
 import { KNOWLEDGE, KNOWLEDGE_KNUPDATE } from '../../../utils/hooks/useGranted';
 import { fetchQuery } from '../../../relay/environment';
+import useKnowledgeLocked from '../utils/useKnowledgeLocked';
 import { CreatedObject } from '../../../private/components/common/containers/useContainerObjects';
 import type { DefaultValue } from '../../../private/components/settings/sub_types/entity_setting/entitySetting';
 
@@ -60,6 +61,8 @@ const GraphToolbarContentTools = ({
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
 
   const { setIsAddRelationOpen, setIsAddEntitiesOpen } = useGraphInteractions();
+  // Creating a relationship or a sighting changes knowledge, also in an investigation.
+  const knowledgeLocked = useKnowledgeLocked();
 
   const {
     graphData,
@@ -146,7 +149,7 @@ const GraphToolbarContentTools = ({
 
   return (
     <>
-      {entity && context !== 'investigation' && (
+      {entity && context !== 'investigation' && !readOnly && (
         <ContainerAddStixCoreObjectsInLine
           knowledgeGraph={context !== 'correlation'}
           containerId={entity.id}
@@ -211,7 +214,7 @@ const GraphToolbarContentTools = ({
         </Security>
       )}
 
-      {onAddRelation && entity && !readOnly && (
+      {onAddRelation && entity && !readOnly && !knowledgeLocked && (
         <>
           <GraphToolbarItem
             Icon={<LinkOutlined />}
@@ -263,7 +266,7 @@ const GraphToolbarContentTools = ({
         </>
       )}
 
-      {entity && !readOnly && (
+      {entity && !readOnly && !knowledgeLocked && (
         <>
           <GraphToolbarItem
             Icon={<VisibilityOutlined />}

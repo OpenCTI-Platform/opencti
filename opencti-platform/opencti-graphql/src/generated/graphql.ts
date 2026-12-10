@@ -52,7 +52,7 @@ import type { BasicStoreEntityAuthenticationProvider } from '../modules/authenti
 import type { BasicStoreEntityCustomView } from '../modules/customView/customView-types';
 import type { BasicStoreEntityTaxiiCollection } from '../modules/dataSharing/taxiiCollection-types';
 import type { BasicStoreEntityStreamCollection } from '../modules/dataSharing/streamCollection-types';
-import type { BasicStoreEntityRetentionRule } from '../modules/retentionRules/retentionRules-types';
+import type { BasicStoreEntityRetentionRule, RetentionRuleEditMutationsParent } from '../modules/retentionRules/retentionRules-types';
 import type { BasicStoreEntityVulnerability } from '../modules/vulnerability/vulnerability-types';
 import type { BasicStoreEntityUser, StoreUserSession, BasicStoreMember } from '../modules/user/user-types';
 import type { ConfigPresetImportItemResult, ConfigPresetImportGraphqlSession } from '../modules/configPreset/import/configPreset-import-session';
@@ -4830,6 +4830,7 @@ export type ConfigPresetImportSession = {
   status: ConfigPresetImportSessionStatus;
   total: Scalars['Int']['output'];
   type_counts: Array<ConfigPresetImportTypeCounts>;
+  type_totals?: Maybe<Array<ConfigPresetImportTypeTotal>>;
 };
 
 export enum ConfigPresetImportSessionEvent {
@@ -4884,6 +4885,12 @@ export type ConfigPresetImportTypeCounts = {
   type_index: Scalars['Int']['output'];
   type_label: Scalars['String']['output'];
   unchanged: Scalars['Int']['output'];
+};
+
+export type ConfigPresetImportTypeTotal = {
+  __typename?: 'ConfigPresetImportTypeTotal';
+  total: Scalars['Int']['output'];
+  type: Scalars['String']['output'];
 };
 
 export type ConfigPresetItemCredentialsInput = {
@@ -17360,6 +17367,7 @@ export type ManagerContractConfiguration = {
 
 export type ManagerContractExcerpt = {
   __typename?: 'ManagerContractExcerpt';
+  error_observability?: Maybe<Scalars['Boolean']['output']>;
   logo: Scalars['String']['output'];
   slug: Scalars['String']['output'];
   title: Scalars['String']['output'];
@@ -42308,6 +42316,7 @@ export type ResolversTypes = ResolversObject<{
   ConfigPresetImportSessionStatus: ConfigPresetImportSessionStatus;
   ConfigPresetImportType: ResolverTypeWrapper<ConfigPresetImportType>;
   ConfigPresetImportTypeCounts: ResolverTypeWrapper<ConfigPresetImportTypeCounts>;
+  ConfigPresetImportTypeTotal: ResolverTypeWrapper<ConfigPresetImportTypeTotal>;
   ConfigPresetItemCredentialsInput: ConfigPresetItemCredentialsInput;
   ConfigPresetItemMode: ResolverTypeWrapper<ConfigPresetItemMode>;
   ConfigPresetItemModeInput: ConfigPresetItemModeInput;
@@ -43033,7 +43042,7 @@ export type ResolversTypes = ResolversObject<{
   RetentionRuleAddInput: RetentionRuleAddInput;
   RetentionRuleConnection: ResolverTypeWrapper<Omit<RetentionRuleConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversTypes['RetentionRuleEdge']>>> }>;
   RetentionRuleEdge: ResolverTypeWrapper<Omit<RetentionRuleEdge, 'node'> & { node: ResolversTypes['RetentionRule'] }>;
-  RetentionRuleEditMutations: ResolverTypeWrapper<Omit<RetentionRuleEditMutations, 'fieldPatch'> & { fieldPatch?: Maybe<ResolversTypes['RetentionRule']> }>;
+  RetentionRuleEditMutations: ResolverTypeWrapper<RetentionRuleEditMutationsParent>;
   RetentionRuleOrdering: RetentionRuleOrdering;
   RetentionRuleScope: RetentionRuleScope;
   RetentionUnit: RetentionUnit;
@@ -43570,6 +43579,7 @@ export type ResolversParentTypes = ResolversObject<{
   ConfigPresetImportSessionSelection: ConfigPresetImportSessionSelection;
   ConfigPresetImportType: ConfigPresetImportType;
   ConfigPresetImportTypeCounts: ConfigPresetImportTypeCounts;
+  ConfigPresetImportTypeTotal: ConfigPresetImportTypeTotal;
   ConfigPresetItemCredentialsInput: ConfigPresetItemCredentialsInput;
   ConfigPresetItemMode: ConfigPresetItemMode;
   ConfigPresetItemModeInput: ConfigPresetItemModeInput;
@@ -44192,7 +44202,7 @@ export type ResolversParentTypes = ResolversObject<{
   RetentionRuleAddInput: RetentionRuleAddInput;
   RetentionRuleConnection: Omit<RetentionRuleConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversParentTypes['RetentionRuleEdge']>>> };
   RetentionRuleEdge: Omit<RetentionRuleEdge, 'node'> & { node: ResolversParentTypes['RetentionRule'] };
-  RetentionRuleEditMutations: Omit<RetentionRuleEditMutations, 'fieldPatch'> & { fieldPatch?: Maybe<ResolversParentTypes['RetentionRule']> };
+  RetentionRuleEditMutations: RetentionRuleEditMutationsParent;
   RfiRequestAccessConfiguration: Omit<RfiRequestAccessConfiguration, 'configuration'> & { configuration?: Maybe<ResolversParentTypes['RequestAccessConfiguration']> };
   Role: BasicStoreEntity;
   RoleAddInput: RoleAddInput;
@@ -44502,6 +44512,10 @@ export type ResolversParentTypes = ResolversObject<{
   XtmCounterpartFact: XtmCounterpartFact;
   XtmCounterpartResult: XtmCounterpartResult;
 }>;
+
+export type AllowExpiredPasswordDirectiveArgs = { };
+
+export type AllowExpiredPasswordDirectiveResolver<Result, Parent, ContextType = any, Args = AllowExpiredPasswordDirectiveArgs> = DirectiveResolverFn<Result, Parent, ContextType, Args>;
 
 export type AllowUnlicensedLtsDirectiveArgs = { };
 
@@ -46164,6 +46178,7 @@ export type ConfigPresetImportSessionResolvers<ContextType = any, ParentType ext
   status?: Resolver<ResolversTypes['ConfigPresetImportSessionStatus'], ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   type_counts?: Resolver<Array<ResolversTypes['ConfigPresetImportTypeCounts']>, ParentType, ContextType>;
+  type_totals?: Resolver<Maybe<Array<ResolversTypes['ConfigPresetImportTypeTotal']>>, ParentType, ContextType>;
 }>;
 
 export type ConfigPresetImportSessionSelectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportSessionSelection'] = ResolversParentTypes['ConfigPresetImportSessionSelection']> = ResolversObject<{
@@ -46196,6 +46211,11 @@ export type ConfigPresetImportTypeCountsResolvers<ContextType = any, ParentType 
   type_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   type_label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   unchanged?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type ConfigPresetImportTypeTotalResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportTypeTotal'] = ResolversParentTypes['ConfigPresetImportTypeTotal']> = ResolversObject<{
+  total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type ConfigPresetItemModeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetItemMode'] = ResolversParentTypes['ConfigPresetItemMode']> = ResolversObject<{
@@ -50561,6 +50581,7 @@ export type ManagerContractConfigurationResolvers<ContextType = any, ParentType 
 }>;
 
 export type ManagerContractExcerptResolvers<ContextType = any, ParentType extends ResolversParentTypes['ManagerContractExcerpt'] = ResolversParentTypes['ManagerContractExcerpt']> = ResolversObject<{
+  error_observability?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   logo?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   slug?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -57441,6 +57462,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   ConfigPresetImportSessionSelection?: ConfigPresetImportSessionSelectionResolvers<ContextType>;
   ConfigPresetImportType?: ConfigPresetImportTypeResolvers<ContextType>;
   ConfigPresetImportTypeCounts?: ConfigPresetImportTypeCountsResolvers<ContextType>;
+  ConfigPresetImportTypeTotal?: ConfigPresetImportTypeTotalResolvers<ContextType>;
   ConfigPresetItemMode?: ConfigPresetItemModeResolvers<ContextType>;
   ConfigPresetItemReference?: ConfigPresetItemReferenceResolvers<ContextType>;
   ConfigPresetPartialImportOutput?: ConfigPresetPartialImportOutputResolvers<ContextType>;
@@ -58127,6 +58149,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
 }>;
 
 export type DirectiveResolvers<ContextType = any> = ResolversObject<{
+  allowExpiredPassword?: AllowExpiredPasswordDirectiveResolver<any, any, ContextType>;
   allowUnlicensedLTS?: AllowUnlicensedLtsDirectiveResolver<any, any, ContextType>;
   allowUnprotectedOTP?: AllowUnprotectedOtpDirectiveResolver<any, any, ContextType>;
   auth?: AuthDirectiveResolver<any, any, ContextType>;

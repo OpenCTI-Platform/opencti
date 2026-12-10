@@ -7,6 +7,7 @@ import { Investigation, InvestigationWorkSorted } from './investigation-enrichme
 
 const mocks = vi.hoisted(() => ({
   launch: vi.fn(),
+  workList: vi.fn(),
 }));
 
 vi.mock('../../../common/drawer/Drawer', () => ({
@@ -21,7 +22,12 @@ vi.mock('./InvestigationEnrichmentLaunch', () => ({
 }));
 
 vi.mock('./InvestigationEnrichmentDrawerTabs', () => ({ default: () => null }));
-vi.mock('./InvestigationEnrichmentWorkList', () => ({ default: () => null }));
+vi.mock('./InvestigationEnrichmentWorkList', () => ({
+  default: (props: Record<string, unknown>) => {
+    mocks.workList(props);
+    return null;
+  },
+}));
 vi.mock('./InvestigationEnrichmentExpand', () => ({ default: () => null }));
 vi.mock('./InvestigationEnrichmentAddAllDialog', () => ({ default: () => null }));
 
@@ -53,10 +59,10 @@ const lastLaunchProps = () => {
 
 const works: InvestigationWorkSorted = { ongoing: new Map(), done: new Map(), toreview: new Map() };
 
-const renderDrawer = (onLaunched: () => void, askRefresh: () => void) => testRender(
+const renderDrawer = (onLaunched: () => void, askRefresh: () => void, onClose: () => void = () => {}) => testRender(
   <InvestigationEnrichmentDrawer
     open
-    onClose={() => {}}
+    onClose={onClose}
     tab="toreview"
     onTabChange={() => {}}
     investigation={{ id: 'investigation-1', currentUserAccessRight: 'admin' } as Investigation}
@@ -77,5 +83,13 @@ describe('InvestigationEnrichmentDrawer', () => {
 
     expect(onLaunched).toHaveBeenCalledTimes(1);
     expect(askRefresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the list of enrichments close the drawer, to show the expand of the graph', () => {
+    const onClose = vi.fn();
+    renderDrawer(vi.fn(), vi.fn(), onClose);
+
+    const { calls } = mocks.workList.mock;
+    expect(calls[calls.length - 1][0].onClose).toBe(onClose);
   });
 });

@@ -4514,6 +4514,9 @@ class OpenCTIStix2:
                 category=item["category"],
                 description=(item["description"] if "description" in item else None),
                 aliases=item["aliases"] if "aliases" in item else None,
+                parent_name=self.opencti.get_attribute_in_extension(
+                    "parent_name", item
+                ),
                 x_opencti_stix_ids=stix_ids,
                 update=update,
             )

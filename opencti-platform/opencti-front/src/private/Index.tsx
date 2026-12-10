@@ -49,7 +49,6 @@ const RootWorkspaces = lazy(() => import('./components/workspaces/Root'));
 const RootSettings = lazy(() => import('./components/settings/Root'));
 const RootPir = lazy(() => import('./components/pir/Root'));
 const RootXTMHub = lazy(() => import('@components/xtm_hub/Root'));
-const ForcePasswordChange = lazy(() => import('./components/profile/ForcePasswordChange'));
 const RootNewsFeed = lazy(() => import('./components/profile/NewsFeedPage'));
 
 interface IndexProps {
@@ -58,7 +57,6 @@ interface IndexProps {
 
 const Index = ({ settings }: IndexProps) => {
   const location = useLocation();
-  const isForcePasswordChangeRoute = location.pathname.startsWith('/dashboard/change-password');
   const theme = useTheme<Theme>();
   const {
     bannerSettings: { bannerHeight },
@@ -82,9 +80,7 @@ const Index = ({ settings }: IndexProps) => {
   }, [theme]);
 
   /** The bar is fixed and glassy (94% over a 4px backdrop blur), so the content has to travel UNDER it. */
-  const headerInset = isForcePasswordChangeRoute
-    ? 0
-    : `calc(16px + 64px + ${settingsMessagesBannerHeight ?? 0}px + ${topBannerHeight}px)`;
+  const headerInset = `calc(16px + 64px + ${settingsMessagesBannerHeight ?? 0}px + ${topBannerHeight}px)`;
 
   const mainSx: SxProps = {
     transition: 'margin-right 225ms cubic-bezier(0.4, 0, 0.2, 1)',
@@ -97,10 +93,10 @@ const Index = ({ settings }: IndexProps) => {
   };
 
   const boxSx: SxProps = {
-    px: isForcePasswordChangeRoute ? 0 : 3,
+    px: 3,
     paddingTop: headerInset,
     flex: 1,
-    overflowY: isForcePasswordChangeRoute ? 'hidden' : 'auto',
+    overflowY: 'auto',
     minHeight: 0,
   };
 
@@ -114,7 +110,7 @@ const Index = ({ settings }: IndexProps) => {
         {((settings.platform_session_idle_timeout ?? 0) > 0 || (settings.platform_session_timeout ?? 0) > 0) && <TimeoutLock />}
         <SettingsMessagesBanner />
         <PlatformCriticalAlertDialog alerts={settings.platform_critical_alerts} />
-        {!isForcePasswordChangeRoute && <ConfigPresetBootstrapWizard settings={settings} />}
+        <ConfigPresetBootstrapWizard settings={settings} />
         <Box
           sx={{
             display: 'flex',
@@ -123,8 +119,8 @@ const Index = ({ settings }: IndexProps) => {
           }}
         >
           <CssBaseline />
-          {!isForcePasswordChangeRoute && <TopBar />}
-          {!isForcePasswordChangeRoute && <NavBar />}
+          <TopBar />
+          <NavBar />
           <Message />
           <NewsFeedToastManager />
           <Stack component="main" tabIndex={-1} sx={mainSx}>
@@ -177,14 +173,13 @@ const Index = ({ settings }: IndexProps) => {
                     element={<Navigate to={{ pathname: '/dashboard/settings/activity/audit', search: location.search }} replace={true} />}
                   />
                   <Route path="/profile/*" element={boundaryWrapper(RootProfile)} />
-                  <Route path="/change-password" element={boundaryWrapper(ForcePasswordChange)} />
                   <Route path="/observations/*" element={boundaryWrapper(RootObservations)} />
                   <Route path="/xtm-hub/*" element={boundaryWrapper(RootXTMHub)} />
                   <Route path="/*" element={<NoMatch />} />
                 </Routes>
               </Suspense>
             </Box>
-            {!isForcePasswordChangeRoute && <DraftToolbar />}
+            <DraftToolbar />
           </Stack>
         </Box>
       </ChatbotProvider>
