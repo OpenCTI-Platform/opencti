@@ -339,7 +339,7 @@ import type { CreatedRef, CreateEventOpts, EventOpts, UpdateEvent, UpdateEventOp
 import { ENTITY_TYPE_VULNERABILITY } from '../modules/vulnerability/vulnerability-types';
 import {
   foldCustomFieldValuesInputs,
-  isCustomFieldOptionsRemove,
+  isCustomFieldPartialRemove,
   mergeCustomFieldValues,
   normalizeCustomFieldValues,
   resolveCustomFieldValuesIdentity,
@@ -2016,8 +2016,21 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
     }
     finalVal = [patchedValue];
   } else {
+    // A remove clears a single value: any value without a given one, else only one of the given values
+    let singleValue = value;
+    if (operation === UPDATE_OPERATION_REMOVE && isNotEmptyField(value)) {
+      const isCurrentValue = (v: any) => {
+        if (isDateAttribute(key)) return isNotEmptyField(v) && utcDate(instance[key]).isSame(utcDate(v));
+        if (isNumericAttribute(key)) return isNotEmptyField(v) && Number(v) === instance[key];
+        return R.equals(v, instance[key]);
+      };
+      if (isEmptyField(instance[key]) || !value.some(isCurrentValue)) {
+        return {}; // Another value, no need to update the attribute
+      }
+      singleValue = [];
+    }
     // now we  check if the new value would actually result in no change in database
-    let evaluateValue = value ? R.head(value) : null;
+    let evaluateValue = singleValue ? R.head(singleValue) : null;
     // string values will be trimmed before indexing ; we should not update attribute if the value once trimmed is identical.
     if (typeof evaluateValue === 'string') {
       evaluateValue = evaluateValue.trim();
@@ -2035,7 +2048,7 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
     if (R.equals(instance[key], evaluateValue) || (isEmptyField(instance[key]) && isEmptyField(evaluateValue))) {
       return {}; // No need to update the attribute
     }
-    finalVal = value;
+    finalVal = singleValue;
   }
   // endregion
   // region cleanup cases
@@ -2736,7 +2749,7 @@ const prepareAttributesForUpdate = async (
     // Check integer
     if (def.type === 'numeric') {
       return {
-        key: input.key,
+        ...input,
         value: (input.value ?? []).map((value) => {
           // Like at creation, we need to be sure that confidence is default to 0
           const baseValue = (input.key === confidence.name && isEmptyField(value)) ? 0 : value;
@@ -2748,25 +2761,25 @@ const prepareAttributesForUpdate = async (
     // Check boolean
     if (def.type === 'boolean') {
       return {
-        key: input.key,
+        ...input,
         value: (input.value ?? []).map((value) => {
           return value === true || value === 'true';
         }),
       };
     }
-    // Check dates for empty values
-    if (def.type === 'date') {
+    // Check dates for empty values (a remove without value is a clear, turned into the limit date when merged)
+    if (def.type === 'date' && input.operation !== UPDATE_OPERATION_REMOVE) {
       if (dateForStartAttributes.includes(input.key)) {
         const emptyValue = isEmptyField(input.value) || isEmptyField(input.value.at(0));
         return {
-          key: input.key,
+          ...input,
           value: emptyValue ? [FROM_START_STR] : input.value,
         };
       }
       if (dateForEndAttributes.includes(input.key)) {
         const emptyValue = isEmptyField(input.value) || isEmptyField(input.value.at(0));
         return {
-          key: input.key,
+          ...input,
           value: emptyValue ? [UNTIL_END_STR] : input.value,
         };
       }
@@ -3711,8 +3724,8 @@ export const updateAttribute = async <T extends StoreObject>(
       const resolvedValues = await resolveCustomFieldValuesIdentity(context, user, customFieldValuesInput.value ?? [], initial.entity_type);
       normalizedInputs.push({ ...customFieldValuesInput, value: normalizeCustomFieldValues(resolvedValues) });
     }
-    // Several inputs, or the removal of some multi_select options, are applied on the current values into a single replace
-    const isFolded = normalizedInputs.length > 1 || isCustomFieldOptionsRemove(normalizedInputs[0]);
+    // Several inputs, or a removal depending on the current values, are applied on the current values into a single replace
+    const isFolded = normalizedInputs.length > 1 || isCustomFieldPartialRemove(normalizedInputs[0]);
     const currentValues = (initial as Record<string, any>).custom_field_values ?? [];
     const customFieldValuesInput = isFolded
       ? { key: customFieldValues.name, operation: EditOperation.Replace, value: foldCustomFieldValuesInputs(currentValues, normalizedInputs) }

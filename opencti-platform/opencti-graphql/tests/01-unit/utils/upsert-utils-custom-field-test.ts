@@ -23,6 +23,17 @@ describe('mergeUpsertInputs with custom field values', () => {
     expect(inputs).toEqual([{ key: 'custom_field_values', operation: 'replace', value: [SCORE, SECTORS] }]);
   });
 
+  it('clears a single value field on remove of a value only if it holds it', () => {
+    const removed = mergeUpsertInputs(element, {}, [], [
+      { key: 'custom_field_values', operation: 'remove', value: [{ field_id: 'cf-string', string_value: 'alice' }] },
+    ]);
+    expect(removed).toEqual([{ key: 'custom_field_values', operation: 'replace', value: [SCORE, SECTORS] }]);
+    const kept = mergeUpsertInputs(element, {}, [], [
+      { key: 'custom_field_values', operation: 'remove', value: [{ field_id: 'cf-string', string_value: 'bob' }] },
+    ]);
+    expect(kept).toEqual([{ key: 'custom_field_values', operation: 'replace', value: [SCORE, OWNER, SECTORS] }]);
+  });
+
   it('keeps the other fields without bundle values', () => {
     const inputs = mergeUpsertInputs(element, {}, [], [
       { key: 'custom_field_values', operation: 'remove', value: [{ field_id: 'cf-int' }] },

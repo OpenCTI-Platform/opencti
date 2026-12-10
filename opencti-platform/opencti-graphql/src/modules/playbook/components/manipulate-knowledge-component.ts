@@ -28,6 +28,7 @@ import { AUTOMATION_MANAGER_USER, executionContext } from '../../../utils/access
 import { getParentTypes } from '../../../schema/schemaUtils';
 import * as jsonpatch from 'fast-json-patch';
 import { isNotEmptyField } from '../../../database/utils';
+import { utcDate } from '../../../utils/format';
 import { EditOperation } from '../../../generated/graphql';
 import { applyOperationFieldPatch, buildPlaybookEventContext, isBundleElementInScope, isBundleElementMatchFilters } from '../playbook-utils';
 import { pushAll } from '../../../utils/arrayUtil';
@@ -301,6 +302,19 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
                 };
               }
             }
+            if (action.op === EditOperation.Remove) {
+              // Same rule as the server: cleared without a value, else only if it holds one of the given values
+              const bundleValue = jsonpatch.getValueByPointer(bundle, path);
+              const removedValues = action.value.map((o) => convertValue(attributeType, o.patch_value));
+              const isBundleValue = (v: any) => (attributeType === 'date' ? utcDate(bundleValue).isSame(utcDate(v)) : R.equals(v, bundleValue));
+              const isCleared = isNotEmptyField(bundleValue) && (removedValues.length === 0 || removedValues.some(isBundleValue));
+              return {
+                op: action.op,
+                attribute: action.attribute,
+                value: action.value.map((o) => o.value),
+                patchOperation: isCleared ? { op: EditOperation.Remove, path } : undefined,
+              };
+            }
             const currentPatchValue = R.head(action.value)?.patch_value;
             const currentValue = R.head(action.value)?.value;
             return {
@@ -318,7 +332,7 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
           if (id) {
             applyOperationFieldPatch(element, operationObject);
           }
-          pushAll(patchOperations, elementOperations.map((e) => e.patchOperation));
+          pushAll(patchOperations, elementOperations.flatMap((e) => (e.patchOperation ? [e.patchOperation] : [])));
         }
         // Custom fields depend on the definitions attached to the element type
         if (customFieldActions.length > 0) {

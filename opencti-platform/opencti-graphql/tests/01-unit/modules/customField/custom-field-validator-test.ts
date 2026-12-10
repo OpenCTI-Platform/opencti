@@ -4,6 +4,7 @@ import {
   extractStringifiedCustomFieldValueFromStoreEntity,
   fillCustomFieldsDefaultValues,
   foldCustomFieldValuesInputs,
+  isCustomFieldPartialRemove,
   getCustomFieldDefaultValueFromEntitySettings,
   mergeCustomFieldValues,
   normalizeCustomFieldValues,
@@ -997,6 +998,17 @@ describe('foldCustomFieldValuesInputs', () => {
       .toEqual([SCORE, { ...SECTORS, select_values: ['b'] }]);
     expect(foldCustomFieldValuesInputs(current, [input(EditOperation.Remove, [{ field_id: 'cf-sectors', select_values: ['a', 'b'] }])]))
       .toEqual([SCORE]);
+  });
+
+  it('clears a single value field on remove of a value only if it holds it', () => {
+    expect(foldCustomFieldValuesInputs(current, [input(EditOperation.Remove, [{ field_id: 'cf-score', int_value: 1 }])])).toEqual([SECTORS]);
+    expect(foldCustomFieldValuesInputs(current, [input(EditOperation.Remove, [{ field_id: 'cf-score', int_value: '1' }])])).toEqual([SECTORS]);
+    expect(foldCustomFieldValuesInputs(current, [input(EditOperation.Remove, [{ field_id: 'cf-score', int_value: 2 }])])).toEqual(current);
+  });
+
+  it('folds a remove carrying a value, as it depends on the current values', () => {
+    expect(isCustomFieldPartialRemove(input(EditOperation.Remove, [{ field_id: 'cf-score', int_value: 2 }]))).toBe(true);
+    expect(isCustomFieldPartialRemove(input(EditOperation.Remove, [{ field_id: 'cf-score' }]))).toBe(false);
   });
 
   it('unites the options on add and sets a single value field', () => {

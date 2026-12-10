@@ -39,13 +39,27 @@ export const normalizeCustomFieldValues = (values: CustomFieldValue[]): CustomFi
   return normalizedDate ? { ...entry, date_value: normalizedDate } : entry;
 });
 
-// A remove entry carrying select_values only removes these options of the multi_select
-export const isCustomFieldOptionsRemove = (input: EditInput) => input.operation === EditOperation.Remove
-  && (input.value ?? []).some((v: CustomFieldValue) => Array.isArray(v?.select_values) && v.select_values.length > 0);
+const SINGLE_VALUE_FIELDS = ['int_value', 'float_value', 'string_value', 'boolean_value', 'date_value', 'select_value'] as const;
+const getRemovedSingleValueField = (entry?: CustomFieldValue) => SINGLE_VALUE_FIELDS
+  .find((field) => entry?.[field] !== undefined && entry?.[field] !== null);
+
+// A remove entry carrying the value of a single-value field only clears the field if it holds that value
+export const isCustomFieldValueKeptByRemove = (removed: CustomFieldValue, current?: CustomFieldValue) => {
+  const field = getRemovedSingleValueField(removed);
+  if (!field || !current) return false;
+  if (field === 'date_value') return normalizeCustomFieldDate(removed.date_value) !== normalizeCustomFieldDate(current.date_value);
+  return String(removed[field]) !== String(current[field]);
+};
+
+// A remove entry carrying select_values only removes these options of the multi_select,
+// one carrying the value of a single-value field only clears it if it holds that value: both depend on the current values
+export const isCustomFieldPartialRemove = (input: EditInput) => input.operation === EditOperation.Remove
+  && (input.value ?? []).some((v: CustomFieldValue) => (Array.isArray(v?.select_values) && v.select_values.length > 0)
+    || getRemovedSingleValueField(v) !== undefined);
 
 // Several custom field values inputs of a single edit (e.g. a background task replacing multi_select options
 // with a remove then an add) are applied in order on the current values, the result is a single replace.
-// add sets the field (multi_select options united), remove clears it (or removes the given options), replace sets all.
+// add sets the field (multi_select options united), remove clears it (or removes the given options, or clears it only if it holds the given value), replace sets all.
 export const foldCustomFieldValuesInputs = (currentValues: CustomFieldValue[], inputs: EditInput[]): CustomFieldValue[] => {
   let values = currentValues;
   for (let i = 0; i < inputs.length; i += 1) {
@@ -64,7 +78,7 @@ export const foldCustomFieldValuesInputs = (currentValues: CustomFieldValue[], i
     } else if (operation === EditOperation.Remove) {
       values = values.flatMap((current) => {
         const removed = entries.find((e) => e.field_id === current.field_id);
-        if (!removed) return [current];
+        if (!removed || isCustomFieldValueKeptByRemove(removed, current)) return [current];
         if (Array.isArray(removed.select_values) && removed.select_values.length > 0 && Array.isArray(current.select_values)) {
           const remaining = current.select_values.filter((option) => !removed.select_values?.includes(option));
           return remaining.length > 0 ? [{ ...current, select_values: remaining }] : [];

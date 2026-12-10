@@ -43,6 +43,20 @@ describe('computeCustomFieldActionValue', () => {
     expect(computeCustomFieldActionValue(STRING, action('remove', STRING.name, []), 'bob')).toBeUndefined();
   });
 
+  it('clears a single value field on remove of a value only if it holds it', () => {
+    expect(computeCustomFieldActionValue(STRING, action('remove', STRING.name, ['bob']), 'bob')).toBeUndefined();
+    expect(computeCustomFieldActionValue(STRING, action('remove', STRING.name, ['alice']), 'bob')).toBe('bob');
+    expect(computeCustomFieldActionValue(INTEGER, action('remove', INTEGER.name, ['42']), 42)).toBeUndefined();
+    const DATE = makeDefinition({ id: 'cf-date', name: 'x_opencti_cf_due', field_type: 'date' });
+    expect(computeCustomFieldActionValue(DATE, action('remove', DATE.name, ['2026-10-14T02:00:00+02:00']), '2026-10-14T00:00:00.000Z')).toBeUndefined();
+  });
+
+  it('sends the removed value of a single value field in the upsert operation', () => {
+    const result = buildCustomFieldPlaybookOperations(element({ x_opencti_cf_owner: 'bob' }), '/objects/0', [action('remove', STRING.name, ['alice'])], [STRING]);
+    expect(result.upsertOperations).toEqual([{ key: 'custom_field_values', operation: 'remove', value: [{ field_id: 'cf-string', field_name: 'x_opencti_cf_owner', string_value: 'alice' }] }]);
+    expect(result.patchOperations).toEqual([{ op: 'add', path: `/objects/0/extensions/${STIX_EXT_OCTI}/x_opencti_cf_owner`, value: 'bob' }]);
+  });
+
   it('adds, replaces and removes multi_select options', () => {
     expect(computeCustomFieldActionValue(MULTI, action('add', MULTI.name, ['b', 'c']), ['a', 'b'])).toEqual(['a', 'b', 'c']);
     expect(computeCustomFieldActionValue(MULTI, action('replace', MULTI.name, ['c']), ['a', 'b'])).toEqual(['c']);

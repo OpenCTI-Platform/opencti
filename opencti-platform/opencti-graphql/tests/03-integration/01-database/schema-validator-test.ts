@@ -368,6 +368,60 @@ describe('Mandatory attributes when removing values', () => {
     }
   });
 
+  // A remove on a single-value attribute clears it with no value or with its current value only
+  describe('on a single-value attribute', () => {
+    const INCIDENT_SEVERITY_EDIT_QUERY = gql`
+      mutation IncidentSeverityEdit($id: ID!, $input: [EditInput]!) {
+        incidentEdit(id: $id) {
+          fieldPatch(input: $input) { id ... on Incident { severity } }
+        }
+      }
+    `;
+    const INCIDENT_SEVERITY_READ_QUERY = gql`
+      query IncidentSeverity($id: String!) {
+        incident(id: $id) { id severity }
+      }
+    `;
+    let incidentId: string;
+    const removeSeverityRequest = (value: string[]) => ({
+      query: INCIDENT_SEVERITY_EDIT_QUERY,
+      variables: { id: incidentId, input: { key: 'severity', value, operation: EditOperation.Remove } },
+    });
+    const removeSeverity = (value: string[]) => queryAsUser(USER_EDITOR, removeSeverityRequest(value));
+    const readSeverity = async () => (await queryAsAdminWithSuccess({ query: INCIDENT_SEVERITY_READ_QUERY, variables: { id: incidentId } })).data?.incident.severity;
+
+    beforeAll(async () => {
+      const created = await queryAsAdminWithSuccess({ query: INCIDENT_ADD_QUERY, variables: { input: { name: 'Incident mandatory remove severity', severity: 'high' } } });
+      incidentId = created.data?.incidentAdd.id;
+      await updateEntitySetting([{ name: 'severity', mandatory: true }], ENTITY_TYPE_INCIDENT);
+    });
+
+    it('should reject the removal of the current value of a mandatory single-value attribute', async () => {
+      expectMandatoryError(await removeSeverity(['high']), 'severity');
+      expect(await readSeverity()).toEqual('high');
+    });
+
+    it('should reject the removal without value of a mandatory single-value attribute', async () => {
+      expectMandatoryError(await removeSeverity([]), 'severity');
+      expect(await readSeverity()).toEqual('high');
+    });
+
+    it('should accept the removal of another value of a mandatory single-value attribute, with no change', async () => {
+      expect((await removeSeverity(['low'])).errors).toBeUndefined();
+      expect(await readSeverity()).toEqual('high');
+    });
+
+    it('should clear a mandatory single-value attribute for a user allowed to bypass the mandatory attributes', async () => {
+      await queryAsAdminWithSuccess(removeSeverityRequest(['high']));
+      expect(await readSeverity()).toBeNull();
+    });
+
+    afterAll(async () => {
+      await updateEntitySetting([], ENTITY_TYPE_INCIDENT);
+      await queryAsAdmin({ query: INCIDENT_DELETE_QUERY, variables: { id: incidentId } });
+    });
+  });
+
   afterAll(async () => {
     await updateEntitySetting([], ENTITY_TYPE_MALWARE);
     await queryAsAdmin({ query: MALWARE_DELETE_QUERY, variables: { id: malwareId } });
