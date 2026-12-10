@@ -17,7 +17,7 @@ import {
   configImportValidationReason,
   freeConfigImportName,
 } from '../configImport/configImport-utils';
-import { checkDashboardConfigurationImport, convertDashboardManifestIds, importDashboardWidgetConfiguration } from '../dashboard/dashboard-utils';
+import { checkDashboardConfigurationImport, checkManifestFilters, convertDashboardManifestIds, importDashboardWidgetConfiguration } from '../dashboard/dashboard-utils';
 import { findAllWorkspaces, findById, initializeAuthorizedMembers, sanitizeElementForPublishAction } from './workspace-domain';
 import { DASHBOARD_NAME_MAX_LENGTH, type DashboardImportConfiguration, dashboardImportSchema } from './workspace-import-schema';
 import { type BasicStoreEntityWorkspace, ENTITY_TYPE_WORKSPACE, type StoreEntityWorkspace } from './workspace-types';
@@ -53,6 +53,7 @@ const prepareManifest = async (context: AuthContext, user: AuthUser, manifest: s
   if (!manifest) {
     return undefined;
   }
+  checkManifestFilters(user, manifest);
   const taken = toB64(R.omit(['presets'], fromB64(manifest))) as string;
   const validated = validateManifestVariables(taken);
   return convertDashboardManifestIds(context, user, validated, 'stix') as Promise<string>;
@@ -268,6 +269,7 @@ export const workspaceImportConfiguration = async (context: AuthContext, user: A
   checkDashboardConfigurationImport('dashboard', parsedData);
   const authorizedMembers = initializeAuthorizedMembers([], user);
   const { manifest } = parsedData.configuration;
+  checkManifestFilters(user, manifest);
   // Dashboard variables of an imported file go through the same validation as the typed API, before any id
   // is resolved: a malformed variable never reaches the conversion.
   const validatedManifest = validateManifestVariables(manifest);

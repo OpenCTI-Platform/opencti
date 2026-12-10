@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 // Registers all entity/relation modules so the schema definitions are populated (in-memory only)
 import '../../../../src/modules/index';
-import { checkApiFilterGroup, checkApiFilterKey, getNonFilterableAttributeNames } from '../../../../src/utils/filtering/filtering-utils';
+import { checkApiFilterGroup, checkApiFilterGroupString, checkApiFilterKey, getNonFilterableAttributeNames } from '../../../../src/utils/filtering/filtering-utils';
 import { SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN } from '../../../../src/utils/access';
 import type { FilterGroup } from '../../../../src/generated/graphql';
 import type { AuthUser } from '../../../../src/types/user';
@@ -53,5 +53,19 @@ describe('API filter keys validation', () => {
     expect(() => checkApiFilterGroup(userWith(SETTINGS_SET_ACCESSES), groupOf('user_email'))).not.toThrow();
     expect(() => checkApiFilterGroup(userWith(VIRTUAL_ORGANIZATION_ADMIN), groupOf('user_email'))).not.toThrow();
     expect(() => checkApiFilterGroup(ADMIN_USER, groupOf('user_email'))).not.toThrow();
+  });
+  it('accepts the context data keys used to filter the history', () => {
+    ['context_data.id', 'context_data.entity_type'].forEach((k) => {
+      expect(() => checkApiFilterGroup(ADMIN_USER, groupOf(k))).not.toThrow();
+    });
+  });
+  it('checks stored filters given as a string', () => {
+    expect(() => checkApiFilterGroupString(ADMIN_USER, JSON.stringify(groupOf('x_opencti_graph_data')))).toThrow('Incorrect filter keys not filterable');
+    expect(() => checkApiFilterGroupString(ADMIN_USER, JSON.stringify(groupOf('entity_type')))).not.toThrow();
+  });
+  it('ignores empty and unparsable stored filters', () => {
+    [undefined, null, '', 'not json'].forEach((value) => {
+      expect(() => checkApiFilterGroupString(ADMIN_USER, value)).not.toThrow();
+    });
   });
 });

@@ -41,7 +41,7 @@ import {
 import { bypassDraftContext, getDraftContext } from '../../../utils/draftContext';
 import { now } from '../../../utils/format';
 import { controlUserConfidenceAgainstElement } from '../../../utils/confidence-level';
-import { addFilter } from '../../../utils/filtering/filtering-utils';
+import { addFilter, checkApiFilterGroupString } from '../../../utils/filtering/filtering-utils';
 import { DRAFT_OPERATION_CREATE, DRAFT_OPERATION_UPDATE_LINKED } from '../../draftWorkspace/draftOperations';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../draftWorkspace/draftWorkspace-types';
 import { type BasicStoreEntityCaseRfi, ENTITY_TYPE_CONTAINER_CASE_RFI } from '../../case/case-rfi/case-rfi-types';
@@ -2372,6 +2372,7 @@ export const getMassWorkflowTransitions = async (
     }, { concurrency: ES_MAX_CONCURRENCY });
     return keepCommonTransitions(transitionLists);
   }
+  checkApiFilterGroupString(user, target.filters);
   let filters = target.filters ? JSON.parse(target.filters) : undefined;
   if (target.excludedIds && target.excludedIds.length > 0) {
     filters = addFilter(filters, 'internal_id', target.excludedIds, 'not_eq', 'and');
