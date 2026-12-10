@@ -61,7 +61,8 @@ import { addOrganizationRestriction, removeOrganizationRestriction } from '../do
 import { stixCoreObjectOptions } from '../schema/stixCoreObject';
 import { numberOfContainersForObject } from '../domain/container';
 import { paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
-import { getSpecVersionOrDefault } from '../domain/stixRelationship';
+import { checkRelationshipTypes, getSpecVersionOrDefault } from '../domain/stixRelationship';
+import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
 import { loadThroughDenormalized } from './stix';
 import { getUserAccessRight } from '../utils/access';
 
@@ -145,7 +146,10 @@ const stixCoreObjectResolvers = {
     },
     // Figures
     stixCoreObjectsDistribution: (stixCoreObject, args, context) => stixCoreObjectsDistributionByEntity(context, context.user, { ...args, objectId: stixCoreObject.id }),
-    stixCoreRelationshipsDistribution: (stixCoreObject, args, context) => distributionRelations(context, context.user, { ...args, fromOrToId: stixCoreObject.id }),
+    stixCoreRelationshipsDistribution: (stixCoreObject, args, context) => {
+      checkRelationshipTypes(args.relationship_type, isStixCoreRelationship);
+      return distributionRelations(context, context.user, { ...args, fromOrToId: stixCoreObject.id });
+    },
     containersNumber: (stixCoreObject, args, context) => numberOfContainersForObject(context, context.user, { ...args, objectId: stixCoreObject.id }),
     numberOfConnectedElement: (stixCoreObject, _, context) => stixCoreObjectsConnectedNumber(context, context.user, stixCoreObject),
     // Retro compatibility

@@ -33,18 +33,29 @@ export const stixRelationshipDelete = async (context, user, stixRelationshipId) 
   return stixRelationshipId;
 };
 
-const buildRelationshipTypes = (relationshipTypes) => {
+// An empty list gets the default type; a list with a type outside the allowed kind is refused.
+export const validateRelationshipTypes = (relationshipTypes, isAllowed, defaultType) => {
   if (isEmptyField(relationshipTypes)) {
-    return [ABSTRACT_STIX_RELATIONSHIP];
+    return [defaultType];
   }
-
-  const isValidRelationshipTypes = relationshipTypes.every((type) => isStixRelationship(type));
-
+  const isValidRelationshipTypes = relationshipTypes.every((type) => isAllowed(type));
   if (!isValidRelationshipTypes) {
     const options = { types: relationshipTypes, extensions: { code: ApolloServerErrorCode.BAD_USER_INPUT } };
     throw new GraphQLError('Invalid argument: relationship_type is not a stix-relationship', options);
   }
   return relationshipTypes;
+};
+
+// Same check for entry points that keep their own default when no type is given.
+export const checkRelationshipTypes = (relationshipTypes, isAllowed) => {
+  if (!isEmptyField(relationshipTypes)) {
+    validateRelationshipTypes(relationshipTypes, isAllowed, '');
+  }
+  return relationshipTypes;
+};
+
+const buildRelationshipTypes = (relationshipTypes) => {
+  return validateRelationshipTypes(relationshipTypes, isStixRelationship, ABSTRACT_STIX_RELATIONSHIP);
 };
 
 // region stats
