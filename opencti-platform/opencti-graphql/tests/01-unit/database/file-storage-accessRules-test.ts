@@ -40,6 +40,15 @@ describe('isFileAccessRestricted', () => {
     });
   });
 
+  describe('capability granted only inside a draft', () => {
+    const draftOnlyImporter = { ...analyst, draft_context: 'draft-id', capabilitiesInDraft: [{ name: 'KNOWLEDGE_KNASKIMPORT' }] } as AuthUser;
+
+    it('does not open global workbenches nor global imports, like GraphQL', () => {
+      expect(isFileAccessRestricted(draftOnlyImporter, globalWorkbench, unattached)).toBe(true);
+      expect(isFileAccessRestricted(draftOnlyImporter, globalImport)).toBe(true);
+    });
+  });
+
   describe('global imports (import/global)', () => {
     it('is decided on the request path alone', () => {
       expect(isFileAccessRestricted(analyst, globalImport)).toBe(true);
@@ -61,6 +70,12 @@ describe('isFileAccessRestricted', () => {
     it('keeps configuration presets to BYPASS users', () => {
       expect(isFileAccessRestricted(analyst, 'config_preset/id/bundle.zip')).toBe(true);
       expect(isFileAccessRestricted(bypassUser, 'config_preset/id/bundle.zip')).toBe(false);
+    });
+
+    it('does not treat a sibling folder that merely shares a root prefix as protected', () => {
+      ['supportx/file.zip', 'exports/file.json', 'imports/file.json', 'embeddedx/file.json', 'fromTemplates/file.json'].forEach((path) => {
+        expect(isFileAccessRestricted(noCapabilityUser, path), path).toBe(false);
+      });
     });
 
     it('keeps import, export, embedded and template files to users holding KNOWLEDGE', () => {

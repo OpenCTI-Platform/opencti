@@ -25,6 +25,7 @@ const storedFiles: Record<string, { entity_id?: string }> = {
   [globalWorkbench]: {},
   [attachedWorkbench]: { entity_id: 'entity-id' },
   [supportFile]: {},
+  [`draft/draft-id/${globalWorkbench}`]: {},
 };
 
 // Like the internal_id lookup of the engine (string_normalizer: lowercase + asciifolding)
@@ -56,7 +57,6 @@ describe('loadFile path rules applied on the document actually found', () => {
     'Import/Pending/workbench.json',
     `draft/draft-id/${globalWorkbench}`,
   ])('refuses the global workbench %s to a knowledge user without the import capability', async (path) => {
-    storedFiles[`draft/draft-id/${globalWorkbench}`] = {};
     await expect(loadFile(context, analyst, path)).rejects.toThrow(RESTRICTED);
     await expect(loadFile(context, analyst, path, { dontThrow: true })).resolves.toBeUndefined();
   });

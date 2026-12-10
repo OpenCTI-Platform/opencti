@@ -119,7 +119,7 @@ const removeDraftFilePrefix = (filePath: string) => filePath.replace(/^(draft\/[
 export const isFileAccessRestricted = (user: AuthUser, filePath: string, resolved?: { hasEntity: boolean }) => {
   const path = removeDraftFilePrefix(filePath);
   // Support packages
-  if (path.startsWith(SUPPORT_STORAGE_PATH) && !isUserHasCapability(user, SETTINGS_SUPPORT)) {
+  if (path.startsWith(`${SUPPORT_STORAGE_PATH}/`) && !isUserHasCapability(user, SETTINGS_SUPPORT)) {
     return true;
   }
   // Configuration preset bundles hold the platform configuration: only BYPASS users can read them
@@ -127,17 +127,18 @@ export const isFileAccessRestricted = (user: AuthUser, filePath: string, resolve
     return true;
   }
   // Import / export / template knowledge files
-  const isKnowledgeRoot = path.startsWith(IMPORT_STORAGE_PATH)
-    || path.startsWith(EMBEDDED_STORAGE_PATH)
-    || path.startsWith(EXPORT_STORAGE_PATH)
-    || path.startsWith(FROM_TEMPLATE_STORAGE_PATH);
+  const isKnowledgeRoot = [IMPORT_STORAGE_PATH, EMBEDDED_STORAGE_PATH, EXPORT_STORAGE_PATH, FROM_TEMPLATE_STORAGE_PATH]
+    .some((root) => path.startsWith(`${root}/`));
   if (isKnowledgeRoot && !isUserHasCapability(user, KNOWLEDGE)) {
     return true;
   }
   // Global imports and global workbenches (import/pending, not attached to an entity) are reserved to users who can ask for imports
   const isGlobalImport = path.startsWith(`${IMPORT_STORAGE_PATH}/global/`);
   const isGlobalWorkbench = !!resolved && !resolved.hasEntity && path.startsWith(`${IMPORT_STORAGE_PATH}/pending/`);
-  return (isGlobalImport || isGlobalWorkbench) && !isUserHasCapability(user, KNOWLEDGE_KNASKIMPORT);
+  // Same rule as GraphQL (`@auth(for: [KNOWLEDGE_KNASKIMPORT])` without `forDraft`): the capability granted only
+  // inside a draft does not open these files, even when the user sits in a draft
+  const baseCapabilitiesUser = { ...user, draft_context: undefined } as AuthUser;
+  return (isGlobalImport || isGlobalWorkbench) && !isUserHasCapability(baseCapabilitiesUser, KNOWLEDGE_KNASKIMPORT);
 };
 
 // Staged sync files are only consumed through raw storage calls: no user, system included, can read them

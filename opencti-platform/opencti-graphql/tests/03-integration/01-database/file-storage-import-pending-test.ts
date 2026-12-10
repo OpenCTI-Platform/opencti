@@ -7,7 +7,7 @@ import { deleteFile, loadFile, uploadToStorage } from '../../../src/database/fil
 import { internalLoadById } from '../../../src/database/middleware-loader';
 
 const NOT_FOUND = 'File not found or restricted';
-const ROUTES = ['get', 'view', 'html'] as const;
+const ROUTES = ['get', 'view', 'html', 'encrypted'] as const;
 
 const storageRead = (route: (typeof ROUTES)[number], fileId: string, authorization?: string) => fetch(`${API_URI}${basePath}/storage/${route}/${encodeURIComponent(fileId)}`, {
   headers: authorization ? { authorization } : {},
