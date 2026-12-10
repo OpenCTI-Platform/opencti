@@ -2208,9 +2208,9 @@ const mergeEntitiesRaw = async (
   sourceEntities: BasicStoreObject[],
   targetDependencies: MergeEntitiesDependency,
   sourcesDependencies: MergeEntitiesDependency,
-  opts: { chosenFields?: Record<string, any> } = {},
+  opts: { chosenFields?: Record<string, any>; allowCoreRelationships?: boolean } = {},
 ): Promise<void> => {
-  const { chosenFields = {} } = opts;
+  const { chosenFields = {}, allowCoreRelationships = false } = opts;
   // 01 Check if everything is fully resolved.
   const elements = [targetEntity, ...sourceEntities];
   logApp.info(`[OPENCTI] Merging ${sourceEntities.map((i) => i.internal_id).join(',')} in ${targetEntity.internal_id}`);
@@ -2238,7 +2238,8 @@ const mergeEntitiesRaw = async (
     throw FunctionalError('Cannot merge entities of different types', { dest: targetType, source: sourceTypes });
   }
   // Check supported entities
-  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type)) {
+  const isMergeableRelationship = allowCoreRelationships && isStixCoreRelationship(targetEntity.entity_type);
+  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type) && !isMergeableRelationship) {
     throw FunctionalError('Unsupported entity type for merging', { type: targetType });
   }
   // For vocabularies, extra elastic query is required
@@ -2521,6 +2522,19 @@ const mergeEntitiesRaw = async (
     await elUpdateElement(context, user, updateAsInstance);
     logApp.info(`[OPENCTI] Merging attributes success for ${targetEntity.internal_id}`, { update: updateAsInstance });
   }
+};
+// Combines identical relations into one, as the merge does for entities: the refs, ids and attributes of the duplicates
+// move to the survivor, then the duplicates are deleted. Silent: used by the change of type (opencti#3571).
+export const mergeRelationsRaw = async (context: AuthContext, user: AuthUser, survivorId: string, duplicateIds: string[]) => {
+  const survivor = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, survivorId);
+  if (!survivor) {
+    throw FunctionalError('Cannot find the relation to keep', { survivorId });
+  }
+  const duplicates = await storeLoadByIdsWithRefs(context, SYSTEM_USER, duplicateIds);
+  const duplicatesDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, duplicates.map((d) => d.internal_id));
+  const survivorDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, [survivorId]);
+  const opts = { allowCoreRelationships: true };
+  await mergeEntitiesRaw(context, user, survivor as unknown as BasicStoreEntity, duplicates, survivorDependencies, duplicatesDependencies, opts);
 };
 type MergeEntityDependency = {
   _index: string;
