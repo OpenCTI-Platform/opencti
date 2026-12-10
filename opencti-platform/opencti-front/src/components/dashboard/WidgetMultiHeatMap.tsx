@@ -5,34 +5,8 @@ import { ApexOptions } from 'apexcharts';
 import { heatMapOptions, withChartAnimations } from '../../utils/Charts';
 import type { Theme } from '../Theme';
 import useTimeSeriesAxisFormatter from '../../utils/hooks/useTimeSeriesAxisFormatter';
-
-const darkColors = [
-  '#001e3c',
-  '#023362',
-  '#02407a',
-  '#045198',
-  '#0561b4',
-  '#0b75d9',
-  '#2986e7',
-  '#3a95f3',
-  '#4da3ff',
-  '#76bbff',
-  '#9eccff',
-];
-
-const lightColors = [
-  '#f3f6f9',
-  '#76bbff',
-  '#4da3ff',
-  '#3a95f3',
-  '#2986e7',
-  '#0b75d9',
-  '#0561b4',
-  '#02407a',
-  '#023362',
-  '#001e3c',
-  '#021428',
-];
+import { heatmapGradient } from '../../utils/chartPalettes';
+import { useWidgetGradient } from '../../utils/hooks/useWidgetValueColors';
 
 interface WidgetMultiHeatMapProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -59,8 +33,12 @@ const WidgetMultiHeatMap = ({
 }: WidgetMultiHeatMapProps) => {
   const theme = useTheme<Theme>();
   const axisFormatter = useTimeSeriesAxisFormatter(interval);
+  // TAS-1466 US.5: the gradient of the widget, else of the dashboard, else today's Default
+  const gradient = useWidgetGradient();
+  const gradientKey = JSON.stringify(gradient ?? null);
 
   const options: ApexOptions = useMemo(() => {
+    const gradientColors = heatmapGradient(theme.palette.mode, gradient);
     // The values are counts. Up to ten ranges of whole numbers, one after the other, color every value from 1 up to
     // the hottest cell: they share a width (`rangeWidth`, not to be confused with the time interval of the series),
     // and the last one ends at the hottest cell. 0 keeps its own color.
@@ -71,13 +49,12 @@ const WidgetMultiHeatMap = ({
     const colorRanges = Array.from({ length: Math.ceil(valuesCount / rangeWidth) }, (_, i) => ({
       from: lowestValue + i * rangeWidth,
       to: Math.min(lowestValue + (i + 1) * rangeWidth - 1, maxValue),
-      color: theme.palette.mode === 'dark' ? darkColors[i + 1] : lightColors[i + 1],
+      color: gradientColors[i + 1],
     }));
     colorRanges.push({
       from: 0,
       to: 0,
-      color:
-        theme.palette.mode === 'dark' ? darkColors[0] : lightColors[0],
+      color: gradientColors[0],
     });
 
     const chartOptions = heatMapOptions(
@@ -90,7 +67,7 @@ const WidgetMultiHeatMap = ({
       colorRanges,
     ) as ApexOptions;
     return withChartAnimations(chartOptions, isAnimated, isUpdateAnimated) as ApexOptions;
-  }, [theme, isStacked, maxValue, minValue, axisFormatter, isAnimated, isUpdateAnimated]);
+  }, [theme, isStacked, maxValue, minValue, axisFormatter, isAnimated, isUpdateAnimated, gradientKey]);
 
   return (
     <Chart

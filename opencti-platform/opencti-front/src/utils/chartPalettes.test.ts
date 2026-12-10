@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { COLORBLIND_PALETTE, getPaletteShades, resolveValueColors } from './chartPalettes';
+import { COLORBLIND_PALETTE, getPaletteShades, HEATMAP_DEFAULT_GRADIENT, heatmapGradient, MAP_DEFAULT_GRADIENT, mapGradient, resolveValueColors } from './chartPalettes';
 import { getBreakdownPalette } from '../components/dashboard/timeSeriesBreakdownRendering';
 
 const values = (...keys: string[]) => keys.map((key) => ({ key }));
@@ -81,5 +81,31 @@ describe('getPaletteShades', () => {
   it('falls back to the Default palette for an absent or empty custom palette', () => {
     expect(getPaletteShades(undefined, 'dark')).toEqual(getBreakdownPalette('dark'));
     expect(getPaletteShades({ id: 'custom', colors: ['not-a-color'] }, 'light')).toEqual(getBreakdownPalette('light'));
+  });
+});
+
+describe('gradients (TAS-1466, US.5)', () => {
+  it('keeps the Default heatmap gradient without a custom one', () => {
+    expect(heatmapGradient('dark', null)).toEqual(HEATMAP_DEFAULT_GRADIENT.dark);
+    expect(heatmapGradient('light', { id: 'default' })).toEqual(HEATMAP_DEFAULT_GRADIENT.light);
+  });
+
+  it('draws a custom heatmap gradient from start to end, 0 keeping its neutral color', () => {
+    const colors = heatmapGradient('dark', { id: 'custom', start: '#000000', end: '#ffffff' });
+    expect(colors).toHaveLength(11);
+    expect(colors[0]).toBe(HEATMAP_DEFAULT_GRADIENT.dark[0]);
+    expect(colors[1]).toBe('#000000');
+    expect(colors[10]).toBe('#ffffff');
+  });
+
+  it('gives the map as many levels as today, along the custom gradient', () => {
+    expect(mapGradient(null)).toEqual(MAP_DEFAULT_GRADIENT);
+    const colors = mapGradient({ id: 'custom', start: '#2a1a55', end: '#b388ff' });
+    expect(colors).toHaveLength(MAP_DEFAULT_GRADIENT.length);
+    expect([colors[0], colors[colors.length - 1]]).toEqual(['#2a1a55', '#b388ff']);
+  });
+
+  it('ignores a custom gradient with an invalid color', () => {
+    expect(mapGradient({ id: 'custom', start: 'red', end: '#ffffff' })).toEqual(MAP_DEFAULT_GRADIENT);
   });
 });

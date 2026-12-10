@@ -23,9 +23,12 @@ const Swatches = ({ colors }: { colors: string[] }) => (
 interface WidgetColorPaletteFieldProps {
   value: WidgetColorPalette | null | undefined;
   onChange: (value: WidgetColorPalette | null) => void;
+  // The option that follows the level above: the dashboard palette for a widget, the theme default for a dashboard
+  inheritLabel?: string;
+  label?: string;
 }
 
-const WidgetColorPaletteField = ({ value, onChange }: WidgetColorPaletteFieldProps) => {
+const WidgetColorPaletteField = ({ value, onChange, inheritLabel = 'Dashboard palette', label = 'Color palette' }: WidgetColorPaletteFieldProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const mode = theme.palette.mode;
@@ -50,14 +53,14 @@ const WidgetColorPaletteField = ({ value, onChange }: WidgetColorPaletteFieldPro
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 20 }}>
       <Select value={selected} onValueChange={select}>
-        <SelectLabel>{t_i18n('Color palette')}</SelectLabel>
+        <SelectLabel>{t_i18n(label)}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
         </SelectTrigger>
-        <SelectContent aria-label={t_i18n('Color palette')}>
+        <SelectContent aria-label={t_i18n(label)}>
           <SelectItem value={DASHBOARD_PALETTE}>
             <Swatches colors={getPalettePreview(null, mode)} />
-            {t_i18n('Dashboard palette')}
+            {t_i18n(inheritLabel)}
           </SelectItem>
           {PREDEFINED_PALETTES.map(({ id, label }) => (
             <SelectItem key={id} value={id}>

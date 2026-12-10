@@ -97,6 +97,8 @@ interface WidgetParameters {
   breakdownOther?: boolean | null; // adds a series grouping the entities outside the displayed values
   // TAS-1466: palette of the values without own or vocabulary color; absent = the dashboard palette (platform Default)
   colorPalette?: import('../chartPalettes').WidgetColorPalette | null;
+  // TAS-1466 US.5: gradient of a heatmap or map widget; absent = the dashboard gradient
+  colorGradient?: import('../chartPalettes').ColorGradient | null;
 }
 
 interface WidgetLayout {

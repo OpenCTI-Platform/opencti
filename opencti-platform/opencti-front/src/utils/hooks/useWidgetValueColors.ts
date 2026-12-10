@@ -7,12 +7,23 @@ import { openVocabListCategories, openVocabSingleCategories } from '../widget/wi
 import { vocabularyColor } from '../vocabulary/vocabularyDisplay';
 import { getEntityTypeColor } from '../../components/dashboard/timeSeriesBreakdownRendering';
 import { isFieldForIdentifier } from '../defaultRepresentatives';
-import { type ColoredValue, resolveValueColors, type ThemeMode, type WidgetColorPalette } from '../chartPalettes';
+import { type ColoredValue, type ColorGradient, resolveValueColors, type ThemeMode, type WidgetColorPalette } from '../chartPalettes';
 
 // The "Color palette" of the widget being rendered, set once by the dashboard renderers (private and public) so
 // that every widget wrapper does not have to pass it down. Outside a dashboard (entity pages): the platform Default.
 export const WidgetPaletteContext = createContext<WidgetColorPalette | null | undefined>(null);
 export const useWidgetPalette = () => useContext(WidgetPaletteContext);
+// US.5: the gradient of the heatmap / map widget being rendered, set the same way
+export const WidgetGradientContext = createContext<ColorGradient | null | undefined>(null);
+export const useWidgetGradient = () => useContext(WidgetGradientContext);
+
+// US.6: the palette and gradient of the dashboard, that every widget without its own follows
+export interface DashboardColors {
+  palette?: WidgetColorPalette | null;
+  gradient?: ColorGradient | null;
+}
+export const DashboardColorsContext = createContext<DashboardColors>({});
+export const useDashboardColors = () => useContext(DashboardColorsContext);
 
 // ---- Vocabulary colors, read once per category for every widget ------------------------------------------------
 

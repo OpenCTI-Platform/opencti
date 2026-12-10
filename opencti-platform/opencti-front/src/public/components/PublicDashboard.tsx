@@ -15,7 +15,7 @@ import type { DashboardManifest } from '../../components/dashboard/dashboard-typ
 import useDashboardRefresh from '../../components/dashboard/useDashboardRefresh';
 import DashboardRefreshControl from '../../components/dashboard/DashboardRefreshControl';
 import { DashboardRefreshProvider } from '../../components/dashboard/DashboardRefreshContext';
-import { WidgetPaletteContext } from '../../utils/hooks/useWidgetValueColors';
+import { WidgetGradientContext, WidgetPaletteContext } from '../../utils/hooks/useWidgetValueColors';
 import { DASHBOARD_GRID_CONFIG } from '../../components/dashboard/dashboard-utils';
 
 const publicDashboardQuery = graphql`
@@ -118,11 +118,13 @@ const PublicDashboardComponent = ({
               >
                 <ErrorBoundary>
                   {/* TAS-1466: the palette of the widget reaches its chart without every wrapper passing it */}
-                  <WidgetPaletteContext.Provider value={widget.parameters?.colorPalette}>
-                    {widget.perspective === 'entities' && entityWidget(widget)}
-                    {widget.perspective === 'relationships' && relationshipWidget(widget)}
-                    {widget.perspective === 'audits' && auditWidget(widget)}
-                    {widget.perspective === null && rawWidget(widget)}
+                  <WidgetPaletteContext.Provider value={widget.parameters?.colorPalette ?? config.colorPalette}>
+                    <WidgetGradientContext.Provider value={widget.parameters?.colorGradient ?? config.colorGradient}>
+                      {widget.perspective === 'entities' && entityWidget(widget)}
+                      {widget.perspective === 'relationships' && relationshipWidget(widget)}
+                      {widget.perspective === 'audits' && auditWidget(widget)}
+                      {widget.perspective === null && rawWidget(widget)}
+                    </WidgetGradientContext.Provider>
                   </WidgetPaletteContext.Provider>
                 </ErrorBoundary>
               </div>

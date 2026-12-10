@@ -58,6 +58,7 @@ import { getCustomFieldLabelFromFilterKeysSchema, isCustomFieldAttribute } from 
 import { FilterGroup } from 'src/utils/filters/filtersHelpers-types';
 import WidgetBreakdownSelection from './WidgetBreakdownSelection';
 import WidgetColorPaletteField, { WIDGET_TYPES_WITH_PALETTE } from './WidgetColorPaletteField';
+import WidgetColorGradientField, { WIDGET_TYPES_WITH_GRADIENT } from './WidgetColorGradientField';
 
 const WidgetCreationParameters = () => {
   const { metricsDefinition } = useAttributes();
@@ -233,6 +234,14 @@ const WidgetCreationParameters = () => {
     setConfigWidget({
       ...config.widget,
       parameters: { ...config.widget.parameters, colorPalette },
+    });
+  };
+
+  // TAS-1466 US.5: null = follow the dashboard gradient
+  const handleChangeColorGradient = (colorGradient: WidgetParameters['colorGradient']) => {
+    setConfigWidget({
+      ...config.widget,
+      parameters: { ...config.widget.parameters, colorGradient },
     });
   };
 
@@ -996,6 +1005,9 @@ const WidgetCreationParameters = () => {
 
       {WIDGET_TYPES_WITH_PALETTE.includes(type) && (
         <WidgetColorPaletteField value={parameters.colorPalette} onChange={handleChangeColorPalette} />
+      )}
+      {WIDGET_TYPES_WITH_GRADIENT.includes(type) && (
+        <WidgetColorGradientField value={parameters.colorGradient} onChange={handleChangeColorGradient} />
       )}
 
       <div style={{ display: 'flex', width: '100%', marginTop: 20 }}>

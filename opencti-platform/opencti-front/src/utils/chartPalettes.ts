@@ -135,3 +135,48 @@ export const resolveValueColors = (
     });
   return colors;
 };
+
+// ---- US.5 Gradients of the heatmap and map widgets -------------------------------------------------------------
+
+// The "Color gradient" of a widget or a dashboard. Absent: the dashboard gradient (widget), the theme gradient
+// (dashboard, the platform Default for the POC).
+export type ColorGradient =
+  | { id: 'default'; start?: null; end?: null }
+  | { id: 'custom'; start: string; end: string };
+
+// Index 0 is the color of the value 0 (empty cell), then ten ranges from low to high values.
+export const HEATMAP_DEFAULT_GRADIENT: Record<ThemeMode, string[]> = {
+  dark: ['#001e3c', '#023362', '#02407a', '#045198', '#0561b4', '#0b75d9', '#2986e7', '#3a95f3', '#4da3ff', '#76bbff', '#9eccff'],
+  light: ['#f3f6f9', '#76bbff', '#4da3ff', '#3a95f3', '#2986e7', '#0b75d9', '#0561b4', '#02407a', '#023362', '#001e3c', '#021428'],
+};
+// Ten levels, from the least to the most targeted country
+export const MAP_DEFAULT_GRADIENT = ['#fff59d', '#ffe082', '#ffb300', '#ffb74d', '#fb8c00', '#d95f00', '#e64a19', '#f44336', '#d32f2f', '#b71c1c'];
+
+const toRgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const toHex = (rgb: number[]) => `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+
+// Steps from start (low values) to end (high values), interpolated in sRGB
+export const buildCustomGradient = (start: string, end: string, steps = 10): string[] => {
+  const a = toRgb(start);
+  const b = toRgb(end);
+  return Array.from({ length: steps }, (_, i) => {
+    const t = steps === 1 ? 1 : i / (steps - 1);
+    return toHex(a.map((v, k) => v + (b[k] - v) * t));
+  });
+};
+
+const isCustomGradient = (gradient: ColorGradient | null | undefined): gradient is { id: 'custom'; start: string; end: string } => (
+  gradient?.id === 'custom'
+  && CUSTOM_PALETTE_RULES.colorFormat.test(gradient.start ?? '')
+  && CUSTOM_PALETTE_RULES.colorFormat.test(gradient.end ?? '')
+);
+
+// Heatmap: [color of 0, ...ten range colors]; 0 keeps the neutral color of the Default gradient
+export const heatmapGradient = (mode: ThemeMode, gradient: ColorGradient | null | undefined): string[] => (isCustomGradient(gradient)
+  ? [HEATMAP_DEFAULT_GRADIENT[mode][0], ...buildCustomGradient(gradient.start, gradient.end, 10)]
+  : HEATMAP_DEFAULT_GRADIENT[mode]);
+
+// Map: the ten level colors; the scale rule of the map (its levels) does not change
+export const mapGradient = (gradient: ColorGradient | null | undefined): string[] => (isCustomGradient(gradient)
+  ? buildCustomGradient(gradient.start, gradient.end, MAP_DEFAULT_GRADIENT.length)
+  : MAP_DEFAULT_GRADIENT);

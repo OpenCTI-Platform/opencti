@@ -5,7 +5,7 @@ import DashboardRawViz from './DashboardRawViz';
 import DashboardRelationshipsViz from './DashboardRelationshipsViz';
 import DashboardAuditsViz from './DashboardAuditsViz';
 import DashboardEntitiesViz from './DashboardEntitiesViz';
-import { WidgetPaletteContext } from '../../utils/hooks/useWidgetValueColors';
+import { useDashboardColors, WidgetGradientContext, WidgetPaletteContext } from '../../utils/hooks/useWidgetValueColors';
 import type { DashboardConfig } from './dashboard-types';
 
 interface DashboardVizProps {
@@ -24,40 +24,44 @@ const DashboardViz = ({
   refreshRate,
 }: DashboardVizProps) => {
   const { perspective } = widget;
+  // TAS-1466: the widget's own palette / gradient, else the dashboard's (US.6)
+  const dashboardColors = useDashboardColors();
   return (
     <ErrorBoundary>
       {/* TAS-1466: the palette of the widget reaches its chart without every wrapper passing it */}
-      <WidgetPaletteContext.Provider value={widget.parameters?.colorPalette}>
-        {perspective === 'entities' && (
-          <DashboardEntitiesViz
-            widget={widget}
-            config={config}
-            popover={popover}
-            host={host}
-            refreshRate={refreshRate}
-          />
-        )}
-        {perspective === 'relationships' && (
-          <DashboardRelationshipsViz
-            widget={widget}
-            config={config}
-            popover={popover}
-            host={host}
-            refreshRate={refreshRate}
-          />
-        )}
-        {perspective === 'audits' && (
-          <DashboardAuditsViz
-            widget={widget}
-            config={config}
-            popover={popover}
-            host={host}
-            refreshRate={refreshRate}
-          />
-        )}
-        {perspective === null && (
-          <DashboardRawViz widget={widget} popover={popover} config={config} host={host} />
-        )}
+      <WidgetPaletteContext.Provider value={widget.parameters?.colorPalette ?? dashboardColors.palette}>
+        <WidgetGradientContext.Provider value={widget.parameters?.colorGradient ?? dashboardColors.gradient}>
+          {perspective === 'entities' && (
+            <DashboardEntitiesViz
+              widget={widget}
+              config={config}
+              popover={popover}
+              host={host}
+              refreshRate={refreshRate}
+            />
+          )}
+          {perspective === 'relationships' && (
+            <DashboardRelationshipsViz
+              widget={widget}
+              config={config}
+              popover={popover}
+              host={host}
+              refreshRate={refreshRate}
+            />
+          )}
+          {perspective === 'audits' && (
+            <DashboardAuditsViz
+              widget={widget}
+              config={config}
+              popover={popover}
+              host={host}
+              refreshRate={refreshRate}
+            />
+          )}
+          {perspective === null && (
+            <DashboardRawViz widget={widget} popover={popover} config={config} host={host} />
+          )}
+        </WidgetGradientContext.Provider>
       </WidgetPaletteContext.Provider>
     </ErrorBoundary>
   );
