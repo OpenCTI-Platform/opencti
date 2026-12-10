@@ -7,8 +7,9 @@ type Playwright = PlaywrightWorkerArgs['playwright'];
 
 /**
  * GraphQL fixtures for the workflow e2e specs: each spec builds its own workflow on its own entity
- * type in `beforeAll` and removes it in `afterAll`, so the specs never depend on each other and a
- * long-lived local platform is left as it was found.
+ * type in `beforeAll` and removes it in `afterAll`, so the specs never depend on each other. Run them
+ * on a throwaway platform: they overwrite or delete an existing workflow of their entity type without
+ * restoring it, and publishing re-syncs the `order` of the legacy statuses.
  */
 
 export interface WorkflowAction {
@@ -199,13 +200,25 @@ export const waitForStatus = (request: APIRequestContext, id: string, statusName
   { message: `Expected the entity to reach the status ${statusName}`, timeout: 60000, intervals: [1000] },
 ).toBe(statusName);
 
+type StatusNode = { id: string; type: string; template: { name: string } | null };
+
+/** Every status of `entityType`, page after page. */
 const getStatuses = async (request: APIRequestContext, entityType: string) => {
-  const { statuses } = await executeGraphql<{ statuses: Connection<{ id: string; type: string; template: { name: string } | null }> }>(
-    request,
-    'Read statuses',
-    'query FixtureStatuses { statuses(first: 500) { edges { node { id type template { name } } } } }',
-  );
-  return statuses.edges.map(({ node }) => node).filter((node) => node.type === entityType);
+  const nodes: StatusNode[] = [];
+  let after: string | null = null;
+  do {
+    const { statuses }: { statuses: Connection<StatusNode> & { pageInfo: { endCursor: string | null; hasNextPage: boolean } } } = await executeGraphql(
+      request,
+      'Read statuses',
+      `query FixtureStatuses($after: ID) {
+        statuses(first: 500, after: $after) { pageInfo { endCursor hasNextPage } edges { node { id type template { name } } } }
+      }`,
+      { after },
+    );
+    nodes.push(...statuses.edges.map(({ node }) => node));
+    after = statuses.pageInfo.hasNextPage ? statuses.pageInfo.endCursor : null;
+  } while (after);
+  return nodes.filter((node) => node.type === entityType);
 };
 
 /** The legacy status (before any workflow) of `entityType` that uses the template `templateName`. */
@@ -224,14 +237,20 @@ export const snapshotStatuses = async (request: APIRequestContext, entityType: s
   const before = new Set((await getStatuses(request, entityType)).map(({ id }) => id));
   return async () => {
     const added = (await getStatuses(request, entityType)).filter(({ id }) => !before.has(id));
+    const failed: string[] = [];
     for (const { id } of added) {
       await executeGraphql(
         request,
         `Delete a ${entityType} status`,
         'mutation FixtureStatusDelete($entityType: ID!, $statusId: String!) { subTypeEdit(id: $entityType) { statusDelete(statusId: $statusId) { id } } }',
         { entityType, statusId: id },
-      );
+      ).catch((error) => {
+        // Callers swallow the restore's error: say which status stays behind, and keep deleting the others.
+        console.warn(`Could not delete the ${entityType} status ${id}: ${error}`);
+        failed.push(id);
+      });
     }
+    if (failed.length > 0) throw new Error(`${failed.length} ${entityType} status(es) left behind: ${failed.join(', ')}`);
   };
 };
 

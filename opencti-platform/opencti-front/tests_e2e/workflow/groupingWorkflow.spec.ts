@@ -220,7 +220,7 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
       await openTransitionValues();
       await expect(page.getByText('No transition available for all selected entities')).toBeVisible();
       await page.keyboard.press('Escape');
-      await page.getByRole('button', { name: 'Close' }).click();
+      await page.getByRole('button', { name: 'Close', exact: true }).click();
     });
 
     await test.step('Admin discards the 2 NEW groupings from the toolbar', async () => {

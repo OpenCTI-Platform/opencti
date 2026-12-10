@@ -195,7 +195,8 @@ export default defineConfig({
       // Request access on the workflow (issue #20498, scenario 4) needs a platform organization, a
       // global setting that changes what every persona sees: alone in its project, and CI runs it with
       // --workers=1 ('e2e workflow tests (2/3)' job), so no other spec runs while the setting is on.
-      // The spec restores the setting in afterAll.
+      // The spec restores the setting in afterAll. Locally, run it alone too:
+      // npx playwright test --project="workflow request access e2e" --workers=1
       name: 'workflow request access e2e',
       testMatch: ['workflow/requestAccessWorkflow.spec.ts'],
       use: {
