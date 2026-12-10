@@ -32,6 +32,11 @@ describe('Humanize utilities: humanizeDate', () => {
     expect(humanize('dmy_dash', 'auto').replace(/\s/g, ' ')).toEqual('12-10-2026 5:26:00 PM');
     const french = humanizeDate(value, { ...paris, locale: 'fr', date_format: 'dmy_slash', time_format: 'auto' } as Formating);
     expect(french).toEqual('12/10/2026 17:26:00');
+    const german = humanizeDate(value, { ...paris, locale: 'de', date_format: 'dmy_dot', time_format: 'auto' } as Formating);
+    expect(german).toEqual('12.10.2026 17:26:00');
+    // Korean writes 12-hour times with the meridiem before the time.
+    const korean = humanizeDate(value, { ...paris, locale: 'ko', date_format: 'dmy_slash', time_format: 'auto' } as Formating);
+    expect(korean.replace(/\s/g, ' ')).toEqual('12/10/2026 오후 5:26:00');
   });
 
   it('should keep today\'s 12-hour time in every language without a date format', () => {
