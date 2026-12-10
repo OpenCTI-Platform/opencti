@@ -17,7 +17,7 @@ import { APIRequestContext, Page } from '@playwright/test';
 import { expect, test } from '../fixtures/baseFixtures';
 import { authenticateAdminApi, newApiContext } from '../dataForTesting/session.data';
 import { loginApi, PERSONAS, withLoginRateLimit } from '../dataForTesting/threatAdvisory.data';
-import { getGroupIds, snapshotStatuses, waitForStatus } from '../dataForTesting/workflow.data';
+import { expectNoWorkflow, getGroupIds, snapshotStatuses, waitForStatus } from '../dataForTesting/workflow.data';
 import {
   canRead,
   createMalware,
@@ -41,6 +41,7 @@ const REJECT = 'Reject';
 let admin: APIRequestContext;
 let restoreSetup: (() => Promise<void>) | undefined;
 let restoreStatuses: (() => Promise<void>) | undefined;
+let ownsWorkflow = false;
 const malwares: { id: string; name: string }[] = [];
 
 /** Creates a malware of the name of one the user cannot see: returns the error that offers to request access. */
@@ -100,14 +101,15 @@ test.describe('Request access workflow', { tag: ['@ee', '@workflow'] }, () => {
   test.beforeAll(async ({ playwright, baseURL }) => {
     admin = await newApiContext(playwright, baseURL);
     await withLoginRateLimit(() => authenticateAdminApi(admin));
+    // The migrate refuses to replace a published workflow: refuse to start rather than delete it.
+    await expectNoWorkflow(admin, 'Case-Rfi', 'REQUEST_ACCESS');
     restoreStatuses = await snapshotStatuses(admin, 'Case-Rfi');
     restoreSetup = await snapshotRequestAccessSetup(admin);
     const { OrgC } = await getOrganizationIds(admin, ['OrgC']);
     const groups = await getGroupIds(admin, ['OrgC Manager group']);
     await setPlatformOrganization(admin, OrgC);
     await setValidatorGroups(admin, [groups['OrgC Manager group']]);
-    // A run killed after the migrate leaves the workflow behind, and the migrate refuses a type that has one.
-    await deleteRequestAccessWorkflow(admin).catch(() => undefined);
+    ownsWorkflow = true;
     await migrateRequestAccessWorkflow(admin);
   });
 
@@ -118,6 +120,8 @@ test.describe('Request access workflow', { tag: ['@ee', '@workflow'] }, () => {
       }
       await deleteMalware(admin, id).catch(() => undefined);
     }
+    // afterAll also runs when beforeAll refused to start: never delete a workflow this spec did not create.
+    if (ownsWorkflow) await deleteRequestAccessWorkflow(admin).catch(() => undefined);
     await restoreSetup?.().catch(() => undefined);
     await restoreStatuses?.().catch(() => undefined);
     await admin?.dispose();

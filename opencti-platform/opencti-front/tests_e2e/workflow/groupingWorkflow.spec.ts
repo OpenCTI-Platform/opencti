@@ -16,13 +16,13 @@ import { PERSONAS, withLoginRateLimit } from '../dataForTesting/threatAdvisory.d
 import {
   createGrouping,
   deleteGrouping,
-  deleteWorkflow,
   getGroupIds,
   getStatusTemplateIds,
   inGroupCondition,
   readEntityWorkflow,
   setAndPublishWorkflow,
   snapshotStatuses,
+  snapshotWorkflow,
   statusNameOf,
   triggerWorkflowEvent,
   triggerWorkflowEventAs,
@@ -40,6 +40,7 @@ const DISCARD = 'Discard';
 
 let admin: APIRequestContext;
 let restoreStatuses: (() => Promise<void>) | undefined;
+let restoreWorkflow: (() => Promise<void>) | undefined;
 let groupIds: Record<'Analyst group' | 'Manager group', string>;
 const groupingIds: string[] = [];
 
@@ -72,6 +73,7 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
     admin = await newApiContext(playwright, baseURL);
     await withLoginRateLimit(() => authenticateAdminApi(admin));
     restoreStatuses = await snapshotStatuses(admin, 'Grouping');
+    restoreWorkflow = await snapshotWorkflow(admin, 'Grouping');
     const statuses = await getStatusTemplateIds(admin, ['NEW', 'IN_PROGRESS', 'ANALYZED', 'CLOSED']);
     groupIds = await getGroupIds(admin, ['Analyst group', 'Manager group']);
     await setAndPublishWorkflow(admin, 'Grouping', {
@@ -108,7 +110,7 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
     for (const id of groupingIds) {
       await deleteGrouping(admin, id).catch(() => undefined);
     }
-    await deleteWorkflow(admin, 'Grouping').catch(() => undefined);
+    await restoreWorkflow?.().catch(() => undefined);
     await restoreStatuses?.().catch(() => undefined);
     await admin.dispose();
   });
@@ -185,7 +187,7 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
     });
   });
 
-  test('Scenario 5: a mass transition moves only the entities it applies to', async ({ page }) => {
+  test('Scenario 5: the toolbar offers only the transitions common to the selection, then applies one', async ({ page }) => {
     test.setTimeout(300000);
     const prefix = `Workflow e2e mass ${crypto.randomUUID().slice(0, 8)}`;
     const createInList = async (name: string) => {

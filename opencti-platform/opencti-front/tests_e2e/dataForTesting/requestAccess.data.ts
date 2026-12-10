@@ -4,8 +4,8 @@ import { executeGraphql } from './query-utils';
 /**
  * GraphQL fixtures for the request access e2e spec. Request access needs the platform organization,
  * a validator group and (here) the request access workflow of Case-Rfi: `snapshotRequestAccessSetup`
- * records the first two before the spec changes them, and returns the function that puts them back
- * and deletes the workflow (the spec migrates its own, after deleting any leftover).
+ * records the first two before the spec changes them, and returns the function that puts them back.
+ * The spec migrates the workflow itself, only on a platform that has none, and deletes it after.
  */
 
 interface Named { id: string; name: string }
@@ -78,7 +78,6 @@ export const snapshotRequestAccessSetup = async (request: APIRequestContext) => 
   const platformOrganizationId = (await readSettings(request)).platform_organization?.id ?? null;
   const validatorGroupIds = await readValidatorGroupIds(request);
   return async () => {
-    await deleteRequestAccessWorkflow(request).catch(() => undefined);
     await setValidatorGroups(request, validatorGroupIds).catch(() => undefined);
     await setPlatformOrganization(request, platformOrganizationId);
   };
