@@ -1,6 +1,6 @@
 ---
-applyTo: "opencti-platform/opencti-graphql/src/telemetry/**, opencti-platform/opencti-graphql/src/manager/telemetryManager.ts, docs/docs/reference/usage-telemetry.md"
-description: "How to add a telemetry metric and ensure the telemetry metrics documentation stays complete"
+applyTo: "opencti-platform/opencti-graphql/src/telemetry/**, opencti-platform/opencti-graphql/src/manager/telemetryManager.ts"
+description: "How to add a telemetry metric"
 ---
 
 # Adding a New Telemetry Metric
@@ -8,24 +8,8 @@ description: "How to add a telemetry metric and ensure the telemetry metrics doc
 ## Scope
 This guide covers adding a new usage telemetry metric to the OpenCTI platform (anonymous product analytics sent to Filigran).
 
-## Code Review — Documentation Completeness Check
+## Key files
 
-When reviewing a PR that touches telemetry files, **always verify that every registered metric is documented** in `docs/docs/reference/usage-telemetry.md`.
-
-### Detection Rule
-
-If a PR adds or modifies any of the following, flag it for missing documentation:
-
-1. **A new `this.registerGauge(...)` call** or a new property in `opencti-platform/opencti-graphql/src/telemetry/TelemetryMeterManager.ts` → the metric MUST have a corresponding entry in `docs/docs/reference/usage-telemetry.md`.
-2. **A new `TELEMETRY_GAUGE_*` constant** in `opencti-platform/opencti-graphql/src/manager/telemetryManager.ts` → same requirement.
-
-### How to Check
-
-- Open `docs/docs/reference/usage-telemetry.md` and search for a description matching the new metric.
-- The documentation entry should describe **what** is measured in plain language (not the technical gauge name).
-- If the metric is not listed, request the author to add it in the appropriate section of the documentation page.
-
-**Key files:**
 - `opencti-platform/opencti-graphql/src/telemetry/TelemetryMeterManager.ts` — Gauge definitions and state
 - `opencti-platform/opencti-graphql/src/manager/telemetryManager.ts` — Redis event constants, helper functions, data fetching, and gauge registration
 - `opencti-platform/opencti-graphql/src/database/redis.ts` — Low-level Redis telemetry storage (`redisSetTelemetryAdd`, `redisGetTelemetry`)
@@ -197,4 +181,3 @@ manager.setMyEntityCount(myEntityCount);
 ## Important Notes
 
 - Keep metric descriptions concise and consistent with existing ones.
-- **Documentation is mandatory**: every new metric MUST be added to `docs/docs/reference/usage-telemetry.md` (see the exhaustive list of telemetry metrics). A PR adding a metric without updating that file is incomplete and should not be merged.
