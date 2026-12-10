@@ -5,6 +5,7 @@ import { useFormatter } from '../../../../../components/i18n';
 import { Accordion, AccordionSummary } from '../../../../../components/Accordion';
 import { AccordionDetails, Stack } from '@mui/material';
 import { Investigation, InvestigationEnrichmentWork } from './investigation-enrichment.types';
+import { toRunOutcome } from './investigation-enrichment.utils';
 import useInvestigationEnrichmentRights from './useInvestigationEnrichmentRights';
 import { getMainRepresentative } from '../../../../../utils/defaultRepresentatives';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
@@ -71,6 +72,16 @@ const InvestigationEnrichmentWorkList = ({
     done: t_i18n('Enrichment results show here once the enrichment is done.'), // TODO change description in mvp3
   };
 
+  // Only the Done tab tells whether each run updated the enriched entity
+  const withOutcome = (work: InvestigationEnrichmentWork) => {
+    const outcome = worksType === 'done' ? toRunOutcome(work) : undefined;
+    if (!outcome) {
+      return work;
+    }
+    const message = outcome.entityUpdated ? t_i18n('Entity updated') : t_i18n('No change to the entity');
+    return { ...work, outcome: { timestamp: outcome.timestamp, message } };
+  };
+
   const workSize = [...works.values()].flat().length;
   if (workSize === 0) {
     return (
@@ -100,7 +111,7 @@ const InvestigationEnrichmentWorkList = ({
         const sourceIds = entityWorks[0].eventSource?.id ? [entityWorks[0].eventSource.id] : [];
         const canExpand = worksType === 'done' && !readOnly && isOnGraph(sourceIds);
 
-        const worksByConnector = entityWorks.reduce((acc: ConnectorWorkListItem[], work) => {
+        const worksByConnector = entityWorks.map(withOutcome).reduce((acc: ConnectorWorkListItem[], work) => {
           const connector = acc.find((el) => el.connector.id === work.connector?.id);
           if (!connector) {
             acc.push({
