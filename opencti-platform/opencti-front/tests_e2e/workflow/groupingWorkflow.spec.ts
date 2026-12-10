@@ -16,13 +16,14 @@ import { PERSONAS, withLoginRateLimit } from '../dataForTesting/threatAdvisory.d
 import {
   createGrouping,
   deleteGrouping,
+  deleteWorkflow,
   getGroupIds,
+  expectNoWorkflow,
   getStatusTemplateIds,
   inGroupCondition,
   readEntityWorkflow,
   setAndPublishWorkflow,
   snapshotStatuses,
-  snapshotWorkflow,
   statusNameOf,
   triggerWorkflowEvent,
   triggerWorkflowEventAs,
@@ -40,7 +41,7 @@ const DISCARD = 'Discard';
 
 let admin: APIRequestContext;
 let restoreStatuses: (() => Promise<void>) | undefined;
-let restoreWorkflow: (() => Promise<void>) | undefined;
+let ownsWorkflow = false;
 let groupIds: Record<'Analyst group' | 'Manager group', string>;
 const groupingIds: string[] = [];
 
@@ -73,9 +74,10 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
     admin = await newApiContext(playwright, baseURL);
     await withLoginRateLimit(() => authenticateAdminApi(admin));
     restoreStatuses = await snapshotStatuses(admin, 'Grouping');
-    restoreWorkflow = await snapshotWorkflow(admin, 'Grouping');
+    await expectNoWorkflow(admin, 'Grouping');
     const statuses = await getStatusTemplateIds(admin, ['NEW', 'IN_PROGRESS', 'ANALYZED', 'CLOSED']);
     groupIds = await getGroupIds(admin, ['Analyst group', 'Manager group']);
+    ownsWorkflow = true;
     await setAndPublishWorkflow(admin, 'Grouping', {
       id: 'e2e-grouping-workflow',
       name: 'E2E grouping workflow',
@@ -110,7 +112,7 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
     for (const id of groupingIds) {
       await deleteGrouping(admin, id).catch(() => undefined);
     }
-    await restoreWorkflow?.().catch(() => undefined);
+    if (ownsWorkflow) await deleteWorkflow(admin, 'Grouping').catch(() => undefined);
     await restoreStatuses?.().catch(() => undefined);
     await admin.dispose();
   });

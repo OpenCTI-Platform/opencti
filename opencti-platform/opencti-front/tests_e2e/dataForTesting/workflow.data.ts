@@ -8,9 +8,8 @@ type Playwright = PlaywrightWorkerArgs['playwright'];
 /**
  * GraphQL fixtures for the workflow e2e specs: each spec builds its own workflow on its own entity
  * type in `beforeAll` and removes it in `afterAll`, so the specs never depend on each other. A spec
- * that replaces a workflow puts the previous one back (`snapshotWorkflow`); a migration spec refuses
- * to start on a type that has one (`expectNoWorkflow`). Publishing still re-syncs the `order` of the
- * legacy statuses, which is not restored: prefer a throwaway platform.
+ * refuses to start on a type that already has a workflow (`expectNoWorkflow`). Publishing still
+ * re-syncs the `order` of the legacy statuses, which is not restored: prefer a throwaway platform.
  */
 
 export interface WorkflowAction {
@@ -105,67 +104,22 @@ export const deleteWorkflow = (request: APIRequestContext, entityType: string, s
 
 export type WorkflowScope = 'GLOBAL' | 'REQUEST_ACCESS';
 
-/** Drops the `null` fields of the read definition: the definition input leaves them out. */
-const withoutNulls = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(withoutNulls);
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== null).map(([k, v]) => [k, withoutNulls(v)]));
-  }
-  return value;
-};
-
-/** The published workflow of `entityType` (in `scope`), as a definition input, or `null` if it has none. */
-export const readPublishedWorkflow = async (request: APIRequestContext, entityType: string, scope?: WorkflowScope) => {
-  const actions = 'type params';
-  const { workflowDefinition } = await executeGraphql<{ workflowDefinition: (WorkflowDefinition & { published: boolean }) | null }>(
+/**
+ * A spec that sets its own workflow needs a type without one: setting over an existing definition
+ * fails ("duplicate") and a migrate refuses to replace it. Looks at drafts too (`allowDraft`), so an
+ * unpublished edit counts. Fails fast instead of deleting a workflow the spec did not create.
+ */
+export const expectNoWorkflow = async (request: APIRequestContext, entityType: string, scope?: WorkflowScope) => {
+  const { workflowDefinition } = await executeGraphql<{ workflowDefinition: { id: string } | null }>(
     request,
     `Read the ${entityType} workflow`,
     `query FixtureWorkflowDefinition($entityType: String!, $scope: StatusScope) {
-      workflowDefinition(entityType: $entityType, scope: $scope) {
-        id name published initialState
-        states { statusId workflowStatusId order onEnter { ${actions} } onExit { ${actions} } requestAccessOutcome }
-        transitions { from to event asyncActions { ${actions} } syncActions { ${actions} } conditions comment closingReason }
-      }
+      workflowDefinition(entityType: $entityType, allowDraft: true, scope: $scope) { id }
     }`,
     { entityType, scope },
   );
-  if (!workflowDefinition?.published) return null;
-  const { published: _, ...definition } = workflowDefinition;
-  return withoutNulls(definition) as WorkflowDefinition;
-};
-
-/**
- * An upgraded platform already has a published workflow on the standard types (startup migration).
- * Take a snapshot before a spec sets its own, and call the returned function in `afterAll`: it
- * deletes the spec's workflow and sets and publishes the previous one back, if there was one.
- */
-export const snapshotWorkflow = async (request: APIRequestContext, entityType: string, scope?: WorkflowScope) => {
-  const previous = await readPublishedWorkflow(request, entityType, scope);
-  return async () => {
-    await deleteWorkflow(request, entityType, scope).catch(() => undefined);
-    if (!previous) return;
-    await executeGraphql(
-      request,
-      `Restore the ${entityType} workflow`,
-      'mutation FixtureWorkflowRestore($entityType: String!, $definition: String!, $scope: StatusScope) { workflowDefinitionSet(entityType: $entityType, definition: $definition, scope: $scope) { id } }',
-      { entityType, definition: JSON.stringify(previous), scope },
-    );
-    await executeGraphql(
-      request,
-      `Publish the restored ${entityType} workflow`,
-      'mutation FixtureWorkflowRestorePublish($entityType: String!, $scope: StatusScope) { workflowDefinitionPublish(entityType: $entityType, scope: $scope) { id } }',
-      { entityType, scope },
-    );
-  };
-};
-
-/**
- * A migration spec needs a type without a workflow: the migrate refuses to replace a published one.
- * Fails fast instead of deleting a workflow the spec did not create.
- */
-export const expectNoWorkflow = async (request: APIRequestContext, entityType: string, scope?: WorkflowScope) => {
-  if (await readPublishedWorkflow(request, entityType, scope)) {
-    throw new Error(`${entityType}${scope ? ` (${scope})` : ''} already has a published workflow: this spec migrates the legacy statuses and needs none. `
+  if (workflowDefinition) {
+    throw new Error(`${entityType}${scope ? ` (${scope})` : ''} already has a workflow (published or draft): this spec builds its own and needs none. `
       + 'Delete it (workflowDefinitionDelete) on a throwaway platform, or run the spec on a fresh one.');
   }
 };
