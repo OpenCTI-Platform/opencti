@@ -274,6 +274,7 @@ import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
 import { type EditInput, EditOperation, type FilterGroup, FilterMode, FilterOperator, Version, type Vulnerability, WidgetPerspective } from '../generated/graphql';
 import { getMandatoryAttributesForSetting } from '../modules/entitySetting/entitySetting-attributeUtils';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION, type StoreEntityOrganization } from '../modules/organization/organization-types';
+import { ENTITY_TYPE_PIR, pirDecisionsLockId } from '../modules/pir/pir-types';
 import {
   adaptUpdateInputsConfidence,
   controlCreateInputWithUserConfidence,
@@ -4985,6 +4986,10 @@ export const internalDeleteElementById = async <T extends StoreObject>(
   checkIfInferenceOperationIsValid(user, element);
   // Apply deletion
   const participantIds = [element.internal_id];
+  // A PIR is not deleted while its decisions are written: the deletion waits for the write, then deletes what it wrote.
+  if (element.entity_type === ENTITY_TYPE_PIR) {
+    participantIds.push(pirDecisionsLockId(element.internal_id));
+  }
   try {
     // Try to get the lock in redis
     lock = await lockResources(participantIds);

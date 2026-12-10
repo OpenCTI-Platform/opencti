@@ -15,7 +15,8 @@ import * as streamHandler from '../../../src/database/stream/stream-handler';
 import { fetchStreamEventsRangeFromEventId, fetchStreamInfo, storeDeleteEvent } from '../../../src/database/stream/stream-handler';
 import * as masterLock from '../../../src/lock/master-lock';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
-import { deletePir, pirAdd, pirFlagElement, pirUnflagElement } from '../../../src/modules/pir/pir-domain';
+import { unregisterConnector } from '../../../src/modules/connector/connector-rabbitmq';
+import { deletePir, pirAdd, pirFlagElement, pirUnflagElement, updatePir } from '../../../src/modules/pir/pir-domain';
 import { PIR_GROUP_DEADLINE_MS, pirApplyDecisions, pirGroupClock } from '../../../src/modules/pir/pir-apply-decisions';
 import { PIR_MANAGER_USER } from '../../../src/utils/access';
 import { logApp } from '../../../src/config/conf';
@@ -25,7 +26,14 @@ import { type FilterGroup, FilterMode, FilterOperator, type PirDecisionInput, Pi
 import { ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
-import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type PirExplanation, type PirInformation } from '../../../src/modules/pir/pir-types';
+import {
+  type BasicStoreEntityPir,
+  type BasicStoreRelationPir,
+  ENTITY_TYPE_PIR,
+  type PirExplanation,
+  type PirInformation,
+  pirDecisionsLockId,
+} from '../../../src/modules/pir/pir-types';
 import type { BasicStoreEntity, StoreObject } from '../../../src/types/store';
 import type { DataEvent, SseEvent, UpdateEvent } from '../../../src/types/event';
 import type { StixRelation } from '../../../src/types/stix-2-1-sro';
@@ -401,6 +409,7 @@ describe('PIR apply decisions in batches', () => {
       'M1', 'M2', 'M3', 'U1', 'U2', 'I1', 'D1', 'D2', 'R1', 'R2', 'R3', 'R4', 'K1', 'Z1', 'Z2', 'G1',
       'L1', 'L2', 'L3', 'L4', 'P1', 'P2', 'W1', 'W2', 'W3', 'W4', 'X1', 'E1', 'E2', 'G2', 'C1', 'C2',
       'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'N1', 'F1', 'Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6',
+      'J1', 'J2',
     ];
     for (const name of names) {
       malwares[name] = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} ${name}` }, ENTITY_TYPE_MALWARE);
@@ -770,8 +779,8 @@ describe('PIR apply decisions in batches', () => {
     expect(aliasId).toBeDefined();
     const decisions = [flag(pir, aliasId, [0])];
 
-    // The PIR locked longer than the wait: the entry is reported under the id it was sent under.
-    const held = await masterLock.lockResources([pir.id]);
+    // The decisions of the PIR locked longer than the wait: the entry is reported under the id it was sent under.
+    const held = await masterLock.lockResources([pirDecisionsLockId(pir.id)]);
     let failed: string[];
     try {
       failed = await applyExpectingRetry(pir, decisions);
@@ -945,13 +954,13 @@ describe('PIR apply decisions in batches', () => {
     expect(await storedStateOf(pir, L4.id)).toEqual(flaggedState([0], 25));
   });
 
-  it('reports every entry and writes nothing when the PIR is locked longer than the wait', async () => {
+  it('reports every entry and writes nothing when the decisions of the PIR are locked longer than the wait', async () => {
     const {
       P1,
       P2,
     } = malwares;
     const cursor = await currentCursor();
-    const held = await masterLock.lockResources([pir.id]);
+    const held = await masterLock.lockResources([pirDecisionsLockId(pir.id)]);
     let failed: string[];
     try {
       failed = await applyExpectingRetry(pir, [flag(pir, P1.id, [0]), flag(pir, P2.standard_id, [0])]);
@@ -963,6 +972,103 @@ describe('PIR apply decisions in batches', () => {
     expect(await storedStateOf(pir, P1.id)).toEqual(NOT_FLAGGED);
     expect(await storedStateOf(pir, P2.id)).toEqual(NOT_FLAGGED);
     expect(inPirEvents(await readEventsSince(cursor), pir)).toEqual([]);
+  });
+
+  it('applies a group while the PIR itself is locked: only the decisions of the PIR are locked', async () => {
+    const { J1 } = malwares;
+    // An update of the PIR (its stream cursor, its name) holds the lock of the PIR.
+    const held = await masterLock.lockResources([pir.id]);
+    try {
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [flag(pir, J1.id, [0])]);
+
+      expect(result).toEqual({ applied: 1, skipped: 0 });
+    } finally {
+      await held.unlock();
+    }
+    expect(await storedStateOf(pir, J1.id)).toEqual(flaggedState([0], 25));
+  });
+
+  it('flags one entity while the PIR itself is locked: only the decisions of the PIR are locked', async () => {
+    const { J2 } = malwares;
+    const held = await masterLock.lockResources([pir.id]);
+    const lockSpy = vi.spyOn(masterLock, 'lockResources');
+    try {
+      await pirFlagElement(
+        testContext,
+        PIR_MANAGER_USER,
+        pir.id,
+        {
+          sourceId: J2.id,
+          explanations: flag(pir, J2.id, [0]).explanations,
+        },
+      );
+
+      expect(lockSpy).toHaveBeenCalledWith([J2.id, pirDecisionsLockId(pir.id)]);
+    } finally {
+      lockSpy.mockRestore();
+      await held.unlock();
+    }
+    expect(await storedStateOf(pir, J2.id)).toEqual(flaggedState([0], 25));
+  });
+
+  it('updates the PIR while its decisions are locked', async () => {
+    const held = await masterLock.lockResources([pirDecisionsLockId(pir.id)]);
+    const start = Date.now();
+    try {
+      await updatePir(
+        testContext,
+        PIR_MANAGER_USER,
+        pir.id,
+        [{
+          key: 'description',
+          value: [`${PREFIX} updated while its decisions are locked`],
+        }],
+        { auditLogEnabled: false },
+      );
+    } finally {
+      await held.unlock();
+    }
+
+    // Far below the wait of a lock (about 25 s): the update did not wait on the decisions.
+    expect(Date.now() - start).toBeLessThan(5000);
+    const stored = await internalLoadById<BasicStoreEntityPir>(testContext, ADMIN_USER, pir.id, { type: ENTITY_TYPE_PIR });
+    expect(stored.description).toEqual(`${PREFIX} updated while its decisions are locked`);
+  });
+
+  it('deletes a PIR under the lock of its decisions, whatever path deletes it', async () => {
+    const throwaway = await pirAdd(
+      testContext,
+      ADMIN_USER,
+      {
+        name: `${PREFIX} deleted`,
+        pir_type: PirType.ThreatLandscape,
+        pir_rescan_days: 0,
+        pir_filters: buildFilters([]),
+        pir_criteria: [{
+          name: `${PREFIX} deleted criterion`,
+          weight: 1,
+          subject_types: [ENTITY_TYPE_MALWARE],
+          mode: FilterMode.And,
+          rules: [{
+            kind: PirRuleKind.Relationship,
+            subject_side: PirSubjectSide.To,
+            filters: buildFilters([['entity_type', ['uses']], ['fromId', [a1.id]]]),
+          }],
+        }],
+      },
+    ) as BasicStoreEntityPir;
+    const lockSpy = vi.spyOn(masterLock, 'lockResources');
+    try {
+      // The generic deletion, as a background task would call it.
+      await deleteElementById(testContext, ADMIN_USER, throwaway.id, ENTITY_TYPE_PIR);
+
+      expect(lockSpy).toHaveBeenCalledWith([throwaway.id, pirDecisionsLockId(throwaway.id)]);
+    } finally {
+      lockSpy.mockRestore();
+      // The generic deletion leaves the queue of the PIR, deletePir removes it.
+      await unregisterConnector(throwaway.id);
+      resetCacheForEntity(ENTITY_TYPE_PIR);
+    }
   });
 
   it('applies again in halves a group whose write fails, down to the failing entry, repaired by the next call', async () => {
