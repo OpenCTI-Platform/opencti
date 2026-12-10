@@ -143,6 +143,23 @@ describe('catalog contract mappings', () => {
     expect((embedded as any).entity_type).toBeUndefined();
   });
 
+  it('should carry error_observability to the GraphQL contract and the embedded snapshot, null when absent', () => {
+    const withKey = { ...buildContractEntityFields(), error_observability: false };
+    expect(mapContractEntityFieldsToGraphqlCatalogContract(withKey).error_observability).toBe(false);
+    expect(mapContractEntityFieldsToEmbeddedConnectorManagerContract(withKey).error_observability).toBe(false);
+    expect(mapContractEntityFieldsToGraphqlCatalogContract(buildContractEntityFields()).error_observability).toBeNull();
+    const dto = { ...mapContractEntityFieldsToGraphqlCatalogContract(withKey), logo: null, error_observability: true } as CatalogContract;
+    expect(mapContractDtoV0ToContractEntityFields({ catalogId: 'catalog-1', contractDto: dto, contractContentHash: 'hash', logoUri: null }).error_observability).toBe(true);
+  });
+
+  // The indexing turns a null or undefined boolean into false: an undeclared key must not be sent at all
+  it('should leave error_observability out of the entity fields and the embedded snapshot when undeclared', () => {
+    expect(mapContractEntityFieldsToEmbeddedConnectorManagerContract(buildContractEntityFields())).not.toHaveProperty('error_observability');
+    const dto = { ...mapContractEntityFieldsToGraphqlCatalogContract(buildContractEntityFields()), logo: null } as CatalogContract;
+    expect(dto.error_observability).toBeNull();
+    expect(mapContractDtoV0ToContractEntityFields({ catalogId: 'catalog-1', contractDto: dto, contractContentHash: 'hash', logoUri: null })).not.toHaveProperty('error_observability');
+  });
+
   it('should list the order of the options in the embedded manager contract snapshot', () => {
     const embedded = mapContractEntityFieldsToEmbeddedConnectorManagerContract(buildContractEntityFields());
     expect(embedded.config_schema.properties_order).toEqual(['OPENCTI_URL', 'OPENCTI_TOKEN', 'USERNAME']);

@@ -166,7 +166,7 @@ describe('Config preset import lock', () => {
 
   it('stops on an unexpected error between two items: the rest fails with the message, the status stays pending, the zip is kept', async () => {
     const fileId = await upload();
-    failRunEvents((event, payload) => event === 'ITEM_PROCESSED' && (payload as { result: { key: string } }).result.key === 'platform');
+    failRunEvents((event, payload) => event === 'ITEM_PROCESSED' && (payload as { results: { key: string }[] }).results.some(({ key }) => key === 'platform'));
     const { data, errors } = await runImport(fileId, [{ type: 'platform', items: ['platform'] }, { type: 'messages' }]);
     expect(errors).toBeUndefined();
     const results = data?.configPresetImport.results;
@@ -293,7 +293,7 @@ describe('Config preset import lock', () => {
 
   it('still stops the import when the results of the remaining items cannot be written in the session', async () => {
     const fileId = await upload();
-    failRunEvents((event, payload) => event === 'ITEM_PROCESSED' && ['platform', 'banner'].includes((payload as { result: { key: string } }).result.key));
+    failRunEvents((event, payload) => event === 'ITEM_PROCESSED' && (payload as { results: { key: string }[] }).results.some(({ key }) => ['platform', 'banner'].includes(key)));
     const { data, errors } = await runImport(fileId, [{ type: 'platform', items: ['platform'] }, { type: 'messages' }]);
     expect(errors).toBeUndefined();
     expect(data?.configPresetImport.results.map((result: { key: string; status: string }) => `${result.key}:${result.status}`)).toEqual([
