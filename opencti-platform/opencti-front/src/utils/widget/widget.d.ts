@@ -95,6 +95,8 @@ interface WidgetParameters {
   breakdownLimit?: number | null;
   breakdownOrder?: 'asc' | 'desc' | null; // series ordered by their total, highest first by default
   breakdownOther?: boolean | null; // adds a series grouping the entities outside the displayed values
+  // TAS-1466: palette of the values without own or vocabulary color; absent = the dashboard palette (platform Default)
+  colorPalette?: import('../chartPalettes').WidgetColorPalette | null;
 }
 
 interface WidgetLayout {

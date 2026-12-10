@@ -1,0 +1,124 @@
+// TAS-1466 (#15806): the colors of the values of a distribution widget, from one resolver.
+import { createContext, useContext, useSyncExternalStore } from 'react';
+import { fetchQuery } from '../../relay/environment';
+import { vocabularyEntriesQuery } from './useVocabularyEntries';
+import type { useVocabularyEntriesQuery, VocabularyCategory } from './__generated__/useVocabularyEntriesQuery.graphql';
+import { openVocabListCategories, openVocabSingleCategories } from '../widget/widgetOpenVocabRendererUtils';
+import { vocabularyColor } from '../vocabulary/vocabularyDisplay';
+import { getEntityTypeColor } from '../../components/dashboard/timeSeriesBreakdownRendering';
+import { isFieldForIdentifier } from '../defaultRepresentatives';
+import { type ColoredValue, resolveValueColors, type ThemeMode, type WidgetColorPalette } from '../chartPalettes';
+
+// The "Color palette" of the widget being rendered, set once by the dashboard renderers (private and public) so
+// that every widget wrapper does not have to pass it down. Outside a dashboard (entity pages): the platform Default.
+export const WidgetPaletteContext = createContext<WidgetColorPalette | null | undefined>(null);
+export const useWidgetPalette = () => useContext(WidgetPaletteContext);
+
+// ---- Vocabulary colors, read once per category for every widget ------------------------------------------------
+
+// Every entry of a vocabulary, by lower-cased name: its admin color, and its position in the whole vocabulary
+export type VocabularyColors = ReadonlyMap<string, { color?: string; index: number }>;
+const vocabularyColors = new Map<string, VocabularyColors>();
+const loading = new Set<string>();
+const listeners = new Set<() => void>();
+let version = 0;
+const notify = () => {
+  version += 1;
+  listeners.forEach((listener) => listener());
+};
+
+// The vocabulary category of an attribute a widget groups by, or undefined when its values have none
+export const vocabularyCategoryOf = (attribute: string | null | undefined): VocabularyCategory | undefined => {
+  if (!attribute) return undefined;
+  const category = openVocabSingleCategories[attribute] ?? openVocabListCategories[attribute];
+  return category && category !== 'observable_types_ov' ? category : undefined;
+};
+
+const loadCategory = (category: VocabularyCategory) => {
+  if (vocabularyColors.has(category) || loading.has(category)) return;
+  loading.add(category);
+  fetchQuery<useVocabularyEntriesQuery>(vocabularyEntriesQuery, { category })
+    .toPromise()
+    .then((data) => {
+      const colors = new Map<string, { color?: string; index: number }>();
+      // In the order of the vocabulary (its `order`, then as the platform lists it): the same for every widget
+      (data?.vocabularies?.edges ?? []).forEach(({ node }, index) => {
+        // Distribution labels come back pascalized (high → High): matched case-insensitively
+        colors.set(node.name.toLowerCase(), { color: vocabularyColor(node.color), index });
+      });
+      vocabularyColors.set(category, colors);
+    })
+    // No access to the vocabularies (public dashboard, missing capability): the palette colors apply
+    .catch(() => vocabularyColors.set(category, new Map()))
+    .finally(() => {
+      loading.delete(category);
+      notify();
+    });
+};
+
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+
+/**
+ * Reads the vocabulary colors of an attribute, loading its category the first time (the widgets showing it
+ * are drawn again once it is loaded). Re-renders the caller when any category finishes loading.
+ */
+export const useVocabularyColorStore = () => {
+  useSyncExternalStore(subscribe, () => version);
+  return (attribute: string | null | undefined): VocabularyColors | undefined => {
+    const category = vocabularyCategoryOf(attribute);
+    if (!category) return undefined;
+    if (!vocabularyColors.has(category)) queueMicrotask(() => loadCategory(category));
+    return vocabularyColors.get(category);
+  };
+};
+
+// ---- The resolver applied to a distribution ----------------------------------------------------------------------
+
+export interface DistributionColorNode {
+  readonly label: string;
+  readonly entity?: {
+    readonly id?: string;
+    readonly entity_type?: string;
+    readonly color?: string | null;
+    readonly x_opencti_color?: string | null;
+    readonly template?: { readonly color?: string | null } | null;
+  } | null;
+}
+
+const BOOLEAN_COLORS: Record<string, string> = { true: '#2e7d32', false: '#bf360c' };
+
+/**
+ * One color per node, in the order given: own color (label, marking, status; entity type family; booleans) ›
+ * vocabulary color › hash of the value in the palette. Never from the rank of the node.
+ */
+export const resolveDistributionColors = (
+  data: ReadonlyArray<DistributionColorNode | null | undefined>,
+  groupBy: string | null | undefined,
+  palette: WidgetColorPalette | null | undefined,
+  mode: ThemeMode,
+  vocabulary?: VocabularyColors,
+  otherColor?: string,
+): string[] => {
+  const isIdentifier = isFieldForIdentifier(groupBy ?? undefined);
+  const values: ColoredValue[] = data.map((node, index) => {
+    if (!node) return { key: `unknown-${index}` };
+    const label = node.label ?? '';
+    const ownColor = node.entity?.color
+      ?? node.entity?.x_opencti_color
+      ?? node.entity?.template?.color
+      ?? (groupBy === 'entity_type' ? getEntityTypeColor(label) : undefined)
+      ?? BOOLEAN_COLORS[label.toLowerCase()];
+    const entry = vocabulary?.get(label.toLowerCase());
+    return {
+      // An entity is the same value whatever its name; a plain value whatever its case
+      key: isIdentifier && node.entity?.id ? node.entity.id : label.toLowerCase(),
+      ownColor,
+      vocabularyColor: entry?.color,
+      vocabularyIndex: entry?.index,
+    };
+  });
+  return resolveValueColors(values, palette, mode, otherColor);
+};

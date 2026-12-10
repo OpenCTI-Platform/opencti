@@ -1,8 +1,9 @@
 import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../components/i18n';
 import { getMainRepresentative, isFieldForIdentifier } from '../defaultRepresentatives';
-import { itemColor } from '../Colors';
 import type { Widget } from '../widget/widget';
+import { type DistributionColorNode, resolveDistributionColors, useVocabularyColorStore, useWidgetPalette } from './useWidgetValueColors';
+import type { Theme } from '../../components/Theme';
 
 // common type compatible with all distribution queries
 type DistributionNode = {
@@ -29,35 +30,32 @@ type Selection = Widget['dataSelection'][0];
 
 const useDistributionGraphData = () => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
+  const theme = useTheme<Theme>();
+  // TAS-1466: one resolver for every distribution widget (own › vocabulary › palette, never the rank)
+  const palette = useWidgetPalette();
+  const vocabularyColorsOf = useVocabularyColorStore();
 
-  const getColorFromDistributionNode = (n: DistributionNode, selection: Selection) => {
-    let color = isFieldForIdentifier(selection.attribute ?? undefined)
-      ? itemColor(n.entity?.entity_type)
-      : itemColor(n.label);
-    if (n.entity?.color) {
-      color = theme.palette.mode === 'light' && n.entity.color === '#ffffff'
-        ? '#000000'
-        : n.entity.color;
-    }
-    if (n.entity?.x_opencti_color) {
-      color = theme.palette.mode === 'light'
-        && n.entity.x_opencti_color === '#ffffff'
-        ? '#000000'
-        : n.entity.x_opencti_color;
-    }
-    if (n.entity?.template?.color) {
-      color = theme.palette.mode === 'light'
-        && n.entity.template.color === '#ffffff'
-        ? '#000000'
-        : n.entity.template.color;
-    }
-
-    return color;
-  };
+  /**
+   * The color of each value of a distribution, in its order: own color › vocabulary color › hash of the value in the
+   * palette of the widget. Two values of a widget never share a color while the palette has free ones.
+   */
+  const buildWidgetValueColors = (
+    distributionData: ReadonlyArray<DistributionColorNode | null | undefined>,
+    groupBy: string | null | undefined,
+  ) => (
+    resolveDistributionColors(
+      distributionData,
+      groupBy,
+      palette,
+      theme.palette.mode,
+      vocabularyColorsOf(groupBy),
+      theme.palette.common?.grey,
+    )
+  );
 
   const buildDistributionGraphData = (distributionData: DistributionQueryData, selection: Selection) => {
-    return distributionData.map((n) => {
+    const valueColors = buildWidgetValueColors(distributionData, selection.attribute);
+    return distributionData.map((n, index) => {
       if (!n) return { x: 'Unknown', y: 'Unknown' };
       let { label } = n;
       if (isFieldForIdentifier(selection.attribute ?? undefined)) {
@@ -68,7 +66,7 @@ const useDistributionGraphData = () => {
       return {
         x: label,
         y: n.value,
-        fillColor: getColorFromDistributionNode(n, selection),
+        fillColor: valueColors[index],
       };
     });
   };
@@ -136,24 +134,15 @@ const useDistributionGraphData = () => {
     });
   };
 
-  const buildWidgetColorsOptions = (distributionData: DistributionQueryData, groupBy: string) => {
-    if (
-      !distributionData.at(0)?.entity?.color
-      && !distributionData.at(0)?.entity?.x_opencti_color
-      && !distributionData.at(0)?.entity?.template?.color
-    ) {
-      return [];
-    }
-    return distributionData.map((n) => {
-      if (!n) return '#000000';
-      return getColorFromDistributionNode(n, { attribute: groupBy });
-    });
-  };
+  const buildWidgetColorsOptions = (distributionData: DistributionQueryData, groupBy: string) => (
+    buildWidgetValueColors(distributionData, groupBy)
+  );
 
   return {
     buildWidgetProps,
     buildWidgetLabelsOption,
     buildWidgetColorsOptions,
+    buildWidgetValueColors,
     buildWidgetWordCloudOption,
   };
 };

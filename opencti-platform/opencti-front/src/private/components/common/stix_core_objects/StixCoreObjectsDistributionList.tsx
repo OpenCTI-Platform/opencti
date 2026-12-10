@@ -11,6 +11,7 @@ import WidgetRenderContent from '../../../../components/dashboard/WidgetRenderCo
 import type { Widget, WidgetDataSelection, WidgetHost } from '../../../../utils/widget/widget';
 import { StixCoreObjectsDistributionListDistributionQuery } from './__generated__/StixCoreObjectsDistributionListDistributionQuery.graphql';
 import type { DashboardConfig } from '../../../../components/dashboard/dashboard-types';
+import useDistributionGraphData from '../../../../utils/hooks/useDistributionGraphData';
 import { computeWidgetFiltersForSelection } from '../../../../components/dashboard/dashboardVizUtils';
 
 const stixCoreObjectsDistributionListDistributionQuery = graphql`
@@ -97,12 +98,15 @@ const StixCoreObjectsDistributionListComponent = ({
   hasSetAccess,
 }: StixCoreObjectsDistributionListComponentProps) => {
   const data = usePreloadedQuery(stixCoreObjectsDistributionListDistributionQuery, queryRef);
+  const { buildWidgetValueColors } = useDistributionGraphData();
   const selection = dataSelection[0];
   const raw = data?.stixCoreObjectsDistribution ?? [];
   if (raw.length === 0) {
     return <WidgetNoData />;
   }
-  const formatted = raw.map((n) => {
+  // TAS-1466: same color as the value has in every other widget (own › vocabulary › palette, never the rank)
+  const valueColors = buildWidgetValueColors(raw, selection.attribute);
+  const formatted = raw.map((n, index) => {
     let label = n?.label;
     if (isFieldForIdentifier(selection.attribute ?? undefined)) {
       label = getMainRepresentative(n?.entity);
@@ -117,7 +121,7 @@ const StixCoreObjectsDistributionListComponent = ({
     return {
       label,
       value: n?.value,
-      color: n?.entity?.color ?? n?.entity?.x_opencti_color,
+      color: valueColors[index],
       id: selection.attribute?.endsWith('_id') ? n?.entity?.id : null,
       type: n?.entity?.entity_type ?? n?.label,
     };

@@ -57,6 +57,7 @@ import useCustomFieldWidgetColumns from '@components/widgets/useCustomFieldWidge
 import { getCustomFieldLabelFromFilterKeysSchema, isCustomFieldAttribute } from 'src/utils/customFields';
 import { FilterGroup } from 'src/utils/filters/filtersHelpers-types';
 import WidgetBreakdownSelection from './WidgetBreakdownSelection';
+import WidgetColorPaletteField, { WIDGET_TYPES_WITH_PALETTE } from './WidgetColorPaletteField';
 
 const WidgetCreationParameters = () => {
   const { metricsDefinition } = useAttributes();
@@ -224,6 +225,14 @@ const WidgetCreationParameters = () => {
         ...config.widget.parameters,
         [parameter]: value,
       },
+    });
+  };
+
+  // TAS-1466: null = follow the dashboard palette
+  const handleChangeColorPalette = (colorPalette: WidgetParameters['colorPalette']) => {
+    setConfigWidget({
+      ...config.widget,
+      parameters: { ...config.widget.parameters, colorPalette },
     });
   };
 
@@ -984,6 +993,10 @@ const WidgetCreationParameters = () => {
             );
           })}
       </>
+
+      {WIDGET_TYPES_WITH_PALETTE.includes(type) && (
+        <WidgetColorPaletteField value={parameters.colorPalette} onChange={handleChangeColorPalette} />
+      )}
 
       <div style={{ display: 'flex', width: '100%', marginTop: 20 }}>
         {getCurrentAvailableParameters(type).includes('stacked') && (

@@ -127,7 +127,15 @@ describe('useStixRelationshipsMultiHorizontalBars', () => {
 
     const hookResult = hook.result.current;
 
-    expect(hookResult.chartData).toEqual(expectedchartData);
+    expect(hookResult.chartData.map(({ color: _color, ...serie }: { color?: string }) => serie)).toEqual(expectedchartData);
+    // TAS-1466: each series takes the own color of its marking, "Others" the neutral grey
+    expect(hookResult.chartData.map(({ name, color }: { name: string; color?: string }) => [name, color])).toEqual([
+      ['TLP:CLEAR', '#ffffff'],
+      ['PAP:GREEN', '#2e7d32'],
+      ['PAP:RED', '#c62828'],
+      ['PAP:AMBER', '#d84315'],
+      ['Others', expect.any(String)],
+    ]);
   });
 
   it('should return correct chartData when stixRelationshipsDistribution is filled with non scos entities such as users', () => {
@@ -215,7 +223,7 @@ describe('useStixRelationshipsMultiHorizontalBars', () => {
 
     const hookResult = hook.result.current;
 
-    expect(hookResult.chartData).toEqual(expectedchartData);
+    expect(hookResult.chartData.map(({ color: _color, ...serie }: { color?: string }) => serie)).toEqual(expectedchartData);
   });
 
   it('should return correct chartData when stixRelationshipsDistribution is filled with relationships', () => {
@@ -291,6 +299,6 @@ describe('useStixRelationshipsMultiHorizontalBars', () => {
 
     const hookResult = hook.result.current;
 
-    expect(hookResult.chartData).toEqual(expectedchartData);
+    expect(hookResult.chartData.map(({ color: _color, ...serie }: { color?: string }) => serie)).toEqual(expectedchartData);
   });
 });

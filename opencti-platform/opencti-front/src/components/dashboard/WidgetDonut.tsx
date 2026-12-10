@@ -19,37 +19,23 @@ const WidgetDonut = ({
   onMounted,
 }: WidgetDonutProps) => {
   const theme = useTheme<Theme>();
-  const { buildWidgetLabelsOption } = useDistributionGraphData();
+  const { buildWidgetLabelsOption, buildWidgetValueColors } = useDistributionGraphData();
 
   const chartData = useMemo(() => data.map((n) => n.value), [data]);
+  // TAS-1466: own › vocabulary › palette color of each value, never its rank
+  const chartColors = buildWidgetValueColors(data, groupBy);
+  const colorsKey = chartColors.join(',');
 
   const options: ApexOptions = useMemo(() => {
     const labels = buildWidgetLabelsOption(data, groupBy);
-    let chartColors: (string | undefined)[] = [];
-    if (data.at(0)?.entity?.color) {
-      chartColors = data.map((n) => (theme.palette.mode === 'light' && n.entity?.color === '#ffffff'
-        ? '#000000'
-        : n.entity?.color));
-    }
-    if (data.at(0)?.entity?.x_opencti_color) {
-      chartColors = data.map((n) => (theme.palette.mode === 'light' && n.entity?.x_opencti_color === '#ffffff'
-        ? '#000000'
-        : n.entity?.x_opencti_color));
-    }
-    if (data.at(0)?.entity?.template?.color) {
-      chartColors = data.map((n) => (theme.palette.mode === 'light' && n.entity?.template.color === '#ffffff'
-        ? '#000000'
-        : n.entity?.template.color));
-    }
-
     return donutChartOptions(
       theme,
       labels,
       'bottom',
       false,
-      chartColors.filter((o): o is string => !!o),
+      chartColors,
     ) as ApexOptions;
-  }, [data, groupBy, theme]);
+  }, [data, groupBy, theme, colorsKey]);
 
   return (
     <Chart

@@ -1,5 +1,7 @@
 import { getMainRepresentative } from '../../../../../utils/defaultRepresentatives';
+import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../../../../components/i18n';
+import useDistributionGraphData from '../../../../../utils/hooks/useDistributionGraphData';
 
 export const useStixRelationshipsMultiHorizontalBars = (
   subSelection,
@@ -8,6 +10,8 @@ export const useStixRelationshipsMultiHorizontalBars = (
   finalField,
 ) => {
   const { t_i18n } = useFormatter();
+  const theme = useTheme();
+  const { buildWidgetValueColors } = useDistributionGraphData();
   const DEFAULT_SUBSELECTION_NUMBER = 15;
   const subSelectionNumber = subSelection.number ?? DEFAULT_SUBSELECTION_NUMBER;
   const distributionKey
@@ -38,11 +42,14 @@ export const useStixRelationshipsMultiHorizontalBars = (
   };
 
   const entitiesMapping = {};
+  // The node behind each series, to color it as the value is colored in every other widget
+  const nodeOfKey = {};
   for (const distrib of stixRelationshipsDistribution) {
     for (const subDistrib of distrib.entity[distributionKey]) {
       const subDistributionKey = getDistributionKey(subDistrib);
       entitiesMapping[subDistributionKey]
         = (entitiesMapping[subDistributionKey] || 0) + subDistrib.value;
+      nodeOfKey[subDistributionKey] ??= subDistrib;
     }
   }
 
@@ -76,11 +83,19 @@ export const useStixRelationshipsMultiHorizontalBars = (
     (categoriesValues[mainRepresentative] ??= []).push(distrib.value - sum);
   }
 
+  // TAS-1466: each series (a sub-value) takes its own › vocabulary › palette color, never its rank; "Others" stays grey
+  const seriesColors = buildWidgetValueColors(
+    sortedEntityMapping.map(([name]) => nodeOfKey[name] ?? { label: name }),
+    finalSubDistributionField,
+  );
   sortedEntityMapping.push(['Others', 0]);
   const chartData = sortedEntityMapping
     .map(([name], index) => {
       return {
         name,
+        color: name === 'Others' && index === sortedEntityMapping.length - 1
+          ? (theme.palette.common?.grey ?? '#9e9e9e')
+          : seriesColors[index],
         data: Object.values(categoriesValues).map((values) => values[index]),
       };
     })

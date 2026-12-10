@@ -11,6 +11,7 @@ import WidgetRenderContent from '../../../../components/dashboard/WidgetRenderCo
 import { WidgetDataSelection, WidgetHost } from '../../../../utils/widget/widget';
 import { StixRelationshipsDistributionListDistributionQuery } from '@components/common/stix_relationships/__generated__/StixRelationshipsDistributionListDistributionQuery.graphql';
 import { DashboardConfig } from '../../../../components/dashboard/dashboard-types';
+import useDistributionGraphData from '../../../../utils/hooks/useDistributionGraphData';
 import { buildRelationshipSingleWidgetBaseQueryVariables } from '../../../../components/dashboard/dashboardVizUtils';
 
 const stixRelationshipsDistributionListDistributionQuery = graphql`
@@ -112,13 +113,16 @@ const StixRelationshipsDistributionListComponent = ({
     stixRelationshipsDistributionListDistributionQuery,
     queryRef,
   );
+  const { buildWidgetValueColors } = useDistributionGraphData();
   const selection = dataSelection[0];
   const raw = data?.stixRelationshipsDistribution ?? [];
 
   if (!raw.length) {
     return <WidgetNoData />;
   }
-  const formatted = raw.map((n) => {
+  // TAS-1466: same color as the value has in every other widget (own › vocabulary › palette, never the rank)
+  const valueColors = buildWidgetValueColors(raw, selection.attribute);
+  const formatted = raw.map((n, index) => {
     let label = n?.label;
     let id: string | null = null;
     let type = n?.label;
@@ -130,6 +134,7 @@ const StixRelationshipsDistributionListComponent = ({
     return {
       label,
       value: n?.value,
+      color: valueColors[index],
       id,
       type,
     };

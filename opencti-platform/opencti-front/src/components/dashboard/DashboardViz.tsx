@@ -5,6 +5,7 @@ import DashboardRawViz from './DashboardRawViz';
 import DashboardRelationshipsViz from './DashboardRelationshipsViz';
 import DashboardAuditsViz from './DashboardAuditsViz';
 import DashboardEntitiesViz from './DashboardEntitiesViz';
+import { WidgetPaletteContext } from '../../utils/hooks/useWidgetValueColors';
 import type { DashboardConfig } from './dashboard-types';
 
 interface DashboardVizProps {
@@ -25,7 +26,8 @@ const DashboardViz = ({
   const { perspective } = widget;
   return (
     <ErrorBoundary>
-      <>
+      {/* TAS-1466: the palette of the widget reaches its chart without every wrapper passing it */}
+      <WidgetPaletteContext.Provider value={widget.parameters?.colorPalette}>
         {perspective === 'entities' && (
           <DashboardEntitiesViz
             widget={widget}
@@ -56,7 +58,7 @@ const DashboardViz = ({
         {perspective === null && (
           <DashboardRawViz widget={widget} popover={popover} config={config} host={host} />
         )}
-      </>
+      </WidgetPaletteContext.Provider>
     </ErrorBoundary>
   );
 };

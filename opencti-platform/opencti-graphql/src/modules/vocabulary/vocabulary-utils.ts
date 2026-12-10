@@ -265,16 +265,16 @@ export const openVocabularies: Record<VocabularyCategory, Array<OpenVocabularyEn
     { key: 'logging', description: 'Logging', order: 4 },
   ],
   case_severity_ov: [
-    { key: 'low', description: 'Low impact', aliases: ['low'], order: 1 },
-    { key: 'medium', description: 'Medium impact', aliases: ['medium'], order: 2 },
-    { key: 'high', description: 'High impact', aliases: ['high'], order: 3 },
-    { key: 'critical', description: 'Critical impact', aliases: ['critical'], order: 4 },
+    { key: 'low', color: '#17ab1f', description: 'Low impact', aliases: ['low'], order: 1 },
+    { key: 'medium', color: '#f2be3a', description: 'Medium impact', aliases: ['medium'], order: 2 },
+    { key: 'high', color: '#e6700f', description: 'High impact', aliases: ['high'], order: 3 },
+    { key: 'critical', color: '#f14337', description: 'Critical impact', aliases: ['critical'], order: 4 },
   ],
   case_priority_ov: [
-    { key: 'P1', description: 'Critical priority', order: 1 },
-    { key: 'P2', description: 'High priority', order: 2 },
-    { key: 'P3', description: 'Medium priority', order: 3 },
-    { key: 'P4', description: 'Low priority', order: 4 },
+    { key: 'P1', color: '#f14337', description: 'Critical priority', order: 1 },
+    { key: 'P2', color: '#e6700f', description: 'High priority', order: 2 },
+    { key: 'P3', color: '#f2be3a', description: 'Medium priority', order: 3 },
+    { key: 'P4', color: '#17ab1f', description: 'Low priority', order: 4 },
   ],
   channel_types_ov: [
     { key: 'Twitter' },
@@ -464,10 +464,10 @@ export const openVocabularies: Record<VocabularyCategory, Array<OpenVocabularyEn
     },
   ],
   incident_severity_ov: [
-    { key: 'low', description: 'Low impact', aliases: ['low'], order: 1 },
-    { key: 'medium', description: 'Medium impact', aliases: ['medium'], order: 2 },
-    { key: 'high', description: 'High impact', aliases: ['high'], order: 3 },
-    { key: 'critical', description: 'Critical impact', aliases: ['critical'], order: 4 },
+    { key: 'low', color: '#17ab1f', description: 'Low impact', aliases: ['low'], order: 1 },
+    { key: 'medium', color: '#f2be3a', description: 'Medium impact', aliases: ['medium'], order: 2 },
+    { key: 'high', color: '#e6700f', description: 'High impact', aliases: ['high'], order: 3 },
+    { key: 'critical', color: '#f14337', description: 'Critical impact', aliases: ['critical'], order: 4 },
   ],
   indicator_type_ov: [
     {
