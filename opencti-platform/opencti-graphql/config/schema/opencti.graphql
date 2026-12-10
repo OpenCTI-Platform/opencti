@@ -13568,6 +13568,7 @@ union StixObjectOrStixRelationshipOrCreator =
   | StixRefRelationship
   | Task
   | DataComponent
+  | Procedure
   | DataSource
   | CaseIncident
   | CaseRfi
@@ -13666,6 +13667,7 @@ union StixObjectOrStixRelationship =
   | StixSightingRelationship
   | StixRefRelationship
   | DataComponent
+  | Procedure
   | DataSource
   | CaseIncident
   | CaseRfi
@@ -13756,6 +13758,7 @@ union StixCoreObjectOrStixCoreRelationship =
   | Persona
   | StixCoreRelationship
   | DataComponent
+  | Procedure
   | DataSource
   | CaseIncident
   | CaseRfi
@@ -13917,6 +13920,8 @@ type StixCoreRelationship implements BasicRelationship & StixRelationship {
   description: String
   start_time: DateTime
   stop_time: DateTime
+  component_index: Int
+  component_type: String
   revoked: Boolean!
   lang: String
   objectLabel: [Label!]
@@ -13984,6 +13989,8 @@ input StixCoreRelationshipAddInput {
   description: String
   start_time: DateTime
   stop_time: DateTime
+  component_index: Int
+  component_type: String
   revoked: Boolean
   lang: String
   objectLabel: [String]

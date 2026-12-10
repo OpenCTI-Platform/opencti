@@ -6,6 +6,7 @@ import {
 } from '@components/common/stix_domain_objects/__generated__/StixDomainObjectAttackPatternsKillChainContainer_data.graphql';
 import { AttackPatternsMatrixQuery } from '@components/techniques/attack_patterns/attack_patterns_matrix/__generated__/AttackPatternsMatrixQuery.graphql';
 import AttackPatternsMatrix from '../../techniques/attack_patterns/attack_patterns_matrix/AttackPatternsMatrix';
+import type { TechniqueUsage } from '../../workspaces/investigations/matrix/matrixTypes';
 
 interface StixDomainObjectAttackPatternsKillChainMatrixProps {
   searchTerm: string;
@@ -18,6 +19,7 @@ interface StixDomainObjectAttackPatternsKillChainMatrixProps {
   expandAll?: boolean;
   // The matrix query the page already loaded: without it, the matrix loads the same query again.
   queryRef: PreloadedQuery<AttackPatternsMatrixQuery>;
+  procedureUsage?: Map<string, TechniqueUsage>;
 }
 const StixDomainObjectAttackPatternsKillChainMatrix: FunctionComponent<StixDomainObjectAttackPatternsKillChainMatrixProps> = (
   {
@@ -30,6 +32,7 @@ const StixDomainObjectAttackPatternsKillChainMatrix: FunctionComponent<StixDomai
     isModeOnlyActive,
     expandAll,
     queryRef,
+    procedureUsage,
   },
 ) => {
   const attackPatterns = (data.attackPatterns?.edges ?? []).map((n) => n.node);
@@ -44,6 +47,7 @@ const StixDomainObjectAttackPatternsKillChainMatrix: FunctionComponent<StixDomai
       isModeOnlyActive={isModeOnlyActive}
       expandAll={expandAll}
       queryRef={queryRef}
+      procedureUsage={procedureUsage}
     />
   );
 };
