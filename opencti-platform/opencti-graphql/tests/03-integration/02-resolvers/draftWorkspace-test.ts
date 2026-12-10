@@ -51,6 +51,7 @@ const READ_DRAFT_WORKSPACE_QUERY = gql`
             entity_id
             draft_status
             created_at
+            processingCount
             validationWork {
                 id
             }
@@ -225,6 +226,7 @@ describe('Drafts workspace resolver testing', () => {
     expect(draftWorkspaceResult.data?.draftWorkspace).toBeDefined();
     expect(draftWorkspaceResult.data?.draftWorkspace.name).toEqual(addedDraftName);
     expect(draftWorkspaceResult.data?.draftWorkspace.entity_id).toEqual(addedDraftEntityId);
+    expect(draftWorkspaceResult.data?.draftWorkspace.processingCount).toEqual(0);
   });
 
   it('should list drafts without filters', async () => {
