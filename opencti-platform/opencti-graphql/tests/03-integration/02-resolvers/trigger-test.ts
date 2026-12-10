@@ -535,17 +535,23 @@ describe('Trigger edition and deletion restrictions', () => {
       query: CREATE_TRIGGER_KNOWLEDGE_LIVE_QUERY,
       variables: { input: { name: 'participate live trigger', description: '', event_types: [EVENT_TYPE_CREATE], notifiers: [], instance_trigger: false } },
     });
+    expect(live.errors).toBeUndefined();
     participateLiveId = live.data?.triggerKnowledgeLiveAdd.id;
+    expect(participateLiveId).toBeDefined();
     const digest = await queryAsUser(USER_PARTICIPATE, {
       query: CREATE_TRIGGER_KNOWLEDGE_DIGEST_QUERY,
       variables: { input: { name: 'participate digest', description: '', trigger_ids: [participateLiveId], period: 'hour', trigger_time: '', notifiers: [] } },
     });
+    expect(digest.errors).toBeUndefined();
     participateDigestId = digest.data?.triggerKnowledgeDigestAdd.id;
+    expect(participateDigestId).toBeDefined();
     const activity = await queryAsUser(USER_SECURITY, {
       query: CREATE_TRIGGER_ACTIVITY_LIVE_QUERY,
       variables: { input: { name: 'activity trigger for restrictions', description: '', notifiers: ['f4ee7b33-006a-4b0d-b57d-411ad288653d'], recipients: [USER_SECURITY.id] } },
     });
+    expect(activity.errors).toBeUndefined();
     activityLiveId = activity.data?.triggerActivityLiveAdd.id;
+    expect(activityLiveId).toBeDefined();
   });
   it('participate user should not patch the attributes that define the scope, type or recipients of its trigger', async () => {
     const refusedInputs = [
