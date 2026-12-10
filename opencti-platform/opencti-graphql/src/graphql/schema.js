@@ -71,6 +71,7 @@ import filterKeysSchemaResolver from '../resolvers/filterKeysSchema';
 import basicObjectResolvers from '../resolvers/basicObject';
 import { FunctionalError } from '../config/errors';
 import { makeFeatureFlagDirectiveTransformer } from './featureFlagDirective';
+import { makeFilterArgsValidationTransformer } from './filterArgsValidation';
 
 const schemaTypeDefs = [globalTypeDefs];
 
@@ -277,6 +278,7 @@ const createSchema = () => {
   schema = constraintDirectiveDocumentation()(schema);
   schema = rateLimitDirectiveTransformer(authDirectiveTransformer(schema));
   schema = makeFeatureFlagDirectiveTransformer()(schema);
+  schema = makeFilterArgsValidationTransformer()(schema);
   return schema;
 };
 
