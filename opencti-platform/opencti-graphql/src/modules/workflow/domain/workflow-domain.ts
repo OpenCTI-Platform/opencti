@@ -2359,6 +2359,7 @@ export const getMassWorkflowTransitions = async (
   scope: StatusScope = StatusScope.Global,
 ): Promise<AllowedTransition[]> => {
   assertScopeAllowed(entityType, scope);
+  checkApiFilterGroupString(user, target.filters);
   if (isEntityWorkflowLockedByDraft(context, user, entityType)) return [];
   const entitySetting = await getWorkflowConfig(context, user, entityType);
   const definitionData = await getDefinitionData(context, user, entitySetting, false, scope);
@@ -2372,7 +2373,6 @@ export const getMassWorkflowTransitions = async (
     }, { concurrency: ES_MAX_CONCURRENCY });
     return keepCommonTransitions(transitionLists);
   }
-  checkApiFilterGroupString(user, target.filters);
   let filters = target.filters ? JSON.parse(target.filters) : undefined;
   if (target.excludedIds && target.excludedIds.length > 0) {
     filters = addFilter(filters, 'internal_id', target.excludedIds, 'not_eq', 'and');

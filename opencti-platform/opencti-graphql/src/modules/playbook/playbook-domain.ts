@@ -866,9 +866,12 @@ export const playbookEdit = async (context: AuthContext, user: AuthUser, id: str
   // through playbookFieldPatch, but the field patch is exposed on the API and
   // could be used to persist a whole definition directly. Re-validate the
   // run_as guardrail on any such crafted call so it cannot be bypassed.
+  // every definition of the patch is checked for the user: the last one is the one stored
+  input.filter((editInput) => editInput.key === 'playbook_definition')
+    .forEach((editInput) => assertPlaybookDefinitionStringIsValid(editInput.value?.[0], user));
   const definitionInput = input.find((editInput) => editInput.key === 'playbook_definition');
   if (definitionInput) {
-    assertPlaybookDefinitionStringIsValid(definitionInput.value?.[0], user);
+    assertPlaybookDefinitionStringIsValid(definitionInput.value?.[0]);
     await assertDefinitionRunAsAllowed(context, user, definitionInput.value?.[0]);
   }
   const { element: updatedElem } = await updateAttribute(context, user, id, ENTITY_TYPE_PLAYBOOK, input);

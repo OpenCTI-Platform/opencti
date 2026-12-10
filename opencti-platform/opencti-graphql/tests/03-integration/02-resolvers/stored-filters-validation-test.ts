@@ -1,12 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import gql from 'graphql-tag';
 import * as entrepriseEdition from '../../../src/enterprise-edition/ee';
-import { queryAsAdmin, queryAsAdminWithError, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithError, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { updateAttribute } from '../../../src/database/middleware';
 import { ENTITY_TYPE_WORKSPACE } from '../../../src/modules/workspace/workspace-types';
 import { PLAYBOOK_INTERNAL_DATA_CRON } from '../../../src/modules/playbook/playbook-components';
 import { toB64 } from '../../../src/utils/base64';
+import pjson from '../../../package.json';
+import { createHasCoveredRelTask } from '../../../src/modules/securityCoverage/securityCoverageResult/securityCoverageResult-domain';
+import { importDashboard } from '../../../src/modules/workspace/workspace-import';
+import { importConfigPresetPlaybook } from '../../../src/modules/playbook/playbook-import';
+import { ConfigImportMode } from '../../../src/modules/configImport/configImport-types';
 
 // Stored filters (retention rules, feeds, collections, background tasks...) are executed later by the server.
 // They must go through the same filter key validation as the filters given directly to the API (#20945).
@@ -122,6 +127,36 @@ describe('Stored filters validation', () => {
       await queryAsAdminWithError({ query: PATCH, variables: { id, input: [{ key: 'filters', value: [badFilters] }] } }, NOT_FILTERABLE_MESSAGE);
       await queryAsAdmin({ query: DELETE, variables: { id } });
     });
+    it('rejects a non-filterable attribute in the last of several filters inputs', async () => {
+      const created = await queryAsAdminWithSuccess({ query: ADD, variables: { input: { name: 'stored filters stream two', filters: goodFilters } } });
+      const id = created.data?.streamCollectionAdd.id;
+      await queryAsAdminWithError({
+        query: PATCH,
+        variables: { id, input: [{ key: 'filters', value: [goodFilters] }, { key: 'filters', value: [badFilters] }] },
+      }, NOT_FILTERABLE_MESSAGE);
+      await queryAsAdmin({ query: DELETE, variables: { id } });
+    });
+  });
+
+  describe('workflow mass transitions', () => {
+    const QUERY = gql`
+      query WorkflowMassTransitions($entityType: String!, $filters: String) {
+        workflowMassTransitions(entityType: $entityType, filters: $filters) { event }
+      }
+    `;
+    it('rejects a non-filterable attribute in stored filters', async () => {
+      await queryAsAdminWithError({ query: QUERY, variables: { entityType: 'Report', filters: badFilters } }, NOT_FILTERABLE_MESSAGE);
+    });
+    it('accepts filterable attributes in stored filters', async () => {
+      const result = await queryAsAdmin({ query: QUERY, variables: { entityType: 'Report', filters: goodFilters } });
+      expect(result.errors).toBeUndefined();
+    });
+  });
+
+  describe('security coverage selection', () => {
+    it('rejects a non-filterable attribute in stored filters', async () => {
+      await expect(createHasCoveredRelTask(testContext, ADMIN_USER, 'unknown-id', { filters: badFilters })).rejects.toThrow(NOT_FILTERABLE_MESSAGE);
+    });
   });
 
   describe('feeds', () => {
@@ -223,6 +258,58 @@ describe('Stored filters validation', () => {
     });
   });
 
+  describe('dashboard imports', () => {
+    const jsonUpload = (content: object, name: string) => createUploadFromBuffer(Buffer.from(JSON.stringify(content)), name, 'application/json');
+    const widgetOf = (filters: string) => ({
+      id: 'widget-1',
+      type: 'number',
+      perspective: 'entities',
+      dataSelection: [{ label: 'reports', date_attribute: 'created_at', perspective: 'entities', filters: JSON.parse(filters) }],
+      parameters: { title: 'reports' },
+      layout: { w: 4, h: 2, x: 0, y: 0, i: 'widget-1', moved: false, static: false },
+    });
+    const manifestOf = (filters: string) => toB64({ widgets: { 'widget-1': widgetOf(filters) }, config: {} }) as string;
+    const IMPORT_FILE = gql`
+      mutation WorkspaceImport($file: Upload!) {
+        workspaceConfigurationImport(file: $file)
+      }
+    `;
+    const IMPORT_WIDGET = gql`
+      mutation WorkspaceImportWidget($id: ID!, $input: ImportConfigurationInput!) {
+        workspaceWidgetConfigurationImport(id: $id, input: $input) { id }
+      }
+    `;
+    const ADD = gql`
+      mutation WorkspaceAdd($input: WorkspaceAddInput!) {
+        workspaceAdd(input: $input) { id }
+      }
+    `;
+    const DELETE = gql`
+      mutation WorkspaceDelete($id: ID!) {
+        workspaceDelete(id: $id)
+      }
+    `;
+    it('rejects a non-filterable attribute in a dashboard file', async () => {
+      const file = jsonUpload({ openCTI_version: pjson.version, type: 'dashboard', configuration: { name: 'stored filters import', manifest: manifestOf(badFilters) } }, 'dashboard.json');
+      await queryAsAdminWithError({ query: IMPORT_FILE, variables: { file } }, NOT_FILTERABLE_MESSAGE);
+    });
+    it('rejects a non-filterable attribute in a widget file', async () => {
+      const created = await queryAsAdminWithSuccess({ query: ADD, variables: { input: { type: 'dashboard', name: 'stored filters widget import' } } });
+      const id = created.data?.workspaceAdd.id;
+      const file = jsonUpload({ openCTI_version: pjson.version, type: 'widget', configuration: toB64(widgetOf(badFilters)) }, 'widget.json');
+      await queryAsAdminWithError({
+        query: IMPORT_WIDGET,
+        variables: { id, input: { importType: 'widget', file, dashboardManifest: toB64({ widgets: {}, config: {} }) } },
+      }, NOT_FILTERABLE_MESSAGE);
+      await queryAsAdmin({ query: DELETE, variables: { id } });
+    });
+    it('refuses a non-filterable attribute in a dashboard configuration import', async () => {
+      const result = await importDashboard(testContext, ADMIN_USER, { name: 'stored filters preset', manifest: manifestOf(badFilters) }, { mode: ConfigImportMode.Overwrite });
+      expect(result).toMatchObject({ status: 'failed', code: 'invalid' });
+      expect(JSON.stringify(result)).toContain(NOT_FILTERABLE_MESSAGE);
+    });
+  });
+
   describe('playbooks', () => {
     const ADD = gql`
       mutation PlaybookAdd($input: PlaybookAddInput!) {
@@ -262,6 +349,36 @@ describe('Stored filters validation', () => {
     it('accepts filterable attributes in stored filters', async () => {
       const added = await queryAsAdmin({ query: ADD_NODE, variables: { id: playbookId, input: nodeWith(goodFilters) } });
       expect(added.errors).toBeUndefined();
+    });
+    const definitionWith = (filters: string) => JSON.stringify({
+      nodes: [{ id: 'entry', name: 'entry', position: { x: 0, y: 0 }, component_id: PLAYBOOK_INTERNAL_DATA_CRON.id, configuration: JSON.stringify({ filters }) }],
+      links: [],
+    });
+    it('rejects a non-filterable attribute in the last of several definition inputs', async () => {
+      const PATCH = gql`
+        mutation PlaybookFieldPatch($id: ID!, $input: [EditInput!]!) {
+          playbookFieldPatch(id: $id, input: $input) { id }
+        }
+      `;
+      await queryAsAdminWithError({
+        query: PATCH,
+        variables: { id: playbookId, input: [{ key: 'playbook_definition', value: [definitionWith(goodFilters)] }, { key: 'playbook_definition', value: [definitionWith(badFilters)] }] },
+      }, NOT_FILTERABLE_MESSAGE);
+    });
+    it('rejects a non-filterable attribute in a playbook file', async () => {
+      const IMPORT = gql`
+        mutation PlaybookImport($file: Upload!) {
+          playbookImport(file: $file)
+        }
+      `;
+      const content = { openCTI_version: pjson.version, type: 'playbook', configuration: { name: 'stored filters playbook import', description: '', playbook_definition: definitionWith(badFilters) } };
+      const file = createUploadFromBuffer(Buffer.from(JSON.stringify(content)), 'playbook.json', 'application/json');
+      await queryAsAdminWithError({ query: IMPORT, variables: { file } }, NOT_FILTERABLE_MESSAGE);
+    });
+    it('refuses a non-filterable attribute in a playbook configuration import', async () => {
+      const result = await importConfigPresetPlaybook(testContext, ADMIN_USER, { name: 'stored filters playbook preset', playbook_definition: definitionWith(badFilters) }, { mode: ConfigImportMode.Overwrite });
+      expect(result).toMatchObject({ status: 'failed', code: 'invalid' });
+      expect(JSON.stringify(result)).toContain(NOT_FILTERABLE_MESSAGE);
     });
   });
 });

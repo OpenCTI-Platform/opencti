@@ -73,8 +73,9 @@ export const findStreamCollectionPaginated = (context: AuthContext, user: AuthUs
   return pageEntitiesConnection<BasicStoreEntityStreamCollection>(context, SYSTEM_USER, [ENTITY_TYPE_STREAM_COLLECTION], publicArgs);
 };
 export const streamCollectionEditField = async (context: AuthContext, user: AuthUser, collectionId: string, input: EditInput[]) => {
+  // every input of the patch is checked: the last one for a key is the one stored
+  input.filter((item) => item.key === 'filters').forEach((item) => item.value?.forEach((value) => checkApiFilterGroupString(user, value)));
   const filtersItem = input.find((item) => item.key === 'filters');
-  filtersItem?.value?.forEach((value) => checkApiFilterGroupString(user, value));
   if (filtersItem?.value) {
     // our stix matching is currently limited, we need to validate the input filters
     await validateFilterGroupForStixMatch(context, user, JSON.parse(filtersItem.value[0]));

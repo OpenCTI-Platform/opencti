@@ -59,6 +59,21 @@ describe('API filter keys validation', () => {
       expect(() => checkApiFilterGroup(ADMIN_USER, groupOf(k))).not.toThrow();
     });
   });
+  it('accepts the alias keys used by the workbench', () => {
+    ['aliases', 'x_opencti_aliases'].forEach((k) => {
+      expect(() => checkApiFilterGroup(ADMIN_USER, groupOf(k))).not.toThrow();
+    });
+  });
+  it('accepts the sub-paths of context data used by the history', () => {
+    ['context_data.from_id', 'context_data.to_id', 'context_data.message', 'context_data.labels_ids'].forEach((k) => {
+      expect(() => checkApiFilterGroup(ADMIN_USER, groupOf(k))).not.toThrow();
+    });
+  });
+  it('rejects the raw inputs of context data', () => {
+    ['context_data.input', 'context_data.input.key'].forEach((k) => {
+      expect(() => checkApiFilterGroup(ADMIN_USER, groupOf(k))).toThrow('Incorrect filter keys not filterable');
+    });
+  });
   it('checks stored filters given as a string', () => {
     expect(() => checkApiFilterGroupString(ADMIN_USER, JSON.stringify(groupOf('x_opencti_graph_data')))).toThrow('Incorrect filter keys not filterable');
     expect(() => checkApiFilterGroupString(ADMIN_USER, JSON.stringify(groupOf('entity_type')))).not.toThrow();
