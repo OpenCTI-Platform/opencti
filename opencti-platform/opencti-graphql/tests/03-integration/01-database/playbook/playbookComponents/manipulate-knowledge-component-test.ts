@@ -12,13 +12,14 @@ import {
   PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT,
   type ManipulateConfiguration,
 } from '../../../../../src/modules/playbook/components/manipulate-knowledge-component';
-import { assertDefinitionCreatorActionsAllowed, playbookEdit } from '../../../../../src/modules/playbook/playbook-domain';
+import { assertDefinitionCreatorActionsAllowed, playbookAddNode, playbookEdit, playbookInsertNode, playbookReplaceNode } from '../../../../../src/modules/playbook/playbook-domain';
 import * as enterpriseEdition from '../../../../../src/enterprise-edition/ee';
 import { addMalware } from '../../../../../src/domain/malware';
 import { storeLoadById } from '../../../../../src/database/middleware-loader';
 import { deleteElementById } from '../../../../../src/database/middleware';
 import type { AuthUser } from '../../../../../src/types/user';
-import { ADMIN_USER, getUserIdByEmail, testContext, USER_EDITOR } from '../../../../utils/testQuery';
+import type { PlaybookAddNodeInput } from '../../../../../src/generated/graphql';
+import { ADMIN_USER, getUserIdByEmail, testContext, USER_EDITOR, USER_PARTICIPATE } from '../../../../utils/testQuery';
 import { testBundleObject, testExecutor } from './playbook-components-test-utils';
 import type { StixDomainObject } from '../../../../../src/types/stix-2-1-common';
 import * as workflowDomain from '../../../../../src/modules/workflow/domain/workflow-domain';
@@ -455,17 +456,17 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
       });
 
       // The worker saves the bundle of a playbook as the automation user, without update, which adds no creator of its own
-      const runAndSave = async (op: 'add' | 'replace') => {
+      const runAndSave = async (op: 'add' | 'replace', creatorId: string, withInternalId = true) => {
         const result = await PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.executor(testExecutor({
           mainId: malware.standard_id,
           bundleObjects: [testBundleObject<StixDomainObject>({
             id: malware.standard_id as StixDomainObject['id'],
             type: ENTITY_TYPE_MALWARE,
-            octiExtension: { id: malware.id } as any,
+            octiExtension: { id: withInternalId ? malware.id : undefined } as any,
           })],
           configuration: {
             applyToElements: 'only-main',
-            actions: [{ op, attribute: 'creator_id', value: [{ label: 'Editor', value: editorId, patch_value: editorId }] }],
+            actions: [{ op, attribute: 'creator_id', value: [{ label: 'Creator', value: creatorId, patch_value: creatorId }] }],
           },
         }));
         const extension = result.bundle.objects[0].extensions[STIX_EXT_OCTI] as Record<string, any>;
@@ -480,11 +481,16 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
       };
 
       it('should add the creator to the creators of the stored entity', async () => {
-        expect(await runAndSave('add')).toEqual([ADMIN_USER.id, editorId]);
+        expect(await runAndSave('add', editorId)).toEqual([ADMIN_USER.id, editorId]);
       });
 
       it('should leave only the selected creator on the stored entity after a replace', async () => {
-        expect(await runAndSave('replace')).toEqual([editorId]);
+        expect(await runAndSave('replace', editorId)).toEqual([editorId]);
+      });
+
+      it('should set the creator of the stored entity from an element without an internal id', async () => {
+        const participantId = (await getUserIdByEmail(USER_PARTICIPATE.email)) as string;
+        expect(await runAndSave('replace', participantId, false)).toEqual([participantId]);
       });
     });
 
@@ -525,6 +531,21 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
           .toThrow('Setting the creator requires the Manage credentials capability');
         expect(() => assertDefinitionCreatorActionsAllowed(userWith('SETTINGS_SETACCESSES'), definition(creatorActions('add')))).not.toThrow();
         expect(() => assertDefinitionCreatorActionsAllowed(playbookManager, definition(componentConfig(), creatorActions('add')))).not.toThrow();
+      });
+
+      it.each([
+        ['add', (user: AuthUser, input: PlaybookAddNodeInput) => playbookAddNode(testContext, user, 'playbook-id', input)],
+        ['replace', (user: AuthUser, input: PlaybookAddNodeInput) => playbookReplaceNode(testContext, user, 'playbook-id', 'step', input)],
+        ['insert', (user: AuthUser, input: PlaybookAddNodeInput) => playbookInsertNode(testContext, user, 'playbook-id', 'entry', 'out', 'step', input)],
+      ])('should refuse to %s a node that sets the creator', async (_, saveNode) => {
+        vi.spyOn(enterpriseEdition, 'checkEnterpriseEdition').mockResolvedValue();
+        const input = {
+          name: 'step',
+          position: { x: 0, y: 0 },
+          component_id: PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.id,
+          configuration: JSON.stringify(creatorActions('add')),
+        };
+        await expect(saveNode(userWith('AUTOMATION_AUTMANAGE'), input)).rejects.toThrow('Setting the creator requires the Manage credentials capability');
       });
 
       it('should check every definition of a playbook field patch, the last one being stored', async () => {

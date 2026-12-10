@@ -19,6 +19,7 @@ import type { CustomFieldDefinition } from '../../../../../common/custom_fields/
 import type { CustomFieldValue } from '../../../../../../../utils/customFields';
 import SwitchField from '../../../../../../../components/fields/SwitchField';
 import { FieldOption } from '../../../../../../../utils/field';
+import useGranted, { SETTINGS_SETACCESSES } from '../../../../../../../utils/hooks/useGranted';
 import { isEmptyField } from '../../../../../../../utils/utils';
 import CreatedByField from '../../../../../common/form/CreatedByField';
 import CreatorField from '../../../../../common/form/CreatorField';
@@ -47,6 +48,7 @@ const PlaybookActionValueField = ({
 }: PlaybookActionValueFieldProps) => {
   const { t_i18n } = useFormatter();
   const { numberAttributes } = useAttributes();
+  const canSetCreator = useGranted([SETTINGS_SETACCESSES]);
   const { values, setFieldValue } = useFormikContext<PlaybookUpdateActionsForm>();
 
   const disabled = isEmptyField(action.attribute);
@@ -134,7 +136,7 @@ const PlaybookActionValueField = ({
         <CreatorField
           name={formValueName}
           label={t_i18n('Creator')}
-          disabled={disabled}
+          disabled={disabled || !canSetCreator}
           onChange={(_, creator) => {
             setFieldValue(
               valueName,

@@ -166,6 +166,19 @@ describe('Playbook import of a configuration preset', () => {
     expect(result).toMatchObject({ status: 'overwritten', reason: `${RUNNING_PLAYBOOK_REASON}\nRun as reset to admin` });
   });
 
+  it('refuses a definition that sets the creator when the importer does not have the Manage credentials capability', async () => {
+    withPlatform([]);
+    const playbookManager = { ...user, capabilities: [{ name: 'AUTOMATION_AUTMANAGE' }] } as AuthUser;
+    const definition = {
+      nodes: [START, node('update', 'PLAYBOOK_UPDATE_KNOWLEDGE_COMPONENT', { actions: [{ op: 'add', attribute: 'creator_id', value: [] }] })],
+      links: [link('start', 'update')],
+    };
+    const configuration = bundlePlaybook({ playbook_definition: JSON.stringify(definition) });
+    const result = await importConfigPresetPlaybook(context, playbookManager, configuration, { mode: ConfigImportMode.Overwrite });
+    expect(result).toMatchObject({ status: 'failed', code: 'invalid', reason: 'Setting the creator requires the Manage credentials capability' });
+    expect(playbookAddFromImport).not.toHaveBeenCalled();
+  });
+
   it('refuses an access restriction whose members are all users the platform does not have, in the preview as in the import', async () => {
     withPlatform([storedPlaybook({ description: 'Old' })]);
     const configuration = bundlePlaybook({ playbook_definition: restrictionsDefinitionOf([{ label: 'John', value: JOHN_STANDARD_ID }]) });
