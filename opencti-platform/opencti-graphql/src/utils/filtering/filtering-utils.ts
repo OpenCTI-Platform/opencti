@@ -585,10 +585,12 @@ export const RESTRICTED_FILTER_KEYS = ['user_email'];
  * Check a filter key coming from the API: the attribute must be filterable and the key not restricted for the user.
  * Internal code filters are not concerned (see checkFilterKeys).
  */
+export const isHistoryRawInputKey = (key: string) => key === 'context_data.input' || key.startsWith('context_data.input.');
+
 export const checkApiFilterKey = (user: AuthUser, key: string) => {
   const rootKey = key.split('.')[0];
   // the raw inputs of the history events are not filterable
-  if (key === 'context_data.input' || key.startsWith('context_data.input.')) {
+  if (isHistoryRawInputKey(key)) {
     throw BadUserInputError('Incorrect filter keys not filterable', { keys: [key] });
   }
   if (getNonFilterableAttributeNames().has(rootKey)) {
@@ -620,11 +622,21 @@ const checkApiFilterValues = (user: AuthUser, values: unknown[]) => {
  */
 export const checkApiFilterGroup = (user: AuthUser, filterGroup: FilterGroup | null | undefined) => {
   if (!filterGroup) return;
-  (filterGroup.filters ?? []).forEach((filter) => {
+  // Stored values are free JSON: a malformed group is a bad input, not an internal error
+  const filters = filterGroup.filters ?? [];
+  const filterGroups = filterGroup.filterGroups ?? [];
+  if (!Array.isArray(filters) || !Array.isArray(filterGroups)) {
+    throw BadUserInputError('Invalid filter group format');
+  }
+  filters.forEach((filter) => {
     [filter.key].flat().forEach((key) => checkApiFilterKey(user, key));
-    checkApiFilterValues(user, filter.values ?? []);
+    const values = filter.values ?? [];
+    if (!Array.isArray(values)) {
+      throw BadUserInputError('Invalid filter group format');
+    }
+    checkApiFilterValues(user, values);
   });
-  (filterGroup.filterGroups ?? []).forEach((group) => checkApiFilterGroup(user, group));
+  filterGroups.forEach((group) => checkApiFilterGroup(user, group));
 };
 
 /**

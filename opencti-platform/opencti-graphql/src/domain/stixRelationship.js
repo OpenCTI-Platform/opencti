@@ -46,14 +46,6 @@ export const validateRelationshipTypes = (relationshipTypes, isAllowed, defaultT
   return relationshipTypes;
 };
 
-// Same check for entry points that keep their own default when no type is given.
-export const checkRelationshipTypes = (relationshipTypes, isAllowed) => {
-  if (!isEmptyField(relationshipTypes)) {
-    validateRelationshipTypes(relationshipTypes, isAllowed, '');
-  }
-  return relationshipTypes;
-};
-
 const buildRelationshipTypes = (relationshipTypes) => {
   return validateRelationshipTypes(relationshipTypes, isStixRelationship, ABSTRACT_STIX_RELATIONSHIP);
 };
@@ -88,8 +80,10 @@ export const stixRelationshipsMultiTimeSeries = async (context, user, args) => {
   }
   return Promise.all(args.timeSeriesParameters.map(async (timeSeriesParameter) => {
     const filters = addDynamicFromAndToToFilters(timeSeriesParameter);
-    const fullArgs = { ...timeSeriesParameter, filters };
-    return { data: timeSeriesRelations(context, user, { ...args, relationship_type, ...fullArgs }) };
+    // A parameter type is validated like the global one, and replaces it only when given
+    const parameterTypes = isEmptyField(timeSeriesParameter.relationship_type) ? relationship_type : buildRelationshipTypes(timeSeriesParameter.relationship_type);
+    const fullArgs = { ...timeSeriesParameter, filters, relationship_type: parameterTypes };
+    return { data: timeSeriesRelations(context, user, { ...args, ...fullArgs }) };
   }));
 };
 export const stixRelationshipsTimeSeriesBreakdown = async (context, user, args) => {

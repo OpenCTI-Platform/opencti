@@ -78,6 +78,21 @@ describe('API filter keys validation', () => {
     expect(() => checkApiFilterGroupString(ADMIN_USER, JSON.stringify(groupOf('x_opencti_graph_data')))).toThrow('Incorrect filter keys not filterable');
     expect(() => checkApiFilterGroupString(ADMIN_USER, JSON.stringify(groupOf('entity_type')))).not.toThrow();
   });
+  it('rejects a malformed stored filter group as a bad input', () => {
+    const expectBadInput = (value: string) => {
+      let error: any;
+      try {
+        checkApiFilterGroupString(ADMIN_USER, value);
+      } catch (e) {
+        error = e;
+      }
+      expect(error?.extensions?.code).toEqual('BAD_USER_INPUT_ERROR');
+    };
+    expectBadInput('{"mode":"and","filters":{},"filterGroups":[]}');
+    expectBadInput('{"mode":"and","filters":[],"filterGroups":"x"}');
+    expectBadInput('{"mode":"and","filters":[],"filterGroups":[{"filters":{}}]}');
+    expectBadInput('{"mode":"and","filters":[{"key":["entity_type"],"values":"x"}],"filterGroups":[]}');
+  });
   it('ignores empty and unparsable stored filters', () => {
     [undefined, null, '', 'not json'].forEach((value) => {
       expect(() => checkApiFilterGroupString(ADMIN_USER, value)).not.toThrow();

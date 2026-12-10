@@ -348,7 +348,7 @@ import {
   validateCustomFieldValuesEditInput,
 } from '../modules/customField/custom-field-validator';
 import { RELATION_FROM_TYPES_FILTER, RELATION_TO_TYPES_FILTER, RELATION_TYPE_FILTER } from '../utils/filtering/filtering-constants';
-import { checkApiFilterKey } from '../utils/filtering/filtering-utils';
+import { checkApiFilterKey, isHistoryRawInputKey } from '../utils/filtering/filtering-utils';
 
 // region global variables
 const MAX_BATCH_SIZE = nconf.get('elasticsearch:batch_loader_max_size') ?? 300;
@@ -1396,6 +1396,10 @@ export const timeSeriesRelations = async (
 };
 export const distributionHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { limit = 10, order = 'desc', field } = args;
+  // the raw inputs of the history events are not aggregated
+  if (isHistoryRawInputKey(field)) {
+    throw FunctionalError('Distribution entities does not support this aggregation field', { field });
+  }
   if (field.includes('.') && (!field.endsWith('internal_id') && !field.includes('context_data') && !field.includes('opinions_metrics'))) {
     throw FunctionalError('Distribution entities does not support relation aggregation field', { field });
   }

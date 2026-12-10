@@ -54,14 +54,14 @@ import { fetchEditContext } from '../database/redis';
 import { distributionRelations, stixLoadByIdStringify, timeSeriesBreakdownFields } from '../database/middleware';
 import { worksForSource } from '../domain/work';
 import { BUS_TOPICS } from '../config/conf';
-import { ABSTRACT_STIX_CORE_OBJECT, INPUT_CREATED_BY, INPUT_GRANTED_REFS, INPUT_LABELS } from '../schema/general';
+import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_RELATIONSHIP, INPUT_CREATED_BY, INPUT_GRANTED_REFS, INPUT_LABELS } from '../schema/general';
 import { subscribeToInstanceEvents } from '../graphql/subscriptionWrapper';
 import { connectorsForEnrichment } from '../modules/connector/connector-domain';
 import { addOrganizationRestriction, removeOrganizationRestriction } from '../domain/stix';
 import { stixCoreObjectOptions } from '../schema/stixCoreObject';
 import { numberOfContainersForObject } from '../domain/container';
 import { paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
-import { checkRelationshipTypes, getSpecVersionOrDefault } from '../domain/stixRelationship';
+import { getSpecVersionOrDefault, validateRelationshipTypes } from '../domain/stixRelationship';
 import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
 import { loadThroughDenormalized } from './stix';
 import { getUserAccessRight } from '../utils/access';
@@ -147,8 +147,9 @@ const stixCoreObjectResolvers = {
     // Figures
     stixCoreObjectsDistribution: (stixCoreObject, args, context) => stixCoreObjectsDistributionByEntity(context, context.user, { ...args, objectId: stixCoreObject.id }),
     stixCoreRelationshipsDistribution: (stixCoreObject, args, context) => {
-      checkRelationshipTypes(args.relationship_type, isStixCoreRelationship);
-      return distributionRelations(context, context.user, { ...args, fromOrToId: stixCoreObject.id });
+      // Without type, every stix relationship of the entity is kept (sightings and refs included), never the internal ones
+      const relationship_type = validateRelationshipTypes(args.relationship_type, isStixCoreRelationship, ABSTRACT_STIX_RELATIONSHIP);
+      return distributionRelations(context, context.user, { ...args, relationship_type, fromOrToId: stixCoreObject.id });
     },
     containersNumber: (stixCoreObject, args, context) => numberOfContainersForObject(context, context.user, { ...args, objectId: stixCoreObject.id }),
     numberOfConnectedElement: (stixCoreObject, _, context) => stixCoreObjectsConnectedNumber(context, context.user, stixCoreObject),

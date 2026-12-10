@@ -468,9 +468,10 @@ export const stixCoreObjectsTimeSeries = (context, user, args) => {
 };
 
 export const stixCoreObjectsTimeSeriesByAuthor = (context, user, args) => {
-  const { authorId, types } = args;
+  const { authorId } = args;
+  const types = extractStixCoreObjectTypesFromArgs(args);
   const filters = addFilter(args.filters, buildRefRelationKey(RELATION_CREATED_BY, '*'), authorId);
-  return timeSeriesEntities(context, user, types ?? [ABSTRACT_STIX_CORE_OBJECT], { ...args, filters });
+  return timeSeriesEntities(context, user, types, { ...args, filters });
 };
 
 export const stixCoreObjectsMultiTimeSeries = (context, user, args) => {

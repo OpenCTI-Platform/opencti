@@ -195,6 +195,8 @@ export const addWorkspace = async (
   if (!hasCapa) {
     throw ForbiddenAccess();
   }
+  // internal callers may carry a manifest: same check as edit, duplicate and import
+  checkManifestFilters(user, (input as { manifest?: string }).manifest);
   // construct final creation input
   const authorizedMembers = initializeAuthorizedMembers(
     input.authorized_members,

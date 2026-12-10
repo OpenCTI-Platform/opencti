@@ -14,6 +14,7 @@ import {
   stixCoreRelationshipRemoveFromDraft,
   stixCoreRelationshipsDistribution,
   stixCoreRelationshipsExportAsk,
+  buildStixCoreRelationshipTypes,
   stixCoreRelationshipsMultiTimeSeries,
   stixCoreRelationshipsNumber,
   stixCoreRelationshipsExportFiles,
@@ -43,7 +44,10 @@ const stixCoreRelationshipResolvers = {
   Query: {
     stixCoreRelationship: (_, { id }, context) => findById(context, context.user, id),
     stixCoreRelationships: (_, args, context) => findStixCoreRelationshipsPaginated(context, context.user, args),
-    stixCoreRelationshipsTimeSeries: (_, args, context) => timeSeriesRelations(context, context.user, args),
+    stixCoreRelationshipsTimeSeries: (_, args, context) => {
+      const relationship_type = buildStixCoreRelationshipTypes(args.relationship_type);
+      return timeSeriesRelations(context, context.user, { ...args, relationship_type });
+    },
     stixCoreRelationshipsMultiTimeSeries: (_, args, context) => stixCoreRelationshipsMultiTimeSeries(context, context.user, args),
     stixCoreRelationshipsDistribution: (_, args, context) => stixCoreRelationshipsDistribution(context, context.user, args),
     stixCoreRelationshipsNumber: (_, args, context) => stixCoreRelationshipsNumber(context, context.user, args),
