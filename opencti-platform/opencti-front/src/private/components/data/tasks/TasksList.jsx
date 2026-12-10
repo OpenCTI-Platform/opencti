@@ -27,11 +27,9 @@ import TaskStatus from '../../../../components/TaskStatus';
 import TasksFilterValueContainer from '../../../../components/TasksFilterValueContainer';
 import { useFormatter } from '../../../../components/i18n';
 import { commitMutation, MESSAGING$ } from '../../../../relay/environment';
-import Security from '../../../../utils/Security';
 import { truncate } from '../../../../utils/String';
 import { convertFiltersFromOldFormat } from '../../../../utils/filters/filtersFromOldFormat';
 import { deserializeFilterGroupForFrontend, isStringifiedFilterGroupFormatCorrect, isFilterGroupNotEmpty } from '../../../../utils/filters/filtersUtils';
-import { KNOWLEDGE_KNUPDATE_KNDELETE } from '../../../../utils/hooks/useGranted';
 import { deleteNode } from '../../../../utils/store';
 
 // Deprecated - https://mui.com/system/styles/basics/
@@ -445,32 +443,16 @@ const TasksList = ({ data, options }) => {
                 >
                   {taskErrors.length} {t_i18n('errors')}
                 </Button>
-                {task.scope // if task.scope exists = it is list task or a query task
-                  ? (
-                      <Button
-                        style={{ position: 'absolute', right: 10, bottom: 10 }}
-                        variant="secondary"
-                        onClick={() => handleDeleteTask(task.id)}
-                        size="small"
-                      >
-                        <Delete fontSize="small" />
-                    &nbsp;&nbsp;{t_i18n('Delete')}
-                      </Button>
-                    )
-                  : (
-                      <Security needs={[KNOWLEDGE_KNUPDATE_KNDELETE]}>
-                        <Button
-                          style={{ position: 'absolute', right: 10, bottom: 10 }}
-                          variant="outlined"
-                          onClick={() => handleDeleteTask(task.id)}
-                          size="small"
-                        >
-                          <Delete fontSize="small" />
-                      &nbsp;&nbsp;{t_i18n('Delete')}
-                        </Button>
-                      </Security>
-                    )
-                }
+                {/* The list only holds tasks the user can delete: their own, or every task for a bypass user */}
+                <Button
+                  style={{ position: 'absolute', right: 10, bottom: 10 }}
+                  variant="secondary"
+                  onClick={() => handleDeleteTask(task.id)}
+                  size="small"
+                >
+                  <Delete fontSize="small" />
+                  &nbsp;&nbsp;{t_i18n('Delete')}
+                </Button>
               </Grid>
             </Card>
           );

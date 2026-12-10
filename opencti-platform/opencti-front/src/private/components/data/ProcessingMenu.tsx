@@ -4,7 +4,8 @@ import useGranted, { AUTOMATION_AUTMANAGE, CSVMAPPERS, KNOWLEDGE_KNUPDATE } from
 
 const ProcessingMenu = () => {
   const isAutomationManager = useGranted([AUTOMATION_AUTMANAGE]);
-  const isKnowledgeUpdater = useGranted([KNOWLEDGE_KNUPDATE]);
+  // Playbook mass deletions are launched with AUTOMATION_AUTMANAGE only
+  const isTaskViewer = useGranted([KNOWLEDGE_KNUPDATE, AUTOMATION_AUTMANAGE]);
   const isMapperUpdater = useGranted([CSVMAPPERS]);
   const entries: MenuEntry[] = [];
   if (isAutomationManager) {
@@ -14,7 +15,7 @@ const ProcessingMenu = () => {
       isEE: true,
     });
   }
-  if (isKnowledgeUpdater) {
+  if (isTaskViewer) {
     entries.push({
       path: '/dashboard/data/processing/tasks',
       label: 'Tasks',

@@ -75,6 +75,7 @@ import { getEntityTypeThreeFirstLevelsFilterValues, removeIdAndIncorrectKeysFrom
 import { UserContext } from '../../../utils/hooks/useAuth';
 import {
   AUTOMATION,
+  AUTOMATION_AUTMANAGE,
   BYPASS,
   EXPLORE_EXUPDATE_EXDELETE,
   EXPLORE_EXUPDATE_PUBLISH,
@@ -2264,6 +2265,7 @@ class DataTableToolBar extends Component {
     if (taskScope === 'DASHBOARD') deleteCapability = EXPLORE_EXUPDATE_EXDELETE;
     if (taskScope === 'PUBLIC_DASHBOARD') deleteCapability = EXPLORE_EXUPDATE_PUBLISH;
     if (taskScope === 'INVESTIGATION') deleteCapability = INVESTIGATION_INUPDATE_INDELETE;
+    if (taskScope === 'PLAYBOOK') deleteCapability = AUTOMATION_AUTMANAGE;
 
     return (
       <UserContext.Consumer>
