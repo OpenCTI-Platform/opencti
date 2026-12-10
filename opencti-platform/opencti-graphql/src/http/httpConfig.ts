@@ -2,6 +2,7 @@ import bytes from 'bytes';
 import nconf from 'nconf';
 import { booleanConf, DEV_MODE } from '../config/conf';
 import { stringArrayConf, stringListConf } from '../config/conf-utils';
+import { memoize } from '../utils/memoize';
 
 const PUBLIC_AUTH_DOMAINS: string = nconf.get('app:public_dashboard_authorized_domains') ?? '';
 export const getPublicAuthorizedDomainsFromConfiguration = () => {
@@ -42,6 +43,13 @@ const IS_HTTP_ALLOWED: boolean = booleanConf('app:allow_unsecure_http_resources'
 export const isUnsecureHttpResourceAllowed = () => {
   return IS_HTTP_ALLOWED;
 };
+
+// The origin of the XTM Hub URL when its port is not the default port of its scheme:
+// the sources https://* and http://* of the CSP match only the ports 443 and 80.
+export const getXtmHubOriginWithPort = memoize((): string | undefined => {
+  const url = URL.parse(nconf.get('xtm:xtmhub_url') ?? '');
+  return url && ['http:', 'https:'].includes(url.protocol) && url.port !== '' ? url.origin : undefined;
+});
 
 // The script snippet is inline HTML: the CSP allows inline scripts only when a snippet is configured.
 const IS_SCRIPT_SNIPPET_CONFIGURED: boolean = (nconf.get('app:script_snippet')?.trim() ?? '') !== '';

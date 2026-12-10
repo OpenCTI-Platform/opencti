@@ -80,6 +80,7 @@ import { getEntityTypeThreeFirstLevelsFilterValues, removeIdAndIncorrectKeysFrom
 import useAuth from '../../../utils/hooks/useAuth';
 import {
   AUTOMATION,
+  AUTOMATION_AUTMANAGE,
   BYPASS,
   EXPLORE_EXUPDATE_EXDELETE,
   EXPLORE_EXUPDATE_PUBLISH,
@@ -446,7 +447,8 @@ interface DataTableToolBarProps {
   search?: string;
   handleClearSelectedElements: () => void;
   variant?: string;
-  container?: { id: string } | null;
+  // restrictRemoveToMembers: the list holds rows that are not members, "remove from the container" only targets members
+  container?: { id: string; name?: string | null; restrictRemoveToMembers?: boolean } | null;
   type?: string;
   types?: string[];
   handleCopy?: () => void;
@@ -2181,6 +2183,7 @@ const DataTableToolBar = ({
   if (taskScope === 'DASHBOARD') deleteCapability = EXPLORE_EXUPDATE_EXDELETE;
   if (taskScope === 'PUBLIC_DASHBOARD') deleteCapability = EXPLORE_EXUPDATE_PUBLISH;
   if (taskScope === 'INVESTIGATION') deleteCapability = INVESTIGATION_INUPDATE_INDELETE;
+  if (taskScope === 'PLAYBOOK') deleteCapability = AUTOMATION_AUTMANAGE;
 
   const isAdmin = me.capabilities.map((o) => o.name).filter((o) => [SETTINGS_SETACCESSES, BYPASS].includes(o)).length > 0;
   const isInDraft = me.draftContext;
@@ -2642,6 +2645,7 @@ const DataTableToolBar = ({
         // A missing scope is a knowledge task
         taskScope={taskScope as BackgroundTaskScope}
         containerId={container?.id}
+        restrictRemoveToContainerMembers={container?.restrictRemoveToMembers}
         promoteToContainer={promoteToContainer}
         excludedIds={Object.keys(deSelectedElements || {})}
         description={description}

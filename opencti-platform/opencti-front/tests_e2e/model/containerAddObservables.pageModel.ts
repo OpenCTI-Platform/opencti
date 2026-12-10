@@ -63,6 +63,6 @@ export default class ContainerAddObservablesPage {
   }
 
   getCloseMessageButton() {
-    return this.getMessage().getByRole('button', { name: 'Close', exact: true, includeHidden: true });
+    return this.getMessage().getByRole('button', { name: 'Dismiss', exact: true, includeHidden: true });
   }
 }

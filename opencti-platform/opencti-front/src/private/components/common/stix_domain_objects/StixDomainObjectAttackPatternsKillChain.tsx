@@ -463,6 +463,7 @@ const StixDomainObjectAttackPatternsKillChain: FunctionComponent<StixDomainObjec
             entityType={entityType}
             isModeOnlyActive={isModeOnlyActive}
             expandAll={expandAll}
+            queryRef={killChainDataQueryRef}
           />
         )}
         {currentView === 'matrix-in-line' && (
