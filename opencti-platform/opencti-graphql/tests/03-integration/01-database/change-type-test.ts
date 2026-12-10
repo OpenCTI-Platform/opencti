@@ -7,7 +7,7 @@ import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../
 import { changeEntityType } from '../../../src/database/change-type';
 import { resolveRelationConversion } from '../../../src/database/type-conversion';
 import { checkStixCoreRelationshipMapping } from '../../../src/database/stix';
-import { generateAliasesIdsForInstance, generateStandardId } from '../../../src/schema/identifier';
+import { generateAliasesIdsForInstance, generateStandardId, MARKING_TLP_RED } from '../../../src/schema/identifier';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, buildRefRelationKey } from '../../../src/schema/general';
 import {
   ENTITY_TYPE_ATTACK_PATTERN,
@@ -34,6 +34,7 @@ import {
   RELATION_ORIGINATES_FROM,
   RELATION_PART_OF,
   RELATION_PARTICIPATES_IN,
+  RELATION_RELATED_TO,
   RELATION_REMEDIATES,
   RELATION_RESIDES_IN,
   RELATION_TARGETS,
@@ -42,6 +43,9 @@ import {
 } from '../../../src/schema/stixCoreRelationship';
 import { RELATION_OBJECT } from '../../../src/schema/stixRefRelationship';
 import { deleteTask, findById as findTaskById } from '../../../src/domain/backgroundTask';
+import { fileToReadStream, loadFile } from '../../../src/database/file-storage';
+import { stixCoreObjectImportPush } from '../../../src/domain/stixCoreObject';
+import { ENTITY_HASHED_OBSERVABLE_STIX_FILE } from '../../../src/schema/stixCyberObservable';
 import { taskHandlerGenerator } from '../../../src/manager/taskManager';
 import type { BasicStoreEntity, BasicStoreRelation } from '../../../src/types/store';
 
@@ -231,17 +235,73 @@ describe('Change of type in place', () => {
     expect(replay.relationsCombined).toBe(0);
   });
 
+  const reportOf = async (name: string, objectIds: string[]) => {
+    return track(await createEntity(testContext, ADMIN_USER, { name, published: '2024-01-01T00:00:00.000Z', objects: objectIds }, ENTITY_TYPE_CONTAINER_REPORT) as BasicStoreEntity);
+  };
+  const reportObjectIds = async (report: BasicStoreEntity) => {
+    const reloaded = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, report.internal_id);
+    return (reloaded.objects ?? []).map((o: any) => o.internal_id);
+  };
+
   it('combines an individual residing in and citizen of a country into one intrusion set relation', async () => {
     const entity = track(await createEntity(testContext, ADMIN_USER, { name: `CT combined ${suffix}` }, ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL) as BasicStoreEntity);
-    await createRelation(testContext, ADMIN_USER, { fromId: entity.internal_id, toId: ends.country.internal_id, relationship_type: RELATION_RESIDES_IN });
-    await createRelation(testContext, ADMIN_USER, { fromId: entity.internal_id, toId: ends.country.internal_id, relationship_type: RELATION_CITIZEN_OF });
+    const residesIn = await createRelation(testContext, ADMIN_USER, { fromId: entity.internal_id, toId: ends.country.internal_id, relationship_type: RELATION_RESIDES_IN });
+    const citizenOf = await createRelation(testContext, ADMIN_USER, { fromId: entity.internal_id, toId: ends.country.internal_id, relationship_type: RELATION_CITIZEN_OF });
+    const report = await reportOf(`CT combined report ${suffix}`, [residesIn.internal_id, citizenOf.internal_id]);
     const result = await changeEntityType(testContext, ADMIN_USER, entity.internal_id, { fromType: ENTITY_TYPE_THREAT_ACTOR_INDIVIDUAL, toType: ENTITY_TYPE_INTRUSION_SET });
     expect(result.relationsConverted).toBe(1);
     expect(result.relationsCombined).toBe(1);
     const after = await fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, ABSTRACT_STIX_CORE_RELATIONSHIP, { fromOrToId: entity.internal_id });
     expect(after.map((r) => r.relationship_type)).toEqual([RELATION_ORIGINATES_FROM]);
+    // The combined relation keeps the ids of both, and the report still contains it
+    const [survivor] = after;
+    expect([survivor.standard_id, ...(survivor.x_opencti_stix_ids ?? [])]).toEqual(expect.arrayContaining([residesIn.standard_id, citizenOf.standard_id]));
+    expect(await reportObjectIds(report)).toContain(survivor.internal_id);
     const country = await internalLoadById<any>(testContext, ADMIN_USER, ends.country.internal_id);
     expect(country[`rel_${RELATION_ORIGINATES_FROM}.internal_id`]).toContain(entity.internal_id);
+    expect(country[`rel_${RELATION_RESIDES_IN}.internal_id`] ?? []).not.toContain(entity.internal_id);
+    expect(country[`rel_${RELATION_CITIZEN_OF}.internal_id`] ?? []).not.toContain(entity.internal_id);
+  });
+
+  it('combines a converted relation with an identical one it already had, and keeps converted relations in reports', async () => {
+    const malware = track(await createEntity(testContext, ADMIN_USER, { name: `CT kept duplicate ${suffix}`, is_family: true }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+    const other = track(await createEntity(testContext, ADMIN_USER, { name: `CT kept duplicate other ${suffix}`, is_family: true }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+    // related-to is kept for a Tool, with a standard id computed from the Malware; variant-of becomes related-to
+    const relatedTo = await createRelation(testContext, ADMIN_USER, { fromId: malware.internal_id, toId: other.internal_id, relationship_type: RELATION_RELATED_TO });
+    const variantOf = await createRelation(testContext, ADMIN_USER, { fromId: malware.internal_id, toId: other.internal_id, relationship_type: RELATION_VARIANT_OF });
+    const exploits = await createRelation(testContext, ADMIN_USER, { fromId: malware.internal_id, toId: ends.vulnerability.internal_id, relationship_type: RELATION_EXPLOITS });
+    const report = await reportOf(`CT kept duplicate report ${suffix}`, [variantOf.internal_id, exploits.internal_id]);
+    const result = await changeEntityType(testContext, ADMIN_USER, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL });
+    expect(result.relationsCombined).toBe(1);
+    const after = await fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, ABSTRACT_STIX_CORE_RELATIONSHIP, { fromOrToId: malware.internal_id });
+    expect(after.map((r) => r.internal_id).sort()).toEqual([relatedTo.internal_id, exploits.internal_id].sort());
+    const survivor = after.find((r) => r.internal_id === relatedTo.internal_id) as BasicStoreRelation;
+    expect(survivor.x_opencti_stix_ids).toContain(variantOf.standard_id);
+    // The report contains the survivor instead of the combined relation, and still finds the converted one
+    const objectIds = await reportObjectIds(report);
+    expect(objectIds).toEqual(expect.arrayContaining([relatedTo.internal_id, exploits.internal_id]));
+    expect(objectIds).not.toContain(variantOf.internal_id);
+  });
+
+  it('moves the files and keeps the markings of the values copied into the note', async () => {
+    const redMarking = await internalLoadById<any>(testContext, ADMIN_USER, MARKING_TLP_RED);
+    const sample = track(await createEntity(testContext, ADMIN_USER, {
+      name: `ct-sample-${suffix}.exe`, hashes: { MD5: `${suffix}`.padStart(32, '0') }, objectMarking: [redMarking.internal_id],
+    }, ENTITY_HASHED_OBSERVABLE_STIX_FILE) as BasicStoreEntity);
+    const malware = track(await createEntity(testContext, ADMIN_USER, { name: `CT files ${suffix}`, is_family: true, samples: [sample.internal_id] }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+    const file = fileToReadStream('./tests/data/', 'file-storage-helper-test.txt', `ct-${suffix}.txt`, 'text/plain');
+    await stixCoreObjectImportPush(testContext, ADMIN_USER, malware.internal_id, file, { noTriggerImport: true });
+    const result = await changeEntityType(testContext, ADMIN_USER, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL });
+    // Files follow the type in their path
+    const tool = await internalLoadById<any>(testContext, ADMIN_USER, malware.internal_id);
+    const fileId = `import/${ENTITY_TYPE_TOOL}/${malware.internal_id}/ct-${suffix}.txt`;
+    expect(tool.x_opencti_files.map((f: any) => f.id)).toEqual([fileId]);
+    expect(await loadFile(testContext, ADMIN_USER, fileId)).toBeDefined();
+    // The note lists the sample (by its hash, its representative value), so it gets the sample's marking on top of the entity's
+    const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteId as string);
+    track(note);
+    expect(note.content).toContain(`${suffix}`.padStart(32, '0'));
+    expect(note.objectMarking.map((m: any) => m.internal_id)).toContain(redMarking.internal_id);
   });
 
   it('refuses when an entity of the new type already exists', async () => {
