@@ -240,6 +240,7 @@ const STATIC_STIX_FILTERS = [
   'note_types',
   'incident_type',
   'description',
+  'coverage_information',
   'x_opencti_ssvc_exploitation',
   'x_opencti_ssvc_automatable',
   'x_opencti_ssvc_technical_impact',
