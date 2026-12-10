@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
 import { Readable } from 'node:stream';
-import { ADMIN_USER, API_URI, generateBasicAuth, testContext, USER_CONNECTOR, USER_EDITOR } from '../../utils/testQuery';
+import { ADMIN_USER, API_URI, generateBasicAuth, getAuthUser, testContext, USER_CONNECTOR, USER_EDITOR } from '../../utils/testQuery';
 import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { basePath } from '../../../src/config/conf';
-import { deleteFile, uploadToStorage } from '../../../src/database/file-storage';
+import { deleteFile, loadFile, uploadToStorage } from '../../../src/database/file-storage';
 import { internalLoadById } from '../../../src/database/middleware-loader';
 
 const MALWARE_ADD = gql`
@@ -45,6 +45,7 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
   const suffix = Date.now();
   let globalWorkbenchId: string;
   let attachedWorkbenchId: string;
+  let globalImportId: string;
   let malwareId: string;
 
   beforeAll(async () => {
@@ -55,11 +56,14 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
     globalWorkbenchId = globalUpload.upload.id;
     const attachedUpload = await uploadToStorage(testContext, ADMIN_USER, 'import/pending', workbenchFile(`attached-workbench-${suffix}.json`), { entity });
     attachedWorkbenchId = attachedUpload.upload.id;
+    const globalImportUpload = await uploadToStorage(testContext, ADMIN_USER, 'import/global', workbenchFile(`global-import-${suffix}.json`), {});
+    globalImportId = globalImportUpload.upload.id;
   });
 
   afterAll(async () => {
     if (globalWorkbenchId) await deleteFile(testContext, ADMIN_USER, globalWorkbenchId);
     if (attachedWorkbenchId) await deleteFile(testContext, ADMIN_USER, attachedWorkbenchId);
+    if (globalImportId) await deleteFile(testContext, ADMIN_USER, globalImportId);
     if (malwareId) await queryAsAdminWithSuccess({ query: MALWARE_DELETE, variables: { id: malwareId } });
   });
 
@@ -107,6 +111,33 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
       const res = await storageRead(route, attachedWorkbenchId, editorAuthorization);
       expect(res.status).toBe(200);
       await res.arrayBuffer();
+    });
+  });
+
+  describe('loadFile', () => {
+    it('returns nothing for a global workbench when the user lacks the import capability and dontThrow is set', async () => {
+      const editor = await getAuthUser(USER_EDITOR.id);
+      expect(await loadFile(testContext, editor, globalWorkbenchId, { dontThrow: true })).toBeUndefined();
+      await expect(loadFile(testContext, editor, globalWorkbenchId)).rejects.toThrow(NOT_FOUND);
+    });
+
+    it('returns a global workbench to a user holding the import capability', async () => {
+      const connector = await getAuthUser(USER_CONNECTOR.id);
+      expect((await loadFile(testContext, connector, globalWorkbenchId))?.id).toBe(globalWorkbenchId);
+    });
+
+    it('returns an entity workbench to a knowledge user', async () => {
+      const editor = await getAuthUser(USER_EDITOR.id);
+      expect((await loadFile(testContext, editor, attachedWorkbenchId))?.id).toBe(attachedWorkbenchId);
+    });
+
+    it('refuses a global import to a knowledge user, also through a case variant of the path', async () => {
+      const editor = await getAuthUser(USER_EDITOR.id);
+      const variant = globalImportId.replace(/^import\/global\//, 'Import/Global/');
+      expect(await loadFile(testContext, editor, globalImportId, { dontThrow: true })).toBeUndefined();
+      expect(await loadFile(testContext, editor, variant, { dontThrow: true })).toBeUndefined();
+      const admin = await getAuthUser(ADMIN_USER.id);
+      expect((await loadFile(testContext, admin, variant))?.id).toBe(globalImportId);
     });
   });
 });
