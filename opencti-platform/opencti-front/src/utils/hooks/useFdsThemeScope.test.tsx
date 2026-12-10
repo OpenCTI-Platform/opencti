@@ -21,6 +21,12 @@ describe('Hook: useFdsThemeScope', () => {
    */
   const token = (name: string) => root().style.getPropertyValue(name);
 
+  it('never sets the pastel class: one chip style (design system 1.13), no user option', () => {
+    renderHook(() => useFdsThemeScope('Dark'));
+
+    expect(root().classList.contains('pastel')).toBe(false);
+  });
+
   it('writes the class on the document root, not on a container', () => {
     renderHook(() => useFdsThemeScope('Light'));
 

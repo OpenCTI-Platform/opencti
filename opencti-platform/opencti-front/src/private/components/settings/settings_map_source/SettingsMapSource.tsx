@@ -22,7 +22,7 @@ import { invalidateCountries } from '../../common/location/countries';
 import { SettingsQuery$data } from '../__generated__/SettingsQuery.graphql';
 import { bytesFormat } from '../../../../utils/Number';
 
-const MAP_DOCUMENTATION_URL = 'https://docs.opencti.io/latest/deployment/advanced/map/';
+const MAP_DOCUMENTATION_URL = 'https://filigran.io/docs/deploy/configure/maps/';
 const SECONDARY_TEXT_COLOR = 'var(--text-default-secondary)';
 const SMALL_ICON_SIZE = 'var(--text-3)';
 

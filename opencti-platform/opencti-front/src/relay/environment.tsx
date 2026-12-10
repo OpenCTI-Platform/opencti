@@ -10,19 +10,22 @@ import { urlMiddleware, RelayNetworkLayer } from 'react-relay-network-modern';
 import type { SubscribeFunction } from 'react-relay-network-modern';
 import * as R from 'ramda';
 import { createClient } from 'graphql-ws';
+import type { EventClosedListener, EventPingListener, EventPongListener } from 'graphql-ws';
 import uploadMiddleware from './uploadMiddleware';
+import { trackSubscription } from './subscriptionTracker';
 import type { RelayError } from './relayTypes';
 
-declare global {
-  interface Window {
-    BASE_PATH?: string;
-  }
+/** A button shown in a message, e.g. "Undo" after an action. */
+export interface MessageAction {
+  label: string;
+  onClick: () => void;
 }
 
 interface ServiceMessage {
   type: string;
   text?: unknown;
   fullError?: unknown;
+  action?: MessageAction;
 }
 
 // Service bus
@@ -50,7 +53,8 @@ export const MESSAGING$ = {
     }));
     MESSENGER$.next(messages);
   },
-  notifySuccess: (text: unknown) => MESSENGER$.next([{ type: 'message', text }]),
+  notifySuccess: (text: unknown, options?: { action?: MessageAction }) => MESSENGER$.next([{ type: 'message', text, action: options?.action }]),
+  notifyWarning: (text: unknown) => MESSENGER$.next([{ type: 'warning', text }]),
   notifyNLQ: (text: unknown) => MESSENGER$.next([{ type: 'nlq', text }]),
   toggleNav: new Subject(),
   redirect: new Subject(),
@@ -67,57 +71,169 @@ export class ApplicationError extends Error {
 }
 
 // Network
-const basePath = window.BASE_PATH ?? '';
+// The backend fills the base path in a meta element of index.html, as the CSP blocks inline scripts.
+const basePath = document.querySelector<HTMLMetaElement>('meta[name="base-path"]')?.content ?? '';
 const isEmptyPath = R.isEmpty(basePath);
 const contextPath = isEmptyPath || basePath === '/' ? '' : basePath;
 export const APP_BASE_PATH = isEmptyPath || contextPath.startsWith('/') ? contextPath : `/${contextPath}`;
 
 // Create Network
 let subscriptionClient: ReturnType<typeof createClient> | undefined;
+// The socket is also the presence of the tab: after a network loss or a sleep, the server may have closed it
+// without the browser knowing (half-open socket), and the tab would stay without presence while in use.
+// The client pings the server, and terminates the socket to reconnect when no pong comes back in time.
+const KEEP_ALIVE_INTERVAL = 10000;
+// Long enough not to drop a live socket while the tab is busy for a few seconds, short enough
+// to reconnect within the grace period (next ping + pong timeout + first retry: about 24 s)
+export const PONG_TIMEOUT = 10000;
+
+/**
+ * Listeners of the subscription client that terminate the socket when the pong of a ping sent
+ * by the client does not come back within the timeout. The pings sent by the server, and the
+ * pongs that answer them, are left alone: they say nothing about the server being reachable.
+ */
+export const createPongWatchdog = (terminate: () => void, timeout = PONG_TIMEOUT): {
+  ping: EventPingListener;
+  pong: EventPongListener;
+  closed: EventClosedListener;
+} => {
+  let pongTimeout: ReturnType<typeof setTimeout> | undefined;
+  return {
+    ping: (received) => {
+      if (!received) {
+        clearTimeout(pongTimeout);
+        // Terminate rather than close: a close handshake would wait for a server that is gone
+        pongTimeout = setTimeout(terminate, timeout);
+      }
+    },
+    pong: (received) => {
+      if (received) {
+        clearTimeout(pongTimeout);
+      }
+    },
+    closed: () => clearTimeout(pongTimeout),
+  };
+};
+export const createSubscriptionClient = (url: string, webSocketImpl?: unknown) => {
+  const client = createClient({
+    url,
+    webSocketImpl,
+    // Never give up reconnecting: the socket is also the presence of the tab for the platform
+    // (logout when the last tab is closed), a tab without socket would silently stop being tracked.
+    retryAttempts: Infinity,
+    // A connection that cannot open (node down, network lost) fails with an error event, not a close event:
+    // retried too, as the default only retries close events. Fatal close codes are still never retried.
+    shouldRetry: () => true,
+    // Exponential backoff with jitter, capped to keep reconnecting promptly after a long outage
+    retryWait: (retries) => new Promise((resolve) => {
+      setTimeout(resolve, Math.min(1000 * 2 ** retries, 10000) + Math.floor(Math.random() * 2700 + 300));
+    }),
+    keepAlive: KEEP_ALIVE_INTERVAL,
+    on: createPongWatchdog(() => client.terminate()),
+  });
+  return client;
+};
 const loc = window.location;
 const isSecure = loc.protocol === 'https:' ? 's' : '';
 const subscriptionUrl = `ws${isSecure}://${loc.host}${APP_BASE_PATH}/graphql`;
 const subscribeFn = (request: RequestParameters, variables: Variables) => {
   if (!subscriptionClient) {
     // Lazy creation of the subscription client to connect only after auth
-    subscriptionClient = createClient({
-      url: subscriptionUrl,
-    });
+    subscriptionClient = createSubscriptionClient(subscriptionUrl);
   }
   const client = subscriptionClient;
   return Observable.create((sink) => {
-    return client.subscribe({
+    // Development builds only, Vite removes this branch from production builds.
+    // Relay calls the returned cleanup on unsubscribe, complete and error alike.
+    const release = import.meta.env.DEV ? trackSubscription(request.name) : undefined;
+    const unsubscribe = client.subscribe({
       query: request.text as string,
       operationName: request.name,
       variables,
     }, sink);
+    return () => {
+      release?.();
+      unsubscribe();
+    };
   });
 };
 const fetchMiddleware = urlMiddleware({
   url: `${APP_BASE_PATH}/graphql`,
   credentials: 'same-origin',
-  // --- to add when we enable csrfPrevention in ApolloServer ---
-  // headers: (request) => {
-  //   return { 'x-apollo-operation-name': request.operation.operationKind };
-  // },
-  // -----------
+  // Passes the GraphQL CSRF prevention (app:graphql:csrf_prevention:enabled), that rejects the uploads (multipart/form-data)
+  // without it: a cross-site page cannot set a custom header without a CORS preflight. Kept by uploadMiddleware, that runs after.
+  headers: (request) => ({ 'x-apollo-operation-name': request.operation.name }),
 });
 const network = new RelayNetworkLayer([fetchMiddleware, uploadMiddleware()], {
   subscribeFn: subscribeFn as unknown as SubscribeFunction,
 });
 const store = new Store(new RecordSource());
-// Connector: a sync's built-in twin connector shares the sync id (queue key), so
-// it must not collide with the Synchronizer record in the store.
-const namespacedTypenames = new Set(['MeUser', 'PublicSettings', 'Connector']);
+// Types whose id is the id of an object of another type, so they are stored under `Typename:id`.
+// Connector: a sync's built-in twin connector shares the sync id (queue key).
+// UserLogin: keyed by the id of its activity log event, the same id as the Log of that event in the audit view.
+// The others are light projections reusing the id of the entity they describe (User, Group, Organization,
+// MarkingDefinition, JsonMapper, CsvMapper, feed, deleted element...).
+const namespacedTypenames = new Set([
+  'MeUser', 'PublicSettings', 'Connector', 'UserLogin',
+  'Creator', 'Assignee', 'Participant', 'Member', 'MeOrganization', 'MemberGroupRestriction', 'RequestAccessMember',
+  'MarkingDefinitionShort', 'IngestionJsonMapperFromImport', 'IngestionDeduplicationUsage', 'ConnectorConfiguration',
+  'NotifierConnector', 'RemoteStreamCollection', 'OpenCtiFile', 'WorkflowEntityRef', 'DraftResolvedId', 'DeletedElement',
+  'RepresentativeWithId', 'AttributeRef',
+]);
+// Types whose id is not unique among objects of the same type, so they are never normalized by id (Relay then keys
+// them under their parent). Dashboard variables and presets, mapper representations: ids kept through duplication and
+// import. DefaultValue, Attribute: the id is a raw value. PlaybookComponentPort: 'out' in every component.
+// XtmCounterpartResult: one per product with the same id. BackgroundTaskError: no unique id.
+const unkeyedTypenames = new Set([
+  'DashboardVariable', 'DashboardPreset', 'CsvMapperRepresentation', 'JsonMapperRepresentation', 'DefaultValue',
+  'Attribute', 'PlaybookComponentPort', 'XtmCounterpartResult', 'BackgroundTaskError',
+]);
 export const getDataID = (fieldValue: { id?: string } | null | undefined, typeName: string) => {
   const id = fieldValue?.id;
-  if (!id) return null;
+  if (!id || unkeyedTypenames.has(typeName)) return null;
   if (namespacedTypenames.has(typeName)) {
     return `${typeName}:${id}`;
   }
   return id;
 };
 export const environment = new Environment({ network, store, getDataID });
+
+// Dev only: Relay only logs store id collisions in the console, which is easy to miss. Show each one once.
+if (import.meta.env.DEV) {
+  const typeCollision = /conflicting types `(\w+)` and `(\w+)`/;
+  const reported = new Set<string>();
+  const consoleError = console.error;
+  // Merged in one toast, as the message bus keeps the last message of a burst and the toast shows one, and delayed,
+  // as collisions found while the app boots come before the toast component listens.
+  // ponytail: fixed delay, a replayed message bus if a collision on boot ever comes after it
+  let pending: string[] = [];
+  const flush = () => {
+    MESSAGING$.notifyError(
+      <>
+        [dev] Relay store: {pending.join(' / ')}
+        <br />
+        Details in the console (filter &quot;conflicting&quot;), fix hints in relay/environment.tsx
+      </>,
+    );
+    pending = [];
+  };
+  const notifyOnce = (key: string, text: string) => {
+    if (!reported.has(key)) {
+      reported.add(key);
+      pending.push(text);
+      if (pending.length === 1) setTimeout(flush, 3000);
+    }
+  };
+  console.error = (...args: unknown[]) => {
+    consoleError(...args);
+    if (typeof args[0] !== 'string') return;
+    const types = typeCollision.exec(args[0]);
+    if (types) {
+      // fix: classify the type in namespacedTypenames or unkeyedTypenames
+      notifyOnce(`types:${types[1]}/${types[2]}`, `${types[1]} and ${types[2]} share an id`);
+    }
+  };
+}
 
 // Components
 interface QueryRendererProps {
@@ -159,8 +275,6 @@ export const buildErrorMessages = (error: RelayError) => (error.res.errors ?? []
     text: e?.data?.reason ?? e.message,
   }));
 
-const FORCE_PASSWORD_CHANGE_ROUTE = '/dashboard/change-password';
-
 export const defaultCommitMutation = {
   updater: undefined,
   optimisticUpdater: undefined,
@@ -178,16 +292,6 @@ export const relayErrorHandling = (
   if (setSubmitting) setSubmitting?.(false);
   const relayError = error as unknown as RelayError;
   if (relayError && relayError.res && relayError.res.errors) {
-    const passwordChangeRequired = relayError.res.errors.some(
-      (e) => e?.extensions?.code === 'PASSWORD_CHANGE_REQUIRED',
-    );
-    if (passwordChangeRequired) {
-      const alreadyOnForcePasswordChange = window.location.pathname.startsWith(FORCE_PASSWORD_CHANGE_ROUTE);
-      if (!alreadyOnForcePasswordChange) {
-        MESSAGING$.redirect.next(FORCE_PASSWORD_CHANGE_ROUTE);
-      }
-      return;
-    }
     const authRequired = relayError.res.errors.filter(
       (e) => (e?.data?.type ?? e.message) === 'authentication',
     );
@@ -260,13 +364,14 @@ export const handleErrorInForm = (
   if (formattedError?.data && formattedError.data.field) {
     setErrors({
       [formattedError.data.field]:
-      formattedError.data.message || formattedError.data.reason,
+        formattedError.data.message || formattedError.data.reason,
     });
   } else {
     const messages = (error.res.errors ?? []).map(
       (e) => ({
         type: 'error',
         text: e?.data?.reason ?? e.message,
+        fullError: e,
       }));
     MESSAGING$.messages.next(messages);
   }
@@ -280,6 +385,7 @@ export const handleError = (error: any) => {
       (e) => ({
         type: 'error',
         text: e?.data?.message ?? e.message,
+        fullError: e,
       }));
     MESSAGING$.messages.next(messages);
   }

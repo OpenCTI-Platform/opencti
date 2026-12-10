@@ -26,11 +26,15 @@ import type { Theme } from '../../../../components/Theme';
 
 interface ContainerStixCoreRelationshipsProps {
   containerId: string;
+  // Shown in the launch dialog of the removal from the container
+  containerName?: string | null;
 }
 
 /**
  * Builds the filters sent to `stixCoreRelationships`, scoped to relationships
- * that belong to the container.
+ * that belong to the container (`objects`) or are directly linked to it
+ * (`fromOrToId`, e.g. an Incident related-to a Request for Takedown created
+ * by a form intake, which is not part of the container's objects).
  */
 export const buildContainerRelationshipsContextFilters = (
   containerId: string,
@@ -38,13 +42,22 @@ export const buildContainerRelationshipsContextFilters = (
 ): FilterGroup => ({
   mode: 'and',
   filters: [
-    { key: 'objects', values: [containerId], operator: 'eq', mode: 'or' },
     { key: 'entity_type', values: ['stix-core-relationship'], operator: 'eq', mode: 'or' },
   ],
-  filterGroups: userFilters && isFilterGroupNotEmpty(userFilters) ? [userFilters] : [],
+  filterGroups: [
+    {
+      mode: 'or',
+      filters: [
+        { key: 'objects', values: [containerId], operator: 'eq', mode: 'or' },
+        { key: 'fromOrToId', values: [containerId], operator: 'eq', mode: 'or' },
+      ],
+      filterGroups: [],
+    },
+    ...(userFilters && isFilterGroupNotEmpty(userFilters) ? [userFilters] : []),
+  ],
 });
 
-const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelationshipsProps> = ({ containerId }) => {
+const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelationshipsProps> = ({ containerId, containerName }) => {
   const theme = useTheme<Theme>();
   const {
     platformModuleHelpers: { isRuntimeFieldEnable },
@@ -96,7 +109,7 @@ const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelatio
   );
   const { filters } = viewStorage;
 
-  // 'objects' (container membership) is mandatory and cannot be widened by user filters.
+  // The container scope (membership or direct link) is mandatory and cannot be widened by user filters.
   const userFilters = useRemoveIdAndIncorrectKeysFromFilterGroupObject(filters, ['stix-core-relationship']);
   const contextFilters = buildContainerRelationshipsContextFilters(containerId, userFilters);
 
@@ -133,7 +146,9 @@ const ContainerStixCoreRelationships: FunctionComponent<ContainerStixCoreRelatio
           availableEntityTypes={['stix-core-relationship']}
           // Reaches the toolbar, which needs the type for the relationship-only bulk edits (start and stop times).
           entityTypes={['stix-core-relationship']}
-          container={{ id: containerId }}
+          // The list also holds relationships directly linked to the container (not members): "Remove from the
+          // container" is restricted to the members, as it only edits the container's `objects`.
+          container={{ id: containerId, name: containerName, restrictRemoveToMembers: true }}
         />
       )}
     </div>

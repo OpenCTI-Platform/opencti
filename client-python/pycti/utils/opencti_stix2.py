@@ -1,4 +1,5 @@
 import base64
+import copy
 import datetime
 import json
 import math
@@ -57,6 +58,7 @@ ERROR_TYPE_BAD_GATEWAY = "Bad Gateway"
 ERROR_TYPE_DRAFT_LOCK = "DRAFT_LOCKED"
 ERROR_TYPE_WORK_NOT_ALIVE = "WORK_NOT_ALIVE"
 ERROR_TYPE_TIMEOUT = "Request timed out"
+ERROR_TYPE_FUNCTIONAL = "FUNCTIONAL_ERROR"
 
 #: Platform "doc_code" are a stable contract.
 EXPECTED_FUNCTIONAL_ERROR_DOC_CODES = [
@@ -92,11 +94,11 @@ STIX_VERSION_2_0: str = "stix_2_0"
 # STIX 2.0 export: entity types whose serialization is delegated to the
 # GraphQL ``toStix(version: stix_2_0)`` field instead of the legacy converter.
 # Only used when the caller opts in with ``stix_version=STIX_VERSION_2_0``.
-# Every SDO is migrated, containers included, except the types without a
-# backend STIX 2.0 converter (Language, Security-Coverage,
-# Security-Coverage-Result).
-# TODO(stix-2-0-migration): once every type is covered, drop this set and the
-# legacy code path in `generate_export` / `prepare_export`.
+# Every exportable type is migrated: SDOs (containers included), SCOs,
+# relationships and sightings. Relationships are listed by their abstract
+# type, see `_stix_2_0_dispatch_type`.
+# TODO(stix-2-0-migration): drop this set and the legacy code path in
+# `generate_export` / `prepare_export` once the backend export is the default.
 _STIX_2_0_BACKEND_ENTITY_TYPES = frozenset(
     {
         # Non-container SDOs
@@ -111,9 +113,12 @@ _STIX_2_0_BACKEND_ENTITY_TYPES = frozenset(
         "Indicator",
         "Infrastructure",
         "Intrusion-Set",
+        "Language",
         "Malware",
         "Malware-Analysis",
         "Narrative",
+        "Security-Coverage",
+        "Security-Coverage-Result",
         "Threat-Actor-Group",
         "Threat-Actor-Individual",
         "Tool",
@@ -179,13 +184,27 @@ _STIX_2_0_BACKEND_ENTITY_TYPES = frozenset(
         "Windows-Registry-Key",
         "Windows-Registry-Value-Type",
         "X509-Certificate",
+        # Relationships and sightings
+        "stix-core-relationship",
+        "stix-sighting-relationship",
     }
 )
 
+# STIX type of the relationships produced by the backend STIX 2.0 converter,
+# mapped to the abstract type listed in `_STIX_2_0_BACKEND_ENTITY_TYPES`.
+_STIX_2_0_RELATIONSHIP_TYPES = {
+    "relationship": "stix-core-relationship",
+    "sighting": "stix-sighting-relationship",
+}
+
 # Raw GraphQL keys kept on the backend payload so that `prepare_export` can
 # still add the related objects (author, markings, files, contained objects,
-# data source) to the bundle.
-# TODO(stix-2-0-migration): DELETE once the backend produces these objects.
+# data source, relationship source and target, security coverage results and
+# coverage of a result) to the bundle.
+# TODO(stix-2-0-migration): DELETE once the backend produces these objects,
+# except `from` / `to`: they also leave out the source and target refs that
+# the export access filter excludes, which the backend converter does not do.
+# MOVE that rule to the backend first, do not delete them before.
 _STIX_2_0_PRESERVED_KEYS = (
     "createdBy",
     "createdById",
@@ -198,13 +217,19 @@ _STIX_2_0_PRESERVED_KEYS = (
     "objectsIds",
     "dataSource",
     "dataSourceId",
+    "from",
+    "to",
+    "results",
+    "resultOf",
 )
 
 # Backend keys dropped because `prepare_export` rebuilds them from the
 # preserved raw keys above, with the legacy rules (restricted author,
 # no_custom_attributes, empty lists, embedded file content, contained objects
-# filtered per container type).
-# TODO(stix-2-0-migration): DELETE together with `_STIX_2_0_PRESERVED_KEYS`.
+# filtered per container type, relationship source and target checked against
+# the export access filter).
+# TODO(stix-2-0-migration): DELETE together with `_STIX_2_0_PRESERVED_KEYS`
+# (see the `from` / `to` exception there).
 _STIX_2_0_REBUILT_KEYS = (
     "created_by_ref",
     "object_marking_refs",
@@ -213,6 +238,10 @@ _STIX_2_0_REBUILT_KEYS = (
     "object_refs",
     "x_mitre_data_source_ref",
     "x_opencti_created_by_ref",
+    "source_ref",
+    "target_ref",
+    "sighting_of_ref",
+    "where_sighted_refs",
 )
 
 # Nested refs that the backend outputs with another key or shape than the
@@ -233,6 +262,13 @@ _STIX_2_0_LEGACY_NESTED_REF_KEYS = {
     "windows-registry-key": {"values": MultipleRefRelationship.VALUES.value},
 }
 
+# Nested refs that the backend outputs under another key than the legacy
+# export: nested ref relationship type -> backend key, without its `_ref` /
+# `_refs` suffix. The legacy export names the key after the relationship
+# type (`object_covered_ref`), the backend uses the STIX key that the import
+# reads (`covered_ref`).
+_STIX_2_0_NESTED_REF_KEY_PREFIXES = {"object-covered": "covered"}
+
 #: STIX Extension ID for OpenCTI custom Cyber Observables (SCO)
 STIX_EXT_OCTI_SCO: str = "extension-definition--f93e2c80-4231-4f9a-af8b-95c9bd566a82"
 
@@ -240,6 +276,25 @@ STIX_EXT_OCTI_SCO: str = "extension-definition--f93e2c80-4231-4f9a-af8b-95c9bd56
 STIX_EXT_MITRE: str = "extension-definition--322b8f77-262a-4cb8-a915-1e441e00329b"
 PROCESSING_COUNT: int = 4
 MAX_PROCESSING_COUNT: int = 100
+
+IMPORT_PUSH_REF_DOMAIN_OBJECT_MUTATION = """
+    mutation StixDomainObjectEditImportPushRef($id: ID!, $fileRef: FileRefInput!) {
+        stixDomainObjectEdit(id: $id) {
+            importPushRef(fileRef: $fileRef) {
+                id
+            }
+        }
+    }
+"""
+IMPORT_PUSH_REF_OBSERVABLE_MUTATION = """
+    mutation StixCyberObservableEditImportPushRef($id: ID!, $fileRef: FileRefInput!) {
+        stixCyberObservableEdit(id: $id) {
+            importPushRef(fileRef: $fileRef) {
+                id
+            }
+        }
+    }
+"""
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -365,8 +420,12 @@ class OpenCTIStix2:
         self.stix2_update = OpenCTIStix2Update(opencti)
         self.mapping_cache = LRUCache(maxsize=50000)
         self.mapping_cache_permanent = {}
-        # STIX marking definitions of the exported external reference files, by id
+        # Markings of the exported external reference files, as read from the
+        # API, by STIX id
         self.export_file_marking_definitions = {}
+        # STIX 2.0 marking definitions from the backend, by marking id and
+        # modification date: the same markings are on most exported objects.
+        self.stix_2_0_marking_definitions = LRUCache(maxsize=1000)
 
     def get_in_cache(self, data_id):
         """Get an item from the cache.
@@ -865,49 +924,24 @@ class OpenCTIStix2:
             stix_object["labels"] = self.opencti.get_attribute_in_extension(
                 "labels", stix_object
             )
-        if "labels" in stix_object:
-            for label in stix_object["labels"]:
-                label_key = "label_" + label
-                label_in_cache = self.get_in_cache(label_key)
-                if label_in_cache is not None:
-                    label_data = label_in_cache
-                else:
-                    # Fail in label creation is allowed
-                    label_data = self.opencti.label.read_or_create_unchecked(
-                        value=label
-                    )
-                if label_data is not None:
-                    self.set_in_cache(label_key, label_data)
-                    object_label_ids.append(label_data["id"])
-        elif "x_opencti_labels" in stix_object:
-            for label in stix_object["x_opencti_labels"]:
-                label_key = "label_" + label
-                label_in_cache = self.get_in_cache(label_key)
-                if label_in_cache is not None:
-                    label_data = label_in_cache
-                else:
-                    # Fail in label creation is allowed
-                    label_data = self.opencti.label.read_or_create_unchecked(
-                        value=label
-                    )
-                if label_data is not None:
-                    self.set_in_cache(label_key, label_data)
-                    object_label_ids.append(label_data["id"])
-        elif "x_opencti_tags" in stix_object:
-            for tag in stix_object["x_opencti_tags"]:
-                label = tag["value"]
-                color = tag["color"] if "color" in tag else None
-                label_key = "label_" + label
-                label_in_cache = self.get_in_cache(label_key)
-                if label_in_cache is not None:
-                    label_data = label_in_cache
-                else:
-                    # Fail in label creation is allowed
-                    label_data = self.opencti.label.read_or_create_unchecked(
-                        value=label, color=color
-                    )
-                if label_data is not None:
-                    self.set_in_cache(label_key, label_data)
+        # Labels can sit in several locations at once (for example after a
+        # playbook deep-merges two versions of an object): read them all.
+        for label, color in self._collect_labels(stix_object):
+            label_key = "label_" + label
+            label_in_cache = self.get_in_cache(label_key)
+            if label_in_cache is not None:
+                label_data = label_in_cache
+            elif color is not None:
+                # Fail in label creation is allowed
+                label_data = self.opencti.label.read_or_create_unchecked(
+                    value=label, color=color
+                )
+            else:
+                # Fail in label creation is allowed
+                label_data = self.opencti.label.read_or_create_unchecked(value=label)
+            if label_data is not None:
+                self.set_in_cache(label_key, label_data)
+                if label_data["id"] not in object_label_ids:
                     object_label_ids.append(label_data["id"])
         # Kill Chain Phases
         kill_chain_phases_ids = []
@@ -1024,11 +1058,17 @@ class OpenCTIStix2:
                     "external_references", stix_object
                 )
             )
-        if (
-            "external_references" in stix_object
-            and stix_object["external_references"] is not None
-        ):
-            for external_reference in stix_object["external_references"]:
+        # External references can sit in several locations at once: read them
+        # all and keep each reference once (same generated id).
+        seen_external_reference_ids = set()
+        extension_refs = self.opencti.get_attribute_in_extension(
+            "external_references", stix_object
+        )
+        standard_external_references = []
+        for location in (stix_object.get("external_references"), extension_refs):
+            standard_external_references.extend(location or [])
+        if len(standard_external_references) > 0:
+            for external_reference in standard_external_references:
                 try:
                     url = (
                         external_reference["url"]
@@ -1048,9 +1088,13 @@ class OpenCTIStix2:
                     generated_ref_id = self.opencti.external_reference.generate_id(
                         url, source_name, external_id
                     )
-                    if generated_ref_id is None:
+                    if (
+                        generated_ref_id is None
+                        or generated_ref_id in seen_external_reference_ids
+                    ):
                         continue
                     else:
+                        seen_external_reference_ids.add(generated_ref_id)
                         # Collect files for external reference
                         ext_ref_files = []
                         if "x_opencti_files" in external_reference:
@@ -1203,7 +1247,7 @@ class OpenCTIStix2:
                     self.opencti.app_logger.warning(
                         "Cannot generate external reference"
                     )
-        elif (
+        if (
             "x_opencti_external_references" in stix_object
             and stix_object["x_opencti_external_references"] is not None
         ):
@@ -1222,9 +1266,13 @@ class OpenCTIStix2:
                 generated_ref_id = self.opencti.external_reference.generate_id(
                     url, source_name, external_id
                 )
-                if generated_ref_id is None:
+                if (
+                    generated_ref_id is None
+                    or generated_ref_id in seen_external_reference_ids
+                ):
                     continue
                 else:
+                    seen_external_reference_ids.add(generated_ref_id)
                     # Collect files from both x_opencti_files and extension
                     all_files = []
                     if "x_opencti_files" in external_reference:
@@ -1318,6 +1366,41 @@ class OpenCTIStix2:
             "external_references": external_references_ids,
             "reports": reports,
         }
+
+    def _collect_labels(self, stix_object):
+        """Collect the labels of a STIX object from every location, without duplicates.
+
+        Reads the top-level ``labels``, the ``labels`` of the OpenCTI extension,
+        ``x_opencti_labels`` and ``x_opencti_tags``, in this order. A label found
+        in several locations is kept once; the color of an ``x_opencti_tags``
+        entry is kept for it.
+
+        :param stix_object: the STIX object
+        :type stix_object: dict
+        :return: list of (label value, color or None) tuples, in reading order
+        :rtype: list
+        """
+        colors = {}
+
+        def add(value, color=None):
+            if value is None:
+                return
+            if value not in colors or (colors[value] is None and color is not None):
+                colors[value] = color
+
+        extension_labels = self.opencti.get_attribute_in_extension(
+            "labels", stix_object
+        )
+        for location in (
+            stix_object.get("labels"),
+            extension_labels,
+            stix_object.get("x_opencti_labels"),
+        ):
+            for label in location or []:
+                add(label)
+        for tag in stix_object.get("x_opencti_tags") or []:
+            add(tag.get("value"), tag.get("color"))
+        return list(colors.items())
 
     # Please use get_reader instead of this definition
     def get_readers(self):
@@ -1543,6 +1626,7 @@ class OpenCTIStix2:
         files_markings = []
         no_trigger_import = []
         embedded_flags = []
+        staged_sync_files = []
         for file_obj in x_opencti_files:
             data = None
             if "data" in file_obj:
@@ -1558,6 +1642,8 @@ class OpenCTIStix2:
                 files_markings.append(file_obj.get("object_marking_refs", None))
                 no_trigger_import.append(file_obj.get("no_trigger_import", False))
                 embedded_flags.append(file_obj.get("embedded", False))
+            elif "x_opencti_storage_key" in file_obj:
+                staged_sync_files.append(file_obj)
 
         # Extract all custom properties
         custom_field_values = self.extract_custom_field_values(stix_object)
@@ -1630,7 +1716,61 @@ class OpenCTIStix2:
                         id=reports[external_reference_id]["id"],
                         stixObjectOrStixRelationshipId=stix_object_result["id"],
                     )
+        # A staged file is consumed by its first copy, so attach it to one entity only.
+        if len(stix_object_results) > 0:
+            self._import_staged_sync_files(
+                IMPORT_PUSH_REF_DOMAIN_OBJECT_MUTATION,
+                stix_object_results[0]["id"],
+                staged_sync_files,
+            )
         return stix_object_results
+
+    def _import_staged_sync_files(
+        self, mutation: str, entity_id: str, staged_sync_files: List[Dict]
+    ) -> None:
+        """Attach files a synchronizer staged in storage, through importPushRef.
+
+        :param mutation: the importPushRef mutation of the entity's edit group
+        :type mutation: str
+        :param entity_id: the id of the imported entity
+        :type entity_id: str
+        :param staged_sync_files: file entries carrying x_opencti_storage_key
+        :type staged_sync_files: List[Dict]
+        """
+        if not staged_sync_files:
+            return
+        if self.opencti.sync_id is None:
+            self.opencti.app_logger.error(
+                "Cannot attach staged sync files without a sync id",
+                {
+                    "id": entity_id,
+                    "files_count": len(staged_sync_files),
+                },
+            )
+            return
+        first_refusal = None
+        for staged_sync_file in staged_sync_files:
+            file_ref = {
+                "sync_id": self.opencti.sync_id,
+                "storage_key": staged_sync_file["x_opencti_storage_key"],
+                "name": staged_sync_file["name"],
+                "mime_type": staged_sync_file.get("mime_type"),
+                "version": staged_sync_file.get("version"),
+                "file_markings": staged_sync_file.get("object_marking_refs"),
+                "no_trigger_import": staged_sync_file.get("no_trigger_import", False),
+                "embedded": staged_sync_file.get("embedded", False),
+            }
+            try:
+                self.opencti.query(mutation, {"id": entity_id, "fileRef": file_ref})
+            except ValueError as error:
+                # A refused file must not keep the entity's other staged files out
+                is_refusal = ERROR_TYPE_FUNCTIONAL in str(error)
+                if not is_refusal:
+                    raise
+                if first_refusal is None:
+                    first_refusal = error
+        if first_refusal is not None:
+            raise first_refusal
 
     def import_observable(
         self, stix_object: Dict, update: bool = False, types: List = None
@@ -1674,6 +1814,7 @@ class OpenCTIStix2:
         files_markings = []
         no_trigger_import = []
         embedded_flags = []
+        staged_sync_files = []
         for file_obj in x_opencti_files:
             data = None
             if "data" in file_obj:
@@ -1689,6 +1830,8 @@ class OpenCTIStix2:
                 files_markings.append(file_obj.get("object_marking_refs", None))
                 no_trigger_import.append(file_obj.get("no_trigger_import", False))
                 embedded_flags.append(file_obj.get("embedded", False))
+            elif "x_opencti_storage_key" in file_obj:
+                staged_sync_files.append(file_obj)
 
         # Extra
         extras = {
@@ -1844,6 +1987,12 @@ class OpenCTIStix2:
                                 toId=value,
                                 relationship_type=relationship_type,
                             )
+            # A refused staged file must not prevent the nested refs above
+            self._import_staged_sync_files(
+                IMPORT_PUSH_REF_OBSERVABLE_MUTATION,
+                stix_observable_result["id"],
+                staged_sync_files,
+            )
         else:
             return None
 
@@ -2156,7 +2305,10 @@ class OpenCTIStix2:
     def _is_backend_stix_2_0(entity_type: str, stix_version: Optional[str]) -> bool:
         """Tell whether the backend STIX 2.0 converter is used for this type.
 
-        :param entity_type: OpenCTI entity type (e.g. ``Malware``)
+        :param entity_type: Type looked up in ``_STIX_2_0_BACKEND_ENTITY_TYPES``:
+            an OpenCTI entity type (e.g. ``Malware``), or the abstract type of a
+            relationship (see ``_stix_2_0_dispatch_type``), never its
+            relationship type (``uses``)
         :type entity_type: str
         :param stix_version: STIX version requested by the caller
         :type stix_version: str, optional
@@ -2167,6 +2319,27 @@ class OpenCTIStix2:
             stix_version == STIX_VERSION_2_0
             and entity_type in _STIX_2_0_BACKEND_ENTITY_TYPES
         )
+
+    @staticmethod
+    def _stix_2_0_dispatch_type(
+        entity_type: str, parent_types: Optional[List[str]]
+    ) -> str:
+        """Type of a raw GraphQL entity, as listed in ``_STIX_2_0_BACKEND_ENTITY_TYPES``.
+
+        The ``entity_type`` of a core relationship is its relationship type
+        (e.g. ``uses``), so it is listed by its abstract type.
+
+        :param entity_type: OpenCTI entity type (e.g. ``Malware``, ``uses``)
+        :type entity_type: str
+        :param parent_types: OpenCTI parent types of the entity
+        :type parent_types: List[str], optional
+        :return: ``stix-core-relationship`` for a core relationship, else the
+            entity type
+        :rtype: str
+        """
+        if "stix-core-relationship" in (parent_types or []):
+            return "stix-core-relationship"
+        return entity_type
 
     @staticmethod
     def _nested_ref_key_prefix(relationship_type: str) -> str:
@@ -2265,10 +2438,13 @@ class OpenCTIStix2:
         """
 
         def refs(nested_refs: List[Dict]) -> set:
-            """(key prefix, target id) of each nested ref."""
+            """(backend key prefix, target id) of each nested ref."""
             return {
                 (
-                    self._nested_ref_key_prefix(nested_ref["relationship_type"]),
+                    _STIX_2_0_NESTED_REF_KEY_PREFIXES.get(
+                        nested_ref["relationship_type"],
+                        self._nested_ref_key_prefix(nested_ref["relationship_type"]),
+                    ),
                     (nested_ref.get("to") or {}).get("standard_id"),
                 )
                 for nested_ref in nested_refs
@@ -2359,13 +2535,12 @@ class OpenCTIStix2:
                     if "objectMarking" in file:
                         x_opencti_file["object_marking_refs"] = []
                         for file_marking in file["objectMarking"]:
-                            marking_definition = self._marking_to_stix(file_marking)
                             # Kept so prepare_export adds it to the bundle
                             self.export_file_marking_definitions[
-                                marking_definition["id"]
-                            ] = marking_definition
+                                file_marking["standard_id"]
+                            ] = file_marking
                             x_opencti_file["object_marking_refs"].append(
-                                marking_definition["id"]
+                                file_marking["standard_id"]
                             )
                     external_reference["x_opencti_files"].append(x_opencti_file)
             result.append(external_reference)
@@ -2374,6 +2549,7 @@ class OpenCTIStix2:
     def _generate_backend_stix_2_0_export(
         self,
         entity: Dict,
+        dispatch_type: str,
         no_custom_attributes: bool = False,
         excluded_marking_ids: Optional[set] = None,
     ) -> Dict:
@@ -2387,19 +2563,31 @@ class OpenCTIStix2:
 
         :param entity: OpenCTI entity dictionary, as returned by a reader
         :type entity: Dict
+        :param dispatch_type: Type of the entity, as returned by
+            ``_stix_2_0_dispatch_type``
+        :type dispatch_type: str
         :param no_custom_attributes: Whether to exclude custom attributes, defaults to False
         :type no_custom_attributes: bool, optional
         :param excluded_marking_ids: Internal ids of the markings excluded by the
             export access filter, defaults to None (no exclusion)
         :type excluded_marking_ids: set, optional
-        :return: STIX 2.0 entity dictionary
-        :rtype: Dict
-        :raises ValueError: if the backend returns no payload
+        :return: STIX 2.0 entity dictionary, or ``None`` for a relationship or
+            a sighting the backend cannot convert
+        :rtype: Dict or None
+        :raises ValueError: if the backend returns no payload for another type
         """
-        backend_stix = self.opencti.stix_core_object.to_stix(
-            id=entity["id"], version=STIX_VERSION_2_0
-        )
+        # `stixCoreObject` does not return the relationships.
+        to_stix = {
+            "stix-core-relationship": self.opencti.stix_core_relationship.to_stix,
+            "stix-sighting-relationship": self.opencti.stix_sighting_relationship.to_stix,
+        }.get(dispatch_type, self.opencti.stix_core_object.to_stix)
+        backend_stix = to_stix(id=entity["id"], version=STIX_VERSION_2_0)
         if backend_stix is None:
+            # The backend only converts a relationship whose source and target
+            # the user can read: `generate_export` falls back to the legacy
+            # converter, which exports it without the unreadable endpoint ref.
+            if dispatch_type in _STIX_2_0_RELATIONSHIP_TYPES.values():
+                return None
             raise ValueError(
                 f"Backend STIX 2.0 conversion returned no payload for "
                 f"{entity['entity_type']} {entity['id']!r}"
@@ -2455,9 +2643,19 @@ class OpenCTIStix2:
         :rtype: Dict
         """
         excluded_marking_ids = self._get_excluded_marking_ids(access_filter)
-        if self._is_backend_stix_2_0(entity["entity_type"], stix_version):
-            return self._generate_backend_stix_2_0_export(
-                entity, no_custom_attributes, excluded_marking_ids
+        dispatch_type = self._stix_2_0_dispatch_type(
+            entity["entity_type"], entity.get("parent_types")
+        )
+        if self._is_backend_stix_2_0(dispatch_type, stix_version):
+            backend_stix = self._generate_backend_stix_2_0_export(
+                entity, dispatch_type, no_custom_attributes, excluded_marking_ids
+            )
+            if backend_stix is not None:
+                return backend_stix
+            self.opencti.app_logger.warning(
+                "Backend STIX 2.0 conversion unavailable for a relationship, "
+                "legacy converter used",
+                {"id": entity["id"], "entity_type": entity["entity_type"]},
             )
 
         # Handle model deviation
@@ -2763,6 +2961,62 @@ class OpenCTIStix2:
             },
         }
 
+    def _export_marking_definition(
+        self,
+        marking: Dict,
+        is_backend_stix_2_0: bool,
+        no_custom_attributes: bool = False,
+    ) -> Dict:
+        """Get the STIX marking definition of a marking read with an exported object.
+
+        An object exported by the backend STIX 2.0 converter gets its markings
+        from the same converter. They are cached by marking id and modification
+        date, so a marking updated since is read again (unless an upsert kept
+        its modification date). A marking the backend cannot convert, or read
+        without its id, is built client-side with the legacy rules instead, so
+        that it does not fail the whole export.
+
+        An object exported by the legacy converter keeps legacy markings: in a
+        bundle mixing both, the first copy of a shared marking is kept.
+
+        :param marking: Marking definition as returned by the API
+            (``objectMarking`` entry)
+        :type marking: Dict
+        :param is_backend_stix_2_0: Whether the object carrying the marking is
+            exported by the backend STIX 2.0 converter
+        :type is_backend_stix_2_0: bool
+        :param no_custom_attributes: Whether to exclude custom attributes, defaults to False
+        :type no_custom_attributes: bool, optional
+        :return: STIX marking definition, a copy the caller can edit
+        :rtype: Dict
+        """
+        # TODO(stix-2-0-migration): DELETE the legacy branch once every entity is migrated.
+        if not is_backend_stix_2_0:
+            return self._marking_to_stix(marking)
+        marking_id = marking.get("id")
+        cache_key = (marking_id, marking.get("modified"))
+        marking_definition = self.stix_2_0_marking_definitions.get(cache_key)
+        if marking_definition is None and marking_id is not None:
+            marking_definition = self.opencti.marking_definition.to_stix(
+                id=marking_id, version=STIX_VERSION_2_0
+            )
+            if marking_definition is not None and marking.get("modified") is not None:
+                self.stix_2_0_marking_definitions[cache_key] = marking_definition
+        if marking_definition is None:
+            self.opencti.app_logger.warning(
+                "Backend STIX 2.0 conversion unavailable for a marking definition, "
+                "built client-side",
+                {"id": marking_id, "standard_id": marking.get("standard_id")},
+            )
+            marking_definition = self._marking_to_stix(marking, "2.0")
+        if no_custom_attributes:
+            marking_definition = {
+                key: value
+                for key, value in marking_definition.items()
+                if not key.startswith("x_")
+            }
+        return copy.deepcopy(marking_definition)
+
     @staticmethod
     def _append_marking_definition(result: List, marking_definition: Dict) -> None:
         """Add a marking definition to the export objects, once."""
@@ -2800,15 +3054,19 @@ class OpenCTIStix2:
         self._rewrite_embedded_image_uris_for_export(entity)
 
         # Entities produced by the backend STIX 2.0 converter already carry
-        # their nested refs, and the objects generated below (marking
-        # definitions) must use the same spec_version. Keyed on the opt-in and
-        # the type, not on `spec_version`: legacy entities also carry the
-        # stored `spec_version`, which may be "2.0".
+        # their nested refs, and their marking definitions come from the same
+        # converter. Keyed on the opt-in and the type, not on `spec_version`:
+        # legacy entities also carry the stored `spec_version`, which may be
+        # "2.0". The backend relationships carry their relationship type as
+        # `x_opencti_type` (e.g. `uses`), so they are recognized by their STIX
+        # type.
         # TODO(stix-2-0-migration): DELETE once every entity is migrated.
         is_backend_stix_2_0 = self._is_backend_stix_2_0(
-            entity.get("x_opencti_type"), stix_version
+            _STIX_2_0_RELATIONSHIP_TYPES.get(
+                entity["type"], entity.get("x_opencti_type")
+            ),
+            stix_version,
         )
-        related_objects_spec_version = "2.0" if is_backend_stix_2_0 else SPEC_VERSION
 
         # CreatedByRef
         if (
@@ -2907,26 +3165,9 @@ class OpenCTIStix2:
         ):
             entity["object_marking_refs"] = []
             for entity_marking_definition in entity["objectMarking"]:
-                if entity_marking_definition["definition_type"] == "TLP":
-                    created = "2017-01-20T00:00:00.000Z"
-                else:
-                    created = entity_marking_definition["created"]
-                marking_definition = {
-                    "type": "marking-definition",
-                    "spec_version": related_objects_spec_version,
-                    "id": entity_marking_definition["standard_id"],
-                    "created": created,
-                    "definition_type": entity_marking_definition[
-                        "definition_type"
-                    ].lower(),
-                    "name": entity_marking_definition["definition"],
-                    "definition": {
-                        entity_marking_definition["definition_type"]
-                        .lower(): entity_marking_definition["definition"]
-                        .lower()
-                        .replace("tlp:", "")
-                    },
-                }
+                marking_definition = self._export_marking_definition(
+                    entity_marking_definition, is_backend_stix_2_0
+                )
                 result.append(marking_definition)
                 entity["object_marking_refs"].append(marking_definition["id"])
         if "objectMarking" in entity:
@@ -3014,38 +3255,41 @@ class OpenCTIStix2:
         if "objects" in entity:
             del entity["objects"]
             del entity["objectsIds"]
-        # Stix Sighting Relationship
-        if entity["type"] == "stix-sighting-relationship":
+        # Stix Sighting Relationship (`sighting` when produced by the backend
+        # STIX 2.0 converter, which already outputs `count`)
+        if entity["type"] in ("stix-sighting-relationship", "sighting"):
             entity["type"] = "sighting"
-            entity["count"] = entity["attribute_count"]
-            del entity["attribute_count"]
-            from_to_check = entity["from"]["id"]
-            relationships_from_filter = self.prepare_id_filters_export(
-                entity_id=from_to_check, access_filter=access_filter
-            )
-            x = self.opencti.opencti_stix_object_or_stix_relationship.list(
-                filters=relationships_from_filter
-            )
-            if len(x) > 0:
-                entity["sighting_of_ref"] = entity["from"]["standard_id"]
-                # handle from and to separately like Stix Core Relationship and call 2 requests
-                objects_to_get.append(
-                    entity["from"]
-                )  # what happen with unauthorized objects ?
-
-            to_to_check = [entity["to"]["id"]]
-            relationships_to_filter = self.prepare_id_filters_export(
-                entity_id=to_to_check, access_filter=access_filter
-            )
-            y = self.opencti.opencti_stix_object_or_stix_relationship.list(
-                filters=relationships_to_filter
-            )
-            if len(y) > 0:
-                entity["where_sighted_refs"] = [entity["to"]["standard_id"]]
-                objects_to_get.append(entity["to"])
-
-            del entity["from"]
-            del entity["to"]
+            if "attribute_count" in entity:
+                entity["count"] = entity.pop("attribute_count")
+            # An endpoint the user cannot read is null, and left out of the
+            # entity: no ref to it, as for a Stix Core Relationship.
+            if "from" in entity:
+                from_to_check = entity["from"]["id"]
+                relationships_from_filter = self.prepare_id_filters_export(
+                    entity_id=from_to_check, access_filter=access_filter
+                )
+                x = self.opencti.opencti_stix_object_or_stix_relationship.list(
+                    filters=relationships_from_filter
+                )
+                if len(x) > 0:
+                    entity["sighting_of_ref"] = entity["from"]["standard_id"]
+                    # handle from and to separately like Stix Core Relationship and call 2 requests
+                    objects_to_get.append(
+                        entity["from"]
+                    )  # what happen with unauthorized objects ?
+                del entity["from"]
+            if "to" in entity:
+                to_to_check = [entity["to"]["id"]]
+                relationships_to_filter = self.prepare_id_filters_export(
+                    entity_id=to_to_check, access_filter=access_filter
+                )
+                y = self.opencti.opencti_stix_object_or_stix_relationship.list(
+                    filters=relationships_to_filter
+                )
+                if len(y) > 0:
+                    entity["where_sighted_refs"] = [entity["to"]["standard_id"]]
+                    objects_to_get.append(entity["to"])
+                del entity["to"]
         # Stix Core Relationship
         if "from" in entity or "to" in entity:
             entity["type"] = "relationship"
@@ -3124,8 +3368,10 @@ class OpenCTIStix2:
                     "object_marking_refs": [],
                 }
                 for file_marking_definition in file.get("objectMarking") or []:
-                    marking_definition = self._marking_to_stix(
-                        file_marking_definition, related_objects_spec_version
+                    marking_definition = self._export_marking_definition(
+                        file_marking_definition,
+                        is_backend_stix_2_0,
+                        no_custom_attributes,
                     )
                     self._append_marking_definition(result, marking_definition)
                     x_opencti_file["object_marking_refs"].append(
@@ -3142,10 +3388,11 @@ class OpenCTIStix2:
                     if marking_id in self.export_file_marking_definitions:
                         self._append_marking_definition(
                             result,
-                            {
-                                **self.export_file_marking_definitions[marking_id],
-                                "spec_version": related_objects_spec_version,
-                            },
+                            self._export_marking_definition(
+                                self.export_file_marking_definitions[marking_id],
+                                is_backend_stix_2_0,
+                                no_custom_attributes,
+                            ),
                         )
 
         # StixRefRelationship
@@ -3158,7 +3405,12 @@ class OpenCTIStix2:
                     fromId=entity["x_opencti_id"], filters=access_filter, getAll=True
                 )
                 self._rebuild_legacy_nested_refs(entity, allowed_nested_refs)
-            if access_filter is not None:
+            # Relationships and sightings have no nested refs: their source
+            # and target refs are already checked against the access filter.
+            if (
+                access_filter is not None
+                and entity["type"] not in _STIX_2_0_RELATIONSHIP_TYPES
+            ):
                 self._remove_nested_refs_excluded_by_filter(
                     entity, access_filter, allowed_nested_refs
                 )
@@ -3809,7 +4061,7 @@ class OpenCTIStix2:
         :param item: Item to rescan rules for
         :type item: dict
         """
-        self.opencti.stix_core_object.rules_rescan_async(
+        self.opencti.stix_core_object.rule_rescan_async(
             element_id=item["id"], execution_id=bundle_id
         )
 
@@ -4262,6 +4514,9 @@ class OpenCTIStix2:
                 category=item["category"],
                 description=(item["description"] if "description" in item else None),
                 aliases=item["aliases"] if "aliases" in item else None,
+                parent_name=self.opencti.get_attribute_in_extension(
+                    "parent_name", item
+                ),
                 x_opencti_stix_ids=stix_ids,
                 update=update,
             )

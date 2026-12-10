@@ -20,7 +20,11 @@ import ContainerAddStixCoreObjectsInLine from '../../../private/components/commo
 import { getRelationshipMainRepresentative } from '../../../utils/defaultRepresentatives';
 import InvestigationEnrichmentTool from '../../../private/components/workspaces/investigations/investigations_enrichment/InvestigationEnrichmentTool';
 import Security from '../../../utils/Security';
-import { KNOWLEDGE } from '../../../utils/hooks/useGranted';
+import { KNOWLEDGE, KNOWLEDGE_KNUPDATE } from '../../../utils/hooks/useGranted';
+import { fetchQuery } from '../../../relay/environment';
+import useKnowledgeLocked from '../utils/useKnowledgeLocked';
+import { CreatedObject } from '../../../private/components/common/containers/useContainerObjects';
+import type { DefaultValue } from '../../../private/components/settings/sub_types/entity_setting/entitySetting';
 
 export interface GraphToolbarContentToolsProps {
   stixCoreObjectRefetchQuery?: GraphQLTaggedNode;
@@ -57,11 +61,14 @@ const GraphToolbarContentTools = ({
   const [removeDialogOpen, setRemoveDialogOpen] = useState(false);
 
   const { setIsAddRelationOpen, setIsAddEntitiesOpen } = useGraphInteractions();
+  // Creating a relationship or a sighting changes knowledge, also in an investigation.
+  const knowledgeLocked = useKnowledgeLocked();
 
   const {
     graphData,
     context,
     rawObjects,
+    readOnly,
     graphState: {
       selectedNodes: rawSelectedNodes,
       selectedLinks: rawSelectedLinks,
@@ -142,12 +149,20 @@ const GraphToolbarContentTools = ({
 
   return (
     <>
-      {entity && context !== 'investigation' && (
+      {entity && context !== 'investigation' && !readOnly && (
         <ContainerAddStixCoreObjectsInLine
           knowledgeGraph={context !== 'correlation'}
           containerId={entity.id}
+          containerType={entity.entity_type}
+          // A created object is added to the graph with the same data as the other nodes
+          resolveObject={stixCoreObjectRefetchQuery
+            ? (id) => fetchQuery(stixCoreObjectRefetchQuery, { id })
+                .toPromise()
+                .then((data) => (data as { stixCoreObject: ObjectToParse }).stixCoreObject as unknown as CreatedObject)
+            : undefined}
           containerStixCoreObjects={rawObjects.map((o) => ({ node: o }))}
-          defaultCreatedBy={entity.createdBy ?? null}
+          // The graph's entity is a container: its author is an identity
+          defaultCreatedBy={(entity.createdBy ?? null) as DefaultValue | null}
           defaultMarkingDefinitions={entity.objectMarking ?? []}
           targetStixCoreObjectTypes={['Stix-Domain-Object', 'Stix-Cyber-Observable']}
           onAdd={addNode as (node: { id: string }) => void}
@@ -168,15 +183,17 @@ const GraphToolbarContentTools = ({
       )}
       {entity && context === 'investigation' && (
         <>
-          <InvestigationAddStixCoreObjects
-            workspaceId={entity.id}
-            workspaceStixCoreObjects={rawObjects.map((o) => ({ node: o }))}
-            targetStixCoreObjectTypes={['Stix-Domain-Object', 'Stix-Cyber-Observable']}
-            onAdd={addNode}
-            onDelete={removeFromAddPanel}
-            open={isAddEntitiesOpen}
-            onOpenChange={setIsAddEntitiesOpen}
-          />
+          {!readOnly && (
+            <InvestigationAddStixCoreObjects
+              workspaceId={entity.id}
+              workspaceStixCoreObjects={rawObjects.map((o) => ({ node: o }))}
+              targetStixCoreObjectTypes={['Stix-Domain-Object', 'Stix-Cyber-Observable']}
+              onAdd={addNode}
+              onDelete={removeFromAddPanel}
+              open={isAddEntitiesOpen}
+              onOpenChange={setIsAddEntitiesOpen}
+            />
+          )}
 
           <Security needs={[KNOWLEDGE]}>
             <InvestigationEnrichmentTool
@@ -188,13 +205,16 @@ const GraphToolbarContentTools = ({
       )}
 
       {stixCoreObjectRefetchQuery && relationshipRefetchQuery && (
-        <GraphToolbarEditObject
-          stixCoreObjectRefetchQuery={stixCoreObjectRefetchQuery}
-          relationshipRefetchQuery={relationshipRefetchQuery}
-        />
+        // The pencil edits the knowledge itself, not the graph: same right as on the entity's page.
+        <Security needs={[KNOWLEDGE_KNUPDATE]}>
+          <GraphToolbarEditObject
+            stixCoreObjectRefetchQuery={stixCoreObjectRefetchQuery}
+            relationshipRefetchQuery={relationshipRefetchQuery}
+          />
+        </Security>
       )}
 
-      {onAddRelation && entity && (
+      {onAddRelation && entity && !readOnly && !knowledgeLocked && (
         <>
           <GraphToolbarItem
             Icon={<LinkOutlined />}
@@ -246,7 +266,7 @@ const GraphToolbarContentTools = ({
         </>
       )}
 
-      {entity && (
+      {entity && !readOnly && !knowledgeLocked && (
         <>
           <GraphToolbarItem
             Icon={<VisibilityOutlined />}
@@ -274,7 +294,7 @@ const GraphToolbarContentTools = ({
         </>
       )}
 
-      {(onDeleteRelation || onRemove) && entity && (
+      {(onDeleteRelation || onRemove) && entity && !readOnly && (
         <>
           <GraphToolbarItem
             Icon={<DeleteOutlined />}

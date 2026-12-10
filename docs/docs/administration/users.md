@@ -47,7 +47,7 @@ The below capabilities are applicable to the whole application.
 | &nbsp;&nbsp;`Manage connector state`                    | Reset the connector state to restart ingestion from the beginning.                            |
 | `API usage with authorization headers` | Programmatically authenticate against the OpenCTI API via the Authorization HTTP header. Without this capability a user will have to use the UI to log in.                   |
 | &nbsp;&nbsp;`Allow token usage`                    | Manage tokens & use a token to programmatically authenticate against the OpenCTI API via the Authorization HTTP header.                            |
-| &nbsp;&nbsp;`Allow basic auth usage`                    | Use basic auth to programmatically authenticate against the OpenCTI API via the Authorization HTTP header.                    |
+| &nbsp;&nbsp;`Allow basic auth usage`                    | Use basic auth to programmatically authenticate against the OpenCTI API via the Authorization HTTP header. Only while API Basic authentication is allowed on the platform, which a new platform does not: see [API Basic authentication](authentication-via-ui.md#api-basic-authentication). Prefer `Allow token usage` for scripts and integrations. |
 | `Connectors API usage: register, ping, export push ...` | Connectors specific permissions for register, ping, push export files, etc.                   |
 | `Access data sharing`                                   | Access and consume data such as TAXII collections, CSV feeds and live streams.                |
 | &nbsp;&nbsp;`Manage data sharing`                       | Share data such as TAXII collections, CSV feeds and live streams or custom dashboards.        |
@@ -72,7 +72,7 @@ The below capabilities are applicable to the whole application.
 | &nbsp;&nbsp;`Manage status template`                    | Manage status templates (create/update/delete).                                               |
 | &nbsp;&nbsp;`Manage kill chain phases`                  | Manage kill chain phases (create/update/delete).                                              |
 | &nbsp;&nbsp;`Manage XTM Hub`                            | Manage connection of the OpenCTI product into XTM Hub.                                        |
-| &nbsp;&nbsp;`Access to security activity`               | Access to activity log.                                                                       |
+| &nbsp;&nbsp;`Access security activity`                  | Access to activity log.                                                                       |
 | &nbsp;&nbsp;`Access to file indexing`                   | Manage file indexing.                                                                         |
 | &nbsp;&nbsp;`Access to support`                         | Generate and download support packages.                                                       |
 
@@ -161,6 +161,7 @@ Although these accounts generally do not receive emails, it is possible to add a
 
 It is possible to convert a user into a service account and ice-versa.
 Two options are possible:
+
 - through massive operations.
 - directly in the user/service account overview.
 
@@ -207,10 +208,10 @@ Account status can have four values:
 
 * Active: a user active will be able to log in
 * Inactive: an inactive user will not be able to log in
-* Locked: a locked user will not be able to log in
+* Locked: a locked user will not be able to log in. The [account lockout policy](local-auth-lockout.md) can also set an account to Locked after repeated failed login attempts.
 * Expired: an expired user will not be able to log in. A user can be in an expired state because an **Account Expiry Date** has been defined for this user, and we are past this date. It ensures automatically that the user will not be able to log in after that date.
 
-Only the expired status can be automatically set (given the account expiry date). The other statuses can be set manually or through mass operations within the user management screen. 
+Only the expired and locked statuses can be automatically set (given the account expiry date, or by the account lockout policy). The other statuses can be set manually or through mass operations within the user management screen. 
 
 ### Merging users
 
@@ -278,6 +279,7 @@ There are various places in OpenCTI where users are listed:
 But all the users are not always visible, according to your capabilities, organizations, and the platform settings.
 
 A user can see all the other users in each of those 3 cases:
+
 - The user has the BYPASS capability, the capability to manage users, to manage playbooks, or to manage customization.
 - Organization sharing is not activated.
 - The policies option 'allow users to view users of other organizations' is activated.

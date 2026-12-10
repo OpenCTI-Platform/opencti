@@ -19,6 +19,7 @@ describe('GraphQL secure defaults', () => {
     expect(conf.GRAPHQL_SECURE_BY_DEFAULT).toBe(false);
     expect(conf.GRAPHQL_ARMOR_DISABLED).toBe(true);
     expect(conf.PLAYGROUND_ENABLED).toBe(true);
+    expect(conf.GRAPHQL_CSRF_PREVENTION_ENABLED).toBe(false);
   });
 
   it('should enable armor and disable the playground when enabled globally', async () => {
@@ -27,6 +28,7 @@ describe('GraphQL secure defaults', () => {
     expect(conf.GRAPHQL_SECURE_BY_DEFAULT).toBe(true);
     expect(conf.GRAPHQL_ARMOR_DISABLED).toBe(false);
     expect(conf.PLAYGROUND_ENABLED).toBe(false);
+    expect(conf.GRAPHQL_CSRF_PREVENTION_ENABLED).toBe(true);
   });
 
   it('should let the GraphQL options relax the enabled global option', async () => {
@@ -34,10 +36,12 @@ describe('GraphQL secure defaults', () => {
       APP__GRAPHQL__SECURE_BY_DEFAULT: 'true',
       APP__GRAPHQL__ARMOR_PROTECTION__DISABLED: 'true',
       APP__GRAPHQL__PLAYGROUND__ENABLED: 'true',
+      APP__GRAPHQL__CSRF_PREVENTION__ENABLED: 'false',
     });
 
     expect(conf.GRAPHQL_ARMOR_DISABLED).toBe(true);
     expect(conf.PLAYGROUND_ENABLED).toBe(true);
+    expect(conf.GRAPHQL_CSRF_PREVENTION_ENABLED).toBe(false);
   });
 
   it('should let the GraphQL options harden the disabled global option', async () => {
@@ -45,10 +49,12 @@ describe('GraphQL secure defaults', () => {
       APP__GRAPHQL__SECURE_BY_DEFAULT: 'false',
       APP__GRAPHQL__ARMOR_PROTECTION__DISABLED: 'false',
       APP__GRAPHQL__PLAYGROUND__ENABLED: 'false',
+      APP__GRAPHQL__CSRF_PREVENTION__ENABLED: 'true',
     });
 
     expect(conf.GRAPHQL_ARMOR_DISABLED).toBe(false);
     expect(conf.PLAYGROUND_ENABLED).toBe(false);
+    expect(conf.GRAPHQL_CSRF_PREVENTION_ENABLED).toBe(true);
   });
 
   it('should disable the playground when the UI is disabled', async () => {

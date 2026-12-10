@@ -50,6 +50,7 @@ import FilterIconButton from '../../../../components/FilterIconButton';
 import { isNotEmptyField } from '../../../../utils/utils';
 import ObjectMembersField from '../../common/form/ObjectMembersField';
 import CreatorField from '../../common/form/CreatorField';
+import PublicSharingUserMissingAlert from '../PublicSharingUserMissingAlert';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import { convertAuthorizedMembers, convertUser } from '../../../../utils/edition';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
@@ -407,6 +408,8 @@ const FeedEditionContainer = (props) => {
                         />
                       )}
                     </Alert>
+                    {/* The form is saved on submit: the alert goes away as soon as a user is selected */}
+                    {values.feed_public && !values.feed_public_user_id?.value && feed.feed_public && !feed.feed_public_user_id && <PublicSharingUserMissingAlert />}
                     <Field
                       component={TextField}
                       variant="outlined"
@@ -783,6 +786,7 @@ const FeedEditionFragment = createFragmentContainer(FeedEditionContainer, {
         }
       }
       feed_public
+      feed_public_user_id
       feed_public_user {
         id
         entity_type

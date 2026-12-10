@@ -1,13 +1,19 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import gql from 'graphql-tag';
 import { ADMIN_USER, getUserIdByEmail, testContext, USER_EDITOR, USER_PARTICIPATE } from '../../utils/testQuery';
-import { queryAsAdmin, queryAsAdminWithError } from '../../utils/testQueryHelper';
+import { createUploadFromTestDataFile, queryAsAdmin, queryAsAdminWithError, queryAsAnonymous } from '../../utils/testQueryHelper';
 import { PRIVATE_DASHBOARD_MANIFEST } from './publicDashboard-data';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { ENTITY_TYPE_PUBLIC_DASHBOARD } from '../../../src/modules/publicDashboard/publicDashboard-types';
 import { queryAsUser, queryAsUserIsExpectedForbidden } from '../../utils/testQueryHelper';
 import { fromB64, toB64 } from '../../../src/utils/base64';
 import { addSavedFilter, deleteSavedFilter } from '../../../src/modules/savedFilter/savedFilter-domain';
+import * as rabbitmq from '../../../src/modules/connector/connector-rabbitmq';
+import { createWork, deleteWork } from '../../../src/domain/work';
+import { connector as loadConnector } from '../../../src/modules/connector/connector-domain';
+import { createEntity, deleteElementById } from '../../../src/database/middleware';
+import { ENTITY_TYPE_EXTERNAL_REFERENCE } from '../../../src/schema/stixMetaObject';
+import { externalReferenceAddRelation } from '../../../src/domain/externalReference';
 
 const LIST_QUERY = gql`
   query publicDashboards(
@@ -481,6 +487,135 @@ describe('PublicDashboard resolver', () => {
         expect(queryResult.data.publicDashboardByUriKey).not.toBeNull();
         expect(queryResult.data.publicDashboardByUriKey.id).toEqual(publicDashboardInternalId);
         expect(queryResult.data.publicDashboardByUriKey.uri_key).toEqual(publicDashboardUriKey);
+      });
+
+      it('should follow the lifecycle of the public dashboard for anonymous callers of its uri key', async () => {
+        const READ_ANONYMOUS_QUERY = gql`
+          query PublicDashboardByUriKey($uri_key: String!) {
+            publicDashboardByUriKey(uri_key: $uri_key) {
+              id
+              name
+              description
+              enabled
+              public_manifest
+            }
+          }
+        `;
+        const readAnonymously = async () => {
+          const result = await queryAsAnonymous({ query: READ_ANONYMOUS_QUERY, variables: { uri_key: publicDashboardUriKey } });
+          expect(result.errors).toBeUndefined();
+          return result.data.publicDashboardByUriKey;
+        };
+        const setEnabled = async (value) => {
+          await queryAsAdmin({
+            query: UPDATE_QUERY,
+            variables: { id: publicDashboardInternalId, input: { key: 'enabled', value } },
+          });
+          resetCacheForEntity(ENTITY_TYPE_PUBLIC_DASHBOARD);
+        };
+        // enabled
+        const enabledResult = await readAnonymously();
+        expect(enabledResult.id).toEqual(publicDashboardInternalId);
+        expect(enabledResult.public_manifest).not.toBeNull();
+        // disabled: same answer as an unknown key
+        await setEnabled(false);
+        expect(await readAnonymously()).toBeNull();
+        const unknownResult = await queryAsAnonymous({ query: READ_ANONYMOUS_QUERY, variables: { uri_key: 'unknown-uri-key' } });
+        expect(unknownResult.data.publicDashboardByUriKey).toBeNull();
+        // re-enabled
+        await setEnabled(true);
+        expect((await readAnonymously()).id).toEqual(publicDashboardInternalId);
+      });
+
+      it('should resolve the public dashboard fields according to the access of the caller', async () => {
+        const READ_ALL_FIELDS_QUERY = gql`
+          query PublicDashboardByUriKeyAllFields($uri_key: String!) {
+            publicDashboardByUriKey(uri_key: $uri_key) {
+              id
+              name
+              public_manifest
+              private_manifest
+              allowed_markings_ids
+              owner { id }
+              user_id
+              dashboard_id
+              dashboard { id name }
+              created_at
+            }
+          }
+        `;
+        const variables = { uri_key: publicDashboardUriKey };
+        // Admin and USER_EDITOR are authorized members of the workspace (see above)
+        for (const reader of [queryAsAdmin, (request) => queryAsUser(USER_EDITOR, request)]) {
+          const member = await reader({ query: READ_ALL_FIELDS_QUERY, variables });
+          expect(member.errors).toBeUndefined();
+          expect(member.data.publicDashboardByUriKey.private_manifest).not.toBeNull();
+          expect(member.data.publicDashboardByUriKey.dashboard_id).toEqual(privateDashboardInternalId);
+          expect(member.data.publicDashboardByUriKey.dashboard.id).toEqual(privateDashboardInternalId);
+          expect(member.data.publicDashboardByUriKey.owner).not.toBeNull();
+        }
+        // A user without access to the workspace
+        const otherUser = await queryAsUser(USER_PARTICIPATE, { query: READ_ALL_FIELDS_QUERY, variables });
+        expect(otherUser.data.publicDashboardByUriKey).toBeNull();
+        const OPTIONAL_FIELDS_QUERY = gql`
+          query PublicDashboardByUriKeyOptional($uri_key: String!) {
+            publicDashboardByUriKey(uri_key: $uri_key) {
+              id
+              name
+              public_manifest
+              private_manifest
+              allowed_markings_ids
+              owner { id }
+              created_at
+            }
+          }
+        `;
+        const otherUserOptional = await queryAsUser(USER_PARTICIPATE, { query: OPTIONAL_FIELDS_QUERY, variables });
+        expect(otherUserOptional.errors).toBeUndefined();
+        const result = otherUserOptional.data.publicDashboardByUriKey;
+        expect(result.name).toEqual(publicDashboardName);
+        expect(result.public_manifest).not.toBeNull();
+        expect(result.private_manifest).toBeNull();
+        expect(result.allowed_markings_ids).toBeNull();
+        expect(result.owner).toBeNull();
+        expect(result.created_at).toBeNull();
+        // Anonymous callers keep reading the public fields only
+        const anonymous = await queryAsAnonymous({ query: OPTIONAL_FIELDS_QUERY, variables });
+        expect(anonymous.data.publicDashboardByUriKey?.private_manifest ?? null).toBeNull();
+      });
+
+      it('should resolve the fields of the public dashboard in a request that includes public widgets', async () => {
+        const REQUEST_WITH_WIDGET_QUERY = gql`
+          query PublicDashboardWithWidget($uri_key: String!, $widgetId: String!) {
+            widget: publicStixCoreObjectsNumber(uriKey: $uri_key, widgetId: $widgetId) {
+              total
+            }
+            publicDashboardByUriKey(uri_key: $uri_key) {
+              name
+              public_manifest
+              private_manifest
+              owner { id }
+              created_at
+            }
+          }
+        `;
+        const variables = { uri_key: publicDashboardUriKey, widgetId: 'ebb25410-7048-4de7-9288-704e962215f6' };
+        const callers = [
+          (request) => queryAsUser(USER_PARTICIPATE, request),
+          (request) => queryAsAnonymous(request),
+        ];
+        for (const call of callers) {
+          // Repeated: the widget and the fields of the dashboard are resolved concurrently
+          for (let i = 0; i < 5; i += 1) {
+            const result = await call({ query: REQUEST_WITH_WIDGET_QUERY, variables });
+            expect(result.data.widget).not.toBeNull();
+            const dashboard = result.data.publicDashboardByUriKey;
+            expect(dashboard.public_manifest).not.toBeNull();
+            expect(dashboard.private_manifest).toBeNull();
+            expect(dashboard.owner).toBeNull();
+            expect(dashboard.created_at).toBeNull();
+          }
+        }
       });
 
       it('should list publicDashboards', async () => {
@@ -1214,6 +1349,161 @@ describe('PublicDashboard resolver', () => {
           expect(belgique).toBeDefined();
         });
 
+        it('should not expose enrichment connectors, files and jobs through API: SCO List', async () => {
+          const enrichmentConnectorId = '5d3c8a4e-3b1f-4f63-9c1e-2a7f0d6b8e41';
+          const pushToConnector = vi.spyOn(rabbitmq, 'pushToConnector').mockResolvedValue(true);
+          let fileId;
+          let workId;
+          let externalReferenceId;
+          let importWorkId;
+          await queryAsAdmin({
+            query: gql`
+              mutation RegisterConnector($input: RegisterConnectorInput) {
+                registerConnector(input: $input) { id }
+              }
+            `,
+            variables: { input: { id: enrichmentConnectorId, name: 'Public dashboard enrichment', type: 'INTERNAL_ENRICHMENT', scope: 'Administrative-Area', auto: false, only_contextual: false } },
+          });
+          try {
+            const upload = await createUploadFromTestDataFile('file-storage-helper-test.txt', 'public-dashboard-import.txt', 'text/plain');
+            const { data: importData } = await queryAsAdmin({
+              query: gql`
+                mutation AreaImportPush($id: ID!, $file: Upload!) {
+                  stixCoreObjectEdit(id: $id) { importPush(file: $file, noTriggerImport: true) { id } }
+                }
+              `,
+              variables: { id: franceId, file: upload },
+            });
+            fileId = importData.stixCoreObjectEdit.importPush.id;
+            const { data: enrichmentData } = await queryAsAdmin({
+              query: gql`
+                mutation AreaAskEnrichment($id: ID!, $connectorId: ID!) {
+                  stixCoreObjectEdit(id: $id) { askEnrichment(connectorId: $connectorId) { id } }
+                }
+              `,
+              variables: { id: franceId, connectorId: enrichmentConnectorId },
+            });
+            workId = enrichmentData.stixCoreObjectEdit.askEnrichment.id;
+            const externalReference = await createEntity(
+              testContext,
+              ADMIN_USER,
+              { source_name: 'public-dashboard-import.txt', url: `/storage/get/${fileId}`, fileId },
+              ENTITY_TYPE_EXTERNAL_REFERENCE,
+            );
+            externalReferenceId = externalReference.id;
+            await externalReferenceAddRelation(testContext, ADMIN_USER, externalReferenceId, { fromId: franceId, relationship_type: 'external-reference' });
+            const enrichmentConnector = await loadConnector(testContext, ADMIN_USER, enrichmentConnectorId);
+            const importWork = await createWork(testContext, ADMIN_USER, enrichmentConnector, 'Public dashboard import', fileId);
+            importWorkId = importWork.id;
+
+            const { data: privateData } = await queryAsAdmin({
+              query: gql`
+                query AreaConnectorsFilesAndJobs($id: String!) {
+                  administrativeArea(id: $id) {
+                    connectors { id }
+                    importFiles { edges { node { id } } }
+                    jobs { id connector { id } }
+                    externalReferences { edges { node { id importFiles { edges { node { id works { id connector { id } } } } } } } }
+                  }
+                }
+              `,
+              variables: { id: franceId },
+            });
+            expect(privateData.administrativeArea.connectors.map((c) => c.id)).toContain(enrichmentConnectorId);
+            expect(privateData.administrativeArea.importFiles.edges.map((e) => e.node.id)).toContain(fileId);
+            expect(privateData.administrativeArea.jobs.map((j) => j.id)).toContain(workId);
+            const privateReference = privateData.administrativeArea.externalReferences.edges.find((e) => e.node.id === externalReferenceId);
+            const privateReferenceFile = privateReference.node.importFiles.edges.find((e) => e.node.id === fileId);
+            const privateImportWork = privateReferenceFile.node.works.find((w) => w.id === importWorkId);
+            expect(privateImportWork.connector.id).toEqual(enrichmentConnectorId);
+
+            const { data } = await queryAsAdmin({
+              query: gql`
+                query PublicStixCoreObjectsConnectorsFilesAndJobs($uriKey: String!, $widgetId: String!) {
+                  publicStixCoreObjects(uriKey: $uriKey, widgetId: $widgetId) {
+                    edges {
+                      node {
+                        id
+                        ... on StixCoreObject {
+                          connectors { id }
+                          importFiles { edges { node { id } } }
+                          pendingFiles { edges { node { id } } }
+                          exportFiles { edges { node { id } } }
+                          jobs {
+                            id
+                            connector {
+                              id
+                              connector_state
+                              manager_contract_configuration { key value }
+                              manager_connector_logs
+                            }
+                          }
+                          externalReferences {
+                            edges {
+                              node {
+                                id
+                                importFiles {
+                                  edges {
+                                    node {
+                                      id
+                                      works {
+                                        id
+                                        connector {
+                                          id
+                                          connector_state
+                                          manager_contract_configuration { key value }
+                                          manager_connector_logs
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              `,
+              variables: { uriKey: publicDashboardUriKey, widgetId: 'bec879df-4da2-46c0-994a-e795c1b3a649' },
+            });
+            expect(data.publicStixCoreObjects.edges.map((e) => e.node.id)).toContain(franceId);
+            data.publicStixCoreObjects.edges.forEach(({ node }) => {
+              expect(node.connectors).toEqual([]);
+              expect(node.importFiles.edges).toEqual([]);
+              expect(node.pendingFiles.edges).toEqual([]);
+              expect(node.exportFiles.edges).toEqual([]);
+              expect(node.jobs).toEqual([]);
+            });
+            const publicFrance = data.publicStixCoreObjects.edges.find((e) => e.node.id === franceId);
+            const publicReference = publicFrance.node.externalReferences.edges.find((e) => e.node.id === externalReferenceId);
+            expect(publicReference.node.importFiles.edges).toEqual([]);
+          } finally {
+            pushToConnector.mockRestore();
+            if (workId) {
+              await deleteWork(testContext, ADMIN_USER, workId);
+            }
+            if (importWorkId) {
+              await deleteWork(testContext, ADMIN_USER, importWorkId);
+            }
+            if (externalReferenceId) {
+              await deleteElementById(testContext, ADMIN_USER, externalReferenceId, ENTITY_TYPE_EXTERNAL_REFERENCE);
+            }
+            if (fileId) {
+              await queryAsAdmin({
+                query: gql`mutation AreaImportDelete($fileName: String) { deleteImport(fileName: $fileName) }`,
+                variables: { fileName: fileId },
+              });
+            }
+            await queryAsAdmin({
+              query: gql`mutation ConnectorDelete($id: ID!) { deleteConnector(id: $id) }`,
+              variables: { id: enrichmentConnectorId },
+            });
+          }
+        });
+
         it('should return the data for API: SCR List', async () => {
           const API_SCR_LIST_QUERY = gql`
             query PublicStixRelationships(
@@ -1277,6 +1567,13 @@ describe('PublicDashboard resolver', () => {
         });
         expect(queryResult).not.toBeNull();
         expect(queryResult.data.publicDashboards.edges.length).toEqual(0);
+
+        // Anonymous callers get nothing once deleted
+        const anonymousResult = await queryAsAnonymous({
+          query: READ_URI_KEY_QUERY,
+          variables: { uri_key: publicDashboardUriKey },
+        });
+        expect(anonymousResult.data.publicDashboardByUriKey).toBeNull();
       });
     });
 
@@ -1899,10 +2196,34 @@ describe('Public dashboards and dashboard variables', () => {
     await queryAsAdmin({ query: UPDATE_PRIVATE_DASHBOARD_QUERY, variables: { id: dashboardId, input: { key: 'manifest', value: toB64(manifest) } } });
     return dashboardId;
   };
-  const publish = (dashboardId, uriKey) => queryAsAdmin({
+  const publish = (dashboardId, uriKey, extraInput = {}) => queryAsAdmin({
     query: CREATE_QUERY,
-    variables: { input: { name: uriKey, uri_key: uriKey, dashboard_id: dashboardId, enabled: true } },
+    variables: { input: { name: uriKey, uri_key: uriKey, dashboard_id: dashboardId, enabled: true, ...extraInput } },
   });
+  const READ_MANIFESTS_QUERY = gql`
+    query PublicDashboardTestManifests($id: String!) {
+      publicDashboard(id: $id) {
+        id
+        public_manifest
+        private_manifest
+      }
+    }
+  `;
+  const readManifests = async (publicDashboardId) => {
+    const read = await queryAsAdmin({ query: READ_MANIFESTS_QUERY, variables: { id: publicDashboardId } });
+    return { publicManifest: fromB64(read.data.publicDashboard.public_manifest), privateManifest: fromB64(read.data.publicDashboard.private_manifest) };
+  };
+  const publishedValues = (privateManifest) => privateManifest.widgets['variable-widget'].dataSelection[0].filters.filters[0].values;
+  const readVariableId = async (dashboardId) => {
+    const read = await queryAsAdmin({ query: READ_DASHBOARD_MANIFEST_QUERY, variables: { id: dashboardId } });
+    return fromB64(read.data.workspace.manifest).variables[0].id;
+  };
+  const publishAndRead = async (dashboardId, uriKey, extraInput) => {
+    const published = await publish(dashboardId, uriKey, extraInput);
+    expect(published.errors).toBeUndefined();
+    extraPublicDashboardIds.push(published.data.publicDashboardAdd.id);
+    return readManifests(published.data.publicDashboardAdd.id);
+  };
 
   afterAll(async () => {
     for (let i = 0; i < extraPublicDashboardIds.length; i += 1) {
@@ -1938,6 +2259,69 @@ describe('Public dashboards and dashboard variables', () => {
     const privateManifest = fromB64(read.data.publicDashboard.private_manifest);
     expect(privateManifest.variables).toBeUndefined();
     expect(privateManifest.presets).toBeUndefined();
+  });
+
+  it('should never write the viewer switches of the dashboard in the public manifest', async () => {
+    const dashboardId = await createDashboardWithVariableWidget('Dashboard viewer switches', 'eq', true);
+    const read = await queryAsAdmin({ query: READ_DASHBOARD_MANIFEST_QUERY, variables: { id: dashboardId } });
+    const switches = { allowViewersToEditTimeFilters: true, allowViewersToChangeVariables: false, allowViewersToSwitchPresets: true };
+    const manifest = { ...fromB64(read.data.workspace.manifest), config: { relativeDate: 'days-7', ...switches } };
+    await queryAsAdmin({ query: UPDATE_PRIVATE_DASHBOARD_QUERY, variables: { id: dashboardId, input: { key: 'manifest', value: toB64(manifest) } } });
+    const { publicManifest } = await publishAndRead(dashboardId, 'public-dashboard-viewer-switches');
+    expect(publicManifest.config.relativeDate).toEqual('days-7');
+    Object.keys(switches).forEach((key) => expect(publicManifest.config).not.toHaveProperty(key));
+  });
+
+  it('should freeze the provided variable values in the private manifest', async () => {
+    const dashboardId = await createDashboardWithVariableWidget('Dashboard variables provided', 'eq', true);
+    const variableId = await readVariableId(dashboardId);
+    const { privateManifest } = await publishAndRead(dashboardId, 'public-dashboard-variables-provided', { variable_values: [{ variable_id: variableId, value: 'Report' }] });
+    expect(publishedValues(privateManifest)).toEqual(['Report']);
+    expect(JSON.stringify(privateManifest)).not.toContain('$var:');
+  });
+
+  it('should publish one dashboard twice with two different values', async () => {
+    const dashboardId = await createDashboardWithVariableWidget('Dashboard variables twice', 'eq', true);
+    const variableId = await readVariableId(dashboardId);
+    const first = await publishAndRead(dashboardId, 'public-dashboard-variables-first', { variable_values: [{ variable_id: variableId, value: 'Malware' }] });
+    const second = await publishAndRead(dashboardId, 'public-dashboard-variables-second', { variable_values: [{ variable_id: variableId, value: 'Report' }] });
+    expect(publishedValues(first.privateManifest)).toEqual(['Malware']);
+    expect(publishedValues(second.privateManifest)).toEqual(['Report']);
+  });
+
+  it('should refuse an unknown variable or an invalid value', async () => {
+    const dashboardId = await createDashboardWithVariableWidget('Dashboard variables refused', 'eq', true);
+    const variableId = await readVariableId(dashboardId);
+    const unknown = await publish(dashboardId, 'public-dashboard-variables-unknown', { variable_values: [{ variable_id: ORPHAN_VARIABLE_ID, value: 'Report' }] });
+    if (unknown.data?.publicDashboardAdd) extraPublicDashboardIds.push(unknown.data.publicDashboardAdd.id);
+    expect(unknown.errors?.[0].message).toEqual('Unknown dashboard variable');
+    const invalid = await publish(dashboardId, 'public-dashboard-variables-invalid', { variable_values: [{ variable_id: variableId, value: `$var:${variableId}` }] });
+    if (invalid.data?.publicDashboardAdd) extraPublicDashboardIds.push(invalid.data.publicDashboardAdd.id);
+    expect(invalid.errors?.[0].message).toEqual('Invalid dashboard variable value');
+  });
+
+  it('should write the provided time range in both manifests', async () => {
+    const dashboardId = await createDashboardWithVariableWidget('Dashboard variables time range', 'eq', true);
+    const { publicManifest, privateManifest } = await publishAndRead(dashboardId, 'public-dashboard-variables-time-range', {
+      time_range: { relative_date: 'days-7', start_date: '2026-01-01T00:00:00+01:00', end_date: null },
+      time_zone: 'Europe/Paris',
+    });
+    const expected = expect.objectContaining({ relativeDate: 'days-7', startDate: null, endDate: null });
+    expect(publicManifest.config).toEqual(expected);
+    expect(privateManifest.config).toEqual(expected);
+  });
+
+  it('should refuse an unsupported time zone rather than counting the dates in UTC', async () => {
+    const dashboardId = await createDashboardWithVariableWidget('Dashboard variables time zone', 'eq', true);
+    // Without a date variable the zone is never used: it is not checked
+    const accepted = await publish(dashboardId, 'public-dashboard-variables-time-zone-unused', { time_zone: 'Mars/Olympus' });
+    expect(accepted.errors).toBeUndefined();
+    extraPublicDashboardIds.push(accepted.data.publicDashboardAdd.id);
+    const upsert = await queryAsAdmin({ query: UPSERT_VARIABLE_QUERY, variables: { id: dashboardId, input: { name: 'Since', type: 'date', defaultValue: '2026-01-01' } } });
+    expect(upsert.errors).toBeUndefined();
+    const refused = await publish(dashboardId, 'public-dashboard-variables-time-zone', { time_zone: 'Mars/Olympus' });
+    if (refused.data?.publicDashboardAdd) extraPublicDashboardIds.push(refused.data.publicDashboardAdd.id);
+    expect(refused.errors?.[0].message).toEqual('Invalid public dashboard time zone');
   });
 
   it.each(['eq', 'not_eq'])('should refuse to publish a widget using a variable without value (%s)', async (operator) => {

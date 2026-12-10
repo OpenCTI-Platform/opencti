@@ -176,6 +176,8 @@ class Vocabulary:
         :type modified: str
         :param aliases: (optional) list of aliases
         :type aliases: list
+        :param parent_name: (optional) the name of the parent entry, in the parent category
+        :type parent_name: str
         :param x_opencti_stix_ids: (optional) list of additional STIX IDs
         :type x_opencti_stix_ids: list
         :param update: (optional) whether to update if exists (default: False)
@@ -190,6 +192,7 @@ class Vocabulary:
         created = kwargs.get("created", None)
         modified = kwargs.get("modified", None)
         aliases = kwargs.get("aliases", None)
+        parent_name = kwargs.get("parent_name", None)
         x_opencti_stix_ids = kwargs.get("x_opencti_stix_ids", None)
         update = kwargs.get("update", False)
 
@@ -208,22 +211,21 @@ class Vocabulary:
                 }
             """
             )
-            result = self.opencti.query(
-                query,
-                {
-                    "input": {
-                        "stix_id": stix_id,
-                        "x_opencti_stix_ids": x_opencti_stix_ids,
-                        "name": name,
-                        "description": description,
-                        "category": category,
-                        "created": created,
-                        "modified": modified,
-                        "aliases": aliases,
-                        "update": update,
-                    }
-                },
-            )
+            input_variables = {
+                "stix_id": stix_id,
+                "x_opencti_stix_ids": x_opencti_stix_ids,
+                "name": name,
+                "description": description,
+                "category": category,
+                "created": created,
+                "modified": modified,
+                "aliases": aliases,
+                "update": update,
+            }
+            # Sent only when set: a platform older than parent_name has no such input field
+            if parent_name is not None:
+                input_variables["parent_name"] = parent_name
+            result = self.opencti.query(query, {"input": input_variables})
             return result["data"]["vocabularyAdd"]
         else:
             self.opencti.app_logger.error(
@@ -246,13 +248,39 @@ class Vocabulary:
         :rtype: dict or None
         """
         value = kwargs.get("name", None)
-        vocab = self.read(
-            filters={
+        category = kwargs.get("category", None)
+        if category is None:
+            lookup = {
                 "mode": "and",
                 "filters": [{"key": "name", "values": [value]}],
                 "filterGroups": [],
             }
-        )
+        else:
+            # A name can exist in several categories (e.g. malware-analysis is a
+            # grouping context by default): look it up in the requested one only,
+            # as a name or as an alias of an entry (critical is an alias of
+            # integrity_level_ov/system), so an existing entry is never re-added.
+            lookup = {
+                "mode": "and",
+                "filters": [{"key": "category", "values": [category]}],
+                "filterGroups": [
+                    {
+                        "mode": "or",
+                        "filters": [
+                            {"key": "name", "values": [value]},
+                            {"key": "alias", "values": [value]},
+                        ],
+                        "filterGroups": [],
+                    }
+                ],
+            }
+        vocab = self.read(filters=lookup)
+        if (
+            vocab is not None
+            and category is not None
+            and (vocab.get("category") or {}).get("key") != category
+        ):
+            vocab = None
         if vocab is None:
             try:
                 return self.create(**kwargs)

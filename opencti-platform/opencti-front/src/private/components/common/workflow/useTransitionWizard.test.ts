@@ -58,10 +58,7 @@ vi.mock('../../drafts/useSwitchDraft', () => ({
   default: () => ({ exitDraft: mockExitDraft }),
 }));
 
-vi.mock('../../../../utils/hooks/useGranted', () => ({
-  default: () => false,
-  KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS: 'KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS',
-}));
+vi.mock('./useCanBypassMandatoryFields', () => ({ default: () => false }));
 
 vi.mock('../form/OpenVocabField', () => ({ default: () => null }));
 vi.mock('../../../../components/i18n', () => ({
@@ -145,6 +142,22 @@ describe('useTransitionWizard consolidated submission', () => {
     expect(mockCommit).toHaveBeenCalledTimes(2);
   });
 
+  it('reports a business failure and a transport error to onFailed, never a success', async () => {
+    const onCompleted = vi.fn();
+    const onFailed = vi.fn();
+    const { result } = renderHook(() => useTransitionWizard({ entityId: 'entity-1', onCompleted, onFailed }));
+    act(() => result.current.handleTransition('approve', []));
+    await act(async () => mockCommit.mock.calls[0][0].onCompleted({ triggerWorkflowEvent: { success: false, reason: 'Denied' } }));
+    expect(onFailed).toHaveBeenCalledOnce();
+    act(() => result.current.handleTransition('approve', []));
+    await act(async () => mockCommit.mock.calls[1][0].onError(new Error('Network unavailable')));
+    expect(onFailed).toHaveBeenCalledTimes(2);
+    act(() => result.current.handleTransition('approve', []));
+    await act(async () => mockCommit.mock.calls[2][0].onCompleted({ triggerWorkflowEvent: { success: true, executionStatus: 'completed' } }));
+    expect(onFailed).toHaveBeenCalledTimes(2);
+    expect(onCompleted).toHaveBeenCalledOnce();
+  });
+
   it('never opens draft validation or exits a draft for a generic entity', () => {
     const { result } = renderWizard('entity-1');
     act(() => result.current.handleTransition('approve', ['validateDraft']));
@@ -217,6 +230,17 @@ describe('useTransitionWizard – handleTransition', () => {
     });
 
     expect(result.current.wizard?.commentMode).toBe(CommentMode.required);
+  });
+
+  it('opens the form to confirm a transition whose effect must be stated', () => {
+    const { result } = renderWizard();
+
+    act(() => {
+      result.current.handleTransition('Accept', [], null, false, false, null, true);
+    });
+
+    expect(result.current.wizard?.event).toBe('Accept');
+    expect(mockCommit).not.toHaveBeenCalled();
   });
 
   it('requires confirmation when draft actions include validateDraft', () => {

@@ -11,6 +11,8 @@ interface LoginContextData {
   // Set when the refusal has its own message, such as a recently used password
   changePasswordErrorCode?: string;
   mfaInError?: boolean;
+  // Set when the MFA code is refused because the local authentication lockout has locked the account
+  mfaLockMessage?: string;
   pwdChanged?: boolean;
 };
 
@@ -23,8 +25,12 @@ type ContextValue = LoginContextData & {
 
 const LoginContext = createContext<ContextValue>(undefined);
 
-export const LoginContextProvider = ({ children }: PropsWithChildren) => {
-  const [data, setData] = useState<LoginContextData>({ email: '' });
+type LoginContextProviderProps = PropsWithChildren<{
+  initialValues?: Partial<LoginContextData>;
+}>;
+
+export const LoginContextProvider = ({ children, initialValues }: LoginContextProviderProps) => {
+  const [data, setData] = useState<LoginContextData>({ email: '', ...initialValues });
 
   const setValue = <K extends keyof LoginContextData>(
     key: K,

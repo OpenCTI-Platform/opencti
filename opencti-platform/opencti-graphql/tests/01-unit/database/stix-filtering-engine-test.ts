@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as engine from '../../../src/utils/filtering/boolean-logic-engine';
 import type { Filter, FilterGroup } from '../../../src/generated/graphql';
@@ -293,6 +293,162 @@ describe('Filter Boolean logic engine ', () => {
       expect(engine.testDateFilter({ mode: FilterMode.And, operator: FilterOperator.Nil, values: [] }, d1)).toEqual(false);
       expect(engine.testDateFilter({ mode: FilterMode.And, operator: FilterOperator.NotNil, values: [] }, null)).toEqual(false);
       expect(engine.testDateFilter({ mode: FilterMode.Or, operator: FilterOperator.NotNil, values: ['should', 'not', 'matter'] }, d1)).toEqual(true);
+    });
+
+    it('tests nil/notNil and eq/notEq nothing on an absent value (undefined)', () => {
+      // a custom field without value is absent from the stix, so its value is undefined, not null
+      expect(engine.testDateFilter({ mode: FilterMode.Or, operator: FilterOperator.Nil, values: [] }, undefined)).toEqual(true);
+      expect(engine.testDateFilter({ mode: FilterMode.Or, operator: FilterOperator.NotNil, values: [] }, undefined)).toEqual(false);
+      expect(engine.testDateFilter({ mode: FilterMode.Or, operator: FilterOperator.Eq, values: [] }, undefined)).toEqual(true);
+      expect(engine.testDateFilter({ mode: FilterMode.Or, operator: FilterOperator.NotEq, values: [] }, undefined)).toEqual(false);
+    });
+  });
+
+  describe('testDateFilter with relative dates and within', () => {
+    // now is a Monday, 10:00 UTC
+    const NOW = '2026-12-07T10:00:00.000Z';
+    beforeEach(() => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date(NOW));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const test = (operator: FilterOperator, values: string[], candidate: string | null | undefined, mode = FilterMode.Or) => {
+      return engine.testDateFilter({ mode, operator, values }, candidate);
+    };
+
+    it('compares to now', () => {
+      expect(test(FilterOperator.Lte, ['now'], '2026-12-07T09:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Lte, ['now'], '2026-12-08T09:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Gt, ['now'], '2026-12-08T09:00:00.000Z')).toEqual(true);
+    });
+
+    it('compares to a date in the past (now-)', () => {
+      expect(test(FilterOperator.Gt, ['now-7d'], '2026-12-05T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-7d'], '2026-11-25T00:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Gt, ['now-7d'], '2026-12-05T00:00:00.000Z', FilterMode.And)).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-7d'], '2026-11-25T00:00:00.000Z', FilterMode.And)).toEqual(false);
+      expect(test(FilterOperator.Lt, ['now-7d'], '2026-11-25T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Lt, ['now-7d'], '2026-12-05T00:00:00.000Z')).toEqual(false);
+    });
+
+    it('compares to a date in the future (now+)', () => {
+      expect(test(FilterOperator.Lt, ['now+1d'], '2026-12-08T09:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Lt, ['now+1d'], '2026-12-08T11:00:00.000Z')).toEqual(false);
+    });
+
+    it('supports every date math unit, minutes (m) being different from months (M)', () => {
+      expect(test(FilterOperator.Gt, ['now-30s'], '2026-12-07T09:59:45.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-30s'], '2026-12-07T09:59:15.000Z')).toEqual(false);
+      expect(test(FilterOperator.Gt, ['now-30m'], '2026-12-07T09:45:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-30m'], '2026-12-07T09:15:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Gt, ['now-2h'], '2026-12-07T08:30:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-2h'], '2026-12-07T07:30:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Gt, ['now-2H'], '2026-12-07T08:30:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-2H'], '2026-12-07T07:30:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Gt, ['now-1w'], '2026-12-01T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-1w'], '2026-11-30T00:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Gt, ['now-1M'], '2026-11-10T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-1M'], '2026-11-06T00:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Gt, ['now-1y'], '2026-01-01T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-1y'], '2025-12-01T00:00:00.000Z')).toEqual(false);
+    });
+
+    it('rounds relative dates like Elasticsearch: down for gte and lt, up for gt and lte', () => {
+      // now-1d/d is yesterday, from 2026-12-06T00:00:00.000Z to 2026-12-06T23:59:59.999Z
+      expect(test(FilterOperator.Gte, ['now-1d/d'], '2026-12-06T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gte, ['now-1d/d'], '2026-12-05T23:59:59.999Z')).toEqual(false);
+      expect(test(FilterOperator.Gt, ['now-1d/d'], '2026-12-07T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gt, ['now-1d/d'], '2026-12-06T12:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Lt, ['now-1d/d'], '2026-12-05T23:59:59.999Z')).toEqual(true);
+      expect(test(FilterOperator.Lt, ['now-1d/d'], '2026-12-06T00:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Lte, ['now-1d/d'], '2026-12-06T23:59:59.999Z')).toEqual(true);
+      expect(test(FilterOperator.Lte, ['now-1d/d'], '2026-12-07T00:00:00.000Z')).toEqual(false);
+    });
+
+    it('rounds weeks like Elasticsearch: a week starts on Monday', () => {
+      // now-1w/w is the week starting on Monday 2026-11-30
+      expect(test(FilterOperator.Gte, ['now-1w/w'], '2026-11-30T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Gte, ['now-1w/w'], '2026-11-29T12:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Lte, ['now-1w/w'], '2026-12-06T23:59:59.999Z')).toEqual(true);
+      expect(test(FilterOperator.Lte, ['now-1w/w'], '2026-12-07T00:00:00.000Z')).toEqual(false);
+    });
+
+    it('rounds relative dates in UTC, whatever the server time zone', () => {
+      const previousTimeZone = process.env.TZ;
+      process.env.TZ = 'Pacific/Kiritimati'; // UTC+14: the local day is already 2026-12-08
+      try {
+        expect(test(FilterOperator.Gte, ['now-1d/d'], '2026-12-06T00:00:00.000Z')).toEqual(true);
+        expect(test(FilterOperator.Gte, ['now-1d/d'], '2026-12-05T23:59:59.999Z')).toEqual(false);
+      } finally {
+        process.env.TZ = previousTimeZone;
+      }
+    });
+
+    it('tests within with absolute dates, bounds included', () => {
+      const values = ['2026-01-01T00:00:00.000Z', '2026-02-01T00:00:00.000Z'];
+      expect(test(FilterOperator.Within, values, '2026-01-15T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Within, values, '2026-01-01T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Within, values, '2026-02-01T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Within, values, '2025-12-31T23:59:59.999Z')).toEqual(false);
+      expect(test(FilterOperator.Within, values, '2026-02-01T00:00:00.001Z')).toEqual(false);
+    });
+
+    it('tests within with relative dates', () => {
+      const values = ['now-7d', 'now'];
+      expect(test(FilterOperator.Within, values, '2026-12-05T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Within, values, '2026-11-25T00:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Within, values, '2026-12-08T00:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Within, values, '2026-12-05T00:00:00.000Z', FilterMode.And)).toEqual(true);
+    });
+
+    it('rounds the within bounds like Elasticsearch: the start down, the end up', () => {
+      // [now-1d/d, now-1d/d] is the whole day of yesterday
+      const values = ['now-1d/d', 'now-1d/d'];
+      expect(test(FilterOperator.Within, values, '2026-12-06T00:00:00.000Z')).toEqual(true);
+      expect(test(FilterOperator.Within, values, '2026-12-06T23:59:59.999Z')).toEqual(true);
+      expect(test(FilterOperator.Within, values, '2026-12-05T23:59:59.999Z')).toEqual(false);
+      expect(test(FilterOperator.Within, values, '2026-12-07T00:00:00.000Z')).toEqual(false);
+    });
+
+    it('never matches within without exactly 2 valid values or without value to compare', () => {
+      expect(test(FilterOperator.Within, ['now-7d'], '2026-12-05T00:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Within, ['now-7d', 'not a date'], '2026-12-05T00:00:00.000Z')).toEqual(false);
+      expect(test(FilterOperator.Within, ['now-7d', 'now'], null)).toEqual(false);
+      expect(test(FilterOperator.Within, ['now-7d', 'now'], undefined)).toEqual(false);
+    });
+  });
+
+  describe('testDateFilter with has_changed / not_has_changed', () => {
+    const date = '2026-12-07T00:00:00.000Z';
+    const filterKey = 'x_opencti_cf_review_date';
+    const updateContext = (changedAttributes: string[]) => ({ filterKey, eventContext: { changedAttributes } });
+    const creationContext = { filterKey, eventContext: { changedAttributes: [], isCreation: true } };
+    const test = (operator: FilterOperator, candidate: string | null | undefined, changeContext?: any) => {
+      return engine.testDateFilter({ mode: FilterMode.Or, operator, values: [] }, candidate, changeContext);
+    };
+
+    it('tests an update event', () => {
+      expect(test(FilterOperator.HasChanged, date, updateContext([filterKey]))).toEqual(true);
+      expect(test(FilterOperator.NotHasChanged, date, updateContext([filterKey]))).toEqual(false);
+      expect(test(FilterOperator.HasChanged, date, updateContext(['description']))).toEqual(false);
+      expect(test(FilterOperator.NotHasChanged, date, updateContext(['description']))).toEqual(true);
+      // the value has been removed
+      expect(test(FilterOperator.HasChanged, undefined, updateContext([filterKey]))).toEqual(true);
+    });
+
+    it('tests a creation event: the value has changed if it is set', () => {
+      expect(test(FilterOperator.HasChanged, date, creationContext)).toEqual(true);
+      expect(test(FilterOperator.NotHasChanged, date, creationContext)).toEqual(false);
+      expect(test(FilterOperator.HasChanged, undefined, creationContext)).toEqual(false);
+      expect(test(FilterOperator.NotHasChanged, undefined, creationContext)).toEqual(true);
+    });
+
+    it('tests without event context: nothing has changed', () => {
+      expect(test(FilterOperator.HasChanged, date)).toEqual(false);
+      expect(test(FilterOperator.NotHasChanged, date)).toEqual(true);
     });
   });
 

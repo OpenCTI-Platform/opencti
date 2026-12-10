@@ -997,3 +997,285 @@ def test_extract_embedded_relationships_dates_external_reference_reports(
         "Example Labs feed": "1970-01-01T00:00:01Z",
     }
     assert len(embedded["reports"]) == 2
+
+
+STAGED_SYNC_FILE = {
+    "name": "big.pdf",
+    "uri": "/storage/get/import/Report/remote-id/big.pdf",
+    "version": "2026-10-29T10:00:00.000Z",
+    "mime_type": "application/pdf",
+    "object_marking_refs": ["marking-definition--1"],
+    "no_trigger_import": True,
+    "x_opencti_storage_key": "sync/inflight/sync-id/0123456789abcdef0123456789abcdef/content",
+}
+
+EXPECTED_STAGED_FILE_REF = {
+    "sync_id": "sync-id",
+    "storage_key": "sync/inflight/sync-id/0123456789abcdef0123456789abcdef/content",
+    "name": "big.pdf",
+    "mime_type": "application/pdf",
+    "version": "2026-10-29T10:00:00.000Z",
+    "file_markings": ["marking-definition--1"],
+    "no_trigger_import": True,
+    "embedded": False,
+}
+
+
+def no_embedded_relationships(stix_object, types=None):
+    return {
+        "created_by": None,
+        "object_marking": None,
+        "object_label": None,
+        "open_vocabs": {},
+        "granted_refs": [],
+        "kill_chain_phases": [],
+        "object_refs": [],
+        "external_references": [],
+        "reports": {},
+        "sample_refs": [],
+    }
+
+
+def capture_queries(stix2: OpenCTIStix2, monkeypatch) -> list:
+    queries = []
+
+    def fake_query(query, variables):
+        queries.append({"query": query, "variables": variables})
+        return {"data": {}}
+
+    monkeypatch.setattr(stix2.opencti, "query", fake_query)
+    return queries
+
+
+def test_import_object_pushes_staged_sync_file_by_reference(
+    opencti_stix2_no_server: OpenCTIStix2, monkeypatch
+):
+    stix2 = opencti_stix2_no_server
+    stix2.opencti.sync_id = "sync-id"
+    monkeypatch.setattr(
+        stix2, "extract_embedded_relationships", no_embedded_relationships
+    )
+    queries = capture_queries(stix2, monkeypatch)
+    captured_extras = {}
+
+    def fake_import_from_stix2(**kwargs):
+        captured_extras.update(kwargs["extras"])
+        return {"id": "report-internal-id", "entity_type": "Report"}
+
+    monkeypatch.setattr(
+        stix2.opencti.report, "import_from_stix2", fake_import_from_stix2
+    )
+    stix_object = {
+        "id": "report--11111111-1111-4111-8111-111111111111",
+        "type": "report",
+        "name": "Report",
+        "x_opencti_files": [
+            {"name": "small.txt", "data": "Zm9v", "mime_type": "text/plain"},
+            STAGED_SYNC_FILE,
+        ],
+    }
+
+    stix2.import_object(stix_object)
+
+    assert [file.name for file in captured_extras["files"]] == ["small.txt"]
+    assert len(queries) == 1
+    assert "stixDomainObjectEdit(id: $id)" in queries[0]["query"]
+    assert "importPushRef(fileRef: $fileRef)" in queries[0]["query"]
+    assert "$fileRef: FileRefInput!" in queries[0]["query"]
+    assert queries[0]["variables"] == {
+        "id": "report-internal-id",
+        "fileRef": EXPECTED_STAGED_FILE_REF,
+    }
+
+
+def test_import_observable_pushes_staged_sync_file_by_reference(
+    opencti_stix2_no_server: OpenCTIStix2, monkeypatch
+):
+    stix2 = opencti_stix2_no_server
+    stix2.opencti.sync_id = "sync-id"
+    monkeypatch.setattr(
+        stix2, "extract_embedded_relationships", no_embedded_relationships
+    )
+    queries = capture_queries(stix2, monkeypatch)
+    captured_kwargs = {}
+
+    def fake_create(**kwargs):
+        captured_kwargs.update(kwargs)
+        return {"id": "observable-internal-id", "entity_type": "IPv4-Addr"}
+
+    monkeypatch.setattr(stix2.opencti.stix_cyber_observable, "create", fake_create)
+    stix_object = {
+        "id": "ipv4-addr--11111111-1111-4111-8111-111111111111",
+        "type": "ipv4-addr",
+        "value": "1.2.3.4",
+        "extensions": {
+            "extension-definition--ea279b3e-5c71-4632-ac08-831c66a786ba": {
+                "files": [STAGED_SYNC_FILE]
+            }
+        },
+    }
+
+    stix2.import_observable(stix_object)
+
+    assert captured_kwargs["files"] is None
+    assert len(queries) == 1
+    assert "stixCyberObservableEdit(id: $id)" in queries[0]["query"]
+    assert "importPushRef(fileRef: $fileRef)" in queries[0]["query"]
+    assert queries[0]["variables"] == {
+        "id": "observable-internal-id",
+        "fileRef": EXPECTED_STAGED_FILE_REF,
+    }
+
+
+def test_import_observable_creates_refs_before_a_refused_staged_sync_file(
+    opencti_stix2_no_server: OpenCTIStix2, monkeypatch
+):
+    stix2 = opencti_stix2_no_server
+    stix2.opencti.sync_id = "sync-id"
+    monkeypatch.setattr(
+        stix2, "extract_embedded_relationships", no_embedded_relationships
+    )
+
+    def refuse_query(*args, **kwargs):
+        raise ValueError("Cannot copy referenced sync file")
+
+    monkeypatch.setattr(stix2.opencti, "query", refuse_query)
+    monkeypatch.setattr(
+        stix2.opencti.stix_cyber_observable,
+        "create",
+        lambda **kwargs: {"id": "observable-internal-id", "entity_type": "IPv4-Addr"},
+    )
+    created_refs = []
+    monkeypatch.setattr(
+        stix2.opencti.stix_nested_ref_relationship,
+        "create",
+        lambda **kwargs: created_refs.append(kwargs),
+    )
+    stix_object = {
+        "id": "ipv4-addr--11111111-1111-4111-8111-111111111111",
+        "type": "ipv4-addr",
+        "value": "1.2.3.4",
+        "resolves_to_refs": ["mac-addr--22222222-2222-4222-8222-222222222222"],
+        "extensions": {
+            "extension-definition--ea279b3e-5c71-4632-ac08-831c66a786ba": {
+                "files": [STAGED_SYNC_FILE]
+            }
+        },
+    }
+
+    with pytest.raises(ValueError):
+        stix2.import_observable(stix_object)
+
+    assert created_refs == [
+        {
+            "fromId": "observable-internal-id",
+            "toId": "mac-addr--22222222-2222-4222-8222-222222222222",
+            "relationship_type": "resolves-to",
+        }
+    ]
+
+
+SECOND_STAGED_SYNC_FILE = {
+    **STAGED_SYNC_FILE,
+    "name": "other.pdf",
+    "x_opencti_storage_key": "sync/inflight/sync-id/fedcba9876543210fedcba9876543210/content",
+}
+
+FUNCTIONAL_REFUSAL = ValueError(
+    {"name": "FUNCTIONAL_ERROR", "error_message": "Cannot copy referenced sync file"}
+)
+
+LOCK_FAILURE = ValueError(
+    {
+        "name": "LOCK_ERROR",
+        "error_message": "Execution timeout, too many concurrent call",
+    }
+)
+
+
+def import_report_with_failing_first_staged_file(
+    stix2: OpenCTIStix2, monkeypatch, first_error: ValueError
+) -> list:
+    stix2.opencti.sync_id = "sync-id"
+    monkeypatch.setattr(
+        stix2, "extract_embedded_relationships", no_embedded_relationships
+    )
+    monkeypatch.setattr(
+        stix2.opencti.report,
+        "import_from_stix2",
+        lambda **kwargs: {"id": "report-internal-id", "entity_type": "Report"},
+    )
+    storage_keys = []
+
+    def fail_first_query(query, variables):
+        storage_keys.append(variables["fileRef"]["storage_key"])
+        if len(storage_keys) == 1:
+            raise first_error
+        return {"data": {}}
+
+    monkeypatch.setattr(stix2.opencti, "query", fail_first_query)
+    stix_object = {
+        "id": "report--11111111-1111-4111-8111-111111111111",
+        "type": "report",
+        "name": "Report",
+        "x_opencti_files": [STAGED_SYNC_FILE, SECOND_STAGED_SYNC_FILE],
+    }
+    with pytest.raises(ValueError) as raised:
+        stix2.import_object(stix_object)
+    assert raised.value is first_error
+    return storage_keys
+
+
+def test_import_object_attaches_later_staged_sync_files_after_a_refusal(
+    opencti_stix2_no_server: OpenCTIStix2, monkeypatch
+):
+    storage_keys = import_report_with_failing_first_staged_file(
+        opencti_stix2_no_server, monkeypatch, FUNCTIONAL_REFUSAL
+    )
+
+    assert storage_keys == [
+        STAGED_SYNC_FILE["x_opencti_storage_key"],
+        SECOND_STAGED_SYNC_FILE["x_opencti_storage_key"],
+    ]
+
+
+def test_import_object_stops_staged_sync_files_on_a_lock_error(
+    opencti_stix2_no_server: OpenCTIStix2, monkeypatch
+):
+    storage_keys = import_report_with_failing_first_staged_file(
+        opencti_stix2_no_server, monkeypatch, LOCK_FAILURE
+    )
+
+    assert storage_keys == [STAGED_SYNC_FILE["x_opencti_storage_key"]]
+
+
+def test_import_object_skips_staged_sync_file_without_sync_id(
+    opencti_stix2_no_server: OpenCTIStix2, monkeypatch, caplog
+):
+    stix2 = opencti_stix2_no_server
+    monkeypatch.setattr(
+        stix2, "extract_embedded_relationships", no_embedded_relationships
+    )
+    queries = capture_queries(stix2, monkeypatch)
+    monkeypatch.setattr(
+        stix2.opencti.report,
+        "import_from_stix2",
+        lambda **kwargs: {"id": "report-internal-id", "entity_type": "Report"},
+    )
+    stix_object = {
+        "id": "report--11111111-1111-4111-8111-111111111111",
+        "type": "report",
+        "name": "Report",
+        "x_opencti_files": [STAGED_SYNC_FILE],
+    }
+
+    stix2.import_object(stix_object)
+
+    assert queries == []
+    assert "sync/inflight" not in caplog.text
+    error_records = [r for r in caplog.records if r.levelname == "ERROR"]
+    assert len(error_records) == 1
+    assert error_records[0].attributes == {
+        "id": "report-internal-id",
+        "files_count": 1,
+    }

@@ -56,9 +56,9 @@ const ConnectorWorksErrorLine: FunctionComponent<ConnectorWorksErrorLineProps> =
         <TableCell>{ftdt(error.rawError.timestamp)}</TableCell>
         <TableCell>
           {error.isParsed && error.parsedError.doc_code ? (
-            <a href={`https://docs.opencti.io/latest/deployment/troubleshooting/#${error.parsedError.doc_code.toLowerCase()}`} target="_blank" rel="noreferrer">{error.parsedError.doc_code}</a>
+            <a href="https://filigran.io/docs/reference/opencti/errors/" target="_blank" rel="noreferrer">{error.parsedError.doc_code}</a>
           ) : (
-            <a href="https://docs.opencti.io/latest/deployment/troubleshooting" target="_blank" rel="noreferrer">{t_i18n('Unknown')}</a>
+            <a href="https://filigran.io/docs/reference/opencti/errors/" target="_blank" rel="noreferrer">{t_i18n('Unknown')}</a>
           )}
         </TableCell>
         <TableCell>{error.isParsed ? error.parsedError.message : error.rawError.message ?? EMPTY_VALUE}</TableCell>

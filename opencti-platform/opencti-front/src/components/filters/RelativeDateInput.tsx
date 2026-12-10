@@ -1,12 +1,13 @@
 import React, { FunctionComponent, useEffect, useRef, useState } from 'react';
 import TextField from '@mui/material/TextField';
 import { IconButton } from '@filigran/design-system';
-import { DateTimePicker } from '@mui/x-date-pickers/DateTimePicker';
+import DateTimePicker from '../common/input/picker/BaseDateTimePicker';
 import { CalendarIcon } from '@mui/x-date-pickers/icons';
 import { Link } from 'react-router';
 import { useFormatter } from '../i18n';
 import { isValidDate, RELATIVE_DATE_REGEX } from '../../utils/String';
 import { isAcceptedFromView } from '../../utils/Time';
+import { isImeComposing } from '../../utils/domEvent';
 import { Filter, handleFilterHelpers } from '../../utils/filters/filtersHelpers-types';
 
 interface RelativeDateInputProps {
@@ -83,7 +84,7 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
       return t_i18n('The value must be a datetime or a relative date expressed in date math. See {link} for more information.', {
         values: {
           link: (
-            <Link target="_blank" to="https://docs.opencti.io/latest/reference/filters/?H=filters#operators">
+            <Link target="_blank" to="https://filigran.io/docs/develop/apis/filters/#operators">
               {t_i18n('our documentation')}
             </Link>
           ),
@@ -192,7 +193,7 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
         }}
         onFocus={() => setIsEditing(true)}
         onKeyDown={(event) => {
-          if (event.key === 'Enter') {
+          if (event.key === 'Enter' && !isImeComposing(event)) {
             handleChangeRangeDateFilter(draft);
           }
         }}

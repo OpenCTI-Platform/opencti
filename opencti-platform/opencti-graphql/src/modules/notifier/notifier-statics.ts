@@ -64,7 +64,7 @@ export interface NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE {
 export const NOTIFIER_CONNECTOR_WEBHOOK_CONFIG: JSONSchemaType<NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE> = {
   type: 'object',
   properties: {
-    verb: { type: 'string', enum: ['GET', 'POST', 'PUT', ' DELETE'] },
+    verb: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE'] },
     url: { type: 'string' },
     template: { type: 'string' },
     params: {
@@ -111,7 +111,11 @@ export const BUILTIN_NOTIFIERS_CONNECTORS: Record<string, NotifierConnector> = {
     built_in: true,
     connector_schema: JSON.stringify(NOTIFIER_CONNECTOR_EMAIL_CONFIG),
     connector_schema_ui: JSON.stringify({
+      // Variable helpers the front registers on the notifier forms (see variableHelperTemplates and variableHelperWidgets):
+      // they show how to insert notification data around the title and the template, and a title placeholder
+      title: { 'ui:FieldTemplate': 'TitleVariableHelper', 'ui:widget': 'TitleVariableInput' },
       template: {
+        'ui:FieldTemplate': 'TemplateVariableHelper',
         'ui:widget': 'textarea',
         'ui:options': {
           rows: 20,

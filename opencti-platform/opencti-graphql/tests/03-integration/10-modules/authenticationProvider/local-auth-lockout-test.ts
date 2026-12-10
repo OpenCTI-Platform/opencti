@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from 'vitest';
 import bcrypt from 'bcryptjs';
 import passport from 'passport';
 import { v4 as uuid } from 'uuid';
@@ -15,6 +15,10 @@ import {
 } from '../../../utils/testQuery';
 import * as conf from '../../../../src/config/conf';
 import * as cache from '../../../../src/database/cache';
+import * as smtp from '../../../../src/database/smtp';
+import * as lockNotification from '../../../../src/domain/local-auth-lockout-notification';
+import { LOCKED_USER_EMAIL_TEMPLATE_INPUT } from '../../../../src/database/locked-user-email-template-input';
+import * as userActionListener from '../../../../src/listener/UserActionListener';
 import { getClientBase, localAuthLockoutKeys, redisRecordLocalAuthAttempt, redisReleaseLocalAuthAttempt, redisSetForgotPasswordOtp } from '../../../../src/database/redis';
 import { patchAttribute } from '../../../../src/database/middleware';
 import { resetCacheForEntity } from '../../../../src/database/cache';
@@ -36,7 +40,13 @@ import {
 import { verifyMfa } from '../../../../src/modules/auth/auth-domain';
 import { AuthType, EnvStrategyType, PROVIDERS } from '../../../../src/modules/authenticationProvider/providers-configuration';
 import { TokenDuration } from '../../../../src/generated/graphql';
-import { ENTITY_TYPE_SETTINGS } from '../../../../src/schema/internalObject';
+import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_SETTINGS } from '../../../../src/schema/internalObject';
+import { buildActivityHistoryElements } from '../../../../src/manager/activityManager';
+import { elIndexElements, elRawDeleteByQuery, elRawGet } from '../../../../src/database/engine';
+import { INDEX_HISTORY, READ_INDEX_HISTORY } from '../../../../src/database/utils';
+import { EVENT_ACTIVITY_VERSION } from '../../../../src/database/stream/stream-utils';
+import { SYSTEM_USER } from '../../../../src/utils/access';
+import type { ActivityStreamEvent, SseEvent } from '../../../../src/types/event';
 import { ENTITY_TYPE_USER } from '../../../../src/modules/user/user-types';
 import { hashSHA256 } from '../../../../src/utils/hash';
 import { normalizeEmail } from '../../../../src/utils/email';
@@ -89,11 +99,15 @@ const ALL_EMAILS = [
 const keysOf = (email: string) => localAuthLockoutKeys(hashSHA256(normalizeEmail(email)));
 const resetLockout = (email: string) => {
   const keys = keysOf(email);
-  return getClientBase().del(keys.failures, keys.lock);
+  return getClientBase().del(keys.failures, keys.lock, keys.emailed);
 };
 // Redis TTLs cannot be faked, so expirations are simulated by deleting the keys.
-// The failures expire with the temporary lock, with or without a window, so that the count starts over once the lock is lifted
-const expireLock = resetLockout;
+// The failures expire with the temporary lock, with or without a window, so that the count starts over once the lock is lifted.
+// The cooldown of the lock email outlives the lock
+const expireLock = (email: string) => {
+  const keys = keysOf(email);
+  return getClientBase().del(keys.failures, keys.lock);
+};
 const expireWindow = (email: string) => getClientBase().del(keysOf(email).failures);
 const lockRemainingMs = (email: string) => getClientBase().pttl(keysOf(email).lock);
 const failuresOf = async (email: string) => Number(await getClientBase().hget(keysOf(email).failures, 'count') ?? 0);
@@ -185,6 +199,7 @@ describe('Local authentication lockout', () => {
   let mfaSecret: string;
   let apiUserId: string;
   let apiUserToken: string;
+  let sendEmails: MockInstance<typeof lockNotification.sendLocalAuthLockEmails>;
 
   beforeAll(async () => {
     for (const { email, password } of [LOCKOUT_USER, INACTIVE_USER, EXPIRED_USER, MFA_USER]) {
@@ -217,9 +232,15 @@ describe('Local authentication lockout', () => {
 
   beforeEach(async () => {
     await setLockoutPolicy(LOCKOUT_POLICY);
+    // Each lock of an existing account emails the administrators: recorded instead of being sent
+    vi.spyOn(smtp, 'sendMail').mockResolvedValue(undefined);
+    sendEmails = vi.spyOn(lockNotification, 'sendLocalAuthLockEmails');
   });
 
   afterEach(async () => {
+    // The emails of a lock are sent in the background: waits for them before restoring the mocks,
+    // so that none reaches the real SMTP sender nor the SMTP spy of the next test
+    await Promise.allSettled(sendEmails.mock.results.map(({ value }) => value));
     vi.restoreAllMocks();
     await Promise.all(ALL_EMAILS.map(resetLockout));
   });
@@ -232,15 +253,6 @@ describe('Local authentication lockout', () => {
   });
 
   describe('Activation', () => {
-    it('should not lock when the feature flag is disabled', async () => {
-      vi.spyOn(conf, 'isFeatureEnabled').mockReturnValue(false);
-      for (let i = 0; i < 5; i += 1) {
-        await expectBadCredentials(login(LOCKOUT_USER.email, WRONG_PASSWORD));
-      }
-      const user = await login(LOCKOUT_USER.email, LOCKOUT_USER.password);
-      expect(user.user_email).toEqual(LOCKOUT_USER.email);
-    });
-
     it('should not lock when the lockout is disabled in the settings', async () => {
       await setLockoutPolicy({ ...LOCKOUT_POLICY, local_auth_lockout_enabled: false });
       for (let i = 0; i < 5; i += 1) {
@@ -550,16 +562,6 @@ describe('Local authentication lockout', () => {
       expect(await failuresOf(LOCKOUT_USER.email)).toEqual(0);
     });
 
-    it('should reset the lockout on a login accepted while the feature flag is disabled', async () => {
-      await failLogin(LOCKOUT_USER.email, 2);
-      const isFeatureEnabled = conf.isFeatureEnabled;
-      vi.spyOn(conf, 'isFeatureEnabled').mockImplementation((flag: string) => (flag === conf.LOCAL_AUTH_LOCKOUT_FEATURE_FLAG ? false : isFeatureEnabled(flag)));
-      await sessionLoginAs(LOCKOUT_USER.email, LOCKOUT_USER.password);
-      vi.restoreAllMocks();
-      // Enabling the flag again does not bring back the previous failures
-      expect(await failuresOf(LOCKOUT_USER.email)).toEqual(0);
-    });
-
     it('should forget the failures of the previous email when it changes', async () => {
       const renamedEmail = 'lockout-renamed@opencti.io';
       await failLogin(LOCKOUT_USER.email, 2);
@@ -727,6 +729,19 @@ describe('Local authentication lockout', () => {
       return `${code.slice(0, 5)}${(Number(code[5]) + 1) % 10}`;
     };
 
+    // A code is valid for its 30 seconds step only, without any tolerance: a code generated at the end of a step
+    // would be checked in the next one, and rejected. Each test takes far less than 3 seconds, so it starts in the next step
+    // when the current one is about to end, before any lock: waiting during a lock would change its remaining time
+    const TOTP_STEP_MS = 30 * 1000;
+    beforeEach(async () => {
+      const remainingMs = TOTP_STEP_MS - (Date.now() % TOTP_STEP_MS);
+      if (remainingMs < 3000) {
+        await new Promise((resolve) => {
+          setTimeout(resolve, remainingMs);
+        });
+      }
+    });
+
     it('should count a failed MFA code like a failed password', async () => {
       await expectBadCredentials(otpLogin(await wrongCode()));
       await failLogin(MFA_USER.email, 1);
@@ -863,6 +878,326 @@ describe('Local authentication lockout', () => {
       }
       // The local lock exists, it is just not shown
       await expectLocked(login(UNKNOWN_EMAIL, WRONG_PASSWORD));
+    });
+  });
+
+  describe('Activity', () => {
+    // The lock events published by the lockout, recorded instead of being sent to the activity listener
+    let lockActions: userActionListener.UserLockAction[];
+    const mfaUser = () => ({ id: mfaUserId, user_email: MFA_USER.email, otp_activated: true, otp_secret: mfaSecret }) as AuthUser;
+    const wrongCode = async () => {
+      const code = await totp.generate({ secret: mfaSecret });
+      return `${code.slice(0, 5)}${(Number(code[5]) + 1) % 10}`;
+    };
+
+    beforeEach(() => {
+      lockActions = [];
+      vi.spyOn(userActionListener, 'publishUserAction').mockImplementation(async (action) => {
+        if (action.event_scope === 'lock') {
+          lockActions.push(action as userActionListener.UserLockAction);
+        }
+        return [];
+      });
+    });
+
+    it('should publish one event when the max attempts lock an account, attributed to the locked user', async () => {
+      await failLogin(LOCKOUT_USER.email, 2);
+      expect(lockActions).toHaveLength(0);
+      await expectLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD, '10.0.0.7'));
+      expect(lockActions).toHaveLength(1);
+      expect(lockActions[0]).toMatchObject({
+        event_type: 'authentication',
+        event_scope: 'lock',
+        event_access: 'administration',
+        status: 'error',
+        user: { id: lockoutUserId, origin: { socket: 'query', ip: '10.0.0.7', user_id: lockoutUserId } },
+        context_data: { username: LOCKOUT_USER.email, lock_type: 'temporary', lock_duration: LOCK_MINUTES, max_attempts: 3, lock_source: 'form' },
+      });
+    });
+
+    it('should publish nothing for the attempts rejected during the lock', async () => {
+      await reachMaxAttempts(LOCKOUT_USER.email);
+      await expectLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD));
+      await expectLocked(login(LOCKOUT_USER.email, LOCKOUT_USER.password));
+      expect(lockActions).toHaveLength(1);
+    });
+
+    it('should publish one event for each new lock', async () => {
+      await reachMaxAttempts(LOCKOUT_USER.email);
+      await expireLock(LOCKOUT_USER.email);
+      await reachMaxAttempts(LOCKOUT_USER.email);
+      expect(lockActions).toHaveLength(2);
+    });
+
+    it('should publish the lock of an unknown email, attributed to the system user', async () => {
+      await failLogin(UNKNOWN_EMAIL, 2);
+      await expectLocked(login(UNKNOWN_EMAIL, WRONG_PASSWORD, '10.0.0.9'));
+      expect(lockActions).toHaveLength(1);
+      expect(lockActions[0]).toMatchObject({
+        event_type: 'authentication',
+        event_scope: 'lock',
+        event_access: 'administration',
+        status: 'error',
+        user: { id: SYSTEM_USER.id, origin: { socket: 'query', ip: '10.0.0.9', user_id: SYSTEM_USER.id } },
+        context_data: { username: UNKNOWN_EMAIL, lock_type: 'temporary', lock_duration: LOCK_MINUTES, max_attempts: 3, lock_source: 'form' },
+      });
+    });
+
+    it('should publish the permanent lock of an unknown email as the temporary lock of a day that it really is', async () => {
+      await setLockoutPolicy({ ...LOCKOUT_POLICY, local_auth_lockout_final_action: 'permanent' });
+      await failLogin(UNKNOWN_EMAIL, 2);
+      // The user gets the same message as for an existing account
+      await expectPermanentlyLocked(login(UNKNOWN_EMAIL, WRONG_PASSWORD));
+      expect(lockActions).toHaveLength(1);
+      expect(lockActions[0].context_data).toEqual({ username: UNKNOWN_EMAIL, lock_type: 'temporary', lock_duration: 24 * 60, max_attempts: 3, lock_source: 'form' });
+    });
+
+    it('should publish a permanent lock without any duration', async () => {
+      await setLockoutPolicy({ ...LOCKOUT_POLICY, local_auth_lockout_final_action: 'permanent' });
+      try {
+        await failLogin(LOCKOUT_USER.email, 2);
+        await expectPermanentlyLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD));
+        expect(lockActions).toHaveLength(1);
+        expect(lockActions[0].context_data).toEqual({ username: LOCKOUT_USER.email, lock_type: 'permanent', max_attempts: 3, lock_source: 'form' });
+      } finally {
+        await userEditField(testContext, ADMIN_USER, lockoutUserId, [{ key: 'account_status', value: ['Active'] }]);
+      }
+    });
+
+    it('should publish the lock of an external user, never set to Locked', async () => {
+      await reachMaxAttempts(EXTERNAL_USER.email);
+      expect(lockActions).toHaveLength(1);
+      expect(lockActions[0].context_data.username).toEqual(EXTERNAL_USER.email);
+    });
+
+    it('should publish the Basic auth as the source of the lock', async () => {
+      const basicAuth = () => authenticateUserByBasicAuth(testContext, buildRequest(), { username: LOCKOUT_USER.email, password: WRONG_PASSWORD });
+      for (let i = 0; i < 3; i += 1) {
+        await basicAuth().catch(() => undefined);
+      }
+      expect(lockActions).toHaveLength(1);
+      expect(lockActions[0]).toMatchObject({ user: { origin: { ip: '127.0.0.1' } }, context_data: { lock_source: 'basic_auth' } });
+    });
+
+    it('should publish the MFA code as the source of the lock', async () => {
+      const otpLogin = async () => otpUserLogin({ ip: '10.0.0.8', session: { user: {}, save: () => {}, session_provider: 'local' } }, mfaUser(), { code: await wrongCode() });
+      await expectBadCredentials(otpLogin());
+      await expectBadCredentials(otpLogin());
+      await expectLocked(otpLogin());
+      expect(lockActions).toHaveLength(1);
+      expect(lockActions[0]).toMatchObject({
+        user: { id: mfaUserId, origin: { ip: '10.0.0.8' } },
+        context_data: { username: MFA_USER.email, lock_source: 'mfa' },
+      });
+    });
+
+    it('should still return the lock error when the lock event cannot be published', async () => {
+      vi.spyOn(userActionListener, 'publishUserAction').mockRejectedValue(new Error('Activity stream unavailable'));
+      // The login form and Basic auth (login)
+      await failLogin(LOCKOUT_USER.email, 2);
+      await expectLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD));
+      // The MFA code
+      const otpLogin = async () => otpUserLogin({ session: { user: {}, save: () => {}, session_provider: 'local' } }, mfaUser(), { code: await wrongCode() });
+      await expectBadCredentials(otpLogin());
+      await expectBadCredentials(otpLogin());
+      await expectLocked(otpLogin());
+    });
+
+    it('should publish the forgotten password flow as the source of the lock', async () => {
+      const transactionId = uuid();
+      await redisSetForgotPasswordOtp(transactionId, { email: MFA_USER.email, hashedOtp: bcrypt.hashSync('12345678'), mfa_activated: true, mfa_validated: false, userId: mfaUserId });
+      await expectBadCredentials(verifyMfa(testContext, { transactionId, code: await wrongCode() }));
+      await expectBadCredentials(verifyMfa(testContext, { transactionId, code: await wrongCode() }));
+      await expectLocked(verifyMfa(testContext, { transactionId, code: await wrongCode() }));
+      expect(lockActions).toHaveLength(1);
+      expect(lockActions[0].context_data.lock_source).toEqual('forgot_password');
+    });
+
+    // The context data is strictly mapped: a field missing from its mappings would fail the indexing of the whole event
+    it('should store the temporary and permanent lock events in the activity index', async () => {
+      await reachMaxAttempts(LOCKOUT_USER.email);
+      // An external user is never set to Locked: the permanent lock lives in Redis only, cleared after each test
+      await setLockoutPolicy({ ...LOCKOUT_POLICY, local_auth_lockout_final_action: 'permanent' });
+      await reachMaxAttempts(EXTERNAL_USER.email);
+      expect(lockActions).toHaveLength(2);
+      const eventIds = lockActions.map((_, index) => `${Date.now()}-lock-${index}`);
+      const events = lockActions.map((action, index): SseEvent<ActivityStreamEvent> => ({
+        id: eventIds[index],
+        event: action.event_type,
+        data: {
+          version: EVENT_ACTIVITY_VERSION,
+          type: action.event_type,
+          event_access: action.event_access,
+          event_scope: action.event_scope,
+          prevent_indexing: false,
+          status: 'error',
+          origin: action.user.origin,
+          message: 'detects `account lock`',
+          data: action.context_data as unknown as ActivityStreamEvent['data'],
+        },
+      }));
+      try {
+        await elIndexElements(testContext, SYSTEM_USER, ENTITY_TYPE_ACTIVITY, await buildActivityHistoryElements(testContext, events));
+        const documents = await Promise.all(eventIds.map((id) => elRawGet({ id, index: INDEX_HISTORY }))) as { _source: Record<string, unknown> }[];
+        expect(documents.map(({ _source }) => _source)).toEqual([
+          expect.objectContaining({
+            entity_type: ENTITY_TYPE_ACTIVITY,
+            event_scope: 'lock',
+            user_id: lockoutUserId,
+            context_data: expect.objectContaining({ username: LOCKOUT_USER.email, lock_type: 'temporary', lock_duration: LOCK_MINUTES, max_attempts: 3, lock_source: 'form' }),
+          }),
+          expect.objectContaining({
+            entity_type: ENTITY_TYPE_ACTIVITY,
+            event_scope: 'lock',
+            context_data: expect.objectContaining({ username: EXTERNAL_USER.email, lock_type: 'permanent', max_attempts: 3, lock_source: 'form' }),
+          }),
+        ]);
+      } finally {
+        await elRawDeleteByQuery({ index: READ_INDEX_HISTORY, refresh: true, body: { query: { ids: { values: eventIds } } } });
+      }
+    });
+
+    it('should publish nothing when the attempt reaching the max attempts has the right password', async () => {
+      const otpLogin = async () => otpUserLogin({ session: { user: {}, save: () => {}, session_provider: 'local' } }, mfaUser(), { code: await wrongCode() });
+      await expectBadCredentials(otpLogin());
+      await expectBadCredentials(otpLogin());
+      // The third attempt reaches the max attempts, but its password is right: no lock
+      await sessionLoginAs(MFA_USER.email, MFA_USER.password);
+      expect(lockActions).toHaveLength(0);
+    });
+  });
+  describe('Email to the administrators', () => {
+    // The emails are sent in the background: waits for the sends started by the locks, then returns the sent emails
+    const sentEmails = async () => {
+      await Promise.all(sendEmails.mock.results.map(({ value }) => value));
+      return vi.mocked(smtp.sendMail).mock.calls.map(([args]) => args as { to: string; subject: string; html: string });
+    };
+
+    it('should email the administrators when the max attempts lock an account', async () => {
+      await failLogin(LOCKOUT_USER.email, 2);
+      expect(sendEmails).not.toHaveBeenCalled();
+      const beforeLock = new Date();
+      await expectLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD));
+      const afterLock = new Date();
+      expect(sendEmails).toHaveBeenCalledOnce();
+      expect(sendEmails.mock.calls[0][1].id).toEqual(lockoutUserId);
+      const lock = sendEmails.mock.calls[0][2];
+      expect(lock).toEqual({ lockType: 'temporary', maxAttempts: 3, date: expect.any(Date), remainingMs: LOCK_SECONDS * 1000 });
+      // The date of the lock, not of the email: the end of the lock in the email is the one of Redis
+      expect(lock.date.getTime()).toBeGreaterThanOrEqual(beforeLock.getTime());
+      expect(lock.date.getTime()).toBeLessThanOrEqual(afterLock.getTime());
+      const emails = await sentEmails();
+      const recipients = emails.map(({ to }) => to);
+      expect(recipients).toEqual(expect.arrayContaining([ADMIN_USER.user_email, ADMIN_ACCOUNT.email]));
+      expect(recipients).not.toContain(LOCKOUT_USER.email);
+      expect(recipients).not.toContain(SERVICE_ACCOUNT_EMAIL);
+      expect(recipients).not.toContain(LABEL_MANAGER.email);
+      expect(new Set(recipients).size).toEqual(recipients.length);
+      const email = emails.find(({ to }) => to === ADMIN_ACCOUNT.email);
+      expect(email?.subject).toEqual(LOCKED_USER_EMAIL_TEMPLATE_INPUT.email_object);
+      expect(email?.html).toContain(`(${LOCKOUT_USER.email}) has been locked on`);
+      expect(email?.html).toContain('after 3 failed authentication attempts.');
+      expect(email?.html).toMatch(/The account is locked until \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC\./);
+    });
+
+    it('should send the emails once per lock, not for the attempts rejected during the lock', async () => {
+      await reachMaxAttempts(LOCKOUT_USER.email);
+      await expectLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD));
+      await expectLocked(login(LOCKOUT_USER.email, LOCKOUT_USER.password));
+      expect(sendEmails).toHaveBeenCalledOnce();
+    });
+
+    it('should send nothing for the lock of an unknown email', async () => {
+      await reachMaxAttempts(UNKNOWN_EMAIL);
+      expect(sendEmails).not.toHaveBeenCalled();
+      expect(smtp.sendMail).not.toHaveBeenCalled();
+    });
+
+    it('should not email again for a new lock of the same account within the hour', async () => {
+      await reachMaxAttempts(LOCKOUT_USER.email);
+      const firstLockEmails = (await sentEmails()).length;
+      expect(firstLockEmails).toBeGreaterThan(0);
+      const cooldownMs = await getClientBase().pttl(keysOf(LOCKOUT_USER.email).emailed);
+      expect(cooldownMs).toBeGreaterThan(59 * 60 * 1000);
+      expect(cooldownMs).toBeLessThanOrEqual(60 * 60 * 1000);
+      await expireLock(LOCKOUT_USER.email);
+      await reachMaxAttempts(LOCKOUT_USER.email);
+      expect(sendEmails).toHaveBeenCalledTimes(2);
+      expect(await sentEmails()).toHaveLength(firstLockEmails);
+    });
+
+    it('should email again for a new lock once the account logged in', async () => {
+      await reachMaxAttempts(LOCKOUT_USER.email);
+      const firstLockEmails = (await sentEmails()).length;
+      await expireLock(LOCKOUT_USER.email);
+      await sessionLoginAs(LOCKOUT_USER.email, LOCKOUT_USER.password);
+      expect(await getClientBase().exists(keysOf(LOCKOUT_USER.email).emailed)).toEqual(0);
+      await reachMaxAttempts(LOCKOUT_USER.email);
+      expect(await sentEmails()).toHaveLength(2 * firstLockEmails);
+    });
+
+    it('should tell the administrators that they must unlock a permanent lock', async () => {
+      await setLockoutPolicy({ ...LOCKOUT_POLICY, local_auth_lockout_final_action: 'permanent' });
+      try {
+        await failLogin(LOCKOUT_USER.email, 2);
+        await expectPermanentlyLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD));
+        expect(sendEmails.mock.calls[0][2]).toEqual({ lockType: 'permanent', maxAttempts: 3, date: expect.any(Date), remainingMs: 0 });
+        const email = (await sentEmails()).find(({ to }) => to === ADMIN_ACCOUNT.email);
+        expect(email?.html).toContain('The account is locked until an administrator unlocks it.');
+      } finally {
+        await userEditField(testContext, ADMIN_USER, lockoutUserId, [{ key: 'account_status', value: ['Active'] }]);
+      }
+    });
+
+    it('should email the administrators when the MFA code locks an account', async () => {
+      const wrongCode = async () => {
+        const code = await totp.generate({ secret: mfaSecret });
+        return `${code.slice(0, 5)}${(Number(code[5]) + 1) % 10}`;
+      };
+      const mfaUser = { id: mfaUserId, user_email: MFA_USER.email, otp_activated: true, otp_secret: mfaSecret } as AuthUser;
+      const otpLogin = async () => otpUserLogin({ session: { user: {}, save: () => {}, session_provider: 'local' } }, mfaUser, { code: await wrongCode() });
+      await expectBadCredentials(otpLogin());
+      await expectBadCredentials(otpLogin());
+      await expectLocked(otpLogin());
+      expect(sendEmails).toHaveBeenCalledOnce();
+      expect(sendEmails.mock.calls[0][1].id).toEqual(mfaUserId);
+    });
+
+    it('should return the lock error without waiting for the emails', async () => {
+      // Sends that end only once the lock error is returned
+      let endSends = () => {};
+      sendEmails.mockReturnValue(new Promise((resolve) => {
+        endSends = resolve;
+      }));
+      await failLogin(LOCKOUT_USER.email, 2);
+      await expectLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD));
+      expect(sendEmails).toHaveBeenCalledOnce();
+      endSends();
+    });
+
+    it('should still return the lock error, and log a warning, when the emails cannot be sent', async () => {
+      const logWarn = vi.spyOn(conf.logApp, 'warn');
+      const logError = vi.spyOn(conf.logApp, 'error');
+      vi.mocked(smtp.sendMail).mockRejectedValue(new Error('SMTP unavailable'));
+      await failLogin(LOCKOUT_USER.email, 2);
+      await expectLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD));
+      const emails = await sentEmails();
+      expect(logWarn).toHaveBeenCalledWith('Local authentication lockout: the email of a lock cannot be sent to some administrators', expect.objectContaining({
+        locked_user_id: lockoutUserId,
+        errors_count: emails.length,
+        total_count: emails.length,
+      }));
+      expect(logError).not.toHaveBeenCalledWith(expect.stringContaining('Local authentication lockout: the email'), expect.anything());
+    });
+
+    it('should still return the lock error, and log it, when the emails cannot be prepared', async () => {
+      const logError = vi.spyOn(conf.logApp, 'error');
+      sendEmails.mockRejectedValue(new Error('Cache unavailable'));
+      await failLogin(LOCKOUT_USER.email, 2);
+      await expectLocked(login(LOCKOUT_USER.email, WRONG_PASSWORD));
+      await vi.waitFor(() => {
+        expect(logError).toHaveBeenCalledWith('Local authentication lockout: the emails of a lock cannot be sent', expect.objectContaining({ locked_user_id: lockoutUserId }));
+      });
     });
   });
 });

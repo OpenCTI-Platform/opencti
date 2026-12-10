@@ -4,10 +4,10 @@ import { elIndex, elPaginate } from '../database/engine';
 import { INDEX_INTERNAL_OBJECTS, READ_DATA_INDICES } from '../database/utils';
 import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_INTERNAL_FILE, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { deleteElementById, patchAttribute } from '../database/middleware';
-import { getUserAccessRight, isBypassUser, MEMBER_ACCESS_RIGHT_ADMIN, SYSTEM_USER } from '../utils/access';
-import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, RULE_PREFIX } from '../schema/general';
+import { isBypassUser, SYSTEM_USER } from '../utils/access';
+import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_REF_RELATIONSHIP, RULE_PREFIX } from '../schema/general';
 import { buildEntityFilters, countAllThings, topEntitiesList, pageEntitiesConnection, storeLoadById } from '../database/middleware-loader';
-import { checkActionValidity, createDefaultTask, TASK_TYPE_QUERY, TASK_TYPE_RULE } from './backgroundTask-common';
+import { checkActionValidity, createDefaultTask, isTaskAccessible, TASK_TYPE_QUERY, TASK_TYPE_RULE } from './backgroundTask-common';
 import { publishUserAction } from '../listener/UserActionListener';
 import { ForbiddenAccess } from '../config/errors';
 import { STIX_SIGHTING_RELATIONSHIP } from '../schema/stixSightingRelationship';
@@ -42,7 +42,8 @@ export const DEFAULT_ALLOWED_TASK_ENTITY_TYPES = [
 export const MAX_TASK_ELEMENTS = 500;
 
 export const findById = async (context, user, taskId) => {
-  return storeLoadById(context, user, taskId, ENTITY_TYPE_BACKGROUND_TASK);
+  const task = await storeLoadById(context, user, taskId, ENTITY_TYPE_BACKGROUND_TASK);
+  return task && isTaskAccessible(user, task) ? task : null;
 };
 
 export const findBackgroundTaskPaginated = (context, user, args) => {
@@ -66,6 +67,10 @@ export const findBackgroundTaskPaginated = (context, user, args) => {
 export const findBackgroundTask = (context, user, args) => {
   return topEntitiesList(context, user, [ENTITY_TYPE_BACKGROUND_TASK], args);
 };
+
+// Ref relationships are never a task target, but their type can match an entity type in lowercase
+// (e.g. 'external-reference' vs 'External-Reference'), as elastic normalizes types in lowercase
+const excludeRefRelationships = (filters) => addFilter(filters, 'entity_type', [ABSTRACT_STIX_REF_RELATIONSHIP], 'not_eq', 'and');
 
 export const buildQueryFilters = async (context, user, filters, search, taskPosition, scope, orderMode, excludedIds) => {
   let inputFilters = filters ? JSON.parse(filters) : undefined;
@@ -106,6 +111,7 @@ export const buildQueryFilters = async (context, user, filters, search, taskPosi
   } else if (scope === BackgroundTaskScope.Playbook) {
     types = [ENTITY_TYPE_PLAYBOOK];
   }
+  inputFilters = excludeRefRelationships(inputFilters);
   // Remove eventual excluded ids
   if (excludedIds.length > 0) {
     inputFilters = addFilter(inputFilters, 'internal_id', excludedIds, 'not_eq', 'and');
@@ -145,8 +151,11 @@ export const createRuleTask = async (context, user, ruleDefinition, input) => {
 export const createQueryTask = async (context, user, input) => {
   const { actions, filters, excluded_ids = [], search = null, scope, orderMode } = input;
   await checkActionValidity(context, user, input, scope, TASK_TYPE_QUERY);
-  const impactsNumber = await countAllThings(context, context.user, { search, filters: JSON.parse(filters) });
-  const countExpected = impactsNumber - excluded_ids.length;
+  // Count with the filters the task processes, so the expected number matches the elements returned by taskQuery
+  // (the excluded ids are part of these filters)
+  const queryOptions = await buildQueryFilters(context, user, filters, search, undefined, scope, orderMode, excluded_ids);
+  const { types, filters: queryFilters, search: querySearch, includeDeletedInDraft } = queryOptions;
+  const countExpected = await countAllThings(context, user, { types, filters: queryFilters, search: querySearch, includeDeletedInDraft });
   const task = await createDefaultTask(context, user, input, TASK_TYPE_QUERY, countExpected, scope);
   const queryTask = {
     ...task,
@@ -183,7 +192,7 @@ export const deleteRuleTasks = async (context, user, ruleId) => {
 export const deleteTask = async (context, user, taskId) => {
   // check if the user has the right to delete the task
   const taskToDelete = await findById(context, SYSTEM_USER, taskId);
-  if (taskToDelete && getUserAccessRight(user, taskToDelete) !== MEMBER_ACCESS_RIGHT_ADMIN) {
+  if (!taskToDelete || !isTaskAccessible(user, taskToDelete)) {
     throw ForbiddenAccess();
   }
   // delete the task
