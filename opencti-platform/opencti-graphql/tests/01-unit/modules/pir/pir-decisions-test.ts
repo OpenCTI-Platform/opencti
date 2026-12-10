@@ -252,6 +252,19 @@ describe('Pir decisions: planPirDecisionWrites()', () => {
     expect(plan.updates).toEqual([]);
   });
 
+  it('leaves unchanged an unflag-only entry on a source flagged for other criteria', () => {
+    const relation = buildRelation('S1', [buildExplanation(C1, 'e1')], 25);
+    const unflagC2: PirDecisionInput = { sourceId: 'S1', explanations: [], unflagCriterionIds: [C2] };
+
+    const plan = planOne(unflagC2, relation, buildSource([PIR.id], 25));
+
+    expect(plan.unchanged).toEqual(['S1']);
+    expect(plan.creates).toEqual([]);
+    expect(plan.updates).toEqual([]);
+    expect(plan.deletes).toEqual([]);
+    expect(plan.cleanups).toEqual([]);
+  });
+
   it('updates with refAction none when only the score of the relationship differs', () => {
     const relation = buildRelation('S1', [buildExplanation(C1, 'e1')], 50);
 
