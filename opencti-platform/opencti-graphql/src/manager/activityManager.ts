@@ -18,7 +18,7 @@ import { createStreamProcessor, storeNotificationEvent } from '../database/strea
 import conf, { booleanConf, ENABLED_DEMO_MODE, logApp } from '../config/conf';
 import { INDEX_HISTORY, isEmptyField } from '../database/utils';
 import { TYPE_LOCK_ERROR } from '../config/errors';
-import { executionContext, REDACTED_USER, SYSTEM_USER } from '../utils/access';
+import { executionContext, REDACTED_USER, SETTINGS_SECURITYACTIVITY, SYSTEM_USER } from '../utils/access';
 import type { ActivityStreamEvent, SseEvent } from '../types/event';
 import { utcDate } from '../utils/format';
 import { topEntitiesList } from '../database/middleware-loader';
@@ -41,8 +41,12 @@ import { isEnterpriseEditionFromSettings } from '../enterprise-edition/ee';
 const ACTIVITY_ENGINE_KEY = conf.get('activity_manager:lock_key');
 const SCHEDULE_TIME = 10000;
 
+// An activity trigger is only created by addTriggerActivity, which sets SETTINGS_SECURITYACTIVITY as authority.
+// A trigger with the activity scope and other authorities was converted from a knowledge trigger
+// (possible before the trigger edition allow-list): it must not receive the audit events.
 export const isLiveActivity = (n: ResolvedTrigger): n is ResolvedLive => n.trigger.trigger_type === 'live'
-  && n.trigger.trigger_scope === 'activity';
+  && n.trigger.trigger_scope === 'activity'
+  && (n.trigger.authorized_authorities ?? []).includes(SETTINGS_SECURITYACTIVITY);
 
 export const getLiveActivityNotifications = async (context: AuthContext): Promise<Array<ResolvedLive>> => {
   const liveNotifications = await getNotifications(context);
