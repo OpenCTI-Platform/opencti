@@ -1,8 +1,7 @@
 # User References and the User Merge
 
-An administrator can merge two user accounts (`src/modules/userMerge/`, documented in
-`docs/docs/administration/users-merge.md`). The merge re-points the references held by the
-source account to the target account, and then deletes the source.
+An administrator can merge two user accounts (`src/modules/userMerge/`). The merge re-points
+the references held by the source account to the target account, and then deletes the source.
 
 The merge only rewrites what its register knows about. A user reference that is missing from
 the register stays on the source account. That account is disabled during the merge and deleted
