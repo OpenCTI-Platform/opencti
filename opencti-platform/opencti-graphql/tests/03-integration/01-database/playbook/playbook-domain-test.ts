@@ -2,10 +2,13 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { findById, playbookAdd, playbookDelete, playbookDuplicate, playbookImport } from '../../../../src/modules/playbook/playbook-domain';
 import { patchAttribute } from '../../../../src/database/middleware';
 import { ADMIN_USER, testContext } from '../../../utils/testQuery';
-import { open } from 'fs/promises';
+import { open, readFile } from 'fs/promises';
 import { ENTITY_TYPE_PLAYBOOK } from '../../../../src/modules/playbook/playbook-types';
+import type { AuthUser } from '../../../../src/types/user';
 
 describe('playbook-domain', () => {
+  const PLAYBOOK_MANAGER = { ...ADMIN_USER, capabilities: [{ name: 'AUTOMATION_AUTMANAGE' }] } as AuthUser;
+
   describe('playbookImport', () => {
     const playbookCreatedIds: string[] = [];
 
@@ -55,6 +58,13 @@ describe('playbook-domain', () => {
       const fileHandle = open(fileUrl);
 
       await expect(playbookImport(testContext, ADMIN_USER, fileHandle)).rejects.toThrowError('Playbook node configuration is not valid JSON');
+    });
+
+    it('should refuse an imported playbook that sets the creator without the Manage credentials capability', async () => {
+      const fileUrl = new URL('testData/imported-playbook-with-creator-action.json', import.meta.url);
+      const fileHandle = open(fileUrl);
+
+      await expect(playbookImport(testContext, PLAYBOOK_MANAGER, fileHandle)).rejects.toThrowError('Setting the creator requires the Manage credentials capability');
     });
 
     it('should update correctly a playbook imported with the old configuration', async () => {
@@ -121,6 +131,15 @@ describe('playbook-domain', () => {
       const sourceId = await storeDefinition(JSON.stringify({ create: true, applyWithFilters: '{"mode":"and","filters":[' }));
 
       await expect(playbookDuplicate(testContext, ADMIN_USER, sourceId)).rejects.toThrowError('Playbook node filters are not valid JSON');
+    });
+
+    it('should refuse to duplicate a playbook that sets the creator without the Manage credentials capability', async () => {
+      const sourceId = await storeDefinition('{}');
+      const fileUrl = new URL('testData/imported-playbook-with-creator-action.json', import.meta.url);
+      const { playbook_definition } = JSON.parse(await readFile(fileUrl, 'utf-8')).configuration;
+      await patchAttribute(testContext, ADMIN_USER, sourceId, ENTITY_TYPE_PLAYBOOK, { playbook_definition });
+
+      await expect(playbookDuplicate(testContext, PLAYBOOK_MANAGER, sourceId)).rejects.toThrowError('Setting the creator requires the Manage credentials capability');
     });
 
     it('should duplicate a playbook whose node filters are empty or valid JSON', async () => {

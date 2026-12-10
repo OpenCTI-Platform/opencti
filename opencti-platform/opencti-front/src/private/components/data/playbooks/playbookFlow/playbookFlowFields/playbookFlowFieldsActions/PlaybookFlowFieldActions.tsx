@@ -24,6 +24,7 @@ import Button from '../../../../../../../components/common/button/Button';
 import { useFormatter } from '../../../../../../../components/i18n';
 import { capitalizeFirstLetter } from '../../../../../../../utils/String';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../../../../utils/field';
+import useGranted, { SETTINGS_SETACCESSES } from '../../../../../../../utils/hooks/useGranted';
 import { isEmptyField } from '../../../../../../../utils/utils';
 import PlaybookActionValueField from './PlaybookActionValueField';
 import { isAttributeMultiple, isCustomFieldAttribute, isPlaybookUpdateActionValid, PlaybookUpdateAction, PlaybookUpdateActionsForm } from './playbookAction-types';
@@ -44,6 +45,8 @@ const PlaybookFlowFieldActions = ({
     value: op,
   }));
 
+  // As in the toolbar, only users with Manage credentials set the creator, and the platform refuses it to others
+  const canSetCreator = useGranted([SETTINGS_SETACCESSES]);
   const customFieldDefinitions = useCustomFieldDefinitions();
   const getActionFieldOptions = useActionFieldOptions(customFieldDefinitions);
   const { values, setFieldValue } = useFormikContext<PlaybookUpdateActionsForm>();
@@ -148,6 +151,7 @@ const PlaybookFlowFieldActions = ({
                         options={fieldOptions}
                         noOptionsText={t_i18n('None')}
                         getOptionLabel={getOptionLabel(fieldOptions)}
+                        isOptionDisabled={(option: FieldOption) => option.value === 'creator_id' && !canSetCreator}
                         onInternalChange={(_: string, val: FieldOption | null) => handleAttributeChange(i, action.op, val)}
                       />
                     </Grid>
