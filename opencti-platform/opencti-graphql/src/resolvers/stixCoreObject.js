@@ -62,7 +62,7 @@ import { stixCoreObjectOptions } from '../schema/stixCoreObject';
 import { numberOfContainersForObject } from '../domain/container';
 import { paginatedForPathWithEnrichment } from '../modules/internal/document/document-domain';
 import { getSpecVersionOrDefault, validateRelationshipTypes } from '../domain/stixRelationship';
-import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
+import { isStixRelationship } from '../schema/stixRelationship';
 import { loadThroughDenormalized } from './stix';
 import { getUserAccessRight } from '../utils/access';
 
@@ -148,7 +148,7 @@ const stixCoreObjectResolvers = {
     stixCoreObjectsDistribution: (stixCoreObject, args, context) => stixCoreObjectsDistributionByEntity(context, context.user, { ...args, objectId: stixCoreObject.id }),
     stixCoreRelationshipsDistribution: (stixCoreObject, args, context) => {
       // Without type, every stix relationship of the entity is kept (sightings and refs included), never the internal ones
-      const relationship_type = validateRelationshipTypes(args.relationship_type, isStixCoreRelationship, ABSTRACT_STIX_RELATIONSHIP);
+      const relationship_type = validateRelationshipTypes(args.relationship_type, isStixRelationship, ABSTRACT_STIX_RELATIONSHIP);
       return distributionRelations(context, context.user, { ...args, relationship_type, fromOrToId: stixCoreObject.id });
     },
     containersNumber: (stixCoreObject, args, context) => numberOfContainersForObject(context, context.user, { ...args, objectId: stixCoreObject.id }),

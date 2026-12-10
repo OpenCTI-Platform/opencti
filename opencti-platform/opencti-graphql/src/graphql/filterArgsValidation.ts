@@ -54,14 +54,24 @@ export const makeFilterArgsValidationTransformer = (): (schema: GraphQLSchema) =
       if (paths.length === 0) {
         return fieldConfig;
       }
-      const { resolve = defaultFieldResolver } = fieldConfig;
-      fieldConfig.resolve = (source: any, args: any, context: AuthContext, info: any) => {
+      const checkArgs = (args: any, context: AuthContext) => {
         const user = context?.user;
         if (user) {
           paths.forEach((path) => visitPath(args, path, (group) => checkApiFilterGroup(user, group)));
         }
+      };
+      const { resolve = defaultFieldResolver, subscribe } = fieldConfig;
+      fieldConfig.resolve = (source: any, args: any, context: AuthContext, info: any) => {
+        checkArgs(args, context);
         return resolve(source, args, context, info);
       };
+      // the arguments of a subscription field are evaluated when subscribing
+      if (subscribe) {
+        fieldConfig.subscribe = (source: any, args: any, context: AuthContext, info: any) => {
+          checkArgs(args, context);
+          return subscribe(source, args, context, info);
+        };
+      }
       return fieldConfig;
     },
   });

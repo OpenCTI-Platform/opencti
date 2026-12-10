@@ -959,8 +959,8 @@ export const playbookDuplicate = async (context: AuthContext, user: AuthUser, id
   // disallowed run_as to the user performing the duplication so the copy
   // cannot be used to keep impersonating that user.
   const playbook_definition = (await sanitizeDefinitionRunAs(context, user, playbook.playbook_definition)) ?? undefined;
-  // the source is already stored: its structure is checked, its filters are not written again by a user
-  assertPlaybookDefinitionStringIsWellFormed(playbook_definition);
+  // the copy runs as the duplicating user: its filters are checked as for a definition written by this user
+  assertPlaybookDefinitionStringIsValid(playbook_definition, user);
   const newPlaybook = {
     name: `${playbook.name} - copy`,
     description: playbook.description,

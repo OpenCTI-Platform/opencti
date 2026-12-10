@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 // Registers all entity/relation modules so the schema definitions are populated (in-memory only)
 import '../../../../src/modules/index';
-import { checkApiFilterGroup, checkApiFilterGroupString, checkApiFilterKey, getNonFilterableAttributeNames } from '../../../../src/utils/filtering/filtering-utils';
+import {
+  checkApiDistributionField,
+  checkApiFilterGroup,
+  checkApiFilterGroupString,
+  checkApiFilterKey,
+  getNonFilterableAttributeNames,
+} from '../../../../src/utils/filtering/filtering-utils';
 import { SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN } from '../../../../src/utils/access';
 import type { FilterGroup } from '../../../../src/generated/graphql';
 import type { AuthUser } from '../../../../src/types/user';
@@ -161,5 +167,17 @@ describe('API filter keys validation', () => {
     [undefined, null, '', 'not json'].forEach((value) => {
       expect(() => checkApiFilterGroupString(ADMIN_USER, value)).not.toThrow();
     });
+  });
+
+  it('accepts the attributes of the dashboard widgets as distribution fields, even when not filterable (#20945)', () => {
+    ['entity_type', 'x_mitre_id', 'latitude', 'longitude', 'created-by.internal_id'].forEach((field) => {
+      expect(() => checkApiDistributionField(userWith('KNOWLEDGE'), field)).not.toThrow();
+    });
+  });
+
+  it('rejects an empty distribution field and the restricted ones for a non-admin user (#20945)', () => {
+    expect(() => checkApiDistributionField(ADMIN_USER, '')).toThrow('Invalid distribution field');
+    expect(() => checkApiDistributionField(userWith('KNOWLEDGE'), 'user_email')).toThrow('Restricted filter keys');
+    expect(() => checkApiDistributionField(userWith(SETTINGS_SET_ACCESSES), 'user_email')).not.toThrow();
   });
 });

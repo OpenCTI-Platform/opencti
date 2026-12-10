@@ -660,6 +660,15 @@ const isApiFilterKeyPathFilterable = (key: string) => {
  * and the key not restricted for the user.
  * Internal code filters are not concerned (see checkFilterKeys).
  */
+const checkRestrictedKey = (user: AuthUser, key: string) => {
+  const rootKey = key.split('.')[0];
+  if (RESTRICTED_FILTER_KEYS.includes(rootKey)
+    && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)
+    && !isUserHasCapability(user, VIRTUAL_ORGANIZATION_ADMIN)) {
+    throw BadUserInputError('Restricted filter keys', { keys: [key] });
+  }
+};
+
 export const checkApiFilterKey = (user: AuthUser, key: string) => {
   if (typeof key !== 'string' || key.length === 0) {
     throw BadUserInputError('Invalid filter key format', { keys: [key] });
@@ -667,12 +676,18 @@ export const checkApiFilterKey = (user: AuthUser, key: string) => {
   if (!isApiFilterKeyPathFilterable(key)) {
     throw BadUserInputError('Incorrect filter keys not filterable', { keys: [key] });
   }
-  const rootKey = key.split('.')[0];
-  if (RESTRICTED_FILTER_KEYS.includes(rootKey)
-    && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)
-    && !isUserHasCapability(user, VIRTUAL_ORGANIZATION_ADMIN)) {
-    throw BadUserInputError('Restricted filter keys', { keys: [key] });
+  checkRestrictedKey(user, key);
+};
+
+/**
+ * Check the field of a distribution. The dashboards let users pick any attribute of the schema,
+ * so the field is not required to be filterable: only the keys restricted for the user are refused.
+ */
+export const checkApiDistributionField = (user: AuthUser, field: string) => {
+  if (typeof field !== 'string' || field.length === 0) {
+    throw BadUserInputError('Invalid distribution field', { keys: [field] });
   }
+  checkRestrictedKey(user, field);
 };
 
 // Filter values can embed filter groups (dynamic filters) or sub-filters ({ key, values }, for instance regardingOf)

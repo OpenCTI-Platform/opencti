@@ -34,6 +34,15 @@ describe('Relationship scope of aggregations', () => {
     expect(buckets).toEqual([]);
   });
 
+  it('accepts the sighting and ref relationship types on an entity, and refuses the internal ones', async () => {
+    const resolver = stixCoreObjectResolvers.StixCoreObject.stixCoreRelationshipsDistribution;
+    const context = { ...testContext, user: ADMIN_USER };
+    const baseArgs = { field: 'internal_id', operation: 'count', isTo: true, toTypes: ['Group'], endDate: UNTIL_END_STR };
+    await expect(resolver({ id: ADMIN_USER.id }, { ...baseArgs, relationship_type: ['stix-sighting-relationship'] }, context)).resolves.toBeDefined();
+    await expect(resolver({ id: ADMIN_USER.id }, { ...baseArgs, relationship_type: ['object-marking'] }, context)).resolves.toBeDefined();
+    expect(() => resolver({ id: ADMIN_USER.id }, { ...baseArgs, relationship_type: ['participate-to'] }, context)).toThrow('relationship_type is not a stix-relationship');
+  });
+
   it('refuses an internal relationship type in a multi time series parameter', async () => {
     const MULTI = gql`
       query MultiTimeSeriesScope($operation: StatsOperation!, $startDate: DateTime!, $endDate: DateTime, $interval: String!, $timeSeriesParameters: [StixRelationshipsTimeSeriesParameters]) {
