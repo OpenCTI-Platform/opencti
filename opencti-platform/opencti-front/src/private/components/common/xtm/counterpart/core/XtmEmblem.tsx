@@ -211,7 +211,7 @@ export const XtmEmblem: React.FC<XtmEmblemProps> = ({ products, objectId }) => {
 /**
  * List-row mark: the 16 px emblem of a product, only when it holds the object; nothing on the
  * row otherwise (the header carries the other states). Unchanged by the single emblem until the UX
- * round decides; behind the same feature flag (useXtmCounterpart answers 'none' while it is off).
+ * round decides.
  */
 export const XtmRowMark: React.FC<{ product: XtmProduct; objectId: string | null | undefined }> = ({ product, objectId }) => {
   const { t_i18n } = useFormatter();
