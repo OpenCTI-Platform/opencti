@@ -31,18 +31,6 @@ const EETooltipComponent = ({ children, ...tooltipProps }: TooltipProps) => {
   );
 };
 
-const MessageDialog = ({ open, onClose, title, message }: { open: boolean; onClose: () => void; title: string; message: string }) => {
-  const { t_i18n } = useFormatter();
-  return (
-    <Dialog open={open} onClose={onClose} size="small" title={title}>
-      <DialogContent>{message}</DialogContent>
-      <DialogActions>
-        <Button onClick={onClose}>{t_i18n('Close')}</Button>
-      </DialogActions>
-    </Dialog>
-  );
-};
-
 // Anything a keyboard user can reach with Tab
 const TABBABLE_SELECTOR = 'a[href], button, input, select, textarea, summary, iframe, [tabindex], [contenteditable="true"]';
 
@@ -99,11 +87,7 @@ export interface EETooltipBaseProps {
   children: ReactElement;
   title?: string;
   forAi?: boolean;
-  // The feature the non-admin request names, when the title describes a state instead
-  feature?: string;
-  // What a non-admin gets when activating the gate without Enterprise Edition. Defaults to
-  // the one the app provides through EERequestContext (the feedback form), then to a dialog
-  // sending them to their administrator when nothing is provided (isolated tests).
+  // What a non-admin gets without Enterprise Edition; defaults to the one EERequestContext provides
   renderNonAdminRequest?: EERequest;
 }
 
@@ -116,7 +100,6 @@ const EETooltipBase = ({
   children,
   title,
   forAi,
-  feature = title,
   renderNonAdminRequest,
 }: EETooltipBaseProps) => {
   const { t_i18n } = useFormatter();
@@ -151,12 +134,19 @@ const EETooltipBase = ({
         >
           {children}
         </EEGate>
-        <MessageDialog
+        <Dialog
           open={openConfigAI}
           onClose={() => setOpenConfigAI(false)}
+          size="small"
           title={t_i18n('Enable AI powered platform')}
-          message={t_i18n('The token is missing in your platform configuration, please ask your Filigran representative to provide you with it or with on-premise deployment instructions. You can open a support ticket to do so.')}
-        />
+        >
+          <DialogContent>
+            {t_i18n('The token is missing in your platform configuration, please ask your Filigran representative to provide you with it or with on-premise deployment instructions. You can open a support ticket to do so.')}
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setOpenConfigAI(false)}>{t_i18n('Close')}</Button>
+          </DialogActions>
+        </Dialog>
       </>
     );
   }
@@ -165,12 +155,7 @@ const EETooltipBase = ({
       <EEGate
         title={title ? t_i18n(title) : undefined}
         label={title ? t_i18n(title) : t_i18n('Enterprise Edition')}
-        onActivate={() => {
-          if (import.meta.env.DEV && !isAdmin && !nonAdminRequest) {
-            console.warn('EETooltipBase: no EERequestContext provider above this gate, a non-admin gets the "ask your administrator" dialog instead of the feedback form');
-          }
-          setRequestOpen(true);
-        }}
+        onActivate={() => setRequestOpen(true)}
       >
         {children}
       </EEGate>
@@ -180,14 +165,7 @@ const EETooltipBase = ({
           onClose={() => setRequestOpen(false)}
           settingsId={settingsId}
         />
-      ) : nonAdminRequest ? nonAdminRequest(requestOpen, () => setRequestOpen(false), feature) : (
-        <MessageDialog
-          open={requestOpen}
-          onClose={() => setRequestOpen(false)}
-          title={t_i18n('Enterprise Edition')}
-          message={t_i18n('Please ask your administrator to enable the Enterprise Edition.')}
-        />
-      )}
+      ) : nonAdminRequest?.(requestOpen, () => setRequestOpen(false), title)}
     </>
   );
 };

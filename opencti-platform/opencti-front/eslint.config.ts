@@ -276,11 +276,7 @@ export default defineConfig([
     },
   },
 
-  // The markdown fields are imported by most forms and pull in the AI, Enterprise
-  // Edition and feedback flows, which render forms of their own: an import cycle
-  // through them lets a module be handed out before its exports are assigned
-  // (vitest, isolate: false). Scoped: the whole front has many cycles and the rule
-  // parses every module the linted file reaches.
+  // A cycle through the markdown fields hands out half-evaluated modules (vitest, isolate: false); scoped, the front has many cycles
   {
     files: ['src/components/fields/markdownField/**', 'src/components/fields/RichTextField.tsx'],
     settings: {
