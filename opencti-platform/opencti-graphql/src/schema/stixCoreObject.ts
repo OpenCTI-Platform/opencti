@@ -10,6 +10,11 @@ import type { StoreObject } from '../types/store';
 export const INTERNAL_EXPORTABLE_TYPES = [RELATION_PARTICIPATE_TO, RELATION_IN_PIR];
 
 export const isStixCoreObject = (type: string) => isStixDomainObject(type) || isStixCyberObservable(type) || type === ABSTRACT_STIX_CORE_OBJECT;
+// Keep only the allowed types of a caller supplied list, fall back to the default type when none is left
+export const restrictTypes = (types: string[] | null | undefined, isAllowed: (type: string) => boolean, defaultType: string): string[] => {
+  const allowed = (types ?? []).filter((type) => isAllowed(type));
+  return allowed.length > 0 ? allowed : [defaultType];
+};
 export const isStixObject = (type: string) => isStixCoreObject(type) || isStixMetaObject(type) || type === ABSTRACT_STIX_OBJECT;
 export const isBasicObject = (type: string) => isInternalObject(type) || isStixObject(type) || type === ABSTRACT_BASIC_OBJECT;
 export const isStixExportableInStreamData = (instance: StoreObject) => isStixObject(instance.entity_type)

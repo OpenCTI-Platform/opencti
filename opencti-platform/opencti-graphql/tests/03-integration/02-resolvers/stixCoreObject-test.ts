@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import gql from 'graphql-tag';
 import Upload from 'graphql-upload/Upload.mjs';
-import { findUnknownStixCoreObjects, stixCoreObjectsDistributionByEntity } from '../../../src/domain/stixCoreObject';
+import { findUnknownStixCoreObjects, stixCoreObjectsDistribution, stixCoreObjectsDistributionByEntity, stixCoreObjectsMultiDistribution } from '../../../src/domain/stixCoreObject';
+import { stixCyberObservableDistribution } from '../../../src/domain/stixCyberObservable';
+import { distributionEntities } from '../../../src/database/middleware';
 import { ADMIN_USER, getUserIdByEmail, testContext, USER_CONNECTOR, USER_DISINFORMATION_ANALYST, USER_PARTICIPATE } from '../../utils/testQuery';
 import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserWithSuccess } from '../../utils/testQueryHelper';
 import { elLoadById } from '../../../src/database/engine';
@@ -1018,5 +1020,34 @@ describe('regardingOf on the channel side of publishes', () => {
       expect(distribution[0].value).toEqual(1);
       expect(distribution).toEqual(direct.data?.stixCoreObjectsDistribution);
     }
+  });
+});
+
+describe('aggregation types restricted to STIX objects', () => {
+  const INTERNAL_TYPE = 'Settings';
+  const labels = (distribution: { label: string }[]) => distribution.map((d) => d.label);
+
+  it('ignores a non STIX type in distributions', async () => {
+    // sanity check: the internal type is aggregated when asked through the generic entry point
+    const baseline = await distributionEntities(testContext, ADMIN_USER, [INTERNAL_TYPE], { field: 'entity_type', operation: 'count' });
+    expect(labels(baseline)).toContain(INTERNAL_TYPE);
+
+    const core = await stixCoreObjectsDistribution(testContext, ADMIN_USER, { field: 'entity_type', operation: 'count', types: [INTERNAL_TYPE] });
+    expect(labels(core)).not.toContain(INTERNAL_TYPE);
+
+    const observables = await stixCyberObservableDistribution(testContext, ADMIN_USER, { field: 'entity_type', operation: 'count', types: [INTERNAL_TYPE] });
+    expect(labels(observables)).not.toContain(INTERNAL_TYPE);
+
+    const multi = await stixCoreObjectsMultiDistribution(testContext, ADMIN_USER, {
+      field: 'entity_type',
+      operation: 'count',
+      distributionParameters: [{ types: [INTERNAL_TYPE] }],
+    });
+    expect(labels(await multi[0].data)).not.toContain(INTERNAL_TYPE);
+  });
+
+  it('keeps the STIX types of a distribution', async () => {
+    const core = await stixCoreObjectsDistribution(testContext, ADMIN_USER, { field: 'entity_type', operation: 'count', types: [INTERNAL_TYPE, 'Stix-Domain-Object'] });
+    expect(labels(core)).not.toContain(INTERNAL_TYPE);
   });
 });
