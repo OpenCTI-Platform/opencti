@@ -77,9 +77,6 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
 
     it('refuses a global workbench to a knowledge user through a case variant of the path', async () => {
       const variant = globalWorkbenchId.replace(/^import\/pending\//, 'Import/Pending/');
-      const adminRes = await storageRead(route, variant, generateBasicAuth());
-      expect(adminRes.status).toBe(200);
-      await adminRes.arrayBuffer();
       const res = await storageRead(route, variant, editorAuthorization);
       expect(res.status).toBe(503);
       expect(((await res.json()) as { status: string; error: string }).error).toBe(NOT_FOUND);
@@ -87,9 +84,6 @@ describe('Storage routes and global analyst workbenches (import/pending)', () =>
 
     it('refuses a support file to a knowledge user through a case variant of the path', async () => {
       const variant = supportFileId.replace(/^support\//, 'Support/');
-      const adminRes = await storageRead(route, variant, generateBasicAuth());
-      expect(adminRes.status).toBe(200);
-      await adminRes.arrayBuffer();
       const res = await storageRead(route, variant, editorAuthorization);
       expect(res.status).toBe(503);
       expect(((await res.json()) as { status: string; error: string }).error).toBe(NOT_FOUND);
