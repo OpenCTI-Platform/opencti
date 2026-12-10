@@ -9980,8 +9980,6 @@ type Mutation {
   pirDelete(id: ID!): ID
   pirEditAuthorizedMembers(id: ID!, input: [MemberAccessInput!]!): Pir
   pirFieldPatch(id: ID!, input: [EditInput!]!): Pir
-  pirFlagElement(id: ID!, input: PirFlagElementInput!): ID
-  pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID
   playbookAdd(input: PlaybookAddInput!): Playbook
   playbookAddLink(id: ID!, input: PlaybookAddLinkInput!): String!
   playbookAddNode(id: ID!, input: PlaybookAddNodeInput!): String!
@@ -11716,23 +11714,10 @@ input PirExplanationInput {
   dependencies: [PirDependencyInput!]!
 }
 
-input PirFlagElementInput {
-  explanations: [PirExplanationInput!]
-  matchingCriteria: [PirLegacyCriterionInput!]
-  relationshipAuthorId: ID
-  relationshipId: ID
-  sourceId: ID!
-}
-
 type PirInformation {
   last_pir_score_date: DateTime!
   pir_explanation: [PirExplanation!]!
   pir_score: Int!
-}
-
-input PirLegacyCriterionInput {
-  filters: FilterGroup!
-  weight: Int!
 }
 
 enum PirOrdering {
@@ -11850,12 +11835,6 @@ enum PirType {
   THREAT_CUSTOM
   THREAT_LANDSCAPE
   THREAT_ORIGIN
-}
-
-input PirUnflagElementInput {
-  criterionIds: [ID!]
-  relationshipId: ID
-  sourceId: ID!
 }
 
 enum PlatformBootstrapStatus {
