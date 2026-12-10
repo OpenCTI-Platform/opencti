@@ -34,10 +34,9 @@ export const up = async (next: (error?: Error) => void) => {
       await createRelation(context, SYSTEM_USER, { fromId: roleId, toId: capabilityId, relationship_type: 'has-capability' });
       granted += 1;
     }
-    logMigration.info(`${message} > processed ${i + 1}/${roles.length} roles`);
   }
 
-  logMigration.info(`${message} > done in ${Date.now() - startTime} ms, granted to ${granted} roles`);
+  logMigration.info(`${message} > done in ${Date.now() - startTime} ms, granted to ${granted} of ${roles.length} roles`);
   next();
 };
 

@@ -1,5 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { addDataTableView, deleteDataTableView, fieldPatchDataTableView } from '../../../../src/modules/dataTableView/dataTableView-domain';
+import {
+  addDataTableView,
+  dataTableViewEditAuthorizedMembers,
+  deleteDataTableView,
+  fieldPatchDataTableView,
+  findDataTableView,
+  findDataTableViewPaginated,
+} from '../../../../src/modules/dataTableView/dataTableView-domain';
 import { ENTITY_TYPE_DATATABLE_VIEW } from '../../../../src/modules/dataTableView/dataTableView-types';
 import { createInternalObject, deleteInternalObject } from '../../../../src/domain/internalObject';
 import { updateAttribute } from '../../../../src/database/middleware';
@@ -42,6 +49,25 @@ describe('DataTableView domain', () => {
     vi.mocked(isUserHasCapability).mockReturnValue(false);
   });
 
+  describe('when the feature is disabled', () => {
+    it.each([
+      ['find', () => findDataTableView(context, user, 'view-id')],
+      ['list', () => findDataTableViewPaginated(context, user, {})],
+      ['patch', () => fieldPatchDataTableView(context, user, { id: 'view-id', input: [] })],
+      ['delete', () => deleteDataTableView(context, user, 'view-id')],
+      ['share', () => dataTableViewEditAuthorizedMembers(context, user, 'view-id', [])],
+    ])('should refuse to %s a view', async (_name, call) => {
+      vi.mocked(enforceEnableFeatureFlag).mockImplementationOnce(() => {
+        throw new Error('Feature is disabled');
+      });
+      await expect(Promise.resolve().then(call)).rejects.toThrowError('Feature is disabled');
+      expect(enforceEnableFeatureFlag).toHaveBeenCalledWith('DATATABLE_VIEWS');
+      expect(storeLoadById).not.toHaveBeenCalled();
+      expect(updateAttribute).not.toHaveBeenCalled();
+      expect(deleteInternalObject).not.toHaveBeenCalled();
+    });
+  });
+
   describe('addDataTableView', () => {
     it('should be refused when the feature is disabled', () => {
       vi.mocked(enforceEnableFeatureFlag).mockImplementationOnce(() => {
@@ -57,6 +83,23 @@ describe('DataTableView domain', () => {
       const [, , created, entityType] = vi.mocked(createInternalObject).mock.calls[0];
       expect(entityType).toEqual(ENTITY_TYPE_DATATABLE_VIEW);
       expect(created.restricted_members).toEqual([{ id: 'user-id', access_right: 'admin' }]);
+    });
+
+    it('should make the creator the admin even when the members chosen list them with a lower right, and drop invalid rights', async () => {
+      vi.mocked(isUserHasCapability).mockReturnValue(true);
+      await addDataTableView(context, user, {
+        ...validInput,
+        authorized_members: [
+          { id: 'user-id', access_right: 'view' },
+          { id: 'other-id', access_right: 'view' },
+          { id: 'third-id', access_right: 'not-a-right' },
+        ],
+      });
+      const [, , created] = vi.mocked(createInternalObject).mock.calls[0];
+      expect(created.restricted_members).toEqual([
+        { id: 'other-id', access_right: 'view' },
+        { id: 'user-id', access_right: 'admin' },
+      ]);
     });
 
     it('should ignore the members chosen by a user who cannot share, and never pass them on', async () => {
@@ -111,11 +154,11 @@ describe('DataTableView domain', () => {
       expect(deleteInternalObject).toHaveBeenCalled();
     });
 
-    it('should let a user who can share delete the view of someone else', async () => {
+    it('should refuse a user who can share views but is only a member who sees the view', async () => {
       vi.mocked(isUserHasCapability).mockReturnValue(true);
-      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('other-id') as never);
-      await deleteDataTableView(context, user, 'view-id');
-      expect(deleteInternalObject).toHaveBeenCalled();
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('other-id', [{ id: 'user-id', access_right: 'view' }]) as never);
+      await expect(deleteDataTableView(context, user, 'view-id')).rejects.toThrowError('permission to delete');
+      expect(deleteInternalObject).not.toHaveBeenCalled();
     });
 
     it('should let a member who can manage the view delete it', async () => {
@@ -177,6 +220,13 @@ describe('DataTableView domain', () => {
       vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('user-id') as never);
       await expect(patch([{ key: 'filters', value: ['not json'] }])).rejects.toThrowError('not a JSON');
       await expect(patch([{ key: 'page_size', value: ['25'] }])).rejects.toThrowError('rows per page');
+      expect(updateAttribute).not.toHaveBeenCalled();
+    });
+
+    it('should refuse a user who can share views but is only a member who sees the view', async () => {
+      vi.mocked(isUserHasCapability).mockReturnValue(true);
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('other-id', [{ id: 'user-id', access_right: 'view' }]) as never);
+      await expect(patch([{ key: 'name', value: ['Renamed view'] }])).rejects.toThrowError('permission to update');
       expect(updateAttribute).not.toHaveBeenCalled();
     });
 

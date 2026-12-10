@@ -153,6 +153,7 @@ const useDataTableViewMutations = (scope: string) => {
     id: string,
     changes: { name?: string; authorizedMembers?: MemberAccessInput[] },
     onCompleted: (view: Partial<DataTableViewNode>) => void,
+    onError?: () => void,
   ) => {
     const { name, authorizedMembers } = changes;
     const shareView = (renamed: Partial<DataTableViewNode>) => {
@@ -160,6 +161,7 @@ const useDataTableViewMutations = (scope: string) => {
         commitMembers({
           variables: { id, input: authorizedMembers },
           onCompleted: (response) => onCompleted({ ...renamed, ...response.dataTableViewEditAuthorizedMembers }),
+          onError,
         });
       } else {
         onCompleted(renamed);
@@ -173,6 +175,7 @@ const useDataTableViewMutations = (scope: string) => {
     (authorizedMembers ? commitRename : commitPatch)({
       variables: { id, input: [toInput('name', name)] },
       onCompleted: (response) => shareView(response.dataTableViewFieldPatch ?? {}),
+      onError,
     });
   };
 

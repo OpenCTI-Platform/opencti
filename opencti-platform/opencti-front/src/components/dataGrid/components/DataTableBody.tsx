@@ -10,6 +10,7 @@ import { useDataTable } from '../dataTableHooks';
 import DataTableEmptyState from './DataTableEmptyState';
 import DataTableSearchEmptyState from './DataTableSearchEmptyState';
 import { removeEmptyFiltersFromList } from 'src/utils/filters/filtersUtils';
+import useDataTableViewsEnabled from '../useDataTableViewsEnabled';
 import DataTableExtraColumns from '../extraColumns/DataTableExtraColumns';
 import { getOnDemandAttributes } from '../extraColumns/extraColumnsValues';
 
@@ -42,6 +43,7 @@ const DataTableBody = ({
     data,
     enableInfiniteScroll,
   } = useDataTableContext();
+  const isViewsEnabled = useDataTableViewsEnabled();
 
   const {
     data: queryData,
@@ -153,14 +155,14 @@ const DataTableBody = ({
   const endActionsWidth = actionsColumnWidth ?? SELECT_COLUMN_SIZE;
   const rowWidth = useMemo(() => (
     Math.floor(columns.reduce((acc, col) => {
-      // A hidden column takes no room in the row.
-      if (!col.visible) return acc;
+      // With the views, a hidden column takes no room in the row.
+      if (isViewsEnabled && !col.visible) return acc;
       if (col.percentWidth) {
         return acc + tableWidth * (col.percentWidth / 100);
       }
       return acc + (col.id === 'icon' ? ICON_COLUMN_SIZE : SELECT_COLUMN_SIZE);
     }, actions ? endActionsWidth + 9 : 9)) // 9 is for scrollbar.
-  ), [columns, tableWidth, actions, endActionsWidth]);
+  ), [columns, tableWidth, actions, endActionsWidth, isViewsEnabled]);
 
   const containerLinesStyle: CSSProperties = {
     overflow: 'hidden auto',

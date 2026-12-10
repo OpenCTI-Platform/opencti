@@ -215,9 +215,17 @@ describe('useDataTableViewsController', () => {
       // The tab leaves the typing mode and shows the new name before the API answers
       expect(result.current.renamingViewId).toBeUndefined();
       expect(source.replaceView).toHaveBeenCalledWith({ id: 'v1', name: 'Morning triage' });
-      expect(mutations.editView).toHaveBeenCalledWith('v1', { name: 'Morning triage' }, expect.any(Function));
+      expect(mutations.editView).toHaveBeenCalledWith('v1', { name: 'Morning triage' }, expect.any(Function), expect.any(Function));
       act(() => mutations.editView.mock.calls[0][2]({ name: 'Morning triage', page_size: null }));
       expect(source.replaceView).toHaveBeenLastCalledWith({ name: 'Morning triage', page_size: null, id: 'v1' });
+    });
+
+    it('shows the old name again when the API refuses the new one', () => {
+      const { result } = setup();
+      act(() => result.current.renameView('v1', 'Morning triage'));
+      act(() => mutations.editView.mock.calls[0][3]());
+      expect(source.replaceView).toHaveBeenLastCalledWith({ id: 'v1', name: expect.any(String) });
+      expect(source.replaceView).not.toHaveBeenLastCalledWith({ id: 'v1', name: 'Morning triage' });
     });
 
     it('keeps the view as it is for an empty, too short or unchanged name', () => {

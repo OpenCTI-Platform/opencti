@@ -42,3 +42,13 @@ export const readViewInUrl = (): string | undefined => {
     return undefined;
   }
 };
+
+/** Whether the url of the page carries the state of a list (filters, sort...) without a view: a link to a filtered list. */
+export const hasListParamsInUrl = (): boolean => {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    return !params.get('dtview') && ['filters', 'searchTerm', 'sortBy', 'orderAsc', 'pageSize'].some((key) => params.has(key));
+  } catch {
+    return false;
+  }
+};

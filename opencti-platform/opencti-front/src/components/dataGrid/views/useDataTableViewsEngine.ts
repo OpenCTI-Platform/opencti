@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_VIEW_ID, getDefaultViewState, isSameViewState, viewToState, type ViewDefaults, type ViewState } from './dataTableViewState';
-import { readViewsStorage, type ViewsStorage, writeViewsStorage } from './dataTableViewStorage';
+import { hasListParamsInUrl, readViewsStorage, type ViewsStorage, writeViewsStorage } from './dataTableViewStorage';
 import type { DataTableViewNode } from './useDataTableViewsList';
 import type { ListColumnConfig } from '../dataTableColumnsConfig';
 
@@ -49,6 +49,13 @@ const useDataTableViewsEngine = ({ storageKey, enabled, initialViewId, views, de
     || store.workingViewId === initialViewId
     || (store.workingViewId === undefined && initialViewId === DEFAULT_VIEW_ID));
 
+  // A link to a filtered list (filters in the url, no view): its filters are the working copy of the view to open,
+  // not the changes of the view the browser left open. Read before the list rewrites the url from its own state.
+  const [hasUrlListParams] = useState(() => enabled && hasListParamsInUrl());
+  // The columns are kept in the browser once the working copy belongs to the view that opens: before, they are the ones of another view.
+  const isReadyRef = useRef(isReady);
+  isReadyRef.current = isReady;
+
   const updateStore = useCallback((change: (current: ViewsStorage) => ViewsStorage) => {
     const next = change(storeRef.current);
     storeRef.current = next;
@@ -68,10 +75,24 @@ const useDataTableViewsEngine = ({ storageKey, enabled, initialViewId, views, de
     if (!enabled || isReady) return;
     const current = storeRef.current;
     const drafts = { ...current.drafts };
-    // The working copy kept before the views existed is the one of the default view
-    drafts[current.workingViewId ?? DEFAULT_VIEW_ID] = workingRef.current;
+    if (hasUrlListParams) {
+      const toShow: ViewState = { ...workingRef.current, columns: stateToShow(initialViewId, drafts).columns };
+      delete drafts[initialViewId];
+      isReadyRef.current = true;
+      updateStore(() => ({ workingViewId: initialViewId, workingColumns: toShow.columns, drafts }));
+      applyWorking(toShow, initialViewId);
+      setIsReady(true);
+      return;
+    }
+    // The working copy kept before the views existed is the one of the default view. The columns of the view left open are the
+    // ones kept by the browser: the list has just shown the default columns, as it does not know the view yet.
+    const leftViewId = current.workingViewId ?? DEFAULT_VIEW_ID;
+    drafts[leftViewId] = current.workingViewId !== undefined
+      ? { ...workingRef.current, columns: current.workingColumns }
+      : workingRef.current;
     const toShow = stateToShow(initialViewId, drafts);
     delete drafts[initialViewId];
+    isReadyRef.current = true;
     updateStore(() => ({ workingViewId: initialViewId, workingColumns: toShow.columns, drafts }));
     applyWorking(toShow, initialViewId);
     setIsReady(true);
@@ -139,7 +160,7 @@ const useDataTableViewsEngine = ({ storageKey, enabled, initialViewId, views, de
 
   /** The columns of the working copy are kept in the browser, to show them again when the list is displayed again. */
   const persistColumns = useCallback((columns: ListColumnConfig[] | undefined) => {
-    if (!enabled) return;
+    if (!enabled || !isReadyRef.current) return;
     updateStore((current) => ({ ...current, workingColumns: columns }));
   }, [enabled, updateStore]);
 

@@ -1,3 +1,4 @@
+import useDataTableViewsEnabled from '../useDataTableViewsEnabled';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as R from 'ramda';
 import { useAppData } from '../../../utils/hooks/useAppData';
@@ -108,6 +109,7 @@ const DataTableComponent = ({
   enableInfiniteScroll = false,
 }: DataTableComponentProps) => {
   const { metricsDefinition } = useAppData();
+  const isViewsEnabled = useDataTableViewsEnabled();
 
   const defaultComputeLink = useDataTableComputeLink();
   const columnsLocalStorage = useDataTableLocalStorage<LocalStorageColumns>(`${storageKey}_columns`, {}, true);
@@ -163,7 +165,7 @@ const DataTableComponent = ({
 
   const getDefaultPercentWidth = (key: string) => {
     const column = columnsCatalog[key] ?? {};
-    return column.percentWidth ?? defaultColumnsMap.get(key)?.percentWidth ?? metricsColumns[key]?.percentWidth ?? 10;
+    return column.percentWidth ?? defaultColumnsMap.get(key)?.percentWidth ?? metricsColumns[key]?.percentWidth ?? (isViewsEnabled ? 10 : undefined);
   };
 
   const buildColumns = (withStoredConfig = true): DataTableColumns => {
@@ -335,7 +337,7 @@ const DataTableComponent = ({
 
   const [tableWidth, setTableWidth] = useState(0);
   // Visible columns fill the table width, even when some columns are hidden.
-  const visibleWidthRatio = useMemo(() => computeVisibleWidthRatio(columns), [columns]);
+  const visibleWidthRatio = useMemo(() => (isViewsEnabled ? computeVisibleWidthRatio(columns) : 1), [columns, isViewsEnabled]);
   const [visibleWidth, setVisibleWidth] = useState(0);
   const tableRef = useRef<HTMLDivElement | null>(null);
 
@@ -437,7 +439,7 @@ const DataTableComponent = ({
         style={{ width: '100%', overflow: 'auto hidden' }}
         ref={tableRef}
       >
-        {/* The list is fetched once it shows the view it opens, so that it is not fetched with the filters of another one. */}
+        {/* The body is shown once the list shows the view it opens (the page has already started its own query). */}
         {viewsController.isReady ? (
           <React.Suspense
             fallback={(

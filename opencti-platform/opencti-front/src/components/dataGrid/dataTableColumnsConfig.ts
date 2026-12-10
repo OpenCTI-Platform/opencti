@@ -17,14 +17,14 @@ export const toListColumnConfig = (columns: DataTableColumns): ListColumnConfig[
 export const isSameListColumnConfig = (a?: ListColumnConfig[], b?: ListColumnConfig[]) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
 
 // Configuration stored in the browser before the views existed.
-// As before, it is only kept while the list still has the same default columns, in the same order.
+// As before, it is only kept while the list still has the same default columns (the order shown is the one of `index`).
 export const legacyListColumnConfig = (
   localStorageColumns: LocalStorageColumns,
   defaultColumnIds: string[],
 ): ListColumnConfig[] | undefined => {
   const entries = Object.entries(localStorageColumns).filter(([id]) => !TECHNICAL_COLUMN_IDS.includes(id));
-  const isOrderSame = entries.length === defaultColumnIds.length && entries.every(([id], index) => id === defaultColumnIds[index]);
-  if (!isOrderSame) return undefined;
+  const isSameColumns = entries.length === defaultColumnIds.length && entries.every(([id]) => defaultColumnIds.includes(id));
+  if (!isSameColumns) return undefined;
   return entries
     .map(([id, column], index) => ({ id, column, order: column.index ?? index }))
     .sort((a, b) => a.order - b.order)

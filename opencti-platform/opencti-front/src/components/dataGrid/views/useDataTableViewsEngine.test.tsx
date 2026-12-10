@@ -66,6 +66,32 @@ describe('useDataTableViewsEngine', () => {
     expect(readViewsStorage(KEY)).toMatchObject({ workingViewId: 'v1', drafts: { default: changes } });
   });
 
+  it('should keep the columns of the view left open in its draft, whatever the list showed before it knew the view', () => {
+    // The browser keeps the columns of v1 (with an added attribute); the list comes back on the default view and shows the default columns
+    const added = [column('name'), column('confidence'), column('attribute:x')];
+    window.localStorage.setItem(`${KEY}_views`, JSON.stringify({ workingViewId: 'v1', workingColumns: added }));
+    const { result } = setup({ initialViewId: DEFAULT_VIEW_ID, working: { ...platformState, columns: undefined } });
+    // The columns of the list are persisted before the engine is ready: they are the ones of another view, so they are ignored
+    act(() => result.current.persistColumns(undefined));
+    expect(readViewsStorage(KEY)).toMatchObject({ workingViewId: DEFAULT_VIEW_ID, drafts: { v1: { columns: added } } });
+  });
+
+  it('should show the filters of a link as the working copy of the view to open, not as a draft of the view left open', () => {
+    window.history.replaceState({}, '', '/dashboard/analyses/reports?filters=%7B%7D');
+    try {
+      window.localStorage.setItem(`${KEY}_views`, JSON.stringify({ workingViewId: 'v1', workingColumns: [column('name')] }));
+      const linked: ViewState = { ...platformState, filters: group('Malware') };
+      const { result, applyWorking } = setup({ initialViewId: DEFAULT_VIEW_ID, working: linked });
+      expect(result.current.isReady).toBe(true);
+      const [shown, viewId] = applyWorking.mock.calls[0];
+      expect(viewId).toEqual(DEFAULT_VIEW_ID);
+      expect(shown.filters).toEqual(linked.filters);
+      expect(readViewsStorage(KEY).drafts?.v1).toBeUndefined();
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
+  });
+
   it('should keep the working copy when the list was already showing the view', () => {
     window.localStorage.setItem(`${KEY}_views`, JSON.stringify({ workingViewId: 'v1', workingColumns: [column('name')] }));
     const { result, applyWorking } = setup({ initialViewId: 'v1' });

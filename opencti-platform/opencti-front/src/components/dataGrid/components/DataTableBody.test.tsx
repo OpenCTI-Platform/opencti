@@ -9,6 +9,7 @@ import { useDataTable } from '../dataTableHooks';
 import { DataTableContextProps, DataTableVariant, UseDataTable } from '../dataTableTypes';
 
 vi.mock('./DataTableContext', () => ({ useDataTableContext: vi.fn() }));
+vi.mock('../useDataTableViewsEnabled', () => ({ default: () => false }));
 vi.mock('../dataTableHooks', () => ({ useDataTable: vi.fn() }));
 vi.mock('./DataTableHeaders', () => ({ default: () => null }));
 vi.mock('./DataTableHeader', () => ({ ICON_COLUMN_SIZE: 56, SELECT_COLUMN_SIZE: 42 }));

@@ -93,10 +93,9 @@ export const buildViewOptions = <T extends DataTableViewLike>(views: readonly T[
   };
 };
 
-// The creator, the members shared as admins ("can manage") and whoever can share views change or delete a view.
-export const canManageView = (view: Pick<DataTableViewLike, 'creator_id'> & { currentUserAccessRight?: string | null }, meId: string, canShare: boolean) => (
-  canShare || view.creator_id === meId || view.currentUserAccessRight === 'admin'
-);
+// A view is changed, shared or deleted by its admins ("can manage"): the creator is one, and the other members only see it.
+// It is the rule of the API, which checks the access right of the user on the view.
+export const canManageView = (view: { currentUserAccessRight?: string | null }) => view.currentUserAccessRight === 'admin';
 
 /** The sort of the list that can be saved in a view: only a sortable column of the list. */
 export const getSavableSort = (
