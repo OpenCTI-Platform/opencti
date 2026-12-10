@@ -4,10 +4,10 @@ import { elIndex, elPaginate } from '../database/engine';
 import { INDEX_INTERNAL_OBJECTS, READ_DATA_INDICES } from '../database/utils';
 import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_INTERNAL_FILE, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { deleteElementById, patchAttribute } from '../database/middleware';
-import { getUserAccessRight, MEMBER_ACCESS_RIGHT_ADMIN, SYSTEM_USER } from '../utils/access';
+import { SYSTEM_USER } from '../utils/access';
 import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, RULE_PREFIX } from '../schema/general';
 import { buildEntityFilters, countAllThings, topEntitiesList, pageEntitiesConnection, storeLoadById } from '../database/middleware-loader';
-import { checkActionValidity, createDefaultTask, TASK_TYPE_QUERY, TASK_TYPE_RULE } from './backgroundTask-common';
+import { checkActionValidity, createDefaultTask, isTaskAccessible, TASK_TYPE_QUERY, TASK_TYPE_RULE } from './backgroundTask-common';
 import { publishUserAction } from '../listener/UserActionListener';
 import { ForbiddenAccess } from '../config/errors';
 import { STIX_SIGHTING_RELATIONSHIP } from '../schema/stixSightingRelationship';
@@ -42,7 +42,8 @@ export const DEFAULT_ALLOWED_TASK_ENTITY_TYPES = [
 export const MAX_TASK_ELEMENTS = 500;
 
 export const findById = async (context, user, taskId) => {
-  return storeLoadById(context, user, taskId, ENTITY_TYPE_BACKGROUND_TASK);
+  const task = await storeLoadById(context, user, taskId, ENTITY_TYPE_BACKGROUND_TASK);
+  return task && isTaskAccessible(user, task) ? task : null;
 };
 
 export const findBackgroundTaskPaginated = (context, user, args) => {
@@ -169,7 +170,7 @@ export const deleteRuleTasks = async (context, user, ruleId) => {
 export const deleteTask = async (context, user, taskId) => {
   // check if the user has the right to delete the task
   const taskToDelete = await findById(context, SYSTEM_USER, taskId);
-  if (taskToDelete && getUserAccessRight(user, taskToDelete) !== MEMBER_ACCESS_RIGHT_ADMIN) {
+  if (!taskToDelete || !isTaskAccessible(user, taskToDelete)) {
     throw ForbiddenAccess();
   }
   // delete the task
