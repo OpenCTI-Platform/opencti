@@ -132,7 +132,8 @@ testCreatedCounter.vocabulary = VOCABULARY_NUMBERS + 5;
 // 3 created and deleted by filterGroup-test (nil / not_nil operators on numbers)
 // Includes 6 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // 1 created and deleted by draftWorkspace-copy-race-test
-testCreatedCounter.vulnerability = 22;
+// 3 created and deleted by draftWorkspace-marking-replace-test (live objects; the 2 created in the draft emit no live event)
+testCreatedCounter.vulnerability = 25;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
 // - 10 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -336,7 +337,8 @@ testDeletedCounter.vocabulary = 5;
 // 3 by filterGroup-test (nil / not_nil operators on numbers)
 // Includes 6 by the has-covered cleanup tests of securityCoverage-utils-test
 // 1 by draftWorkspace-copy-race-test
-testDeletedCounter.vulnerability = 16;
+// 3 by draftWorkspace-marking-replace-test
+testDeletedCounter.vulnerability = 19;
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testDeletedCounter.software = 2;
 testDeletedCounter.iccid = 4;
