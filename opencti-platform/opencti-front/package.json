@@ -40,7 +40,7 @@
     "@emotion/styled": "11.14.1",
     "@filigran/chatbot": "13.0.0",
     "@filigran/chatbot-legacy": "npm:@filigran/chatbot@1.1.2",
-    "@filigran/design-system": "1.15.0",
+    "@filigran/design-system": "1.15.1",
     "@fontsource/geologica": "5.3.1",
     "@fontsource/ibm-plex-sans": "5.3.1",
     "@fontsource/roboto": "5.3.1",
