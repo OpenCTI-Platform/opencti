@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import nconf from 'nconf';
+import express from 'express';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Readable } from 'node:stream';
 import passport from 'passport';
 import * as platformHealthMetrics from '../../../src/telemetry/platformHealthMetrics';
 import * as conf from '../../../src/config/conf';
 import createApp, {
-  decodeStoragePath,
   handleStorageGet,
   handleStorageView,
   handleStorageViewEmbedded,
@@ -13,6 +16,7 @@ import createApp, {
   shouldIncludeHealthDetails,
 } from '../../../src/http/httpPlatform';
 import { sanitizeReferer } from '../../../src/http/httpUtils';
+import { ResourceNotFoundError } from '../../../src/config/errors';
 import { getBaseUrl, logApp } from '../../../src/config/conf';
 import { createAuthenticatedContext } from '../../../src/http/httpAuthenticatedContext';
 import { checkDraftInContext } from '../../../src/http/httpServer-draft';
@@ -82,21 +86,37 @@ const AUTH_PROVIDERS: ProviderConfiguration[] = [
 const registerAuthProviders = () => PROVIDERS.splice(0, PROVIDERS.length, ...AUTH_PROVIDERS);
 const clearAuthProviders = () => PROVIDERS.splice(0, PROVIDERS.length);
 
-describe('httpPlatform: decodeStoragePath function', () => {
-  it('should decode encoded path segments containing spaces and accents', () => {
-    const encodedParts = ['embedded', 'Note', 'note-id', 'Capture%20e%CC%81cran%202026-05-20%2012.34.56.png'];
+describe('httpPlatform: storage routes file path', () => {
+  // Express already percent-decodes the route params once: decoding them a second time would turn a
+  // file whose stored name contains a literal "%22" into a name containing '"', which does not exist.
+  const ALLOWED_CONTEXT = { user: { id: 'user-a' } };
 
-    const decodedPath = decodeStoragePath(encodedParts);
-
-    expect(decodedPath).toBe('embedded/Note/note-id/Capture écran 2026-05-20 12.34.56.png');
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue(ALLOWED_CONTEXT as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(loadFile).mockResolvedValue(undefined as any);
   });
 
-  it('should keep invalid encoded segment unchanged', () => {
-    const encodedParts = ['embedded', 'Note', 'note-id', 'broken%2Gencoding.png'];
+  it.each([
+    ['handleStorageGet', handleStorageGet],
+    ['handleStorageView', handleStorageView],
+    ['handleStorageHtml', handleStorageHtml],
+    ['handleStorageEncrypted', handleStorageEncrypted],
+  ])('%s loads the file with the path params as received from Express', async (_name, handler) => {
+    const fileName = 'malware-%22client%22 port-\u00e9cran.json';
 
-    const decodedPath = decodeStoragePath(encodedParts);
+    await handler(makeStorageReq({ file: ['import', 'Malware', 'id', fileName] }), makeStorageRes());
 
-    expect(decodedPath).toBe('embedded/Note/note-id/broken%2Gencoding.png');
+    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, `import/Malware/id/${fileName}`);
+  });
+
+  it('handleStorageViewEmbedded loads the file with the filename param as received from Express', async () => {
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+
+    await handleStorageViewEmbedded(makeStorageReq({ 0: 'x', 1: 'entity-id', 2: 'y', 3: 'a%22b.png' }), makeStorageRes());
+
+    expect(loadFile).toHaveBeenCalledWith(ALLOWED_CONTEXT, ALLOWED_CONTEXT.user, 'embedded/Report/entity-id/a%22b.png');
   });
 });
 
@@ -363,6 +383,52 @@ describe('storage routes: draft authorization', () => {
 
     expect(checkDraftInContext).toHaveBeenCalledWith(DENIED_CONTEXT);
     expect(res.status).toHaveBeenCalledWith(503);
+  });
+});
+
+describe('storage routes: file not found or restricted', () => {
+  const handlers = [
+    ['handleStorageGet', handleStorageGet, { file: ['a', 'b.txt'] }],
+    ['handleStorageView', handleStorageView, { file: ['a', 'b.txt'] }],
+    ['handleStorageViewEmbedded', handleStorageViewEmbedded, { 0: 'x', 1: 'entity-id', 2: 'y', 3: 'b.txt' }],
+    ['handleStorageHtml', handleStorageHtml, { file: ['a', 'b.md'] }],
+    ['handleStorageEncrypted', handleStorageEncrypted, { file: ['a', 'b.txt'] }],
+  ] as const;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue({ user: { id: 'user-a' } } as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+  });
+
+  it.each(handlers)('%s answers 404 with a warn log', async (_name, handler, params) => {
+    vi.mocked(loadFile).mockRejectedValue(ResourceNotFoundError('File not found or restricted', { filename: 'a/b.txt' }));
+    const res = makeStorageRes();
+    await handler(makeStorageReq(params), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ error: 'File not found or restricted' }));
+    expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ filename: 'a/b.txt' }));
+    expect(logApp.error).not.toHaveBeenCalled();
+  });
+
+  it('handleStorageViewEmbedded answers 404 with a warn log when the parent entity is missing or restricted', async () => {
+    vi.mocked(internalLoadById).mockResolvedValue(undefined as any);
+    const res = makeStorageRes();
+    await handleStorageViewEmbedded(makeStorageReq({ 0: 'x', 1: 'entity-id', 2: 'y', 3: 'b.txt' }), res);
+    expect(res.status).toHaveBeenCalledWith(404);
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ error: 'File not found or restricted' }));
+    expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ filename: 'b.txt' }));
+    expect(logApp.error).not.toHaveBeenCalled();
+    expect(loadFile).not.toHaveBeenCalled();
+  });
+
+  it.each(handlers)('%s keeps 503 with an error log for any other failure', async (_name, handler, params) => {
+    vi.mocked(loadFile).mockRejectedValue(new Error('storage is down'));
+    const res = makeStorageRes();
+    await handler(makeStorageReq(params), res);
+    expect(res.status).toHaveBeenCalledWith(503);
+    expect(logApp.error).toHaveBeenCalled();
   });
 });
 
@@ -641,7 +707,7 @@ describe('storage routes: file missing from object storage', () => {
 
   const expectNotFound = (res: any) => {
     expect(res.status).toHaveBeenCalledWith(404);
-    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'File not found' });
+    expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'File not found or restricted' });
     expect(res.status).not.toHaveBeenCalledWith(503);
     expect(publishUserAction).not.toHaveBeenCalled();
   };
@@ -719,6 +785,87 @@ describe('storage routes: stream released on failure', () => {
     expect(stream.destroy).toHaveBeenCalledTimes(1);
     expect(stream.pipe).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(503);
+  });
+});
+
+describe('httpPlatform: storage routes (through Express)', () => {
+  // The stored id contains a literal "%22", a space and an accent.
+  const STORED_ID = 'import/Malware/id/malware-%22client%22 port-\u00e9cran.json';
+  const ENTITY_ID = '11111111-2222-4333-8444-555555555555';
+  const EMBEDDED_ID = `embedded/Report/${ENTITY_ID}/a%22b.png`;
+  const CONTENT = '{"type":"bundle"}';
+  const ALLOWED_CONTEXT = { user: { id: 'user-a' } };
+  let server: http.Server;
+  let port: number;
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    vi.mocked(createAuthenticatedContext).mockResolvedValue(ALLOWED_CONTEXT as any);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined as any);
+    vi.mocked(internalLoadById).mockResolvedValue({ entity_type: 'Report' } as any);
+    vi.mocked(publishUserAction).mockResolvedValue(undefined as any);
+    // Only the exact stored ids exist: like the real loadFile, any other lookup id is a not found error
+    vi.mocked(loadFile).mockImplementation(async (_context, _user, id) => {
+      if (id === STORED_ID || id === EMBEDDED_ID) {
+        return { id, name: 'file', metaData: { mimetype: 'application/json' } } as any;
+      }
+      throw ResourceNotFoundError('File not found or restricted', { filename: id });
+    });
+    vi.mocked(downloadFile).mockImplementation(async () => Readable.from([CONTENT]) as any);
+    const app = express();
+    app.get('/storage/get/*file', handleStorageGet);
+    app.get(new RegExp(`/(.*)/(${ENTITY_ID})/(.*)embedded/(.*)$`, 'i'), handleStorageViewEmbedded);
+    server = await new Promise<http.Server>((resolve) => {
+      const listening = app.listen(0, '127.0.0.1', () => resolve(listening));
+    });
+    port = (server.address() as AddressInfo).port;
+  });
+
+  afterEach(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  const get = (path: string) => new Promise<{ status: number; body: string }>((resolve, reject) => {
+    http.get({ host: '127.0.0.1', port, path }, (res) => {
+      let body = '';
+      res.on('data', (chunk) => {
+        body += chunk;
+      });
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+    }).on('error', reject);
+  });
+
+  const lookedUpIds = () => vi.mocked(loadFile).mock.calls.map((call) => call[2]);
+
+  it('serves the file from its file_fetch path: the stored id with only the characters the HTTP client escapes', async () => {
+    // file_fetch is `/storage/get/<stored id>`, kept readable for the connectors
+    const response = await get('/storage/get/import/Malware/id/malware-%22client%22%20port-%C3%A9cran.json');
+
+    // Express decodes "%22" into '"': that name does not exist, so the wire segments are tried next
+    expect(lookedUpIds()).toEqual(['import/Malware/id/malware-"client" port-\u00e9cran.json', STORED_ID]);
+    expect(response).toEqual({ status: 200, body: CONTENT });
+  });
+
+  it('serves the file when the whole id is encoded as one segment (UI download)', async () => {
+    const response = await get(`/storage/get/${encodeURIComponent(STORED_ID)}`);
+
+    expect(lookedUpIds()).toEqual([STORED_ID]);
+    expect(response).toEqual({ status: 200, body: CONTENT });
+  });
+
+  it('answers 404 when neither the decoded nor the wire path matches a file', async () => {
+    const response = await get('/storage/get/import/Malware/id/unknown%22.json');
+
+    expect(lookedUpIds()).toEqual(['import/Malware/id/unknown".json', 'import/Malware/id/unknown%22.json']);
+    expect(response.status).toBe(404);
+  });
+
+  it('serves an embedded file whose name contains a percent sequence without decoding it twice', async () => {
+    // Markdown links hold the encoded name: "a%22b.png" is written "a%2522b.png"
+    const response = await get(`/Report/${ENTITY_ID}/embedded/a%2522b.png`);
+
+    expect(lookedUpIds()).toEqual([EMBEDDED_ID]);
+    expect(response).toEqual({ status: 200, body: CONTENT });
   });
 });
 
@@ -893,7 +1040,7 @@ describe('httpPlatform: /auth/:provider', () => {
     handler?.(buildRequest(provider), res, vi.fn());
 
     expect(passport.authenticate).not.toHaveBeenCalled();
-    expect(res.status).toHaveBeenCalledWith(503);
+    expect(res.status).toHaveBeenCalledWith(404);
   });
 });
 

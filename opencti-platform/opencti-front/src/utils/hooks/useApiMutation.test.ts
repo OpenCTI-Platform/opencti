@@ -1,8 +1,11 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import React, { ReactNode } from 'react';
 import { renderHook } from '@testing-library/react';
 import { GraphQLTaggedNode } from 'relay-runtime';
 import useApiMutation from './useApiMutation';
 import * as useDeferredCreationModule from './useDeferredCreation';
+import { CreationFeedbackContext } from './useCreationFeedback';
+import { MESSAGING$ } from '../../relay/environment';
 
 // ── Relay mocks ──────────────────────────────────────────────────────────────
 
@@ -120,5 +123,60 @@ describe('useApiMutation – deferred mode (isDeferredMode = true)', () => {
     expect(() => {
       commit({ variables: { input: { name: 'Test' } } } as Parameters<typeof commit>[0]);
     }).not.toThrow();
+  });
+});
+
+describe('useApiMutation – creation confirmed by a container panel', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.clearAllMocks();
+    vi.spyOn(useDeferredCreationModule, 'useDeferredCreation').mockReturnValue({
+      isDeferredMode: false,
+      captureInput: vi.fn(),
+      registerPending: vi.fn(),
+      getPending: vi.fn(),
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Inside a container's add panel, which confirms the creation of `m1` only
+  const renderPanelCommit = (rootField: string) => {
+    mockCommit.mockImplementation((config: { onCompleted: (r: unknown, e: null) => void }) => config.onCompleted({ [rootField]: { id: 'm1' } }, null));
+    const confirmsCreation = (id: string) => id === 'm1';
+    const inPanel = ({ children }: { children: ReactNode }) => React.createElement(CreationFeedbackContext.Provider, { value: { confirmsCreation } }, children);
+    const { result } = renderHook(() => useApiMutation(fakeQuery(rootField), undefined, { successMessage: 'Done' }), { wrapper: inPanel });
+    return result.current[0];
+  };
+
+  it('does not notify the success message of a creation the panel confirms', () => {
+    const commit = renderPanelCommit('malwareAdd');
+    commit({ variables: { input: { name: 'm1' } } } as Parameters<typeof commit>[0]);
+    vi.runAllTimers();
+
+    expect(MESSAGING$.notifySuccess).not.toHaveBeenCalled();
+  });
+
+  it('notifies the success message of a creation the panel does not confirm, e.g. from a field of the form', () => {
+    mockCommit.mockImplementation((config: { onCompleted: (r: unknown, e: null) => void }) => config.onCompleted({ externalReferenceAdd: { id: 'r1' } }, null));
+    const inPanel = ({ children }: { children: ReactNode }) => React.createElement(
+      CreationFeedbackContext.Provider,
+      { value: { confirmsCreation: (id: string) => id === 'm1' } },
+      children,
+    );
+    const { result } = renderHook(() => useApiMutation(fakeQuery('externalReferenceAdd'), undefined, { successMessage: 'Done' }), { wrapper: inPanel });
+    const commit = result.current[0];
+    commit({ variables: { input: { source_name: 'r1' } } } as Parameters<typeof commit>[0]);
+    vi.runAllTimers();
+
+    expect(MESSAGING$.notifySuccess).toHaveBeenCalledWith('Done');
+  });
+
+  it('notifies the success message of a non-creation mutation at once', () => {
+    const commit = renderPanelCommit('malwareEdit');
+    commit({ variables: { id: 'm1' } } as Parameters<typeof commit>[0]);
+
+    expect(MESSAGING$.notifySuccess).toHaveBeenCalledOnce();
   });
 });

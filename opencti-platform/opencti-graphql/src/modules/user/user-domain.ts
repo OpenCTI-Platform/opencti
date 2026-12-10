@@ -30,7 +30,7 @@ import {
 } from '../../config/errors';
 import { checkDateDisplayInput } from '../../utils/dateDisplay';
 import { ipMatchesWhitelist, isUserExcluded } from '../../http/ipWhitelistMiddleware';
-import { getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
+import { addCacheForEntity, getEntitiesListFromCache, getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import { checkApiBasicAuthAllowed, checkApiBasicAuthTwoFactor, warnApiBasicAuthTwoFactor } from './user-basic-auth';
 import { elLoadBy, elRawDeleteByQuery, elRawUpdateByQuery } from '../../database/engine';
 import { createEntity, createRelation, deleteElementById, deleteRelationsByFromAndTo, patchAttribute, updateAttribute, updatedInputsToData } from '../../database/middleware';
@@ -201,6 +201,18 @@ const BASIC = 'Basic ';
 const PLATFORM_ORGANIZATION = 'settings_platform_organization';
 const PROTECTED_USER_ATTRIBUTES = [apiTokens.name, 'external'];
 const PROTECTED_EXTERNAL_ATTRIBUTES = ['user_email', 'user_name'];
+
+type UserAuditTarget = Pick<AuthUser, 'name' | 'user_email' | 'user_service_account'>;
+
+const userAuditLabel = (targetUser: UserAuditTarget) => {
+  if (ENABLED_DEMO_MODE) {
+    return REDACTED_USER.user_email;
+  }
+  return targetUser.user_service_account ? targetUser.name : targetUser.user_email;
+};
+
+const userAuditEntityName = (targetUser: Pick<UserAuditTarget, 'name'>) => (ENABLED_DEMO_MODE ? REDACTED_USER.name : targetUser.name);
+
 const ME_USER_MODIFIABLE_ATTRIBUTES = [
   'user_email',
   'user_name',
@@ -271,7 +283,7 @@ export const userWithOrigin = <T extends OriginUser>(req: OriginRequest, user: T
   return { ...user, origin };
 };
 
-const extractTokenFromBearer = (authorization: string | undefined) => {
+export const extractTokenFromBearer = (authorization: string | undefined) => {
   const isBearer = authorization && authorization.startsWith(BEARER);
   return isBearer ? authorization.substring(BEARER.length) : null;
 };
@@ -546,12 +558,12 @@ export const getAvailableDataSharingMarkings = async (context: AuthContext, user
   return computeAvailableMarkings(maxMarkings, allMarkings);
 };
 
-export const checkUserCanShareMarkings = async (context: AuthContext, user: AuthUser, markingsToShare: Pick<StoreMarkingDefinition, 'definition_type' | 'x_opencti_order'>[]) => {
+export const checkUserCanShareMarkings = async (context: AuthContext, user: AuthUser, markingsToShare: StoreMarkingDefinition[]) => {
   const shareableMarkings = await getAvailableDataSharingMarkings(context, user);
   const contentMaxMarkingsIsShareable = markingsToShare.every((m) => (
     shareableMarkings.some((shareableMarking) => m.definition_type === shareableMarking.definition_type && m.x_opencti_order <= shareableMarking.x_opencti_order)));
   if (!contentMaxMarkingsIsShareable) {
-    throw ForbiddenAccess('You are not allowed to share these markings', { markings: markingsToShare });
+    throw ForbiddenAccess('You are not allowed to share these markings', { markings: markingsToShare.map((m) => m.id) });
   }
 };
 
@@ -697,14 +709,14 @@ export const assignOrganizationToUser = async (context: AuthContext, user: AuthU
 
   const input = { fromId: userId, toId: organizationId, relationship_type: RELATION_PARTICIPATE_TO };
   const created = await createRelation(context, user, input);
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : created.from.user_email;
+  const actionUserName = userAuditLabel(targetUser);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `adds ${created.toType} \`${extractEntityRepresentativeName(created.to)}\` to user \`${actionEmail}\``,
-    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, input },
+    message: `adds ${created.toType} \`${extractEntityRepresentativeName(created.to)}\` to user \`${actionUserName}\``,
+    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(targetUser), input },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, targetUser, user);
 };
@@ -1101,7 +1113,7 @@ export const sendEmailToUser = async (context: AuthContext, user: AuthUser, inpu
     context_data: {
       id: targetUser.id,
       entity_type: ENTITY_TYPE_USER,
-      entity_name: targetUser.name,
+      entity_name: userAuditEntityName(targetUser),
       input: {
         ...input,
         to: targetUser.user_email,
@@ -1221,14 +1233,14 @@ const createUser = async (context: AuthContext, user: AuthUser, newUser: AddUser
   await Promise.all(relationGroups.map((relation) => createRelation(context, user, relation)));
   // Audit log
   if (isCreation) {
-    const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : newUser.user_email;
+    const actionUserName = userAuditLabel(element);
     await publishUserAction({
       user,
       event_type: 'mutation',
       event_scope: 'create',
       event_access: 'administration',
-      message: `creates user \`${actionEmail}\``,
-      context_data: { id: element.id, entity_type: ENTITY_TYPE_USER, input: newUser },
+      message: `creates user \`${actionUserName}\``,
+      context_data: { id: element.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(element), input: newUser },
     });
   }
 
@@ -1511,14 +1523,14 @@ export const userEditField = async (context: AuthContext, user: AuthUser, userId
   const auditedInputs = inputs.filter((i) => i.key !== 'password_history');
   const input = updatedInputsToData(element, auditedInputs);
   const personalUpdate = user.id === userId;
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : element.user_email;
+  const actionUserName = userAuditLabel(element);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `updates \`${auditedInputs.map((i) => i.key).join(', ')}\` for ${personalUpdate ? '`themselves`' : `user \`${actionEmail}\``}`,
-    context_data: { id: userId, entity_type: ENTITY_TYPE_USER, input },
+    message: `updates \`${auditedInputs.map((i) => i.key).join(', ')}\` for ${personalUpdate ? '`themselves`' : `user \`${actionUserName}\``}`,
+    context_data: { id: userId, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(element), input },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, user);
 };
@@ -1610,16 +1622,19 @@ export const meEditField = async (context: AuthContext, user: AuthUser & Partial
     if (!ME_USER_MODIFIABLE_ATTRIBUTES.includes(key)) {
       throw ForbiddenAccess();
     }
+    // A session that must change its expired password can only change the password
+    if (context.password_change_required && key !== 'password') {
+      throw ForbiddenAccess();
+    }
     // The bootstrap wizard is for administrators only
     if (key === 'bootstrap_wizard_skipped' && !isUserHasCapability(user, BYPASS)) {
       throw ForbiddenAccess();
     }
   });
   const hasPasswordInput = inputs.some((i) => i.key === 'password');
-  // Check password confirmation in case of password change
-  // Skip current password check if the password is expired (force change scenario)
-  const passwordExpired = isPasswordExpired(user);
-  if (hasPasswordInput && !passwordExpired) {
+  // On a password change, confirm with the current password unless the session is flagged for a forced change.
+  const forcedPasswordChange = context.password_change_required === true;
+  if (hasPasswordInput && !forcedPasswordChange) {
     if (typeof password !== 'string' || password.length === 0) {
       throw FunctionalError('The current password you have provided is not valid');
     }
@@ -1632,9 +1647,9 @@ export const meEditField = async (context: AuthContext, user: AuthUser & Partial
     }
   }
   const updatedUser = await userEditField(context, user, userId, inputs);
-  // If password was expired, kill all other sessions of this user (force change scenario),
-  // only once the new password is saved: a refused change leaves everything as it was
-  if (hasPasswordInput && passwordExpired) {
+  // After a forced change, end the other sessions of this user, only once the new password
+  // is saved: a refused change leaves everything as it was
+  if (hasPasswordInput && forcedPasswordChange) {
     await killOtherUserSessions(userId, context.req?.session?.id);
   }
   return updatedUser;
@@ -1763,14 +1778,14 @@ export const userDelete = async (context: AuthContext, user: AuthUser, userId: s
   await deleteAllIngestionDeduplicationRulesForUser(context, user, userId);
 
   const deleted = await deleteElementById<StoreEntityUser>(context, user, userId, ENTITY_TYPE_USER);
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : deleted.user_email;
+  const actionUserName = userAuditLabel(deleted);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'delete',
     event_access: 'administration',
-    message: `deletes user \`${actionEmail}\``,
-    context_data: { id: userId, entity_type: ENTITY_TYPE_USER, input: deleted },
+    message: `deletes user \`${actionUserName}\``,
+    context_data: { id: userId, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(deleted), input: deleted },
   });
   await killUserSessions(userId);
   await notify(BUS_TOPICS[ENTITY_TYPE_USER].DELETE_TOPIC, deleted, user);
@@ -1819,14 +1834,14 @@ export const userAddRelation = async (context: AuthContext, user: AuthUser, user
   checkOrgaAdminCanManageUserRelation(user, input.relationship_type, input.toId);
   const finalInput = R.assoc('fromId', userId, input);
   const relationData = await createRelation(context, user, finalInput);
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : userData.user_email;
+  const actionUserName = userAuditLabel(userData);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `adds ${relationData.toType} \`${extractEntityRepresentativeName(relationData.to)}\` for user \`${actionEmail}\``,
-    context_data: { id: userData.id, entity_type: ENTITY_TYPE_USER, input: finalInput },
+    message: `adds ${relationData.toType} \`${extractEntityRepresentativeName(relationData.to)}\` for user \`${actionUserName}\``,
+    context_data: { id: userData.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(userData), input: finalInput },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, userData, user).then(() => relationData);
 };
@@ -1837,14 +1852,14 @@ export const userDeleteRelation = async (context: AuthContext, user: AuthUser, t
   }
   const { to } = await deleteRelationsByFromAndTo(context, user, targetUser.id, toId, relationshipType, ABSTRACT_INTERNAL_RELATIONSHIP);
   const input = { relationship_type: relationshipType, toId };
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : targetUser.user_email;
+  const actionUserName = userAuditLabel(targetUser);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `removes ${to.entity_type} \`${extractEntityRepresentativeName(to)}\` for user \`${actionEmail}\``,
-    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, input },
+    message: `removes ${to.entity_type} \`${extractEntityRepresentativeName(to)}\` for user \`${actionUserName}\``,
+    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(targetUser), input },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, targetUser, user);
 };
@@ -1882,14 +1897,14 @@ export const userDeleteOrganizationRelation = async (context: AuthContext, user:
   }
 
   const input = { relationship_type: RELATION_PARTICIPATE_TO, toId };
-  const actionEmail = ENABLED_DEMO_MODE ? REDACTED_USER.user_email : targetUser.user_email;
+  const actionUserName = userAuditLabel(targetUser);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `removes ${to.entity_type} \`${extractEntityRepresentativeName(to)}\` for user \`${actionEmail}\``,
-    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, input },
+    message: `removes ${to.entity_type} \`${extractEntityRepresentativeName(to)}\` for user \`${actionUserName}\``,
+    context_data: { id: targetUser.id, entity_type: ENTITY_TYPE_USER, entity_name: userAuditEntityName(targetUser), input },
   });
   return notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, targetUser, user);
 };
@@ -2248,7 +2263,7 @@ export const sessionLogin = async (context: AuthContext, input: UserLoginInput) 
   if (loggedUser) {
     // After session creation, check if the password is expired.
     // The session is kept so the user can call meEdit to set a new password.
-    if (isPasswordExpired(loggedUser)) {
+    if (isPasswordExpired(loggedUser, { localPassword: isLocalPasswordSession(context.req?.session) })) {
       throw PasswordChangeRequired();
     }
     // [SECURITY] api_token plaintext is no longer returned from the login mutation.
@@ -2528,7 +2543,7 @@ export const authenticateUserByBasicAuth = async (context: AuthContext, req: Ori
       throw ForbiddenAccess('You are not allowed to use API basic auth');
     }
     await clearLocalAuthLockout(basicAuth.username);
-    const authenticatedUser = await internalAuthenticateUser(context, req, user);
+    const authenticatedUser = await internalAuthenticateUser(context, req, user, { localPassword: true });
     // After a successful login only, from the account just loaded by login() rather than from the cache
     warnApiBasicAuthTwoFactor(loggedUser, settings);
     return authenticatedUser;
@@ -2614,7 +2629,7 @@ export const authenticateUserByUserId = async (context: AuthContext, req: Origin
   throw FunctionalError('Cannot identify user with id');
 };
 
-const internalAuthenticateUser = async (context: AuthContext, req: OriginRequest, user: AuthUser) => {
+const internalAuthenticateUser = async (context: AuthContext, req: OriginRequest, user: AuthUser, { localPassword = false }: { localPassword?: boolean } = {}) => {
   let authenticatedUser = user;
   const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   const synchronizedUpsert = req.headers['synchronized-upsert'] === 'true';
@@ -2629,7 +2644,8 @@ const internalAuthenticateUser = async (context: AuthContext, req: OriginRequest
       throw FunctionalError(`Cant impersonate applicant ${applicantId}`);
     }
   }
-  validateUser(authenticatedUser, settings);
+  // An impersonated applicant never authenticated with its own password
+  validateUser(authenticatedUser, settings, { localPassword: localPassword && authenticatedUser === user });
   return userWithOrigin(
     req,
     authenticatedUser,
@@ -2638,13 +2654,43 @@ const internalAuthenticateUser = async (context: AuthContext, req: OriginRequest
 };
 
 /**
+ * Returns true when a session was opened with the local password of the user.
+ * A session without provider is handled as a local one.
+ */
+export const isLocalPasswordSession = (session: { session_provider?: string } | undefined | null) => {
+  return !session?.session_provider || session.session_provider === LOCAL_STRATEGY_IDENTIFIER;
+};
+
+/**
+ * Password validity to apply for a session user: the one carried by the login until the user is in the
+ * cache, then its current one, including a value cleared by a password change (an absent cache field
+ * would otherwise keep the one of the login).
+ */
+export const sessionPasswordValidUntil = (
+  sessionUser: { password_valid_until?: Date | null },
+  logged: { password_valid_until?: Date | null } | undefined,
+) => {
+  return logged ? (logged.password_valid_until ?? null) : sessionUser.password_valid_until;
+};
+
+/**
  * Returns true when the user must change the password before using the platform.
+ * An external user (SSO, LDAP...) only has to change it when it authenticated with its local password.
+ * The password of the configuration admin is set by the platform configuration: it never expires.
  *
  * @param {AuthUser} user
+ * @param {boolean} [opts.localPassword] - When false, the user authenticated without its local password
+ * (other provider, API token). Defaults to true.
  * @returns {boolean}
  */
-export const isPasswordExpired = (user: Pick<AuthUser, 'password_valid_until'>) => {
-  if (user.password_valid_until == null) {
+export const isPasswordExpired = (
+  user: Pick<AuthUser, 'password_valid_until' | 'external'> & { id?: string },
+  { localPassword = true }: { localPassword?: boolean } = {},
+) => {
+  if (user.id === OPENCTI_ADMIN_UUID || user.password_valid_until == null) {
+    return false;
+  }
+  if (user.external === true && !localPassword) {
     return false;
   }
   // Use an inclusive comparison: if validity is set to "now", login must be blocked immediately.
@@ -2661,7 +2707,11 @@ export const isPasswordExpired = (user: Pick<AuthUser, 'password_valid_until'>) 
  *   Used at session creation so the user can authenticate and be redirected to the password screen.
  * @throws {AuthenticationFailure} if the user has an invalid account status.
  */
-const validateUser = (user: AuthUser, settings: BasicStoreSettings, { skipForcePasswordCheck = false }: { skipForcePasswordCheck?: boolean } = {}) => {
+const validateUser = (
+  user: AuthUser,
+  settings: BasicStoreSettings,
+  { skipForcePasswordCheck = false, localPassword = true }: { skipForcePasswordCheck?: boolean; localPassword?: boolean } = {},
+) => {
   // Check organization consistency
   if (!isBypassUser(user) && settings.platform_organization && user.organizations.length === 0 && !user.user_service_account) {
     throw AuthenticationFailure('You can\'t login without an organization');
@@ -2672,7 +2722,7 @@ const validateUser = (user: AuthUser, settings: BasicStoreSettings, { skipForceP
   }
   // Require users with expired password validity to update their password before using the platform.
   // Skipped at session creation so the user can authenticate and be redirected to the change-password screen.
-  if (!skipForcePasswordCheck && isPasswordExpired(user)) {
+  if (!skipForcePasswordCheck && isPasswordExpired(user, { localPassword })) {
     throw PasswordChangeRequired();
   }
 };
@@ -2689,7 +2739,8 @@ export const sessionAuthenticateUser = async (context: AuthContext, req: Express
     logged = platformUsers.get(user.internal_id);
   }
   const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
-  // Password expiration is enforced after login by the frontend guard on /change-password.
+  // An expired password still opens a session, so that the user can change it: the session is then limited
+  // to the password change (see createAuthenticatedContext and checkOTPValidationStatus).
   validateUser(logged!, settings, { skipForcePasswordCheck: true });
   // Any accepted session login (local, LDAP, SSO, certificate or headers) resets the local lockout.
   // With MFA, only a valid MFA code resets it (otpUserLogin)
@@ -2726,7 +2777,8 @@ export const sessionAuthenticateUser = async (context: AuthContext, req: Express
 
 export const JWT_TOKEN_PREFIX = 'ey';
 type SessionEndRequest = { sessionID?: string; session?: { user?: unknown; regenerate?: (callback: (err?: unknown) => void) => void } };
-type SessionAuthRequest = OriginRequest & { session?: { user?: { id: string; session_creation?: string } } };
+type RequestSession = { regenerate: (callback: (err?: unknown) => void) => void };
+type SessionAuthRequest = OriginRequest & { session?: RequestSession & { user?: { id: string; session_creation?: string; password_valid_until?: Date | null } } };
 
 // The ended session must not stay on the request: the end of the request would save it again.
 // The request gets a new empty session instead, as the rest of the request may still use one: a login
@@ -2793,6 +2845,47 @@ export const endStreamSessionOverMaxLifetime = async (context: AuthContext, req:
   return true;
 };
 
+// Destroys the session in the store and gives the request a new empty one (even when the destroy fails),
+// so that the rest of the request, a login for instance, still has a session to work with.
+const regenerateRequestSession = async (session: RequestSession) => {
+  await new Promise<void>((resolve) => {
+    session.regenerate((err) => {
+      if (err) {
+        logApp.warn('[AUTH] Fail to regenerate the session', { cause: err });
+      }
+      resolve();
+    });
+  });
+};
+
+// Resolves the platform user bound to an existing session, for the http requests and the websocket subscriptions.
+// The session content alone is not an identity (no name, capabilities, groups or markings): it is only completed
+// with the user of the users cache. A user missing from the cache of this node may only be late to reach it
+// (created or changed on another node): it is then loaded from the database and added to the cache.
+// Only a user that no longer exists (deleted, merged, data reset...) ends the session.
+export const resolveSessionUser = async <T extends { id: string }>(context: AuthContext, session: RequestSession, sessionUser: T) => {
+  const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+  const cachedUser = platformUsers.get(sessionUser.id);
+  if (cachedUser) {
+    return { ...sessionUser, ...cachedUser };
+  }
+  const storedUser = await internalLoadById<BasicStoreEntityUser>(context, SYSTEM_USER, sessionUser.id, { type: ENTITY_TYPE_USER });
+  if (!storedUser) {
+    logApp.warn('[AUTH] Session user no longer exists, session destroyed', { user_id: sessionUser.id });
+    await regenerateRequestSession(session);
+    return undefined;
+  }
+  logApp.warn('[AUTH] Session user missing from the users cache, adding it', { user_id: sessionUser.id });
+  await addCacheForEntity(storedUser);
+  const refreshedUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+  const refreshedUser = refreshedUsers.get(sessionUser.id);
+  if (!refreshedUser) {
+    // The user exists: the session is kept, the next request tries again
+    logApp.warn('[AUTH] Session user cannot be added to the users cache', { user_id: sessionUser.id });
+    return undefined;
+  }
+  return { ...sessionUser, ...refreshedUser };
+};
 // This method can only be used in createAuthenticatedContext
 // If you need to check auth and create context, use directly createAuthenticatedContext method
 export const authenticateUserFromRequest = async (context: AuthContext, req: SessionAuthRequest) => {
@@ -2819,16 +2912,22 @@ export const authenticateUserFromRequest = async (context: AuthContext, req: Ses
   const sessionUser = req.session?.user;
   // region If user already have a session
   if (sessionUser) {
-    const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
-    const logged = platformUsers.get(sessionUser.id);
-    const authUser = userWithOrigin(req, { ...sessionUser, ...logged });
     // The maximum lifetime is counted from the login: the activity of the user never extends it
     if (isSessionOverMaxLifetime(sessionUser)) {
       // The user of the session may no longer be in the cache: the logout is recorded with its session identity
-      await endSessionOverMaxLifetime(req, authUser as AuthUser);
+      const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+      const logged = platformUsers.get(sessionUser.id);
+      await endSessionOverMaxLifetime(req, userWithOrigin(req, { ...sessionUser, ...logged }) as AuthUser);
       return undefined;
     }
-    return authUser;
+    const resolvedUser = await resolveSessionUser(context, req.session!, sessionUser);
+    if (!resolvedUser) {
+      return undefined;
+    }
+    // The users cache holds the current expiry: a cleared or renewed date wins over the one kept in the session
+    const platformUsers = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
+    const logged = platformUsers.get(sessionUser.id);
+    return userWithOrigin(req, { ...resolvedUser, password_valid_until: sessionPasswordValidUntil(sessionUser, logged) });
   }
   // endregion
   // region Direct authentication
@@ -3097,6 +3196,7 @@ const addToken = async (
     context_data: {
       id: targetUser.id,
       entity_type: ENTITY_TYPE_USER,
+      entity_name: userAuditEntityName(targetUser),
       input: {
         duration: input.duration,
         name: input.name,
@@ -3122,7 +3222,7 @@ export const addUserTokenByAdmin = async (context: AuthContext, user: AuthUser, 
   if (!userToEdit) {
     throw FunctionalError('User not found', { userId });
   }
-  return await addToken(context, user, userToEdit, input, (token) => `generated a new API token '${token.name}' for user '${userToEdit.user_email}'`, managedBy);
+  return await addToken(context, user, userToEdit, input, (token) => `generated a new API token '${token.name}' for user '${userAuditLabel(userToEdit)}'`, managedBy);
 };
 
 // Revoke token
@@ -3143,6 +3243,7 @@ const revokeToken = async (context: AuthContext, user: AuthUser, targetUser: Aut
     context_data: {
       id: targetUser.id,
       entity_type: ENTITY_TYPE_USER,
+      entity_name: userAuditEntityName(targetUser),
       input: {
         token_id: tokenId,
       },
@@ -3160,7 +3261,7 @@ export const revokeUserTokenByAdmin = async (context: AuthContext, user: AuthUse
   if (!userToEdit) {
     throw FunctionalError('User not found', { targetUserId });
   }
-  return await revokeToken(context, user, userToEdit, tokenId, (token) => `revoked API token '${token.name}' for user '${userToEdit.user_email}'`);
+  return await revokeToken(context, user, userToEdit, tokenId, (token) => `revoked API token '${token.name}' for user '${userAuditLabel(userToEdit)}'`);
 };
 
 /**

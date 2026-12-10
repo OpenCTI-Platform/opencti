@@ -126,13 +126,26 @@ describe('StixCoreObjectAskAI container report', () => {
     expect(operations[0].request.node.params.name).toBe('StixCoreObjectAskAIContainerReportMutation');
   });
 
-  it('reopens the legacy dialog when the destination is cancelled', async () => {
+  it('unmounts the legacy dialog on close, so it does not keep its subscription open', async () => {
+    await generate(false);
+    const callsBeforeClose = responseDialogProps.mock.calls.length;
+
+    act(() => lastDialogProps().handleClose());
+
+    // Closing re-renders the component; a still-mounted dialog would render again.
+    expect(responseDialogProps.mock.calls.length).toBe(callsBeforeClose);
+  });
+
+  it('reopens the legacy dialog on the same bus when the destination is cancelled', async () => {
     const { user } = await generate(false);
+    const { id } = lastDialogProps();
     act(() => lastDialogProps().handleAccept('APT42 report'));
-    expect(lastDialogProps().isOpen).toBe(false);
+    const callsBeforeCancel = responseDialogProps.mock.calls.length;
 
     await cancelDestination(user);
 
+    expect(responseDialogProps.mock.calls.length).toBeGreaterThan(callsBeforeCancel);
     expect(lastDialogProps().isOpen).toBe(true);
+    expect(lastDialogProps().id).toBe(id);
   });
 });

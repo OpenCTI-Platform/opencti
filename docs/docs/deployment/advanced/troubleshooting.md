@@ -71,7 +71,18 @@ The workers can have more or less verbose outputs:
 
 !!! warning "Indicator of type yara is not correctly formatted"
     
-    OpenCTI check the validity of the indicator rule.
+    OpenCTI check the validity of the indicator rule. The error (code `INCORRECT_INDICATOR_FORMAT`) carries a `reason` in its data: the class and message of the validator's error, for example `SigmaIdentifierError: Sigma rule identifier must be an UUID`.
+
+    | Pattern type | Validator (version pinned in `opencti-graphql/src/python/requirements.txt`) |
+    |--------------|------------------------------------------------------------------------------|
+    | stix         | `stix2-patterns` (installed with `pycti`)                                    |
+    | yara         | `yara-python` 4.5.4                                                          |
+    | sigma        | `pysigma` 1.5.1, `SigmaCollection.from_yaml`                                 |
+    | snort        | `snort` parser (installed with `pycti`)                                      |
+    | suricata     | `parsuricata` 0.4.1                                                          |
+    | eql          | `eql` 0.9.19, Elasticsearch syntax                                           |
+
+    Other pattern types are not checked. pySigma is stricter than the Sigma specification on rule metadata: `id` must be a UUID, `date` and `modified` ISO dates (`YYYY-MM-DD`), `status` and `level` one of the allowed values, tags written `namespace.name`. A rule can then be refused for its metadata while its detection logic is valid; the `reason` names the field. Multi-document collections (`action: global`) are accepted when each document is complete.
 
 !!! warning "Observable of type IPv4-Addr is not correctly formatted"
     

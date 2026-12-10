@@ -12,7 +12,7 @@ import { type ConfigImportMode, isConfigImportMode } from '../../configImportMod
 import ConfigPresetBundleFileSelect from '../ConfigPresetBundleFileSelect';
 import ConfigPresetImportModeSelect from '../ConfigPresetImportModeSelect';
 import useConfigPresetDefaultNote from '../useConfigPresetDefaultNote';
-import ConfigPresetResultLine from '../ConfigPresetResultLine';
+import ConfigPresetResultLine, { translateReasons } from '../ConfigPresetResultLine';
 import ConfigPresetCredentialsDialog from '../ConfigPresetCredentialsDialog';
 import ConfigPresetCredentialsItemRow from '../ConfigPresetCredentialsItemRow';
 import ConfigPresetServiceAccountDialog from '../ConfigPresetServiceAccountDialog';
@@ -50,6 +50,7 @@ const configPresetPartialImportPreviewMutation = graphql`
           exists
           conflict
           serviceAccountRequired
+          incompatibility
           credentials {
             key
             description
@@ -164,6 +165,9 @@ const ConfigPresetPartialImport: FunctionComponent<ConfigPresetPartialImportProp
   const conflictKeys = partialImportConflictKeys(items, selected);
   // Under the label: that the item exists, then what the import does to the default of the platform (or of the entity type)
   const partialItemDescription = (item: PreviewItem) => {
+    if (item.incompatibility) {
+      return translateReasons(t_i18n, item.incompatibility);
+    }
     const defaultNote = defaultNoteOf(preview?.type?.key ?? '', item, {
       imported: isImported(item),
       hasChoice: item.conflict && !!defaultMode && (preview?.type?.modes.length ?? 0) > 1,
@@ -336,7 +340,7 @@ const ConfigPresetPartialImport: FunctionComponent<ConfigPresetPartialImportProp
                         )}
                         {item.credentials.length > 0 && (
                           <Button variant="secondary" size="small" disabled={importing} onClick={() => setCredentialsItem(item)}>
-                            {t_i18n('Configuration')}
+                            {t_i18n('Edit configuration')}
                           </Button>
                         )}
                         {modeSelect}

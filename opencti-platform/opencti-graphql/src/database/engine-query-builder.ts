@@ -29,7 +29,7 @@ import { runtimeFieldObservableValueScript } from '../utils/format';
 import { ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { getEntitiesListFromCache, getEntityFromCache } from './cache';
 import { refang } from '../utils/refang';
-import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../schema/internalObject';
+import { AUDIT_TYPES, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { isDateNumericOrBooleanAttribute, isObjectFlatAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
 import { checkAndConvertFilters, isFilterGroupNotEmpty } from '../utils/filtering/filtering-utils';
 import { IDS_FILTER, TYPE_FILTER } from '../utils/filtering/filtering-constants';
@@ -615,7 +615,7 @@ export const elGenerateFullTextSearchShould = (search: string, args: ProcessSear
       {
         bool: {
           must: [
-            { terms: { 'entity_type.keyword': [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY] } },
+            { terms: { 'entity_type.keyword': AUDIT_TYPES } },
             {
               multi_match: {
                 type: 'phrase',
@@ -651,7 +651,7 @@ export const elGenerateFullTextSearchShould = (search: string, args: ProcessSear
       shouldSearch.push({
         bool: {
           must: [
-            { terms: { 'entity_type.keyword': [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY] } },
+            { terms: { 'entity_type.keyword': AUDIT_TYPES } },
             {
               query_string: {
                 query: searchPhrase,

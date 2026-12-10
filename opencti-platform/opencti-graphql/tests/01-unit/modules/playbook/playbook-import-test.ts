@@ -33,6 +33,7 @@ import { sanitizeDefinitionRunAs } from '../../../../src/modules/playbook/compon
 import { AMBIGUOUS_PLAYBOOK_REASON, importConfigPresetPlaybook, RUNNING_PLAYBOOK_REASON } from '../../../../src/modules/playbook/playbook-import';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
+import type { ConfigPresetImportPlan } from '../../../../src/modules/configPreset/import/configPreset-import-types';
 
 const context = { source: 'test' } as AuthContext;
 const user = { id: 'admin-id', name: 'admin' } as AuthUser;
@@ -280,8 +281,62 @@ describe('Playbook import of a configuration preset', () => {
     expect(playbookAddFromImport).not.toHaveBeenCalled();
   });
 
+  it('finds the playbook of the same name among the playbooks given, without reading the playbooks', async () => {
+    withPlatform([]);
+    const existingPlaybooks = [storedPlaybook({ description: 'Old description' })] as never[];
+    const result = await importConfigPresetPlaybook(context, user, bundlePlaybook(), { mode: ConfigImportMode.Overwrite, existingPlaybooks });
+    expect(result).toMatchObject({ status: 'overwritten', exists: true });
+    expect(playbookEdit).toHaveBeenCalledWith(context, user, 'playbook-id', [{ key: 'description', value: ['Enrich the incoming reports'] }]);
+    expect(existingPlaybooks).toHaveLength(1);
+    expect(fullEntitiesList).not.toHaveBeenCalled();
+  });
+
+  it('adds the playbook it creates to the playbooks given, so that the next copy takes the next free name, and nothing in a dry run', async () => {
+    withPlatform([]);
+    vi.mocked(playbookAddFromImport).mockImplementation(async (_context, _user, input) => ({ id: `created-${input.name}`, name: input.name }) as never);
+    const existingPlaybooks = [storedPlaybook()] as never[];
+    const options = { mode: ConfigImportMode.Copy, existingPlaybooks };
+    expect(await importConfigPresetPlaybook(context, user, bundlePlaybook(), { ...options, dryRun: true })).toMatchObject({ name: 'Enrich reports (1)' });
+    expect(existingPlaybooks).toHaveLength(1);
+    expect(await importConfigPresetPlaybook(context, user, bundlePlaybook(), options)).toMatchObject({ status: 'created', name: 'Enrich reports (1)' });
+    expect(await importConfigPresetPlaybook(context, user, bundlePlaybook(), options)).toMatchObject({ status: 'created', name: 'Enrich reports (2)' });
+    expect(existingPlaybooks.map(({ name }) => name)).toEqual(['Enrich reports', 'Enrich reports (1)', 'Enrich reports (2)']);
+    expect(fullEntitiesList).not.toHaveBeenCalled();
+  });
+
   it('refuses a playbook that exists in add mode', async () => {
     withPlatform([storedPlaybook()]);
     expect(await importConfigPresetPlaybook(context, user, bundlePlaybook(), { mode: ConfigImportMode.Add })).toMatchObject({ status: 'failed', code: 'exists', exists: true });
+  });
+});
+
+describe('Playbooks importer of the config preset (registry) on a write that fails', () => {
+  const playbookItem = (id: string) => ({ type: 'playbooks', id, path: `automation_rules/playbooks/${id}.json`, configuration: bundlePlaybook() });
+
+  it('does not reuse the name of a copy stored by a write that failed: the next copy takes the next free name', async () => {
+    const { playbooksFamily } = await import('../../../../src/modules/configPreset/registry/playbooks-configPreset-registry');
+    const importer = playbooksFamily.importer!;
+    // The platform: the playbook of the same name, then each copy the import stores, also the one whose write fails after it is stored
+    const platform: Record<string, unknown>[] = [storedPlaybook()];
+    withPlatform([]);
+    vi.mocked(fullEntitiesList).mockImplementation(async () => [...platform] as never);
+    vi.mocked(playbookAddFromImport).mockImplementation(async (_context, _user, input) => {
+      const playbook = { id: `created-${platform.length}`, name: input.name };
+      platform.push(playbook);
+      if (platform.length === 3) {
+        throw new Error('queue registration failed');
+      }
+      return playbook as never;
+    });
+    const plan: ConfigPresetImportPlan = { created: new Set() };
+    const items = [playbookItem('Enrich reports'), playbookItem('Enrich reports (1)'), playbookItem('Enrich reports (2)')];
+    await importer.prepare!(context, user, items, plan);
+    const results = [];
+    for (let i = 0; i < items.length; i += 1) {
+      const computed = await importer.compute(context, user, items[i], plan, ConfigImportMode.Copy);
+      results.push(await importer.apply(context, user, items[i], computed, ConfigImportMode.Copy, plan).catch((error) => error.message));
+    }
+    expect(results[1]).toEqual('queue registration failed');
+    expect(platform.map(({ name }) => name)).toEqual(['Enrich reports', 'Enrich reports (1)', 'Enrich reports (2)', 'Enrich reports (3)']);
   });
 });

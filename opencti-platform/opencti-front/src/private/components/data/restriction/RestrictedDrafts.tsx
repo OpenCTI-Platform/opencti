@@ -250,7 +250,7 @@ const RestrictedDrafts = () => {
           <DataTable
             rootRef={ref}
             dataColumns={dataColumns}
-            resolvePath={(data: RestrictedDraftsLines_data$data) => (data.draftWorkspacesRestricted?.edges ?? []).map((n) => n?.node)}
+            resolvePath={(data: RestrictedDraftsLines_data$data) => (data.draftWorkspacesRestricted?.edges ?? []).flatMap((n) => (n?.node ? [n.node] : []))}
             storageKey={LOCAL_STORAGE_KEY}
             initialValues={initialValues}
             contextFilters={contextFilters}

@@ -95,6 +95,9 @@
     "authentication": {
       "secure_by_default": false
     },
+    "data_sharing": {
+      "secure_by_default": false
+    },
     "health_access_key": "ChangeMe",
     "health_monitoring": {
       "dependency_check_interval": 30000,
@@ -116,7 +119,8 @@
     "session_max_lifetime": 0,
     "session_manager": "shared",
     "session_presence": {
-      "grace_period": 30000
+      "grace_period": 30000,
+      "lease_ttl": 30000
     },
     "concurrency": {
       "retry_count": 100,
@@ -250,7 +254,6 @@
     "xtm_one_url": "https://common.xtm1.filigran.io",
     "xtm_one_token": "",
     "openaev_url": "",
-    "openaev_token": "",
     "openaev_tenant_id": "",
     "opencrq_url": "",
     "opencrq_api_url": "",
@@ -358,7 +361,15 @@
     "enabled": true,
     "lock_key": "sync_manager_lock",
     "interval": 10000,
-    "file_fetch_timeout": 300000
+    "file_fetch_timeout": 300000,
+    "file_reference_mode_enabled": false,
+    "file_reference_mode_size_threshold_kb": 5000,
+    "file_reference_mode_max_size_mb": 5120
+  },
+  "sync_inflight_cleanup_manager": {
+    "lock_key": "sync_inflight_cleanup_manager_lock",
+    "interval": 3600000,
+    "ttl": 604800000
   },
   "ingestion_manager": {
     "enabled": true,
@@ -382,6 +393,11 @@
     "enabled": true,
     "lock_key": "retention_manager_lock",
     "interval": 30000
+  },
+  "session_presence_manager": {
+    "enabled": true,
+    "lock_key": "session_presence_manager_lock",
+    "interval": 5000
   },
   "file_index_manager": {
     "enabled": true,
@@ -424,6 +440,7 @@
   },
   "safe_ejs": {
     "idle_pool_size": 2,
+    "max_pool_size": 4,
     "max_renders_per_worker": 1000,
     "resource_limits": {
       "max_old_generation_size_mb": 50,

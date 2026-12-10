@@ -22,7 +22,7 @@ import { elCount } from '../database/engine';
 import { isEmptyField, isNotEmptyField, READ_INDEX_STIX_CYBER_OBSERVABLES } from '../database/utils';
 import { workToExportFile } from './work';
 import { addIndicator } from '../modules/indicator/indicator-domain';
-import { DOC_INCORRECT_OBSERVABLE_FORMAT, FUNCTIONAL_ERROR, FunctionalError, ResourceNotFoundError } from '../config/errors';
+import { DOC_INCORRECT_OBSERVABLE_FORMAT, FunctionalError, isFunctionalError, ResourceNotFoundError } from '../config/errors';
 import { createStixPattern } from '../python/pythonBridge';
 import { checkObservableSyntax, STIX_PATTERN_TYPE } from '../utils/syntax';
 import {
@@ -247,14 +247,17 @@ export const addStixCyberObservable = async (context, user, input) => {
   // If everything ok, create adapt/create the observable
   const created = await createEntity(context, user, observableInput, type);
   // create the linked indicator if needed
+  let createdIndicator = null;
   if (createIndicator) {
     try {
-      await createIndicatorFromObservable(context, user, input, created);
+      createdIndicator = await createIndicatorFromObservable(context, user, input, created);
     } catch (err) {
       logApp.info('[OPENCTI] Cannot create indicator', { error: err });
     }
   }
-  return notify(BUS_TOPICS[ABSTRACT_STIX_CYBER_OBSERVABLE].ADDED_TOPIC, created, user);
+  const notified = await notify(BUS_TOPICS[ABSTRACT_STIX_CYBER_OBSERVABLE].ADDED_TOPIC, created, user);
+  // Given in this response only (createdIndicator field), not in the event: the indicator created or upserted with the observable
+  return createdIndicator ? { ...notified, createdIndicator } : notified;
 };
 
 export const stixCyberObservableDelete = async (context, user, stixCyberObservableId) => {
@@ -440,7 +443,7 @@ export const artifactImport = async (context, user, args) => {
       resolvedFile = await extractInfectedZipFile(resolvedFile);
     } catch (err) {
       // Not an archive is the usual case, only trace rejected archives
-      if (err?.extensions?.code === FUNCTIONAL_ERROR) {
+      if (isFunctionalError(err)) {
         logApp.warn('[ARTIFACT] Archive not extracted, file imported as is', { cause: err, filename: resolvedFile.filename });
       }
     }

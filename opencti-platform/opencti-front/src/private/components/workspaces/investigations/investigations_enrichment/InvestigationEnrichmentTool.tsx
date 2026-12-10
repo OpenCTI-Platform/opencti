@@ -47,6 +47,7 @@ const investigationQuery = graphql`
               }
             }
             timestamp
+            completed_time
             messages {
               timestamp
               message

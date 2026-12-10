@@ -39,7 +39,7 @@ const AuditLineFragment = graphql`
       id
       name
     }
-    context_data {
+    context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
       entity_id
       entity_type
       entity_name

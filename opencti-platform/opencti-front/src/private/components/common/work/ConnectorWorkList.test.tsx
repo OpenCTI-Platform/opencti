@@ -161,7 +161,68 @@ describe('ConnectorWorkList', () => {
     const trigger = screen.getByTestId('CheckCircleOutlinedIcon').closest('[data-state]') as HTMLElement;
     fireEvent.focus(trigger);
 
-    expect((await screen.findAllByText(/Enrichment done/)).length).toBeGreaterThan(0);
+    const [done] = await screen.findAllByText(/Enrichment done/);
+    expect(done.parentElement?.querySelector('p, [aria-hidden="true"]')).toBeNull();
+  });
+
+  it('shows the outcome of a run in bold above its timeline, and at its time among the messages and errors', async () => {
+    renderList(
+      <ConnectorWorkList
+        items={[connectorItem([{
+          id: 'work-1',
+          status: 'complete',
+          messages: [
+            { timestamp: '2026-11-18T10:00:00.000Z', message: 'Enrichment started' },
+            { timestamp: '2026-11-18T10:15:00.000Z', message: 'Late connector message' },
+          ],
+          errors: [{ timestamp: '2026-11-18T10:10:00.000Z', message: 'Partial failure' }],
+          outcome: { timestamp: '2026-11-18T10:10:00.000Z', message: 'Entity updated' },
+        }])]}
+        onRefresh={vi.fn()}
+        onWorkDeleted={vi.fn()}
+      />,
+    );
+
+    fireEvent.focus(screen.getByTestId('WarningOutlinedIcon').closest('[data-state]') as HTMLElement);
+
+    const [started] = await screen.findAllByText(/Enrichment started/);
+    const tooltip = started.parentElement as HTMLElement;
+    const [bold, separator] = Array.from(tooltip.children);
+    expect(bold.textContent).toEqual('Entity updated');
+    expect(bold.className).toContain('font-semibold');
+    expect(separator.className).toContain('border-elevation-default');
+    // The error shares the completion time: the outcome comes after it, and before a later message
+    expect(tooltip.textContent).toMatch(/^Entity updated\[.+\] Enrichment started\[.+\] Partial failure\[.+\] Entity updated\[.+\] Late connector message$/);
+  });
+
+  it('shows the dated outcome instead of the status when a run has no message', async () => {
+    renderList(
+      <ConnectorWorkList
+        items={[connectorItem([{ id: 'work-1', status: 'complete', outcome: { timestamp: '2026-11-18T10:10:00.000Z', message: 'No change to the entity' } }])]}
+        onRefresh={vi.fn()}
+        onWorkDeleted={vi.fn()}
+      />,
+    );
+
+    fireEvent.focus(screen.getByTestId('CheckCircleOutlinedIcon').closest('[data-state]') as HTMLElement);
+
+    const [outcome] = await screen.findAllByText('No change to the entity');
+    expect(outcome.parentElement?.textContent).toMatch(/^No change to the entity\[.+\] No change to the entity$/);
+  });
+
+  it('shows the bold outcome above the status, without a dated entry, for a run without a completion time', async () => {
+    renderList(
+      <ConnectorWorkList
+        items={[connectorItem([{ id: 'work-1', status: 'complete', outcome: { timestamp: null, message: 'No change to the entity' } }])]}
+        onRefresh={vi.fn()}
+        onWorkDeleted={vi.fn()}
+      />,
+    );
+
+    fireEvent.focus(screen.getByTestId('CheckCircleOutlinedIcon').closest('[data-state]') as HTMLElement);
+
+    const [outcome] = await screen.findAllByText('No change to the entity');
+    expect(outcome.parentElement?.textContent).toEqual('No change to the entityComplete');
   });
 
   it('hides adding all the results and marking them as reviewed from a member who cannot review them', () => {

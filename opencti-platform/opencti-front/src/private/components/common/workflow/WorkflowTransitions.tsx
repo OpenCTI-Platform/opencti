@@ -1,4 +1,4 @@
-import React, { ComponentProps, FunctionComponent, ReactNode, useEffect, useRef, useState } from 'react';
+import React, { ComponentProps, FunctionComponent, ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { fetchQuery, useFragment, useRelayEnvironment } from 'react-relay';
 import type { Subscription } from 'relay-runtime';
 import {
@@ -30,9 +30,7 @@ import { TransitionFormValues, useTransitionWizard } from './useTransitionWizard
 import { isBypassUser } from '../../../../utils/hooks/useGranted';
 import useAuth from '../../../../utils/hooks/useAuth';
 import { Close } from 'mdi-material-ui';
-import useHelper from '../../../../utils/hooks/useHelper';
 import useDraftContext from '../../../../utils/hooks/useDraftContext';
-import { isWorkflowUiEnabledForType } from './workflowFeatureFlag';
 import type { WorkflowStatusStixDomainObject_data$key } from './__generated__/WorkflowStatusStixDomainObject_data.graphql';
 import type { WorkflowStatusEntityQuery } from './__generated__/WorkflowStatusEntityQuery.graphql';
 import useInterval from '../../../../utils/hooks/useInterval';
@@ -47,39 +45,45 @@ import WorkflowTransitionInputs, {
   hasTransitionComment,
   WORKFLOW_TRANSITION_COMMENT_FIELD_ID,
 } from './WorkflowTransitionInputs';
-import FilterIconButton from '../../../../components/FilterIconButton';
-import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { getFilterDefinitionFromFilterKeysMap, useBuildFilterKeysMapFromEntityType } from '../../../../utils/filters/filtersUtils';
+import { blockingConditionKeys, parseBlockingConditions } from './blockedTransitionConditions';
+import BlockedTransitionDialog from './BlockedTransitionDialog';
 
-const parseBlockingConditions = (blockingConditions: string | null | undefined): FilterGroup | null => {
-  if (!blockingConditions) return null;
-  try {
-    return JSON.parse(blockingConditions) as FilterGroup;
-  } catch {
-    return null;
-  }
-};
+type BlockedTransition = NonNullable<WorkflowStatus_data$data['workflowInstance']>['blockedTransitions'][number];
 
-// A disabled transition carries the knowledge condition the entity does not meet yet.
-// The tooltip wraps the item from outside: a disabled item ignores pointer events.
-const BlockedTransitionTooltip = ({ event, blockingConditions, children }: {
+const conditionKeysOf = (transition: BlockedTransition) => blockingConditionKeys(parseBlockingConditions(transition.blockingConditions));
+
+// Names the fields a locked transition waits for; the values live in the dialog.
+// Visible under a menu item; only read by screen readers next to a locked button.
+// Rendered only when there are keys to name.
+const BlockedTransitionSummary = ({ id, event, entityType, keys, screenReaderOnly = false }: {
+  id: string;
   event: string;
-  blockingConditions: string | null | undefined;
-  children: React.ReactNode;
+  entityType: string;
+  keys: string[];
+  screenReaderOnly?: boolean;
 }) => {
   const { t_i18n } = useFormatter();
-  const filters = parseBlockingConditions(blockingConditions);
+  const filterKeysMap = useBuildFilterKeysMapFromEntityType([entityType]);
+  const labels = keys.map((key) => t_i18n(getFilterDefinitionFromFilterKeysMap(key, filterKeysMap)?.label ?? key));
+  const text = t_i18n('Depends on {fields} · Details', { values: { fields: labels.join(', ') } });
+  if (screenReaderOnly) return <span id={id} className="sr-only">{text}</span>;
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span data-testid={`workflow-blocked-transition-${event}`} style={{ display: 'block' }}>
-          {children}
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>
-        <Text as="span" variant="content-compact">{t_i18n('Requires')}</Text>
-        {filters && <FilterIconButton filters={filters} variant="small" />}
-      </TooltipContent>
-    </Tooltip>
+    <span
+      id={id}
+      data-testid={`workflow-blocked-summary-${event}`}
+      style={{
+        fontSize: 12,
+        color: 'var(--text-default-secondary)',
+        display: '-webkit-box',
+        WebkitLineClamp: 2,
+        WebkitBoxOrient: 'vertical',
+        overflow: 'hidden',
+        overflowWrap: 'anywhere',
+      }}
+    >
+      {text}
+    </span>
   );
 };
 
@@ -101,7 +105,6 @@ const WorkflowErrorHint = ({ message, severity }: { message: string; severity: '
 
 interface WorkflowTransitionsProps {
   data: WorkflowStatus_data$key;
-  entityType?: string;
 }
 
 export type WorkflowAllowedTransition = NonNullable<WorkflowStatus_data$data['workflowInstance']>['allowedTransitions'][number];
@@ -116,35 +119,50 @@ export interface TransitionButtonsOptions {
 
 interface WorkflowTransitionsViewProps {
   entityId: string;
+  // Resolves the field names of a blocked transition's conditions
+  entityType: string;
   entityNavigationId?: string | null;
   draftId?: string;
   processingCount?: number;
   workflowInstance: WorkflowStatus_data$data['workflowInstance'];
-  entityType: string;
   refreshing?: boolean;
   onCompleted?: () => void;
   onFailed?: () => void;
   transitionButtons?: TransitionButtonsOptions;
   // Small next to an entity status chip, default next to the other draft toolbar buttons
   buttonSize?: ComponentProps<typeof Button>['size'];
+  // The blocked dialog offers "Edit <entity type>" only for an entity's own transitions
+  allowEntityEdition?: boolean;
 }
 
 const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> = ({
   entityId,
+  entityType,
   entityNavigationId,
   draftId,
   processingCount = 0,
   workflowInstance,
-  entityType,
   refreshing = false,
   onCompleted,
   onFailed,
   transitionButtons,
   buttonSize,
+  allowEntityEdition = false,
 }) => {
   const { t_i18n } = useFormatter();
-  const { isFeatureEnable } = useHelper();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [blockedDialog, setBlockedDialog] = useState<BlockedTransition | null>(null);
+  const nextStatusRef = useRef<HTMLButtonElement>(null);
+  const summaryIdPrefix = useId();
+  // Whatever opened the blocked dialog: "Next status" for a menu item, the locked button itself in the button row.
+  const blockedDialogOpenerRef = useRef<HTMLElement | null>(null);
+  const openBlockedDialog = (transition: BlockedTransition, opener: HTMLElement | null) => {
+    blockedDialogOpenerRef.current = opener;
+    setBlockedDialog(transition);
+  };
+  // The dialog takes focus as the menu closes: the menu must not hand it back to "Next status".
+  const openingDialogFromMenu = useRef(false);
+  const actionsRef = useRef<HTMLDivElement>(null);
   const { me } = useAuth();
   const isBypass = isBypassUser(me);
 
@@ -179,7 +197,14 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
     prevPendingTransitionRef.current = pendingTransition;
   });
 
-  if (!workflowInstance || !isWorkflowUiEnabledForType(entityType, isFeatureEnable)) {
+  // Parsing a condition allocates ids for every filter: once per change of the
+  // blocked transitions, not on every poll, and for the menu even while it is closed.
+  const blockedConditionKeys = useMemo(
+    () => (workflowInstance?.blockedTransitions ?? []).map(conditionKeysOf),
+    [workflowInstance?.blockedTransitions],
+  );
+
+  if (!workflowInstance) {
     return null;
   }
 
@@ -325,11 +350,12 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
 
   return (
     <>
-      <Box data-testid="workflow-transitions-actions" sx={{ display: 'contents' }}>
+      <Box ref={actionsRef} data-testid="workflow-transitions-actions" sx={{ display: 'contents' }}>
         {!transitionButtons && transitionCount > 1 ? (
           <Menu open={menuOpen} onOpenChange={setMenuOpen}>
             <MenuTrigger asChild>
               <Button
+                ref={nextStatusRef}
                 size={buttonSize}
                 disabled={approving || clearing || !!wizard}
                 endIcon={!menuOpen ? (<ArrowDropDownOutlined />) : (<ArrowDropUpOutlined />)}
@@ -341,6 +367,11 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
               align="start"
               sideOffset={6}
               style={{ minWidth: 'var(--radix-dropdown-menu-trigger-width)', maxWidth: 'calc(100vw - 32px)' }}
+              onCloseAutoFocus={(e) => {
+                if (!openingDialogFromMenu.current) return;
+                openingDialogFromMenu.current = false;
+                e.preventDefault();
+              }}
             >
               {workflowInstance.allowedTransitions.map((transition) => {
                 const actionCount = transition.actions?.length ?? 0;
@@ -360,43 +391,65 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
                   </MenuItem>
                 );
               })}
-              {blockedTransitions.map((transition) => (
-                <BlockedTransitionTooltip
-                  key={transition.event}
-                  event={transition.event}
-                  blockingConditions={transition.blockingConditions}
-                >
+              {blockedTransitions.map((transition, index) => {
+                const keys = blockedConditionKeys[index] ?? [];
+                const summaryId = `${summaryIdPrefix}-blocked-${index}`;
+                return (
+                // Focusable and clickable so the reason can be read; it opens the dialog and never fires the transition.
+                // The event stays its accessible name; the summary is its description.
                   <MenuItem
-                    disabled
-                    style={{ height: 'auto', minHeight: 36, whiteSpace: 'normal', gap: 8 }}
+                    key={transition.event}
+                    data-testid={`workflow-blocked-transition-${transition.event}`}
+                    aria-disabled="true"
+                    aria-label={transition.event}
+                    // The summary is not rendered without conditions: no description then
+                    aria-describedby={keys.length > 0 ? summaryId : undefined}
+                    onSelect={() => {
+                      openingDialogFromMenu.current = true;
+                      openBlockedDialog(transition, nextStatusRef.current);
+                    }}
+                    style={{ height: 'auto', minHeight: 36, whiteSpace: 'normal', alignItems: 'flex-start', color: 'var(--text-default-secondary)' }}
+                    startIcon={<LockOutlined fontSize="small" />}
                   >
-                    <LockOutlined fontSize="small" />
-                    <span style={{ overflowWrap: 'anywhere' }}>{transition.event}</span>
+                    <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                      <span style={{ overflowWrap: 'anywhere' }}>{transition.event}</span>
+                      {keys.length > 0 && <BlockedTransitionSummary id={summaryId} event={transition.event} entityType={entityType} keys={keys} />}
+                    </span>
                   </MenuItem>
-                </BlockedTransitionTooltip>
-              ))}
+                );
+              })}
             </MenuContent>
           </Menu>
         ) : (
           <>
             {workflowInstance.allowedTransitions.map(renderTransitionButton)}
-            {blockedTransitions.map((transition) => (
-              <BlockedTransitionTooltip
-                key={transition.event}
-                event={transition.event}
-                blockingConditions={transition.blockingConditions}
-              >
-                {transitionButtons ? (
-                  <FdsButton priority="secondary" disabled>
-                    {transition.event}
-                  </FdsButton>
-                ) : (
-                  <Button variant="secondary" size={buttonSize} startIcon={<LockOutlined fontSize="small" />} disabled>
-                    {transition.event}
-                  </Button>
-                )}
-              </BlockedTransitionTooltip>
-            ))}
+            {blockedTransitions.map((transition, index) => {
+              const keys = blockedConditionKeys[index] ?? [];
+              const summaryId = `${summaryIdPrefix}-blocked-${index}`;
+              // Locked, not disabled: it stays focusable and clickable to explain why.
+              const lockedProps = {
+                'data-testid': `workflow-blocked-transition-${transition.event}`,
+                'aria-disabled': true,
+                'aria-describedby': keys.length > 0 ? summaryId : undefined,
+                startIcon: <LockOutlined fontSize="small" />,
+                style: { color: 'var(--text-default-secondary)' },
+                onClick: (e: React.MouseEvent<HTMLElement>) => openBlockedDialog(transition, e.currentTarget),
+              };
+              return (
+                <React.Fragment key={transition.event}>
+                  {transitionButtons ? (
+                    <FdsButton priority="secondary" {...lockedProps}>
+                      {transition.event}
+                    </FdsButton>
+                  ) : (
+                    <Button variant="secondary" size={buttonSize} {...lockedProps}>
+                      {transition.event}
+                    </Button>
+                  )}
+                  {keys.length > 0 && <BlockedTransitionSummary id={summaryId} event={transition.event} entityType={entityType} keys={keys} screenReaderOnly />}
+                </React.Fragment>
+              );
+            })}
           </>
         )}
         {/* After the buttons, so that it wraps under them instead of pushing them to a new line */}
@@ -491,21 +544,36 @@ const WorkflowTransitionsView: FunctionComponent<WorkflowTransitionsViewProps> =
           }}
         </Formik>
       )}
+      {/* Mounted once the menu has closed: opening a modal dialog while the
+          menu still holds the focus trap leaves the page unclickable. */}
+      {blockedDialog && !menuOpen && (
+        <BlockedTransitionDialog
+          open
+          onClose={() => setBlockedDialog(null)}
+          event={blockedDialog.event}
+          entityType={entityType}
+          toStatusName={blockedDialog.toStatus?.template?.name}
+          blockingConditions={blockedDialog.blockingConditions}
+          returnFocusTo={blockedDialogOpenerRef}
+          focusFallback={actionsRef}
+          allowEntityEdition={allowEntityEdition}
+        />
+      )}
     </>
   );
 };
 
-export const WorkflowTransitions: FunctionComponent<WorkflowTransitionsProps> = ({ data, entityType = 'DraftWorkspace' }) => {
+export const WorkflowTransitions: FunctionComponent<WorkflowTransitionsProps> = ({ data }) => {
   const draft = useFragment<WorkflowStatus_data$key>(workflowStatusFragment, data);
   return (
     <WorkflowTransitionsView
       key={draft.id}
       entityId={draft.id}
+      entityType="DraftWorkspace"
       entityNavigationId={draft.entity_id}
       draftId={draft.id}
       processingCount={draft.processingCount}
       workflowInstance={draft.workflowInstance}
-      entityType={entityType}
     />
   );
 };
@@ -517,19 +585,17 @@ const WorkflowPendingPoll = ({ refresh }: { refresh: () => void }) => {
 
 export const WorkflowTransitionsForEntity: FunctionComponent<{
   data: WorkflowStatusStixDomainObject_data$key;
-  entityType: string;
   transitionButtons?: TransitionButtonsOptions;
   // Reload the transitions when one fails, as a concurrent change may have made them stale
   refreshOnFailure?: boolean;
-}> = ({ data, entityType, transitionButtons, refreshOnFailure = false }) => {
+}> = ({ data, transitionButtons, refreshOnFailure = false }) => {
   const entity = useFragment<WorkflowStatusStixDomainObject_data$key>(workflowStatusStixDomainObjectFragment, data);
   const environment = useRelayEnvironment();
   const { t_i18n } = useFormatter();
-  const { isFeatureEnable } = useHelper();
   const { canEdit } = useGetCurrentUserAccessRight(entity.currentUserAccessRight);
   // Inside a draft only the draft's own workflow moves: the entity keeps showing its status, read only.
   const draftContext = useDraftContext();
-  const enabled = !draftContext && canEdit && isWorkflowUiEnabledForType(entityType, isFeatureEnable) && !!entity.workflowInstance;
+  const enabled = !draftContext && canEdit && !!entity.workflowInstance;
   const request = useRef<Subscription | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [refreshFailed, setRefreshFailed] = useState(false);
@@ -581,17 +647,18 @@ export const WorkflowTransitionsForEntity: FunctionComponent<{
     <>
       {entity.workflowInstance?.pendingStatus === 'pending' && !refreshFailed && <WorkflowPendingPoll refresh={refresh} />}
       {refreshFailed && <Button variant="secondary" onClick={refresh}>{t_i18n('Retry')}</Button>}
-      <WorkflowBypassStatus key={`bypass-${entity.id}`} data={data} entityType={entityType} refreshing={refreshing} onCompleted={refresh} />
+      <WorkflowBypassStatus key={`bypass-${entity.id}`} data={data} refreshing={refreshing} onCompleted={refresh} />
       <WorkflowTransitionsView
         key={entity.id}
         entityId={entity.id}
+        entityType={entity.entity_type}
         workflowInstance={entity.workflowInstance}
-        entityType={entityType}
         refreshing={refreshing}
         onCompleted={refresh}
         onFailed={refreshOnFailure ? refresh : undefined}
         transitionButtons={transitionButtons}
         buttonSize="small"
+        allowEntityEdition
       />
     </>
   );
