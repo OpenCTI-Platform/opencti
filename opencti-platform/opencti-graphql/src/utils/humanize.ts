@@ -36,6 +36,9 @@ const TIME_PATTERNS: Record<string, string> = {
   seconds_12h: 'h:mm:ss a',
 };
 
+// Luxon localized time with seconds: the clock of the language, "14:26:00" in French, "2:26:00 PM" in English.
+const LANGUAGE_TIME_PATTERN = 'tt';
+
 // ISO 8601 writes times on 24 hours: a 12-hour choice keeps only its precision.
 const ISO_TIME_PATTERNS: Record<string, string> = {
   auto: 'HH:mm:ss',
@@ -59,8 +62,12 @@ export const historyDatePattern = (dateFormat?: string | null, timeFormat?: stri
     // The offset tells which time zone the time is in.
     return `${DATE_PATTERNS.iso} ${ISO_TIME_PATTERNS[time]}ZZ`;
   }
-  const separator = date === 'auto' ? ', ' : ' ';
-  return `${DATE_PATTERNS[date]}${separator}${TIME_PATTERNS[time]}`;
+  if (date === 'auto') {
+    return `${DATE_PATTERNS.auto}, ${TIME_PATTERNS[time]}`;
+  }
+  // Once a date pattern is chosen, an "auto" time is written on the clock of the language, as in the UI.
+  const timePattern = time === 'auto' ? LANGUAGE_TIME_PATTERN : TIME_PATTERNS[time];
+  return `${DATE_PATTERNS[date]} ${timePattern}`;
 };
 
 export const humanizeWeight = (value: number, format: Formating = DefaultFormating) => {

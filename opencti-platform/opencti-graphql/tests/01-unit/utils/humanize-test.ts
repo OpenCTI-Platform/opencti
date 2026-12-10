@@ -22,10 +22,21 @@ describe('Humanize utilities: humanizeDate', () => {
   it('should write the chosen date and time formats', () => {
     expect(humanize('dmy_slash', 'minutes')).toEqual('12/10/2026 17:26');
     expect(humanize('dmy_dot', 'seconds')).toEqual('12.10.2026 17:26:00');
-    expect(humanize('dmy_dash', 'auto')).toEqual('12-10-2026 5:26:00 PM');
     expect(humanize('mdy_slash', 'minutes_12h')).toEqual('10/12/2026 5:26 PM');
     expect(humanize('mdy_slash', 'seconds_12h')).toEqual('10/12/2026 5:26:00 PM');
     expect(humanize('auto', 'minutes')).toEqual('October 12 2026, 17:26');
+  });
+
+  it('should write an auto time on the clock of the language once a date format is chosen', () => {
+    // Intl may put a narrow no-break space before the meridiem: it is compared as a space.
+    expect(humanize('dmy_dash', 'auto').replace(/\s/g, ' ')).toEqual('12-10-2026 5:26:00 PM');
+    const french = humanizeDate(value, { ...paris, locale: 'fr', date_format: 'dmy_slash', time_format: 'auto' } as Formating);
+    expect(french).toEqual('12/10/2026 17:26:00');
+  });
+
+  it('should keep today\'s 12-hour time in every language without a date format', () => {
+    const french = humanizeDate(value, { ...paris, locale: 'fr', date_format: 'auto', time_format: 'auto' } as Formating);
+    expect(french).toEqual('octobre 12 2026, 5:26:00 PM');
   });
 
   it('should write ISO 8601 times on 24 hours with the offset', () => {
@@ -44,5 +55,9 @@ describe('Humanize utilities: humanizeDate', () => {
 describe('Humanize utilities: historyDatePattern', () => {
   it('should give today\'s pattern without a date or time format', () => {
     expect(historyDatePattern()).toEqual('MMMM dd yyyy, h:mm:ss a');
+  });
+
+  it('should give the localized time of the language with a date format and an auto time', () => {
+    expect(historyDatePattern('dmy_slash', 'auto')).toEqual('dd/MM/yyyy tt');
   });
 });
