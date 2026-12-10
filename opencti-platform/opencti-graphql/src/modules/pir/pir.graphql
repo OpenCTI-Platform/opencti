@@ -248,6 +248,11 @@ input PirDecisionInput {
     sourceId: ID!
     explanations: [PirExplanationInput!]!
     unflagCriterionIds: [ID!]!
+    # True for a decision of the rescan: it is guarded against the live writes done since the scan read the data
+    fromRescan: Boolean
+    # Rescan only: for each unflagged criterion, the explanation the scan read. The unflag is skipped when the stored
+    # explanation has changed since
+    seenExplanations: [PirExplanationInput!]
 }
 
 type PirApplyDecisionsResult {

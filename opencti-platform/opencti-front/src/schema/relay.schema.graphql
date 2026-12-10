@@ -11414,6 +11414,8 @@ input PirCriterionInput {
 
 input PirDecisionInput {
   explanations: [PirExplanationInput!]!
+  fromRescan: Boolean
+  seenExplanations: [PirExplanationInput!]
   sourceId: ID!
   unflagCriterionIds: [ID!]!
 }
