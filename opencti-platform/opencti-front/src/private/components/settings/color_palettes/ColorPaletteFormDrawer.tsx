@@ -54,7 +54,11 @@ interface ColorPaletteFormDrawerProps {
 export const usageSummary = (usage: ColorPaletteFormData['usage'] | undefined, t_i18n: (s: string) => string) => {
   if (!usage || (usage.dashboards_count === 0 && usage.themes_count === 0)) return t_i18n('Not used');
   const parts: string[] = [];
-  if (usage.dashboards_count > 0) parts.push(`${usage.dashboards_count} ${t_i18n(usage.dashboards_count > 1 ? 'dashboards' : 'dashboard')} (${usage.widgets_count} ${t_i18n(usage.widgets_count > 1 ? 'widgets' : 'widget')})`);
+  if (usage.dashboards_count > 0) {
+    // A palette used only as the palette of a dashboard is in no widget of its own
+    const widgets = usage.widgets_count > 0 ? ` (${usage.widgets_count} ${t_i18n(usage.widgets_count > 1 ? 'widgets' : 'widget')})` : '';
+    parts.push(`${usage.dashboards_count} ${t_i18n(usage.dashboards_count > 1 ? 'dashboards' : 'dashboard')}${widgets}`);
+  }
   if (usage.themes_count > 0) parts.push(`${usage.themes_count} ${t_i18n(usage.themes_count > 1 ? 'themes' : 'theme')}`);
   return parts.join(' · ');
 };

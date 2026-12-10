@@ -8,13 +8,13 @@ export const ENTITY_TYPE_COLOR_PALETTE = 'ColorPalette';
 // region Database types
 export interface BasicStoreEntityColorPalette extends BasicStoreEntity {
   name: string;
-  description?: string;
+  description: string;
   colors: string[];
 }
 
 export interface StoreEntityColorPalette extends StoreEntity {
   name: string;
-  description?: string;
+  description: string;
   colors: string[];
 }
 // endregion
