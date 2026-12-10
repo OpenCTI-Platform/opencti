@@ -20,10 +20,12 @@ testCreatedCounter.artifact = 5;
 // Includes 23 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // 6 created and deleted by securityCoverage-results-filters-test (5) and vocabulary-coverage-usages-test (1) (tested entities)
 // +1 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
-testCreatedCounter['attack-pattern'] = 62;
+// +1 by change-type-test (opencti#3571)
+testCreatedCounter['attack-pattern'] = 63;
 // 2 created and deleted by upsert-limit-dates-test
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-testCreatedCounter.campaign = 9;
+// +1 by change-type-test (opencti#3571)
+testCreatedCounter.campaign = 10;
 // 3 created by workflow-closing-reason-test merge and external status write cases
 testCreatedCounter['case-incident'] = 23;
 // 40 case-rfi and 1 case-rft created by the request access workflow tests (requestAccess-test, requestAccess-domain-test, workflow-test)
@@ -31,7 +33,8 @@ testCreatedCounter['case-rfi'] = 49;
 testCreatedCounter['case-rft'] = 2;
 // 2 created and deleted by stixCoreObject-test (regardingOf on publishes)
 testCreatedCounter.channel = 3;
-testCreatedCounter['course-of-action'] = 4;
+// +1 by change-type-test (opencti#3571)
+testCreatedCounter['course-of-action'] = 5;
 testCreatedCounter.credential = 1;
 testCreatedCounter['data-component'] = 2;
 testCreatedCounter['data-source'] = 2;
@@ -40,7 +43,8 @@ testCreatedCounter['email-addr'] = 1;
 testCreatedCounter.event = 2;
 testCreatedCounter['external-reference'] = 18; // includes 1 created and deleted by publicDashboard-test (reference on an import file)
 testCreatedCounter.feedback = 2;
-testCreatedCounter.file = 11;
+// +1 by change-type-test (opencti#3571)
+testCreatedCounter.file = 12;
 testCreatedCounter.grouping = 2;
 testCreatedCounter.iccid = 4;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
@@ -58,7 +62,8 @@ testCreatedCounter.infrastructure = 1;
 // - 1 created and deleted by stixRelationship-test (time series breakdown)
 // - 2 created and deleted by upsert-limit-dates-test
 // - 4 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-testCreatedCounter['intrusion-set'] = 61;
+// +2 by change-type-test (opencti#3571)
+testCreatedCounter['intrusion-set'] = 63;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testCreatedCounter['ipv4-addr'] = 2;
 // Counts for:
@@ -74,13 +79,15 @@ testCreatedCounter['kill-chain-phase'] = 9;
 // - 4 created and deleted by the config preset import tests (apply 2, cache 1, paging 1)
 testCreatedCounter.label = 28;
 testCreatedCounter.language = 1;
-testCreatedCounter.location = 23; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
+// +1 by change-type-test (opencti#3571)
+testCreatedCounter.location = 24; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
 testCreatedCounter['mac-addr'] = 1;
 testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test (a verified form import, an existing one left as it is),
 // 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown), and 5 by ingestionDeduplication-domain-test,
 // and 2 by upsert-limit-dates-test
-testCreatedCounter.malware = 79; // and 2 by the request access workflow tests
+// +7 by change-type-test (opencti#3571)
+testCreatedCounter.malware = 86; // and 2 by the request access workflow tests
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -99,20 +106,24 @@ testCreatedCounter['ssh-key'] = 1;
 // +1 subtechnique-of created by attackPattern-test, removed with its sub-technique
 // +1 publishes created by stixCoreObject-test (regardingOf on publishes), removed with its channel
 // +3 has-covered created by securityCoverage-domain-test (covered entities scoped to one result), removed in cascade with their security coverage result
-testCreatedCounter.relationship = 205;
+// +44 by change-type-test (opencti#3571)
+testCreatedCounter.relationship = 249;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // 2 by securityCoverage-results-filters-test and vocabulary-coverage-usages-test
 // Plus 1 created and deleted by securityCoverage-domain-test (second covered entity, covered entities scoped to one result)
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
-testCreatedCounter.report = 89;
+// +10 by change-type-test (opencti#3571)
+testCreatedCounter.report = 99;
 testCreatedCounter.sighting = 8; // 3 created and deleted by relations-deduplication-test
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testCreatedCounter.software = 3;
 testCreatedCounter.task = 1;
-testCreatedCounter['threat-actor'] = 36; // 3 created and deleted by upsert-limit-dates-test
-testCreatedCounter.tool = 5;
+// +6 by change-type-test (opencti#3571)
+testCreatedCounter['threat-actor'] = 42; // 3 created and deleted by upsert-limit-dates-test
+// +3 by change-type-test (opencti#3571)
+testCreatedCounter.tool = 8;
 testCreatedCounter['tracking-number'] = 1;
 // Counts for:
 // - 3 created and deleted by vocabulary-import-test
@@ -121,7 +132,8 @@ testCreatedCounter.vocabulary = VOCABULARY_NUMBERS + 5;
 // 1 created and deleted by ingestionDeduplication-test (a type outside the deduplication allowlist)
 // 3 created and deleted by filterGroup-test (nil / not_nil operators on numbers)
 // Includes 6 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-testCreatedCounter.vulnerability = 21;
+// +1 by change-type-test (opencti#3571)
+testCreatedCounter.vulnerability = 22;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
 // - 10 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -144,9 +156,11 @@ testUpdatedCounter.campaign = 7;
 // two administrators added then removed concurrently (3)
 testUpdatedCounter.identity = 38;
 // 1 by ingestionDeduplication-domain-test (an edit in the platform), 1 by upsert-limit-dates-test (real dates upserted)
-testUpdatedCounter.malware = 25; // and 1 org sharing by the request access workflow tests
+// +3 by change-type-test (opencti#3571)
+testUpdatedCounter.malware = 28; // and 1 org sharing by the request access workflow tests
 testUpdatedCounter.file = 27;
-testUpdatedCounter['intrusion-set'] = 18;
+// +3 by change-type-test (opencti#3571)
+testUpdatedCounter['intrusion-set'] = 21;
 testUpdatedCounter['data-component'] = 7;
 testUpdatedCounter.location = 17; // includes 3 by publicDashboard-test (an import file pushed then deleted, an external reference added)
 // 3 by ingestionDeduplication-test (a change at the source, an edit in the platform, the source content applied again)
@@ -188,11 +202,13 @@ testUpdatedCounter['case-rft'] = 2;
 testUpdatedCounter['ipv4-addr'] = 5;
 // 3 updated by stixCyberObservable-test (2 upserts and 1 contributing field update in network traffic deduplication)
 testUpdatedCounter['network-traffic'] = 3;
-testUpdatedCounter.tool = 10;
+// +3 by change-type-test (opencti#3571)
+testUpdatedCounter.tool = 13;
 // 1 updated by stixCyberObservable-test (software purl upsert with another purl)
 testUpdatedCounter.software = 1;
 testUpdatedCounter.sighting = 7; // 2 upserts in relations-deduplication-test
-testUpdatedCounter['threat-actor'] = 19; // 1 by upsert-limit-dates-test (synchronized upsert)
+// +4 by change-type-test (opencti#3571)
+testUpdatedCounter['threat-actor'] = 23; // 1 by upsert-limit-dates-test (synchronized upsert)
 // Counts for:
 // - 2 updated by vocabulary-import-test (the description of an entry of the platform, edited then restored)
 // - 32 updated by vocabulary-test parent entry behavior: HOST renamed and restored (2 + 2 x 7 subcategories parent_name),
@@ -226,16 +242,19 @@ testDeletedCounter.artifact = 4;
 // Includes 23 by the has-covered cleanup tests of securityCoverage-utils-test
 // 6 by securityCoverage-results-filters-test (5) and vocabulary-coverage-usages-test (1)
 // +1 created and deleted by securityCoverage-domain-test (covered entities scoped to one result)
-testDeletedCounter['attack-pattern'] = 57;
+// +1 by change-type-test (opencti#3571)
+testDeletedCounter['attack-pattern'] = 58;
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter.campaign = 5; // 2 by upsert-limit-dates-test
+// +1 by change-type-test (opencti#3571)
+testDeletedCounter.campaign = 6; // 2 by upsert-limit-dates-test
 // 2 by workflow-closing-reason-test merge and external status write cases, the merged source has no delete event
 testDeletedCounter['case-incident'] = 20;
 // 39 case-rfi and 1 case-rft deleted by the request access workflow tests (1 more case-rfi is merged)
 testDeletedCounter['case-rfi'] = 48;
 testDeletedCounter['case-rft'] = 2;
 testDeletedCounter.channel = 3; // 2 created and deleted by stixCoreObject-test (regardingOf on publishes)
-testDeletedCounter['course-of-action'] = 2;
+// +1 by change-type-test (opencti#3571)
+testDeletedCounter['course-of-action'] = 3;
 testDeletedCounter['data-component'] = 2;
 testDeletedCounter['data-source'] = 2;
 testDeletedCounter.directory = 3; // created and deleted by stixRefRelationships-test
@@ -243,7 +262,8 @@ testDeletedCounter['email-addr'] = 1;
 testDeletedCounter.event = 2;
 testDeletedCounter['external-reference'] = 2; // includes 1 created and deleted by publicDashboard-test (reference on an import file)
 testDeletedCounter.feedback = 2;
-testDeletedCounter.file = 7;
+// +1 by change-type-test (opencti#3571)
+testDeletedCounter.file = 8;
 testDeletedCounter.grouping = 2;
 // Includes 1 created and deleted by stixCoreObject-test, 1 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 2 by ingestionDeduplication-domain-test
@@ -258,7 +278,8 @@ testDeletedCounter.infrastructure = 1;
 // - 1 created and deleted by stixRelationship-test (time series breakdown)
 // - 2 created and deleted by upsert-limit-dates-test
 // - 4 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter['intrusion-set'] = 59;
+// +3 by change-type-test (opencti#3571)
+testDeletedCounter['intrusion-set'] = 62;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testDeletedCounter['ipv4-addr'] = 2;
 // Counts for:
@@ -273,18 +294,21 @@ testDeletedCounter['kill-chain-phase'] = 5;
 // - 4 deleted by the config preset import tests (apply 2, cache 1, paging 1)
 testDeletedCounter.label = 15;
 testDeletedCounter.language = 1;
-testDeletedCounter.location = 18; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
+// +1 by change-type-test (opencti#3571)
+testDeletedCounter.location = 19; // includes 1 created and deleted by publicDashboard-test (time series breakdown)
 testDeletedCounter['mac-addr'] = 1;
 testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test, and 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 5 by ingestionDeduplication-domain-test, and 2 by upsert-limit-dates-test
-testDeletedCounter.malware = 52; // and 2 by the request access workflow tests
+// +6 by change-type-test (opencti#3571)
+testDeletedCounter.malware = 58; // and 2 by the request access workflow tests
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testDeletedCounter['network-traffic'] = 2;
-testDeletedCounter.note = 6;
+// +7 by change-type-test (opencti#3571)
+testDeletedCounter.note = 13;
 testDeletedCounter['observed-data'] = 2; // created and deleted by observedData-domain-test
 testDeletedCounter.opinion = 4;
 testDeletedCounter.persona = 1;
@@ -297,12 +321,15 @@ testDeletedCounter.relationship = 23; // includes 5 created and deleted by stixR
 // 2 by securityCoverage-results-filters-test and vocabulary-coverage-usages-test
 // Plus 1 created and deleted by securityCoverage-domain-test (second covered entity, covered entities scoped to one result)
 // Plus 1 created and deleted by workflow-reset-authorized-members-test
-testDeletedCounter.report = 80;
+// +10 by change-type-test (opencti#3571)
+testDeletedCounter.report = 90;
 testDeletedCounter.sighting = 5; // 3 created and deleted by relations-deduplication-test
 testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;
-testDeletedCounter['threat-actor'] = 23; // 3 by upsert-limit-dates-test
-testDeletedCounter.tool = 5;
+// +5 by change-type-test (opencti#3571)
+testDeletedCounter['threat-actor'] = 28; // 3 by upsert-limit-dates-test
+// +4 by change-type-test (opencti#3571)
+testDeletedCounter.tool = 9;
 // Counts for:
 // - 3 deleted by vocabulary-import-test
 // - 2 created and deleted by stixCoreObject-test (time series breakdown of a vocabulary value with an uppercase indexed form)
@@ -310,7 +337,8 @@ testDeletedCounter.vocabulary = 5;
 // 1 by ingestionDeduplication-test
 // 3 by filterGroup-test (nil / not_nil operators on numbers)
 // Includes 6 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter.vulnerability = 15;
+// +1 by change-type-test (opencti#3571)
+testDeletedCounter.vulnerability = 16;
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testDeletedCounter.software = 2;
 testDeletedCounter.iccid = 4;
