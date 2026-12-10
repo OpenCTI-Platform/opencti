@@ -41,6 +41,8 @@ export const refetchableThemesQuery = graphql`
           theme_login_aside_gradient_end
           theme_login_aside_gradient_start
           theme_login_aside_image
+          theme_chart_palette
+          theme_chart_gradient
         }
       }
     }
@@ -111,6 +113,8 @@ const themesLineFragment = graphql`
     theme_login_aside_gradient_end
     theme_login_aside_gradient_start
     theme_login_aside_image
+    theme_chart_palette
+    theme_chart_gradient
     built_in
   }
 `;

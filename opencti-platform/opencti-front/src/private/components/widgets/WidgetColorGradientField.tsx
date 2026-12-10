@@ -17,17 +17,27 @@ interface WidgetColorGradientFieldProps {
   // The option that follows the level above: the dashboard gradient for a widget, the theme default for a dashboard
   inheritLabel?: string;
   label?: string;
+  // Off for the theme: its level above is the platform Default
+  withInherit?: boolean;
+  disabled?: boolean;
 }
 
-const WidgetColorGradientField = ({ value, onChange, inheritLabel = 'Dashboard gradient', label = 'Color gradient' }: WidgetColorGradientFieldProps) => {
+const WidgetColorGradientField = ({
+  value,
+  onChange,
+  inheritLabel = 'Dashboard gradient',
+  label = 'Color gradient',
+  withInherit = true,
+  disabled = false,
+}: WidgetColorGradientFieldProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const mode = theme.palette.mode;
-  const selected = value?.id ?? INHERIT;
+  const selected = value?.id ?? (withInherit ? INHERIT : 'default');
   const preview = heatmapGradient(mode, value);
 
   const select = (id: string) => {
-    if (id === INHERIT) onChange(null);
+    if (id === INHERIT || (!withInherit && id === 'default')) onChange(null);
     else if (id === 'custom') {
       // Starts from the ends of the Default gradient: only what differs has to be changed
       const defaults = heatmapGradient(mode, null);
@@ -37,13 +47,13 @@ const WidgetColorGradientField = ({ value, onChange, inheritLabel = 'Dashboard g
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 20 }}>
-      <Select value={selected} onValueChange={select}>
+      <Select value={selected} onValueChange={select} disabled={disabled}>
         <SelectLabel>{t_i18n(label)}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
         </SelectTrigger>
         <SelectContent aria-label={t_i18n(label)}>
-          <SelectItem value={INHERIT}>{t_i18n(inheritLabel)}</SelectItem>
+          {withInherit && <SelectItem value={INHERIT}>{t_i18n(inheritLabel)}</SelectItem>}
           <SelectItem value="default">{t_i18n('Default')}</SelectItem>
           <SelectItem value="custom">{t_i18n('Custom')}</SelectItem>
         </SelectContent>

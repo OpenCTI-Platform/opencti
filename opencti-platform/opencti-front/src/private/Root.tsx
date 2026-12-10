@@ -386,6 +386,8 @@ const rootPrivateQuery = graphql`
           theme_logo
           theme_logo_collapsed
           theme_logo_login
+          theme_chart_palette
+          theme_chart_gradient
         }
       }
     }

@@ -15,7 +15,7 @@ import type { DashboardManifest } from '../../components/dashboard/dashboard-typ
 import useDashboardRefresh from '../../components/dashboard/useDashboardRefresh';
 import DashboardRefreshControl from '../../components/dashboard/DashboardRefreshControl';
 import { DashboardRefreshProvider } from '../../components/dashboard/DashboardRefreshContext';
-import { WidgetGradientContext, WidgetPaletteContext } from '../../utils/hooks/useWidgetValueColors';
+import { useThemeChartColors, WidgetGradientContext, WidgetPaletteContext } from '../../utils/hooks/useWidgetValueColors';
 import { DASHBOARD_GRID_CONFIG } from '../../components/dashboard/dashboard-utils';
 
 const publicDashboardQuery = graphql`
@@ -45,6 +45,8 @@ const PublicDashboardComponent = ({
   const manifest = publicDashboardByUriKey?.public_manifest;
   const parsedManifest: DashboardManifest = JSON.parse(manifest ? fromB64(manifest) : '{}');
   const { widgets, config } = parsedManifest;
+  // TAS-1466 US.7: the theme of the platform, the last level before the Default palette and gradient
+  const themeColors = useThemeChartColors();
   const initialRefreshRateSeconds = config?.refresh_interval ?? 0;
 
   const {
@@ -118,8 +120,8 @@ const PublicDashboardComponent = ({
               >
                 <ErrorBoundary>
                   {/* TAS-1466: the palette of the widget reaches its chart without every wrapper passing it */}
-                  <WidgetPaletteContext.Provider value={widget.parameters?.colorPalette ?? config.colorPalette}>
-                    <WidgetGradientContext.Provider value={widget.parameters?.colorGradient ?? config.colorGradient}>
+                  <WidgetPaletteContext.Provider value={widget.parameters?.colorPalette ?? config.colorPalette ?? themeColors.palette}>
+                    <WidgetGradientContext.Provider value={widget.parameters?.colorGradient ?? config.colorGradient ?? themeColors.gradient}>
                       {widget.perspective === 'entities' && entityWidget(widget)}
                       {widget.perspective === 'relationships' && relationshipWidget(widget)}
                       {widget.perspective === 'audits' && auditWidget(widget)}

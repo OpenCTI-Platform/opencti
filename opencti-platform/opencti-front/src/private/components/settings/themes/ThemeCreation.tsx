@@ -60,6 +60,8 @@ const ThemeCreation: FunctionComponent<ThemeCreationProps> = ({
     theme_login_aside_gradient_start: '',
     theme_login_aside_gradient_end: '',
     theme_login_aside_image: '',
+    theme_chart_palette: '',
+    theme_chart_gradient: '',
   };
 
   const handleSubmit = async (
@@ -86,6 +88,8 @@ const ThemeCreation: FunctionComponent<ThemeCreationProps> = ({
             theme_login_aside_gradient_start: values.theme_login_aside_gradient_start || null,
             theme_login_aside_gradient_end: values.theme_login_aside_gradient_end || null,
             theme_login_aside_image: values.theme_login_aside_image || null,
+            theme_chart_palette: values.theme_chart_palette || null,
+            theme_chart_gradient: values.theme_chart_gradient || null,
           },
         },
         updater: (store: RecordSourceSelectorProxy) => insertNode(

@@ -19,7 +19,10 @@ type Theme implements InternalObject & BasicObject {
   theme_login_aside_color: String         
   theme_login_aside_gradient_start: String 
   theme_login_aside_gradient_end: String   
-  theme_login_aside_image: String          
+  theme_login_aside_image: String
+  # TAS-1466 US.7: default chart palette and gradient of the dashboards, as JSON
+  theme_chart_palette: String
+  theme_chart_gradient: String          
   # The theme file holds the standard id, which is @auth: the theme itself is readable anonymously (login page)
   toConfigurationExport: String! @auth
   built_in: Boolean
@@ -75,6 +78,9 @@ input ThemeAddInput {
   theme_login_aside_gradient_start: String
   theme_login_aside_gradient_end: String
   theme_login_aside_image: String
+  # TAS-1466 US.7: default chart palette and gradient of the dashboards, as JSON
+  theme_chart_palette: String
+  theme_chart_gradient: String
   built_in: Boolean
 }
 

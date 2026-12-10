@@ -36,6 +36,21 @@ export interface DashboardColors {
 export const DashboardColorsContext = createContext<DashboardColors>({});
 export const useDashboardColors = () => useContext(DashboardColorsContext);
 
+// US.7: the default chart palette and gradient of the viewer's theme, the last level before the platform Default
+export const ThemeChartColorsContext = createContext<DashboardColors>({});
+export const useThemeChartColors = () => useContext(ThemeChartColorsContext);
+
+// A chart palette or gradient stored as JSON on a theme; anything unreadable is the platform Default
+export const parseChartJson = <T extends { id: string }>(value: string | null | undefined): T | null => {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed.id === 'string' ? parsed as T : null;
+  } catch {
+    return null;
+  }
+};
+
 // ---- Vocabulary colors, read once per category for every widget ------------------------------------------------
 
 // Every entry of a vocabulary, by lower-cased name: its admin color, and its position in the whole vocabulary

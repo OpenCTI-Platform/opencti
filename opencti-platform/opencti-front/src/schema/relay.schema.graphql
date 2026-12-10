@@ -16335,6 +16335,8 @@ type Theme implements BasicObject & InternalObject {
   standard_id: String!
   theme_accent: String!
   theme_background: String!
+  theme_chart_gradient: String
+  theme_chart_palette: String
   theme_login_aside_color: String
   theme_login_aside_gradient_end: String
   theme_login_aside_gradient_start: String
@@ -16357,6 +16359,8 @@ input ThemeAddInput {
   name: String!
   theme_accent: String!
   theme_background: String!
+  theme_chart_gradient: String
+  theme_chart_palette: String
   theme_login_aside_color: String
   theme_login_aside_gradient_end: String
   theme_login_aside_gradient_start: String

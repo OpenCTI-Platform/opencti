@@ -29,6 +29,8 @@ const editThemeMutation = graphql`
       theme_login_aside_gradient_start
       theme_login_aside_gradient_end
       theme_login_aside_image
+      theme_chart_palette
+      theme_chart_gradient
     }
   }
 `;
@@ -79,6 +81,8 @@ const ThemeEdition: FunctionComponent<ThemeEditionProps> = ({
             { key: 'theme_login_aside_gradient_start', value: values.theme_login_aside_gradient_start ?? '' },
             { key: 'theme_login_aside_gradient_end', value: values.theme_login_aside_gradient_end ?? '' },
             { key: 'theme_login_aside_image', value: values.theme_login_aside_image ?? '' },
+            { key: 'theme_chart_palette', value: values.theme_chart_palette ?? '' },
+            { key: 'theme_chart_gradient', value: values.theme_chart_gradient ?? '' },
           ],
         },
         onCompleted: () => resolve(),

@@ -97,9 +97,19 @@ interface WidgetColorPaletteFieldProps {
   // The option that follows the level above: the dashboard palette for a widget, the theme default for a dashboard
   inheritLabel?: string;
   label?: string;
+  // Off for the theme: its level above is the platform Default, the first predefined palette
+  withInherit?: boolean;
+  disabled?: boolean;
 }
 
-const WidgetColorPaletteField = ({ value, onChange, inheritLabel = 'Dashboard palette', label = 'Color palette' }: WidgetColorPaletteFieldProps) => {
+const WidgetColorPaletteField = ({
+  value,
+  onChange,
+  inheritLabel = 'Dashboard palette',
+  label = 'Color palette',
+  withInherit = true,
+  disabled = false,
+}: WidgetColorPaletteFieldProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const mode = theme.palette.mode;
@@ -115,7 +125,7 @@ const WidgetColorPaletteField = ({ value, onChange, inheritLabel = 'Dashboard pa
   // A saved palette gone (deleted, other platform) is drawn with its snapshot: shown as a Custom palette
   const isOrphanSaved = value?.id === 'saved' && !savedPalette;
   const isCustom = value?.id === 'custom' || isOrphanSaved;
-  let selected: string = value?.id ?? INHERIT;
+  let selected: string = value?.id ?? (withInherit ? INHERIT : 'default');
   if (value?.id === 'saved') selected = savedPalette ? `${SAVED_PREFIX}${value.paletteId}` : 'custom';
   const customColors = isCustom ? [...(value?.colors ?? [])] : [];
 
@@ -128,7 +138,7 @@ const WidgetColorPaletteField = ({ value, onChange, inheritLabel = 'Dashboard pa
 
   const select = (id: string) => {
     resetTransientState();
-    if (id === INHERIT) onChange(null);
+    if (id === INHERIT || (!withInherit && id === 'default')) onChange(null);
     else if (id === 'custom') {
       // The editor starts from the colors of the palette selected so far: only what differs has to be changed
       const from = savedPalette ? { id: 'custom' as const, colors: [...savedPalette.colors] } : value;
@@ -194,17 +204,21 @@ const WidgetColorPaletteField = ({ value, onChange, inheritLabel = 'Dashboard pa
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 20 }}>
-      <Select value={selected} onValueChange={select}>
+      <Select value={selected} onValueChange={select} disabled={disabled}>
         <SelectLabel>{t_i18n(label)}</SelectLabel>
         <SelectTrigger>
           <SelectValue />
         </SelectTrigger>
         <SelectContent aria-label={t_i18n(label)}>
-          <SelectItem value={INHERIT}>
-            <Swatches colors={getPalettePreview(null, mode)} />
-            {t_i18n(inheritLabel)}
-          </SelectItem>
-          <SelectSeparator />
+          {withInherit && (
+            <>
+              <SelectItem value={INHERIT}>
+                <Swatches colors={getPalettePreview(null, mode)} />
+                {t_i18n(inheritLabel)}
+              </SelectItem>
+              <SelectSeparator />
+            </>
+          )}
           <SelectGroup>
             <SelectLabel>{t_i18n('Predefined')}</SelectLabel>
             {PREDEFINED_PALETTES.map(({ id, label: paletteLabel }) => (

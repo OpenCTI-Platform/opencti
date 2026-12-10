@@ -13,11 +13,27 @@ type DashboardColorsPatch = Pick<DashboardConfig, 'colorPalette' | 'colorGradien
 const SAVE_DELAY_MS = 400;
 
 interface DashboardColorsSectionProps {
-  config: DashboardConfig;
+  config: DashboardColorsPatch;
   onChange: (patch: DashboardColorsPatch) => void;
+  // The theme form reuses the section (US.7) with its own labels and no level above the platform Default
+  title?: string;
+  paletteLabel?: string;
+  gradientLabel?: string;
+  inheritLabel?: string;
+  withInherit?: boolean;
+  disabled?: boolean;
 }
 
-const DashboardColorsSection = ({ config, onChange }: DashboardColorsSectionProps) => {
+const DashboardColorsSection = ({
+  config,
+  onChange,
+  title = 'Colors',
+  paletteLabel = 'Color palette of the dashboard',
+  gradientLabel = 'Color gradient of the dashboard (heatmap, map)',
+  inheritLabel = 'Theme default',
+  withInherit = true,
+  disabled = false,
+}: DashboardColorsSectionProps) => {
   const { t_i18n } = useFormatter();
   const [draft, setDraft] = useState<DashboardColorsPatch>({ colorPalette: config.colorPalette, colorGradient: config.colorGradient });
   const pending = useRef<DashboardColorsPatch>({});
@@ -45,16 +61,20 @@ const DashboardColorsSection = ({ config, onChange }: DashboardColorsSectionProp
 
   return (
     <div style={{ marginTop: 30 }}>
-      <Text variant="title-md">{t_i18n('Colors')}</Text>
+      <Text variant="title-md">{t_i18n(title)}</Text>
       <WidgetColorPaletteField
-        label="Color palette of the dashboard"
-        inheritLabel="Theme default"
+        label={paletteLabel}
+        inheritLabel={inheritLabel}
+        withInherit={withInherit}
+        disabled={disabled}
         value={draft.colorPalette}
         onChange={(colorPalette) => change({ colorPalette })}
       />
       <WidgetColorGradientField
-        label="Color gradient of the dashboard (heatmap, map)"
-        inheritLabel="Theme default"
+        label={gradientLabel}
+        inheritLabel={inheritLabel}
+        withInherit={withInherit}
+        disabled={disabled}
         value={draft.colorGradient}
         onChange={(colorGradient) => change({ colorGradient })}
       />

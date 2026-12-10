@@ -67,6 +67,8 @@ export const addTheme = async (context: AuthContext, user: AuthUser, input: Them
     theme_login_aside_gradient_start: input.theme_login_aside_gradient_start ?? null,
     theme_login_aside_gradient_end: input.theme_login_aside_gradient_end ?? null,
     theme_login_aside_image: input.theme_login_aside_image ?? null,
+    theme_chart_palette: input.theme_chart_palette ?? null,
+    theme_chart_gradient: input.theme_chart_gradient ?? null,
     built_in: input.built_in ?? false,
     ...(input.standard_id ? { standard_id: input.standard_id } : {}),
   };
