@@ -1,12 +1,12 @@
 import { Field, Form, Formik, FormikErrors } from 'formik';
 import React, { FunctionComponent } from 'react';
+import { ColorPicker } from '@filigran/design-system';
 import { DeleteOutlined } from '@mui/icons-material';
 import Box from '@mui/material/Box';
 import Grid from '@mui/material/Grid';
 import IconButton from '@common/button/IconButton';
 import { ObjectSchema } from 'yup';
 import TextField from '../../../../../components/TextField';
-import ColorPickerField from '../../../../../components/ColorPickerField';
 import { useFormatter } from '../../../../../components/i18n';
 import type { Tick, UndefinedTick } from './scale';
 
@@ -17,7 +17,6 @@ interface EntitySettingScaleTickLineProps {
   validation: (t: (v: string) => string, min: number, max: number) => ObjectSchema<{ [p: string]: unknown }>;
   handleUpdate: (validateForm: (values?: Tick | UndefinedTick) => Promise<FormikErrors<Tick | UndefinedTick>>, name: keyof Tick, value: number | string) => void;
   handleDelete?: () => void;
-  noMargin?: boolean;
 }
 
 const ScaleConfigurationLine: FunctionComponent<
@@ -29,7 +28,6 @@ const ScaleConfigurationLine: FunctionComponent<
   validation,
   handleUpdate,
   handleDelete,
-  noMargin,
 }) => {
   const { t_i18n } = useFormatter();
 
@@ -40,10 +38,11 @@ const ScaleConfigurationLine: FunctionComponent<
       validationSchema={validation}
       onSubmit={() => {}}
     >
-      {({ validateForm }) => {
+      {({ validateForm, values, errors, touched, submitCount, setFieldValue, setFieldTouched }) => {
+        const colorError = (touched.color || submitCount > 0) && typeof errors.color === 'string' ? errors.color : undefined;
         return (
-          <Form style={{ marginTop: noMargin ? -24 : 15 }}>
-            <Grid container spacing={3} columns={13}>
+          <Form style={{ marginTop: 16 }}>
+            <Grid container spacing={3} columns={13} sx={{ alignItems: 'flex-start' }}>
               <Grid size={4}>
                 <Field
                   component={TextField}
@@ -56,13 +55,18 @@ const ScaleConfigurationLine: FunctionComponent<
                 />
               </Grid>
               <Grid size={4}>
-                <Field
-                  component={ColorPickerField}
-                  variant="outlined"
+                {/* The design-system picker shares the label row of the design-system inputs beside it */}
+                <ColorPicker
                   name="color"
                   label={t_i18n('Color')}
-                  fullWidth={true}
-                  onSubmit={(name: keyof Tick, value: string) => handleUpdate(validateForm, name, value)}
+                  value={(values.color as string) ?? ''}
+                  error={colorError}
+                  onValueChange={(color) => {
+                    setFieldValue('color', color);
+                    setFieldTouched('color', true, false);
+                    // Validate the new colour, not the Formik state the update has not reached yet
+                    handleUpdate(() => validateForm({ ...values, color }), 'color', color);
+                  }}
                 />
               </Grid>
               <Grid size={4}>
@@ -76,13 +80,16 @@ const ScaleConfigurationLine: FunctionComponent<
                 />
               </Grid>
               {deleteEnabled && (
-                <Grid size={1}>
+                // At the bottom of the row, centred on the 36px design-system inputs beside it, and right after
+                // the label field rather than at the far end of its column
+                <Grid size={1} sx={{ alignSelf: 'flex-end' }}>
                   <Box
                     sx={{
                       display: 'flex',
-                      justifyContent: 'flex-end',
-                      alignItems: 'end',
-                      height: '100%',
+                      justifyContent: 'flex-start',
+                      marginLeft: -1,
+                      alignItems: 'center',
+                      height: 36,
                     }}
                   >
                     {handleDelete && (
