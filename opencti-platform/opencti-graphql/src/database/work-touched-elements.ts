@@ -89,7 +89,7 @@ const hasSomethingNewForGraph = async (context: AuthContext, work: CompletedWork
     baseData: true,
     baseFields: ['created_at'],
   }) as BasicStoreObject[];
-  // Elements that existed before the run, the enriched entity included, were only updated by it: they are not new
+  // Only what the run created counts: an existing element it only updated, even off the graph and the enriched entity included, is not for review
   const startedAt = new Date(work.timestamp ?? 0);
   return elements.some((element) => new Date(element.created_at) >= startedAt);
 };

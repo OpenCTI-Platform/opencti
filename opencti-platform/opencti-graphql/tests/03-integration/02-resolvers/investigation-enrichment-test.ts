@@ -13,7 +13,9 @@ import { resetCacheForEntity } from '../../../src/database/cache';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_WORK } from '../../../src/schema/internalObject';
 import { elBulk, elDeleteInstances, elUpdate, ES_DEFAULT_PAGINATION, ES_MAX_PAGINATION } from '../../../src/database/engine';
 import { INDEX_HISTORY } from '../../../src/database/utils';
-import { ENTITY_TYPE_INTRUSION_SET } from '../../../src/schema/stixDomainObject';
+import { ENTITY_TYPE_INTRUSION_SET, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
+import { addMalware } from '../../../src/domain/malware';
+import { addStixCoreRelationship } from '../../../src/domain/stixCoreRelationship';
 import { ConnectorType } from '../../../src/generated/graphql';
 import { buildWorkerContext } from '../../utils/workContextHelper';
 import { addOrganization } from '../../../src/modules/organization/organization-domain';
@@ -582,10 +584,14 @@ describe('Enrichments linked to an investigation', () => {
     `;
     const statusIntrusionSetIds: string[] = [];
     const statusOrganizationIds: string[] = [];
+    const statusMalwareIds: string[] = [];
 
     afterAll(async () => {
       for (const id of statusIntrusionSetIds) {
         await deleteElementById(testContext, ADMIN_USER, id, ENTITY_TYPE_INTRUSION_SET);
+      }
+      for (const id of statusMalwareIds) {
+        await deleteElementById(testContext, ADMIN_USER, id, ENTITY_TYPE_MALWARE);
       }
       for (const id of statusOrganizationIds) {
         await deleteElementById(testContext, ADMIN_USER, id, ENTITY_TYPE_IDENTITY_ORGANIZATION);
@@ -688,6 +694,18 @@ describe('Enrichments linked to an investigation', () => {
       await patchAttribute(await buildWorkerContext(workId), ADMIN_USER, target.id, ENTITY_TYPE_INTRUSION_SET, { createdBy: author.id });
       await completeWork(workId);
       expect(await statusOf(workId)).toEqual('TO_REVIEW');
+    });
+
+    it('should put a work to review when the enrichment linked an existing entity that is not on the graph', async () => {
+      const existing = await addMalware(testContext, ADMIN_USER, { name: `Investigation status existing malware ${Date.now()}` });
+      statusMalwareIds.push(existing.id);
+      const target = await createStatusTarget();
+      const workId = await startEnrichment(editableInvestigationId, target.id);
+      await addStixCoreRelationship(await buildWorkerContext(workId), ADMIN_USER, { fromId: target.id, toId: existing.id, relationship_type: 'uses' });
+      await completeWork(workId);
+      expect(await statusOf(workId)).toEqual('TO_REVIEW');
+      // Only the new relationship was touched: the malware, created before the run, is what the review adds with it
+      expect(((await loadWorkById(testContext, ADMIN_USER, workId)) as any).touched_ids).toHaveLength(1);
     });
 
     it('should put a work straight to done when the enrichment only updated the author the entity already had', async () => {

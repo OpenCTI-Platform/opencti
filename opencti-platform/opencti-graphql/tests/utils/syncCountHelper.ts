@@ -62,8 +62,8 @@ testCreatedCounter.infrastructure = 1;
 // - 1 created and deleted by stixRelationship-test (time series breakdown)
 // - 2 created and deleted by upsert-limit-dates-test
 // - 4 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-// - 8 created and deleted by the investigation status tests of investigation-enrichment-test
-testCreatedCounter['intrusion-set'] = 69;
+// - 9 created and deleted by the investigation status tests of investigation-enrichment-test
+testCreatedCounter['intrusion-set'] = 70;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testCreatedCounter['ipv4-addr'] = 2;
 // Counts for:
@@ -87,8 +87,8 @@ testCreatedCounter['mac-addr'] = 1;
 testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test (a verified form import, an existing one left as it is),
 // 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown), and 5 by ingestionDeduplication-domain-test,
-// and 2 by upsert-limit-dates-test
-testCreatedCounter.malware = 81; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
+testCreatedCounter.malware = 82; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -108,7 +108,8 @@ testCreatedCounter['ssh-key'] = 1;
 // +1 publishes created by stixCoreObject-test (regardingOf on publishes), removed with its channel
 // +3 has-covered created by securityCoverage-domain-test (covered entities scoped to one result), removed in cascade with their security coverage result
 // +1 based-on created by stixCyberObservable-test (indicator returned on creation), removed with its indicator
-testCreatedCounter.relationship = 206;
+// +1 uses created by the investigation status tests of investigation-enrichment-test, removed with its intrusion set
+testCreatedCounter.relationship = 207;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -276,8 +277,8 @@ testDeletedCounter.infrastructure = 1;
 // - 1 created and deleted by stixRelationship-test (time series breakdown)
 // - 2 created and deleted by upsert-limit-dates-test
 // - 4 by the has-covered cleanup tests of securityCoverage-utils-test
-// - 8 by the investigation status tests of investigation-enrichment-test
-testDeletedCounter['intrusion-set'] = 67;
+// - 9 by the investigation status tests of investigation-enrichment-test
+testDeletedCounter['intrusion-set'] = 68;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testDeletedCounter['ipv4-addr'] = 2;
 // Counts for:
@@ -299,8 +300,8 @@ testDeletedCounter.location = 21;
 testDeletedCounter['mac-addr'] = 1;
 testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test, and 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
-// and 5 by ingestionDeduplication-domain-test, and 2 by upsert-limit-dates-test
-testDeletedCounter.malware = 54; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// and 5 by ingestionDeduplication-domain-test, and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
+testDeletedCounter.malware = 55; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;

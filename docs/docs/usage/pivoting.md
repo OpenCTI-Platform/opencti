@@ -181,7 +181,7 @@ The **Enrichment** panel lists the enrichments launched from this investigation,
 
 - **To review**: the connector has finished and brought something new for the graph, which waits for your review.
 - **In progress**: the connector is still running.
-- **Done**: the enrichment has finished and nothing waits for review. An enrichment goes straight there when it brings nothing new for the graph: it changed nothing, only updated existing elements, the enriched entity included, or touched only what is already on the graph. A label, a marking, an author, an external reference or a kill chain phase it adds to the enriched entity is new and goes to review.
+- **Done**: the enrichment has finished and nothing waits for review. An enrichment goes straight there when it brings nothing new for the graph: it changed nothing, only updated existing elements, the enriched entity included, or touched only what is already on the graph. A label, a marking, an author, an external reference or a kill chain phase it adds to the enriched entity is new and goes to review, and so is a relationship it creates to an entity that existed before but is not on the graph: the review adds that entity with it.
 
 The cloud button of the toolbar carries a badge: the number of enrichments with results waiting, or, when none are waiting, the number in progress. Otherwise, a red dot means that an enrichment failed. The tooltip of the button spells the count out. The button is disabled while the investigation has no enrichment yet and you have nothing selected that you can enrich.
 
