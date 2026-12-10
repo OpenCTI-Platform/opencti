@@ -552,12 +552,15 @@ export const WORK_TOUCHED_CAP = 1000; // safety net, enrichments touch far fewer
 const workTouchedKey = (workId: string) => `work_touched:${workId}`;
 
 // Cap checks, adds and TTL refresh in one atomic round-trip on a single key (cluster safe).
-// KEYS[1] touched set, ARGV[1] cap, ARGV[2] ttl, ARGV[3..] element ids.
+// KEYS[1] touched set, ARGV[1] cap, ARGV[2] ttl, ARGV[3] reserved id or '', ARGV[4..] element ids.
 // Returns the number of ids refused by the cap; an id already in the set is never refused.
+// The last slot under the cap is left to the reserved id while it is not in the set.
 const WORK_TOUCHED_ADD_SCRIPT = `
   local refused = 0
-  for i = 3, #ARGV do
-    if redis.call('SCARD', KEYS[1]) < tonumber(ARGV[1]) then
+  for i = 4, #ARGV do
+    local limit = tonumber(ARGV[1])
+    if ARGV[3] ~= '' and ARGV[i] ~= ARGV[3] and redis.call('SISMEMBER', KEYS[1], ARGV[3]) == 0 then limit = limit - 1 end
+    if redis.call('SCARD', KEYS[1]) < limit then
       redis.call('SADD', KEYS[1], ARGV[i])
     elseif redis.call('SISMEMBER', KEYS[1], ARGV[i]) == 0 then
       refused = refused + 1
@@ -569,18 +572,20 @@ const WORK_TOUCHED_ADD_SCRIPT = `
 /**
  * Record element ids as touched by a work. The cap checks, the adds and the TTL refresh run
  * atomically in one Lua script, so the cap is exact even under concurrent writers.
- * @param cap maximum number of ids kept per work, beyond it new ids are dropped
+ * @param opts.cap maximum number of ids kept per work, beyond it new ids are dropped
+ * @param opts.reservedId id that the other ids can never crowd out: they stop one slot under the cap
  * @returns false when at least one id was refused by the cap
  */
 export const redisAddWorkTouchedElements = async (
   workId: string,
   elementIds: string[],
-  cap = WORK_TOUCHED_CAP,
+  opts: { cap?: number; reservedId?: string } = {},
 ): Promise<boolean> => {
   if (elementIds.length === 0) {
     return true;
   }
-  const refused = await getClientBase().eval(WORK_TOUCHED_ADD_SCRIPT, 1, workTouchedKey(workId), cap, WORK_TOUCHED_TTL, ...elementIds);
+  const { cap = WORK_TOUCHED_CAP, reservedId = '' } = opts;
+  const refused = await getClientBase().eval(WORK_TOUCHED_ADD_SCRIPT, 1, workTouchedKey(workId), cap, WORK_TOUCHED_TTL, reservedId, ...elementIds);
   return refused === 0;
 };
 

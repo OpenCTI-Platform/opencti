@@ -42,7 +42,7 @@ On each node, we'll notice a bullet with a number inside, serving as a visual in
 ![Investigation workspace](assets/investigation-workspace.png)
 
 ### Expansion
-To incorporate these linked entities into the graph, we just have to expand the nodes. Utilize the button with a 4-arrows logo in the mentioned menu, double-click on the entity directly, or right-click the entity and choose **Expand this entity** in its context menu. This action opens a new window where we can choose the types of entities and relationships we wish to expand.
+To incorporate these linked entities into the graph, we just have to expand the nodes. Utilize the button with a 4-arrows logo in the mentioned menu, double-click on the entity directly, or right-click the entity and choose **Expand this entity** in its context menu. This action opens a new window where we can choose the types of entities and relationships we wish to expand. In the **Done** tab of the [Enrichment panel](#follow-enrichments), the **Expand with knowledge** icon of an entity drawn on the graph (not hidden or grouped) closes the panel, selects the entity and opens the same window for it.
 
 The investigation graph shares the layouts, legend, hover cards, keyboard shortcuts and exports of every graph of the platform: see [Work with graphs](graphs.md).
 
@@ -187,11 +187,13 @@ The cloud button of the toolbar carries a badge: the number of enrichments with 
 
 Next to each connector, **Refresh the knowledge using this connector** runs that connector again on the entity.
 
+In the **Done** tab, hover the date of an enrichment to see whether it updated the enriched entity: **Entity updated** or **No change to the entity** shows in bold above its messages, and among them at the time the enrichment finished. A new label, marking or external reference on the entity is a change of the entity; a new relationship to it is not. Enrichments that ran before OpenCTI recorded what they changed show neither.
+
 ### Review the results
 
 Each enrichment of the **To review** tab offers:
 
-- **Review results**: lists only the data that the enrichment created or updated, counted by entity type and relationship type. Tick the types to add and click **Expand**: the entities of those types are added with their relationships to the enriched entity, and the enrichment is marked as reviewed. When the enrichment brought nothing that is not already on the graph, the dialog says **Nothing to add to the graph** and offers **Expand with data in the platform**, which opens the usual [expansion](#expansion) on the enriched entity.
+- **Review results**: lists only the data that the enrichment created or updated, counted by entity type and relationship type. Tick the types to add and click **Expand**: the entities of those types are added with their relationships to the enriched entity, and the enrichment is marked as reviewed. When the enrichment brought nothing that is not already on the graph, the dialog says **Nothing to add to the graph**; once the enrichment is marked as reviewed, **Expand with knowledge** in the **Done** tab opens the [expansion](#expansion) of the entity.
 - **Add all to graph**: adds every result, without choosing types, after a confirmation, and marks the enrichment as reviewed.
 - **Mark as reviewed**: moves the enrichment to **Done** without adding anything.
 - **Delete**: removes the enrichment from the list. The data it brought into the platform stays.
@@ -206,9 +208,10 @@ Each enrichment of the **To review** tab offers:
 | Launch an enrichment, from the panel or the context menu | Edit or manage access to the investigation, and the `Create / Update investigations`, `Ask for knowledge enrichment` and `Create / Update knowledge` capabilities. |
 | Run a connector again on an entity | Edit or manage access to the investigation, and the `Create / Update investigations` and `Ask for knowledge enrichment` capabilities. |
 | Open the results of an enrichment | The `Manage connector state` or `Connectors API usage` capability. |
+| Expand an entity from the **Done** tab | Edit or manage access to the investigation, and the `Create / Update investigations` capability. |
 | Add results to the graph, mark them as reviewed, or delete an enrichment | What opening the results needs, plus edit or manage access to the investigation and the `Create / Update investigations` and `Ask for knowledge enrichment` capabilities. Deleting an enrichment of the investigation from the connector's page needs the same rights. |
 
-With view access to the investigation and the capability to open results, you can open the results of an enrichment but not add them or mark them as reviewed; the dialog says so. **Add all to graph**, **Mark as reviewed** and **Delete** are hidden.
+With view access to the investigation and the capability to open results, you can open the results of an enrichment but not add them or mark them as reviewed; the dialog says so. **Add all to graph**, **Mark as reviewed**, **Delete** and **Expand with knowledge** are hidden.
 
 The same applies with edit access but without the `Ask for knowledge enrichment` or the `Create / Update investigations` capability.
 
