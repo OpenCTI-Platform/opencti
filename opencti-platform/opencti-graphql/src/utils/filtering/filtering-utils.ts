@@ -43,6 +43,7 @@ import type { BasicStoreObject } from '../../types/store';
 import { idLabel } from '../../schema/schema-labels';
 import { INTERNAL_RELATIONSHIPS } from '../../schema/internalRelationship';
 import { getMetricsAttributesNames } from '../../modules/metrics/metrics-utils';
+import { isUserHasCapability, SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN } from '../access';
 import { pushAll } from '../arrayUtil';
 
 export const emptyFilterGroup: FilterGroup = {
@@ -540,6 +541,77 @@ const checkFilterKeys = (filterGroup: FilterGroup) => {
   if (incorrectKeys.length > 0) {
     throw BadUserInputError('Incorrect filter keys not existing in any schema definition', { keys: incorrectKeys });
   }
+};
+
+// Attribute names declared non filterable, for every definition carrying the name (relation refs and special keys excluded)
+let nonFilterableNamesCache: Set<string>;
+export const getNonFilterableAttributeNames = (): Set<string> => {
+  if (!nonFilterableNamesCache) {
+    const keepFilterable = new Set<string>([
+      ...SPECIAL_FILTER_KEYS,
+      ...schemaRelationsRefDefinition.getAllInputNames(),
+      ...getConvertedRelationsNames(schemaRelationsRefDefinition.getAllDatabaseName()),
+    ]);
+    const filterableByName = new Map<string, boolean>();
+    Object.values(schemaAttributesDefinition.attributes).forEach((typeAttributes) => {
+      typeAttributes.forEach((attribute, name) => {
+        filterableByName.set(name, !!filterableByName.get(name) || attribute.isFilterable);
+      });
+    });
+    const names = new Set<string>();
+    filterableByName.forEach((isFilterable, name) => {
+      if (!isFilterable && !keepFilterable.has(name)) {
+        names.add(name);
+      }
+    });
+    nonFilterableNamesCache = names;
+  }
+  return nonFilterableNamesCache;
+};
+
+// Filter keys only usable by users managing accesses or organizations
+export const RESTRICTED_FILTER_KEYS = ['user_email'];
+
+/**
+ * Check a filter key coming from the API: the attribute must be filterable and the key not restricted for the user.
+ * Internal code filters are not concerned (see checkFilterKeys).
+ */
+export const checkApiFilterKey = (user: AuthUser, key: string) => {
+  const rootKey = key.split('.')[0];
+  if (getNonFilterableAttributeNames().has(rootKey)) {
+    throw BadUserInputError('Incorrect filter keys not filterable', { keys: [key] });
+  }
+  if (RESTRICTED_FILTER_KEYS.includes(rootKey)
+    && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)
+    && !isUserHasCapability(user, VIRTUAL_ORGANIZATION_ADMIN)) {
+    throw BadUserInputError('Restricted filter keys', { keys: [key] });
+  }
+};
+
+// Filter values can embed filter groups (dynamic filters) or sub-filters ({ key, values }, for instance regardingOf)
+const checkApiFilterValues = (user: AuthUser, values: unknown[]) => {
+  values.forEach((value) => {
+    if (value && typeof value === 'object') {
+      const nested = value as { filters?: unknown; key?: unknown; values?: unknown };
+      if (Array.isArray(nested.filters)) {
+        checkApiFilterGroup(user, value as FilterGroup);
+      } else if (Array.isArray(nested.values)) {
+        checkApiFilterValues(user, nested.values);
+      }
+    }
+  });
+};
+
+/**
+ * Check every key of an API filter group, including the groups nested in filter values.
+ */
+export const checkApiFilterGroup = (user: AuthUser, filterGroup: FilterGroup | null | undefined) => {
+  if (!filterGroup) return;
+  (filterGroup.filters ?? []).forEach((filter) => {
+    [filter.key].flat().forEach((key) => checkApiFilterKey(user, key));
+    checkApiFilterValues(user, filter.values ?? []);
+  });
+  (filterGroup.filterGroups ?? []).forEach((group) => checkApiFilterGroup(user, group));
 };
 
 export const checkFiltersFormat = (filterGroup: FilterGroup) => {
