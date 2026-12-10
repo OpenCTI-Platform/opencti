@@ -4,8 +4,6 @@ import { logApp } from '../config/conf';
 import { FunctionalError } from '../config/errors';
 import { loadFile, uploadToStorage } from './file-storage';
 import { getFileContent } from './raw-file-storage';
-import { getDraftContext } from '../utils/draftContext';
-import { getDraftFilePrefix } from './draft-utils';
 import {
   ALLOWED_EMBEDDED_IMAGE_MIME_TYPES,
   type CollectedMarkdownDataUriImage,
@@ -17,6 +15,7 @@ import {
   isEmbeddedStoragePathContained,
   resolveEmbeddedStoragePathWithContext,
   rewriteMarkdownImageUrls,
+  stripDraftFilePrefix,
   MARKDOWN_FIELD_KEYS,
   MARKDOWN_FIELD_KEY_SET,
 } from './markdown-embedded-images';
@@ -371,78 +370,64 @@ const resolveEmbeddedImageDataUriForExport = async (
     logApp.warn('[OPENCTI] Embedded markdown image not inlined: no user in context', { storagePath });
     return null;
   }
-  const draftContext = getDraftContext(context);
-  const draftPrefix = draftContext ? getDraftFilePrefix(draftContext) : null;
-  const candidatePaths = [storagePath];
-  if (draftPrefix && !storagePath.startsWith(draftPrefix)) {
-    candidatePaths.push(`${draftPrefix}${storagePath}`);
+  // loadFile resolves the draft-prefixed document itself: the content is read from the key of the document it returned
+  const readableFile = await loadFile(context, user, storagePath, { dontThrow: true });
+  if (!readableFile) {
+    return null;
   }
+  const fileKey = readableFile.id;
 
-  for (let pathIndex = 0; pathIndex < candidatePaths.length; pathIndex += 1) {
-    const candidatePath = candidatePaths[pathIndex];
-    // Only inline files the user is allowed to read
-    const readableFile = await loadFile(context, user, candidatePath, { dontThrow: true });
-    if (!readableFile) {
-      continue;
-    }
-    for (let attempt = 1; attempt <= fetchAttempts; attempt += 1) {
-      let fetchError: unknown;
-      try {
-        const base64Data = await getFileContent(candidatePath, 'base64');
-        if (base64Data) {
-          return `data:${mimeType};base64,${base64Data}`;
-        }
-      } catch (error) {
-        fetchError = error;
-        if (attempt < fetchAttempts) {
-          const exponentialBackoffMs = EMBEDDED_IMAGE_EXPORT_FETCH_BASE_BACKOFF_MS * (EMBEDDED_IMAGE_EXPORT_FETCH_BACKOFF_MULTIPLIER ** (attempt - 1));
-          const backoffMs = Math.min(
-            EMBEDDED_IMAGE_EXPORT_FETCH_MAX_BACKOFF_MS,
-            exponentialBackoffMs,
-          );
-          logApp.warn('[OPENCTI] Embedded markdown image fetch failed, retrying', {
-            storagePath,
-            candidatePath,
-            attempt,
-            attempts: fetchAttempts,
-            backoffMs,
-            draftContext,
-            candidatePaths,
-            cause: error,
-          });
-        }
-        if (attempt === fetchAttempts) {
-          logApp.error('[OPENCTI] Unable to fetch embedded markdown image during STIX export', {
-            storagePath,
-            candidatePath,
-            attempt,
-            attempts: fetchAttempts,
-            draftContext,
-            candidatePaths,
-            cause: error,
-          });
-        }
+  for (let attempt = 1; attempt <= fetchAttempts; attempt += 1) {
+    let fetchError: unknown;
+    try {
+      const base64Data = await getFileContent(fileKey, 'base64');
+      if (base64Data) {
+        return `data:${mimeType};base64,${base64Data}`;
       }
-
+    } catch (error) {
+      fetchError = error;
       if (attempt < fetchAttempts) {
         const exponentialBackoffMs = EMBEDDED_IMAGE_EXPORT_FETCH_BASE_BACKOFF_MS * (EMBEDDED_IMAGE_EXPORT_FETCH_BACKOFF_MULTIPLIER ** (attempt - 1));
         const backoffMs = Math.min(
           EMBEDDED_IMAGE_EXPORT_FETCH_MAX_BACKOFF_MS,
           exponentialBackoffMs,
         );
-        if (backoffMs > 0) {
-          await wait(backoffMs);
-        }
-      } else if (!fetchError) {
-        logApp.error('[OPENCTI] Embedded markdown image content is empty during STIX export after retries', {
+        logApp.warn('[OPENCTI] Embedded markdown image fetch failed, retrying', {
           storagePath,
-          candidatePath,
+          fileKey,
           attempt,
           attempts: fetchAttempts,
-          draftContext,
-          candidatePaths,
+          backoffMs,
+          cause: error,
         });
       }
+      if (attempt === fetchAttempts) {
+        logApp.error('[OPENCTI] Unable to fetch embedded markdown image during STIX export', {
+          storagePath,
+          fileKey,
+          attempt,
+          attempts: fetchAttempts,
+          cause: error,
+        });
+      }
+    }
+
+    if (attempt < fetchAttempts) {
+      const exponentialBackoffMs = EMBEDDED_IMAGE_EXPORT_FETCH_BASE_BACKOFF_MS * (EMBEDDED_IMAGE_EXPORT_FETCH_BACKOFF_MULTIPLIER ** (attempt - 1));
+      const backoffMs = Math.min(
+        EMBEDDED_IMAGE_EXPORT_FETCH_MAX_BACKOFF_MS,
+        exponentialBackoffMs,
+      );
+      if (backoffMs > 0) {
+        await wait(backoffMs);
+      }
+    } else if (!fetchError) {
+      logApp.error('[OPENCTI] Embedded markdown image content is empty during STIX export after retries', {
+        storagePath,
+        fileKey,
+        attempt,
+        attempts: fetchAttempts,
+      });
     }
   }
 
@@ -471,7 +456,10 @@ const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
 
   for (let i = 0; i < uniqueStoragePaths.length; i += 1) {
     const storagePath = uniqueStoragePaths[i];
-    if (!isEmbeddedStoragePathContained(storagePath, { entityType: options.entityType, entityId: options.entityId })) {
+    // A draft-prefixed URL of the entity itself is accepted: the prefix is dropped for the containment check
+    const isContained = isEmbeddedStoragePathContained(storagePath, {})
+      && isEmbeddedStoragePathContained(stripDraftFilePrefix(storagePath), { entityType: options.entityType, entityId: options.entityId });
+    if (!isContained) {
       logApp.warn('[OPENCTI] Embedded markdown image path outside the entity prefix, keeping original URI', {
         storagePath,
       });

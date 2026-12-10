@@ -230,11 +230,13 @@ export const resolveEmbeddedStoragePathWithContext = (
   return `${entityPrefix}${relativePath}`;
 };
 
+export const stripDraftFilePrefix = (storagePath: string): string => storagePath.replace(/^draft\/[^/]+\//, '');
+
 export const isEmbeddedStoragePathContained = (
   resolvedPath: string,
   options: { entityType?: string; entityId?: string },
 ): boolean => {
-  if (resolvedPath.includes('..')) {
+  if (resolvedPath.split(/[\\/]/).includes('..')) {
     return false;
   }
   if (options.entityType && options.entityId) {

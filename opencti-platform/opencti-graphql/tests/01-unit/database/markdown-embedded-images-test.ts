@@ -281,6 +281,14 @@ describe('isEmbeddedStoragePathContained', () => {
     expect(isEmbeddedStoragePathContained('embedded/Report/r1/../r2/a.png', options)).toBe(false);
   });
 
+  it('should accept a file name containing consecutive dots', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/shot..v2.png', options)).toBe(true);
+  });
+
+  it('should reject a path with a parent segment using a backslash separator', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/..\\r2/a.png', options)).toBe(false);
+  });
+
   it('should accept any embedded path when no entity context is given', () => {
     expect(isEmbeddedStoragePathContained('embedded/Report/r1/a.png', {})).toBe(true);
   });
