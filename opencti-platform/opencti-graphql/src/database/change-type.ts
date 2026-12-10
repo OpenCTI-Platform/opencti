@@ -4,17 +4,17 @@
 // Entry points are gated by CROSS_TYPE_MERGE_FEATURE_FLAG.
 import * as R from 'ramda';
 import type { AuthContext, AuthUser } from '../types/user';
-import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicWorkflowStatus, StoreEntity, StoreObject } from '../types/store';
+import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject, BasicStoreRelation, BasicWorkflowStatus, StoreEntity } from '../types/store';
 import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, SYSTEM_USER } from '../utils/access';
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
 import { CROSS_TYPE_MERGE_FEATURE_FLAG, ENTITIES_WORKFLOW_FEATURE_FLAG, isFeatureEnabled, logApp } from '../config/conf';
 import { FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../config/errors';
 import { lockResources } from '../lock/master-lock';
-import { storeLoadByIdWithRefs, throwRestrictedEntityExists } from './middleware';
+import { createEntity, mergeRelationsRaw, storeLoadByIdsWithRefs, storeLoadByIdWithRefs, throwRestrictedEntityExists } from './middleware';
 import { fullRelationsList, internalFindByIds, topRelationsList } from './middleware-loader';
 import { deleteElementById } from './middleware';
-import { elBulk, elDeleteElements, elRawSearch, elRawUpdateByQuery, elRefreshIndices, elReplace, isImpactedTypeAndSide } from './engine';
+import { elBulk, elRawSearch, elRawUpdateByQuery, elRefreshIndices, elReplace, isImpactedTypeAndSide } from './engine';
 import { READ_DATA_INDICES, READ_INDEX_STIX_CORE_RELATIONSHIPS, READ_RELATIONSHIPS_INDICES } from './utils';
 import { checkStixCoreRelationshipMapping } from './stix';
 import { getDroppedRefs, isTypeConversionAllowed, RelationConversionAction, resolveRelationConversion } from './type-conversion';
@@ -22,6 +22,7 @@ import { buildUpdateEvent } from './stream/stream-utils';
 import { buildChanges } from './data-changes';
 import { publishStixToStream } from './stream/stream-handler';
 import { getEntitiesListFromCache } from './cache';
+import { moveAllFilesFromEntityToAnother } from './file-storage';
 import { extractEntityRepresentativeName } from './entity-representative';
 import { buildRefRelationKey, INPUT_CREATED_BY, INPUT_MARKINGS, isAbstract } from '../schema/general';
 import { getParentTypes } from '../schema/schemaUtils';
@@ -34,7 +35,7 @@ import type { BasicStoreEntityCustomFieldDefinition, CustomFieldValue } from '..
 import { cleanupEntityWorkflow, hasPendingWorkflowTransition } from '../modules/workflow/domain/workflow-domain';
 import { StatusScope } from '../generated/graphql';
 import { FROM_START_STR, now, UNTIL_END_STR } from '../utils/format';
-import { addNote } from '../domain/note';
+import { ENTITY_TYPE_CONTAINER_NOTE } from '../schema/stixDomainObject';
 
 // Writes of the change of type publish no stream event of their own: the change publishes a single update event.
 export const CHANGE_TYPE_SILENT_WRITE = { publishStreamEvent: false, forceDelete: true };
@@ -135,8 +136,14 @@ export const computeRelationGroups = async (context: AuthContext, entityId: stri
 // endregion
 
 // region checks
-// Refused with the reasons of PRD 6.2. When an entity of the new type already exists, the user is told to merge instead.
-export const checkChangeType = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity, targetType: string) => {
+// The ids the entity has with the new type: an entity of that type with one of them would be the same entity
+const targetIdentityIds = (entity: BasicStoreEntity | StoreEntity, targetType: string): string[] => {
+  const retyped = { ...entity, entity_type: targetType };
+  return [generateStandardId(targetType, retyped), ...generateAliasesIdsForInstance(retyped)];
+};
+
+// Checks of every run, a resumed one included: the flag, the permission and the user's access may have changed
+const checkChangeTypeExecution = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity) => {
   if (!isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG)) {
     throw FunctionalError('Change of type is not enabled');
   }
@@ -146,16 +153,23 @@ export const checkChangeType = async (context: AuthContext, user: AuthUser, enti
   if (!isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNMERGE)) {
     throw FunctionalError('Changing the type of an entity needs the merge permission');
   }
+  const visible = await internalFindByIds<BasicStoreEntity>(context, user, [entity.internal_id]) as BasicStoreEntity[];
+  if (visible.length === 0) {
+    throw FunctionalError('Cannot access the entity to change', { id: entity.internal_id });
+  }
+  controlUserConfidenceAgainstElement(user, entity);
+};
+
+// Refused with the reasons of PRD 6.2. When an entity of the new type already exists, the user is told to merge instead.
+export const checkChangeType = async (context: AuthContext, user: AuthUser, entity: BasicStoreEntity, targetType: string) => {
+  await checkChangeTypeExecution(context, user, entity);
   if (!isTypeConversionAllowed(entity.entity_type, targetType)) {
     throw FunctionalError('Cannot change the type of this entity into this type', { sourceType: entity.entity_type, targetType });
   }
-  controlUserConfidenceAgainstElement(user, entity);
   if (isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) && await hasPendingWorkflowTransition(context, user, entity.internal_id)) {
     throw FunctionalError('Cannot change the type of an entity while a workflow transition is running', { id: entity.internal_id });
   }
-  // An entity of the new type with the same identity would be the same entity
-  const retyped = { ...entity, entity_type: targetType };
-  const targetIds = [generateStandardId(targetType, retyped), ...generateAliasesIdsForInstance(retyped)];
+  const targetIds = targetIdentityIds(entity, targetType);
   const found = await internalFindByIds<BasicStoreEntity>(context, SYSTEM_USER, targetIds, { type: targetType }) as BasicStoreEntity[];
   const existing = found.filter((e) => e.internal_id !== entity.internal_id);
   if (existing.length > 0) {
@@ -200,10 +214,12 @@ const formatCustomFieldValue = (value: CustomFieldValue) => {
 
 const isEmptyValue = (value: unknown) => value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
 
-// The note keeps the values the new type has no field for, with the entity's markings and author.
-const createDroppedValuesNote = async (context: AuthContext, user: AuthUser, entity: StoreEntity, targetType: string, dropped: DroppedValue[]) => {
+// The note keeps the values the new type has no field for, with the entity's markings and author, plus the markings of
+// the objects whose names it copies (a sample marked more strictly than the entity, for example).
+// Created silently: the change of type publishes a single event.
+const createDroppedValuesNote = async (context: AuthContext, user: AuthUser, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
   const name = extractEntityRepresentativeName(entity);
-  const rows = dropped.map(({ label, value }) => `| ${label} | ${value} |`);
+  const rows = dropped.values.map(({ label, value }) => `| ${label} | ${value} |`);
   const content = [
     `\`${name}\` changed from ${entity.entity_type} to ${targetType}. ${targetType} has no field for these values:`,
     '',
@@ -215,10 +231,11 @@ const createDroppedValuesNote = async (context: AuthContext, user: AuthUser, ent
     attribute_abstract: `Values from ${entity.entity_type} ${name}`,
     content,
     objects: [entity.internal_id],
-    objectMarking: (entity[INPUT_MARKINGS] ?? []).map((m) => m.internal_id),
+    objectMarking: R.uniq([...(entity[INPUT_MARKINGS] ?? []).map((m) => m.internal_id), ...dropped.refsMarkingIds]),
     createdBy: entity[INPUT_CREATED_BY]?.internal_id,
+    created: now(),
   };
-  return addNote(context, user, input);
+  return createEntity(context, user, input, ENTITY_TYPE_CONTAINER_NOTE, CHANGE_TYPE_SILENT_WRITE) as Promise<BasicStoreEntity>;
 };
 // endregion
 
@@ -296,71 +313,72 @@ const findRemainingPairs = async (context: AuthContext, entityId: string, relati
 
 const toArrays = (record: Record<string, Set<string>>) => Object.fromEntries(Object.entries(record).map(([k, v]) => [k, [...v]]));
 
-// Converts one page of relations of a group. The denormalized ids move first: if the run stops before the relations
-// are converted, a replay finds the same relations again and moves the ids again, which changes nothing.
-const convertRelationsPage = async (
-  context: AuthContext,
-  entity: BasicStoreEntity,
-  group: ChangeTypeRelationGroup,
-  relations: BasicStoreRelation[],
-) => {
-  const entityId = entity.internal_id;
-  const newType = group.newRelationshipType as string;
-  const pageIds = relations.map((r) => r.internal_id);
-  const otherIds = R.uniq(relations.map((r) => (r.fromId === entityId ? r.toId : r.fromId)));
-  const others = await internalFindByIds<BasicStoreObject>(context, SYSTEM_USER, otherIds, { baseData: true }) as BasicStoreObject[];
-  const othersById = new Map(others.map((o) => [o.internal_id, o]));
-  // New deterministic standard ids, and the relations that already have one of them
-  const newStandardIds = new Map<string, string>();
-  relations.forEach((relation) => {
-    const fromStandardId = relation.fromId === entityId ? entity.standard_id : othersById.get(relation.fromId)?.standard_id as string;
-    const toStandardId = relation.toId === entityId ? entity.standard_id : othersById.get(relation.toId)?.standard_id as string;
-    newStandardIds.set(relation.internal_id, relationStandardId(newType, fromStandardId, toStandardId, relation));
-  });
-  const existing = await internalFindByIds<BasicStoreRelation>(context, SYSTEM_USER, R.uniq([...newStandardIds.values()]), {
-    type: newType, indices: [READ_INDEX_STIX_CORE_RELATIONSHIPS],
-  }) as BasicStoreRelation[];
-  const taken = new Set<string>(existing.flatMap((e) => [e.standard_id, ...(e.x_opencti_stix_ids ?? [])]));
-  const converted: BasicStoreRelation[] = [];
-  const duplicates: BasicStoreRelation[] = [];
-  relations.forEach((relation) => {
-    const standardId = newStandardIds.get(relation.internal_id) as string;
-    if (taken.has(standardId)) {
-      // Relations that end up identical are combined into one, as in a merge
-      duplicates.push(relation);
-    } else {
-      taken.add(standardId);
-      converted.push(relation);
-    }
-  });
-  // 1. Denormalized ids, on both ends of the converted relations
-  const remainingPairs = await findRemainingPairs(context, entityId, group.relationshipType, otherIds, pageIds);
-  const moves = new Map<string, DenormalizedMoves>();
-  converted.forEach((relation) => {
-    const from = relation.fromId === entityId ? entity : othersById.get(relation.fromId);
-    const to = relation.toId === entityId ? entity : othersById.get(relation.toId);
-    if (!from || !to) return;
-    const otherId = relation.fromId === entityId ? relation.toId : relation.fromId;
-    const ends: Array<[BasicStoreBase, string, 'from' | 'to']> = [[from, to.internal_id, 'from'], [to, from.internal_id, 'to']];
-    ends.forEach(([doc, linkedId, side]) => {
-      if (!remainingPairs.has(otherId) && isImpactedTypeAndSide(group.relationshipType, relation.fromType, relation.toType, side)) {
-        pushMove(moves, doc, 'remove', buildRefRelationKey(group.relationshipType), linkedId);
-      }
-      if (isImpactedTypeAndSide(newType, from.entity_type, to.entity_type, side)) {
-        pushMove(moves, doc, 'add', buildRefRelationKey(newType), linkedId);
-      }
+// Relations are identical when they link the same ends in the same direction, with the same type and dates, as the
+// platform checks at creation. Standard ids can't tell: a kept relation still has the one computed with the old type.
+const relationEndDate = (value: unknown, defaultValue: string) => {
+  if (isEmptyValue(value)) return '';
+  const date = new Date(value as string).toISOString();
+  return date === defaultValue ? '' : date;
+};
+const relationKey = (fromId: string, toId: string, startTime: unknown, stopTime: unknown) => {
+  return [fromId, toId, relationEndDate(startTime, FROM_START_STR), relationEndDate(stopTime, UNTIL_END_STR)].join('|');
+};
+
+// Relations of a type that already link the entity to some other ends, by key
+const findExistingRelations = async (context: AuthContext, entityId: string, relationshipType: string, otherIds: string[]) => {
+  const existing = new Map<string, string>();
+  const connectionsWith = (query: Record<string, unknown>) => ({ nested: { path: 'connections', query } });
+  let searchAfter: unknown[] | undefined;
+  let hasMore = true;
+  while (hasMore) {
+    const data = await elRawSearch(context, SYSTEM_USER, null, {
+      index: READ_INDEX_STIX_CORE_RELATIONSHIPS,
+      body: {
+        size: PAGE_SIZE,
+        _source: ['internal_id', 'connections', 'start_time', 'stop_time'],
+        sort: [{ 'internal_id.keyword': 'asc' }],
+        ...(searchAfter ? { search_after: searchAfter } : {}),
+        query: {
+          bool: {
+            filter: [
+              { term: { 'relationship_type.keyword': relationshipType } },
+              connectionsWith({ term: { 'connections.internal_id.keyword': entityId } }),
+              connectionsWith({ terms: { 'connections.internal_id.keyword': otherIds } }),
+            ],
+          },
+        },
+      },
     });
-  });
-  const movesBody = [...moves.entries()].flatMap(([id, move]) => [
-    { update: { _index: move._index, _id: id, retry_on_conflict: 5 } },
-    { script: { source: DENORMALIZED_IDS_SCRIPT, params: { remove: toArrays(move.remove), add: toArrays(move.add) } } },
-  ]);
-  if (movesBody.length > 0) {
-    await elBulk(context, { refresh: false, body: movesBody });
+    const hits = data.hits.hits as Array<{ _source: any; sort: unknown[] }>;
+    hits.forEach(({ _source: relation }) => {
+      const from = relation.connections.find((c: { role: string }) => c.role.endsWith('_from'));
+      const to = relation.connections.find((c: { role: string }) => c.role.endsWith('_to'));
+      existing.set(relationKey(from.internal_id, to.internal_id, relation.start_time, relation.stop_time), relation.internal_id);
+    });
+    hasMore = hits.length === PAGE_SIZE;
+    searchAfter = hits.at(-1)?.sort;
   }
-  // 2. Relation documents: same internal_id, new type, roles and standard_id, previous standard_id kept
+  return existing;
+};
+
+// Refs that point to a converted relation (a report containing it, for example) carry its type in their connections
+const REFS_CONNECTIONS_SCRIPT = 'def ids = new HashSet(params.ids); for (c in ctx._source.connections) { if (ids.contains(c.internal_id)) { c.types = params.types } }';
+const updateConnectionsToRelations = async (relationIds: string[], relationshipType: string) => {
+  await elRawUpdateByQuery({
+    index: READ_RELATIONSHIPS_INDICES,
+    refresh: false,
+    conflicts: 'proceed',
+    wait_for_completion: true,
+    body: {
+      script: { source: REFS_CONNECTIONS_SCRIPT, params: { ids: relationIds, types: [relationshipType, ...getParentTypes(relationshipType)] } },
+      query: { nested: { path: 'connections', query: { terms: { 'connections.internal_id.keyword': relationIds } } } },
+    },
+  });
+};
+
+const conversionBody = (relations: BasicStoreRelation[], newType: string, newStandardIds: Map<string, string>) => {
   const updatedAt = now();
-  const relationsBody = converted.flatMap((relation) => [
+  return relations.flatMap((relation) => [
     { update: { _index: relation._index, _id: relation.internal_id, retry_on_conflict: 5 } },
     {
       script: {
@@ -381,14 +399,88 @@ const convertRelationsPage = async (
       },
     },
   ]);
-  if (relationsBody.length > 0) {
-    await elBulk(context, { refresh: false, body: relationsBody });
+};
+
+// Converts one page of relations of a group. The denormalized ids move first: if the run stops before the relations
+// are converted, a replay finds the same relations again and moves the ids again, which changes nothing.
+const convertRelationsPage = async (
+  context: AuthContext,
+  entity: BasicStoreEntity,
+  group: ChangeTypeRelationGroup,
+  relations: BasicStoreRelation[],
+) => {
+  const entityId = entity.internal_id;
+  const newType = group.newRelationshipType as string;
+  const pageIds = relations.map((r) => r.internal_id);
+  const otherIds = R.uniq(relations.map((r) => (r.fromId === entityId ? r.toId : r.fromId)));
+  const others = await internalFindByIds<BasicStoreObject>(context, SYSTEM_USER, otherIds, { baseData: true }) as BasicStoreObject[];
+  const othersById = new Map(others.map((o) => [o.internal_id, o]));
+  // New deterministic standard ids
+  const newStandardIds = new Map<string, string>();
+  relations.forEach((relation) => {
+    const fromStandardId = relation.fromId === entityId ? entity.standard_id : othersById.get(relation.fromId)?.standard_id as string;
+    const toStandardId = relation.toId === entityId ? entity.standard_id : othersById.get(relation.toId)?.standard_id as string;
+    newStandardIds.set(relation.internal_id, relationStandardId(newType, fromStandardId, toStandardId, relation));
+  });
+  // A relation identical to an existing one, or to another one of the page, is combined into it, as in a merge
+  const survivors = await findExistingRelations(context, entityId, newType, otherIds);
+  const converted: BasicStoreRelation[] = [];
+  const duplicates: Array<{ relation: BasicStoreRelation; survivorId: string }> = [];
+  relations.forEach((relation) => {
+    const key = relationKey(relation.fromId, relation.toId, relation.start_time, relation.stop_time);
+    const survivorId = survivors.get(key);
+    if (survivorId) {
+      duplicates.push({ relation, survivorId });
+    } else {
+      survivors.set(key, relation.internal_id);
+      converted.push(relation);
+    }
+  });
+  // 1. Denormalized ids, on both ends of every relation of the page (a combined one links the same ends as its survivor)
+  const remainingPairs = await findRemainingPairs(context, entityId, group.relationshipType, otherIds, pageIds);
+  const moves = new Map<string, DenormalizedMoves>();
+  const addMoves = new Map<string, DenormalizedMoves>();
+  relations.forEach((relation) => {
+    const from = relation.fromId === entityId ? entity : othersById.get(relation.fromId);
+    const to = relation.toId === entityId ? entity : othersById.get(relation.toId);
+    if (!from || !to) return;
+    const otherId = relation.fromId === entityId ? relation.toId : relation.fromId;
+    const ends: Array<[BasicStoreBase, string, 'from' | 'to']> = [[from, to.internal_id, 'from'], [to, from.internal_id, 'to']];
+    ends.forEach(([doc, linkedId, side]) => {
+      if (!remainingPairs.has(otherId) && isImpactedTypeAndSide(group.relationshipType, relation.fromType, relation.toType, side)) {
+        pushMove(moves, doc, 'remove', buildRefRelationKey(group.relationshipType), linkedId);
+      }
+      if (isImpactedTypeAndSide(newType, from.entity_type, to.entity_type, side)) {
+        pushMove(moves, doc, 'add', buildRefRelationKey(newType), linkedId);
+        pushMove(addMoves, doc, 'add', buildRefRelationKey(newType), linkedId);
+      }
+    });
+  });
+  const movesBody = (allMoves: Map<string, DenormalizedMoves>) => [...allMoves.entries()].flatMap(([id, move]) => [
+    { update: { _index: move._index, _id: id, retry_on_conflict: 5 } },
+    { script: { source: DENORMALIZED_IDS_SCRIPT, params: { remove: toArrays(move.remove), add: toArrays(move.add) } } },
+  ]);
+  if (moves.size > 0) {
+    await elBulk(context, { refresh: false, body: movesBody(moves) });
   }
-  // 3. Duplicates are deleted, which also cleans their denormalized ids
-  if (duplicates.length > 0) {
-    await elDeleteElements(context, SYSTEM_USER, duplicates, { forceDelete: true, forceRefresh: false });
+  // 2. Relation documents: same internal_id, new type, roles and standard_id, previous standard_id kept
+  if (converted.length > 0) {
+    await elBulk(context, { refresh: true, body: conversionBody(converted, newType, newStandardIds) });
+    await updateConnectionsToRelations(converted.map((r) => r.internal_id), newType);
   }
-  // The next page is read from the relationships index: converted and deleted relations must have left the group
+  // 3. Each duplicate gets the new type, then is merged into its survivor: its refs (reports, markings...) and ids move.
+  // One at a time, so a stop leaves at most one converted duplicate not merged.
+  for (const { relation, survivorId } of duplicates) {
+    await elBulk(context, { refresh: true, body: conversionBody([relation], newType, newStandardIds) });
+    // Its refs move to the survivor with the new relationship type in their connections
+    await updateConnectionsToRelations([relation.internal_id], newType);
+    await mergeRelationsRaw(context, SYSTEM_USER, survivorId, [relation.internal_id]);
+  }
+  // Deleting a merged duplicate removes the ids of its ends, which its survivor still links
+  if (duplicates.length > 0 && addMoves.size > 0) {
+    await elBulk(context, { refresh: false, body: movesBody(addMoves) });
+  }
+  // The next page is read from the relationships index: converted and merged relations must have left the group
   await elRefreshIndices([READ_INDEX_STIX_CORE_RELATIONSHIPS]);
   return { converted: converted.length, duplicates: duplicates.length };
 };
@@ -535,8 +627,13 @@ const computeDroppedValues = async (context: AuthContext, entity: StoreEntity, t
       .filter((value) => !isEmptyValue(formatCustomFieldValue(value)))
       .map((value) => ({ label: definitionsById.get(value.field_id)?.label ?? value.field_name, value: formatNoteValue(formatCustomFieldValue(value)) })),
   ];
+  // Markings of the objects whose names go into the note
+  const refTargetIds = droppedRefs.flatMap((ref) => [(entity as any)[ref.name]].flat().filter(Boolean)).map((target: BasicStoreBase) => target.internal_id);
+  const refTargets = refTargetIds.length > 0 ? await storeLoadByIdsWithRefs(context, SYSTEM_USER, refTargetIds) : [];
+  const refsMarkingIds = refTargets.flatMap((target) => ((target as StoreEntity)[INPUT_MARKINGS] ?? []).map((marking) => marking.internal_id));
   return {
     values,
+    refsMarkingIds: R.uniq(refsMarkingIds) as string[],
     attributeNames: droppedAttributes.map((attribute) => attribute.name),
     keptCustomFieldValues: customFieldValues.filter((value) => !isDroppedCustomField(value)),
     hasDroppedCustomFields: droppedCustomFields.length > 0,
@@ -548,16 +645,18 @@ const resolveInitialStatus = async (context: AuthContext, targetType: string) =>
   return statuses.find((status) => status.type === targetType && status.scope !== StatusScope.RequestAccess);
 };
 
-// Step 2: the entity document itself, in one write
+// Step 2: what the entity document becomes, computed before anything is written
 type DroppedValues = Awaited<ReturnType<typeof computeDroppedValues>>;
-const changeDocument = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
-  const retyped = { ...entity, entity_type: targetType };
-  const standardId = generateStandardId(targetType, retyped);
-  const aliasIds: string[] = generateAliasesIdsForInstance(retyped);
+const computeDocumentChange = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
+  const standardId = generateStandardId(targetType, { ...entity, entity_type: targetType });
+  const aliasIds: string[] = generateAliasesIdsForInstance({ ...entity, entity_type: targetType });
   const stixIds = R.uniq([...(entity.x_opencti_stix_ids ?? []), entity.standard_id]).filter((id) => id !== standardId);
   // Alias ids are computed with the type: the old ones are kept so the entity can still be found by them
   const redirectIds = R.uniq([...((entity as any).i_redirect_ids ?? []), ...(entity.i_aliases_ids ?? [])]).filter((id) => !aliasIds.includes(id));
   const status = await resolveInitialStatus(context, targetType);
+  // Files are stored under a path that holds the type: they move with it (see moveEntityFiles)
+  const filePath = (type: string) => `/${type}/${entity.internal_id}/`;
+  const files = (entity.x_opencti_files ?? []).map((file) => ({ ...file, id: file.id.replace(filePath(entity.entity_type), filePath(targetType)) }));
   const updatedAt = now();
   const doc: Record<string, any> = {
     entity_type: targetType,
@@ -571,26 +670,38 @@ const changeDocument = async (context: AuthContext, entity: StoreEntity, targetT
     modified: updatedAt,
     ...Object.fromEntries(dropped.attributeNames.map((name) => [name, null])),
   };
+  if (files.length > 0) {
+    doc.x_opencti_files = files;
+  }
   if (dropped.hasDroppedCustomFields) {
     doc.custom_field_values = dropped.keptCustomFieldValues;
   }
-  await elReplace(context, entity._index, entity.internal_id, { doc });
-  return { standardId };
+  // The entity as it will be, for the event: the removed fields and the deleted refs are gone
+  const droppedRefNames = getDroppedRefs(entity.entity_type, targetType).map((ref) => ref.name);
+  const changed: Record<string, unknown> = { ...entity, ...R.reject(R.isNil, doc) };
+  [...droppedRefNames, ...dropped.attributeNames].forEach((name) => delete changed[name]);
+  return { doc, standardId, changed: changed as unknown as StoreEntity };
 };
 
-const publishChangeTypeEvent = async (context: AuthContext, user: AuthUser, previous: StoreEntity, targetType: string) => {
-  const instance = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, previous.internal_id);
-  if (!instance) {
-    throw FunctionalError('Cannot load the entity after its change of type', { id: previous.internal_id });
+// Files are stored under <folder>/<type>/<id>: they are moved to the path of the new type
+const moveEntityFiles = async (context: AuthContext, entity: StoreEntity, targetType: string) => {
+  if ((entity.x_opencti_files ?? []).length > 0) {
+    await moveAllFilesFromEntityToAnother(context, SYSTEM_USER, entity, { ...entity, entity_type: targetType });
   }
+};
+
+// Published before the document is written: if the run stops in between, a replay starts over and publishes again,
+// rather than never publishing it
+const publishChangeTypeEvent = async (context: AuthContext, user: AuthUser, previous: StoreEntity, changed: StoreEntity) => {
+  const targetType = changed.entity_type;
   // The previous status is traced in the history entry: it belongs to the old type's workflow
   const inputs = [{ key: 'entity_type', previous: [previous.entity_type], value: [targetType] }];
-  if (previous.x_opencti_workflow_id !== instance.x_opencti_workflow_id) {
+  if (previous.x_opencti_workflow_id !== changed.x_opencti_workflow_id) {
     const statusIds = (status: string | undefined) => (status ? [status] : []);
-    inputs.push({ key: 'x_opencti_workflow_id', previous: statusIds(previous.x_opencti_workflow_id), value: statusIds(instance.x_opencti_workflow_id) });
+    inputs.push({ key: 'x_opencti_workflow_id', previous: statusIds(previous.x_opencti_workflow_id), value: statusIds(changed.x_opencti_workflow_id) });
   }
   const changes = await buildChanges(context, user, targetType, inputs);
-  const event = buildUpdateEvent(user, previous, instance, changes, {});
+  const event = buildUpdateEvent(user, previous, changed, changes, {});
   event.message = `changes the type of \`${extractEntityRepresentativeName(previous)}\` from ${previous.entity_type} to ${targetType}`;
   await publishStixToStream(context, user, event);
 };
@@ -614,7 +725,12 @@ export const changeEntityType = async (
   };
   let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
   try {
-    const currentLock = await lockResources([entityId]);
+    const loaded = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, entityId);
+    if (!loaded) {
+      throw FunctionalError('Cannot find the entity to change', { id: entityId });
+    }
+    // The ids of the new type are locked too, as a creation locks them: an import of the new type waits for the change
+    const currentLock = await lockResources([entityId, ...targetIdentityIds(loaded, toType)]);
     lock = currentLock;
     const entity = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, entityId);
     if (!entity) {
@@ -624,11 +740,9 @@ export const changeEntityType = async (
     if (!isResume && entity.entity_type !== fromType) {
       throw FunctionalError('The type of the entity changed in the meantime', { id: entityId, fromType, entityType: entity.entity_type });
     }
-    if (!isResume) {
-      const visible = await internalFindByIds<BasicStoreEntity>(context, user, [entityId]);
-      if (visible.length === 0) {
-        throw FunctionalError('Cannot access the entity to change', { id: entityId });
-      }
+    if (isResume) {
+      await checkChangeTypeExecution(context, user, entity as unknown as BasicStoreEntity);
+    } else {
       await checkChangeType(context, user, entity as unknown as BasicStoreEntity, toType);
     }
     endStep('load');
@@ -643,19 +757,20 @@ export const changeEntityType = async (
     let noteId: string | undefined;
     let standardId: string = entity.standard_id;
     if (!isResume) {
-      // Values are read before anything is deleted: dropped refs go into the note too
+      // The note is created before anything is deleted: a replay never loses its values, at worst creates it twice
       const dropped = await computeDroppedValues(context, entity, toType);
-      relationsRemoved = await deleteDroppedContent(context, entity, toType, toRemove);
-      processed += relationsRemoved;
-      // The note is created before the document changes: a replay never loses it, at worst creates it twice
       if (dropped.values.length > 0) {
-        const note = await createDroppedValuesNote(context, user, entity, toType, dropped.values);
+        const note = await createDroppedValuesNote(context, user, entity, toType, dropped);
         noteId = note.internal_id;
       }
+      relationsRemoved = await deleteDroppedContent(context, entity, toType, toRemove);
+      processed += relationsRemoved;
+      await moveEntityFiles(context, entity, toType);
       currentLock.signal.throwIfAborted();
-      const change = await changeDocument(context, entity, toType, dropped);
+      const change = await computeDocumentChange(context, entity, toType, dropped);
+      await publishChangeTypeEvent(context, user, entity, change.changed);
+      await elReplace(context, entity._index, entity.internal_id, { doc: change.doc });
       standardId = change.standardId;
-      await publishChangeTypeEvent(context, user, entity, toType);
     }
     processed += 1;
     await onProgress({ processed, expected });
