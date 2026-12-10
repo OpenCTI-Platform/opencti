@@ -12415,9 +12415,11 @@ type Query {
   stixCyberObservablesNumber(authorId: String, dateAttribute: String, endDate: DateTime, filters: FilterGroup, search: String, types: [String]): Number
   stixCyberObservablesTimeSeries(filters: FilterGroup, search: String, types: [String]): [TimeSeries]
   stixDomainObject(id: String!): StixDomainObject
+  stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview
   stixDomainObjects(after: ID, filters: FilterGroup, first: Int, orderBy: StixDomainObjectsOrdering, orderMode: OrderingMode, pirId: ID, search: String, types: [String]): StixDomainObjectConnection
   stixDomainObjectsDistribution(dateAttribute: String, elementWithTargetTypes: [String], field: String!, filters: FilterGroup, limit: Int, objectId: [String], operation: StatsOperation!, order: String, relationship_type: [String], search: String, toTypes: [String], types: [String]): [Distribution]
   stixDomainObjectsExportFiles(exportContext: ExportContext!, first: Int): FileConnection
+  stixDomainObjectsMergePreview(sourceId: String!, survivorId: String!): TypeChangePreview
   stixDomainObjectsNumber(dateAttribute: String, endDate: DateTime, filters: FilterGroup, onlyInferred: Boolean, search: String, types: [String]): Number
   stixDomainObjectsTimeSeries(authorId: String, endDate: DateTime, field: String!, filters: FilterGroup, interval: String!, onlyInferred: Boolean, operation: StatsOperation!, search: String, startDate: DateTime!, types: [String]): [TimeSeries]
   stixMetaObject(id: String!): StixMetaObject
@@ -17077,6 +17079,76 @@ type TypeAttribute {
   scale: String
   type: String!
   upsert: Boolean!
+}
+
+type TypeChangePreview {
+  content: [TypeChangePreviewContent!]!
+  fields: [TypeChangePreviewField!]!
+  hasHiddenContent: Boolean!
+  relationGroups: [TypeChangePreviewRelationGroup!]!
+  relationsSummary: TypeChangePreviewRelationsSummary!
+  sourceId: String!
+  sourceType: String!
+  survivorId: String
+  targetType: String!
+}
+
+type TypeChangePreviewContent {
+  count: Int!
+  entityType: String!
+}
+
+type TypeChangePreviewField {
+  kind: TypeChangePreviewFieldKind!
+  label: String!
+  name: String!
+  sourceValue: String
+  status: TypeChangePreviewFieldStatus!
+  survivorValue: String
+  value: String
+}
+
+enum TypeChangePreviewFieldKind {
+  attribute
+  custom
+  ref
+}
+
+enum TypeChangePreviewFieldStatus {
+  kept
+  merged
+  note
+}
+
+enum TypeChangePreviewRelationAction {
+  changed
+  kept
+  related_to
+  removed
+}
+
+type TypeChangePreviewRelationGroup {
+  action: TypeChangePreviewRelationAction!
+  combined: Int!
+  count: Int!
+  newRelationshipType: String
+  otherId: String
+  otherType: String!
+  relations(after: ID, first: Int): StixCoreRelationshipConnection
+  relationshipType: String!
+  side: TypeChangePreviewSide!
+}
+
+type TypeChangePreviewRelationsSummary {
+  changed: Int!
+  kept: Int!
+  relatedTo: Int!
+  removed: Int!
+}
+
+enum TypeChangePreviewSide {
+  from
+  to
 }
 
 enum UnitSystem {
