@@ -1,13 +1,17 @@
 import logging
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
-from pycti.connector.opencti_connector_helper import (
+from pycti.connector.opencti_callback_executor import (
     CONNECTOR_ERROR_CODE_MAX_LENGTH,
     CONNECTOR_ERROR_MESSAGE_MAX_LENGTH,
+)
+from pycti.connector.opencti_connector_helper import (
     CONNECTOR_ERRORS_MAX_COUNT,
     ConnectorInfo,
+    OpenCTIConnectorHelper,
     PingAlive,
 )
 
@@ -36,24 +40,24 @@ def test_errors_from_constructor_are_copied():
     assert info.errors == [API_ERROR]
 
 
-def test_sent_errors_coerce_field_types_of_assigned_errors():
-    info = ConnectorInfo()
-    info.errors = [{"code": 404, "message": None, "criticity": 1}]
-    assert info.all_details["errors"] == [
-        {"code": "404", "message": "", "criticity": 1}
-    ]
-
-
 @pytest.mark.parametrize(
     "code, message, criticity",
     [
         (404, "m", 1),
+        ("   ", "m", 1),
         ("A", None, 1),
         ("A", "m", "2"),
         ("A", "m", True),
         ("A", "m", 2**31),
     ],
-    ids=["int-code", "none-message", "str-criticity", "bool-criticity", "out-of-int"],
+    ids=[
+        "int-code",
+        "blank-code",
+        "none-message",
+        "str-criticity",
+        "bool-criticity",
+        "out-of-int",
+    ],
 )
 def test_add_error_ignores_an_invalid_error_with_a_warning(code, message, criticity):
     logger = MagicMock()
@@ -85,6 +89,9 @@ def test_sent_errors_drop_invalid_entries():
             API_ERROR,
             {"code": None, "message": "no code", "criticity": 0},
             {"code": "   ", "message": "blank code", "criticity": 0},
+            {"code": 404, "message": "integer code", "criticity": 0},
+            {"code": "NO_MESSAGE", "message": None, "criticity": 0},
+            {"code": "EXTRA", "message": "extra key", "criticity": 0, "other": 1},
             {"code": "STRING", "message": "string criticity", "criticity": "HIGH"},
             {"code": "DECIMAL", "message": "decimal criticity", "criticity": 1.5},
             {"code": "BOOLEAN", "message": "boolean criticity", "criticity": True},
@@ -94,6 +101,30 @@ def test_sent_errors_drop_invalid_entries():
             None,
         ]
     )
+    assert info.all_details["errors"] == [API_ERROR]
+
+
+def test_sent_errors_warn_once_per_dropped_entry():
+    logger = MagicMock()
+    malformed_error = {"code": 404, "message": "integer code", "criticity": 0}
+    info = ConnectorInfo(errors=[API_ERROR, malformed_error, None], logger=logger)
+    assert info.all_details["errors"] == [API_ERROR]
+    assert [call.args[0] for call in logger.warning.call_args_list] == [
+        "Malformed error ignored on ping",
+        "Malformed error ignored on ping",
+    ]
+    assert logger.warning.call_args_list[0].args[1]["received"] == repr(malformed_error)
+
+
+def test_sent_valid_errors_do_not_warn():
+    logger = MagicMock()
+    info = ConnectorInfo(errors=[API_ERROR, RATE_ERROR], logger=logger)
+    info.all_details
+    logger.warning.assert_not_called()
+
+
+def test_sent_errors_without_logger_drop_malformed_entries_silently():
+    info = ConnectorInfo(errors=[API_ERROR, "not a dict"])
     assert info.all_details["errors"] == [API_ERROR]
 
 
@@ -193,6 +224,180 @@ def test_ping_alive_does_not_log_errors_on_each_ping():
 
     connector_logger.info.assert_not_called()
     connector_logger.error.assert_not_called()
+
+
+def _ping_alive(connector_info, ping_results):
+    """A PingAlive whose fake API answers each ping with the next item of
+    ping_results (an exception is raised), and stops after the last one."""
+    fake_api = MagicMock()
+    remaining = list(ping_results)
+
+    def fake_ping(connector_id, state, info):
+        result = remaining.pop(0)
+        if not remaining:
+            ping_alive.exit_event.set()
+        if isinstance(result, Exception):
+            raise result
+        return result
+
+    fake_api.connector.ping.side_effect = fake_ping
+    ping_alive = PingAlive(
+        connector_logger=MagicMock(),
+        connector_id="test-connector-id",
+        api=fake_api,
+        get_state=lambda: None,
+        set_state=lambda state: None,
+        metric=MagicMock(),
+        connector_info=connector_info,
+    )
+    # The real loop waits 40s between pings
+    ping_alive.exit_event.wait = lambda timeout: None
+    return ping_alive, fake_api
+
+
+def _sent_infos(fake_api):
+    return [call.args[2] for call in fake_api.connector.ping.call_args_list]
+
+
+PING_OK = {"connector_state": None}
+
+
+def test_clear_errors_after_ping_is_off_by_default():
+    assert ConnectorInfo().clear_errors_after_ping is False
+
+
+def test_ping_keeps_errors_without_clear_errors_after_ping():
+    connector_info = ConnectorInfo()
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+    ping_alive, fake_api = _ping_alive(connector_info, [PING_OK, PING_OK])
+    ping_alive.ping()
+
+    assert [info["errors"] for info in _sent_infos(fake_api)] == [
+        [API_ERROR],
+        [API_ERROR],
+    ]
+    assert connector_info.errors == [API_ERROR]
+
+
+def test_ping_clears_sent_errors_with_clear_errors_after_ping():
+    connector_info = ConnectorInfo()
+    connector_info.clear_errors_after_ping = True
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+    ping_alive, fake_api = _ping_alive(connector_info, [PING_OK, PING_OK])
+    ping_alive.ping()
+
+    first_info, second_info = _sent_infos(fake_api)
+    assert first_info["errors"] == [API_ERROR]
+    # Nothing new: no list, the platform keeps the errors it stored
+    assert "errors" not in second_info
+    assert connector_info.errors == []
+
+
+def test_clear_sent_errors_keeps_errors_added_after_the_snapshot():
+    connector_info = ConnectorInfo()
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+    sent_errors = connector_info.errors_snapshot()
+    connector_info.add_error("RATE_LIMITED", "Too many requests", 0)
+    assert connector_info.all_details["errors"] == [API_ERROR, RATE_ERROR]
+
+    connector_info.clear_sent_errors(sent_errors)
+
+    assert connector_info.errors == [RATE_ERROR]
+    assert connector_info.all_details["errors"] == [RATE_ERROR]
+
+
+def test_clear_sent_errors_clears_only_the_sent_entry_of_a_repeated_error():
+    connector_info = ConnectorInfo()
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+    sent_errors = connector_info.errors_snapshot()
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+
+    connector_info.clear_sent_errors(sent_errors)
+
+    assert connector_info.errors == [API_ERROR]
+
+
+def test_failed_ping_keeps_errors_for_the_next_ping():
+    connector_info = ConnectorInfo()
+    connector_info.clear_errors_after_ping = True
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+    ping_alive, fake_api = _ping_alive(
+        connector_info, [ConnectionError("platform down"), PING_OK]
+    )
+    ping_alive.ping()
+
+    assert [info["errors"] for info in _sent_infos(fake_api)] == [
+        [API_ERROR],
+        [API_ERROR],
+    ]
+    assert connector_info.errors == []
+
+
+def test_errors_reported_after_a_clear_are_sent_again():
+    connector_info = ConnectorInfo()
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+    connector_info.clear_sent_errors(connector_info.errors_snapshot())
+    assert "errors" not in connector_info.all_details
+
+    connector_info.add_error("RATE_LIMITED", "Too many requests", 0)
+
+    assert connector_info.all_details["errors"] == [RATE_ERROR]
+
+
+def test_errors_snapshot_of_non_iterable_errors_is_empty():
+    info = ConnectorInfo()
+    info._errors = 42
+    assert info.errors_snapshot() == []
+
+
+def _force_ping_helper(connector_info, ping_results):
+    """The attributes force_ping reads on OpenCTIConnectorHelper."""
+    fake_api = MagicMock()
+    fake_api.connector.ping.side_effect = ping_results
+    return (
+        SimpleNamespace(
+            get_state=lambda: None,
+            connector_info=connector_info,
+            connector_logger=MagicMock(),
+            api=fake_api,
+            connector_id="test-connector-id",
+            metric=MagicMock(),
+        ),
+        fake_api,
+    )
+
+
+def test_force_ping_clears_sent_errors_with_clear_errors_after_ping():
+    connector_info = ConnectorInfo()
+    connector_info.clear_errors_after_ping = True
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+    helper, fake_api = _force_ping_helper(connector_info, [PING_OK])
+
+    OpenCTIConnectorHelper.force_ping(helper)
+
+    assert _sent_infos(fake_api)[0]["errors"] == [API_ERROR]
+    assert connector_info.errors == []
+
+
+def test_force_ping_keeps_errors_without_clear_errors_after_ping():
+    connector_info = ConnectorInfo()
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+    helper, _ = _force_ping_helper(connector_info, [PING_OK])
+
+    OpenCTIConnectorHelper.force_ping(helper)
+
+    assert connector_info.errors == [API_ERROR]
+
+
+def test_failed_force_ping_keeps_errors():
+    connector_info = ConnectorInfo()
+    connector_info.clear_errors_after_ping = True
+    connector_info.add_error("API_UNREACHABLE", "Source API returned 503", 2)
+    helper, _ = _force_ping_helper(connector_info, ConnectionError("platform down"))
+
+    OpenCTIConnectorHelper.force_ping(helper)
+
+    assert connector_info.errors == [API_ERROR]
 
 
 def test_sent_errors_keep_the_last_report_of_a_repeated_code():

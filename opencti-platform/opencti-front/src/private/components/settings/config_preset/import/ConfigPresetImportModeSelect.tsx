@@ -1,5 +1,6 @@
 import React, { FunctionComponent } from 'react';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@filigran/design-system';
+import { Box } from '@mui/material';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Text } from '@filigran/design-system';
 import { useFormatter } from '../../../../../components/i18n';
 import { CONFIG_IMPORT_MODE_LABELS, ConfigImportMode, isConfigImportMode } from '../configImportMode';
 
@@ -32,10 +33,24 @@ const ConfigPresetImportModeSelect: FunctionComponent<ConfigPresetImportModeSele
     return null;
   }
   const label = `${subject}: ${t_i18n(purpose)}`;
+  const sizingTexts = [...Object.values(CONFIG_IMPORT_MODE_LABELS), 'Mixed'].map((text) => t_i18n(text));
   return (
     <Select value={value ?? ''} disabled={disabled} onValueChange={(mode) => onChange(mode as ConfigImportMode)}>
       <SelectTrigger aria-label={label}>
-        <SelectValue placeholder={t_i18n('Mixed')}>{value ? t_i18n(CONFIG_IMPORT_MODE_LABELS[value]) : null}</SelectValue>
+        {/* As wide as its longest text, the same on every row whatever the mode or the modes of the type: every text it can show is laid out,
+            hidden, in the cell of the value, so that the selects line up on the right of their rows without the room of a fixed width.
+            The texts are drawn by CSS, not written in the page: the select reads as its value alone, to a screen reader as to a test */}
+        <span style={{ display: 'grid' }}>
+          {sizingTexts.map((text) => (
+            <Text key={text} as="span" variant="content-base" aria-hidden style={{ gridArea: '1 / 1', visibility: 'hidden', whiteSpace: 'nowrap' }}>
+              <Box component="span" data-sizing-text={text} sx={{ '&::before': { content: 'attr(data-sizing-text)' } }} />
+            </Text>
+          ))}
+          {/* SelectValue hands its style to the value inside it, not to its own box: the cell is set on a box around it */}
+          <span style={{ gridArea: '1 / 1', display: 'flex', alignItems: 'center' }}>
+            <SelectValue placeholder={t_i18n('Mixed')}>{value ? t_i18n(CONFIG_IMPORT_MODE_LABELS[value]) : null}</SelectValue>
+          </span>
+        </span>
       </SelectTrigger>
       <SelectContent aria-label={label}>
         {supported.map((mode) => <SelectItem key={mode} value={mode}>{t_i18n(CONFIG_IMPORT_MODE_LABELS[mode])}</SelectItem>)}

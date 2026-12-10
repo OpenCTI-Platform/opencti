@@ -25,6 +25,7 @@ import { handleErrorInForm } from '../../../../relay/environment';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useBulkCommit from '../../../../utils/hooks/useBulkCommit';
+import BulkResult from '../../../../components/BulkResult';
 import useDefaultValues from '../../../../utils/hooks/useDefaultValues';
 import useMarkdownCreationFilesInput from '../../../../utils/markdown/useMarkdownCreationFilesInput';
 import { useDynamicSchemaCreationValidation, useIsMandatoryAttribute, yupShapeConditionalRequired } from '../../../../utils/hooks/useEntitySettings';
@@ -76,7 +77,7 @@ interface DataSourceCreationProps {
 }
 
 interface DataSourceFormProps {
-  updater: (store: RecordSourceSelectorProxy, key: string) => void;
+  updater: (store: RecordSourceSelectorProxy, key: string, response: DataSourceCreationMutation['response']['dataSourceAdd']) => void;
   onReset?: () => void;
   onCompleted?: () => void;
   inputValue?: string;
@@ -124,13 +125,13 @@ export const DataSourceCreationForm: FunctionComponent<DataSourceFormProps> = ({
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
     resetBulk,
   } = useBulkCommit<DataSourceCreationMutation>({
     commit,
-    relayUpdater: (store) => {
+    relayUpdater: (store, response) => {
       if (updater) {
-        updater(store, 'dataSourceAdd');
+        updater(store, 'dataSourceAdd', response?.dataSourceAdd);
       }
     },
   });
@@ -225,7 +226,7 @@ export const DataSourceCreationForm: FunctionComponent<DataSourceFormProps> = ({
               onCompleted?.();
             }}
           >
-            <BulkResult variablesToString={(v) => v.input.name} />
+            <BulkResult {...bulkResultProps} variablesToString={(v) => v.input.name} />
           </ProgressBar>
           <Form>
             <Field

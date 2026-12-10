@@ -33,6 +33,7 @@ const redisOptions = async (provider: string, autoReconnect = false, tlsServerna
   return {
     connectionName: connectionName(provider),
     keyPrefix: REDIS_PREFIX,
+    protocol: 2,
     ...userPasswordAuth,
     tls: USE_SSL ? { ...configureCA(REDIS_CA), ...(tlsServername ? { servername: tlsServername } : {}) } : undefined,
     retryStrategy: /* v8 ignore next */ (times) => {
@@ -101,6 +102,7 @@ const sentinelOptions = async (provider: string, clusterNodes: Partial<SentinelA
     connectionName: connectionName(provider),
     ...passwordAuth,
     keyPrefix: REDIS_PREFIX,
+    protocol: 2,
     name: conf.get('redis:sentinel_master_name'),
     role: conf.get('redis:sentinel_role'),
     preferredSlaves: conf.get('redis:sentinel_preferred_slaves'),
@@ -183,7 +185,7 @@ export const pubSubAsyncIterator = (topic: string | string[]) => {
   return getClientPubSub().asyncIterator(topic);
 };
 export const pubSubSubscription = async <T>(topic: string, onMessage: (message: T) => void) => {
-  const subscription = await getClientPubSub().subscribe(topic, onMessage, { pattern: true });
+  const subscription = await getClientPubSub().subscribe(topic, onMessage);
   const unsubscribe = () => getClientPubSub().unsubscribe(subscription);
   return { topic, unsubscribe };
 };
@@ -226,10 +228,12 @@ const setInList = async (listId: string, keyId: string, expirationTime: number, 
     await deleteOldestKeysFromList(listId, maxLength);
   }
 };
+// Returns the number of deleted keys: 1 only for the call that actually deleted it, as DEL is atomic
 const delKeyWithList = async (keyId: string, listIds: string[]) => {
   const keyPromise = getClientBase().del(keyId);
   const listsPromise = listIds.map((listId) => getClientBase().zrem(listId, keyId));
-  await Promise.all([keyPromise, ...listsPromise]);
+  const [deletedKeys] = await Promise.all([keyPromise, ...listsPromise]);
+  return deletedKeys;
 };
 const setKeyWithList = async (keyId: string, listIds: string[], keyData: any, expirationTime: number, maxLength?: number) => {
   const keyPromise = getClientBase().set(keyId, JSON.stringify(keyData), 'EX', expirationTime);
@@ -288,10 +292,11 @@ export const getSessionTtl = (key: string) => {
 export const setSession = (key: string, value: any, expirationTime: number) => {
   return setKeyWithList(key, ['platform_sessions'], value, expirationTime);
 };
+// `deleted` is true only for the call that removed the session, even when several nodes kill it at the same time
 export const killSession = async (key: string) => {
   const currentSession = await getSession(key);
-  await delKeyWithList(key, ['platform_sessions']);
-  return { sessionId: key, session: currentSession };
+  const deletedKeys = await delKeyWithList(key, ['platform_sessions']);
+  return { sessionId: key, session: currentSession, deleted: deletedKeys === 1 };
 };
 export const getSessionKeys = () => {
   return getClientBase().zrange('platform_sessions', 0, -1);
@@ -547,12 +552,15 @@ export const WORK_TOUCHED_CAP = 1000; // safety net, enrichments touch far fewer
 const workTouchedKey = (workId: string) => `work_touched:${workId}`;
 
 // Cap checks, adds and TTL refresh in one atomic round-trip on a single key (cluster safe).
-// KEYS[1] touched set, ARGV[1] cap, ARGV[2] ttl, ARGV[3..] element ids.
+// KEYS[1] touched set, ARGV[1] cap, ARGV[2] ttl, ARGV[3] reserved id or '', ARGV[4..] element ids.
 // Returns the number of ids refused by the cap; an id already in the set is never refused.
+// The last slot under the cap is left to the reserved id while it is not in the set.
 const WORK_TOUCHED_ADD_SCRIPT = `
   local refused = 0
-  for i = 3, #ARGV do
-    if redis.call('SCARD', KEYS[1]) < tonumber(ARGV[1]) then
+  for i = 4, #ARGV do
+    local limit = tonumber(ARGV[1])
+    if ARGV[3] ~= '' and ARGV[i] ~= ARGV[3] and redis.call('SISMEMBER', KEYS[1], ARGV[3]) == 0 then limit = limit - 1 end
+    if redis.call('SCARD', KEYS[1]) < limit then
       redis.call('SADD', KEYS[1], ARGV[i])
     elseif redis.call('SISMEMBER', KEYS[1], ARGV[i]) == 0 then
       refused = refused + 1
@@ -564,18 +572,20 @@ const WORK_TOUCHED_ADD_SCRIPT = `
 /**
  * Record element ids as touched by a work. The cap checks, the adds and the TTL refresh run
  * atomically in one Lua script, so the cap is exact even under concurrent writers.
- * @param cap maximum number of ids kept per work, beyond it new ids are dropped
+ * @param opts.cap maximum number of ids kept per work, beyond it new ids are dropped
+ * @param opts.reservedId id that the other ids can never crowd out: they stop one slot under the cap
  * @returns false when at least one id was refused by the cap
  */
 export const redisAddWorkTouchedElements = async (
   workId: string,
   elementIds: string[],
-  cap = WORK_TOUCHED_CAP,
+  opts: { cap?: number; reservedId?: string } = {},
 ): Promise<boolean> => {
   if (elementIds.length === 0) {
     return true;
   }
-  const refused = await getClientBase().eval(WORK_TOUCHED_ADD_SCRIPT, 1, workTouchedKey(workId), cap, WORK_TOUCHED_TTL, ...elementIds);
+  const { cap = WORK_TOUCHED_CAP, reservedId = '' } = opts;
+  const refused = await getClientBase().eval(WORK_TOUCHED_ADD_SCRIPT, 1, workTouchedKey(workId), cap, WORK_TOUCHED_TTL, reservedId, ...elementIds);
   return refused === 0;
 };
 
@@ -905,6 +915,108 @@ export const redisConsumePasswordChangeAttempt = async (targetUserId: string, su
 
 // endregion - password change throttling
 
+// region - local authentication lockout
+// The keys of an email share a hash tag, so that the lockout scripts can run on a Redis cluster.
+// The failures are a hash: their count, and the id of their window (the token of the attempt that started it),
+// so that releasing an attempt never decrements the failures of a later window
+export const localAuthLockoutKeys = (emailHash: string) => ({
+  failures: `local_auth_lockout:{${emailHash}}:attempts`,
+  lock: `local_auth_lockout:{${emailHash}}:lock`,
+  // Set when the administrators get the email of a lock: no other email for this account until it expires
+  emailed: `local_auth_lockout:{${emailHash}}:emailed`,
+});
+
+export type LocalAuthLockType = 'temporary' | 'permanent';
+export type LocalAuthLockoutTimings = { maxAttempts: number; windowMs: number; finalLockMs: number; finalAction: LocalAuthLockType };
+
+// Records an attempt as a failure before its password is checked, in one atomic step with the lock check,
+// so that concurrent attempts never check more passwords than the max attempts. An accepted attempt clears or releases it.
+// - The failure window starts on the first failure and is never extended. A window of 0 removes its time limit:
+//   the failures are kept until an accepted login, the end of a temporary lock, or an administrator resets them.
+// - Below the max attempts, a failure is only counted: no lock.
+// - At the max attempts, the final action locks the email for finalLockMs, or until it is cleared when finalLockMs is 0.
+//   The lock holds the final action, so that a permanent lock is reported the same way for an existing account and an unknown email,
+//   and the token of the attempt that set it, so that releasing another attempt never lifts it.
+//   The failures expire with a temporary lock, with or without a window, so that the count starts over once the lock is lifted.
+// Returns [allowed, remainingMs, lockType, isFinal, windowId]:
+// - [0, remaining, type, 0, '']: the email is locked (remaining is -1 without expiry), the attempt is neither checked nor counted
+// - [1, 0, type, 0, window]: the attempt is counted in this window, below the max attempts, its password can be checked
+// - [1, finalLockMs, type, 1, window]: the attempt reaches the max attempts and locks the email, its password can still be checked
+const LOCAL_AUTH_LOCKOUT_ATTEMPT_SCRIPT = `
+local lockRemaining = redis.call('PTTL', KEYS[2])
+if lockRemaining > 0 or lockRemaining == -1 then
+  local lock = redis.call('GET', KEYS[2])
+  return {0, lockRemaining, string.match(lock, '^[^:]+'), 0, ''}
+end
+redis.call('HSETNX', KEYS[1], 'window', ARGV[5])
+local failures = redis.call('HINCRBY', KEYS[1], 'count', 1)
+if failures == 1 and tonumber(ARGV[1]) > 0 then
+  redis.call('PEXPIRE', KEYS[1], ARGV[1])
+end
+local window = redis.call('HGET', KEYS[1], 'window')
+if failures >= tonumber(ARGV[2]) then
+  local lock = ARGV[4] .. ':' .. ARGV[5]
+  if tonumber(ARGV[3]) > 0 then
+    redis.call('SET', KEYS[2], lock, 'PX', ARGV[3])
+    redis.call('PEXPIRE', KEYS[1], ARGV[3])
+  else
+    redis.call('SET', KEYS[2], lock)
+  end
+  return {1, tonumber(ARGV[3]), ARGV[4], 1, window}
+end
+return {1, 0, ARGV[4], 0, window}
+`;
+
+export const redisRecordLocalAuthAttempt = async (emailHash: string, timings: LocalAuthLockoutTimings, attemptToken: string) => {
+  const keys = localAuthLockoutKeys(emailHash);
+  const [allowed, remainingMs, lockType, isFinal, windowId] = await getClientBase().eval(
+    LOCAL_AUTH_LOCKOUT_ATTEMPT_SCRIPT,
+    2,
+    keys.failures,
+    keys.lock,
+    timings.windowMs,
+    timings.maxAttempts,
+    timings.finalLockMs,
+    timings.finalAction,
+    attemptToken,
+  ) as [number, number, LocalAuthLockType, number, string];
+  return { allowed: Number(allowed) === 1, remainingMs: Number(remainingMs), lockType, isFinal: Number(isFinal) === 1, windowId };
+};
+
+// Undoes an attempt whose password was right: the attempt is not a failure, but the other failures are kept,
+// so that for a user with MFA only a valid MFA code resets them.
+// - The count is decremented only in the window of the attempt: once it expired or was cleared,
+//   the attempt is no longer counted, and the failures of the new window are kept.
+// - The lock is lifted only when this attempt set it: a concurrent failure that reached the max attempts keeps its lock
+const LOCAL_AUTH_LOCKOUT_RELEASE_SCRIPT = `
+if redis.call('HGET', KEYS[1], 'window') == ARGV[2] and tonumber(redis.call('HGET', KEYS[1], 'count') or '0') > 0 then
+  redis.call('HINCRBY', KEYS[1], 'count', -1)
+end
+local lock = redis.call('GET', KEYS[2])
+if lock and string.match(lock, ':(.*)$') == ARGV[1] then
+  redis.call('DEL', KEYS[2])
+end
+return 1
+`;
+
+export const redisReleaseLocalAuthAttempt = async (emailHash: string, attempt: { attemptToken: string; windowId: string }) => {
+  const keys = localAuthLockoutKeys(emailHash);
+  await getClientBase().eval(LOCAL_AUTH_LOCKOUT_RELEASE_SCRIPT, 2, keys.failures, keys.lock, attempt.attemptToken, attempt.windowId);
+};
+
+export const redisClearLocalAuthLockout = async (emailHash: string) => {
+  const keys = localAuthLockoutKeys(emailHash);
+  await getClientBase().del(keys.failures, keys.lock, keys.emailed);
+};
+
+// Claims the email of a lock for this account, once for all the nodes: false while an email of a previous lock
+// is more recent than the cooldown. A login accepted or an account set back to Active ends the cooldown (redisClearLocalAuthLockout)
+export const redisClaimLocalAuthLockEmail = async (emailHash: string, cooldownMs: number) => {
+  const result = await getClientBase().set(localAuthLockoutKeys(emailHash).emailed, '1', 'PX', cooldownMs, 'NX');
+  return result === 'OK';
+};
+// endregion - local authentication lockout
+
 // region - telemetry gauges
 const TELEMETRY_EVENT_KEY = 'telemetry_events';
 /**
@@ -927,6 +1039,23 @@ export const redisGetTelemetry = async (gaugeName: string) => {
   const gaugeAsStr = await getClientBase().hget(TELEMETRY_EVENT_KEY, gaugeName);
   const gaugeCount: number = gaugeAsStr ? +gaugeAsStr : 0;
   return Number.isNaN(gaugeCount) ? 0 : gaugeCount;
+};
+
+/**
+ * Get all gauges whose name starts with the given prefix, as a map suffix -> count.
+ * Used by per-dimension counters stored as `<prefix><dimension>` fields of the telemetry hash.
+ * @param prefix
+ */
+export const redisGetTelemetryByPrefix = async (prefix: string): Promise<Record<string, number>> => {
+  const all = await getClientBase().hgetall(TELEMETRY_EVENT_KEY);
+  const result: Record<string, number> = {};
+  Object.entries(all ?? {}).forEach(([field, value]) => {
+    const count = +value;
+    if (field.startsWith(prefix) && !Number.isNaN(count)) {
+      result[field.slice(prefix.length)] = count;
+    }
+  });
+  return result;
 };
 
 /**
@@ -1263,7 +1392,7 @@ export const redisUserMergeJournalRead = async (mergeId?: string) => {
 
 // region config preset import session
 // The wizard state of an administrator, one JSON document per user. Not an indexed entity, for the same reason as the user merge journal.
-const CONFIG_PRESET_IMPORT_SESSION_TTL = 30 * 24 * 60 * 60; // 30 days, renewed on every write
+export const CONFIG_PRESET_IMPORT_SESSION_TTL = 30 * 24 * 60 * 60; // 30 days, renewed on every write
 const configPresetImportSessionKey = (userId: string) => `config_preset_import_session_${userId}`;
 
 export const redisSetConfigPresetImportSession = async (userId: string, session: object) => {

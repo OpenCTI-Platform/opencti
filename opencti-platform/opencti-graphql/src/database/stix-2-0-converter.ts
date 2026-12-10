@@ -113,7 +113,7 @@ import { ENTITY_TYPE_CONTAINER_FEEDBACK } from '../modules/case/feedback/feedbac
 import { isBasicObject } from '../schema/stixCoreObject';
 import { isBasicRelationship } from '../schema/stixRelationship';
 import { FunctionalError, UnsupportedError } from '../config/errors';
-import { isEmptyField } from './utils';
+import { isEmptyField, isNotEmptyField } from './utils';
 import type * as SRO from '../types/stix-2-0-sro';
 
 const CUSTOM_ENTITY_TYPES = [
@@ -247,8 +247,9 @@ export const convertLocationToStix = (instance: StoreEntity, type: string): SDO.
     ...location,
     name: instance.name,
     description: instance.description,
-    latitude: instance.latitude ? parseFloat(instance.latitude) : undefined,
-    longitude: instance.longitude ? parseFloat(instance.longitude) : undefined,
+    // A coordinate of 0 is valid: the equator and the prime meridian.
+    latitude: isNotEmptyField(instance.latitude) ? parseFloat(instance.latitude) : undefined,
+    longitude: isNotEmptyField(instance.longitude) ? parseFloat(instance.longitude) : undefined,
     precision: instance.precision,
     region: instance.entity_type === ENTITY_TYPE_LOCATION_REGION ? instance.name : undefined,
     country: instance.entity_type === ENTITY_TYPE_LOCATION_COUNTRY ? instance.name : undefined,
@@ -279,6 +280,13 @@ export const convertIdentityToStix = (instance: StoreEntity, type: string): SDO.
     x_opencti_organization_type: instance.x_opencti_organization_type,
     x_opencti_reliability: instance.x_opencti_reliability,
     x_opencti_score: instance.x_opencti_score,
+    x_opencti_system_category: instance.x_opencti_system_category,
+    x_opencti_system_subcategory: instance.x_opencti_system_subcategory,
+    x_opencti_internet_facing: instance.x_opencti_internet_facing,
+    x_opencti_criticality: instance.x_opencti_criticality,
+    x_opencti_environment: instance.x_opencti_environment,
+    x_opencti_owner: instance.x_opencti_owner,
+    x_opencti_platform: instance.x_opencti_platform,
   };
 };
 
@@ -438,6 +446,7 @@ export const convertReportToStix = (instance: StoreEntity): SDO.StixReport => {
     report_types: instance.report_types,
     published: convertToStixDate(instance.published, { allowEpoch: true }),
     object_refs: convertObjectReferences(instance),
+    content: instance.content,
     x_opencti_reliability: instance.x_opencti_reliability,
   };
 };
@@ -491,12 +500,19 @@ const buildStixMarkings = (instance: StoreEntity) => {
   };
 };
 
+// Creation date of the TLP marking definitions published with the STIX specification.
+const STIX_TLP_CREATED = '2017-01-20T00:00:00.000Z';
+
 export const convertMarkingDefinitionToStix = (instance: StoreEntity): SMO.StixMarkingDefinition => {
   assertType(ENTITY_TYPE_MARKING_DEFINITION, instance.entity_type);
   const defType = (instance.definition_type ?? '').toLowerCase();
-  const defValue = (instance.definition ?? '').toLowerCase().replace('tlp:', '').trim();
+  // Same as the legacy python export: every `tlp:` is removed, nothing is trimmed.
+  const defValue = (instance.definition ?? '').toLowerCase().replaceAll('tlp:', '');
   return {
     ...buildStixMarkings(instance),
+    // Same as the legacy python export: a TLP marking keeps the creation date
+    // of the STIX TLP marking definitions, whatever its stored date.
+    ...(instance.definition_type === 'TLP' ? { created: STIX_TLP_CREATED } : {}),
     name: instance.definition,
     definition_type: defType,
     definition: { [defType]: defValue },
@@ -715,6 +731,11 @@ export const convertRelationToStix = (instance: StoreRelation): SRO.StixRelation
     target_ref: resolvedTo.standard_id,
     start_time: convertToStixDate(instance.start_time),
     stop_time: convertToStixDate(instance.stop_time),
+    // Scores of a has-covered relationship, prefixed with x_ as STIX 2.0 has no extensions
+    ...(instance.coverage_information ? {
+      x_opencti_coverage: instance.coverage_information
+        .map(({ coverage_name, coverage_score }) => ({ name: coverage_name, score: coverage_score })),
+    } : {}),
   };
 };
 
@@ -1039,6 +1060,7 @@ export const convertSoftwareToStix = (instance: StoreCyberObservable): SCO.StixS
     vendor: instance.vendor,
     version: instance.version,
     x_opencti_product: instance.x_opencti_product,
+    x_opencti_purl: instance.x_opencti_purl,
   };
 };
 

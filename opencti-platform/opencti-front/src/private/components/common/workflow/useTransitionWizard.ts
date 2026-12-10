@@ -3,7 +3,7 @@ import { useMutation } from 'react-relay';
 import { useNavigate } from 'react-router';
 import { useFormatter } from '../../../../components/i18n';
 import useSwitchDraft from '../../drafts/useSwitchDraft';
-import useGranted, { KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS } from '../../../../utils/hooks/useGranted';
+import useCanBypassMandatoryFields from './useCanBypassMandatoryFields';
 import { MESSAGING$, relayErrorHandling } from '../../../../relay/environment';
 import { buildTransitionRuntimeParams, hasTransitionComment, TransitionInputValues } from './WorkflowTransitionInputs';
 import { workflowStatusTriggerMutation, workflowStatusClearMutation } from './WorkflowStatus.graphql';
@@ -30,13 +30,14 @@ interface UseTransitionWizardArgs {
   draftId?: string;
   isPending?: boolean;
   onCompleted?: () => void;
+  onFailed?: () => void;
 }
 
-export const useTransitionWizard = ({ entityId, entityNavigationId, draftId, isPending = false, onCompleted }: UseTransitionWizardArgs) => {
+export const useTransitionWizard = ({ entityId, entityNavigationId, draftId, isPending = false, onCompleted, onFailed }: UseTransitionWizardArgs) => {
   const { t_i18n } = useFormatter();
   const navigate = useNavigate();
   const { exitDraft } = useSwitchDraft();
-  const canBypassMandatoryFields = useGranted([KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS]);
+  const canBypassMandatoryFields = useCanBypassMandatoryFields();
 
   const [wizard, setWizard] = useState<TransitionWizard | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -81,6 +82,7 @@ export const useTransitionWizard = ({ entityId, entityNavigationId, draftId, isP
           const result = response.triggerWorkflowEvent;
           if (!result?.success) {
             MESSAGING$.notifyError(result?.reason || t_i18n('An error has occurred'));
+            onFailed?.();
             return;
           }
           setWizard(null);
@@ -99,6 +101,7 @@ export const useTransitionWizard = ({ entityId, entityNavigationId, draftId, isP
         onError: (error) => {
           finish();
           relayErrorHandling(error);
+          onFailed?.();
         },
       });
     });
@@ -111,12 +114,13 @@ export const useTransitionWizard = ({ entityId, entityNavigationId, draftId, isP
     requiresShareOrg?: boolean | null,
     requiresUnshareOrg?: boolean | null,
     closingReason?: string | null,
+    requiresConfirmation = false,
   ) => {
     if (inFlight.current || approving || clearing || isPending) return;
     const requiresValidation = !!draftId && actions.includes('validateDraft');
     const hasComment = hasTransitionComment(comment);
     const hasClosingReason = hasTransitionComment(closingReason);
-    if (!requiresShareOrg && !requiresUnshareOrg && !hasComment && !hasClosingReason && !requiresValidation) {
+    if (!requiresShareOrg && !requiresUnshareOrg && !hasComment && !hasClosingReason && !requiresValidation && !requiresConfirmation) {
       fireTransition(eventName, actions);
       return;
     }

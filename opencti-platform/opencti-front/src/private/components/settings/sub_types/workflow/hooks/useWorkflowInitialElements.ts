@@ -6,7 +6,7 @@ import { authorizedMembersToOptions } from '../../../../../../utils/authorizedMe
 import { Connection, getNodes } from '../../../../../../utils/connection';
 import { SubTypeWorkflowQuery$data } from '../../__generated__/SubTypeWorkflowQuery.graphql';
 import { SubTypeWorkflowDependenciesQuery$data } from '../../__generated__/SubTypeWorkflowDependenciesQuery.graphql';
-import { Action, CommentMode, CommentModeType, WorkflowNodeType } from '../utils';
+import { Action, CommentMode, CommentModeType, REQUEST_ACCESS_AUTHOR_KEY, WorkflowNodeType } from '../utils';
 
 type ReadOnlyAction = NonNullable<NonNullable<SubTypeWorkflowQuery$data['workflowDefinition']>['states'][0]['onEnter']>[0]
   | NonNullable<NonNullable<SubTypeWorkflowQuery$data['workflowDefinition']>['states'][0]['onExit']>[0]
@@ -80,25 +80,39 @@ export const useWorkflowInitialElements = (
             params: { organizations: orgIds.map((id) => ({ value: id, label: members[id]?.name ?? id })) },
           } as Action;
         }
+        if (action.type === 'shareRequestedEntities') {
+          const orgIds = (action?.params as { organizations?: string[] })?.organizations ?? [];
+          return {
+            type: action.type,
+            params: { organizations: orgIds.map((id) => ({ value: id, label: id === REQUEST_ACCESS_AUTHOR_KEY ? id : members[id]?.name ?? id })) },
+          } as Action;
+        }
         return { ...action } as Action;
       });
     };
 
     // 1. Map states to nodes
+    // A draft can reference an id that matches no status template (STATE_NOT_FOUND). Its node shows the raw id,
+    // so it stays visible and is kept by autosave, which saves only the nodes drawn
+    const unknownTemplate = (statusId: string) => ({ id: statusId, name: statusId, color: '' });
     const stateNodes: Node[] = workflowDefinition.states
-      .map(({ statusId, onEnter = [], onExit = [] }) => ({
+      .map(({ statusId, onEnter = [], onExit = [], requestAccessOutcome }) => ({
         id: statusId,
         type: WorkflowNodeType.status,
         data: {
           onEnter: parseActions(onEnter),
           onExit: parseActions(onExit),
-          statusTemplate: statusTemplates[statusId] },
+          statusTemplate: statusTemplates[statusId] ?? unknownTemplate(statusId),
+          ...(requestAccessOutcome ? { requestAccessOutcome } : {}) },
         position: { x: 0, y: 0 },
       }));
 
     // 2. Map transitions to transition nodes
     const transitionNodes: Node[] = workflowDefinition.transitions
-      .map(({ from, to, event, conditions = {}, comment, closingReason, asyncActions = [], syncActions = [] }) => {
+      .map(({ from, to, event, conditions: rawConditions, comment, closingReason, asyncActions = [], syncActions = [] }) => {
+        // Migrated transitions come back with `conditions: null`, which a destructuring default would keep:
+        // the form only renders the conditions editor for a truthy value.
+        const conditions = rawConditions ?? {};
         const fromIds = (Array.isArray(from) ? from : [from]).join(',');
         return {
           id: `${WorkflowNodeType.transition}-${fromIds}-${event}-${to ?? '_unlinked'}`,

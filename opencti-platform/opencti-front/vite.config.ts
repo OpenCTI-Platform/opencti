@@ -1,6 +1,6 @@
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
-import relay from 'vite-plugin-relay';
+import relay from 'vite-plugin-relay-lite';
 import { spawn } from 'node:child_process';
 import * as path from 'node:path';
 
@@ -150,7 +150,7 @@ export default defineConfig(({ mode, command }) => {
         },
       } : undefined),
       react(),
-      relay,
+      relay({ codegen: false }),
     ],
 
     server: {

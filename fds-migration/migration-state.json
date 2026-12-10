@@ -195,18 +195,6 @@
         "imported-from-library",
         "no-hardcoded-padding"
       ],
-      "reason": "H9 — pilot lot, padding={16}; radius dropped, 4px is the library default (measured)",
-      "files": [
-        "opencti-platform/opencti-front/src/private/components/settings/sub_types/global_workflow_request_access/RequestAccessSettings.tsx"
-      ]
-    },
-    {
-      "component": "Paper",
-      "importFrom": "@filigran/design-system",
-      "guards": [
-        "imported-from-library",
-        "no-hardcoded-padding"
-      ],
       "reason": "N7 — asymmetric 20/20/0/20 converted to a uniform padding={16} arbitrated from the board (16, not the nearest 24, for homogeneity across the three asymmetric sites)",
       "files": [
         "opencti-platform/opencti-front/src/private/components/common/stix_domain_objects/StixDomainObjectAuthorKnowledge.jsx"
@@ -310,7 +298,7 @@
         "opencti-platform/opencti-front/src/components/dataGrid/components/DataTableHeaders.tsx",
         "opencti-platform/opencti-front/src/components/filters/fields/FilterEntityOption.tsx",
         "opencti-platform/opencti-front/src/private/components/common/stix_core_objects/StixCoreObjectContainer.tsx",
-        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.jsx",
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx",
         "opencti-platform/opencti-front/src/private/components/data/forms/view/fieldRenderers/primitiveFieldRenderers.tsx",
         "opencti-platform/opencti-front/src/private/components/settings/groups/GroupEditionMarkings.tsx",
         "opencti-platform/opencti-front/src/private/components/widgets/WidgetCreationParameters.tsx",
@@ -348,9 +336,9 @@
         "imported-from-library",
         "no-hardcoded-padding"
       ],
-      "reason": "graph experience: the panels floating over the graph canvas (legend and its minimized pill, hover card, empty state) and the toolbar docked under it on the same surface, padding owned by the padding prop",
+      "reason": "graph experience: the panels floating over the graph canvas (legend and its minimized pill, hover card, empty state) and the toolbar docked under it (ToolbarShell, shared by the graph and matrix views) on the same surface, padding owned by the padding prop",
       "files": [
-        "opencti-platform/opencti-front/src/components/graph/GraphToolbar.tsx",
+        "opencti-platform/opencti-front/src/components/graph/ToolbarShell.tsx",
         "opencti-platform/opencti-front/src/components/graph/components/GraphLegend.tsx",
         "opencti-platform/opencti-front/src/components/graph/components/GraphHoverCard.tsx",
         "opencti-platform/opencti-front/src/components/graph/components/GraphEmptyState.tsx"
@@ -592,9 +580,9 @@
       "guards": [
         "imported-from-library"
       ],
-      "reason": "nested filter group support: the 'WITH' separator chip between the two stacked subfilter editors (relationship_type / id or dynamic) of a regardingOf/dynamicRegardingOf composite filter, shared by the root FilterChipPopover and the nested-group FilterRowCompositeValue popover. Also the selected-value tags of the entity autocomplete's renderTags: each holds its own onDelete, and the locked sole value of a disabled composite subfilter renders without one instead of a dead click. Also the 'Click to display filters' info chip of FilterGroupSummaryButton, which opens the read-only dialog showing the full filter content.",
+      "reason": "nested filter group support: the 'WITH' separator chip between the stacked subfilter editors of a composite filter (relationship_type / id or dynamic of regardingOf/dynamicRegardingOf, the sub-filters of a generic nested filter key such as coverage_information), shared by the root FilterChipPopover and the nested-group FilterRowCompositeValue popover. Also the selected-value tags of the entity autocomplete's renderTags: each holds its own onDelete, and the locked sole value of a disabled composite subfilter renders without one instead of a dead click. Also the 'Click to display filters' info chip of FilterGroupSummaryButton, which opens the read-only dialog showing the full filter content.",
       "files": [
-        "opencti-platform/opencti-front/src/components/filters/fields/CompositeRegardingOfFilterEditor.tsx",
+        "opencti-platform/opencti-front/src/components/filters/fields/CompositeNestedFilterEditor.tsx",
         "opencti-platform/opencti-front/src/components/filters/fields/FilterEntityAutocomplete.tsx",
         "opencti-platform/opencti-front/src/components/filters/FilterGroupSummaryButton.tsx"
       ]
@@ -722,6 +710,17 @@
       "reason": "dashboard variables dialog: the form level error (a dashboard cannot hold more than 50 variables).",
       "files": [
         "opencti-platform/opencti-front/src/components/dashboard/variables/DashboardVariableDialog.tsx"
+      ]
+    },
+    {
+      "component": "Tooltip",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "export dialogs: the content max markings help next to the shared 'Generate an export' title (the MUI tooltip theme lowercased the multi-sentence text).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/GenerateExportTitle.tsx"
       ]
     },
     {
@@ -923,6 +922,18 @@
       ]
     },
     {
+      "component": "Select",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "dashboard presets: the Default preset field of the user, group and organization settings, and Load a preset in the publication form.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/form/DashboardPresetField.tsx",
+        "opencti-platform/opencti-front/src/private/components/workspaces/dashboards/public_dashboards/PublicDashboardPublishedValues.tsx"
+      ]
+    },
+    {
       "component": "Tooltip",
       "importFrom": "@filigran/design-system",
       "guards": [
@@ -931,6 +942,169 @@
       "reason": "dashboard widgets: the warning of a widget title (what a broken down or audits chart does not display). The trigger is a bare TooltipTrigger button named with the warning, around the same 15 px warning glyph, so that the keyboard and the screen readers reach it; its own TooltipProvider, as the public dashboards mount none.",
       "files": [
         "opencti-platform/opencti-front/src/components/dashboard/WidgetContainer.tsx"
+      ]
+    },
+    {
+      "component": "Dialog",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "dashboard presets: the name dialog (save as / rename) and the deletion confirmation, size sm; closing is refused while the mutation is in flight.",
+      "files": [
+        "opencti-platform/opencti-front/src/components/dashboard/presets/DashboardPresetNameDialog.tsx",
+        "opencti-platform/opencti-front/src/components/dashboard/presets/DashboardPresetDeleteDialog.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "dashboard presets dialogs: the titles (title-md) and the explanation of a deletion (content-base).",
+      "files": [
+        "opencti-platform/opencti-front/src/components/dashboard/presets/DashboardPresetNameDialog.tsx",
+        "opencti-platform/opencti-front/src/components/dashboard/presets/DashboardPresetDeleteDialog.tsx"
+      ]
+    },
+    {
+      "component": "Input",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "dashboard presets: the name of a preset, with the library error state for a blank, too long or duplicated name.",
+      "files": [
+        "opencti-platform/opencti-front/src/components/dashboard/presets/DashboardPresetNameDialog.tsx"
+      ]
+    },
+    {
+      "component": "Menu",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "dashboard context bar: the preset pill (No preset first, then the presets of the dashboard, the default one captioned Default, then Rename preset and Delete preset for the editors) and the Save menu (Update the active preset, Save as new preset, Set as dashboard defaults). No group label: the trigger names the menu, and MenuLabel's narrower inset would not line up with the rows.",
+      "files": [
+        "opencti-platform/opencti-front/src/components/dashboard/presets/DashboardPresetSelector.tsx",
+        "opencti-platform/opencti-front/src/components/dashboard/DashboardSaveMenu.tsx"
+      ]
+    },
+    {
+      "component": "MenuItem",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "dashboard context bar: No preset, the presets and the actions of the preset pill; the three actions of the Save menu, each with an icon and, under its action, a content-compact line saying for whom it writes.",
+      "files": [
+        "opencti-platform/opencti-front/src/components/dashboard/presets/DashboardPresetSelector.tsx",
+        "opencti-platform/opencti-front/src/components/dashboard/DashboardSaveMenu.tsx"
+      ]
+    },
+    {
+      "component": "MenuSeparator",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "dashboard context bar: separates No preset, the presets and the actions of the preset pill, and the three entries of the Save menu.",
+      "files": [
+        "opencti-platform/opencti-front/src/components/dashboard/presets/DashboardPresetSelector.tsx",
+        "opencti-platform/opencti-front/src/components/dashboard/DashboardSaveMenu.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "dashboard context bar: the Preset prefix of the pill trigger, the Default caption of a preset and the audience line of each Save entry (content-compact, 12px, instead of the 10px content-caption).",
+      "files": [
+        "opencti-platform/opencti-front/src/components/dashboard/presets/DashboardPresetSelector.tsx",
+        "opencti-platform/opencti-front/src/components/dashboard/DashboardSaveMenu.tsx"
+      ]
+    },
+    {
+      "component": "Badge",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "dashboard context bar: the Modified badge after the preset pill, and the dot of a variable chip whose value differs from its default.",
+      "files": [
+        "opencti-platform/opencti-front/src/components/dashboard/variables/DashboardVariablesBar.tsx",
+        "opencti-platform/opencti-front/src/components/dashboard/variables/DashboardVariableChip.tsx"
+      ]
+    },
+    {
+      "component": "RichTextField",
+      "importFrom": "@filigran/design-system/rich-text-field",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Every HTML rich text field: the Formik field (report, grouping, case and mappable content, workbench HTML attributes, default values, email and fintel templates), the HTML file editor and the AI response dialog. Replaces @filigran/rich-text-editor, whose colour popovers throw on MUI 9.5 (MenuItem outside a menu list, #19919). Ask AI stays OpenCTI's TextFieldAskAI, laid over the label row or the toolbar end: the library's Ask AI cannot show the EE upsell or the pending-terms tooltips.",
+      "files": [
+        "opencti-platform/opencti-front/src/components/fields/RichTextField.tsx",
+        "opencti-platform/opencti-front/src/private/components/common/stix_core_objects/StixCoreObjectContent.tsx",
+        "opencti-platform/opencti-front/src/utils/ai/ResponseDialog.tsx"
+      ]
+    },
+    {
+      "component": "Switch",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Selection toolbar (DataTableToolBar): the value of the Detection field in the update drawer (with the library label), each connector of the enrichment drawer (named by the connector), and the Apply transition actions option of a status update.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
+      ]
+    },
+    {
+      "component": "Radio",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Selection toolbar (DataTableToolBar), merge drawer: the entity kept by the merge, one radio per selected entity named by the entity, in a RadioGroup named Merged entity around the list.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
+      ]
+    },
+    {
+      "component": "Input",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Selection toolbar (DataTableToolBar), update drawer: the typed value of a field without a picker (a text, or a number for the score and the confidence).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Connector work list: the bold outcome line above a work's timeline (content-compact-bold), shown by the investigation enrichment Done tab.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/work/ConnectorWorkList.tsx"
+      ]
+    },
+    {
+      "component": "Separator",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Connector work list: the rule between a work's outcome line and its timeline, in the work tooltip.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/work/ConnectorWorkList.tsx"
       ]
     }
   ]

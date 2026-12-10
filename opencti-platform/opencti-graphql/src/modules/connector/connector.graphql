@@ -189,6 +189,8 @@ type ManagerContractExcerpt {
   title: String!
   slug: String!
   logo: String!
+  # Null when the contract does not declare it
+  error_observability: Boolean
 }
 
 enum ConnectorPriorityGroup {
@@ -275,7 +277,7 @@ type Connector implements BasicObject & InternalObject {
   connector_trigger_filters: String
   connector_type: String
   connector_scope: [String!]
-  connector_state: String
+  connector_state: String @auth(for: [MODULES, CONNECTORAPI])
   connector_schema: String
   connector_schema_ui: String
   connector_state_reset: Boolean
@@ -299,8 +301,8 @@ type Connector implements BasicObject & InternalObject {
   update_available: Boolean
   latest_compatible_version: String
   has_newer_incompatible_version: Boolean
-  manager_contract_configuration: [ManagerContractConfiguration!]
-  manager_connector_logs: [String!]
+  manager_contract_configuration: [ManagerContractConfiguration!] @auth(for: [MODULES])
+  manager_connector_logs: [String!] @auth(for: [MODULES])
   manager_contract_hash: String
   manager_health_metrics: ConnectorHealthMetrics
   manager_connector_uptime: Int
@@ -310,7 +312,7 @@ type Connector implements BasicObject & InternalObject {
   version: String
   slug: String
   jwks: String!
-  ingestionHealth: IngestionHealth @ff(flags: ["INGESTION_HEALTH"], softFail: true)
+  ingestionHealth: IngestionHealth
 }
 
 type ManagedConnector implements BasicObject & InternalObject {

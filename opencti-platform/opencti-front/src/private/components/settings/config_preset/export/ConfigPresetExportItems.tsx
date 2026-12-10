@@ -1,6 +1,6 @@
 import React, { FunctionComponent, Suspense, useEffect, useRef, useState } from 'react';
 import { graphql, useLazyLoadQuery, usePaginationFragment } from 'react-relay';
-import { Chip, SearchField, Spinner, Text } from '@filigran/design-system';
+import { Chip, Paper, SearchField, Spinner, Text } from '@filigran/design-system';
 import { ArrowBackOutlined } from '@mui/icons-material';
 import Divider from '@mui/material/Divider';
 import { useTheme } from '@mui/material/styles';
@@ -13,6 +13,7 @@ import { ConfigPresetExportItemsQuery } from './__generated__/ConfigPresetExport
 import { ConfigPresetExportItems_data$key } from './__generated__/ConfigPresetExportItems_data.graphql';
 import { buildConfigPresetItemsFilter, clearConfigPresetTypeSelection, ConfigPresetItemsFilter, countConfigPresetCheckedItems } from '../configPresetSelection';
 import { ConfigPresetItemRow, ConfigPresetSelectionProps } from '../ConfigPresetItemRow';
+import { describeEnabled } from '../ConfigPresetSelectionAccordion';
 
 const PAGE_SIZE = 25;
 
@@ -41,6 +42,7 @@ const configPresetExportItemsFragment = graphql`
           label
           translatable
           isDefault
+          isEnabled
         }
       }
     }
@@ -73,7 +75,15 @@ const ConfigPresetExportItemsList: FunctionComponent<ConfigPresetSelectionProps 
   const edges = data.configPresetExportableItems.edges;
   return (
     <>
-      {edges.map(({ node }) => <ConfigPresetItemRow key={node.key} typeKey={variables.type} item={node} {...rowProps} />)}
+      {edges.map(({ node }) => (
+        <ConfigPresetItemRow
+          key={node.key}
+          typeKey={variables.type}
+          item={node}
+          description={typeof node.isEnabled === 'boolean' ? describeEnabled(t_i18n, node.isEnabled) : undefined}
+          {...rowProps}
+        />
+      ))}
       {edges.length === 0 && <Text variant="content-base">{t_i18n('No results')}</Text>}
       <div ref={sentinelRef} />
       {isLoadingNext && <Spinner label={t_i18n('Loading')} />}
@@ -150,7 +160,8 @@ const ConfigPresetExportItems: FunctionComponent<ConfigPresetExportItemsProps> =
             />
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: theme.spacing(1, 2), borderRadius: 4, border: `1px solid ${theme.palette.divider}` }}>
+        {/* The summary of the selection of the type, on a surface of the design system above the one of the drawer or the dialog */}
+        <Paper elevation={1} padding={16} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: theme.spacing(1.5) }}>
           <Text variant="content-base">
             {selected === total
               ? t_i18n('All {total} selected', { values: { total } })
@@ -159,7 +170,7 @@ const ConfigPresetExportItems: FunctionComponent<ConfigPresetExportItemsProps> =
           <Button variant="tertiary" onClick={() => onSelectionChange(clearConfigPresetTypeSelection(selection, type.key))}>
             {t_i18n('Clear selection')}
           </Button>
-        </div>
+        </Paper>
       </div>
       <Divider />
       <div style={{ flexGrow: 1, overflowY: 'auto', padding: theme.spacing(2, 3), display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5) }}>

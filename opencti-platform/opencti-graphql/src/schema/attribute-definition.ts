@@ -6,7 +6,7 @@ import type { BasicStoreIdentifier } from '../types/store';
 import type { AuthorizedMembers } from '../utils/authorizedMembers';
 import { DefaultFormating, type Formating, humanizeDate } from '../utils/humanize';
 import type { StixId, StixObject } from '../types/stix-2-1-common';
-import { INGESTION_HEALTH_FEATURE_FLAG, TEST_MODE } from '../config/conf';
+import { TEST_MODE } from '../config/conf';
 import type { OpenCTIFile } from '../modules/internal/document/document-types';
 
 export const shortMapping = {
@@ -56,7 +56,7 @@ type BasicDefinition = {
 };
 
 type GetRawIdsFn<T extends BasicStoreAttribute> = (item: T, getEntitiesMapFromCache:
-<Z extends BasicStoreIdentifier | StixObject>(type: string) => Promise<Map<string | StixId, Z>>) => Promise<{ id: string; source?: string }[]>;
+  <Z extends BasicStoreIdentifier | StixObject>(type: string) => Promise<ReadonlyMap<string | StixId, Z>>) => Promise<{ id: string; source?: string }[]>;
 
 type RepresentativeFn<T extends BasicStoreAttribute> = (item: T, dict: Record<string, string>, opts: Formating) => string;
 
@@ -331,7 +331,6 @@ export const ingestion_health_changes: NestedObjectAttribute = {
   multiple: false,
   upsert: false,
   isFilterable: false,
-  featureFlag: INGESTION_HEALTH_FEATURE_FLAG,
   mappings: [
     { name: 'message', label: 'Check messages', type: 'string', format: 'text', editDefault: false, mandatoryType: 'no', multiple: false, upsert: true, isFilterable: false },
     { name: 'critical_messages', label: 'Critical check messages', type: 'string', format: 'text', editDefault: false, mandatoryType: 'no', multiple: true, upsert: true, isFilterable: false },
@@ -519,11 +518,16 @@ export const coverageInformation: NestedObjectAttribute = {
   multiple: true,
   upsert: true,
   upsert_force_replace: true,
-  isFilterable: false, // Filter will be done by a special key
+  isFilterable: true,
   mappings: [
-    { name: 'coverage_name', label: 'Coverage name', type: 'string', format: 'vocabulary', vocabularyCategory: 'coverage_ov', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: false },
-    { name: 'coverage_score', label: 'Coverage score', type: 'numeric', mandatoryType: 'external', precision: 'float', upsert: true, editDefault: false, multiple: false, isFilterable: false },
+    { name: 'coverage_name', label: 'Coverage name', type: 'string', format: 'vocabulary', vocabularyCategory: 'coverage_ov', mandatoryType: 'no', editDefault: false, multiple: false, upsert: false, isFilterable: true },
+    { name: 'coverage_score', label: 'Coverage score', type: 'numeric', mandatoryType: 'external', precision: 'float', upsert: true, editDefault: false, multiple: false, isFilterable: true },
   ],
+  representative: (item: any): string => {
+    const name = item.coverage_name ?? '-';
+    const score = item.coverage_score === null || item.coverage_score === undefined ? '-' : `${item.coverage_score}%`;
+    return `${name}: ${score}`;
+  },
 };
 
 export const opinionsMetrics: ObjectAttribute = {

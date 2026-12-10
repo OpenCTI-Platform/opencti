@@ -16,6 +16,10 @@ vi.mock('../chatbox/AskArianeButton', () => ({ default: () => null }));
 vi.mock('../chatbox/CtemCommandCenterButton', () => ({ default: () => null }));
 vi.mock('../cases/feedbacks/FeedbackCreation', () => ({ default: () => null }));
 vi.mock('../common/ai/AINLQ', () => ({ useAINLQ: () => ({ search: vi.fn(), isLoading: false }) }));
+// The top bar icons read their entries' rules, hidden entity types included.
+vi.mock('../../../utils/hooks/useEntitySettings', () => ({ useHiddenEntities: () => [] }));
+// The search by id (link of the found element) is not tested here
+vi.mock('../../../utils/hooks/useAppData', () => ({ useComputeLink: () => () => undefined }));
 
 const renderTopBar = async (capabilities: string[], capabilitiesInDraft: string[] = []) => {
   const result = testRender(<TopBar />, {

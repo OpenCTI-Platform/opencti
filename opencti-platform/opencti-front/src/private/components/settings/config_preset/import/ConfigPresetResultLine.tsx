@@ -18,6 +18,8 @@ interface ConfigPresetResultLineProps {
   code?: string | null;
   // The item went well: a tick leads the line
   isDone?: boolean;
+  // The reason is shown elsewhere (under the label of the row, in the preview)
+  withoutReason?: boolean;
 }
 
 const STATUS_LABELS: Record<ConfigPresetResultStatus, string> = {
@@ -54,18 +56,33 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'The id of the vocabulary category does not match its category': return t_i18n('The id of the vocabulary category does not match its category');
     case 'This vocabulary category is closed, new values cannot be added': return t_i18n('This vocabulary category is closed, new values cannot be added');
     case 'Vocabulary entries already exist': return t_i18n('Vocabulary entries already exist');
+    case 'Unknown rule': return t_i18n('Unknown rule');
+    case 'Activating the rule starts a scan of the knowledge base': return t_i18n('Activating the rule starts a scan of the knowledge base');
+    case 'Deactivating the rule starts a scan that deletes what it inferred': return t_i18n('Deactivating the rule starts a scan that deletes what it inferred');
+    case 'The rule engine is disabled': return t_i18n('The rule engine is disabled');
     case 'The standard id of the theme does not match its id': return t_i18n('The standard id of the theme does not match its id');
     case 'The standard id of the theme is required to overwrite it': return t_i18n('The standard id of the theme is required to overwrite it');
     case 'Built-in theme': return t_i18n('Built-in theme');
     case 'Theme already exists': return t_i18n('Theme already exists');
     case 'Theme name already exists': return t_i18n('Theme name already exists');
+    case 'The standard id of the fintel design does not match its id': return t_i18n('The standard id of the fintel design does not match its id');
+    case 'Fintel design already exists': return t_i18n('Fintel design already exists');
+    case 'Fintel design name already exists': return t_i18n('Fintel design name already exists');
+    case 'The logo of the fintel design is too large': return t_i18n('The logo of the fintel design is too large');
+    case 'The logo of the fintel design is not a supported image': return t_i18n('The logo of the fintel design is not a supported image');
+    case 'The standard id of the fintel template does not match its id': return t_i18n('The standard id of the fintel template does not match its id');
+    case 'Fintel template already exists': return t_i18n('Fintel template already exists');
+    case 'Fintel template name already exists': return t_i18n('Fintel template name already exists');
+    case 'A template with the same name already exists in its entity type': return t_i18n('A template with the same name already exists in its entity type');
+    case 'The entity type of the fintel template cannot change': return t_i18n('The entity type of the fintel template cannot change');
+    case 'FINTEL templates are not available for this entity type': return t_i18n('FINTEL templates are not available for this entity type');
+    case 'The filters of the widgets are malformed': return t_i18n('The filters of the widgets are malformed');
     case 'The standard id of the role does not match its name': return t_i18n('The standard id of the role does not match its name');
     case 'Role already exists': return t_i18n('Role already exists');
     case 'Role name already exists': return t_i18n('Role name already exists');
     case 'The Administrator role keeps the bypass capability': return t_i18n('The Administrator role keeps the bypass capability');
     case 'Grants sensitive rights': return t_i18n('Grants sensitive rights');
     case 'Removes sensitive rights': return t_i18n('Removes sensitive rights');
-    case 'Built-in marking': return t_i18n('Built-in marking');
     case 'Marking already exists': return t_i18n('Marking already exists');
     case 'The standard id of the marking does not match its definition': return t_i18n('The standard id of the marking does not match its definition');
     case 'The order of the marking changes': return t_i18n('The order of the marking changes');
@@ -82,6 +99,10 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'Requires the right to manage the sensitive configuration': return t_i18n('Requires the right to manage the sensitive configuration');
     case 'The Administrators group keeps the Administrator role': return t_i18n('The Administrators group keeps the Administrator role');
     case 'Requires Enterprise Edition': return t_i18n('Requires Enterprise Edition');
+    case 'Several form intakes have this name': return t_i18n('Several form intakes have this name');
+    case 'Another form intake of the bundle has this name': return t_i18n('Another form intake of the bundle has this name');
+    case 'Form intake already exists': return t_i18n('Form intake already exists');
+    case 'Groups, markings or labels not found are left out of the form': return t_i18n('Groups, markings or labels not found are left out of the form');
     case 'The password policy cannot be satisfied: its maximum length is below what its other rules require':
       return t_i18n('The password policy cannot be satisfied: its maximum length is below what its other rules require');
     case 'Connector already exists': return t_i18n('Connector already exists');
@@ -91,7 +112,30 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
     case 'You have not defined a default group for ingestion users': return t_i18n('You have not defined a default group for ingestion users');
     case 'Service account not found': return t_i18n('Service account not found');
     case 'The confidence level of the service account is not changed': return t_i18n('The confidence level of the service account is not changed');
+    case 'Playbook already exists': return t_i18n('Playbook already exists');
+    case 'Playbook name already exists': return t_i18n('Playbook name already exists');
+    case 'Several playbooks have this name: import it as a copy': return t_i18n('Several playbooks have this name: import it as a copy');
+    case 'Running: the new definition applies at once': return t_i18n('Running: the new definition applies at once');
+    case 'Feed already exists': return t_i18n('Feed already exists');
+    case 'Feed name already exists': return t_i18n('Feed name already exists');
+    case 'Several feeds have this name: import it as a copy': return t_i18n('Several feeds have this name: import it as a copy');
     default: break;
+  }
+  const missingUsers = reason.match(/^Users not found: (.+)$/)?.[1];
+  if (missingUsers) {
+    return t_i18n('Users not found: {users}', { values: { users: missingUsers } });
+  }
+  const missingReferences = reason.match(/^References not found: (.+)$/)?.[1];
+  if (missingReferences) {
+    return t_i18n('References not found: {references}', { values: { references: missingReferences } });
+  }
+  const emptiedAccessRestrictions = reason.match(/^Access restrictions left empty: (.+)$/)?.[1];
+  if (emptiedAccessRestrictions) {
+    return t_i18n('Access restrictions left empty: {nodes}', { values: { nodes: emptiedAccessRestrictions } });
+  }
+  const runAsReset = reason.match(/^Run as reset to (.+)$/)?.[1];
+  if (runAsReset) {
+    return t_i18n('Run as reset to {name}', { values: { name: runAsReset } });
   }
   const mainOrganization = reason.match(/^Sets the main organization: (.+)$/)?.[1];
   if (mainOrganization) {
@@ -112,6 +156,34 @@ const translateKnownReason = (t_i18n: Translate, reason: string): string | undef
   const missingCredentials = reason.match(/^Configuration to provide: (.+)$/)?.[1];
   if (missingCredentials) {
     return t_i18n('Configuration to provide: {keys}', { values: { keys: missingCredentials } });
+  }
+  const emptyUriParameters = reason.match(/^URI parameters left empty: (.+)$/)?.[1];
+  if (emptyUriParameters) {
+    return t_i18n('URI parameters left empty: {parameters}', { values: { parameters: emptyUriParameters } });
+  }
+  const missingAuthor = reason.match(/^Author not found: (.+)$/)?.[1];
+  if (missingAuthor) {
+    return t_i18n('Author not found: {name}', { values: { name: missingAuthor } });
+  }
+  const missingDefaultValues = reason.match(/^Mapper default values not found: (.+)$/)?.[1];
+  if (missingDefaultValues) {
+    return t_i18n('Mapper default values not found: {attributes}', { values: { attributes: missingDefaultValues } });
+  }
+  const createdJsonMapper = reason.match(/^JSON mapper created: (.+)$/)?.[1];
+  if (createdJsonMapper) {
+    return t_i18n('JSON mapper created: {name}', { values: { name: createdJsonMapper } });
+  }
+  const recentVersion = reason.match(/^Exported from a more recent platform: (.+)$/)?.[1];
+  if (recentVersion) {
+    return t_i18n('Exported from a more recent platform: {version}', { values: { version: recentVersion } });
+  }
+  const unsupportedVersion = reason.match(/^Exported from a version that is no longer supported: (.+) \(minimum (.+)\)$/);
+  if (unsupportedVersion) {
+    return t_i18n('Exported from a version that is no longer supported: {version} (minimum {minimum})', { values: { version: unsupportedVersion[1], minimum: unsupportedVersion[2] } });
+  }
+  const unreadableVersion = reason.match(/^Unreadable version: (.+)$/)?.[1];
+  if (unreadableVersion) {
+    return t_i18n('Unreadable version: {version}', { values: { version: unreadableVersion } });
   }
   const unavailableConnector = reason.match(/^Connector not available on this platform: (.+)$/)?.[1];
   if (unavailableConnector) {
@@ -192,10 +264,10 @@ const translateReason = (t_i18n: Translate, reason: string) => {
   return reason;
 };
 
-const translateReasons = (t_i18n: Translate, reason: string) => reason.split('\n').map((part) => translateReason(t_i18n, part)).join(' · ');
+export const translateReasons = (t_i18n: Translate, reason: string) => reason.split('\n').map((part) => translateReason(t_i18n, part)).join(' · ');
 
 // The result of an item of an import: its status and the reason
-const ConfigPresetResultLine: FunctionComponent<ConfigPresetResultLineProps> = ({ label, status, reason, code, isDone = false }) => {
+const ConfigPresetResultLine: FunctionComponent<ConfigPresetResultLineProps> = ({ label, status, reason, code, isDone = false, withoutReason = false }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const known = status in STATUS_LABELS;
@@ -209,7 +281,7 @@ const ConfigPresetResultLine: FunctionComponent<ConfigPresetResultLineProps> = (
           severity={known ? STATUS_SEVERITIES[status as ConfigPresetResultStatus] : 'neutral'}
         />
       )}
-      {reason && <Text variant="content-compact" style={{ color: theme.palette.text.secondary }}>{translateReasons(t_i18n, reason)}</Text>}
+      {reason && !withoutReason && <Text variant="content-compact" style={{ color: theme.palette.text.secondary }}>{translateReasons(t_i18n, reason)}</Text>}
     </div>
   );
 };

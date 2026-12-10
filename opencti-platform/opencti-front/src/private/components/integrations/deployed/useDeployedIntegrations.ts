@@ -5,7 +5,7 @@ import { ConnectorsStateQuery } from '@components/data/connectors/__generated__/
 import type { IngestionHealthChip_ingestionHealth$key } from '@components/data/connectors/__generated__/IngestionHealthChip_ingestionHealth.graphql';
 import type { IngestionHealthSummary_ingestionHealth$key } from '@components/integrations/deployed/__generated__/IngestionHealthSummary_ingestionHealth.graphql';
 import { HealthIssue, readHealthIssue, readHealthStatus } from '@components/integrations/deployed/IngestionHealthSummary';
-import { BUILT_IN_INTEGRATIONS, BuiltInIntegrationKind } from '@components/integrations/available/builtInIntegrations';
+import { BUILT_IN_INTEGRATIONS, BuiltInIntegrationKind, builtInIntegrationDetailUrl } from '@components/integrations/available/builtInIntegrations';
 import { IngestionFeedsData, IngestionFeedsFormsData } from '@components/integrations/deployed/IngestionFeeds';
 import { computeConnectorStatus, type IntegrationStatus } from '../../../../utils/Connector';
 
@@ -40,6 +40,8 @@ export interface DeployedIntegrationItem {
   latestCompatibleVersion: string | null;
   hasNewerIncompatibleVersion: boolean;
   isManaged: boolean;
+  // From the connector manifest: null when it does not declare it (and for feeds)
+  errorObservability?: boolean | null;
   uri?: string | null;
   userName?: string | null;
   detailUrl: string;
@@ -62,8 +64,6 @@ interface UseDeployedIntegrationsProps {
   logosBySlug: Map<string, string>;
   // Connector update detection is part of the decoupled versions (DECOUPLING_VERSIONS feature flag)
   isConnectorUpdateEnabled: boolean;
-  // A connector is stopped under other conditions with the ingestion health (INGESTION_HEALTH feature flag): see computeConnectorStatus
-  isIngestionHealthEnabled: boolean;
 }
 
 const toSafeNumber = (value: unknown): number => {
@@ -94,7 +94,6 @@ const useDeployedIntegrations = ({
   formsData,
   logosBySlug,
   isConnectorUpdateEnabled,
-  isIngestionHealthEnabled,
 }: UseDeployedIntegrationsProps): DeployedIntegrationItem[] => {
   return useMemo(() => {
     const items: DeployedIntegrationItem[] = [];
@@ -147,8 +146,7 @@ const useDeployedIntegrations = ({
       const { integrationStatus } = computeConnectorStatus({
         manager_current_status: state?.manager_current_status,
         manager_requested_status: state?.manager_requested_status,
-        active: state?.active,
-      }, isIngestionHealthEnabled);
+      });
       const logoSlug = connector.manager_contract_excerpt?.slug;
       items.push({
         id: connector.id,
@@ -167,6 +165,7 @@ const useDeployedIntegrations = ({
         latestCompatibleVersion: isConnectorUpdateEnabled ? (connector.latest_compatible_version ?? null) : null,
         hasNewerIncompatibleVersion: isConnectorUpdateEnabled && !!connector.has_newer_incompatible_version,
         isManaged: !!connector.is_managed,
+        errorObservability: connector.manager_contract_excerpt?.error_observability ?? null,
         detailUrl: `/dashboard/integrations/connectors/${connector.id}`,
         searchText: buildSearchText([connector.title, connector.name, connector.connector_type]),
         ingestionHealth: state?.ingestionHealth,
@@ -197,7 +196,7 @@ const useDeployedIntegrations = ({
         isManaged: false,
         uri: node.uri,
         userName: node.user?.name,
-        detailUrl: `/dashboard/integrations/feeds/sync/${node.id}`,
+        detailUrl: builtInIntegrationDetailUrl('sync', node.id),
         searchText: buildSearchText([node.name, node.uri, builtInLabel('sync')]),
         ingestionHealth: node.ingestionHealth,
       });
@@ -236,7 +235,7 @@ const useDeployedIntegrations = ({
         isManaged: false,
         uri: node.uri,
         userName: node.user?.name,
-        detailUrl: `/dashboard/integrations/feeds/${kind}/${node.id}`,
+        detailUrl: builtInIntegrationDetailUrl(kind, node.id),
         searchText: buildSearchText([node.name, node.description, node.uri, builtInLabel(kind)]),
         ingestionHealth: node.ingestionHealth,
       });
@@ -278,7 +277,7 @@ const useDeployedIntegrations = ({
         latestCompatibleVersion: null,
         hasNewerIncompatibleVersion: false,
         isManaged: false,
-        detailUrl: `/dashboard/integrations/feeds/form/${node.id}`,
+        detailUrl: builtInIntegrationDetailUrl('form', node.id),
         searchText: buildSearchText([node.name, node.description, builtInLabel('form')]),
       });
     }
@@ -288,7 +287,7 @@ const useDeployedIntegrations = ({
       healthIssue: readHealthIssue(item.ingestionHealth),
       healthStatus: readHealthStatus(item.ingestionHealth),
     }));
-  }, [connectorsListData, connectorsStateData, feedsData, formsData, logosBySlug, isConnectorUpdateEnabled, isIngestionHealthEnabled]);
+  }, [connectorsListData, connectorsStateData, feedsData, formsData, logosBySlug, isConnectorUpdateEnabled]);
 };
 
 export default useDeployedIntegrations;

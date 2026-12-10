@@ -1,6 +1,7 @@
 import { ChangeEvent, KeyboardEvent, useState } from 'react';
 import { Input } from '@filigran/design-system';
 import { useFormatter } from '../../../i18n';
+import { isImeComposing } from '../../../../utils/domEvent';
 import { toVariableToken } from '../../dashboardVariablesResolution';
 import type { ValueInputProps } from '../DashboardVariableValueInput';
 
@@ -13,7 +14,7 @@ const VARIABLE_TOKEN_PREFIX = toVariableToken('');
  * With `commitOn="blur"` (as `DateValueInput`) it is emitted once, on Enter or blur, only when it changed
  * and never empty.
  */
-const TextValueInput = ({ variable, value, onChange, disabled, label, commitOn }: ValueInputProps) => {
+const TextValueInput = ({ variable, value, onChange, disabled, label, commitOn, required, error }: ValueInputProps) => {
   const { t_i18n } = useFormatter();
   const isNumeric = variable.type === 'numeric';
   const [draft, setDraft] = useState(value);
@@ -45,7 +46,7 @@ const TextValueInput = ({ variable, value, onChange, disabled, label, commitOn }
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key === 'Enter') commit();
+    if (event.key === 'Enter' && !isImeComposing(event)) commit();
   };
 
   return (
@@ -57,7 +58,8 @@ const TextValueInput = ({ variable, value, onChange, disabled, label, commitOn }
       onKeyDown={handleKeyDown}
       onBlur={commit}
       disabled={disabled}
-      error={isToken ? t_i18n('A value cannot reference another variable') : undefined}
+      required={required}
+      error={isToken ? t_i18n('A value cannot reference another variable') : error}
     />
   );
 };

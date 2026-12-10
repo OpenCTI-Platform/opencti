@@ -19,6 +19,7 @@ import { stopLinkNavigation } from '../../../../utils/domEvent';
 import FiligranIcon from '@components/common/FiligranIcon';
 import { LogoFiligranIcon } from 'filigran-icon';
 import { paperBorder } from '../paperSurface';
+import ErrorObservabilityIndicator from '../components/ErrorObservabilityIndicator';
 
 export interface IngestionCatalogCardProps {
   node: IngestionConnector;
@@ -216,26 +217,29 @@ const IngestionCatalogCard = ({
             </Typography>
             <ConnectorTitle title={connector.title} />
           </Box>
-          <Tooltip
-            title={
-              connector.verified
-                ? t_i18n('Supported by Filigran')
-                : t_i18n('Supported by Community')
-            }
-            slotProps={{ popper: { sx: { textTransform: 'none' } } }}
-          >
-            {connector.verified ? (
-              <span style={{ display: 'inline-flex' }}>
-                <FiligranIcon
-                  icon={LogoFiligranIcon}
-                  size="small"
-                  style={{ color: theme.palette.primary.main }}
-                />
-              </span>
-            ) : (
-              <GroupsOutlined color="disabled" />
-            )}
-          </Tooltip>
+          <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexShrink: 0 }}>
+            <ErrorObservabilityIndicator errorObservability={connector.error_observability} />
+            <Tooltip
+              title={
+                connector.verified
+                  ? t_i18n('Supported by Filigran')
+                  : t_i18n('Supported by Community')
+              }
+              slotProps={{ popper: { sx: { textTransform: 'none' } } }}
+            >
+              {connector.verified ? (
+                <span style={{ display: 'inline-flex' }}>
+                  <FiligranIcon
+                    icon={LogoFiligranIcon}
+                    size="small"
+                    style={{ color: theme.palette.primary.main }}
+                  />
+                </span>
+              ) : (
+                <GroupsOutlined color="disabled" />
+              )}
+            </Tooltip>
+          </Stack>
         </Stack>
 
         <Box sx={{ flexGrow: 1, overflow: 'hidden', width: '100%' }}>

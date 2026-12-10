@@ -11,9 +11,9 @@ import TextField from '../../../../components/TextField';
 import SelectFieldFds, { SelectItem } from '../../../../components/fields/SelectFieldFds';
 import { useFormatter } from '../../../../components/i18n';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
-import useHelper from '../../../../utils/hooks/useHelper';
 import type { Theme } from '../../../../components/Theme';
 import Button from '@common/button/Button';
+import Alert from '../../../../components/Alert';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import type { LocalStrategyFormQuery } from './__generated__/LocalStrategyFormQuery.graphql';
 import type { LocalAuthLockoutFinalAction, LocalStrategyFormMutation } from './__generated__/LocalStrategyFormMutation.graphql';
@@ -40,6 +40,7 @@ const localStrategyFormQuery = graphql`
       local_auth_lockout_final_action
       local_auth_lockout_window
       local_auth_lockout_duration
+      api_basic_auth_enabled
       platform_enterprise_edition {
         license_validated
       }
@@ -81,6 +82,7 @@ const localStrategyFormMutation = graphql`
         local_auth_lockout_final_action
         local_auth_lockout_window
         local_auth_lockout_duration
+        api_basic_auth_enabled
       }
     }
   }
@@ -131,9 +133,10 @@ const localStrategyValidation = (t_i18n: Translate) => Yup.object().shape({
   local_auth_lockout_max_attempts: lockoutNumberSchema(t_i18n, LOCKOUT_MAX_ATTEMPTS_LIMIT),
   local_auth_lockout_admin_max_attempts: lockoutNumberSchema(t_i18n, LOCKOUT_MAX_ATTEMPTS_LIMIT),
   local_auth_lockout_final_action: Yup.string().oneOf(LOCKOUT_FINAL_ACTIONS),
-  // A window of 0 disables it: failed login attempts are only reset by a successful login
+  // A window of 0 removes its time limit: failed login attempts are kept until a successful login or the end of a temporary lock
   local_auth_lockout_window: lockoutNumberSchema(t_i18n, LOCKOUT_WINDOW_LIMIT, 0),
   local_auth_lockout_duration: lockoutNumberSchema(t_i18n, LOCKOUT_DURATION_LIMIT),
+  api_basic_auth_enabled: Yup.boolean(),
 });
 
 interface LocalStrategyFormProps {
@@ -143,9 +146,6 @@ interface LocalStrategyFormProps {
 const LocalStrategyForm = ({ onCancel }: LocalStrategyFormProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
-  const { isFeatureEnable } = useHelper();
-  const isPasswordHistoryEnabled = isFeatureEnable('PASSWORD_HISTORY');
-  const isLockoutFeatureEnabled = isFeatureEnable('LOCAL_AUTH_LOCKOUT');
   const data = useLazyLoadQuery<LocalStrategyFormQuery>(localStrategyFormQuery, {});
   const settings = data.settings;
   const isConfigurationFromEnv = settings.is_authentication_by_env ?? false;
@@ -184,6 +184,8 @@ const LocalStrategyForm = ({ onCancel }: LocalStrategyFormProps) => {
     local_auth_lockout_final_action: settings.local_auth_lockout_final_action ?? 'temporary',
     local_auth_lockout_window: settings.local_auth_lockout_window ?? '',
     local_auth_lockout_duration: settings.local_auth_lockout_duration ?? '',
+    // The back end reads a missing value as enabled, the behavior of the platforms created before the setting
+    api_basic_auth_enabled: settings.api_basic_auth_enabled ?? true,
   };
 
   const handleSubmit = (
@@ -215,10 +217,10 @@ const LocalStrategyForm = ({ onCancel }: LocalStrategyFormProps) => {
           password_policy_min_lowercase: Number(values.password_policy_min_lowercase) || 0,
           password_policy_min_uppercase: Number(values.password_policy_min_uppercase) || 0,
           password_policy_validity_days: Number(values.password_policy_validity_days) || 0,
-          ...(isPasswordHistoryEnabled
-            ? { password_policy_history_count: Number(values.password_policy_history_count) || 0 }
-            : {}),
-          ...(isLockoutFeatureEnabled && lockoutInput),
+          password_policy_history_count: Number(values.password_policy_history_count) || 0,
+          ...lockoutInput,
+          // Sent only when the switch changed: a missing value means the admin never chose, which a later release relies on
+          ...(values.api_basic_auth_enabled !== initialValues.api_basic_auth_enabled && { api_basic_auth_enabled: values.api_basic_auth_enabled }),
         },
       },
       onCompleted: () => {
@@ -266,6 +268,14 @@ const LocalStrategyForm = ({ onCancel }: LocalStrategyFormProps) => {
               </Tooltip>
             )}
           </Box>
+          <Field
+            component={SwitchField}
+            type="checkbox"
+            name="api_basic_auth_enabled"
+            label={t_i18n('Allow API Basic authentication')}
+            helpertext={t_i18n('Basic authentication sends a password with every API request. Scripts and integrations should use API tokens instead.')}
+            containerstyle={{ marginTop: 20 }}
+          />
           <Typography variant="h4" gutterBottom style={{ marginBottom: 20, marginTop: 20 }}>
             {t_i18n('Local password policies')}
           </Typography>
@@ -340,82 +350,80 @@ const LocalStrategyForm = ({ onCancel }: LocalStrategyFormProps) => {
             label={`${t_i18n('Password validity duration in days')} (${t_i18n('0 equals unlimited')})`}
             fullWidth
           />
-          {isPasswordHistoryEnabled && (
-            <Field
-              component={TextField}
-              type="number"
-              variant="outlined"
-              className="mt-5"
-              name="password_policy_history_count"
-              label={`${t_i18n('Number of recent passwords that cannot be reused')} (${t_i18n('0 equals disabled')})`}
-              min={0}
-              max={PASSWORD_HISTORY_MAX_COUNT}
-              step={1}
-              fullWidth
-            />
-          )}
-          {isLockoutFeatureEnabled && (
+          <Field
+            component={TextField}
+            type="number"
+            variant="outlined"
+            className="mt-5"
+            name="password_policy_history_count"
+            label={`${t_i18n('Number of recent passwords that cannot be reused')} (${t_i18n('0 equals disabled')})`}
+            min={0}
+            max={PASSWORD_HISTORY_MAX_COUNT}
+            step={1}
+            fullWidth
+          />
+          <Typography variant="h4" gutterBottom style={{ marginBottom: 20, marginTop: 20 }}>
+            {t_i18n('Account lockout policy')}
+          </Typography>
+          <Field
+            component={SwitchField}
+            type="checkbox"
+            name="local_auth_lockout_enabled"
+            label={t_i18n('Lock accounts after repeated failed login attempts')}
+          />
+          {values.local_auth_lockout_enabled && (
             <>
-              <Typography variant="h4" gutterBottom style={{ marginBottom: 20, marginTop: 20 }}>
-                {t_i18n('Account lockout policy')}
-              </Typography>
+              {/* The built-in admin is the break-glass account: it is never locked, so it should be disabled once it is not needed */}
+              <div className="mt-5">
+                <Alert content={t_i18n('The built-in admin account is never locked: it is the account to unlock the other administrators. Once other administrators exist, disable it with APP__ADMIN__EXTERNALLY_MANAGED=true.')} />
+              </div>
               <Field
-                component={SwitchField}
-                type="checkbox"
-                name="local_auth_lockout_enabled"
-                label={t_i18n('Lock accounts after repeated failed login attempts')}
+                component={TextField}
+                type="number"
+                variant="outlined"
+                className="mt-5"
+                name="local_auth_lockout_max_attempts"
+                label={t_i18n('Maximum number of failed login attempts for users')}
+                fullWidth
               />
-              {values.local_auth_lockout_enabled && (
-                <>
-                  <Field
-                    component={TextField}
-                    type="number"
-                    variant="outlined"
-                    className="mt-5"
-                    name="local_auth_lockout_max_attempts"
-                    label={t_i18n('Maximum number of failed login attempts for users')}
-                    fullWidth
-                  />
-                  <Field
-                    component={TextField}
-                    type="number"
-                    variant="outlined"
-                    className="mt-5"
-                    name="local_auth_lockout_admin_max_attempts"
-                    label={t_i18n('Maximum number of failed login attempts for administrators')}
-                    fullWidth
-                  />
-                  <Field
-                    component={SelectFieldFds}
-                    className="mt-5"
-                    name="local_auth_lockout_final_action"
-                    label={t_i18n('Action when the maximum number of failed login attempts is reached')}
-                    fullWidth
-                  >
-                    <SelectItem value="temporary">{t_i18n('Lock for the temporary lock duration')}</SelectItem>
-                    <SelectItem value="permanent">{t_i18n('Lock until an administrator unlocks the account')}</SelectItem>
-                  </Field>
-                  <Field
-                    component={TextField}
-                    type="number"
-                    variant="outlined"
-                    className="mt-5"
-                    name="local_auth_lockout_window"
-                    label={`${t_i18n('Failed login attempts counter reset after (minutes)')} (${t_i18n('0 = only reset by a successful login')})`}
-                    fullWidth
-                  />
-                  {values.local_auth_lockout_final_action === 'temporary' && (
-                    <Field
-                      component={TextField}
-                      type="number"
-                      variant="outlined"
-                      className="mt-5"
-                      name="local_auth_lockout_duration"
-                      label={t_i18n('Temporary lock duration (minutes)')}
-                      fullWidth
-                    />
-                  )}
-                </>
+              <Field
+                component={TextField}
+                type="number"
+                variant="outlined"
+                className="mt-5"
+                name="local_auth_lockout_admin_max_attempts"
+                label={t_i18n('Maximum number of failed login attempts for administrators')}
+                fullWidth
+              />
+              <Field
+                component={SelectFieldFds}
+                className="mt-5"
+                name="local_auth_lockout_final_action"
+                label={t_i18n('Action when the maximum number of failed login attempts is reached')}
+                fullWidth
+              >
+                <SelectItem value="temporary">{t_i18n('Lock for the temporary lock duration')}</SelectItem>
+                <SelectItem value="permanent">{t_i18n('Lock until an administrator unlocks the account')}</SelectItem>
+              </Field>
+              <Field
+                component={TextField}
+                type="number"
+                variant="outlined"
+                className="mt-5"
+                name="local_auth_lockout_window"
+                label={`${t_i18n('Failed login attempts counter reset after (minutes)')} (${t_i18n('0 = no time limit')})`}
+                fullWidth
+              />
+              {values.local_auth_lockout_final_action === 'temporary' && (
+                <Field
+                  component={TextField}
+                  type="number"
+                  variant="outlined"
+                  className="mt-5"
+                  name="local_auth_lockout_duration"
+                  label={t_i18n('Temporary lock duration (minutes)')}
+                  fullWidth
+                />
               )}
             </>
           )}

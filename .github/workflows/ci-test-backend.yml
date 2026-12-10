@@ -25,6 +25,7 @@ jobs:
     # Elasticsearch 8 keeps the plain name: it is a required status check on master
     name: ${{ matrix.engine == 'elasticsearch8' && 'Integration tests' || matrix.engine == 'elasticsearch9' && 'Integration tests (Elasticsearch 9)' || 'Integration tests (OpenSearch)' }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     strategy:
       # A failure on one search engine must not cancel the run on the others
       fail-fast: false
@@ -86,13 +87,10 @@ jobs:
          docker network create runner-docker-network
          docker compose  --profile "backend" --profile "ci-test-api-sync" up -d
 
-    - name: Wait for OpenCTI sync instances to start
-      run: |
-          set -eux
-          ./scripts/ci/wait-for-url-200.sh http://localhost:4100/health?health_access_key=cihealthkey 300 10
-          ./scripts/ci/wait-for-url-200.sh http://localhost:4200/health?health_access_key=cihealthkey 180 10
-          ./scripts/ci/wait-for-url-200.sh http://localhost:4300/health?health_access_key=cihealthkey 180 10
-          ./scripts/ci/wait-for-url-200.sh http://localhost:4400/health?health_access_key=cihealthkey 180 10
+    # The sync instances keep booting while the first test files run: only the sync tests use them,
+    # and each of these tests waits for its own instance (see waitForRemotePlatform in tests/11-sync/sync-utils.js)
+    - name: Wait for the backend services to start
+      run: ./scripts/ci/wait-for-backends.sh
 
     - name: Start backend test (aka yarn test:ci-integration-sync)
       run: |
@@ -127,7 +125,7 @@ jobs:
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
-        flags: opencti-graphql
+        flags: opencti-graphql-integration
         fail_ci_if_error: false
         override_branch: ${{ github.head_ref || github.ref_name }}
         override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -191,6 +189,7 @@ jobs:
     # Elasticsearch 8 keeps the plain name: it is a required status check on master
     name: ${{ matrix.engine == 'elasticsearch8' && 'Rules and Taxii tests' || matrix.engine == 'elasticsearch9' && 'Rules and Taxii tests (Elasticsearch 9)' || 'Rules and Taxii tests (OpenSearch)' }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     strategy:
       # A failure on one search engine must not cancel the run on the others
       fail-fast: false
@@ -243,7 +242,9 @@ jobs:
          printf "\nAPP__ENTERPRISE_EDITION_LICENSE=\"%s\"" "$EE_LICENSE" >> ci-common.env
          docker network create runner-docker-network
          docker compose --profile "backend" --profile "ci-test-rules" up -d
-         ./wait-for-url-200.sh http://localhost:9200/_cluster/health?wait_for_status=yellow  120 2
+
+    - name: Wait for the backend services to start
+      run: ./scripts/ci/wait-for-backends.sh
 
     - name: Start rules test and others (aka yarn test:ci-rules-and-others)
       run: |
@@ -274,7 +275,7 @@ jobs:
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
-        flags: opencti-graphql
+        flags: opencti-graphql-rules
         fail_ci_if_error: false
         override_branch: ${{ github.head_ref || github.ref_name }}
         override_commit: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -302,6 +303,7 @@ jobs:
   run-opencti-backend-unit-test:
     name: Unit tests
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
 
     steps:
     - name: OpenCTI checkout
@@ -363,7 +365,7 @@ jobs:
       with:
         token: ${{ secrets.CODECOV_TOKEN }}
         files: ${{ github.workspace }}/opencti-platform/opencti-graphql/coverage/coverage-final.json
-        flags: opencti-graphql
+        flags: opencti-graphql-unit
         fail_ci_if_error: false
         override_branch: ${{ github.head_ref || github.ref_name }}
         override_commit: ${{ github.event.pull_request.head.sha || github.sha }}

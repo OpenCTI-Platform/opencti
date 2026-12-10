@@ -5,7 +5,10 @@ import uuid
 
 from stix2.canonicalization.Canonicalize import canonicalize
 
-from pycti.utils.opencti_stix2_utils import build_custom_field_values_input
+from pycti.utils.opencti_stix2_utils import (
+    build_custom_field_values_input,
+    query_to_stix,
+)
 
 
 class StixCoreRelationship:
@@ -698,6 +701,24 @@ class StixCoreRelationship:
         else:
             self.opencti.app_logger.error("Missing parameters: id or from_id and to_id")
             return None
+
+    def to_stix(self, **kwargs):
+        """Get the STIX representation of a stix_core_relationship from the backend.
+
+        :param id: the id of the stix_core_relationship
+        :type id: str
+        :param version: the STIX version (``stix_2_0`` or ``stix_2_1``),
+            defaults to the backend default (``stix_2_1``)
+        :type version: str
+        :return: STIX object, or ``None`` if not found
+        :rtype: dict or None
+        """
+        return query_to_stix(
+            self.opencti,
+            "stixCoreRelationship",
+            kwargs.get("id"),
+            kwargs.get("version"),
+        )
 
     def create(self, **kwargs):
         """Create a stix_core_relationship object.
@@ -1424,9 +1445,14 @@ class StixCoreRelationship:
                     )
                 )
 
-            raw_coverages = (
-                stix_relation["coverage"] if "coverage" in stix_relation else []
-            )
+            # Scores of a has-covered: x_opencti_coverage (platform export),
+            # coverage kept for compatibility with older bundles and platforms
+            if "x_opencti_coverage" in stix_relation:
+                raw_coverages = stix_relation["x_opencti_coverage"]
+            elif "coverage" in stix_relation:
+                raw_coverages = stix_relation["coverage"]
+            else:
+                raw_coverages = []
             external_uri = (
                 stix_relation["external_uri"]
                 if "external_uri" in stix_relation

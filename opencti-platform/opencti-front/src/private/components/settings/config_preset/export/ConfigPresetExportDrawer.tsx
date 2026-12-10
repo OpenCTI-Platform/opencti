@@ -1,7 +1,7 @@
 import React, { FunctionComponent, Suspense, useCallback, useEffect, useState } from 'react';
 import { graphql, PreloadedQuery, useQueryLoader, usePreloadedQuery } from 'react-relay';
 import { Input, Text } from '@filigran/design-system';
-import { DownloadOutlined } from '@mui/icons-material';
+import { FileDownloadOutlined } from '@mui/icons-material';
 import Divider from '@mui/material/Divider';
 import { useTheme } from '@mui/material/styles';
 import Button from '@common/button/Button';
@@ -76,6 +76,8 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
   const [bundleName, setBundleName] = useState('');
   // The type whose items are managed in the sub-view, when it has more items than its first page
   const [managedTypeKey, setManagedTypeKey] = useState<string | null>(null);
+  // The groups the user opened stay open when the sub-view is closed
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const forced = getConfigPresetForcedItems(types, selection);
   const managedType = types.find((type) => type.key === managedTypeKey);
   const [commitExport, exporting] = useApiMutation<ConfigPresetExportDrawerMutation>(configPresetExportDrawerMutation);
@@ -115,6 +117,8 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
           forced={forced}
           onSelectionChange={setSelection}
           onManageType={setManagedTypeKey}
+          expandedGroups={expandedGroups}
+          onExpandedGroupsChange={setExpandedGroups}
           lockedTitle="Activate the Enterprise Edition to export this item"
         />
         <Input
@@ -129,7 +133,7 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
         <Button variant="secondary" onClick={onClose}>
           {t_i18n('Cancel')}
         </Button>
-        <Button startIcon={<DownloadOutlined />} onClick={handleExport} loading={exporting} disabled={exporting || selections.length === 0}>
+        <Button startIcon={<FileDownloadOutlined />} onClick={handleExport} loading={exporting} disabled={exporting || selections.length === 0}>
           {t_i18n('Export Platform Bundle')}
         </Button>
       </div>

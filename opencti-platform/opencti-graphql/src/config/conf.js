@@ -24,11 +24,13 @@ import {
 } from '../schema/general';
 import { STIX_SIGHTING_RELATIONSHIP } from '../schema/stixSightingRelationship';
 import pjson from '../../package.json';
+import { platformBuildVersion, stringListConf } from './conf-utils';
 import { ENTITY_TYPE_DECAY_RULE } from '../modules/decayRule/decayRule-types';
 import { ENTITY_TYPE_DECAY_EXCLUSION_RULE } from '../modules/decayRule/exclusions/decayExclusionRule-types';
 import { ENTITY_TYPE_INGESTION_DEDUPLICATION_RULE } from '../modules/ingestionDeduplication/ingestionDeduplicationRule-types';
 import { ENTITY_TYPE_NOTIFICATION, ENTITY_TYPE_TRIGGER, NOTIFICATION_NUMBER } from '../modules/notification/notification-types';
 import { ENTITY_TYPE_VOCABULARY } from '../modules/vocabulary/vocabulary-types';
+import { prettyConsoleFormat } from './log-console-format';
 import { ENTITY_TYPE_ENTITY_SETTING } from '../modules/entitySetting/entitySetting-types';
 import { ENTITY_TYPE_MANAGER_CONFIGURATION } from '../modules/managerConfiguration/managerConfiguration-types';
 import { ENTITY_TYPE_WORKSPACE } from '../modules/workspace/workspace-types';
@@ -62,6 +64,8 @@ const LINUX_CERTFILES = [
 const DEFAULT_ENV = 'production';
 export const OPENCTI_SESSION = 'opencti_session';
 export const PLATFORM_VERSION = pjson.version;
+// The version reported to XTM One: PLATFORM_VERSION, with -dev.<sha7> on a rolling build (see platformBuildVersion)
+export const PLATFORM_BUILD_VERSION = platformBuildVersion(PLATFORM_VERSION, process.env.OPENCTI_BUILD_COMMIT);
 const LOG_APP = 'APP';
 const LOG_AUDIT = 'AUDIT';
 
@@ -126,6 +130,13 @@ nconf.file('default', resolveEnvFile('default'));
 // Disabled by default for now, it will be enabled by default in an upcoming version.
 export const TLS_REJECT_UNAUTHORIZED = booleanConf('tls:reject_unauthorized', false);
 
+// Outbound requests to internal networks (loopback, private, link-local...) for the destinations configured by users:
+// ingestion feeds, webhooks and synchronizers. Allowed and logged by default for now,
+// they will be blocked by default in an upcoming version.
+export const OUTBOUND_BLOCK_INTERNAL_DESTINATIONS = booleanConf('outbound_requests:block_internal_destinations', false);
+// Internal destinations still allowed when they are blocked: CIDR ranges, IP addresses and host names.
+export const OUTBOUND_ALLOW_LIST = stringListConf('outbound_requests:allow_list');
+
 // Setup SSO/SAML auth_payload_body_size
 // Default limit is '100kb' based on https://expressjs.com/en/resources/middleware/body-parser.html
 export const AUTH_PAYLOAD_BODY_SIZE = nconf.get('app:auth_payload_body_size') ?? null;
@@ -134,6 +145,12 @@ export const AUTH_PAYLOAD_BODY_SIZE = nconf.get('app:auth_payload_body_size') ??
 const appLogLevel = nconf.get('app:app_logs:logs_level');
 const appLogFileTransport = booleanConf('app:app_logs:logs_files', true);
 const appLogConsoleTransport = booleanConf('app:app_logs:logs_console', true);
+// Console logs default to JSON for log collectors, and to a human-readable format for a developer watching a terminal
+const defaultConsoleFormat = DEV_MODE && (process.stdout.isTTY || process.env.WATCH_STDOUT_IS_TTY === 'true') ? 'pretty' : 'json';
+const createConsoleTransport = (formatKey) => {
+  const consoleFormat = nconf.get(formatKey) ?? defaultConsoleFormat;
+  return new winston.transports.Console(consoleFormat === 'pretty' ? { format: prettyConsoleFormat } : {});
+};
 export const appLogLevelMaxDepthSize = nconf.get('app:app_logs:control:max_depth_size') ?? 10;
 export const appLogLevelMaxDepthKeys = nconf.get('app:app_logs:control:max_depth_keys') ?? 100;
 export const appLogLevelMaxArraySize = nconf.get('app:app_logs:control:max_array_size') ?? 50;
@@ -232,7 +249,7 @@ if (appLogFileTransport) {
   );
 }
 if (appLogConsoleTransport) {
-  appLogTransports.push(new winston.transports.Console());
+  appLogTransports.push(createConsoleTransport('app:app_logs:logs_console_format'));
 }
 
 const migrationLogger = winston.createLogger({
@@ -273,7 +290,7 @@ if (auditLogFileTransport) {
   );
 }
 if (auditLogConsoleTransport) {
-  auditLogTransports.push(new winston.transports.Console());
+  auditLogTransports.push(createConsoleTransport('app:audit_logs:logs_console_format'));
 }
 const auditLogger = winston.createLogger({
   level: 'info',
@@ -324,9 +341,9 @@ export const logS3Debug = {
 };
 
 export const logMigration = {
-  info: (message) => migrationLogger.log('info', message),
-  warn: (message) => migrationLogger.log('warn', message),
-  error: (message) => migrationLogger.log('error', message),
+  info: (message) => migrationLogger.log('info', message, { version: PLATFORM_VERSION }),
+  warn: (message) => migrationLogger.log('warn', message, { version: PLATFORM_VERSION }),
+  error: (message) => migrationLogger.log('error', message, { version: PLATFORM_VERSION }),
 };
 
 export const logApp = {
@@ -555,6 +572,8 @@ export const ENABLED_DEMO_MODE = booleanConf('demo_mode', false);
 export const PLAYGROUND_INTROSPECTION_DISABLED = DEV_MODE ? false : (!ENABLED_UI || booleanConf('app:graphql:playground:force_disabled_introspection', true));
 export const PLAYGROUND_ENABLED = ENABLED_UI && booleanConf('app:graphql:playground:enabled', !GRAPHQL_SECURE_BY_DEFAULT);
 export const GRAPHQL_ARMOR_DISABLED = booleanConf('app:graphql:armor_protection:disabled', !GRAPHQL_SECURE_BY_DEFAULT);
+// Apollo CSRF prevention, on the HTTP endpoint only (not the WebSocket endpoint)
+export const GRAPHQL_CSRF_PREVENTION_ENABLED = booleanConf('app:graphql:csrf_prevention:enabled', GRAPHQL_SECURE_BY_DEFAULT);
 
 // Default activated managers
 export const ENABLED_TRACING = booleanConf('app:telemetry:tracing:enabled', false);
@@ -568,6 +587,7 @@ export const ENABLED_FILE_INDEX_MANAGER = booleanConf('file_index_manager:enable
 export const ENABLED_EXPIRED_MANAGER = booleanConf('expiration_scheduler:enabled', false);
 export const ENABLED_TASK_SCHEDULER = booleanConf('task_scheduler:enabled', false);
 export const ENABLED_SYNC_MANAGER = booleanConf('sync_manager:enabled', false);
+export const ENABLED_SYNC_MANAGER_FILE_REFERENCE_MODE = booleanConf('sync_manager:file_reference_mode_enabled', false);
 export const ENABLED_INGESTION_MANAGER = booleanConf('ingestion_manager:enabled', false);
 export const ENABLED_RULE_ENGINE = booleanConf('rule_engine:enabled', false);
 export const ENABLED_HISTORY_MANAGER = booleanConf('history_manager:enabled', false);
@@ -612,24 +632,11 @@ export const ENABLED_FEATURE_FLAGS = nconf.get('app:enabled_dev_features') ?? []
 export const FEATURE_FLAG_ALL = '*';
 export const isFeatureEnabled = (feature) => ENABLED_FEATURE_FLAGS.includes(FEATURE_FLAG_ALL) || ENABLED_FEATURE_FLAGS.includes(feature);
 
-// Password history feature flag (use isFeatureEnabled(PASSWORD_HISTORY_FEATURE_FLAG) to check activation).
-// When disabled, local passwords can be reused as before and no password history is recorded.
-export const PASSWORD_HISTORY_FEATURE_FLAG = 'PASSWORD_HISTORY';
-
-// Local authentication lockout policy feature flag (use isFeatureEnabled(LOCAL_AUTH_LOCKOUT_FEATURE_FLAG) to check activation)
-export const LOCAL_AUTH_LOCKOUT_FEATURE_FLAG = 'LOCAL_AUTH_LOCKOUT';
-
-// Extended workflow engine/UI feature flag (use isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) to
-// check activation). When disabled, only DraftWorkspace uses the workflow engine and UI; other
-// entity types with a published WorkflowDefinition behave as before this change.
-export const ENTITIES_WORKFLOW_FEATURE_FLAG = 'ENTITIES_WORKFLOW';
-
 // Connector versions decoupled from the platform version (use isFeatureEnabled(DECOUPLING_VERSIONS_FEATURE_FLAG)
 // to check activation): remote catalog synchronization and connector update detection.
 export const DECOUPLING_VERSIONS_FEATURE_FLAG = 'DECOUPLING_VERSIONS';
 
-// Ingestion health of connectors, computed by the ingestion health manager
-// (use isFeatureEnabled(INGESTION_HEALTH_FEATURE_FLAG) to check activation)
+// Ingestion health monitoring parts that are still under FF
 export const INGESTION_HEALTH_FEATURE_FLAG = 'INGESTION_HEALTH';
 
 // Configuration presets: export of platform configuration bundles (use isFeatureEnabled(CONFIG_PRESET_FEATURE_FLAG)
@@ -639,6 +646,15 @@ export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 // Skip the import of entities unchanged since the last import by the same user
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
+
+// XTM counterparts: the XTM emblem, its surface and the list-row marks, and every counterpart call to another product
+// (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
+export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
+
+// Asynchronous translog durability of the platform indices (use isFeatureEnabled(ES_TRANSLOG_ASYNC_FEATURE_FLAG)
+// to check activation): asks for 'async' instead of the Elasticsearch default 'request', which the platform
+// keeps otherwise. Elasticsearch only.
+export const ES_TRANSLOG_ASYNC_FEATURE_FLAG = 'ES_TRANSLOG_ASYNC';
 
 export const REDIS_PREFIX = nconf.get('redis:namespace') ? `${nconf.get('redis:namespace')}:` : '';
 export const TOPIC_PREFIX = `${REDIS_PREFIX}_OPENCTI_DATA_`;

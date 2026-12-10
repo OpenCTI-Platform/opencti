@@ -1,8 +1,8 @@
 import React from 'react';
+import { useTheme } from '@mui/material/styles';
 import { graphql } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
 import { useFormatter } from '../../../../components/i18n';
-import { useTheme } from '@mui/material/styles';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { Field, FieldArray, Form, Formik, FormikConfig } from 'formik';
 import { handleErrorInForm } from '../../../../relay/environment';
@@ -20,10 +20,9 @@ import SwitchField from '../../../../components/fields/SwitchField';
 import { fieldSpacingContainerStyle } from '../../../../utils/field';
 import FormButtonContainer from '@common/form/FormButtonContainer';
 import Button from '@common/button/Button';
-import Filters from '@components/common/lists/Filters';
 import { useDecayFilterKeys } from './utils/enabledFilters';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 
 const decayRuleCreationFormAddMutation = graphql`
   mutation DecayRuleCreationFormAddMutation($input: DecayRuleAddInput!) {
@@ -128,24 +127,13 @@ const DecayRuleCreationForm = ({ updater, onReset, onCompleted }: DecayRuleCreat
             rows={2}
             style={{ marginTop: 20 }}
           />
-          <Box sx={{
-            paddingTop: '30px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: theme.spacing(1),
-            marginBottom: theme.spacing(1),
-          }}
-          >
-            <Filters
-              availableFilterKeys={decayFilterKeys}
-              helpers={filterHelpers}
-              searchContext={{ entityTypes: ['Indicator'] }}
-            />
-          </Box>
-          <FilterIconButton
+          <FiltersWithIconButton
             filters={filters}
             helpers={filterHelpers}
+            availableFilterKeys={decayFilterKeys}
+            entityTypes={['Indicator']}
             searchContext={{ entityTypes: ['Indicator'] }}
+            sx={{ paddingTop: '30px' }}
           />
           <Field
             component={TextField}
@@ -188,7 +176,7 @@ const DecayRuleCreationForm = ({ updater, onReset, onCompleted }: DecayRuleCreat
                 </Typography>
                 {values.decay_points && values.decay_points.length > 0 && (
                   values.decay_points.map((decay_point, index) => (
-                    <div key={index} style={{ display: 'flex' }}>
+                    <div key={index} style={{ display: 'flex', alignItems: 'center', marginTop: theme.spacing(1) }}>
                       <div style={{ flex: 1 }}>
                         <Field
                           component={TextField}
@@ -198,7 +186,7 @@ const DecayRuleCreationForm = ({ updater, onReset, onCompleted }: DecayRuleCreat
                           fullWidth
                         />
                       </div>
-                      <div style={{ marginLeft: 10 }}>
+                      <div style={{ display: 'flex', marginLeft: 10 }}>
                         <Tooltip title={t_i18n('Remove this reaction point')}>
                           <IconButton
                             color="primary"

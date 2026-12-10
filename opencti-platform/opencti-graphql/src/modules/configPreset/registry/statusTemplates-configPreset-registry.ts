@@ -49,6 +49,7 @@ const statusTemplatesImporter: ConfigPresetImporter = {
 // the same), paged and searched through the status domain. A template has no copy, an import overwrites.
 export const statusTemplatesFamily: ConfigPresetFamilyDefinition = {
   importer: statusTemplatesImporter,
+  importPaged: true,
   id: STATUS_TEMPLATES_FAMILY_ID,
   label: 'Status templates',
   description: 'Status templates and their colors',
