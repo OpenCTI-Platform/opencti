@@ -117,14 +117,13 @@ test.describe('Force password change - navigation blocking', { tag: ['@ce', '@gr
     // Wait for force password change form to appear (session is now created)
     await expect(page.getByLabel('New password')).toBeVisible({ timeout: 30000 });
 
-    // Navigate directly to a private route — since session exists but password is expired,
-    // Root.tsx should redirect to change-password
+    // Navigate directly to a private route: the forced password change form is shown instead
     await page.goto('/dashboard/settings');
-    await expect(page).toHaveURL(new RegExp(CHANGE_PASSWORD_PATH));
+    await expect(page.getByLabel('New password')).toBeVisible({ timeout: 30000 });
 
     // Try another route
     await page.goto('/dashboard/analyses');
-    await expect(page).toHaveURL(new RegExp(CHANGE_PASSWORD_PATH));
+    await expect(page.getByLabel('New password')).toBeVisible({ timeout: 30000 });
   });
 
   test('should NOT redirect when password_valid_until is in the future', async ({ page, request }) => {
