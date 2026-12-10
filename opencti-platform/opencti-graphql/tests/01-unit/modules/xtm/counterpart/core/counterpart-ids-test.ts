@@ -12,7 +12,6 @@ vi.mock(import('../../../../../../src/config/conf'), async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
-    isFeatureEnabled: (flag: string) => flag === 'XTM_COUNTERPARTS',
     default: { ...actual.default, get: (key: string) => mocks.settings[key] },
     logApp: { ...actual.logApp, warn: vi.fn() },
   } as any;

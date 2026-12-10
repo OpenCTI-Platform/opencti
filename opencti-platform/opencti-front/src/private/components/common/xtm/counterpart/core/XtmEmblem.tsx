@@ -20,7 +20,6 @@ import { XTMONE_PRODUCT, type XtmProduct } from './xtmProducts';
 // - not connected: a "Connect X" entry for a user who can configure the platform, nothing else;
 // - not supported (the product has no lookup for this object, or answers 404): the product is left out;
 // - nothing at all to show (no product connected and the user cannot connect one): no emblem.
-// Everything sits behind the dedicated feature flag XTM_COUNTERPARTS (off by default).
 
 // Design system inks, the same in the three products.
 export const EMBLEM_FOUND = 'var(--color-filigran-ia-primary)';

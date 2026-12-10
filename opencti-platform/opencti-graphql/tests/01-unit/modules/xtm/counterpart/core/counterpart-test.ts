@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ warn: vi.fn(), flagOn: true }));
+const mocks = vi.hoisted(() => ({ warn: vi.fn() }));
 
 vi.mock('../../../../../../src/config/conf', () => ({
-  isFeatureEnabled: (flag: string) => flag === 'XTM_COUNTERPARTS' && mocks.flagOn !== false,
-  XTM_COUNTERPARTS_FEATURE_FLAG: 'XTM_COUNTERPARTS',
   default: { get: () => undefined },
   logApp: { info: vi.fn(), error: vi.fn(), warn: mocks.warn, debug: vi.fn() },
 }));
@@ -30,8 +28,6 @@ import {
   resolveCounterpartsOfSources,
   registerCounterpartProvider,
   xtmConnections,
-  findXtmConnections,
-  findXtmCounterpartsByIds,
   type XtmCounterpart,
 } from '../../../../../../src/modules/xtm/counterpart/core/counterpart-domain';
 
@@ -43,20 +39,6 @@ describe('counterpartsOfAnswer: object_url becomes an href', () => {
       { object_key: 'c', object_id: '3', object_type: 'asset', object_url: '/relative/c' },
     ]);
     expect(answer.map((c) => c.key)).toEqual(['a']);
-  });
-});
-
-describe('XTM counterparts: dedicated feature flag XTM_COUNTERPARTS', () => {
-  it('answers no connection and no counterpart while the flag is off', async () => {
-    mocks.flagOn = false;
-    try {
-      const context = {} as never;
-      const user = { id: 'alice', user_email: 'alice@example.com' } as never;
-      expect(await findXtmConnections(context, user)).toEqual([]);
-      expect(await findXtmCounterpartsByIds(context, user, ['id-1'])).toEqual([]);
-    } finally {
-      mocks.flagOn = true;
-    }
   });
 });
 
