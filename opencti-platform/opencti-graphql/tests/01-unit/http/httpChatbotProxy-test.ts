@@ -175,6 +175,7 @@ import {
   getChatbotQuota,
   getChatbotSessions,
   getLegacyChatbotProxy,
+  postAgentMessage,
   postAgentMessageStream,
   postChatbotArtifactDownload,
   postChatbotMessage,
@@ -2127,6 +2128,9 @@ describe('httpChatbotProxy: cross-origin header of the chat streams', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     setupAuthenticatedContext();
+    mockRedisGetXtmAgentResponse.mockResolvedValue(null);
+    mockRedisSetXtmAgentResponse.mockResolvedValue(undefined);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined);
     res = buildRes();
   });
 
@@ -2137,7 +2141,7 @@ describe('httpChatbotProxy: cross-origin header of the chat streams', () => {
   it('should not let other origins read the chat stream', async () => {
     // Given
     const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
-    mockPost.mockResolvedValue({ data: fakeStream, headers: {} });
+    mockPost.mockResolvedValue({ data: fakeStream, headers: { 'access-control-allow-origin': '*' } });
     const req = buildReq({ content: 'hello' });
     (req as any).on = vi.fn();
 
@@ -2147,6 +2151,7 @@ describe('httpChatbotProxy: cross-origin header of the chat streams', () => {
     // Then
     expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
     expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
     expect(fakeStream.pipe).toHaveBeenCalledWith(res);
   });
 
@@ -2165,5 +2170,36 @@ describe('httpChatbotProxy: cross-origin header of the chat streams', () => {
     expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
     expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
     expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should not let other origins read the agent stream', async () => {
+    // Given
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({ data: fakeStream, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ agent_slug: 'test-agent', content: 'hello' });
+    (req as any).on = vi.fn();
+
+    // When
+    await postAgentMessageStream(req, res);
+
+    // Then
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should not let other origins read the agent answer', async () => {
+    // Given
+    mockPost.mockResolvedValue({ data: { content: 'hi' }, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ agent_slug: 'test-agent', content: 'hello' });
+
+    // When
+    await postAgentMessage(req, res);
+
+    // Then
+    expect(res.json).toHaveBeenCalledWith({ content: 'hi', status: 'success' });
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
   });
 });
