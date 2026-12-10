@@ -11,6 +11,7 @@ import { ABSTRACT_STIX_CORE_OBJECT } from '../../../src/schema/general';
 import {
   ENTITY_TYPE_ATTACK_PATTERN,
   ENTITY_TYPE_CAMPAIGN,
+  ENTITY_TYPE_CONTAINER_NOTE,
   ENTITY_TYPE_INTRUSION_SET,
   ENTITY_TYPE_LOCATION_CITY,
   ENTITY_TYPE_LOCATION_COUNTRY,
@@ -39,8 +40,11 @@ const inferred = (relationshipType: string, fromId: string, toId: string) => {
   return fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, relationshipType, { fromId, toId, indices: [READ_INDEX_INFERRED_RELATIONSHIPS] });
 };
 const loadRule = async (id: string) => await getRule(testContext, ADMIN_USER, id) as RuleRuntime;
-const changeType = (id: string, fromType: string, toType: string, rule: RuleRuntime) => {
-  return changeEntityType(testContext, ADMIN_USER, id, { fromType, toType }, undefined, { rules: [rule] });
+const changeType = async (id: string, fromType: string, toType: string, rule: RuleRuntime) => {
+  const result = await changeEntityType(testContext, ADMIN_USER, id, { fromType, toType }, undefined, { rules: [rule] });
+  // Values the new type has no field for go to a note, deleted with the rest
+  if (result.noteId) createdIds.push({ id: result.noteId, type: ENTITY_TYPE_CONTAINER_NOTE });
+  return result;
 };
 
 // Rules are passed to the engine and applied directly, without activating them platform-wide
