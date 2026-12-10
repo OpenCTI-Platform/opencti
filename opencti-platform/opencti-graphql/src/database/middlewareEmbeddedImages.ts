@@ -2,7 +2,7 @@ import { Readable } from 'node:stream';
 import mime from 'mime-types';
 import { logApp } from '../config/conf';
 import { FunctionalError } from '../config/errors';
-import { uploadToStorage } from './file-storage';
+import { loadFile, uploadToStorage } from './file-storage';
 import { getFileContent } from './raw-file-storage';
 import { getDraftContext } from '../utils/draftContext';
 import { getDraftFilePrefix } from './draft-utils';
@@ -366,6 +366,10 @@ const resolveEmbeddedImageDataUriForExport = async (
   mimeType: string,
   fetchAttempts: number,
 ): Promise<string | null> => {
+  const { user } = context;
+  if (!user) {
+    return null;
+  }
   const draftContext = getDraftContext(context);
   const draftPrefix = draftContext ? getDraftFilePrefix(draftContext) : null;
   const candidatePaths = [storagePath];
@@ -375,6 +379,11 @@ const resolveEmbeddedImageDataUriForExport = async (
 
   for (let pathIndex = 0; pathIndex < candidatePaths.length; pathIndex += 1) {
     const candidatePath = candidatePaths[pathIndex];
+    // Only inline files the user is allowed to read
+    const readableFile = await loadFile(context, user, candidatePath, { dontThrow: true });
+    if (!readableFile) {
+      continue;
+    }
     for (let attempt = 1; attempt <= fetchAttempts; attempt += 1) {
       let fetchError: unknown;
       try {

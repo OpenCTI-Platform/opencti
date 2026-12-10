@@ -7,7 +7,7 @@ import {
   rewriteMarkdownPatchUpdatesForExport,
   rewriteTempImageTokensInDescriptions,
 } from '../../../src/database/middlewareEmbeddedImages';
-import { uploadToStorage } from '../../../src/database/file-storage';
+import { loadFile, uploadToStorage } from '../../../src/database/file-storage';
 import { getFileContent } from '../../../src/database/raw-file-storage';
 import { getDraftContext } from '../../../src/utils/draftContext';
 import { getDraftFilePrefix } from '../../../src/database/draft-utils';
@@ -15,6 +15,7 @@ import { wait } from '../../../src/database/utils';
 
 vi.mock('../../../src/database/file-storage', () => ({
   uploadToStorage: vi.fn(),
+  loadFile: vi.fn(),
 }));
 
 vi.mock('../../../src/database/raw-file-storage', () => ({
@@ -87,8 +88,11 @@ describe('middlewareEmbeddedImages temp-token helpers', () => {
 });
 
 describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
+  const userContext = { user: { id: 'user-1' } } as any;
+
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(loadFile).mockResolvedValue({ id: 'file-1' } as any);
     vi.mocked(getDraftContext).mockReturnValue(undefined);
     vi.mocked(getDraftFilePrefix).mockReturnValue('draft/d-1/');
   });
@@ -189,7 +193,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     };
 
     const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
-      {} as any,
+      userContext,
       payload,
       { entityType: 'Report', entityId: 'r-3' },
     );
@@ -216,7 +220,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     ] as any[];
 
     const rewritten = await rewriteMarkdownPatchUpdatesForExport(
-      {} as any,
+      userContext,
       updates as any,
       { entityType: 'Report', entityId: 'r-4' },
     );
@@ -234,7 +238,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     };
 
     const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
-      {} as any,
+      userContext,
       payload,
       { entityType: 'Report', entityId: 'r1' },
     );
@@ -251,7 +255,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     };
 
     const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
-      {} as any,
+      userContext,
       payload,
       { entityType: 'Report', entityId: 'r1' },
     );
@@ -264,7 +268,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
 
     const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
-      {} as any,
+      userContext,
       { description: '![x](embedded/Report/r1/own.png)' },
       { entityType: 'Report', entityId: 'r1' },
     );
@@ -285,13 +289,79 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     ] as any[];
 
     const rewritten = await rewriteMarkdownPatchUpdatesForExport(
-      {} as any,
+      userContext,
       updates as any,
       { entityType: 'Report', entityId: 'r1' },
     );
 
     expect(rewritten[0].value[0]).toBe('![x](embedded/Report/other-id/other.png)');
     expect(getFileContent).not.toHaveBeenCalled();
+  });
+
+  it('should check read access on the entity file path before reading its content', async () => {
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      userContext,
+      { description: '![x](embedded/Report/r1/own.png)' },
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(loadFile).toHaveBeenCalledWith(userContext, userContext.user, 'embedded/Report/r1/own.png', { dontThrow: true });
+    expect(rewritten.description).toContain('data:image/png;base64,Zm9v');
+    expect(getFileContent).toHaveBeenCalledTimes(1);
+  });
+
+  it('should keep the original URI and skip the file read when the file is not readable by the user', async () => {
+    vi.mocked(loadFile).mockResolvedValue(undefined);
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const payload = { description: '![x](embedded/Report/r1/own.png)' };
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      userContext,
+      payload,
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(rewritten.description).toBe(payload.description);
+    expect(loadFile).toHaveBeenCalledTimes(1);
+    expect(getFileContent).not.toHaveBeenCalled();
+  });
+
+  it('should keep the original URI and skip the file read when the context has no user', async () => {
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const payload = { description: '![x](embedded/Report/r1/own.png)' };
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      {} as any,
+      payload,
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(rewritten.description).toBe(payload.description);
+    expect(loadFile).not.toHaveBeenCalled();
+    expect(getFileContent).not.toHaveBeenCalled();
+  });
+
+  it('should check read access on the draft-prefixed candidate when the raw path is not found in a draft', async () => {
+    vi.mocked(getDraftContext).mockReturnValue('d-1' as any);
+    vi.mocked(loadFile)
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ id: 'file-draft' } as any);
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      userContext,
+      { description: '![x](embedded/Report/r1/own.png)' },
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(loadFile).toHaveBeenCalledTimes(2);
+    expect(loadFile).toHaveBeenNthCalledWith(1, userContext, userContext.user, 'embedded/Report/r1/own.png', { dontThrow: true });
+    expect(loadFile).toHaveBeenNthCalledWith(2, userContext, userContext.user, 'draft/d-1/embedded/Report/r1/own.png', { dontThrow: true });
+    expect(getFileContent).toHaveBeenCalledTimes(1);
+    expect(getFileContent).toHaveBeenCalledWith('draft/d-1/embedded/Report/r1/own.png', 'base64');
+    expect(rewritten.description).toContain('data:image/png;base64,Zm9v');
   });
 
   it('should apply exponential retry throttle before succeeding to fetch embedded image', async () => {
@@ -305,7 +375,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     };
 
     const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
-      {} as any,
+      userContext,
       payload,
       { entityType: 'Report', entityId: 'r-5' },
     );
@@ -325,7 +395,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     };
 
     const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
-      {} as any,
+      userContext,
       payload,
       { entityType: 'Report', entityId: 'r-6' },
     );
