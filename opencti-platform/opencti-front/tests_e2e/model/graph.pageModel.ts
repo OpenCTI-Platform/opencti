@@ -316,13 +316,19 @@ export default class GraphPage {
       if (box) await this.page.mouse.move(box.x + box.width / 2, box.y + 5);
       await expect(card).toBeHidden();
     }
-    const { x, y } = await this.pagePoint(id);
     // The canvas picks the node under the pointer on a later frame, and a click sent before it did
     // lands on nothing and selects nothing: the node's hover card shows the pick has happened.
-    await this.page.mouse.move(x, y, { steps: 6 });
-    await expect(card).toBeVisible();
+    // A single move can raise no hover (the pointer already there sends none, or the node moved after
+    // its point was read), so the pointer leaves and comes back on the node's current point until it does.
+    let point = { x: 0, y: 0 };
+    await expect(async () => {
+      await this.page.mouse.move(0, 0);
+      point = await this.pagePoint(id);
+      await this.page.mouse.move(point.x, point.y, { steps: 6 });
+      await expect(card).toBeVisible({ timeout: 3000 });
+    }).toPass({ timeout: 60000 });
     for (const key of modifiers) await this.page.keyboard.down(key);
-    await this.page.mouse.click(x, y);
+    await this.page.mouse.click(point.x, point.y);
     for (const key of modifiers) await this.page.keyboard.up(key);
   }
 
