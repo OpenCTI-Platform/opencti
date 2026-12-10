@@ -20,6 +20,7 @@ import { type DisseminationListAddInput, type DisseminationListSendInput, type E
 import { type BasicStoreEntityDisseminationList, ENTITY_TYPE_DISSEMINATION_LIST, type StoreEntityDisseminationList } from './disseminationList-types';
 import { completeContextDataForEntity, publishUserAction, type UserDisseminateActionContextData } from '../../listener/UserActionListener';
 import conf, { logApp } from '../../config/conf';
+import { MAX_DISSEMINATION_LIST_SIZE } from './disseminationList-constants';
 import { FunctionalError, UnsupportedError } from '../../config/errors';
 import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { createInternalObject, deleteInternalObject, editInternalObject } from '../../domain/internalObject';
@@ -38,8 +39,6 @@ import { addDisseminationCount } from '../../manager/telemetryManager';
 import type { SendMailArgs } from '../../types/smtp';
 import { safeRender } from '../../utils/safeEjs.client';
 import { sanitizeSettings } from '../../utils/templateContextSanitizer';
-
-export const MAX_DISSEMINATION_LIST_SIZE = conf.get('app:dissemination_list:max_list_size') || 500;
 
 export const findById = async (context: AuthContext, user: AuthUser, id: string) => {
   await checkEnterpriseEdition(context);

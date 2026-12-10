@@ -15,7 +15,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 import { z } from 'zod';
 import { emailChecker } from '../../utils/syntax';
-import { MAX_DISSEMINATION_LIST_SIZE } from './disseminationList-domain';
+import { MAX_DISSEMINATION_LIST_SIZE } from './disseminationList-constants';
 
 // At most 512 characters: the name is indexed as a keyword up to there, a longer one could not be found again and would be added at every import
 export const DISSEMINATION_LIST_NAME_MAX_LENGTH = 512;
