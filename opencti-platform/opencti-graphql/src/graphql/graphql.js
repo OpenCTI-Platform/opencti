@@ -29,6 +29,7 @@ import {
   isAuthenticationError,
   LTS_REQUIRED_ACTIVATION,
   muteError,
+  PasswordChangeRequired,
   RESOURCE_NOT_FOUND_ERROR,
   ResourceNotFoundError,
   WORK_NOT_ALIVE_ERROR,
@@ -217,6 +218,10 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
         }
         throw error;
       }
+      // The subscription fields resolve with `subscribe`, which the auth directive does not wrap
+      if (contextValue.password_change_required) {
+        return [PasswordChangeRequired()];
+      }
       let document;
       try {
         document = parse(payload.query, parseOptions);
@@ -228,7 +233,7 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
         return validationErrors;
       }
       try {
-        checkIntrospection(document, contextValue.user);
+        checkIntrospection(document, contextValue.password_change_required ? undefined : contextValue.user);
       } catch (error) {
         return [error];
       }
@@ -275,7 +280,7 @@ const createApolloServer = (schema = createSchema()) => {
     requestDidStart: () => {
       return {
         didResolveOperation: ({ contextValue, document }) => {
-          checkIntrospection(document, contextValue?.user);
+          checkIntrospection(document, contextValue?.password_change_required ? undefined : contextValue?.user);
         },
       };
     },
