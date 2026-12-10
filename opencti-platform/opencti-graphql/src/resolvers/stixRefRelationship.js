@@ -17,7 +17,7 @@ import { BUS_TOPICS } from '../config/conf';
 import { ABSTRACT_STIX_REF_RELATIONSHIP } from '../schema/general';
 import { subscribeToInstanceEvents } from '../graphql/subscriptionWrapper';
 import { distributionRelations } from '../database/middleware';
-import { checkRelationshipTypes } from '../domain/stixRelationship';
+import { validateRelationshipTypes } from '../domain/stixRelationship';
 import { isStixRefRelationship } from '../schema/stixRefRelationship';
 import { schemaRelationsRefTypesMapping } from '../database/stix-ref';
 import { containersPaginated, notesPaginated, opinionsPaginated, reportsPaginated } from '../domain/stixCoreObject';
@@ -31,8 +31,8 @@ const stixRefRelationshipResolvers = {
     stixSchemaRefRelationships: (_, { id, toType }, context) => schemaRefRelationships(context, context.user, id, toType),
     stixSchemaRefRelationshipsPossibleTypes: (_, { type }, context) => schemaRefRelationshipsPossibleTypes(context, context.user, type),
     stixRefRelationshipsDistribution: (_, args, context) => {
-      checkRelationshipTypes(args.relationship_type, isStixRefRelationship);
-      return distributionRelations(context, context.user, args);
+      const relationship_type = validateRelationshipTypes(args.relationship_type, isStixRefRelationship, ABSTRACT_STIX_REF_RELATIONSHIP);
+      return distributionRelations(context, context.user, { ...args, relationship_type });
     },
     stixRefRelationshipsNumber: (_, args, context) => stixRefRelationshipsNumber(context, context.user, args),
     schemaRelationsRefTypesMapping: () => schemaRelationsRefTypesMapping(),

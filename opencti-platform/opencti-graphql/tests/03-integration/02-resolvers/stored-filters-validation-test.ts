@@ -10,6 +10,7 @@ import { toB64 } from '../../../src/utils/base64';
 import pjson from '../../../package.json';
 import { createHasCoveredRelTask } from '../../../src/modules/securityCoverage/securityCoverageResult/securityCoverageResult-domain';
 import { importDashboard } from '../../../src/modules/workspace/workspace-import';
+import { addWorkspace } from '../../../src/modules/workspace/workspace-domain';
 import { importConfigPresetPlaybook } from '../../../src/modules/playbook/playbook-import';
 import { ConfigImportMode } from '../../../src/modules/configImport/configImport-types';
 
@@ -241,6 +242,15 @@ describe('Stored filters validation', () => {
     it('rejects a non-filterable attribute in stored filters', async () => {
       await queryAsAdminWithError({ query: PATCH, variables: { id: dashboardId, input: [{ key: 'manifest', value: [manifestWith(badFilters)] }] } }, NOT_FILTERABLE_MESSAGE);
       await queryAsAdminWithError({ query: DUPLICATE, variables: { input: { type: 'dashboard', name: 'stored filters copy', manifest: manifestWith(badFilters) } } }, NOT_FILTERABLE_MESSAGE);
+    });
+    it('rejects a non-filterable attribute in the manifest of a created workspace', async () => {
+      const input = { type: 'dashboard', name: 'stored filters new', manifest: manifestWith(badFilters) };
+      await expect(addWorkspace(testContext, ADMIN_USER, input as any)).rejects.toThrow(NOT_FILTERABLE_MESSAGE);
+    });
+    it('accepts filterable attributes in the manifest of a created workspace', async () => {
+      const input = { type: 'dashboard', name: 'stored filters new', manifest: manifestWith(goodFilters) };
+      const created = await addWorkspace(testContext, ADMIN_USER, input as any);
+      await queryAsAdmin({ query: DELETE, variables: { id: created.id } });
     });
     it('accepts filterable attributes in stored filters', async () => {
       const patched = await queryAsAdmin({ query: PATCH, variables: { id: dashboardId, input: [{ key: 'manifest', value: [manifestWith(goodFilters)] }] } });

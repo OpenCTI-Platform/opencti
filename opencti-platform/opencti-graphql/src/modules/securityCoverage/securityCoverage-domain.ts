@@ -19,14 +19,14 @@ import {
 } from './securityCoverage-types';
 import { notify } from '../../database/redis';
 import { BUS_TOPICS, logApp } from '../../config/conf';
-import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../../schema/general';
+import { ABSTRACT_STIX_CORE_RELATIONSHIP, ABSTRACT_STIX_DOMAIN_OBJECT } from '../../schema/general';
 import { createEntity, deleteElementById, distributionRelations, storeLoadByIdsWithRefs, storeLoadByIdWithRefs } from '../../database/middleware';
 import { type SecurityCoverageAddInput } from '../../generated/graphql';
 import type { BasicStoreEntity, BasicStoreObject, BasicStoreRelation, StoreObject, StoreRelation } from '../../types/store';
 import { convertStoreToStix_2_1 } from '../../database/stix-2-1-converter';
 import { STIX_SPEC_VERSION } from '../../database/stix';
 import { isStixCoreRelationship, RELATION_HAS_COVERED, RELATION_TARGETS, RELATION_USES } from '../../schema/stixCoreRelationship';
-import { checkRelationshipTypes } from '../../domain/stixRelationship';
+import { validateRelationshipTypes } from '../../domain/stixRelationship';
 import { stixRefsExtractor } from '../../schema/stixEmbeddedRelationship';
 import { ENTITY_TYPE_ATTACK_PATTERN, ENTITY_TYPE_CAMPAIGN, ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INCIDENT, ENTITY_TYPE_INTRUSION_SET } from '../../schema/stixDomainObject';
 import { ENTITY_TYPE_CONTAINER_CASE_INCIDENT } from '../case/case-incident/case-incident-types';
@@ -245,12 +245,12 @@ export const findCoveredEntitiesDistribution = async (
   securityCoverage: BasicStoreEntitySecurityCoverage,
   args: Record<string, unknown>,
 ) => {
-  checkRelationshipTypes(args.relationship_type as string[] | null | undefined, isStixCoreRelationship);
+  const relationship_type = validateRelationshipTypes(args.relationship_type, isStixCoreRelationship, ABSTRACT_STIX_CORE_RELATIONSHIP);
   const resultIds = getSecurityCoverageResultIds(securityCoverage);
   if (resultIds.length === 0) {
     return [];
   }
-  return distributionRelations(context, user, { ...args, fromOrToId: resultIds } as never);
+  return distributionRelations(context, user, { ...args, relationship_type, fromOrToId: resultIds } as never);
 };
 
 export const findResultsRelationshipsPaginated = (
