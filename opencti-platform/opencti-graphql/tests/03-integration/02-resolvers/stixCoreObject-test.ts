@@ -291,9 +291,11 @@ describe('Distributions on relationship types', () => {
     const entityResult = await queryAsAdmin({ query: ENTITY_DISTRIBUTION_QUERY, variables: { id: malwareId, relationshipTypes: ['Settings'] } });
     expect(entityResult.errors?.[0].message).toEqual(INVALID_TYPE_MESSAGE);
     expect(entityResult.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT');
-    // A ref relationship type is not a core relationship type
+    // A ref relationship type is accepted on an entity, an internal one is not
     const entityWithRefResult = await queryAsAdmin({ query: ENTITY_DISTRIBUTION_QUERY, variables: { id: malwareId, relationshipTypes: ['object-marking'] } });
-    expect(entityWithRefResult.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT');
+    expect(entityWithRefResult.errors).toBeUndefined();
+    const entityWithInternalResult = await queryAsAdmin({ query: ENTITY_DISTRIBUTION_QUERY, variables: { id: malwareId, relationshipTypes: ['participate-to'] } });
+    expect(entityWithInternalResult.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT');
   });
 
   it('accepts valid and empty relationship types in distributions', async () => {
@@ -1077,23 +1079,21 @@ describe('aggregation types restricted to STIX objects', () => {
   const INTERNAL_TYPE = 'Settings';
   const labels = (distribution: { label: string }[]) => distribution.map((d) => d.label);
 
-  it('ignores a non STIX type in distributions', async () => {
+  it('rejects a list made only of non STIX types in distributions', async () => {
     // sanity check: the internal type is aggregated when asked through the generic entry point
     const baseline = await distributionEntities(testContext, ADMIN_USER, [INTERNAL_TYPE], { field: 'entity_type' });
     expect(labels(baseline)).toContain(INTERNAL_TYPE);
 
-    const core = await stixCoreObjectsDistribution(testContext, ADMIN_USER, { field: 'entity_type', operation: 'count', types: [INTERNAL_TYPE] });
-    expect(labels(core)).not.toContain(INTERNAL_TYPE);
-
-    const observables = await stixCyberObservableDistribution(testContext, ADMIN_USER, { field: 'entity_type', operation: 'count', types: [INTERNAL_TYPE] });
-    expect(labels(observables)).not.toContain(INTERNAL_TYPE);
-
-    const multi = await stixCoreObjectsMultiDistribution(testContext, ADMIN_USER, {
-      field: 'entity_type',
-      operation: 'count',
-      distributionParameters: [{ types: [INTERNAL_TYPE] }],
-    });
-    expect(labels(await multi[0].data)).not.toContain(INTERNAL_TYPE);
+    await expect(async () => stixCoreObjectsDistribution(testContext, ADMIN_USER, { field: 'entity_type', operation: 'count', types: [INTERNAL_TYPE] })).rejects.toThrow('Incorrect types');
+    await expect(async () => stixCyberObservableDistribution(testContext, ADMIN_USER, { field: 'entity_type', operation: 'count', types: [INTERNAL_TYPE] })).rejects.toThrow('Incorrect types');
+    await expect(async () => {
+      const multi = await stixCoreObjectsMultiDistribution(testContext, ADMIN_USER, {
+        field: 'entity_type',
+        operation: 'count',
+        distributionParameters: [{ types: [INTERNAL_TYPE] }],
+      });
+      return multi[0].data;
+    }).rejects.toThrow('Incorrect types');
   });
 
   it('keeps the STIX types of a distribution', async () => {
@@ -1111,10 +1111,7 @@ describe('stixCoreObjectsDistribution field validation', () => {
       }
     }
   `;
-  it('rejects a distribution field that is not filterable', async () => {
-    await queryAsAdminWithError({ query: DISTRIBUTION_FIELD_QUERY, variables: { field: 'x_opencti_graph_data' } }, undefined, 'BAD_USER_INPUT_ERROR');
-  });
-  it.each(['entity_type', 'created-by.internal_id', 'x_opencti_cf_unknown'])('accepts the distribution field %s', async (field) => {
+  it.each(['entity_type', 'created-by.internal_id', 'x_opencti_cf_unknown', 'x_mitre_id', 'latitude'])('accepts the distribution field %s', async (field) => {
     await queryAsAdminWithSuccess({ query: DISTRIBUTION_FIELD_QUERY, variables: { field } });
   });
   it('rejects a restricted distribution field for a non-admin user', async () => {

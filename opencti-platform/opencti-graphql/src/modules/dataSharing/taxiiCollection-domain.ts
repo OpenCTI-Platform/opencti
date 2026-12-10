@@ -69,7 +69,7 @@ export const findTaxiiCollectionPaginated = (context: AuthContext, user: AuthUse
   return pageEntitiesConnection<BasicStoreEntityTaxiiCollection>(context, SYSTEM_USER, [ENTITY_TYPE_TAXII_COLLECTION], publicArgs);
 };
 export const taxiiCollectionEditField = async (context: AuthContext, user: AuthUser, collectionId: string, input: EditInput[]) => {
-  input.filter((item) => item.key === 'filters').forEach((item) => item.value.forEach((value) => checkApiFilterGroupString(user, value)));
+  input.filter((item) => item.key === 'filters').forEach((item) => item.value?.forEach((value) => checkApiFilterGroupString(user, value)));
   const publicFields = ['taxii_public', 'taxii_public_user_id'];
   if (input.some((item) => publicFields.includes(item.key)) && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
     throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to modify public Taxii collection settings');

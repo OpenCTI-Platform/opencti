@@ -11,6 +11,8 @@ import pjson from '../../../package.json';
 import { createHasCoveredRelTask } from '../../../src/modules/securityCoverage/securityCoverageResult/securityCoverageResult-domain';
 import { importDashboard } from '../../../src/modules/workspace/workspace-import';
 import { addWorkspace } from '../../../src/modules/workspace/workspace-domain';
+import { playbookDuplicate } from '../../../src/modules/playbook/playbook-domain';
+import { ENTITY_TYPE_PLAYBOOK } from '../../../src/modules/playbook/playbook-types';
 import { importConfigPresetPlaybook } from '../../../src/modules/playbook/playbook-import';
 import { ConfigImportMode } from '../../../src/modules/configImport/configImport-types';
 
@@ -389,6 +391,11 @@ describe('Stored filters validation', () => {
       const result = await importConfigPresetPlaybook(testContext, ADMIN_USER, { name: 'stored filters playbook preset', playbook_definition: definitionWith(badFilters) }, { mode: ConfigImportMode.Overwrite });
       expect(result).toMatchObject({ status: 'failed', code: 'invalid' });
       expect(JSON.stringify(result)).toContain(NOT_FILTERABLE_MESSAGE);
+    });
+    it('rejects a non-filterable attribute in the definition of a duplicated playbook', async () => {
+      // a definition stored before the check exists
+      await updateAttribute(testContext, ADMIN_USER, playbookId, ENTITY_TYPE_PLAYBOOK, [{ key: 'playbook_definition', value: [definitionWith(badFilters)] }]);
+      await expect(playbookDuplicate(testContext, ADMIN_USER, playbookId)).rejects.toThrow(NOT_FILTERABLE_MESSAGE);
     });
   });
 });
