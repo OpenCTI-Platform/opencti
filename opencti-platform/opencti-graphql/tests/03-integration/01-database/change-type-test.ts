@@ -8,7 +8,7 @@ import { changeEntityType } from '../../../src/database/change-type';
 import { resolveRelationConversion } from '../../../src/database/type-conversion';
 import { checkStixCoreRelationshipMapping } from '../../../src/database/stix';
 import { generateAliasesIdsForInstance, generateStandardId } from '../../../src/schema/identifier';
-import { ABSTRACT_STIX_CORE_RELATIONSHIP, buildRefRelationKey } from '../../../src/schema/general';
+import { ABSTRACT_STIX_CORE_OBJECT, ABSTRACT_STIX_CORE_RELATIONSHIP, buildRefRelationKey } from '../../../src/schema/general';
 import {
   ENTITY_TYPE_ATTACK_PATTERN,
   ENTITY_TYPE_CAMPAIGN,
@@ -135,8 +135,9 @@ describe('Change of type in place', () => {
   });
 
   afterAll(async () => {
-    for (const { id, type } of createdIds.reverse()) {
-      await deleteElementById(testContext, ADMIN_USER, id, type, { forceDelete: true }).catch(() => {});
+    // Entities changed type during the tests: deleted by their abstract type
+    for (const { id } of createdIds.reverse()) {
+      await deleteElementById(testContext, ADMIN_USER, id, ABSTRACT_STIX_CORE_OBJECT, { forceDelete: true }).catch(() => {});
     }
   });
 
