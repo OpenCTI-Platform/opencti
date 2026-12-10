@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { ADMIN_USER, testContext, USER_EDITOR } from '../../utils/testQuery';
+import { ADMIN_USER, testContext, USER_EDITOR, USER_PARTICIPATE } from '../../utils/testQuery';
 import { queryAsAdmin } from '../../utils/testQueryHelper';
 import { ENTITY_TYPE_DATA_COMPONENT, ENTITY_TYPE_INCIDENT, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { MARKING_TLP_CLEAR } from '../../../src/schema/identifier';
@@ -195,7 +195,10 @@ describe('Mandatory attributes when removing values', () => {
   const INCIDENT_EDIT_QUERY = gql`
     mutation IncidentEdit($id: ID!, $input: [EditInput]!) {
       incidentEdit(id: $id) {
-        fieldPatch(input: $input) { id }
+        fieldPatch(input: $input) {
+          id
+          objectAssignee { id }
+        }
       }
     }
   `;
@@ -205,6 +208,11 @@ describe('Mandatory attributes when removing values', () => {
     }
   `;
   let malwareId: string;
+  let incidentId: string;
+  const editIncidentAssigneesAsEditor = (input: EditInput[]) => queryAsUser(USER_EDITOR, {
+    query: INCIDENT_EDIT_QUERY,
+    variables: { id: incidentId, input },
+  });
   const removeAsEditor = (key: string, value: string[]) => queryAsUser(USER_EDITOR, {
     query: MALWARE_EDIT_QUERY,
     variables: { id: malwareId, input: { key, value, operation: EditOperation.Remove } },
@@ -222,29 +230,30 @@ describe('Mandatory attributes when removing values', () => {
     });
     malwareId = queryResult.data?.malwareAdd.id;
     await updateEntitySetting([{ name: 'malware_types', mandatory: true }, { name: 'objectMarking', mandatory: true }], ENTITY_TYPE_MALWARE);
+    const incidentResult = await queryAsAdminWithSuccess({
+      query: INCIDENT_ADD_QUERY,
+      variables: { input: { name: 'Incident mandatory remove refs', objectAssignee: [ADMIN_USER.id, USER_EDITOR.id] } },
+    });
+    incidentId = incidentResult.data?.incidentAdd.id;
+    await updateEntitySetting([{ name: 'objectAssignee', mandatory: true }], ENTITY_TYPE_INCIDENT);
   });
 
   // The removes of the same ref key add up in the write, unlike the ones of an attribute (the last one wins)
   it('should reject the removal of all the refs of a mandatory ref split in several inputs', async () => {
-    await updateEntitySetting([{ name: 'objectAssignee', mandatory: true }], ENTITY_TYPE_INCIDENT);
-    const created = await queryAsAdminWithSuccess({
-      query: INCIDENT_ADD_QUERY,
-      variables: { input: { name: 'Incident mandatory remove refs', objectAssignee: [ADMIN_USER.id, USER_EDITOR.id] } },
-    });
-    const id = created.data?.incidentAdd.id;
-    const queryResult = await queryAsUser(USER_EDITOR, {
-      query: INCIDENT_EDIT_QUERY,
-      variables: {
-        id,
-        input: [
-          { key: 'objectAssignee', value: [ADMIN_USER.id], operation: EditOperation.Remove },
-          { key: 'objectAssignee', value: [USER_EDITOR.id], operation: EditOperation.Remove },
-        ],
-      },
-    });
+    const queryResult = await editIncidentAssigneesAsEditor([
+      { key: 'objectAssignee', value: [ADMIN_USER.id], operation: EditOperation.Remove },
+      { key: 'objectAssignee', value: [USER_EDITOR.id], operation: EditOperation.Remove },
+    ]);
     expectMandatoryError(queryResult, 'objectAssignee');
-    await queryAsAdmin({ query: INCIDENT_DELETE_QUERY, variables: { id } });
-    await updateEntitySetting([], ENTITY_TYPE_INCIDENT);
+  });
+
+  it('should accept the removal of all the refs of a mandatory ref when the same patch adds one', async () => {
+    const queryResult = await editIncidentAssigneesAsEditor([
+      { key: 'objectAssignee', value: [ADMIN_USER.id, USER_EDITOR.id], operation: EditOperation.Remove },
+      { key: 'objectAssignee', value: [USER_PARTICIPATE.id], operation: EditOperation.Add },
+    ]);
+    expect(queryResult.errors).toBeUndefined();
+    expect(queryResult.data?.incidentEdit.fieldPatch.objectAssignee).toHaveLength(1);
   });
 
   it('should accept the removal of some values of a mandatory attribute', async () => {
@@ -272,5 +281,7 @@ describe('Mandatory attributes when removing values', () => {
   afterAll(async () => {
     await updateEntitySetting([], ENTITY_TYPE_MALWARE);
     await queryAsAdmin({ query: MALWARE_DELETE_QUERY, variables: { id: malwareId } });
+    await updateEntitySetting([], ENTITY_TYPE_INCIDENT);
+    await queryAsAdmin({ query: INCIDENT_DELETE_QUERY, variables: { id: incidentId } });
   });
 });

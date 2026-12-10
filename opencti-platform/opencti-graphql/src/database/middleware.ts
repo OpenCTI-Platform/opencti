@@ -2061,23 +2061,39 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
   }
   return { key, value: finalVal, operation };
 };
-// The value of the attribute once the remove is applied, like the write does:
-// - refs: the removes of the same key add up, each one removes from what is left (`values`)
-// - attributes: every input is applied on the initial instance, so the last one wins
-const valueAfterRemove = (initial: Record<string, any>, values: Record<string, unknown>, input: EditInput) => {
-  if (schemaRelationsRefDefinition.getRelationRef(initial.entity_type, input.key)) {
-    // Refs are not resolved yet, they are removed by one of their ids
-    const removedIds = input.value ?? [];
-    const currentRefs = [values[input.key] ?? initial[input.key] ?? []].flat();
-    return currentRefs.filter((ref) => !extractIdsFromStoreObject(ref).some((id) => removedIds.includes(id)));
+// The value of a key once all the inputs of the patch on it are applied, like the write does:
+// - refs: every input is resolved against the stored refs, so the removes add up and an add only creates a missing ref.
+//   Refs are not resolved yet, the inputs give one of their ids.
+// - attributes: every input is applied on the initial instance, so the last one that changes the value wins
+const valueAfterPatch = (initial: Record<string, any>, key: string, inputs: EditInput[]) => {
+  if (schemaRelationsRefDefinition.getRelationRef(initial.entity_type, key)) {
+    const initialRefs: any[] = [initial[key] ?? []].flat();
+    const hasId = (ref: any, ids: string[]) => extractIdsFromStoreObject(ref).some((id) => ids.includes(id));
+    let kept = initialRefs;
+    const added: string[] = [];
+    inputs.forEach(({ operation = UPDATE_OPERATION_REPLACE, value }) => {
+      const ids = value ?? [];
+      if (operation === UPDATE_OPERATION_REMOVE) {
+        kept = kept.filter((ref) => !hasId(ref, ids));
+      } else if (operation === UPDATE_OPERATION_ADD) {
+        added.push(...ids.filter((id: string) => !initialRefs.some((ref) => hasId(ref, [id]))));
+      } else {
+        kept = [];
+        added.push(...ids);
+      }
+    });
+    return [...kept, ...added];
   }
-  const merged = rebuildAndMergeInputFromExistingData(input, initial);
-  return R.isEmpty(merged) ? initial[input.key] : (merged as EditInput).value;
+  return inputs.reduce<unknown>((value, input) => {
+    const merged = rebuildAndMergeInputFromExistingData(input, initial);
+    return R.isEmpty(merged) ? value : (merged as EditInput).value;
+  }, initial[key]);
 };
-// The value of each removed attribute once its removes are applied
-const valuesAfterRemove = (initial: Record<string, any>, inputs: EditInput[]) => inputs
-  .filter((input) => input.operation === UPDATE_OPERATION_REMOVE)
-  .reduce<Record<string, unknown>>((values, input) => ({ ...values, [input.key]: valueAfterRemove(initial, values, input) }), {});
+// The value of each key with a remove once the whole patch is applied (an add or a replace of the same key can refill it)
+const valuesAfterRemove = (initial: Record<string, any>, inputs: EditInput[]) => {
+  const removedKeys = R.uniq(inputs.filter((input) => input.operation === UPDATE_OPERATION_REMOVE).map((input) => input.key));
+  return Object.fromEntries(removedKeys.map((key) => [key, valueAfterPatch(initial, key, inputs.filter((input) => input.key === key))]));
+};
 // The instance is not mutated, no need to clone it.
 // The result shares the nested values of the attributes that are not updated with the instance: do not mutate it.
 const mergeInstanceWithUpdateInputs = (instance: Record<string, any>, inputs: EditInput[]) => {
