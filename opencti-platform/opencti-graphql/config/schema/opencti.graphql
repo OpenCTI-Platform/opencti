@@ -14426,7 +14426,7 @@ type Query {
     search: String
     scope: StatusScope
   ): StatusConnection @auth
-  backgroundTask(id: String!): BackgroundTask @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION])
+  backgroundTask(id: String!): BackgroundTask @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION, AUTOMATION_AUTMANAGE])
   backgroundTasks(
     first: Int
     after: ID
@@ -14435,7 +14435,7 @@ type Query {
     includeAuthorities: Boolean
     filters: FilterGroup
     search: String
-  ): BackgroundTaskConnection @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION])
+  ): BackgroundTaskConnection @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION, AUTOMATION_AUTMANAGE])
   rule(id: String!): Rule @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION])
   rules: [Rule] @auth(for: [KNOWLEDGE, SETTINGS_SETCUSTOMIZATION])
   ruleManagerInfo: RuleManager @auth(for: [SETTINGS_SETCUSTOMIZATION])

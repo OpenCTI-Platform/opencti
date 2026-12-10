@@ -1,7 +1,6 @@
 import * as R from 'ramda';
 import type { FileHandle } from 'fs/promises';
-import { GraphQLError } from 'graphql';
-import { FUNCTIONAL_ERROR } from '../../config/errors';
+import { isFunctionalError } from '../../config/errors';
 import { FilterMode, type EditInput, type ImportWidgetInput, type MemberAccessInput } from '../../generated/graphql';
 import { BUS_TOPICS } from '../../config/conf';
 import { createEntity, updateAttribute } from '../../database/middleware';
@@ -182,7 +181,7 @@ export const importDashboard = async (
     manifest = await prepareManifest(context, user, data.manifest);
   } catch (error) {
     // Only what the manifest breaks is a refusal of the item: a failure of the platform (a lookup of the ids that times out) stays an error
-    if (!(error instanceof GraphQLError && error.extensions.code === FUNCTIONAL_ERROR)) {
+    if (!isFunctionalError(error)) {
       throw error;
     }
     return refused('failed', 'invalid', configImportReasonValue(error.message), false, data);

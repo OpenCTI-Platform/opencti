@@ -4,11 +4,11 @@ import { getRequestId } from '../../../http/httpUtils';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import type { ConfigPresetBundle, ConfigPresetBundleItem } from './configPreset-import-types';
 
-// What the preview, a dry run or the index of the paged types tells the logs: one line when the items are computed, with the time per
+// What the preview or a dry run tells the logs: one line when the items are computed, with the time per
 // type, and one warning naming the item (or the family read ahead) a failure comes from. Nothing per item: a bundle can hold tens of
 // thousands. Read with the GraphQL line of the same request (request_id).
 
-export type ConfigPresetImportLogSource = 'preview' | 'dry_run' | 'index';
+export type ConfigPresetImportLogSource = 'preview' | 'dry_run';
 
 // A dry run is sent after each change of the selection: its end is worth an info line only when it was slow
 const SLOW_DRY_RUN_MS = 5000;
@@ -65,10 +65,17 @@ const requestIdOf = (context: AuthContext) => {
   return res ? getRequestId(res) : undefined;
 };
 
-export const startConfigPresetImportLog = (context: AuthContext, user: AuthUser, source: ConfigPresetImportLogSource, fileId: string): ConfigPresetImportLog => ({
+// runId: the run of the wizard that computes it, which the lines of the run (started, done, read) carry too
+export const startConfigPresetImportLog = (
+  context: AuthContext,
+  user: AuthUser,
+  source: ConfigPresetImportLogSource,
+  fileId: string,
+  runId?: string,
+): ConfigPresetImportLog => ({
   source,
   startedAt: performance.now(),
-  meta: { source, request_id: requestIdOf(context), user_id: user.id, file_id: fileId },
+  meta: { source, request_id: requestIdOf(context), run_id: runId, user_id: user.id, file_id: fileId },
   types: new Map(),
 });
 
@@ -127,6 +134,84 @@ export const endConfigPresetImportLog = (log: ConfigPresetImportLog) => {
   } else {
     logApp.info('[CONFIG PRESET] Bundle items computed', summary);
   }
+};
+
+// The real import: one info line per family once its items are processed, to tell where the time of a large import goes. An item's time
+// is the importer's (lookups and writes); the bookkeeping (the results in the session, the running record, written by batch) is counted
+// apart. Nothing per item: a family can hold tens of thousands.
+
+// What the results writer spent so far, summed over the import
+export interface ConfigPresetImportBookkeeping {
+  session_ms: number;
+  running_ms: number;
+  writes: number;
+}
+
+interface ConfigPresetImportFamilyTimings {
+  type: string;
+  startedAt: number;
+  items: number[];
+  // The bookkeeping when the family started: the family's is the difference at its end
+  bookkeeping: ConfigPresetImportBookkeeping;
+}
+
+export interface ConfigPresetImportTimings {
+  meta: Record<string, unknown>;
+  readBookkeeping: () => ConfigPresetImportBookkeeping;
+  family?: ConfigPresetImportFamilyTimings;
+}
+
+const roundMs = (ms: number) => Math.round(ms * 10) / 10;
+
+// Nearest rank: the value under which p percent of the sorted values are
+const percentileOf = (sorted: number[], p: number) => sorted[Math.max(0, Math.ceil((p / 100) * sorted.length) - 1)];
+
+// durationMs: from the first item of the family to the end of the bookkeeping of its last one (the read-ahead of a slice included)
+export const summarizeConfigPresetImportFamily = (items: number[], durationMs: number, bookkeeping: ConfigPresetImportBookkeeping) => {
+  const sorted = [...items].sort((a, b) => a - b);
+  return {
+    items: items.length,
+    duration_ms: Math.round(durationMs),
+    ms_per_item: roundMs(durationMs / items.length),
+    item_p50_ms: roundMs(percentileOf(sorted, 50)),
+    item_p95_ms: roundMs(percentileOf(sorted, 95)),
+    item_max_ms: roundMs(sorted[sorted.length - 1]),
+    item_ms: Math.round(items.reduce((sum, ms) => sum + ms, 0)),
+    session_ms: Math.round(bookkeeping.session_ms),
+    running_ms: Math.round(bookkeeping.running_ms),
+    writes: bookkeeping.writes,
+  };
+};
+
+export const startConfigPresetImportTimings = (
+  meta: Record<string, unknown>,
+  readBookkeeping: () => ConfigPresetImportBookkeeping,
+): ConfigPresetImportTimings => ({ meta, readBookkeeping });
+
+// The line of the family in progress, once its results are written. Called again with no family in progress, it writes nothing.
+export const endConfigPresetImportFamilyTimings = (timings: ConfigPresetImportTimings) => {
+  const { family } = timings;
+  if (family && family.items.length > 0) {
+    const now = timings.readBookkeeping();
+    const bookkeeping = {
+      session_ms: now.session_ms - family.bookkeeping.session_ms,
+      running_ms: now.running_ms - family.bookkeeping.running_ms,
+      writes: now.writes - family.bookkeeping.writes,
+    };
+    const summary = summarizeConfigPresetImportFamily(family.items, performance.now() - family.startedAt, bookkeeping);
+    logApp.info('[CONFIG PRESET] Import family processed', { ...timings.meta, family: family.type, ...summary });
+  }
+  timings.family = undefined;
+};
+
+// startedAt: when the item started (performance.now()). An item of another family ends the line of the one before, if it was not ended.
+export const recordConfigPresetImportItemTiming = (timings: ConfigPresetImportTimings, type: string, startedAt: number, itemMs: number) => {
+  if (timings.family && timings.family.type !== type) {
+    endConfigPresetImportFamilyTimings(timings);
+  }
+  const family = timings.family ?? { type, startedAt, items: [], bookkeeping: { ...timings.readBookkeeping() } };
+  family.items.push(itemMs);
+  timings.family = family;
 };
 
 // A warning: the GraphQL line of the request records the failure already, this one says where it happened; the user can retry.

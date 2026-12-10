@@ -2285,6 +2285,11 @@ type ConfigPresetExportableType {
   lockedByEnterpriseEdition: Boolean!
 }
 
+type ConfigPresetImportAbortError {
+  message: String!
+  reason: String
+}
+
 type ConfigPresetImportCounts {
   created: Int!
   failed: Int!
@@ -2379,6 +2384,28 @@ enum ConfigPresetImportResultStatus {
   SKIPPED
 }
 
+type ConfigPresetImportRun {
+  error_message: String
+  error_reason: String
+  file_id: ID!
+  kind: ConfigPresetImportRunKind!
+  percent: Int!
+  run_id: ID!
+  status: ConfigPresetImportRunStatus!
+}
+
+enum ConfigPresetImportRunKind {
+  DRY_RUN
+  PREVIEW
+}
+
+enum ConfigPresetImportRunStatus {
+  DONE
+  FAILED
+  LOST
+  RUNNING
+}
+
 type ConfigPresetImportRunning {
   last_finished_at: DateTime
   running: ConfigPresetImportRunningDetails
@@ -2393,6 +2420,7 @@ type ConfigPresetImportRunningDetails {
 }
 
 type ConfigPresetImportSession {
+  abort_error: ConfigPresetImportAbortError
   available_events: [ConfigPresetImportSessionEvent!]!
   counts: ConfigPresetImportCounts
   file_id: ID!
@@ -2408,6 +2436,7 @@ type ConfigPresetImportSession {
   status: ConfigPresetImportSessionStatus!
   total: Int!
   type_counts: [ConfigPresetImportTypeCounts!]!
+  type_totals: [ConfigPresetImportTypeTotal!]
 }
 
 enum ConfigPresetImportSessionEvent {
@@ -2459,6 +2488,11 @@ type ConfigPresetImportTypeCounts {
   type_index: Int!
   type_label: String!
   unchanged: Int!
+}
+
+type ConfigPresetImportTypeTotal {
+  total: Int!
+  type: String!
 }
 
 input ConfigPresetItemCredentialsInput {
@@ -8974,6 +9008,7 @@ type ManagerContractConfiguration {
 }
 
 type ManagerContractExcerpt {
+  error_observability: Boolean
   logo: String!
   slug: String!
   title: String!
@@ -9440,9 +9475,12 @@ type Mutation {
   clearWorkflowPendingState(entityId: String!): WorkflowInstance!
   configPresetExport(bundle_name: String, selections: [ConfigPresetSelectionInput!]!): File!
   configPresetImport(credentials: [ConfigPresetItemCredentialsInput!], dry_run: Boolean, file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportOutput!
+  configPresetImportDryRunStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportRun!
+  configPresetImportPreviewStart(file_id: ID!, restart: Boolean): ConfigPresetImportRun!
   configPresetImportSessionBackToSelection: ConfigPresetImportSession!
   configPresetImportSessionClear(delete_file: Boolean): Boolean!
   configPresetImportSessionSave(file_id: ID!, revision: Int!, selections: [ConfigPresetSelectionInput!]!): ConfigPresetImportSession!
+  configPresetImportStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportSession
   configPresetImportUpload(file: Upload!): File!
   configPresetPartialImport(credentials: [ConfigPresetItemCredentialsInput!], file: Upload!, item_modes: [ConfigPresetItemModeInput!], items: [ID!]!, scope: String, service_accounts: [ConfigPresetItemServiceAccountInput!], type: ID!): ConfigPresetPartialImportOutput!
   configPresetPartialImportPreview(file: Upload!, scope: String, type: ID!): ConfigPresetPartialImportPreview!
@@ -12101,9 +12139,10 @@ type Query {
   city(id: String): City
   configPresetExportableItems(after: ID, excludedIds: [ID!], first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetExportableItemConnection!
   configPresetExportableTypes: [ConfigPresetExportableType!]!
+  configPresetImportDryRunResult(file_id: ID!, run_id: ID!): [ConfigPresetImportResult!]
   configPresetImportItems(after: ID, conflictsOnly: Boolean, excludedIds: [ID!], file_id: ID!, first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetImportItemConnection!
-  configPresetImportPreview(file_id: ID!): ConfigPresetImportPreview!
-  configPresetImportPreviewProgress(file_id: ID!): Int
+  configPresetImportPreviewResult(file_id: ID!, run_id: ID!): ConfigPresetImportPreview
+  configPresetImportRun(file_id: ID!, kind: ConfigPresetImportRunKind!): ConfigPresetImportRun
   configPresetImportRunning: ConfigPresetImportRunning!
   configPresetImportSession: ConfigPresetImportSession
   connector(id: String!): Connector

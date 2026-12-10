@@ -162,7 +162,16 @@ describe('buildCustomFieldStixFilterTester', () => {
     const tester = buildCustomFieldStixFilterTester(definition);
     const stix = { x_opencti_cf_date: '2026-01-01' };
     tester(stix, filter);
-    expect(BooleanLogicEngine.testDateFilter).toHaveBeenCalledWith(filter, '2026-01-01');
+    expect(BooleanLogicEngine.testDateFilter).toHaveBeenCalledWith(filter, '2026-01-01', undefined);
+  });
+
+  it('forwards changeContext to testDateFilter for the date field type', () => {
+    const definition = makeDefinition({ name: 'x_opencti_cf_date', field_type: 'date' });
+    const tester = buildCustomFieldStixFilterTester(definition);
+    const stix = { x_opencti_cf_date: '2026-01-01' };
+    const changeContext = { filterKey: 'x_opencti_cf_date', eventContext: { changedAttributes: ['x_opencti_cf_date'] } };
+    tester(stix, filter, changeContext);
+    expect(BooleanLogicEngine.testDateFilter).toHaveBeenCalledWith(filter, '2026-01-01', changeContext);
   });
 
   it('forwards aliases and changeContext when resolving the stix value', () => {

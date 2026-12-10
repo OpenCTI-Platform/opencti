@@ -41,7 +41,7 @@ import {
   resolveConfigPresetSelections,
 } from '../../../../src/modules/configPreset/export/configPreset-export-domain';
 import { __resetConfigPresetImportCacheForTests } from '../../../../src/modules/configPreset/import/configPreset-import-cache';
-import { computeConfigPresetItem, configPresetImportPreview } from '../../../../src/modules/configPreset/import/configPreset-import-domain';
+import { computeConfigPresetImportPreview, computeConfigPresetItem } from '../../../../src/modules/configPreset/import/configPreset-import-domain';
 import { CONFIG_PRESET_REASON_ENTERPRISE_EDITION_REQUIRED } from '../../../../src/modules/configPreset/import/configPreset-import-types';
 import { platformSettingsGroup } from '../../../../src/modules/configPreset/registry/common-configPreset-registry';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
@@ -131,7 +131,7 @@ describe('Contract of a family that requires the Enterprise Edition, on a platfo
   });
 
   it('is shown by the import preview as a locked type, without items', async () => {
-    const preview = await configPresetImportPreview(context, user, FILE_ID);
+    const { preview } = await computeConfigPresetImportPreview(context, user, FILE_ID, { runId: 'run', onProgress: () => {} });
     expect(preview.types.map((type) => type.key)).toEqual(flagged().map((family) => family.id));
     preview.types.forEach((type) => expect(type).toMatchObject({ lockedByEnterpriseEdition: true, items: [] }));
   });

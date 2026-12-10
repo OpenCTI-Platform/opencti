@@ -77,10 +77,10 @@ import { EMPTY_VALUE, truncate } from '../../../utils/String';
 import { getMainRepresentative } from '../../../utils/defaultRepresentatives';
 import type { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 import { getEntityTypeThreeFirstLevelsFilterValues, removeIdAndIncorrectKeysFromFilterGroupObject, serializeFilterGroupForBackend } from '../../../utils/filters/filtersUtils';
-import { isFeatureEnable } from '../../../utils/platformModulesHelper';
 import useAuth from '../../../utils/hooks/useAuth';
 import {
   AUTOMATION,
+  AUTOMATION_AUTMANAGE,
   BYPASS,
   EXPLORE_EXUPDATE_EXDELETE,
   EXPLORE_EXUPDATE_PUBLISH,
@@ -101,7 +101,6 @@ import { objectMarkingFieldAllowedMarkingsQuery } from '../common/form/ObjectMar
 import { objectParticipantFieldMembersSearchQuery } from '../common/form/ObjectParticipantField';
 import { vocabularyQuery } from '../common/form/OpenVocabField';
 import { statusFieldStatusesSearchQuery } from '../common/form/StatusField';
-import { ENTITIES_WORKFLOW_FEATURE_FLAG } from '../common/workflow/workflowFeatureFlag';
 import { ItemStatusWorkflow } from '../common/workflow/WorkflowBypassStatus';
 import {
   buildTransitionOptions,
@@ -239,8 +238,8 @@ const typesWithScore = [
 ];
 const typesWithSeverity = ['Case-Incident', 'Case-Rft', 'Case-Rfi'];
 const typesWithPriority = ['Case-Incident', 'Case-Rft', 'Case-Rfi'];
-const typesWithAssignee = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report'];
-const typesWithParticipant = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report'];
+// Types carrying both the object-assignee and object-participant references
+const typesWithAssigneeAndParticipant = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report', 'Incident'];
 const typesWithIncidentResponseType = ['Case-Incident'];
 const typesWithRfiTypes = ['Case-Rfi'];
 const typesWithRftTypes = ['Case-Rft'];
@@ -448,7 +447,8 @@ interface DataTableToolBarProps {
   search?: string;
   handleClearSelectedElements: () => void;
   variant?: string;
-  container?: { id: string } | null;
+  // restrictRemoveToMembers: the list holds rows that are not members, "remove from the container" only targets members
+  container?: { id: string; name?: string | null; restrictRemoveToMembers?: boolean } | null;
   type?: string;
   types?: string[];
   handleCopy?: () => void;
@@ -603,8 +603,11 @@ const DataTableToolBar = ({
         .toPromise()
         .then((data) => {
           if (queryId !== workflowQueryId.current) return;
-          setWorkflowPublished(data?.workflowDefinitionPublished === true);
-          setWorkflowBypass(canBypassWorkflow && data?.workflowDefinitionPublished === true);
+          const published = data?.workflowDefinitionPublished === true;
+          setWorkflowPublished(published);
+          setWorkflowBypass(canBypassWorkflow && published);
+          // Without a published workflow the status keeps its free change, whatever the user's bypass right
+          setDirectStatusAllowed(canReplaceStatusDirectly({ workflowEnabled: published, canBypassWorkflow }));
           setWorkflowLoading(false);
           // The transitions offered for all the entities always lead to a state
           setTransitionOptions(buildTransitionOptions((data?.workflowMassTransitions ?? []) as Parameters<typeof buildTransitionOptions>[0]));
@@ -1301,11 +1304,12 @@ const DataTableToolBar = ({
         ];
       }
     } else {
+      const hasAssigneeAndParticipant = checkTypes(typesWithAssigneeAndParticipant);
       const candidateOptions: (FieldOption | false)[] = [
         { label: t_i18n('Marking definitions'), value: 'object-marking' },
         { label: t_i18n('Labels'), value: 'object-label' },
-        checkTypes(typesWithAssignee) && { label: t_i18n('Assignees'), value: 'object-assignee' },
-        checkTypes(typesWithParticipant) && { label: t_i18n('Participant'), value: 'object-participant' },
+        hasAssigneeAndParticipant && { label: t_i18n('Assignees'), value: 'object-assignee' },
+        hasAssigneeAndParticipant && { label: t_i18n('Participant'), value: 'object-participant' },
         ((actionsInputs[i]?.type === 'ADD' && isAdmin) || (actionsInputs[i]?.type === 'REPLACE' && isAdmin)) && {
           label: t_i18n('Creator'),
           value: 'creator_id',
@@ -2179,6 +2183,7 @@ const DataTableToolBar = ({
   if (taskScope === 'DASHBOARD') deleteCapability = EXPLORE_EXUPDATE_EXDELETE;
   if (taskScope === 'PUBLIC_DASHBOARD') deleteCapability = EXPLORE_EXUPDATE_PUBLISH;
   if (taskScope === 'INVESTIGATION') deleteCapability = INVESTIGATION_INUPDATE_INDELETE;
+  if (taskScope === 'PLAYBOOK') deleteCapability = AUTOMATION_AUTMANAGE;
 
   const isAdmin = me.capabilities.map((o) => o.name).filter((o) => [SETTINGS_SETACCESSES, BYPASS].includes(o)).length > 0;
   const isInDraft = me.draftContext;
@@ -2194,9 +2199,9 @@ const DataTableToolBar = ({
   const typesAreDifferent = elementsTypes.filter((elementType) => !['Stix-Core-Object', 'Stix-Domain-Object', 'stix-core-relationship', 'Stix-Cyber-Observable'].includes(elementType ?? '')).length > 1;
   const preventMerge = selectedTypes.at(0) === 'Vocabulary'
     && Object.values(selectedElements).some(({ builtIn }) => Boolean(builtIn));
-  // Mass workflow operations are refused by the backend in drafts and without the feature flag
+  // Mass workflow operations are refused by the backend in drafts
   const workflowEntityType = selectedTypes.length === 1 && !typesWithoutStatus.includes(selectedTypes[0])
-    && !me.draftContext && isFeatureEnable(settings, ENTITIES_WORKFLOW_FEATURE_FLAG) ? selectedTypes[0] : null;
+    && !me.draftContext ? selectedTypes[0] : null;
   // region update
   const typesAreNotUpdatable = notUpdatableTypes.includes(selectedTypes[0])
     || (entityTypeFilterValues.length === 1
@@ -2640,6 +2645,7 @@ const DataTableToolBar = ({
         // A missing scope is a knowledge task
         taskScope={taskScope as BackgroundTaskScope}
         containerId={container?.id}
+        restrictRemoveToContainerMembers={container?.restrictRemoveToMembers}
         promoteToContainer={promoteToContainer}
         excludedIds={Object.keys(deSelectedElements || {})}
         description={description}

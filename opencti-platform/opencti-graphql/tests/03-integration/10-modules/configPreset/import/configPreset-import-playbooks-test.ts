@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import gql from 'graphql-tag';
 import { buildZip, itemFile, metadataFile } from '../../../../utils/configPresetBundle';
 import { createUploadFromBuffer, queryAsAdmin, queryAsAdminWithSuccess } from '../../../../utils/testQueryHelper';
+import { previewConfigPresetAsAdmin } from '../../../../utils/configPresetPreview';
 import { getClientBase } from '../../../../../src/database/redis';
 import { ADMIN_USER, testContext, USER_EDITOR } from '../../../../utils/testQuery';
 import * as enterpriseEdition from '../../../../../src/enterprise-edition/ee';
@@ -24,11 +25,7 @@ const IMPORT_MUTATION = gql`
 `;
 
 const UPLOAD_MUTATION = gql`mutation ConfigPresetPlaybooksUpload($file: Upload!) { configPresetImportUpload(file: $file) { id } }`;
-const WIZARD_PREVIEW_QUERY = gql`
-  query ConfigPresetPlaybooksWizardPreview($file_id: ID!) {
-    configPresetImportPreview(file_id: $file_id) { types { key items { key exists conflict } } }
-  }
-`;
+const WIZARD_PREVIEW_FIELDS = 'types { key items { key exists conflict } }';
 
 const NAME = 'Config preset playbook';
 const MISSING_ORGANIZATION_ID = '5e0a4c3b-7d8f-4a9b-8c1d-2e3f4a5b6c7d';
@@ -143,8 +140,8 @@ describe('Config preset import: playbooks', () => {
     const configuration = { name: NAME, description: null, playbook_start: 'start', playbook_definition: definitionOf(editorId, greenId) };
     const bundle = playbookBundle({ [NAME]: configuration, [`${NAME} (1)`]: configuration });
     const upload = await queryAsAdminWithSuccess({ query: UPLOAD_MUTATION, variables: { file: await zipUpload(bundle) } });
-    const preview = await queryAsAdminWithSuccess({ query: WIZARD_PREVIEW_QUERY, variables: { file_id: upload.data?.configPresetImportUpload.id } });
-    const playbooks = preview.data?.configPresetImportPreview.types.find(({ key }: { key: string }) => key === 'playbooks');
+    const preview = await previewConfigPresetAsAdmin(upload.data?.configPresetImportUpload.id, WIZARD_PREVIEW_FIELDS);
+    const playbooks = preview.preview.types.find(({ key }: { key: string }) => key === 'playbooks');
     expect(playbooks.items).toEqual([
       { key: NAME, exists: false, conflict: false },
       { key: `${NAME} (1)`, exists: false, conflict: true },

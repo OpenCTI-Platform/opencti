@@ -1,6 +1,6 @@
-import React, { ReactNode, Suspense, useEffect, useRef, useState } from 'react';
+import React, { Component, ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { graphql, useLazyLoadQuery, usePaginationFragment } from 'react-relay';
-import { Chip, Paper, SearchField, Spinner, Text } from '@filigran/design-system';
+import { Alert, Chip, Paper, SearchField, Spinner, Text } from '@filigran/design-system';
 import { ArrowBackOutlined } from '@mui/icons-material';
 import Divider from '@mui/material/Divider';
 import { useTheme } from '@mui/material/styles';
@@ -122,6 +122,23 @@ const ConfigPresetImportItemsList = <TItem, >({ variables, previewRevision, rend
   );
 };
 
+// A page that cannot be read: the preview of the bundle expired (the wizard was left open a long time) and the backend computes it again, or
+// the request failed. The list says so and lets the user ask again, instead of taking the whole wizard down.
+class ConfigPresetImportItemsBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { hasError: boolean }> {
+  constructor(props: { fallback: ReactNode; children: ReactNode }) {
+    super(props);
+    this.state = { hasError: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  render() {
+    return this.state.hasError ? this.props.fallback : this.props.children;
+  }
+}
+
 interface ConfigPresetImportItemsProps<TItem> {
   fileId: string;
   // Changes when the preview was read again (another import ended, a license was activated): the rows shown are read again, the
@@ -164,6 +181,8 @@ const ConfigPresetImportItems = <TItem, >({
   // The list arguments are computed when the search or the filter changes, not on every check: the list stays in place
   const [query, setQuery] = useState<{ search: string; filter: ConfigPresetImportItemsFilter }>({ search: '', filter: 'all' });
   const [variables, setVariables] = useState<ItemsVariables>({ file_id: fileId, type: type.key, search: '' });
+  // Asking again after a page that could not be read remounts the list
+  const [retries, setRetries] = useState(0);
   const applyQuery = (search: string, filter: ConfigPresetImportItemsFilter) => {
     setQuery({ search, filter });
     setVariables({
@@ -238,9 +257,21 @@ const ConfigPresetImportItems = <TItem, >({
       </div>
       <Divider />
       <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5) }}>
-        <Suspense fallback={<Spinner label={t_i18n('Loading')} />}>
-          <ConfigPresetImportItemsList key={JSON.stringify(variables)} variables={variables} previewRevision={previewRevision} renderItem={renderItem} />
-        </Suspense>
+        <ConfigPresetImportItemsBoundary
+          key={`${JSON.stringify(variables)}/${retries}`}
+          fallback={(
+            <Alert
+              severity="warning"
+              title={t_i18n('The items could not be read')}
+              description={t_i18n('The platform may be checking the bundle again. Wait a few seconds, then try again.')}
+              action={<Button variant="secondary" size="small" onClick={() => setRetries((count) => count + 1)}>{t_i18n('Try again')}</Button>}
+            />
+          )}
+        >
+          <Suspense fallback={<Spinner label={t_i18n('Loading')} />}>
+            <ConfigPresetImportItemsList variables={variables} previewRevision={previewRevision + retries} renderItem={renderItem} />
+          </Suspense>
+        </ConfigPresetImportItemsBoundary>
       </div>
       {/* Not the last row of the list: each page that loads would push it down */}
       <ConfigPresetStickyFooter hasBorder>
