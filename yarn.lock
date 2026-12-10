@@ -14681,10 +14681,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"html-to-pdfmake@npm:2.6.0":
-  version: 2.6.0
-  resolution: "html-to-pdfmake@npm:2.6.0"
-  checksum: 10c0/fc3ba597c070fee3e7144317c7a4fb21a1bdb533954f2c4e59ff856fda21ac156b921a0868cf5f9c28c345d3f884cc2afd9744d79b324ab7dbc3f09e70090376
+"html-to-pdfmake@npm:2.6.2":
+  version: 2.6.2
+  resolution: "html-to-pdfmake@npm:2.6.2"
+  checksum: 10c0/33f8222b196572ad7ba0a374bc78c0678839cdf49dcdf4329c339601dd7a3196016a18777059aedf6b0ed4af047519b151c9a1d529438940ce8f06fda41e10a0
   languageName: node
   linkType: hard
 
@@ -18677,7 +18677,7 @@ __metadata:
     graphql-ws: "npm:6.4.3"
     html-react-parser: "npm:6.1.10"
     html-to-image: "npm:1.11.13"
-    html-to-pdfmake: "npm:2.6.0"
+    html-to-pdfmake: "npm:2.6.2"
     i18n-auto-translation: "npm:2.2.3"
     invert-color: "npm:3.0.0"
     ipaddr.js: "npm:2.5.0"
