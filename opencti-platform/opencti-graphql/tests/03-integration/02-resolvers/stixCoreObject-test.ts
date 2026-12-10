@@ -277,30 +277,9 @@ describe('Distributions on relationship types', () => {
       }
     }
   `;
-  const ADD_MALWARE_QUERY = gql`
-    mutation MalwareAddRelationshipTypes($input: MalwareAddInput!) {
-      malwareAdd(input: $input) {
-        id
-      }
-    }
-  `;
-  const DELETE_MALWARE_QUERY = gql`
-    mutation MalwareDeleteRelationshipTypes($id: ID!) {
-      malwareEdit(id: $id) {
-        delete
-      }
-    }
-  `;
   const INVALID_TYPE_MESSAGE = 'Invalid argument: relationship_type is not a stix-relationship';
-  let malwareId = '';
-
-  beforeAll(async () => {
-    const result = await queryAsAdminWithSuccess({ query: ADD_MALWARE_QUERY, variables: { input: { name: 'Relationship types distribution malware' } } });
-    malwareId = result.data?.malwareAdd.id;
-  });
-  afterAll(async () => {
-    await queryAsAdminWithSuccess({ query: DELETE_MALWARE_QUERY, variables: { id: malwareId } });
-  });
+  // Malware Paradise Ransomware, from the injected data
+  const malwareId = 'malware--faa5b705-cf44-4e50-8472-29e5fec43c3c';
 
   it('rejects an invalid relationship type in distributions', async () => {
     const refResult = await queryAsAdmin({ query: REF_DISTRIBUTION_QUERY, variables: { relationshipTypes: ['Settings'] } });
@@ -1100,7 +1079,7 @@ describe('aggregation types restricted to STIX objects', () => {
 
   it('ignores a non STIX type in distributions', async () => {
     // sanity check: the internal type is aggregated when asked through the generic entry point
-    const baseline = await distributionEntities(testContext, ADMIN_USER, [INTERNAL_TYPE], { field: 'entity_type', operation: 'count' });
+    const baseline = await distributionEntities(testContext, ADMIN_USER, [INTERNAL_TYPE], { field: 'entity_type' });
     expect(labels(baseline)).toContain(INTERNAL_TYPE);
 
     const core = await stixCoreObjectsDistribution(testContext, ADMIN_USER, { field: 'entity_type', operation: 'count', types: [INTERNAL_TYPE] });

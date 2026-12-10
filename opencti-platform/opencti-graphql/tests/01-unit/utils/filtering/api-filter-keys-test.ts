@@ -93,6 +93,70 @@ describe('API filter keys validation', () => {
     expectBadInput('{"mode":"and","filters":[],"filterGroups":[{"filters":{}}]}');
     expectBadInput('{"mode":"and","filters":[{"key":["entity_type"],"values":"x"}],"filterGroups":[]}');
   });
+  it('rejects wildcard keys outside the relation keys (#20945)', () => {
+    ['context_data.*', 'context_data.inpu*', 'context_data.input*', 'draft_change.*', 'x_opencti_*', 'name*', '*', '*.*', 'rel_*.inferred*', 'rel_related-*.*', 'rel_related-to.*.*'].forEach((k) => {
+      expect(() => checkApiFilterKey(ADMIN_USER, k), k).toThrow('Incorrect filter keys not filterable');
+    });
+  });
+  it('accepts the relation keys with a wildcard (#20945)', () => {
+    ['rel_*.*', 'rel_related-to.*', 'rel_object-label.*', 'rel_object-marking.*', 'rel_located-at.*', 'rel_external-reference.*', 'rel_object-label.internal_id', 'rel_related-to.inferred_id'].forEach((k) => {
+      expect(() => checkApiFilterKey(ADMIN_USER, k), k).not.toThrow();
+    });
+  });
+  it('rejects a dotted key resolving to a non-filterable sub-field (#20945)', () => {
+    ['draft_change.draft_updates_patch', 'hashes.TLSH', 'connections.role', 'draft_change.unknown_field', 'draft_change.draft_updates_patch.sub'].forEach((k) => {
+      expect(() => checkApiFilterKey(ADMIN_USER, k), k).toThrow('Incorrect filter keys not filterable');
+    });
+  });
+  it('accepts a dotted key resolving to filterable sub-fields (#20945)', () => {
+    ['draft_change', 'draft_change.draft_operation', 'hashes.MD5', 'hashes.SHA-256', 'authorized_members.id', 'restricted_members.id'].forEach((k) => {
+      expect(() => checkApiFilterKey(ADMIN_USER, k), k).not.toThrow();
+    });
+  });
+  it('accepts the filters built automatically for a draft list (#20945)', () => {
+    const draftListFilters = {
+      mode: 'and',
+      filters: [
+        { key: 'entity_type', values: ['Stix-Core-Object'], operator: 'eq', mode: 'or' },
+        { key: 'draft_ids', values: ['draft-id'] },
+        { key: 'draft_change', operator: 'not_nil', values: [] },
+      ],
+      filterGroups: [],
+    } as unknown as FilterGroup;
+    expect(() => checkApiFilterGroup(ADMIN_USER, draftListFilters)).not.toThrow();
+  });
+  it('accepts the keys the front end keeps on every list (#20945)', () => {
+    ['entity_type', 'authorized_members.id', 'user_id', 'internal_id', 'entity_id', 'ids', 'bulkSearchKeywords', 'draft_ids', 'draft_change', 'pir_score', 'last_pir_score_date'].forEach((k) => {
+      expect(() => checkApiFilterKey(ADMIN_USER, k), k).not.toThrow();
+    });
+  });
+  it('accepts the keys used by the API clients (#20945)', () => {
+    // lang: multi keys report search, external_id and result_name: client library lookups,
+    // filters: instance triggers looked up by entity id, main_entity_id: trash lookups
+    ['lang', 'external_id', 'result_name', 'filters', 'main_entity_id'].forEach((k) => {
+      expect(() => checkApiFilterKey(ADMIN_USER, k), k).not.toThrow();
+    });
+  });
+  it('rejects a stored filter with a malformed filter entry or key as a bad input (#20945)', () => {
+    const expectBadInput = (value: string) => {
+      let error: any;
+      try {
+        checkApiFilterGroupString(ADMIN_USER, value);
+      } catch (e) {
+        error = e;
+      }
+      expect(error?.extensions?.code, value).toEqual('BAD_USER_INPUT_ERROR');
+    };
+    expectBadInput('{"mode":"and","filters":[null],"filterGroups":[]}');
+    expectBadInput('{"mode":"and","filters":["entity_type"],"filterGroups":[]}');
+    expectBadInput('{"mode":"and","filters":[{"values":["x"]}],"filterGroups":[]}');
+    expectBadInput('{"mode":"and","filters":[{"key":null,"values":["x"]}],"filterGroups":[]}');
+    expectBadInput('{"mode":"and","filters":[{"key":5,"values":["x"]}],"filterGroups":[]}');
+    expectBadInput('{"mode":"and","filters":[{"key":[5],"values":["x"]}],"filterGroups":[]}');
+    expectBadInput('{"mode":"and","filters":[{"key":["entity_type",null],"values":["x"]}],"filterGroups":[]}');
+    expectBadInput('{"mode":"and","filters":[{"key":{"a":1},"values":["x"]}],"filterGroups":[]}');
+    expectBadInput('{"mode":"and","filters":[],"filterGroups":[{"mode":"and","filters":[{"key":[""],"values":[]}],"filterGroups":[]}]}');
+  });
   it('ignores empty and unparsable stored filters', () => {
     [undefined, null, '', 'not json'].forEach((value) => {
       expect(() => checkApiFilterGroupString(ADMIN_USER, value)).not.toThrow();

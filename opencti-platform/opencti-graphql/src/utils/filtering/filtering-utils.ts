@@ -1,6 +1,7 @@
 import moment from 'moment';
 import { uniq } from 'ramda';
-import { buildRefRelationKey, REL_INDEX_PREFIX, RULE_PREFIX } from '../../schema/general';
+import { buildRefRelationKey, REF_RELATION_ID_FIELDS, REL_INDEX_PREFIX, RULE_PREFIX } from '../../schema/general';
+import type { AttributeDefinition, MappingDefinition } from '../../schema/attribute-definition';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
 import { type Filter, type FilterGroup, FilterMode, FilterOperator } from '../../generated/graphql';
@@ -543,8 +544,25 @@ const checkFilterKeys = (filterGroup: FilterGroup) => {
   }
 };
 
+const CONTEXT_DATA_KEY = 'context_data';
+const ALL_RELATIONS_KEY = `${REL_INDEX_PREFIX}*`;
+const RELATION_KEY_SUB_FIELDS = ['*', ...REF_RELATION_ID_FIELDS];
+
 // Attribute names declared non filterable, for every definition carrying the name (relation refs and special keys excluded)
 let nonFilterableNamesCache: Set<string>;
+let attributesByNameCache: Map<string, AttributeDefinition[]>;
+const getAttributesByName = (): Map<string, AttributeDefinition[]> => {
+  if (!attributesByNameCache) {
+    const byName = new Map<string, AttributeDefinition[]>();
+    Object.values(schemaAttributesDefinition.attributes).forEach((typeAttributes) => {
+      typeAttributes.forEach((attribute, name) => {
+        byName.set(name, [...(byName.get(name) ?? []), attribute]);
+      });
+    });
+    attributesByNameCache = byName;
+  }
+  return attributesByNameCache;
+};
 export const getNonFilterableAttributeNames = (): Set<string> => {
   if (!nonFilterableNamesCache) {
     const keepFilterable = new Set<string>([
@@ -552,24 +570,27 @@ export const getNonFilterableAttributeNames = (): Set<string> => {
       'id',
       'internal_id',
       'standard_id',
+      'external_id',
+      'main_entity_id',
       // the workbench resolves entities by their aliases
       'aliases',
       'x_opencti_aliases',
+      // plain values used by the API clients to look elements up
+      'lang',
+      'result_name',
+      // instance triggers are looked up by the ids of their filters
+      'filters',
+      // draft lists are filtered on the drafts containing the elements
+      'draft_ids',
       // history and activity are filtered on the data of the event (context_data.id, context_data.entity_type...)
-      'context_data',
+      CONTEXT_DATA_KEY,
       ...SPECIAL_FILTER_KEYS,
       ...schemaRelationsRefDefinition.getAllInputNames(),
       ...getConvertedRelationsNames(schemaRelationsRefDefinition.getAllDatabaseName()),
     ]);
-    const filterableByName = new Map<string, boolean>();
-    Object.values(schemaAttributesDefinition.attributes).forEach((typeAttributes) => {
-      typeAttributes.forEach((attribute, name) => {
-        filterableByName.set(name, !!filterableByName.get(name) || attribute.isFilterable);
-      });
-    });
     const names = new Set<string>();
-    filterableByName.forEach((isFilterable, name) => {
-      if (!isFilterable && !keepFilterable.has(name)) {
+    getAttributesByName().forEach((attributes, name) => {
+      if (!attributes.some((attribute) => attribute.isFilterable) && !keepFilterable.has(name)) {
         names.add(name);
       }
     });
@@ -581,21 +602,72 @@ export const getNonFilterableAttributeNames = (): Set<string> => {
 // Filter keys only usable by users managing accesses or organizations
 export const RESTRICTED_FILTER_KEYS = ['user_email'];
 
-/**
- * Check a filter key coming from the API: the attribute must be filterable and the key not restricted for the user.
- * Internal code filters are not concerned (see checkFilterKeys).
- */
 export const isHistoryRawInputKey = (key: string) => key === 'context_data.input' || key.startsWith('context_data.input.');
 
-export const checkApiFilterKey = (user: AuthUser, key: string) => {
-  const rootKey = key.split('.')[0];
-  // the raw inputs of the history events are not filterable
-  if (isHistoryRawInputKey(key)) {
-    throw BadUserInputError('Incorrect filter keys not filterable', { keys: [key] });
+// rel_<relation>[.internal_id|.inferred_id|.*], or rel_* for all the relations: the only keys where a wildcard is expected
+const isRelationKeyPathFilterable = (rootKey: string, subPath: string[]) => {
+  const isKnownRoot = rootKey === ALL_RELATIONS_KEY || (!rootKey.includes('*') && getAvailableKeys().has(rootKey));
+  if (!isKnownRoot) {
+    return false;
+  }
+  return subPath.length === 0 || (subPath.length === 1 && RELATION_KEY_SUB_FIELDS.includes(subPath[0]));
+};
+
+// Walk the sub-fields of the object attributes: every segment must resolve to a filterable mapping
+const isSubPathFilterable = (rootKey: string, subPath: string[]) => {
+  let candidates: (AttributeDefinition | MappingDefinition)[] = getAttributesByName().get(rootKey) ?? [];
+  for (let index = 0; index < subPath.length; index += 1) {
+    const parents = candidates.filter((candidate) => candidate.type === 'object' && 'mappings' in candidate && candidate.mappings.length > 0);
+    if (parents.length === 0) {
+      // not an object with declared sub-fields (unknown keys are checked with the schema later)
+      return true;
+    }
+    const segment = subPath[index];
+    const children = parents.flatMap((parent) => ('mappings' in parent ? parent.mappings.filter((mapping) => mapping.name === segment) : []));
+    if (!children.some((child) => child.isFilterable)) {
+      return false;
+    }
+    candidates = children;
+  }
+  return true;
+};
+
+const isApiFilterKeyPathFilterable = (key: string) => {
+  // special keys can carry a path (authorized_members.id...)
+  if (SPECIAL_FILTER_KEYS.includes(key)) {
+    return true;
+  }
+  const [rootKey, ...subPath] = key.split('.');
+  if (rootKey.startsWith(REL_INDEX_PREFIX)) {
+    return isRelationKeyPathFilterable(rootKey, subPath);
+  }
+  // a wildcard could select sub-fields that are not filterable
+  if (key.includes('*')) {
+    return false;
+  }
+  // the data of the history events is filterable, except their raw inputs
+  if (rootKey === CONTEXT_DATA_KEY) {
+    return subPath.length > 0 && !isHistoryRawInputKey(key);
   }
   if (getNonFilterableAttributeNames().has(rootKey)) {
+    return false;
+  }
+  return isSubPathFilterable(rootKey, subPath);
+};
+
+/**
+ * Check a filter key coming from the API: the attribute (and every sub-field of its path) must be filterable
+ * and the key not restricted for the user.
+ * Internal code filters are not concerned (see checkFilterKeys).
+ */
+export const checkApiFilterKey = (user: AuthUser, key: string) => {
+  if (typeof key !== 'string' || key.length === 0) {
+    throw BadUserInputError('Invalid filter key format', { keys: [key] });
+  }
+  if (!isApiFilterKeyPathFilterable(key)) {
     throw BadUserInputError('Incorrect filter keys not filterable', { keys: [key] });
   }
+  const rootKey = key.split('.')[0];
   if (RESTRICTED_FILTER_KEYS.includes(rootKey)
     && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)
     && !isUserHasCapability(user, VIRTUAL_ORGANIZATION_ADMIN)) {
@@ -629,7 +701,14 @@ export const checkApiFilterGroup = (user: AuthUser, filterGroup: FilterGroup | n
     throw BadUserInputError('Invalid filter group format');
   }
   filters.forEach((filter) => {
-    [filter.key].flat().forEach((key) => checkApiFilterKey(user, key));
+    if (!filter || typeof filter !== 'object') {
+      throw BadUserInputError('Invalid filter group format');
+    }
+    const keys: unknown[] = Array.isArray(filter.key) ? filter.key : [filter.key];
+    if (keys.some((key) => typeof key !== 'string' || key.length === 0)) {
+      throw BadUserInputError('Invalid filter key format');
+    }
+    (keys as string[]).forEach((key) => checkApiFilterKey(user, key));
     const values = filter.values ?? [];
     if (!Array.isArray(values)) {
       throw BadUserInputError('Invalid filter group format');

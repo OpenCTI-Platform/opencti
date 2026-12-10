@@ -19,9 +19,9 @@ import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY } from '../../schema/internal
 import { checkApiFilterGroupString, emptyFilterGroup } from '../../utils/filtering/filtering-utils';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../draftWorkspace/draftWorkspace-types';
 
-export const checkRetentionRule = async (context: AuthContext, input: RetentionRuleAddInput) => {
+export const checkRetentionRule = async (context: AuthContext, user: AuthUser, input: RetentionRuleAddInput) => {
   const { filters, max_retention: maxDays, scope, retention_unit: unit } = input;
-  checkApiFilterGroupString(context.user, filters);
+  checkApiFilterGroupString(user, filters);
   const before = utcDate().subtract(maxDays, unit ?? 'days');
   let result: any = [];
   // knowledge rule

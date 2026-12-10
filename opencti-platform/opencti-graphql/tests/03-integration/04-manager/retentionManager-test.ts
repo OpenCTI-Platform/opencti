@@ -873,8 +873,8 @@ describe('Retention Manager tests ', () => {
         const other = await getElementsToDelete(context, 'draft', before, statusFilters(key, otherTemplate.id));
         expect(other.edges.map((e: any) => e.node.id)).not.toContain(draftId);
         // Rule check path (retentionRuleCheck)
-        expect(await checkRetentionRule(context, checkInput(statusFilters(key, initialTemplate.id)))).toBeGreaterThanOrEqual(1);
-        expect(await checkRetentionRule(context, checkInput(statusFilters(key, otherTemplate.id)))).toBe(0);
+        expect(await checkRetentionRule(context, ADMIN_USER, checkInput(statusFilters(key, initialTemplate.id)))).toBeGreaterThanOrEqual(1);
+        expect(await checkRetentionRule(context, ADMIN_USER, checkInput(statusFilters(key, otherTemplate.id)))).toBe(0);
       }
     } finally {
       await queryAsAdmin({ query: WORKFLOW_DEFINITION_DELETE_MUTATION, variables: { entityType: 'DraftWorkspace' } });
