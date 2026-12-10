@@ -272,6 +272,8 @@ describe('Change of type in place', () => {
     const exploits = await createRelation(testContext, ADMIN_USER, { fromId: malware.internal_id, toId: ends.vulnerability.internal_id, relationship_type: RELATION_EXPLOITS });
     const report = await reportOf(`CT kept duplicate report ${suffix}`, [variantOf.internal_id, exploits.internal_id]);
     const result = await changeEntityType(testContext, ADMIN_USER, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL });
+    // "Is family" goes to a note, deleted with the rest
+    if (result.noteId) track({ internal_id: result.noteId, entity_type: ENTITY_TYPE_CONTAINER_NOTE });
     expect(result.relationsCombined).toBe(1);
     const after = await fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, ABSTRACT_STIX_CORE_RELATIONSHIP, { fromOrToId: malware.internal_id });
     expect(after.map((r) => r.internal_id).sort()).toEqual([relatedTo.internal_id, exploits.internal_id].sort());
