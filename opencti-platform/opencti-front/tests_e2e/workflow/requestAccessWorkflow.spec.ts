@@ -23,6 +23,7 @@ import {
   createMalware,
   deleteCaseRfi,
   deleteMalware,
+  deleteRequestAccessWorkflow,
   findRequestAccessRfiIds,
   getOrganizationIds,
   migrateRequestAccessWorkflow,
@@ -105,6 +106,8 @@ test.describe('Request access workflow', { tag: ['@ee', '@workflow'] }, () => {
     const groups = await getGroupIds(admin, ['OrgC Manager group']);
     await setPlatformOrganization(admin, OrgC);
     await setValidatorGroups(admin, [groups['OrgC Manager group']]);
+    // A run killed after the migrate leaves the workflow behind, and the migrate refuses a type that has one.
+    await deleteRequestAccessWorkflow(admin).catch(() => undefined);
     await migrateRequestAccessWorkflow(admin);
   });
 

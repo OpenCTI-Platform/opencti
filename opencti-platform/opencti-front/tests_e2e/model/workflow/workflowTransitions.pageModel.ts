@@ -17,11 +17,25 @@ export default class WorkflowTransitionsPageModel {
     return this.getActions().getByRole('button', { name: 'Next status' });
   }
 
+  /**
+   * Waits for the transitions to render: the actions box is `display: contents`, so its visibility
+   * says nothing. At least one button (a transition, or "Next status") is expected.
+   */
+  private async waitForTransitions() {
+    await expect(this.getActions().getByRole('button').first()).toBeVisible();
+  }
+
+  /** Opens the "Next status" menu and waits for its items to render. */
+  private async openNextStatusMenu() {
+    await this.getNextStatusMenu().click();
+    await expect(this.page.getByRole('menuitem').first()).toBeVisible();
+  }
+
   /** A transition the current user can fire: a button of its own, or an item of the "Next status" menu. */
   async getTransition(event: string): Promise<Locator> {
-    await expect(this.getActions()).toBeVisible();
+    await this.waitForTransitions();
     if (await this.getNextStatusMenu().isVisible()) {
-      await this.getNextStatusMenu().click();
+      await this.openNextStatusMenu();
       return this.page.getByRole('menuitem', { name: event, exact: true });
     }
     return this.getActions().getByRole('button', { name: event, exact: true });
@@ -59,9 +73,9 @@ export default class WorkflowTransitionsPageModel {
 
   /** Every transition shown to the user, enabled or not (menu items, or buttons). */
   async getShownTransitions(): Promise<string[]> {
-    await expect(this.getActions()).toBeVisible();
+    await this.waitForTransitions();
     if (await this.getNextStatusMenu().isVisible()) {
-      await this.getNextStatusMenu().click();
+      await this.openNextStatusMenu();
       const items = await this.page.getByRole('menuitem').allInnerTexts();
       await this.page.keyboard.press('Escape');
       return items.map((item) => item.trim());

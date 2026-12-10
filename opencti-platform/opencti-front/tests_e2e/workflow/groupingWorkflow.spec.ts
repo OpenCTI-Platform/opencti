@@ -243,6 +243,14 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
     const withActions = await newGrouping('bypass with actions');
     const statusOnly = await newGrouping('bypass status only');
 
+    await test.step('Admin sets IN_PROGRESS without its actions', async () => {
+      const transitions = await openGrouping(page, statusOnly);
+      await transitions.bypassTo('IN_PROGRESS', 'statusOnly');
+      await waitForStatus(admin, statusOnly, 'IN_PROGRESS');
+    });
+
+    // On enter actions run in the background after the status changes. The grouping set with its
+    // actions is the control: once its restriction lands, the one set before it has had the same time.
     await test.step('Admin sets IN_PROGRESS and applies its on enter actions', async () => {
       const transitions = await openGrouping(page, withActions);
       await transitions.selectBypassStatus('IN_PROGRESS');
@@ -254,10 +262,7 @@ test.describe('Grouping workflow', { tag: ['@ee', '@workflow'] }, () => {
       ]));
     });
 
-    await test.step('Admin sets IN_PROGRESS without its actions: no restriction', async () => {
-      const transitions = await openGrouping(page, statusOnly);
-      await transitions.bypassTo('IN_PROGRESS', 'statusOnly');
-      await waitForStatus(admin, statusOnly, 'IN_PROGRESS');
+    await test.step('The grouping set without its actions got no restriction', async () => {
       expect((await readEntityWorkflow(admin, statusOnly)).authorized_members ?? []).toEqual([]);
     });
 

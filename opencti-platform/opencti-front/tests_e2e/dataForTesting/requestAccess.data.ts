@@ -4,7 +4,8 @@ import { executeGraphql } from './query-utils';
 /**
  * GraphQL fixtures for the request access e2e spec. Request access needs the platform organization,
  * a validator group and (here) the request access workflow of Case-Rfi: `snapshotRequestAccessSetup`
- * records the three before the spec changes them, and returns the function that puts them back.
+ * records the first two before the spec changes them, and returns the function that puts them back
+ * and deletes the workflow (the spec migrates its own, after deleting any leftover).
  */
 
 interface Named { id: string; name: string }
@@ -59,15 +60,6 @@ export const setValidatorGroups = (request: APIRequestContext, groupIds: string[
   { input: { approval_admin: groupIds } },
 );
 
-const hasRequestAccessWorkflow = async (request: APIRequestContext) => {
-  const { workflowDefinition } = await executeGraphql<{ workflowDefinition: { id: string } | null }>(
-    request,
-    'Read the request access workflow',
-    'query FixtureRequestAccessWorkflow { workflowDefinition(entityType: "Case-Rfi", scope: REQUEST_ACCESS) { id } }',
-  );
-  return !!workflowDefinition;
-};
-
 /** Migrates the legacy request access statuses (NEW, APPROVED, DECLINED) into a published workflow. */
 export const migrateRequestAccessWorkflow = (request: APIRequestContext) => executeGraphql(
   request,
@@ -85,9 +77,8 @@ export const deleteRequestAccessWorkflow = (request: APIRequestContext) => execu
 export const snapshotRequestAccessSetup = async (request: APIRequestContext) => {
   const platformOrganizationId = (await readSettings(request)).platform_organization?.id ?? null;
   const validatorGroupIds = await readValidatorGroupIds(request);
-  const hadWorkflow = await hasRequestAccessWorkflow(request);
   return async () => {
-    if (!hadWorkflow) await deleteRequestAccessWorkflow(request).catch(() => undefined);
+    await deleteRequestAccessWorkflow(request).catch(() => undefined);
     await setValidatorGroups(request, validatorGroupIds).catch(() => undefined);
     await setPlatformOrganization(request, platformOrganizationId);
   };
