@@ -25,7 +25,8 @@ import { type SecurityCoverageAddInput } from '../../generated/graphql';
 import type { BasicStoreEntity, BasicStoreObject, BasicStoreRelation, StoreObject, StoreRelation } from '../../types/store';
 import { convertStoreToStix_2_1 } from '../../database/stix-2-1-converter';
 import { STIX_SPEC_VERSION } from '../../database/stix';
-import { RELATION_HAS_COVERED, RELATION_TARGETS, RELATION_USES } from '../../schema/stixCoreRelationship';
+import { isStixCoreRelationship, RELATION_HAS_COVERED, RELATION_TARGETS, RELATION_USES } from '../../schema/stixCoreRelationship';
+import { checkRelationshipTypes } from '../../domain/stixRelationship';
 import { stixRefsExtractor } from '../../schema/stixEmbeddedRelationship';
 import { ENTITY_TYPE_ATTACK_PATTERN, ENTITY_TYPE_CAMPAIGN, ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INCIDENT, ENTITY_TYPE_INTRUSION_SET } from '../../schema/stixDomainObject';
 import { ENTITY_TYPE_CONTAINER_CASE_INCIDENT } from '../case/case-incident/case-incident-types';
@@ -244,6 +245,7 @@ export const findCoveredEntitiesDistribution = async (
   securityCoverage: BasicStoreEntitySecurityCoverage,
   args: Record<string, unknown>,
 ) => {
+  checkRelationshipTypes(args.relationship_type as string[] | null | undefined, isStixCoreRelationship);
   const resultIds = getSecurityCoverageResultIds(securityCoverage);
   if (resultIds.length === 0) {
     return [];

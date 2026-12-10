@@ -5,7 +5,7 @@ import { findUnknownStixCoreObjects, stixCoreObjectsDistribution, stixCoreObject
 import { stixCyberObservableDistribution } from '../../../src/domain/stixCyberObservable';
 import { distributionEntities } from '../../../src/database/middleware';
 import { ADMIN_USER, getUserIdByEmail, testContext, USER_CONNECTOR, USER_DISINFORMATION_ANALYST, USER_PARTICIPATE } from '../../utils/testQuery';
-import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUser, queryAsUserWithSuccess } from '../../utils/testQueryHelper';
+import { queryAsAdmin, queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUser, queryAsUserWithSuccess } from '../../utils/testQueryHelper';
 import { elLoadById } from '../../../src/database/engine';
 import { MARKING_TLP_AMBER } from '../../../src/schema/identifier';
 import { deleteFile, fileToReadStream } from '../../../src/database/file-storage';
@@ -255,6 +255,77 @@ describe('Distributions on the status', () => {
     const result = await queryAsAdminWithSuccess({ query: RELATIONSHIPS_DISTRIBUTION_QUERY, variables });
     const distribution = result.data?.stixRelationshipsDistribution;
     expect(distribution.map((d: { value: number; entity: { template: { name: string } } }) => [d.entity.template.name, d.value])).toEqual([[`Shared ${suffix}`, 2]]);
+  });
+});
+
+describe('Distributions on relationship types', () => {
+  const REF_DISTRIBUTION_QUERY = gql`
+    query StixRefRelationshipsDistributionTypes($relationshipTypes: [String]) {
+      stixRefRelationshipsDistribution(field: "entity_type", operation: count, relationship_type: $relationshipTypes) {
+        label
+        value
+      }
+    }
+  `;
+  const ENTITY_DISTRIBUTION_QUERY = gql`
+    query StixCoreRelationshipsDistributionTypes($id: String!, $relationshipTypes: [String]) {
+      stixCoreObject(id: $id) {
+        stixCoreRelationshipsDistribution(field: "entity_type", operation: count, relationship_type: $relationshipTypes) {
+          label
+          value
+        }
+      }
+    }
+  `;
+  const ADD_MALWARE_QUERY = gql`
+    mutation MalwareAddRelationshipTypes($input: MalwareAddInput!) {
+      malwareAdd(input: $input) {
+        id
+      }
+    }
+  `;
+  const DELETE_MALWARE_QUERY = gql`
+    mutation MalwareDeleteRelationshipTypes($id: ID!) {
+      malwareEdit(id: $id) {
+        delete
+      }
+    }
+  `;
+  const INVALID_TYPE_MESSAGE = 'Invalid argument: relationship_type is not a stix-relationship';
+  let malwareId = '';
+
+  beforeAll(async () => {
+    const result = await queryAsAdminWithSuccess({ query: ADD_MALWARE_QUERY, variables: { input: { name: 'Relationship types distribution malware' } } });
+    malwareId = result.data?.malwareAdd.id;
+  });
+  afterAll(async () => {
+    await queryAsAdminWithSuccess({ query: DELETE_MALWARE_QUERY, variables: { id: malwareId } });
+  });
+
+  it('rejects an invalid relationship type in distributions', async () => {
+    const refResult = await queryAsAdmin({ query: REF_DISTRIBUTION_QUERY, variables: { relationshipTypes: ['Settings'] } });
+    expect(refResult.errors?.[0].message).toEqual(INVALID_TYPE_MESSAGE);
+    expect(refResult.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT');
+    // A core relationship type is not a ref relationship type
+    const refWithCoreResult = await queryAsAdmin({ query: REF_DISTRIBUTION_QUERY, variables: { relationshipTypes: ['uses'] } });
+    expect(refWithCoreResult.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT');
+    const entityResult = await queryAsAdmin({ query: ENTITY_DISTRIBUTION_QUERY, variables: { id: malwareId, relationshipTypes: ['Settings'] } });
+    expect(entityResult.errors?.[0].message).toEqual(INVALID_TYPE_MESSAGE);
+    expect(entityResult.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT');
+    // A ref relationship type is not a core relationship type
+    const entityWithRefResult = await queryAsAdmin({ query: ENTITY_DISTRIBUTION_QUERY, variables: { id: malwareId, relationshipTypes: ['object-marking'] } });
+    expect(entityWithRefResult.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT');
+  });
+
+  it('accepts valid and empty relationship types in distributions', async () => {
+    const refResult = await queryAsAdminWithSuccess({ query: REF_DISTRIBUTION_QUERY, variables: { relationshipTypes: ['object-marking'] } });
+    expect(refResult.data?.stixRefRelationshipsDistribution).toBeDefined();
+    const refDefaultResult = await queryAsAdminWithSuccess({ query: REF_DISTRIBUTION_QUERY, variables: {} });
+    expect(refDefaultResult.data?.stixRefRelationshipsDistribution).toBeDefined();
+    const entityResult = await queryAsAdminWithSuccess({ query: ENTITY_DISTRIBUTION_QUERY, variables: { id: malwareId, relationshipTypes: ['uses'] } });
+    expect(entityResult.data?.stixCoreObject.stixCoreRelationshipsDistribution).toBeDefined();
+    const entityDefaultResult = await queryAsAdminWithSuccess({ query: ENTITY_DISTRIBUTION_QUERY, variables: { id: malwareId } });
+    expect(entityDefaultResult.data?.stixCoreObject.stixCoreRelationshipsDistribution).toBeDefined();
   });
 });
 
