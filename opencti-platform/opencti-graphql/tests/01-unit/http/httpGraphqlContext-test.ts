@@ -5,7 +5,7 @@ import { checkDraftInContext } from '../../../src/http/httpServer-draft';
 import { redisGetWork } from '../../../src/database/redis';
 import { isVerifiedFormSubmission } from '../../../src/modules/form/form-submission-context';
 
-vi.mock('../../../src/http/httpAuthenticatedContext', () => ({ createAuthenticatedContext: vi.fn() }));
+vi.mock('../../../src/http/httpAuthenticatedContext', () => ({ createAuthenticatedContext: vi.fn(), GRAPHQL_CONTEXT_NAME: 'api' }));
 vi.mock('../../../src/http/httpServer-draft', () => ({ checkDraftInContext: vi.fn() }));
 vi.mock('../../../src/database/redis', () => ({ redisGetWork: vi.fn() }));
 vi.mock('../../../src/modules/form/form-submission-context', () => ({ isVerifiedFormSubmission: vi.fn() }));

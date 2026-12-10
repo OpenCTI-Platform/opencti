@@ -53,14 +53,14 @@ const DEFAULT_EMAIL_TEMPLATE_BODY = `<figure class="image image_resized" style="
     Your rights are defined by your platform administrator(s).&nbsp;
 </p>
 <p>
-    If you cannot perform an action that you think you should be able to do, please reach out to your administrator(s). For more information about how to set rights on your platform, &nbsp;please visit our <a href="https://docs.opencti.io/latest/administration/users/">documentation.</a>
+    If you cannot perform an action that you think you should be able to do, please reach out to your administrator(s). For more information about how to set rights on your platform, &nbsp;please visit our <a href="https://filigran.io/docs/opencti/administer/access-control/">documentation.</a>
 </p>
 <p>
     <span>On a last note, you can find below some useful resources that will help you in your first steps with the platform:</span>
 </p>
 <ul>
     <li>
-        <span>Documentation website: </span><a href="https://docs.opencti.io/latest/"><span>https://docs.opencti.io/latest/</span></a>
+        <span>Documentation website: </span><a href="https://filigran.io/docs/opencti/"><span>https://filigran.io/docs/opencti/</span></a>
     </li>
     <li>
         <span>Interactive trainings: </span><a href="https://academy.filigran.io/"><span>https://academy.filigran.io/</span></a>

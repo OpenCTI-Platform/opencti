@@ -30,6 +30,14 @@ export interface StoreEntityRetentionRule extends StoreEntity {
   last_error: string | null;
 }
 
+/**
+ * The value retentionRuleEdit resolves to: the id of the rule to edit. The fields of RetentionRuleEditMutations
+ * are resolved by its own resolvers, which read the id from it (mapped in graphql-codegen.ts).
+ */
+export interface RetentionRuleEditMutationsParent {
+  id: string;
+}
+
 export interface StixRetentionRule extends StixObject {
   name: string;
   filters: string;

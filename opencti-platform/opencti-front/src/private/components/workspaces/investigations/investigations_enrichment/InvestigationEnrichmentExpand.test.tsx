@@ -37,15 +37,8 @@ vi.mock('./investigation-enrichment.utils', () => ({
   }),
 }));
 
-vi.mock('../../../../../components/graph/GraphContext', () => ({
-  useGraphContext: () => ({ graphData: { nodes: [], links: [] } }),
-}));
-
 vi.mock('../../../../../components/graph/utils/useGraphInteractions', () => ({
   default: () => ({
-    setSelectedNodes: vi.fn(),
-    setSelectedLinks: vi.fn(),
-    setIsExpandOpen: vi.fn(),
     resetFilters: mocks.resetFilters,
   }),
 }));
