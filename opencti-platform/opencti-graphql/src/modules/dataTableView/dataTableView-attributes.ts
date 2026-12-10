@@ -8,8 +8,11 @@ import { schemaAttributesDefinition } from '../../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
 import { ABSTRACT_STIX_CORE_OBJECT, INPUT_ASSIGNEE, INPUT_PARTICIPANT } from '../../schema/general';
 import type { AuthContext, AuthUser } from '../../types/user';
-import type { BasicStoreObject } from '../../types/store';
+import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject } from '../../types/store';
 import { enforceEnableFeatureFlag } from '../../utils/access';
+import { loadAssignees, loadCreators, loadParticipants } from '../../database/members';
+import { loadThroughDenormalized } from '../../resolvers/stix';
+import { extractEntityRepresentativeName } from '../../database/entity-representative';
 import { getCustomFieldDefinitionsForEntityType } from '../customField/custom-field-cache';
 import { CUSTOM_FIELD_PREFIX } from '../customField/custom-field-types';
 import type { DataTableAttribute, DataTableAttributeValueSource } from './dataTableView-types';
@@ -170,4 +173,30 @@ export const findDataTableAttributeValues = async (context: AuthContext, user: A
     }
   }
   return rows;
+};
+
+/** The value of a cell for an attribute that holds a value of its own (references have none). */
+export const getDataTableAttributeValue = ({ element, attribute }: DataTableAttributeValueSource) => {
+  if (attribute.ref || attribute.members) return null;
+  if (attribute.customField) return getCustomFieldValue(element, attribute.name);
+  return (element as unknown as Record<string, unknown>)[attribute.name] ?? null;
+};
+
+/**
+ * What a cell shows of the objects an attribute references. They are loaded as the fields of the API do: batched, restricted
+ * when the user cannot see the object, hidden when the user cannot see the field, users filtered by organization.
+ */
+export const loadDataTableAttributeRefs = async (context: AuthContext, user: AuthUser, { element, attribute }: DataTableAttributeValueSource) => {
+  if (!attribute.ref && !attribute.members) return null;
+  const entity = element as BasicStoreEntity;
+  let loaded: unknown;
+  if (attribute.members === 'creators') loaded = await loadCreators(context, user, entity);
+  else if (attribute.members === 'assignees') loaded = await loadAssignees(context, user, entity);
+  else if (attribute.members === 'participants') loaded = await loadParticipants(context, user, entity);
+  else loaded = await loadThroughDenormalized(context, user, element, attribute.name);
+  const refs = ((Array.isArray(loaded) ? loaded : [loaded]) as (BasicStoreBase | undefined)[]).filter((ref) => !!ref) as BasicStoreBase[];
+  return refs.map((ref) => {
+    const { color, x_opencti_color } = ref as unknown as { color?: string; x_opencti_color?: string };
+    return { ref_id: ref.id, entity_type: ref.entity_type, name: extractEntityRepresentativeName(ref), color: color ?? x_opencti_color ?? null };
+  });
 };

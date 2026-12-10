@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ListColumnConfig } from '../dataTableColumnsConfig';
 import type { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 import { ensureFilterIds } from '../../../utils/filters/filtersUtils';
-import useAuth from '../../../utils/hooks/useAuth';
 import useGranted, { KNOWLEDGE_KNSHAREDATATABLEVIEWS } from '../../../utils/hooks/useGranted';
 import { MESSAGING$ } from '../../../relay/environment';
 import { useFormatter } from '../../i18n';
@@ -67,7 +66,6 @@ const useDataTableViewsController = ({ storageKey, source, defaults, working, ap
   const engine = useDataTableViewsEngine({ storageKey, enabled: !!source, initialViewId, views, defaults, working, applyWorking });
   const mutations = useDataTableViewMutations(storageKey);
   const { activeViewId } = engine;
-  const { me } = useAuth();
   const canShare = useGranted([KNOWLEDGE_KNSHAREDATATABLEVIEWS]);
   const [dialog, setDialog] = useState<DataTableViewDialogState>();
   // The tab whose name is being typed (a view just created, or a view being renamed)
@@ -79,7 +77,7 @@ const useDataTableViewsController = ({ storageKey, source, defaults, working, ap
   /** The tabs: the default view and the views pinned. */
   const tabIds = getTabIds(preferences, readableViewIds);
   const activeView = views?.find(({ id }) => id === activeViewId);
-  const canManage = (view?: DataTableViewNode) => !!view && canManageView(view, me.id, canShare);
+  const canManage = (view?: DataTableViewNode) => !!view && canManageView(view);
   const isActiveModified = engine.isViewModified(activeViewId);
   /** What the list shows that the open view does not hold. */
   const changes = describeViewChanges(working, engine.baselineOf(activeViewId), defaults);
@@ -99,6 +97,12 @@ const useDataTableViewsController = ({ storageKey, source, defaults, working, ap
       MESSAGING$.notifySuccess(t_i18n('{name} was closed to make room, it stays in All views', { values: { name: closedName } }));
     }
   };
+
+  // A view opened from a link, or that was the one the user opens first, has its tab (as when it is opened from the views menu)
+  useEffect(() => {
+    if (!views || activeViewId === DEFAULT_VIEW_ID || tabIds.includes(activeViewId) || !readableViewIds.includes(activeViewId)) return;
+    pinAsTab(activeViewId, readableViewIds, activeViewId);
+  }, [views, activeViewId, tabIds.join(',')]);
 
   /** Opens a view, and pins it as a tab when it is not one. */
   const openView = (viewId: string) => {
@@ -171,7 +175,13 @@ const useDataTableViewsController = ({ storageKey, source, defaults, working, ap
     setRenamingViewId(undefined);
     if (!view || trimmed.length < 2 || trimmed === view.name) return;
     replaceView({ id: viewId, name: trimmed });
-    mutations.editView(viewId, { name: trimmed }, (updated) => replaceView({ ...updated, id: viewId }));
+    mutations.editView(
+      viewId,
+      { name: trimmed },
+      (updated) => replaceView({ ...updated, id: viewId }),
+      // The API refused the name: the tab shows the name the view really has
+      () => replaceView({ id: viewId, name: view.name }),
+    );
   };
 
   /** Changes who a view is shared with. */

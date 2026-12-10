@@ -302,8 +302,10 @@ const DataTable = (props: OCTIDataTableProps) => {
   const { t_i18n } = useFormatter();
   const { schema } = useContext(UserContext);
   const listEntityType = computedEntityTypes.length === 1 ? computedEntityTypes[0] : undefined;
-  const isEntityList = (props.variant ?? DataTableVariant.default) === DataTableVariant.default
-    && !!listEntityType && [...(schema?.sdos ?? []), ...(schema?.scos ?? [])].some(({ id }) => id === listEntityType);
+  const isEntityList = React.useMemo(() => (props.variant ?? DataTableVariant.default) === DataTableVariant.default
+    && !!listEntityType
+    && ((schema?.sdos ?? []).some(({ id }) => id === listEntityType) || (schema?.scos ?? []).some(({ id }) => id === listEntityType)),
+  [props.variant, listEntityType, schema]);
   const { dataColumns, availableColumns, isLoading } = useDataTableAvailableColumns(isEntityList ? listEntityType : undefined, props.dataColumns);
   // The views of the type of the list, loaded in parallel: the list only waits for them to show a saved view.
   const isViewsFeatureEnabled = useDataTableViewsEnabled();
@@ -312,7 +314,8 @@ const DataTable = (props: OCTIDataTableProps) => {
   // The list only shows its columns once it knows them: before the attributes of its type are known, it would drop
   // the added ones, and save that. The default columns need nothing: the list is displayed at once, as without the feature.
   let columnsToShow: { id: string }[] | undefined;
-  if (hasViews && !isWaitingForViews) {
+  // Only read (a parse of the browser storage) while the attributes load: it is only used to know whether to wait for them
+  if (hasViews && !isWaitingForViews && isLoading) {
     const stored = readViewsStorage(props.storageKey);
     columnsToShow = stored.workingViewId === viewsSource.initialViewId
       ? stored.workingColumns

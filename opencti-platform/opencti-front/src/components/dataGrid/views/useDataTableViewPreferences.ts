@@ -35,7 +35,14 @@ const useDataTableViewPreferences = (listKey: string) => {
     const value = serializeViewPreferences({ ...parseViewPreferences(latest.current ?? saved), [listKey]: next });
     latest.current = value;
     setSentCount((count) => count + 1);
-    commit({ variables: { input: [{ key: 'datatable_view_preferences', value: [value] }] } });
+    commit({
+      variables: { input: [{ key: 'datatable_view_preferences', value: [value] }] },
+      // Not stored: the list shows what the profile holds again
+      onError: () => {
+        latest.current = undefined;
+        setSentCount((count) => count + 1);
+      },
+    });
   };
 
   return { preferences, savePreferences };

@@ -8,6 +8,8 @@ const convertDataTableViewToStix = (instance: StoreEntityDataTableView): StixDat
     name: instance.name,
     scope: instance.scope,
     columns: instance.columns,
+    filters: instance.filters,
+    page_size: instance.page_size,
     order_by: instance.order_by,
     order_mode: instance.order_mode,
   };

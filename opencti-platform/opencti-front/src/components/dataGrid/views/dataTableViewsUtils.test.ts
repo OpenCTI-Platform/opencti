@@ -136,13 +136,12 @@ describe('buildViewOptions', () => {
 });
 
 describe('canManageView', () => {
-  it('should let the creator, or whoever can share views, manage a view', () => {
-    expect(canManageView({ creator_id: 'me' }, 'me', false)).toBe(true);
-    expect(canManageView({ creator_id: 'someone' }, 'me', true)).toBe(true);
-    expect(canManageView({ creator_id: 'someone' }, 'me', false)).toBe(false);
-    // A member shared as admin ("can manage") manages the view, a member who can only see it does not
-    expect(canManageView({ creator_id: 'someone', currentUserAccessRight: 'admin' }, 'me', false)).toBe(true);
-    expect(canManageView({ creator_id: 'someone', currentUserAccessRight: 'view' }, 'me', false)).toBe(false);
+  it('should let only the admins of a view manage it', () => {
+    expect(canManageView({ currentUserAccessRight: 'admin' })).toBe(true);
+    // Whoever can share views, or created the view, but is only a member who sees it, is refused by the API: no action is offered
+    expect(canManageView({ currentUserAccessRight: 'view' })).toBe(false);
+    expect(canManageView({ currentUserAccessRight: 'edit' })).toBe(false);
+    expect(canManageView({})).toBe(false);
   });
 });
 

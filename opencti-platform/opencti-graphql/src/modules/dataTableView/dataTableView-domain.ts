@@ -7,7 +7,7 @@ import { createInternalObject, deleteInternalObject } from '../../domain/interna
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { DataTableViewAddInput, EditInput, InputMaybe, MemberAccessInput, MutationDataTableViewFieldPatchArgs, QueryDataTableViewsArgs } from '../../generated/graphql';
 import { enforceEnableFeatureFlag, getUserAccessRight, isUserHasCapability, KNOWLEDGE_KNSHAREDATATABLEVIEWS, MEMBER_ACCESS_RIGHT_ADMIN } from '../../utils/access';
-import { editAuthorizedMembers } from '../../utils/authorizedMembers';
+import { editAuthorizedMembers, sanitizeAuthorizedMembers } from '../../utils/authorizedMembers';
 import { type BasicStoreEntityDataTableView, ENTITY_TYPE_DATATABLE_VIEW, type StoreEntityDataTableView } from './dataTableView-types';
 import { validateColumnsJson, validateListKey, validatePageSize, validateSort } from './dataTableView-columns';
 import { validateFiltersJson } from './dataTableView-filters';
@@ -35,19 +35,10 @@ export const findDataTableViewPaginated = (context: AuthContext, user: AuthUser,
   return pageEntitiesConnection<BasicStoreEntityDataTableView>(context, user, [ENTITY_TYPE_DATATABLE_VIEW], args);
 };
 
-const initializeAuthorizedMembers = (
-  authorizedMembers: InputMaybe<MemberAccessInput[]> | undefined,
-  user: AuthUser,
-) => {
-  const initializedAuthorizedMembers = authorizedMembers ?? [];
-  if (!initializedAuthorizedMembers.some((e) => e.id === user.id)) {
-    // add creator to authorized_members on creation
-    initializedAuthorizedMembers.push({
-      id: user.id,
-      access_right: MEMBER_ACCESS_RIGHT_ADMIN,
-    });
-  }
-  return initializedAuthorizedMembers;
+// The members of a new view: the ones requested (valid access rights, no duplicate), and the creator as its admin, whatever was requested for them.
+const buildInitialMembers = (requestedMembers: InputMaybe<MemberAccessInput[]> | undefined, user: AuthUser) => {
+  const otherMembers = sanitizeAuthorizedMembers(requestedMembers ?? []).filter(({ id }) => id !== user.id);
+  return [...otherMembers, { id: user.id, access_right: MEMBER_ACCESS_RIGHT_ADMIN }];
 };
 
 export const addDataTableView = (context: AuthContext, user: AuthUser, input: DataTableViewAddInput) => {
@@ -66,17 +57,16 @@ export const addDataTableView = (context: AuthContext, user: AuthUser, input: Da
   const canShare = isUserHasCapability(user, KNOWLEDGE_KNSHAREDATATABLEVIEWS);
   const viewToCreate = {
     ...viewInput,
-    restricted_members: initializeAuthorizedMembers(canShare ? requestedMembers : undefined, user),
+    restricted_members: buildInitialMembers(canShare ? requestedMembers : undefined, user),
   };
   return createInternalObject<StoreEntityDataTableView>(contextOutOfDraft, user, viewToCreate, ENTITY_TYPE_DATATABLE_VIEW);
 };
 
-// A view is changed or deleted by the users who can manage it: its creator, the members it is shared with
-// as admins ("can manage"), and the users who can share views. The other members only see it.
+// A view is changed, shared or deleted by its admins ("can manage"): its creator (added as admin when the view is created) and the
+// members it is shared with as admins. The other members only see it. It is the rule of the platform, applied by updateAttribute
+// and deleteElementById on the access right of the user: the check here gives the user a clear error before them.
 const canManage = (user: AuthUser, view: BasicStoreEntityDataTableView) => {
-  return view.creator_id?.[0] === user.id
-    || isUserHasCapability(user, KNOWLEDGE_KNSHAREDATATABLEVIEWS)
-    || getUserAccessRight(user, view) === MEMBER_ACCESS_RIGHT_ADMIN;
+  return getUserAccessRight(user, view) === MEMBER_ACCESS_RIGHT_ADMIN;
 };
 
 const assertCanManage = (user: AuthUser, view: BasicStoreEntityDataTableView, action: 'update' | 'delete') => {

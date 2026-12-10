@@ -37,6 +37,8 @@ describe('dataTableColumnsConfig', () => {
       { id: 'name', visible: true, percentWidth: 30 },
     ]);
     expect(legacyListColumnConfig(stored, ['name', 'objectLabel', 'published'])).toBeUndefined();
+    // The keys are stored in the order displayed: a reorder is kept, whatever the order of the keys
+    expect(legacyListColumnConfig(stored, ['objectLabel', 'name'])).toHaveLength(2);
   });
 
   it('compares configurations', () => {

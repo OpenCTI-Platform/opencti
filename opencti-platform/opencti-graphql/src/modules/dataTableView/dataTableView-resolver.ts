@@ -9,11 +9,7 @@ import {
   dataTableViewEditAuthorizedMembers,
 } from './dataTableView-domain';
 import { getAuthorizedMembers } from '../../utils/authorizedMembers';
-import { findDataTableAttributes, findDataTableAttributeValues, getCustomFieldValue } from './dataTableView-attributes';
-import { loadAssignees, loadCreators, loadParticipants } from '../../database/members';
-import { loadThroughDenormalized } from '../../resolvers/stix';
-import { extractEntityRepresentativeName } from '../../database/entity-representative';
-import type { BasicStoreBase, BasicStoreEntity } from '../../types/store';
+import { findDataTableAttributes, findDataTableAttributeValues, getDataTableAttributeValue, loadDataTableAttributeRefs } from './dataTableView-attributes';
 
 const dataTableViewResolver: Resolvers = {
   Query: {
@@ -23,27 +19,8 @@ const dataTableViewResolver: Resolvers = {
     dataTableAttributeValues: (_, { ids, attributes }, context) => findDataTableAttributeValues(context, context.user, ids, attributes),
   },
   DataTableAttributeValue: {
-    value: ({ element, attribute }) => {
-      if (attribute.ref || attribute.members) return null;
-      if (attribute.customField) return getCustomFieldValue(element, attribute.name);
-      return (element as unknown as Record<string, unknown>)[attribute.name] ?? null;
-    },
-    // Resolved as the fields of the API: batched, restricted when the user cannot see the object,
-    // hidden when the user cannot see the field, users filtered by organization.
-    refs: async ({ element, attribute }, _, context) => {
-      if (!attribute.ref && !attribute.members) return null;
-      const entity = element as BasicStoreEntity;
-      let loaded: unknown;
-      if (attribute.members === 'creators') loaded = await loadCreators(context, context.user, entity);
-      else if (attribute.members === 'assignees') loaded = await loadAssignees(context, context.user, entity);
-      else if (attribute.members === 'participants') loaded = await loadParticipants(context, context.user, entity);
-      else loaded = await loadThroughDenormalized(context, context.user, element, attribute.name);
-      const refs = ((Array.isArray(loaded) ? loaded : [loaded]) as (BasicStoreBase | undefined)[]).filter((ref) => !!ref) as BasicStoreBase[];
-      return refs.map((ref) => {
-        const { color, x_opencti_color } = ref as unknown as { color?: string; x_opencti_color?: string };
-        return { ref_id: ref.id, entity_type: ref.entity_type, name: extractEntityRepresentativeName(ref), color: color ?? x_opencti_color ?? null };
-      });
-    },
+    value: (source) => getDataTableAttributeValue(source),
+    refs: (source, _, context) => loadDataTableAttributeRefs(context, context.user, source),
   },
   DataTableView: {
     creator_id: (dataTableView) => {

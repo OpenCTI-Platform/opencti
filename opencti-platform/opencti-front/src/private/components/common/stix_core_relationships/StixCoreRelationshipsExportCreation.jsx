@@ -73,7 +73,8 @@ class StixCoreRelationshipsExportCreationComponent extends Component {
     const fileMarkings = values.fileMarkings.map(({ value }) => value);
     const finalFilters = filters ?? emptyFilterGroup;
 
-    const updatedExportContext = { ...exportContext };
+    // visible_columns_labels only describes the "Current view" in the dialog: it is not part of the API input.
+    const { visible_columns_labels: _labels, ...updatedExportContext } = exportContext ?? {};
     // Only forward visible_columns for a "Current view" CSV export. The column
     // selector is hidden for other formats, so clear it otherwise (including
     // after the format is switched away from CSV) to avoid sending a stale
