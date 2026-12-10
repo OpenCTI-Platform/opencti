@@ -348,6 +348,7 @@ import {
   validateCustomFieldValuesEditInput,
 } from '../modules/customField/custom-field-validator';
 import { RELATION_FROM_TYPES_FILTER, RELATION_TO_TYPES_FILTER, RELATION_TYPE_FILTER } from '../utils/filtering/filtering-constants';
+import { checkApiFilterKey } from '../utils/filtering/filtering-utils';
 
 // region global variables
 const MAX_BATCH_SIZE = nconf.get('elasticsearch:batch_loader_max_size') ?? 300;
@@ -1436,6 +1437,9 @@ export const distributionEntities = async (
   args: EntityFilters<BasicStoreEntity> & { limit?: number | null; order?: string | null; field: string } & { onlyInferred?: boolean },
 ): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
   const { limit = 10, order = 'desc', field } = args;
+  if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
+    checkApiFilterKey(user, field);
+  }
   const distributionArgs = buildEntityFilters(types, args);
   const targetIndices = args.onlyInferred ? READ_DATA_INDICES_INFERRED : READ_DATA_INDICES;
 

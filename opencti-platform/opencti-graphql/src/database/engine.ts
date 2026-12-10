@@ -26,6 +26,7 @@ import {
   offsetToCursor,
   pascalize,
   READ_DATA_INDICES,
+  READ_DATA_INDICES_WITHOUT_INTERNAL,
   READ_DATA_INDICES_WITHOUT_INTERNAL_WITHOUT_INFERRED,
   READ_INDEX_INFERRED_RELATIONSHIPS,
   READ_INDEX_INTERNAL_OBJECTS,
@@ -2564,7 +2565,7 @@ export const elAttributeValues = async (
       },
     },
   };
-  const query = { index: [READ_DATA_INDICES], body };
+  const query = { index: READ_DATA_INDICES_WITHOUT_INTERNAL, body };
   const data = await elRawSearch(context, user, field, query);
   const { buckets } = data.aggregations.values;
   const values = (buckets ?? []).map((n: { key: any }) => n.key).filter((val: string[]) => (search ? val.includes(search.toLowerCase()) : true));
