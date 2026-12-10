@@ -59,7 +59,7 @@
     "@aws-sdk/lib-storage": "3.1184.0",
     "@aws-sdk/types": "3.975.1",
     "@elastic/elasticsearch": "8.19.2",
-    "@elastic/elasticsearch-v9": "npm:@elastic/elasticsearch@9.5.1",
+    "@elastic/elasticsearch-v9": "npm:@elastic/elasticsearch@9.6.0",
     "@escape.tech/graphql-armor": "3.2.1",
     "@graphql-tools/merge": "10.0.10",
     "@graphql-tools/schema": "11.0.10",
