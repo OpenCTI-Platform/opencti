@@ -552,6 +552,9 @@ export const getNonFilterableAttributeNames = (): Set<string> => {
       'id',
       'internal_id',
       'standard_id',
+      // the workbench resolves entities by their aliases
+      'aliases',
+      'x_opencti_aliases',
       // history and activity are filtered on the data of the event (context_data.id, context_data.entity_type...)
       'context_data',
       ...SPECIAL_FILTER_KEYS,
@@ -584,6 +587,10 @@ export const RESTRICTED_FILTER_KEYS = ['user_email'];
  */
 export const checkApiFilterKey = (user: AuthUser, key: string) => {
   const rootKey = key.split('.')[0];
+  // the raw inputs of the history events are not filterable
+  if (key === 'context_data.input' || key.startsWith('context_data.input.')) {
+    throw BadUserInputError('Incorrect filter keys not filterable', { keys: [key] });
+  }
   if (getNonFilterableAttributeNames().has(rootKey)) {
     throw BadUserInputError('Incorrect filter keys not filterable', { keys: [key] });
   }
