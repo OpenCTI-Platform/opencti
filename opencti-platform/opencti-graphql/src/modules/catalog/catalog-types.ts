@@ -67,6 +67,8 @@ export interface CatalogContract {
   license_type: 'Free' | 'Commercial' | null;
   solution_categories: string[];
   contact: string | null;
+  // Optional: only the connectors that declare it in their manifest carry it
+  error_observability?: boolean | null;
 }
 
 export interface CatalogDefinition {
@@ -151,6 +153,7 @@ export interface CatalogContractEntityFields {
   license_type?: 'Free' | 'Commercial';
   solution_categories: string[];
   contact?: string;
+  error_observability?: boolean;
 };
 
 export interface BasicStoreEntityCatalogContract extends BasicStoreEntity, CatalogContractEntityFields {}
@@ -176,9 +179,10 @@ export interface CatalogContractDeletion {
   idToDelete: string;
 }
 
+// error_observability stays optional: a null boolean would be indexed as false (see errorObservabilityField)
 export type CatalogContractUpdate = Required<{
-  [TKey in keyof CatalogContractEntityFields]: CatalogContractEntityFields[TKey] | null;
-}> & { internal_id: string; standard_id: string };
+  [TKey in keyof Omit<CatalogContractEntityFields, 'error_observability'>]: CatalogContractEntityFields[TKey] | null;
+}> & Pick<CatalogContractEntityFields, 'error_observability'> & { internal_id: string; standard_id: string };
 
 export type CatalogContractCreation = CatalogContractEntityFields & { internal_id: string; standard_id: string };
 

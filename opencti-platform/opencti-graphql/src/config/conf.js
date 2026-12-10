@@ -572,6 +572,8 @@ export const ENABLED_DEMO_MODE = booleanConf('demo_mode', false);
 export const PLAYGROUND_INTROSPECTION_DISABLED = DEV_MODE ? false : (!ENABLED_UI || booleanConf('app:graphql:playground:force_disabled_introspection', true));
 export const PLAYGROUND_ENABLED = ENABLED_UI && booleanConf('app:graphql:playground:enabled', !GRAPHQL_SECURE_BY_DEFAULT);
 export const GRAPHQL_ARMOR_DISABLED = booleanConf('app:graphql:armor_protection:disabled', !GRAPHQL_SECURE_BY_DEFAULT);
+// Apollo CSRF prevention, on the HTTP endpoint only (not the WebSocket endpoint)
+export const GRAPHQL_CSRF_PREVENTION_ENABLED = booleanConf('app:graphql:csrf_prevention:enabled', GRAPHQL_SECURE_BY_DEFAULT);
 
 // Default activated managers
 export const ENABLED_TRACING = booleanConf('app:telemetry:tracing:enabled', false);
@@ -629,11 +631,6 @@ export const ENABLED_FEATURE_FLAGS = nconf.get('app:enabled_dev_features') ?? []
 // a special flag name allows to enable all feature flags at once
 export const FEATURE_FLAG_ALL = '*';
 export const isFeatureEnabled = (feature) => ENABLED_FEATURE_FLAGS.includes(FEATURE_FLAG_ALL) || ENABLED_FEATURE_FLAGS.includes(feature);
-
-// Extended workflow engine/UI feature flag (use isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) to
-// check activation). When disabled, only DraftWorkspace uses the workflow engine and UI; other
-// entity types with a published WorkflowDefinition behave as before this change.
-export const ENTITIES_WORKFLOW_FEATURE_FLAG = 'ENTITIES_WORKFLOW';
 
 // Connector versions decoupled from the platform version (use isFeatureEnabled(DECOUPLING_VERSIONS_FEATURE_FLAG)
 // to check activation): remote catalog synchronization and connector update detection.

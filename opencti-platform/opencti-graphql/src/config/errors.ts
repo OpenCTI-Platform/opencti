@@ -89,6 +89,11 @@ export const AUTH_ERRORS = [
   OTP_REQUIRED_ACTIVATION,
   FORBIDDEN_ACCESS,
 ];
+
+// The refusal of a client that is not, or no longer, authenticated.
+export const isAuthenticationError = (e: unknown): e is GraphQLError => {
+  return e instanceof GraphQLError && AUTH_ERRORS.includes(e.extensions?.code as string);
+};
 // endregion
 
 // region CATEGORY_TECHNICAL
@@ -168,6 +173,10 @@ export const FunctionalError = (reason?: string, data?: any) => error('FUNCTIONA
   genre: CATEGORY_BUSINESS,
   ...data,
 });
+
+export const isFunctionalError = (e: unknown): e is GraphQLError => {
+  return e instanceof GraphQLError && e.extensions?.code === FUNCTIONAL_ERROR;
+};
 
 export const ALREADY_DELETED_ERROR = 'ALREADY_DELETED_ERROR';
 export const AlreadyDeletedError = (data?: any) => error(ALREADY_DELETED_ERROR, 'Already deleted elements', {

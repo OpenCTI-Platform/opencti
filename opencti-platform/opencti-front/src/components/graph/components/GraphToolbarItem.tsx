@@ -1,4 +1,4 @@
-import React, { ReactNode, useId } from 'react';
+import React, { ReactNode, Ref, useId } from 'react';
 import { Badge, IconButton, IconButtonProps, Menu, MenuContent, MenuTrigger, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import { useFormatter } from '../../i18n';
 
@@ -21,6 +21,10 @@ interface GraphToolbarItemProps {
   description?: string;
   /** Number of filters or choices in use, drawn on the button. */
   badge?: number;
+  /** For a button opening a panel: whether the panel is open. */
+  expanded?: boolean;
+  /** The icon button itself. It is drawn again when the badge appears or goes: read the ref, never keep the element. */
+  buttonRef?: Ref<HTMLButtonElement>;
 }
 
 const GraphToolbarItem = ({
@@ -35,6 +39,8 @@ const GraphToolbarItem = ({
   disabledReason,
   description,
   badge,
+  expanded,
+  buttonRef,
 }: GraphToolbarItemProps) => {
   const { t_i18n } = useFormatter();
   const reasonId = useId();
@@ -44,9 +50,12 @@ const GraphToolbarItem = ({
   const active = pressed ?? (color === 'secondary' ? true : undefined);
   let control: ReactNode = (
     <IconButton
+      ref={buttonRef}
       priority="tertiary"
       aria-label={title}
       aria-keyshortcuts={shortcut}
+      // Only for a panel: an explicit undefined would override what a menu trigger sets.
+      {...(expanded === undefined ? {} : { 'aria-haspopup': 'dialog' as const, 'aria-expanded': expanded })}
       active={active}
       onClick={onClick}
       disabled={isDisabled}
