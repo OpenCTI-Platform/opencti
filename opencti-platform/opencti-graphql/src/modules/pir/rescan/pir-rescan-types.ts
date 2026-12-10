@@ -42,7 +42,8 @@ export type PirScanStep =
     criterionIds: string[];
   };
 
-export type PirRescanStatus = 'pending' | 'running' | 'completed' | 'failed';
+export const PIR_RESCAN_STATUSES = ['pending', 'running', 'completed', 'failed'] as const;
+export type PirRescanStatus = typeof PIR_RESCAN_STATUSES[number];
 
 // The state of the rescan of a PIR.
 export interface PirRescanState {

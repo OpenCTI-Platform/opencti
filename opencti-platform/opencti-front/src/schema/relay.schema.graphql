@@ -11630,6 +11630,7 @@ type Pir implements BasicObject & InternalObject {
   pirContainers(after: ID, filters: FilterGroup, first: Int, orderBy: ContainersOrdering, orderMode: OrderingMode, search: String): ContainerConnection
   pir_criteria: [PirCriterion!]!
   pir_filters: String!
+  pir_rescan: PirRescan
   pir_rescan_days: Int!
   pir_type: PirType!
   queue_messages: Int!
@@ -11796,6 +11797,30 @@ input PirRelationshipsTimeSeriesParameters {
   pirId: ID!
   relationship_type: [String]
   search: String
+}
+
+type PirRescan {
+  checked: Int!
+  ended_at: DateTime
+  error: String
+  flagged: Int!
+  out_of_period: Int!
+  period_start: DateTime!
+  refreshed: Int!
+  requested_at: DateTime!
+  started_at: DateTime
+  status: PirRescanStatus!
+  step: Int!
+  step_count: Int!
+  unchanged: Int!
+  unflagged: Int!
+}
+
+enum PirRescanStatus {
+  COMPLETED
+  FAILED
+  PENDING
+  RUNNING
 }
 
 type PirRule {

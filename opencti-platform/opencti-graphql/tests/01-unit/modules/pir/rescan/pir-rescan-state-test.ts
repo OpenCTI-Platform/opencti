@@ -55,4 +55,19 @@ describe('parsePirRescanState()', () => {
   it('is null for a stored state that is not valid JSON', () => {
     expect(parsePirRescanState(pirWithRescan('{not json'))).toBeNull();
   });
+
+  it('is null for a stored state that is not an object with a status', () => {
+    ['null', '5', '"pending"', '[]', '{}', '{"status":1}'].forEach((stored) => {
+      expect(parsePirRescanState(pirWithRescan(stored)), stored).toBeNull();
+    });
+  });
+
+  it('is null for a stored state whose status is not a known value', () => {
+    const unknownStatus = {
+      ...newPirRescanState('2026-11-10T00:00:00.000Z'),
+      status: 'cancelled',
+    };
+
+    expect(parsePirRescanState(pirWithRescan(JSON.stringify(unknownStatus)))).toBeNull();
+  });
 });

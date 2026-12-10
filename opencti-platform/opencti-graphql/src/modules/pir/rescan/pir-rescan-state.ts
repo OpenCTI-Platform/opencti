@@ -14,7 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import type { BasicStoreEntityPir } from '../pir-types';
-import type { PirRescanState } from './pir-rescan-types';
+import { PIR_RESCAN_STATUSES, type PirRescanState } from './pir-rescan-types';
 
 /**
  * Build the state of a rescan that has just been requested.
@@ -50,18 +50,30 @@ export const newPirRescanState = (
  * Read the rescan state stored on a PIR.
  *
  * @param pir The stored PIR.
- * @returns The state, null when the PIR has never been rescanned or its stored state is not valid JSON.
+ * @returns The state, null when the PIR has never been rescanned or its stored state is not a JSON object with a known
+ * status.
  */
 export const parsePirRescanState = (pir: BasicStoreEntityPir): PirRescanState | null => {
   if (!pir.pir_rescan) {
     return null;
   }
 
+  let parsed: unknown;
   try {
-    return JSON.parse(pir.pir_rescan) as PirRescanState;
+    parsed = JSON.parse(pir.pir_rescan);
   } catch {
     return null;
   }
+
+  const candidate = parsed as { status?: unknown } | null;
+  const isState = typeof candidate === 'object'
+    && candidate !== null
+    && !Array.isArray(candidate)
+    && (PIR_RESCAN_STATUSES as readonly unknown[]).includes(candidate.status);
+
+  return isState
+    ? parsed as PirRescanState
+    : null;
 };
 
 /**

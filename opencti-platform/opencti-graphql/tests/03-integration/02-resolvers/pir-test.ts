@@ -116,6 +116,32 @@ const READ_QUERY = gql`
   }
 `;
 
+const READ_RESCAN_QUERY = gql`
+  query pirRescan($id: ID!) {
+    pir(id: $id) {
+      id
+      created_at
+      lastEventId
+      pir_rescan {
+        status
+        period_start
+        requested_at
+        started_at
+        ended_at
+        step
+        step_count
+        checked
+        flagged
+        unflagged
+        refreshed
+        unchanged
+        out_of_period
+        error
+      }
+    }
+  }
+`;
+
 const MALWARE_QUERY = gql`
   query malware($id: String, $pirId: ID!) {
     malware(id: $id) {
@@ -423,6 +449,37 @@ describe('PIR resolver standard behavior', () => {
     pirCriteria2 = pir2.data?.pirAdd.pir_criteria;
     // reset cache for Pir
     resetCacheForEntity(ENTITY_TYPE_PIR);
+  });
+
+  it('a created pir starts its live cursor at its creation and has a pending creation scan', async () => {
+    const queryResult = await queryAsAdmin({ query: READ_RESCAN_QUERY, variables: { id: pirInternalId1 } });
+    const pir = queryResult.data?.pir;
+    const createdAt = new Date(pir.created_at).getTime();
+    const periodStart = new Date(pir.pir_rescan.period_start).getTime();
+    const thirtyDays = 30 * 24 * 3600 * 1000;
+
+    // The live stream is read from the creation, the past is covered by the scan.
+    const cursorTime = parseInt(pir.lastEventId.split('-')[0], 10);
+    expect(Math.abs(Date.now() - cursorTime)).toBeLessThan(5000);
+    expect(pir.pir_rescan).toMatchObject({
+      status: 'PENDING',
+      started_at: null,
+      ended_at: null,
+      step: 0,
+      checked: 0,
+      flagged: 0,
+      error: null,
+    });
+    // The period is computed when the PIR is created: it starts the rescan days before its creation, at most a few
+    // milliseconds earlier than created_at minus the days (created_at is set while the PIR is stored).
+    expect(createdAt - thirtyDays - periodStart).toBeGreaterThanOrEqual(0);
+    expect(createdAt - thirtyDays - periodStart).toBeLessThan(5000);
+  });
+
+  it('a pir created with 0 rescan days has no scan', async () => {
+    const queryResult = await queryAsAdmin({ query: READ_RESCAN_QUERY, variables: { id: pirInternalId2 } });
+
+    expect(queryResult.data?.pir.pir_rescan).toBeNull();
   });
 
   it('should not create a pir with filters not supported in stix matching', async () => {

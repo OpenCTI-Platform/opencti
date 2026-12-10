@@ -4703,6 +4703,7 @@
   "Pir targeted locations...": "Ogni minaccia che prende di mira almeno una di queste località sarà inclusa nel PIR. Più sono i luoghi presi di mira da una minaccia, più alto sarà il punteggio della minaccia",
   "Pir targeted sectors...": "Qualsiasi minaccia che colpisca almeno uno di questi settori sarà inclusa nel PIR. Più settori sono presi di mira da una minaccia, più alto sarà il punteggio della vostra minaccia",
   "PIR_MANAGER": "Responsabile PIR",
+  "PIR_RESCAN_MANAGER": "Gestore della nuova scansione PIR",
   "pivot": "pivot",
   "Place of Birth": "Luogo di nascita",
   "Place of birth": "Luogo di nascita",

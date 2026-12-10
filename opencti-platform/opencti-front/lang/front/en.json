@@ -4703,6 +4703,7 @@
   "Pir targeted locations...": "Any threat targeting at least one of these locations will be included in the PIR. The more locations are targeted by a threat, the higher the score of your threat will be",
   "Pir targeted sectors...": "Any threat targeting at least one of these industries will be included in the PIR. The more industries are targeted by a threat, the higher the score of your threat will be",
   "PIR_MANAGER": "PIR manager",
+  "PIR_RESCAN_MANAGER": "PIR rescan manager",
   "pivot": "pivot",
   "Place of Birth": "Place of Birth",
   "Place of birth": "Place of birth",
