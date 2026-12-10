@@ -47,6 +47,8 @@ class StixCoreRelationshipPopover extends Component {
 
   handleOpen(event) {
     this.setState({ anchorEl: event.currentTarget });
+    // The button sits inside a DataTable row, which is a link.
+    event.preventDefault();
     event.stopPropagation();
   }
 

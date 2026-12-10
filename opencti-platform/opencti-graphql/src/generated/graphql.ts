@@ -7752,7 +7752,11 @@ export enum DataSourcesOrdering {
 
 export enum DateFormat {
   Auto = 'auto',
-  Iso = 'iso'
+  DmyDash = 'dmy_dash',
+  DmyDot = 'dmy_dot',
+  DmySlash = 'dmy_slash',
+  Iso = 'iso',
+  MdySlash = 'mdy_slash'
 }
 
 export type DecayChartData = {
@@ -16424,7 +16428,9 @@ export type Log = {
 
 
 export type LogContext_DataArgs = {
+  date_format?: InputMaybe<DateFormat>;
   locale?: InputMaybe<Scalars['String']['input']>;
+  time_format?: InputMaybe<TimeFormat>;
   tz?: InputMaybe<Scalars['String']['input']>;
   unit_system?: InputMaybe<Scalars['String']['input']>;
 };
@@ -37663,8 +37669,10 @@ export enum ThreatActorsOrdering {
 export enum TimeFormat {
   Auto = 'auto',
   Minutes = 'minutes',
+  Minutes_12h = 'minutes_12h',
   None = 'none',
-  Seconds = 'seconds'
+  Seconds = 'seconds',
+  Seconds_12h = 'seconds_12h'
 }
 
 export type TimeSeries = {

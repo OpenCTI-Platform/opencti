@@ -65,6 +65,8 @@ const pirHistoryQuery = graphql`
     $tz: String
     $locale: String
     $unit_system: String
+    $date_format: DateFormat
+    $time_format: TimeFormat
   ) {
     ...PirOverviewHistoryFragment
   }
