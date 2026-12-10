@@ -40,8 +40,12 @@ export const getConfigPresetStartedBy = (error: unknown): string | undefined => 
   return errors?.[0]?.extensions?.data?.started_by;
 };
 
-// The reason of a refusal of the backend, read from extensions.data.reason and never from the message
+// The reason of a refusal of the backend, read from extensions.data.reason and never from the message, or the one of a run that failed
 export const getConfigPresetErrorReason = (error: unknown): string | undefined => {
+  const runReason = (error as { reason?: unknown } | null)?.reason;
+  if (typeof runReason === 'string') {
+    return runReason;
+  }
   const errors = (error as { res?: { errors?: { extensions?: { data?: { reason?: string } } }[] } })?.res?.errors;
   return errors?.[0]?.extensions?.data?.reason;
 };

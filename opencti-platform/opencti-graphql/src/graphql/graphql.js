@@ -1,6 +1,7 @@
 import { ApolloServer } from '@apollo/server';
+import { ApolloServerErrorCode } from '@apollo/server/errors';
 import { ApolloArmor } from '@escape.tech/graphql-armor';
-import { dissocPath } from 'ramda';
+import { dissoc, dissocPath, pick } from 'ramda';
 import { createValidation as createAliasBatch } from 'graphql-no-alias';
 import { BREAK, getOperationAST, GraphQLError, parse, specifiedRules, validate, visit } from 'graphql';
 import { createApollo4QueryValidationPlugin } from 'graphql-constraint-directive/apollo4';
@@ -11,12 +12,29 @@ import conf, {
   ENABLED_METRICS,
   ENABLED_TRACING,
   GRAPHQL_ARMOR_DISABLED,
+  GRAPHQL_CSRF_PREVENTION_ENABLED,
   GRAPHQL_SECURE_BY_DEFAULT,
   logApp,
   PLAYGROUND_ENABLED,
   PLAYGROUND_INTROSPECTION_DISABLED,
 } from '../config/conf';
-import { AuthRequired, BadUserInputError, muteError, ResourceNotFoundError } from '../config/errors';
+import {
+  ACCESS_REQUIRED,
+  AUTH_ERRORS,
+  AuthRequired,
+  BadUserInputError,
+  CLIENT_INPUT_ERRORS,
+  DRAFT_LOCKED_ERROR,
+  FUNCTIONAL_ERRORS,
+  isAuthenticationError,
+  LTS_REQUIRED_ACTIVATION,
+  muteError,
+  PasswordChangeRequired,
+  RESOURCE_NOT_FOUND_ERROR,
+  ResourceNotFoundError,
+  WORK_NOT_ALIVE_ERROR,
+} from '../config/errors';
+import { getRequestId, resolveRequestId, SERVER_ERROR_MESSAGE } from '../http/httpUtils';
 import loggerPlugin from './loggerPlugin';
 import telemetryPlugin from './telemetryPlugin';
 import tracingPlugin from './tracingPlugin';
@@ -122,18 +140,88 @@ const createGraphqlProtection = () => {
     pushAll(validationRules, armor.protect().validationRules);
   }
   const formatGraphqlErrorMessage = (message) => (blockFieldSuggestion ? removeSuggestions(message) : message);
-  return { validationRules, parseOptions, formatGraphqlErrorMessage };
+  const hideErrorDetails = !booleanConf('app:graphql:show_error_details', true);
+  return { validationRules, parseOptions, formatGraphqlErrorMessage, hideErrorDetails };
+};
+
+// An explicit list, not the error category: some BUSINESS errors carry internals (shard failures, storage paths).
+const CLIENT_ERROR_CODES = new Set([
+  ...AUTH_ERRORS,
+  LTS_REQUIRED_ACTIVATION,
+  RESOURCE_NOT_FOUND_ERROR,
+  ...FUNCTIONAL_ERRORS,
+  ...CLIENT_INPUT_ERRORS,
+  DRAFT_LOCKED_ERROR,
+  WORK_NOT_ALIVE_ERROR,
+  ACCESS_REQUIRED,
+  ApolloServerErrorCode.GRAPHQL_PARSE_FAILED,
+  ApolloServerErrorCode.GRAPHQL_VALIDATION_FAILED,
+  ApolloServerErrorCode.BAD_USER_INPUT,
+  ApolloServerErrorCode.BAD_REQUEST,
+  ApolloServerErrorCode.OPERATION_RESOLUTION_FAILURE,
+  ApolloServerErrorCode.PERSISTED_QUERY_NOT_FOUND,
+  ApolloServerErrorCode.PERSISTED_QUERY_NOT_SUPPORTED,
+]);
+
+export const isClientGraphqlError = (formattedError, error) => {
+  const code = formattedError.extensions?.code;
+  if (!code) {
+    // Parse and validation errors of graphql-js over WebSocket: they carry no code and wrap no error
+    return error instanceof GraphQLError && !error.originalError;
+  }
+  return CLIENT_ERROR_CODES.has(code);
+};
+
+export const hideGraphqlErrorDetails = (formattedError, error) => {
+  const { message, extensions = {} } = formattedError;
+  const position = pick(['locations', 'path', 'name'], formattedError);
+  if (!isClientGraphqlError(formattedError, error)) {
+    const code = extensions.code ?? ApolloServerErrorCode.INTERNAL_SERVER_ERROR;
+    return { ...position, message: SERVER_ERROR_MESSAGE, extensions: { code } };
+  }
+  const clientExtensions = pick(['code'], extensions);
+  if (extensions.data) {
+    clientExtensions.data = dissoc('cause', extensions.data);
+  }
+  return { ...position, message, extensions: clientExtensions };
 };
 
 // graphql-ws validates the operation before building its context: authenticate, parse and validate in onSubscribe instead.
 // The context function is the one of the HTTP server, it throws when the user is not authenticated.
+// That refusal is answered to the client like any other error: thrown, graphql-ws would log it as an internal error
+// and close the socket. Any other failure of the context stays an internal error.
 export const createSubscriptionServerOptions = ({ schema, protection, context }) => {
-  const { validationRules, parseOptions, formatGraphqlErrorMessage } = protection;
-  const formatErrors = (errors) => errors.map((error) => ({ ...error.toJSON(), message: formatGraphqlErrorMessage(error.message) }));
+  const { validationRules, parseOptions, formatGraphqlErrorMessage, hideErrorDetails } = protection;
+  const formatError = (error, requestId) => {
+    const formattedError = { ...error.toJSON(), message: formatGraphqlErrorMessage(error.message) };
+    const isClientError = isClientGraphqlError(formattedError, error);
+    if (!isClientError) {
+      // No Apollo logger plugin over WebSocket: the error is logged here, with the id given to the client.
+      logApp.error('[GRAPHQL] WebSocket operation error', { cause: error, request_id: requestId });
+    }
+    const resultError = hideErrorDetails ? hideGraphqlErrorDetails(formattedError, error) : formattedError;
+    return { ...resultError, extensions: { ...resultError.extensions, request_id: requestId } };
+  };
+  const formatErrors = (errors) => {
+    const requestId = resolveRequestId(undefined);
+    return errors.map((error) => formatError(error, requestId));
+  };
   return {
     schema,
     onSubscribe: async (ctx, _id, payload) => {
-      const contextValue = await context(ctx);
+      let contextValue;
+      try {
+        contextValue = await context(ctx);
+      } catch (error) {
+        if (isAuthenticationError(error)) {
+          return [error];
+        }
+        throw error;
+      }
+      // The subscription fields resolve with `subscribe`, which the auth directive does not wrap
+      if (contextValue.password_change_required) {
+        return [PasswordChangeRequired()];
+      }
       let document;
       try {
         document = parse(payload.query, parseOptions);
@@ -145,7 +233,7 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
         return validationErrors;
       }
       try {
-        checkIntrospection(document, contextValue.user);
+        checkIntrospection(document, contextValue.password_change_required ? undefined : contextValue.user);
       } catch (error) {
         return [error];
       }
@@ -158,6 +246,8 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
     },
     onError: (_ctx, _id, _payload, errors) => formatErrors(errors),
     onNext: (_ctx, _id, _payload, _args, result) => (result.errors ? { ...result, errors: formatErrors(result.errors) } : result),
+    // Outside production, graphql-ws closes the socket with the message of an internal error as reason
+    ...(hideErrorDetails ? { isProd: true } : {}),
   };
 };
 
@@ -190,7 +280,7 @@ const createApolloServer = (schema = createSchema()) => {
     requestDidStart: () => {
       return {
         didResolveOperation: ({ contextValue, document }) => {
-          checkIntrospection(document, contextValue?.user);
+          checkIntrospection(document, contextValue?.password_change_required ? undefined : contextValue?.user);
         },
       };
     },
@@ -202,6 +292,20 @@ const createApolloServer = (schema = createSchema()) => {
   if (ENABLED_METRICS) {
     apolloPlugins.push(telemetryPlugin);
   }
+  apolloPlugins.push({
+    requestDidStart: () => ({
+      willSendResponse: ({ response, contextValue }) => {
+        const requestId = contextValue?.res ? getRequestId(contextValue.res) : undefined;
+        if (!requestId || response.body.kind !== 'single' || !response.body.singleResult.errors) {
+          return;
+        }
+        response.body.singleResult.errors = response.body.singleResult.errors.map((error) => ({
+          ...error,
+          extensions: { ...error.extensions, request_id: requestId },
+        }));
+      },
+    }),
+  });
 
   apolloPlugins.push({
     // see https://www.apollographql.com/docs/apollo-server/integrations/plugins-event-reference
@@ -222,7 +326,11 @@ const createApolloServer = (schema = createSchema()) => {
     persistedQueries: false,
     validationRules: protection.validationRules,
     parseOptions: protection.parseOptions,
-    csrfPrevention: false, // CSRF is handled by helmet
+    // A browser sends a cross-site request without asking the server first (no CORS preflight) only when it is "simple",
+    // such as a multipart/form-data upload (GET is already refused before Apollo). Once enabled, such a request is rejected
+    // unless it carries the x-apollo-operation-name or apollo-require-preflight header, that a cross-site page cannot add
+    // without a preflight. Otherwise, only the session cookie SameSite attribute protects, and not when it is set to none.
+    csrfPrevention: GRAPHQL_CSRF_PREVENTION_ENABLED,
     tracing: DEV_MODE,
     plugins: apolloPlugins,
     logger: {
@@ -231,9 +339,16 @@ const createApolloServer = (schema = createSchema()) => {
       warn: (msg) => logApp.warn(`[APOLLO] ${msg}`),
       error: (msg) => logApp.error(`[APOLLO] ${msg}`),
     },
-    formatError: (error) => {
+    formatError: (formattedError, error) => {
       // To maintain compatibility with client in version 3.
-      const enrichedError = { ...error, message: protection.formatGraphqlErrorMessage(error.message), name: error.extensions?.code ?? error.name };
+      const enrichedError = {
+        ...formattedError,
+        message: protection.formatGraphqlErrorMessage(formattedError.message),
+        name: formattedError.extensions?.code ?? formattedError.name,
+      };
+      if (protection.hideErrorDetails) {
+        return hideGraphqlErrorDetails(enrichedError, error);
+      }
       // Remove the exception stack in production.
       return DEV_MODE ? enrichedError : dissocPath(['extensions', 'exception'], enrichedError);
     },

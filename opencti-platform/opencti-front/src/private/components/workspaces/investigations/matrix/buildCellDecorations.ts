@@ -12,7 +12,6 @@ export interface MatrixTechniqueNode {
 
 type Translate = (s: string, options?: { values?: Record<string, string | number> }) => string;
 
-const NEUTRAL_BORDER = 'var(--border-elevation-default)';
 // An unscored cell has no fill with the heatmap on (PRD): without it, the investigation highlight would show through.
 const NO_FILL = 'transparent';
 
@@ -36,6 +35,7 @@ export const buildCellDecorations = ({ usage, scale, techniques, investigationId
   usage: Map<string, TechniqueUsage>;
   scale: HeatScale;
   techniques: ReadonlyArray<MatrixTechniqueNode>;
+  /** The attack patterns highlighted as in the investigation. With the heatmap on, only the scored ones. */
   investigationIds: Set<string>;
   heatmapOn: boolean;
   t: Translate;
@@ -65,9 +65,6 @@ export const buildCellDecorations = ({ usage, scale, techniques, investigationId
       } else if (maxSubScore > 0) {
         decoration.fill = NO_FILL;
         decoration.border = heatBorder(heatStopIndex(maxSubScore, scale));
-      } else {
-        decoration.fill = NO_FILL;
-        decoration.border = NEUTRAL_BORDER;
       }
     }
     decorations.set(technique.attack_pattern_id, decoration);

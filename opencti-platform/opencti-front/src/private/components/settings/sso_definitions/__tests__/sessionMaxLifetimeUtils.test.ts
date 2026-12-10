@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSessionMaxLifetime } from '../sessionMaxLifetimeUtils';
+import { formatConfigDuration, formatSessionMaxLifetime } from '../sessionMaxLifetimeUtils';
 
 // The labels are returned as is, to check which one is used
 const t_i18n = (key: string) => key;
@@ -27,5 +27,17 @@ describe('formatSessionMaxLifetime', () => {
 
   it('should show a lifetime that is not a whole number of seconds exactly, in seconds', () => {
     expect(formatSessionMaxLifetime(1500, t_i18n)).toBe('1.5 seconds');
+  });
+});
+
+describe('formatConfigDuration', () => {
+  it('should show the duration in the largest unit it is a whole number of', () => {
+    expect(formatConfigDuration(30000, t_i18n)).toBe('30 seconds');
+    expect(formatConfigDuration(120000, t_i18n)).toBe('2 minutes');
+    expect(formatConfigDuration(60000, t_i18n)).toBe('1 minute');
+  });
+
+  it('should show a zero duration in seconds, not as unlimited', () => {
+    expect(formatConfigDuration(0, t_i18n)).toBe('0 seconds');
   });
 });

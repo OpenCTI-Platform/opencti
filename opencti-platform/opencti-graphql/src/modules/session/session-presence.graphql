@@ -1,0 +1,25 @@
+# Logout when the last tab is closed: the setting, stored in the session_presence_settings object of the platform settings,
+# with the status of the cluster, computed when read
+type SessionPresenceSettings {
+  enabled: Boolean!
+  # False while the session presence manager is disabled on every node: no session is then logged out when its last tab is closed
+  manager_enabled: Boolean!
+  # False while several nodes serve the API with the sessions held in their memory: no session is then logged out when its last tab is closed
+  supported: Boolean!
+  # Time left to a session after its last tab is closed before it is logged out, in milliseconds:
+  # set in the platform configuration (app:session_presence:grace_period), only displayed
+  grace_period: Int!
+}
+
+# Fields left out are kept unchanged
+input SessionPresenceSettingsInput {
+  enabled: Boolean
+}
+
+extend type Query {
+  sessionPresenceSettings: SessionPresenceSettings @auth(for: [SETTINGS_SETAUTH])
+}
+
+extend type Mutation {
+  sessionPresenceSettingsEdit(input: SessionPresenceSettingsInput!): SessionPresenceSettings @auth(for: [SETTINGS_SETAUTH])
+}

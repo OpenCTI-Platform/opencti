@@ -25,9 +25,11 @@ interface IngestionTaxiiCollectionImportProps {
   hideTrigger?: boolean;
   // Called when the prefilled creation drawer closes (creation or cancel).
   onClose?: () => void;
+  // Called with the id of the created feed.
+  onCreated?: (id: string) => void;
 }
 
-const IngestionTaxiiCollectionImport: FunctionComponent<IngestionTaxiiCollectionImportProps> = ({ paginationOptions, hideTrigger, onClose }) => {
+const IngestionTaxiiCollectionImport: FunctionComponent<IngestionTaxiiCollectionImportProps> = ({ paginationOptions, hideTrigger, onClose, onCreated }) => {
   const inputFileRef = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState<boolean>(false);
   const [importedInput, setImportedInput] = useState<IngestionTaxiiCollectionImportQuery$data['ingestionTaxiiCollectionAddInputFromImport'] | undefined>(undefined);
@@ -70,6 +72,7 @@ const IngestionTaxiiCollectionImport: FunctionComponent<IngestionTaxiiCollection
       />
       <IngestionTaxiiCollectionCreation
         open={open}
+        onCreated={onCreated}
         handleClose={() => {
           setOpen(false);
           onClose?.();

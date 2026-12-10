@@ -19,11 +19,12 @@ import createApolloServer, { createSubscriptionServerOptions } from '../graphql/
 import { getSessionMiddleware, isSessionOverMaxLifetime } from '../database/session';
 import { executionContext, SYSTEM_USER } from '../utils/access';
 import { ForbiddenAccess } from '../config/errors';
+import { getSettings } from '../domain/settings';
 import { getEntitiesMapFromCache } from '../database/cache';
 import { ENTITY_TYPE_USER } from '../schema/internalObject';
-import { getSettings } from '../domain/settings';
 import { computeLoaders } from './httpAuthenticatedContext';
 import { createGraphqlContext } from './httpGraphqlContext';
+import { isLocalPasswordSession, isPasswordExpired, sessionPasswordValidUntil } from '../modules/user/user-domain';
 import {
   applyKeepAliveTimeout,
   buildGraphqlUploadOptions,
@@ -38,7 +39,9 @@ import {
 } from './httpUtils';
 import { getMaxPayloadBodySize } from './httpConfig';
 import ipWhitelistMiddleware from './ipWhitelistMiddleware';
+import { configureTrustedProxies } from './httpTrustProxy';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../modules/session/session-presence-ws';
+import { resolveSessionUser } from '../modules/user/user-domain';
 
 const MIN_20 = 20 * 60 * 1000;
 const REQ_TIMEOUT = conf.get('app:request_timeout');
@@ -77,9 +80,6 @@ export const extractWsSessionContext = async (context) => {
       group_ids: wsSession.user?.groups?.map((g) => g.internal_id) ?? [],
       organization_ids: wsSession.user?.organizations?.map((o) => o.internal_id) ?? [],
     };
-    const platformUsers = await getEntitiesMapFromCache(sessionContext, SYSTEM_USER, ENTITY_TYPE_USER);
-    const logged = platformUsers.get(wsSession?.user.id);
-    sessionContext.user = { ...wsSession?.user, ...logged, origin };
     // A subscription is authenticated by the session as well: its maximum lifetime applies.
     // It is only checked when a subscription is requested: a subscription already open when the session reaches
     // its maximum lifetime stays alive. This is accepted, as the next HTTP request of the front then fails and sends
@@ -91,8 +91,17 @@ export const extractWsSessionContext = async (context) => {
     if (isSessionOverMaxLifetime(wsSession.user)) {
       throw ForbiddenAccess('User must be authenticated');
     }
-    sessionContext.batch = computeLoaders(sessionContext, sessionContext.user);
-    return sessionContext;
+    const resolvedUser = await resolveSessionUser(sessionContext, wsSession, wsSession.user);
+    if (resolvedUser) {
+      // The users cache holds the current expiry: a cleared or renewed date wins over the one kept in the session
+      const platformUsers = await getEntitiesMapFromCache(sessionContext, SYSTEM_USER, ENTITY_TYPE_USER);
+      const cached = platformUsers.get(wsSession.user.id);
+      sessionContext.user = { ...resolvedUser, password_valid_until: sessionPasswordValidUntil(wsSession.user, cached), origin };
+      // A session that must change its expired password cannot subscribe (see createSubscriptionServerOptions)
+      sessionContext.password_change_required = isPasswordExpired(sessionContext.user, { localPassword: isLocalPasswordSession(wsSession) });
+      sessionContext.batch = computeLoaders(sessionContext, sessionContext.user);
+      return sessionContext;
+    }
   }
   throw ForbiddenAccess('User must be authenticated');
 };
@@ -104,6 +113,8 @@ const createHttpServer = async () => {
   app.disable('x-powered-by');
   // Request id first, so every response carries it, the rate limited ones included.
   app.use(requestIdMiddleware);
+  // Trusted proxies before every middleware and route reading the client IP address, protocol or host
+  configureTrustedProxies(app);
   // Rate limiter must be registered before the other middlewares so it applies to all requests including /graphql
   // Even before session so it avoid creating session on rate limited requests.
   app.use(rateLimit(buildRateLimiterOptions()));

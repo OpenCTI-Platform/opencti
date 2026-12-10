@@ -148,6 +148,8 @@ export default defineConfig([
       'custom-rules/no-deprecated-components': 'warn',
       'custom-rules/no-fragment-ref-anchor': 'error',
       'custom-rules/no-replaced-components': 'error',
+      'custom-rules/no-subscription-effect-without-deps': 'error',
+      'custom-rules/no-subscription-in-constructor': 'error',
       'no-restricted-syntax': 0,
       'react/no-unused-prop-types': 0,
       'react/prop-types': 0,
@@ -255,6 +257,41 @@ export default defineConfig([
           ],
         },
       ],
+    },
+  },
+
+  // A route reads its capabilities from its menu entry, through `EntryGuard`. A literal `needs={[...]}` on a route
+  // is a second copy of these capabilities: it would silently drift from the left bar and the pages search.
+  {
+    files: [
+      'src/private/components/settings/Root.tsx',
+      'src/private/components/settings/{accesses,activity,customization,vocabularies}/Root.tsx',
+      'src/private/components/data/Root.tsx',
+    ],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: "JSXElement[openingElement.name.name='Route'] JSXAttribute[name.name='needs'] > JSXExpressionContainer > ArrayExpression",
+        message: 'Use EntryGuard: a route reads its capabilities from its menu entry, not from a copy.',
+      }],
+    },
+  },
+
+  // MUI only renders the `<Name>Icon` test ids in dev: CI runs the e2e on the built front, where they do not exist.
+  // Covers getByTestId with a string, template or regex argument, and data-testid in any selector string.
+  // A test id held in a variable still gets through.
+  {
+    files: ['tests_e2e/**'],
+    rules: {
+      'no-restricted-syntax': ['error', ...[
+        "CallExpression[callee.property.name='getByTestId'] > Literal[value=/Icon$/]",
+        "CallExpression[callee.property.name='getByTestId'] > Literal[regex.pattern=/Icon\\$?$/]",
+        "CallExpression[callee.property.name='getByTestId'] > TemplateLiteral > TemplateElement:last-child[value.raw=/Icon$/]",
+        'Literal[value=/data-testid[~|^$*]?=.?[A-Za-z]*Icon\\b/]',
+        'TemplateElement[value.raw=/data-testid[~|^$*]?=.?[A-Za-z]*Icon\\b/]',
+      ].map((selector) => ({
+        selector,
+        message: 'MUI icon test ids only exist in dev. Select by role or accessible name instead.',
+      }))],
     },
   },
 

@@ -9,7 +9,7 @@ import Label from '../../../../../components/common/label/Label';
 import ChangesTable, { Change } from '../../../../../components/common/table/ChangesTable';
 import { useFormatter } from '../../../../../components/i18n';
 import { useGenerateAuditMessage } from '../../../../../utils/history';
-import useAuth from '../../../../../utils/hooks/useAuth';
+import useHistoryFormatting from '../../../../../utils/hooks/useHistoryFormatting';
 import useGranted, { BYPASS } from '../../../../../utils/hooks/useGranted';
 import { APP_BASE_PATH } from '../../../../../relay/environment';
 import { AuditDrawerQuery } from './__generated__/AuditDrawerQuery.graphql';
@@ -59,9 +59,8 @@ const auditDrawerQuery = graphql`
 
 const AuditDrawerContent: FunctionComponent<{ logId: string }> = ({ logId }) => {
   const { t_i18n } = useFormatter();
-  const { tz, locale, unitSystem } = useAuth();
   const isBypass = useGranted([BYPASS]);
-  const variables = { id: logId, tz, locale, unit_system: unitSystem };
+  const variables = { id: logId, ...useHistoryFormatting() };
   const data = useLazyLoadQuery<AuditDrawerQuery>(auditDrawerQuery, variables);
   const log = data.audit;
 

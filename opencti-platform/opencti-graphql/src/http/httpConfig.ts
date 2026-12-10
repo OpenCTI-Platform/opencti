@@ -1,7 +1,8 @@
 import bytes from 'bytes';
 import nconf from 'nconf';
 import { booleanConf, DEV_MODE } from '../config/conf';
-import { stringArrayConf } from '../config/conf-utils';
+import { stringArrayConf, stringListConf } from '../config/conf-utils';
+import { memoize } from '../utils/memoize';
 
 const PUBLIC_AUTH_DOMAINS: string = nconf.get('app:public_dashboard_authorized_domains') ?? '';
 export const getPublicAuthorizedDomainsFromConfiguration = () => {
@@ -15,10 +16,40 @@ export const isHttpSecureByDefault = () => {
   return HTTP_SECURE_BY_DEFAULT;
 };
 
+// Reverse proxies whose X-Forwarded-For header gives the client IP address, on top of loopback:
+// IP addresses, CIDR ranges or the loopback, linklocal and uniquelocal names.
+// An array in the configuration file, or a comma-separated string in the TRUST_PROXY_ADDRESSES environment variable.
+const TRUST_PROXY_ADDRESSES_RAW: unknown = nconf.get('trust_proxy_addresses');
+const TRUST_PROXY_ADDRESSES: string[] = stringListConf('trust_proxy_addresses');
+export const getTrustProxyAddresses = () => {
+  return TRUST_PROXY_ADDRESSES;
+};
+// Configured values that are not strings, left out of the list above: refused at startup.
+// A falsy value (unset, null, false, 0, empty string) still means no listed proxy, as before.
+const MALFORMED_TRUST_PROXY_ADDRESSES: unknown[] = Array.isArray(TRUST_PROXY_ADDRESSES_RAW)
+  ? TRUST_PROXY_ADDRESSES_RAW.filter((entry) => typeof entry !== 'string')
+  : (!TRUST_PROXY_ADDRESSES_RAW || typeof TRUST_PROXY_ADDRESSES_RAW === 'string' ? [] : [TRUST_PROXY_ADDRESSES_RAW]);
+export const getMalformedTrustProxyAddresses = () => {
+  return MALFORMED_TRUST_PROXY_ADDRESSES;
+};
+
+// When false, X-Forwarded-For is also trusted from every link-local and private (unique local) address.
+const TRUST_ONLY_LISTED_PROXIES: boolean = booleanConf('app:http:trust_only_listed_proxies', HTTP_SECURE_BY_DEFAULT);
+export const isTrustOnlyListedProxies = () => {
+  return TRUST_ONLY_LISTED_PROXIES;
+};
+
 const IS_HTTP_ALLOWED: boolean = booleanConf('app:allow_unsecure_http_resources', !HTTP_SECURE_BY_DEFAULT);
 export const isUnsecureHttpResourceAllowed = () => {
   return IS_HTTP_ALLOWED;
 };
+
+// The origin of the XTM Hub URL when its port is not the default port of its scheme:
+// the sources https://* and http://* of the CSP match only the ports 443 and 80.
+export const getXtmHubOriginWithPort = memoize((): string | undefined => {
+  const url = URL.parse(nconf.get('xtm:xtmhub_url') ?? '');
+  return url && ['http:', 'https:'].includes(url.protocol) && url.port !== '' ? url.origin : undefined;
+});
 
 // The script snippet is inline HTML: the CSP allows inline scripts only when a snippet is configured.
 const IS_SCRIPT_SNIPPET_CONFIGURED: boolean = (nconf.get('app:script_snippet')?.trim() ?? '') !== '';

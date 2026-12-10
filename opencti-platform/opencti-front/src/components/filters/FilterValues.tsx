@@ -82,6 +82,8 @@ const FilterValues: FunctionComponent<FilterValuesProps> = ({
   const filterValues = currentFilter.values;
   const isOperatorNil = ['nil', 'not_nil'].includes(filterOperator ?? 'eq');
   const isOperatorChange = ['has_changed', 'not_has_changed'].includes(filterOperator ?? 'eq');
+  // A hook: called on every render, before the special cases below return early.
+  const filterDefinition = useFilterDefinition(filterKey, entityTypes);
   const deactivatePopoverMenu = !isFilterEditable(filtersRestrictions, filterKey, filterValues) || !isReadWriteFilter;
 
   const buttonStyles = {
@@ -159,7 +161,6 @@ const FilterValues: FunctionComponent<FilterValuesProps> = ({
   }
 
   // general cases
-  const filterDefinition = useFilterDefinition(filterKey, entityTypes);
 
   // generic nested keys (e.g. coverage_information): one operator per sub-filter, shown in the definition order
   if (isGenericNestedFilterDefinition(filterDefinition)) {
@@ -307,7 +308,7 @@ const FilterValues: FunctionComponent<FilterValuesProps> = ({
             t_i18n('All the results may not be displayed for these filter values, {link} for more information.', {
               values: {
                 link: (
-                  <Link target="_blank" to="https://docs.opencti.io/latest/reference/filters/?h=regarding#the-regardingof-filter-key">
+                  <Link target="_blank" to="https://filigran.io/docs/develop/apis/filters/">
                     {t_i18n('read documentation')}
                   </Link>
                 ),

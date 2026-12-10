@@ -672,6 +672,9 @@ class OpenCTIApiClient:
             del query_headers["opencti-applicant-id"]
         # If yes, transform variable (file to null) and create multipart query
         if len(files_vars) > 0:
+            # A multipart request is a "simple" request that a browser sends cross-site without preflight:
+            # the platform GraphQL CSRF prevention (app:graphql:csrf_prevention:enabled) rejects it without this header
+            query_headers["apollo-require-preflight"] = "true"
             multipart_data = {
                 "operations": json.dumps({"query": query, "variables": query_var})
             }
@@ -768,6 +771,9 @@ class OpenCTIApiClient:
                     "name": error_name,
                     "error_message": main_error["message"],
                 }
+                # Leads to the full error in the platform logs when the platform hides its details
+                if extensions.get("request_id"):
+                    error_detail["request_id"] = extensions["request_id"]
                 # Contextual attributes of the error (type, doc_code, ...) are
                 # carried in the GraphQL extensions, keep the top level lookup
                 # for backward compatibility with older platforms.
