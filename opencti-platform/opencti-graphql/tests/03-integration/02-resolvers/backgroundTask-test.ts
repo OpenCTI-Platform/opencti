@@ -23,6 +23,16 @@ const LIST_TASK_ADD_MUTATION = gql`
     }
   }`;
 
+const BACKGROUND_TASK_QUERY = gql`
+  query backgroundTask($id: String!) {
+    backgroundTask(id: $id) {
+      id
+      ... on ListTask {
+        description
+      }
+    }
+  }`;
+
 const BACKGROUND_TASKS_QUERY = gql`  
   query backgroundTasks {
     backgroundTasks {
@@ -120,5 +130,46 @@ describe('Background task visibility per initiator', () => {
     const ids = result.data.backgroundTasks.edges.map((e: BackgroundTaskConnectionEdge) => e.node.id);
     expect(ids).toContain(taskCreatedByEditor);
     expect(ids).toContain(taskCreatedBySecurity);
+  });
+
+  it('should USER_EDITOR read its own task', async () => {
+    const result = await queryAsUserWithSuccess(USER_EDITOR, {
+      query: BACKGROUND_TASK_QUERY,
+      variables: { id: taskCreatedByEditor },
+    });
+    expect(result.data.backgroundTask.id).toEqual(taskCreatedByEditor);
+    expect(result.data.backgroundTask.description).toEqual('Task created by editor');
+  });
+
+  it('should ADMIN read a task of another user', async () => {
+    const result = await queryAsAdminWithSuccess({
+      query: BACKGROUND_TASK_QUERY,
+      variables: { id: taskCreatedBySecurity },
+    });
+    expect(result.data.backgroundTask.id).toEqual(taskCreatedBySecurity);
+  });
+
+  it('should USER_EDITOR delete its own task', async () => {
+    await queryAsUserWithSuccess(USER_EDITOR, {
+      query: DELETE_QUERY,
+      variables: { id: taskCreatedByEditor },
+    });
+    const result = await queryAsAdminWithSuccess({
+      query: BACKGROUND_TASK_QUERY,
+      variables: { id: taskCreatedByEditor },
+    });
+    expect(result.data.backgroundTask).toBeNull();
+  });
+
+  it('should ADMIN delete a task of another user', async () => {
+    await queryAsAdminWithSuccess({
+      query: DELETE_QUERY,
+      variables: { id: taskCreatedBySecurity },
+    });
+    const result = await queryAsAdminWithSuccess({
+      query: BACKGROUND_TASK_QUERY,
+      variables: { id: taskCreatedBySecurity },
+    });
+    expect(result.data.backgroundTask).toBeNull();
   });
 });
