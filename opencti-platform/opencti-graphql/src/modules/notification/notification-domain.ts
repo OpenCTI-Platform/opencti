@@ -53,6 +53,10 @@ import { validateFilterGroupForStixMatch } from '../../utils/filtering/filtering
 import { authorizedMembers } from '../../schema/attribute-definition';
 
 // Triggers
+const TRIGGER_SCOPE_KNOWLEDGE = 'knowledge';
+const TRIGGER_SCOPE_ACTIVITY = 'activity';
+type TriggerScope = typeof TRIGGER_SCOPE_KNOWLEDGE | typeof TRIGGER_SCOPE_ACTIVITY;
+
 // Due to engine limitation we restrict the recipient to only one user for now
 const extractUniqRecipient = async (
   context: AuthContext,
@@ -107,7 +111,7 @@ export const addTrigger = async (
     updated: now(),
     created_at: now(),
     updated_at: now(),
-    trigger_scope: 'knowledge',
+    trigger_scope: TRIGGER_SCOPE_KNOWLEDGE,
     instance_trigger: type === TriggerTypeValue.Digest ? false : (triggerInput as TriggerLiveAddInput).instance_trigger,
     restricted_members: members,
     authorized_authorities: [SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN], // Add extra capabilities
@@ -148,7 +152,7 @@ export const addTriggerActivity = async (
     updated: now(),
     created_at: now(),
     updated_at: now(),
-    trigger_scope: 'activity',
+    trigger_scope: TRIGGER_SCOPE_ACTIVITY,
     trigger_type: type,
     restricted_members: [...(triggerInput.recipients ?? []).map((r) => ({ id: r, access_right: MEMBER_ACCESS_RIGHT_VIEW }))],
     authorized_authorities: [SETTINGS_SECURITYACTIVITY], // Add extra capabilities
@@ -184,18 +188,51 @@ export const getTriggerRecipients = async (context: AuthContext, user: AuthUser,
   return [];
 };
 
-export const triggerEdit = async (context: AuthContext, user: AuthUser, triggerId: string, input: InternalEditInput[]) => {
+// Attributes a member with edit access can change on a trigger.
+// The others define who receives the trigger and what it listens to (trigger_scope, trigger_type, restricted_members,
+// authorized_authorities): they are only set at creation, by the rules of addTrigger and addTriggerActivity.
+// Recipients of an activity trigger are changed through triggerActivityEdit only.
+const TRIGGER_EDITABLE_KEYS = [
+  'name',
+  'description',
+  'event_types',
+  'filters',
+  'notifiers',
+  'instance_trigger',
+  'trigger_time',
+  'period',
+  'trigger_ids',
+];
+const TRIGGER_ACTIVITY_EDITABLE_KEYS = [...TRIGGER_EDITABLE_KEYS, 'recipients'];
+
+const checkTriggerEditableKeys = (input: { key: string }[], editableKeys: string[]) => {
+  const refusedKeys = input.map(({ key }) => key).filter((key) => !editableKeys.includes(key));
+  if (refusedKeys.length > 0) {
+    throw ForbiddenAccess('Trigger attributes cannot be edited', { keys: refusedKeys });
+  }
+};
+
+// A trigger is edited or deleted only through the mutations of its scope:
+// activity triggers through the activity mutations, that require SETTINGS_SECURITYACTIVITY.
+const checkTriggerScope = (trigger: BasicStoreEntityTrigger | undefined, scope: TriggerScope) => {
+  if (!trigger || trigger.trigger_scope !== scope) {
+    throw ForbiddenAccess();
+  }
+};
+
+const editTrigger = async (context: AuthContext, user: AuthUser, triggerId: string, input: InternalEditInput[], scope: TriggerScope) => {
   const trigger = await triggerGet(context, user, triggerId);
+  checkTriggerScope(trigger, scope);
   if (trigger.trigger_type === TriggerTypeValue.Live) {
     const filtersItem = input.find((item) => item.key === 'filters');
     if (filtersItem?.value[0]) {
       const filterGroup = JSON.parse((filtersItem?.value[0]) as string) as FilterGroup;
       // filters need to be validated before save, as we are limited in terms of compatible keys
       // this depends if it's an activity live trigger or knowledge live trigger
-      if (trigger.trigger_scope === 'knowledge') {
+      if (trigger.trigger_scope === TRIGGER_SCOPE_KNOWLEDGE) {
         validateFilterGroupForStixMatch(filterGroup);
       }
-      if (trigger.trigger_scope === 'activity') {
+      if (trigger.trigger_scope === TRIGGER_SCOPE_ACTIVITY) {
         validateFilterGroupForActivityEventMatch(filterGroup);
       }
     }
@@ -215,7 +252,13 @@ export const triggerEdit = async (context: AuthContext, user: AuthUser, triggerI
   return notify(BUS_TOPICS[ENTITY_TYPE_TRIGGER].EDIT_TOPIC, updatedElem, user);
 };
 
+export const triggerKnowledgeEdit = async (context: AuthContext, user: AuthUser, triggerId: string, input: InternalEditInput[]) => {
+  checkTriggerEditableKeys(input, TRIGGER_EDITABLE_KEYS);
+  return editTrigger(context, user, triggerId, input, TRIGGER_SCOPE_KNOWLEDGE);
+};
+
 export const triggerActivityEdit = async (context: AuthContext, user: AuthUser, triggerId: string, input: EditInput[]) => {
+  checkTriggerEditableKeys(input, TRIGGER_ACTIVITY_EDITABLE_KEYS);
   const finalInput: InternalEditInput[] = [];
   for (let index = 0; index < input.length; index += 1) {
     const inputElement = input[index];
@@ -226,11 +269,12 @@ export const triggerActivityEdit = async (context: AuthContext, user: AuthUser, 
       finalInput.push(inputElement);
     }
   }
-  return triggerEdit(context, user, triggerId, finalInput);
+  return editTrigger(context, user, triggerId, finalInput, TRIGGER_SCOPE_ACTIVITY);
 };
 
-export const triggerDelete = async (context: AuthContext, user: AuthUser, triggerId: string) => {
+const deleteTrigger = async (context: AuthContext, user: AuthUser, triggerId: string, scope: TriggerScope) => {
   const trigger = await triggerGet(context, user, triggerId);
+  checkTriggerScope(trigger, scope);
   const userAccessRight = getUserAccessRight(user, trigger);
   if (userAccessRight !== MEMBER_ACCESS_RIGHT_ADMIN) {
     throw ForbiddenAccess();
@@ -262,21 +306,27 @@ export const triggerDelete = async (context: AuthContext, user: AuthUser, trigge
   });
   return triggerId;
 };
+export const triggerKnowledgeDelete = (context: AuthContext, user: AuthUser, triggerId: string) => {
+  return deleteTrigger(context, user, triggerId, TRIGGER_SCOPE_KNOWLEDGE);
+};
+export const triggerActivityDelete = (context: AuthContext, user: AuthUser, triggerId: string) => {
+  return deleteTrigger(context, user, triggerId, TRIGGER_SCOPE_ACTIVITY);
+};
 export const triggersKnowledgeFind = (context: AuthContext, user: AuthUser, opts: QueryTriggersKnowledgeArgs) => {
   // key is a string[] because of the resolver, we have updated the keys
-  const finalFilter = addFilter(opts.filters, 'trigger_scope', 'knowledge');
+  const finalFilter = addFilter(opts.filters, 'trigger_scope', TRIGGER_SCOPE_KNOWLEDGE);
   const queryArgs = { ...opts, filters: finalFilter };
   return pageEntitiesConnection<BasicStoreEntityTrigger>(context, user, [ENTITY_TYPE_TRIGGER], queryArgs);
 };
 
 export const triggersKnowledgeCount = async (context: AuthContext, opts: QueryTriggersKnowledgeArgs) => {
-  const finalFilter = addFilter(opts.filters, 'trigger_scope', 'knowledge');
+  const finalFilter = addFilter(opts.filters, 'trigger_scope', TRIGGER_SCOPE_KNOWLEDGE);
   const queryArgs = { ...opts, filters: finalFilter, types: [ENTITY_TYPE_TRIGGER] };
   return elCount(context, SYSTEM_USER, READ_INDEX_INTERNAL_OBJECTS, queryArgs);
 };
 
 export const triggersActivityFind = (context: AuthContext, user: AuthUser, opts: QueryTriggersActivityArgs) => {
-  const finalFilter = addFilter(opts.filters, 'trigger_scope', 'activity');
+  const finalFilter = addFilter(opts.filters, 'trigger_scope', TRIGGER_SCOPE_ACTIVITY);
   const queryArgs = { ...opts, includeAuthorities: true, filters: finalFilter };
   return pageEntitiesConnection<BasicStoreEntityTrigger>(context, user, [ENTITY_TYPE_TRIGGER], queryArgs);
 };

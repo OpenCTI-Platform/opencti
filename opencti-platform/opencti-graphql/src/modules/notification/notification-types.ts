@@ -18,6 +18,7 @@ export interface BasicStoreEntityTrigger extends BasicStoreEntity {
   notifiers: string[];
   trigger_ids: string[];
   restricted_members: Array<AuthorizedMember>;
+  authorized_authorities?: Array<string>;
   instance_trigger: boolean;
   filters: string;
   raw_filters: FilterGroup;
