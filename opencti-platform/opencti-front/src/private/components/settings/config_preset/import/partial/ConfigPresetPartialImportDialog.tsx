@@ -6,12 +6,11 @@ import ConfigPresetWizardStepper from '../../ConfigPresetWizardStepper';
 import ConfigPresetPartialImportSourceChoice, { type ConfigPresetPartialImportSource } from './ConfigPresetPartialImportSourceChoice';
 import ConfigPresetPartialImport from './ConfigPresetPartialImport';
 
-const STEPS = ['Method', 'Select file', 'Done'];
-const BUNDLE_ONLY_STEPS = ['Select file', 'Done'];
-
 type Step = 'method' | 'import' | 'done';
-const STEP_INDEXES: Record<Step, number> = { method: 0, import: 1, done: 2 };
-const BUNDLE_ONLY_STEP_INDEXES: Record<Step, number> = { method: 0, import: 0, done: 1 };
+const STEP_LABELS: Record<Step, string> = { method: 'Method', import: 'Select file', done: 'Done' };
+const STEPS = Object.values(STEP_LABELS);
+// Without the file card the dialog starts with the bundle: the method is not a step of its own
+const BUNDLE_ONLY_STEPS = STEPS.filter((label) => label !== STEP_LABELS.method);
 
 interface ConfigPresetPartialImportDialogProps {
   open: boolean;
@@ -51,6 +50,7 @@ const ConfigPresetPartialImportDialog: FunctionComponent<ConfigPresetPartialImpo
   onChooseFile,
 }) => {
   const theme = useTheme<Theme>();
+  const steps = onChooseFile ? STEPS : BUNDLE_ONLY_STEPS;
   const firstStep: Step = onChooseFile ? 'method' : 'import';
   const [step, setStep] = useState<Step>(firstStep);
   const [source, setSource] = useState<ConfigPresetPartialImportSource | null>(null);
@@ -79,8 +79,8 @@ const ConfigPresetPartialImportDialog: FunctionComponent<ConfigPresetPartialImpo
     <Dialog open={open} onClose={handleClose} title={title} showCloseButton={!busy}>
       <div style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(3) }}>
         <ConfigPresetWizardStepper
-          activeStep={(onChooseFile ? STEP_INDEXES : BUNDLE_ONLY_STEP_INDEXES)[step]}
-          steps={onChooseFile ? STEPS : BUNDLE_ONLY_STEPS}
+          activeStep={Math.max(steps.indexOf(STEP_LABELS[step]), 0)}
+          steps={steps}
         />
         {step === 'method' ? (
           <ConfigPresetPartialImportSourceChoice

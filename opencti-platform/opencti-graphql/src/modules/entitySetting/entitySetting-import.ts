@@ -9,9 +9,8 @@ import {
   type OverviewLayoutImportConfiguration,
   overviewLayoutImportSchema,
 } from './entitySetting-import-schema';
-import { schemaOverviewLayoutCustomization } from '../../schema/schema-overviewLayoutCustomization';
 import { ENTITY_TYPE_ENTITY_SETTING, type BasicStoreEntityEntitySetting } from './entitySetting-types';
-import { getAvailableSettings } from './entitySetting-utils';
+import { defaultOverviewLayout, getAvailableSettings, sameOverviewLayout } from './entitySetting-utils';
 
 export type HiddenEntityTypesImportCode = 'invalid' | 'not_overwrite' | 'cannot_be_hidden' | 'unchanged';
 
@@ -87,25 +86,6 @@ export type OverviewLayoutImportCode = 'invalid' | 'not_overwrite' | 'unknown_ty
 export type OverviewLayoutImportResult = ConfigImportResult<OverviewLayoutImportConfiguration, OverviewLayoutImportCode>;
 
 const OVERVIEW_LAYOUT_CUSTOMIZATION = 'overview_layout_customization';
-
-type OverviewWidget = { key: string; width: number };
-
-const sameOverviewLayout = (a: OverviewWidget[], b: OverviewWidget[]) => {
-  return a.length === b.length && a.every((widget, index) => widget.key === b[index].key && widget.width === b[index].width);
-};
-
-const defaultOverviewLayout = (type: string) => schemaOverviewLayoutCustomization.get(type) ?? [];
-
-export const isOverviewLayoutCustomized = (entitySetting: BasicStoreEntityEntitySetting) => {
-  const stored = (entitySetting.overview_layout_customization ?? []).filter(Boolean);
-  const defaults = defaultOverviewLayout(entitySetting.target_type);
-  return defaults.length > 0 && stored.length > 0 && !sameOverviewLayout(stored, defaults);
-};
-
-export const exportOverviewLayout = (entitySetting: BasicStoreEntityEntitySetting): OverviewLayoutImportConfiguration => ({
-  target_type: entitySetting.target_type,
-  overview_layout_customization: (getOverviewLayoutCustomization(entitySetting) ?? []).map(({ key, width }) => ({ key, width: width === 12 ? 12 : 6 })),
-});
 
 // The layout of the entity type becomes the one of the configuration. A widget this platform does not know for the type is left out,
 // a widget of the type the configuration does not list is added at its default width: both are reported. Labels are the ones of this platform.

@@ -643,6 +643,10 @@ export const INGESTION_HEALTH_FEATURE_FLAG = 'INGESTION_HEALTH';
 // to check activation)
 export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 
+// Configuration presets added after the first version (the overview layouts): their families are neither exported nor imported
+// without the flag (use isFeatureEnabled(CONFIG_PRESET_V2_FEATURE_FLAG) to check activation)
+export const CONFIG_PRESET_V2_FEATURE_FLAG = 'CONFIG_PRESET_V2';
+
 // Skip the import of entities unchanged since the last import by the same user
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';

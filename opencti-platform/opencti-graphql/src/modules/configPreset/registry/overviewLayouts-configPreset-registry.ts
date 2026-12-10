@@ -1,6 +1,9 @@
+import { CONFIG_PRESET_V2_FEATURE_FLAG } from '../../../config/conf';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { findAllEntitySettings } from '../../entitySetting/entitySetting-domain';
-import { exportOverviewLayout, importOverviewLayout, isOverviewLayoutCustomized } from '../../entitySetting/entitySetting-import';
+import { exportOverviewLayout } from '../../entitySetting/entitySetting-export';
+import { importOverviewLayout } from '../../entitySetting/entitySetting-import';
+import { isOverviewLayoutCustomized } from '../../entitySetting/entitySetting-utils';
 import type { BasicStoreEntityEntitySetting } from '../../entitySetting/entitySetting-types';
 import { schemaOverviewLayoutCustomization } from '../../../schema/schema-overviewLayoutCustomization';
 import type { ConfigPresetFamilyDefinition, ConfigPresetItemDefinition } from '../configPreset-types';
@@ -49,6 +52,7 @@ export const overviewLayoutsFamily: ConfigPresetFamilyDefinition = {
   group: customizationGroup,
   directory: 'customization/overview_layout',
   scopeKey: 'target_type',
+  featureFlag: CONFIG_PRESET_V2_FEATURE_FLAG,
   importer: overviewLayoutsImporter,
   listItems: async (context, user, args) => {
     const customized = (await findOverviewLayoutSettings(context, user)).filter(isOverviewLayoutCustomized).map(toOverviewLayoutItem);

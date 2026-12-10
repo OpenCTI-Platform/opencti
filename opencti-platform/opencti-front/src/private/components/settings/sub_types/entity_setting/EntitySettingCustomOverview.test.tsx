@@ -10,6 +10,9 @@ const mocks = vi.hoisted(() => ({
   presetV2: true,
   commit: vi.fn(),
   fetchQuery: vi.fn(),
+  // What the read of the layout after an import resolves to, or rejects with
+  refetch: { fails: false },
+  handleError: vi.fn(),
 }));
 
 vi.mock('../../../../../components/i18n', async (importOriginal) => ({
@@ -26,8 +29,9 @@ vi.mock('../../../../../relay/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../../relay/environment')>()),
   fetchQuery: (...args: unknown[]) => {
     mocks.fetchQuery(...args);
-    return { toPromise: () => Promise.resolve() };
+    return { toPromise: () => (mocks.refetch.fails ? Promise.reject(new Error('read failed')) : Promise.resolve()) };
   },
+  handleError: (...args: unknown[]) => mocks.handleError(...args),
 }));
 
 vi.mock('../SubTypeOutletContext', () => ({
@@ -72,6 +76,7 @@ describe('EntitySettingCustomOverview, the export and import of the layout', () 
     mocks.canExport = false;
     mocks.canImport = false;
     mocks.presetV2 = true;
+    mocks.refetch.fails = false;
   });
 
   it('offers neither the export nor the import without the configuration preset', () => {
@@ -107,6 +112,15 @@ describe('EntitySettingCustomOverview, the export and import of the layout', () 
     expect(dialog).toHaveAttribute('data-scope', 'Report');
     expect(dialog).toHaveAttribute('data-file', 'no');
     await user.click(screen.getByRole('button', { name: 'Bundle imported' }));
-    expect(mocks.fetchQuery).toHaveBeenCalledWith(expect.anything(), { targetType: 'Report' });
+    expect(mocks.fetchQuery).toHaveBeenCalledWith(expect.anything(), { targetType: 'Report' }, { fetchPolicy: 'network-only' });
+  });
+
+  it('tells the user when the read of the layout after the import fails', async () => {
+    mocks.canImport = true;
+    mocks.refetch.fails = true;
+    const { user } = testRender(<EntitySettingCustomOverview />);
+    await user.click(screen.getByRole('button', { name: 'Import an overview layout' }));
+    await user.click(screen.getByRole('button', { name: 'Bundle imported' }));
+    await vi.waitFor(() => expect(mocks.handleError).toHaveBeenCalledWith(expect.any(Error)));
   });
 });

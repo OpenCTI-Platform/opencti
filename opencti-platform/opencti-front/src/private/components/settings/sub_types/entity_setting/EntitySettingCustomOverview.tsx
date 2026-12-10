@@ -13,7 +13,7 @@ import Card from '../../../../../components/common/card/Card';
 import { useFormatter } from '../../../../../components/i18n';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
 import useHelper from '../../../../../utils/hooks/useHelper';
-import { APP_BASE_PATH, fetchQuery } from '../../../../../relay/environment';
+import { APP_BASE_PATH, fetchQuery, handleError } from '../../../../../relay/environment';
 import ConfigPresetPartialImportDialog from '../../config_preset/import/partial/ConfigPresetPartialImportDialog';
 import useConfigPresetPartialImportAccess from '../../config_preset/import/partial/useConfigPresetPartialImportAccess';
 import useConfigPresetExportAccess from '../../config_preset/export/useConfigPresetExportAccess';
@@ -91,6 +91,16 @@ const EntitySettingCustomOverview = () => {
         window.location.href = `${APP_BASE_PATH}/storage/get/${encodeURIComponent(response.configPresetExport.id)}`;
       },
     });
+  };
+
+  // After the import of a layout from a configuration bundle: the entity setting is read again, the tab and the overviews with it.
+  // A read that fails is said, as the other reads of this page are: the import itself is done
+  const onBundleImported = () => {
+    fetchQuery(
+      entitySettingCustomOverviewRefetchQuery,
+      { targetType: subType.id },
+      { fetchPolicy: 'network-only' },
+    ).toPromise().catch((err) => handleError(err));
   };
 
   const layout = entitySetting.overview_layout_customization;
@@ -183,9 +193,7 @@ const EntitySettingCustomOverview = () => {
           type={OVERVIEW_LAYOUTS_CONFIG_PRESET_TYPE}
           scope={subType.id}
           itemsLabel={t_i18n('overview layouts')}
-          onBundleImported={() => {
-            fetchQuery(entitySettingCustomOverviewRefetchQuery, { targetType: subType.id }).toPromise();
-          }}
+          onBundleImported={onBundleImported}
         />
       )}
     </Grid>

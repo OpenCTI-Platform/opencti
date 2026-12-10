@@ -22,11 +22,11 @@ import { CONFIG_PRESET_EXPORT_PATH } from '../../internal/document/document-type
 import { type ConfigPresetExportSummary, publishUserAction } from '../../../listener/UserActionListener';
 import { addConfigPresetExportCount } from '../../../manager/telemetryManager';
 import {
-  CONFIG_PRESET_FAMILIES,
   configPresetFamilyType,
   configPresetItemAttachmentPath,
   configPresetItemFilePath,
   exportConfigPresetItem,
+  getConfigPresetFamilies,
   isConfigPresetFamilyAvailable,
 } from '../configPreset-registry';
 import type { ConfigPresetFamilyDefinition, ConfigPresetItemDefinition } from '../configPreset-types';
@@ -46,7 +46,7 @@ const toExportableItem = (item: ConfigPresetItemDefinition): ConfigPresetExporta
 });
 
 const findConfigPresetFamily = (type: string) => {
-  const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === type);
+  const family = getConfigPresetFamilies().find(({ id }) => id === type);
   if (!family) {
     throw FunctionalError('Unknown configuration preset type', { type });
   }
@@ -67,7 +67,7 @@ const NO_ITEMS_PAGE_INFO = { startCursor: '', endCursor: '', hasNextPage: false,
 // A family the platform cannot export is listed without its items, and its items are never read: the dialog shows it as locked.
 // A family with nothing to export is listed too, with no item: the dialog shows it disabled, so that the user knows it can be exported.
 export const findConfigPresetExportableTypes = async (context: AuthContext, user: AuthUser): Promise<ConfigPresetExportableType[]> => {
-  return Promise.all(CONFIG_PRESET_FAMILIES.map(async (family): Promise<ConfigPresetExportableType> => {
+  return Promise.all(getConfigPresetFamilies().map(async (family): Promise<ConfigPresetExportableType> => {
     const isAvailable = await isConfigPresetFamilyAvailable(context, family);
     const page = isAvailable ? await family.listItems(context, user, { first: CONFIG_PRESET_FIRST_PAGE_SIZE }) : null;
     return {
@@ -111,8 +111,9 @@ export const resolveConfigPresetSelections = async (
     }
   }
   const resolved: SelectedConfigPresetFamily[] = [];
-  for (let i = 0; i < CONFIG_PRESET_FAMILIES.length; i += 1) {
-    const family = CONFIG_PRESET_FAMILIES[i];
+  const families = getConfigPresetFamilies();
+  for (let i = 0; i < families.length; i += 1) {
+    const family = families[i];
     const familySelections = selections.filter(({ type }) => type === family.id);
     if (familySelections.length > 0) {
       const requestedIds = [...new Set(familySelections.flatMap(({ items }) => items ?? []))];
@@ -156,7 +157,7 @@ export const addConfigPresetDependencies = async (
     const reference = pending.pop()!;
     if (!visited.has(referenceKey(reference.type, reference.id))) {
       visited.add(referenceKey(reference.type, reference.id));
-      const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === reference.type);
+      const family = getConfigPresetFamilies().find(({ id }) => id === reference.type);
       // The items of a family the platform cannot export are never read, a dependency on one included: the export is refused for its license
       if (family && !(await isConfigPresetFamilyAvailable(context, family))) {
         throw UnsupportedError('Enterprise edition is not enabled', { type: reference.type, item: reference.id });
@@ -169,7 +170,7 @@ export const addConfigPresetDependencies = async (
       pending.push(...(item.dependsOn ?? []));
     }
   }
-  return CONFIG_PRESET_FAMILIES.filter((family) => itemsByFamily.has(family.id)).map((family) => ({
+  return getConfigPresetFamilies().filter((family) => itemsByFamily.has(family.id)).map((family) => ({
     ...family,
     items: itemsByFamily.get(family.id)!,
   }));

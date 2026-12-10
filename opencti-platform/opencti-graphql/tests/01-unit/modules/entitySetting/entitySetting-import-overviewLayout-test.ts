@@ -7,7 +7,9 @@ vi.mock('../../../../src/modules/entitySetting/entitySetting-domain', async (imp
 }));
 
 import { entitySettingEditField, findByType } from '../../../../src/modules/entitySetting/entitySetting-domain';
-import { exportOverviewLayout, importOverviewLayout, isOverviewLayoutCustomized } from '../../../../src/modules/entitySetting/entitySetting-import';
+import { exportOverviewLayout } from '../../../../src/modules/entitySetting/entitySetting-export';
+import { importOverviewLayout } from '../../../../src/modules/entitySetting/entitySetting-import';
+import { isOverviewLayoutCustomized } from '../../../../src/modules/entitySetting/entitySetting-utils';
 import type { BasicStoreEntityEntitySetting } from '../../../../src/modules/entitySetting/entitySetting-types';
 import { schemaOverviewLayoutCustomization } from '../../../../src/schema/schema-overviewLayoutCustomization';
 import { ConfigImportMode } from '../../../../src/modules/configImport/configImport-types';
