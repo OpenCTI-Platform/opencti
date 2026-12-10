@@ -4583,7 +4583,7 @@ export type ColorPalette = BasicObject & InternalObject & {
   __typename?: 'ColorPalette';
   canManage: Scalars['Boolean']['output'];
   colors: Array<Scalars['String']['output']>;
-  created_at: Scalars['DateTime']['output'];
+  created_at?: Maybe<Scalars['DateTime']['output']>;
   creators?: Maybe<Array<Creator>>;
   description?: Maybe<Scalars['String']['output']>;
   entity_type: Scalars['String']['output'];
@@ -4593,7 +4593,8 @@ export type ColorPalette = BasicObject & InternalObject & {
   parent_types: Array<Scalars['String']['output']>;
   representative: Representative;
   standard_id: Scalars['String']['output'];
-  updated_at: Scalars['DateTime']['output'];
+  updated_at?: Maybe<Scalars['DateTime']['output']>;
+  usage: ColorPaletteUsage;
 };
 
 export type ColorPaletteAddInput = {
@@ -4608,6 +4609,14 @@ export type ColorPaletteConnection = {
   pageInfo: PageInfo;
 };
 
+export type ColorPaletteDashboardUsage = {
+  __typename?: 'ColorPaletteDashboardUsage';
+  dashboard_palette: Scalars['Boolean']['output'];
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+  widgets: Scalars['Int']['output'];
+};
+
 export type ColorPaletteEdge = {
   __typename?: 'ColorPaletteEdge';
   cursor: Scalars['String']['output'];
@@ -4620,6 +4629,22 @@ export enum ColorPaletteOrdering {
   Name = 'name',
   UpdatedAt = 'updated_at'
 }
+
+export type ColorPaletteThemeUsage = {
+  __typename?: 'ColorPaletteThemeUsage';
+  id: Scalars['ID']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type ColorPaletteUsage = {
+  __typename?: 'ColorPaletteUsage';
+  dashboards: Array<ColorPaletteDashboardUsage>;
+  dashboards_count: Scalars['Int']['output'];
+  hidden_dashboards_count: Scalars['Int']['output'];
+  themes: Array<ColorPaletteThemeUsage>;
+  themes_count: Scalars['Int']['output'];
+  widgets_count: Scalars['Int']['output'];
+};
 
 export type ComplexPath = {
   __typename?: 'ComplexPath';
@@ -42375,8 +42400,11 @@ export type ResolversTypes = ResolversObject<{
   ColorPalette: ResolverTypeWrapper<BasicStoreEntityColorPalette>;
   ColorPaletteAddInput: ColorPaletteAddInput;
   ColorPaletteConnection: ResolverTypeWrapper<Omit<ColorPaletteConnection, 'edges'> & { edges: Array<ResolversTypes['ColorPaletteEdge']> }>;
+  ColorPaletteDashboardUsage: ResolverTypeWrapper<ColorPaletteDashboardUsage>;
   ColorPaletteEdge: ResolverTypeWrapper<Omit<ColorPaletteEdge, 'node'> & { node: ResolversTypes['ColorPalette'] }>;
   ColorPaletteOrdering: ColorPaletteOrdering;
+  ColorPaletteThemeUsage: ResolverTypeWrapper<ColorPaletteThemeUsage>;
+  ColorPaletteUsage: ResolverTypeWrapper<ColorPaletteUsage>;
   ComplexPath: ResolverTypeWrapper<ComplexPath>;
   ComplexVariable: ResolverTypeWrapper<ComplexVariable>;
   ConfidenceLevel: ResolverTypeWrapper<ConfidenceLevel>;
@@ -43650,7 +43678,10 @@ export type ResolversParentTypes = ResolversObject<{
   ColorPalette: BasicStoreEntityColorPalette;
   ColorPaletteAddInput: ColorPaletteAddInput;
   ColorPaletteConnection: Omit<ColorPaletteConnection, 'edges'> & { edges: Array<ResolversParentTypes['ColorPaletteEdge']> };
+  ColorPaletteDashboardUsage: ColorPaletteDashboardUsage;
   ColorPaletteEdge: Omit<ColorPaletteEdge, 'node'> & { node: ResolversParentTypes['ColorPalette'] };
+  ColorPaletteThemeUsage: ColorPaletteThemeUsage;
+  ColorPaletteUsage: ColorPaletteUsage;
   ComplexPath: ComplexPath;
   ComplexVariable: ComplexVariable;
   ConfidenceLevel: ConfidenceLevel;
@@ -46100,7 +46131,7 @@ export type ClusterResolvers<ContextType = any, ParentType extends ResolversPare
 export type ColorPaletteResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPalette'] = ResolversParentTypes['ColorPalette']> = ResolversObject<{
   canManage?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   colors?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
-  created_at?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  created_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   creators?: Resolver<Maybe<Array<ResolversTypes['Creator']>>, ParentType, ContextType>;
   description?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -46110,7 +46141,8 @@ export type ColorPaletteResolvers<ContextType = any, ParentType extends Resolver
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
   standard_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
-  updated_at?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  updated_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  usage?: Resolver<ResolversTypes['ColorPaletteUsage'], ParentType, ContextType>;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
@@ -46119,9 +46151,30 @@ export type ColorPaletteConnectionResolvers<ContextType = any, ParentType extend
   pageInfo?: Resolver<ResolversTypes['PageInfo'], ParentType, ContextType>;
 }>;
 
+export type ColorPaletteDashboardUsageResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPaletteDashboardUsage'] = ResolversParentTypes['ColorPaletteDashboardUsage']> = ResolversObject<{
+  dashboard_palette?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  widgets?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
 export type ColorPaletteEdgeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPaletteEdge'] = ResolversParentTypes['ColorPaletteEdge']> = ResolversObject<{
   cursor?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   node?: Resolver<ResolversTypes['ColorPalette'], ParentType, ContextType>;
+}>;
+
+export type ColorPaletteThemeUsageResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPaletteThemeUsage'] = ResolversParentTypes['ColorPaletteThemeUsage']> = ResolversObject<{
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type ColorPaletteUsageResolvers<ContextType = any, ParentType extends ResolversParentTypes['ColorPaletteUsage'] = ResolversParentTypes['ColorPaletteUsage']> = ResolversObject<{
+  dashboards?: Resolver<Array<ResolversTypes['ColorPaletteDashboardUsage']>, ParentType, ContextType>;
+  dashboards_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hidden_dashboards_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  themes?: Resolver<Array<ResolversTypes['ColorPaletteThemeUsage']>, ParentType, ContextType>;
+  themes_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  widgets_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
 }>;
 
 export type ComplexPathResolvers<ContextType = any, ParentType extends ResolversParentTypes['ComplexPath'] = ResolversParentTypes['ComplexPath']> = ResolversObject<{
@@ -57573,7 +57626,10 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   Cluster?: ClusterResolvers<ContextType>;
   ColorPalette?: ColorPaletteResolvers<ContextType>;
   ColorPaletteConnection?: ColorPaletteConnectionResolvers<ContextType>;
+  ColorPaletteDashboardUsage?: ColorPaletteDashboardUsageResolvers<ContextType>;
   ColorPaletteEdge?: ColorPaletteEdgeResolvers<ContextType>;
+  ColorPaletteThemeUsage?: ColorPaletteThemeUsageResolvers<ContextType>;
+  ColorPaletteUsage?: ColorPaletteUsageResolvers<ContextType>;
   ComplexPath?: ComplexPathResolvers<ContextType>;
   ComplexVariable?: ComplexVariableResolvers<ContextType>;
   ConfidenceLevel?: ConfidenceLevelResolvers<ContextType>;

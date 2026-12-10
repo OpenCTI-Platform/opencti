@@ -6,8 +6,9 @@ type ColorPalette implements BasicObject & InternalObject {
   representative: Representative!
   parent_types: [String!]!
   metrics: [Metric]
-  created_at: DateTime!
-  updated_at: DateTime!
+  # Absent on the palettes saved before the dates were recorded (POC)
+  created_at: DateTime
+  updated_at: DateTime
   # Color palette
   name: String!
   description: String
@@ -15,6 +16,30 @@ type ColorPalette implements BasicObject & InternalObject {
   creators: [Creator!]
   # The caller may change or delete it: its creator, or a user who can manage the customization
   canManage: Boolean!
+  # US.8: where it is used
+  usage: ColorPaletteUsage!
+}
+
+type ColorPaletteDashboardUsage {
+  id: ID!
+  name: String!
+  widgets: Int!
+  dashboard_palette: Boolean!
+}
+
+type ColorPaletteThemeUsage {
+  id: ID!
+  name: String!
+}
+
+type ColorPaletteUsage {
+  widgets_count: Int!
+  dashboards_count: Int!
+  themes_count: Int!
+  # The dashboards the caller can open; the others are only counted in hidden_dashboards_count
+  dashboards: [ColorPaletteDashboardUsage!]!
+  hidden_dashboards_count: Int!
+  themes: [ColorPaletteThemeUsage!]!
 }
 
 input ColorPaletteAddInput {

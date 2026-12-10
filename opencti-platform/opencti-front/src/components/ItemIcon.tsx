@@ -1,5 +1,6 @@
 import { CSSProperties } from 'react';
 import {
+  PaletteOutlined,
   AccountBalanceOutlined,
   AlternateEmailOutlined,
   ArchitectureOutlined,
@@ -627,6 +628,8 @@ const iconSelector = (
       return <EmailOutlined style={style} fontSize={fontSize} role="img" aria-label={type} />;
     case 'finteldesign':
       return <DrawOutlined style={style} fontSize={fontSize} role="img" aria-label={type} />;
+    case 'colorpalette':
+      return <PaletteOutlined style={style} fontSize={fontSize} role="img" aria-label={type} />;
     case 'securityplatform':
       return <SecurityOutlined style={style} fontSize={fontSize} role="img" aria-label={type} />;
     case 'autofix':

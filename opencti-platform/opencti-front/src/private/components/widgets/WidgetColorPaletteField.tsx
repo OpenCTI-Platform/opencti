@@ -42,7 +42,7 @@ const Swatches = ({ colors }: { colors: readonly string[] }) => (
 );
 
 // The rows of a palette being edited: reorder, change, remove and add colors (1 to 20)
-const ColorsEditor = ({ colors, onChange, mode }: { colors: string[]; onChange: (colors: string[]) => void; mode: 'dark' | 'light' }) => {
+export const ColorsEditor = ({ colors, onChange, mode }: { colors: string[]; onChange: (colors: string[]) => void; mode: 'dark' | 'light' }) => {
   const { t_i18n } = useFormatter();
   const move = (index: number, offset: number) => {
     const next = [...colors];

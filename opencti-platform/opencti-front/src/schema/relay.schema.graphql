@@ -2213,7 +2213,7 @@ type Cluster {
 type ColorPalette implements BasicObject & InternalObject {
   canManage: Boolean!
   colors: [String!]!
-  created_at: DateTime!
+  created_at: DateTime
   creators: [Creator!]
   description: String
   entity_type: String!
@@ -2223,7 +2223,8 @@ type ColorPalette implements BasicObject & InternalObject {
   parent_types: [String!]!
   representative: Representative!
   standard_id: String!
-  updated_at: DateTime!
+  updated_at: DateTime
+  usage: ColorPaletteUsage!
 }
 
 input ColorPaletteAddInput {
@@ -2239,6 +2240,13 @@ type ColorPaletteConnection {
   pageInfo: PageInfo!
 }
 
+type ColorPaletteDashboardUsage {
+  dashboard_palette: Boolean!
+  id: ID!
+  name: String!
+  widgets: Int!
+}
+
 type ColorPaletteEdge {
   cursor: String!
   node: ColorPalette!
@@ -2249,6 +2257,20 @@ enum ColorPaletteOrdering {
   created_at
   name
   updated_at
+}
+
+type ColorPaletteThemeUsage {
+  id: ID!
+  name: String!
+}
+
+type ColorPaletteUsage {
+  dashboards: [ColorPaletteDashboardUsage!]!
+  dashboards_count: Int!
+  hidden_dashboards_count: Int!
+  themes: [ColorPaletteThemeUsage!]!
+  themes_count: Int!
+  widgets_count: Int!
 }
 
 type ComplexPath {
