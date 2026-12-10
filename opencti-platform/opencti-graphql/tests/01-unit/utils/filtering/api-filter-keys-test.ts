@@ -32,7 +32,7 @@ describe('API filter keys validation', () => {
     expect(() => checkApiFilterGroup(ADMIN_USER, regardingOf)).toThrow('Incorrect filter keys not filterable');
   });
   it('accepts filterable, special, relation and custom field keys', () => {
-    ['entity_type', 'objectLabel', 'regardingOf', 'rel_related-to.*', 'x_opencti_cf_test'].forEach((k) => {
+    ['entity_type', 'id', 'internal_id', 'standard_id', 'objectLabel', 'regardingOf', 'rel_related-to.*', 'x_opencti_cf_test'].forEach((k) => {
       expect(() => checkApiFilterGroup(ADMIN_USER, groupOf(k))).not.toThrow();
     });
   });

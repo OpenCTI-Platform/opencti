@@ -548,6 +548,10 @@ let nonFilterableNamesCache: Set<string>;
 export const getNonFilterableAttributeNames = (): Set<string> => {
   if (!nonFilterableNamesCache) {
     const keepFilterable = new Set<string>([
+      // identifier keys are always usable to look elements up
+      'id',
+      'internal_id',
+      'standard_id',
       ...SPECIAL_FILTER_KEYS,
       ...schemaRelationsRefDefinition.getAllInputNames(),
       ...getConvertedRelationsNames(schemaRelationsRefDefinition.getAllDatabaseName()),
