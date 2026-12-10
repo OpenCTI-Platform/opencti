@@ -301,29 +301,6 @@ input PirAddInput {
     authorized_members: [MemberAccessInput!]
 }
 
-# Criterion of the previous version of the PIR: accepted for one release,
-# for the messages queued before the upgrade.
-input PirLegacyCriterionInput {
-    weight: Int!
-    filters: FilterGroup!
-}
-
-input PirFlagElementInput {
-    sourceId: ID!
-    explanations: [PirExplanationInput!]
-    # Deprecated, accepted for one release: the fields below are only sent by messages queued before the upgrade.
-    relationshipId: ID
-    matchingCriteria: [PirLegacyCriterionInput!]
-    relationshipAuthorId: ID
-}
-
-input PirUnflagElementInput {
-    sourceId: ID!
-    criterionIds: [ID!]
-    # Deprecated, accepted for one release: only sent by messages queued before the upgrade.
-    relationshipId: ID
-}
-
 input PirRelationshipsTimeSeriesParameters {
     pirId: ID!
     field: String!
@@ -343,7 +320,5 @@ type Mutation {
     pirFieldPatch(id: ID!, input: [EditInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirEditAuthorizedMembers(id: ID!, input:[MemberAccessInput!]!): Pir @auth(for: [PIRAPI_PIRUPDATE])
     pirDelete(id: ID!): ID @auth(for: [PIRAPI_PIRUPDATE])
-    pirFlagElement(id: ID!, input: PirFlagElementInput!): ID @auth(for: [BYPASS])
-    pirUnflagElement(id: ID!, input: PirUnflagElementInput!): ID @auth(for: [BYPASS])
     pirApplyDecisions(id: ID!, input: [PirDecisionInput!]!): PirApplyDecisionsResult @auth(for: [BYPASS])
 }

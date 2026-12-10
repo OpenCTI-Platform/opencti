@@ -1,7 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { createEntity, createInferredRelation, createRelation, deleteElementById, idVocabulary, updateAttribute } from '../../../src/database/middleware';
-import * as middlewareLoader from '../../../src/database/middleware-loader';
 import { fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
 import { resetCacheForEntity } from '../../../src/database/cache';
 import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src/database/stream/stream-handler';
@@ -10,7 +9,7 @@ import { addLabel } from '../../../src/domain/label';
 import { addVocabulary } from '../../../src/modules/vocabulary/vocabulary-domain';
 import { ENTITY_TYPE_VOCABULARY } from '../../../src/modules/vocabulary/vocabulary-types';
 import { stixDomainObjectAddRelation, stixDomainObjectDeleteRelation, stixDomainObjectPirInformation } from '../../../src/domain/stixDomainObject';
-import { deletePir, pirAdd, pirFlagElement, pirUnflagElement } from '../../../src/modules/pir/pir-domain';
+import { deletePir, pirAdd } from '../../../src/modules/pir/pir-domain';
 import { pirApplyDecisions } from '../../../src/modules/pir/pir-apply-decisions';
 import { parsePir } from '../../../src/modules/pir/pir-utils';
 import { processStreamEventsForPir } from '../../../src/manager/pirManager';
@@ -27,11 +26,9 @@ import {
   FilterOperator,
   type PirCriterionInput,
   type PirDecisionInput,
-  type PirFlagElementInput,
   PirRuleKind,
   PirRelationshipSide,
   PirType,
-  type PirUnflagElementInput,
   VocabularyCategory,
 } from '../../../src/generated/graphql';
 import {
@@ -51,10 +48,10 @@ import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organiza
 import { ENTITY_SOFTWARE } from '../../../src/schema/stixCyberObservable';
 import { ENTITY_TYPE_LABEL } from '../../../src/schema/stixMetaObject';
 import { RELATION_OBJECT, RELATION_OBJECT_LABEL } from '../../../src/schema/stixRefRelationship';
-import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
 import { IS_INFERRED_FILTER } from '../../../src/utils/filtering/filtering-constants';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
 import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type ParsedPir } from '../../../src/modules/pir/pir-types';
+import { RELATION_IN_PIR } from '../../../src/schema/internalRelationship';
 import type { BasicStoreEntity, BasicStoreRelation } from '../../../src/types/store';
 import type { DataEvent, SseEvent } from '../../../src/types/event';
 
@@ -1462,120 +1459,6 @@ describe('Pir manager: criteria scenarios and scoring', () => {
 
       await apply(managed, decisions);
       expect(await flagDatesOf(managed, malware)).toEqual(before);
-    });
-  });
-
-  describe('flag and unflag messages applied once the source changed', () => {
-    let managed: ManagedPir;
-
-    /**
-     * Build the flag input of a source for the only criterion of the PIR, the source as evidence.
-     *
-     * @param source The source.
-     * @returns The flag input.
-     */
-    const flagInput = (source: BasicStoreEntity): PirFlagElementInput => ({
-      sourceId: source.id,
-      explanations: [{
-        criterion_id: managed.pir.pir_criteria[0].id,
-        dependencies: [{ element_id: source.id }],
-      }],
-    });
-
-    /**
-     * Build the unflag input of a source for the only criterion of the PIR.
-     *
-     * @param source The source.
-     * @returns The unflag input.
-     */
-    const unflagInput = (source: BasicStoreEntity): PirUnflagElementInput => ({
-      sourceId: source.id,
-      criterionIds: [managed.pir.pir_criteria[0].id],
-    });
-
-    /**
-     * List the in-pir relationships of a source in the PIR.
-     *
-     * @param source The source.
-     * @returns The in-pir relationships.
-     */
-    const inPirsOf = (source: BasicStoreEntity) => fullRelationsList<BasicStoreRelationPir>(
-      testContext,
-      ADMIN_USER,
-      RELATION_IN_PIR,
-      {
-        fromId: source.id,
-        toId: managed.pir.id,
-      },
-    );
-
-    beforeAll(async () => {
-      managed = await addPir(
-        'messages',
-        [buildCriterion(
-          'messages rootkit',
-          [ENTITY_TYPE_MALWARE],
-          [entityRule(buildFilters([['malware_types', ['rootkit']]]))],
-        )],
-        await currentCursor(),
-      );
-    });
-
-    it('a flag or an unflag of a source deleted since writes nothing', async () => {
-      const malware = await createEntity(
-        testContext,
-        ADMIN_USER,
-        { name: `${PREFIX} messages deleted malware` },
-        ENTITY_TYPE_MALWARE,
-      ) as BasicStoreEntity;
-      await deleteElementById(testContext, ADMIN_USER, malware.id, ENTITY_TYPE_MALWARE);
-
-      expect(await pirFlagElement(testContext, PIR_MANAGER_USER, managed.pir.id, flagInput(malware))).toBe(managed.pir.id);
-      expect(await pirUnflagElement(testContext, PIR_MANAGER_USER, managed.pir.id, unflagInput(malware))).toBe(managed.pir.id);
-      expect(await inPirsOf(malware)).toEqual([]);
-    });
-
-    it('a flag of a source deleted while waiting for the lock writes nothing', async () => {
-      const malware = await create(ENTITY_TYPE_MALWARE, { name: `${PREFIX} messages malware deleted while locking` });
-      const originalInternalLoadById = middlewareLoader.internalLoadById;
-      let sourceLoads = 0;
-      // The source is there before the lock, and gone once the lock is held.
-      const loadSpy = vi.spyOn(middlewareLoader, 'internalLoadById').mockImplementation(async (...args) => {
-        const [, , id] = args;
-        if (id === malware.id) {
-          sourceLoads += 1;
-          if (sourceLoads === 2) {
-            return undefined as never;
-          }
-        }
-
-        return originalInternalLoadById(...args);
-      });
-      try {
-        expect(await pirFlagElement(testContext, PIR_MANAGER_USER, managed.pir.id, flagInput(malware))).toBe(managed.pir.id);
-      } finally {
-        loadSpy.mockRestore();
-      }
-
-      expect(sourceLoads).toBe(2);
-      expect(await inPirsOf(malware)).toEqual([]);
-    });
-
-    it('an unflag, or a flag without explanation, of a source that is not flagged writes nothing', async () => {
-      const malware = await create(ENTITY_TYPE_MALWARE, { name: `${PREFIX} messages malware not flagged` });
-
-      expect(await pirUnflagElement(testContext, PIR_MANAGER_USER, managed.pir.id, unflagInput(malware))).toBe(managed.pir.id);
-      expect(await pirFlagElement(
-        testContext,
-        PIR_MANAGER_USER,
-        managed.pir.id,
-        {
-          sourceId: malware.id,
-          explanations: [],
-        },
-      )).toBe(managed.pir.id);
-      expect(await inPirsOf(malware)).toEqual([]);
-      await expectNotFlagged(managed, malware);
     });
   });
 });

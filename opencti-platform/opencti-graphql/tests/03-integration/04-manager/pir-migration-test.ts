@@ -10,7 +10,7 @@ import { fetchStreamEventsRangeFromEventId, fetchStreamInfo } from '../../../src
 import * as connectorRabbitmq from '../../../src/modules/connector/connector-rabbitmq';
 import * as enterpriseEdition from '../../../src/enterprise-edition/ee';
 import { logMigration } from '../../../src/config/conf';
-import { deletePir, pirAdd, pirFlagElement } from '../../../src/modules/pir/pir-domain';
+import { deletePir, pirAdd } from '../../../src/modules/pir/pir-domain';
 import { parsePir, updatePirInformationOnEntity } from '../../../src/modules/pir/pir-utils';
 import { migratePirCriteriaAsRules, migratePirRescanAfterUpgrade } from '../../../src/modules/pir/pir-migration';
 import { evaluatePirBatch } from '../../../src/modules/pir/engine/pir-engine';
@@ -600,25 +600,6 @@ describe('Pir migration: migratePirCriteriaAsRules()', () => {
     expect(is5Flag?.pir_score).toBe(50);
     expect(is5Flag?.pir_explanation.flatMap((explanation) => explanation.dependencies.map((dependency) => dependency.element_id)))
       .toEqual([is5TargetsFrance.id, is5TargetsFrance.id]);
-  });
-
-  it('adds the dependency of a flag message of the previous format', async () => {
-    const [, spainCriterion] = (await loadPir(landscapePir.id)).pir_criteria;
-    const is1TargetsSpain = await addTargets(is1, spain);
-
-    await pirFlagElement(testContext, PIR_MANAGER_USER, landscapePir.id, {
-      sourceId: is1.id,
-      relationshipId: is1TargetsSpain.id,
-      matchingCriteria: [{
-        filters: targetsFilters(spain.id),
-        weight: 2,
-      }],
-    });
-
-    const is1Flag = flagOf(await listFlags(landscapePir.id), is1);
-    expect(is1Flag?.pir_explanation.find((explanation) => explanation.criterion.id === spainCriterion.id)?.dependencies)
-      .toEqual([{ element_id: is1TargetsSpain.id }]);
-    expect(is1Flag?.pir_score).toBe(75);
   });
 
   it('converts the flags of the previous version of a PIR whose criteria are already converted, the PIR counted as skipped', async () => {

@@ -18296,8 +18296,6 @@ export type Mutation = {
   pirDelete?: Maybe<Scalars['ID']['output']>;
   pirEditAuthorizedMembers?: Maybe<Pir>;
   pirFieldPatch?: Maybe<Pir>;
-  pirFlagElement?: Maybe<Scalars['ID']['output']>;
-  pirUnflagElement?: Maybe<Scalars['ID']['output']>;
   playbookAdd?: Maybe<Playbook>;
   playbookAddLink: Scalars['String']['output'];
   playbookAddNode: Scalars['String']['output'];
@@ -20267,18 +20265,6 @@ export type MutationPirEditAuthorizedMembersArgs = {
 export type MutationPirFieldPatchArgs = {
   id: Scalars['ID']['input'];
   input: Array<EditInput>;
-};
-
-
-export type MutationPirFlagElementArgs = {
-  id: Scalars['ID']['input'];
-  input: PirFlagElementInput;
-};
-
-
-export type MutationPirUnflagElementArgs = {
-  id: Scalars['ID']['input'];
-  input: PirUnflagElementInput;
 };
 
 
@@ -24784,24 +24770,11 @@ export type PirExplanationInput = {
   dependencies: Array<PirDependencyInput>;
 };
 
-export type PirFlagElementInput = {
-  explanations?: InputMaybe<Array<PirExplanationInput>>;
-  matchingCriteria?: InputMaybe<Array<PirLegacyCriterionInput>>;
-  relationshipAuthorId?: InputMaybe<Scalars['ID']['input']>;
-  relationshipId?: InputMaybe<Scalars['ID']['input']>;
-  sourceId: Scalars['ID']['input'];
-};
-
 export type PirInformation = {
   __typename?: 'PirInformation';
   last_pir_score_date: Scalars['DateTime']['output'];
   pir_explanation: Array<PirExplanation>;
   pir_score: Scalars['Int']['output'];
-};
-
-export type PirLegacyCriterionInput = {
-  filters: FilterGroup;
-  weight: Scalars['Int']['input'];
 };
 
 export enum PirOrdering {
@@ -24926,12 +24899,6 @@ export enum PirType {
   ThreatLandscape = 'THREAT_LANDSCAPE',
   ThreatOrigin = 'THREAT_ORIGIN'
 }
-
-export type PirUnflagElementInput = {
-  criterionIds?: InputMaybe<Array<Scalars['ID']['input']>>;
-  relationshipId?: InputMaybe<Scalars['ID']['input']>;
-  sourceId: Scalars['ID']['input'];
-};
 
 export enum PlatformBootstrapStatus {
   Completed = 'completed',
@@ -43050,9 +43017,7 @@ export type ResolversTypes = ResolversObject<{
   PirExplanation: ResolverTypeWrapper<PirExplanation>;
   PirExplanationCriterion: ResolverTypeWrapper<PirExplanationCriterion>;
   PirExplanationInput: PirExplanationInput;
-  PirFlagElementInput: PirFlagElementInput;
   PirInformation: ResolverTypeWrapper<PirInformation>;
-  PirLegacyCriterionInput: PirLegacyCriterionInput;
   PirOrdering: PirOrdering;
   PirRelationship: ResolverTypeWrapper<Omit<PirRelationship, 'creators' | 'from' | 'to'> & { creators?: Maybe<Array<ResolversTypes['Creator']>>, from?: Maybe<ResolversTypes['StixDomainObject']>, to?: Maybe<ResolversTypes['Pir']> }>;
   PirRelationshipConnection: ResolverTypeWrapper<Omit<PirRelationshipConnection, 'edges'> & { edges: Array<ResolversTypes['PirRelationshipEdge']> }>;
@@ -43067,7 +43032,6 @@ export type ResolversTypes = ResolversObject<{
   PirRuleKind: PirRuleKind;
   PirScore: ResolverTypeWrapper<PirScore>;
   PirType: PirType;
-  PirUnflagElementInput: PirUnflagElementInput;
   PlatformBootstrapStatus: PlatformBootstrapStatus;
   PlatformCriticalAlert: ResolverTypeWrapper<Omit<PlatformCriticalAlert, 'details'> & { details?: Maybe<ResolversTypes['PlatformCriticalAlertDetails']> }>;
   PlatformCriticalAlertDetails: ResolverTypeWrapper<Omit<PlatformCriticalAlertDetails, 'groups'> & { groups: Array<ResolversTypes['Group']> }>;
@@ -44234,9 +44198,7 @@ export type ResolversParentTypes = ResolversObject<{
   PirExplanation: PirExplanation;
   PirExplanationCriterion: PirExplanationCriterion;
   PirExplanationInput: PirExplanationInput;
-  PirFlagElementInput: PirFlagElementInput;
   PirInformation: PirInformation;
-  PirLegacyCriterionInput: PirLegacyCriterionInput;
   PirRelationship: Omit<PirRelationship, 'creators' | 'from' | 'to'> & { creators?: Maybe<Array<ResolversParentTypes['Creator']>>, from?: Maybe<ResolversParentTypes['StixDomainObject']>, to?: Maybe<ResolversParentTypes['Pir']> };
   PirRelationshipConnection: Omit<PirRelationshipConnection, 'edges'> & { edges: Array<ResolversParentTypes['PirRelationshipEdge']> };
   PirRelationshipEdge: Omit<PirRelationshipEdge, 'node'> & { node: ResolversParentTypes['PirRelationship'] };
@@ -44245,7 +44207,6 @@ export type ResolversParentTypes = ResolversObject<{
   PirRule: PirRule;
   PirRuleInput: PirRuleInput;
   PirScore: PirScore;
-  PirUnflagElementInput: PirUnflagElementInput;
   PlatformCriticalAlert: Omit<PlatformCriticalAlert, 'details'> & { details?: Maybe<ResolversParentTypes['PlatformCriticalAlertDetails']> };
   PlatformCriticalAlertDetails: Omit<PlatformCriticalAlertDetails, 'groups'> & { groups: Array<ResolversParentTypes['Group']> };
   PlatformEE: PlatformEe;
@@ -51338,8 +51299,6 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   pirDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationPirDeleteArgs, 'id'>>;
   pirEditAuthorizedMembers?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirEditAuthorizedMembersArgs, 'id' | 'input'>>;
   pirFieldPatch?: Resolver<Maybe<ResolversTypes['Pir']>, ParentType, ContextType, RequireFields<MutationPirFieldPatchArgs, 'id' | 'input'>>;
-  pirFlagElement?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationPirFlagElementArgs, 'id' | 'input'>>;
-  pirUnflagElement?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationPirUnflagElementArgs, 'id' | 'input'>>;
   playbookAdd?: Resolver<Maybe<ResolversTypes['Playbook']>, ParentType, ContextType, RequireFields<MutationPlaybookAddArgs, 'input'>>;
   playbookAddLink?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationPlaybookAddLinkArgs, 'id' | 'input'>>;
   playbookAddNode?: Resolver<ResolversTypes['String'], ParentType, ContextType, RequireFields<MutationPlaybookAddNodeArgs, 'id' | 'input'>>;

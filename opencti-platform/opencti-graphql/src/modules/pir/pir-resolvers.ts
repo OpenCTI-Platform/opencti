@@ -24,10 +24,8 @@ import {
   findPirRescan,
   pirAdd,
   pirEditAuthorizedMembers,
-  pirFlagElement,
   pirRelationshipsDistribution,
   pirRelationshipsMultiTimeSeries,
-  pirUnflagElement,
   updatePir,
 } from './pir-domain';
 import { getAuthorizedMembers } from '../../utils/authorizedMembers';
@@ -64,8 +62,6 @@ const pirResolvers: Resolvers = {
     pirFieldPatch: (_, { id, input }, context) => updatePir(context, context.user, id, input),
     pirEditAuthorizedMembers: (_, { id, input }, context) => pirEditAuthorizedMembers(context, context.user, id, input),
     pirDelete: (_, { id }, context) => deletePir(context, context.user, id),
-    pirFlagElement: (_, { id, input }, context) => pirFlagElement(context, context.user, id, input),
-    pirUnflagElement: (_, { id, input }, context) => pirUnflagElement(context, context.user, id, input),
     pirApplyDecisions: (_, { id, input }, context) => pirApplyDecisions(context, context.user, id, input),
   },
 };

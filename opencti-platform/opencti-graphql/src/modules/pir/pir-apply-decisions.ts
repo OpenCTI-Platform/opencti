@@ -251,8 +251,8 @@ const getPirToApply = async (
 };
 
 /**
- * Drop the explanations of criteria the PIR does not have, as pirFlagElement does. An entry left with nothing
- * to flag nor to unflag is dropped: the single-entity path writes nothing for it.
+ * Drop the explanations of criteria the PIR does not have. An entry left with nothing to flag nor to unflag
+ * is dropped: nothing is written for it.
  *
  * @param pir The PIR.
  * @param inputs The entries.

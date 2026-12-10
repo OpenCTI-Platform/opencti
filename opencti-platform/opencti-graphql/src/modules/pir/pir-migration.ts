@@ -129,9 +129,9 @@ const convertPirCriteria = async (context: AuthContext, user: AuthUser, pir: Bas
  * scores stay as they are.
  *
  * The explanations written by the PIR manager are copies of the criteria of the PIR, which could not be edited, so
- * each one finds its criterion. The others (written by a call to pirFlagElement with criteria the PIR does not have,
- * altered by hand, or explaining a criterion whose filters cannot be read) are dropped with a warning; the score of
- * their flag is the one the next evaluation of the PIR rewrites.
+ * each one finds its criterion. The others (a flag written with criteria the PIR does not have, data altered by hand,
+ * or explaining a criterion whose filters cannot be read) are dropped with a warning; the score of their flag is the
+ * one the next evaluation of the PIR rewrites.
  *
  * @param context The context.
  * @param user The user writing the changes.
