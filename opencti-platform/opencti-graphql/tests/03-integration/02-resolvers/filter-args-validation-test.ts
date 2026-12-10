@@ -77,6 +77,44 @@ describe('Filter arguments validation at the API boundary', () => {
     );
   });
 
+  it('should reject a wildcard key outside the relation keys (#20945)', async () => {
+    await queryAsAdminWithError(
+      { query: STIX_CORE_OBJECTS_QUERY, variables: { filters: { mode: 'and', filters: [{ key: ['context_data.*'], values: ['x'], operator: 'match' }], filterGroups: [] } } },
+      NOT_FILTERABLE_MESSAGE,
+      BAD_USER_INPUT_ERROR,
+    );
+  });
+
+  it('should reject a dotted key resolving to a non filterable sub-field (#20945)', async () => {
+    await queryAsAdminWithError(
+      { query: STIX_CORE_OBJECTS_QUERY, variables: { filters: groupOf('draft_change.draft_updates_patch', ['x']) } },
+      NOT_FILTERABLE_MESSAGE,
+      BAD_USER_INPUT_ERROR,
+    );
+  });
+
+  it('should accept a relation key with a wildcard (#20945)', async () => {
+    const { data } = await queryAsAdminWithSuccess({
+      query: STIX_CORE_OBJECTS_QUERY,
+      variables: { filters: groupOf('rel_object-label.*', ['label-id']) },
+    });
+    expect(data.stixCoreObjects.edges).toBeDefined();
+  });
+
+  it('should accept the filters built for a draft list (#20945)', async () => {
+    const filters = {
+      mode: 'and',
+      filters: [
+        { key: ['entity_type'], values: ['Stix-Core-Object'], operator: 'eq', mode: 'or' },
+        { key: ['draft_ids'], values: ['00000000-0000-4000-8000-000000000000'] },
+        { key: ['draft_change'], operator: 'not_nil', values: [] },
+      ],
+      filterGroups: [],
+    };
+    const { data } = await queryAsAdminWithSuccess({ query: STIX_CORE_OBJECTS_QUERY, variables: { filters } });
+    expect(data.stixCoreObjects.edges).toEqual([]);
+  });
+
   it('should accept a filterable key', async () => {
     const { data } = await queryAsAdminWithSuccess({
       query: STIX_CORE_OBJECTS_QUERY,
