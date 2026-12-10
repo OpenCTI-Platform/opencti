@@ -572,6 +572,8 @@ export const ENABLED_DEMO_MODE = booleanConf('demo_mode', false);
 export const PLAYGROUND_INTROSPECTION_DISABLED = DEV_MODE ? false : (!ENABLED_UI || booleanConf('app:graphql:playground:force_disabled_introspection', true));
 export const PLAYGROUND_ENABLED = ENABLED_UI && booleanConf('app:graphql:playground:enabled', !GRAPHQL_SECURE_BY_DEFAULT);
 export const GRAPHQL_ARMOR_DISABLED = booleanConf('app:graphql:armor_protection:disabled', !GRAPHQL_SECURE_BY_DEFAULT);
+// Apollo CSRF prevention, on the HTTP endpoint only (not the WebSocket endpoint)
+export const GRAPHQL_CSRF_PREVENTION_ENABLED = booleanConf('app:graphql:csrf_prevention:enabled', GRAPHQL_SECURE_BY_DEFAULT);
 
 // Default activated managers
 export const ENABLED_TRACING = booleanConf('app:telemetry:tracing:enabled', false);
@@ -630,11 +632,6 @@ export const ENABLED_FEATURE_FLAGS = nconf.get('app:enabled_dev_features') ?? []
 export const FEATURE_FLAG_ALL = '*';
 export const isFeatureEnabled = (feature) => ENABLED_FEATURE_FLAGS.includes(FEATURE_FLAG_ALL) || ENABLED_FEATURE_FLAGS.includes(feature);
 
-// Extended workflow engine/UI feature flag (use isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) to
-// check activation). When disabled, only DraftWorkspace uses the workflow engine and UI; other
-// entity types with a published WorkflowDefinition behave as before this change.
-export const ENTITIES_WORKFLOW_FEATURE_FLAG = 'ENTITIES_WORKFLOW';
-
 // Connector versions decoupled from the platform version (use isFeatureEnabled(DECOUPLING_VERSIONS_FEATURE_FLAG)
 // to check activation): remote catalog synchronization and connector update detection.
 export const DECOUPLING_VERSIONS_FEATURE_FLAG = 'DECOUPLING_VERSIONS';
@@ -649,10 +646,6 @@ export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 // Skip the import of entities unchanged since the last import by the same user
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
-
-// Logout a session once its last browser tab is closed, until its Phase 2 (shared presence) and Phase 3 (hardening)
-// (use isFeatureEnabled(SESSION_PRESENCE_FEATURE_FLAG) to check activation)
-export const SESSION_PRESENCE_FEATURE_FLAG = 'SESSION_PRESENCE';
 
 // XTM counterparts: the XTM emblem, its surface and the list-row marks, and every counterpart call to another product
 // (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)

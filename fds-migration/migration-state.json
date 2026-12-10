@@ -195,18 +195,6 @@
         "imported-from-library",
         "no-hardcoded-padding"
       ],
-      "reason": "H9 — pilot lot, padding={16}; radius dropped, 4px is the library default (measured)",
-      "files": [
-        "opencti-platform/opencti-front/src/private/components/settings/sub_types/global_workflow_request_access/RequestAccessSettings.tsx"
-      ]
-    },
-    {
-      "component": "Paper",
-      "importFrom": "@filigran/design-system",
-      "guards": [
-        "imported-from-library",
-        "no-hardcoded-padding"
-      ],
       "reason": "N7 — asymmetric 20/20/0/20 converted to a uniform padding={16} arbitrated from the board (16, not the nearest 24, for homogeneity across the three asymmetric sites)",
       "files": [
         "opencti-platform/opencti-front/src/private/components/common/stix_domain_objects/StixDomainObjectAuthorKnowledge.jsx"
@@ -722,6 +710,17 @@
       "reason": "dashboard variables dialog: the form level error (a dashboard cannot hold more than 50 variables).",
       "files": [
         "opencti-platform/opencti-front/src/components/dashboard/variables/DashboardVariableDialog.tsx"
+      ]
+    },
+    {
+      "component": "Tooltip",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "export dialogs: the content max markings help next to the shared 'Generate an export' title (the MUI tooltip theme lowercased the multi-sentence text).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/GenerateExportTitle.tsx"
       ]
     },
     {

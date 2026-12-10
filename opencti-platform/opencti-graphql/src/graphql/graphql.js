@@ -12,6 +12,7 @@ import conf, {
   ENABLED_METRICS,
   ENABLED_TRACING,
   GRAPHQL_ARMOR_DISABLED,
+  GRAPHQL_CSRF_PREVENTION_ENABLED,
   GRAPHQL_SECURE_BY_DEFAULT,
   logApp,
   PLAYGROUND_ENABLED,
@@ -25,6 +26,7 @@ import {
   CLIENT_INPUT_ERRORS,
   DRAFT_LOCKED_ERROR,
   FUNCTIONAL_ERRORS,
+  isAuthenticationError,
   LTS_REQUIRED_ACTIVATION,
   muteError,
   RESOURCE_NOT_FOUND_ERROR,
@@ -185,6 +187,8 @@ export const hideGraphqlErrorDetails = (formattedError, error) => {
 
 // graphql-ws validates the operation before building its context: authenticate, parse and validate in onSubscribe instead.
 // The context function is the one of the HTTP server, it throws when the user is not authenticated.
+// That refusal is answered to the client like any other error: thrown, graphql-ws would log it as an internal error
+// and close the socket. Any other failure of the context stays an internal error.
 export const createSubscriptionServerOptions = ({ schema, protection, context }) => {
   const { validationRules, parseOptions, formatGraphqlErrorMessage, hideErrorDetails } = protection;
   const formatError = (error, requestId) => {
@@ -204,7 +208,15 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
   return {
     schema,
     onSubscribe: async (ctx, _id, payload) => {
-      const contextValue = await context(ctx);
+      let contextValue;
+      try {
+        contextValue = await context(ctx);
+      } catch (error) {
+        if (isAuthenticationError(error)) {
+          return [error];
+        }
+        throw error;
+      }
       let document;
       try {
         document = parse(payload.query, parseOptions);
@@ -309,7 +321,11 @@ const createApolloServer = (schema = createSchema()) => {
     persistedQueries: false,
     validationRules: protection.validationRules,
     parseOptions: protection.parseOptions,
-    csrfPrevention: false, // CSRF is handled by helmet
+    // A browser sends a cross-site request without asking the server first (no CORS preflight) only when it is "simple",
+    // such as a multipart/form-data upload (GET is already refused before Apollo). Once enabled, such a request is rejected
+    // unless it carries the x-apollo-operation-name or apollo-require-preflight header, that a cross-site page cannot add
+    // without a preflight. Otherwise, only the session cookie SameSite attribute protects, and not when it is set to none.
+    csrfPrevention: GRAPHQL_CSRF_PREVENTION_ENABLED,
     tracing: DEV_MODE,
     plugins: apolloPlugins,
     logger: {

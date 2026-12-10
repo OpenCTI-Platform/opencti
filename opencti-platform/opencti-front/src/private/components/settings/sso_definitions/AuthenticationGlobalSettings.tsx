@@ -8,17 +8,16 @@ import SwitchField from '../../../../components/fields/SwitchField';
 import TextField from '../../../../components/TextField';
 import { useFormatter } from '../../../../components/i18n';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
-import useHelper from '../../../../utils/hooks/useHelper';
 import useEnterpriseEdition from '../../../../utils/hooks/useEnterpriseEdition';
 import Card from '../../../../components/common/card/Card';
 import Loader, { LoaderVariant } from '../../../../components/Loader';
 import { AuthenticationGlobalSettingsQuery } from './__generated__/AuthenticationGlobalSettingsQuery.graphql';
-import { formatSessionMaxLifetime } from './sessionMaxLifetimeUtils';
+import { formatConfigDuration, formatSessionMaxLifetime } from './sessionMaxLifetimeUtils';
 import { AuthenticationGlobalSettingsSessionPresenceMutation } from './__generated__/AuthenticationGlobalSettingsSessionPresenceMutation.graphql';
 import { AuthenticationGlobalSettingsSessionPresence_settings$key } from './__generated__/AuthenticationGlobalSettingsSessionPresence_settings.graphql';
 
 const authenticationGlobalSettingsQuery = graphql`
-  query AuthenticationGlobalSettingsQuery($withSessionPresence: Boolean!) {
+  query AuthenticationGlobalSettingsQuery {
     settings {
       id
       otp_mandatory
@@ -26,8 +25,8 @@ const authenticationGlobalSettingsQuery = graphql`
       platform_session_max_lifetime
       platform_login_history_count
     }
-    # Not part of the platform settings, and only read while the feature flag is enabled: the field fails otherwise
-    sessionPresenceSettings @include(if: $withSessionPresence) {
+    # Not part of the platform settings: read with SETTINGS_SETAUTH
+    sessionPresenceSettings {
       ...AuthenticationGlobalSettingsSessionPresence_settings
     }
   }
@@ -46,12 +45,13 @@ const authenticationGlobalSettingsMutation = graphql`
   }
 `;
 
-// Not part of the platform settings: read and edited with SETTINGS_SETAUTH, only while the feature flag is enabled
+// Not part of the platform settings: read and edited with SETTINGS_SETAUTH
 const sessionPresenceSettingsFragment = graphql`
   fragment AuthenticationGlobalSettingsSessionPresence_settings on SessionPresenceSettings {
     enabled
     manager_enabled
     supported
+    grace_period
   }
 `;
 
@@ -119,7 +119,11 @@ const SessionPresenceSettings = ({ data }: { data: AuthenticationGlobalSettingsS
   return (
     <Formik
       enableReinitialize
-      initialValues={{ enabled: sessionPresenceSettings.enabled }}
+      initialValues={{
+        enabled: sessionPresenceSettings.enabled,
+        // Comes from the platform configuration: only displayed
+        grace_period: formatConfigDuration(sessionPresenceSettings.grace_period, t_i18n),
+      }}
       onSubmit={() => {}}
     >
       <>
@@ -134,6 +138,18 @@ const SessionPresenceSettings = ({ data }: { data: AuthenticationGlobalSettingsS
             'When enabled, a session is logged out shortly after its last browser tab has been closed.',
           )}
         />
+        {/* The margin stays on a wrapper: a style on the field would move it off the design-system Input */}
+        <div style={{ marginTop: 20 }}>
+          <Field
+            component={TextField}
+            variant="outlined"
+            name="grace_period"
+            label={t_i18n('Grace period before logout')}
+            disabled
+            fullWidth
+            helperText={t_i18n('Set in the platform configuration (app:session_presence:grace_period). Time left after the last tab is closed before its session is logged out: it covers page reloads and short network losses.')}
+          />
+        </div>
         <SessionPresenceAlerts
           isManagerEnabled={sessionPresenceSettings.manager_enabled}
           isSupported={sessionPresenceSettings.supported}
@@ -145,12 +161,11 @@ const SessionPresenceSettings = ({ data }: { data: AuthenticationGlobalSettingsS
 
 const AuthenticationGlobalSettingsContent = () => {
   const { t_i18n } = useFormatter();
-  const { isFeatureEnable } = useHelper();
   const isEnterpriseEdition = useEnterpriseEdition();
 
   const data = useLazyLoadQuery<AuthenticationGlobalSettingsQuery>(
     authenticationGlobalSettingsQuery,
-    { withSessionPresence: isFeatureEnable('SESSION_PRESENCE') },
+    {},
   );
   const { settings, sessionPresenceSettings } = data;
 

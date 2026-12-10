@@ -4,6 +4,8 @@ import { ConfigImportMode, type ConfigImportStatus } from '../../configImport/co
 import type { ConfigPresetConfiguration } from '../configPreset-types';
 import type { ConnectorImportLoaded } from '../../connector/connector-import';
 import type { BasicStoreEntityLabel } from '../../label/label-types';
+import type { StoredFeed } from '../../ingestion/ingestion-import';
+import type { BasicStoreEntityPlaybook } from '../../playbook/playbook-types';
 
 // Reasons of a refusal, read by the front in extensions.data.reason (the message is only for display)
 export const CONFIG_PRESET_REASON_FILE_MISSING = 'file_missing';
@@ -133,6 +135,11 @@ export interface ConfigPresetImportPlan {
   connectorsLoaded?: Promise<ConnectorImportLoaded>;
   // The feed names the earlier items of an import take, by family
   ingestionFeedNames?: Map<string, Set<string>>;
+  // The feeds of the platform, by family, read once by the feed importers (prepare): feeds are found by name, so each item would
+  // otherwise read every feed of its type. The feeds the import creates are added, so that the next items see them
+  existingFeeds?: Map<string, StoredFeed[]>;
+  // The playbooks of the platform, read once by the playbooks importer (prepare), for the same reason as the feeds
+  existingPlaybooks?: BasicStoreEntityPlaybook[];
   ingestionGroupPlanned?: boolean;
   // Whether the platform has no default group for the service accounts, read once per import
   ingestionGroupMissing?: Promise<boolean>;
@@ -166,6 +173,10 @@ export interface ConfigPresetImporter {
   // Optional: called once after the last item of a real import (also when it stopped), for the families that had items. Where an importer
   // that defers the refresh of its index (plan.deferRefresh) refreshes it. A failure is logged, it never fails the import.
   finalize?: (context: AuthContext, user: AuthUser, plan: ConfigPresetImportPlan) => Promise<void>;
+  // Optional, for a family that writes several items at once (concurrent): the key of what the item writes on the platform, read once
+  // the slice of the item is prepared. Two items with the same key never run at once. Without it, the key is the bundle id of the item:
+  // an importer gives one when two bundle ids can write the same platform object.
+  concurrencyKey?: (item: ConfigPresetBundleItem, plan: ConfigPresetImportPlan) => string;
   // Reads only: finds the existing item, validates, decides the result and records in the plan what it would create
   compute: (context: AuthContext, user: AuthUser, item: ConfigPresetBundleItem, plan: ConfigPresetImportPlan, mode: ConfigImportMode) => Promise<ConfigPresetComputedItem>;
   // Writes the item, with one domain call when it can: an importer that needs several (the hidden entity types hide, then show) can leave

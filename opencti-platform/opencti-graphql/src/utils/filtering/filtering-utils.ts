@@ -1,3 +1,4 @@
+import moment from 'moment';
 import { uniq } from 'ramda';
 import { buildRefRelationKey, REL_INDEX_PREFIX, RULE_PREFIX } from '../../schema/general';
 import { schemaAttributesDefinition } from '../../schema/schema-attributes';
@@ -36,6 +37,7 @@ import { STIX_CORE_RELATIONSHIPS } from '../../schema/stixCoreRelationship';
 import { BadUserInputError, UnsupportedError } from '../../config/errors';
 import { isNotEmptyField } from '../../database/utils';
 import { isInternalId, isValidDate } from '../../schema/schemaUtils';
+import { utcDate } from '../format';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { BasicStoreObject } from '../../types/store';
 import { idLabel } from '../../schema/schema-labels';
@@ -83,6 +85,51 @@ const isFilterGroupFormatCorrect = (filterGroup: FilterGroup): boolean => {
 };
 
 /**
+ * A relative date (Elasticsearch date math) accepted in filter values: now, optionally shifted
+ * by a number of units, then optionally rounded to a unit (e.g. now, now-7d, now+1M, now-1d/d).
+ */
+const RELATIVE_DATE_REGEX = /^now(?:(?<sign>[-+])(?<amount>\d+)(?<unit>[smhHdwMy])(?:\/(?<rounding>[smhHdwMy]))?)?$/;
+
+// The units of a relative date, as Elasticsearch date math defines them (h and H are both hours)
+const RELATIVE_DATE_UNITS: Record<string, moment.unitOfTime.DurationConstructor> = {
+  s: 'second',
+  m: 'minute',
+  h: 'hour',
+  H: 'hour',
+  d: 'day',
+  w: 'week',
+  M: 'month',
+  y: 'year',
+};
+
+/**
+ * Parse a filter value as a date: an absolute date, or a relative date (see RELATIVE_DATE_REGEX).
+ * A relative date is computed in UTC and rounded like Elasticsearch does, a week starting on Monday:
+ * up to the end of the unit if roundUp, down to its start otherwise.
+ * The returned date is invalid if the value is neither (check it with isValid()).
+ */
+export const parseFilterDate = (value: string, roundUp = false) => {
+  const relativeDate = RELATIVE_DATE_REGEX.exec(value);
+  if (!relativeDate) {
+    return moment(new Date(value));
+  }
+  const { sign, amount, unit, rounding } = relativeDate.groups ?? {};
+  const date = utcDate();
+  if (sign) {
+    date.add((sign === '-' ? -1 : 1) * Number(amount), RELATIVE_DATE_UNITS[unit]);
+  }
+  if (rounding) {
+    const roundingUnit = rounding === 'w' ? 'isoWeek' : RELATIVE_DATE_UNITS[rounding];
+    if (roundUp) {
+      date.endOf(roundingUnit);
+    } else {
+      date.startOf(roundingUnit);
+    }
+  }
+  return date;
+};
+
+/**
  * Tells if a filter group values are valid
  * (Enables to check filters won't raise an error at the query resolution)
  * Only implemented for the 'within' operator for the moment
@@ -99,8 +146,7 @@ export const checkFilterGroupValuesSyntax = (filterGroup: FilterGroup) => {
     if (values.some((v) => v === null || v === '')) {
       throw UnsupportedError('A filter with "within" operator must have 2 values', { filter: f });
     }
-    const relative_date_regex = /^now([-+]\d+[smhHdwMy](\/[smhHdwMy])?)?$/;
-    if (values.some((v) => !relative_date_regex.test(v) && !isValidDate(v))) {
+    if (values.some((v) => !RELATIVE_DATE_REGEX.test(v) && !isValidDate(v))) {
       throw UnsupportedError('The values for filter with "within" operator are not valid: you should provide a datetime or a valid relative date.', { filter: f });
     }
   });
