@@ -24891,6 +24891,8 @@ export type PirCriterionInput = {
 
 export type PirDecisionInput = {
   explanations: Array<PirExplanationInput>;
+  fromRescan?: InputMaybe<Scalars['Boolean']['input']>;
+  seenExplanations?: InputMaybe<Array<PirExplanationInput>>;
   sourceId: Scalars['ID']['input'];
   unflagCriterionIds: Array<Scalars['ID']['input']>;
 };

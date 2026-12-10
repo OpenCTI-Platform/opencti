@@ -39,14 +39,14 @@ import { type LockHandle, redisAddDeletions } from '../../database/redis';
 import { lockResources } from '../../lock/master-lock';
 import { ForbiddenAccess, FUNCTIONAL_ERROR, FunctionalError, LOCK_ERROR, PirBatchRetryError, TYPE_LOCK_ERROR, UNSUPPORTED_ERROR } from '../../config/errors';
 import { logApp } from '../../config/conf';
-import { isBypassUser } from '../../utils/access';
+import { isBypassUser, PIR_MANAGER_USER } from '../../utils/access';
 import { getDraftContext } from '../../utils/draftContext';
 import { controlCreateInputWithUserConfidence } from '../../utils/confidence-level';
 import { RELATION_IN_PIR } from '../../schema/internalRelationship';
 import { inferIndexFromConceptType } from '../../database/utils';
 import type { PirDecisionInput } from '../../generated/graphql';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
-import { mergePirDecisionInputs, type PirDecisionWritePlan, planPirDecisionWrites } from './pir-decisions';
+import { assertPirDecisionInputsKind, guardPirRescanInputs, mergePirDecisionInputs, type PirDecisionWritePlan, planPirDecisionWrites } from './pir-decisions';
 import { arePirExplanationsUnchanged, buildPirSourceScript } from './pir-utils';
 import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, pirDecisionsLockId, type PirSourceAction, type StoreRelationPir } from './pir-types';
 
@@ -338,6 +338,35 @@ const findExistingSources = async (
     sources: new Map(loaded.map((source) => [source.internal_id, source])),
     receivedIds,
   };
+};
+
+/**
+ * List which of the dependency elements of the rescan entries still exist, in one load.
+ *
+ * @param context To be able to call engine.
+ * @param entries The entries; the live ones are not looked at.
+ * @returns The internal ids of the elements that exist.
+ */
+const findExistingDependencyIds = async (
+  context: AuthContext,
+  entries: PirDecisionInput[],
+): Promise<Set<string>> => {
+  const elementIds = [...new Set(entries
+    .filter((entry) => entry.fromRescan)
+    .flatMap((entry) => entry.explanations)
+    .flatMap((explanation) => explanation.dependencies.map((dependency) => dependency.element_id)))];
+  if (elementIds.length === 0) {
+    return new Set();
+  }
+
+  const elements = await internalFindByIds<BasicStoreObject>(
+    context,
+    PIR_MANAGER_USER,
+    elementIds,
+    { baseData: true },
+  ) as BasicStoreObject[];
+
+  return new Set(elements.map((element) => element.internal_id));
 };
 
 /**
@@ -851,7 +880,12 @@ const applyLockedEntries = async (
       sources,
     } = await findExistingSources(context, user, entries, true);
     const current = await listInPirRelationships(context, user, pir.id, present.map((entry) => entry.sourceId));
-    const plan = planPirDecisionWrites(pir, present, current, sources);
+    // The rescan entries are checked against what the live writes did since the scan read the data.
+    const {
+      entries: guarded,
+      emptied,
+    } = guardPirRescanInputs(present, await findExistingDependencyIds(context, present), current);
+    const plan = planPirDecisionWrites(pir, guarded, current, sources);
 
     const changed = plan.updates.filter(isPirRelationChanged);
     const deleted = [...plan.deletes.map(({ relation }) => relation), ...plan.duplicates];
@@ -910,7 +944,7 @@ const applyLockedEntries = async (
     return {
       applied: plan.creates.length + plan.updates.length + plan.deletes.length + plan.cleanups.length,
       skipped,
-      unchanged: plan.unchanged.length,
+      unchanged: plan.unchanged.length + emptied,
       failed: [],
     };
   } catch (err) {
@@ -1077,6 +1111,8 @@ export const pirApplyDecisions = async (
   if (!isBypassUser(user)) {
     throw ForbiddenAccess();
   }
+  // A functional error: the worker reports the item as rejected and does not retry it.
+  assertPirDecisionInputsKind(inputs);
   const pir = await getPirToApply(context, user, pirStandardId, inputs);
   const start = Date.now();
 

@@ -409,7 +409,7 @@ describe('PIR apply decisions in batches', () => {
       'M1', 'M2', 'M3', 'U1', 'U2', 'I1', 'D1', 'D2', 'R1', 'R2', 'R3', 'R4', 'K1', 'Z1', 'Z2', 'G1',
       'L1', 'L2', 'L3', 'L4', 'P1', 'P2', 'W1', 'W2', 'W3', 'W4', 'X1', 'E1', 'E2', 'G2', 'C1', 'C2',
       'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'N1', 'F1', 'Y1', 'Y2', 'Y3', 'Y4', 'Y5', 'Y6',
-      'J1', 'J2', 'O1', 'O2',
+      'J1', 'J2', 'O1', 'O2', 'RS1', 'RS2', 'RS3', 'RS4', 'RS5',
     ];
     for (const name of names) {
       malwares[name] = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} ${name}` }, ENTITY_TYPE_MALWARE);
@@ -582,6 +582,18 @@ describe('PIR apply decisions in batches', () => {
     expect(secondO1.updated_at).toEqual(firstO1.updated_at);
     expect(await storedStateOf(pir, O1.id)).toEqual(flaggedState([0], 25));
     expect(await storedStateOf(pir, O2.id)).toEqual(NOT_FLAGGED);
+  });
+
+  it('an unflag-only entry on a source never flagged writes nothing and emits nothing', async () => {
+    // K1 is never flagged for the PIR by this file.
+    const { K1 } = malwares;
+    const cursor = await currentCursor();
+
+    const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [unflag(pir, K1.id, [0, 1])]);
+
+    expect(result).toEqual({ applied: 0, skipped: 0 });
+    expect(await storedStateOf(pir, K1.id)).toEqual(NOT_FLAGGED);
+    expect(inPirEvents(await readEventsSince(cursor), pir)).toEqual([]);
   });
 
   it('applies once a source sent under its standard id and its internal id', async () => {
@@ -820,6 +832,135 @@ describe('PIR apply decisions in batches', () => {
 
     expect(result).toEqual({ applied: 1, skipped: 0 });
     expect(await storedStateOf(pir, T3.id)).toEqual(flaggedState([0], 25));
+  });
+
+  describe('the guards of the rescan entries', () => {
+    /**
+     * Create an entity to be a dependency, then delete it: its id stands for evidence deleted since the scan read it.
+     *
+     * @param name The name of the entity.
+     * @returns The id of the deleted entity.
+     */
+    const deletedDependencyId = async (name: string): Promise<string> => {
+      const element = await createEntity(testContext, ADMIN_USER, { name: `${PREFIX} ${name}` }, ENTITY_TYPE_MALWARE);
+      await deleteElementById(testContext, ADMIN_USER, element.id, ENTITY_TYPE_MALWARE);
+
+      return element.id;
+    };
+
+    it('a rescan flag drops the evidence deleted since the scan read it', async () => {
+      const { RS1 } = malwares;
+      const deletedId = await deletedDependencyId('RS1 evidence');
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS1.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: a1.id }, { element_id: deletedId }],
+        }],
+        unflagCriterionIds: [],
+        fromRescan: true,
+      }]);
+
+      expect(result).toEqual({ applied: 1, skipped: 0 });
+      expect(await storedStateOf(pir, RS1.id)).toEqual(flaggedState([0], 25));
+    });
+
+    it('a rescan flag whose evidence is all deleted writes nothing', async () => {
+      const { RS2 } = malwares;
+      const deletedId = await deletedDependencyId('RS2 evidence');
+      const cursor = await currentCursor();
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS2.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: deletedId }],
+        }],
+        unflagCriterionIds: [],
+        fromRescan: true,
+      }]);
+
+      expect(result).toEqual({ applied: 0, skipped: 0 });
+      expect(await storedStateOf(pir, RS2.id)).toEqual(NOT_FLAGGED);
+      expect(inPirEvents(await readEventsSince(cursor), pir)).toEqual([]);
+    });
+
+    it('a rescan unflag is skipped when a live flag changed the explanation since the scan read it', async () => {
+      const { RS3 } = malwares;
+      const other = malwares.RS5;
+      // The scan read the explanation holding A1 (E0); a live flag then stored one holding RS5 (E1).
+      await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS3.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: other.id }],
+        }],
+        unflagCriterionIds: [],
+      }]);
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        ...unflag(pir, RS3.id, [0]),
+        fromRescan: true,
+        seenExplanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: a1.id }],
+        }],
+      }]);
+
+      expect(result).toEqual({ applied: 0, skipped: 0 });
+      const [relationship] = await inPirOf(pir, RS3.id);
+      expect(relationship.pir_explanation).toHaveLength(1);
+      expect(relationship.pir_explanation[0].dependencies.map(({ element_id }) => element_id)).toEqual([other.id]);
+    });
+
+    it('a rescan unflag applies when the explanation is the one the scan read', async () => {
+      const { RS4 } = malwares;
+      await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [flag(pir, RS4.id, [0])]);
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        ...unflag(pir, RS4.id, [0]),
+        fromRescan: true,
+        seenExplanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: a1.id }],
+        }],
+      }]);
+
+      expect(result).toEqual({ applied: 1, skipped: 0 });
+      expect(await storedStateOf(pir, RS4.id)).toEqual(NOT_FLAGGED);
+    });
+
+    it('rejects a call mixing rescan and live entries, and writes nothing', async () => {
+      const { RS1 } = malwares;
+      const before = await storedStateOf(pir, RS1.id);
+
+      await expect(pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [
+        { ...flag(pir, RS1.id, [1]), fromRescan: true },
+        flag(pir, malwares.RS2.id, [1]),
+      ])).rejects.toMatchObject({ extensions: { code: FUNCTIONAL_ERROR } });
+
+      expect(await storedStateOf(pir, RS1.id)).toEqual(before);
+      expect(await storedStateOf(pir, malwares.RS2.id)).toEqual(NOT_FLAGGED);
+    });
+
+    it('a live entry is never checked against deleted evidence', async () => {
+      const { RS5 } = malwares;
+      const deletedId = await deletedDependencyId('RS5 evidence');
+
+      const result = await pirApplyDecisions(testContext, PIR_MANAGER_USER, pir.id, [{
+        sourceId: RS5.id,
+        explanations: [{
+          criterion_id: pir.pir_criteria[0].id,
+          dependencies: [{ element_id: deletedId }],
+        }],
+        unflagCriterionIds: [],
+      }]);
+
+      expect(result).toEqual({ applied: 1, skipped: 0 });
+      const [relationship] = await inPirOf(pir, RS5.id);
+      expect(relationship.pir_explanation[0].dependencies.map(({ element_id }) => element_id)).toEqual([deletedId]);
+    });
   });
 
   it('writes nothing for an entry holding only criteria the PIR does not have, with a warning', async () => {
