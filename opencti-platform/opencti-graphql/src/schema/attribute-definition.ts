@@ -390,7 +390,7 @@ export const authorizedAuthorities: TextAttribute = {
   editDefault: false,
   multiple: true,
   upsert: false,
-  isFilterable: true,
+  isFilterable: false,
 };
 
 export const metrics: NestedObjectAttribute = {
