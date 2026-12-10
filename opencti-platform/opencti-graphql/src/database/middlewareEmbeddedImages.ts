@@ -14,6 +14,7 @@ import {
   DEFAULT_MAX_TOTAL_EMBEDDED_IMAGE_SIZE_BYTES,
   encodeEmbeddedStoragePathForMarkdownUrl,
   extractMarkdownImageReferences,
+  isEmbeddedStoragePathContained,
   resolveEmbeddedStoragePathWithContext,
   rewriteMarkdownImageUrls,
   MARKDOWN_FIELD_KEYS,
@@ -460,6 +461,13 @@ const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
 
   for (let i = 0; i < uniqueStoragePaths.length; i += 1) {
     const storagePath = uniqueStoragePaths[i];
+    if (!isEmbeddedStoragePathContained(storagePath, { entityType: options.entityType, entityId: options.entityId })) {
+      logApp.warn('[OPENCTI] Embedded markdown image path outside the entity prefix, keeping original URI', {
+        storagePath,
+      });
+      uriByStoragePath.set(storagePath, null);
+      continue;
+    }
     const detectedMime = mime.lookup(storagePath);
     if (!detectedMime || !ALLOWED_EMBEDDED_IMAGE_MIME_TYPES_SET.has(detectedMime as typeof ALLOWED_EMBEDDED_IMAGE_MIME_TYPES[number])) {
       logApp.warn('[OPENCTI] Unsupported embedded markdown image mime type during STIX export, keeping original URI', {

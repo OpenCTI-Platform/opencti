@@ -226,6 +226,74 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     expect(rewritten[1].value[0]).toBe('not-markdown-field');
   });
 
+  it('should keep the original URI and skip the file read for a path outside the entity prefix on export', async () => {
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const payload = {
+      description: '![x](embedded/Report/other-id/other.png)',
+    };
+
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      {} as any,
+      payload,
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(rewritten.description).toBe(payload.description);
+    expect(getFileContent).not.toHaveBeenCalled();
+  });
+
+  it('should keep the original URI and skip the file read for a path with parent segments on export', async () => {
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const payload = {
+      description: '![x](embedded/Report/r1/../other-id/other.png)',
+    };
+
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      {} as any,
+      payload,
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(rewritten.description).toBe(payload.description);
+    expect(getFileContent).not.toHaveBeenCalled();
+  });
+
+  it('should still inline a path inside the entity prefix on export', async () => {
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      {} as any,
+      { description: '![x](embedded/Report/r1/own.png)' },
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(rewritten.description).toContain('data:image/png;base64,Zm9v');
+    expect(getFileContent).toHaveBeenCalledTimes(1);
+  });
+
+  it('should keep the original URI and skip the file read for a path outside the entity prefix in patch updates', async () => {
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const updates = [
+      {
+        key: 'description',
+        value: ['![x](embedded/Report/other-id/other.png)'],
+        operation: 'replace',
+      },
+    ] as any[];
+
+    const rewritten = await rewriteMarkdownPatchUpdatesForExport(
+      {} as any,
+      updates as any,
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(rewritten[0].value[0]).toBe('![x](embedded/Report/other-id/other.png)');
+    expect(getFileContent).not.toHaveBeenCalled();
+  });
+
   it('should apply exponential retry throttle before succeeding to fetch embedded image', async () => {
     vi.mocked(getFileContent)
       .mockRejectedValueOnce(new Error('transient-1'))
