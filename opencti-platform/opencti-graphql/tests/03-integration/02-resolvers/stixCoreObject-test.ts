@@ -5,7 +5,7 @@ import { findUnknownStixCoreObjects, stixCoreObjectsDistribution, stixCoreObject
 import { stixCyberObservableDistribution } from '../../../src/domain/stixCyberObservable';
 import { distributionEntities } from '../../../src/database/middleware';
 import { ADMIN_USER, getUserIdByEmail, testContext, USER_CONNECTOR, USER_DISINFORMATION_ANALYST, USER_PARTICIPATE } from '../../utils/testQuery';
-import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUserWithSuccess } from '../../utils/testQueryHelper';
+import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUser, queryAsUserWithSuccess } from '../../utils/testQueryHelper';
 import { elLoadById } from '../../../src/database/engine';
 import { MARKING_TLP_AMBER } from '../../../src/schema/identifier';
 import { deleteFile, fileToReadStream } from '../../../src/database/file-storage';
@@ -1049,5 +1049,27 @@ describe('aggregation types restricted to STIX objects', () => {
   it('keeps the STIX types of a distribution', async () => {
     const core = await stixCoreObjectsDistribution(testContext, ADMIN_USER, { field: 'entity_type', operation: 'count', types: [INTERNAL_TYPE, 'Stix-Domain-Object'] });
     expect(labels(core)).not.toContain(INTERNAL_TYPE);
+  });
+});
+
+describe('stixCoreObjectsDistribution field validation', () => {
+  const DISTRIBUTION_FIELD_QUERY = gql`
+    query StixCoreObjectsDistributionField($field: String!) {
+      stixCoreObjectsDistribution(field: $field, operation: count, types: ["Stix-Domain-Object"], limit: 3) {
+        label
+        value
+      }
+    }
+  `;
+  it('rejects a distribution field that is not filterable', async () => {
+    await queryAsAdminWithError({ query: DISTRIBUTION_FIELD_QUERY, variables: { field: 'x_opencti_graph_data' } }, undefined, 'BAD_USER_INPUT_ERROR');
+  });
+  it.each(['entity_type', 'created-by.internal_id', 'x_opencti_cf_unknown'])('accepts the distribution field %s', async (field) => {
+    await queryAsAdminWithSuccess({ query: DISTRIBUTION_FIELD_QUERY, variables: { field } });
+  });
+  it('rejects a restricted distribution field for a non-admin user', async () => {
+    const result = await queryAsUser(USER_PARTICIPATE, { query: DISTRIBUTION_FIELD_QUERY, variables: { field: 'user_email' } });
+    expect(result.errors?.length).toEqual(1);
+    expect(result.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT_ERROR');
   });
 });
