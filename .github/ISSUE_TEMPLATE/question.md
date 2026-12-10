@@ -9,7 +9,7 @@ assignees: ''
 
 ## Prerequisites
 
-- [ ] I read the [Deployment and Setup](https://docs.opencti.io/latest/deployment/overview) section of the OpenCTI documentation as well as the [Troubleshooting](https://docs.opencti.io/latest/deployment/troubleshooting) page and didn't find anything relevant to my problem.
+- [ ] I read the [Deployment and Setup](https://filigran.io/docs/opencti/concepts/architecture/) section of the OpenCTI documentation as well as the [Troubleshooting](https://filigran.io/docs/reference/opencti/errors/) page and didn't find anything relevant to my problem.
 - [ ] I went through old GitHub issues and couldn't find anything relevant
 - [ ] I googled the issue and didn't find anything relevant
 

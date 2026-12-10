@@ -45,7 +45,7 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
         id: 'The value must be a datetime or a relative date expressed in date math. See our documentation for more information.',
         values: {
           link: (
-            <Link target="_blank" to="https://docs.opencti.io/latest/reference/filters/?H=filters#operators">
+            <Link target="_blank" to="https://filigran.io/docs/develop/apis/filters/#operators">
               {t_i18n('our documentation')}
             </Link>
           ),

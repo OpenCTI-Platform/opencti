@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { useFormatter } from '../../../../components/i18n';
 import useEnterpriseEdition from '../../../../utils/hooks/useEnterpriseEdition';
 
-const URL = 'https://docs.opencti.io/latest/deployment/integration-manager/';
+const URL = 'https://filigran.io/docs/deploy/integrations/composer/';
 
 type ConnectorDeploymentBannerProps = {
   hasActiveManagers: boolean;
