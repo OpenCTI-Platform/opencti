@@ -15,6 +15,8 @@ import {
   lockResource,
   PLAYBOOK_EXECUTIONS_MAX_LENGTH,
   CACHE_RESET_TOPIC,
+  createRedisClient,
+  initializeRedisClients,
   publishCacheResetEvent,
   pubSubSubscription,
   redisAddIngestionHistory,
@@ -34,7 +36,9 @@ import {
   redisSetTelemetryAdd,
   redisSetXtmAgentResponse,
   setEditContext,
+  shutdownRedisClients,
 } from '../../../src/database/redis';
+import conf, { REDIS_PREFIX } from '../../../src/config/conf';
 import { OPENCTI_ADMIN_UUID } from '../../../src/schema/general';
 import { awaitUntilCondition } from '../../utils/testQueryHelper';
 
@@ -485,6 +489,44 @@ describe('Redis publishCacheResetEvent', () => {
       expect(receivedEvents.some((e) => e.entityType === 'Settings')).toBe(true);
     } finally {
       subscription.unsubscribe();
+    }
+  });
+});
+
+describe('Redis pub/sub with a user restricted to the namespace', () => {
+  it('should subscribe and publish with access to the channels of the namespace only', async () => {
+    const username = `pubsub-${uuid()}`;
+    const password = uuid();
+    const adminClient = await createRedisClient('acl');
+    await adminClient.call('ACL', 'SETUSER', username, 'on', `>${password}`, 'resetkeys', `~${REDIS_PREFIX}*`, 'resetchannels', `&${REDIS_PREFIX}*`, '+@all');
+    const previousUsername = conf.get('redis:username');
+    const previousPassword = conf.get('redis:password');
+    conf.set('redis:username', username);
+    conf.set('redis:password', password);
+    try {
+      shutdownRedisClients();
+      await initializeRedisClients();
+      const receivedEvents = [];
+      const subscription = await pubSubSubscription(CACHE_RESET_TOPIC, (event) => {
+        receivedEvents.push(event);
+      });
+      try {
+        await publishCacheResetEvent('User');
+        await awaitUntilCondition(
+          async () => receivedEvents.some((e) => e.entityType === 'User'),
+          3000,
+          { intervalMs: 10, message: 'No cache reset event received with the restricted user' },
+        );
+      } finally {
+        subscription.unsubscribe();
+      }
+    } finally {
+      shutdownRedisClients();
+      conf.set('redis:username', previousUsername);
+      conf.set('redis:password', previousPassword);
+      await initializeRedisClients();
+      await adminClient.call('ACL', 'DELUSER', username);
+      adminClient.disconnect();
     }
   });
 });

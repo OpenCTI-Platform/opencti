@@ -13,6 +13,11 @@ describe('HeatmapLegend', () => {
     expect(within(legend).getByText('Technique usage (low → high)')).toBeInTheDocument();
   });
 
+  it('keeps its highest score three digits wide, so a score growing from 7 to 12 moves nothing after it', () => {
+    testRender(<HeatmapLegend max={7} />);
+    expect(screen.getByText('7').style.minWidth).toBe('1.8em');
+  });
+
   it('shows one swatch per heat stop', () => {
     testRender(<HeatmapLegend max={7} />);
     const legend = screen.getByRole('img', { name: 'Technique usage scale, 1 to 7' });

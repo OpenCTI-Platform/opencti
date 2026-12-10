@@ -39,6 +39,12 @@ vi.mock('../../../src/modules/session/session-presence-ws', () => ({
   onSessionPresenceClose: vi.fn(),
 }));
 
+// The session context reads the users cache to take the current password expiry over the one kept in the session
+vi.mock('../../../src/database/cache', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../src/database/cache')>()),
+  getEntitiesMapFromCache: vi.fn(async () => new Map()),
+}));
+
 vi.mock('../../../src/http/httpAuthenticatedContext', () => ({
   computeLoaders: vi.fn().mockReturnValue({}),
 }));

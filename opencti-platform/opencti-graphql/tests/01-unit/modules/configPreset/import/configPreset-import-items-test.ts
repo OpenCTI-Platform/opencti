@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ConfigPresetImportItem } from '../../../../../src/generated/graphql';
 import {
   buildConfigPresetImportTypes,
@@ -12,6 +12,12 @@ import { getConfigPresetFamilyModes } from '../../../../../src/modules/configPre
 import type { ConfigPresetBundle, ConfigPresetBundleItem, ConfigPresetComputedItem } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
 import { CONFIG_PRESET_CODE_INCOMPATIBLE_VERSION } from '../../../../../src/modules/configPreset/import/configPreset-import-types';
 import type { AuthContext, AuthUser } from '../../../../../src/types/user';
+
+// The preview run of the file is done: the pages read its index, kept for that run
+vi.mock('../../../../../src/modules/configPreset/import/configPreset-import-run', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  readConfigPresetImportRunState: async () => ({ run_id: 'run', status: 'DONE' }),
+}));
 
 const context = { source: 'test' } as AuthContext;
 const user = { id: 'user-id', capabilities: [{ name: 'BYPASS' }] } as unknown as AuthUser;
@@ -33,7 +39,7 @@ const labelItem = (index: number, conflict = false): ConfigPresetImportItem => (
 
 // What the preview keeps for the next pages: the index of the paged types of the file
 const keepIndex = async (items: ConfigPresetImportItem[]) => {
-  setConfigPresetImportIndex(user.id, FILE_ID, Promise.resolve(new Map([['labels', items]])));
+  setConfigPresetImportIndex(user.id, FILE_ID, 'run', Promise.resolve(new Map([['labels', items]])));
 };
 const page = (args: Partial<Parameters<typeof findConfigPresetImportItems>[2]> = {}) => {
   return findConfigPresetImportItems(context, user, { file_id: FILE_ID, type: 'labels', ...args });

@@ -5,7 +5,8 @@
 // The attachments of the items (exclusion lists, fintel designs) are not part of it: they are read from the zip when an importer asks, which
 // downloads the zip again. A bundle with attachments is slower than one without, not slower than without this cache.
 // The index of the items of the types the preview lists page by page (see getConfigPresetImportIndex) is kept apart, in its own entries:
-// a bundle whose snapshot is too big to be kept still keeps its index, so its pages never compute the preview again. It is made of live
+// a bundle whose snapshot is too big to be kept still keeps its index. It is the one of a preview run, read from its result in Redis by the
+// first page a node serves; a newer run of the file replaces it (the pages always read the run followed). It is made of live
 // objects (about 250 bytes an item), which is why only the types that are paged are in it: a bundle of 50 000 labels holds about 13 MB of it.
 import type { ConfigPresetImportIndex } from './configPreset-import-types';
 
@@ -23,7 +24,9 @@ interface ConfigPresetImportCacheEntry {
 }
 
 interface ConfigPresetImportIndexEntry {
-  // What the preview computed of the items of the paged types, shared by the callers that ask while it is computed
+  // The preview run it comes from
+  runId: string;
+  // What the preview computed of the items of the paged types, shared by the callers that ask while it is read
   index: Promise<ConfigPresetImportIndex>;
   timer?: NodeJS.Timeout;
 }
@@ -95,12 +98,12 @@ export const getConfigPresetImportSnapshot = (userId: string, fileId: string, lo
   return entry.snapshot;
 };
 
-// The index of the paged types of the file, when one is kept. The key holds the user: an index is only given back to the user it was
-// computed for, from a file this user was allowed to read (the callers check the access to the import before they ask).
-export const getConfigPresetImportIndex = (userId: string, fileId: string): Promise<ConfigPresetImportIndex> | undefined => {
+// The index of the paged types of the file computed by the run, when one is kept. The key holds the user: an index is only given back to the
+// user it was computed for, from a file this user was allowed to read (the callers check the access to the import before they ask).
+export const getConfigPresetImportIndex = (userId: string, fileId: string, runId: string): Promise<ConfigPresetImportIndex> | undefined => {
   const key = cacheKey(userId, fileId);
   const entry = indexEntries.get(key);
-  if (!entry) {
+  if (!entry || entry.runId !== runId) {
     return undefined;
   }
   // Used again: it lives on, and it is the most recent one
@@ -110,12 +113,12 @@ export const getConfigPresetImportIndex = (userId: string, fileId: string): Prom
   return entry.index;
 };
 
-// Keeps the index of the file, replacing the one kept, whatever the size of the snapshot. A computation that failed is not kept.
+// Keeps the index of the file computed by the run, replacing the one kept, whatever the size of the snapshot. A read that failed is not kept.
 // The oldest index goes first when there are more than CONFIG_PRESET_IMPORT_CACHE_MAX_ENTRIES.
-export const setConfigPresetImportIndex = (userId: string, fileId: string, index: Promise<ConfigPresetImportIndex>) => {
+export const setConfigPresetImportIndex = (userId: string, fileId: string, runId: string, index: Promise<ConfigPresetImportIndex>) => {
   const key = cacheKey(userId, fileId);
   forgetIndex(key);
-  const entry: ConfigPresetImportIndexEntry = { index };
+  const entry: ConfigPresetImportIndexEntry = { runId, index };
   indexEntries.set(key, entry);
   armExpiry(entry, () => forgetIndex(key));
   const keys = [...indexEntries.keys()];

@@ -16,11 +16,14 @@ import rateLimit from 'express-rate-limit';
 import createApp from './httpPlatform';
 import createApolloServer, { createSubscriptionServerOptions } from '../graphql/graphql';
 import { getSessionMiddleware, isSessionOverMaxLifetime } from '../database/session';
-import { executionContext } from '../utils/access';
+import { executionContext, SYSTEM_USER } from '../utils/access';
 import { ForbiddenAccess } from '../config/errors';
 import { getSettings } from '../domain/settings';
+import { getEntitiesMapFromCache } from '../database/cache';
+import { ENTITY_TYPE_USER } from '../schema/internalObject';
 import { computeLoaders } from './httpAuthenticatedContext';
 import { createGraphqlContext } from './httpGraphqlContext';
+import { isLocalPasswordSession, isPasswordExpired, sessionPasswordValidUntil } from '../modules/user/user-domain';
 import {
   applyKeepAliveTimeout,
   buildGraphqlUploadOptions,
@@ -35,6 +38,7 @@ import {
 } from './httpUtils';
 import { getMaxPayloadBodySize } from './httpConfig';
 import ipWhitelistMiddleware from './ipWhitelistMiddleware';
+import { configureTrustedProxies } from './httpTrustProxy';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../modules/session/session-presence-ws';
 import { assertWsSessionStored, onWsSessionConnect } from './httpWsSession';
 import { resolveSessionUser } from '../modules/user/user-domain';
@@ -85,9 +89,14 @@ export const extractWsSessionContext = async (context) => {
     if (isSessionOverMaxLifetime(wsSession.user)) {
       throw ForbiddenAccess('User must be authenticated');
     }
-    const logged = await resolveSessionUser(sessionContext, wsSession, wsSession.user);
-    if (logged) {
-      sessionContext.user = { ...logged, origin };
+    const resolvedUser = await resolveSessionUser(sessionContext, wsSession, wsSession.user);
+    if (resolvedUser) {
+      // The users cache holds the current expiry: a cleared or renewed date wins over the one kept in the session
+      const platformUsers = await getEntitiesMapFromCache(sessionContext, SYSTEM_USER, ENTITY_TYPE_USER);
+      const cached = platformUsers.get(wsSession.user.id);
+      sessionContext.user = { ...resolvedUser, password_valid_until: sessionPasswordValidUntil(wsSession.user, cached), origin };
+      // A session that must change its expired password cannot subscribe (see createSubscriptionServerOptions)
+      sessionContext.password_change_required = isPasswordExpired(sessionContext.user, { localPassword: isLocalPasswordSession(wsSession) });
       sessionContext.batch = computeLoaders(sessionContext, sessionContext.user);
       return sessionContext;
     }
@@ -111,6 +120,8 @@ const createHttpServer = async () => {
   app.disable('x-powered-by');
   // Request id first, so every response carries it, the rate limited ones included.
   app.use(requestIdMiddleware);
+  // Trusted proxies before every middleware and route reading the client IP address, protocol or host
+  configureTrustedProxies(app);
   // Rate limiter must be registered before the other middlewares so it applies to all requests including /graphql
   // Even before session so it avoid creating session on rate limited requests.
   app.use(rateLimit(buildRateLimiterOptions()));
