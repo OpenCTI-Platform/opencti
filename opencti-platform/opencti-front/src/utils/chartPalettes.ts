@@ -9,9 +9,12 @@ export type ThemeMode = 'dark' | 'light';
 export type PredefinedPaletteId = 'default' | 'colorblind';
 
 // The "Color palette" parameter of a widget. Absent: the dashboard palette (for the POC, the platform Default).
+// A saved palette (US.4) is referenced by its id, with a snapshot of its colors: a deleted palette, an import on another
+// platform or a public dashboard never breaks the widget, which then draws its snapshot.
 export type WidgetColorPalette =
   | { id: PredefinedPaletteId; colors?: null }
-  | { id: 'custom'; colors: string[] };
+  | { id: 'custom'; colors: string[] }
+  | { id: 'saved'; paletteId: string; name: string; colors: string[] };
 
 // Colorblind-safe = Okabe-Ito without black. Light variant: same hues, darkened to >= 3:1 on a white card.
 export const COLORBLIND_PALETTE: Record<ThemeMode, string[]> = {
@@ -38,7 +41,7 @@ export const CUSTOM_EDITOR_START_COUNT = 5;
  */
 export const getPaletteShades = (palette: WidgetColorPalette | null | undefined, mode: ThemeMode): string[][] => {
   if (palette?.id === 'colorblind') return [COLORBLIND_PALETTE[mode]];
-  if (palette?.id === 'custom') {
+  if (palette?.id === 'custom' || palette?.id === 'saved') {
     const colors = (palette.colors ?? []).filter((color) => CUSTOM_PALETTE_RULES.colorFormat.test(color));
     if (colors.length > 0) return [colors.map((color) => color.toLowerCase())];
   }

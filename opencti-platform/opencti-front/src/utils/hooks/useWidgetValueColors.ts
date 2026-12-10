@@ -7,12 +7,23 @@ import { openVocabListCategories, openVocabSingleCategories } from '../widget/wi
 import { vocabularyColor } from '../vocabulary/vocabularyDisplay';
 import { getEntityTypeColor } from '../../components/dashboard/timeSeriesBreakdownRendering';
 import { isFieldForIdentifier } from '../defaultRepresentatives';
+import useSavedColorPalettes from './useSavedColorPalettes';
 import { type ColoredValue, type ColorGradient, resolveValueColors, type ThemeMode, type WidgetColorPalette } from '../chartPalettes';
 
 // The "Color palette" of the widget being rendered, set once by the dashboard renderers (private and public) so
 // that every widget wrapper does not have to pass it down. Outside a dashboard (entity pages): the platform Default.
 export const WidgetPaletteContext = createContext<WidgetColorPalette | null | undefined>(null);
-export const useWidgetPalette = () => useContext(WidgetPaletteContext);
+/**
+ * US.4: a saved palette draws its current colors (it may have been edited since the widget was saved), or the
+ * snapshot the widget holds when it is gone or cannot be read (deleted, other platform, public dashboard).
+ */
+export const useResolvedPalette = (palette: WidgetColorPalette | null | undefined): WidgetColorPalette | null | undefined => {
+  const saved = useSavedColorPalettes(palette?.id === 'saved');
+  if (palette?.id !== 'saved') return palette;
+  const current = saved.find(({ id }) => id === palette.paletteId);
+  return current ? { ...palette, name: current.name, colors: [...current.colors] } : palette;
+};
+export const useWidgetPalette = () => useResolvedPalette(useContext(WidgetPaletteContext));
 // US.5: the gradient of the heatmap / map widget being rendered, set the same way
 export const WidgetGradientContext = createContext<ColorGradient | null | undefined>(null);
 export const useWidgetGradient = () => useContext(WidgetGradientContext);

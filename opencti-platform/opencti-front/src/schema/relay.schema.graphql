@@ -2210,6 +2210,47 @@ type Cluster {
   instances_number: Int!
 }
 
+type ColorPalette implements BasicObject & InternalObject {
+  canManage: Boolean!
+  colors: [String!]!
+  created_at: DateTime!
+  creators: [Creator!]
+  description: String
+  entity_type: String!
+  id: ID!
+  metrics: [Metric]
+  name: String!
+  parent_types: [String!]!
+  representative: Representative!
+  standard_id: String!
+  updated_at: DateTime!
+}
+
+input ColorPaletteAddInput {
+  colors: [String!]!
+  description: String
+
+  "*Constraints:*\n* Minimal length: `1`\n* Maximal length: `50`\n* Must match format: `not-blank`\n"
+  name: String!
+}
+
+type ColorPaletteConnection {
+  edges: [ColorPaletteEdge!]!
+  pageInfo: PageInfo!
+}
+
+type ColorPaletteEdge {
+  cursor: String!
+  node: ColorPalette!
+}
+
+enum ColorPaletteOrdering {
+  _score
+  created_at
+  name
+  updated_at
+}
+
 type ComplexPath {
   configuration: AttributeColumnConfiguration
   formula: String!
@@ -9479,6 +9520,9 @@ type Mutation {
   cityAdd(input: CityAddInput!): City
   cityEdit(id: ID!): CityEditMutations
   clearWorkflowPendingState(entityId: String!): WorkflowInstance!
+  colorPaletteAdd(input: ColorPaletteAddInput!): ColorPalette
+  colorPaletteDelete(id: ID!): ID
+  colorPaletteFieldPatch(id: ID!, input: [EditInput!]!): ColorPalette
   configPresetExport(bundle_name: String, selections: [ConfigPresetSelectionInput!]!): File!
   configPresetImport(credentials: [ConfigPresetItemCredentialsInput!], dry_run: Boolean, file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportOutput!
   configPresetImportDryRunStart(credentials: [ConfigPresetItemCredentialsInput!], file_id: ID!, selections: [ConfigPresetSelectionInput!]!, service_accounts: [ConfigPresetItemServiceAccountInput!]): ConfigPresetImportRun!
@@ -12143,6 +12187,8 @@ type Query {
   channels(after: ID, filters: FilterGroup, first: Int, orderBy: ChannelsOrdering, orderMode: OrderingMode, search: String): ChannelConnection
   cities(after: ID, filters: FilterGroup, first: Int, orderBy: CitiesOrdering, orderMode: OrderingMode, search: String, toStix: Boolean): CityConnection
   city(id: String): City
+  colorPalette(id: String!): ColorPalette
+  colorPalettes(after: ID, filters: FilterGroup, first: Int, orderBy: ColorPaletteOrdering, orderMode: OrderingMode, search: String): ColorPaletteConnection
   configPresetExportableItems(after: ID, excludedIds: [ID!], first: Int, ids: [ID!], search: String, type: ID!): ConfigPresetExportableItemConnection!
   configPresetExportableTypes: [ConfigPresetExportableType!]!
   configPresetImportDryRunResult(file_id: ID!, run_id: ID!): [ConfigPresetImportResult!]

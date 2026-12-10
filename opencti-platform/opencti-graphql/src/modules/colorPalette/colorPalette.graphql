@@ -1,0 +1,61 @@
+# TAS-1466 (US.4): color palettes saved under a name and reused in any widget, dashboard or theme
+type ColorPalette implements BasicObject & InternalObject {
+  id: ID!
+  standard_id: String!
+  entity_type: String!
+  representative: Representative!
+  parent_types: [String!]!
+  metrics: [Metric]
+  created_at: DateTime!
+  updated_at: DateTime!
+  # Color palette
+  name: String!
+  description: String
+  colors: [String!]!
+  creators: [Creator!]
+  # The caller may change or delete it: its creator, or a user who can manage the customization
+  canManage: Boolean!
+}
+
+input ColorPaletteAddInput {
+  name: String! @constraint(minLength: 1, maxLength: 50, format: "not-blank")
+  description: String
+  colors: [String!]!
+}
+
+type ColorPaletteEdge {
+  cursor: String!
+  node: ColorPalette!
+}
+
+type ColorPaletteConnection {
+  pageInfo: PageInfo!
+  edges: [ColorPaletteEdge!]!
+}
+
+enum ColorPaletteOrdering {
+  _score
+  name
+  created_at
+  updated_at
+}
+
+type Query {
+  # Saved palettes are shared: every user can read and select them
+  colorPalette(id: String!): ColorPalette @auth
+  colorPalettes(
+    first: Int
+    after: ID
+    orderBy: ColorPaletteOrdering
+    orderMode: OrderingMode
+    filters: FilterGroup
+    search: String
+  ): ColorPaletteConnection @auth
+}
+
+type Mutation {
+  # Created by the users who can edit a dashboard; changed or deleted by its creator or with Manage customization
+  colorPaletteAdd(input: ColorPaletteAddInput!): ColorPalette @auth(for: [EXPLORE_EXUPDATE, SETTINGS_SETCUSTOMIZATION])
+  colorPaletteFieldPatch(id: ID!, input: [EditInput!]!): ColorPalette @auth(for: [EXPLORE_EXUPDATE, SETTINGS_SETCUSTOMIZATION])
+  colorPaletteDelete(id: ID!): ID @auth(for: [EXPLORE_EXUPDATE, SETTINGS_SETCUSTOMIZATION])
+}

@@ -10,6 +10,7 @@ import { ENTITY_TYPE_SAVED_FILTER } from '../modules/savedFilter/savedFilter-typ
 import { ENTITY_TYPE_INGESTION_DEDUPLICATION_RULE } from '../modules/ingestionDeduplication/ingestionDeduplicationRule-types';
 import { ENTITY_TYPE_PIR } from '../modules/pir/pir-types';
 import { ENTITY_TYPE_FINTEL_DESIGN } from '../modules/fintelDesign/fintelDesign-types';
+import { ENTITY_TYPE_COLOR_PALETTE } from '../modules/colorPalette/colorPalette-types';
 import { ENTITY_TYPE_EMAIL_TEMPLATE } from '../modules/emailTemplate/emailTemplate-types';
 import { ENTITY_TYPE_FORM } from '../modules/form/form-types';
 import { ENTITY_TYPE_FEED } from '../modules/dataSharing/feed-types';
@@ -114,6 +115,7 @@ const INTERNAL_OBJECTS = [
   ENTITY_TYPE_SAVED_FILTER,
   ENTITY_TYPE_PIR,
   ENTITY_TYPE_FINTEL_DESIGN,
+  ENTITY_TYPE_COLOR_PALETTE,
   ENTITY_TYPE_THEME,
   ENTITY_TYPE_EMAIL_TEMPLATE,
   ENTITY_TYPE_FORM,
