@@ -140,6 +140,12 @@ describe('DataTableView domain', () => {
       expect(created).toMatchObject({ filters, page_size: 50 });
     });
 
+    it('should keep the redirection mode of the list, and refuse a value that is not a short lowercase name', async () => {
+      await addDataTableView(context, user, { ...validInput, redirection_mode: 'knowledge' });
+      expect(vi.mocked(createInternalObject).mock.calls[0][2]).toMatchObject({ redirection_mode: 'knowledge' });
+      expect(() => addDataTableView(context, user, { ...validInput, redirection_mode: 'Not A Mode!' })).toThrowError('redirection mode');
+    });
+
     it('should refuse invalid filters or number of rows per page', () => {
       expect(() => addDataTableView(context, user, { ...validInput, filters: '{}' })).toThrowError('mode of a filter group');
       expect(() => addDataTableView(context, user, { ...validInput, page_size: 0 })).toThrowError('rows per page');
@@ -194,6 +200,14 @@ describe('DataTableView domain', () => {
       vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('user-id') as never);
       await patch([{ key: 'columns', value: [columns] }, { key: 'order_by', value: ['created_at'] }]);
       expect(updateAttribute).toHaveBeenCalled();
+    });
+
+    it('should update the redirection mode, and refuse an invalid one', async () => {
+      vi.mocked(storeLoadById).mockResolvedValue(viewCreatedBy('user-id') as never);
+      await patch([{ key: 'redirection_mode', value: ['content'] }]);
+      expect(updateAttribute).toHaveBeenCalledTimes(1);
+      await expect(patch([{ key: 'redirection_mode', value: ['../etc'] }])).rejects.toThrowError('redirection mode');
+      expect(updateAttribute).toHaveBeenCalledTimes(1);
     });
 
     it('should update the filters and the number of rows per page, and clear the filters', async () => {

@@ -7795,6 +7795,7 @@ export type DataTableView = BasicObject & InternalObject & {
   order_mode?: Maybe<Scalars['String']['output']>;
   page_size?: Maybe<Scalars['Int']['output']>;
   parent_types: Array<Scalars['String']['output']>;
+  redirection_mode?: Maybe<Scalars['String']['output']>;
   representative: Representative;
   scope: Scalars['String']['output'];
   standard_id: Scalars['String']['output'];
@@ -7808,6 +7809,7 @@ export type DataTableViewAddInput = {
   order_by?: InputMaybe<Scalars['String']['input']>;
   order_mode?: InputMaybe<Scalars['String']['input']>;
   page_size?: InputMaybe<Scalars['Int']['input']>;
+  redirection_mode?: InputMaybe<Scalars['String']['input']>;
   scope: Scalars['String']['input'];
 };
 
@@ -47434,6 +47436,7 @@ export type DataTableViewResolvers<ContextType = any, ParentType extends Resolve
   order_mode?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   page_size?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
   parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  redirection_mode?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
   scope?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   standard_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;

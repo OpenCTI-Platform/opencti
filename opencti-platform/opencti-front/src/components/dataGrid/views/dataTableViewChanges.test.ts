@@ -21,6 +21,12 @@ describe('describeViewChanges', () => {
     expect(moved).toMatchObject({ columnsAdded: [], columnsRemoved: [], columnsReordered: true });
   });
 
+  it('should tell a change of the redirection mode, the default of the list being the one of a view without', () => {
+    const withMode: ViewDefaults = { ...defaults, initialRedirectionMode: 'overview' };
+    expect(describeViewChanges({ ...baseline, redirectionMode: 'content' }, baseline, withMode).redirectionMode).toBe(true);
+    expect(hasViewChanges(describeViewChanges({ ...baseline, redirectionMode: 'overview' }, baseline, withMode))).toBe(false);
+  });
+
   it('should tell the filters, the sort and the rows per page', () => {
     expect(describeViewChanges({ ...baseline, filters: group('Malware') }, baseline, defaults).filters).toBe(true);
     expect(describeViewChanges({ ...baseline, filters: undefined }, baseline, defaults).filters).toBe(true);

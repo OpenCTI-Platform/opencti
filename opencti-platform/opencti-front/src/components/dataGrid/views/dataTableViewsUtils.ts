@@ -9,6 +9,7 @@ export type DataTableViewLike = {
   page_size?: number | null;
   order_by?: string | null;
   order_mode?: string | null;
+  redirection_mode?: string | null;
   creator_id?: string | null;
 };
 

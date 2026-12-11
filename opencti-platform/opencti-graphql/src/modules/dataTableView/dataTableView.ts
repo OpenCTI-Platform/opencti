@@ -107,6 +107,18 @@ const DATATABLE_VIEW_DEFINITION: ModuleDefinition<StoreEntityDataTableView, Stix
       isFilterable: false,
       featureFlag: DATATABLE_VIEWS_FEATURE_FLAG,
     },
+    {
+      name: 'redirection_mode',
+      label: 'Redirection mode',
+      type: 'string',
+      format: 'short',
+      mandatoryType: 'no',
+      editDefault: false,
+      multiple: false,
+      upsert: false,
+      isFilterable: false,
+      featureFlag: DATATABLE_VIEWS_FEATURE_FLAG,
+    },
   ],
   relations: [],
   representative: (instance: StixDataTableView) => {

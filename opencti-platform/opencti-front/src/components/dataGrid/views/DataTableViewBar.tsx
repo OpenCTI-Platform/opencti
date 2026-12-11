@@ -8,7 +8,7 @@ import { useDataTableContext } from '../components/DataTableContext';
 import { DEFAULT_VIEW_ID } from './dataTableViewState';
 import type { ViewChanges } from './dataTableViewChanges';
 
-const NO_CHANGES: ViewChanges = { filters: false, columnsAdded: [], columnsRemoved: [], columnsReordered: false, sort: false, pageSize: false };
+const NO_CHANGES: ViewChanges = { filters: false, columnsAdded: [], columnsRemoved: [], columnsReordered: false, sort: false, pageSize: false, redirectionMode: false };
 
 /** What saving would change, one line per kind of change. */
 const useChangeLines = (changes: ViewChanges) => {
@@ -26,6 +26,7 @@ const useChangeLines = (changes: ViewChanges) => {
   if (changes.columnsReordered) lines.push(t_i18n('Columns reordered'));
   if (changes.sort) lines.push(t_i18n('Sort changed'));
   if (changes.pageSize) lines.push(t_i18n('Rows per page changed'));
+  if (changes.redirectionMode) lines.push(t_i18n('Redirection mode changed'));
   return lines;
 };
 

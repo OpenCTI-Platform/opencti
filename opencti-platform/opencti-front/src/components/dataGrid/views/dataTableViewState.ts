@@ -29,6 +29,8 @@ export type ViewState = {
   orderAsc?: boolean;
   /** Rows per page. */
   pageSize?: number;
+  /** What a click on a row opens, for the lists that offer it. Undefined: the default of the list. */
+  redirectionMode?: string;
 };
 
 /** What a list gives to tell its default view: the values it starts with. */
@@ -36,6 +38,7 @@ export type ViewDefaults = {
   initialFilters?: FilterGroup;
   initialSortBy?: string;
   initialOrderAsc?: boolean;
+  initialRedirectionMode?: string;
   /** Ids of the default columns of the list, in their order. */
   defaultColumnIds: string[];
 };
@@ -47,6 +50,7 @@ export const getDefaultViewState = ({ initialFilters, initialSortBy, initialOrde
   sortBy: initialSortBy,
   orderAsc: initialOrderAsc,
   pageSize: undefined,
+  redirectionMode: undefined,
 });
 
 const parseViewFilters = (filters?: string | null): FilterGroup | undefined => {
@@ -61,7 +65,7 @@ const parseViewFilters = (filters?: string | null): FilterGroup | undefined => {
 };
 
 /** The state of a list showing a saved view. */
-export const viewToState = (view: Pick<DataTableViewLike, 'columns' | 'filters' | 'page_size' | 'order_by' | 'order_mode'>): ViewState => {
+export const viewToState = (view: Pick<DataTableViewLike, 'columns' | 'filters' | 'page_size' | 'order_by' | 'order_mode' | 'redirection_mode'>): ViewState => {
   const sort = getViewSort(view);
   return {
     filters: parseViewFilters(view.filters),
@@ -69,6 +73,7 @@ export const viewToState = (view: Pick<DataTableViewLike, 'columns' | 'filters' 
     sortBy: sort?.sortBy,
     orderAsc: sort?.orderAsc,
     pageSize: view.page_size ?? undefined,
+    redirectionMode: view.redirection_mode ?? undefined,
   };
 };
 
@@ -82,7 +87,7 @@ const filtersKey = (filters?: FilterGroup) => (isFilterGroupNotEmpty(filters) ? 
 /**
  * Whether the working copy of a list differs from what a view holds.
  * Only the displayed columns and their order count: a hidden column or a width is not a change of the view.
- * A view without sort (or rows per page) is compared to the defaults of the list. The sort can be left out: while a search is typed,
+ * A view without sort (or rows per page, or redirection mode) is compared to the defaults of the list. The sort can be left out: while a search is typed,
  * the list is sorted by relevance, which is not a change of the view.
  */
 export const isSameViewState = (a: ViewState, b: ViewState, defaults: ViewDefaults, ignoreSort = false): boolean => {
@@ -92,7 +97,8 @@ export const isSameViewState = (a: ViewState, b: ViewState, defaults: ViewDefaul
   if (aIds.length !== bIds.length || aIds.some((id, index) => id !== bIds[index])) return false;
   const sortOf = ({ sortBy, orderAsc }: ViewState) => [sortBy ?? defaults.initialSortBy, sortBy ? (orderAsc ?? true) : (defaults.initialOrderAsc ?? true)];
   if (!ignoreSort && JSON.stringify(sortOf(a)) !== JSON.stringify(sortOf(b))) return false;
-  return (a.pageSize ?? DEFAULT_PAGE_SIZE) === (b.pageSize ?? DEFAULT_PAGE_SIZE);
+  if ((a.pageSize ?? DEFAULT_PAGE_SIZE) !== (b.pageSize ?? DEFAULT_PAGE_SIZE)) return false;
+  return (a.redirectionMode ?? defaults.initialRedirectionMode) === (b.redirectionMode ?? defaults.initialRedirectionMode);
 };
 
 export type ViewContent = {
@@ -103,6 +109,7 @@ export type ViewContent = {
   page_size?: number;
   order_by?: string;
   order_mode?: string;
+  redirection_mode?: string;
 };
 
 /**
@@ -121,5 +128,6 @@ export const stateToViewContent = (
     page_size: state.pageSize,
     order_by: sort?.sortBy,
     order_mode: sort ? (sort.orderAsc ? 'asc' : 'desc') : undefined,
+    redirection_mode: state.redirectionMode,
   };
 };

@@ -16,6 +16,7 @@ const viewsQuery = graphql`
           page_size
           order_by
           order_mode
+          redirection_mode
           creator_id
           currentUserAccessRight
           authorizedMembers {

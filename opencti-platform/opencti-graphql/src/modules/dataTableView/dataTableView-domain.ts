@@ -9,13 +9,13 @@ import type { DataTableViewAddInput, EditInput, InputMaybe, MemberAccessInput, M
 import { enforceEnableFeatureFlag, getUserAccessRight, isUserHasCapability, KNOWLEDGE_KNSHAREDATATABLEVIEWS, MEMBER_ACCESS_RIGHT_ADMIN } from '../../utils/access';
 import { editAuthorizedMembers, sanitizeAuthorizedMembers } from '../../utils/authorizedMembers';
 import { type BasicStoreEntityDataTableView, ENTITY_TYPE_DATATABLE_VIEW, type StoreEntityDataTableView } from './dataTableView-types';
-import { validateColumnsJson, validateListKey, validatePageSize, validateSort } from './dataTableView-columns';
+import { validateColumnsJson, validateListKey, validatePageSize, validateRedirectionMode, validateSort } from './dataTableView-columns';
 import { validateFiltersJson } from './dataTableView-filters';
 
 const NAME_MIN_LENGTH = 2;
 const NAME_MAX_LENGTH = 255;
 // The attributes of a view that can be changed once it is created: the list it is for and the members it is shared with have their own rules.
-const PATCHABLE_ATTRIBUTES = ['name', 'columns', 'filters', 'page_size', 'order_by', 'order_mode'];
+const PATCHABLE_ATTRIBUTES = ['name', 'columns', 'filters', 'page_size', 'order_by', 'order_mode', 'redirection_mode'];
 
 const invalid = (field: string) => (reason: string) => ValidationError(`The table view is not valid: ${reason}`, field);
 
@@ -49,6 +49,7 @@ export const addDataTableView = (context: AuthContext, user: AuthUser, input: Da
   validateFiltersJson(input.filters, invalid('filters'));
   validatePageSize(input.page_size, invalid('page_size'));
   validateSort(input.order_by, input.order_mode, invalid('order_by'));
+  validateRedirectionMode(input.redirection_mode, invalid('redirection_mode'));
   // Force context out of draft to force creation in live index
   const contextOutOfDraft = { ...context, draft_context: '' };
   // authorized_members is taken out of the input: createEntity would turn it into restricted_members,
@@ -97,6 +98,7 @@ const validatePatch = (editInput: EditInput) => {
   if (key === 'page_size') validatePageSize(firstValue, invalid('page_size'));
   if (key === 'order_by') validateSort(firstValue, undefined, invalid('order_by'));
   if (key === 'order_mode') validateSort(undefined, firstValue, invalid('order_mode'));
+  if (key === 'redirection_mode') validateRedirectionMode(firstValue, invalid('redirection_mode'));
 };
 
 export const fieldPatchDataTableView = async (context: AuthContext, user: AuthUser, args: MutationDataTableViewFieldPatchArgs) => {

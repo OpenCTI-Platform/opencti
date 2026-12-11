@@ -267,6 +267,7 @@ const DataTableComponent = ({
     initialFilters: initialValues?.filters,
     initialSortBy: initialValues?.sortBy,
     initialOrderAsc: initialValues?.orderAsc,
+    initialRedirectionMode: initialValues?.redirectionMode,
     defaultColumnIds,
   };
   const working: ViewState = {
@@ -275,6 +276,7 @@ const DataTableComponent = ({
     sortBy: viewStorage.sortBy,
     orderAsc: viewStorage.orderAsc,
     pageSize: viewStorage.pageSize ? Number.parseInt(viewStorage.pageSize, 10) : undefined,
+    redirectionMode: viewStorage.redirectionMode,
   };
   const applyWorking = (state: ViewState, viewId: string) => {
     helpers.handleSetViewState({
@@ -282,6 +284,7 @@ const DataTableComponent = ({
       sortBy: state.sortBy ?? initialValues?.sortBy,
       orderAsc: state.sortBy ? (state.orderAsc ?? true) : initialValues?.orderAsc,
       pageSize: state.pageSize ? String(state.pageSize) : undefined,
+      redirectionMode: state.redirectionMode ?? initialValues?.redirectionMode,
       dtview: getViewUrlParam(viewId, viewsSource?.preferences?.default),
     });
     if (state.columns) {
@@ -302,6 +305,7 @@ const DataTableComponent = ({
       sortBy: viewStorage.sortBy,
       orderAsc: viewStorage.orderAsc,
       pageSize: viewStorage.pageSize,
+      redirectionMode: viewStorage.redirectionMode,
       dtview: viewStorage.dtview,
     }),
     getDefaultColumns: () => defaultConfig,

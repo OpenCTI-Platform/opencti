@@ -12,6 +12,7 @@ export type ViewChanges = {
   columnsReordered: boolean;
   sort: boolean;
   pageSize: boolean;
+  redirectionMode: boolean;
 };
 
 const displayedIds = (columns: ListColumnConfig[] | undefined, defaultColumnIds: string[]) => (
@@ -36,6 +37,7 @@ export const describeViewChanges = (working: ViewState, baseline: ViewState, def
     // While a search is typed, the list is sorted by relevance: it is not a change of the sort of the view
     sort: working.sortBy !== '_score' && sortOf(working) !== sortOf(baseline),
     pageSize: (working.pageSize ?? DEFAULT_PAGE_SIZE) !== (baseline.pageSize ?? DEFAULT_PAGE_SIZE),
+    redirectionMode: (working.redirectionMode ?? defaults.initialRedirectionMode) !== (baseline.redirectionMode ?? defaults.initialRedirectionMode),
   };
 };
 
@@ -44,4 +46,5 @@ export const hasViewChanges = (changes: ViewChanges) => changes.filters
   || changes.columnsRemoved.length > 0
   || changes.columnsReordered
   || changes.sort
-  || changes.pageSize;
+  || changes.pageSize
+  || changes.redirectionMode;

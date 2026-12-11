@@ -51,7 +51,7 @@ export interface UseLocalStorageHelpers extends handleFilterHelpers {
   handleChangeSavedFilters: (savedFilters: SavedFiltersSelectionData) => void;
   handleRemoveSavedFilters: () => void;
   /** Sets what a view of the list holds (filters, sort, rows per page, view in the url) in one change. */
-  handleSetViewState: (state: Pick<LocalStorage, 'filters' | 'sortBy' | 'orderAsc' | 'pageSize' | 'dtview'>) => void;
+  handleSetViewState: (state: Pick<LocalStorage, 'filters' | 'sortBy' | 'orderAsc' | 'pageSize' | 'redirectionMode' | 'dtview'>) => void;
 }
 
 export const localStorageToPaginationOptions = (

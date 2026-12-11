@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import Popover from '@mui/material/Popover';
 import Box from '@mui/material/Box';
 import { alpha, useTheme } from '@mui/material/styles';
@@ -49,11 +49,15 @@ const ColumnRow = ({
   const theme = useTheme<Theme>();
   return (
     <Box
+      // The whole row selects the attribute, not only its checkbox (a click on the checkbox reaches the row too)
+      onClick={locked ? undefined : onToggle}
       sx={{
         display: 'flex',
         alignItems: 'center',
         gap: 1,
         height: 34,
+        cursor: locked ? 'default' : 'pointer',
+        '&:hover': locked ? undefined : { backgroundColor: alpha(theme.palette.primary.main ?? '#000000', checked ? 0.18 : 0.06) },
         paddingRight: 2,
         paddingLeft: dragHandle ? 1 : 2,
         // Same visual language as the submenu it replaces: a displayed column is highlighted, with a left border.
@@ -66,7 +70,6 @@ const ColumnRow = ({
         aria-label={label}
         checked={checked}
         disabled={locked}
-        onCheckedChange={onToggle}
       />
       <Text variant="content-compact" as="span" style={{ ...ellipsis, flex: 1, opacity: checked ? 1 : 0.7 }}>
         {label}
@@ -78,8 +81,9 @@ const ColumnRow = ({
 /**
  * "Manage columns" panel of the table settings: show, hide and reorder the displayed columns,
  * add attributes of the listed entities, and go back to the default view.
- * An added attribute joins the displayed columns right away, so that it can be moved before applying.
- * Changes are only applied to the list with "Apply", so the data is fetched again at most once.
+ * An added attribute joins the displayed columns right away, so that it can be moved before closing the panel.
+ * Changes are applied to the list when the panel closes (a click outside, the back arrow, Escape), so the data is fetched again
+ * at most once, and not when nothing changed.
  */
 const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps) => {
   const theme = useTheme<Theme>();
@@ -98,6 +102,8 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
   const [displayed, setDisplayed] = useState<ColumnSelection[]>(
     () => columns.filter(isDataColumn).map(({ id, visible }) => ({ id, visible: visible ?? true })),
   );
+  // What the list displays when the panel opens: closing the panel without a change leaves the list as it is.
+  const initialSelection = useRef(JSON.stringify(displayed));
   const [search, setSearch] = useState('');
 
   const getLabel = (id: string) => t_i18n(columnsCatalog[id]?.label ?? id);
@@ -138,9 +144,11 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
   };
 
   // The columns are those of the view that is open: they are a change of the view until it is saved.
-  const apply = () => {
-    // A hidden attribute that is not a default column goes back to the attributes that can be added.
-    applyColumnsSelection(displayed.filter(({ id, visible }) => visible || defaultColumnIds.includes(id)));
+  const applyAndClose = () => {
+    if (JSON.stringify(displayed) !== initialSelection.current) {
+      // A hidden attribute that is not a default column goes back to the attributes that can be added.
+      applyColumnsSelection(displayed.filter(({ id, visible }) => visible || defaultColumnIds.includes(id)));
+    }
     onClose();
   };
   // The columns the platform gives to the list, whatever the view: a change of the view until it is saved.
@@ -153,13 +161,13 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
     <Popover
       open={!!anchorEl}
       anchorEl={anchorEl}
-      onClose={onClose}
+      onClose={applyAndClose}
       anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       slotProps={{ paper: { sx: { width: 340, marginTop: 0.5, display: 'flex', flexDirection: 'column', maxHeight: '75vh' } } }}
     >
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, paddingX: 1, paddingTop: 1 }}>
-        <IconButton size="small" aria-label={t_i18n('Back')} onClick={onClose}>
+        <IconButton size="small" aria-label={t_i18n('Back')} onClick={applyAndClose}>
           <ArrowBackOutlined fontSize="small" />
         </IconButton>
         <Text variant="title-xs" as="h2" style={{ flex: 1, margin: 0 }}>{t_i18n('Columns')}</Text>
@@ -206,6 +214,8 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
                           dragHandle={(
                             <Box
                               {...item.dragHandleProps}
+                              // Grabbing a column to move it does not select it
+                              onClick={(event) => event.stopPropagation()}
                               aria-label={t_i18n('Drag to reorder')}
                               sx={{ display: 'flex', cursor: isSearching ? 'default' : 'grab', color: theme.palette.text.secondary }}
                             >
@@ -255,13 +265,6 @@ const DataTableColumnsPanel = ({ anchorEl, onClose }: DataTableColumnsPanelProps
       >
         <Button variant="tertiary" size="small" startIcon={<RestartAltOutlined fontSize="small" />} onClick={reset}>
           {t_i18n('Reset to default')}
-        </Button>
-        <Box sx={{ flex: 1 }} />
-        <Button variant="secondary" size="small" onClick={onClose}>
-          {t_i18n('Cancel')}
-        </Button>
-        <Button size="small" onClick={apply}>
-          {t_i18n('Apply')}
         </Button>
       </Box>
     </Popover>

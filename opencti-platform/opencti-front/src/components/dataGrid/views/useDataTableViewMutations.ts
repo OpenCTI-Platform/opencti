@@ -19,6 +19,7 @@ const addMutation = graphql`
       page_size
       order_by
       order_mode
+      redirection_mode
       creator_id
       currentUserAccessRight
       authorizedMembers {
@@ -47,6 +48,7 @@ const patchMutation = graphql`
       page_size
       order_by
       order_mode
+      redirection_mode
       creator_id
       currentUserAccessRight
     }
@@ -64,6 +66,7 @@ const editMembersMutation = graphql`
       page_size
       order_by
       order_mode
+      redirection_mode
       creator_id
       currentUserAccessRight
       authorizedMembers {
@@ -142,6 +145,7 @@ const useDataTableViewMutations = (scope: string) => {
           toInput('page_size', content.page_size),
           toInput('order_by', content.order_by),
           toInput('order_mode', content.order_mode),
+          toInput('redirection_mode', content.redirection_mode),
         ],
       },
       onCompleted: (response) => onCompleted(response.dataTableViewFieldPatch ?? {}),
