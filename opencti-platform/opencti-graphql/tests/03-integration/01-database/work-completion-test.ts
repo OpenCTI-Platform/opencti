@@ -79,6 +79,7 @@ describe('Work completion with touched elements', () => {
     const completed: any = await loadWorkById(testContext, ADMIN_USER, work.id);
     expect(completed.status).toEqual('complete');
     expect([...completed.touched_ids].sort()).toEqual([created.id, target.id].sort());
+    expect(completed.investigation_status).toEqual('TO_REVIEW');
   });
 
   it('should persist touched ids when the connector completes the work', async () => {
@@ -88,6 +89,7 @@ describe('Work completion with touched elements', () => {
     const completed: any = await loadWorkById(testContext, ADMIN_USER, work.id);
     expect(completed.status).toEqual('complete');
     expect([...completed.touched_ids].sort()).toEqual([created.id, target.id].sort());
+    expect(completed.investigation_status).toEqual('TO_REVIEW');
   });
 
   it('should keep the ids when completion is processed a second time', async () => {
@@ -126,6 +128,7 @@ describe('Work completion with touched elements', () => {
     const completed: any = await loadWorkById(testContext, ADMIN_USER, work.id);
     expect(completed.status).toEqual('complete');
     expect([...completed.touched_ids].sort()).toEqual([created.id, target.id].sort());
+    expect(completed.investigation_status).toEqual('TO_REVIEW');
   });
 
   it('should not record ids for a non enrichment work', async () => {
@@ -134,6 +137,7 @@ describe('Work completion with touched elements', () => {
     const completed: any = await loadWorkById(testContext, ADMIN_USER, work.id);
     expect(completed.status).toEqual('complete');
     expect(completed.touched_ids).toBeUndefined();
+    expect(completed.investigation_status).toBeUndefined();
   });
 
   // Draft events are not pushed to the stream, which is where the touched elements are tracked
@@ -148,6 +152,7 @@ describe('Work completion with touched elements', () => {
     await reportExpectation(testContext, ADMIN_USER, work.id);
     const completed: any = await loadWorkById(testContext, ADMIN_USER, work.id);
     expect(completed.touched_ids).toEqual([]);
+    expect(completed.investigation_status).toEqual('DONE');
     expect(completed.draft_context).toEqual(draft.id);
     await deleteDraftWorkspace(testContext, ADMIN_USER, draft.id);
   });

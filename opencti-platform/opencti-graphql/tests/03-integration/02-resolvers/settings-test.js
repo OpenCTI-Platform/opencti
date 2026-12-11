@@ -139,7 +139,7 @@ describe('Settings resolver standard behavior', () => {
     });
     expect(queryResult.data.settingsEdit.fieldPatch.platform_title).toEqual(PLATFORM_TITLE);
   });
-  it('should update the date and time display of tables', async () => {
+  it('should update the date and time display', async () => {
     const settingsInternalId = await settingsId();
     const DATE_DISPLAY_QUERY = gql`
       mutation SettingsEdit($id: ID!, $input: [EditInput]!) {
@@ -161,6 +161,16 @@ describe('Settings resolver standard behavior', () => {
     });
     expect(queryResult.data.settingsEdit.fieldPatch.platform_date_format).toEqual('iso');
     expect(queryResult.data.settingsEdit.fieldPatch.platform_time_format).toEqual('minutes');
+    // Month-first dates, 12-hour times
+    queryResult = await queryAsAdmin({
+      query: DATE_DISPLAY_QUERY,
+      variables: {
+        id: settingsInternalId,
+        input: [{ key: 'platform_date_format', value: ['mdy_slash'] }, { key: 'platform_time_format', value: ['minutes_12h'] }],
+      },
+    });
+    expect(queryResult.data.settingsEdit.fieldPatch.platform_date_format).toEqual('mdy_slash');
+    expect(queryResult.data.settingsEdit.fieldPatch.platform_time_format).toEqual('minutes_12h');
     // Back to previous value
     queryResult = await queryAsAdmin({
       query: DATE_DISPLAY_QUERY,

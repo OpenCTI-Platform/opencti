@@ -271,6 +271,9 @@ type ConfigPresetImportSession {
     revision: Int!
     started_at: DateTime
     total: Int!
+    # The number of items of each type, in the order of the import: the progress of the type being imported.
+    # Null for an import started before they were kept.
+    type_totals: [ConfigPresetImportTypeTotal!]
     # The number of items processed so far.
     processed: Int!
     # The counts by type, of every item processed: what the progress and the result show, whatever the size of the bundle.
@@ -288,6 +291,11 @@ type ConfigPresetImportSession {
     # Why the last import went back to the draft before its first item: shown by the wizard, cleared by the next start or upload.
     abort_error: ConfigPresetImportAbortError
     available_events: [ConfigPresetImportSessionEvent!]!
+}
+
+type ConfigPresetImportTypeTotal {
+    type: String!
+    total: Int!
 }
 
 type ConfigPresetImportAbortError {

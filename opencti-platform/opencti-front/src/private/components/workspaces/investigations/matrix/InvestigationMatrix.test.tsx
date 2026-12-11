@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import type { UserEvent } from '@testing-library/user-event';
 import { MockPayloadGenerator } from 'relay-test-utils';
 import { OperationDescriptor } from 'relay-runtime';
@@ -118,6 +118,8 @@ const FILTER_OBJECTS = [
   dated(uses('rel-2', 'is-b', PLACED_ID), '2026-03-10T00:00:00.000Z'),
   dated(uses('rel-3', MALWARE_ID, SUB_ID), '2026-01-20T00:00:00.000Z'),
 ];
+// As FILTER_OBJECTS, with the sub-technique also used by an intrusion set (score 2).
+const FREQUENCY_OBJECTS = [...FILTER_OBJECTS, uses('rel-4', 'is-a', SUB_ID)];
 const HEATMAP_LABEL = 'Displays heat map of attack pattern use';
 const NO_FILTERED_SCORE_LABEL = 'No attack pattern is left linked to an entity with these filters';
 const INVESTIGATION_ID = 'investigation--test';
@@ -346,7 +348,30 @@ describe('InvestigationMatrix', () => {
       await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
 
       expect(await screen.findByRole('img', { name: 'Technique usage scale, 1 to 2' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Display the whole matrix' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Display only used techniques' })).toHaveAttribute('aria-pressed', 'true');
+    });
+
+    it('highlights no attack pattern without a linked entity while the heatmap is on', async () => {
+      const LONE_ID = 'attack-pattern--lone';
+      const phases = [phase('mitre-attack', 'execution', [
+        technique(PLACED_ID, 'Placed', 'T1001'),
+        technique(PARENT_ID, 'Parent', 'T1002', [SUB]),
+        technique(LONE_ID, 'Lone', 'T1003'),
+      ])];
+      const { user } = await renderMatrix({ rawObjects: [...SCORED_OBJECTS, attackPattern(LONE_ID, 'Lone')], phases });
+      await screen.findByText('T1001 - Placed');
+      // "Only used" draws the highlighted techniques alone.
+      await user.click(screen.getByRole('button', { name: 'Display only used techniques' }));
+      expect(screen.getByText('T1003 - Lone')).toBeInTheDocument();
+
+      await user.click(heatmapToggle());
+      await vi.waitFor(() => expect(screen.queryByText('T1003 - Lone')).toBeNull());
+      expect(screen.getByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      // Not hidden by a filter: the note does not count it.
+      expect(screen.queryByText(/not shown/)).toBeNull();
+
+      await user.click(heatmapToggle());
+      expect(await screen.findByText('T1003 - Lone')).toBeInTheDocument();
     });
 
     it('names scored cells after their linked entities', async () => {
@@ -361,6 +386,34 @@ describe('InvestigationMatrix', () => {
       const parent = screen.getByRole('button', { name: 'T1002 - Parent, linked to 1 entity' });
       expect(within(parent).getByRole('button', { name: 'Expand' })).toHaveAttribute('aria-expanded', 'false');
       expect(screen.queryByText('T1002.001 - Sub')).toBeNull();
+    });
+  });
+
+  describe('expand all', () => {
+    it('expands every sub-technique list, then collapses them back', async () => {
+      const { user } = await renderMatrix({ rawObjects: SCORED_OBJECTS, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      expect(screen.queryByText('T1002.001 - Sub')).toBeNull();
+
+      await user.click(screen.getByRole('button', { name: 'Expand all' }));
+      expect(await screen.findByText('T1002.001 - Sub')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Expand all' })).toHaveAttribute('aria-pressed', 'true');
+
+      await user.click(screen.getByRole('button', { name: 'Expand all' }));
+      await waitFor(() => expect(screen.queryByText('T1002.001 - Sub')).toBeNull());
+      expect(screen.getByRole('button', { name: 'Expand all' })).toHaveAttribute('aria-pressed', 'false');
+    });
+
+    it('keeps the choice after a switch to the graph view and back', async () => {
+      const { user } = await renderMatrix({ rawObjects: SCORED_OBJECTS, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      await user.click(screen.getByRole('button', { name: 'Expand all' }));
+
+      await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
+      await user.click(screen.getByRole('button', { name: 'Switch view (test)' }));
+
+      expect(await screen.findByRole('button', { name: 'Expand all' })).toHaveAttribute('aria-pressed', 'true');
+      expect(await screen.findByText('T1002.001 - Sub')).toBeInTheDocument();
     });
   });
 
@@ -384,8 +437,9 @@ describe('InvestigationMatrix', () => {
       expect(within(matrixToolbar()).getByRole('img', { name: 'Technique usage scale, 1 to 2' })).toBeInTheDocument();
 
       await toggleOption(user, 'Filter by type', 'Intrusion Set');
-      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 0 entities' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'T1002 - Parent, linked to 1 entity' })).toBeInTheDocument();
+      // T1001 has no link left: hidden by the filters, it is drawn as a technique outside the investigation.
+      expect(await screen.findByRole('button', { name: 'T1002 - Parent, linked to 1 entity' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1001 - Placed, linked to/ })).toBeNull();
       expect(within(matrixToolbar()).getByRole('img', { name: 'Technique usage scale, 1 to 1' })).toBeInTheDocument();
       expect(filterButton('Filter by type')).toHaveAccessibleName('Filter by type');
       expect(within(matrixToolbar()).getByText('1 in use')).toBeInTheDocument();
@@ -398,6 +452,56 @@ describe('InvestigationMatrix', () => {
       expect(within(matrixToolbar()).getByRole('img', { name: 'Technique usage scale, 1 to 1' })).toBeInTheDocument();
       // The attack patterns stay those of the whole investigation.
       expect(screen.getByText('T1001 - Placed')).toBeInTheDocument();
+    });
+
+    const notShownTooltip = async (user: UserEvent, note: string) => {
+      await user.hover(within(matrixToolbar()).getByText(note));
+      const tooltip = await screen.findByRole('tooltip');
+      const text = tooltip.textContent;
+      await user.unhover(within(matrixToolbar()).getByText(note));
+      return text;
+    };
+
+    it('no longer highlights an attack pattern the filters leave with no link, and counts it in the note', async () => {
+      const { user } = await renderFiltered();
+      await user.click(screen.getByRole('button', { name: 'Display only used techniques' }));
+      expect(screen.getByText('T1001 - Placed')).toBeInTheDocument();
+      expect(screen.queryByText(/not shown/)).toBeNull();
+
+      await toggleOption(user, 'Filter by type', 'Intrusion Set');
+      // "Only used" draws the highlighted techniques alone.
+      await vi.waitFor(() => expect(screen.queryByText('T1001 - Placed')).toBeNull());
+      expect(await notShownTooltip(user, '1 attack pattern not shown')).toContain('Hidden by filters (1)');
+
+      await user.click(filterButton('Clear all filters'));
+      expect(await screen.findByText('T1001 - Placed')).toBeInTheDocument();
+      expect(screen.queryByText(/not shown/)).toBeNull();
+    });
+
+    it('hides an attack pattern below the minimum frequency and counts it in the note', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ minFrequency: 2 }));
+      const { user } = await renderFiltered();
+      await user.click(screen.getByRole('button', { name: 'Display only used techniques' }));
+      // The sub-technique is linked to one entity only: its parent is no longer drawn as covered by it.
+      expect(screen.getByText('T1001 - Placed')).toBeInTheDocument();
+      expect(screen.queryByText('T1002 - Parent')).toBeNull();
+      expect(await notShownTooltip(user, '1 attack pattern not shown')).toContain('Hidden by filters (1)');
+
+      await user.click(filterButton('Clear all filters'));
+      expect(await screen.findByText('T1002 - Parent')).toBeInTheDocument();
+      expect(screen.queryByText(/not shown/)).toBeNull();
+    });
+
+    it('counts an attack pattern outside the kill chain and hidden by the filters once, outside the kill chain', async () => {
+      const objects = [...FILTER_OBJECTS, attackPattern(REVOKED_ID, 'Revoked'), uses('rel-5', 'is-a', REVOKED_ID)];
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      expect(within(matrixToolbar()).getByText('1 attack pattern not shown')).toBeInTheDocument();
+
+      await toggleOption(user, 'Filter by type', 'Intrusion Set');
+      const tooltip = await notShownTooltip(user, '2 attack patterns not shown');
+      expect(tooltip).toContain('Outside the selected kill chain (1)');
+      expect(tooltip).toContain('Hidden by filters (1)');
     });
 
     it('turns the heatmap off when the filters leave no score, and back once cleared', async () => {
@@ -488,6 +592,185 @@ describe('InvestigationMatrix', () => {
       await user.click(filterButton('Time range'));
       expect(screen.queryByRole('region', { name: 'Time range panel (test)' })).toBeNull();
       expect(exportElement().parentElement?.style.paddingBottom).toBe('');
+    });
+
+    it('narrows the linked entities as one types, and counts only the one picked', async () => {
+      const { user } = await renderFiltered();
+      await user.click(filterButton('Filter by linked entity'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      const field = within(panel).getByRole('combobox', { name: 'Filter by linked entity' });
+      await user.click(field);
+      await user.keyboard('APT');
+      const list = await screen.findByRole('listbox', { name: 'Filter by linked entity' });
+      expect(within(list).getByRole('option', { name: 'APT A' })).toBeInTheDocument();
+      expect(within(list).getByRole('option', { name: 'APT B' })).toBeInTheDocument();
+      expect(within(list).queryByRole('option', { name: 'Emotet' })).toBeNull();
+
+      await user.click(within(list).getByRole('option', { name: 'APT A' }));
+      // The first Escape closes the list, the second the panel.
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('dialog', { name: 'Filter by linked entity' })).toBeInTheDocument();
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 1 entity' })).toBeInTheDocument();
+      expect(within(matrixToolbar()).getByText('1 in use')).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').linkedEntityIds).toEqual(['is-a']);
+    });
+
+    it('reopens on the search field, not on the chip of a picked entity', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ linkedEntityIds: ['is-a'] }));
+      const { user } = await renderFiltered();
+      await user.click(filterButton('Filter by linked entity'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      const picked = within(panel).getByRole('list', { name: 'Picked entities' });
+      expect(within(picked).getByText('APT A')).toBeInTheDocument();
+      const field = within(panel).getByRole('combobox', { name: 'Filter by linked entity' });
+      await vi.waitFor(() => expect(field).toHaveFocus());
+      // Backspace in the empty field would remove the last pick only from the chip.
+      await user.keyboard('A');
+      expect(field).toHaveValue('A');
+      expect(within(picked).getByText('APT A')).toBeInTheDocument();
+    });
+
+    it('gives each picked entity its own chip, with its type when another linked entity bears the same name', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ linkedEntityIds: ['is-a', 'malware--apt-a'] }));
+      const objects = [...FILTER_OBJECTS, malware('malware--apt-a', 'APT A'), uses('rel-4', 'malware--apt-a', SUB_ID)];
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      await user.click(filterButton('Filter by linked entity'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      const picked = within(panel).getByRole('list', { name: 'Picked entities' });
+      expect(within(picked).getAllByRole('listitem').map((chip) => chip.textContent)).toEqual(['APT A (Intrusion Set)', 'APT A (Malware)']);
+
+      await user.click(within(picked).getByRole('button', { name: /APT A \(Malware\)/ }));
+      expect(within(picked).getAllByRole('listitem').map((chip) => chip.textContent)).toEqual(['APT A (Intrusion Set)']);
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').linkedEntityIds).toEqual(['is-a']);
+    });
+
+    it('tells apart in the list two entities of the same name and type, as their chips do', async () => {
+      const objects = [
+        ...FILTER_OBJECTS,
+        malware('malware--apt-a', 'APT A'),
+        malware('malware--apt-a-2', 'APT A'),
+        uses('rel-4', 'malware--apt-a', SUB_ID),
+        uses('rel-5', 'malware--apt-a-2', SUB_ID),
+      ];
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      await user.click(filterButton('Filter by linked entity'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by linked entity' });
+      await user.click(within(panel).getByRole('combobox', { name: 'Filter by linked entity' }));
+      await user.keyboard('APT A');
+      const list = await screen.findByRole('listbox', { name: 'Filter by linked entity' });
+      expect(within(list).getAllByRole('option').map((option) => option.textContent))
+        .toEqual(['APT A (Intrusion Set)', 'APT A (Malware)', 'APT A (Malware) (2)']);
+    });
+
+    it('counts in its badge only the picked linked entities still in the investigation', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ linkedEntityIds: ['is-b', 'intrusion-set--gone'] }));
+      await renderFiltered();
+      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 1 entity' })).toBeInTheDocument();
+      expect(within(matrixToolbar()).getByText('1 in use')).toBeInTheDocument();
+    });
+
+    const setMinimumFrequency = async (user: UserEvent, value: string) => {
+      await user.click(filterButton('Filter by frequency'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by frequency' });
+      const field = within(panel).getByRole('spinbutton', { name: 'Minimum frequency value' });
+      await user.clear(field);
+      await user.type(field, value);
+      await user.keyboard('{Escape}');
+      await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+
+    it('stops scoring the techniques linked to fewer entities than the minimum, counted after the other filters', async () => {
+      const { user } = await renderMatrix({ rawObjects: FREQUENCY_OBJECTS, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      // The parent of a scored sub-technique, not in the investigation itself, is drawn with the heatmap on only.
+      await user.click(heatmapToggle());
+      expect(screen.getByRole('button', { name: 'T1002 - Parent, linked to 2 entities' })).toBeInTheDocument();
+
+      await toggleOption(user, 'Filter by type', 'Malware');
+      expect(await screen.findByRole('button', { name: 'T1002 - Parent, linked to 1 entity' })).toBeInTheDocument();
+
+      await setMinimumFrequency(user, '2');
+      expect(screen.getByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1002 - Parent, linked to/ })).toBeNull();
+      expect(screen.getByText('T1002 - Parent')).toBeInTheDocument();
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').minFrequency).toBe(2);
+
+      // Without the type filter, the sub-technique is linked to two entities again: it reaches the minimum.
+      await toggleOption(user, 'Filter by type', 'Malware');
+      expect(await screen.findByRole('button', { name: 'T1002 - Parent, linked to 2 entities' })).toBeInTheDocument();
+    });
+
+    it('applies a stored minimum above the highest score left by the other filters as that score', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ minFrequency: 2 }));
+      const { user } = await renderFiltered();
+      await user.click(heatmapToggle());
+      expect(screen.getByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1002 - Parent, linked to/ })).toBeNull();
+      expect(within(matrixToolbar()).getByText('1 in use')).toBeInTheDocument();
+
+      // Without TLP:GREEN no technique is linked to more than one entity: the minimum of 2 is applied as 1.
+      await toggleOption(user, 'Filter by marking', 'TLP:GREEN');
+      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 1 entity' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'T1002 - Parent, linked to 1 entity' })).toBeInTheDocument();
+      // Applied as 1, the minimum hides nothing: only the marking filter shows a badge.
+      expect(within(matrixToolbar()).getAllByText('1 in use')).toHaveLength(1);
+
+      // Nothing left to hide: the frequency filter is disabled and says why.
+      expect(filterButton('Filter by frequency')).toHaveAttribute('aria-disabled', 'true');
+      await user.hover(filterButton('Filter by frequency'));
+      expect(await screen.findByRole('tooltip')).toHaveTextContent('No technique is linked to more than one entity');
+      await user.unhover(filterButton('Filter by frequency'));
+      // The stored minimum is kept: it applies again once the other filters leave higher scores.
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').minFrequency).toBe(2);
+      // TLP:GREEN back: T1001 counts 2 entities again, and the minimum of 2 hides the sub-technique again.
+      await toggleOption(user, 'Filter by marking', 'TLP:GREEN');
+      expect(await screen.findByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1002 - Parent, linked to/ })).toBeNull();
+      await user.click(filterButton('Filter by frequency'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by frequency' });
+      expect(within(panel).getByRole('slider', { name: 'Minimum frequency' })).toHaveAttribute('aria-valuenow', '2');
+    });
+
+    it('shows no badge for a stored minimum applied as 1, and still clears it', async () => {
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ minFrequency: 2 }));
+      // One link: no technique counts more than one entity.
+      const objects = [attackPattern(PLACED_ID, 'Placed'), intrusionSet('is-a', 'APT A'), uses('rel-1', 'is-a', PLACED_ID)];
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      expect(within(matrixToolbar()).queryByText(/in use$/)).toBeNull();
+      // As for a stored marking no longer in the investigation, "Clear all filters" follows the stored filter.
+      expect(filterButton('Clear all filters')).not.toHaveAttribute('aria-disabled');
+      await user.click(filterButton('Clear all filters'));
+      expect(filterButton('Clear all filters')).toHaveAttribute('aria-disabled', 'true');
+      expect(JSON.parse(localStorage.getItem(matrixFiltersStorageKey(INVESTIGATION_ID)) ?? '{}').minFrequency).toBeUndefined();
+    });
+
+    it('takes the maximum frequency from the kill chain shown only', async () => {
+      // Outside the kill chain, the revoked attack pattern holds the top score: 3, above the 2 of T1001.
+      const objects = [
+        ...FILTER_OBJECTS,
+        attackPattern(REVOKED_ID, 'Revoked'),
+        uses('rel-5', 'is-a', REVOKED_ID),
+        uses('rel-6', 'is-b', REVOKED_ID),
+        uses('rel-7', MALWARE_ID, REVOKED_ID),
+      ];
+      localStorage.setItem(matrixFiltersStorageKey(INVESTIGATION_ID), JSON.stringify({ minFrequency: 3 }));
+      const { user } = await renderMatrix({ rawObjects: objects, phases: HEAT_PHASES });
+      await screen.findByText('T1001 - Placed');
+      // The stored minimum of 3 applies as 2: the matrix keeps its best technique, and its heatmap.
+      await user.click(heatmapToggle());
+      expect(screen.getByRole('button', { name: 'T1001 - Placed, linked to 2 entities' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^T1002 - Parent, linked to/ })).toBeNull();
+
+      await user.click(filterButton('Filter by frequency'));
+      const panel = await screen.findByRole('dialog', { name: 'Filter by frequency' });
+      expect(within(panel).getByRole('slider', { name: 'Minimum frequency' })).toHaveAttribute('aria-valuemax', '2');
+      expect(within(panel).getByRole('spinbutton', { name: 'Minimum frequency value' })).toHaveValue(2);
     });
 
     it('stores no range when the real slider opens on the whole range', async () => {

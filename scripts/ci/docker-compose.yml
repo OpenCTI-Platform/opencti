@@ -132,6 +132,8 @@ services:
     restart: unless-stopped
     environment:
       - BASE_NAME=opencti-pycti-start
+      # The pycti tests upload files (multipart): they must pass the GraphQL CSRF prevention
+      - APP__GRAPHQL__CSRF_PREVENTION__ENABLED=true
     env_file:
       - ci-common.env
       - ci-sync.env

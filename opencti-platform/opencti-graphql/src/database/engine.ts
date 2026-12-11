@@ -96,7 +96,7 @@ import { type Filter, type FilterGroup, FilterMode } from '../generated/graphql'
 import { RELATION_IN_PIR } from '../schema/internalRelationship';
 import { ENTITY_TYPE_DELETE_OPERATION } from '../modules/deleteOperation/deleteOperation-types';
 import { buildEntityData } from './data-builder';
-import { buildDraftFilter, isDraftSupportedEntity } from './draft-utils';
+import { buildDraftFilter, isDraftCopiedRelationTarget, isDraftSupportedEntity } from './draft-utils';
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
 import { enrichWithRemoteCredentials } from '../config/credentials';
@@ -163,6 +163,10 @@ export const ES_RETRY_ON_CONFLICT = 30;
 export const BULK_TIMEOUT = '1h';
 const ES_MAX_MAPPINGS = Number(conf.get('elasticsearch:max_mapping_fields') ?? 3500);
 export const MAX_AGGREGATION_SIZE = 100;
+// The statuses of a distribution are merged by template once aggregated: every Status bucket must come back for
+// the template totals to be complete. A Status exists per entity type and template, far under this size.
+const MAX_STATUS_AGGREGATION_SIZE = 10000;
+const aggregationSize = (field: string | null | undefined) => (field === 'x_opencti_workflow_id' ? MAX_STATUS_AGGREGATION_SIZE : MAX_AGGREGATION_SIZE);
 // Values ranked at once, every shard returning all of its own, when the lowest values are asked: within it the
 // ranking is exact, beyond it the request is refused. As the default maximum pagination, far under max_buckets (65,535).
 export const MAX_EXACT_RANKING_SIZE = 5000;
@@ -1392,13 +1396,24 @@ export const elFindByIds = async <T extends BasicStoreBase>(
   }
   return hits;
 };
+// In a draft, a live element and its draft copy can both match the draft filter for a short time:
+// copyLiveElementToDraft writes the copy before it adds the draft id to the live element.
+// The draft copy is the version of the element in the draft, so it wins over the live one.
+// Two draft copies (or two live elements) stay a real duplicate.
+export const preferDraftCopyHits = <T extends BasicStoreBase>(context: AuthContext, user: AuthUser, hits: T[]): T[] => {
+  if (hits.length !== 2 || !getDraftContext(context, user)) return hits;
+  const draftHits = hits.filter((hit) => isDraftIndex(hit._index));
+  if (draftHits.length !== 1 || hits[0].internal_id !== hits[1].internal_id) return hits;
+  return draftHits;
+};
 export const elLoadById = async <T extends BasicStoreBase>(
   context: AuthContext,
   user: AuthUser,
   id: string,
   opts: { ignoreDuplicates?: boolean } & ElFindByIdsOpts = {},
 ) => {
-  const hits = await elFindByIds<T>(context, user, id, { ...opts, withoutRels: false }) as T[];
+  const foundHits = await elFindByIds<T>(context, user, id, { ...opts, withoutRels: false }) as T[];
+  const hits = preferDraftCopyHits(context, user, foundHits);
   //* v8 ignore if */
   if (hits.length > 1) {
     if (opts.ignoreDuplicates) {
@@ -1889,7 +1904,7 @@ const aggregationTermsCount = async (
   body.size = 0;
   body.aggs = {
     genres: {
-      terms: { field: buildFieldForQuery(field), size: MAX_AGGREGATION_SIZE, ...terms },
+      terms: { field: buildFieldForQuery(field), size: aggregationSize(field), ...terms },
       aggs: { weight: { sum: { field: weightField, missing: 1 } } },
     },
   };
@@ -2281,7 +2296,7 @@ export const elAggregationRelationsCount = async (
           field: field && isBooleanAttribute(field)
             ? field
             : `${field}.keyword`,
-          size: MAX_AGGREGATION_SIZE,
+          size: aggregationSize(field),
         },
       },
     };
@@ -3137,7 +3152,15 @@ export const loadDraftElement = async (
   try {
     lock = await lockResources([lockKey]);
     const loadedElement = await elLoadById(context, user, element.internal_id);
-    if (loadedElement && isDraftIndex(loadedElement._index)) return loadedElement;
+    if (loadedElement && isDraftIndex(loadedElement._index)) {
+      // Already copied by a concurrent request: point the given element to the draft copy, as copyLiveElementToDraft does.
+      // Returning the loaded element instead would make the caller write every key it carries,
+      // including the relation types rebuilt from rel_* fields (object-label, has...) that the strict mapping rejects.
+      const draftElement = structuredClone(element);
+      draftElement._id = loadedElement._id;
+      draftElement._index = loadedElement._index;
+      return draftElement;
+    }
 
     return await copyLiveElementToDraft(context, user, element);
   } catch (e: any) {
@@ -3150,6 +3173,23 @@ export const loadDraftElement = async (
       await lock.unlock();
     }
   }
+};
+// The side of a relation written in a draft: a draft version of the element, except a marking, label or
+// kill chain phase on a side the relation never writes (object-marking, object-label, kill-chain-phase targets),
+// which stays live: its draft copy would make every load by id of it in the draft find two documents (#21006).
+export const loadDraftRelationSide = async (
+  context: AuthContext,
+  user: AuthUser,
+  relation: Pick<StoreRelation, 'entity_type' | 'fromType' | 'toType'>,
+  side: typeof ROLE_FROM | typeof ROLE_TO,
+  element: BasicStoreBase,
+) => {
+  const fromType = relation.fromType ?? (side === ROLE_FROM ? element.entity_type : '');
+  const toType = relation.toType ?? (side === ROLE_TO ? element.entity_type : '');
+  if (!isDraftCopiedRelationTarget(element) && !isImpactedTypeAndSide(relation.entity_type, fromType, toType, side)) {
+    return element;
+  }
+  return loadDraftElement(context, user, element);
 };
 const elCopyRelationsTargetsToDraft = async (
   context: AuthContext,
@@ -3166,11 +3206,11 @@ const elCopyRelationsTargetsToDraft = async (
       const relElement = e as StoreRelation;
       const { from, fromId, to, toId } = relElement as StoreRelation;
       const resolvedFrom = (from ?? (await elLoadById(context, user, fromId, { includeDeletedInDraft: true }))) as BasicStoreBase;
-      const draftFrom = await loadDraftElement(context, user, resolvedFrom);
+      const draftFrom = await loadDraftRelationSide(context, user, relElement, ROLE_FROM, resolvedFrom);
       relElement.from = draftFrom;
       relElement.fromId = draftFrom.id;
       const resolvedTo = (to ?? (await elLoadById(context, user, toId, { includeDeletedInDraft: true }))) as BasicStoreBase;
-      const draftTo = await loadDraftElement(context, user, resolvedTo);
+      const draftTo = await loadDraftRelationSide(context, user, relElement, ROLE_TO, resolvedTo);
       relElement.to = draftTo;
       relElement.toId = draftTo.id;
     }
@@ -3354,14 +3394,14 @@ const prepareIndexing = async (context: AuthContext, user: AuthUser, elements: R
         const resolvedFrom = relElement.from as BasicStoreBase;
         const resolvedTo = relElement.to as BasicStoreBase;
         if (!elements.some((e) => e.internal_id === from?.internal_id)) {
-          const draftFrom = await loadDraftElement(context, user, resolvedFrom);
+          const draftFrom = await loadDraftRelationSide(context, user, relElement, ROLE_FROM, resolvedFrom);
           relElement.from = draftFrom;
           relElement.fromId = draftFrom.id;
         } else {
           resolvedFrom._index = INDEX_DRAFT_OBJECTS;
         }
         if (!elements.some((e) => e.internal_id === to?.internal_id)) {
-          const draftTo = await loadDraftElement(context, user, resolvedTo);
+          const draftTo = await loadDraftRelationSide(context, user, relElement, ROLE_TO, resolvedTo);
           relElement.to = draftTo;
           relElement.toId = draftTo.id;
         } else {
