@@ -17,7 +17,7 @@ import {
   redisReadConfigPresetImportResults,
 } from './configPreset-import-redis';
 import {
-  CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT,
+  CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT,
   CONFIG_PRESET_IMPORT_RECENT_LIMIT,
   CONFIG_PRESET_IMPORT_SESSION_VERSION,
   configPresetResultBucket,
@@ -90,7 +90,7 @@ export const readConfigPresetImportResults = async (user: AuthUser, session: Con
   return await redisReadConfigPresetImportResults(user.id, session.started_at) as ConfigPresetImportItemResult[];
 };
 
-// What a screen shows of the run, whatever its number of items: the counts, the first problems, the last items. One read of a few keys.
+// What a screen shows of the run, whatever its number of items: the counts, the first problems of each type, the last items.
 // A session stored before the counters keeps its results inside it: they are summarized from there.
 const readConfigPresetImportProgress = async (user: AuthUser, session: ConfigPresetImportSession): Promise<ConfigPresetImportProgress> => {
   if (session.results.length > 0) {
@@ -102,7 +102,7 @@ const readConfigPresetImportProgress = async (user: AuthUser, session: ConfigPre
   const { processed, counters, problems, recent } = await redisReadConfigPresetImportProgress(
     user.id,
     session.started_at,
-    CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT,
+    CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT,
     CONFIG_PRESET_IMPORT_RECENT_LIMIT,
   );
   return {
@@ -176,8 +176,8 @@ export const applyConfigPresetImportRunEvent = async <E extends ConfigPresetImpo
     await redisAppendConfigPresetImportResults(user.id, startedAt, results.map((result) => ({
       result,
       counter: `${result.type}|${configPresetResultBucket(result)}`,
-      isProblem: isConfigPresetResultProblem(result),
-    })));
+      problemType: isConfigPresetResultProblem(result) ? result.type : null,
+    })), CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT);
     return true;
   }
   return withSessionLock(user, async () => {

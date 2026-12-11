@@ -11,14 +11,14 @@ import Loader, { LoaderVariant } from '../../../../../components/Loader';
 import type { Theme } from '../../../../../components/Theme';
 import { APP_BASE_PATH } from '../../../../../relay/environment';
 import useApiMutation from '../../../../../utils/hooks/useApiMutation';
+import useAuth from '../../../../../utils/hooks/useAuth';
 import { ConfigPresetExportDrawerQuery } from './__generated__/ConfigPresetExportDrawerQuery.graphql';
 import { ConfigPresetExportDrawerMutation } from './__generated__/ConfigPresetExportDrawerMutation.graphql';
 import { buildConfigPresetSelections, ConfigPresetSelection, getConfigPresetForcedItems, selectAllConfigPresetItems, toggleConfigPresetTypes } from '../configPresetSelection';
 import ConfigPresetExportItems from './ConfigPresetExportItems';
 import ConfigPresetSelectionAccordion from '../ConfigPresetSelectionAccordion';
 import useConfigPresetLockedTypes from '../useConfigPresetLockedTypes';
-
-const BUNDLE_NAME_MAX_LENGTH = 80;
+import { BUNDLE_NAME_MAX_LENGTH, buildConfigPresetDefaultBundleName, sanitizeConfigPresetBundleName } from './configPresetBundleName';
 
 export const configPresetExportDrawerQuery = graphql`
   query ConfigPresetExportDrawerQuery {
@@ -69,11 +69,13 @@ interface ConfigPresetExportContentProps {
 const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProps> = ({ types, onClose, onReload }) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
+  const { about } = useAuth();
   // The selection starts with every item checked. The catalog is first the cached one, then the network one, and a license activated while
   // the drawer is open adds the types that need it: they come checked, the rest of the selection is kept
   const [selection, setSelection] = useState<ConfigPresetSelection>(() => selectAllConfigPresetItems(types));
   useConfigPresetLockedTypes(types, onReload, (usable) => setSelection((current) => toggleConfigPresetTypes(current, usable, true)));
-  const [bundleName, setBundleName] = useState('');
+  // The drawer content is mounted on open: the field starts with the name the platform would give the file, which the user can replace
+  const [bundleName, setBundleName] = useState(() => buildConfigPresetDefaultBundleName(new Date(), about?.version));
   // The type whose items are managed in the sub-view, when it has more items than its first page
   const [managedTypeKey, setManagedTypeKey] = useState<string | null>(null);
   // The groups the user opened stay open when the sub-view is closed
@@ -125,7 +127,8 @@ const ConfigPresetExportContent: FunctionComponent<ConfigPresetExportContentProp
           label={t_i18n('Bundle name')}
           value={bundleName}
           maxLength={BUNDLE_NAME_MAX_LENGTH}
-          onChange={(event) => setBundleName(event.target.value)}
+          onChange={(event) => setBundleName(sanitizeConfigPresetBundleName(event.target.value))}
+          placeholder="opencti-config-YYYYMMDD-HHMMSS-VERSION"
         />
       </div>
       <Divider />

@@ -24,7 +24,12 @@ export const sanitizeBundleName = (bundleName?: string | null): string | null =>
 };
 
 // UTC date and time; each export also gets its own folder, so two exports in the same second do not collide
-export const buildConfigPresetFileName = (date: Date) => {
+// If bundleName is provided, it is used as-is with .zip extension (expected to be pre-formatted by the user)
+// If bundleName is empty/null, the default name is generated: opencti-config-YYYYMMDD-HHMMSS-VERSION.zip
+export const buildConfigPresetFileName = (date: Date, bundleName?: string | null) => {
+  if (bundleName) {
+    return `${bundleName}.zip`;
+  }
   const iso = date.toISOString();
   const day = iso.slice(0, 10).replaceAll('-', '');
   const time = iso.slice(11, 19).replaceAll(':', '');

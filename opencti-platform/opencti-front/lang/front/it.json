@@ -163,7 +163,7 @@
   "A FINTEL template exported as a JSON file": "Un template FINTEL esportato come file JSON",
   "A form intake exported as a JSON file": "Un modulo di acquisizione esportato come file JSON",
   "A guided workflow that streamlines files import, selection of connectors and allows the creation of a workbench or draft for review before final import": "Un flusso di lavoro guidato che semplifica l'importazione dei file, la selezione dei connettori e consente la creazione di un banco di lavoro o di una bozza per la revisione prima dell'importazione finale",
-  "A large bundle can take a few seconds to check against the platform.": "Un pacchetto grande può richiedere alcuni secondi per essere verificato rispetto alla piattaforma.",
+  "A large bundle can take a few minutes to check against the platform.": "Un pacchetto grande può richiedere alcuni minuti per essere verificato rispetto alla piattaforma.",
   "A nested relationship is being created": "È in corso la creazione di una relazione annidata",
   "A new content type is available but cannot be displayed in this notification due to your OpenCTI version, please upgrade": "È disponibile un nuovo tipo di contenuto, ma non può essere visualizzato in questa notifica a causa della tua versione di OpenCTI; aggiorna",
   "A new entity enters a selected PIR": "Una nuova entità entra in un PIR selezionato",
