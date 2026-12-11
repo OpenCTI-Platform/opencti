@@ -29,6 +29,7 @@ import VulnerabilitySoftwareToSystemDefinition from './vulnerability-software-to
 import VulnerabilitySoftwareToInfraDefinition from './vulnerability-software-to-infra/VulnerabilitySoftwareToInfraDefinition';
 import VulnerabilityInfraToOrganizationDefinition from './vulnerability-infra-to-organization/VulnerabilityInfraToOrganizationDefinition';
 import ParentNarrativeUseDefinition from './parent-narrative-use/ParentNarrativeUseDefinition';
+import AttributionOriginDefinition from './attribution-origin/AttributionOriginDefinition';
 
 export const rule_definitions = [
   AttributedToAttributedDefinition,
@@ -61,5 +62,6 @@ export const rule_definitions = [
   VulnerabilitySoftwareToInfraDefinition,
   VulnerabilityInfraToOrganizationDefinition,
   ParentNarrativeUseDefinition,
+  AttributionOriginDefinition,
 ];
 // endregion
