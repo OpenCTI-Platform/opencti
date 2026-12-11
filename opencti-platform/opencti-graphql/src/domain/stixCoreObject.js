@@ -390,8 +390,9 @@ export const askElementEnrichmentForConnectors = async (context, user, enrichedI
   const { investigationId } = opts;
   const investigation = investigationId ? await validateEnrichmentInvestigation(context, user, investigationId) : null;
   const investigationInternalId = investigation?.internal_id;
-  const connectors = await storeLoadByIds(context, user, connectorIds, ENTITY_TYPE_CONNECTOR);
 
+  const userGroups = user.groups ? user.groups.map((g) => g.name.toLowerCase()) : [];
+  const connectors = await storeLoadByIds(context, user, connectorIds, ENTITY_TYPE_CONNECTOR);
   const invalidConnectorIds = connectorIds.filter((_, index) => {
     const connector = connectors[index];
     return !connector || connector.connector_type !== CONNECTOR_INTERNAL_ENRICHMENT;
@@ -404,6 +405,13 @@ export const askElementEnrichmentForConnectors = async (context, user, enrichedI
   if (!element) {
     throw FunctionalError('Cannot enrich the object, element cannot be found.', { enrichedId });
   }
+  // Skip connectors that user doesnt have access to
+  const allowedConnectors = connectors.filter((connector) => {
+    const connectorGroups = Array.isArray(connector.connector_groups)
+      ? connector.connector_groups
+      : connector.connector_groups ? connector.connector_groups.split(',') : [];
+    return !connectorGroups?.length || connectorGroups.some((g) => userGroups.includes(g.toLowerCase()));
+  });
   // If we are in a draft, specify it in work message and send draft_id in message
   const draftContext = getDraftContext(context, user);
   const contextOutOfDraft = { ...context, draft_context: '' };
@@ -411,8 +419,9 @@ export const askElementEnrichmentForConnectors = async (context, user, enrichedI
   const workMessage = draftContext ? `Manual enrichment in draft ${draftContext}` : 'Manual enrichment';
   const stix_entity = JSON.stringify(convertStoreToStix_2_1(element));
   const works = [];
-  for (let index = 0; index < connectors.length; index += 1) {
-    const connector = connectors[index];
+
+  for (let index = 0; index < allowedConnectors.length; index += 1) {
+    const connector = allowedConnectors[index];
     const stixResolutionMode = connector.enrichment_resolution ?? 'stix_bundle';
     if (stixResolutionMode === 'stix_bundle' && stix_objects === undefined) {
       stix_objects = await stixBundleByIdStringify(context, user, element.entity_type, element.internal_id);
