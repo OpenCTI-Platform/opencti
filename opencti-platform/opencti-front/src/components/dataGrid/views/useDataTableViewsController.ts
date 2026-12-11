@@ -9,6 +9,7 @@ import { describeViewChanges } from './dataTableViewChanges';
 import { canManageView } from './dataTableViewsUtils';
 import useDataTableViewMutations from './useDataTableViewMutations';
 import useDataTableViewsEngine from './useDataTableViewsEngine';
+import type { OpenView } from './dataTableOpenView';
 import { closeTab, getTabIds, type ListViewPreferences, moveTab, pinView, setDefaultView } from './dataTableViewPreferences';
 import { DEFAULT_VIEW_ID, getDefaultViewState, stateToViewContent, type ViewDefaults, type ViewState } from './dataTableViewState';
 import type { DataTableViewNode } from './useDataTableViewsList';
@@ -30,6 +31,8 @@ type ControllerParams = {
   storageKey: string;
   /** Without it, the list has no views. */
   source?: DataTableViewsSource;
+  /** The view the list opens with, worked out once for the first display. */
+  openView?: OpenView;
   defaults: ViewDefaults;
   /** The working copy of the list, as it is displayed. */
   working: ViewState;
@@ -60,10 +63,21 @@ const NO_VIEWS: DataTableViewsSource = {
  * It brings together the working copy of the list (engine), what the user keeps of the views (tabs, default view) and the API.
  * A view is created at once, and named in its tab: no form comes first.
  */
-const useDataTableViewsController = ({ storageKey, source, defaults, working, applyWorking, applyFilters, getDefaultColumns, isSortable, listLabel }: ControllerParams) => {
+const useDataTableViewsController = ({
+  storageKey,
+  source,
+  openView: viewToOpen,
+  defaults,
+  working,
+  applyWorking,
+  applyFilters,
+  getDefaultColumns,
+  isSortable,
+  listLabel,
+}: ControllerParams) => {
   const { t_i18n } = useFormatter();
-  const { initialViewId, views, preferences, savePreferences, addView, replaceView, removeView } = source ?? NO_VIEWS;
-  const engine = useDataTableViewsEngine({ storageKey, enabled: !!source, initialViewId, views, defaults, working, applyWorking });
+  const { views, preferences, savePreferences, addView, replaceView, removeView } = source ?? NO_VIEWS;
+  const engine = useDataTableViewsEngine({ storageKey, enabled: !!source, openView: viewToOpen, views, defaults, working, applyWorking });
   const mutations = useDataTableViewMutations(storageKey);
   const { activeViewId } = engine;
   const canShare = useGranted([KNOWLEDGE_KNSHAREDATATABLEVIEWS]);

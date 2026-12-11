@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
+import { resolveOpenView } from './dataTableOpenView';
 import useDataTableViewsController, { type DataTableViewsSource } from './useDataTableViewsController';
 import useDataTableViewMutations from './useDataTableViewMutations';
 import useAuth from '../../../utils/hooks/useAuth';
@@ -51,18 +52,23 @@ describe('useDataTableViewsController', () => {
   const applyWorking = vi.fn();
   const applyFilters = vi.fn();
 
-  const setup = (overrides: Partial<Parameters<typeof useDataTableViewsController>[0]> = {}) => renderHook(() => useDataTableViewsController({
-    storageKey: KEY,
-    source,
-    defaults,
-    working,
-    applyWorking,
-    applyFilters,
-    getDefaultColumns: () => defaults.defaultColumnIds.map(column),
-    isSortable: (id) => id === 'name',
-    listLabel: 'Reports',
-    ...overrides,
-  }));
+  const setup = (overrides: Partial<Parameters<typeof useDataTableViewsController>[0]> = {}) => {
+    const viewsSource = overrides.source ?? source;
+    const openView = resolveOpenView(KEY, viewsSource.initialViewId, viewsSource.views, defaults);
+    return renderHook(() => useDataTableViewsController({
+      storageKey: KEY,
+      source,
+      openView,
+      defaults,
+      working,
+      applyWorking,
+      applyFilters,
+      getDefaultColumns: () => defaults.defaultColumnIds.map(column),
+      isSortable: (id) => id === 'name',
+      listLabel: 'Reports',
+      ...overrides,
+    }));
+  };
 
   beforeEach(() => {
     vi.clearAllMocks();

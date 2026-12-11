@@ -3,6 +3,7 @@ import { act, renderHook } from '@testing-library/react';
 import useDataTableViewsEngine from './useDataTableViewsEngine';
 import { DEFAULT_VIEW_ID, type ViewDefaults, type ViewState } from './dataTableViewState';
 import { readViewsStorage } from './dataTableViewStorage';
+import { resolveOpenView } from './dataTableOpenView';
 import type { DataTableViewNode } from './useDataTableViewsList';
 
 const KEY = 'view-reports';
@@ -26,13 +27,15 @@ const view = (id: string, overrides: Partial<DataTableViewNode> = {}) => ({
 }) as unknown as DataTableViewNode;
 const views = [view('v1'), view('v2', { filters: null })];
 
-type Params = Partial<Parameters<typeof useDataTableViewsEngine>[0]>;
-const setup = (params: Params = {}) => {
+// initialViewId: the view the list opens with, from what the browser kept when it is displayed
+type Params = Partial<Omit<Parameters<typeof useDataTableViewsEngine>[0], 'openView'>> & { initialViewId?: string };
+const setup = ({ initialViewId = DEFAULT_VIEW_ID, ...params }: Params = {}) => {
   const applyWorking = vi.fn();
+  const openView = resolveOpenView(KEY, initialViewId, params.views ?? views, defaults);
   const hook = renderHook((props: Params) => useDataTableViewsEngine({
     storageKey: KEY,
     enabled: true,
-    initialViewId: DEFAULT_VIEW_ID,
+    openView,
     views,
     defaults,
     working: platformState,
@@ -70,9 +73,8 @@ describe('useDataTableViewsEngine', () => {
     // The browser keeps the columns of v1 (with an added attribute); the list comes back on the default view and shows the default columns
     const added = [column('name'), column('confidence'), column('attribute:x')];
     window.localStorage.setItem(`${KEY}_views`, JSON.stringify({ workingViewId: 'v1', workingColumns: added }));
-    const { result } = setup({ initialViewId: DEFAULT_VIEW_ID, working: { ...platformState, columns: undefined } });
-    // The columns of the list are persisted before the engine is ready: they are the ones of another view, so they are ignored
-    act(() => result.current.persistColumns(undefined));
+    setup({ initialViewId: DEFAULT_VIEW_ID, working: { ...platformState, columns: undefined } });
+    // The columns displayed before the engine is ready are the ones of another view: they are not kept for the view that opens
     expect(readViewsStorage(KEY)).toMatchObject({ workingViewId: DEFAULT_VIEW_ID, drafts: { v1: { columns: added } } });
   });
 
@@ -97,7 +99,6 @@ describe('useDataTableViewsEngine', () => {
     const { result, applyWorking } = setup({ initialViewId: 'v1' });
     expect(result.current.isReady).toBe(true);
     expect(applyWorking).not.toHaveBeenCalled();
-    expect(result.current.initialColumns).toEqual([column('name')]);
   });
 
   it('should put the changes of the open view in a draft when another view opens, and show its draft or the view as saved', () => {
@@ -169,9 +170,17 @@ describe('useDataTableViewsEngine', () => {
     expect(applyWorking.mock.calls.at(-1)?.[1]).toEqual(DEFAULT_VIEW_ID);
   });
 
-  it('should keep the columns of the working copy for the next display', () => {
-    const { result } = setup({ initialViewId: 'v1' });
-    act(() => result.current.persistColumns([column('name')]));
+  it('should keep the columns of the working copy for the next display, once the working copy belongs to the open view', () => {
+    const { rerender } = setup({ initialViewId: 'v1' });
+    expect(readViewsStorage(KEY).workingViewId).toEqual('v1');
+    rerender({ working: { ...platformState, columns: [column('name')] } });
     expect(readViewsStorage(KEY).workingColumns).toEqual([column('name')]);
+    rerender({ working: platformState });
+    expect(readViewsStorage(KEY).workingColumns).toBeUndefined();
+  });
+
+  it('should mark a list that never had a view as using them, so that its old column configuration is only read once', () => {
+    setup();
+    expect(readViewsStorage(KEY).workingViewId).toEqual(DEFAULT_VIEW_ID);
   });
 });
