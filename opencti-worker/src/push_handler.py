@@ -96,7 +96,9 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
             # Nack message, no requeue for this unprocessed message
             return "nack"
 
-        imported_items = []
+        # One message carries one bundle, counted once processed by the import
+        # (rejected items included); a bundle split and requeued is not counted
+        bundle_processed = False
         start_processing = datetime.datetime.now()
         try:
             # Set the API headers
@@ -125,11 +127,10 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
                     raise ValueError("JSON data type is not a STIX2 bundle")
                 if len(content["objects"]) == 1 or data.get("no_split", False):
                     update = data.get("update", False)
-                    imported_items, too_large_items_bundles = (
-                        self.api.stix2.import_bundle_from_json(
-                            raw_content, update, types, work_id, self.objects_max_refs
-                        )
+                    _, too_large_items_bundles = self.api.stix2.import_bundle_from_json(
+                        raw_content, update, types, work_id, self.objects_max_refs
                     )
+                    bundle_processed = True
                     if len(too_large_items_bundles) > 0:
                         with pika.BlockingConnection(
                             self.pika_parameters
@@ -214,9 +215,8 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
                             "type": "bundle",
                             "objects": [content["data"]],
                         }
-                        imported_items = self.api.stix2.import_bundle(
-                            bundle, True, types, work_id
-                        )
+                        self.api.stix2.import_bundle(bundle, True, types, work_id)
+                        bundle_processed = True
                     # Specific knowledge merge
                     case "merge":
                         # Start with a merge
@@ -235,9 +235,8 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
                             "type": "bundle",
                             "objects": [merge_object],
                         }
-                        imported_items = self.api.stix2.import_bundle(
-                            bundle, True, types, work_id
-                        )
+                        self.api.stix2.import_bundle(bundle, True, types, work_id)
+                        bundle_processed = True
                     # All standard operations
                     case (
                         "delete"  # Standard delete
@@ -259,9 +258,8 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
                             "type": "bundle",
                             "objects": [data_object],
                         }
-                        imported_items = self.api.stix2.import_bundle(
-                            bundle, True, types, work_id
-                        )
+                        self.api.stix2.import_bundle(bundle, True, types, work_id)
+                        bundle_processed = True
                     case _:
                         raise ValueError(
                             "Unsupported operation type", {"event_type": event_type}
@@ -277,7 +275,8 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
             return "nack"
         finally:
             try:
-                self.bundles_global_counter.add(len(imported_items))
+                if bundle_processed:
+                    self.bundles_global_counter.add(1)
                 processing_delta = datetime.datetime.now() - start_processing
                 self.bundles_processing_time_gauge.record(
                     processing_delta.total_seconds()
