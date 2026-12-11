@@ -226,11 +226,14 @@ export const loadFile = async (
     const draftContext = getDraftContext(context, user);
     const draftPrefix = draftContext ? getDraftFilePrefix(draftContext) : null;
     const candidatePaths = [fileS3Path];
-    if (opts.rawFile) {
-      candidatePaths.push(opts.rawFile);
-    }
     if (draftPrefix && !fileS3Path.startsWith(draftPrefix)) {
       candidatePaths.push(`${draftPrefix}${fileS3Path}`);
+    }
+    if (opts.rawFile && opts.rawFile !== fileS3Path) {
+      candidatePaths.push(opts.rawFile);
+      if (draftPrefix && !opts.rawFile.startsWith(draftPrefix)) {
+        candidatePaths.push(`${draftPrefix}${opts.rawFile}`);
+      }
     }
     let document: BasicStoreEntityDocument | undefined;
     // let resolvedPath: string | undefined;
