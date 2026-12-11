@@ -28,6 +28,7 @@ import ParentTechniqueUseDefinition from './parent-technique-use/ParentTechnique
 import VulnerabilitySoftwareToSystemDefinition from './vulnerability-software-to-system/VulnerabilitySoftwareToSystemDefinition';
 import VulnerabilitySoftwareToInfraDefinition from './vulnerability-software-to-infra/VulnerabilitySoftwareToInfraDefinition';
 import VulnerabilityInfraToOrganizationDefinition from './vulnerability-infra-to-organization/VulnerabilityInfraToOrganizationDefinition';
+import ParentNarrativeUseDefinition from './parent-narrative-use/ParentNarrativeUseDefinition';
 
 export const rule_definitions = [
   AttributedToAttributedDefinition,
@@ -59,5 +60,6 @@ export const rule_definitions = [
   VulnerabilitySoftwareToSystemDefinition,
   VulnerabilitySoftwareToInfraDefinition,
   VulnerabilityInfraToOrganizationDefinition,
+  ParentNarrativeUseDefinition,
 ];
 // endregion

@@ -40,6 +40,7 @@ import { isModuleActivated } from '../database/cluster-module';
 import { publishUserAction } from '../listener/UserActionListener';
 import VulnerabilitySoftwareToInfraRule from '../rules/vulnerability-software-to-infra/VulnerabilitySoftwareToInfraRule';
 import VulnerabilityInfraToOrganizationRule from '../rules/vulnerability-infra-to-organization/VulnerabilityInfraToOrganizationRule';
+import ParentNarrativeUseRule from '../rules/parent-narrative-use/ParentNarrativeUseRule';
 
 export const RULES_DECLARATION: Array<RuleRuntime> = [
   AttributedToAttributedRule,
@@ -70,6 +71,7 @@ export const RULES_DECLARATION: Array<RuleRuntime> = [
   VulnerabilitySoftwareToSystemRule,
   VulnerabilitySoftwareToInfraRule,
   VulnerabilityInfraToOrganizationRule,
+  ParentNarrativeUseRule,
 ];
 if (DEV_MODE) {
   RULES_DECLARATION.push(RelatedToRelatedRule);
