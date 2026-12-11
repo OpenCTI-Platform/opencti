@@ -196,7 +196,7 @@ describe('Config preset import session', () => {
       expect(stored).toEqual(['a', 'b', 'c', 'd', 'e']);
       const tag = `{${ADMIN_USER.id}_${startedAt}}`;
       expect(await getClientBase().hgetall(`config_preset_import_${tag}_counts`)).toEqual({ 'labels|created': '3', 'labels|failed': '1', 'messages|overwritten': '1' });
-      expect((await getClientBase().lrange(`config_preset_import_${tag}_problems`, 0, -1)).map((raw) => JSON.parse(raw).key)).toEqual(['b']);
+      expect((await getClientBase().lrange(`config_preset_import_${tag}_problems_labels`, 0, -1)).map((raw) => JSON.parse(raw).key)).toEqual(['b']);
     });
 
     describe('as the screens read them', () => {
@@ -210,7 +210,7 @@ describe('Config preset import session', () => {
         return applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ITEM_PROCESSED', { results: [{ type, key, status, reason: status === 'FAILED' ? 'no' : null, code }] });
       };
 
-      it('give the counts by type, the first problems and the last items, whatever the number of results', async () => {
+      it('give the counts by type, the first problems of each type and the last items, whatever the number of results', async () => {
         await startRun();
         for (let i = 0; i < 120; i += 1) {
           await append('labels', `ok-${i}`, 'CREATED');
@@ -219,20 +219,22 @@ describe('Config preset import session', () => {
           await append('labels', `ko-${i}`, 'FAILED');
         }
         await append('labels', 'same', 'SKIPPED', 'unchanged');
+        await append('messages', 'late', 'FAILED');
         await append('messages', 'banner', 'OVERWRITTEN');
         const progress = await readProgress();
-        expect(progress.processed).toBe(227);
+        expect(progress.processed).toBe(228);
         expect(progress.type_counts).toHaveLength(2);
         expect(progress.type_counts.find(({ type }: { type: string }) => type === 'labels')).toMatchObject({
           type_label: 'Labels', created: 120, overwritten: 0, unchanged: 1, skipped: 0, failed: 105,
         });
-        expect(progress.type_counts.find(({ type }: { type: string }) => type === 'messages')).toMatchObject({ overwritten: 1, created: 0 });
-        // A hundred problems at most, in the order of processing, and none of what went well or is up to date
-        expect(progress.problems).toHaveLength(100);
-        expect(progress.problems[0]).toEqual({ key: 'ko-0', status: 'FAILED' });
-        expect(progress.problems[99]).toEqual({ key: 'ko-99', status: 'FAILED' });
-        expect(progress.recent.map(({ key }: { key: string }) => key)).toEqual(['ko-97', 'ko-98', 'ko-99', 'ko-100', 'ko-101', 'ko-102', 'ko-103', 'ko-104', 'same', 'banner']);
-        expect(await getClientBase().llen(`config_preset_import_{${ADMIN_USER.id}_${startedAt}}_results`)).toBe(227);
+        expect(progress.type_counts.find(({ type }: { type: string }) => type === 'messages')).toMatchObject({ overwritten: 1, created: 0, failed: 1 });
+        // Twenty problems per type at most, in the order of processing: a type processed late still lists its own
+        const keys = progress.problems.map(({ key }: { key: string }) => key);
+        expect(keys).toHaveLength(21);
+        expect(keys.filter((key: string) => key.startsWith('ko-'))).toEqual(Array.from({ length: 20 }, (_, i) => `ko-${i}`));
+        expect(keys).toContain('late');
+        expect(progress.recent.map(({ key }: { key: string }) => key)).toEqual(['ko-98', 'ko-99', 'ko-100', 'ko-101', 'ko-102', 'ko-103', 'ko-104', 'same', 'late', 'banner']);
+        expect(await getClientBase().llen(`config_preset_import_{${ADMIN_USER.id}_${startedAt}}_results`)).toBe(228);
       });
 
       it('are summarized from the results of a session that kept them inside it', async () => {
@@ -259,7 +261,7 @@ describe('Config preset import session', () => {
         await append('labels', 'a', 'FAILED');
         await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, startedAt, 'ABORT', { reason: null, message: 'test' });
         const tag = `{${ADMIN_USER.id}_${startedAt}}`;
-        expect(await getClientBase().exists(`config_preset_import_${tag}_results`, `config_preset_import_${tag}_problems`, `config_preset_import_${tag}_counts`)).toBe(0);
+        expect(await getClientBase().exists(`config_preset_import_${tag}_results`, `config_preset_import_${tag}_problems_labels`, `config_preset_import_${tag}_counts`)).toBe(0);
       });
     });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT,
+  CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT,
   CONFIG_PRESET_IMPORT_RECENT_LIMIT,
   configPresetResultBucket,
   countConfigPresetImportItemsByType,
@@ -188,20 +188,23 @@ describe('What the screens show of a run', () => {
     expect(toConfigPresetImportTypeCounts({})).toEqual([]);
   });
 
-  it('summarizes the results of a session that kept them inside it: counts, first problems, last items', () => {
+  it('summarizes the results of a session that kept them inside it: counts, first problems of each type, last items', () => {
     const results = [
       ...Array.from({ length: 30 }, (_, i) => result('labels', `ok-${i}`, 'CREATED')),
-      ...Array.from({ length: CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT + 20 }, (_, i) => result('labels', `ko-${i}`, 'FAILED')),
+      ...Array.from({ length: CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT + 20 }, (_, i) => result('labels', `ko-${i}`, 'FAILED')),
+      result('status-templates', 'late', 'FAILED'),
       result('messages', 'banner', 'SKIPPED', 'unchanged'),
     ];
     const summary = summarizeConfigPresetImportResults(results);
     expect(summary.processed).toBe(results.length);
     expect(summary.type_counts).toEqual([
-      { type: 'labels', created: 30, overwritten: 0, unchanged: 0, skipped: 0, failed: CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT + 20 },
+      { type: 'labels', created: 30, overwritten: 0, unchanged: 0, skipped: 0, failed: CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT + 20 },
+      { type: 'status-templates', created: 0, overwritten: 0, unchanged: 0, skipped: 0, failed: 1 },
       { type: 'messages', created: 0, overwritten: 0, unchanged: 1, skipped: 0, failed: 0 },
     ]);
-    expect(summary.problems).toHaveLength(CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT);
+    expect(summary.problems).toHaveLength(CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT + 1);
     expect(summary.problems[0].key).toBe('ko-0');
+    expect(summary.problems.at(-1)?.key).toBe('late');
     expect(summary.recent.map(({ key }) => key)).toEqual(results.slice(-CONFIG_PRESET_IMPORT_RECENT_LIMIT).map(({ key }) => key));
   });
 });

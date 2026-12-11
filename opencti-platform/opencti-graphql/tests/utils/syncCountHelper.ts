@@ -56,7 +56,8 @@ testCreatedCounter.imsi = 1;
 testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
-testCreatedCounter.indicator = 66;
+// Includes 1 created and deleted by rule-component-test (indicator based on an IPv4)
+testCreatedCounter.indicator = 67;
 testCreatedCounter.infrastructure = 1;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
@@ -66,7 +67,8 @@ testCreatedCounter.infrastructure = 1;
 // - 9 created and deleted by the investigation status tests of investigation-enrichment-test
 testCreatedCounter['intrusion-set'] = 70;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
-testCreatedCounter['ipv4-addr'] = 2;
+// 1 created and deleted by rule-component-test (observable an indicator is based on)
+testCreatedCounter['ipv4-addr'] = 3;
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 created and deleted by killChainPhase-import-test
@@ -110,8 +112,9 @@ testCreatedCounter['ssh-key'] = 1;
 // +3 has-covered created by securityCoverage-domain-test (covered entities scoped to one result), removed in cascade with their security coverage result
 // +1 based-on created by stixCyberObservable-test (indicator returned on creation), removed with its indicator
 // +1 uses created by the investigation status tests of investigation-enrichment-test, removed with its intrusion set
+// +1 based-on created by rule-component-test, removed with its indicator
 // +3 created by securityCoverage-has-covered-upsert-test (2 has-covered and 1 related-to), removed with their attack patterns
-testCreatedCounter.relationship = 210;
+testCreatedCounter.relationship = 211;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -282,7 +285,8 @@ testDeletedCounter.identity = 50;
 testDeletedCounter.incident = 8; // 2 by upsert-limit-dates-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
-testDeletedCounter.indicator = 38;
+// Includes 1 created and deleted by rule-component-test (indicator based on an IPv4)
+testDeletedCounter.indicator = 39;
 testDeletedCounter.infrastructure = 1;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
@@ -292,7 +296,8 @@ testDeletedCounter.infrastructure = 1;
 // - 9 by the investigation status tests of investigation-enrichment-test
 testDeletedCounter['intrusion-set'] = 68;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
-testDeletedCounter['ipv4-addr'] = 2;
+// 1 created and deleted by rule-component-test (observable an indicator is based on)
+testDeletedCounter['ipv4-addr'] = 3;
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 deleted by killChainPhase-import-test

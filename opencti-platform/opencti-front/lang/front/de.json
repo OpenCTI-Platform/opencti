@@ -163,7 +163,7 @@
   "A FINTEL template exported as a JSON file": "Eine als JSON-Datei exportierte FINTEL-Vorlage",
   "A form intake exported as a JSON file": "Ein als JSON-Datei exportierter Formulareintrag",
   "A guided workflow that streamlines files import, selection of connectors and allows the creation of a workbench or draft for review before final import": "Ein geführter Arbeitsablauf, der den Import von Dateien und die Auswahl von Konnektoren vereinfacht und die Erstellung einer Workbench oder eines Entwurfs zur Überprüfung vor dem endgültigen Import ermöglicht",
-  "A large bundle can take a few seconds to check against the platform.": "Ein großes Paket kann einige Sekunden dauern, bis es mit der Plattform abgeglichen ist.",
+  "A large bundle can take a few minutes to check against the platform.": "Ein großes Paket kann einige Minuten dauern, bis es mit der Plattform abgeglichen ist.",
   "A nested relationship is being created": "Eine verschachtelte Beziehung wird gerade erstellt",
   "A new content type is available but cannot be displayed in this notification due to your OpenCTI version, please upgrade": "Ein neuer Inhaltstyp ist verfügbar, kann aber aufgrund Ihrer OpenCTI-Version nicht in dieser Benachrichtigung angezeigt werden. Bitte aktualisieren Sie",
   "A new entity enters a selected PIR": "Eine neue Entität betritt ein ausgewähltes PIR",
@@ -7249,5 +7249,8 @@
   "zero": "Null",
   "Zoom": "Vergrößern",
   "Zoom in": "Vergrößern",
-  "Zoom out": "Verkleinern"
+  "Zoom out": "Verkleinern",
+  "Export the overview layout": "Übersichtslayout exportieren",
+  "Import an overview layout": "Ein Übersichtslayout importieren",
+  "overview layouts": "Übersichtslayouts"
 }

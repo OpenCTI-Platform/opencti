@@ -163,7 +163,7 @@
   "A FINTEL template exported as a JSON file": "JSON 파일로 내보낸 FINTEL 템플릿",
   "A form intake exported as a JSON file": "JSON 파일로 내보낸 양식 접수",
   "A guided workflow that streamlines files import, selection of connectors and allows the creation of a workbench or draft for review before final import": "파일 가져오기, 커넥터 선택을 간소화하고 최종 가져오기 전에 검토를 위해 워크벤치 또는 초안을 만들 수 있는 안내식 워크플로",
-  "A large bundle can take a few seconds to check against the platform.": "번들이 크면 플랫폼과 대조하는 데 몇 초가 걸릴 수 있습니다.",
+  "A large bundle can take a few minutes to check against the platform.": "번들이 크면 플랫폼과 대조하는 데 몇 분이 걸릴 수 있습니다.",
   "A nested relationship is being created": "중첩 관계를 생성하는 중입니다",
   "A new content type is available but cannot be displayed in this notification due to your OpenCTI version, please upgrade": "새로운 콘텐츠 유형을 사용할 수 있지만 OpenCTI 버전으로 인해 이 알림에 표시할 수 없습니다. 업그레이드하세요",
   "A new entity enters a selected PIR": "새 엔티티가 선택한 PIR에 들어갑니다",
@@ -7249,5 +7249,8 @@
   "zero": "제로",
   "Zoom": "확대/축소",
   "Zoom in": "확대",
-  "Zoom out": "축소"
+  "Zoom out": "축소",
+  "Export the overview layout": "개요 레이아웃 내보내기",
+  "Import an overview layout": "개요 레이아웃 가져오기",
+  "overview layouts": "개요 레이아웃"
 }

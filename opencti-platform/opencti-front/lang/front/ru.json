@@ -163,7 +163,7 @@
   "A FINTEL template exported as a JSON file": "Шаблон FINTEL, экспортированный в файл JSON",
   "A form intake exported as a JSON file": "Форма приема данных, экспортированная в файл JSON",
   "A guided workflow that streamlines files import, selection of connectors and allows the creation of a workbench or draft for review before final import": "Управляемый рабочий процесс, который упрощает импорт файлов, выбор коннекторов и позволяет создать рабочий стол или черновик для просмотра перед окончательным импортом",
-  "A large bundle can take a few seconds to check against the platform.": "Проверка большого пакета на соответствие платформе может занять несколько секунд.",
+  "A large bundle can take a few minutes to check against the platform.": "Проверка большого пакета на соответствие платформе может занять несколько минут.",
   "A nested relationship is being created": "Создаётся вложенная связь",
   "A new content type is available but cannot be displayed in this notification due to your OpenCTI version, please upgrade": "Доступен новый тип контента, но он не может быть отображён в этом уведомлении из-за вашей версии OpenCTI, пожалуйста, обновите",
   "A new entity enters a selected PIR": "Новая сущность входит в выбранный ПИР",
@@ -7249,5 +7249,8 @@
   "zero": "ноль",
   "Zoom": "Zoom",
   "Zoom in": "Увеличить",
-  "Zoom out": "Уменьшить масштаб"
+  "Zoom out": "Уменьшить масштаб",
+  "Export the overview layout": "Экспортировать макет обзора",
+  "Import an overview layout": "Импортировать макет обзора",
+  "overview layouts": "макеты обзора"
 }

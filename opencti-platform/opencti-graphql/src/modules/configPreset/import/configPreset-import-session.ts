@@ -100,7 +100,7 @@ export const isConfigPresetResultProblem = (result: Pick<ConfigPresetImportItemR
   return bucket === 'failed' || bucket === 'skipped';
 };
 
-export const CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT = 100;
+export const CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT = 20;
 export const CONFIG_PRESET_IMPORT_RECENT_LIMIT = 10;
 
 export type ConfigPresetImportTypeCounts = Record<ConfigPresetImportCountBucket, number> & { type: string };
@@ -109,7 +109,7 @@ export type ConfigPresetImportTypeCounts = Record<ConfigPresetImportCountBucket,
 export interface ConfigPresetImportProgress {
   processed: number;
   type_counts: ConfigPresetImportTypeCounts[];
-  // The first items that failed or were skipped, in the order of processing, at most CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT
+  // The first items of each type that failed or were skipped, in the order of processing, at most CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT per type
   problems: ConfigPresetImportItemResult[];
   // The last items processed
   recent: ConfigPresetImportItemResult[];
@@ -123,6 +123,17 @@ const addToTypeCounts = (counts: Map<string, ConfigPresetImportTypeCounts>, type
   counts.set(type, known);
 };
 
+const firstProblemsByType = (results: ConfigPresetImportItemResult[]) => {
+  const kept = new Map<string, number>();
+  return results.filter((result) => {
+    if (!isConfigPresetResultProblem(result) || (kept.get(result.type) ?? 0) >= CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT) {
+      return false;
+    }
+    kept.set(result.type, (kept.get(result.type) ?? 0) + 1);
+    return true;
+  });
+};
+
 // The progress of results that were stored inside the session (a session of a version that had no counters)
 export const summarizeConfigPresetImportResults = (results: ConfigPresetImportItemResult[]): ConfigPresetImportProgress => {
   const counts = new Map<string, ConfigPresetImportTypeCounts>();
@@ -130,7 +141,7 @@ export const summarizeConfigPresetImportResults = (results: ConfigPresetImportIt
   return {
     processed: results.length,
     type_counts: [...counts.values()],
-    problems: results.filter(isConfigPresetResultProblem).slice(0, CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT),
+    problems: firstProblemsByType(results),
     recent: results.slice(-CONFIG_PRESET_IMPORT_RECENT_LIMIT),
   };
 };

@@ -163,7 +163,7 @@
   "A FINTEL template exported as a JSON file": "导出为 JSON 文件的 FINTEL 模板",
   "A form intake exported as a JSON file": "导出为 JSON 文件的表单接入",
   "A guided workflow that streamlines files import, selection of connectors and allows the creation of a workbench or draft for review before final import": "引导式工作流程可简化文件导入、连接器选择，并允许创建工作台或草稿，以便在最终导入前进行审查",
-  "A large bundle can take a few seconds to check against the platform.": "较大的配置包可能需要几秒钟才能与平台比对完成。",
+  "A large bundle can take a few minutes to check against the platform.": "较大的配置包可能需要几分钟才能与平台比对完成。",
   "A nested relationship is being created": "正在创建嵌套关系",
   "A new content type is available but cannot be displayed in this notification due to your OpenCTI version, please upgrade": "有新的内容类型可用，但由于您的 OpenCTI 版本，无法在此通知中显示，请升级",
   "A new entity enters a selected PIR": "新实体进入选定的 PIR",
@@ -7249,5 +7249,8 @@
   "zero": "零",
   "Zoom": "放大",
   "Zoom in": "放大",
-  "Zoom out": "缩小"
+  "Zoom out": "缩小",
+  "Export the overview layout": "导出概览布局",
+  "Import an overview layout": "导入概览布局",
+  "overview layouts": "概览布局"
 }
