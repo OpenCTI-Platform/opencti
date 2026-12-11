@@ -25,7 +25,7 @@ testCreatedCounter['attack-pattern'] = 62;
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 testCreatedCounter.campaign = 9;
 // 3 created by workflow-closing-reason-test merge and external status write cases
-testCreatedCounter['case-incident'] = 23;
+testCreatedCounter['case-incident'] = 25; // +2 by short-id-search-test
 // 40 case-rfi and 1 case-rft created by the request access workflow tests (requestAccess-test, requestAccess-domain-test, workflow-test)
 testCreatedCounter['case-rfi'] = 49;
 testCreatedCounter['case-rft'] = 2;
@@ -158,7 +158,7 @@ testUpdatedCounter.location = 17; // includes 3 by publicDashboard-test (an impo
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test (created-by added)
 testUpdatedCounter['attack-pattern'] = 11;
 // 5 by workflow-closing-reason-test merge (1) and external status write (4) cases
-testUpdatedCounter['case-incident'] = 28;
+testUpdatedCounter['case-incident'] = 29; // +1 by short-id-search-test
 testUpdatedCounter.feedback = 1;
 // Includes 3 by the has-covered cleanup tests of securityCoverage-utils-test (objects removed)
 // Includes 3 by workflow-reset-authorized-members-test (access restricted, status written, access reset by the transition)
@@ -234,7 +234,7 @@ testDeletedCounter['attack-pattern'] = 57;
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
 testDeletedCounter.campaign = 5; // 2 by upsert-limit-dates-test
 // 2 by workflow-closing-reason-test merge and external status write cases, the merged source has no delete event
-testDeletedCounter['case-incident'] = 20;
+testDeletedCounter['case-incident'] = 22; // +2 by short-id-search-test
 // 39 case-rfi and 1 case-rft deleted by the request access workflow tests (1 more case-rfi is merged)
 testDeletedCounter['case-rfi'] = 48;
 testDeletedCounter['case-rft'] = 2;

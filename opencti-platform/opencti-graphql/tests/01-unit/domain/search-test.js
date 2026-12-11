@@ -229,3 +229,46 @@ it('should not search the custom field values in historyFiltering mode', () => {
   const shouldSearch = elGenerateFullTextSearchShould('"closing note" bravo', { historyFiltering: true });
   expect(shouldSearch.some((clause) => clause?.nested?.path === 'custom_field_values')).toBe(false);
 });
+
+it('should search a short ID on its keyword only, the exact short ID first', () => {
+  const field = 'x_opencti_short_id.keyword';
+  const shortIdSearches = (search, args) => elGenerateFullTextSearchShould(search, args)
+    .filter((clause) => clause?.constant_score?.filter?.term?.[field] || clause?.constant_score?.filter?.prefix?.[field])
+    .map((clause) => clause.constant_score);
+  const terms = (search) => shortIdSearches(search).map(({ filter }) => filter.term?.[field]).filter(Boolean);
+  const prefixes = (search) => shortIdSearches(search).map(({ filter }) => filter.prefix?.[field]).filter(Boolean);
+
+  expect(shortIdSearches('IR-12')).toEqual([
+    { filter: { term: { [field]: 'ir-12' } }, boost: 1000 },
+    { filter: { prefix: { [field]: 'ir-12' } }, boost: 100 },
+  ]);
+  // A quoted short ID only matches itself, an unquoted one also the short IDs it starts, once per short ID
+  expect(terms('"rpt-7" phishing RPT-7 IR-3 ir-3')).toEqual(['rpt-7', 'ir-3']);
+  expect(prefixes('"rpt-7" phishing RPT-7 IR-3 ir-3')).toEqual(['rpt-7', 'ir-3']);
+  expect(terms('"IR-12"')).toEqual(['ir-12']);
+  expect(prefixes('"IR-12"')).toEqual([]);
+  // Pasted from a document or an url
+  expect(terms('(IR-12), #RPT-7. TASK–3 IR%2D5')).toEqual(['ir-12', 'rpt-7', 'task-3', 'ir-5']);
+  // A word without a number matches no short ID
+  expect(shortIdSearches('IR-')).toEqual([]);
+  expect(shortIdSearches('IR-12a')).toEqual([]);
+  expect(shortIdSearches('IR-12', { historyFiltering: true })).toEqual([]);
+});
+
+it('should search a number alone on the exact sequence of the short IDs', () => {
+  const field = 'x_opencti_short_id_sequence';
+  const sequences = (search, args) => elGenerateFullTextSearchShould(search, args)
+    .map((clause) => clause?.constant_score)
+    .filter((clause) => clause?.filter?.term?.[field] !== undefined);
+
+  const expected = [{ filter: { term: { [field]: 42 } }, boost: 1000 }];
+  expect(sequences('42')).toEqual(expected);
+  expect(sequences(' #42 ')).toEqual(expected);
+  expect(sequences('"42"')).toEqual(expected);
+  expect(sequences('2147483647')).toHaveLength(1);
+  // One word of a longer search, a short ID, an IP, or a number that is not a sequence
+  ['Windows 42', '42 43', 'IR-42', '10.0.0.42', '4.2', '0', '042', '2147483648'].forEach((search) => {
+    expect(sequences(search)).toEqual([]);
+  });
+  expect(sequences('42', { historyFiltering: true })).toEqual([]);
+});
