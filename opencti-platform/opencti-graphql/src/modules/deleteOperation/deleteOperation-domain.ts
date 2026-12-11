@@ -168,7 +168,7 @@ const resolveEntitiesToRestore = async (context: AuthContext, user: AuthUser, de
   while (relationShipHandled.length < relationshipsToRestore.length) {
     const currentSize = relationshipNotHandledYet.length;
     for (let i = 0; i < currentSize; i += 1) {
-      const relationship = relationshipsToRestore[i];
+      const relationship = relationshipNotHandledYet[i];
       const { id: relId, fromId, toId } = relationship;
       // if both sides are in DB (previously or already restored), we can restore this relationship
       if (availableElementsIds.includes(fromId) && availableElementsIds.includes(toId)) {

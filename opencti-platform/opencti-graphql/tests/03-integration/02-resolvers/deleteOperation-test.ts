@@ -137,6 +137,30 @@ const DELETE_RESTORE_MUTATION = gql`
     }
 `;
 
+const CREATE_MALWARE_QUERY = gql`
+    mutation MalwareAdd($input: MalwareAddInput!) {
+        malwareAdd(input: $input) {
+            id
+        }
+    }
+`;
+
+const DELETE_MALWARE_QUERY = gql`
+    mutation malwareDelete($id: ID!) {
+        malwareEdit(id: $id) {
+            delete
+        }
+    }
+`;
+
+const CREATE_RELATIONSHIP_QUERY = gql`
+    mutation StixCoreRelationshipAdd($input: StixCoreRelationshipAddInput!) {
+        stixCoreRelationshipAdd(input: $input) {
+            id
+        }
+    }
+`;
+
 const filename = './tests/data/poisonivy.json';
 
 describe('Delete operation resolver testing', () => {
@@ -266,5 +290,58 @@ describe('Delete operation resolver testing', () => {
     expect(reportQueryAfterResult.data?.report.objects.edges[0].node.standard_id).toEqual('campaign--bce98eb5-25a9-5ba7-b4a0-b160a79d0de7');
 
     await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: reportInternalId } });
+  });
+
+  it('should deleteOperation be restored when relationships depend on each other', async () => {
+    const malware = await queryAsAdminWithSuccess({ query: CREATE_MALWARE_QUERY, variables: { input: { name: 'Malware for cluster restore' } } });
+    const malwareInternalId = malware.data?.malwareAdd.id;
+    const malwareReport = await queryAsAdminWithSuccess({
+      query: CREATE_REPORT_QUERY,
+      variables: { input: { name: 'Report containing the malware', published: '2020-02-26T00:51:35.000Z', objects: [malwareInternalId] } },
+    });
+    const malwareReportId = malwareReport.data?.reportAdd.id;
+    const relationship = await queryAsAdminWithSuccess({
+      query: CREATE_RELATIONSHIP_QUERY,
+      variables: { input: { fromId: malwareInternalId, toId: 'attack-pattern--2fc04aa5-48c1-49ec-919a-b88241ef1d17', relationship_type: 'uses' } },
+    });
+    const relationshipInternalId = relationship.data?.stixCoreRelationshipAdd.id;
+    const relationshipReport = await queryAsAdminWithSuccess({
+      query: CREATE_REPORT_QUERY,
+      variables: { input: { name: 'Report containing the relationship', published: '2020-02-26T00:51:35.000Z', objects: [relationshipInternalId] } },
+    });
+    const relationshipReportId = relationshipReport.data?.reportAdd.id;
+
+    await queryAsAdmin({ query: DELETE_MALWARE_QUERY, variables: { id: malwareInternalId } });
+
+    const getAllDeletedOperations = await queryAsAdminWithSuccess({ query: LIST_DELETE_OPERATION_QUERY,
+      variables: {
+        filters: {
+          mode: 'and',
+          filters: [{
+            key: 'main_entity_id',
+            values: [malwareInternalId],
+            operator: 'eq',
+            mode: 'or',
+          }],
+          filterGroups: [],
+        } } });
+    expect(getAllDeletedOperations.data?.deleteOperations.edges.length).toEqual(1);
+    const malwareDeleteOperationId = getAllDeletedOperations.data?.deleteOperations.edges[0].node.id;
+
+    await wait(5010);
+    await queryAsAdmin({ query: DELETE_RESTORE_MUTATION, variables: { id: malwareDeleteOperationId } });
+
+    const deleteOperationQueryResult = await queryAsAdminWithSuccess({ query: READ_DELETE_OPERATION_QUERY, variables: { id: malwareDeleteOperationId } });
+    expect(deleteOperationQueryResult.data?.deleteOperation).toBeNull();
+
+    const malwareReportAfterRestore = await queryAsAdminWithSuccess({ query: READ_REPORT_QUERY, variables: { id: malwareReportId } });
+    expect(malwareReportAfterRestore.data?.report.objects.edges.length).toEqual(1);
+    expect(malwareReportAfterRestore.data?.report.objects.edges[0].node.id).toEqual(malwareInternalId);
+    const relationshipReportAfterRestore = await queryAsAdminWithSuccess({ query: READ_REPORT_QUERY, variables: { id: relationshipReportId } });
+    expect(relationshipReportAfterRestore.data?.report.objects.edges.length).toEqual(1);
+
+    await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: relationshipReportId } });
+    await queryAsAdmin({ query: DELETE_REPORT_QUERY, variables: { id: malwareReportId } });
+    await queryAsAdmin({ query: DELETE_MALWARE_QUERY, variables: { id: malwareInternalId } });
   });
 });
