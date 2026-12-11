@@ -7252,5 +7252,15 @@
   "Zoom out": "축소",
   "Export the overview layout": "개요 레이아웃 내보내기",
   "Import an overview layout": "개요 레이아웃 가져오기",
-  "overview layouts": "개요 레이아웃"
+  "overview layouts": "개요 레이아웃",
+  "Debug logs": "디버그 로그",
+  "Log every event this playbook receives, with whether its entry matched and why, in the platform logs": "이 플레이북이 받는 모든 이벤트를 진입 일치 여부와 이유와 함께 플랫폼 로그에 기록",
+  "Skipped events": "건너뛴 이벤트",
+  "Open skipped events": "건너뛴 이벤트 열기",
+  "The entry does not listen to {eventType} events": "진입점이 {eventType} 이벤트를 수신하지 않습니다",
+  "The playbook cannot access this element": "플레이북이 이 요소에 접근할 수 없습니다",
+  "Entry filter {key} ({operator}) was false": "진입 필터 {key} ({operator}) 이(가) 거짓이었습니다",
+  "The entry filters were false": "진입 필터가 거짓이었습니다",
+  "The last 50 events of the playbook entity types that did not start it, kept 7 days": "플레이북을 시작하지 않은 플레이북 엔터티 유형의 최근 50개 이벤트, 7일간 보관",
+  "No event of the playbook entity types was skipped in the last 7 days": "지난 7일 동안 건너뛴 플레이북 엔터티 유형의 이벤트가 없습니다"
 }

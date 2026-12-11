@@ -7252,5 +7252,15 @@
   "Zoom out": "ズームアウト",
   "Export the overview layout": "概要レイアウトをエクスポート",
   "Import an overview layout": "概要レイアウトをインポート",
-  "overview layouts": "概要レイアウト"
+  "overview layouts": "概要レイアウト",
+  "Debug logs": "デバッグログ",
+  "Log every event this playbook receives, with whether its entry matched and why, in the platform logs": "このプレイブックが受信するすべてのイベントを、エントリが一致したかどうかとその理由とともにプラットフォームログに記録します",
+  "Skipped events": "スキップされたイベント",
+  "Open skipped events": "スキップされたイベントを開く",
+  "The entry does not listen to {eventType} events": "エントリは {eventType} イベントを受信しません",
+  "The playbook cannot access this element": "プレイブックはこの要素にアクセスできません",
+  "Entry filter {key} ({operator}) was false": "エントリフィルター {key} ({operator}) が偽でした",
+  "The entry filters were false": "エントリフィルターが偽でした",
+  "The last 50 events of the playbook entity types that did not start it, kept 7 days": "プレイブックのエンティティタイプのうち、プレイブックを開始しなかった直近 50 件のイベント (7 日間保持)",
+  "No event of the playbook entity types was skipped in the last 7 days": "過去 7 日間にスキップされたプレイブックのエンティティタイプのイベントはありません"
 }

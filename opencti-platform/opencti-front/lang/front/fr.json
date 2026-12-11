@@ -7252,5 +7252,15 @@
   "Zoom out": "Zoom arrière",
   "Export the overview layout": "Exporter la mise en page de l'aperçu",
   "Import an overview layout": "Importer une mise en page de l'aperçu",
-  "overview layouts": "mises en page de l'aperçu"
+  "overview layouts": "mises en page de l'aperçu",
+  "Debug logs": "Journaux de débogage",
+  "Log every event this playbook receives, with whether its entry matched and why, in the platform logs": "Journaliser chaque événement reçu par ce playbook, avec le résultat de son entrée et la raison, dans les journaux de la plateforme",
+  "Skipped events": "Événements ignorés",
+  "Open skipped events": "Ouvrir les événements ignorés",
+  "The entry does not listen to {eventType} events": "L'entrée n'écoute pas les événements {eventType}",
+  "The playbook cannot access this element": "Le playbook n'a pas accès à cet élément",
+  "Entry filter {key} ({operator}) was false": "Le filtre d'entrée {key} ({operator}) était faux",
+  "The entry filters were false": "Les filtres d'entrée étaient faux",
+  "The last 50 events of the playbook entity types that did not start it, kept 7 days": "Les 50 derniers événements des types d'entité du playbook qui ne l'ont pas démarré, conservés 7 jours",
+  "No event of the playbook entity types was skipped in the last 7 days": "Aucun événement des types d'entité du playbook n'a été ignoré ces 7 derniers jours"
 }

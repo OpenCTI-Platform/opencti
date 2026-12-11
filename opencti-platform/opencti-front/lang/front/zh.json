@@ -7252,5 +7252,15 @@
   "Zoom out": "缩小",
   "Export the overview layout": "导出概览布局",
   "Import an overview layout": "导入概览布局",
-  "overview layouts": "概览布局"
+  "overview layouts": "概览布局",
+  "Debug logs": "调试日志",
+  "Log every event this playbook receives, with whether its entry matched and why, in the platform logs": "在平台日志中记录此剧本收到的每个事件，以及其入口是否匹配和原因",
+  "Skipped events": "跳过的事件",
+  "Open skipped events": "打开跳过的事件",
+  "The entry does not listen to {eventType} events": "入口不监听 {eventType} 事件",
+  "The playbook cannot access this element": "剧本无法访问此元素",
+  "Entry filter {key} ({operator}) was false": "入口过滤器 {key} ({operator}) 为假",
+  "The entry filters were false": "入口过滤器为假",
+  "The last 50 events of the playbook entity types that did not start it, kept 7 days": "未启动剧本的剧本实体类型的最近 50 个事件，保留 7 天",
+  "No event of the playbook entity types was skipped in the last 7 days": "过去 7 天内没有跳过剧本实体类型的事件"
 }

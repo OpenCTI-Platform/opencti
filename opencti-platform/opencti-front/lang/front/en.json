@@ -7252,5 +7252,15 @@
   "Zoom out": "Zoom out",
   "Export the overview layout": "Export the overview layout",
   "Import an overview layout": "Import an overview layout",
-  "overview layouts": "overview layouts"
+  "overview layouts": "overview layouts",
+  "Debug logs": "Debug logs",
+  "Log every event this playbook receives, with whether its entry matched and why, in the platform logs": "Log every event this playbook receives, with whether its entry matched and why, in the platform logs",
+  "Skipped events": "Skipped events",
+  "Open skipped events": "Open skipped events",
+  "The entry does not listen to {eventType} events": "The entry does not listen to {eventType} events",
+  "The playbook cannot access this element": "The playbook cannot access this element",
+  "Entry filter {key} ({operator}) was false": "Entry filter {key} ({operator}) was false",
+  "The entry filters were false": "The entry filters were false",
+  "The last 50 events of the playbook entity types that did not start it, kept 7 days": "The last 50 events of the playbook entity types that did not start it, kept 7 days",
+  "No event of the playbook entity types was skipped in the last 7 days": "No event of the playbook entity types was skipped in the last 7 days"
 }

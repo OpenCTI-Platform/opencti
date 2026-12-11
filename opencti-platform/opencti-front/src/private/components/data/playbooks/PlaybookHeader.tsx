@@ -16,7 +16,8 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 import Dialog from '@common/dialog/Dialog';
 import Tag from '@common/tag/Tag';
 import PlaybookEdition from '@components/data/playbooks/PlaybookEdition';
-import { CheckCircleOutlined, ErrorOutlined, ExpandLessOutlined, ExpandMoreOutlined, ManageHistoryOutlined } from '@mui/icons-material';
+import { CheckCircleOutlined, ErrorOutlined, ExpandLessOutlined, ExpandMoreOutlined, FilterAltOffOutlined, ManageHistoryOutlined } from '@mui/icons-material';
+import IconButton from '@mui/material/IconButton';
 import { Stack } from '@mui/material';
 import Badge from '@mui/material/Badge';
 import Collapse from '@mui/material/Collapse';
@@ -39,6 +40,7 @@ import { useFormatter } from '../../../../components/i18n';
 import { FIVE_SECONDS } from '../../../../utils/Time';
 import Drawer from '../../common/drawer/Drawer';
 import PlaybookPopover from './PlaybookPopover';
+import PlaybookSkippedEvents from './PlaybookSkippedEvents';
 import { PlaybookHeader_playbook$data } from './__generated__/PlaybookHeader_playbook.graphql';
 import type { PlaybookEditorMode } from './hooks/usePlaybookEditMode';
 
@@ -107,6 +109,7 @@ const PlaybookHeaderComponent = ({
     };
   }, []);
   const [openLastExecutions, setOpenLastExecutions] = useState(false);
+  const [openSkippedEvents, setOpenSkippedEvents] = useState(false);
   const [openExecution, setOpenExecution] = useState<string | null>(null);
   const [rawData, setRawData] = useState<string | null | undefined>(null);
   const { t_i18n, nsdt, n } = useFormatter();
@@ -208,6 +211,18 @@ const PlaybookHeaderComponent = ({
             </Stack>
           </ToggleButton>
         </ToggleButtonGroup>
+        <Tooltip title={t_i18n('Open skipped events')}>
+          <IconButton
+            size="small"
+            aria-label={t_i18n('Open skipped events')}
+            data-testid="playbook-skipped-events-button"
+            onClick={() => setOpenSkippedEvents(true)}
+          >
+            <Badge badgeContent={(playbook.skipped_events ?? []).length} color="warning" max={50}>
+              <FilterAltOffOutlined fontSize="small" color="primary" />
+            </Badge>
+          </IconButton>
+        </Tooltip>
         <PlaybookPopover
           playbookId={playbook.id}
           running={!!playbook.playbook_running}
@@ -296,6 +311,11 @@ const PlaybookHeaderComponent = ({
           )}
         </List>
       </Drawer>
+      <PlaybookSkippedEvents
+        open={openSkippedEvents}
+        onClose={() => setOpenSkippedEvents(false)}
+        skippedEvents={playbook.skipped_events ?? []}
+      />
       <Dialog
         open={rawData !== null}
         onClose={() => setRawData(null)}
@@ -337,6 +357,17 @@ const PlaybookHeader = createRefetchContainer(
             bundle_or_patch
             error
           }
+        }
+        skipped_events {
+          event_id
+          event_date
+          event_type
+          entity_id
+          entity_type
+          entity_name
+          reason
+          filter_key
+          filter_operator
         }
       }
     `,
