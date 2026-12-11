@@ -42,13 +42,9 @@ export default class DataTableColumnsPanelPageModel {
     return this.panel.getByRole('checkbox', { name: label, exact: true });
   }
 
-  getApplyButton() {
-    return this.panel.getByRole('button', { name: 'Apply', exact: true });
-  }
-
-  /** Shows the columns of the panel in the list: the view that is open then has changes not saved. */
+  /** Shows the columns of the panel in the list, by closing the panel with a click outside: the view that is open then has changes not saved. */
   async apply() {
-    await this.getApplyButton().click();
+    await this.page.mouse.click(1, 1);
     await expect(this.getTitle()).toBeHidden();
   }
 }

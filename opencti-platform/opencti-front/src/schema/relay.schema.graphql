@@ -4077,6 +4077,7 @@ type DataTableView implements BasicObject & InternalObject {
   order_mode: String
   page_size: Int
   parent_types: [String!]!
+  redirection_mode: String
   representative: Representative!
   scope: String!
   standard_id: String!
@@ -4092,6 +4093,7 @@ input DataTableViewAddInput {
   order_by: String
   order_mode: String
   page_size: Int
+  redirection_mode: String
   scope: String!
 }
 

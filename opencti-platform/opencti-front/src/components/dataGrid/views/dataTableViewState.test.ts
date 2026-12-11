@@ -104,6 +104,24 @@ describe('stateToViewContent', () => {
   });
 });
 
+describe('the redirection mode of a view', () => {
+  const withMode: ViewDefaults = { ...defaults, initialRedirectionMode: 'overview' };
+
+  it('should be given by a view, saved with it, and left to the list when the view has none', () => {
+    expect(viewToState({ columns: '[]', redirection_mode: 'knowledge' }).redirectionMode).toEqual('knowledge');
+    expect(viewToState({ columns: '[]' }).redirectionMode).toBeUndefined();
+    expect(stateToViewContent({ redirectionMode: 'content' }, [], () => true).redirection_mode).toEqual('content');
+    expect(stateToViewContent({}, [], () => true).redirection_mode).toBeUndefined();
+  });
+
+  it('should be a change of the view when it differs from the one of the view, the default of the list being the one of a view without', () => {
+    expect(isSameViewState({ redirectionMode: 'knowledge' }, { redirectionMode: 'overview' }, withMode)).toBe(false);
+    expect(isSameViewState({ redirectionMode: 'overview' }, {}, withMode)).toBe(true);
+    // A list without redirection mode has none to compare
+    expect(isSameViewState({}, {}, defaults)).toBe(true);
+  });
+});
+
 describe('getViewUrlParam', () => {
   it('should keep a saved view in the url, so that a reload or a link opens it', () => {
     expect(getViewUrlParam('v1')).toEqual('v1');

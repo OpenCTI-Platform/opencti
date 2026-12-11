@@ -12,6 +12,7 @@ const convertDataTableViewToStix = (instance: StoreEntityDataTableView): StixDat
     page_size: instance.page_size,
     order_by: instance.order_by,
     order_mode: instance.order_mode,
+    redirection_mode: instance.redirection_mode,
   };
 };
 

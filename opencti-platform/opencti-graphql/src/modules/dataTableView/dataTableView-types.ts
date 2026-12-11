@@ -16,6 +16,7 @@ export interface BasicStoreEntityDataTableView extends BasicStoreEntity {
   page_size?: number;
   order_by?: string;
   order_mode?: string;
+  redirection_mode?: string;
 }
 
 export interface StoreEntityDataTableView extends StoreEntity {
@@ -28,6 +29,7 @@ export interface StoreEntityDataTableView extends StoreEntity {
   page_size?: number;
   order_by?: string;
   order_mode?: string;
+  redirection_mode?: string;
 }
 
 export interface StixDataTableView extends StixObject {
@@ -40,6 +42,7 @@ export interface StixDataTableView extends StixObject {
   page_size?: number;
   order_by?: string;
   order_mode?: string;
+  redirection_mode?: string;
 }
 
 /** An attribute of an entity type that a list can display in a column: a value of its own, or references to other objects. */

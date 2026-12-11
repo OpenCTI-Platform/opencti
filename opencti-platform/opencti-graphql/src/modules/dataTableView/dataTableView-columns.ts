@@ -9,6 +9,7 @@ const COLUMN_ID_REGEX = /^[A-Za-z0-9_.-]{1,128}$/;
 const COLUMN_KEYS = ['id', 'visible', 'percentWidth'];
 const ORDER_MODES = ['asc', 'desc'];
 export const PAGE_SIZE_MAX = 500;
+const REDIRECTION_MODE_REGEX = /^[a-z][a-z-]{0,29}$/;
 
 export const isPlainObject = (value: unknown): value is Record<string, unknown> => (
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -64,5 +65,13 @@ export const validatePageSize = (pageSize: unknown, fail: (reason: string) => Er
   if (pageSize === undefined || pageSize === null) return;
   if (typeof pageSize !== 'number' || !Number.isInteger(pageSize) || pageSize < 1 || pageSize > PAGE_SIZE_MAX) {
     throw fail(`the number of rows per page must be a whole number between 1 and ${PAGE_SIZE_MAX}`);
+  }
+};
+
+/** Checks what a click on a row opens (overview, knowledge, content...): a short name, optional. Which ones exist is up to the list. */
+export const validateRedirectionMode = (redirectionMode: unknown, fail: (reason: string) => Error): void => {
+  if (redirectionMode === undefined || redirectionMode === null) return;
+  if (typeof redirectionMode !== 'string' || !REDIRECTION_MODE_REGEX.test(redirectionMode)) {
+    throw fail('the redirection mode must be a short lowercase name');
   }
 };

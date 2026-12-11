@@ -14,6 +14,8 @@ type DataTableView implements InternalObject & BasicObject {
     page_size: Int
     order_by: String
     order_mode: String
+    # What a click on a row opens, for the lists that offer it (e.g. overview, knowledge, content).
+    redirection_mode: String
     creator_id: String
     # Sharing
     authorizedMembers: [MemberAccess!]!
@@ -43,6 +45,7 @@ input DataTableViewAddInput {
     page_size: Int
     order_by: String
     order_mode: String
+    redirection_mode: String
     authorized_members: [MemberAccessInput!]
 }
 
