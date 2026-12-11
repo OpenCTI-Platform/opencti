@@ -1,7 +1,6 @@
 import { isFilterGroupNotEmpty } from '../../../../utils/filters/filtersUtils';
 import { serializeSavedFilterGroup } from '../../../saved_filters/savedFiltersUtils';
-import type { ListColumnConfig } from '../../dataTableColumnsConfig';
-import { DEFAULT_PAGE_SIZE, type ViewDefaults, type ViewState } from './dataTableViewState';
+import { DEFAULT_PAGE_SIZE, visibleColumnIds, type ViewDefaults, type ViewState } from './dataTableViewState';
 
 export type ViewChanges = {
   filters: boolean;
@@ -15,16 +14,12 @@ export type ViewChanges = {
   redirectionMode: boolean;
 };
 
-const displayedIds = (columns: ListColumnConfig[] | undefined, defaultColumnIds: string[]) => (
-  columns ? columns.filter(({ visible }) => visible).map(({ id }) => id) : defaultColumnIds
-);
-
 const filtersKey = (state: ViewState) => (isFilterGroupNotEmpty(state.filters) ? serializeSavedFilterGroup(state.filters) : '');
 
 /** What changed between what a view holds and what the list shows, to tell the user what saving would change. */
 export const describeViewChanges = (working: ViewState, baseline: ViewState, defaults: ViewDefaults): ViewChanges => {
-  const workingIds = displayedIds(working.columns, defaults.defaultColumnIds);
-  const baselineIds = displayedIds(baseline.columns, defaults.defaultColumnIds);
+  const workingIds = visibleColumnIds(working.columns, defaults);
+  const baselineIds = visibleColumnIds(baseline.columns, defaults);
   const columnsAdded = workingIds.filter((id) => !baselineIds.includes(id));
   const columnsRemoved = baselineIds.filter((id) => !workingIds.includes(id));
   const common = (ids: string[], others: string[]) => ids.filter((id) => others.includes(id));

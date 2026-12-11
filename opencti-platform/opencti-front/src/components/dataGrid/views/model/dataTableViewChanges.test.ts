@@ -8,6 +8,12 @@ const group = (value: string) => ({ mode: 'and', filters: [{ id: 'f', key: 'enti
 const baseline: ViewState = { filters: group('Report'), columns: [column('name'), column('createdBy')], sortBy: 'name', orderAsc: true, pageSize: 50 };
 
 describe('describeViewChanges', () => {
+  it('should not list a column the list cannot display any more as removed', () => {
+    const known = { ...defaults, knownColumnIds: ['name', 'createdBy'] };
+    const saved: ViewState = { ...baseline, columns: [column('name'), column('attribute:deleted'), column('createdBy')] };
+    expect(hasViewChanges(describeViewChanges(baseline, saved, known))).toBe(false);
+  });
+
   it('should find nothing when the list shows the view', () => {
     const changes = describeViewChanges({ ...baseline, filters: group('Report') }, baseline, defaults);
     expect(hasViewChanges(changes)).toBe(false);

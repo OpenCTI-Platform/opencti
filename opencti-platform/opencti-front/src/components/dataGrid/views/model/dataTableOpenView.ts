@@ -1,6 +1,7 @@
 import type { ListColumnConfig } from '../../dataTableColumnsConfig';
 import { DEFAULT_VIEW_ID, getDefaultViewState, viewToState, type ViewDefaults, type ViewState } from './dataTableViewState';
-import { hasListParamsInUrl, readViewsStorage, type ViewsStorage } from './dataTableViewStorage';
+import { consumeUrlListParams } from '../../../../utils/hooks/useLocalStorage';
+import { readViewsStorage, type ViewsStorage } from './dataTableViewStorage';
 import type { DataTableViewNode } from './dataTableViewTypes';
 
 /** What a saved view holds, or the platform default for the default view. */
@@ -42,7 +43,7 @@ export const resolveOpenView = (
   defaults: ViewDefaults,
 ): OpenView => {
   const stored = readViewsStorage(storageKey);
-  const hasUrlListParams = hasListParamsInUrl();
+  const hasUrlListParams = consumeUrlListParams(storageKey);
   // Before the views existed, the working copy of a list was the one of its default view
   const isWorkingCopy = stored.workingViewId === viewId || (stored.workingViewId === undefined && viewId === DEFAULT_VIEW_ID);
   let columns: ListColumnConfig[] | undefined;

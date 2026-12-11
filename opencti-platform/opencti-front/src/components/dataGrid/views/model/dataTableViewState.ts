@@ -42,6 +42,8 @@ export type ViewDefaults = {
   initialRedirectionMode?: string;
   /** Ids of the default columns of the list, in their order. */
   defaultColumnIds: string[];
+  /** Ids of the columns the list can display now. A column a view holds that is not one of them (a deleted custom field) is not displayed. */
+  knownColumnIds?: string[];
 };
 
 /** The platform default view of a list. */
@@ -78,8 +80,11 @@ export const viewToState = (view: Pick<DataTableViewLike, 'columns' | 'filters' 
   };
 };
 
-const visibleColumnIds = (columns: ListColumnConfig[] | undefined, defaultColumnIds: string[]) => (
-  columns ? columns.filter(({ visible }) => visible).map(({ id }) => id) : defaultColumnIds
+/** The ids of the columns a state displays, in order. */
+export const visibleColumnIds = (columns: ListColumnConfig[] | undefined, { defaultColumnIds, knownColumnIds }: ViewDefaults) => (
+  columns
+    ? columns.filter(({ id, visible }) => visible && (!knownColumnIds || knownColumnIds.includes(id))).map(({ id }) => id)
+    : defaultColumnIds
 );
 
 // Filters compared as they are saved (without the ids only the front uses), an empty group being no filter.
@@ -93,8 +98,8 @@ const filtersKey = (filters?: FilterGroup) => (isFilterGroupNotEmpty(filters) ? 
  */
 export const isSameViewState = (a: ViewState, b: ViewState, defaults: ViewDefaults, ignoreSort = false): boolean => {
   if (filtersKey(a.filters) !== filtersKey(b.filters)) return false;
-  const aIds = visibleColumnIds(a.columns, defaults.defaultColumnIds);
-  const bIds = visibleColumnIds(b.columns, defaults.defaultColumnIds);
+  const aIds = visibleColumnIds(a.columns, defaults);
+  const bIds = visibleColumnIds(b.columns, defaults);
   if (aIds.length !== bIds.length || aIds.some((id, index) => id !== bIds[index])) return false;
   const sortOf = ({ sortBy, orderAsc }: ViewState) => [sortBy ?? defaults.initialSortBy, sortBy ? (orderAsc ?? true) : (defaults.initialOrderAsc ?? true)];
   if (!ignoreSort && JSON.stringify(sortOf(a)) !== JSON.stringify(sortOf(b))) return false;
