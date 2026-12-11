@@ -1367,6 +1367,8 @@
   "Workflow status": "워크플로우 상태",
   "Workflow status cleanup manager": "워크플로우 상태 정리 관리자",
   "WORKFLOW_STATUS_CLEANUP_MANAGER": "워크플로 상태 정리 관리자",
+  "Workflows": "워크플로",
+  "Workflows of the entity types, published on import": "엔터티 유형의 워크플로(가져올 때 게시됨)",
   "Workspace graph data": "작업 공간 그래프 데이터",
   "Workspace type": "작업 공간 유형",
   "X_Aliases": "X_Aliases",

@@ -1367,6 +1367,8 @@
   "Workflow status": "ワークフローの状態",
   "Workflow status cleanup manager": "ワークフローステータス：クリーンアップマネージャー",
   "WORKFLOW_STATUS_CLEANUP_MANAGER": "ワークフローステータスクリーンアップマネージャー",
+  "Workflows": "ワークフロー",
+  "Workflows of the entity types, published on import": "エンティティタイプのワークフロー（インポート時に公開）",
   "Workspace graph data": "ワークスペースのグラフデータ",
   "Workspace type": "ワークスペースタイプ",
   "X_Aliases": "X_エイリアス",

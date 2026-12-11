@@ -4,7 +4,7 @@ import { exportStatusTemplate } from '../../statusTemplate/statusTemplate-export
 import { getStatusTemplateStandardId, importStatusTemplate } from '../../statusTemplate/statusTemplate-import';
 import type { BasicStoreEntityStatusTemplate } from '../../statusTemplate/statusTemplate-types';
 import type { ConfigPresetFamilyDefinition, ConfigPresetItemDefinition } from '../configPreset-types';
-import type { ConfigPresetImporter } from '../import/configPreset-import-types';
+import { type ConfigPresetImporter, configPresetPlanKey } from '../import/configPreset-import-types';
 import { buildConfigPresetConnection, checkStandardId, taxonomyGroup, toAppliedStatus, toComputedItem } from './common-configPreset-registry';
 
 export const STATUS_TEMPLATES_FAMILY_ID = 'statusTemplates';
@@ -30,7 +30,7 @@ const toStatusTemplateItem = (template: BasicStoreEntityStatusTemplate): ConfigP
 });
 
 const statusTemplatesImporter: ConfigPresetImporter = {
-  compute: async (context, user, item, _plan, mode) => {
+  compute: async (context, user, item, plan, mode) => {
     const { name } = item.configuration;
     const label = { label: typeof name === 'string' ? name.trim() : item.id, translatable: false };
     // The bundle id of a status template is its standard id: the one of its name
@@ -38,7 +38,11 @@ const statusTemplatesImporter: ConfigPresetImporter = {
     if (mismatch) {
       return mismatch;
     }
-    return toComputedItem(label, await importStatusTemplate(context, user, item.configuration, { mode, dryRun: true }));
+    const result = await importStatusTemplate(context, user, item.configuration, { mode, dryRun: true });
+    if (result.status === 'created' && !result.exists) {
+      plan.created.add(configPresetPlanKey(STATUS_TEMPLATES_FAMILY_ID, item.id));
+    }
+    return toComputedItem(label, result);
   },
   apply: async (context, user, item, computed, mode) => {
     return toAppliedStatus(await importStatusTemplate(context, user, item.configuration, { mode }), computed);

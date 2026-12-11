@@ -105,7 +105,13 @@ const EE_ONLY_ACTION_TYPES = new Set<WorkflowActionConfig['type']>([
   'shareRequestedEntities',
 ]);
 const hasEEActions = (actions?: WorkflowActionConfig[]) => (actions ?? []).some((a) => EE_ONLY_ACTION_TYPES.has(a.type));
-const hasConditions = (conditions?: WorkflowSerializedTransition['conditions']) => Array.isArray(conditions?.filters) && conditions.filters.length > 0;
+const hasConditions = (conditions?: WorkflowSerializedTransition['conditions']) => (conditions?.filters?.length ?? 0) > 0;
+
+// Actions or conditions on transitions, a comment, or onEnter/onExit state actions, except the CE 'validateDraft' action
+export const isWorkflowDefinitionEnterpriseOnly = (definition: { transitions?: WorkflowSerializedTransition[]; states?: WorkflowSerializedState[] }) => (
+  (definition.transitions ?? []).some((t) => hasEEActions(t.asyncActions) || hasEEActions(t.syncActions) || hasConditions(t.conditions) || !!t.comment)
+  || (definition.states ?? []).some((s) => hasEEActions(s.onEnter) || hasEEActions(s.onExit))
+);
 
 // `AuthContext.user` is NOT reliably populated (e.g. during platform bootstrap/init flows,
 // contexts are built without a `.user`, with the actual user passed as a separate function
@@ -1096,18 +1102,7 @@ const saveWorkflowDraftUnderLock = async (
 
   const errors = await validateWorkflowDefinitionData(executionContext, executionUser, definition, entityType, existingDefinitionId, scope);
 
-  // Check if the definition uses EE-only features (actions/conditions on transitions
-  // or onEnter/onExit actions on states), except for the 'validateDraft' action which is CE.
-  const definitionRequiresEE = (
-    (definitionObj.transitions ?? []).some((t: WorkflowSerializedTransition) => (
-      hasEEActions(t.asyncActions)
-      || hasEEActions(t.syncActions)
-      || hasConditions(t.conditions)
-      || !!t.comment
-    ))
-    || (definitionObj.states ?? []).some((s: WorkflowSerializedState) => hasEEActions(s.onEnter) || hasEEActions(s.onExit))
-  );
-  if (definitionRequiresEE) {
+  if (isWorkflowDefinitionEnterpriseOnly(definitionObj)) {
     await checkEnterpriseEdition(context);
   }
 
@@ -1232,6 +1227,36 @@ export const setWorkflowDefinition = async (
   assertScopeAllowed(entityType, scope);
   const { result } = await withWorkflowStatusLock(entityType, () => saveWorkflowDraftUnderLock(context, user, entityType, definition, scope));
   return result;
+};
+
+// Saves and publishes the definition under one status lock, so no other save lands in between. A refused publish puts back
+// the draft, history and name the workflow had, or removes the one it created, then throws the refusal.
+export const saveAndPublishWorkflowDefinition = async (
+  context: AuthContext,
+  user: AuthUser,
+  entityType: string,
+  definition: string,
+  scope: StatusScope = StatusScope.Global,
+): Promise<EntitySettingWithWorkflowResponse> => {
+  assertScopeAllowed(entityType, scope);
+  return withWorkflowStatusLock(entityType, async () => {
+    const entitySetting = await getWorkflowConfig(context, user, entityType);
+    const existingDefinitionId = entitySetting ? resolveScopedDefinitionId(entitySetting, scope) : undefined;
+    const previous = existingDefinitionId
+      ? await storeLoadById(bypassDraftContext(context), bypassDraftUser(user), existingDefinitionId, ENTITY_TYPE_WORKFLOW_DEFINITION) as WorkflowDefinitionEntity | undefined
+      : undefined;
+    const saved = await saveWorkflowDraftUnderLock(context, user, entityType, definition, scope);
+    try {
+      return await publishWorkflowDraftUnderLock(context, user, entityType, scope);
+    } catch (error) {
+      try {
+        await rollbackFailedMigration(context, user, entityType, scope, saved.draftVersionId, previous);
+      } catch (rollbackError) {
+        logApp.error('Failed to roll back a workflow whose publish failed', { cause: rollbackError, entityType, scope });
+      }
+      throw error;
+    }
+  });
 };
 
 // Unlinks the scope's workflow definition from the entity setting. The caller holds the status lock.
