@@ -8,6 +8,9 @@ import Graph from './Graph';
 import type { GraphNode } from './graph.types';
 import type { ObjectToParse } from './utils/useGraphParser';
 
+// A user who can change knowledge: the lock has its own tests (GraphKnowledgeLock, GraphToolbar).
+vi.mock('./utils/useKnowledgeLocked', () => ({ default: () => false }));
+
 // The canvas cannot draw in jsdom: the library stands in, keeping the handlers the graph gives it.
 const canvas = vi.hoisted(() => ({ onNodeClick: undefined as undefined | ((node: GraphNode, event: Partial<MouseEvent>) => void) }));
 vi.mock('react-force-graph-2d', async () => {

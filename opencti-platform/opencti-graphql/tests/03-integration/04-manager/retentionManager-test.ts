@@ -8,7 +8,7 @@ import { deleteElement, executeProcessing, getElementsToDelete } from '../../../
 import { allFilesForPaths } from '../../../src/modules/internal/document/document-domain';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import { uploadToStorage } from '../../../src/database/file-storage';
-import { elIndex, elLoadById, elRawUpdateByQuery } from '../../../src/database/engine';
+import { elIndex, elLoadById, elRawCount, elRawUpdateByQuery, elRefreshIndices } from '../../../src/database/engine';
 import { INDEX_HISTORY, READ_INDEX_HISTORY, READ_INDEX_INTERNAL_OBJECTS, READ_INDEX_STIX_DOMAIN_OBJECTS } from '../../../src/database/utils';
 import { DatabaseError } from '../../../src/config/errors';
 import { deleteFile, loadFile } from '../../../src/database/file-storage';
@@ -555,6 +555,63 @@ describe('Retention Manager tests ', () => {
     expect(updatedRule?.last_execution_date).toBeDefined();
     expect(updatedRule?.last_deleted_count).toBe(0);
     // A run without error clears the previous error
+    expect(updatedRule?.last_error).toBeFalsy();
+    // Cleanup
+    await queryAsAdmin({ query: DELETE_RETENTION_QUERY, variables: { id: rule.id } });
+  });
+  it('should execute processing for history scope on an old-format history entry', async () => {
+    // History entry as written before OpenCTI 5.3.0: lowercase entity type, no event_scope
+    const historyId = generateInternalId();
+    const historyDate = utcDate('2020-01-01T00:00:00.000Z').toDate();
+    await elIndex(INDEX_HISTORY, {
+      internal_id: historyId,
+      standard_id: `history--${historyId}`,
+      base_type: BASE_TYPE_ENTITY,
+      entity_type: 'history',
+      event_type: 'create',
+      created_at: historyDate,
+      updated_at: historyDate,
+      timestamp: historyDate.toISOString(),
+      user_id: ADMIN_USER.id,
+      group_ids: [],
+      organization_ids: [],
+      context_data: { message: 'old-format history entry for retention test' },
+    });
+    const countLegacyEntry = () => elRawCount({ index: READ_INDEX_HISTORY, body: { query: { ids: { values: [historyId] } } } });
+    expect(await countLegacyEntry()).toBe(1);
+    // 5 years: only the old-format entry is older than that
+    const maxRetention = 5 * 365;
+    const before = utcDate().subtract(maxRetention, 'days');
+    const historyElements = await getElementsToDelete(context, 'history', before);
+    expect(historyElements.edges.map((edge: any) => edge.node.id)).toEqual([historyId]);
+    const ruleQuery = await queryAsAdmin({
+      query: CREATE_RETENTION_QUERY,
+      variables: {
+        input: {
+          name: '[Test] History rule old-format entry',
+          max_retention: maxRetention,
+          retention_unit: 'days',
+          scope: 'history',
+          filters: emptyStringFilters,
+          active: false,
+        },
+      },
+    });
+    const rule = ruleQuery.data?.retentionRuleAdd;
+    expect(rule).toBeDefined();
+    await executeProcessing(context, {
+      id: rule.id,
+      name: rule.name,
+      scope: 'history',
+      max_retention: maxRetention,
+      retention_unit: 'days',
+      filters: emptyStringFilters,
+      active: true,
+    } as any);
+    await elRefreshIndices([READ_INDEX_HISTORY]);
+    expect(await countLegacyEntry()).toBe(0);
+    const updatedRule = await elLoadById(testContext, ADMIN_USER, rule.id) as unknown as BasicStoreEntityRetentionRule;
+    expect(updatedRule?.last_deleted_count).toBe(1);
     expect(updatedRule?.last_error).toBeFalsy();
     // Cleanup
     await queryAsAdmin({ query: DELETE_RETENTION_QUERY, variables: { id: rule.id } });

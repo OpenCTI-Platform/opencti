@@ -43,6 +43,10 @@ const configPresetImportWizardQuery = graphql`
         }
       }
       total
+      type_totals {
+        type
+        total
+      }
       processed
       type_counts {
         type
