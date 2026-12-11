@@ -21,9 +21,7 @@ def make_push_handler(
     handler.logger = MagicMock()
     handler.api = MagicMock()
     handler.bundles_global_counter = bundles_global_counter or MagicMock()
-    handler.bundles_processing_time_gauge = (
-        bundles_processing_time_gauge or MagicMock()
-    )
+    handler.bundles_processing_time_gauge = bundles_processing_time_gauge or MagicMock()
     handler.objects_max_refs = 0
     return handler
 
@@ -40,7 +38,10 @@ class TestFinallyBlockNeverOverridesResult:
         gauge = MagicMock()
         gauge.record.side_effect = RuntimeError("telemetry backend unavailable")
         handler = make_push_handler(bundles_processing_time_gauge=gauge)
-        bundle = {"type": "bundle", "objects": [{"type": "malware", "id": "malware--1"}]}
+        bundle = {
+            "type": "bundle",
+            "objects": [{"type": "malware", "id": "malware--1"}],
+        }
         handler.api.stix2.import_bundle_from_json.return_value = ([], [])
 
         result = handler.handle_message(encode_message(bundle))
@@ -58,7 +59,10 @@ class TestFinallyBlockNeverOverridesResult:
         handler.api.stix2.import_bundle_from_json.side_effect = ValueError(
             "Observable is not correctly formatted"
         )
-        bundle = {"type": "bundle", "objects": [{"type": "software", "id": "software--1"}]}
+        bundle = {
+            "type": "bundle",
+            "objects": [{"type": "software", "id": "software--1"}],
+        }
 
         result = handler.handle_message(encode_message(bundle))
 
@@ -68,7 +72,10 @@ class TestFinallyBlockNeverOverridesResult:
 
     def test_telemetry_success_path_unaffected(self):
         handler = make_push_handler()
-        bundle = {"type": "bundle", "objects": [{"type": "malware", "id": "malware--1"}]}
+        bundle = {
+            "type": "bundle",
+            "objects": [{"type": "malware", "id": "malware--1"}],
+        }
         handler.api.stix2.import_bundle_from_json.return_value = (
             [{"id": "malware--1", "type": "malware"}],
             [],
@@ -82,18 +89,47 @@ class TestFinallyBlockNeverOverridesResult:
         handler.logger.error.assert_not_called()
 
 
+def encode_event(content: dict) -> str:
+    content_b64 = base64.b64encode(json.dumps(content).encode("utf-8")).decode("utf-8")
+    return json.dumps({"type": "event", "content": content_b64})
+
+
 class TestGlobalCounter:
-    def test_event_message_counts_imported_items_not_tuple_length(self):
+    def test_event_message_counts_one_bundle(self):
         counter = MagicMock()
         handler = make_push_handler(bundles_global_counter=counter)
         handler.api.stix2.import_bundle.return_value = ([], [])
         content = {"type": "delete", "data": {"id": "malware--1", "type": "malware"}}
-        message = {
-            "type": "event",
-            "content": base64.b64encode(json.dumps(content).encode()).decode(),
-        }
 
-        result = handler.handle_message(json.dumps(message))
+        result = handler.handle_message(encode_event(content))
 
         assert result == "ack"
-        counter.add.assert_called_once_with(0)
+        counter.add.assert_called_once_with(1)
+
+    def test_bundle_message_counts_one_bundle(self):
+        counter = MagicMock()
+        handler = make_push_handler(bundles_global_counter=counter)
+        handler.api.stix2.import_bundle_from_json.return_value = ([], [])
+        bundle = {
+            "type": "bundle",
+            "objects": [{"type": "malware", "id": "malware--1"}],
+        }
+
+        result = handler.handle_message(encode_message(bundle))
+
+        assert result == "ack"
+        counter.add.assert_called_once_with(1)
+
+    def test_failed_message_is_not_counted(self):
+        counter = MagicMock()
+        handler = make_push_handler(bundles_global_counter=counter)
+        handler.api.stix2.import_bundle_from_json.side_effect = ValueError("boom")
+        bundle = {
+            "type": "bundle",
+            "objects": [{"type": "malware", "id": "malware--1"}],
+        }
+
+        result = handler.handle_message(encode_message(bundle))
+
+        assert result == "nack"
+        counter.add.assert_not_called()

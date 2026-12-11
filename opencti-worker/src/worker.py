@@ -215,7 +215,7 @@ class Worker:  # pylint: disable=too-few-public-methods, too-many-instance-attri
             self.meter = provider.get_meter(__name__)
         self.bundles_global_counter = self.meter.create_counter(
             name="opencti_bundles_global_counter",
-            description="number of items imported (rejected items are not counted)",
+            description="number of bundles processed",
         )
         self.bundles_processing_time_gauge = self.meter.create_histogram(
             name="opencti_bundles_processing_time_gauge",
