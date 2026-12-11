@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import * as R from 'ramda';
 import { ADMIN_USER, getAuthUser, getUserIdByEmail, testContext, USER_EDITOR } from '../../utils/testQuery';
-import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { createEntity, createRelation, deleteElementById, storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { fullEntitiesList, fullRelationsList, internalLoadById } from '../../../src/database/middleware-loader';
 import { buildChangeTypeEvent, changeEntityType } from '../../../src/database/change-type';
@@ -52,7 +51,8 @@ import {
 } from '../../../src/schema/stixCoreRelationship';
 import { RELATION_OBJECT } from '../../../src/schema/stixRefRelationship';
 import { deleteTask, findById as findTaskById } from '../../../src/domain/backgroundTask';
-import { fileToReadStream, loadFile } from '../../../src/database/file-storage';
+import { fileToReadStream, loadFile, uploadToStorage } from '../../../src/database/file-storage';
+import { allFilesForPaths } from '../../../src/modules/internal/document/document-domain';
 import { stixCoreObjectImportPush } from '../../../src/domain/stixCoreObject';
 import { ENTITY_HASHED_OBSERVABLE_STIX_FILE } from '../../../src/schema/stixCyberObservable';
 import { taskHandlerGenerator } from '../../../src/manager/taskManager';
@@ -303,6 +303,9 @@ describe('Change of type in place', () => {
     const malware = track(await createEntity(testContext, ADMIN_USER, { name: `CT files ${suffix}`, is_family: true, samples: [sample.internal_id] }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
     const file = fileToReadStream('./tests/data/', 'file-storage-helper-test.txt', `ct-${suffix}.txt`, 'text/plain');
     await stixCoreObjectImportPush(testContext, ADMIN_USER, malware.internal_id, file, { noTriggerImport: true });
+    // Exports aren't listed on the entity: they move too
+    const exportFile = fileToReadStream('./tests/data/', 'file-storage-helper-test.txt', `ct-export-${suffix}.txt`, 'text/plain');
+    await uploadToStorage(testContext, ADMIN_USER, `export/${ENTITY_TYPE_MALWARE}/${malware.internal_id}`, exportFile, {});
     // The user can't see the sample marked TLP:RED: the platform creates the note
     const result = await changeEntityType(testContext, editor, malware.internal_id, { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL });
     // Files follow the type in their path
@@ -310,6 +313,9 @@ describe('Change of type in place', () => {
     const fileId = `import/${ENTITY_TYPE_TOOL}/${malware.internal_id}/ct-${suffix}.txt`;
     expect(tool.x_opencti_files.map((f: any) => f.id)).toEqual([fileId]);
     expect(await loadFile(testContext, ADMIN_USER, fileId)).toBeDefined();
+    const exportFiles = await allFilesForPaths(testContext, ADMIN_USER, [`export/${ENTITY_TYPE_TOOL}/${malware.internal_id}`]);
+    expect(exportFiles.map((f) => f.name)).toEqual([`ct-export-${suffix}.txt`]);
+    expect(await allFilesForPaths(testContext, ADMIN_USER, [`export/${ENTITY_TYPE_MALWARE}/${malware.internal_id}`])).toEqual([]);
     // The note lists the sample (by its hash, its representative value), so it gets the sample's marking on top of the entity's
     const note = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, result.noteId as string);
     track(note);
@@ -396,6 +402,26 @@ describe('Change of type in place', () => {
     expect(again.internal_id).toBe(malware.internal_id);
   });
 
+  it('resumes a replay that stopped once the entity was written', async () => {
+    const malware = track(await createEntity(testContext, ADMIN_USER, { name: `CT replay resume ${suffix}`, is_family: true }, ENTITY_TYPE_MALWARE) as BasicStoreEntity);
+    await createRelation(testContext, ADMIN_USER, { fromId: malware.internal_id, toId: ends.vulnerability.internal_id, relationship_type: RELATION_EXPLOITS });
+    // The first replay stops once the document is written, before the relations are converted
+    const types = { fromType: ENTITY_TYPE_MALWARE, toType: ENTITY_TYPE_TOOL };
+    const stopAfterDocument = async ({ processed }: { processed: number }) => {
+      if (processed > 0) throw new Error('Stopped');
+    };
+    await expect(changeEntityType(testContext, ADMIN_USER, malware.internal_id, types, stopAfterDocument, { withNote: false })).rejects.toThrowError('Stopped');
+    const written = await internalLoadById<any>(testContext, ADMIN_USER, malware.internal_id);
+    expect(written.entity_type).toBe(ENTITY_TYPE_TOOL);
+    const before = await fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, ABSTRACT_STIX_CORE_RELATIONSHIP, { fromId: malware.internal_id });
+    expect(before.map((r) => r.relationship_type)).toEqual([RELATION_EXPLOITS]);
+    // The event replayed again finds the entity changed and converts the relations left
+    const replayed = await stixObjectMerge(testContext, ADMIN_USER, written.standard_id, [malware.standard_id]);
+    expect(replayed.internal_id).toBe(malware.internal_id);
+    const after = await fullRelationsList<BasicStoreRelation>(testContext, ADMIN_USER, ABSTRACT_STIX_CORE_RELATIONSHIP, { fromId: malware.internal_id });
+    expect(after.map((r) => r.relationship_type)).toEqual([RELATION_TARGETS]);
+  });
+
   it('publishes the event left pending by a run that stopped after writing the entity', async () => {
     const malware = await storeLoadByIdWithRefs<any>(testContext, ADMIN_USER, track(await createEntity(testContext, ADMIN_USER, {
       name: `CT pending ${suffix}`,
@@ -411,7 +437,13 @@ describe('Change of type in place', () => {
     const entries = await getClientBase().xrevrange(LIVE_STREAM_NAME, '+', '-', 'COUNT', 50);
     const messages = entries
       // Each field of a stream entry is stored as JSON
-      .map(([, fields]) => R.map((value: string) => JSON.parse(value), Object.fromEntries(R.splitEvery(2, fields)) as Record<string, string>))
+      .map(([, fields]) => {
+        const event: Record<string, any> = {};
+        for (let index = 0; index < fields.length; index += 2) {
+          event[fields[index]] = JSON.parse(fields[index + 1]);
+        }
+        return event;
+      })
       .filter((event) => event.type === 'merge' && event.message === `changes the type of \`CT pending ${suffix}\` from Malware to Tool`);
     expect(messages.length).toBe(2);
   });
@@ -443,5 +475,15 @@ describe('Change of type in place', () => {
     const filters = { mode: 'and', filters: [{ key: ['entity_type'], values: [ENTITY_TYPE_MALWARE] }], filterGroups: [] };
     await expect(createQueryTask(testContext, ADMIN_USER, { actions, filters: JSON.stringify(filters), scope }))
       .rejects.toThrowError('A change of type applies to a single entity, alone in its task');
+    // The generic task mutations refuse it: the changeType mutation creates it
+    const { errors } = await queryAsAdmin({
+      query: gql`
+        mutation ListTaskAdd($input: ListTaskAddInput!) {
+          listTaskAdd(input: $input) { id }
+        }
+      `,
+      variables: { input: { ids: [ends.otherMalware.internal_id], actions: [{ type: 'CHANGE_TYPE', context: { values: [ENTITY_TYPE_TOOL] } }], scope: 'KNOWLEDGE' } },
+    });
+    expect(errors?.[0]?.message).toBe('A change of type is requested with the changeType mutation');
   });
 });
