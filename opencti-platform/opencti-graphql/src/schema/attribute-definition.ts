@@ -28,6 +28,9 @@ export type Checker = (fromType: string, toType: string) => boolean;
 
 export type AttrType = 'string' | 'date' | 'numeric' | 'boolean' | 'object' | 'ref';
 
+// Generic update features offering the attributes of the schema
+export type UpdateUse = 'bulkEdit';
+
 export type MandatoryType = 'internal' | 'external' | 'customizable' | 'no';
 
 export type BasicStoreAttribute = object | string;
@@ -51,6 +54,10 @@ type BasicDefinition = {
   defaultValue?: any;
   /** If attribute can be updated (null = true) */
   update?: boolean;
+  /** Generic update features that do not offer this attribute (null = offered by all of them).
+   * Presentation only, not a permission: whether the attribute can change at all is `update`, enforced on every update.
+   * bulkEdit: the "Update entities" panel of the lists */
+  updateExcludedFrom?: UpdateUse[];
   featureFlag?: string; // if attribute is on feature flag, null by default
   requiredCapabilities?: string[];
 };

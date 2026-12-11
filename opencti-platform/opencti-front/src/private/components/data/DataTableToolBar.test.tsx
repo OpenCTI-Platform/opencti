@@ -111,6 +111,12 @@ describe('DataTableToolBar', () => {
   });
 
   it('offers only the vocabularies of the category of the field to update', async () => {
+    // Severity is offered from the editable attributes of the targeted type, as computed by the backend
+    mocks.fetchQuery.mockImplementation((_query, variables) => ({
+      toPromise: () => Promise.resolve(variables?.entityTypes ? {
+        editableAttributes: [{ name: 'severity', label: 'Severity', type: 'string', format: 'vocabulary', multiple: false, vocabularyCategory: 'case_severity_ov', operations: ['replace'] }],
+      } : {}),
+    }));
     const { user } = testRender(toolbar({
       selectedElements: { 'case-1': { id: 'case-1', entity_type: 'Case-Incident', name: 'case1' } },
     }), { userContext });
@@ -119,13 +125,104 @@ describe('DataTableToolBar', () => {
     await user.click(screen.getByRole('combobox', { name: /Action type/ }));
     await user.click(screen.getByRole('option', { name: 'Replace' }));
     await user.click(screen.getByRole('combobox', { name: /Field/ }));
-    await user.click(screen.getByRole('option', { name: 'Severity' }));
+    await user.click(await screen.findByRole('option', { name: 'Severity' }));
     fireEvent.focus(screen.getByRole('combobox', { name: /Select Value/ }));
 
     const vocabularySearch = mocks.fetchQuery.mock.calls.find(([, variables]) => variables?.orderBy === 'name');
     expect(vocabularySearch?.[1]).toMatchObject({
       filters: { filters: [{ key: ['category'], values: ['case_severity_ov'] }] },
     });
+  });
+
+  it('adds values of a multiple vocabulary attribute, Indicator types, from the schema', async () => {
+    mocks.fetchQuery.mockImplementation((_query, variables) => ({
+      toPromise: () => Promise.resolve(variables?.entityTypes ? {
+        editableAttributes: [{ name: 'indicator_types', label: 'Indicator types', type: 'string', format: 'vocabulary', multiple: true, vocabularyCategory: 'indicator_type_ov', operations: ['add', 'replace', 'remove'] }],
+      } : {}),
+    }));
+    const { user } = testRender(toolbar({
+      selectedElements: { 'indicator-1': { id: 'indicator-1', entity_type: 'Indicator', name: 'indicator1' } },
+    }), { userContext });
+
+    fireEvent.click(toolbarButton('update'));
+    await user.click(screen.getByRole('combobox', { name: /Action type/ }));
+    await user.click(screen.getByRole('option', { name: 'Add' }));
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(await screen.findByRole('option', { name: 'Indicator types' }));
+    fireEvent.focus(screen.getByRole('combobox', { name: /Select Value/ }));
+
+    const vocabularySearch = mocks.fetchQuery.mock.calls.find(([, variables]) => variables?.orderBy === 'name');
+    expect(vocabularySearch?.[1]).toMatchObject({
+      filters: { filters: [{ key: ['category'], values: ['indicator_type_ov'] }] },
+    });
+  });
+
+  it('edits a long text attribute in a multi-line field', async () => {
+    mocks.fetchQuery.mockImplementation((_query, variables) => ({
+      toPromise: () => Promise.resolve(variables?.entityTypes ? {
+        editableAttributes: [{ name: 'content', label: 'Content', type: 'string', format: 'text', multiple: false, vocabularyCategory: null, operations: ['replace'] }],
+      } : {}),
+    }));
+    const { user } = testRender(toolbar(), { userContext });
+
+    fireEvent.click(toolbarButton('update'));
+    await user.click(screen.getByRole('combobox', { name: /Action type/ }));
+    await user.click(screen.getByRole('option', { name: 'Replace' }));
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(await screen.findByRole('option', { name: 'Content' }));
+
+    expect(screen.getByRole('textbox', { name: 'Values' }).tagName).toBe('TEXTAREA');
+  });
+
+  it('sends each value of an attribute holding several free values', async () => {
+    mocks.fetchQuery.mockImplementation((_query, variables) => ({
+      toPromise: () => Promise.resolve(variables?.entityTypes ? {
+        editableAttributes: [{ name: 'goals', label: 'Goals', type: 'string', format: 'short', multiple: true, vocabularyCategory: null, operations: ['add', 'replace', 'remove'] }],
+      } : {}),
+    }));
+    const { user } = testRender(toolbar(), { userContext });
+
+    fireEvent.click(toolbarButton('update'));
+    await user.click(screen.getByRole('combobox', { name: /Action type/ }));
+    await user.click(screen.getByRole('option', { name: 'Add' }));
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(await screen.findByRole('option', { name: 'Goals' }));
+    await user.type(screen.getByRole('combobox', { name: /Values/ }), 'espionage{Enter}profit{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+
+    expect(lastTask()).toMatchObject({
+      display: true,
+      actions: [{ type: 'ADD', context: { field: 'goals', values: ['espionage', 'profit'] } }],
+    });
+  });
+
+  it('keeps the chosen field on an operation change only while the field is offered for it', async () => {
+    mocks.fetchQuery.mockImplementation((_query, variables) => ({
+      toPromise: () => Promise.resolve(variables?.entityTypes ? {
+        editableAttributes: [
+          { name: 'severity', label: 'Severity', type: 'string', format: 'short', multiple: false, vocabularyCategory: null, operations: ['replace'] },
+          { name: 'goals', label: 'Goals', type: 'string', format: 'short', multiple: true, vocabularyCategory: null, operations: ['add', 'replace', 'remove'] },
+        ],
+      } : {}),
+    }));
+    const { user } = testRender(toolbar(), { userContext });
+    const chooseOperation = async (name: string) => {
+      await user.click(screen.getByRole('combobox', { name: /Action type/ }));
+      await user.click(screen.getByRole('option', { name }));
+    };
+
+    fireEvent.click(toolbarButton('update'));
+    await chooseOperation('Replace');
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(await screen.findByRole('option', { name: 'Goals' }));
+    await chooseOperation('Add');
+    expect(screen.getByRole('combobox', { name: /Field/ })).toHaveTextContent('Goals');
+
+    await chooseOperation('Replace');
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(await screen.findByRole('option', { name: 'Severity' }));
+    await chooseOperation('Remove');
+    expect(screen.getByRole('combobox', { name: /Field/ })).not.toHaveTextContent('Severity');
   });
 
   describe('assignees and participants', () => {

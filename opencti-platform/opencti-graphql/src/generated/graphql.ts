@@ -8687,6 +8687,17 @@ export type EditUserContext = {
   name: Scalars['String']['output'];
 };
 
+export type EditableAttribute = {
+  __typename?: 'EditableAttribute';
+  format?: Maybe<Scalars['String']['output']>;
+  label: Scalars['String']['output'];
+  multiple: Scalars['Boolean']['output'];
+  name: Scalars['String']['output'];
+  operations: Array<EditOperation>;
+  type: Scalars['String']['output'];
+  vocabularyCategory?: Maybe<Scalars['String']['output']>;
+};
+
 export type EffectiveConfidenceLevel = {
   __typename?: 'EffectiveConfidenceLevel';
   max_confidence: Scalars['Int']['output'];
@@ -25879,6 +25890,7 @@ export type Query = {
   draftWorkspacesNumber?: Maybe<Number>;
   draftWorkspacesRestricted?: Maybe<DraftWorkspaceConnection>;
   draftWorkspacesTimeSeries?: Maybe<Array<Maybe<TimeSeries>>>;
+  editableAttributes: Array<EditableAttribute>;
   elasticSearchMetrics?: Maybe<ElasticSearchMetrics>;
   emailTemplate?: Maybe<EmailTemplate>;
   emailTemplates?: Maybe<EmailTemplateConnection>;
@@ -27025,6 +27037,12 @@ export type QueryDraftWorkspacesTimeSeriesArgs = {
   operation: StatsOperation;
   search?: InputMaybe<Scalars['String']['input']>;
   startDate: Scalars['DateTime']['input'];
+};
+
+
+export type QueryEditableAttributesArgs = {
+  entityTypes: Array<Scalars['String']['input']>;
+  use: UpdateUse;
 };
 
 
@@ -38418,6 +38436,10 @@ export type UpdateConnectorManagerStatusInput = {
   id: Scalars['ID']['input'];
 };
 
+export enum UpdateUse {
+  BulkEdit = 'BULK_EDIT'
+}
+
 export type Url = BasicObject & StixCoreObject & StixCyberObservable & StixObject & {
   __typename?: 'Url';
   cases?: Maybe<CaseConnection>;
@@ -42510,6 +42532,7 @@ export type ResolversTypes = ResolversObject<{
   EditManagedConnectorInput: EditManagedConnectorInput;
   EditOperation: EditOperation;
   EditUserContext: ResolverTypeWrapper<EditUserContext>;
+  EditableAttribute: ResolverTypeWrapper<EditableAttribute>;
   EffectiveConfidenceLevel: ResolverTypeWrapper<Omit<EffectiveConfidenceLevel, 'overrides' | 'source'> & { overrides: Array<ResolversTypes['EffectiveConfidenceLevelOverride']>, source?: Maybe<ResolversTypes['EffectiveConfidenceLevelSource']> }>;
   EffectiveConfidenceLevelOverride: ResolverTypeWrapper<Omit<EffectiveConfidenceLevelOverride, 'source'> & { source?: Maybe<ResolversTypes['EffectiveConfidenceLevelSource']> }>;
   EffectiveConfidenceLevelSource: ResolverTypeWrapper<Omit<EffectiveConfidenceLevelSource, 'object'> & { object?: Maybe<ResolversTypes['EffectiveConfidenceLevelSourceObject']> }>;
@@ -43316,6 +43339,7 @@ export type ResolversTypes = ResolversObject<{
   UnitSystem: UnitSystem;
   UnknownStixCoreObjectsOrdering: UnknownStixCoreObjectsOrdering;
   UpdateConnectorManagerStatusInput: UpdateConnectorManagerStatusInput;
+  UpdateUse: UpdateUse;
   Upload: ResolverTypeWrapper<Scalars['Upload']['output']>;
   Url: ResolverTypeWrapper<Omit<Url, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversTypes['Connector']>>>, containers?: Maybe<ResolversTypes['ContainerConnection']>, createdBy?: Maybe<ResolversTypes['Identity']>, createdIndicator?: Maybe<ResolversTypes['Indicator']>, creators?: Maybe<Array<ResolversTypes['Creator']>>, editContext?: Maybe<Array<ResolversTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversTypes['FileConnection']>, externalReferences?: Maybe<ResolversTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversTypes['GroupingConnection']>, importFiles?: Maybe<ResolversTypes['FileConnection']>, indicators?: Maybe<ResolversTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversTypes['Work']>>>, notes?: Maybe<ResolversTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversTypes['Label']>>, objectMarking?: Maybe<Array<ResolversTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversTypes['Organization']>>, observedData?: Maybe<ResolversTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversTypes['FileConnection']>, reports?: Maybe<ResolversTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversTypes['Inference']>>> }>;
   UrlAddInput: UrlAddInput;
@@ -43746,6 +43770,7 @@ export type ResolversParentTypes = ResolversObject<{
   EditInput: EditInput;
   EditManagedConnectorInput: EditManagedConnectorInput;
   EditUserContext: EditUserContext;
+  EditableAttribute: EditableAttribute;
   EffectiveConfidenceLevel: Omit<EffectiveConfidenceLevel, 'overrides' | 'source'> & { overrides: Array<ResolversParentTypes['EffectiveConfidenceLevelOverride']>, source?: Maybe<ResolversParentTypes['EffectiveConfidenceLevelSource']> };
   EffectiveConfidenceLevelOverride: Omit<EffectiveConfidenceLevelOverride, 'source'> & { source?: Maybe<ResolversParentTypes['EffectiveConfidenceLevelSource']> };
   EffectiveConfidenceLevelSource: Omit<EffectiveConfidenceLevelSource, 'object'> & { object?: Maybe<ResolversParentTypes['EffectiveConfidenceLevelSourceObject']> };
@@ -47649,6 +47674,16 @@ export type DraftWorkspaceEditResolvers<ContextType = any, ParentType extends Re
 export type EditUserContextResolvers<ContextType = any, ParentType extends ResolversParentTypes['EditUserContext'] = ResolversParentTypes['EditUserContext']> = ResolversObject<{
   focusOn?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type EditableAttributeResolvers<ContextType = any, ParentType extends ResolversParentTypes['EditableAttribute'] = ResolversParentTypes['EditableAttribute']> = ResolversObject<{
+  format?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  multiple?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  operations?: Resolver<Array<ResolversTypes['EditOperation']>, ParentType, ContextType>;
+  type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  vocabularyCategory?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 }>;
 
 export type EffectiveConfidenceLevelResolvers<ContextType = any, ParentType extends ResolversParentTypes['EffectiveConfidenceLevel'] = ResolversParentTypes['EffectiveConfidenceLevel']> = ResolversObject<{
@@ -52998,6 +53033,7 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   draftWorkspacesNumber?: Resolver<Maybe<ResolversTypes['Number']>, ParentType, ContextType, Partial<QueryDraftWorkspacesNumberArgs>>;
   draftWorkspacesRestricted?: Resolver<Maybe<ResolversTypes['DraftWorkspaceConnection']>, ParentType, ContextType, Partial<QueryDraftWorkspacesRestrictedArgs>>;
   draftWorkspacesTimeSeries?: Resolver<Maybe<Array<Maybe<ResolversTypes['TimeSeries']>>>, ParentType, ContextType, RequireFields<QueryDraftWorkspacesTimeSeriesArgs, 'field' | 'interval' | 'operation' | 'startDate'>>;
+  editableAttributes?: Resolver<Array<ResolversTypes['EditableAttribute']>, ParentType, ContextType, RequireFields<QueryEditableAttributesArgs, 'entityTypes' | 'use'>>;
   elasticSearchMetrics?: Resolver<Maybe<ResolversTypes['ElasticSearchMetrics']>, ParentType, ContextType>;
   emailTemplate?: Resolver<Maybe<ResolversTypes['EmailTemplate']>, ParentType, ContextType, RequireFields<QueryEmailTemplateArgs, 'id'>>;
   emailTemplates?: Resolver<Maybe<ResolversTypes['EmailTemplateConnection']>, ParentType, ContextType, Partial<QueryEmailTemplatesArgs>>;
@@ -57585,6 +57621,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   DraftWorkspaceEdge?: DraftWorkspaceEdgeResolvers<ContextType>;
   DraftWorkspaceEdit?: DraftWorkspaceEditResolvers<ContextType>;
   EditUserContext?: EditUserContextResolvers<ContextType>;
+  EditableAttribute?: EditableAttributeResolvers<ContextType>;
   EffectiveConfidenceLevel?: EffectiveConfidenceLevelResolvers<ContextType>;
   EffectiveConfidenceLevelOverride?: EffectiveConfidenceLevelOverrideResolvers<ContextType>;
   EffectiveConfidenceLevelSource?: EffectiveConfidenceLevelSourceResolvers<ContextType>;

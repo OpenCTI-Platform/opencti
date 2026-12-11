@@ -4574,6 +4574,16 @@ type EditUserContext {
   name: String!
 }
 
+type EditableAttribute {
+  format: String
+  label: String!
+  multiple: Boolean!
+  name: String!
+  operations: [EditOperation!]!
+  type: String!
+  vocabularyCategory: String
+}
+
 type EffectiveConfidenceLevel {
   max_confidence: Int!
   overrides: [EffectiveConfidenceLevelOverride!]!
@@ -12217,6 +12227,7 @@ type Query {
   draftWorkspacesNumber(dateAttribute: String, endDate: DateTime, filters: FilterGroup, search: String, startDate: DateTime): Number
   draftWorkspacesRestricted(after: ID, filters: FilterGroup, first: Int, orderBy: DraftWorkspacesOrdering, orderMode: OrderingMode, search: String): DraftWorkspaceConnection
   draftWorkspacesTimeSeries(endDate: DateTime, field: String!, filters: FilterGroup, interval: String!, operation: StatsOperation!, search: String, startDate: DateTime!): [TimeSeries]
+  editableAttributes(entityTypes: [String!]!, use: UpdateUse!): [EditableAttribute!]!
   elasticSearchMetrics: ElasticSearchMetrics
   emailTemplate(id: ID!): EmailTemplate
   emailTemplates(after: ID, filters: FilterGroup, first: Int, orderBy: EmailTemplateOrdering, orderMode: OrderingMode, search: String): EmailTemplateConnection
@@ -17176,6 +17187,10 @@ enum UnknownStixCoreObjectsOrdering {
 
 input UpdateConnectorManagerStatusInput {
   id: ID!
+}
+
+enum UpdateUse {
+  BULK_EDIT
 }
 
 """The `Upload` scalar type represents a file upload."""
