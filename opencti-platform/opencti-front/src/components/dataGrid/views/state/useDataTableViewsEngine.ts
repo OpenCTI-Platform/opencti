@@ -29,7 +29,13 @@ const useDataTableViewsEngine = ({ storageKey, enabled, openView, views, default
   const [store, setStore] = useState<ViewsStorage>(() => (enabled && openView ? openView.stored : {}));
   const storeRef = useRef(store);
   storeRef.current = store;
-  const [activeViewId, setActiveViewId] = useState(initialViewId);
+  const [activeViewId, setActiveViewIdState] = useState(initialViewId);
+  // The open view, as it is now: a callback that waits for the API (a view being created) holds the one of the render that started it.
+  const activeViewRef = useRef(activeViewId);
+  const setActiveViewId = (viewId: string) => {
+    activeViewRef.current = viewId;
+    setActiveViewIdState(viewId);
+  };
   // The working copy belongs to the view to open: nothing to show before it is applied.
   const [isReady, setIsReady] = useState(() => !enabled || !openView || openView.isWorkingCopy);
 
@@ -89,9 +95,9 @@ const useDataTableViewsEngine = ({ storageKey, enabled, openView, views, default
    * yet when it opens, and it would show the default view instead of what the view holds.
    */
   const selectView = (viewId: string, created?: DataTableViewNode) => {
-    if (viewId === activeViewId) return;
+    if (viewId === activeViewRef.current) return;
     const current = storeRef.current;
-    const drafts = { ...current.drafts, [activeViewId]: workingRef.current };
+    const drafts = { ...current.drafts, [activeViewRef.current]: workingRef.current };
     const toShow = created ? viewToState(created) : stateToShow(viewId, drafts);
     delete drafts[viewId];
     updateStore(() => ({ workingViewId: viewId, workingColumns: toShow.columns, drafts }));
@@ -122,7 +128,7 @@ const useDataTableViewsEngine = ({ storageKey, enabled, openView, views, default
   /** The working copy has been saved in a new view: the changes leave the view they were made in, and the new view is open. */
   const moveWorkingToView = (viewId: string) => {
     const drafts = { ...storeRef.current.drafts };
-    delete drafts[activeViewId];
+    delete drafts[activeViewRef.current];
     delete drafts[viewId];
     updateStore(() => ({ workingViewId: viewId, workingColumns: workingRef.current.columns, drafts }));
     setActiveViewId(viewId);
@@ -133,7 +139,7 @@ const useDataTableViewsEngine = ({ storageKey, enabled, openView, views, default
   const forgetView = (viewId: string) => {
     const drafts = { ...storeRef.current.drafts };
     delete drafts[viewId];
-    if (viewId !== activeViewId) {
+    if (viewId !== activeViewRef.current) {
       updateStore((current) => ({ ...current, drafts }));
       return;
     }
@@ -154,6 +160,7 @@ const useDataTableViewsEngine = ({ storageKey, enabled, openView, views, default
     selectView,
     resetView,
     moveWorkingToView,
+    isActiveView: (viewId: string) => activeViewRef.current === viewId,
     forgetView,
   };
 };

@@ -6,7 +6,7 @@ import useGranted, { KNOWLEDGE_KNSHAREDATATABLEVIEWS } from '../../../../utils/h
 import { MESSAGING$ } from '../../../../relay/environment';
 import { useFormatter } from '../../../i18n';
 import { describeViewChanges } from '../model/dataTableViewChanges';
-import { canManageView } from '../model/dataTableViewsUtils';
+import { canManageView, VIEW_NAME_MAX_LENGTH } from '../model/dataTableViewsUtils';
 import useDataTableViewMutations from '../api/useDataTableViewMutations';
 import useDataTableViewsEngine from './useDataTableViewsEngine';
 import type { OpenView } from '../model/dataTableOpenView';
@@ -139,10 +139,13 @@ const useDataTableViewsController = ({
    * changes of the list are kept in a new view with "Save as new view".
    */
   const createViewWith = (name: string, content: ReturnType<typeof getContent>, keepsListChanges: boolean) => {
+    const createdFromViewId = activeViewId;
     mutations.addView(name, content, undefined, (view) => {
       setSuggestedName(undefined);
       addView(view);
-      if (keepsListChanges) engine.moveWorkingToView(view.id);
+      // The changes of the list are the ones of the view the user created from: when another view opened since, they are in its
+      // changes not saved, and the list shows that other view.
+      if (keepsListChanges && engine.isActiveView(createdFromViewId)) engine.moveWorkingToView(view.id);
       else engine.selectView(view.id, view);
       pinAsTab(view.id, [...readableViewIds, view.id], activeViewId);
       setRenamingViewId(view.id);
@@ -160,7 +163,7 @@ const useDataTableViewsController = ({
   const duplicateView = (viewId: string) => {
     const view = views?.find(({ id }) => id === viewId);
     if (!view) return;
-    const name = t_i18n('{name} (copy)', { values: { name: view.name } });
+    const name = t_i18n('{name} (copy)', { values: { name: view.name } }).slice(0, VIEW_NAME_MAX_LENGTH);
     createViewWith(name, stateToViewContent(engine.stateOf(viewId), getDefaultColumns(), isSortable), false);
   };
 

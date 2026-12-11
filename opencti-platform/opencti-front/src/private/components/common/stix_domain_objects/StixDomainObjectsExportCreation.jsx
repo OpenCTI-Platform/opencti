@@ -227,7 +227,7 @@ class StixDomainObjectsExportCreation extends Component {
                       && values.columns === 'view'
                       && (this.props.exportContext?.visible_columns_labels ?? []).length > 0 && (
                       <Typography variant="caption" color="textSecondary" component="p" sx={{ marginTop: 1 }}>
-                        {`${this.props.exportContext.visible_columns_labels.length} ${t('columns, in the displayed order:')} ${this.props.exportContext.visible_columns_labels.join(', ')}. ${t('Choose "All attributes" to export every attribute.')}`}
+                        {`${t('{count} columns, in the displayed order: {columns}.', { values: { count: this.props.exportContext.visible_columns_labels.length, columns: this.props.exportContext.visible_columns_labels.join(', ') } })} ${t('Choose "All attributes" to export every attribute.')}`}
                       </Typography>
                     )}
                     <DialogActions>
