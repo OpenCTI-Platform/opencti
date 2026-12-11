@@ -6,7 +6,7 @@ import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
 import { useTheme } from '@mui/material/styles';
 import { graphql } from 'react-relay';
-import { Spinner, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Separator, Spinner, Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import IconButton from '@common/button/IconButton';
 import { useFormatter } from '../../../../components/i18n';
 import type { Theme } from '../../../../components/Theme';
@@ -34,6 +34,8 @@ export interface ConnectorWorkListWork {
   readonly timestamp?: string | null;
   readonly messages?: ReadonlyArray<ConnectorWorkMessage> | null;
   readonly errors?: ReadonlyArray<ConnectorWorkMessage> | null;
+  // Shown in bold above the timeline, and dated in it when it has a timestamp
+  readonly outcome?: { readonly timestamp?: string | null; readonly message: string };
 }
 
 export interface ConnectorWorkListConnector {
@@ -149,7 +151,8 @@ const ConnectorWorkList = ({
             >
               {works.map((work) => {
                 const isFail = (work.errors ?? []).length > 0;
-                const messages = [...(work.messages ?? []), ...(work.errors ?? [])]
+                const outcomeEntry = work.outcome?.timestamp ? [work.outcome] : [];
+                const messages = [...(work.messages ?? []), ...(work.errors ?? []), ...outcomeEntry]
                   .filter((message) => !!message)
                   .sort((a, b) => (a?.timestamp ?? '').localeCompare(b?.timestamp ?? ''));
 
@@ -243,6 +246,12 @@ const ConnectorWorkList = ({
                         </div>
                       </TooltipTrigger>
                       <TooltipContent style={{ maxWidth: 600 }}>
+                        {work.outcome && (
+                          <>
+                            <Text variant="content-compact-bold">{work.outcome.message}</Text>
+                            <Separator variant="strong" />
+                          </>
+                        )}
                         {messages.length > 0
                           ? messages.map((message, index) => (
                               <div key={`${message?.timestamp}-${index}`}>

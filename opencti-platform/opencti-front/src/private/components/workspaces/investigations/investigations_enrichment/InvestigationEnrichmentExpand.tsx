@@ -8,7 +8,6 @@ import { ObjectToParse } from '../../../../../components/graph/utils/useGraphPar
 import { countExpandOptions, toExpandElements } from './investigation-enrichment.utils';
 import InvestigationEnrichmentExpandEmpty from './InvestigationEnrichmentExpandEmpty';
 import useInvestigationEnrichmentExpand from './useInvestigationEnrichmentExpand';
-import { useGraphContext } from '../../../../../components/graph/GraphContext';
 import useGraphInteractions from '../../../../../components/graph/utils/useGraphInteractions';
 
 interface InvestigationEnrichmentExpandProps {
@@ -31,13 +30,7 @@ const InvestigationEnrichmentExpand = ({
   onBackToGraph,
 }: InvestigationEnrichmentExpandProps) => {
   const { t_i18n } = useFormatter();
-  const { graphData } = useGraphContext();
-  const {
-    setSelectedNodes,
-    setSelectedLinks,
-    setIsExpandOpen,
-    resetFilters,
-  } = useGraphInteractions();
+  const { resetFilters } = useGraphInteractions();
   const {
     graphIds,
     expandWorks,
@@ -94,24 +87,6 @@ const InvestigationEnrichmentExpand = ({
     onBackToGraph?.();
   };
 
-  // The enriched entities still on the graph, the selection the expand of the graph starts from.
-  const sourceIds = works.flatMap((work) => (work.eventSource?.id ? [work.eventSource.id] : []));
-  const sourceNodes = (graphData?.nodes ?? []).filter((node) => sourceIds.includes(node.id));
-  const sourceLinks = (graphData?.links ?? []).filter((link) => sourceIds.includes(link.id));
-
-  /**
-   * Opens the expand of the graph on the enriched entities, to look for data
-   * related to them that the enrichments did not create or update. The works
-   * are marked as reviewed only if that expand is submitted, not cancelled.
-   */
-  const openGraphExpand = () => {
-    setSelectedNodes(sourceNodes);
-    setSelectedLinks(sourceLinks);
-    onClose();
-    onBackToGraph?.();
-    setIsExpandOpen(true, () => onDismiss(workIds));
-  };
-
   return (
     <Dialog
       open={works.length > 0}
@@ -129,8 +104,6 @@ const InvestigationEnrichmentExpand = ({
           <InvestigationEnrichmentExpandEmpty
             onClose={onClose}
             onDismiss={() => onDismiss(workIds)}
-            // The expand of the graph needs an enriched entity to start from.
-            onOpenGraphExpand={sourceNodes.length > 0 || sourceLinks.length > 0 ? openGraphExpand : undefined}
             canEdit={canEdit}
           />
         ) : (

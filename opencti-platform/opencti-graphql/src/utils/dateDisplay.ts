@@ -10,7 +10,7 @@ const checkSingleValue = (input: EditInput | undefined, allowedValues: string[],
 };
 
 /**
- * Rejects a date or time format the tables cannot display, for the platform settings or a user.
+ * Rejects a date or time format the platform cannot display, for the platform settings or a user.
  */
 export const checkDateDisplayInput = (inputs: EditInput[], dateFormatKey: string, timeFormatKey: string) => {
   for (const input of inputs) {
