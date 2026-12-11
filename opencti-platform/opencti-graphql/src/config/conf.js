@@ -647,10 +647,6 @@ export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
 
-// XTM counterparts: the XTM emblem, its surface and the list-row marks, and every counterpart call to another product
-// (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
-export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
-
 // Merge entities of different types of the same group and change an entity's type in place
 // (use isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG) to check activation)
 export const CROSS_TYPE_MERGE_FEATURE_FLAG = 'CROSS_TYPE_MERGE';
