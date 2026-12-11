@@ -151,6 +151,35 @@ describe('DataTableToolBar', () => {
     expect(screen.getByRole('textbox', { name: 'Values' }).tagName).toBe('TEXTAREA');
   });
 
+  it('keeps the chosen field on an operation change only while the field is offered for it', async () => {
+    mocks.fetchQuery.mockImplementation((_query, variables) => ({
+      toPromise: () => Promise.resolve(variables?.entityTypes ? {
+        editableAttributes: [
+          { name: 'severity', label: 'Severity', type: 'string', format: 'short', multiple: false, vocabularyCategory: null, operations: ['replace'] },
+          { name: 'goals', label: 'Goals', type: 'string', format: 'short', multiple: true, vocabularyCategory: null, operations: ['add', 'replace', 'remove'] },
+        ],
+      } : {}),
+    }));
+    const { user } = testRender(toolbar(), { userContext });
+    const chooseOperation = async (name: string) => {
+      await user.click(screen.getByRole('combobox', { name: /Action type/ }));
+      await user.click(screen.getByRole('option', { name }));
+    };
+
+    fireEvent.click(toolbarButton('update'));
+    await chooseOperation('Replace');
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(await screen.findByRole('option', { name: 'Goals' }));
+    await chooseOperation('Add');
+    expect(screen.getByRole('combobox', { name: /Field/ })).toHaveTextContent('Goals');
+
+    await chooseOperation('Replace');
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(await screen.findByRole('option', { name: 'Severity' }));
+    await chooseOperation('Remove');
+    expect(screen.getByRole('combobox', { name: /Field/ })).not.toHaveTextContent('Severity');
+  });
+
   describe('assignees and participants', () => {
     const incidents = {
       'incident-1': { id: 'incident-1', entity_type: 'Incident', name: 'incident1' },

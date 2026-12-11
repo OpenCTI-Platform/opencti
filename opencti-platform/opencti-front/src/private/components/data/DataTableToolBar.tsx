@@ -761,6 +761,13 @@ const DataTableToolBar = ({
     handleOpenTask();
   };
 
+  // The chosen field and values are kept while the field is still offered for the new operation
+  const handleChangeActionType = (i: number, value: string, offeredFields: string[]) => {
+    updateActionInput(i, (actionInput) => (actionInput.field && !offeredFields.includes(actionInput.field)
+      ? { ...actionInput, type: value, field: undefined, fieldType: undefined, isVocabulary: undefined, values: [] }
+      : { ...actionInput, type: value }));
+  };
+
   // schemaAttribute: the attribute when the field is offered from the schema, not by hand
   const handleChangeActionInput = (i: number, key: 'type' | 'field', value: string, schemaAttribute?: EditableAttribute) => {
     updateActionInput(i, (currentActionInput) => {
@@ -1263,17 +1270,17 @@ const DataTableToolBar = ({
     updateActionInput(i, (actionInput) => ({ ...actionInput, values: isInvalidDate ? [] : [newValue] }));
   };
 
-  const renderFieldOptions = (
-    i: number,
+  // The fields offered for an operation
+  const getFieldOptions = (
+    operation: string | undefined,
     selectedTypes: string[],
     entityTypeFilterValues: string[],
     isAdmin: boolean,
     customFieldDefinitionsOfTypes: typeof customFieldDefinitions = [],
     bulkEditableAttributes: EditableAttribute[] = [],
     isRemoveForbidden: (field: string) => boolean = () => false,
-  ) => {
+  ): FieldOption[] => {
     const isUserDatatable = taskScope === 'USER';
-    const disabled = actionsInputs[i]?.type == null || actionsInputs[i]?.type === '';
     const checkTypes = (typesList: string[]) => selectedTypes.every((selectedType) => typesList.includes(selectedType))
       && entityTypeFilterValues.every((entityType) => typesList.includes(entityType));
     const hasTemporalRangeField = entityTypeFilterValues.some((entityType) => typesWithTemporalRange.includes(entityType))
@@ -1283,13 +1290,13 @@ const DataTableToolBar = ({
 
     let options: FieldOption[] = [];
     if (isUserDatatable) {
-      if (['ADD', 'REMOVE'].includes(actionsInputs[i]?.type ?? '')) {
+      if (['ADD', 'REMOVE'].includes(operation ?? '')) {
         options = [
           { label: t_i18n('Organizations'), value: 'organizations' },
           { label: t_i18n('Groups'), value: 'groups' },
         ];
       }
-      if (actionsInputs[i]?.type === 'REPLACE') {
+      if (operation === 'REPLACE') {
         options = [
           ...options,
           { label: t_i18n('Account status'), value: 'account_status' },
@@ -1304,35 +1311,35 @@ const DataTableToolBar = ({
         { label: t_i18n('Labels'), value: 'object-label' },
         hasAssigneeAndParticipant && { label: t_i18n('Assignees'), value: 'object-assignee' },
         hasAssigneeAndParticipant && { label: t_i18n('Participant'), value: 'object-participant' },
-        ((actionsInputs[i]?.type === 'ADD' && isAdmin) || (actionsInputs[i]?.type === 'REPLACE' && isAdmin)) && {
+        ((operation === 'ADD' && isAdmin) || (operation === 'REPLACE' && isAdmin)) && {
           label: t_i18n('Creator'),
           value: 'creator_id',
         },
-        (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REMOVE') && {
+        (operation === 'ADD' || operation === 'REMOVE') && {
           label: t_i18n('External references'),
           value: 'external-reference',
         },
-        checkTypes(typesWithKillChains) && (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REPLACE' || actionsInputs[i]?.type === 'REMOVE') && {
+        checkTypes(typesWithKillChains) && (operation === 'ADD' || operation === 'REPLACE' || operation === 'REMOVE') && {
           label: t_i18n('Kill chains'),
           value: 'killChainPhases',
         },
-        checkTypes(typesWithIndicatorTypes) && (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REPLACE' || actionsInputs[i]?.type === 'REMOVE') && {
+        checkTypes(typesWithIndicatorTypes) && (operation === 'ADD' || operation === 'REPLACE' || operation === 'REMOVE') && {
           label: t_i18n('Indicator types'),
           value: 'indicator_type_ov',
         },
-        checkTypes(typesWithPlatforms) && (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REPLACE' || actionsInputs[i]?.type === 'REMOVE') && {
+        checkTypes(typesWithPlatforms) && (operation === 'ADD' || operation === 'REPLACE' || operation === 'REMOVE') && {
           label: t_i18n('Platforms'),
           value: 'platforms_ov',
         },
-        hasTemporalRangeField && (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REPLACE' || actionsInputs[i]?.type === 'REMOVE') && {
+        hasTemporalRangeField && (operation === 'ADD' || operation === 'REPLACE' || operation === 'REMOVE') && {
           label: t_i18n('Start time'),
           value: 'start_time',
         },
-        hasTemporalRangeField && (actionsInputs[i]?.type === 'ADD' || actionsInputs[i]?.type === 'REPLACE' || actionsInputs[i]?.type === 'REMOVE') && {
+        hasTemporalRangeField && (operation === 'ADD' || operation === 'REPLACE' || operation === 'REMOVE') && {
           label: t_i18n('Stop time'),
           value: 'stop_time',
         },
-        ...(actionsInputs[i]?.type === 'REPLACE' ? [
+        ...(operation === 'REPLACE' ? [
           { label: t_i18n('Author'), value: 'created-by' },
           { label: t_i18n('Description'), value: 'description' },
           selectedTypes.length === 1 && !typesWithoutStatus.includes(selectedTypes[0]) && directStatusAllowed && {
@@ -1348,18 +1355,40 @@ const DataTableToolBar = ({
       options = candidateOptions.filter((option): option is FieldOption => Boolean(option));
       // As other attributes, a single value custom field is set by replace, a multi_select also accepts add
       const customFieldOptions = customFieldDefinitionsOfTypes
-        .filter((d) => actionsInputs[i]?.type !== 'ADD' || d.field_type === 'multi_select')
-        .filter((d) => actionsInputs[i]?.type !== 'REMOVE' || !isRemoveForbidden(d.name))
+        .filter((d) => operation !== 'ADD' || d.field_type === 'multi_select')
+        .filter((d) => operation !== 'REMOVE' || !isRemoveForbidden(d.name))
         .map((d) => ({ label: d.label, value: d.name }));
       // The other attributes come from the schema, offered for the operations the backend allows on them
       const offeredFields = options.map((o) => o.value);
       const schemaAttributeOptions = bulkEditableAttributes
         .filter((a) => !offeredFields.includes(a.name) && !handledSchemaAttributes.includes(a.name))
-        .filter((a) => a.operations.some((operation) => operation.toUpperCase() === actionsInputs[i]?.type))
+        .filter((a) => a.operations.some((allowed) => allowed.toUpperCase() === operation))
         .map((a) => ({ label: t_i18n(a.label ?? a.name), value: a.name }));
       options = [...options, ...customFieldOptions, ...schemaAttributeOptions];
     }
 
+    return options;
+  };
+
+  const renderFieldOptions = (
+    i: number,
+    selectedTypes: string[],
+    entityTypeFilterValues: string[],
+    isAdmin: boolean,
+    customFieldDefinitionsOfTypes: typeof customFieldDefinitions = [],
+    bulkEditableAttributes: EditableAttribute[] = [],
+    isRemoveForbidden: (field: string) => boolean = () => false,
+  ) => {
+    const disabled = actionsInputs[i]?.type == null || actionsInputs[i]?.type === '';
+    const options = getFieldOptions(
+      actionsInputs[i]?.type,
+      selectedTypes,
+      entityTypeFilterValues,
+      isAdmin,
+      customFieldDefinitionsOfTypes,
+      bulkEditableAttributes,
+      isRemoveForbidden,
+    );
     const sortedOptions = options.sort((a, b) => a.label.localeCompare(b.label));
 
     return (
@@ -2698,7 +2727,19 @@ const DataTableToolBar = ({
                   <FormControl sx={{ width: '100%' }}>
                     <Select
                       value={actionsInputs[i]?.type ?? ''}
-                      onValueChange={(value) => handleChangeActionInput(i, 'type', value)}
+                      onValueChange={(value) => handleChangeActionType(
+                        i,
+                        value,
+                        getFieldOptions(
+                          value,
+                          selectedTypes,
+                          entityTypeFilterValues,
+                          isAdmin,
+                          customFieldDefinitionsOfTypes,
+                          bulkEditableAttributes,
+                          isRemoveForbidden,
+                        ).map((o) => o.value),
+                      )}
                     >
                       <SelectLabel>{t_i18n('Action type')}</SelectLabel>
                       <SelectTrigger className="w-full">
