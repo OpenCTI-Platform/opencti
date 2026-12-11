@@ -17,7 +17,7 @@ import Dialog from '@common/dialog/Dialog';
 import Tag from '@common/tag/Tag';
 import PlaybookEdition from '@components/data/playbooks/PlaybookEdition';
 import { CheckCircleOutlined, ErrorOutlined, ExpandLessOutlined, ExpandMoreOutlined, FilterAltOffOutlined, ManageHistoryOutlined } from '@mui/icons-material';
-import IconButton from '@mui/material/IconButton';
+import IconButton from '@common/button/IconButton';
 import { Stack } from '@mui/material';
 import Badge from '@mui/material/Badge';
 import Collapse from '@mui/material/Collapse';
@@ -211,18 +211,17 @@ const PlaybookHeaderComponent = ({
             </Stack>
           </ToggleButton>
         </ToggleButtonGroup>
-        <Tooltip title={t_i18n('Open skipped events')}>
-          <IconButton
-            size="small"
-            aria-label={t_i18n('Open skipped events')}
-            data-testid="playbook-skipped-events-button"
-            onClick={() => setOpenSkippedEvents(true)}
-          >
-            <Badge badgeContent={(playbook.skipped_events ?? []).length} color="warning" max={50}>
-              <FilterAltOffOutlined fontSize="small" color="primary" />
-            </Badge>
-          </IconButton>
-        </Tooltip>
+        <IconButton
+          size="small"
+          tooltip={t_i18n('Open skipped events')}
+          aria-label={t_i18n('Open skipped events')}
+          data-testid="playbook-skipped-events-button"
+          onClick={() => setOpenSkippedEvents(true)}
+        >
+          <Badge badgeContent={(playbook.skipped_events ?? []).length} color="warning" max={50}>
+            <FilterAltOffOutlined fontSize="small" color="primary" />
+          </Badge>
+        </IconButton>
         <PlaybookPopover
           playbookId={playbook.id}
           running={!!playbook.playbook_running}
