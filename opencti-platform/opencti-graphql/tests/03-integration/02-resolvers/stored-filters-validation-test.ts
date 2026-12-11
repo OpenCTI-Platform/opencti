@@ -177,8 +177,26 @@ describe('Stored filters validation', () => {
       feed_types: ['Report'],
       feed_attributes: [{ attribute: 'value', mappings: [{ type: 'Report', attribute: 'name' }] }],
     };
+    const EDIT = gql`
+      mutation FeedEdit($id: ID!, $input: FeedAddInput!) {
+        feedEdit(id: $id, input: $input) { id filters }
+      }
+    `;
+    const DELETE = gql`
+      mutation FeedDelete($id: ID!) {
+        feedDelete(id: $id)
+      }
+    `;
     it('rejects a non-filterable attribute in stored filters', async () => {
       await queryAsAdminWithError({ query: ADD, variables: { input: { ...baseInput, filters: badFilters } } }, NOT_FILTERABLE_MESSAGE);
+    });
+    it('rejects a non-filterable attribute when editing stored filters', async () => {
+      const created = await queryAsAdminWithSuccess({ query: ADD, variables: { input: { ...baseInput, filters: goodFilters } } });
+      const id = created.data?.feedAdd.id;
+      await queryAsAdminWithError({ query: EDIT, variables: { id, input: { ...baseInput, filters: badFilters } } }, NOT_FILTERABLE_MESSAGE);
+      const edited = await queryAsAdminWithSuccess({ query: EDIT, variables: { id, input: { ...baseInput, filters: filtersOn('entity_type', ['Malware']) } } });
+      expect(edited.data?.feedEdit.filters).toBe(filtersOn('entity_type', ['Malware']));
+      await queryAsAdmin({ query: DELETE, variables: { id } });
     });
   });
 
