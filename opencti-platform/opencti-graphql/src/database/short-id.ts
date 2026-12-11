@@ -27,7 +27,7 @@ export const isShortIdNumberedType = (type: string) => SHORT_ID_PREFIXES[type] !
 
 // Highest sequence stored for each numbered type, live and in the trash: a restored entity keeps its short ID,
 // so a number of the trash must never be given again.
-const elMaxShortIdSequences = async (context: AuthContext, types: string[]): Promise<Record<string, number>> => {
+export const elMaxShortIdSequences = async (context: AuthContext, types: string[]): Promise<Record<string, number>> => {
   const query = {
     index: [READ_INDEX_STIX_DOMAIN_OBJECTS, READ_INDEX_DELETED_OBJECTS],
     body: {

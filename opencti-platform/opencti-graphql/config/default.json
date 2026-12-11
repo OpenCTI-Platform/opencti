@@ -394,6 +394,12 @@
     "lock_key": "retention_manager_lock",
     "interval": 30000
   },
+  "short_id_backfill_manager": {
+    "enabled": true,
+    "lock_key": "short_id_backfill_manager_lock",
+    "interval": 60000,
+    "batch_size": 1000
+  },
   "session_presence_manager": {
     "enabled": true,
     "lock_key": "session_presence_manager_lock",

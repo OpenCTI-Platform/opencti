@@ -1677,4 +1677,39 @@ export const redisSequenceRaiseTo = async (name: string, floor: number, client =
   assertSequenceInteger(floor, 'floor');
   return await evalSequenceScript(client, SEQUENCE_RAISE_TO_SCRIPT, name, floor) as number;
 };
+
+// short_id_backfill:${prefix} => JSON state of the short ID backfill of one numbered type: the blocks of values
+// reserved for the entities created before the feature, not given yet. Kept without expiration until the backfill ends.
+export interface ShortIdBackfillState {
+  blocks: { first: number; last: number }[];
+}
+const shortIdBackfillKey = (prefix: string) => `short_id_backfill:${prefix}`;
+export const redisGetShortIdBackfill = async (prefix: string, client = getClientBase()): Promise<ShortIdBackfillState | null> => {
+  const value = await client.get(shortIdBackfillKey(prefix));
+  if (!value) {
+    return null;
+  }
+  try {
+    const state = JSON.parse(value);
+    if (Array.isArray(state?.blocks)) {
+      return state;
+    }
+  } catch {
+    // Unreadable: handled as no state below
+  }
+  // No usable state: its values are not given (gaps), the remaining entities get new ones
+  logApp.warn('[REDIS] Short ID backfill state is unreadable, it is ignored', { prefix });
+  return null;
+};
+// onlyIfAbsent: never replace a state written by another node (SET NX). Returns false when not written.
+export const redisSetShortIdBackfill = async (prefix: string, state: ShortIdBackfillState, opts: { onlyIfAbsent?: boolean } = {}, client = getClientBase()) => {
+  const value = JSON.stringify(state);
+  const result = opts.onlyIfAbsent
+    ? await client.set(shortIdBackfillKey(prefix), value, 'NX')
+    : await client.set(shortIdBackfillKey(prefix), value);
+  return result === 'OK';
+};
+export const redisDeleteShortIdBackfill = async (prefix: string, client = getClientBase()) => {
+  await client.del(shortIdBackfillKey(prefix));
+};
 // endregion - sequence
