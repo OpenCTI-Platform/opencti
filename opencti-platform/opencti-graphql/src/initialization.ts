@@ -17,6 +17,7 @@ import { initManagerConfigurations } from './modules/managerConfiguration/manage
 import { initializeData, patchPlatformId } from './database/data-initialization';
 import { initExclusionListCache } from './database/exclusionListCache';
 import { initShortIdSequences } from './database/short-id';
+import { initShortIdBackfill } from './database/short-id-backfill';
 import { initFintelTemplates } from './modules/fintelTemplate/fintelTemplate-domain';
 import { initLockedUserEmailTemplate } from './modules/emailTemplate/emailTemplate-domain';
 import { lockResources } from './lock/master-lock';
@@ -177,6 +178,7 @@ const platformInit = async (withMarkings = true) => {
     await initExclusionListCache();
     if (isFeatureEnabled(CASE_NUMBERING_FEATURE_FLAG)) {
       await initShortIdSequences(context);
+      await initShortIdBackfill(context);
     }
 
     // Authentication
