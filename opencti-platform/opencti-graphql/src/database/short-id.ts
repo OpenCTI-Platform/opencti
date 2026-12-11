@@ -10,7 +10,11 @@ import { ENTITY_TYPE_CONTAINER_TASK } from '../modules/task/task-types';
 import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INCIDENT } from '../schema/stixDomainObject';
 import { xOpenctiShortId, xOpenctiShortIdSequence } from '../schema/attribute-definition';
 import { SYSTEM_USER } from '../utils/access';
-import type { AuthContext } from '../types/user';
+import type { AuthContext, AuthUser } from '../types/user';
+import { topEntitiesList } from './middleware-loader';
+import { addFilter } from '../utils/filtering/filtering-utils';
+import { OrderingMode } from '../generated/graphql';
+import type { BasicStoreEntity } from '../types/store';
 
 // Prefix of the short ID of each numbered type (IR-42). Each prefix is also the name of its Redis counter.
 export const SHORT_ID_PREFIXES: Record<string, string> = {
@@ -24,6 +28,42 @@ export const SHORT_ID_PREFIXES: Record<string, string> = {
 };
 
 export const isShortIdNumberedType = (type: string) => SHORT_ID_PREFIXES[type] !== undefined;
+
+const SHORT_ID_TYPES_BY_PREFIX = new Map(Object.entries(SHORT_ID_PREFIXES).map(([type, prefix]) => [prefix, type]));
+const SHORT_ID_PATTERN = /^([A-Za-z]+)-(\d+)$/;
+
+// Most entities one short ID lookup returns: a duplicate is rare and repaired later, the oldest keeps the short ID
+const SHORT_ID_LOOKUP_MAX = 50;
+
+// The numbered type and the canonical form of a short ID (ir-042 gives Case-Incident and IR-42), null if it names no numbered type
+export const parseShortId = (shortId: string): { type: string; shortId: string } | null => {
+  const match = SHORT_ID_PATTERN.exec(shortId.trim());
+  if (!match) {
+    return null;
+  }
+  const prefix = match[1].toUpperCase();
+  const type = SHORT_ID_TYPES_BY_PREFIX.get(prefix);
+  const sequence = Number.parseInt(match[2], 10);
+  if (!type || !Number.isSafeInteger(sequence) || sequence < 1) {
+    return null;
+  }
+  return { type, shortId: `${prefix}-${sequence}` };
+};
+
+// Every entity the user can access with this short ID, oldest first. Never a single entity: a short ID is not unique
+// (rare duplicates are accepted and repaired later), so it must never go through loadEntity / storeLoadById.
+export const findEntitiesByShortId = async (context: AuthContext, user: AuthUser, shortId: string): Promise<BasicStoreEntity[]> => {
+  const parsed = parseShortId(shortId);
+  if (!parsed) {
+    return [];
+  }
+  return topEntitiesList<BasicStoreEntity>(context, user, [parsed.type], {
+    filters: addFilter(undefined, xOpenctiShortId.name, parsed.shortId),
+    orderBy: 'created_at',
+    orderMode: OrderingMode.Asc,
+    first: SHORT_ID_LOOKUP_MAX,
+  });
+};
 
 // Highest sequence stored for each numbered type, live and in the trash: a restored entity keeps its short ID,
 // so a number of the trash must never be given again.

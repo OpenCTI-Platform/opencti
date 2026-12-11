@@ -14661,6 +14661,7 @@ type Query {
     filters: FilterGroup
     search: String
   ): StixDomainObjectConnection @auth(for: [KNOWLEDGE])
+  stixDomainObjectsByShortId(shortId: String!): [StixDomainObject!]! @auth(for: [KNOWLEDGE]) @ff(flags: ["CASE_NUMBERING"])
   stixDomainObjectsExportFiles(first: Int, exportContext: ExportContext!): FileConnection @auth(for: [KNOWLEDGE_KNGETEXPORT])
   stixDomainObjectsTimeSeries(
     authorId: String
