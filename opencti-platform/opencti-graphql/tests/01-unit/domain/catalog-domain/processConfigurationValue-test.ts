@@ -105,6 +105,16 @@ describe('processConfigurationValue', () => {
     expect(result).toBe('value1,value2,value3');
   });
 
+  it('should normalize JSON array strings to comma-separated strings', () => {
+    const propSchema = { type: 'array' };
+
+    expect(processConfigurationValue('["X509-Certificate"]', propSchema, 'array_field')).toBe('X509-Certificate');
+    expect(processConfigurationValue('["value1", "value2", "value3"]', propSchema, 'array_field')).toBe('value1,value2,value3');
+    expect(processConfigurationValue('  [" a ", " b "]  ', propSchema, 'array_field')).toBe('a,b');
+    expect(processConfigurationValue('[]', propSchema, 'array_field')).toBe('');
+    expect(processConfigurationValue('[invalid json', propSchema, 'array_field')).toBe('[invalid json');
+  });
+
   it('should handle string values as default', () => {
     const propSchema = { type: 'string' };
 
