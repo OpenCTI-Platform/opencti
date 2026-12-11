@@ -6,6 +6,8 @@
 //   node scripts/code-quality/metrics.mjs --json            JSON
 //   node scripts/code-quality/metrics.mjs --teams-card      Teams Adaptive Card payload
 //   node scripts/code-quality/metrics.mjs --offline         skip Codecov
+//   node scripts/code-quality/metrics.mjs --ts-candidates   next JS files to convert to TypeScript
+//                                                           (--limit=N, default 10; --json)
 //   node scripts/code-quality/metrics.mjs --run-depcruise   recount cycles with dependency-cruiser
 //                                                           (needs `yarn install` in both packages)
 //
@@ -14,7 +16,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 
 const BACKEND_SRC = 'opencti-platform/opencti-graphql/src/';
 const FRONTEND_SRC = 'opencti-platform/opencti-front/src/';
@@ -34,6 +36,72 @@ const isTest = (path) => /(\.test\.|\.spec\.|\/tests?\/|\/__tests__\/)/.test(pat
 
 const trackedFiles = git('ls-files', '-z').split('\0').filter(Boolean);
 const sizeOf = (path) => statSync(join(root, path)).size;
+
+// TypeScript migration: which JS files to convert next.
+// A candidate imports no other JS file of its package, so converting it gets real types from its
+// imports. Candidates are ranked by how many files import them plus how often they changed in the
+// last 12 months: converting them improves the most code that is actually being worked on.
+const tsCandidates = (limit) => {
+  const tracked = new Set(trackedFiles);
+  const commits = {};
+  for (const path of git('log', '--since=12 months ago', '--name-only', '--format=').split('\n')) {
+    if (path) commits[path] = (commits[path] ?? 0) + 1;
+  }
+  const importPattern = /(?:import|export)[^'"`;]*?from\s*['"]([^'"]+)['"]|import\(\s*['"]([^'"]+)['"]\s*\)|require\(\s*['"]([^'"]+)['"]\s*\)/g;
+  const resolveImport = (packageDir, from, specifier) => {
+    let base;
+    if (specifier.startsWith('.')) base = join(dirname(from), specifier);
+    else if (specifier.startsWith('src/')) base = join(packageDir, specifier);
+    else return null; // a package from node_modules
+    const stem = base.replace(/\.(js|jsx|ts|tsx)$/, '');
+    const options = ['', '.ts', '.tsx', '.js', '.jsx', '/index.ts', '/index.tsx', '/index.js', '/index.jsx'];
+    return [base, ...options.map((ext) => stem + ext)].find((p) => tracked.has(p)) ?? null;
+  };
+  return Object.entries({ backend: BACKEND_SRC, frontend: FRONTEND_SRC }).map(([side, src]) => {
+    const packageDir = src.replace(/src\/$/, '');
+    const sources = trackedFiles.filter((p) => p.startsWith(src) && isSource(p) && !isGenerated(p));
+    const importsOf = new Map();
+    const importers = new Map();
+    for (const path of sources) {
+      const content = readFileSync(join(root, path), 'utf8');
+      const targets = new Set([...content.matchAll(importPattern)]
+        .map((m) => resolveImport(packageDir, path, m[1] ?? m[2] ?? m[3]))
+        .filter((target) => target && target !== path));
+      importsOf.set(path, targets);
+      for (const target of targets) importers.set(target, (importers.get(target) ?? 0) + 1);
+    }
+    const jsFiles = sources.filter(isJs);
+    const candidates = jsFiles
+      .filter((path) => ![...importsOf.get(path)].some(isJs))
+      .map((path) => ({
+        path: path.slice(src.length),
+        importers: importers.get(path) ?? 0,
+        commits: commits[path] ?? 0,
+        lines: readFileSync(join(root, path), 'utf8').split('\n').length,
+      }))
+      .sort((a, b) => (b.importers + b.commits) - (a.importers + a.commits) || a.path.localeCompare(b.path));
+    return { side, jsFiles: jsFiles.length, candidates: candidates.length, next: candidates.slice(0, limit) };
+  });
+};
+
+if (args.has('--ts-candidates')) {
+  const limitArg = process.argv.find((a) => a.startsWith('--limit='));
+  const limit = limitArg ? Number(limitArg.slice('--limit='.length)) : 10;
+  const result = tsCandidates(limit);
+  if (args.has('--json')) {
+    console.log(JSON.stringify(result, null, 2));
+  } else {
+    for (const { side, jsFiles, candidates, next } of result) {
+      console.log(`${side}: ${candidates} of ${jsFiles} JS files import no other JS file. Next ${next.length}:`);
+      console.log('');
+      console.log('| File | Imported by | Commits (12 months) | Lines |');
+      console.log('| --- | --- | --- | --- |');
+      for (const c of next) console.log(`| \`${c.path}\` | ${c.importers} | ${c.commits} | ${c.lines} |`);
+      console.log('');
+    }
+  }
+  process.exit(0);
+}
 
 // Modularity: share of backend source (non-generated) living under src/modules/.
 const backendSources = trackedFiles.filter((p) => p.startsWith(BACKEND_SRC) && isSource(p) && !isGenerated(p));
