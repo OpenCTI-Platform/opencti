@@ -80,6 +80,8 @@ const configPresetImportResultsKey = (userId: string, startedAt: string) => conf
 // The results that need a look (failed, skipped for a reason), and the counts by type and outcome: what a screen shows of a run of any size
 const configPresetImportProblemsKey = (userId: string, startedAt: string, type: string) => configPresetImportRunKey(userId, startedAt, `problems_${type}`);
 const configPresetImportCountsKey = (userId: string, startedAt: string) => configPresetImportRunKey(userId, startedAt, 'counts');
+const configPresetImportLegacyProblemsKey = (userId: string, startedAt: string) => configPresetImportRunKey(userId, startedAt, 'problems');
+export const CONFIG_PRESET_IMPORT_LEGACY_PROBLEMS_LIMIT = 100;
 
 // A batch of results, in their order, in one transaction. counter: the field of the counts hash a result is counted in; problemType: the
 // result is also kept in the list of the problems of its type, which keeps its first problemsLimit only
@@ -125,9 +127,9 @@ const parseConfigPresetImportResults = (userId: string, raws: string[]): object[
 };
 
 const typesOfCounters = (fields: string[]) => [...new Set(fields.map((field) => field.split('|')[0]))];
+const countsProblems = (fields: string[]) => fields.some((field) => ['failed', 'skipped'].includes(field.split('|')[1]));
 
 // What a screen shows of a run, whatever its number of results: how many, the counts, the first problems of each type, the last results
-// Legacy sessions before per-type tracking store all problems in a single global list; read that list as a fallback if no per-type lists exist
 export const redisReadConfigPresetImportProgress = async (userId: string, startedAt: string, problemsLimit: number, recentLimit: number) => {
   const answers = await getClientBase().multi()
     .llen(configPresetImportResultsKey(userId, startedAt))
@@ -142,15 +144,9 @@ export const redisReadConfigPresetImportProgress = async (userId: string, starte
     types.forEach((type) => tx.lrange(configPresetImportProblemsKey(userId, startedAt, type), 0, problemsLimit - 1));
     (await tx.exec() ?? []).forEach(([, answer]) => problems.push(...(answer as string[] ?? [])));
   }
-  // Legacy fallback: sessions from before per-type tracking store problems in a global list; use it if no per-type lists are found
-  if (problems.length === 0) {
-    const legacyKey = configPresetImportRunKey(userId, startedAt, 'problems');
-    const legacyProblems = await getClientBase().lrange(legacyKey, 0, problemsLimit - 1);
-    if (legacyProblems.length > 0) {
-      problems = legacyProblems;
-      // Clean up the legacy key: its problems are now read; expiry will remove it
-      await getClientBase().del(legacyKey);
-    }
+  // A session of the previous version has the same counters but keeps its problems in one list, never trimmed on write. It expires with the session
+  if (problems.length === 0 && countsProblems(Object.keys(counters ?? {}))) {
+    problems = await getClientBase().lrange(configPresetImportLegacyProblemsKey(userId, startedAt), 0, CONFIG_PRESET_IMPORT_LEGACY_PROBLEMS_LIMIT - 1);
   }
   return {
     processed: processed ?? 0,
@@ -168,7 +164,7 @@ export const redisReadConfigPresetImportResults = async (userId: string, started
 export const redisDeleteConfigPresetImportResults = async (userId: string, startedAt: string) => {
   const types = typesOfCounters(await getClientBase().hkeys(configPresetImportCountsKey(userId, startedAt)));
   const problems = types.map((type) => configPresetImportProblemsKey(userId, startedAt, type));
-  const legacyProblemsKey = configPresetImportRunKey(userId, startedAt, 'problems');
-  await getClientBase().del(configPresetImportResultsKey(userId, startedAt), configPresetImportCountsKey(userId, startedAt), ...problems, legacyProblemsKey);
+  const legacyProblems = configPresetImportLegacyProblemsKey(userId, startedAt);
+  await getClientBase().del(configPresetImportResultsKey(userId, startedAt), configPresetImportCountsKey(userId, startedAt), ...problems, legacyProblems);
 };
 // endregion
