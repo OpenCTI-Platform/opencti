@@ -68,7 +68,7 @@ type ExecutorFn = {
   bundle: StixBundle;
   event?: StreamDataEvent;
   externalCallback?: {
-    externalStartDate: Date;
+    externalStartDate: Date | string;
   };
 };
 
@@ -94,7 +94,7 @@ export const playbookExecutor = async ({
   if (previousStep === null && !isExternalCallback) {
     addPlaybookExecutionCount();
   }
-  const start = isExternalCallback ? externalCallback.externalStartDate : utcDate();
+  const start = isExternalCallback ? utcDate(externalCallback.externalStartDate) : utcDate();
   const instanceWithConfig = { ...nextStep.instance, configuration: JSON.parse(nextStep.instance.configuration ?? '{}') };
   if (nextStep.component.is_internal || isExternalCallback) {
     let execution: PlaybookExecution;
