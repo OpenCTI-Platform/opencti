@@ -21,6 +21,10 @@ import { dirname, join } from 'node:path';
 const BACKEND_SRC = 'opencti-platform/opencti-graphql/src/';
 const FRONTEND_SRC = 'opencti-platform/opencti-front/src/';
 const BACKEND_MODULES = `${BACKEND_SRC}modules/`;
+const BACKEND_MIGRATIONS = `${BACKEND_SRC}migrations/`;
+// JS migrations older than this are out of scope of the TypeScript migration: they only run on
+// platforms upgrading from old releases, and their data shapes no longer match today's types.
+const MIGRATIONS_IN_SCOPE_FROM = Date.UTC(2025, 0, 1);
 const BIG_FILE_BYTES = 100 * 1024;
 const CODECOV_API = 'https://api.codecov.io/api/v2/github/OpenCTI-Platform/repos/opencti/totals/';
 const DEPCRUISE_PACKAGES = { backend: 'opencti-platform/opencti-graphql', frontend: 'opencti-platform/opencti-front' };
@@ -33,6 +37,9 @@ const isSource = (path) => /\.(js|jsx|ts|tsx)$/.test(path);
 const isJs = (path) => /\.(js|jsx)$/.test(path);
 const isGenerated = (path) => /\/(generated|__generated__)\//.test(path);
 const isTest = (path) => /(\.test\.|\.spec\.|\/tests?\/|\/__tests__\/)/.test(path);
+const isMigration = (path) => path.startsWith(BACKEND_MIGRATIONS);
+// Migration file names start with their creation time in milliseconds, e.g. 1795613092738-name.js.
+const isOldMigration = (path) => isMigration(path) && Number(path.slice(BACKEND_MIGRATIONS.length).split('-')[0]) < MIGRATIONS_IN_SCOPE_FROM;
 
 const trackedFiles = git('ls-files', '-z').split('\0').filter(Boolean);
 const sizeOf = (path) => statSync(join(root, path)).size;
@@ -70,7 +77,7 @@ const tsCandidates = (limit) => {
       importsOf.set(path, targets);
       for (const target of targets) importers.set(target, (importers.get(target) ?? 0) + 1);
     }
-    const jsFiles = sources.filter(isJs);
+    const jsFiles = sources.filter((p) => isJs(p) && !isOldMigration(p));
     const candidates = jsFiles
       .filter((path) => ![...importsOf.get(path)].some(isJs))
       .map((path) => ({
@@ -92,7 +99,7 @@ if (args.has('--ts-candidates')) {
     console.log(JSON.stringify(result, null, 2));
   } else {
     for (const { side, jsFiles, candidates, next } of result) {
-      console.log(`${side}: ${candidates} of ${jsFiles} JS files import no other JS file. Next ${next.length}:`);
+      console.log(`${side}: ${candidates} of ${jsFiles} JS files in scope import no other JS file. Next ${next.length}:`);
       console.log('');
       console.log('| File | Imported by | Commits (12 months) | Lines |');
       console.log('| --- | --- | --- | --- |');
@@ -109,8 +116,11 @@ const backendModuleSources = backendSources.filter((p) => p.startsWith(BACKEND_M
 const totalBytes = backendSources.reduce((sum, p) => sum + sizeOf(p), 0);
 const moduleBytes = backendModuleSources.reduce((sum, p) => sum + sizeOf(p), 0);
 
-// TypeScript: JS files left in each src folder.
-const backendJs = trackedFiles.filter((p) => p.startsWith(BACKEND_SRC) && isJs(p));
+// TypeScript: JS files left in each src folder. Backend migrations are counted apart: only the
+// ones from 2025 on are in scope.
+const backendJs = trackedFiles.filter((p) => p.startsWith(BACKEND_SRC) && isJs(p) && !isMigration(p));
+const jsMigrations = trackedFiles.filter((p) => isMigration(p) && isJs(p));
+const recentJsMigrations = jsMigrations.filter((p) => !isOldMigration(p));
 const frontendJs = trackedFiles.filter((p) => p.startsWith(FRONTEND_SRC) && isJs(p));
 
 // Size: source files over 100 KB, generated code and tests excluded.
@@ -160,7 +170,12 @@ const metrics = {
   date: new Date().toISOString().slice(0, 10),
   commit: git('rev-parse', '--short', 'HEAD').trim(),
   backendInModules: { percentBySize: pct(moduleBytes, totalBytes), files: backendModuleSources.length, totalFiles: backendSources.length },
-  jsFiles: { backend: backendJs.length, frontend: frontendJs.length },
+  jsFiles: {
+    backend: backendJs.length,
+    backendMigrationsSince2025: recentJsMigrations.length,
+    backendMigrationsOutOfScope: jsMigrations.length - recentJsMigrations.length,
+    frontend: frontendJs.length,
+  },
   filesOver100Kb: bigFiles,
   circularViolations: cycles,
   coverage: { backend: backendCoverage, frontend: frontendCoverage },
@@ -171,7 +186,8 @@ const show = (v, suffix = '') => (v === null || v === undefined ? 'n/a' : `${typ
 const ciChecks = [checks.oxlint && 'oxlint', checks.circular && 'circular-dependency check'].filter(Boolean).join(' + ') || 'none';
 const rows = [
   ['Backend code in explicit modules (`src/modules/`, by size)', `${metrics.backendInModules.percentBySize}% (${metrics.backendInModules.files} of ${metrics.backendInModules.totalFiles} files)`],
-  ['JS files in backend `src`', `${metrics.jsFiles.backend}`],
+  ['JS files in backend `src`, excluding migrations', `${metrics.jsFiles.backend}`],
+  ['JS migrations from 2025 on (older ones out of scope)', `${metrics.jsFiles.backendMigrationsSince2025}`],
   ['JS files in frontend `src`', `${metrics.jsFiles.frontend}`],
   ['Source files over 100 KB (excluding generated code and tests)', `${bigFiles.length}`],
   ['Circular dependency violations', `${show(cycles.backend)} backend / ${show(cycles.frontend)} frontend`],
