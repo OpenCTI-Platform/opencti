@@ -16,10 +16,13 @@ import * as redis from '../../../../src/database/redis';
 import * as userDomain from '../../../../src/modules/user/user-domain';
 import { getStoppingState } from '../../../../src/config/conf';
 import { meterManager } from '../../../../src/config/tracing';
-import '../../../../src/modules/attributes/internalObject-registrationAttributes';
+import { registerModules } from '../../../../src/composition-root';
 import { schemaAttributesDefinition } from '../../../../src/schema/schema-attributes';
 import { ENTITY_TYPE_ACTIVITY } from '../../../../src/schema/internalObject';
 import type { ObjectAttribute } from '../../../../src/schema/attribute-definition';
+
+// Among them the Activity attributes the presence events publish
+registerModules();
 
 const { GRACE_PERIOD, LEASE_TTL, sessionManager, apiEnabled } = vi.hoisted(() => ({
   GRACE_PERIOD: 30000,
@@ -131,6 +134,8 @@ vi.mock('../../../../src/listener/UserActionListener', () => ({
 
 vi.mock('../../../../src/database/redis', () => ({
   getClusterInstances: vi.fn(),
+  // Read at import by the platform health metrics, which the composition root's telemetry managers import
+  redisIsAlive: vi.fn(),
 }));
 
 vi.mock('../../../../src/manager/managerModule', () => ({
@@ -198,15 +203,14 @@ const listClusterNodes = (...apiEnabledFlags: (boolean | undefined)[]) => {
   vi.mocked(redis.getClusterInstances).mockResolvedValue(nodes as any);
 };
 
-// The definition of the session presence manager, as registered on a node serving the API or not.
+// The definition of the session presence manager, as the session module lists it on a node serving the API or not.
 // The session store and the API flag are read when the module is loaded.
 const loadPresenceManager = async (isApiEnabled: boolean) => {
   vi.resetModules();
   apiEnabled.value = isApiEnabled;
   try {
-    const { registerManager } = await import('../../../../src/manager/managerModule');
-    await import('../../../../src/modules/session/session-presence-manager');
-    const [definition] = vi.mocked(registerManager).mock.lastCall ?? [];
+    const { default: sessionModule } = await import('../../../../src/modules/session/session-module');
+    const [definition] = sessionModule.managers ?? [];
     return { isRunning: definition?.enabledToStart(), isEnabled: definition?.enabled() };
   } finally {
     apiEnabled.value = true;
