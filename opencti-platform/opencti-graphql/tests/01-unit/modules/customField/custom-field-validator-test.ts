@@ -1007,9 +1007,9 @@ describe('foldCustomFieldValuesInputs', () => {
   });
 
   it('compares numeric values numerically on a remove', () => {
-    const withFloat = [{ field_id: 'cf-ratio', float_value: 1.5 }];
-    expect(foldCustomFieldValuesInputs(withFloat, [input(EditOperation.Remove, [{ field_id: 'cf-ratio', float_value: '1.50' }])])).toEqual([]);
-    expect(foldCustomFieldValuesInputs([{ field_id: 'cf-score', int_value: 55 }], [input(EditOperation.Remove, [{ field_id: 'cf-score', int_value: '055' }])])).toEqual([]);
+    const withFloat = [{ field_id: 'cf-ratio', field_name: 'x_opencti_cf_ratio', float_value: 1.5 }];
+    expect(foldCustomFieldValuesInputs(withFloat, [input(EditOperation.Remove, [{ field_id: 'cf-ratio', field_name: 'x_opencti_cf_ratio', float_value: '1.50' }])])).toEqual([]);
+    expect(foldCustomFieldValuesInputs([{ field_id: 'cf-score', field_name: 'x_opencti_cf_score', int_value: 55 }], [input(EditOperation.Remove, [{ field_id: 'cf-score', field_name: 'x_opencti_cf_score', int_value: '055' }])])).toEqual([]);
   });
 
   it('folds a remove carrying a value, as it depends on the current values', () => {

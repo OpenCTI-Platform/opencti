@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildUpdatePatchForUpsert, generateAttributesInputsForUpsert, isDateLimitSentinel, isStoredLimitDateKeptValid } from '../../../src/utils/upsert-utils';
+import { buildUpdatePatchForUpsert, generateAttributesInputsForUpsert, isDateLimitSentinel, isStoredLimitDateKeptValid, mergeUpsertInputs } from '../../../src/utils/upsert-utils';
 import { FROM_START_STR, UNTIL_END_STR } from '../../../src/utils/format';
 import { ENTITY_TYPE_INDICATOR } from '../../../src/modules/indicator/indicator-types';
 import { testContext } from '../../utils/testQuery';
@@ -168,5 +168,31 @@ describe('isStoredLimitDateKeptValid', () => {
   it('should keep any stored date without a pair or without a stored value', () => {
     expect(isStoredLimitDateKeptValid('created', stored, {})).toBe(true);
     expect(isStoredLimitDateKeptValid('last_seen', {}, { first_seen: '2026-11-18T00:00:00.000Z', last_seen: UNTIL_END_STR })).toBe(true);
+  });
+});
+
+describe('mergeUpsertInputs - successive operations on a single value', () => {
+  const incident = { entity_type: 'Incident', severity: 'high' };
+  const remove = (...value: string[]) => ({ key: 'severity', operation: 'remove', value });
+  const replace = (...value: string[]) => ({ key: 'severity', operation: 'replace', value });
+
+  it('clears the value on a remove of another value followed by a remove without value', () => {
+    expect(mergeUpsertInputs(incident, {}, [], [remove('low'), remove()]))
+      .toEqual([{ key: 'severity', operation: 'replace', value: [] }]);
+  });
+
+  it('keeps the value on removes of other values only', () => {
+    expect(mergeUpsertInputs(incident, {}, [], [remove('low'), remove('medium')]))
+      .toEqual([{ key: 'severity', operation: 'replace', value: ['high'] }]);
+  });
+
+  it('removes the value set by a preceding replace', () => {
+    expect(mergeUpsertInputs(incident, {}, [], [replace('low'), remove('low')]))
+      .toEqual([{ key: 'severity', operation: 'replace', value: [] }]);
+  });
+
+  it('leaves a single operation as is, the write applies it', () => {
+    expect(mergeUpsertInputs(incident, {}, [], [remove('low')]))
+      .toEqual([remove('low')]);
   });
 });

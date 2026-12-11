@@ -10,7 +10,8 @@ import { hasSameSourceAlreadyUpdateThisScore, INDICATOR_DEFAULT_SCORE } from '..
 import { creators as creatorsAttribute, customFieldValues, iAttributes, xOpenctiStixIds } from '../schema/attribute-definition';
 import { generateStandardId } from '../schema/identifier';
 import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
-import { isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
+import { isMultipleAttribute, isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
+import { foldSingleValueOperations, singleValueType } from './single-value';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
 import { ENTITY_TYPE_CONTAINER_OBSERVED_DATA } from '../schema/stixDomainObject';
@@ -547,7 +548,12 @@ export const mergeUpsertInputs = (resolvedElement, updatePatch, updatePatchInput
       continue;
     }
     let finalUpsertOperation;
-    if (upsertOperationValues.length > 1) {
+    if (upsertOperationValues.length > 1 && resolvedElement.entity_type && !isMultipleAttribute(resolvedElement.entity_type, upsertOperationKey)
+      && !isObjectAttribute(upsertOperationKey)) {
+      // A single value: the operations are folded on it as the write does, the result is a replace (a remove depends on the value it holds)
+      const folded = foldSingleValueOperations(singleValueType(upsertOperationKey), elementCurrentValue, upsertOperationValues);
+      finalUpsertOperation = { key: upsertOperationKey, operation: UPDATE_OPERATION_REPLACE, value: folded === undefined ? [] : [folded] };
+    } else if (upsertOperationValues.length > 1) {
       finalUpsertOperation = mergeUpsertOperations(upsertOperationKey, elementCurrentValue, upsertOperationValues);
     } else {
       finalUpsertOperation = upsertOperationValues[0];

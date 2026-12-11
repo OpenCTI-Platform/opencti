@@ -692,7 +692,7 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
         actions: [{ op: 'remove' as const, attribute: 'severity', value: values.map((v) => ({ label: v, value: v, patch_value: v })) }],
       },
     }));
-    const severityOf = (result: Awaited<ReturnType<typeof severityRemove>>) => (result.bundle.objects[0] as unknown as Record<string, unknown>).severity;
+    const severityOf = (result: Awaited<ReturnType<typeof severityRemove>>) => Object.entries(result.bundle.objects[0]).find(([key]) => key === 'severity')?.[1];
     const upsertOperationOf = (result: Awaited<ReturnType<typeof severityRemove>>) => result.bundle.objects[0].extensions[STIX_EXT_OCTI].opencti_upsert_operations?.[0];
 
     it('should clear the field holding the removed value', async () => {
@@ -726,7 +726,7 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
       const toValue = (v: string) => [{ label: v, value: v, patch_value: v }];
       const result = await PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.executor(testExecutor({
         mainId: INCIDENT_ID,
-        bundleObjects: [testBundleObject<StixDomainObject>({ id: INCIDENT_ID, type: ENTITY_TYPE_INCIDENT, severity: 'high' })],
+        bundleObjects: [testBundleObject<StixDomainObject>({ id: INCIDENT_ID, type: ENTITY_TYPE_INCIDENT, ...{ severity: 'high' } })],
         configuration: {
           applyToElements: 'only-main',
           actions: [

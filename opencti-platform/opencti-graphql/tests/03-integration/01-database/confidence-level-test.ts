@@ -356,3 +356,13 @@ it('adaptUpdateInputsConfidence should adapt correctly input payload', () => {
   expect(() => adaptUpdateInputsConfidence(makeUser(null), makeConfidenceInput(30), makeReport(30)))
     .toThrowError('User has no effective max confidence level and cannot update this element');
 });
+
+it('adaptUpdateInputsConfidence should not cap the operand of a remove', () => {
+  const removeInput = (value: string[]) => ({ key: 'confidence', value, operation: 'remove' });
+  expect(adaptUpdateInputsConfidence(makeUser(30), removeInput(['50']), makeReport(30)))
+    .toEqual([removeInput(['50'])]); // not capped to 30, it would clear the confidence
+  expect(adaptUpdateInputsConfidence(makeUser(30), removeInput([]), makeReport(30)))
+    .toEqual([removeInput([])]); // a remove without value still clears the confidence
+  expect(adaptUpdateInputsConfidence(makeUser(30), removeInput([]), makeReport(null)))
+    .toEqual([removeInput([])]); // and no confidence is injected next to it
+});

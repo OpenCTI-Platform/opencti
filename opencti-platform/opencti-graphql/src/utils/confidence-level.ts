@@ -1,6 +1,6 @@
 import type { AuthUser } from '../types/user';
 import { cropNumber } from './math';
-import { isEmptyField, isNotEmptyField } from '../database/utils';
+import { isEmptyField, isNotEmptyField, UPDATE_OPERATION_REMOVE } from '../database/utils';
 import { DOC_INSUFFICIENT_CONFIDENCE_LEVEL, FunctionalError } from '../config/errors';
 import { logApp } from '../config/conf';
 import { schemaAttributesDefinition } from '../schema/schema-attributes';
@@ -182,11 +182,12 @@ export const controlUserConfidenceAgainstElement = <T extends ObjectWithConfiden
 export type UpdateInput = {
   key: string | string[];
   value: string[];
+  operation?: string | null;
 };
 
 /**
  * Adapt the input data during an update operation, according to confidence control.
- *   1) If input contains a new confidence level, it is capped by user's level,
+ *   1) If input contains a new confidence level, it is capped by user's level (the operand of a remove is not a new level),
  *   2) if the element has no confidence, we make sure it has one after update (fallback to user's level)
  */
 export const adaptUpdateInputsConfidence = <T extends ObjectWithConfidence>(user: AuthUser, inputs: UpdateInput | UpdateInput[], element: T) => {
@@ -204,11 +205,13 @@ export const adaptUpdateInputsConfidence = <T extends ObjectWithConfidence>(user
   const newInputs = inputsArray.map((input) => {
     const keysArray = Array.isArray(input.key) ? input.key : [input.key];
     if (keysArray.includes('confidence')) {
+      hasConfidenceInput = true;
+      // A remove operand is compared to the current value, not assigned: it is not capped
+      if (input.operation === UPDATE_OPERATION_REMOVE) return input;
       const newValue = parseInt(input.value[0], 10);
       if (overrideMaxConfidence < newValue) {
         logApp.info('Object confidence cannot be updated above user\'s max confidence level, the value has been capped.', { user_id: user.id, element_id: element.id });
       }
-      hasConfidenceInput = true;
       return {
         ...input,
         value: [Math.min(overrideMaxConfidence, newValue).toString()],

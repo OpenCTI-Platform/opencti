@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValueHeld } from '../../../src/utils/single-value';
+import { foldSingleValueOperations, isValueHeld } from '../../../src/utils/single-value';
 
 describe('isValueHeld', () => {
   it('compares dates as dates', () => {
@@ -25,5 +25,23 @@ describe('isValueHeld', () => {
   it('compares anything else as is', () => {
     expect(isValueHeld('string', 'high', 'high')).toBe(true);
     expect(isValueHeld('string', 'high', 'low')).toBe(false);
+  });
+});
+
+describe('foldSingleValueOperations', () => {
+  const remove = (...value: string[]) => ({ operation: 'remove', value });
+  const replace = (...value: string[]) => ({ operation: 'replace', value });
+
+  it('clears the value on a remove without value or with the value it holds', () => {
+    expect(foldSingleValueOperations('string', 'high', [remove()])).toBeUndefined();
+    expect(foldSingleValueOperations('string', 'high', [remove('high')])).toBeUndefined();
+    expect(foldSingleValueOperations('string', 'high', [remove('low')])).toBe('high');
+  });
+
+  it('applies the operations in order', () => {
+    expect(foldSingleValueOperations('string', 'high', [remove('low'), remove()])).toBeUndefined();
+    expect(foldSingleValueOperations('string', 'high', [replace('low'), remove('low')])).toBeUndefined();
+    expect(foldSingleValueOperations('string', 'high', [remove('high'), replace('low')])).toBe('low');
+    expect(foldSingleValueOperations('numeric', 5, [remove('5')])).toBeUndefined();
   });
 });

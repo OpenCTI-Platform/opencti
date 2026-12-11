@@ -52,10 +52,11 @@ testCreatedCounter.iccid = 4;
 testCreatedCounter.identity = 67;
 testCreatedCounter.imei = 3;
 testCreatedCounter.imsi = 1;
-testCreatedCounter.incident = 11; // 2 created and deleted by upsert-limit-dates-test, 2 by schema-validator-test
+testCreatedCounter.incident = 13; // 2 created and deleted by upsert-limit-dates-test, 3 by schema-validator-test, 1 by remove-single-value-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
-testCreatedCounter.indicator = 66;
+// and 1 created and deleted by remove-single-value-test
+testCreatedCounter.indicator = 67;
 testCreatedCounter.infrastructure = 1;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
@@ -180,8 +181,10 @@ testUpdatedCounter['course-of-action'] = 3;
 testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;
 testUpdatedCounter.grouping = 3;
-testUpdatedCounter.incident = 8; // 1 by upsert-limit-dates-test (severity upserted, dates kept), 3 by schema-validator-test (assignees removed and added, concurrent removals)
-testUpdatedCounter.indicator = 35;
+// 1 by upsert-limit-dates-test (severity upserted, dates kept), 4 by schema-validator-test (assignees removed and added, concurrent removals, severity cleared),
+// 11 by remove-single-value-test (single-value fields set and cleared by removes)
+testUpdatedCounter.incident = 20;
+testUpdatedCounter.indicator = 36; // includes 1 by remove-single-value-test (valid_until removed)
 // Counts for:
 // - 3 updated by killChainPhase-import-test
 testUpdatedCounter['kill-chain-phase'] = 3;
@@ -269,10 +272,11 @@ testDeletedCounter.grouping = 2;
 // Includes 1 by the status distribution tests of stixCoreObject-test
 // Includes 2 by the investigation status tests of investigation-enrichment-test
 testDeletedCounter.identity = 50;
-testDeletedCounter.incident = 10; // 2 by upsert-limit-dates-test, 2 by schema-validator-test
+testDeletedCounter.incident = 12; // 2 by upsert-limit-dates-test, 3 by schema-validator-test, 1 by remove-single-value-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
-testDeletedCounter.indicator = 38;
+// Includes 1 created and deleted by remove-single-value-test
+testDeletedCounter.indicator = 39;
 testDeletedCounter.infrastructure = 1;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
