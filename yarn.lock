@@ -994,15 +994,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@datadog/pprof@npm:5.14.4":
-  version: 5.14.4
-  resolution: "@datadog/pprof@npm:5.14.4"
+"@datadog/pprof@npm:5.21.0":
+  version: 5.21.0
+  resolution: "@datadog/pprof@npm:5.21.0"
   dependencies:
     node-gyp: "npm:latest"
     node-gyp-build: "npm:^4.8.4"
-    pprof-format: "npm:^2.2.1"
-    source-map: "npm:^0.7.4"
-  checksum: 10c0/6386c1660892c9910fa4da9c0b7b76bdfd1b3026da3f4a6457c80a93d3f9f87cbaa5c4f30bb739704e2f88667ef21ec9fc6686d3495692ebd82b810cd529c74e
+    pprof-format: "npm:^2.4.0"
+    source-map: "npm:^0.8.0"
+  checksum: 10c0/4680c558c7452b02fe17ded8ce4652484c95033be8ef1cd5a517380c9d7bbcefffd915bc07bb6f537595504f2b400652e08c11c383ddd65868c1212638974d3d
   languageName: node
   linkType: hard
 
@@ -5355,14 +5355,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@pyroscope/nodejs@npm:0.7.1":
-  version: 0.7.1
-  resolution: "@pyroscope/nodejs@npm:0.7.1"
+"@pyroscope/nodejs@npm:0.7.2":
+  version: 0.7.2
+  resolution: "@pyroscope/nodejs@npm:0.7.2"
   dependencies:
-    "@datadog/pprof": "npm:5.14.4"
+    "@datadog/pprof": "npm:5.21.0"
     debug: "npm:^4.4.3"
     p-limit: "npm:^7.3.0"
-    pprof-format: "npm:^2.2.1"
+    pprof-format: "npm:^2.4.0"
     regenerator-runtime: "npm:^0.14.1"
     source-map: "npm:^0.7.6"
   peerDependencies:
@@ -5373,7 +5373,7 @@ __metadata:
       optional: true
     fastify:
       optional: true
-  checksum: 10c0/ba0810bf4befa8ab28581427d72861ed36ee317eb7dc346c87db433f1c0f4ae2e85458e5a55e220d6c891d5161d1ab6020629c2c83983780f7a25d6dea108472
+  checksum: 10c0/17d6f60a8d3975e433952cd097a9378e0984b0f3a842d847c7034b0367f569c6609fe5e07835e47bd999933425c776d46de0f97b17d661a631049ab8534bdc48
   languageName: node
   linkType: hard
 
@@ -18792,7 +18792,7 @@ __metadata:
     "@opentelemetry/sdk-metrics": "npm:3.1.2"
     "@opentelemetry/sdk-trace": "npm:3.1.2"
     "@opentelemetry/semantic-conventions": "npm:1.45.0"
-    "@pyroscope/nodejs": "npm:0.7.1"
+    "@pyroscope/nodejs": "npm:0.7.2"
     "@rollup/plugin-graphql": "npm:3.0.0"
     "@sesamecare-oss/redlock": "npm:1.4.0"
     "@stylistic/eslint-plugin": "npm:6.0.1"
@@ -19800,7 +19800,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"pprof-format@npm:^2.2.1":
+"pprof-format@npm:^2.4.0":
   version: 2.4.1
   resolution: "pprof-format@npm:2.4.1"
   checksum: 10c0/3050f23f15c42a4e05490db32d98ee9336a74038884b690d443651c7f4779174413e2aa13de4d37d083bf42ada4a04fc6a0b93c339dd8763730916c19fee2f60
@@ -22051,7 +22051,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"source-map@npm:0.8.0":
+"source-map@npm:0.8.0, source-map@npm:^0.8.0":
   version: 0.8.0
   resolution: "source-map@npm:0.8.0"
   checksum: 10c0/fd2a5b81a1bf40f6155592f19c44abb46fc75b0f0f9473dd40c665b6f3866516a26218dad3d76b58b8b3e44560f3ab2191a837e1ce6631987e51a2db2e1cac56
@@ -22065,7 +22065,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"source-map@npm:^0.7.4, source-map@npm:^0.7.6":
+"source-map@npm:^0.7.6":
   version: 0.7.6
   resolution: "source-map@npm:0.7.6"
   checksum: 10c0/59f6f05538539b274ba771d2e9e32f6c65451982510564438e048bc1352f019c6efcdc6dd07909b1968144941c14015c2c7d4369fb7c4d7d53ae769716dcc16c
