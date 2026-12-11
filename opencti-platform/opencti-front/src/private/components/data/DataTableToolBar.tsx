@@ -205,17 +205,10 @@ const notEnrichableTypes = ['Playbook', 'Label', 'Vocabulary', 'Case-Template', 
 // Types carrying both the object-assignee and object-participant references
 const typesWithAssigneeAndParticipant = ['Case-Incident', 'Case-Rft', 'Case-Rfi', 'Report', 'Incident'];
 const typesWithKillChains = ['Indicator'];
-const typesWithIndicatorTypes = ['Indicator'];
-const typesWithPlatforms = ['Indicator'];
 const typesWithTemporalRange = ['stix-core-relationship'];
 
-// The vocabulary fields offered by hand are named by their category, they patch this attribute
-const categoryAttributeMapping: Record<string, string> = {
-  indicator_type_ov: 'indicator_types',
-  platforms_ov: 'x_mitre_platforms',
-};
 // Attributes already offered by hand under another name: not offered again from the schema
-const handledSchemaAttributes = [...Object.values(categoryAttributeMapping), 'x_opencti_description'];
+const handledSchemaAttributes = ['x_opencti_description'];
 
 const typesWithoutStatus = ['Stix-Core-Object', 'Stix-Domain-Object', 'Stix-Cyber-Observable', 'Artifact', 'ExternalReference'];
 const notShareableTypes = ['Playbook', 'Label', 'Vocabulary', 'Case-Template', 'DeleteOperation', 'InternalFile', 'PublicDashboard', 'Workspace', 'DraftWorkspace', 'Notification'];
@@ -545,10 +538,7 @@ const DataTableToolBar = ({
   const [enrichSelected, setEnrichSelected] = useState<string[]>([]);
   const [organizationInput, setOrganizationInput] = useState('');
   const [shareOrganizations, setShareOrganizations] = useState<ActionOption[]>([]);
-  const [vocabularies, setVocabularies] = useState<Record<string, ActionOption[]>>({
-    indicator_type_ov: [],
-    platforms_ov: [],
-  });
+  const [vocabularies, setVocabularies] = useState<Record<string, ActionOption[]>>({});
   const [assignees, setAssignees] = useState<ActionOption[]>([]);
   const [participants, setParticipants] = useState<ActionOption[]>([]);
   const [killChainPhases, setKillChainPhases] = useState<ActionOption[]>([]);
@@ -733,17 +723,6 @@ const DataTableToolBar = ({
     const updateActions = inputs.map((n) => {
       if (n.field === WORKFLOW_TRANSITION_FIELD) {
         return buildWorkflowTransitionAction(n as Parameters<typeof buildWorkflowTransitionAction>[0]);
-      }
-      if (n.field && categoryAttributeMapping[n.field]) {
-        return ({
-          type: n.type,
-          context: {
-            field: categoryAttributeMapping[n.field],
-            type: n.fieldType,
-            values: (selectedOptions(n) ?? []).map((value) => value.label),
-            options: n.options,
-          },
-        });
       }
       return {
         type: n.type,
@@ -1323,14 +1302,6 @@ const DataTableToolBar = ({
         checkTypes(typesWithKillChains) && (operation === 'ADD' || operation === 'REPLACE' || operation === 'REMOVE') && {
           label: t_i18n('Kill chains'),
           value: 'killChainPhases',
-        },
-        checkTypes(typesWithIndicatorTypes) && (operation === 'ADD' || operation === 'REPLACE' || operation === 'REMOVE') && {
-          label: t_i18n('Indicator types'),
-          value: 'indicator_type_ov',
-        },
-        checkTypes(typesWithPlatforms) && (operation === 'ADD' || operation === 'REPLACE' || operation === 'REMOVE') && {
-          label: t_i18n('Platforms'),
-          value: 'platforms_ov',
         },
         hasTemporalRangeField && (operation === 'ADD' || operation === 'REPLACE' || operation === 'REMOVE') && {
           label: t_i18n('Start time'),
@@ -1931,43 +1902,6 @@ const DataTableToolBar = ({
             <ComboboxContent
               emptyMessage={t_i18n('No available options')}
               listAriaLabel={t_i18n('Values')}
-            />
-          </Combobox>
-        );
-      case 'indicator_type_ov':
-      case 'platforms_ov':
-        return (
-          <Combobox
-            disabled={disabled}
-            selectOnFocus={true}
-            getOptionLabel={(option) => (option.label ? option.label : '')}
-            value={selectedOptions(actionsInputs[i]) || null}
-            multiple={true}
-            closeOnSelect
-            options={vocabularies[selectedField] || []}
-            inputValue={actionsInputs[i]?.inputValue || ''}
-            onInputChange={(newValue, meta) => {
-              if (meta.cause === 'type') searchVocabulary(i, selectedField, newValue);
-            }}
-            onValueChange={(next, meta) => handleChangeActionInputValues(i, next, meta.event)}
-            renderOption={(option) => (
-              <>
-                <OptionText>{option.label}</OptionText>
-              </>
-            )}
-          >
-            <ComboboxLabel>{t_i18n('Select Value')}</ComboboxLabel>
-            <ComboboxField>
-              <ComboboxChips aria-label={t_i18n('Select Value')} />
-              <ComboboxInput onFocus={() => searchVocabulary(i, selectedField, '')} />
-              <ComboboxControls>
-                <ComboboxClear />
-                <ComboboxTrigger />
-              </ComboboxControls>
-            </ComboboxField>
-            <ComboboxContent
-              emptyMessage={t_i18n('No available options')}
-              listAriaLabel={t_i18n('Select Value')}
             />
           </Combobox>
         );
