@@ -8,7 +8,7 @@ import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject, BasicStoreRela
 import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNMERGE, SYSTEM_USER } from '../utils/access';
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
-import { CROSS_TYPE_MERGE_FEATURE_FLAG, ENTITIES_WORKFLOW_FEATURE_FLAG, isFeatureEnabled, logApp } from '../config/conf';
+import { CROSS_TYPE_MERGE_FEATURE_FLAG, isFeatureEnabled, logApp } from '../config/conf';
 import { FunctionalError, LockTimeoutError, TYPE_LOCK_ERROR } from '../config/errors';
 import { lockResources } from '../lock/master-lock';
 import { createEntity, mergeRelationsRaw, storeLoadByIdsWithRefs, storeLoadByIdWithRefs, throwRestrictedEntityExists } from './middleware';
@@ -165,7 +165,7 @@ export const checkChangeType = async (context: AuthContext, user: AuthUser, enti
   if (!isTypeConversionAllowed(entity.entity_type, targetType)) {
     throw FunctionalError('Cannot change the type of this entity into this type', { sourceType: entity.entity_type, targetType });
   }
-  if (isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) && await hasPendingWorkflowTransition(context, user, entity.internal_id)) {
+  if (await hasPendingWorkflowTransition(context, user, entity.internal_id)) {
     throw FunctionalError('Cannot change the type of an entity while a workflow transition is running', { id: entity.internal_id });
   }
   const targetIds = targetIdentityIds(entity, targetType);
@@ -594,10 +594,8 @@ const deleteDroppedContent = async (context: AuthContext, entity: StoreEntity, t
       }
     });
   }
-  if (isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
-    // The workflow instance follows the old type's workflow: the next read creates one for the new type
-    await cleanupEntityWorkflow(context, SYSTEM_USER, entity);
-  }
+  // The workflow instance follows the old type's workflow: the next read creates one for the new type
+  await cleanupEntityWorkflow(context, SYSTEM_USER, entity);
   return removed;
 };
 
