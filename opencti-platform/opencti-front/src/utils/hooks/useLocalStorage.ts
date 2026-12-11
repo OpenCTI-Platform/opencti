@@ -186,6 +186,14 @@ const withFilterIds = <T extends LocalStorage>(value: T): T => {
   return filters === value.filters ? value : { ...value, filters };
 };
 
+// The lists whose url carried the state of a list (filters, sort...) without a view when they were displayed: a link to a
+// filtered list. The url is read here, before this hook aligns it on what the browser kept, which a later reading cannot tell.
+const KEYS_OF_LISTS_LINKED_WITH_PARAMS = new Set<string>();
+const LIST_PARAMS_OF_URL = ['filters', 'searchTerm', 'sortBy', 'orderAsc', 'pageSize'] as const;
+
+/** Whether the list of this key was displayed from a link with its own state, and not from the menu. Tells it once. */
+export const consumeUrlListParams = (key: string): boolean => KEYS_OF_LISTS_LINKED_WITH_PARAMS.delete(key);
+
 const useLocalStorage = <T extends LocalStorage = LocalStorage>(
   key: string,
   initialValue?: T,
@@ -203,6 +211,11 @@ const useLocalStorage = <T extends LocalStorage = LocalStorage>(
       const finalParams = !ignoreUri
         ? searchParamsToStorage(searchParams)
         : null;
+      if (finalParams && !finalParams.dtview && LIST_PARAMS_OF_URL.some((param) => finalParams[param] !== undefined)) {
+        KEYS_OF_LISTS_LINKED_WITH_PARAMS.add(key);
+      } else {
+        KEYS_OF_LISTS_LINKED_WITH_PARAMS.delete(key);
+      }
       // Get from local storage by key
       const item = window.localStorage.getItem(key);
       // Parse stored json or if none return initialValue

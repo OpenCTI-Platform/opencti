@@ -4,6 +4,7 @@ import useDataTableViewsEngine from './useDataTableViewsEngine';
 import { DEFAULT_VIEW_ID, type ViewDefaults, type ViewState } from '../model/dataTableViewState';
 import { readViewsStorage } from '../model/dataTableViewStorage';
 import { resolveOpenView } from '../model/dataTableOpenView';
+import useLocalStorage from '../../../../utils/hooks/useLocalStorage';
 import type { DataTableViewNode } from '../model/dataTableViewTypes';
 
 const KEY = 'view-reports';
@@ -79,7 +80,9 @@ describe('useDataTableViewsEngine', () => {
   });
 
   it('should show the filters of a link as the working copy of the view to open, not as a draft of the view left open', () => {
-    window.history.replaceState({}, '', '/dashboard/analyses/reports?filters=%7B%7D');
+    window.history.replaceState({}, '', '/dashboard/analyses/reports?filters=%7B%22mode%22%3A%22and%22%2C%22filters%22%3A%5B%5D%2C%22filterGroups%22%3A%5B%5D%7D');
+    // The list reads its url when it is displayed, before the views are known
+    renderHook(() => useLocalStorage(KEY, {}));
     try {
       window.localStorage.setItem(`${KEY}_views`, JSON.stringify({ workingViewId: 'v1', workingColumns: [column('name')] }));
       const linked: ViewState = { ...platformState, filters: group('Malware') };

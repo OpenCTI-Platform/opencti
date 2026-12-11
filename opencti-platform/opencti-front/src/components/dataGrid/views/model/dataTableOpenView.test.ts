@@ -1,4 +1,6 @@
+import { renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import useLocalStorage from '../../../../utils/hooks/useLocalStorage';
 import { resolveOpenView } from './dataTableOpenView';
 import { DEFAULT_VIEW_ID, type ViewDefaults, type ViewState } from './dataTableViewState';
 import type { DataTableViewNode } from './dataTableViewTypes';
@@ -47,9 +49,19 @@ describe('resolveOpenView', () => {
   });
 
   it('tells a link to a filtered list, that has no view', () => {
-    window.history.replaceState({}, '', '/dashboard/analyses/reports?filters=%7B%7D');
+    window.history.replaceState({}, '', '/dashboard/analyses/reports?filters=%7B%22mode%22%3A%22and%22%2C%22filters%22%3A%5B%5D%2C%22filterGroups%22%3A%5B%5D%7D');
+    renderHook(() => useLocalStorage(KEY, {}));
     expect(resolveOpenView(KEY, DEFAULT_VIEW_ID, [saved], defaults).hasUrlListParams).toBe(true);
-    window.history.replaceState({}, '', '/dashboard/analyses/reports?dtview=v1&filters=%7B%7D');
+    window.history.replaceState({}, '', '/dashboard/analyses/reports?dtview=v1&filters=%7B%22mode%22%3A%22and%22%2C%22filters%22%3A%5B%5D%2C%22filterGroups%22%3A%5B%5D%7D');
+    renderHook(() => useLocalStorage(KEY, {}));
     expect(resolveOpenView(KEY, 'v1', [saved], defaults).hasUrlListParams).toBe(false);
+  });
+
+  it('does not take a visit from the menu for a link, whatever the list rewrote in the url from what the browser kept', () => {
+    window.localStorage.setItem(KEY, JSON.stringify({ sortBy: 'name', orderAsc: true }));
+    window.history.replaceState({}, '', '/dashboard/analyses/reports');
+    renderHook(() => useLocalStorage(KEY, {}));
+    expect(window.location.search).toContain('sortBy=name');
+    expect(resolveOpenView(KEY, DEFAULT_VIEW_ID, [saved], defaults).hasUrlListParams).toBe(false);
   });
 });

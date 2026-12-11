@@ -203,7 +203,8 @@ const DataTableComponent = ({
           ...columnsCatalog[key],
           id: key,
           order: index,
-          visible: stored?.visible ?? true,
+          // The first default column identifies a line: with the views, the panel cannot hide it, so a legacy configuration that hid it is overridden.
+          visible: isViewsEnabled && key === defaultColumnIds[0] ? true : (stored?.visible ?? true),
           percentWidth: stored?.percentWidth ?? getDefaultPercentWidth(key),
         }) as DataTableColumn;
       }),
@@ -268,6 +269,7 @@ const DataTableComponent = ({
     initialOrderAsc: initialValues?.orderAsc,
     initialRedirectionMode: initialValues?.redirectionMode,
     defaultColumnIds,
+    knownColumnIds: [...new Set([...Object.keys(columnsCatalog), ...defaultColumnIds])],
   };
   const working: ViewState = {
     filters: viewStorage.filters,

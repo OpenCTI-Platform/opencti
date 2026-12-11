@@ -40,6 +40,14 @@ describe('viewToState', () => {
 });
 
 describe('isSameViewState', () => {
+  it('should not take a column the list cannot display any more (a deleted custom field) for a change', () => {
+    const known = { ...defaults, knownColumnIds: ['name', 'createdBy', 'created_at'] };
+    const saved: ViewState = { columns: [column('name'), column('attribute:deleted'), column('createdBy')] };
+    const shown: ViewState = { columns: [column('name'), column('createdBy')] };
+    expect(isSameViewState(shown, saved, defaults)).toBe(false);
+    expect(isSameViewState(shown, saved, known)).toBe(true);
+  });
+
   const base: ViewState = { filters: group('Report'), columns: [column('name'), column('createdBy')], sortBy: 'name', orderAsc: true, pageSize: 50 };
 
   it('should find the same state the same, whatever the ids of the filters or the widths of the columns', () => {
