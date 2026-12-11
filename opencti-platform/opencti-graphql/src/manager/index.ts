@@ -4,7 +4,5 @@ import './ingestionHealthManager';
 import './platformUsageMetricsManager';
 import './syncInflightCleanupManager';
 import './telemetryManager';
-import './workflowStatusCleanupManager';
 import './xtmOneRegistrationManager';
-import '../modules/catalog/catalog-manager';
 import '../modules/session/session-presence-manager';
