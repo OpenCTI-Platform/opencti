@@ -1,4 +1,4 @@
-import type { ListColumnConfig } from '../dataTableColumnsConfig';
+import type { ListColumnConfig } from '../../dataTableColumnsConfig';
 import { DEFAULT_VIEW_ID, getDefaultViewState, viewToState, type ViewDefaults, type ViewState } from './dataTableViewState';
 import { hasListParamsInUrl, readViewsStorage, type ViewsStorage } from './dataTableViewStorage';
 import type { DataTableViewNode } from './dataTableViewTypes';

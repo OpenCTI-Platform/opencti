@@ -2,16 +2,16 @@ import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { useFormikContext } from 'formik';
 import DataTableViewShareDialog from './DataTableViewShareDialog';
-import useAuth from '../../../utils/hooks/useAuth';
-import testRender from '../../../utils/tests/test-render';
+import useAuth from '../../../../utils/hooks/useAuth';
+import testRender from '../../../../utils/tests/test-render';
 
-vi.mock('../../../utils/hooks/useAuth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../utils/hooks/useAuth')>()),
+vi.mock('../../../../utils/hooks/useAuth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../utils/hooks/useAuth')>()),
   default: vi.fn(),
 }));
-vi.mock('../../i18n', () => ({ useFormatter: () => ({ t_i18n: (message: string) => message }) }));
+vi.mock('../../../i18n', () => ({ useFormatter: () => ({ t_i18n: (message: string) => message }) }));
 // The sharing section searches the members of the platform: here it only lets the test choose who the view is shared with.
-vi.mock('../../saved_filters/SavedFilterSharingSection', () => ({
+vi.mock('../../../saved_filters/SavedFilterSharingSection', () => ({
   default: () => {
     const { setFieldValue } = useFormikContext();
     return (

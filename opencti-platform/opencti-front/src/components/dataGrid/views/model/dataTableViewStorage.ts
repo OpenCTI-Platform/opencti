@@ -1,4 +1,4 @@
-import type { ListColumnConfig } from '../dataTableColumnsConfig';
+import type { ListColumnConfig } from '../../dataTableColumnsConfig';
 import type { ViewState } from './dataTableViewState';
 
 /**

@@ -1,11 +1,11 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { UserContext } from '../../../utils/hooks/useAuth';
-import useApiMutation from '../../../utils/hooks/useApiMutation';
+import { UserContext } from '../../../../utils/hooks/useAuth';
+import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import useDataTableViewPreferences from './useDataTableViewPreferences';
 
-vi.mock('../../../utils/hooks/useApiMutation', () => ({ default: vi.fn() }));
+vi.mock('../../../../utils/hooks/useApiMutation', () => ({ default: vi.fn() }));
 
 describe('useDataTableViewPreferences', () => {
   const commit = vi.fn();

@@ -10,9 +10,9 @@ import type { LocalStorage } from '../../utils/hooks/useLocalStorageModel';
 import { NumberOfElements, PaginationLocalStorage, UseLocalStorageHelpers } from '../../utils/hooks/useLocalStorage';
 import { FilterGroup } from '../../utils/filters/filtersHelpers-types';
 import { FilterSearchContext } from '../../utils/filters/filtersUtils';
-import type { DataTableViewsController } from './views/useDataTableViewsController';
-import type { DataTableViewsSource } from './views/dataTableViewTypes';
-import type { OpenView } from './views/dataTableOpenView';
+import type { DataTableViewsController } from './views/state/useDataTableViewsController';
+import type { DataTableViewsSource } from './views/model/dataTableViewTypes';
+import type { OpenView } from './views/model/dataTableOpenView';
 
 export type LocalStorageColumn = { percentWidth: number; visible?: boolean; index?: number };
 export type LocalStorageColumns = Record<string, LocalStorageColumn>;

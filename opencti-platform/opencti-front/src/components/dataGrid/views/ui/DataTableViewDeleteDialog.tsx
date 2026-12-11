@@ -1,7 +1,7 @@
 import React from 'react';
-import DeleteDialog from '../../DeleteDialog';
-import useDeletion from '../../../utils/hooks/useDeletion';
-import { useFormatter } from '../../i18n';
+import DeleteDialog from '../../../DeleteDialog';
+import useDeletion from '../../../../utils/hooks/useDeletion';
+import { useFormatter } from '../../../i18n';
 
 type DataTableViewDeleteDialogProps = {
   /** The view to delete, with the number of members it is shared with (the creator excluded). */

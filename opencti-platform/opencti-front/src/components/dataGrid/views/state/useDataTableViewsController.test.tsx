@@ -1,25 +1,25 @@
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import { resolveOpenView } from './dataTableOpenView';
+import { resolveOpenView } from '../model/dataTableOpenView';
 import useDataTableViewsController from './useDataTableViewsController';
-import type { DataTableViewsSource } from './dataTableViewTypes';
-import useDataTableViewMutations from './useDataTableViewMutations';
-import useAuth from '../../../utils/hooks/useAuth';
-import useGranted from '../../../utils/hooks/useGranted';
-import { MESSAGING$ } from '../../../relay/environment';
-import type { ViewDefaults, ViewState } from './dataTableViewState';
-import type { DataTableViewNode } from './dataTableViewTypes';
+import type { DataTableViewsSource } from '../model/dataTableViewTypes';
+import useDataTableViewMutations from '../api/useDataTableViewMutations';
+import useAuth from '../../../../utils/hooks/useAuth';
+import useGranted from '../../../../utils/hooks/useGranted';
+import { MESSAGING$ } from '../../../../relay/environment';
+import type { ViewDefaults, ViewState } from '../model/dataTableViewState';
+import type { DataTableViewNode } from '../model/dataTableViewTypes';
 
-vi.mock('./useDataTableViewMutations', () => ({ default: vi.fn() }));
-vi.mock('../../../utils/hooks/useAuth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../utils/hooks/useAuth')>()),
+vi.mock('../api/useDataTableViewMutations', () => ({ default: vi.fn() }));
+vi.mock('../../../../utils/hooks/useAuth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../utils/hooks/useAuth')>()),
   default: vi.fn(),
 }));
-vi.mock('../../../utils/hooks/useGranted', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../utils/hooks/useGranted')>()),
+vi.mock('../../../../utils/hooks/useGranted', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../utils/hooks/useGranted')>()),
   default: vi.fn(),
 }));
-vi.mock('../../i18n', () => ({
+vi.mock('../../../i18n', () => ({
   useFormatter: () => ({
     t_i18n: (message: string, options?: { values?: Record<string, string> }) => Object.entries(options?.values ?? {})
       .reduce((text, [key, value]) => text.replace(`{${key}}`, value), message),

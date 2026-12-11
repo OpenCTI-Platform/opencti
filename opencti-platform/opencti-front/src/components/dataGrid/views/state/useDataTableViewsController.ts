@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
-import type { ListColumnConfig } from '../dataTableColumnsConfig';
-import type { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
-import { ensureFilterIds } from '../../../utils/filters/filtersUtils';
-import useGranted, { KNOWLEDGE_KNSHAREDATATABLEVIEWS } from '../../../utils/hooks/useGranted';
-import { MESSAGING$ } from '../../../relay/environment';
-import { useFormatter } from '../../i18n';
-import { describeViewChanges } from './dataTableViewChanges';
-import { canManageView } from './dataTableViewsUtils';
-import useDataTableViewMutations from './useDataTableViewMutations';
+import type { ListColumnConfig } from '../../dataTableColumnsConfig';
+import type { FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { ensureFilterIds } from '../../../../utils/filters/filtersUtils';
+import useGranted, { KNOWLEDGE_KNSHAREDATATABLEVIEWS } from '../../../../utils/hooks/useGranted';
+import { MESSAGING$ } from '../../../../relay/environment';
+import { useFormatter } from '../../../i18n';
+import { describeViewChanges } from '../model/dataTableViewChanges';
+import { canManageView } from '../model/dataTableViewsUtils';
+import useDataTableViewMutations from '../api/useDataTableViewMutations';
 import useDataTableViewsEngine from './useDataTableViewsEngine';
-import type { OpenView } from './dataTableOpenView';
-import { closeTab, getTabIds, moveTab, pinView, setDefaultView } from './dataTableViewPreferences';
-import { DEFAULT_VIEW_ID, getDefaultViewState, stateToViewContent, type ViewDefaults, type ViewState } from './dataTableViewState';
-import type { DataTableViewNode, DataTableViewsSource } from './dataTableViewTypes';
-import type { MemberAccessInput } from './__generated__/useDataTableViewMutationsEditMembersMutation.graphql';
+import type { OpenView } from '../model/dataTableOpenView';
+import { closeTab, getTabIds, moveTab, pinView, setDefaultView } from '../model/dataTableViewPreferences';
+import { DEFAULT_VIEW_ID, getDefaultViewState, stateToViewContent, type ViewDefaults, type ViewState } from '../model/dataTableViewState';
+import type { DataTableViewNode, DataTableViewsSource } from '../model/dataTableViewTypes';
+import type { MemberAccessInput } from '../api/__generated__/useDataTableViewMutationsEditMembersMutation.graphql';
 
 type ControllerParams = {
   storageKey: string;

@@ -1,7 +1,7 @@
 import { useRef } from 'react';
-import { type OpenView, resolveOpenView } from './dataTableOpenView';
-import type { ViewDefaults } from './dataTableViewState';
-import type { DataTableViewsSource } from './dataTableViewTypes';
+import { type OpenView, resolveOpenView } from '../model/dataTableOpenView';
+import type { ViewDefaults } from '../model/dataTableViewState';
+import type { DataTableViewsSource } from '../model/dataTableViewTypes';
 
 /**
  * The view the list opens with (see OpenView), worked out once, as soon as the views the list needs are known:

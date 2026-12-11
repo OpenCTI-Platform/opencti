@@ -1,4 +1,4 @@
-import type { ListColumnConfig } from '../dataTableColumnsConfig';
+import type { ListColumnConfig } from '../../dataTableColumnsConfig';
 import type { DataTableViewLike } from './dataTableViewTypes';
 
 export type ColumnSelection = { id: string; visible: boolean };

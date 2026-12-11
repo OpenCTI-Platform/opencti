@@ -6,10 +6,10 @@ import { createMockEnvironment } from 'relay-test-utils';
 import type { RelayMockEnvironment } from 'relay-test-utils/lib/RelayModernMockEnvironment';
 import { Menu, MenuContent, MenuTrigger } from '@filigran/design-system';
 import DataTableSavedFiltersMenuItems, { type SavedFilterNode, useDataTableSavedFilters } from './DataTableSavedFiltersMenuItems';
-import { useDataTableContext } from '../components/DataTableContext';
+import { useDataTableContext } from '../../components/DataTableContext';
 
-vi.mock('../components/DataTableContext', () => ({ useDataTableContext: vi.fn() }));
-vi.mock('../../i18n', () => ({ useFormatter: () => ({ t_i18n: (message: string) => message }) }));
+vi.mock('../../components/DataTableContext', () => ({ useDataTableContext: vi.fn() }));
+vi.mock('../../../i18n', () => ({ useFormatter: () => ({ t_i18n: (message: string) => message }) }));
 
 const savedFilter = (id: string, name: string, filters = '{}') => ({ id, name, filters }) as SavedFilterNode;
 

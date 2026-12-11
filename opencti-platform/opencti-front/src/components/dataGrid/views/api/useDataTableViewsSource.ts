@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import useDataTableViewPreferences from './useDataTableViewPreferences';
 import useDataTableViewsList from './useDataTableViewsList';
-import { readViewInUrl } from './dataTableViewStorage';
-import { DEFAULT_VIEW_ID } from './dataTableViewState';
-import type { DataTableViewsSource } from './dataTableViewTypes';
+import { readViewInUrl } from '../model/dataTableViewStorage';
+import { DEFAULT_VIEW_ID } from '../model/dataTableViewState';
+import type { DataTableViewsSource } from '../model/dataTableViewTypes';
 
 /**
  * Loads what a list needs to open its view: the views of its type and what the user keeps of them (the view that opens first).

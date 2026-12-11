@@ -1,6 +1,6 @@
-import { isFilterGroupNotEmpty } from '../../../utils/filters/filtersUtils';
-import { serializeSavedFilterGroup } from '../../saved_filters/savedFiltersUtils';
-import type { ListColumnConfig } from '../dataTableColumnsConfig';
+import { isFilterGroupNotEmpty } from '../../../../utils/filters/filtersUtils';
+import { serializeSavedFilterGroup } from '../../../saved_filters/savedFiltersUtils';
+import type { ListColumnConfig } from '../../dataTableColumnsConfig';
 import { DEFAULT_PAGE_SIZE, type ViewDefaults, type ViewState } from './dataTableViewState';
 
 export type ViewChanges = {
