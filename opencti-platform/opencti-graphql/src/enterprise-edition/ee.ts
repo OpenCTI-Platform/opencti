@@ -3,7 +3,7 @@ import { getEntityFromCache } from '../database/cache';
 import type { BasicStoreSettings } from '../types/settings';
 import { SYSTEM_USER } from '../utils/access';
 import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
-import { UnsupportedError } from '../config/errors';
+import { FunctionalError } from '../config/errors';
 import { topEntitiesList } from '../database/middleware-loader';
 import { getEnterpriseEditionInfo } from '../modules/settings/licensing';
 import { refreshXtmLicenseProof } from '../modules/xtm/one/xtm-one';
@@ -31,6 +31,6 @@ export const ENTERPRISE_EDITION_REQUIRED_MESSAGE = 'Enterprise edition is not en
 
 export const checkEnterpriseEdition = async (context: AuthContext) => {
   if (!(await isEnterpriseEdition(context))) {
-    throw UnsupportedError(ENTERPRISE_EDITION_REQUIRED_MESSAGE);
+    throw FunctionalError(ENTERPRISE_EDITION_REQUIRED_MESSAGE);
   }
 };

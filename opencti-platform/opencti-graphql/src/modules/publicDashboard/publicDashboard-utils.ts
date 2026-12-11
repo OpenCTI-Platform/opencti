@@ -5,7 +5,7 @@ import { getUserAccessRight, MEMBER_ACCESS_RIGHT_ADMIN, PUBLIC_DASHBOARD_REFERER
 import { type BasicStoreEntityPublicDashboard, ENTITY_TYPE_PUBLIC_DASHBOARD, type PublicDashboardCached, type PublicDashboardCachedWidget } from './publicDashboard-types';
 import { ENTITY_TYPE_USER } from '../../schema/internalObject';
 import type { AuthContext, AuthUser, UserCapability } from '../../types/user';
-import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../../config/errors';
+import { ForbiddenAccess, FunctionalError, ResourceNotFoundError, UnsupportedError } from '../../config/errors';
 import { computeAvailableMarkings } from '../user/user-domain';
 import type { StoreMarkingDefinition } from '../../types/store';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../../schema/stixMetaObject';
@@ -138,10 +138,10 @@ export const getWidgetArguments = async (
   const publicDashboardsMapByUriKey = await getEntitiesMapFromCache<PublicDashboardCached>(context, SYSTEM_USER, ENTITY_TYPE_PUBLIC_DASHBOARD);
   const publicDashboard = publicDashboardsMapByUriKey.get(uriKey);
   if (!publicDashboard) {
-    throw UnsupportedError('Dashboard not found', { uriKey });
+    throw ResourceNotFoundError('Dashboard not found', { uriKey });
   }
   if (!publicDashboard.enabled) {
-    throw UnsupportedError('Dashboard not enabled', { uriKey });
+    throw FunctionalError('Dashboard not enabled', { uriKey });
   }
 
   const { user_id, private_manifest }: PublicDashboardCached = publicDashboard;
@@ -150,7 +150,7 @@ export const getWidgetArguments = async (
   const platformUsersMap = await getEntitiesMapFromCache<AuthUser>(context, SYSTEM_USER, ENTITY_TYPE_USER);
   const platformUser = platformUsersMap.get(user_id);
   if (!platformUser) {
-    throw UnsupportedError('User not found', { user_id });
+    throw FunctionalError('User not found', { user_id });
   }
 
   // Determine the marking definitions allowed.

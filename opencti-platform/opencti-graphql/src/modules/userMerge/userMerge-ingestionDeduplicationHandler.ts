@@ -1,5 +1,5 @@
 import { INGESTION_DEDUPLICATION_FEATURE_FLAG, isFeatureEnabled } from '../../config/conf';
-import { UnsupportedError } from '../../config/errors';
+import { FunctionalError } from '../../config/errors';
 import { createEntity, deleteElementById } from '../../database/middleware';
 import { fullEntitiesList } from '../../database/middleware-loader';
 import { SYSTEM_USER } from '../../utils/access';
@@ -53,7 +53,7 @@ export const userMergeIngestionDeduplicationHandler: UserMergeHandler = {
     const { transferred, dropped } = await splitSourceRules(handlerContext);
     // Without the flag no rule can be written: merging would leave the source rules behind its deleted account
     if (!isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) && transferred.length + dropped.length > 0) {
-      throw UnsupportedError('The source user has ingestion deduplication rules: enable the INGESTION_DEDUPLICATION feature to merge them', {
+      throw FunctionalError('The source user has ingestion deduplication rules: enable the INGESTION_DEDUPLICATION feature to merge them', {
         rule_count: transferred.length + dropped.length,
       });
     }

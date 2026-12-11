@@ -27,7 +27,7 @@ import { publishUserAction } from '../listener/UserActionListener';
 import { getEntitiesListFromCache, getEntityFromCache } from '../database/cache';
 import { now } from '../utils/format';
 import { generateInternalId, generateStandardId } from '../schema/identifier';
-import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
+import { ForbiddenAccess, FunctionalError, ResourceNotFoundError, UnsupportedError } from '../config/errors';
 import { isEmptyField, isNotEmptyField } from '../database/utils';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../schema/stixMetaObject';
 import { decodeLicensePem, getEnterpriseEditionInfo } from '../modules/settings/licensing';
@@ -364,7 +364,7 @@ export const settingsEditField = async (context, user, settingsId, input) => {
   // Enterprise Edition granted by the Filigran license of XTM One is not revocable here: XTM One owns it
   if (enterpriseLicense && !enterpriseLicense.value?.some((value) => isNotEmptyField(value))
     && getEnterpriseEditionInfo(settings).license_source === PlatformEeSource.XtmOneLicense) {
-    throw UnsupportedError('The Enterprise Edition is granted by the Filigran license of XTM One and cannot be disabled in this platform');
+    throw FunctionalError('The Enterprise Edition is granted by the Filigran license of XTM One and cannot be disabled in this platform');
   }
   if (enterpriseLicense && enterpriseLicense.value?.length > 0) {
     const license = enterpriseLicense.value[0];
@@ -382,7 +382,7 @@ export const settingsEditField = async (context, user, settingsId, input) => {
   const whitemarks = data.filter((inputData) => inputData.key === 'platform_whitemark');
   if (whitemarks.some((whitemark) => whitemark.value?.some((value) => value === true || value === 'true'))
     && !isLicenseActivated && !isEnterpriseEditionFromSettings(settings)) {
-    throw UnsupportedError('Enterprise edition is not enabled');
+    throw FunctionalError('Enterprise edition is not enabled');
   }
   const cguStatus = data.find((inputData) => inputData.key === 'filigran_chatbot_ai_cgu_status');
   if (cguStatus && cguStatus.value) {
@@ -475,7 +475,7 @@ export const settingDeleteMessage = async (context, user, settingsId, messageId)
   if (existingIdx > -1) {
     messages.splice(existingIdx, 1);
   } else {
-    throw UnsupportedError('This message does not exist', { messageId });
+    throw ResourceNotFoundError('This message does not exist', { messageId });
   }
   const patch = { platform_messages: JSON.stringify(messages) };
   const { element } = await patchAttribute(context, user, settingsId, ENTITY_TYPE_SETTINGS, patch);

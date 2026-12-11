@@ -1,5 +1,5 @@
 import { BUS_TOPICS, logApp } from '../../config/conf';
-import { FunctionalError, UnsupportedError, ForbiddenAccess } from '../../config/errors';
+import { FunctionalError, ForbiddenAccess } from '../../config/errors';
 import { elDeleteDraftContextFromUsers, elDeleteDraftContextFromWorks, elDeleteDraftElements, resolveDraftUpdateFiles } from '../../database/draft-engine';
 import { buildUpdateFieldPatch } from '../../database/draft-utils';
 import { elAggregationCount, elCount, elFindByIds, elList, elLoadById, loadDraftElement } from '../../database/engine';
@@ -542,7 +542,7 @@ const deleteDraftContextFromWorks = async (context: AuthContext, user: AuthUser,
 };
 
 export const deleteDraftWorkspace = async (context: AuthContext, user: AuthUser, id: string) => {
-  if (getDraftContext(context, user)) throw UnsupportedError('Cannot delete draft while in draft context');
+  if (getDraftContext(context, user)) throw FunctionalError('Cannot delete draft while in draft context');
   const draft = await checkAndReturnDraft(context, user, id);
   const userAccessRight = getUserAccessRight(user, draft);
   const hasEditOrManage = userAccessRight === MEMBER_ACCESS_RIGHT_EDIT || userAccessRight === MEMBER_ACCESS_RIGHT_ADMIN;

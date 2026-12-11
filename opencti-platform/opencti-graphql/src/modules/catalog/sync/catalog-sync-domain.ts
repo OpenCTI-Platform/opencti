@@ -4,7 +4,7 @@ import conf, { DECOUPLING_VERSIONS_FEATURE_FLAG, isFeatureEnabled, logApp, PLATF
 import { SYSTEM_USER } from '../../../utils/access';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { generateStandardId, idGenFromData } from '../../../schema/identifier';
-import { UnsupportedError } from '../../../config/errors';
+import { FunctionalError, UnsupportedError } from '../../../config/errors';
 import { ENTITY_TYPE_CATALOG_CONTRACT, ENTITY_TYPE_CATALOG } from '../catalog-types';
 import {
   type CatalogContractLogoUploadOperation,
@@ -89,7 +89,7 @@ const computeCatalogLogosSyncOps = (
   for (const sourceContract of sourceCatalog.contracts) {
     const logoOperationResult = computeCatalogContractLogoUploadOperation(sourceContract, plannedLogos);
     if (logoOperationResult.result === 'failed') {
-      throw UnsupportedError(`Error while preparing logo for contract ${sourceContract.id}`, {
+      throw FunctionalError(`Error while preparing logo for contract ${sourceContract.id}`, {
         cause: logoOperationResult.error,
       });
     }

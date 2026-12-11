@@ -3,7 +3,7 @@ import { invertObj, map, omit } from 'ramda';
 import { deleteElementById, mergeEntities, updateAttribute } from '../database/middleware';
 import { isStixObject } from '../schema/stixCoreObject';
 import { isStixRelationship } from '../schema/stixRelationship';
-import { FunctionalError, UnsupportedError } from '../config/errors';
+import { FunctionalError, ResourceNotFoundError, UnsupportedError } from '../config/errors';
 import { connectorsForExport } from '../modules/connector/connector-domain';
 import { findById as findMarkingDefinitionById, markingDefinitionDeleteAndUpdateGroups } from './markingDefinition';
 import { now, observableValue } from '../utils/format';
@@ -69,7 +69,7 @@ export const sendStixBundle = async (context, user, connectorId, bundle, work_id
     // 02. Create work and send the bundle to ingestion
     const connector = await storeLoadById(context, user, connectorId, ENTITY_TYPE_CONNECTOR);
     if (!connector) {
-      throw UnsupportedError('Invalid connector', { connectorId });
+      throw ResourceNotFoundError('Invalid connector', { connectorId });
     }
     let target_work_id = work_id;
     const createdWorkHere = isEmptyField(work_id);
