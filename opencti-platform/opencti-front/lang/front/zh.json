@@ -7262,5 +7262,6 @@
   "Entry filter {key} ({operator}) was false": "入口过滤器 {key} ({operator}) 为假",
   "The entry filters were false": "入口过滤器为假",
   "The last 50 events of the playbook entity types that did not start it, kept 7 days": "未启动剧本的剧本实体类型的最近 50 个事件，保留 7 天",
-  "No event of the playbook entity types was skipped in the last 7 days": "过去 7 天内没有跳过剧本实体类型的事件"
+  "No event of the playbook entity types was skipped in the last 7 days": "过去 7 天内没有跳过剧本实体类型的事件",
+  "{count, plural, one {# skipped event} other {# skipped events}}": "{count, plural, other {# 个已跳过的事件}}"
 }

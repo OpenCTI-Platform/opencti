@@ -7262,5 +7262,6 @@
   "Entry filter {key} ({operator}) was false": "진입 필터 {key} ({operator}) 이(가) 거짓이었습니다",
   "The entry filters were false": "진입 필터가 거짓이었습니다",
   "The last 50 events of the playbook entity types that did not start it, kept 7 days": "플레이북을 시작하지 않은 플레이북 엔터티 유형의 최근 50개 이벤트, 7일간 보관",
-  "No event of the playbook entity types was skipped in the last 7 days": "지난 7일 동안 건너뛴 플레이북 엔터티 유형의 이벤트가 없습니다"
+  "No event of the playbook entity types was skipped in the last 7 days": "지난 7일 동안 건너뛴 플레이북 엔터티 유형의 이벤트가 없습니다",
+  "{count, plural, one {# skipped event} other {# skipped events}}": "{count, plural, other {건너뛴 이벤트 #개}}"
 }

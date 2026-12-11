@@ -7262,5 +7262,6 @@
   "Entry filter {key} ({operator}) was false": "エントリフィルター {key} ({operator}) が偽でした",
   "The entry filters were false": "エントリフィルターが偽でした",
   "The last 50 events of the playbook entity types that did not start it, kept 7 days": "プレイブックのエンティティタイプのうち、プレイブックを開始しなかった直近 50 件のイベント (7 日間保持)",
-  "No event of the playbook entity types was skipped in the last 7 days": "過去 7 日間にスキップされたプレイブックのエンティティタイプのイベントはありません"
+  "No event of the playbook entity types was skipped in the last 7 days": "過去 7 日間にスキップされたプレイブックのエンティティタイプのイベントはありません",
+  "{count, plural, one {# skipped event} other {# skipped events}}": "{count, plural, other {スキップされたイベント #件}}"
 }

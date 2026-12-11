@@ -7262,5 +7262,6 @@
   "Entry filter {key} ({operator}) was false": "Entry filter {key} ({operator}) was false",
   "The entry filters were false": "The entry filters were false",
   "The last 50 events of the playbook entity types that did not start it, kept 7 days": "The last 50 events of the playbook entity types that did not start it, kept 7 days",
-  "No event of the playbook entity types was skipped in the last 7 days": "No event of the playbook entity types was skipped in the last 7 days"
+  "No event of the playbook entity types was skipped in the last 7 days": "No event of the playbook entity types was skipped in the last 7 days",
+  "{count, plural, one {# skipped event} other {# skipped events}}": "{count, plural, one {# skipped event} other {# skipped events}}"
 }

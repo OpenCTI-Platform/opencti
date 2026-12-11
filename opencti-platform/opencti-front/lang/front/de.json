@@ -7262,5 +7262,6 @@
   "Entry filter {key} ({operator}) was false": "Einstiegsfilter {key} ({operator}) war falsch",
   "The entry filters were false": "Die Einstiegsfilter waren falsch",
   "The last 50 events of the playbook entity types that did not start it, kept 7 days": "Die letzten 50 Ereignisse der Entitätstypen des Playbooks, die es nicht gestartet haben, 7 Tage aufbewahrt",
-  "No event of the playbook entity types was skipped in the last 7 days": "In den letzten 7 Tagen wurde kein Ereignis der Entitätstypen des Playbooks übersprungen"
+  "No event of the playbook entity types was skipped in the last 7 days": "In den letzten 7 Tagen wurde kein Ereignis der Entitätstypen des Playbooks übersprungen",
+  "{count, plural, one {# skipped event} other {# skipped events}}": "{count, plural, one {# übersprungenes Ereignis} other {# übersprungene Ereignisse}}"
 }

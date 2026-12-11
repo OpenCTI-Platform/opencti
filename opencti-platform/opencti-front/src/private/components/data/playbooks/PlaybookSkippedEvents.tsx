@@ -14,6 +14,7 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import React from 'react';
+import { Link } from 'react-router';
 import List from '@mui/material/List';
 import ListItem from '@mui/material/ListItem';
 import ListItemIcon from '@mui/material/ListItemIcon';
@@ -22,6 +23,8 @@ import { useTheme } from '@mui/material/styles';
 import ItemIcon from '../../../../components/ItemIcon';
 import { Theme } from '../../../../components/Theme';
 import { useFormatter } from '../../../../components/i18n';
+import { filterOperatorLabel } from '../../../../components/filters/fields/filterOperatorLabels';
+import { useBuildFilterKeysMapFromEntityType } from '../../../../utils/filters/filtersUtils';
 import Drawer from '../../common/drawer/Drawer';
 
 export interface PlaybookSkippedEventItem {
@@ -38,18 +41,33 @@ export interface PlaybookSkippedEventItem {
 
 type Translate = (key: string, options?: { values?: Record<string, string> }) => string;
 
-// The reason of a skip as a sentence: the event type the entry does not listen to, the entry filter that was false,
-// or an element the playbook user cannot see. Exported for the unit test.
-export const describeSkipReason = (t_i18n: Translate, event: PlaybookSkippedEventItem) => {
+// The filter keys a playbook entry filter can use: the label of the false filter is read from them.
+const SKIPPED_EVENT_FILTER_ENTITY_TYPES = ['Stix-Core-Object', 'stix-core-relationship', 'stix-sighting-relationship'];
+
+// The i18n key of each stream event type, so the sentence never shows the raw event code.
+const SKIPPED_EVENT_TYPE_LABELS: Record<string, string> = {
+  create: 'Creation',
+  update: 'Modification',
+  delete: 'Deletion',
+};
+
+// The reason of a skip as a sentence: the event type the entry does not listen to, the entry filter that was false
+// (its translated label and operator, never the raw attribute key or operator code), or an element the playbook
+// user cannot see. filterLabel is the i18n key of the filter's label, when its definition is known. Exported for the unit test.
+export const describeSkipReason = (t_i18n: Translate, event: PlaybookSkippedEventItem, filterLabel?: string | null) => {
   if (event.reason === 'event_type_disabled') {
-    return t_i18n('The entry does not listen to {eventType} events', { values: { eventType: event.event_type } });
+    const eventTypeLabel = SKIPPED_EVENT_TYPE_LABELS[event.event_type] ?? event.event_type;
+    return t_i18n('The entry does not listen to {eventType} events', { values: { eventType: t_i18n(eventTypeLabel) } });
   }
   if (event.reason === 'access_denied') {
     return t_i18n('The playbook cannot access this element');
   }
   if (event.reason === 'filter_mismatch' && event.filter_key) {
     return t_i18n('Entry filter {key} ({operator}) was false', {
-      values: { key: event.filter_key, operator: event.filter_operator ?? 'eq' },
+      values: {
+        key: t_i18n(filterLabel ?? event.filter_key),
+        operator: t_i18n(filterOperatorLabel(event.filter_operator ?? 'eq')),
+      },
     });
   }
   return t_i18n('The entry filters were false');
@@ -61,9 +79,21 @@ interface PlaybookSkippedEventsProps {
   skippedEvents: ReadonlyArray<PlaybookSkippedEventItem>;
 }
 
+// The element of a skipped event, by name and linked to its page; an element without a name reads "Unknown",
+// never its id. A deleted element has no page left to open, so it is not linked.
+const SkippedEventElement = ({ event }: { event: PlaybookSkippedEventItem }) => {
+  const { t_i18n } = useFormatter();
+  const name = event.entity_name || t_i18n('Unknown');
+  if (event.event_type === 'delete') {
+    return <>{name}</>;
+  }
+  return <Link to={`/dashboard/id/${event.entity_id}`}>{name}</Link>;
+};
+
 const PlaybookSkippedEvents = ({ open, onClose, skippedEvents }: PlaybookSkippedEventsProps) => {
   const { t_i18n, nsdt } = useFormatter();
   const theme = useTheme<Theme>();
+  const filterKeysMap = useBuildFilterKeysMapFromEntityType(SKIPPED_EVENT_FILTER_ENTITY_TYPES);
   return (
     <Drawer open={open} onClose={onClose} title={t_i18n('Skipped events')}>
       <List data-testid="playbook-skipped-events">
@@ -73,8 +103,17 @@ const PlaybookSkippedEvents = ({ open, onClose, skippedEvents }: PlaybookSkipped
               <ItemIcon type={event.entity_type} color={theme.palette.primary.main} />
             </ListItemIcon>
             <ListItemText
-              primary={`${event.entity_name ?? event.entity_id} \u00b7 ${t_i18n(event.entity_type)}`}
-              secondary={`${nsdt(event.event_date)} \u00b7 ${describeSkipReason(t_i18n, event)}`}
+              primary={(
+                <>
+                  <SkippedEventElement event={event} />
+                  {` \u00b7 ${t_i18n(`entity_${event.entity_type}`)}`}
+                </>
+              )}
+              secondary={`${nsdt(event.event_date)} \u00b7 ${describeSkipReason(
+                t_i18n,
+                event,
+                event.filter_key ? filterKeysMap.get(event.filter_key)?.label : null,
+              )}`}
             />
           </ListItem>
         ))}

@@ -30,7 +30,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup';
 import Tooltip from '@mui/material/Tooltip';
 import { useTheme } from '@mui/material/styles';
 import React, { useEffect, useState } from 'react';
-import { Switch, Text, Tooltip as FdsTooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import { Badge as FdsBadge, Switch, Text, Tooltip as FdsTooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import { createRefetchContainer, graphql, RelayRefetchProp } from 'react-relay';
 import { interval } from 'rxjs';
 import ItemIcon from '../../../../components/ItemIcon';
@@ -211,17 +211,27 @@ const PlaybookHeaderComponent = ({
             </Stack>
           </ToggleButton>
         </ToggleButtonGroup>
-        <IconButton
-          size="small"
-          tooltip={t_i18n('Open skipped events')}
-          aria-label={t_i18n('Open skipped events')}
-          data-testid="playbook-skipped-events-button"
-          onClick={() => setOpenSkippedEvents(true)}
+        {/* The design system badge wraps the 36 px tertiary button, tucked onto its box as on the top bar icons:
+            neutral, since a skip is information, not an error. */}
+        <FdsBadge
+          content={(playbook.skipped_events ?? []).length}
+          tone="neutral"
+          max={50}
+          bareAnchor="md"
+          accessibleText={t_i18n('{count, plural, one {# skipped event} other {# skipped events}}', {
+            values: { count: (playbook.skipped_events ?? []).length },
+          })}
         >
-          <Badge badgeContent={(playbook.skipped_events ?? []).length} color="warning" max={50}>
-            <FilterAltOffOutlined fontSize="small" color="primary" />
-          </Badge>
-        </IconButton>
+          <IconButton
+            size="default"
+            tooltip={t_i18n('Open skipped events')}
+            aria-label={t_i18n('Open skipped events')}
+            data-testid="playbook-skipped-events-button"
+            onClick={() => setOpenSkippedEvents(true)}
+          >
+            <FilterAltOffOutlined fontSize="small" />
+          </IconButton>
+        </FdsBadge>
         <PlaybookPopover
           playbookId={playbook.id}
           running={!!playbook.playbook_running}
