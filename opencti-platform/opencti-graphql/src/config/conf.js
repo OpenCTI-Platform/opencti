@@ -647,10 +647,6 @@ export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
 
-// XTM counterparts: the XTM emblem, its surface and the list-row marks, and every counterpart call to another product
-// (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
-export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
-
 // Asynchronous translog durability of the platform indices (use isFeatureEnabled(ES_TRANSLOG_ASYNC_FEATURE_FLAG)
 // to check activation): asks for 'async' instead of the Elasticsearch default 'request', which the platform
 // keeps otherwise. Elasticsearch only.

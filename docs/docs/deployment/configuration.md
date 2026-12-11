@@ -224,15 +224,15 @@ For a detailed list of exposed metrics, please refer to the [Telemetry](../deplo
 | xtm:xtm_one_url                     | XTM__XTM_ONE_URL                 | https://common.xtm1.filigran.io | XTM One URL, as reachable from OpenCTI (an internal address such as `http://xtm-one:4000` in Docker works) |
 | xtm:xtm_one_token                   | XTM__XTM_ONE_TOKEN               |                         | XTM One registration token. With the URL, the platform registers with XTM One every 5 minutes                |
 
-!!! note "The XTM emblem: counterparts in the other products (feature flag `XTM_COUNTERPARTS`)"
+!!! note "The XTM emblem: counterparts in the other products"
 
-    Behind the dedicated feature flag `XTM_COUNTERPARTS`, off by default (add it to `app:enabled_dev_features`), the header of an object shows one XTM emblem: purple when XTM One, OpenAEV or OpenCRQ holds the object, grey otherwise. Its click opens a surface with one section per product (found, not found, unavailable, and not connected for the users who can configure the platform) and a button to open the object there. While the flag is off, OpenCTI sends no counterpart call to any product. Each product is optional and backward compatible: a product version without the counterpart lookup answers 404 and is simply not listed.
+    The header of an object shows one XTM emblem: purple when XTM One, OpenAEV or OpenCRQ holds the object, grey otherwise. Its click opens a surface with one section per product (found, not found, unavailable, and not connected for the users who can configure the platform) and a button to open the object there. OpenCTI sends counterpart calls only to the products it is connected to. Each product is optional and backward compatible: a product version without the counterpart lookup answers 404 and is simply not listed.
 
     | Product | Route OpenCTI calls | Minimum version |
     |:--------|:--------------------|:----------------|
     | XTM One | `POST /api/v1/organization-context/assets/lookup` | the first release serving that route |
     | OpenAEV | `POST /api/tenants/{tenant}/xtm/objects/{kind}`, behind OpenAEV's own counterparts feature flag | the first release serving that route with its flag on |
-    | OpenCRQ | the `xtm` tRPC lookup, behind OpenCRQ's own counterparts feature flag | the first release serving that lookup with its flag on |
+    | OpenCRQ | the `xtm.lookup` tRPC procedure | the first release serving that procedure |
 
 !!! note "XTM One reached on an internal URL"
 
