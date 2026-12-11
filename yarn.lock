@@ -3628,16 +3628,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@langchain/openai@npm:1.8.6":
-  version: 1.8.6
-  resolution: "@langchain/openai@npm:1.8.6"
+"@langchain/openai@npm:1.8.7":
+  version: 1.8.7
+  resolution: "@langchain/openai@npm:1.8.7"
   dependencies:
     js-tiktoken: "npm:^1.0.12"
     openai: "npm:^7.47.0"
     zod: "npm:^4.6.6"
   peerDependencies:
-    "@langchain/core": ^1.5.1
-  checksum: 10c0/b1f3bf20b9cff0f550b9aa0e2275264e335f54fa74304bf3fbfb7516a603eeaf524e21cc7e7876fc77de33379f5b1d8828de2782f3269c65cee93ee5738ffa96
+    "@langchain/core": ^1.5.3
+  checksum: 10c0/6c84ccc5d07a61aa72d2f857695a2503415673d547470766d668df74e7bf0c76f67f0fd76203e3b0e2f16ca83060216c691fb157387b2b321b0e0d4a45aeba4d
   languageName: node
   linkType: hard
 
@@ -18773,7 +18773,7 @@ __metadata:
     "@jorgeferrero/stream-to-buffer": "npm:2.0.6"
     "@langchain/core": "npm:1.5.2"
     "@langchain/mistralai": "npm:1.2.0"
-    "@langchain/openai": "npm:1.8.6"
+    "@langchain/openai": "npm:1.8.7"
     "@lezer/javascript": "npm:1.5.7"
     "@luckycatfactory/esbuild-graphql-loader": "npm:3.8.1"
     "@mistralai/mistralai": "npm:2.7.0"
