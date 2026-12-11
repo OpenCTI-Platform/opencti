@@ -48,6 +48,7 @@ export const isCustomFieldValueKeptByRemove = (removed: CustomFieldValue, curren
   const field = getRemovedSingleValueField(removed);
   if (!field || !current) return false;
   if (field === 'date_value') return normalizeCustomFieldDate(removed.date_value) !== normalizeCustomFieldDate(current.date_value);
+  if (field === 'int_value' || field === 'float_value') return Number(removed[field]) !== Number(current[field]);
   return String(removed[field]) !== String(current[field]);
 };
 

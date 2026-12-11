@@ -219,6 +219,12 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
       if (attributeType === 'boolean') return value.toLowerCase() === 'true';
       return value;
     };
+    const singleValueAfterAction = (attributeType: string, current: any, action: { op: string; value: { patch_value?: any }[] }) => {
+      if (action.op !== EditOperation.Remove) return convertValue(attributeType, R.head(action.value)?.patch_value);
+      const isRemoved = (v: any) => (attributeType === 'date' ? utcDate(current).isSame(utcDate(v)) : R.equals(v, current));
+      const removedValues = action.value.map((o) => convertValue(attributeType, o.patch_value));
+      return isNotEmptyField(current) && (removedValues.length === 0 || removedValues.some(isRemoved)) ? undefined : current;
+    };
 
     const customFieldActions = actions.filter((action) => action.attribute.startsWith(CUSTOM_FIELD_PREFIX));
 
@@ -260,7 +266,7 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
           // Unrecognized attributes must be filtered
           .filter(({ attrPath, multiple }) => isNotEmptyField(multiple) && isNotEmptyField(attrPath))
           // Map actions to data patches
-          .map(({ action, path, multiple, attributeType }) => {
+          .map(({ action, path, multiple, attributeType }, actionIndex, actions) => {
             if (multiple) {
               const currentValues = jsonpatch.getValueByPointer(bundle, path) ?? [];
               // the patch value can be the "label" instead of id (for ex: markings ids / labels ids)
@@ -303,11 +309,12 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
               }
             }
             if (action.op === EditOperation.Remove) {
-              // Same rule as the server: cleared without a value, else only if it holds one of the given values
-              const bundleValue = jsonpatch.getValueByPointer(bundle, path);
-              const removedValues = action.value.map((o) => convertValue(attributeType, o.patch_value));
-              const isBundleValue = (v: any) => (attributeType === 'date' ? utcDate(bundleValue).isSame(utcDate(v)) : R.equals(v, bundleValue));
-              const isCleared = isNotEmptyField(bundleValue) && (removedValues.length === 0 || removedValues.some(isBundleValue));
+              // Same rule as the server, on the value left by the preceding actions: cleared without a value, else only if it holds one of the given values
+              const bundleValue = actions
+                .slice(0, actionIndex)
+                .filter((previous) => previous.path === path)
+                .reduce((value, previous) => singleValueAfterAction(previous.attributeType, value, previous.action), jsonpatch.getValueByPointer(bundle, path));
+              const isCleared = isNotEmptyField(bundleValue) && singleValueAfterAction(attributeType, bundleValue, action) === undefined;
               return {
                 op: action.op,
                 attribute: action.attribute,

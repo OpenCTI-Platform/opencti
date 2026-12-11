@@ -243,6 +243,7 @@ import { getVocabularyCategory, getVocabularyCategoryForField, isEntityFieldAnOp
 import {
   depsKeysRegister,
   getRegisteredTypeFromIndexedName,
+  isBooleanAttribute,
   isDateAttribute,
   isMultipleAttribute,
   isNumericAttribute,
@@ -2022,6 +2023,7 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
       const isCurrentValue = (v: any) => {
         if (isDateAttribute(key)) return isNotEmptyField(v) && utcDate(instance[key]).isSame(utcDate(v));
         if (isNumericAttribute(key)) return isNotEmptyField(v) && Number(v) === instance[key];
+        if (isBooleanAttribute(key)) return (v === true || v === 'true') === instance[key];
         return R.equals(v, instance[key]);
       };
       if (isEmptyField(instance[key]) || !value.some(isCurrentValue)) {

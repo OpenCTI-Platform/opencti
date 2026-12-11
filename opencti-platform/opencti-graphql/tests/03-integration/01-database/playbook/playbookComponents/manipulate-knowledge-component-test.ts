@@ -721,6 +721,22 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
       expect(result.output_port).toBe('unmodified');
       expect(severityOf(result)).toBeUndefined();
     });
+
+    it('should remove a value set by a preceding action of the same component', async () => {
+      const toValue = (v: string) => [{ label: v, value: v, patch_value: v }];
+      const result = await PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.executor(testExecutor({
+        mainId: INCIDENT_ID,
+        bundleObjects: [testBundleObject<StixDomainObject>({ id: INCIDENT_ID, type: ENTITY_TYPE_INCIDENT, severity: 'high' })],
+        configuration: {
+          applyToElements: 'only-main',
+          actions: [
+            { op: 'replace' as const, attribute: 'severity', value: toValue('low') },
+            { op: 'remove' as const, attribute: 'severity', value: toValue('low') },
+          ],
+        },
+      }));
+      expect(severityOf(result)).toBeUndefined();
+    });
   });
 
   describe('report_types', () => {
