@@ -523,7 +523,7 @@ const convertCourseOfActionToStix = (instance: StoreEntity, type: string): SDO.S
     name: instance.name,
     description: instance.description,
     extensions: {
-      [STIX_EXT_OCTI]: buildOCTIExtensions(instance),
+      [STIX_EXT_OCTI]: cleanObject({ ...domain.extensions[STIX_EXT_OCTI] }),
       [STIX_EXT_MITRE]: buildMITREExtensions(instance),
     },
   };
@@ -564,7 +564,7 @@ const convertAttackPatternToStix = (instance: StoreEntity, type: string): SDO.St
     aliases: instance.aliases,
     kill_chain_phases: buildKillChainPhases(instance),
     extensions: {
-      [STIX_EXT_OCTI]: buildOCTIExtensions(instance),
+      [STIX_EXT_OCTI]: cleanObject({ ...stixDomainObject.extensions[STIX_EXT_OCTI] }),
       [STIX_EXT_MITRE]: buildMITREExtensions(instance),
     },
   };
