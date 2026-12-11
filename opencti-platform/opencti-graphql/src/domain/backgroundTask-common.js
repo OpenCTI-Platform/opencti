@@ -548,6 +548,14 @@ export const isTaskAccessible = (user, task) => {
   return authorizedAuthoritiesForTask(task.scope, task.type).some((capability) => isUserHasCapability(user, capability));
 };
 
+// A change of type is requested with the changeType mutation, which checks the entity and the new type first: the
+// generic task mutations refuse it
+export const rejectChangeTypeAction = (input) => {
+  if ((input.actions ?? []).some((a) => a.type === ACTION_TYPE_CHANGE_TYPE)) {
+    throw FunctionalError('A change of type is requested with the changeType mutation');
+  }
+};
+
 export const createListTask = async (context, user, input) => {
   const { actions, ids, scope, workflow_instance_id, workflow_action_id } = input;
   await checkActionValidity(context, user, input, scope, TASK_TYPE_LIST);

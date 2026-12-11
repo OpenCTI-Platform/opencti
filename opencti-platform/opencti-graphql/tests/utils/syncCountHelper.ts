@@ -94,8 +94,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 2 created and deleted by form-submission-test (a verified form import, an existing one left as it is),
 // 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown), and 5 by ingestionDeduplication-domain-test,
 // and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
-// +11 by change-type-test (opencti#3571)
-testCreatedCounter.malware = 93; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+// +12 by change-type-test (opencti#3571)
+testCreatedCounter.malware = 94; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -117,8 +117,8 @@ testCreatedCounter['ssh-key'] = 1;
 // +3 has-covered created by securityCoverage-domain-test (covered entities scoped to one result), removed in cascade with their security coverage result
 // +1 based-on created by stixCyberObservable-test (indicator returned on creation), removed with its indicator
 // +1 uses created by the investigation status tests of investigation-enrichment-test, removed with its intrusion set
-// +46 by change-type-test (opencti#3571)
-testCreatedCounter.relationship = 253;
+// +47 by change-type-test (opencti#3571)
+testCreatedCounter.relationship = 254;
 // Includes 11 created and deleted by stixCoreObject-test and 5 by publicDashboard-test (time series breakdown), and 1 by audit-test (audits breakdown)
 // Plus 3 created and deleted by workflow-entity-write-test
 // Includes 5 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -239,8 +239,8 @@ testUpdatedCounter['security-coverage'] = 4;
 testUpdatedCounter['security-coverage-result'] = 4;
 
 export const testMergedCounter: Record<string, number> = {};
-// +7 by change-type-test (opencti#3571)
-testMergedCounter.tool = 7;
+// +8 by change-type-test (opencti#3571)
+testMergedCounter.tool = 8;
 // +2 by change-type-test (opencti#3571)
 testMergedCounter.malware = 2;
 // +4 by change-type-test (opencti#3571)
@@ -358,8 +358,8 @@ testDeletedCounter['ssh-key'] = 1;
 testDeletedCounter.task = 1;
 // +5 by change-type-test (opencti#3571)
 testDeletedCounter['threat-actor'] = 28; // 3 by upsert-limit-dates-test
-// +7 by change-type-test (opencti#3571)
-testDeletedCounter.tool = 12;
+// +8 by change-type-test (opencti#3571)
+testDeletedCounter.tool = 13;
 // Counts for:
 // - 3 deleted by vocabulary-import-test
 // - 2 created and deleted by stixCoreObject-test (time series breakdown of a vocabulary value with an uppercase indexed form)

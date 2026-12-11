@@ -1,5 +1,5 @@
 import { deleteTask, createQueryTask, findBackgroundTaskPaginated, findById } from '../domain/backgroundTask';
-import { createListTask } from '../domain/backgroundTask-common';
+import { createListTask, rejectChangeTypeAction } from '../domain/backgroundTask-common';
 import { ENTITY_TYPE_WORK } from '../schema/internalObject';
 import { loadCreator } from '../database/members';
 
@@ -9,8 +9,14 @@ const taskResolvers = {
     backgroundTasks: (_, args, context) => findBackgroundTaskPaginated(context, context.user, args),
   },
   Mutation: {
-    listTaskAdd: (_, { input }, context) => createListTask(context, context.user, input),
-    queryTaskAdd: (_, { input }, context) => createQueryTask(context, context.user, input),
+    listTaskAdd: (_, { input }, context) => {
+      rejectChangeTypeAction(input);
+      return createListTask(context, context.user, input);
+    },
+    queryTaskAdd: (_, { input }, context) => {
+      rejectChangeTypeAction(input);
+      return createQueryTask(context, context.user, input);
+    },
     deleteBackgroundTask: (_, { id }, context) => deleteTask(context, context.user, id),
   },
   BackgroundTask: {
