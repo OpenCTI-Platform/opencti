@@ -9,6 +9,7 @@ import { type CustomFieldValueAddInput, type EditInput, EditOperation } from '..
 import { logApp } from '../../config/conf';
 import { customFieldValues } from '../../schema/attribute-definition';
 import { now } from '../../utils/format';
+import { isValueHeld, type SingleValueType } from '../../utils/single-value';
 import { isUserHasCapability, KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS } from '../../utils/access';
 
 // Custom field values are typed `[Any]` in the API, so dates don't go through the GraphQL DateTime scalar.
@@ -40,6 +41,7 @@ export const normalizeCustomFieldValues = (values: CustomFieldValue[]): CustomFi
 });
 
 const SINGLE_VALUE_FIELDS = ['int_value', 'float_value', 'string_value', 'boolean_value', 'date_value', 'select_value'] as const;
+const SINGLE_VALUE_FIELD_TYPES: Record<string, SingleValueType> = { int_value: 'numeric', float_value: 'numeric', date_value: 'date', boolean_value: 'boolean' };
 const getRemovedSingleValueField = (entry?: CustomFieldValue) => SINGLE_VALUE_FIELDS
   .find((field) => entry?.[field] !== undefined && entry?.[field] !== null);
 
@@ -47,9 +49,7 @@ const getRemovedSingleValueField = (entry?: CustomFieldValue) => SINGLE_VALUE_FI
 export const isCustomFieldValueKeptByRemove = (removed: CustomFieldValue, current?: CustomFieldValue) => {
   const field = getRemovedSingleValueField(removed);
   if (!field || !current) return false;
-  if (field === 'date_value') return normalizeCustomFieldDate(removed.date_value) !== normalizeCustomFieldDate(current.date_value);
-  if (field === 'int_value' || field === 'float_value') return Number(removed[field]) !== Number(current[field]);
-  return String(removed[field]) !== String(current[field]);
+  return !isValueHeld(SINGLE_VALUE_FIELD_TYPES[field] ?? 'string', current[field], removed[field]);
 };
 
 // A remove entry carrying select_values only removes these options of the multi_select,

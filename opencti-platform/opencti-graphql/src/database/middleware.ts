@@ -191,6 +191,7 @@ import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TY
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
 import conf, { BUS_TOPICS, extendedErrors, logApp } from '../config/conf';
+import { isValueHeld, type SingleValueType } from '../utils/single-value';
 import { computeDateFromEventId, FROM_START_STR, mergeDeepRightAll, now, prepareDate, UNTIL_END_STR, utcDate } from '../utils/format';
 import { checkObservableSyntax } from '../utils/syntax';
 import { elUpdateRemovedFiles } from './file-search';
@@ -1913,6 +1914,12 @@ const patchAttributeValue = (key: string, currentValue: any, patch: ReadonlyArra
   const document = { [key]: structuredClone(currentValue) };
   return jsonpatch.applyPatch(document, keyPatch).newDocument[key];
 };
+const singleValueType = (key: string): SingleValueType => {
+  if (isDateAttribute(key)) return 'date';
+  if (isNumericAttribute(key)) return 'numeric';
+  if (isBooleanAttribute(key)) return 'boolean';
+  return 'other';
+};
 const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Record<string, any>): EditInput | object => {
   const { key, value, object_path, operation = UPDATE_OPERATION_REPLACE } = rawInput; // value can be multi valued
   const isMultiple = isMultipleAttribute(instance.entity_type, key);
@@ -2020,13 +2027,7 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
     // A remove clears a single value: any value without a given one, else only one of the given values
     let singleValue = value;
     if (operation === UPDATE_OPERATION_REMOVE && isNotEmptyField(value)) {
-      const isCurrentValue = (v: any) => {
-        if (isDateAttribute(key)) return isNotEmptyField(v) && utcDate(instance[key]).isSame(utcDate(v));
-        if (isNumericAttribute(key)) return isNotEmptyField(v) && Number(v) === instance[key];
-        if (isBooleanAttribute(key)) return (v === true || v === 'true') === instance[key];
-        return R.equals(v, instance[key]);
-      };
-      if (isEmptyField(instance[key]) || !value.some(isCurrentValue)) {
+      if (isEmptyField(instance[key]) || !value.some((v: any) => isValueHeld(singleValueType(key), instance[key], v))) {
         return {}; // Another value, no need to update the attribute
       }
       singleValue = [];
