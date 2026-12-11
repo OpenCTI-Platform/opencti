@@ -72,6 +72,7 @@ import { mitreConnector } from './configPreset-connectors-fixtures';
 import { exportConnector } from '../../../../src/modules/connector/connector-export';
 import { enrichPlaybook, EXPORTED_PLAYBOOK_DEFINITION, playbookAuthor } from './configPreset-playbooks-fixtures';
 import { customEmailTemplate, otherEmailTemplate } from './configPreset-emailTemplates-fixtures';
+import { boardDisseminationList, socDisseminationList } from './configPreset-disseminationLists-fixtures';
 import { defaultFintelDesign, nightFintelDesign, PNG_LOGO } from './configPreset-fintelDesigns-fixtures';
 import { groupingFintelTemplate, reportFintelTemplate } from './configPreset-fintelTemplates-fixtures';
 import { FINTEL_DESIGN_LOGO_MAX_SIZE } from '../../../../src/modules/fintelDesign/fintelDesign-logo';
@@ -187,6 +188,14 @@ describe('Config preset registry', () => {
         group: 'securityAccess',
         itemIds: [otherEmailTemplate.standard_id, customEmailTemplate.standard_id],
       },
+      // The dissemination lists by name
+      {
+        id: 'disseminationLists',
+        label: 'Dissemination lists',
+        description: 'Dissemination lists and their emails',
+        group: 'securityAccess',
+        itemIds: [boardDisseminationList.standard_id, socDisseminationList.standard_id],
+      },
       // The labels by value
       { id: 'labels', label: 'Labels', description: 'Labels and their colors', group: 'taxonomy', itemIds: [otherLabel.standard_id, customLabel.standard_id] },
       // The exclusion lists by name, in their own group
@@ -289,7 +298,7 @@ describe('Config preset registry', () => {
   });
 
   it('marks as requiring the Enterprise Edition the families of an Enterprise Edition setting only', () => {
-    expect(CONFIG_PRESET_FAMILIES.filter((family) => family.requiresEnterpriseEdition).map((family) => family.id)).toEqual(['whitemark', 'emailTemplates', 'connectors', 'playbooks', 'fintelDesigns', 'fintelTemplates']);
+    expect(CONFIG_PRESET_FAMILIES.filter((family) => family.requiresEnterpriseEdition).map((family) => family.id)).toEqual(['whitemark', 'emailTemplates', 'disseminationLists', 'connectors', 'playbooks', 'fintelDesigns', 'fintelTemplates']);
   });
 
   it('translates the static labels only, never a theme name, a label value, an exclusion list name, a phase name, a vocabulary entry, a status template, a case template or a fintel design name', async () => {
@@ -314,6 +323,8 @@ describe('Config preset registry', () => {
       ['Policies', true],
       ['Built-In Template For Onboarding', false],
       ['Welcome analyst', false],
+      ['Executive board', false],
+      ['SOC analysts', false],
       ['APT', false],
       ['tlp:amber', false],
       ['Public DNS resolvers', false],
@@ -375,6 +386,8 @@ describe('Config preset registry', () => {
       'security_access/policies.json',
       `security_access/email_templates/${otherEmailTemplate.standard_id}.json`,
       `security_access/email_templates/${customEmailTemplate.standard_id}.json`,
+      `security_access/dissemination_lists/${boardDisseminationList.standard_id}.json`,
+      `security_access/dissemination_lists/${socDisseminationList.standard_id}.json`,
       `taxonomy/labels/${otherLabel.standard_id}.json`,
       `taxonomy/labels/${customLabel.standard_id}.json`,
       `customization/exclusion_lists/${dnsExclusionList.standard_id}.json`,
@@ -775,6 +788,72 @@ describe('Config preset registry', () => {
       expect(await ids(null, [])).toEqual([otherEmailTemplate.standard_id, customEmailTemplate.standard_id]);
       expect(await ids(null, [otherEmailTemplate.standard_id])).toEqual([customEmailTemplate.standard_id]);
       expect(await ids([customEmailTemplate.standard_id], [])).toEqual([customEmailTemplate.standard_id]);
+      vi.mocked(fullEntitiesList).mockClear();
+      expect(await ids([], [])).toEqual([]);
+      expect(fullEntitiesList).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('dissemination lists', () => {
+    const disseminationLists = findFamily('disseminationLists');
+    const pageIds = async (args: Parameters<typeof disseminationLists.listItems>[2]) => (await disseminationLists.listItems(context, user, args)).edges.map(({ node }) => node.id);
+
+    it('requires the Enterprise Edition and exports into the Security & Access folder', () => {
+      expect(disseminationLists.requiresEnterpriseEdition).toBe(true);
+      expect(disseminationLists.directory).toBe('security_access/dissemination_lists');
+      expect(disseminationLists.importModes).toEqual(['OVERWRITE', 'COPY']);
+    });
+
+    it('exports a dissemination list in the import format only, with its standard id', async () => {
+      const file = await exportConfigPresetItem(context, user, disseminationLists, await findItem('disseminationLists', socDisseminationList.standard_id));
+      expect(file).toEqual({
+        openCTI_version: PLATFORM_VERSION,
+        type: 'securityAccess.disseminationLists',
+        id: socDisseminationList.standard_id,
+        configuration: {
+          name: 'SOC analysts',
+          description: 'Analysts of the security operations center',
+          emails: ['analyst.one@example.com', 'analyst.two@example.com'],
+        },
+      });
+      expect(JSON.stringify(file)).not.toMatch(/creator-secret-id|created_at|soc-dissemination-list-id/);
+    });
+
+    it('exports an empty description for a list that has none, so the import clears the one of the target', async () => {
+      vi.mocked(fullEntitiesList).mockResolvedValueOnce([{ ...socDisseminationList, description: null }] as never);
+      const file = await exportConfigPresetItem(context, user, disseminationLists, await findItem('disseminationLists', socDisseminationList.standard_id));
+      expect(file.configuration).toHaveProperty('description', '');
+    });
+
+    it('opens the first page with the dissemination lists by name, and counts them', async () => {
+      const page = await disseminationLists.listItems(context, user, { first: 1 });
+      expect(pageEntitiesConnection).toHaveBeenCalledWith(context, user, ['DisseminationList'], {
+        first: 1,
+        after: undefined,
+        search: undefined,
+        orderBy: 'name',
+        orderMode: 'asc',
+        filters: { mode: 'and', filters: [], filterGroups: [] },
+      });
+      expect(page.edges.map(({ node }) => [node.id, node.label, node.translatable])).toEqual([[boardDisseminationList.standard_id, 'Executive board', false]]);
+      expect(page.pageInfo).toMatchObject({ hasNextPage: true, endCursor: page.edges[0].cursor, globalCount: 2 });
+    });
+
+    it('applies search, ids and excluded ids to the dissemination lists', async () => {
+      expect(await pageIds({ search: 'soc' })).toEqual([socDisseminationList.standard_id]);
+      expect(await pageIds({ ids: [boardDisseminationList.standard_id] })).toEqual([boardDisseminationList.standard_id]);
+      expect(await pageIds({ excludedIds: [boardDisseminationList.standard_id] })).toEqual([socDisseminationList.standard_id]);
+      vi.mocked(pageEntitiesConnection).mockClear();
+      // No ids: no query, whose empty filter would match every list
+      expect(await pageIds({ ids: [] })).toEqual([]);
+      expect(pageEntitiesConnection).not.toHaveBeenCalled();
+    });
+
+    it('resolves the dissemination lists to export, with the same rules as the listing', async () => {
+      const ids = async (selected: string[] | null, excluded: string[]) => (await disseminationLists.resolveItems(context, user, selected, excluded)).map((item) => item.id);
+      expect(await ids(null, [])).toEqual([boardDisseminationList.standard_id, socDisseminationList.standard_id]);
+      expect(await ids(null, [boardDisseminationList.standard_id])).toEqual([socDisseminationList.standard_id]);
+      expect(await ids([socDisseminationList.standard_id], [])).toEqual([socDisseminationList.standard_id]);
       vi.mocked(fullEntitiesList).mockClear();
       expect(await ids([], [])).toEqual([]);
       expect(fullEntitiesList).not.toHaveBeenCalled();

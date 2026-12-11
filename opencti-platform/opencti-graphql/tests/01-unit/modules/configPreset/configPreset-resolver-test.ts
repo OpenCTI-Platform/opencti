@@ -63,6 +63,7 @@ import { disarmKillChainPhase, killChainPhase, otherKillChainPhase } from './con
 import { customStatusTemplate, defaultStatusTemplate } from './configPreset-statusTemplates-fixtures';
 import { fraudCaseTemplate, phishingCaseTemplate } from './configPreset-caseTemplates-fixtures';
 import { customEmailTemplate, otherEmailTemplate } from './configPreset-emailTemplates-fixtures';
+import { boardDisseminationList, socDisseminationList } from './configPreset-disseminationLists-fixtures';
 import { defaultFintelDesign, nightFintelDesign } from './configPreset-fintelDesigns-fixtures';
 import { groupingFintelTemplate, reportFintelTemplate } from './configPreset-fintelTemplates-fixtures';
 import { executiveDashboard, socDashboard } from './configPreset-dashboards-fixtures';
@@ -108,6 +109,9 @@ const themeItem = (theme: { standard_id: string; name: string }, isDefault: bool
 });
 const emailTemplateItem = (template: { standard_id: string; name: string }) => (
   { key: template.standard_id, label: template.name, translatable: false, dependsOn: [], isDefault: false }
+);
+const disseminationListItem = (list: { standard_id: string; name: string }) => (
+  { key: list.standard_id, label: list.name, translatable: false, dependsOn: [], isDefault: false }
 );
 const labelItem = (label: { standard_id: string; value: string }) => ({ key: label.standard_id, label: label.value, translatable: false, dependsOn: [], isDefault: false });
 const exclusionListItem = (list: { standard_id: string; name: string }) => ({ key: list.standard_id, label: list.name, translatable: false, dependsOn: [], isDefault: false });
@@ -246,6 +250,15 @@ describe('Config preset exportable types query', () => {
         group: { key: 'securityAccess', label: 'Security & Access' },
         // The email templates by name
         items: [emailTemplateItem(otherEmailTemplate), emailTemplateItem(customEmailTemplate)],
+        itemsPageInfo: onePage(2),
+      },
+      {
+        key: 'disseminationLists',
+        label: 'Dissemination lists',
+        description: 'Dissemination lists and their emails',
+        group: { key: 'securityAccess', label: 'Security & Access' },
+        // The dissemination lists by name
+        items: [disseminationListItem(boardDisseminationList), disseminationListItem(socDisseminationList)],
         itemsPageInfo: onePage(2),
       },
       {
@@ -466,11 +479,12 @@ describe('Config preset exportable types query', () => {
     const types = result.data?.configPresetExportableTypes as { key: string; lockedByEnterpriseEdition: boolean; items: unknown[]; itemsPageInfo: unknown }[];
     expect(types.map((type) => [type.key, type.lockedByEnterpriseEdition])).toEqual([
       ['platform', false], ['branding', false], ['messages', false], ['whitemark', true], ['hiddenEntityTypes', false],
-      ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
+      ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['disseminationLists', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
       ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['customViews', false], ['connectors', true],
       ['rssFeeds', false], ['csvFeeds', false], ['jsonFeeds', false], ['taxiiFeeds', false], ['formIntakes', false], ['playbooks', true], ['ruleEngine', false], ['fintelDesigns', true], ['fintelTemplates', true],
     ]);
     expect(types.find((type) => type.key === 'emailTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
+    expect(types.find((type) => type.key === 'disseminationLists')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'fintelDesigns')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'fintelTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
     expect(types.find((type) => type.key === 'whitemark')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
@@ -514,6 +528,7 @@ describe('Config preset exportable types query', () => {
       ['groups', 'securityAccess'],
       ['policies', 'securityAccess'],
       ['emailTemplates', 'securityAccess'],
+      ['disseminationLists', 'securityAccess'],
       ['labels', 'taxonomy'],
       ['exclusionLists', 'customization'],
       ['killChainPhases', 'taxonomy'],
