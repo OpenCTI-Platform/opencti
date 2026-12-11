@@ -169,6 +169,7 @@ const cvssMappings: Record<CvssVersion, CvssConfig> = {
   },
   cvss4: {
     allowedMetrics: {
+      // Base
       AV: ['N', 'A', 'L', 'P'],
       AC: ['L', 'H'],
       AT: ['N', 'P'],
@@ -180,7 +181,31 @@ const cvssMappings: Record<CvssVersion, CvssConfig> = {
       SC: ['H', 'L', 'N'],
       SI: ['H', 'L', 'N'],
       SA: ['H', 'L', 'N'],
+      // Threat
       E: ['X', 'A', 'P', 'U'],
+      // Environmental (Security Requirements)
+      CR: ['X', 'H', 'M', 'L'],
+      IR: ['X', 'H', 'M', 'L'],
+      AR: ['X', 'H', 'M', 'L'],
+      // Environmental (Modified Base)
+      MAV: ['X', 'N', 'A', 'L', 'P'],
+      MAC: ['X', 'L', 'H'],
+      MAT: ['X', 'N', 'P'],
+      MPR: ['X', 'N', 'L', 'H'],
+      MUI: ['X', 'N', 'P', 'A'],
+      MVC: ['X', 'H', 'L', 'N'],
+      MVI: ['X', 'H', 'L', 'N'],
+      MVA: ['X', 'H', 'L', 'N'],
+      MSC: ['X', 'H', 'L', 'N'],
+      MSI: ['X', 'S', 'H', 'L', 'N'],
+      MSA: ['X', 'S', 'H', 'L', 'N'],
+      // Supplemental
+      S: ['X', 'N', 'P'],
+      AU: ['X', 'N', 'Y'],
+      R: ['X', 'A', 'U', 'I'],
+      V: ['X', 'D', 'C'],
+      RE: ['X', 'L', 'M', 'H'],
+      U: ['X', 'Clear', 'Green', 'Amber', 'Red'],
     },
     codeToOpencti: {
       AV: 'x_opencti_cvss_v4_attack_vector',
@@ -243,6 +268,11 @@ const cvssMappings: Record<CvssVersion, CvssConfig> = {
       'VC', 'VI', 'VA',
       'SC', 'SI', 'SA',
       'E',
+      'CR', 'IR', 'AR',
+      'MAV', 'MAC', 'MAT', 'MPR', 'MUI',
+      'MVC', 'MVI', 'MVA',
+      'MSC', 'MSI', 'MSA',
+      'S', 'AU', 'R', 'V', 'RE', 'U',
     ],
     prefix: 'CVSS:4.0/',
     baseVectorKey: 'x_opencti_cvss_v4_vector_string',
@@ -269,6 +299,28 @@ const stripVectorPrefix = (vector: string, config: CvssConfig): string => {
   const matchedPrefix = prefixes.find((pref) => vector.startsWith(pref));
   if (!matchedPrefix) return vector;
   return vector.slice(matchedPrefix.length);
+};
+
+const canonicalizeVectorForCalculator = (
+  version: CvssVersion,
+  vector: string,
+  config: CvssConfig,
+): string => {
+  const body = stripVectorPrefix(vector, config);
+  const matchedPrefix = vector.slice(0, vector.length - body.length);
+  const normalizedBody = body
+    .split('/')
+    .map((entry) => {
+      const [rawKey, rawValue] = entry.split(':');
+      if (!rawKey || rawValue === undefined) return entry;
+      const upperKey = rawKey.toUpperCase();
+      const allowedValues = config.allowedMetrics[upperKey];
+      const canonicalValue = allowedValues?.find((allowed) => allowed.toUpperCase() === rawValue.toUpperCase()) ?? rawValue;
+      const canonicalKey = version === 'cvss2' ? (cvss2OutputKeyCase[upperKey] || upperKey) : upperKey;
+      return `${canonicalKey}:${canonicalValue}`;
+    })
+    .join('/');
+  return `${matchedPrefix}${normalizedBody}`;
 };
 
 // --- Helpers ---
@@ -383,7 +435,7 @@ export const isValidCvssVector = (
     const value = rawValue && rawValue.toUpperCase();
     if (!key || !value) return false;
     if (!config.allowedMetrics[key]) return false;
-    if (!config.allowedMetrics[key].includes(value)) return false;
+    if (!config.allowedMetrics[key].some((allowed) => allowed.toUpperCase() === value)) return false;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;
@@ -436,13 +488,14 @@ export const parseCvssVector = (
   const existingKeys = parsedVector.map((e) => e.key);
   const missingKeys = Object.values(codeToOpencti).filter((k) => !existingKeys.includes(k));
   const nulls: CvssFieldUpdate[] = missingKeys.map((key) => ({ key, value: [null] }));
+  const calculatorVector = canonicalizeVectorForCalculator(version, vector!, config);
   let scores: any = null;
   if (version === 'cvss3') {
-    scores = new Cvss3P1(vector!).calculateScores();
+    scores = new Cvss3P1(calculatorVector).calculateScores();
   } else if (version === 'cvss2') {
-    scores = new Cvss2(vector!).calculateScores();
+    scores = new Cvss2(calculatorVector).calculateScores();
   } else if (version === 'cvss4') {
-    scores = new Cvss4P0(vector!).calculateScores();
+    scores = new Cvss4P0(calculatorVector).calculateScores();
   }
   let result: CvssFieldUpdate[];
   if (version === 'cvss2') {
@@ -521,13 +574,14 @@ export const updateCvssVector = (
         ? `${cvss2OutputKeyCase[k] || k}:${parts.get(k)}`
         : `${k}:${parts.get(k)}`))
       .join('/');
+  const calculatorVector = canonicalizeVectorForCalculator(version, updatedVector, config);
   let scores: any = null;
   if (version === 'cvss3') {
-    scores = new Cvss3P1(updatedVector).calculateScores();
+    scores = new Cvss3P1(calculatorVector).calculateScores();
   } else if (version === 'cvss2') {
-    scores = new Cvss2(updatedVector).calculateScores();
+    scores = new Cvss2(calculatorVector).calculateScores();
   } else if (version === 'cvss4') {
-    scores = new Cvss4P0(updatedVector).calculateScores();
+    scores = new Cvss4P0(calculatorVector).calculateScores();
   }
   let result: CvssFieldUpdate[];
   if (version === 'cvss2') {
