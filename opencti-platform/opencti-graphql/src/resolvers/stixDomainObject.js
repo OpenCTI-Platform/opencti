@@ -31,11 +31,13 @@ import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { stixDomainObjectOptions as StixDomainObjectsOptions } from '../schema/stixDomainObjectOptions';
 import { stixCoreObjectExportPush, stixCoreObjectImportPush, stixCoreObjectImportPushRef, stixCoreObjectsExportPush } from '../domain/stixCoreObject';
 import { loadAssignees, loadParticipants } from '../database/members';
+import { findEntitiesByShortId } from '../database/short-id';
 
 const stixDomainObjectResolvers = {
   Query: {
     stixDomainObject: (_, { id }, context) => findById(context, context.user, id),
     stixDomainObjects: (_, args, context) => findStixDomainObjectPaginated(context, context.user, args),
+    stixDomainObjectsByShortId: (_, { shortId }, context) => findEntitiesByShortId(context, context.user, shortId),
     stixDomainObjectsTimeSeries: (_, args, context) => {
       if (args.authorId && args.authorId.length > 0) {
         return stixDomainObjectsTimeSeriesByAuthor(context, context.user, args);

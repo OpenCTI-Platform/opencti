@@ -26124,6 +26124,7 @@ export type Query = {
   stixCyberObservablesTimeSeries?: Maybe<Array<Maybe<TimeSeries>>>;
   stixDomainObject?: Maybe<StixDomainObject>;
   stixDomainObjects?: Maybe<StixDomainObjectConnection>;
+  stixDomainObjectsByShortId: Array<StixDomainObject>;
   stixDomainObjectsDistribution?: Maybe<Array<Maybe<Distribution>>>;
   stixDomainObjectsExportFiles?: Maybe<FileConnection>;
   stixDomainObjectsNumber?: Maybe<Number>;
@@ -28851,6 +28852,11 @@ export type QueryStixDomainObjectsArgs = {
   pirId?: InputMaybe<Scalars['ID']['input']>;
   search?: InputMaybe<Scalars['String']['input']>;
   types?: InputMaybe<Array<InputMaybe<Scalars['String']['input']>>>;
+};
+
+
+export type QueryStixDomainObjectsByShortIdArgs = {
+  shortId: Scalars['String']['input'];
 };
 
 
@@ -53241,6 +53247,7 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   stixCyberObservablesTimeSeries?: Resolver<Maybe<Array<Maybe<ResolversTypes['TimeSeries']>>>, ParentType, ContextType, Partial<QueryStixCyberObservablesTimeSeriesArgs>>;
   stixDomainObject?: Resolver<Maybe<ResolversTypes['StixDomainObject']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectArgs, 'id'>>;
   stixDomainObjects?: Resolver<Maybe<ResolversTypes['StixDomainObjectConnection']>, ParentType, ContextType, Partial<QueryStixDomainObjectsArgs>>;
+  stixDomainObjectsByShortId?: Resolver<Array<ResolversTypes['StixDomainObject']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsByShortIdArgs, 'shortId'>>;
   stixDomainObjectsDistribution?: Resolver<Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsDistributionArgs, 'field' | 'operation'>>;
   stixDomainObjectsExportFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, RequireFields<QueryStixDomainObjectsExportFilesArgs, 'exportContext'>>;
   stixDomainObjectsNumber?: Resolver<Maybe<ResolversTypes['Number']>, ParentType, ContextType, Partial<QueryStixDomainObjectsNumberArgs>>;
