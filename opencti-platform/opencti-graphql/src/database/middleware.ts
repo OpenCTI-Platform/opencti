@@ -251,7 +251,7 @@ import {
 } from '../schema/schema-attributes';
 import { fillDefaultCustomFieldValues, fillDefaultValues, getAttributesConfiguration, getEntitySettingFromCache } from '../modules/entitySetting/entitySetting-utils';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
-import { validateInputCreation, validateInputUpdate, validateMandatoryAttributesAfterRemove } from '../schema/schema-validator';
+import { getMandatoryAttributeNames, validateInputCreation, validateInputUpdate, validateMandatoryAttributesAfterRemove } from '../schema/schema-validator';
 import { meterManager, telemetry } from '../config/tracing';
 import { cleanMarkings, handleMarkingOperations } from '../utils/markingDefinition-utils';
 import { buildUpdatePatchForUpsert, generateInputsForUpsert } from '../utils/upsert-utils';
@@ -3139,10 +3139,16 @@ const validateMandatoryAfterRemove = async (
   relationsToDelete: any[],
 ) => {
   const entityType = updatedInstance.entity_type;
-  const removedKeys = R.uniq(updates
+  const entitySetting = await getEntitySettingFromCache(context, entityType) as BasicStoreEntityEntitySetting;
+  const mandatoryKeys = getMandatoryAttributeNames(user, entitySetting);
+  const removedMandatoryKeys = R.uniq(updates
     .filter((input) => input.operation === UPDATE_OPERATION_REMOVE)
-    .map(({ key }) => schemaRelationsRefDefinition.convertStixNameToInputName(entityType, key) || key));
-  const entries = await Promise.all(removedKeys.map(async (key) => {
+    .map(({ key }) => schemaRelationsRefDefinition.convertStixNameToInputName(entityType, key) || key))
+    .filter((key) => mandatoryKeys.includes(key));
+  if (removedMandatoryKeys.length === 0) {
+    return;
+  }
+  const entries = await Promise.all(removedMandatoryKeys.map(async (key) => {
     const relDef = schemaRelationsRefDefinition.getRelationRef(entityType, key);
     if (!relDef) {
       return [key, updatedInstance[key]];
@@ -3152,8 +3158,7 @@ const validateMandatoryAfterRemove = async (
     const deleted = new Set(targetsOf(relationsToDelete));
     return [key, [...liveRels.map((rel: BasicStoreRelation) => rel.toId).filter((id: string) => !deleted.has(id)), ...targetsOf(relationsToCreate)]];
   }));
-  const entitySetting = await getEntitySettingFromCache(context, entityType);
-  validateMandatoryAttributesAfterRemove(user, Object.fromEntries(entries), entitySetting as BasicStoreEntityEntitySetting);
+  validateMandatoryAttributesAfterRemove(user, Object.fromEntries(entries), entitySetting);
 };
 export const updateAttributeMetaResolved = async <T extends StoreObject>(
   context: AuthContext,
@@ -3333,7 +3338,8 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
         const sourceEntityIds = existingEntities.map((c) => c.internal_id);
         const merged = await mergeEntities(context, user, updated.internal_id, sourceEntityIds, { locks: participantIds });
         // Then apply initial updates on merged result
-        return updateAttributeMetaResolved(context, user, merged, updates, { ...opts, locks: participantIds });
+        // The merge is already committed: a mandatory check failing now would leave it half done
+        return updateAttributeMetaResolved(context, user, merged, updates, { ...opts, validateMandatoryAfterRemove: false, locks: participantIds });
       }
       // noinspection ExceptionCaughtLocallyJS
       throw FunctionalError('This update will produce a duplicate', {

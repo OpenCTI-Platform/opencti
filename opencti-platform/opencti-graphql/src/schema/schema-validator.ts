@@ -159,6 +159,14 @@ export const validateSchemaMandatoryAttributesOnCreation = (instanceType: string
   });
 };
 
+// The names of the attributes the user must keep filled: none for a user allowed to bypass the mandatory attributes
+export const getMandatoryAttributeNames = (user: AuthUser, entitySetting: BasicStoreEntityEntitySetting) => {
+  if (isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS)) {
+    return [];
+  }
+  return (getAttributesConfiguration(entitySetting) ?? []).filter((attr) => attr.mandatory).map((attr) => attr.name);
+};
+
 const validateMandatoryAttributes = (
   user: AuthUser,
   input: Record<string, unknown>,
