@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ warn: vi.fn(), flagOn: true }));
+const mocks = vi.hoisted(() => ({ warn: vi.fn() }));
 
 vi.mock('../../../../../../src/config/conf', () => ({
-  isFeatureEnabled: (flag: string) => flag === 'XTM_COUNTERPARTS' && mocks.flagOn !== false,
-  XTM_COUNTERPARTS_FEATURE_FLAG: 'XTM_COUNTERPARTS',
   default: { get: () => undefined },
   logApp: { info: vi.fn(), error: vi.fn(), warn: mocks.warn, debug: vi.fn() },
 }));
@@ -20,6 +18,7 @@ vi.mock('../../../../../../src/domain/xtm-auth', () => ({
   issueXtmJwt: async (user: { id: string }, target: string) => `jwt-${user.id}-${target}`,
 }));
 
+import { counterpartKeysOf } from '../../../../../../src/modules/xtm/counterpart/core/counterpart-keys';
 import {
   type CounterpartProvider,
   counterpartsOfAnswer,
@@ -43,20 +42,6 @@ describe('counterpartsOfAnswer: object_url becomes an href', () => {
       { object_key: 'c', object_id: '3', object_type: 'asset', object_url: '/relative/c' },
     ]);
     expect(answer.map((c) => c.key)).toEqual(['a']);
-  });
-});
-
-describe('XTM counterparts: dedicated feature flag XTM_COUNTERPARTS', () => {
-  it('answers no connection and no counterpart while the flag is off', async () => {
-    mocks.flagOn = false;
-    try {
-      const context = {} as never;
-      const user = { id: 'alice', user_email: 'alice@example.com' } as never;
-      expect(await findXtmConnections(context, user)).toEqual([]);
-      expect(await findXtmCounterpartsByIds(context, user, ['id-1'])).toEqual([]);
-    } finally {
-      mocks.flagOn = true;
-    }
   });
 });
 
@@ -275,5 +260,26 @@ describe('XTM counterparts: id-based resolution', () => {
       { product: 'first', connected: false },
       { product: 'second', connected: false },
     ]);
+  });
+});
+
+describe('XTM counterparts without a feature flag: nothing configured stays silent', () => {
+  it('answers connected=false for every product and sends no lookup when no product is connected', async () => {
+    const first = { ...provider(false, ['web-01']), product: 'first' };
+    const second = { ...provider(false, ['web-01']), product: 'second' };
+    registerCounterpartProvider(first);
+    registerCounterpartProvider(second);
+    vi.mocked(counterpartKeysOf).mockClear();
+    const context = {} as never;
+    const user = { id: 'alice', user_email: 'alice@example.com' } as never;
+    expect(await findXtmConnections(context, user)).toEqual([
+      { product: 'first', connected: false },
+      { product: 'second', connected: false },
+    ]);
+    expect(await findXtmCounterpartsByIds(context, user, ['id-1'])).toEqual([]);
+    // No key read and no call to any product: nothing leaves the platform.
+    expect(counterpartKeysOf).not.toHaveBeenCalled();
+    expect(first.resolve).not.toHaveBeenCalled();
+    expect(second.resolve).not.toHaveBeenCalled();
   });
 });

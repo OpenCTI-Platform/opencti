@@ -10,7 +10,6 @@ import { XTM_CONNECT_DOC_URL } from './xtmConnect';
 type Result = { id: string; product: string; status: string; counterpart: Record<string, unknown> | null };
 
 const mocks = vi.hoisted(() => ({
-  flag: true,
   granted: true,
   connected: { xtmone: true, openaev: true, opencrq: true } as Record<string, boolean>,
   results: [] as Result[],
@@ -37,10 +36,6 @@ vi.mock('../../../../../../utils/hooks/useGranted', async (importOriginal) => ({
   default: () => mocks.granted,
 }));
 
-vi.mock('../../../../../../utils/hooks/useHelper', () => ({
-  default: () => ({ isFeatureEnable: (id: string) => id === 'XTM_COUNTERPARTS' && mocks.flag }),
-}));
-
 const aevCounterpart = {
   key: 'host-1',
   product: 'openaev',
@@ -56,21 +51,10 @@ const result = (id: string, product: string, status: string, counterpart: Record
 describe('XtmEmblem (single XTM emblem, Sam 23 Nov 2026)', () => {
   beforeEach(() => {
     resetXtmCounterpartCache();
-    mocks.flag = true;
     mocks.granted = true;
     mocks.connected = { xtmone: true, openaev: true, opencrq: true };
     mocks.results = [];
     mocks.calls = [];
-  });
-
-  it('draws nothing and sends nothing while the feature flag is off', async () => {
-    mocks.flag = false;
-    testRender(<XtmEmblem products={xtmProductsFor('System')} objectId="sys-1" />);
-    await new Promise((resolve) => {
-      setTimeout(resolve, 60);
-    });
-    expect(screen.queryByTestId('xtm-emblem')).not.toBeInTheDocument();
-    expect(mocks.calls).toHaveLength(0);
   });
 
   it('one emblem only, active when one product holds the object, one batched lookup', async () => {
@@ -134,7 +118,7 @@ describe('XtmEmblem (single XTM emblem, Sam 23 Nov 2026)', () => {
     expect(screen.queryByTestId('opencrq-section')).not.toBeInTheDocument();
   });
 
-  it('nothing to show (nothing connected, no right to connect): no emblem', async () => {
+  it('nothing to show (nothing connected, no right to connect): no emblem and no lookup, without any feature flag', async () => {
     mocks.granted = false;
     mocks.connected = { xtmone: false, openaev: false, opencrq: false };
     testRender(<XtmEmblem products={xtmProductsFor('System')} objectId="sys-1" />);
@@ -147,24 +131,25 @@ describe('XtmEmblem (single XTM emblem, Sam 23 Nov 2026)', () => {
   });
 });
 
-describe('XtmRowMark behind the flag', () => {
+describe('XtmRowMark', () => {
   beforeEach(() => {
     resetXtmCounterpartCache();
-    mocks.flag = true;
     mocks.connected = { xtmone: true, openaev: true, opencrq: true };
     mocks.results = [];
     mocks.calls = [];
   });
 
-  it('no row mark and no call while the flag is off', async () => {
-    mocks.flag = false;
+  it('no row mark and no lookup when the product is not connected (no feature flag)', async () => {
+    mocks.connected = { xtmone: false, openaev: false, opencrq: false };
     mocks.results = [result('vuln-1', 'openaev', 'found', aevCounterpart)];
     testRender(<XtmRowMark product={OPENAEV_PRODUCT} objectId="vuln-1" />);
+    await waitFor(() => expect(mocks.calls).toHaveLength(1));
     await new Promise((resolve) => {
       setTimeout(resolve, 60);
     });
     expect(screen.queryByTestId('openaev-row-mark')).not.toBeInTheDocument();
-    expect(mocks.calls).toHaveLength(0);
+    // Only the connections read: no counterpart lookup leaves the page.
+    expect(mocks.calls.filter((c) => c.isLookup)).toHaveLength(0);
   });
 
   it('is a link-role span, never an anchor inside the row link, and opens the product in a new tab', async () => {
