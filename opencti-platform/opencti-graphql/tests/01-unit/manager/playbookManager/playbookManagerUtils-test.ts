@@ -303,7 +303,7 @@ describe('playbookManagerUtils', () => {
       type: 'report',
       name: 'Weekly report',
       extensions: { 'extension-definition--ea279b3e-5c71-4632-ac08-831c66a786ba': { type: 'Report' } },
-    };
+    } as any;
     const eventId = '1765463000000-0';
     const markingFilter = { key: ['objectMarking'], operator: 'not_has_changed', values: [], mode: 'or' } as any;
     const typeFilter = { key: ['entity_type'], operator: 'eq', values: ['Report'], mode: 'or' } as any;

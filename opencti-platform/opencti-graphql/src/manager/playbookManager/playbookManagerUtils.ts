@@ -7,6 +7,8 @@ import { customFieldValues } from '../../schema/attribute-definition';
 import type { StixFilterGroupExplanation } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { TYPE_FILTER } from '../../utils/filtering/filtering-constants';
 import type { PlaybookSkippedEvent } from '../../database/redis';
+import type { StixObject } from '../../types/stix-2-1-common';
+import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
 
 export enum StreamDataEventTypeEnum {
   UPDATE = 'update',
@@ -50,7 +52,7 @@ export enum PlaybookSkipReason {
 interface SkippedEventInput {
   eventId: string;
   eventType: StreamDataEventType;
-  data: { id: string; type?: string; name?: string; extensions?: Record<string, { type?: string }> };
+  data: StixObject & { name?: string };
   isValidEvent: boolean;
   explanation: StixFilterGroupExplanation;
 }
@@ -73,7 +75,7 @@ export const buildPlaybookSkippedEvent = (input: SkippedEventInput): PlaybookSki
   } else {
     reason = PlaybookSkipReason.EVENT_TYPE_DISABLED;
   }
-  const octiType = Object.values(data.extensions ?? {}).find((ext) => typeof ext?.type === 'string')?.type;
+  const octiType = data.extensions?.[STIX_EXT_OCTI]?.type;
   const eventTime = Number(eventId.split('-')[0]);
   return {
     event_id: eventId,
