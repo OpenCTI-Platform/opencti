@@ -124,6 +124,10 @@ const jsMigrations = trackedFiles.filter((p) => isMigration(p) && isJs(p));
 const recentJsMigrations = jsMigrations.filter((p) => !isOldMigration(p));
 const frontendJs = trackedFiles.filter((p) => p.startsWith(FRONTEND_SRC) && isJs(p) && !isGenerated(p));
 
+// Modularity: non-empty lines left in the central GraphQL schema, which shrinks as entities move into modules.
+const CENTRAL_SCHEMA = 'opencti-platform/opencti-graphql/config/schema/opencti.graphql';
+const centralSchemaLines = existsSync(join(root, CENTRAL_SCHEMA)) ? readFileSync(join(root, CENTRAL_SCHEMA), 'utf8').split('\n').filter((line) => line.trim() !== '').length : 0;
+
 // Size: source files over 100 KB, generated code and tests excluded.
 const bigFiles = trackedFiles
   .filter((p) => (p.startsWith(BACKEND_SRC) || p.startsWith(FRONTEND_SRC)) && isSource(p) && !isGenerated(p) && !isTest(p))
@@ -177,6 +181,7 @@ const metrics = {
   date: new Date().toISOString().slice(0, 10),
   commit: git('rev-parse', '--short', 'HEAD').trim(),
   backendInModules: { percentBySize: pct(moduleBytes, totalBytes), files: backendModuleSources.length, totalFiles: backendSources.length },
+  centralSchemaLines,
   jsFiles: {
     backend: backendJs.length,
     backendMigrationsSince2025: recentJsMigrations.length,
@@ -194,6 +199,7 @@ const show = (v, suffix = '') => (v === null || v === undefined ? 'n/a' : `${typ
 const ciChecks = [checks.oxlint && 'oxlint', checks.circular && 'circular-dependency check'].filter(Boolean).join(' + ') || 'none';
 const rows = [
   ['Backend code in explicit modules (`src/modules/`, by size)', `${metrics.backendInModules.percentBySize}% (${metrics.backendInModules.files} of ${metrics.backendInModules.totalFiles} files)`],
+  ['Non-empty lines in the central GraphQL schema (`config/schema/opencti.graphql`)', `${centralSchemaLines}`],
   ['JS files in backend `src`, excluding migrations', `${metrics.jsFiles.backend}`],
   ['JS migrations from 2025 on (older ones out of scope)', `${metrics.jsFiles.backendMigrationsSince2025}`],
   ['JS files in frontend `src`', `${metrics.jsFiles.frontend}`],
