@@ -11377,12 +11377,19 @@ type PirConnection {
 }
 
 type PirCriterion {
-  filters: String!
+  id: ID!
+  mode: FilterMode!
+  name: String!
+  rules: [PirRule!]!
+  subject_types: [String!]!
   weight: Int!
 }
 
 input PirCriterionInput {
-  filters: FilterGroup!
+  mode: FilterMode!
+  name: String!
+  rules: [PirRuleInput!]!
+  subject_types: [String!]!
   weight: Int!
 }
 
@@ -11402,19 +11409,24 @@ type PirEdge {
 }
 
 type PirExplanation {
-  criterion: PirCriterion!
+  criterion: PirExplanationCriterion!
   dependencies: [PirDependency!]!
 }
 
+type PirExplanationCriterion {
+  id: ID!
+}
+
 input PirExplanationInput {
-  criterion: PirCriterionInput!
+  criterion_id: ID!
   dependencies: [PirDependencyInput!]!
 }
 
 input PirFlagElementInput {
-  matchingCriteria: [PirCriterionInput!]!
+  explanations: [PirExplanationInput!]
+  matchingCriteria: [PirLegacyCriterionInput!]
   relationshipAuthorId: ID
-  relationshipId: ID!
+  relationshipId: ID
   sourceId: ID!
 }
 
@@ -11422,6 +11434,11 @@ type PirInformation {
   last_pir_score_date: DateTime!
   pir_explanation: [PirExplanation!]!
   pir_score: Int!
+}
+
+input PirLegacyCriterionInput {
+  filters: FilterGroup!
+  weight: Int!
 }
 
 enum PirOrdering {
@@ -11483,9 +11500,32 @@ input PirRelationshipsTimeSeriesParameters {
   search: String
 }
 
+type PirRule {
+  filters: String!
+  kind: PirRuleKind!
+  subject_side: PirSubjectSide
+}
+
+input PirRuleInput {
+  filters: FilterGroup!
+  kind: PirRuleKind!
+  subject_side: PirSubjectSide
+}
+
+enum PirRuleKind {
+  container
+  entity
+  relationship
+}
+
 type PirScore {
   pir_id: ID!
   pir_score: Int!
+}
+
+enum PirSubjectSide {
+  from
+  to
 }
 
 enum PirType {
@@ -11495,7 +11535,8 @@ enum PirType {
 }
 
 input PirUnflagElementInput {
-  relationshipId: ID!
+  criterionIds: [ID!]
+  relationshipId: ID
   sourceId: ID!
 }
 

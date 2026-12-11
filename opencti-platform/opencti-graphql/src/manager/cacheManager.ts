@@ -75,6 +75,41 @@ const workflowStatuses = (context: AuthContext) => {
   };
   return { values: null, fn: reloadStatuses };
 };
+/**
+ * Collect the ids to resolve from the rules of the criteria of a PIR. A criterion stored with the old shape
+ * ({ filters, weight }, no rules) and a rule whose filters cannot be parsed are skipped with a warning, so that
+ * one PIR cannot break the resolved filters cache of the whole platform.
+ *
+ * @param pir The PIR, as stored.
+ * @returns The ids found in the filters of its rules.
+ */
+const extractPirRulesIdsToResolve = (pir: BasicStoreEntityPir): string[] => {
+  const ids: string[] = [];
+  (pir.pir_criteria ?? []).forEach((criterion, criterionIndex) => {
+    if (!Array.isArray(criterion.rules)) {
+      logApp.warn('[CACHE] Pir criterion without rules (old shape), ignored in the resolved filters', {
+        pir_id: pir.internal_id,
+        criterion_index: criterionIndex,
+      });
+      return;
+    }
+    criterion.rules.forEach((rule, ruleIndex) => {
+      try {
+        pushAll(ids, extractFilterGroupValuesToResolveForCache(JSON.parse(rule.filters)));
+      } catch {
+        logApp.warn('[CACHE] Pir rule filters cannot be read, ignored in the resolved filters', {
+          reason: 'rule filters cannot be parsed',
+          pir_id: pir.internal_id,
+          criterion_index: criterionIndex,
+          rule_index: ruleIndex,
+        });
+      }
+    });
+  });
+
+  return ids;
+};
+
 // extract the filters of the instance in case of resolved filters cache update
 export const extractResolvedFiltersFromInstance = (instance: BasicStoreCommon) => {
   const initialFilterGroup = JSON.stringify(emptyFilterGroup);
@@ -130,9 +165,7 @@ export const extractResolvedFiltersFromInstance = (instance: BasicStoreCommon) =
     pushAll(filteringIds, playbookInPirFilterIds);
   } else if (instance.entity_type === ENTITY_TYPE_PIR) {
     const pirFilterIds = extractFilterGroupValuesToResolveForCache(JSON.parse((instance as BasicStoreEntityPir).pir_filters));
-    const pirCriteriaIds = (instance as BasicStoreEntityPir).pir_criteria
-      .map((c) => extractFilterGroupValuesToResolveForCache(JSON.parse(c.filters)))
-      .flat();
+    const pirCriteriaIds = extractPirRulesIdsToResolve(instance as BasicStoreEntityPir);
     pushAll(filteringIds, pirFilterIds);
     pushAll(filteringIds, pirCriteriaIds);
   } else if (instance.entity_type === ENTITY_TYPE_DECAY_RULE) {

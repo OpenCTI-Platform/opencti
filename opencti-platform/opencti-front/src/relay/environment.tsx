@@ -174,13 +174,13 @@ const store = new Store(new RecordSource());
 // Connector: a sync's built-in twin connector shares the sync id (queue key).
 // UserLogin: keyed by the id of its activity log event, the same id as the Log of that event in the audit view.
 // The others are light projections reusing the id of the entity they describe (User, Group, Organization,
-// MarkingDefinition, JsonMapper, CsvMapper, feed, deleted element...).
+// MarkingDefinition, JsonMapper, CsvMapper, feed, deleted element, PIR criterion explained...).
 const namespacedTypenames = new Set([
   'MeUser', 'PublicSettings', 'Connector', 'UserLogin',
   'Creator', 'Assignee', 'Participant', 'Member', 'MeOrganization', 'MemberGroupRestriction', 'RequestAccessMember',
   'MarkingDefinitionShort', 'IngestionJsonMapperFromImport', 'IngestionDeduplicationUsage', 'ConnectorConfiguration',
   'NotifierConnector', 'RemoteStreamCollection', 'OpenCtiFile', 'WorkflowEntityRef', 'DraftResolvedId', 'DeletedElement',
-  'RepresentativeWithId', 'AttributeRef',
+  'RepresentativeWithId', 'AttributeRef', 'PirExplanationCriterion',
 ]);
 // Types whose id is not unique among objects of the same type, so they are never normalized by id (Relay then keys
 // them under their parent). Dashboard variables and presets, mapper representations: ids kept through duplication and
