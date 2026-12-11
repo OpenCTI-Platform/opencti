@@ -6,6 +6,7 @@ import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_USER } from '../schema/interna
 import { now } from '../utils/format';
 import {
   AUTOMATION_AUTMANAGE,
+  enforceEnableFeatureFlag,
   isBypassUser,
   isOnlyOrgaAdmin,
   isUserHasCapability,
@@ -38,6 +39,7 @@ import { validateEnrichmentInvestigation } from '../modules/workspace/investigat
 import { getBestBackgroundConnectorId } from '../database/rabbitmq';
 import { addUserBackgroundTaskCount } from '../manager/telemetryManager';
 import { COMMENT_MAX_LENGTH } from '../modules/workflow/types/workflow-types';
+import { CROSS_TYPE_MERGE_FEATURE_FLAG } from '../config/conf';
 
 export const TASK_TYPE_QUERY = 'QUERY';
 export const TASK_TYPE_RULE = 'RULE';
@@ -242,6 +244,13 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       const isMergeActionAuthorized = isUserHasCapability(user, 'KNOWLEDGE_KNUPDATE_KNMERGE');
       if (!isMergeActionAuthorized) {
         throw ForbiddenAccess();
+      }
+    }
+    // 2.3.1 A change of type applies to one entity, alone in its task: its progress counts the relations of that entity
+    if (actions.some((a) => a.type === ACTION_TYPE_CHANGE_TYPE)) {
+      enforceEnableFeatureFlag(CROSS_TYPE_MERGE_FEATURE_FLAG);
+      if (taskType !== TASK_TYPE_LIST || ids?.length !== 1 || actions.length !== 1) {
+        throw FunctionalError('A change of type applies to a single entity, alone in its task');
       }
     }
     // 2.4. If enrichment is linked to an investigation, the user must be allowed to enrich and to edit the investigation
