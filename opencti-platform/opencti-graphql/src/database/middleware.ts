@@ -1118,7 +1118,12 @@ export const timeSeriesBreakdownFields = (perspective: WidgetPerspective, types?
     }
     return listBreakdownFields(RELATIONSHIPS_NON_SCHEMA_BREAKDOWN_FIELDS, typesOrDefault(requestedTypes, ABSTRACT_STIX_RELATIONSHIP));
   }
-  const entityTypes = typesOrDefault(requestedTypes.filter((type) => isStixCoreObject(type)), ABSTRACT_STIX_CORE_OBJECT);
+  const stixObjectTypes = requestedTypes.filter((type) => isStixCoreObject(type));
+  // The entities breakdown refuses a dataset where no type is an entity type: nothing to list
+  if (requestedTypes.length > 0 && stixObjectTypes.length === 0) {
+    return [];
+  }
+  const entityTypes = typesOrDefault(stixObjectTypes, ABSTRACT_STIX_CORE_OBJECT);
   return listBreakdownFields(ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS, entityTypes);
 };
 export const resolveHistoryBreakdownField = (field: string): BreakdownField => {
