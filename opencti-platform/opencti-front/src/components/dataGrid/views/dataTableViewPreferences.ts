@@ -1,7 +1,6 @@
 import { DEFAULT_VIEW_ID } from './dataTableViewState';
+import type { ListViewPreferences } from './dataTableViewTypes';
 
-/** What a user keeps of the views of a list: the view that opens first, and the views shown as tabs. */
-export type ListViewPreferences = { default?: string; pinned?: string[] };
 export type ViewPreferences = Record<string, ListViewPreferences>;
 
 /**

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
 import getSavedFilterScopeFilter from '../../saved_filters/getSavedFilterScopeFilter';
+import type { DataTableViewNode } from './dataTableViewTypes';
 import type { useDataTableViewsListQuery, useDataTableViewsListQuery$variables } from './__generated__/useDataTableViewsListQuery.graphql';
 
 const viewsQuery = graphql`
@@ -35,8 +36,6 @@ const viewsQuery = graphql`
     }
   }
 `;
-
-export type DataTableViewNode = NonNullable<NonNullable<NonNullable<useDataTableViewsListQuery['response']['dataTableViews']>['edges']>[number]>['node'];
 
 /**
  * The views of a list (the ones the user created and the ones shared with the user), loaded without making the list wait

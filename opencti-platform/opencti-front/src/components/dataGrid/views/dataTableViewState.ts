@@ -2,7 +2,8 @@ import type { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 import { ensureFilterIds, isFilterGroupNotEmpty } from '../../../utils/filters/filtersUtils';
 import { serializeSavedFilterGroup } from '../../saved_filters/savedFiltersUtils';
 import type { ListColumnConfig } from '../dataTableColumnsConfig';
-import { getViewSort, parseViewColumns, type DataTableViewLike } from './dataTableViewsUtils';
+import { getViewSort, parseViewColumns } from './dataTableViewsUtils';
+import type { DataTableViewLike } from './dataTableViewTypes';
 
 /** The platform default view of a list: always there, the same for everybody, never changed. */
 export const DEFAULT_VIEW_ID = 'default';

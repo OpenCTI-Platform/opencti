@@ -10,22 +10,10 @@ import { canManageView } from './dataTableViewsUtils';
 import useDataTableViewMutations from './useDataTableViewMutations';
 import useDataTableViewsEngine from './useDataTableViewsEngine';
 import type { OpenView } from './dataTableOpenView';
-import { closeTab, getTabIds, type ListViewPreferences, moveTab, pinView, setDefaultView } from './dataTableViewPreferences';
+import { closeTab, getTabIds, moveTab, pinView, setDefaultView } from './dataTableViewPreferences';
 import { DEFAULT_VIEW_ID, getDefaultViewState, stateToViewContent, type ViewDefaults, type ViewState } from './dataTableViewState';
-import type { DataTableViewNode } from './useDataTableViewsList';
+import type { DataTableViewNode, DataTableViewsSource } from './dataTableViewTypes';
 import type { MemberAccessInput } from './__generated__/useDataTableViewMutationsEditMembersMutation.graphql';
-
-/** What the list gets from the views of its type: loaded once for the list, and kept up to date by the actions of the user. */
-export type DataTableViewsSource = {
-  /** The view the list opens: the one of the url, the one the user opens first, or the default view. */
-  initialViewId: string;
-  views?: DataTableViewNode[];
-  preferences?: ListViewPreferences;
-  savePreferences: (preferences: ListViewPreferences) => void;
-  addView: (view: DataTableViewNode) => void;
-  replaceView: (view: Partial<DataTableViewNode> & { id: string }) => void;
-  removeView: (id: string) => void;
-};
 
 type ControllerParams = {
   storageKey: string;

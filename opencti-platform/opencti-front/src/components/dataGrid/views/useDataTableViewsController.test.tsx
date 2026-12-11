@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import { resolveOpenView } from './dataTableOpenView';
-import useDataTableViewsController, { type DataTableViewsSource } from './useDataTableViewsController';
+import useDataTableViewsController from './useDataTableViewsController';
+import type { DataTableViewsSource } from './dataTableViewTypes';
 import useDataTableViewMutations from './useDataTableViewMutations';
 import useAuth from '../../../utils/hooks/useAuth';
 import useGranted from '../../../utils/hooks/useGranted';
 import { MESSAGING$ } from '../../../relay/environment';
 import type { ViewDefaults, ViewState } from './dataTableViewState';
-import type { DataTableViewNode } from './useDataTableViewsList';
+import type { DataTableViewNode } from './dataTableViewTypes';
 
 vi.mock('./useDataTableViewMutations', () => ({ default: vi.fn() }));
 vi.mock('../../../utils/hooks/useAuth', async (importOriginal) => ({

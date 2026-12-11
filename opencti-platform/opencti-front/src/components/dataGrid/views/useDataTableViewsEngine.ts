@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { DEFAULT_VIEW_ID, isSameViewState, viewToState, type ViewDefaults, type ViewState } from './dataTableViewState';
 import { type ViewsStorage, writeViewsStorage } from './dataTableViewStorage';
 import { getBaselineState, getStateToShow, type OpenView } from './dataTableOpenView';
-import type { DataTableViewNode } from './useDataTableViewsList';
+import type { DataTableViewNode } from './dataTableViewTypes';
 
 type ViewsEngineParams = {
   storageKey: string;
