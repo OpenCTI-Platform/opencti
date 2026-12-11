@@ -15,6 +15,7 @@ import {
 import type { EditInput, IndicatorAddInput } from '../../../src/generated/graphql';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { type BasicStoreEntityIndicator, ENTITY_TYPE_INDICATOR, type IndicatorDecayRule } from '../../../src/modules/indicator/indicator-types';
+import type { BasicStoreEntityDecayRule } from '../../../src/modules/decayRule/decayRule-types';
 import { STIX_PATTERN_TYPE } from '../../../src/utils/syntax';
 import { VALID_FROM, VALID_UNTIL, X_SCORE } from '../../../src/schema/identifier';
 import * as decayRuleDomain from '../../../src/modules/decayRule/decayRule-domain';
@@ -638,6 +639,10 @@ describe('Testing field patch and upsert on indicator for trio {score, valid unt
     decay_exclusion_filters: '{}',
     created_at: new Date().toISOString(),
   } as unknown as BasicStoreEntityDecayExclusionRule;
+  const zeroLifetimeDecayRule = {
+    ...decayRuleDomain.FALLBACK_DECAY_RULE,
+    decay_lifetime: 0,
+  } as unknown as BasicStoreEntityDecayRule;
 
   it('decay excluded indicator - upsert with unchanged score should NOT overwrite valid_until, revoked', async () => {
     // GIVEN decay is enabled and an exclusion rule matches this indicator
@@ -715,6 +720,7 @@ describe('Testing field patch and upsert on indicator for trio {score, valid unt
   it('decay excluded indicator - creation without an explicit valid_until should never expire', async () => {
     // GIVEN decay is enabled and an exclusion rule matches this indicator
     isDecayEnabledSpy.mockResolvedValue(true);
+    vi.spyOn(decayRuleDomain, 'checkDecayRules').mockResolvedValue(zeroLifetimeDecayRule);
     vi.spyOn(decayExclusionRuleDomain, 'getActiveDecayExclusionRules').mockResolvedValue([fakeExclusionRule]);
     vi.spyOn(decayExclusionRuleDomain, 'checkDecayExclusionRules').mockResolvedValue(fakeExclusionRule);
 
@@ -737,6 +743,7 @@ describe('Testing field patch and upsert on indicator for trio {score, valid unt
   it('decay excluded indicator - creation with valid_until: null should never expire', async () => {
     // GIVEN decay is enabled and an exclusion rule matches this indicator
     isDecayEnabledSpy.mockResolvedValue(true);
+    vi.spyOn(decayRuleDomain, 'checkDecayRules').mockResolvedValue(zeroLifetimeDecayRule);
     vi.spyOn(decayExclusionRuleDomain, 'getActiveDecayExclusionRules').mockResolvedValue([fakeExclusionRule]);
     vi.spyOn(decayExclusionRuleDomain, 'checkDecayExclusionRules').mockResolvedValue(fakeExclusionRule);
 
