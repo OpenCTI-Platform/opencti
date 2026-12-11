@@ -211,7 +211,7 @@ def test_outcome_distinguishes_imported_rejected_and_failed(
     monkeypatch.setattr(stix2_module, "MAX_PROCESSING_COUNT", 0)
     item = {"id": "x", "type": "report"}
 
-    monkeypatch.setattr(opencti_stix2, "import_item", lambda *a, **k: None)
+    monkeypatch.setattr(opencti_stix2, "import_item", lambda *a, **k: True)
     assert opencti_stix2.import_item_with_outcome(item) == (
         stix2_module.IMPORT_OUTCOME_IMPORTED,
         None,
@@ -266,3 +266,31 @@ def test_import_bundle_does_not_count_rejected_items(
     imported, failed = opencti_stix2.import_bundle(bundle, work_id=None)
     assert len(imported) == 1
     assert failed == []
+
+
+def test_outcome_is_skipped_when_import_item_skips(
+    opencti_stix2: OpenCTIStix2, monkeypatch
+):
+    monkeypatch.setattr(opencti_stix2, "import_item", lambda *a, **k: False)
+    assert opencti_stix2.import_item_with_outcome({"id": "x", "type": "report"}) == (
+        stix2_module.IMPORT_OUTCOME_SKIPPED,
+        None,
+    )
+
+
+def test_import_item_skips_inferred_and_out_of_scope_items(
+    opencti_stix2: OpenCTIStix2,
+):
+    inferred = {
+        "id": "report--1",
+        "type": "report",
+        "extensions": {
+            "extension-definition--ea279b3e-5c71-4632-ac08-831c66a786ba": {
+                "is_inferred": True
+            }
+        },
+    }
+    assert opencti_stix2.import_item(inferred) is False
+    # Report excluded by the types scope
+    out_of_scope = {"id": "report--2", "type": "report"}
+    assert opencti_stix2.import_item(out_of_scope, types=["malware"]) is False

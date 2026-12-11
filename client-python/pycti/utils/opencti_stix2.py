@@ -279,6 +279,7 @@ MAX_PROCESSING_COUNT: int = 100
 
 # Outcomes of import_item_with_outcome
 IMPORT_OUTCOME_IMPORTED = "imported"
+IMPORT_OUTCOME_SKIPPED = "skipped"
 IMPORT_OUTCOME_REJECTED = "rejected"
 IMPORT_OUTCOME_FAILED = "failed"
 
@@ -4455,9 +4456,11 @@ class OpenCTIStix2:
         :type types: List, optional
         :param work_id: Work ID for tracking import progress, defaults to None
         :type work_id: str, optional
-        :return: True on success
+        :return: True when the item was imported, False when it was skipped (inferred
+            item or item out of the requested types scope)
         :rtype: bool
         """
+        imported = True
         is_inferred = self.opencti.get_attribute_in_extension("is_inferred", item)
         opencti_operation = self.opencti.get_attribute_in_extension(
             "opencti_operation", item
@@ -4467,6 +4470,7 @@ class OpenCTIStix2:
                 "Ignoring inferred item during import",
                 {"id": item["id"], "type": item["type"]},
             )
+            imported = False
         elif opencti_operation is not None:
             self.apply_opencti_operation(item, opencti_operation, bundle_id)
         elif "opencti_operation" in item:
@@ -4551,6 +4555,8 @@ class OpenCTIStix2:
                 self.import_observable(item, update, types)
             elif item["type"] in types or "observable" in types:
                 self.import_observable(item, update, types)
+            else:
+                imported = False
         else:
             # Check the scope
             if item["type"] == "marking-definition" or types is None or len(types) == 0:
@@ -4560,18 +4566,22 @@ class OpenCTIStix2:
                 self.import_object(item, update, types)
             else:
                 # Specific OpenCTI scopes
+                imported = False
                 if item["type"] == "identity":
                     if "identity_class" in item:
                         if ("class" in types or "sector" in types) and item[
                             "identity_class"
                         ] == "class":
                             self.import_object(item, update, types)
+                            imported = True
                         elif item["identity_class"] in types:
                             self.import_object(item, update, types)
+                            imported = True
                 elif item["type"] == "location":
                     if "x_opencti_location_type" in item:
                         if item["x_opencti_location_type"].lower() in types:
                             self.import_object(item, update, types)
+                            imported = True
                     elif (
                         self.opencti.get_attribute_in_extension("location_type", item)
                         is not None
@@ -4583,10 +4593,11 @@ class OpenCTIStix2:
                             in types
                         ):
                             self.import_object(item, update, types)
+                            imported = True
         if work_id is not None:
             self.opencti.work.report_expectation(work_id, None)
         bundles_success_counter.add(1)
-        return True
+        return imported
 
     def _report_expectation_item_error(self, work_id: Optional[str], item, error: str):
         """Report an item-level import error as a work expectation.
@@ -4638,7 +4649,8 @@ class OpenCTIStix2:
         :param work_id: Work ID for tracking import progress, defaults to None
         :type work_id: str, optional
         :return: Tuple (outcome, failed_item). outcome is IMPORT_OUTCOME_IMPORTED when
-            the item was imported, IMPORT_OUTCOME_REJECTED when it was refused (functional
+            the item was imported, IMPORT_OUTCOME_SKIPPED when it was ignored on purpose
+            (inferred item, out of the requested types scope), IMPORT_OUTCOME_REJECTED when it was refused (functional
             or unrecognized error, draft in read only, work no longer alive) and
             reported in the work status, IMPORT_OUTCOME_FAILED when the maximum number of
             retries was reached. failed_item is only set for IMPORT_OUTCOME_FAILED.
@@ -4650,8 +4662,11 @@ class OpenCTIStix2:
         while processing_count <= MAX_PROCESSING_COUNT:
             try:
                 self.opencti.set_retry_number(processing_count)
-                self.import_item(item, update, types, work_id, bundle_id)
-                return IMPORT_OUTCOME_IMPORTED, None
+                if self.import_item(item, update, types, work_id, bundle_id):
+                    return IMPORT_OUTCOME_IMPORTED, None
+                # Skipped on purpose (inferred item, out of scope): reported as
+                # processed in the work status but not imported
+                return IMPORT_OUTCOME_SKIPPED, None
             except (RequestException, Timeout):
                 bundles_timeout_error_counter.add(1)
                 error_msg = "A connection error or timeout occurred"
