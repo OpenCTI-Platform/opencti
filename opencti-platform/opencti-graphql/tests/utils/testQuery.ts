@@ -806,6 +806,18 @@ export const queryAsAdmin = async <T = Record<string, any>>(request: any, draftC
   return body.initialResult;
 };
 
+export const queryAsAnonymous = async <T = Record<string, any>>(request: any) => {
+  const execContext = executionContext('test');
+  execContext.changeDraftContext = (draftId) => {
+    execContext.draft_context = draftId;
+  };
+  const { body } = await serverFromUser.executeOperation<T>(request, { contextValue: execContext });
+  if (body.kind === 'single') {
+    return body.singleResult;
+  }
+  return body.initialResult;
+};
+
 export const isSorted = (arr: []) => {
   let second_index;
   for (let first_index = 0; first_index < arr.length; first_index += 1) {
