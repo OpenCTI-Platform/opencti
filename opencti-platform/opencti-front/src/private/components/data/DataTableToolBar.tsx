@@ -87,6 +87,7 @@ import {
   EXPLORE_EXUPDATE_PUBLISH,
   INVESTIGATION_INUPDATE_INDELETE,
   isBypassUser,
+  isGrantedTo,
   KNOWLEDGE_KNUPDATE,
   KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS,
   KNOWLEDGE_KNUPDATE_KNDELETE,
@@ -2346,7 +2347,8 @@ const DataTableToolBar = ({
 
   const entityTypes = selectedTypes.length > 0 ? selectedTypes : [type ?? 'Stix-Core-Object'];
   // Only the custom fields carried by every targeted type are offered
-  const taskTargetedTypes = getTaskTargetedTypes(selectAll, selectedElementsList, entityTypeFilterValues, types);
+  // The legacy ToolBar gives its list type as `type`, the data tables as `types`
+  const taskTargetedTypes = getTaskTargetedTypes(selectAll, selectedElementsList, entityTypeFilterValues, types ?? (type ? [type] : []));
   const isRelationshipType = (entityType: string) => schema.scrs.some((scr) => scr.label === entityType);
   const customFieldDefinitionsOfTypes = getCustomFieldDefinitionsOfTypes(
     customFieldDefinitions ?? [],
@@ -2354,9 +2356,9 @@ const DataTableToolBar = ({
     isRelationshipType,
   );
   const bulkEditableAttributes = useEditableAttributes(taskTargetedTypes, numberOfSelectedElements > 0);
-  // A mandatory custom field cannot be emptied, unless the user can bypass the mandatory fields (as the backend does)
-  const canBypassMandatoryFields = isBypassUser(me)
-    || me.capabilities.some((capability) => capability.name.includes(KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS));
+  // A mandatory custom field cannot be emptied, unless the user can bypass the mandatory fields, in a draft
+  // possibly through the draft capabilities (as the backend isUserHasCapability)
+  const canBypassMandatoryFields = isGrantedTo(me, [KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS]);
   const isRemoveForbidden = (field: string) => !canBypassMandatoryFields
     && customFieldDefinitionsOfTypes.some((d) => d.name === field && isCustomFieldMandatoryForTypes(d, taskTargetedTypes, isRelationshipType));
   const filterKeysMap = new Map();

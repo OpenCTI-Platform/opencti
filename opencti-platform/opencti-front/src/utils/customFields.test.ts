@@ -348,6 +348,14 @@ describe('custom fields in background tasks', () => {
     expect(isCustomFieldMandatoryForTypes(definition, ['Report', 'Case-Incident'], isRelationship)).toBe(true);
     expect(isCustomFieldMandatoryForTypes(definition, ['targets'], isRelationship)).toBe(true);
     expect(isCustomFieldMandatoryForTypes({ entity_type_settings: null }, ['Report'], isRelationship)).toBe(false);
+    // The setting of the relationship type itself takes precedence over the inherited one
+    const relationshipDefinition = {
+      entity_type_settings: [
+        { entity_type: 'targets', mandatory: false },
+        { entity_type: 'stix-core-relationship', mandatory: true },
+      ],
+    };
+    expect(isCustomFieldMandatoryForTypes(relationshipDefinition, ['targets'], isRelationship)).toBe(false);
   });
 
   it('converts a custom field value to task values and back', () => {
