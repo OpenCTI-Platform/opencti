@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
 import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { EditOperation } from '../../../src/generated/graphql';
-import { FROM_START_STR } from '../../../src/utils/format';
+import { FROM_START_STR, UNTIL_END_STR } from '../../../src/utils/format';
 
 const INCIDENT_ADD_QUERY = gql`
   mutation IncidentAdd($input: IncidentAddInput!) {
@@ -18,7 +18,27 @@ const INCIDENT_EDIT_QUERY = gql`
 `;
 const INCIDENT_READ_QUERY = gql`
   query Incident($id: String!) {
-    incident(id: $id) { id severity first_seen x_opencti_score }
+    incident(id: $id) { id severity first_seen last_seen x_opencti_score }
+  }
+`;
+const INDICATOR_ADD_QUERY = gql`
+  mutation IndicatorAdd($input: IndicatorAddInput!) {
+    indicatorAdd(input: $input) { id }
+  }
+`;
+const INDICATOR_EDIT_QUERY = gql`
+  mutation IndicatorFieldPatch($id: ID!, $input: [EditInput!]!) {
+    indicatorFieldPatch(id: $id, input: $input) { id }
+  }
+`;
+const INDICATOR_READ_QUERY = gql`
+  query Indicator($id: String!) {
+    indicator(id: $id) { id valid_until revoked x_opencti_detection }
+  }
+`;
+const INDICATOR_DELETE_QUERY = gql`
+  mutation IndicatorDelete($id: ID!) {
+    indicatorEdit(id: $id) { delete }
   }
 `;
 const INCIDENT_DELETE_QUERY = gql`
@@ -78,7 +98,66 @@ describe('Remove on a single-value attribute', () => {
     expect(new Date((await read()).first_seen).toISOString()).toEqual(FROM_START_STR);
   });
 
+  it('should clear a start date without value even if the end date is in the past', async () => {
+    await set('first_seen', ['2026-10-14T00:00:00.000Z']);
+    await set('last_seen', ['2026-10-15T00:00:00.000Z']);
+    await remove('first_seen', []);
+    expect(new Date((await read()).first_seen).toISOString()).toEqual(FROM_START_STR);
+  });
+
+  it('should not fail the date range check on the removal of another start date', async () => {
+    await set('first_seen', ['2026-10-14T00:00:00.000Z']);
+    await remove('first_seen', ['2026-12-31T00:00:00.000Z']);
+    expect(new Date((await read()).first_seen).toISOString()).toEqual('2026-10-14T00:00:00.000Z');
+  });
+
   afterAll(async () => {
     await queryAsAdmin({ query: INCIDENT_DELETE_QUERY, variables: { id: incidentId } });
+  });
+});
+
+// The revoked and detection flags of an Indicator follow the valid_until that results from a remove
+describe('Remove of the valid_until of an Indicator', () => {
+  let indicatorId: string;
+  const removeUntil = (value: string[]) => queryAsAdminWithSuccess({
+    query: INDICATOR_EDIT_QUERY,
+    variables: { id: indicatorId, input: { key: 'valid_until', value, operation: EditOperation.Remove } },
+  });
+  const read = async () => (await queryAsAdminWithSuccess({ query: INDICATOR_READ_QUERY, variables: { id: indicatorId } })).data?.indicator;
+
+  beforeAll(async () => {
+    const created = await queryAsAdminWithSuccess({
+      query: INDICATOR_ADD_QUERY,
+      variables: { input: {
+        name: 'Indicator remove valid_until',
+        pattern: "[ipv4-addr:value = '198.51.100.42']",
+        pattern_type: 'stix',
+        x_opencti_main_observable_type: 'IPv4-Addr',
+        valid_from: new Date().toISOString(),
+        x_opencti_detection: true,
+      } },
+    });
+    indicatorId = created.data?.indicatorAdd.id;
+  });
+
+  it('should not revoke nor disable the detection on the removal of another past date', async () => {
+    const before = await read();
+    await removeUntil(['2020-01-01T00:00:00.000Z']);
+    const indicator = await read();
+    expect(indicator.valid_until).toEqual(before.valid_until);
+    expect(indicator.revoked).toBe(false);
+    expect(indicator.x_opencti_detection).toBe(true);
+  });
+
+  it('should not revoke on the removal without value, the valid_until is the end limit', async () => {
+    await removeUntil([]);
+    const indicator = await read();
+    expect(new Date(indicator.valid_until).toISOString()).toEqual(UNTIL_END_STR);
+    expect(indicator.revoked).toBe(false);
+    expect(indicator.x_opencti_detection).toBe(true);
+  });
+
+  afterAll(async () => {
+    await queryAsAdmin({ query: INDICATOR_DELETE_QUERY, variables: { id: indicatorId } });
   });
 });

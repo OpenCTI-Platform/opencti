@@ -1,7 +1,16 @@
 import * as R from 'ramda';
 import moment from 'moment/moment';
 import type { Moment } from 'moment';
-import { createEntity, createRelation, distributionEntities, inputResolveRefs, patchAttribute, storeLoadByIdWithRefs, timeSeriesEntities } from '../../database/middleware';
+import {
+  createEntity,
+  createRelation,
+  distributionEntities,
+  inputResolveRefs,
+  patchAttribute,
+  singleValueAfterPatch,
+  storeLoadByIdWithRefs,
+  timeSeriesEntities,
+} from '../../database/middleware';
 import { type EntityOptions, fullEntitiesList, pageEntitiesConnection, pageRegardingEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import { BUS_TOPICS, extendedErrors, logApp } from '../../config/conf';
 import { notify } from '../../database/redis';
@@ -453,14 +462,10 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
     throw FunctionalError('Cannot edit the field, Indicator cannot be found.', { id });
   }
   // validation check because according to STIX 2.1 specification the valid_until must be greater than the valid_from
-  let { valid_from, valid_until } = indicatorBeforeUpdate;
+  const valid_from = singleValueAfterPatch(indicatorBeforeUpdate, VALID_FROM, input);
+  const valid_until = singleValueAfterPatch(indicatorBeforeUpdate, VALID_UNTIL, input);
   const validUntilEditInput = input.find((e) => e.key === VALID_UNTIL);
   const validFromEditInput = input.find((e) => e.key === VALID_FROM);
-
-  input.forEach((e) => {
-    if (e.key === VALID_FROM) [valid_from] = e.value;
-    if (e.key === VALID_UNTIL) [valid_until] = e.value;
-  });
 
   if (validUntilEditInput || validFromEditInput) {
     if (new Date(valid_until) < new Date(valid_from)) {
@@ -506,7 +511,7 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
   }
 
   if (validUntilEditInput) {
-    const untilDateTime = utcDate(validUntilEditInput?.value[0]).toDate();
+    const untilDateTime = utcDate(valid_until).toDate();
     if (untilDateTime < nowDate && !indicatorBeforeUpdate.revoked) {
       finalInput.push({ key: REVOKED, value: [true] });
       hasRevokedChangedToTrue = true;

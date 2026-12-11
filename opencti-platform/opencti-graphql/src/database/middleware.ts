@@ -2076,6 +2076,14 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
   }
   return { key, value: finalVal, operation };
 };
+/** The value of a single value key once the inputs of the patch on it are applied */
+export const singleValueAfterPatch = (initial: Record<string, any>, key: string, inputs: EditInput[]) => {
+  const value = inputs.filter((input) => input.key === key).reduce<unknown>((current, input) => {
+    const merged = rebuildAndMergeInputFromExistingData(input, initial);
+    return R.isEmpty(merged) ? current : (merged as EditInput).value;
+  }, initial[key]);
+  return R.head([value].flat());
+};
 // The instance is not mutated, no need to clone it.
 // The result shares the nested values of the attributes that are not updated with the instance: do not mutate it.
 const mergeInstanceWithUpdateInputs = (instance: Record<string, any>, inputs: EditInput[]) => {
@@ -2806,8 +2814,8 @@ const getPreviousInstanceValue = (key: string, instance: Record<string, any>) =>
 };
 
 const updateDateRangeValidation = (instance: Record<string, any>, inputs: EditInput[], from: string, to: string) => {
-  const fromVal = R.head(R.find((e) => e.key === from, inputs)?.value || [instance[from]]);
-  const toVal = R.head(R.find((e) => e.key === to, inputs)?.value || [instance[to]]);
+  const fromVal = singleValueAfterPatch(instance, from, inputs);
+  const toVal = singleValueAfterPatch(instance, to, inputs);
   if (utcDate(fromVal) > utcDate(toVal)) {
     const data = { [from]: fromVal, [to]: toVal };
     throw DatabaseError(`You cant update an element with ${to} less than ${from}`, data);
@@ -2851,7 +2859,11 @@ const updateAttributeRaw = async (
   const elements = Array.isArray(inputs) ? inputs : [inputs];
   const instanceType = instance.entity_type;
   // Prepare attributes
-  const preparedElements = await prepareAttributesForUpdate(context, user, instance, elements);
+  // A remove of a value the single value field does not hold changes nothing: dropped before the checks reading the inputs
+  const isNoOpRemove = (input: EditInput) => input.operation === UPDATE_OPERATION_REMOVE
+    && !isMultipleAttribute(instanceType, input.key) && !isObjectAttribute(input.key)
+    && R.isEmpty(rebuildAndMergeInputFromExistingData(input, instance));
+  const preparedElements = (await prepareAttributesForUpdate(context, user, instance, elements)).filter((input) => !isNoOpRemove(input));
   // region Check date range
   const inputKeys = elements.map((i) => i.key);
   if (inputKeys.includes(START_TIME) || inputKeys.includes(STOP_TIME)) {
@@ -3039,7 +3051,7 @@ const updateAttributeRaw = async (
   // If is valid_until modification, update also revoked if needed
   const validUntilInput = R.find((e) => e.key === VALID_UNTIL, preparedElements);
   if (validUntilInput) {
-    const untilDate = R.head(validUntilInput.value);
+    const untilDate = singleValueAfterPatch(instance, VALID_UNTIL, preparedElements);
     const untilDateTime = utcDate(untilDate).toDate();
     const nowDate = utcDate().toDate();
     const isMustBeRevoked = untilDateTime < nowDate;
