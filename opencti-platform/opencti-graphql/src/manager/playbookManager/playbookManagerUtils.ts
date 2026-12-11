@@ -4,6 +4,9 @@ import { isStixRelation } from '../../schema/stixRelationship';
 import conf from '../../config/conf';
 import type { FilterEventContext } from '../../utils/filtering/boolean-logic-engine';
 import { customFieldValues } from '../../schema/attribute-definition';
+import type { StixFilterGroupExplanation } from '../../utils/filtering/filtering-stix/stix-filtering';
+import { TYPE_FILTER } from '../../utils/filtering/filtering-constants';
+import type { PlaybookSkippedEvent } from '../../database/redis';
 
 export enum StreamDataEventTypeEnum {
   UPDATE = 'update',
@@ -27,8 +30,62 @@ export const isPlaybookInDebugList = (debugList: string[], id: string) => {
 };
 
 const PLAYBOOK_DEBUG_ID_LIST: string[] = conf.get('playbook_manager:debug_id_list') || [];
-export const isDebugPlaybook = (id: string) => {
-  return isPlaybookInDebugList(PLAYBOOK_DEBUG_ID_LIST, id);
+/**
+ * True when the debug logs of the playbook are on: its runtime `playbook_debug` attribute (set from the playbook view,
+ * read from the playbooks cache at each event, no restart), or the `playbook_manager:debug_id_list` setting.
+ */
+export const isDebugPlaybook = (id: string, playbookDebug?: boolean) => {
+  return playbookDebug === true || isPlaybookInDebugList(PLAYBOOK_DEBUG_ID_LIST, id);
+};
+
+/** Keys of the entry filters tested first when explaining a mismatch: an event outside the playbook's types is not a skip. */
+export const PLAYBOOK_SKIP_SCOPE_KEYS = [TYPE_FILTER];
+
+export enum PlaybookSkipReason {
+  EVENT_TYPE_DISABLED = 'event_type_disabled',
+  FILTER_MISMATCH = 'filter_mismatch',
+  ACCESS_DENIED = 'access_denied',
+}
+
+interface SkippedEventInput {
+  eventId: string;
+  eventType: StreamDataEventType;
+  data: { id: string; type?: string; name?: string; extensions?: Record<string, { type?: string }> };
+  isValidEvent: boolean;
+  explanation: StixFilterGroupExplanation;
+}
+
+/**
+ * The skipped-event record of a stream playbook entry that did not start on an event, or null when the event is not a skip:
+ * it started, or the entity is outside the playbook's entity types (the first false filter is an entity_type filter),
+ * which would flood the list with events the playbook was never meant to see.
+ */
+export const buildPlaybookSkippedEvent = (input: SkippedEventInput): PlaybookSkippedEvent | null => {
+  const { eventId, eventType, data, isValidEvent, explanation } = input;
+  if (isValidEvent && explanation.matched) return null;
+  const failingFilter = explanation.matched ? null : explanation.filter;
+  if (failingFilter && PLAYBOOK_SKIP_SCOPE_KEYS.includes(failingFilter.key[0])) return null;
+  let reason: PlaybookSkipReason;
+  if (!explanation.matched && 'accessDenied' in explanation) {
+    reason = PlaybookSkipReason.ACCESS_DENIED;
+  } else if (!explanation.matched) {
+    reason = PlaybookSkipReason.FILTER_MISMATCH;
+  } else {
+    reason = PlaybookSkipReason.EVENT_TYPE_DISABLED;
+  }
+  const octiType = Object.values(data.extensions ?? {}).find((ext) => typeof ext?.type === 'string')?.type;
+  const eventTime = Number(eventId.split('-')[0]);
+  return {
+    event_id: eventId,
+    event_date: Number.isNaN(eventTime) ? new Date().toISOString() : new Date(eventTime).toISOString(),
+    event_type: eventType,
+    entity_id: data.id,
+    entity_type: octiType ?? data.type ?? 'unknown',
+    entity_name: typeof data.name === 'string' ? data.name : null,
+    reason,
+    filter_key: reason === PlaybookSkipReason.FILTER_MISMATCH && failingFilter ? failingFilter.key[0] : null,
+    filter_operator: reason === PlaybookSkipReason.FILTER_MISMATCH && failingFilter ? (failingFilter.operator ?? 'eq') : null,
+  };
 };
 
 export const isValidEventType = (eventType: StreamDataEventType, configuration: EventConfig) => {

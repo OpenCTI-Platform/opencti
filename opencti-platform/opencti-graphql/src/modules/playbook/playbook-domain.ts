@@ -18,7 +18,7 @@ import type { FileHandle } from 'fs/promises';
 import { BUS_TOPICS } from '../../config/conf';
 import { createEntity, deleteElementById, patchAttribute, stixLoadById, stixLoadByIds, stixLoadByFilters, updateAttribute } from '../../database/middleware';
 import { type EntityOptions, internalFindByIds, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
-import { deleteAllPlaybookExecutions, notify } from '../../database/redis';
+import { deleteAllPlaybookExecutions, deletePlaybookSkippedEvents, notify } from '../../database/redis';
 import type { DomainFindById } from '../../domain/domainTypes';
 import { ABSTRACT_INTERNAL_OBJECT, ABSTRACT_STIX_CORE_OBJECT } from '../../schema/general';
 import type { AuthContext, AuthUser } from '../../types/user';
@@ -851,6 +851,7 @@ export const playbookDelete = async (context: AuthContext, user: AuthUser, playb
   const element = await deleteElementById(context, user, playbookId, ENTITY_TYPE_PLAYBOOK);
   await unregisterConnector(playbookId);
   await deleteAllPlaybookExecutions(playbookId);
+  await deletePlaybookSkippedEvents(playbookId);
   return notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].DELETE_TOPIC, element, user).then(() => playbookId);
 };
 

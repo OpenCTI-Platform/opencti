@@ -777,6 +777,46 @@ export const deleteAllPlaybookExecutions = async (playbookId: string) => {
   }
   await getClientBase().del(`playbook_executions_${playbookId}`); // delete list
 };
+// Events a stream playbook received for its entity type but did not start on, with the reason (opencti #21045).
+// One Redis list per playbook, newest first, capped and expiring: bounded whatever the event rate.
+export const PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH = 50;
+export const PLAYBOOK_SKIPPED_EVENTS_TTL = 7 * 24 * 60 * 60; // 7 days
+export interface PlaybookSkippedEvent {
+  event_id: string;
+  event_date: string;
+  event_type: string;
+  entity_id: string;
+  entity_type: string;
+  entity_name: string | null;
+  reason: string;
+  filter_key: string | null;
+  filter_operator: string | null;
+}
+const playbookSkippedEventsKey = (playbookId: string) => `playbook_skipped_events_${playbookId}`;
+// One transaction per playbook: LPUSH the batch (oldest first, so the newest ends on top), LTRIM to the cap, EXPIRE.
+export const redisPushPlaybookSkippedEvents = async (playbookId: string, events: PlaybookSkippedEvent[]) => {
+  if (events.length === 0) return;
+  const key = playbookSkippedEventsKey(playbookId);
+  const values = events.slice(-PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH).map((e) => JSON.stringify(e));
+  await redisTx(getClientBase(), async (tx) => {
+    tx.lpush(key, ...values);
+    tx.ltrim(key, 0, PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH - 1);
+    tx.expire(key, PLAYBOOK_SKIPPED_EVENTS_TTL);
+  });
+};
+export const getPlaybookSkippedEvents = async (playbookId: string): Promise<PlaybookSkippedEvent[]> => {
+  const rawList = await getClientBase().lrange(playbookSkippedEventsKey(playbookId), 0, PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH - 1);
+  return rawList.map((s) => {
+    try {
+      return JSON.parse(s) as PlaybookSkippedEvent;
+    } catch {
+      return null;
+    }
+  }).filter((e): e is PlaybookSkippedEvent => e !== null);
+};
+export const deletePlaybookSkippedEvents = async (playbookId: string) => {
+  await getClientBase().del(playbookSkippedEventsKey(playbookId));
+};
 // endregion
 
 // region - support package handling

@@ -9,6 +9,22 @@ type PlayBookExecutionStep {
     error: String
 }
 
+"An event a 'Listen knowledge events' playbook received for an entity of its type but did not start on, with the reason."
+type PlaybookSkippedEvent {
+    event_id: String!
+    event_date: String!
+    event_type: String!
+    entity_id: String!
+    entity_type: String!
+    entity_name: String
+    "Why the playbook did not start: event_type_disabled, filter_mismatch, access_denied."
+    reason: String!
+    "For filter_mismatch: the key of the first entry filter that evaluated false."
+    filter_key: String
+    "For filter_mismatch: the operator of that filter (eq, has_changed, not_has_changed...)."
+    filter_operator: String
+}
+
 type PlayBookExecution {
     id: ID!
     playbook_id: ID!
@@ -32,6 +48,10 @@ type Playbook implements InternalObject & BasicObject {
     playbook_running: Boolean
     playbook_definition: String
     last_executions: [PlayBookExecution!]
+    "The last events skipped by the entry of a 'Listen knowledge events' playbook, newest first (at most 50, kept 7 days)."
+    skipped_events: [PlaybookSkippedEvent!]
+    "Debug logs of this playbook on, at runtime (the playbook_manager:debug_id_list setting still applies too)."
+    playbook_debug: Boolean
     queue_messages: Int!
     toConfigurationExport: String!
 }
