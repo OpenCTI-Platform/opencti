@@ -80,3 +80,20 @@ class TestFinallyBlockNeverOverridesResult:
         handler.bundles_global_counter.add.assert_called_once_with(1)
         handler.bundles_processing_time_gauge.record.assert_called_once()
         handler.logger.error.assert_not_called()
+
+
+class TestGlobalCounter:
+    def test_event_message_counts_imported_items_not_tuple_length(self):
+        counter = MagicMock()
+        handler = make_push_handler(bundles_global_counter=counter)
+        handler.api.stix2.import_bundle.return_value = ([], [])
+        content = {"type": "delete", "data": {"id": "malware--1", "type": "malware"}}
+        message = {
+            "type": "event",
+            "content": base64.b64encode(json.dumps(content).encode()).decode(),
+        }
+
+        result = handler.handle_message(json.dumps(message))
+
+        assert result == "ack"
+        counter.add.assert_called_once_with(0)

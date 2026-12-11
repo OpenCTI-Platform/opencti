@@ -199,3 +199,70 @@ def test_env_float_is_tolerant(monkeypatch, raw, default, minimum, expected):
     else:
         monkeypatch.setenv(name, raw)
     assert _env_float(name, default=default, minimum=minimum) == expected
+
+
+# --- import outcome -----------------------------------------------------------------------------
+
+
+def test_outcome_distinguishes_imported_rejected_and_failed(
+    opencti_stix2: OpenCTIStix2, monkeypatch
+):
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    monkeypatch.setattr(stix2_module, "MAX_PROCESSING_COUNT", 0)
+    item = {"id": "x", "type": "report"}
+
+    monkeypatch.setattr(opencti_stix2, "import_item", lambda *a, **k: None)
+    assert opencti_stix2.import_item_with_outcome(item) == (
+        stix2_module.IMPORT_OUTCOME_IMPORTED,
+        None,
+    )
+
+    def functional_error(*args, **kwargs):
+        raise Exception("Observable is not correctly formatted")
+
+    monkeypatch.setattr(opencti_stix2, "import_item", functional_error)
+    monkeypatch.setattr(
+        opencti_stix2, "_report_expectation_item_error", lambda *a: None
+    )
+    assert opencti_stix2.import_item_with_outcome(item) == (
+        stix2_module.IMPORT_OUTCOME_REJECTED,
+        None,
+    )
+    # Legacy wrapper: a rejected item still returns None
+    assert opencti_stix2.import_item_with_retries(item) is None
+
+
+def test_import_bundle_does_not_count_rejected_items(
+    opencti_stix2: OpenCTIStix2, monkeypatch
+):
+    outcomes = iter(
+        [
+            (stix2_module.IMPORT_OUTCOME_IMPORTED, None),
+            (stix2_module.IMPORT_OUTCOME_REJECTED, None),
+        ]
+    )
+    monkeypatch.setattr(
+        opencti_stix2, "import_item_with_outcome", lambda *a, **k: next(outcomes)
+    )
+    bundle = {
+        "type": "bundle",
+        "objects": [
+            {
+                "type": "identity",
+                "spec_version": "2.1",
+                "id": "identity--" + "0" * 8 + "-0000-4000-8000-000000000001",
+                "name": "a",
+                "identity_class": "individual",
+            },
+            {
+                "type": "identity",
+                "spec_version": "2.1",
+                "id": "identity--" + "0" * 8 + "-0000-4000-8000-000000000002",
+                "name": "b",
+                "identity_class": "individual",
+            },
+        ],
+    }
+    imported, failed = opencti_stix2.import_bundle(bundle, work_id=None)
+    assert len(imported) == 1
+    assert failed == []

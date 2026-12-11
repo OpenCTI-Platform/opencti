@@ -277,6 +277,11 @@ STIX_EXT_MITRE: str = "extension-definition--322b8f77-262a-4cb8-a915-1e441e00329
 PROCESSING_COUNT: int = 4
 MAX_PROCESSING_COUNT: int = 100
 
+# Outcomes of import_item_with_outcome
+IMPORT_OUTCOME_IMPORTED = "imported"
+IMPORT_OUTCOME_REJECTED = "rejected"
+IMPORT_OUTCOME_FAILED = "failed"
+
 IMPORT_PUSH_REF_DOMAIN_OBJECT_MUTATION = """
     mutation StixDomainObjectEditImportPushRef($id: ID!, $fileRef: FileRefInput!) {
         stixDomainObjectEdit(id: $id) {
@@ -4608,7 +4613,7 @@ class OpenCTIStix2:
             },
         )
 
-    def import_item_with_retries(
+    def import_item_with_outcome(
         self,
         item,
         update: bool = False,
@@ -4632,8 +4637,12 @@ class OpenCTIStix2:
         :type types: List, optional
         :param work_id: Work ID for tracking import progress, defaults to None
         :type work_id: str, optional
-        :return: None on success, the failed item on permanent failure
-        :rtype: dict or None
+        :return: Tuple (outcome, failed_item). outcome is IMPORT_OUTCOME_IMPORTED when
+            the item was imported, IMPORT_OUTCOME_REJECTED when it was refused (functional
+            or unrecognized error, draft in read only, work no longer alive) and
+            reported in the work status, IMPORT_OUTCOME_FAILED when the maximum number of
+            retries was reached. failed_item is only set for IMPORT_OUTCOME_FAILED.
+        :rtype: Tuple[str, dict or None]
         """
         processing_count = 0
         worker_logger = self.opencti.logger_class("worker")
@@ -4642,7 +4651,7 @@ class OpenCTIStix2:
             try:
                 self.opencti.set_retry_number(processing_count)
                 self.import_item(item, update, types, work_id, bundle_id)
-                return None
+                return IMPORT_OUTCOME_IMPORTED, None
             except (RequestException, Timeout):
                 bundles_timeout_error_counter.add(1)
                 error_msg = "A connection error or timeout occurred"
@@ -4700,13 +4709,13 @@ class OpenCTIStix2:
                                 "source": "Draft in read only",
                             },
                         )
-                    return None
+                    return IMPORT_OUTCOME_REJECTED, None
                 # A work not alive error occurs
                 elif ERROR_TYPE_WORK_NOT_ALIVE in error_msg:
                     worker_logger.info(
                         "Message skipped because work is no longer alive",
                     )
-                    return None
+                    return IMPORT_OUTCOME_REJECTED, None
                 # Platform does not know what to do and raises an error:
                 # That also works for missing reference with too much execution
                 else:
@@ -4731,7 +4740,7 @@ class OpenCTIStix2:
                         )
                     # In both cases the item is rejected and must appear in the work status
                     self._report_expectation_item_error(work_id, item, error)
-                    return None
+                    return IMPORT_OUTCOME_REJECTED, None
 
         max_retry_error_message = "Max number of retries reached, please see error logs of workers for more details. Bundle will be sent to dead letter queue."
         worker_logger.error(max_retry_error_message)
@@ -4740,7 +4749,29 @@ class OpenCTIStix2:
             "reject_reason": "MAX_RETRY",
             "last_error_msg": error_msg,
         }
-        return item
+        return IMPORT_OUTCOME_FAILED, item
+
+    def import_item_with_retries(
+        self,
+        item,
+        update: bool = False,
+        types: List = None,
+        work_id: str = None,
+        bundle_id: str = None,
+    ):
+        """Import a single STIX2 item with automatic retry on failures.
+
+        Thin wrapper of import_item_with_outcome kept for backward compatibility:
+        it cannot tell an imported item from a rejected one, use
+        import_item_with_outcome when the difference matters.
+
+        :return: None unless the maximum number of retries was reached, then the failed item
+        :rtype: dict or None
+        """
+        _, failed_item = self.import_item_with_outcome(
+            item, update, types, work_id, bundle_id
+        )
+        return failed_item
 
     def import_bundle(
         self,
@@ -4766,7 +4797,8 @@ class OpenCTIStix2:
         :param objects_max_refs: Maximum number of object references allowed; objects exceeding
             this limit will be rejected. Set to 0 to disable the limit.
         :type objects_max_refs: int, optional
-        :return: Tuple of (list of successfully imported elements, list of failed/too-large elements)
+        :return: Tuple of (list of successfully imported elements, list of failed/too-large elements).
+            Elements rejected with a functional or unrecognized error are in neither list.
         :rtype: Tuple[list, list]
         :raises ValueError: If the bundle is not properly formatted or empty
         """
@@ -4828,15 +4860,17 @@ class OpenCTIStix2:
                     )
                     too_large_elements_bundles.append(item)
                 else:
-                    failed_item = self.import_item_with_retries(
+                    outcome, failed_item = self.import_item_with_outcome(
                         item, update, types, work_id, bundle_id
                     )
-                    if failed_item is not None:
+                    if outcome == IMPORT_OUTCOME_FAILED:
                         too_large_elements_bundles.append(failed_item)
-                    else:
+                    elif outcome == IMPORT_OUTCOME_IMPORTED:
                         imported_elements.append(
                             {"id": item["id"], "type": item["type"]}
                         )
+                    # IMPORT_OUTCOME_REJECTED: already reported in the work status,
+                    # neither imported nor sent to the dead letter queue
 
         return imported_elements, too_large_elements_bundles
 

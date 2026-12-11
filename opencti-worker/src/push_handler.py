@@ -214,7 +214,7 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
                             "type": "bundle",
                             "objects": [content["data"]],
                         }
-                        imported_items = self.api.stix2.import_bundle(
+                        imported_items, _ = self.api.stix2.import_bundle(
                             bundle, True, types, work_id
                         )
                     # Specific knowledge merge
@@ -235,7 +235,7 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
                             "type": "bundle",
                             "objects": [merge_object],
                         }
-                        imported_items = self.api.stix2.import_bundle(
+                        imported_items, _ = self.api.stix2.import_bundle(
                             bundle, True, types, work_id
                         )
                     # All standard operations
@@ -259,7 +259,7 @@ class PushHandler:  # pylint: disable=too-many-instance-attributes
                             "type": "bundle",
                             "objects": [data_object],
                         }
-                        imported_items = self.api.stix2.import_bundle(
+                        imported_items, _ = self.api.stix2.import_bundle(
                             bundle, True, types, work_id
                         )
                     case _:
