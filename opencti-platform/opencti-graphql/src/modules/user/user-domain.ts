@@ -2103,7 +2103,12 @@ export const lockAccountAfterFailedAttempts = async (user: Pick<BasicStoreEntity
     return;
   }
   const context = executionContext('local_auth_lockout');
-  await userEditField(context, SYSTEM_USER, user.id, [{ key: 'account_status', value: [ACCOUNT_STATUS_LOCKED] }]);
+  // The lock is already set in Redis: a failure here is only logged, so that the caller still publishes the lock and throws its error
+  try {
+    await userEditField(context, SYSTEM_USER, user.id, [{ key: 'account_status', value: [ACCOUNT_STATUS_LOCKED] }]);
+  } catch (error) {
+    logApp.error('Local authentication lockout: the account cannot be set to Locked', { cause: error, user_id: user.id });
+  }
 };
 
 // countsAttempt is false for the login form when the local auth is disabled: the password cannot log in,
@@ -3230,27 +3235,33 @@ const revokeToken = async (context: AuthContext, user: AuthUser, targetUser: Aut
   const tokens = targetUser.api_tokens || [];
   const tokenToRemove = tokens.find((t) => t.id === tokenId);
   if (!tokenToRemove) {
+    // Token may already be removed from storage by an interrupted revocation: re-send the cache invalidation
+    await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, targetUser, user);
     throw FunctionalError('Token not found', { tokenId });
   }
   const updates = [{ key: apiTokens.name, value: [tokenToRemove], operation: UPDATE_OPERATION_REMOVE as EditOperation }];
   const { element } = await updateAttribute(context, user, targetUser.id, ENTITY_TYPE_USER, updates);
-  await publishUserAction({
-    user,
-    event_type: 'mutation',
-    event_scope: 'update',
-    event_access: 'administration',
-    message: auditMessage(tokenToRemove),
-    context_data: {
-      id: targetUser.id,
-      entity_type: ENTITY_TYPE_USER,
-      entity_name: userAuditEntityName(targetUser),
-      input: {
-        token_id: tokenId,
+  try {
+    // Notify for cache invalidation
+    await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, user);
+  } finally {
+    // The token is already removed from storage: a failed notification must not skip the audit
+    await publishUserAction({
+      user,
+      event_type: 'mutation',
+      event_scope: 'update',
+      event_access: 'administration',
+      message: auditMessage(tokenToRemove),
+      context_data: {
+        id: targetUser.id,
+        entity_type: ENTITY_TYPE_USER,
+        entity_name: userAuditEntityName(targetUser),
+        input: {
+          token_id: tokenId,
+        },
       },
-    },
-  });
-  // Notify for cache invalidation
-  await notify(BUS_TOPICS[ENTITY_TYPE_USER].EDIT_TOPIC, element, user);
+    });
+  }
   return tokenId;
 };
 export const revokeUserToken = async (context: AuthContext, user: AuthUser, tokenId: string) => {
