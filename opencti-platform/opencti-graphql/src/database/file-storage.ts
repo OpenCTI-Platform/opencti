@@ -117,7 +117,7 @@ const removeDraftFilePrefix = (filePath: string) => filePath.replace(/^(draft\/[
  * pending files, false means a global workbench reserved to users who can ask for imports.
  */
 export const isFileAccessRestricted = (user: AuthUser, filePath: string, resolved?: { hasEntity: boolean }) => {
-  const path = removeDraftFilePrefix(filePath);
+  const path = removeDraftFilePrefix(filePath).toLowerCase();
   // Support packages
   if (path.startsWith(`${SUPPORT_STORAGE_PATH}/`) && !isUserHasCapability(user, SETTINGS_SUPPORT)) {
     return true;
@@ -128,7 +128,7 @@ export const isFileAccessRestricted = (user: AuthUser, filePath: string, resolve
   }
   // Import / export / template knowledge files
   const isKnowledgeRoot = [IMPORT_STORAGE_PATH, EMBEDDED_STORAGE_PATH, EXPORT_STORAGE_PATH, FROM_TEMPLATE_STORAGE_PATH]
-    .some((root) => path.startsWith(`${root}/`));
+    .some((root) => path.startsWith(`${root.toLowerCase()}/`));
   if (isKnowledgeRoot && !isUserHasCapability(user, KNOWLEDGE)) {
     return true;
   }
@@ -203,7 +203,7 @@ export const loadFile = async (
   context: AuthContext,
   user: AuthUser,
   fileS3Path: string,
-  opts: { dontThrow?: boolean } = {},
+  opts: { dontThrow?: boolean; rawFile?: string } = {},
 ): Promise<LoadedFile | undefined> => {
   try {
     if (!fileS3Path) {
@@ -226,6 +226,9 @@ export const loadFile = async (
     const draftContext = getDraftContext(context, user);
     const draftPrefix = draftContext ? getDraftFilePrefix(draftContext) : null;
     const candidatePaths = [fileS3Path];
+    if (opts.rawFile) {
+      candidatePaths.push(opts.rawFile);
+    }
     if (draftPrefix && !fileS3Path.startsWith(draftPrefix)) {
       candidatePaths.push(`${draftPrefix}${fileS3Path}`);
     }

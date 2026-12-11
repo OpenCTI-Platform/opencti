@@ -152,15 +152,9 @@ const rawStoragePath = (req, count) => {
 const loadStorageFile = async (context, req) => {
   const fileParts = req.params.file ?? [];
   const file = fileParts.join('/');
-  try {
-    return await loadFile(context, context.user, file);
-  } catch (e) {
-    const rawFile = rawStoragePath(req, fileParts.length);
-    if (e?.extensions?.code === RESOURCE_NOT_FOUND_ERROR && rawFile && rawFile !== file) {
-      return loadFile(context, context.user, rawFile);
-    }
-    throw e;
-  }
+  const rawFile = rawStoragePath(req, fileParts.length);
+  // rawFile is the original file name before decoding, used to fetch the file from db in case it's saved with encoding
+  return loadFile(context, context.user, file, { rawFile });
 };
 
 // -- File download
