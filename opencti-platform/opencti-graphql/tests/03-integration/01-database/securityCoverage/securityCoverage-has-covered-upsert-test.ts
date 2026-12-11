@@ -1,7 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { addSecurityCoverage, securityCoverageDelete } from '../../../../src/modules/securityCoverage/securityCoverage-domain';
-import { addSecurityCoverageResult } from '../../../../src/modules/securityCoverage/securityCoverageResult/securityCoverageResult-domain';
-import { addStixCoreRelationship } from '../../../../src/domain/stixCoreRelationship';
+import { addSecurityCoverageResult, editSecurityCoverageResult } from '../../../../src/modules/securityCoverage/securityCoverageResult/securityCoverageResult-domain';
+import { ENTITY_TYPE_SECURITY_COVERAGE_RESULT } from '../../../../src/modules/securityCoverage/securityCoverageResult/securityCoverageResult-types';
+import { ENTITY_TYPE_SECURITY_COVERAGE } from '../../../../src/modules/securityCoverage/securityCoverage-types';
+import { addStixCoreRelationship, stixCoreRelationshipEditField } from '../../../../src/domain/stixCoreRelationship';
 import { addAttackPattern } from '../../../../src/domain/attackPattern';
 import { addReport, reportDeleteWithElements } from '../../../../src/domain/report';
 import { stixDomainObjectDelete } from '../../../../src/domain/stixDomainObject';
@@ -9,8 +11,10 @@ import { storeLoadById } from '../../../../src/database/middleware-loader';
 import { ABSTRACT_STIX_CORE_RELATIONSHIP } from '../../../../src/schema/general';
 import { ENTITY_TYPE_ATTACK_PATTERN } from '../../../../src/schema/stixDomainObject';
 import { RELATION_HAS_COVERED, RELATION_RELATED_TO } from '../../../../src/schema/stixCoreRelationship';
-import type { BasicStoreRelation, StoreEntityReport } from '../../../../src/types/store';
+import type { BasicStoreEntity, BasicStoreRelation, StoreEntityReport } from '../../../../src/types/store';
 import { ADMIN_USER, testContext } from '../../../utils/testQuery';
+
+const shiftDate = (date: string | Date, minutes: number) => new Date(new Date(date).getTime() + minutes * 60 * 1000).toISOString();
 
 // OpenAEV sends every has-covered of a Security Coverage Result again at each simulation, with the same
 // coverage_information when the results did not change. The worker sends a new modified date with it:
@@ -33,7 +37,6 @@ describe('Security coverage: has-covered upsert with the same coverage_informati
     coverage_information: coverageInformation,
     ...(modified ? { modified } : {}),
   });
-  const shiftDate = (date: string | Date, minutes: number) => new Date(new Date(date).getTime() + minutes * 60 * 1000).toISOString();
 
   beforeAll(async () => {
     report = await addReport(testContext, ADMIN_USER, { name: 'Report for has-covered upsert tests', published: '2026-12-11T10:00:00.000Z' });
@@ -95,5 +98,92 @@ describe('Security coverage: has-covered upsert with the same coverage_informati
     const after = await loadRelation(created.id);
     expect(after.modified).toEqual(before.modified);
     expect(after.updated_at).toEqual(before.updated_at);
+  });
+});
+
+// When a has-covered changes, its Security Coverage Result and then its Security Coverage are updated too,
+// so the overview "Modification Date" shows that the coverage changed.
+describe('Security coverage: a has-covered update updates its result and its coverage', () => {
+  const adminContext = { ...testContext, user: ADMIN_USER };
+  let report: StoreEntityReport;
+  let securityCoverageId: string;
+  let resultId: string;
+  let attackPatternId: string;
+  let hasCoveredId: string;
+
+  const upsertHasCovered = (score: number, modified?: string) => addStixCoreRelationship(testContext, ADMIN_USER, {
+    fromId: resultId,
+    toId: attackPatternId,
+    relationship_type: RELATION_HAS_COVERED,
+    coverage_information: [{ coverage_name: 'detection', coverage_score: score }],
+    ...(modified ? { modified } : {}),
+  });
+  const loadDates = async () => {
+    const result = await storeLoadById<BasicStoreEntity>(testContext, ADMIN_USER, resultId, ENTITY_TYPE_SECURITY_COVERAGE_RESULT);
+    const coverage = await storeLoadById<BasicStoreEntity>(testContext, ADMIN_USER, securityCoverageId, ENTITY_TYPE_SECURITY_COVERAGE);
+    const relation = await storeLoadById<BasicStoreRelation>(testContext, ADMIN_USER, hasCoveredId, ABSTRACT_STIX_CORE_RELATIONSHIP);
+    return {
+      result: { modified: result.modified, updated_at: result.updated_at },
+      coverage: { modified: coverage.modified, updated_at: coverage.updated_at },
+      relation: { modified: relation.modified },
+    };
+  };
+  const expectAfter = (after: Date | string, before: Date | string) => expect(new Date(after).getTime()).toBeGreaterThan(new Date(before).getTime());
+  const expectUpdated = (after: Awaited<ReturnType<typeof loadDates>>, before: Awaited<ReturnType<typeof loadDates>>) => {
+    expectAfter(after.result.modified, before.result.modified);
+    expectAfter(after.result.updated_at, before.result.updated_at);
+    expectAfter(after.coverage.modified, before.coverage.modified);
+    expectAfter(after.coverage.updated_at, before.coverage.updated_at);
+  };
+
+  beforeAll(async () => {
+    report = await addReport(testContext, ADMIN_USER, { name: 'Report for has-covered propagation tests', published: '2026-12-11T10:00:00.000Z' });
+    const securityCoverage = await addSecurityCoverage(adminContext, ADMIN_USER, { name: 'sc has-covered propagation', objectCovered: report.standard_id, auto_enrichment_disable: true });
+    securityCoverageId = securityCoverage.id;
+    const result = await addSecurityCoverageResult(adminContext, ADMIN_USER, { name: 'OAEV propagation', resultOf: securityCoverageId });
+    resultId = result.id;
+    attackPatternId = (await addAttackPattern(testContext, ADMIN_USER, { name: 'Tested has-covered propagation' })).id;
+    hasCoveredId = (await upsertHasCovered(50)).id;
+  });
+
+  afterAll(async () => {
+    await securityCoverageDelete(testContext, ADMIN_USER, securityCoverageId);
+    await stixDomainObjectDelete(testContext, ADMIN_USER, attackPatternId, ENTITY_TYPE_ATTACK_PATTERN);
+    await reportDeleteWithElements(testContext, ADMIN_USER, report.standard_id);
+  });
+
+  it('should not update the result and the coverage when a has-covered is sent again unchanged', async () => {
+    const before = await loadDates();
+    await upsertHasCovered(50);
+    const after = await loadDates();
+    expect(after).toEqual(before);
+  });
+
+  it('should update the result and the coverage when the score of a has-covered changes', async () => {
+    const before = await loadDates();
+    await upsertHasCovered(60);
+    expectUpdated(await loadDates(), before);
+  });
+
+  it('should update the result and the coverage when a has-covered is refreshed by a more recent modified date', async () => {
+    const before = await loadDates();
+    await upsertHasCovered(60, shiftDate(before.relation.modified, 1));
+    expectUpdated(await loadDates(), before);
+  });
+
+  it('should update the result and the coverage when the score of a has-covered is edited by a user', async () => {
+    const before = await loadDates();
+    await stixCoreRelationshipEditField(testContext, ADMIN_USER, hasCoveredId, [
+      { key: 'coverage_information', value: [{ coverage_name: 'detection', coverage_score: 70 }] },
+    ]);
+    expectUpdated(await loadDates(), before);
+  });
+
+  it('should update the coverage when the result is edited', async () => {
+    const before = await loadDates();
+    await editSecurityCoverageResult(adminContext, ADMIN_USER, resultId, { description: 'New simulation' });
+    const after = await loadDates();
+    expectAfter(after.coverage.modified, before.coverage.modified);
+    expectAfter(after.coverage.updated_at, before.coverage.updated_at);
   });
 });
