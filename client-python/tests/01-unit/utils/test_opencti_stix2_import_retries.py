@@ -294,3 +294,63 @@ def test_import_item_skips_inferred_and_out_of_scope_items(
     # Report excluded by the types scope
     out_of_scope = {"id": "report--2", "type": "report"}
     assert opencti_stix2.import_item(out_of_scope, types=["malware"]) is False
+
+
+def test_import_item_scope_for_identity_location_and_observable(
+    opencti_stix2: OpenCTIStix2, monkeypatch
+):
+    imported = []
+    monkeypatch.setattr(
+        opencti_stix2, "import_object", lambda item, *a, **k: imported.append(item)
+    )
+    monkeypatch.setattr(
+        opencti_stix2, "import_observable", lambda item, *a, **k: imported.append(item)
+    )
+    # Observable: out of scope, then in scope
+    obs = {"id": "ipv4-addr--1", "type": "ipv4-addr", "value": "1.1.1.1"}
+    assert opencti_stix2.import_item(obs, types=["malware"]) is False
+    assert opencti_stix2.import_item(obs, types=["observable"]) is True
+    # Identity selected by its class, by the sector alias, or not selected
+    identity = {"id": "identity--1", "type": "identity", "identity_class": "class"}
+    assert opencti_stix2.import_item(identity, types=["sector"]) is True
+    individual = {
+        "id": "identity--2",
+        "type": "identity",
+        "identity_class": "individual",
+    }
+    assert opencti_stix2.import_item(individual, types=["individual"]) is True
+    assert opencti_stix2.import_item(individual, types=["malware"]) is False
+    # Location selected by its type, or not selected
+    country = {
+        "id": "location--1",
+        "type": "location",
+        "x_opencti_location_type": "Country",
+    }
+    assert opencti_stix2.import_item(country, types=["country"]) is True
+    assert opencti_stix2.import_item(country, types=["city"]) is False
+    assert len(imported) == 4
+
+
+def test_outcome_rejected_for_work_not_alive_and_failed_after_max_retries(
+    opencti_stix2: OpenCTIStix2, monkeypatch
+):
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    item = {"id": "x", "type": "report"}
+
+    def not_alive(*args, **kwargs):
+        raise Exception(stix2_module.ERROR_TYPE_WORK_NOT_ALIVE)
+
+    monkeypatch.setattr(opencti_stix2, "import_item", not_alive)
+    assert opencti_stix2.import_item_with_outcome(item) == (
+        stix2_module.IMPORT_OUTCOME_REJECTED,
+        None,
+    )
+
+    def lock_error(*args, **kwargs):
+        raise Exception(stix2_module.ERROR_TYPE_LOCK)
+
+    monkeypatch.setattr(stix2_module, "MAX_PROCESSING_COUNT", 1)
+    monkeypatch.setattr(opencti_stix2, "import_item", lock_error)
+    outcome, failed_item = opencti_stix2.import_item_with_outcome(item)
+    assert outcome == stix2_module.IMPORT_OUTCOME_FAILED
+    assert failed_item["rejection_info"]["reject_reason"] == "MAX_RETRY"
