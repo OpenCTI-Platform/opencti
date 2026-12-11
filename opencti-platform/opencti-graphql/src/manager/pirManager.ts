@@ -31,8 +31,9 @@ import { pushBundleToWorker } from '../database/rabbitmq';
 import convertEntityPirToStix from '../modules/pir/pir-converter';
 import { buildStixBundle } from '../database/stix-2-1-converter';
 import { STIX_EXT_OCTI } from '../types/stix-2-1-extensions';
-import type { PirFlagElementInput, PirUnflagElementInput } from '../generated/graphql';
-import { evaluatePirBatch, toPirFlagElementInput, toPirUnflagElementInput } from '../modules/pir/engine/pir-engine';
+import type { PirDecisionInput, PirFlagElementInput, PirUnflagElementInput } from '../generated/graphql';
+import { evaluatePirBatch } from '../modules/pir/engine/pir-engine';
+import { chunkPirDecisionInputs, mergePirDecisionInputs, toPirDecisionInputs } from '../modules/pir/pir-decisions';
 import { newPirEngineMetrics, reportPirBatchMetrics } from '../modules/pir/engine/pir-engine-metrics';
 import { buildPirRuleProfiles, getRuleProfile } from '../modules/pir/engine/pir-engine-rules';
 import { isRelationshipPayloadAnswerable, payloadMatchedFilters } from '../modules/pir/engine/pir-engine-evaluate';
@@ -47,20 +48,45 @@ const PIR_MANAGER_STREAM_BATCH_SIZE = conf.get('pir_manager:stream_batch_size') 
 const PIR_MANAGER_LOCK_KEY = conf.get('pir_manager:lock_key');
 const PIR_MANAGER_ENABLED = booleanConf('pir_manager:enabled', false);
 const PIR_MANAGER_MAX_CONCURRENCY = conf.get('pir_manager:max_concurrency') ?? 5;
+const DEFAULT_PIR_DECISIONS_BATCH_SIZE = 200;
+
+/**
+ * Read the most entries of a pir_apply_decisions message: any value that is not an integer of at least 1 falls back
+ * to the default size.
+ *
+ * @param value The configured value.
+ * @returns The batch size.
+ */
+export const parsePirDecisionsBatchSize = (value: unknown): number => {
+  const size = Number(value);
+
+  return Number.isInteger(size) && size >= 1
+    ? size
+    : DEFAULT_PIR_DECISIONS_BATCH_SIZE;
+};
+
+export const PIR_DECISIONS_BATCH_SIZE = parsePirDecisionsBatchSize(conf.get('pir_manager:decisions_batch_size'));
+
+// The most bytes of the JSON of the entries of a pir_apply_decisions message. An explanation holds one dependency per
+// matching element, so a full batch of a broad criterion could outgrow the HTTP body limit of the platform and be
+// refused to the worker. An entry larger than the cap is sent alone.
+export const PIR_DECISIONS_MESSAGE_MAX_BYTES = 4 * 1024 * 1024;
 
 /**
  * Push a PIR operation to the queue of the PIR, for the worker to call the matching mutation as PIR_MANAGER_USER.
+ * The manager pushes pir_apply_decisions only: pir_flag_element and pir_unflag_element are the operations of the
+ * messages queued before the upgrade, still applied by the worker.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
- * @param operation The operation: pir_flag_element or pir_unflag_element.
+ * @param operation The operation: pir_flag_element, pir_unflag_element or pir_apply_decisions.
  * @param input The input of the mutation.
  */
 const pushPirOperationToQueue = async (
   context: AuthContext,
   pir: BasicStoreEntityPir,
-  operation: 'pir_flag_element' | 'pir_unflag_element',
-  input: PirFlagElementInput | PirUnflagElementInput,
+  operation: 'pir_flag_element' | 'pir_unflag_element' | 'pir_apply_decisions',
+  input: PirFlagElementInput | PirUnflagElementInput | PirDecisionInput[],
 ) => {
   const stixPir = convertEntityPirToStix(pir as StoreEntityPir);
   stixPir.extensions[STIX_EXT_OCTI].opencti_operation = operation;
@@ -81,25 +107,31 @@ const pushPirOperationToQueue = async (
 };
 
 /**
- * Ask the worker to flag an entity: the new explanations of its re-checked criteria that match.
+ * Ask the worker to apply decisions: merge the entries of the same entity, then push them in messages of at most
+ * PIR_DECISIONS_BATCH_SIZE entries and PIR_DECISIONS_MESSAGE_MAX_BYTES, one pir_apply_decisions operation each.
  *
  * @param context To call internal stuff.
  * @param pir The PIR.
- * @param input The source and its explanations.
+ * @param inputs The entries, one per decision.
+ * @returns The number of messages pushed.
  */
-const pirFlagElementToQueue = async (context: AuthContext, pir: BasicStoreEntityPir, input: PirFlagElementInput) => {
-  await pushPirOperationToQueue(context, pir, 'pir_flag_element', input);
-};
+export const pushPirDecisionsToQueue = async (
+  context: AuthContext,
+  pir: BasicStoreEntityPir,
+  inputs: PirDecisionInput[],
+): Promise<number> => {
+  const merged = mergePirDecisionInputs(inputs);
+  const messages = chunkPirDecisionInputs(
+    merged,
+    PIR_DECISIONS_BATCH_SIZE,
+    PIR_DECISIONS_MESSAGE_MAX_BYTES,
+  );
 
-/**
- * Ask the worker to unflag an entity for the criteria that no longer match.
- *
- * @param context To call internal stuff.
- * @param pir The PIR.
- * @param input The source and the criteria to unflag.
- */
-const pirUnflagElementFromQueue = async (context: AuthContext, pir: BasicStoreEntityPir, input: PirUnflagElementInput) => {
-  await pushPirOperationToQueue(context, pir, 'pir_unflag_element', input);
+  for (const entries of messages) {
+    await pushPirOperationToQueue(context, pir, 'pir_apply_decisions', entries);
+  }
+
+  return messages.length;
 };
 
 // A skipped Pir is reported again at this interval, so the warning stays in recent logs.
@@ -251,9 +283,10 @@ export const forgetDeletedPirsStreamMatchability = (existingPirIds: string[]) =>
 };
 
 /**
- * Stream events handler of a PIR: evaluate the batch (evaluatePirBatch), push the flags and unflags to the queue of
- * the PIR, then log the metrics of the batch (with failed: true when it fails). The decisions hold the full state of
- * each re-checked criterion: the worker writes nothing when it does not change.
+ * Stream events handler of a PIR: evaluate the batch (evaluatePirBatch), push the decisions to the queue of the PIR
+ * in pir_apply_decisions messages (pushPirDecisionsToQueue), then log the metrics of the batch (with failed: true when
+ * it fails). The decisions hold the full state of each re-checked criterion: the worker writes nothing when it does
+ * not change.
  * An error fails the batch: the PIR cursor does not move, and the batch is read again on the next run.
  *
  * @param context To call internal stuff.
@@ -275,14 +308,11 @@ export const processStreamEventsForPir = (context: AuthContext, pir: BasicStoreE
         streamEvents,
         metrics,
       );
-      for (const decision of decisions) {
-        if (decision.flag.length > 0) {
-          await pirFlagElementToQueue(context, pir, toPirFlagElementInput(decision));
-        }
-        if (decision.unflagCriterionIds.length > 0) {
-          await pirUnflagElementFromQueue(context, pir, toPirUnflagElementInput(decision));
-        }
-      }
+      await pushPirDecisionsToQueue(
+        context,
+        pir,
+        toPirDecisionInputs(decisions),
+      );
     } catch (err) {
       metrics.totalMs = Date.now() - start;
       metrics.failed = true;

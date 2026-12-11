@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   forgetDeletedPirsStreamMatchability,
   isPirMatchableOnStream,
+  parsePirDecisionsBatchSize,
   parsePirForStream,
   PIR_NOT_MATCHABLE_WARNING_INTERVAL,
   pirManagerHandler,
@@ -459,6 +460,14 @@ describe('Pir manager', () => {
         flags: 0,
         unflags: 0,
       })]);
+    });
+  });
+
+  describe('Function parsePirDecisionsBatchSize()', () => {
+    it('keeps an integer of at least 1, and falls back to 200 for any other value', () => {
+      const values = [200, '50', 0, -1, 1.5, 'abc', undefined];
+
+      expect(values.map((value) => parsePirDecisionsBatchSize(value))).toEqual([200, 50, 200, 200, 200, 200, 200]);
     });
   });
 });

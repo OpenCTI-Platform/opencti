@@ -14,13 +14,15 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 */
 
 import { v4 as uuidv4 } from 'uuid';
-import type { BasicStoreEntityPir, ParsedPir, PirCriterion, PirExplanation } from './pir-types';
+import type { BasicStoreEntityPir, ParsedPir, PirCriterion, PirExplanation, PirSourceAction } from './pir-types';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { internalLoadById } from '../../database/middleware-loader';
 import type { FilterGroup, PirAddInput } from '../../generated/graphql';
 import { elUpdate } from '../../database/engine';
 import { extractFilterGroupValues } from '../../utils/filtering/filtering-utils';
 import { RESOLUTION_FILTERS } from '../../utils/filtering/filtering-resolution';
+import { RELATION_IN_PIR } from '../../schema/internalRelationship';
+import { buildRefRelationKey, ID_INTERNAL } from '../../schema/general';
 import { CREATOR_FILTER, IDS_FILTER, INSTANCE_DYNAMIC_REGARDING_OF, RELATION_DYNAMIC_FROM_FILTER, RELATION_DYNAMIC_TO_FILTER } from '../../utils/filtering/filtering-constants';
 
 /**
@@ -121,6 +123,56 @@ export const computePirScore = (pir: ParsedPir | BasicStoreEntityPir, explanatio
   return Math.round((explainedWeight / totalWeight) * 100);
 };
 
+// Replaces the PIR information of the PIR by params.new_pir_information (empty to drop it), then sets or removes the
+// PIR id in the in-pir refs of the entity. The source never changes: every call compiles to the same script.
+const PIR_SOURCE_SCRIPT_SOURCE = `
+    if (ctx._source.containsKey('pir_information') && ctx._source['pir_information'] != null) {
+      ctx._source['pir_information'].removeIf(item -> params.pir_ids.contains(item.pir_id));
+      ctx._source['pir_information'].addAll(params.new_pir_information);
+    } else { ctx._source['pir_information'] = params.new_pir_information; }
+    if (params.ref_action == 'set' || params.ref_action == 'remove') {
+      if (ctx._source[params.ref_field] != null) {
+        ctx._source[params.ref_field].removeIf(id -> id == params.pir_id);
+      }
+      if (params.ref_action == 'set') {
+        if (ctx._source[params.ref_field] == null) { ctx._source[params.ref_field] = []; }
+        ctx._source[params.ref_field].add(params.pir_id);
+      }
+    }
+  `;
+
+/**
+ * Build the painless update of an entity for a PIR: its PIR information is replaced (dropped when the score is 0),
+ * and the PIR id is left exactly once in its in-pir refs ('set'), removed from them ('remove') or not touched ('none').
+ *
+ * @param pirId ID of the PIR.
+ * @param score The new score of the entity for the PIR, 0 to drop the information of the PIR.
+ * @param refAction What to do with the PIR id in the in-pir refs of the entity.
+ * @returns The script, to send in an update request.
+ */
+export const buildPirSourceScript = (pirId: string, score: number, refAction: PirSourceAction) => {
+  const newInformation: { pir_id: string; pir_score: number; last_pir_score_date: Date }[] = score > 0
+    ? [{
+        pir_id: pirId,
+        pir_score: score,
+        last_pir_score_date: new Date(),
+      }]
+    : [];
+  const params = {
+    new_pir_information: newInformation,
+    pir_ids: [pirId],
+    pir_id: pirId,
+    ref_field: buildRefRelationKey(RELATION_IN_PIR, ID_INTERNAL),
+    ref_action: refAction,
+  };
+
+  return {
+    source: PIR_SOURCE_SCRIPT_SOURCE,
+    lang: 'painless',
+    params,
+  };
+};
+
 /**
  * Update directly pir_information on a stix domain object via an elastic query
  *
@@ -133,19 +185,8 @@ export const computePirScore = (pir: ParsedPir | BasicStoreEntityPir, explanatio
  */
 export const updatePirInformationOnEntity = async (context: AuthContext, user: AuthUser, entityId: string, pirId: string, score: number) => {
   const stixDomainObject = await internalLoadById(context, user, entityId);
-  let newInformation: { pir_id: string; pir_score: number; last_pir_score_date: Date }[] = [];
-  if (score > 0) {
-    newInformation = [{ pir_id: pirId, pir_score: score, last_pir_score_date: new Date() }];
-  }
-  const params = { new_pir_information: newInformation, pir_ids: [pirId] };
-  const source = `
-    if (ctx._source.containsKey('pir_information') && ctx._source['pir_information'] != null) {
-        ctx._source['pir_information'].removeIf(item -> params.pir_ids.contains(item.pir_id));
-        ctx._source['pir_information'].addAll(params.new_pir_information);
-      } else ctx._source['pir_information'] = params.new_pir_information;
-    `;
   // call elUpdate directly to avoid generating stream events and modifying the updated_at of the entity
-  return elUpdate(context, stixDomainObject._index, entityId, { script: { source, lang: 'painless', params } });
+  return elUpdate(context, stixDomainObject._index, entityId, { script: buildPirSourceScript(pirId, score, 'none') });
 };
 
 /**
@@ -170,6 +211,22 @@ export const isSameExplanation = (explanation: PirExplanation, current: PirExpla
 
   return keys.size === currentKeys.size
     && [...keys].every((key) => currentKeys.has(key));
+};
+
+/**
+ * Tell if two lists of explanations hold the same criteria with the same dependencies, whatever their order.
+ *
+ * @param current Explanations currently stored.
+ * @param next Explanations about to be stored.
+ * @returns True when storing next would change nothing.
+ */
+export const arePirExplanationsUnchanged = (current: PirExplanation[], next: PirExplanation[]): boolean => {
+  return current.length === next.length
+    && next.every((explanation) => {
+      const currentExplanation = current.find((item) => item.criterion.id === explanation.criterion.id);
+
+      return !!currentExplanation && isSameExplanation(explanation, currentExplanation);
+    });
 };
 
 /**

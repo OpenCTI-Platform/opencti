@@ -21,6 +21,17 @@ import type { AuthorizedMember } from '../../utils/access';
 export const ENTITY_TYPE_PIR = 'Pir';
 export const PIR_TYPES = Object.values(PirType);
 
+/**
+ * The lock of the decisions of a PIR. Every write of its decisions (in batches or one entity at a time) and every
+ * deletion of the PIR take it, so a deletion never runs while decisions are written: it waits for the write, then
+ * deletes what it wrote. An update of the PIR itself (its stream cursor, its name) does not take it, so it never
+ * waits on the decisions.
+ *
+ * @param pirId The id of the PIR.
+ * @returns The id to lock.
+ */
+export const pirDecisionsLockId = (pirId: string): string => `pir-decisions:${pirId}`;
+
 export type PirRuleKind = 'entity' | 'relationship' | 'container';
 export type PirSubjectSide = 'from' | 'to';
 
@@ -114,6 +125,9 @@ export interface BasicStoreRelationPir extends BasicStoreRelation {
 
 export interface StoreRelationPir extends StoreRelation, BasicStoreRelationPir {
 }
+
+// What to do with the in-pir ref of a source: set it, remove it, or leave it.
+export type PirSourceAction = 'set' | 'remove' | 'none';
 
 export interface PirInformation {
   pir_id: string;

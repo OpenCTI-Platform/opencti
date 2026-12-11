@@ -25,7 +25,7 @@ import {
   storeLoadById,
   topRelationsList,
 } from '../../database/middleware-loader';
-import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type PirExplanation, type StoreEntityPir } from './pir-types';
+import { type BasicStoreEntityPir, type BasicStoreRelationPir, ENTITY_TYPE_PIR, type PirExplanation, pirDecisionsLockId, type StoreEntityPir } from './pir-types';
 import {
   type EditInput,
   FilterMode,
@@ -45,7 +45,7 @@ import { BUS_TOPICS, logApp } from '../../config/conf';
 import { deleteInternalObject, editInternalObject } from '../../domain/internalObject';
 import type { BasicStoreCommon, BasicStoreObject } from '../../types/store';
 import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
-import { computePirScore, extractPirReferencedIds, isSameExplanation, parsePir, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
+import { arePirExplanationsUnchanged, computePirScore, extractPirReferencedIds, parsePir, replacePirExplanations, serializePir, updatePirInformationOnEntity } from './pir-utils';
 import { toLegacyFlagExplanations } from './pir-legacy';
 import { getPirWithAccessCheck } from './pir-checkPirAccess';
 import { validatePirCriteria } from './pir-validation';
@@ -259,22 +259,6 @@ export const updatePir = async (context: AuthContext, user: AuthUser, pirId: str
 };
 
 /**
- * Tell if two lists of explanations hold the same criteria with the same dependencies, whatever their order.
- *
- * @param current Explanations currently stored.
- * @param next Explanations about to be stored.
- * @returns True when storing next would change nothing.
- */
-const arePirExplanationsUnchanged = (current: PirExplanation[], next: PirExplanation[]): boolean => {
-  return current.length === next.length
-    && next.every((explanation) => {
-      const currentExplanation = current.find((item) => item.criterion.id === explanation.criterion.id);
-
-      return !!currentExplanation && isSameExplanation(explanation, currentExplanation);
-    });
-};
-
-/**
  * Write the explanations of an in-pir relationship, and the score of the source for the PIR: the relationship
  * is created when it does not exist, deleted when no explanation is left.
  *
@@ -284,7 +268,7 @@ const arePirExplanationsUnchanged = (current: PirExplanation[], next: PirExplana
  * @param sourceId The id of the flagged source.
  * @param inPirRel The current in-pir relationship between the source and the PIR, if any.
  * @param explanations The explanations to store.
- * @param lockIds Already locked ids.
+ * @param lockIds Already locked ids: the source and the decisions of the PIR.
  */
 const writePirExplanations = async (
   context: AuthContext,
@@ -309,9 +293,12 @@ const writePirExplanations = async (
     return;
   }
 
+  // The PIR itself is not locked, its decisions are: that keeps its deletion out. The relationship write must not
+  // lock the PIR either, or it would wait on any update of the PIR (its stream cursor among them).
+  const locks = [...lockIds, pir.id];
   const pirScore = computePirScore(pir, explanations);
   if (inPirRel) {
-    await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score: pirScore }, { locks: lockIds });
+    await patchAttribute(context, user, inPirRel.id, RELATION_IN_PIR, { pir_explanation: explanations, pir_score: pirScore }, { locks });
   } else {
     const addRelationshipInput = {
       relationship_type: RELATION_IN_PIR,
@@ -320,7 +307,7 @@ const writePirExplanations = async (
       pir_explanation: explanations,
       pir_score: pirScore,
     };
-    await createRelation(context, user, addRelationshipInput, { locks: lockIds });
+    await createRelation(context, user, addRelationshipInput, { locks });
   }
   await updatePirInformationOnEntity(context, user, sourceId, pir.id, pirScore);
 };
@@ -435,7 +422,9 @@ export const pirFlagElement = async (
 
   // lock resources
   let lock;
-  const lockIds = [sourceId, pir.id];
+  // The decisions of the PIR are locked, not the PIR: an update of the PIR does not wait on this write, and a
+  // deletion of the PIR waits for it.
+  const lockIds = [sourceId, pirDecisionsLockId(pir.id)];
   try {
     // Try to get the lock in redis
     lock = await lockResources(lockIds);
@@ -507,7 +496,9 @@ export const pirUnflagElement = async (
 
   // lock resources
   let lock;
-  const lockIds = [sourceId, pir.id];
+  // The decisions of the PIR are locked, not the PIR: an update of the PIR does not wait on this write, and a
+  // deletion of the PIR waits for it.
+  const lockIds = [sourceId, pirDecisionsLockId(pir.id)];
   try {
     // Try to get the lock in redis
     lock = await lockResources(lockIds);

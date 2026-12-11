@@ -495,7 +495,9 @@ export const elExecuteWithAbortSignal = async (
   }
 };
 
-const BULK_MAX_RETRIES = 5;
+// Exported so that a caller tells a bulk that ran out of its retries (its DatabaseError data has attempts at
+// BULK_MAX_RETRIES + 1) from one that failed for good.
+export const BULK_MAX_RETRIES = 5;
 const BULK_INITIAL_DELAY_MS = 500;
 
 const collectErrorFieldValues = (error: any, fieldName: string): string[] => {

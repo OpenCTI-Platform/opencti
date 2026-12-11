@@ -60,7 +60,8 @@ testCreatedCounter.infrastructure = 1;
 // - 1 created and deleted by stixRelationship-test (time series breakdown)
 // - 2 created and deleted by upsert-limit-dates-test
 // - 4 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
-testCreatedCounter['intrusion-set'] = 84;
+// - 1 created and deleted by pir-apply-decisions-test
+testCreatedCounter['intrusion-set'] = 85;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testCreatedCounter['ipv4-addr'] = 2;
 // Counts for:
@@ -82,7 +83,8 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 2 created and deleted by form-submission-test (a verified form import, an existing one left as it is),
 // 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown), and 5 by ingestionDeduplication-domain-test,
 // and 2 by upsert-limit-dates-test
-testCreatedCounter.malware = 133; // and 2 by the request access workflow tests
+// Includes 63 created and deleted by pir-apply-decisions-test
+testCreatedCounter.malware = 196; // and 2 by the request access workflow tests
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -264,7 +266,8 @@ testDeletedCounter.infrastructure = 1;
 // - 1 created and deleted by stixRelationship-test (time series breakdown)
 // - 2 created and deleted by upsert-limit-dates-test
 // - 4 by the has-covered cleanup tests of securityCoverage-utils-test
-testDeletedCounter['intrusion-set'] = 82;
+// - 1 created and deleted by pir-apply-decisions-test
+testDeletedCounter['intrusion-set'] = 83;
 // 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
 testDeletedCounter['ipv4-addr'] = 2;
 // Counts for:
@@ -284,7 +287,8 @@ testDeletedCounter['mac-addr'] = 1;
 testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test, and 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 5 by ingestionDeduplication-domain-test, and 2 by upsert-limit-dates-test
-testDeletedCounter.malware = 106; // and 2 by the request access workflow tests
+// Includes 63 created and deleted by pir-apply-decisions-test
+testDeletedCounter.malware = 169; // and 2 by the request access workflow tests
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;

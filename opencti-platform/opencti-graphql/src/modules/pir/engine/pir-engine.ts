@@ -19,7 +19,7 @@ import type { AuthContext } from '../../../types/user';
 import type { DataEvent, SseEvent } from '../../../types/event';
 import type { StixObject } from '../../../types/stix-2-1-common';
 import type { BasicStoreObject, BasicStoreRelation } from '../../../types/store';
-import { FilterMode, type PirFlagElementInput, type PirUnflagElementInput } from '../../../generated/graphql';
+import { FilterMode } from '../../../generated/graphql';
 import type { BasicStoreRelationPir, ParsedPir, ParsedPirCriterion, ParsedPirRule, PirExplanation, PirSubjectSide } from '../pir-types';
 import { extractRestrictingRelationshipTypes } from '../pir-relationship-types';
 import { isSameExplanation } from '../pir-utils';
@@ -73,31 +73,6 @@ const RANK_ELASTIC = 2;
 
 // Filter keys whose values the payload check resolves through the resolved-filters cache.
 const CACHE_RESOLVED_KEYS = Object.keys(STIX_RESOLUTION_MAP_PATHS);
-
-/**
- * Turn a decision into the input of the flag mutation.
- *
- * @param decision The decision.
- * @returns The input of pirFlagElement.
- */
-export const toPirFlagElementInput = (decision: PirDecision): PirFlagElementInput => ({
-  sourceId: decision.sourceId,
-  explanations: decision.flag.map((explanation) => ({
-    criterion_id: explanation.criterion.id,
-    dependencies: explanation.dependencies,
-  })),
-});
-
-/**
- * Turn a decision into the input of the unflag mutation.
- *
- * @param decision The decision.
- * @returns The input of pirUnflagElement.
- */
-export const toPirUnflagElementInput = (decision: PirDecision): PirUnflagElementInput => ({
-  sourceId: decision.sourceId,
-  criterionIds: decision.unflagCriterionIds,
-});
 
 /**
  * Read one end of a relationship or sighting element.
