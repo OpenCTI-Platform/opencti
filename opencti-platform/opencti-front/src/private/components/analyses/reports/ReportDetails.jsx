@@ -13,6 +13,7 @@ import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
 import Label from '../../../../components/common/label/Label';
 import Tag from '@common/tag/Tag';
 import { Stack } from '@mui/material';
+import { ShortIdDetailsField } from '@components/common/short_id/ShortId';
 
 const ReportDetailsFragment = graphql`
   fragment ReportDetails_report on Report {
@@ -21,6 +22,11 @@ const ReportDetailsFragment = graphql`
       ...CustomFieldValuesDisplay_values @relay(mask: false)
     }
     entity_type
+    x_opencti_short_id
+    draftVersion {
+      draft_id
+      draft_operation
+    }
     published
     report_types
     description
@@ -87,6 +93,7 @@ const ReportDetails = ({ report }) => {
     <div style={{ height: '100%' }} data-testid="report-overview">
       <Card title={t_i18n('Entity details')}>
         <Grid container={true} spacing={3}>
+          <ShortIdDetailsField entity={reportData} />
           <Grid size={12}>
             <Label>{t_i18n('Description')}</Label>
             <ExpandableMarkdown source={reportData.description} limit={400} />

@@ -12,6 +12,7 @@ import ExpandableMarkdown from '../../../../components/ExpandableMarkdown';
 import { emptyFilterGroup } from '../../../../utils/filters/filtersUtils';
 import Label from '../../../../components/common/label/Label';
 import Tag from '@common/tag/Tag';
+import { ShortIdDetailsField } from '@components/common/short_id/ShortId';
 
 const GroupingDetailsComponent = (props) => {
   const { t_i18n } = useFormatter();
@@ -64,6 +65,7 @@ const GroupingDetailsComponent = (props) => {
     <div style={{ height: '100%' }}>
       <Card title={t_i18n('Entity details')}>
         <Grid container={true} spacing={3}>
+          <ShortIdDetailsField entity={grouping} />
           <Grid size={12}>
             <Label>
               {t_i18n('Description')}
@@ -115,6 +117,11 @@ const GroupingDetails = createFragmentContainer(GroupingDetailsComponent, {
         ...CustomFieldValuesDisplay_values @relay(mask: false)
       }
       entity_type
+      x_opencti_short_id
+      draftVersion {
+        draft_id
+        draft_operation
+      }
       context
       description
       relatedContainers(

@@ -8,11 +8,17 @@ import { TaskDetails_task$data, TaskDetails_task$key } from './__generated__/Tas
 import ItemDueDate from '../../../../components/ItemDueDate';
 import Card from '../../../../components/common/card/Card';
 import Label from '../../../../components/common/label/Label';
+import { ShortIdDetailsField } from '@components/common/short_id/ShortId';
 
 const TaskDetailsFragment = graphql`
   fragment TaskDetails_task on Task {
     id
     entity_type
+    x_opencti_short_id
+    draftVersion {
+      draft_id
+      draft_operation
+    }
     customFieldValues {
       ...CustomFieldValuesDisplay_values @relay(mask: false)
     }
@@ -69,6 +75,7 @@ const TaskDetails: FunctionComponent<TasksDetailsProps> = ({ tasksData }) => {
     <div style={{ height: '100%' }} data-testid="task-details-page">
       <Card title={t_i18n('Details')}>
         <Grid container={true} spacing={2}>
+          <ShortIdDetailsField entity={data} />
           <Grid size={12}>
             <Label>
               {t_i18n('Description')}
