@@ -191,7 +191,7 @@ import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TY
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
 import conf, { BUS_TOPICS, extendedErrors, logApp } from '../config/conf';
-import { isValueHeld, type SingleValueType } from '../utils/single-value';
+import { isValueHeld, singleValueType } from '../utils/single-value';
 import { computeDateFromEventId, FROM_START_STR, mergeDeepRightAll, now, prepareDate, UNTIL_END_STR, utcDate } from '../utils/format';
 import { checkObservableSyntax } from '../utils/syntax';
 import { elUpdateRemovedFiles } from './file-search';
@@ -244,7 +244,6 @@ import { getVocabularyCategory, getVocabularyCategoryForField, isEntityFieldAnOp
 import {
   depsKeysRegister,
   getRegisteredTypeFromIndexedName,
-  isBooleanAttribute,
   isDateAttribute,
   isMultipleAttribute,
   isNumericAttribute,
@@ -1914,12 +1913,6 @@ const patchAttributeValue = (key: string, currentValue: any, patch: ReadonlyArra
   const document = { [key]: structuredClone(currentValue) };
   return jsonpatch.applyPatch(document, keyPatch).newDocument[key];
 };
-const singleValueType = (key: string): SingleValueType => {
-  if (isDateAttribute(key)) return 'date';
-  if (isNumericAttribute(key)) return 'numeric';
-  if (isBooleanAttribute(key)) return 'boolean';
-  return 'other';
-};
 const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Record<string, any>): EditInput | object => {
   const { key, value, object_path, operation = UPDATE_OPERATION_REPLACE } = rawInput; // value can be multi valued
   const isMultiple = isMultipleAttribute(instance.entity_type, key);
@@ -2027,7 +2020,7 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
     // A remove clears a single value: any value without a given one, else only one of the given values
     let singleValue = value;
     if (operation === UPDATE_OPERATION_REMOVE && isNotEmptyField(value)) {
-      if (isEmptyField(instance[key]) || !value.some((v: any) => isValueHeld(singleValueType(key), instance[key], v))) {
+      if (isEmptyField(instance[key]) || !value.some((v) => isValueHeld(singleValueType(key), instance[key], v))) {
         return {}; // Another value, no need to update the attribute
       }
       singleValue = [];
@@ -2077,13 +2070,14 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
   }
   return { key, value: finalVal, operation };
 };
-/** The value of a single value key once the inputs of the patch on it are applied */
-export const singleValueAfterPatch = (initial: Record<string, any>, key: string, inputs: EditInput[]) => {
+/** The date (ISO string) that a date key holds once the inputs of the patch on it are applied, undefined if it holds none */
+export const dateAfterPatch = (initial: Record<string, any>, key: string, inputs: EditInput[]): string | undefined => {
   const value = inputs.filter((input) => input.key === key).reduce<unknown>((current, input) => {
     const merged = rebuildAndMergeInputFromExistingData(input, initial);
-    return R.isEmpty(merged) ? current : (merged as EditInput).value;
+    return 'value' in merged ? merged.value : current;
   }, initial[key]);
-  return R.head([value].flat());
+  const date = [value].flat()[0];
+  return typeof date === 'string' ? date : undefined;
 };
 // The instance is not mutated, no need to clone it.
 // The result shares the nested values of the attributes that are not updated with the instance: do not mutate it.
@@ -2815,8 +2809,8 @@ const getPreviousInstanceValue = (key: string, instance: Record<string, any>) =>
 };
 
 const updateDateRangeValidation = (instance: Record<string, any>, inputs: EditInput[], from: string, to: string) => {
-  const fromVal = singleValueAfterPatch(instance, from, inputs);
-  const toVal = singleValueAfterPatch(instance, to, inputs);
+  const fromVal = dateAfterPatch(instance, from, inputs);
+  const toVal = dateAfterPatch(instance, to, inputs);
   if (utcDate(fromVal) > utcDate(toVal)) {
     const data = { [from]: fromVal, [to]: toVal };
     throw DatabaseError(`You cant update an element with ${to} less than ${from}`, data);
@@ -2861,9 +2855,9 @@ const updateAttributeRaw = async (
   const instanceType = instance.entity_type;
   // Prepare attributes
   // A remove of a value the single value field does not hold changes nothing: dropped before the checks reading the inputs
-  const isNoOpRemove = (input: EditInput) => input.operation === UPDATE_OPERATION_REMOVE
-    && !isMultipleAttribute(instanceType, input.key) && !isObjectAttribute(input.key)
-    && R.isEmpty(rebuildAndMergeInputFromExistingData(input, instance));
+  const isSingleValueRemove = (input: EditInput) => input.operation === UPDATE_OPERATION_REMOVE
+    && !isMultipleAttribute(instanceType, input.key) && !isObjectAttribute(input.key);
+  const isNoOpRemove = (input: EditInput) => isSingleValueRemove(input) && R.isEmpty(rebuildAndMergeInputFromExistingData(input, instance));
   const preparedElements = (await prepareAttributesForUpdate(context, user, instance, elements)).filter((input) => !isNoOpRemove(input));
   // region Check date range
   const inputKeys = elements.map((i) => i.key);
@@ -3052,7 +3046,7 @@ const updateAttributeRaw = async (
   // If is valid_until modification, update also revoked if needed
   const validUntilInput = R.find((e) => e.key === VALID_UNTIL, preparedElements);
   if (validUntilInput) {
-    const untilDate = singleValueAfterPatch(instance, VALID_UNTIL, preparedElements);
+    const untilDate = dateAfterPatch(instance, VALID_UNTIL, preparedElements);
     const untilDateTime = utcDate(untilDate).toDate();
     const nowDate = utcDate().toDate();
     const isMustBeRevoked = untilDateTime < nowDate;
@@ -3076,7 +3070,7 @@ const updateAttributeRaw = async (
       // region Compute the update to push in the stream
       if (!input.key.startsWith('i_') && input.key !== 'x_opencti_graph_data' && !input.key.startsWith('decay_') && input.key !== 'opinions_metrics') {
         const previous = getPreviousInstanceValue(input.key, instance);
-        if (input.operation === UPDATE_OPERATION_ADD || input.operation === UPDATE_OPERATION_REMOVE) {
+        if (!isSingleValueRemove(input) && (input.operation === UPDATE_OPERATION_ADD || input.operation === UPDATE_OPERATION_REMOVE)) {
           // Check symmetric difference for add and remove
           updatedInputs.push({
             operation: input.operation,

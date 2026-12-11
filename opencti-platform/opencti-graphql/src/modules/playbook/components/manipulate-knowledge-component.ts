@@ -219,7 +219,7 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
       if (attributeType === 'boolean') return value.toLowerCase() === 'true';
       return value;
     };
-    const singleValueAfterAction = (attributeType: string, current: any, action: { op: string; value: { patch_value?: any }[] }) => {
+    const singleValueAfterAction = (attributeType: string, current: unknown, action: { op: string; value: { patch_value?: unknown }[] }) => {
       if (action.op !== EditOperation.Remove) return convertValue(attributeType, R.head(action.value)?.patch_value);
       const removedValues = action.value.map((o) => convertValue(attributeType, o.patch_value));
       return isNotEmptyField(current) && (removedValues.length === 0 || removedValues.some((v) => isValueHeld(attributeType, current, v))) ? undefined : current;
@@ -314,11 +314,12 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
                 .filter((previous) => previous.path === path)
                 .reduce((value, previous) => singleValueAfterAction(previous.attributeType, value, previous.action), jsonpatch.getValueByPointer(bundle, path));
               const isCleared = isNotEmptyField(bundleValue) && singleValueAfterAction(attributeType, bundleValue, action) === undefined;
+              const clearOperation: jsonpatch.Operation = { op: EditOperation.Remove, path };
               return {
                 op: action.op,
                 attribute: action.attribute,
                 value: action.value.map((o) => o.value),
-                patchOperation: isCleared ? { op: EditOperation.Remove, path } : undefined,
+                patchOperation: isCleared ? clearOperation : undefined,
               };
             }
             const currentPatchValue = R.head(action.value)?.patch_value;

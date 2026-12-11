@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { EditOperation } from '../../../src/generated/graphql';
 import { FROM_START_STR, UNTIL_END_STR } from '../../../src/utils/format';
 
@@ -38,7 +38,7 @@ const INDICATOR_READ_QUERY = gql`
 `;
 const INDICATOR_DELETE_QUERY = gql`
   mutation IndicatorDelete($id: ID!) {
-    indicatorEdit(id: $id) { delete }
+    indicatorDelete(id: $id)
   }
 `;
 const INCIDENT_DELETE_QUERY = gql`
@@ -112,7 +112,7 @@ describe('Remove on a single-value attribute', () => {
   });
 
   afterAll(async () => {
-    await queryAsAdmin({ query: INCIDENT_DELETE_QUERY, variables: { id: incidentId } });
+    await queryAsAdminWithSuccess({ query: INCIDENT_DELETE_QUERY, variables: { id: incidentId } });
   });
 });
 
@@ -158,6 +158,6 @@ describe('Remove of the valid_until of an Indicator', () => {
   });
 
   afterAll(async () => {
-    await queryAsAdmin({ query: INDICATOR_DELETE_QUERY, variables: { id: indicatorId } });
+    await queryAsAdminWithSuccess({ query: INDICATOR_DELETE_QUERY, variables: { id: indicatorId } });
   });
 });

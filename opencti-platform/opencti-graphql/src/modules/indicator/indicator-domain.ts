@@ -7,7 +7,7 @@ import {
   distributionEntities,
   inputResolveRefs,
   patchAttribute,
-  singleValueAfterPatch,
+  dateAfterPatch,
   storeLoadByIdWithRefs,
   timeSeriesEntities,
 } from '../../database/middleware';
@@ -462,12 +462,12 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
     throw FunctionalError('Cannot edit the field, Indicator cannot be found.', { id });
   }
   // validation check because according to STIX 2.1 specification the valid_until must be greater than the valid_from
-  const valid_from = singleValueAfterPatch(indicatorBeforeUpdate, VALID_FROM, input);
-  const valid_until = singleValueAfterPatch(indicatorBeforeUpdate, VALID_UNTIL, input);
+  const valid_from = dateAfterPatch(indicatorBeforeUpdate, VALID_FROM, input);
+  const valid_until = dateAfterPatch(indicatorBeforeUpdate, VALID_UNTIL, input);
   const validUntilEditInput = input.find((e) => e.key === VALID_UNTIL);
   const validFromEditInput = input.find((e) => e.key === VALID_FROM);
 
-  if (validUntilEditInput || validFromEditInput) {
+  if (valid_from && valid_until && (validUntilEditInput || validFromEditInput)) {
     if (new Date(valid_until) < new Date(valid_from)) {
       throw ValidationError('The valid until date must be greater than the valid from date', VALID_FROM, { input, valid_from, valid_until });
     }
