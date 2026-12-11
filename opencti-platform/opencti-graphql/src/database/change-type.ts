@@ -20,6 +20,8 @@ import { checkStixCoreRelationshipMapping } from './stix';
 import { getDroppedRefs, getTypeConversionTargets, isTypeConversionAllowed, RelationConversionAction, resolveRelationConversion } from './type-conversion';
 import { buildMergeEvent } from './stream/stream-utils';
 import { publishMergeEventToStream } from './stream/stream-handler';
+import { redisDeleteChangeTypePendingEvent, redisGetChangeTypePendingEvent, redisSetChangeTypePendingEvent } from './redis';
+import type { MergeEvent } from '../types/event';
 import { getEntitiesListFromCache } from './cache';
 import { moveAllFilesFromEntityToAnother } from './file-storage';
 import { extractEntityRepresentativeName } from './entity-representative';
@@ -215,8 +217,10 @@ const isEmptyValue = (value: unknown) => value === null || value === undefined |
 
 // The note keeps the values the new type has no field for, with the entity's markings and author, plus the markings of
 // the objects whose names it copies (a sample marked more strictly than the entity, for example).
-// Published as any creation: a platform that replays the change through a stream gets the note from it (see mergeAsChangeOfType).
-const createDroppedValuesNote = async (context: AuthContext, user: AuthUser, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
+// Created by the platform, not the user: the user may not have these markings or see the author, and the change must not
+// fail for it. Published as any creation: a platform that replays the change through a stream gets the note from it
+// (see mergeAsChangeOfType).
+const createDroppedValuesNote = async (context: AuthContext, entity: StoreEntity, targetType: string, dropped: DroppedValues) => {
   const name = extractEntityRepresentativeName(entity);
   const rows = dropped.values.map(({ label, value }) => `| ${label} | ${value} |`);
   const content = [
@@ -234,7 +238,7 @@ const createDroppedValuesNote = async (context: AuthContext, user: AuthUser, ent
     createdBy: entity[INPUT_CREATED_BY]?.internal_id,
     created: now(),
   };
-  return createEntity(context, user, input, ENTITY_TYPE_CONTAINER_NOTE) as Promise<BasicStoreEntity>;
+  return createEntity(context, SYSTEM_USER, input, ENTITY_TYPE_CONTAINER_NOTE) as Promise<BasicStoreEntity>;
 };
 // endregion
 
@@ -389,8 +393,10 @@ const conversionBody = (relations: BasicStoreRelation[], newType: string, newSta
             relationship_type: newType,
             entity_type: newType,
             parent_types: getParentTypes(newType),
-            standard_id: newStandardIds.get(relation.internal_id),
-            x_opencti_stix_ids: R.uniq([...(relation.x_opencti_stix_ids ?? []), relation.standard_id]),
+            standard_id: newStandardIds.get(relation.internal_id) ?? relation.standard_id,
+            x_opencti_stix_ids: newStandardIds.has(relation.internal_id)
+              ? R.uniq([...(relation.x_opencti_stix_ids ?? []), relation.standard_id])
+              : (relation.x_opencti_stix_ids ?? []),
             updated_at: updatedAt,
             modified: updatedAt,
           },
@@ -414,13 +420,22 @@ const convertRelationsPage = async (
   const otherIds = R.uniq(relations.map((r) => (r.fromId === entityId ? r.toId : r.fromId)));
   const others = await internalFindByIds<BasicStoreObject>(context, SYSTEM_USER, otherIds, { baseData: true }) as BasicStoreObject[];
   const othersById = new Map(others.map((o) => [o.internal_id, o]));
-  // New deterministic standard ids
+  // New deterministic standard ids. A relation whose other end is missing (deleted meanwhile, or a dangling relation) has
+  // no id to compute: it is still converted, so it leaves the group, but keeps its standard id.
   const newStandardIds = new Map<string, string>();
+  const danglingIds: string[] = [];
   relations.forEach((relation) => {
-    const fromStandardId = relation.fromId === entityId ? entity.standard_id : othersById.get(relation.fromId)?.standard_id as string;
-    const toStandardId = relation.toId === entityId ? entity.standard_id : othersById.get(relation.toId)?.standard_id as string;
-    newStandardIds.set(relation.internal_id, relationStandardId(newType, fromStandardId, toStandardId, relation));
+    const fromStandardId = relation.fromId === entityId ? entity.standard_id : othersById.get(relation.fromId)?.standard_id;
+    const toStandardId = relation.toId === entityId ? entity.standard_id : othersById.get(relation.toId)?.standard_id;
+    if (fromStandardId && toStandardId) {
+      newStandardIds.set(relation.internal_id, relationStandardId(newType, fromStandardId, toStandardId, relation));
+    } else {
+      danglingIds.push(relation.internal_id);
+    }
   });
+  if (danglingIds.length > 0) {
+    logApp.warn('[OPENCTI] Change of type: relations with a missing end keep their standard id', { entityId, relationIds: danglingIds });
+  }
   // A relation identical to an existing one, or to another one of the page, is combined into it, as in a merge
   const survivors = await findExistingRelations(context, entityId, newType, otherIds);
   const converted: BasicStoreRelation[] = [];
@@ -648,7 +663,8 @@ const computeDocumentChange = async (context: AuthContext, entity: StoreEntity, 
   const standardId = generateStandardId(targetType, { ...entity, entity_type: targetType });
   const aliasIds: string[] = generateAliasesIdsForInstance({ ...entity, entity_type: targetType });
   const stixIds = R.uniq([...(entity.x_opencti_stix_ids ?? []), entity.standard_id]).filter((id) => id !== standardId);
-  // Alias ids are computed with the type: the old ones are kept so the entity can still be found by them
+  // Alias ids are computed with the type: the old ones are kept for the redirect of later imports (opencti#20692 adds
+  // them to the id lookup; until then, no lookup reads them)
   const redirectIds = R.uniq([...((entity as any).i_redirect_ids ?? []), ...(entity.i_aliases_ids ?? [])]).filter((id) => !aliasIds.includes(id));
   const status = await resolveInitialStatus(context, targetType);
   // Files are stored under a path that holds the type: they move with it (see moveEntityFiles)
@@ -687,21 +703,27 @@ const moveEntityFiles = async (context: AuthContext, entity: StoreEntity, target
   }
 };
 
-// Published as a merge of the previous identity into the entity, before the document is written: if the run stops in
-// between, a replay starts over and publishes again, rather than never publishing it. A platform that replays the stream
-// gets a merge into an entity it doesn't know, which it runs as the same change of type (see mergeAsChangeOfType).
+// Published as a merge of the previous identity into the entity. A platform that replays the stream gets a merge into an
+// entity it doesn't know, which it runs as the same change of type (see mergeAsChangeOfType).
 export const buildChangeTypeEvent = async (user: AuthUser, previous: StoreEntity, changed: StoreEntity) => {
   const event = await buildMergeEvent(user, previous, changed, [previous]);
   event.message = `changes the type of \`${extractEntityRepresentativeName(previous)}\` from ${previous.entity_type} to ${changed.entity_type}`;
   return event;
 };
 
-const publishChangeTypeEvent = async (context: AuthContext, user: AuthUser, previous: StoreEntity, changed: StoreEntity) => {
-  await publishMergeEventToStream(context, user, await buildChangeTypeEvent(user, previous, changed));
+// The event is published once the document is written, never for a change that didn't happen. From just before the write
+// until it is published, it is kept in Redis: a run that stops in between publishes it when resumed.
+const publishPendingChangeTypeEvent = async (context: AuthContext, user: AuthUser, entityId: string) => {
+  const event = await redisGetChangeTypePendingEvent(entityId);
+  if (event) {
+    await publishMergeEventToStream(context, user, event as MergeEvent);
+    await redisDeleteChangeTypePendingEvent(entityId);
+  }
 };
 
 // Changes the type of the entity in place. Replayable: when the entity already has the new type (a previous run stopped
-// after changing it), the run resumes the relations and doesn't create the note or the event again.
+// after changing it), the run publishes the event if it was left pending, resumes the relations, and doesn't create the
+// note again.
 export const changeEntityType = async (
   context: AuthContext,
   user: AuthUser,
@@ -757,7 +779,7 @@ export const changeEntityType = async (
       // The note is created before anything is deleted: a replay never loses its values, at worst creates it twice
       const dropped = await computeDroppedValues(context, entity, toType);
       if (withNote && dropped.values.length > 0) {
-        const note = await createDroppedValuesNote(context, user, entity, toType, dropped);
+        const note = await createDroppedValuesNote(context, entity, toType, dropped);
         noteId = note.internal_id;
       }
       relationsRemoved = await deleteDroppedContent(context, entity, toType, toRemove);
@@ -765,10 +787,11 @@ export const changeEntityType = async (
       await moveEntityFiles(context, entity, toType);
       currentLock.signal.throwIfAborted();
       const change = await computeDocumentChange(context, entity, toType, dropped);
-      await publishChangeTypeEvent(context, user, entity, change.changed);
+      await redisSetChangeTypePendingEvent(entityId, await buildChangeTypeEvent(user, entity, change.changed));
       await elReplace(context, entity._index, entity.internal_id, { doc: change.doc });
       standardId = change.standardId;
     }
+    await publishPendingChangeTypeEvent(context, user, entityId);
     processed += 1;
     await onProgress({ processed, expected });
     endStep('document');
