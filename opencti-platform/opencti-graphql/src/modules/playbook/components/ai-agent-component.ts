@@ -122,7 +122,7 @@ const asValidStixBundle = (candidate: unknown): StixBundle | null => {
  * code block; both cases must be handled because we cannot rely on the
  * LLM never adding stray whitespace or markdown.
  */
-const parseStixBundle = (raw: string): StixBundle | null => {
+export const parseStixBundle = (raw: string): StixBundle | null => {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 

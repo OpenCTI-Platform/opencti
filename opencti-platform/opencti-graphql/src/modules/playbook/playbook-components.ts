@@ -51,6 +51,7 @@ import { PLAYBOOK_CREATE_INDICATOR_COMPONENT } from './components/create-indicat
 import { PLAYBOOK_CREATE_OBSERVABLE_COMPONENT } from './components/create-observable-component';
 import { PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT } from './components/ai-agent-component';
 import { PLAYBOOK_AI_AGENT_SEND_COMPONENT } from './components/ai-agent-send-component';
+import { PLAYBOOK_XTM_ONE_FLOW_COMPONENT } from './components/xtm-one-flow-component';
 import { PLAYBOOK_NOTIFIER_COMPONENT } from './components/notifier-component';
 import { buildPlaybookEventContext, extractBundleBaseElement } from './playbook-utils';
 
@@ -626,4 +627,5 @@ export const PLAYBOOK_COMPONENTS: { [k: string]: PlaybookComponent<object> } = {
   [PLAYBOOK_SEND_EMAIL_TEMPLATE_COMPONENT.id]: PLAYBOOK_SEND_EMAIL_TEMPLATE_COMPONENT,
   [PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.id]: PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT,
   [PLAYBOOK_AI_AGENT_SEND_COMPONENT.id]: PLAYBOOK_AI_AGENT_SEND_COMPONENT,
+  [PLAYBOOK_XTM_ONE_FLOW_COMPONENT.id]: PLAYBOOK_XTM_ONE_FLOW_COMPONENT,
 };
