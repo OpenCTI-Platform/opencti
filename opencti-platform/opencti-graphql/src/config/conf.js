@@ -572,6 +572,8 @@ export const ENABLED_DEMO_MODE = booleanConf('demo_mode', false);
 export const PLAYGROUND_INTROSPECTION_DISABLED = DEV_MODE ? false : (!ENABLED_UI || booleanConf('app:graphql:playground:force_disabled_introspection', true));
 export const PLAYGROUND_ENABLED = ENABLED_UI && booleanConf('app:graphql:playground:enabled', !GRAPHQL_SECURE_BY_DEFAULT);
 export const GRAPHQL_ARMOR_DISABLED = booleanConf('app:graphql:armor_protection:disabled', !GRAPHQL_SECURE_BY_DEFAULT);
+// Apollo CSRF prevention, on the HTTP endpoint only (not the WebSocket endpoint)
+export const GRAPHQL_CSRF_PREVENTION_ENABLED = booleanConf('app:graphql:csrf_prevention:enabled', GRAPHQL_SECURE_BY_DEFAULT);
 
 // Default activated managers
 export const ENABLED_TRACING = booleanConf('app:telemetry:tracing:enabled', false);
@@ -644,6 +646,14 @@ export const CONFIG_PRESET_FEATURE_FLAG = 'CONFIG_PRESET';
 // Skip the import of entities unchanged since the last import by the same user
 // (use isFeatureEnabled(INGESTION_DEDUPLICATION_FEATURE_FLAG) to check activation)
 export const INGESTION_DEDUPLICATION_FEATURE_FLAG = 'INGESTION_DEDUPLICATION';
+
+// XTM counterparts: the XTM emblem, its surface and the list-row marks, and every counterpart call to another product
+// (use isFeatureEnabled(XTM_COUNTERPARTS_FEATURE_FLAG) to check activation)
+export const XTM_COUNTERPARTS_FEATURE_FLAG = 'XTM_COUNTERPARTS';
+
+// Merge entities of different types of the same group and change an entity's type in place
+// (use isFeatureEnabled(CROSS_TYPE_MERGE_FEATURE_FLAG) to check activation)
+export const CROSS_TYPE_MERGE_FEATURE_FLAG = 'CROSS_TYPE_MERGE';
 
 // Asynchronous translog durability of the platform indices (use isFeatureEnabled(ES_TRANSLOG_ASYNC_FEATURE_FLAG)
 // to check activation): asks for 'async' instead of the Elasticsearch default 'request', which the platform
