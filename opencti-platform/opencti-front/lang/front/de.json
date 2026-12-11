@@ -7249,5 +7249,8 @@
   "zero": "Null",
   "Zoom": "Vergrößern",
   "Zoom in": "Vergrößern",
-  "Zoom out": "Verkleinern"
+  "Zoom out": "Verkleinern",
+  "Export the overview layout": "Übersichtslayout exportieren",
+  "Import an overview layout": "Ein Übersichtslayout importieren",
+  "overview layouts": "Übersichtslayouts"
 }

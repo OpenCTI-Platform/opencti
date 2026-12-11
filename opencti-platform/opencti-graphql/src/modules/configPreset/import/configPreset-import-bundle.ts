@@ -6,7 +6,8 @@ import { z } from 'zod';
 import { PLATFORM_VERSION } from '../../../config/conf';
 import { FunctionalError } from '../../../config/errors';
 import { CONFIG_PRESET_DEPENDENCIES_FILE, CONFIG_PRESET_METADATA_FILE } from '../configPreset-utils';
-import { CONFIG_PRESET_FAMILIES, configPresetFamilyType } from '../configPreset-registry';
+import { configPresetFamilyType, getConfigPresetFamilies } from '../configPreset-registry';
+import type { ConfigPresetFamilyDefinition } from '../configPreset-types';
 import {
   CONFIG_PRESET_REASON_BUNDLE_REFUSED,
   type ConfigPresetBundle,
@@ -90,10 +91,10 @@ const parseJson = (path: string, content: Buffer) => {
 };
 
 // `<group id>.<family id>` -> the family, looked up by its bare id and checked against its group
-const findItemFamily = (type: string) => {
+const findItemFamily = (families: ConfigPresetFamilyDefinition[], type: string) => {
   const dot = type.indexOf('.');
   const familyId = dot >= 0 ? type.slice(dot + 1) : type;
-  const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === familyId);
+  const family = families.find(({ id }) => id === familyId);
   return family && configPresetFamilyType(family) === type ? family : undefined;
 };
 
@@ -146,6 +147,8 @@ const parseConfigPresetBundle = async (zip: Buffer): Promise<{ bundle: ConfigPre
   const otherEntries = new Map<string, { stream: () => AsyncIterable<Buffer | string>; uncompressedSize: number }>();
   const attachmentPaths = new Map<string, string>();
   const extracted = { size: 0 };
+  // The families this platform knows, read once: a file of a family it does not know (a newer platform, a family behind a flag that is off) is ignored
+  const families = getConfigPresetFamilies();
   for (let i = 0; i < directory.files.length; i += 1) {
     const entry = directory.files[i];
     if (entry.type !== 'Directory') {
@@ -174,7 +177,7 @@ const parseConfigPresetBundle = async (zip: Buffer): Promise<{ bundle: ConfigPre
           dependencies = parsed.data;
         } else {
           const parsed = itemFileSchema.safeParse(json);
-          const family = parsed.success ? findItemFamily(parsed.data.type) : undefined;
+          const family = parsed.success ? findItemFamily(families, parsed.data.type) : undefined;
           if (!parsed.success || !family) {
             ignored.push(entry.path);
           } else if (!family.importer) {
@@ -310,12 +313,13 @@ export const resolveBundleDependencies = (bundle: ConfigPresetBundle, selection:
   const byPath = new Map(bundle.items.map((item) => [item.path, item]));
   const ordered: ConfigPresetBundleItem[] = [];
   const visited = new Set<string>();
+  const families = getConfigPresetFamilies();
   const visit = (key: ConfigPresetItemKey) => {
     const planKey = configPresetPlanKey(key.type, key.id);
     const item = byKey.get(planKey);
     if (item && !visited.has(planKey)) {
       visited.add(planKey);
-      const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === item.type);
+      const family = families.find(({ id }) => id === item.type);
       const paths = Object.values(bundle.dependencies[family ? configPresetFamilyType(family) : item.type]?.[item.id] ?? {});
       paths.forEach((path) => {
         const dependency = byPath.get(path);

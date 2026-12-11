@@ -7249,5 +7249,8 @@
   "zero": "cero",
   "Zoom": "Zoom",
   "Zoom in": "Ampliar",
-  "Zoom out": "Alejar"
+  "Zoom out": "Alejar",
+  "Export the overview layout": "Exportar el diseño de la vista general",
+  "Import an overview layout": "Importar un diseño de la vista general",
+  "overview layouts": "diseños de la vista general"
 }

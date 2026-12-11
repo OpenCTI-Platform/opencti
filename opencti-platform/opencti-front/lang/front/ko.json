@@ -7249,5 +7249,8 @@
   "zero": "제로",
   "Zoom": "확대/축소",
   "Zoom in": "확대",
-  "Zoom out": "축소"
+  "Zoom out": "축소",
+  "Export the overview layout": "개요 레이아웃 내보내기",
+  "Import an overview layout": "개요 레이아웃 가져오기",
+  "overview layouts": "개요 레이아웃"
 }

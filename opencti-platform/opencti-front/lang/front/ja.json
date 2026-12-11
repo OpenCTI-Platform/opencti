@@ -7249,5 +7249,8 @@
   "zero": "ゼロ",
   "Zoom": "ズーム",
   "Zoom in": "ズームイン",
-  "Zoom out": "ズームアウト"
+  "Zoom out": "ズームアウト",
+  "Export the overview layout": "概要レイアウトをエクスポート",
+  "Import an overview layout": "概要レイアウトをインポート",
+  "overview layouts": "概要レイアウト"
 }

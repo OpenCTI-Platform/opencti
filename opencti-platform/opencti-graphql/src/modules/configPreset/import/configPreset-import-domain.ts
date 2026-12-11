@@ -19,7 +19,7 @@ import type { ConfigImportMode } from '../../configImport/configImport-types';
 import { allFilesForPaths } from '../../internal/document/document-domain';
 import { CONFIG_PRESET_HISTORY_PATH, CONFIG_PRESET_IMPORT_PATH } from '../../internal/document/document-types';
 import type { ConfigPresetFamilyDefinition } from '../configPreset-types';
-import { CONFIG_PRESET_FAMILIES, configPresetFamilyType, isConfigPresetFamilyAvailable } from '../configPreset-registry';
+import { configPresetFamilyType, getConfigPresetFamilies, isConfigPresetFamilyAvailable } from '../configPreset-registry';
 import { CONFIG_PRESET_FIRST_PAGE_SIZE } from '../export/configPreset-export-domain';
 import {
   type ConfigPresetImportRunKind,
@@ -186,7 +186,7 @@ export const readConfigPresetImportBundle = async (
 
 // Whether the platform can use each family of the items, by family id. Read once for a computation, so that its items and its types agree
 export const getConfigPresetFamiliesAvailability = async (context: AuthContext, items: ConfigPresetBundleItem[]) => {
-  const families = CONFIG_PRESET_FAMILIES.filter((family) => items.some((item) => item.type === family.id));
+  const families = getConfigPresetFamilies().filter((family) => items.some((item) => item.type === family.id));
   return new Map(await Promise.all(families.map(async (family) => [family.id, await isConfigPresetFamilyAvailable(context, family)] as const)));
 };
 
@@ -231,7 +231,7 @@ export const prepareConfigPresetItems = async (
   // The logs of a preview or a dry run: told which family failed
   log?: ConfigPresetImportLog,
 ) => {
-  const families = CONFIG_PRESET_FAMILIES.filter((family) => family.importer?.prepare && availability.get(family.id));
+  const families = getConfigPresetFamilies().filter((family) => family.importer?.prepare && availability.get(family.id));
   let failure: { error: unknown } | undefined;
   for (let i = 0; i < families.length; i += 1) {
     const familyItems = items.filter((item) => item.type === families[i].id);
@@ -266,7 +266,7 @@ export const finalizeConfigPresetItems = async (
   plan: ConfigPresetImportPlan,
   availability: Map<string, boolean>,
 ) => {
-  const families = CONFIG_PRESET_FAMILIES.filter((family) => family.importer?.finalize && availability.get(family.id));
+  const families = getConfigPresetFamilies().filter((family) => family.importer?.finalize && availability.get(family.id));
   for (let i = 0; i < families.length; i += 1) {
     if (items.some((item) => item.type === families[i].id)) {
       try {
@@ -327,12 +327,13 @@ export const computeConfigPresetItems = async (
   onProgress?.(COMPUTE_PREPARE_SHARE);
   const computeStartedAt = performance.now();
   const results: { item: ConfigPresetBundleItem; computed: ConfigPresetComputedItem }[] = [];
+  const families = getConfigPresetFamilies();
   for (let i = 0; i < items.length; i += 1) {
     const item = items[i];
     if (i % PROGRESS_EVERY === 0) {
       onProgress?.(COMPUTE_PREPARE_SHARE + (1 - COMPUTE_PREPARE_SHARE) * (i / items.length));
     }
-    const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === item.type)!;
+    const family = families.find(({ id }) => id === item.type)!;
     const mode = configPresetImportMode(modes, item.type, item.id, defaultMode);
     try {
       throwIfConfigPresetRequestAborted(context);
@@ -378,7 +379,7 @@ export const buildConfigPresetImportTypes = (
   availability: Map<string, boolean>,
 ): ConfigPresetImportType[] => {
   const defaultThemeId = bundle.items.find((item) => item.type === 'platform')?.configuration.default_theme as { standard_id?: string } | null | undefined;
-  const families = CONFIG_PRESET_FAMILIES.filter((family) => results.some(({ item }) => item.type === family.id));
+  const families = getConfigPresetFamilies().filter((family) => results.some(({ item }) => item.type === family.id));
   // The position of each item of the bundle by its path, read once: a search of the whole bundle for each item is the square of its size
   const itemIndexByPath = new Map(bundle.items.map((item, index) => [item.path, index]));
   return families.map((family) => {
@@ -438,7 +439,7 @@ const PREVIEW_READ_SHARE = 0.25;
 export const listPagedConfigPresetImportTypes = (bundle: ConfigPresetBundle, availability: Map<string, boolean>): Set<string> => {
   const counts = new Map<string, number>();
   bundle.items.forEach(({ type }) => counts.set(type, (counts.get(type) ?? 0) + 1));
-  return new Set(CONFIG_PRESET_FAMILIES
+  return new Set(getConfigPresetFamilies()
     .filter((family) => family.importPaged
       && availability.get(family.id) === true
       && getConfigPresetFamilyModes(family).length <= 1
@@ -602,7 +603,7 @@ export const findConfigPresetImportItems = async (
   { file_id: fileId, type, first, after, search, ids, excludedIds, conflictsOnly }: QueryConfigPresetImportItemsArgs,
 ): Promise<ConfigPresetImportItemConnection> => {
   checkConfigPresetImportAccess(context, user);
-  if (!CONFIG_PRESET_FAMILIES.some((family) => family.id === type)) {
+  if (!getConfigPresetFamilies().some((family) => family.id === type)) {
     throw FunctionalError('Unknown configuration preset type', { type });
   }
   const items = (await loadConfigPresetImportIndex(context, user, fileId)).get(type);
