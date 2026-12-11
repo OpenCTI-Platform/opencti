@@ -19,6 +19,7 @@ describe('isValueHeld', () => {
     expect(isValueHeld('boolean', true, 'true')).toBe(true);
     expect(isValueHeld('boolean', true, true)).toBe(true);
     expect(isValueHeld('boolean', true, 'false')).toBe(false);
+    expect(isValueHeld('boolean', 'true', true)).toBe(true);
     expect(isValueHeld('boolean', false, 'false')).toBe(true);
   });
 

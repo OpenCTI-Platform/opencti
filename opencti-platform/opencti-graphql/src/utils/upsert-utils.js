@@ -10,7 +10,7 @@ import { hasSameSourceAlreadyUpdateThisScore, INDICATOR_DEFAULT_SCORE } from '..
 import { creators as creatorsAttribute, customFieldValues, iAttributes, xOpenctiStixIds } from '../schema/attribute-definition';
 import { generateStandardId } from '../schema/identifier';
 import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
-import { isMultipleAttribute, isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
+import { isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
 import { foldSingleValueOperations, singleValueType } from './single-value';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
@@ -521,6 +521,12 @@ export const mergeCustomFieldValuesUpsert = (elementCurrentValue, updatePatchInp
  * @param updatePatchInputs : array inputs generated from updatePatch (from element in bundle)
  * @param upsertOperations : array inputs from upsertOperations in bundle
  */
+// Only registered attributes: references (labels, markings...) are not schema attributes and keep the array merge
+const isSingleValueAttribute = (entityType, key) => {
+  const definition = schemaAttributesDefinition.getAttribute(entityType, key);
+  return !!definition && !definition.multiple && !isObjectAttribute(key);
+};
+
 export const mergeUpsertInputs = (resolvedElement, updatePatch, updatePatchInputs, upsertOperations) => {
   // we want only to call this method for remove or replace operations that should happen on arrays
   if (!upsertOperations || upsertOperations.length === 0) {
@@ -548,8 +554,7 @@ export const mergeUpsertInputs = (resolvedElement, updatePatch, updatePatchInput
       continue;
     }
     let finalUpsertOperation;
-    if (upsertOperationValues.length > 1 && resolvedElement.entity_type && !isMultipleAttribute(resolvedElement.entity_type, upsertOperationKey)
-      && !isObjectAttribute(upsertOperationKey)) {
+    if (upsertOperationValues.length > 1 && resolvedElement.entity_type && isSingleValueAttribute(resolvedElement.entity_type, upsertOperationKey)) {
       // A single value: the operations are folded on it as the write does, the result is a replace (a remove depends on the value it holds)
       const folded = foldSingleValueOperations(singleValueType(upsertOperationKey), elementCurrentValue, upsertOperationValues);
       finalUpsertOperation = { key: upsertOperationKey, operation: UPDATE_OPERATION_REPLACE, value: folded === undefined ? [] : [folded] };

@@ -580,7 +580,7 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
 
   // Safeguard: if the field has in input and not added by decay computation, keep the input.
   if (validUntilEditInput && !finalInput.find((e) => e.key === VALID_UNTIL)) {
-    finalInput.push(validUntilEditInput);
+    pushAll(finalInput, input.filter((e) => e.key === VALID_UNTIL));
   }
 
   if (revokedEditInput && !finalInput.find((e) => e.key === REVOKED)) {

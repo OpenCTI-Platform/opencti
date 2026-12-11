@@ -170,7 +170,8 @@ testUpdatedCounter.location = 21;
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test (created-by added)
 testUpdatedCounter['attack-pattern'] = 11;
 // 5 by workflow-closing-reason-test merge (1) and external status write (4) cases
-testUpdatedCounter['case-incident'] = 28;
+// +1 by case-incident-custom-fields-test (a single-value custom field cleared by a remove)
+testUpdatedCounter['case-incident'] = 29;
 testUpdatedCounter.feedback = 1;
 // Includes 3 by the has-covered cleanup tests of securityCoverage-utils-test (objects removed)
 // Includes 3 by workflow-reset-authorized-members-test (access restricted, status written, access reset by the transition)

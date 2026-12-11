@@ -95,6 +95,15 @@ describe('draft-utils', () => {
     });
   });
 
+  describe('getConsolidatedUpdatePatch on a cleared single value', () => {
+    it('should keep a replace by [null] as the cleared value, and drop an empty one', () => {
+      const cleared = getConsolidatedUpdatePatch({}, [{ key: 'severity', value: [null], operation: EditOperation.Replace }] as unknown as InternalEditInput[]);
+      expect(cleared.severity.replaced_value).toEqual([null]);
+      const empty = getConsolidatedUpdatePatch({}, [{ key: 'severity', value: [], operation: EditOperation.Replace }] as unknown as InternalEditInput[]);
+      expect(empty.severity.replaced_value).toEqual([]);
+    });
+  });
+
   describe('getConsolidatedUpdatePatch wrong/unexpected input paths', () => {
     it('should default to a replace operation when operation is missing', () => {
       const update = [{ key: 'noOperationKey', value: ['someValue'] }];

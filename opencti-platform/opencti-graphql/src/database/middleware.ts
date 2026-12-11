@@ -2855,10 +2855,11 @@ const updateAttributeRaw = async (
   const instanceType = instance.entity_type;
   // Prepare attributes
   // A remove of a value the single value field does not hold changes nothing: dropped before the checks reading the inputs
-  const isSingleValueRemove = (input: EditInput) => input.operation === UPDATE_OPERATION_REMOVE
-    && !isMultipleAttribute(instanceType, input.key) && !isObjectAttribute(input.key);
-  const isNoOpRemove = (input: EditInput) => isSingleValueRemove(input) && R.isEmpty(rebuildAndMergeInputFromExistingData(input, instance));
-  const preparedElements = (await prepareAttributesForUpdate(context, user, instance, elements)).filter((input) => !isNoOpRemove(input));
+  const isSingleValueAttribute = (type: string, key: string) => !isMultipleAttribute(type, key) && !isObjectAttribute(key);
+  const isNoOpRemove = (input: EditInput) => input.operation === UPDATE_OPERATION_REMOVE
+    && isSingleValueAttribute(instanceType, input.key)
+    && R.isEmpty(rebuildAndMergeInputFromExistingData(input, instance));
+  const preparedElements = await prepareAttributesForUpdate(context, user, instance, elements.filter((input) => !isNoOpRemove(input)));
   // region Check date range
   const inputKeys = elements.map((i) => i.key);
   if (inputKeys.includes(START_TIME) || inputKeys.includes(STOP_TIME)) {
@@ -3070,7 +3071,10 @@ const updateAttributeRaw = async (
       // region Compute the update to push in the stream
       if (!input.key.startsWith('i_') && input.key !== 'x_opencti_graph_data' && !input.key.startsWith('decay_') && input.key !== 'opinions_metrics') {
         const previous = getPreviousInstanceValue(input.key, instance);
-        if (!isSingleValueRemove(input) && (input.operation === UPDATE_OPERATION_ADD || input.operation === UPDATE_OPERATION_REMOVE)) {
+        if (isSingleValueAttribute(instanceType, input.key)) {
+          // The effect on a single value, never a delta: a draft drops an empty replace, so a clear is recorded as [null]
+          updatedInputs.push({ ...ins, operation: EditOperation.Replace, value: isEmptyField(ins.value) ? [null] : ins.value, previous });
+        } else if (input.operation === UPDATE_OPERATION_ADD || input.operation === UPDATE_OPERATION_REMOVE) {
           // Check symmetric difference for add and remove
           updatedInputs.push({
             operation: input.operation,

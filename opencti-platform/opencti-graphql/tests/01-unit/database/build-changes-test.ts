@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import '../../../src/modules/index';
 import * as middlewareLoader from '../../../src/database/middleware-loader';
 import { buildChanges } from '../../../src/database/data-changes';
-import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
+import { ENTITY_TYPE_INCIDENT, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { ENTITY_TYPE_CUSTOM_FIELD_DEFINITION } from '../../../src/modules/customField/custom-field-types';
 
 const CONTEXT = {} as any;
@@ -38,5 +38,20 @@ describe('buildChanges on multiple object attributes', () => {
         translated: '{"cf-2":"Analyst note"}',
       }],
     }]);
+  });
+});
+
+// The updated inputs of a single-value field are recorded as a replace of the resulting value (a clear as [null])
+describe('buildChanges on a single-value attribute', () => {
+  it('should read a clear as the previous value replaced by nothing', async () => {
+    const inputs = [{ key: 'severity', operation: 'replace', previous: ['high'], value: [null] }];
+    const changes = await buildChanges(CONTEXT, USER, ENTITY_TYPE_INCIDENT, inputs);
+    expect(changes).toEqual([{ field: 'Incident--severity', changes_removed: [{ raw: 'high' }], changes_added: [] }]);
+  });
+
+  it('should read a new value as the previous value replaced by it', async () => {
+    const inputs = [{ key: 'severity', operation: 'replace', previous: ['high'], value: ['low'] }];
+    const changes = await buildChanges(CONTEXT, USER, ENTITY_TYPE_INCIDENT, inputs);
+    expect(changes).toEqual([{ field: 'Incident--severity', changes_removed: [{ raw: 'high' }], changes_added: [{ raw: 'low' }] }]);
   });
 });

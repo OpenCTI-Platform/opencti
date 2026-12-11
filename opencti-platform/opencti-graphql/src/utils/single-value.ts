@@ -5,6 +5,8 @@ import { isBooleanAttribute, isDateAttribute, isNumericAttribute } from '../sche
 
 export type SingleValueType = 'date' | 'numeric' | 'boolean' | string;
 
+const toBoolean = (value: unknown) => value === true || String(value).toLowerCase() === 'true';
+
 /**
  * Whether a single-value field holding `stored` holds the value `operand` of a remove, compared as the field type:
  * a date as a date, a number as a number, a boolean as a boolean (the string "true" included), anything else as is.
@@ -16,7 +18,7 @@ export const isValueHeld = (type: SingleValueType, stored: unknown, operand: unk
     case 'numeric':
       return isNotEmptyField(operand) && Number(operand) === Number(stored);
     case 'boolean':
-      return (operand === true || String(operand).toLowerCase() === 'true') === stored;
+      return toBoolean(operand) === toBoolean(stored);
     default:
       return R.equals(operand, stored);
   }

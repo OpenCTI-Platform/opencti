@@ -191,6 +191,13 @@ describe('mergeUpsertInputs - successive operations on a single value', () => {
       .toEqual([{ key: 'severity', operation: 'replace', value: [] }]);
   });
 
+  it('keeps the array merge for references that are not single-value attributes', () => {
+    const labelled = { entity_type: 'Incident', objectLabel: ['a'] };
+    const op = (operation: string, value: string[]) => ({ key: 'objectLabel', operation, value });
+    expect(mergeUpsertInputs(labelled, {}, [], [op('add', ['b']), op('add', ['c'])]))
+      .toEqual([expect.objectContaining({ key: 'objectLabel', operation: 'add', value: ['a', 'b', 'c'] })]);
+  });
+
   it('leaves a single operation as is, the write applies it', () => {
     expect(mergeUpsertInputs(incident, {}, [], [remove('low')]))
       .toEqual([remove('low')]);
