@@ -3,7 +3,7 @@ import { DatabaseError } from '../../config/errors';
 import { userMergeBulkRewrite, userMergeBulkUpdate, userMergeRefresh, userMergeScanPagesForRewrite } from './userMerge-bulk';
 import type { UserMergeHandler, UserMergeHandlerContext, UserMergeHandlerPlan, UserMergePlannedChange } from './userMerge-handler';
 import { USER_MERGE_TARGET_INDICES } from './userMerge-handler';
-import { remapUserInJsonValue } from './userMerge-jsonRemap';
+import { remapIdInJsonValue } from '../../utils/json-id-remap';
 
 export const USER_MERGE_HISTORY_PAYLOAD_HANDLER = 'history-context-data-payload';
 
@@ -195,7 +195,7 @@ export const userMergeRewriteHistoryChanges = (changes: unknown, sourceId: strin
   if (!Array.isArray(changes)) {
     return null;
   }
-  const values = remapUserInJsonValue(changes, sourceId, targetId);
+  const values = remapIdInJsonValue(changes, sourceId, targetId);
   const labels = rewriteChangeLabels(values.payload, sourceId, targetId);
   return values.changed || labels.changed ? labels.value as unknown[] : null;
 };

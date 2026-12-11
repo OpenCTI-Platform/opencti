@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { remapUserInJsonValue, remapUserInJsonString } from '../../../../src/modules/userMerge/userMerge-jsonRemap';
+import { remapIdInJsonValue, remapIdInJsonString } from '../../../../src/utils/json-id-remap';
 import {
   USER_MERGE_FILTER_ACKNOWLEDGED_ROWS,
   USER_MERGE_FILTER_TARGETS,
@@ -23,7 +23,7 @@ const filterGroup = (values: unknown[], key = 'creator_id') => JSON.stringify({
 
 describe('userMerge filter remapping', () => {
   it('should rewrite the source id where it is a filter value', () => {
-    const result = remapUserInJsonString(filterGroup([SOURCE]), SOURCE, TARGET);
+    const result = remapIdInJsonString(filterGroup([SOURCE]), SOURCE, TARGET);
     expect(result.changed).toBe(true);
     expect(result.parsed).toBe(true);
     expect(result.counters).toEqual({ rewritten: 1, deduplicated: 0 });
@@ -31,17 +31,17 @@ describe('userMerge filter remapping', () => {
   });
 
   it('should leave the other users of the same filter alone', () => {
-    const result = remapUserInJsonString(filterGroup([OTHER, SOURCE]), SOURCE, TARGET);
+    const result = remapIdInJsonString(filterGroup([OTHER, SOURCE]), SOURCE, TARGET);
     expect(JSON.parse(result.json).filters[0].values).toEqual([OTHER, TARGET]);
   });
 
   // A filter naming both users must not end up holding the target id twice: computePirScore
   // divides by the sum of every criterion weight, and the UI keys its filter chips by value.
   it('should collapse the repetition the rewrite creates, whichever order the two ids are in', () => {
-    const forward = remapUserInJsonString(filterGroup([SOURCE, TARGET]), SOURCE, TARGET);
+    const forward = remapIdInJsonString(filterGroup([SOURCE, TARGET]), SOURCE, TARGET);
     expect(JSON.parse(forward.json).filters[0].values).toEqual([TARGET]);
     expect(forward.counters.deduplicated).toEqual(1);
-    const backward = remapUserInJsonString(filterGroup([TARGET, SOURCE]), SOURCE, TARGET);
+    const backward = remapIdInJsonString(filterGroup([TARGET, SOURCE]), SOURCE, TARGET);
     expect(JSON.parse(backward.json).filters[0].values).toEqual([TARGET]);
     expect(backward.counters.deduplicated).toEqual(1);
   });
@@ -50,14 +50,14 @@ describe('userMerge filter remapping', () => {
   // collapsed too, rather than leaving the list half-cleaned.
   it('should collapse a repetition that predated the rewrite', () => {
     const raw = filterGroup([TARGET, TARGET, SOURCE]);
-    const result = remapUserInJsonString(raw, SOURCE, TARGET);
+    const result = remapIdInJsonString(raw, SOURCE, TARGET);
     expect(JSON.parse(result.json).filters[0].values).toEqual([TARGET]);
     expect(result.counters.deduplicated).toEqual(2);
   });
 
   it('should leave a list it did not rewrite untouched, repetition included', () => {
     const raw = filterGroup([TARGET, TARGET]);
-    const result = remapUserInJsonString(raw, SOURCE, TARGET);
+    const result = remapIdInJsonString(raw, SOURCE, TARGET);
     expect(result.changed).toBe(false);
     expect(result.json).toEqual(raw);
   });
@@ -68,20 +68,20 @@ describe('userMerge filter remapping', () => {
       filters: [],
       filterGroups: [{ mode: 'or', filters: [{ key: ['creator_id'], values: [SOURCE], operator: 'eq', mode: 'or' }], filterGroups: [] }],
     });
-    const result = remapUserInJsonString(raw, SOURCE, TARGET);
+    const result = remapIdInJsonString(raw, SOURCE, TARGET);
     expect(JSON.parse(result.json).filterGroups[0].filters[0].values).toEqual([TARGET]);
   });
 
   // regardingOf and dynamicFrom carry filter objects as values, not plain ids.
   it('should reach the values nested in a composite key', () => {
     const raw = filterGroup([{ key: 'creator_id', values: [SOURCE] }], 'regardingOf');
-    const result = remapUserInJsonString(raw, SOURCE, TARGET);
+    const result = remapIdInJsonString(raw, SOURCE, TARGET);
     expect(JSON.parse(result.json).filters[0].values[0].values).toEqual([TARGET]);
   });
 
   it('should say nothing changed when the id is absent', () => {
     const raw = filterGroup([OTHER]);
-    const result = remapUserInJsonString(raw, SOURCE, TARGET);
+    const result = remapIdInJsonString(raw, SOURCE, TARGET);
     expect(result).toEqual({ json: raw, changed: false, parsed: true, counters: { rewritten: 0, deduplicated: 0 } });
   });
 
@@ -95,7 +95,7 @@ describe('userMerge filter remapping', () => {
       ],
       filterGroups: [],
     });
-    const result = remapUserInJsonString(raw, SOURCE, TARGET);
+    const result = remapIdInJsonString(raw, SOURCE, TARGET);
     expect(result.changed).toBe(true);
     const filters = JSON.parse(result.json).filters;
     expect(filters[0].values).toEqual([TARGET]);
@@ -106,7 +106,7 @@ describe('userMerge filter remapping', () => {
   // serialized JSON inside the configuration: the id is three encodings deep.
   it('should reach an id held in serialized JSON nested in the payload', () => {
     const payload = JSON.stringify({ nodes: [{ configuration: JSON.stringify({ filters: filterGroup([SOURCE]) }) }] });
-    const result = remapUserInJsonString(payload, SOURCE, TARGET);
+    const result = remapIdInJsonString(payload, SOURCE, TARGET);
     expect(result).toMatchObject({ changed: true, parsed: true });
     expect(result.json).not.toContain(SOURCE);
     const configuration = JSON.parse(JSON.parse(result.json).nodes[0].configuration);
@@ -116,34 +116,34 @@ describe('userMerge filter remapping', () => {
 
   it('should leave a nested string that holds the id but is not JSON', () => {
     const payload = JSON.stringify({ description: `{ see ${SOURCE}` });
-    expect(remapUserInJsonString(payload, SOURCE, TARGET)).toMatchObject({ changed: false, parsed: true });
+    expect(remapIdInJsonString(payload, SOURCE, TARGET)).toMatchObject({ changed: false, parsed: true });
   });
 
   it('should collapse two entries the rewrite made identical', () => {
     const payload = JSON.stringify({ members: [{ value: SOURCE }, { value: TARGET }, { value: OTHER }] });
-    const result = remapUserInJsonString(payload, SOURCE, TARGET);
+    const result = remapIdInJsonString(payload, SOURCE, TARGET);
     expect(JSON.parse(result.json).members).toEqual([{ value: TARGET }, { value: OTHER }]);
     expect(result.counters).toEqual({ rewritten: 1, deduplicated: 1 });
   });
 
   // The two are reported apart by the handler, because they call for opposite follow-ups.
   it('should tell an unreadable filter from one mentioning the id as free text', () => {
-    const broken = remapUserInJsonString(`{ not json ${SOURCE}`, SOURCE, TARGET);
+    const broken = remapIdInJsonString(`{ not json ${SOURCE}`, SOURCE, TARGET);
     expect(broken).toMatchObject({ changed: false, parsed: false });
-    const textual = remapUserInJsonString(filterGroup([`created by ${SOURCE}`], 'name'), SOURCE, TARGET);
+    const textual = remapIdInJsonString(filterGroup([`created by ${SOURCE}`], 'name'), SOURCE, TARGET);
     expect(textual).toMatchObject({ changed: false, parsed: true });
   });
 
   it('should be a no-op on replay', () => {
-    const once = remapUserInJsonString(filterGroup([SOURCE]), SOURCE, TARGET);
-    const twice = remapUserInJsonString(once.json, SOURCE, TARGET);
+    const once = remapIdInJsonString(filterGroup([SOURCE]), SOURCE, TARGET);
+    const twice = remapIdInJsonString(once.json, SOURCE, TARGET);
     expect(twice.changed).toBe(false);
     expect(twice.json).toEqual(once.json);
   });
 
   it('should remap an already parsed filter group without serializing it', () => {
     const parsed = { mode: 'and', filters: [{ key: ['creator_id'], values: [SOURCE] }], filterGroups: [] };
-    const result = remapUserInJsonValue(parsed, SOURCE, TARGET);
+    const result = remapIdInJsonValue(parsed, SOURCE, TARGET);
     expect(result.changed).toBe(true);
     expect(result.payload.filters[0].values).toEqual([TARGET]);
   });

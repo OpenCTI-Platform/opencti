@@ -7,7 +7,7 @@ import {
   type UserMergeRightsAlert,
   USER_MERGE_TARGET_INDICES,
 } from './userMerge-handler';
-import { remapUserInJsonString } from './userMerge-jsonRemap';
+import { remapIdInJsonString } from '../../utils/json-id-remap';
 import {
   USER_MERGE_FILTER_ACKNOWLEDGED_ROWS,
   USER_MERGE_FILTER_TARGETS,
@@ -124,7 +124,7 @@ export const rewriteUserInPirCriteria = (
     if (typeof raw !== 'string' || !raw.includes(sourceId)) {
       return criterion;
     }
-    const result = remapUserInJsonString(raw, sourceId, targetId);
+    const result = remapIdInJsonString(raw, sourceId, targetId);
     if (!result.changed) {
       rejection = result.parsed ? 'textual' : 'unparsable';
       return criterion;
@@ -149,7 +149,7 @@ const rewriteField = (
   if (typeof raw !== 'string' || !raw.includes(sourceId)) {
     return undefined;
   }
-  const result = remapUserInJsonString(raw, sourceId, targetId);
+  const result = remapIdInJsonString(raw, sourceId, targetId);
   if (!result.changed) {
     return result.parsed ? 'textual' : 'unparsable';
   }
