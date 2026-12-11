@@ -203,7 +203,7 @@ export const userWithOrigin = (req, user, originHeaders = {}) => {
   return { ...user, origin };
 };
 
-const extractTokenFromBearer = (authorization) => {
+export const extractTokenFromBearer = (authorization) => {
   const isBearer = authorization && authorization.startsWith(BEARER);
   return isBearer ? authorization.substring(BEARER.length) : null;
 };
@@ -1294,8 +1294,14 @@ const getOwnPasswordHash = (user) => {
 };
 
 export const meEditField = async (context, user, userId, inputs, password = null) => {
+  // A session flagged for a forced password change may only change the password itself.
+  const forcedPasswordChange = context.password_change_required === true;
   inputs.forEach((input) => {
     const { key } = input;
+    // During a forced change, no field other than the password can be edited
+    if (forcedPasswordChange && key !== 'password') {
+      throw ForbiddenAccess();
+    }
     // Check if field can be updated by the user
     if (PROTECTED_USER_ATTRIBUTES.includes(key)) {
       throw ForbiddenAccess();
@@ -1310,9 +1316,8 @@ export const meEditField = async (context, user, userId, inputs, password = null
     }
     // Check password confirmation in case of password change
     if (key === 'password') {
-      // Skip current password check if the password is expired (force change scenario)
-      const passwordExpired = isPasswordExpired(user);
-      if (!passwordExpired) {
+      // Skip current password check only in the forced-change scenario
+      if (!forcedPasswordChange) {
         if (typeof password !== 'string' || password.length === 0) {
           throw FunctionalError('The current password you have provided is not valid');
         }
@@ -1324,9 +1329,9 @@ export const meEditField = async (context, user, userId, inputs, password = null
       }
     }
   });
-  // If password was expired, kill all other sessions of this user (force change scenario)
+  // On a forced change, kill all other sessions of this user
   const hasPasswordInput = inputs.some((i) => i.key === 'password');
-  if (hasPasswordInput && isPasswordExpired(user)) {
+  if (hasPasswordInput && forcedPasswordChange) {
     const currentSessionId = context.req?.session?.id;
     const userSessions = await findUserSessions(userId);
     const otherSessionIds = userSessions
@@ -2075,7 +2080,8 @@ export const authenticateUserByBasicAuth = async (context, req, basicAuth) => {
     if (!isUserHasCapability(user, 'APIACCESS_USEBASICAUTH')) {
       throw ForbiddenAccess('You are not allowed to use API basic auth');
     }
-    return internalAuthenticateUser(context, req, user);
+    // Basic auth uses the local password, so local-password expiry gates it.
+    return internalAuthenticateUser(context, req, user, { localPassword: true });
   }
   throw FunctionalError('Cannot identify user with basic auth');
 };
@@ -2156,7 +2162,7 @@ export const authenticateUserByUserId = async (context, req, userId) => {
   throw FunctionalError('Cannot identify user with id');
 };
 
-const internalAuthenticateUser = async (context, req, user) => {
+const internalAuthenticateUser = async (context, req, user, { localPassword = false } = {}) => {
   let authenticatedUser = user;
   const settings = await getEntityFromCache(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   const synchronizedUpsert = req.headers['synchronized-upsert'] === 'true';
@@ -2171,7 +2177,8 @@ const internalAuthenticateUser = async (context, req, user) => {
       throw FunctionalError(`Cant impersonate applicant ${applicantId}`);
     }
   }
-  validateUser(authenticatedUser, settings);
+  // localPassword only applies to the directly authenticated user, never to an impersonated applicant.
+  validateUser(authenticatedUser, settings, { localPassword: localPassword && authenticatedUser === user });
   return userWithOrigin(
     req,
     authenticatedUser,
@@ -2179,17 +2186,35 @@ const internalAuthenticateUser = async (context, req, user) => {
   );
 };
 
+// A session is backed by a local password unless it was opened by an external provider (SSO).
+export const isLocalPasswordSession = (session) => {
+  return !session?.session_provider || session.session_provider === LOCAL_STRATEGY_IDENTIFIER;
+};
+
+// Expiry is driven by the live (cached) user: a cleared validity on the cached user wins over a stale session value.
+export const sessionPasswordValidUntil = (sessionUser, logged) => {
+  return logged ? (logged.password_valid_until ?? null) : sessionUser.password_valid_until;
+};
+
 /**
  * Returns true when the user must change the password before using the platform.
  *
  * @param {AuthUser} user
+ * @param {Object} [opts]
+ * @param {boolean} [opts.localPassword] - False when the credential in use is not the local password
+ *   (e.g. SSO session or API token of an external user), so local-password expiry must not gate it.
  * @returns {boolean}
  */
-export const isPasswordExpired = (user) => {
-  if (user.password_valid_until == null) {
+export const isPasswordExpired = (user, { localPassword = true } = {}) => {
+  // The built-in administrator and users without a validity date never expire.
+  if (user.id === OPENCTI_ADMIN_UUID || user.password_valid_until == null) {
     return false;
   }
-  // Use an inclusive comparison: if validity is set to "now", login must be blocked immediately.
+  // An external (SSO) user is only gated when the local password is the credential in use.
+  if (user.external === true && !localPassword) {
+    return false;
+  }
+  // Use an inclusive comparison: if validity is set to "now", access must be blocked immediately.
   return !utcDate().isBefore(utcDate(user.password_valid_until));
 };
 
@@ -2201,9 +2226,10 @@ export const isPasswordExpired = (user) => {
  * @param {Object} [opts]
  * @param {boolean} [opts.skipForcePasswordCheck] - When true, skips the password_valid_until expiration check.
  *   Used at session creation so the user can authenticate and be redirected to the password screen.
+ * @param {boolean} [opts.localPassword] - False when the credential in use is not the local password, so local-password expiry must not gate it.
  * @throws {AuthenticationFailure} if the user has an invalid account status.
  */
-const validateUser = (user, settings, { skipForcePasswordCheck = false } = {}) => {
+const validateUser = (user, settings, { skipForcePasswordCheck = false, localPassword = true } = {}) => {
   // Check organization consistency
   if (!isBypassUser(user) && settings.platform_organization && user.organizations.length === 0 && !user.user_service_account) {
     throw AuthenticationFailure('You can\'t login without an organization');
@@ -2218,7 +2244,7 @@ const validateUser = (user, settings, { skipForcePasswordCheck = false } = {}) =
   }
   // Require users with expired password validity to update their password before using the platform.
   // Skipped at session creation so the user can authenticate and be redirected to the change-password screen.
-  if (!skipForcePasswordCheck && isPasswordExpired(user)) {
+  if (!skipForcePasswordCheck && isPasswordExpired(user, { localPassword })) {
     throw PasswordChangeRequired();
   }
 };
@@ -2323,7 +2349,8 @@ export const authenticateUserFromRequest = async (context, req) => {
   if (sessionUser) {
     const platformUsers = await getEntitiesMapFromCache(context, SYSTEM_USER, ENTITY_TYPE_USER);
     const logged = platformUsers.get(sessionUser.id);
-    const authUser = { ...sessionUser, ...logged };
+    // Refresh password validity from the live user so an admin change (set or cleared) takes effect without re-login.
+    const authUser = { ...sessionUser, ...logged, password_valid_until: sessionPasswordValidUntil(sessionUser, logged) };
     return userWithOrigin(req, authUser);
   }
   // endregion

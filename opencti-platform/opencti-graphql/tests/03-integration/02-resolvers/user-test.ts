@@ -38,7 +38,7 @@ import {
 import type { Capability, Member, UserAddInput } from '../../../src/generated/graphql';
 import { storeLoadById } from '../../../src/database/middleware-loader';
 import { entitiesCounter } from '../../02-dataInjection/01-dataCount/entityCountHelper';
-import { clearAllUsersPasswordValidUntil, adjustAllUsersPasswordValidUntil, isPasswordExpired, computePasswordValidUntilFromPolicy } from '../../../src/domain/user';
+import { clearAllUsersPasswordValidUntil, adjustAllUsersPasswordValidUntil, isPasswordExpired, computePasswordValidUntilFromPolicy, meEditField, findById as findUserById } from '../../../src/domain/user';
 import { getSettingsFromDatabase } from '../../../src/domain/settings';
 import { updateLocalAuth } from '../../../src/domain/setting-auth';
 import type { BasicStoreSettings } from '../../../src/types/settings';
@@ -1341,35 +1341,13 @@ describe('meUser specific resolvers', async () => {
     });
   });
 
-  it('User should change password WITHOUT current password when password is expired', async () => {
-    // Set password_valid_until to a past date (expire the password)
+  it('User changes its password without the current one on a session flagged for a forced change', async () => {
     const editorId = await getUserIdByEmail(USER_EDITOR.email);
-    const pastDate = new Date(Date.now() - 86400000).toISOString();
-    await queryAsAdmin({
-      query: UPDATE_QUERY,
-      variables: { id: editorId, input: { key: 'password_valid_until', value: [pastDate] } },
-    });
-
-    // Change password without providing current password (force-change scenario)
-    const ME_EDIT_WITH_VALIDITY = gql`
-      mutation meEdit($input: [EditInput]!, $password: String) {
-        meEdit(input: $input, password: $password) {
-          id
-          password_valid_until
-        }
-      }
-    `;
-    const queryResult = await queryAsUserWithSuccess(USER_EDITOR, {
-      query: ME_EDIT_WITH_VALIDITY,
-      variables: {
-        input: [{ key: 'password', value: [USER_EDITOR.password] }],
-      },
-    });
-    // password_valid_until should be reset (null if no policy, or future date if policy set)
-    const newValidity = queryResult.data?.meEdit.password_valid_until;
-    if (newValidity !== null) {
-      expect(new Date(newValidity).getTime()).toBeGreaterThan(Date.now());
-    }
+    // A session flagged for a forced change renews the password without confirming the current one
+    const flagged = { ...testContext, req: { session: { id: 'forced-change-session' } }, password_change_required: true } as any;
+    const editorUser = { ...(await findUserById(testContext, ADMIN_USER, editorId)) };
+    const updated = await meEditField(flagged, editorUser, editorId, [{ key: 'password', value: [USER_EDITOR.password] }]);
+    expect(updated.id).toEqual(editorId);
   });
 
   it('User should NOT change password without current password when password is NOT expired', async () => {
@@ -1779,7 +1757,7 @@ describe('Password expiration - force change flow', () => {
     expect(isPasswordExpired(user)).toBe(true);
   });
 
-  it('user can change password without current password when expired, and validity resets to null (policy=0)', async () => {
+  it('on a session flagged for a forced change, the password renews without the current one and validity resets to null (policy=0)', async () => {
     // Expire the user
     const pastDate = DateTime.now().minus({ hours: 1 }).toISO();
     await queryAsAdmin({
@@ -1787,19 +1765,15 @@ describe('Password expiration - force change flow', () => {
       variables: { id: editorId, input: { key: 'password_valid_until', value: [pastDate] } },
     });
 
-    // Change password without current password
-    const ME_EDIT_VALIDITY = gql`
-      mutation meEdit($input: [EditInput]!, $password: String) {
-        meEdit(input: $input, password: $password) { id, password_valid_until }
-      }
-    `;
-    const result = await queryAsUserWithSuccess(USER_EDITOR, {
-      query: ME_EDIT_VALIDITY,
-      variables: { input: [{ key: 'password', value: [USER_EDITOR.password] }] },
-    });
+    // A session flagged for a forced change renews the password without confirming the current one
+    const flagged = { ...testContext, req: { session: { id: 'forced-change-session' } }, password_change_required: true } as any;
+    const editorUser = { ...(await findUserById(testContext, ADMIN_USER, editorId)) };
+    await meEditField(flagged, editorUser, editorId, [{ key: 'password', value: [USER_EDITOR.password] }]);
 
-    // With policy = 0, password_valid_until should be null
-    expect(result.data?.meEdit.password_valid_until).toBeNull();
+    // With policy = 0, the validity is cleared, so the user is no longer expired
+    const reloaded: any = await storeLoadById(testContext, ADMIN_USER, editorId, ENTITY_TYPE_USER);
+    expect(reloaded.password_valid_until ?? null).toBeNull();
+    expect(isPasswordExpired(reloaded)).toBe(false);
   });
 });
 

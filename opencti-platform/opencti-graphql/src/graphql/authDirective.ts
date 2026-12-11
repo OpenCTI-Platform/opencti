@@ -1,7 +1,7 @@
 import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils';
-import { defaultFieldResolver } from 'graphql';
+import { defaultFieldResolver, getNamedType, isLeafType } from 'graphql';
 import type { GraphQLFieldConfig, GraphQLSchema } from 'graphql';
-import { AuthRequired, ForbiddenAccess, LtsRequiredActivation, OtpRequired, OtpRequiredActivation, UnsupportedError } from '../config/errors';
+import { AuthRequired, ForbiddenAccess, LtsRequiredActivation, OtpRequired, OtpRequiredActivation, PasswordChangeRequired, UnsupportedError } from '../config/errors';
 import { Capabilities } from '../generated/graphql';
 import { OPENCTI_ADMIN_UUID } from '../schema/general';
 import type { AuthContext } from '../types/user';
@@ -37,7 +37,9 @@ const TYPE_MUTATION = 'Mutation';
 
 const PUBLIC_PROTECT_DIRECTIVE = 'public';
 const OTP_PROTECT_DIRECTIVE = 'allowUnprotectedOTP';
+const EXPIRED_PASSWORD_DIRECTIVE = 'allowExpiredPassword';
 const LTS_PROTECT_DIRECTIVE = 'allowUnlicensedLTS';
+const ME_USER_TYPE = 'MeUser';
 
 /**
  * Return type of authDirectiveBuilder function
@@ -81,6 +83,27 @@ export const authDirectiveBuilder = (directiveName: string): AuthDirectiveBuilde
           if (!publicDirective) {
             throw UnsupportedError('Unsecure schema: missing auth or public directive', { field: _fieldName });
           }
+          // A session that must change its expired password is answered as anonymous on public fields.
+          const { resolve: publicResolve = defaultFieldResolver } = fieldConfig;
+          fieldConfig.resolve = (source: any, args: any, context: AuthContext, info: any) => {
+            if (context?.password_change_required) {
+              return publicResolve(source, args, { ...context, user: undefined }, info);
+            }
+            return publicResolve(source, args, context, info);
+          };
+          return fieldConfig;
+        }
+
+        // While a password change is required, MeUser exposes only its own scalar attributes, never relations.
+        if (typeName === ME_USER_TYPE && fieldConfig.resolve && !isLeafType(getNamedType(fieldConfig.type))) {
+          const { resolve: meResolve = defaultFieldResolver } = fieldConfig;
+          fieldConfig.resolve = (source: any, args: any, context: AuthContext, info: any) => {
+            if (context?.password_change_required) {
+              throw PasswordChangeRequired();
+            }
+            return meResolve(source, args, context, info);
+          };
+          return fieldConfig;
         }
 
         if (authDirective) {
@@ -97,23 +120,19 @@ export const authDirectiveBuilder = (directiveName: string): AuthDirectiveBuilde
                 throw AuthRequired();
               }
               const allowUnprotectedOTP = !!getDirective(schema, fieldConfig, OTP_PROTECT_DIRECTIVE)?.[0];
-              if (!allowUnprotectedOTP) {
-                // If the platform enforce OTP
-                if (otp_mandatory) {
-                  // If user have not validated is OTP in session
-                  // by default user_otp_validated is true for direct api usage
-                  if (!user_otp_validated) {
-                    // If OTP is not setup, return a specific error
-                    if (!user.otp_activated) {
-                      throw OtpRequiredActivation();
-                    }
-                    // If already setup but not validated, return the validation screen
-                    throw OtpRequired();
-                  }
-                } else if (user.otp_activated && !user_otp_validated) {
-                  // If user self activate OTP, session must be validated
-                  throw OtpRequired();
+              // OTP step still pending when the platform (or the user) enforces 2FA and the session is not validated.
+              const otpPending = otp_mandatory ? !user_otp_validated : (user.otp_activated && !user_otp_validated);
+              if (!allowUnprotectedOTP && otpPending) {
+                // If OTP is not setup, return a specific error; otherwise return the validation screen.
+                if (otp_mandatory && !user.otp_activated) {
+                  throw OtpRequiredActivation();
                 }
+                throw OtpRequired();
+              }
+              // An expired local password leaves only password change and logout open (2FA, when pending, comes first).
+              const allowExpiredPassword = !!getDirective(schema, fieldConfig, EXPIRED_PASSWORD_DIRECTIVE)?.[0];
+              if (context.password_change_required && !allowExpiredPassword && !(allowUnprotectedOTP && otpPending)) {
+                throw PasswordChangeRequired();
               }
               // LTS version must be validated
               const allowUnlicensedLTS = !!getDirective(schema, fieldConfig, LTS_PROTECT_DIRECTIVE)?.[0];

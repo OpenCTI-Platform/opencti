@@ -1,6 +1,17 @@
 import { getEntityFromCache } from '../database/cache';
 import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
-import { authenticateUserFromRequest, userWithOrigin, batchCreator, batchCreators, batchRolesForUsers, batchUserEffectiveConfidenceLevel, batchUserTokens } from '../domain/user';
+import {
+  authenticateUserFromRequest,
+  extractTokenFromBearer,
+  isLocalPasswordSession,
+  isPasswordExpired,
+  userWithOrigin,
+  batchCreator,
+  batchCreators,
+  batchRolesForUsers,
+  batchUserEffectiveConfidenceLevel,
+  batchUserTokens,
+} from '../domain/user';
 import { isNotEmptyField } from '../database/utils';
 import { logApp } from '../config/conf';
 import { batchLoader } from '../database/middleware';
@@ -60,6 +71,8 @@ const createRequestAbortSignal = (req, res) => {
   return abortController.signal;
 };
 
+export const GRAPHQL_CONTEXT_NAME = 'api';
+
 export const createAuthenticatedContext = async (req, res, contextName) => {
   const executeContext = executionContext(contextName);
   const requestAbortSignal = createRequestAbortSignal(req, res);
@@ -75,7 +88,13 @@ export const createAuthenticatedContext = async (req, res, contextName) => {
   // region handle user
   try {
     const user = await authenticateUserFromRequest(executeContext, req);
-    if (user) {
+    // A forced password change only concerns a session-backed local password, never a bearer token.
+    const userWithSession = isNotEmptyField(req.session?.user) && !extractTokenFromBearer(req.headers.authorization);
+    const passwordChangeRequired = !!user && userWithSession && isPasswordExpired(user, { localPassword: isLocalPasswordSession(req.session) });
+    executeContext.password_change_required = passwordChangeRequired;
+    // Only the GraphQL API keeps such a session alive (to serve meEdit/logout); every other entry point is refused.
+    const refusedUntilPasswordChange = passwordChangeRequired && contextName !== GRAPHQL_CONTEXT_NAME;
+    if (user && !refusedUntilPasswordChange) {
       if (!Object.keys(req.headers).some((k) => k === 'opencti-draft-id')) {
         executeContext.draft_context = user.draft_context;
       }
@@ -83,7 +102,7 @@ export const createAuthenticatedContext = async (req, res, contextName) => {
       // If full sync needs to be done : used only by bypass user (worker)
       executeContext.synchronizedUpsert = user.origin?.synchronized_upsert === true || (req.headers['synchronized-upsert'] === 'true' && isBypassUser(user));
       executeContext.user_otp_validated = true;
-      executeContext.user_with_session = isNotEmptyField(req.session?.user);
+      executeContext.user_with_session = userWithSession;
       if (executeContext.user_with_session) {
         executeContext.user_otp_validated = req.session?.user.otp_validated ?? false;
       }
