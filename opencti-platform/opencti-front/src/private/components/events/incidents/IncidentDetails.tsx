@@ -12,11 +12,17 @@ import Card from '../../../../components/common/card/Card';
 import Label from '../../../../components/common/label/Label';
 import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 import Tag from '../../../../components/common/tag/Tag';
+import { ShortIdDetailsField } from '@components/common/short_id/ShortId';
 
 const incidentDetailsFragment = graphql`
   fragment IncidentDetails_incident on Incident {
     id
     entity_type
+    x_opencti_short_id
+    draftVersion {
+      draft_id
+      draft_operation
+    }
     customFieldValues {
       ...CustomFieldValuesDisplay_values @relay(mask: false)
     }
@@ -108,6 +114,7 @@ const IncidentDetails: FunctionComponent<IncidentDetailsProps> = ({
     <div style={{ height: '100%' }} data-testid="incident-details-page">
       <Card title={t_i18n('Details')}>
         <Grid container={true} spacing={2}>
+          <ShortIdDetailsField entity={incident} />
           <Grid size={12}>
             <Label>
               {t_i18n('Description')}
