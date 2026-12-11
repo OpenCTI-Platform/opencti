@@ -4,7 +4,7 @@ import useDataTableViewsEngine from './useDataTableViewsEngine';
 import { DEFAULT_VIEW_ID, type ViewDefaults, type ViewState } from './dataTableViewState';
 import { readViewsStorage } from './dataTableViewStorage';
 import { resolveOpenView } from './dataTableOpenView';
-import type { DataTableViewNode } from './useDataTableViewsList';
+import type { DataTableViewNode } from './dataTableViewTypes';
 
 const KEY = 'view-reports';
 const defaults: ViewDefaults = { initialSortBy: 'created_at', initialOrderAsc: false, defaultColumnIds: ['name', 'createdBy'] };

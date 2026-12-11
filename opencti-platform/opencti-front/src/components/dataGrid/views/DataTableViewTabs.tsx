@@ -26,7 +26,7 @@ import { DEFAULT_VIEW_ID } from './dataTableViewState';
 import { buildViewOptions } from './dataTableViewsUtils';
 import DataTableSavedFiltersMenuItems, { type SavedFilterNode, useDataTableSavedFilters } from './DataTableSavedFiltersMenuItems';
 import DataTableViewBar from './DataTableViewBar';
-import type { DataTableViewNode } from './useDataTableViewsList';
+import type { DataTableViewNode } from './dataTableViewTypes';
 import type { DataTableViewsController } from './useDataTableViewsController';
 
 // The "+" is the last tab of the row, and creates a view instead of showing one.

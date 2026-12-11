@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { resolveOpenView } from './dataTableOpenView';
 import { DEFAULT_VIEW_ID, type ViewDefaults, type ViewState } from './dataTableViewState';
-import type { DataTableViewNode } from './useDataTableViewsList';
+import type { DataTableViewNode } from './dataTableViewTypes';
 
 const KEY = 'view-reports';
 const defaults: ViewDefaults = { initialSortBy: 'created_at', initialOrderAsc: false, defaultColumnIds: ['name', 'createdBy'] };

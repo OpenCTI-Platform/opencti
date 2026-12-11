@@ -1,17 +1,5 @@
 import type { ListColumnConfig } from '../dataTableColumnsConfig';
-
-// What the list needs of a view of its columns (DataTableView of the API).
-export type DataTableViewLike = {
-  id: string;
-  name: string;
-  columns: string;
-  filters?: string | null;
-  page_size?: number | null;
-  order_by?: string | null;
-  order_mode?: string | null;
-  redirection_mode?: string | null;
-  creator_id?: string | null;
-};
+import type { DataTableViewLike } from './dataTableViewTypes';
 
 export type ColumnSelection = { id: string; visible: boolean };
 export type ListSort = { sortBy: string; orderAsc: boolean };

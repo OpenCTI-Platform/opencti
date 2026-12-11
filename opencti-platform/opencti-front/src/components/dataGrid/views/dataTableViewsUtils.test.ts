@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  buildViewOptions,
-  canManageView,
-  type DataTableViewLike,
-  getSavableSort,
-  getViewSort,
-  isViewModified,
-  parseViewColumns,
-  selectionFromDefault,
-  selectionFromView,
-} from './dataTableViewsUtils';
+import { buildViewOptions, canManageView, getSavableSort, getViewSort, isViewModified, parseViewColumns, selectionFromDefault, selectionFromView } from './dataTableViewsUtils';
+import type { DataTableViewLike } from './dataTableViewTypes';
 
 const column = (id: string, visible = true, percentWidth = 20) => ({ id, visible, percentWidth });
 const view = (columns: unknown, extra: Partial<DataTableViewLike> = {}): DataTableViewLike => ({
