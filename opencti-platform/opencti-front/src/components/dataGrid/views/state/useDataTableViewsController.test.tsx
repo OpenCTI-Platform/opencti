@@ -126,6 +126,16 @@ describe('useDataTableViewsController', () => {
       expect(JSON.parse(window.localStorage.getItem(`${KEY}_views`) ?? '{}').drafts.default).toBeUndefined();
     });
 
+    it('leaves the changes of the view the user created from in it when another view opened before the new one was created', () => {
+      const { result } = setup();
+      act(() => result.current.saveAsNewView());
+      act(() => result.current.openView('v1'));
+      act(() => mutations.addView.mock.calls[0][3](view('v2', 'My Reports view')));
+      expect(result.current.activeViewId).toEqual('v2');
+      // The changes of the list were the ones of the default view: they stay there as changes not saved
+      expect(JSON.parse(window.localStorage.getItem(`${KEY}_views`) ?? '{}').drafts.default).toMatchObject({ pageSize: 50 });
+    });
+
     it('proposes the name of the saved filter the filters come from', () => {
       const { result } = setup();
       act(() => result.current.applySavedFilter({ name: 'Alice test', filters: '{"mode":"and","filters":[],"filterGroups":[]}' }));
@@ -205,6 +215,12 @@ describe('useDataTableViewsController', () => {
       expect(shown.filters.filters).toHaveLength(1);
       expect(shown.columns.map(({ id }: { id: string }) => id)).toEqual(['name', 'confidence']);
       expect(shown).toMatchObject({ sortBy: 'name', orderAsc: false });
+    });
+
+    it('keeps the name of the copy within the limit of the API', () => {
+      const { result } = setup({ source: { ...source, views: [view('v1', 'a'.repeat(255))] } });
+      act(() => result.current.duplicateView('v1'));
+      expect(mutations.addView.mock.calls[0][0]).toHaveLength(255);
     });
 
     it('does nothing for a view that is not there', () => {

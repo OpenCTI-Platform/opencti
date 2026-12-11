@@ -1,6 +1,9 @@
 import type { ListColumnConfig } from '../../dataTableColumnsConfig';
 import type { DataTableViewLike } from './dataTableViewTypes';
 
+/** The longest name of a view: the one the API accepts. */
+export const VIEW_NAME_MAX_LENGTH = 255;
+
 export type ColumnSelection = { id: string; visible: boolean };
 export type ListSort = { sortBy: string; orderAsc: boolean };
 

@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTheme } from '@mui/material/styles';
 import type { Theme } from '../../../../Theme';
 import { useFormatter } from '../../../../i18n';
+import { VIEW_NAME_MAX_LENGTH } from '../../model/dataTableViewsUtils';
 import { TAB_MIN_WIDTH } from './tabsConstants';
 
 /**
@@ -29,7 +30,7 @@ export const TabNameInput = ({ initialName, onCommit }: { initialName: string; o
       ref={inputRef}
       aria-label={t_i18n('View name')}
       value={value}
-      maxLength={255}
+      maxLength={VIEW_NAME_MAX_LENGTH}
       onChange={(event) => setValue(event.target.value)}
       onKeyDown={(event) => {
         if (event.key === 'Enter') done(value);
