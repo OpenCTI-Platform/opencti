@@ -5,7 +5,7 @@ import { isNotEmptyField, READ_STIX_DATA_WITH_INFERRED, READ_STIX_INDICES } from
 import { ENTITY_TYPE_TAXII_COLLECTION, type BasicStoreEntityTaxiiCollection, type StoreEntityTaxiiCollection } from './taxiiCollection-types';
 import { createEntity, deleteElementById, stixLoadByIds, updateAttribute } from '../../database/middleware';
 import { fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
-import { FunctionalError } from '../../config/errors';
+import { ForbiddenAccess, FunctionalError } from '../../config/errors';
 import { delEditContext, notify, setEditContext } from '../../database/redis';
 import conf, { BUS_TOPICS } from '../../config/conf';
 import { addFilter } from '../../utils/filtering/filtering-utils';
@@ -29,7 +29,7 @@ const STIX_MEDIA_TYPE = 'application/stix+json;version=2.1';
 // Taxii graphQL handlers
 export const createTaxiiCollection = async (context: AuthContext, user: AuthUser, input: TaxiiCollectionAddInput) => {
   if (input.taxii_public && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
-    throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to create a public Taxii collection');
+    throw ForbiddenAccess('You must have the SETTINGS_SETACCESSES capability to create a public Taxii collection');
   }
   if (input.taxii_public && !input.taxii_public_user_id) {
     throw FunctionalError('A user must be configured when the Taxii collection is public');
@@ -70,7 +70,7 @@ export const findTaxiiCollectionPaginated = (context: AuthContext, user: AuthUse
 export const taxiiCollectionEditField = async (context: AuthContext, user: AuthUser, collectionId: string, input: EditInput[]) => {
   const publicFields = ['taxii_public', 'taxii_public_user_id'];
   if (input.some((item) => publicFields.includes(item.key)) && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
-    throw FunctionalError('You must have the SETTINGS_SETACCESSES capability to modify public Taxii collection settings');
+    throw ForbiddenAccess('You must have the SETTINGS_SETACCESSES capability to modify public Taxii collection settings');
   }
   assertSingleSharingInputs(ENTITY_TYPE_TAXII_COLLECTION, input);
   const publicUserIdItem = input.find((item) => item.key === 'taxii_public_user_id');

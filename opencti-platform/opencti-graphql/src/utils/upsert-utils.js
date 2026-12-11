@@ -17,7 +17,7 @@ import { ENTITY_TYPE_CONTAINER_OBSERVED_DATA } from '../schema/stixDomainObject'
 import { externalReferences, objectLabel, RELATION_CREATED_BY, RELATION_GRANTED_TO } from '../schema/stixRefRelationship';
 import { INPUT_MARKINGS } from '../schema/general';
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
-import { FunctionalError } from '../config/errors';
+import { ForbiddenAccess } from '../config/errors';
 import { getDraftContext } from './draftContext';
 import { getDraftFilePrefix } from '../database/draft-utils';
 import { pushAll } from './arrayUtil';
@@ -734,7 +734,7 @@ export const generateInputsForUpsert = async (context, user, resolvedElement, ty
   pushAll(inputs, refsInputs);
   // -- merge inputs with upsertOperations
   if (updatePatch.upsertOperations?.length > 0 && !isBypassUser(user)) {
-    throw FunctionalError('User has insufficient rights to use upsertOperations', { user_id: user.id, element_id: resolvedElement.id });
+    throw ForbiddenAccess('User has insufficient rights to use upsertOperations', { user_id: user.id, element_id: resolvedElement.id });
   }
   return mergeUpsertInputs(resolvedElement, updatePatch, inputs, updatePatch.upsertOperations);
 };
