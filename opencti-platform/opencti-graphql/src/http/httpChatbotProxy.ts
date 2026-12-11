@@ -78,7 +78,6 @@ export const getChatbotProxy = async (req: Express.Request, res: Express.Respons
     res.setHeader('Content-Type', 'text/event-stream');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
-    res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('X-Accel-Buffering', 'no');
     res.setHeader('Transfer-Encoding', 'chunked');
     const headersToForward = ['content-type', 'cache-control', 'connection'];
