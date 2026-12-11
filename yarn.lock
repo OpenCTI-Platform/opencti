@@ -3602,9 +3602,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@langchain/core@npm:1.5.2":
-  version: 1.5.2
-  resolution: "@langchain/core@npm:1.5.2"
+"@langchain/core@npm:1.5.3":
+  version: 1.5.3
+  resolution: "@langchain/core@npm:1.5.3"
   dependencies:
     "@cfworker/json-schema": "npm:^4.1.4"
     "@standard-schema/spec": "npm:^1.1.0"
@@ -3613,7 +3613,7 @@ __metadata:
     mustache: "npm:^4.2.0"
     p-queue: "npm:^6.6.2"
     zod: "npm:^4.6.6"
-  checksum: 10c0/1458e455da81c82dde5eb32280222e5755212cfe458456f44f6ce6a47c038e8b21db3ababdf1e4476b847f2e393ef6592657ca8e4a9e5915dcd2bce1873e5b2a
+  checksum: 10c0/eb4a81b6cba09d1e34617eb27b36ab3c91775a5aee716d0a2f4f9a0e2ac0a746f63ee7e234e164d3dfd0d05a7dc058cd762d661f814126c8b1399668ca3dcb17
   languageName: node
   linkType: hard
 
@@ -18771,7 +18771,7 @@ __metadata:
     "@graphql-tools/schema": "npm:11.0.10"
     "@graphql-tools/utils": "npm:13.2.3"
     "@jorgeferrero/stream-to-buffer": "npm:2.0.6"
-    "@langchain/core": "npm:1.5.2"
+    "@langchain/core": "npm:1.5.3"
     "@langchain/mistralai": "npm:1.2.0"
     "@langchain/openai": "npm:1.8.6"
     "@lezer/javascript": "npm:1.5.7"
