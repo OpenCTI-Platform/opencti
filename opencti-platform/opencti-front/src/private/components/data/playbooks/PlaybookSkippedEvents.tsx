@@ -79,12 +79,23 @@ interface PlaybookSkippedEventsProps {
   skippedEvents: ReadonlyArray<PlaybookSkippedEventItem>;
 }
 
+// The ids of the elements a delete event of the list names: they have no page left to open. Exported for the unit test.
+export const deletedEntityIds = (events: ReadonlyArray<PlaybookSkippedEventItem>) => new Set(
+  events.filter((event) => event.event_type === 'delete').map((event) => event.entity_id),
+);
+
+// An element is linked to its page unless it was deleted: by this event, or by a delete event of the same element
+// elsewhere in the list (its earlier create or update rows would open a page that no longer exists). Exported for the unit test.
+export const isSkippedEventLinked = (event: PlaybookSkippedEventItem, deletedIds: ReadonlySet<string>) => {
+  return event.event_type !== 'delete' && !deletedIds.has(event.entity_id);
+};
+
 // The element of a skipped event, by name and linked to its page; an element without a name reads "Unknown",
 // never its id. A deleted element has no page left to open, so it is not linked.
-const SkippedEventElement = ({ event }: { event: PlaybookSkippedEventItem }) => {
+const SkippedEventElement = ({ event, linked }: { event: PlaybookSkippedEventItem; linked: boolean }) => {
   const { t_i18n } = useFormatter();
   const name = event.entity_name || t_i18n('Unknown');
-  if (event.event_type === 'delete') {
+  if (!linked) {
     return <>{name}</>;
   }
   return <Link to={`/dashboard/id/${event.entity_id}`}>{name}</Link>;
@@ -94,6 +105,7 @@ const PlaybookSkippedEvents = ({ open, onClose, skippedEvents }: PlaybookSkipped
   const { t_i18n, nsdt } = useFormatter();
   const theme = useTheme<Theme>();
   const filterKeysMap = useBuildFilterKeysMapFromEntityType(SKIPPED_EVENT_FILTER_ENTITY_TYPES);
+  const deletedIds = deletedEntityIds(skippedEvents);
   return (
     <Drawer open={open} onClose={onClose} title={t_i18n('Skipped events')}>
       <List data-testid="playbook-skipped-events">
@@ -105,7 +117,7 @@ const PlaybookSkippedEvents = ({ open, onClose, skippedEvents }: PlaybookSkipped
             <ListItemText
               primary={(
                 <>
-                  <SkippedEventElement event={event} />
+                  <SkippedEventElement event={event} linked={isSkippedEventLinked(event, deletedIds)} />
                   {` \u00b7 ${t_i18n(`entity_${event.entity_type}`)}`}
                 </>
               )}

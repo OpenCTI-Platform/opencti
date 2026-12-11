@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeSkipReason, PlaybookSkippedEventItem } from './PlaybookSkippedEvents';
+import { deletedEntityIds, describeSkipReason, isSkippedEventLinked, PlaybookSkippedEventItem } from './PlaybookSkippedEvents';
 import { filterOperatorLabel } from '../../../../components/filters/fields/filterOperatorLabels';
 
 // Translation that marks every translated key and renders the values, so the sentence chosen, its values and the
@@ -46,6 +46,22 @@ describe('describeSkipReason (opencti #21045)', () => {
 
   it('falls back to a generic sentence without a filter key', () => {
     expect(describeSkipReason(t, { ...base, filter_key: null })).toBe('[The entry filters were false]');
+  });
+});
+
+describe('isSkippedEventLinked (opencti #21045)', () => {
+  const created = { ...base, event_id: '1', event_type: 'create', entity_id: 'organization--1' };
+  const deleted = { ...created, event_id: '2', event_type: 'delete' };
+  const other = { ...base, event_id: '3', entity_id: 'organization--2' };
+
+  it('links an element that has no delete event in the list', () => {
+    expect(isSkippedEventLinked(other, deletedEntityIds([created, deleted, other]))).toBe(true);
+  });
+
+  it('never links the delete row nor an earlier row of the same deleted element', () => {
+    const deletedIds = deletedEntityIds([deleted, created, other]);
+    expect(isSkippedEventLinked(deleted, deletedIds)).toBe(false);
+    expect(isSkippedEventLinked(created, deletedIds)).toBe(false);
   });
 });
 
