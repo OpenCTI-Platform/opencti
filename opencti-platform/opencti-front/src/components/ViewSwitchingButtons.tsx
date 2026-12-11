@@ -32,6 +32,8 @@ const ViewSwitchingButtons: FunctionComponent<ViewSwitchingButtonsProps> = ({
   enableContextualView,
 }) => {
   const { t_i18n } = useFormatter();
+  // A relationships list keeps its own button even when its screen has no entities view.
+  const showRelationshipsView = enableEntitiesView || currentView === 'relationships' || currentView === 'entities';
   return (
     <ButtonGroup
       size="md"
@@ -57,7 +59,7 @@ const ViewSwitchingButtons: FunctionComponent<ViewSwitchingButtonsProps> = ({
           />
         </Tooltip>
       )}
-      {enableEntitiesView && (
+      {showRelationshipsView && (
         <Tooltip title={t_i18n('Relationships view')}>
           <ButtonGroupItem
             value="relationships"
@@ -66,7 +68,7 @@ const ViewSwitchingButtons: FunctionComponent<ViewSwitchingButtonsProps> = ({
           />
         </Tooltip>
       )}
-      {typeof handleChangeView === 'function' && !enableEntitiesView && (
+      {typeof handleChangeView === 'function' && !showRelationshipsView && (
         <Tooltip title={t_i18n('Lines view')}>
           <ButtonGroupItem
             value="lines"

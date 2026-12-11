@@ -1076,18 +1076,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@elastic/elasticsearch-v9@npm:@elastic/elasticsearch@9.5.1":
-  version: 9.5.1
-  resolution: "@elastic/elasticsearch@npm:9.5.1"
+"@elastic/elasticsearch-v9@npm:@elastic/elasticsearch@9.6.0":
+  version: 9.6.0
+  resolution: "@elastic/elasticsearch@npm:9.6.0"
   dependencies:
-    "@elastic/transport": "npm:^9.4.0"
+    "@elastic/transport": "npm:^9.6.0"
     tslib: "npm:^2.4.0"
   peerDependencies:
     apache-arrow: 18.x - 21.x
   peerDependenciesMeta:
     apache-arrow:
       optional: true
-  checksum: 10c0/6e379c22b799edfec8315c6a4fa9bed02e9e2eb8c7c7d6d2644ba3638ccad47cac7e9da9ef8961ff91f91f820e8155be77bfd8985d8b531bafe830447f659a38
+  checksum: 10c0/842af44b4241a5420525b0fcfa37c83d7ec494c772675af82b04ae52848499ec3b9ba43e23ab72c55e044ce3f2e44ec6ca7df3b9bdf45681c2ee6bcda1b04603
   languageName: node
   linkType: hard
 
@@ -1118,7 +1118,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@elastic/transport@npm:^9.4.0":
+"@elastic/transport@npm:^9.6.0":
   version: 9.6.1
   resolution: "@elastic/transport@npm:9.6.1"
   dependencies:
@@ -1968,9 +1968,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@filigran/design-system@npm:1.15.0":
-  version: 1.15.0
-  resolution: "@filigran/design-system@npm:1.15.0"
+"@filigran/design-system@npm:1.15.1":
+  version: 1.15.1
+  resolution: "@filigran/design-system@npm:1.15.1"
   dependencies:
     "@dnd-kit/core": "npm:^6.3.1"
     "@dnd-kit/sortable": "npm:^10.0.0"
@@ -2011,7 +2011,7 @@ __metadata:
     react-dom: ^19.0.0
   bin:
     filigran-design-system: bin/install-skills.mjs
-  checksum: 10c0/8c74b11c2511857e71968a734e74ca9397e749855eb1402ff39df0eb461eb3e841934dfe5241f63f99319090eccf84a32d92bf77ca20d86c7beec700aad3c259
+  checksum: 10c0/43e4c0044897b6e690005e5c1dbb65b93bee52358a013db75d15f2523af965cb30efb375edf077f6116e9d9d8a5d8b8820a12d94de2b51275d07c018c67fbab2
   languageName: node
   linkType: hard
 
@@ -14386,9 +14386,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"graphql-ws@npm:6.4.3, graphql-ws@npm:^6.4.3":
-  version: 6.4.3
-  resolution: "graphql-ws@npm:6.4.3"
+"graphql-ws@npm:6.5.0, graphql-ws@npm:^6.4.3":
+  version: 6.5.0
+  resolution: "graphql-ws@npm:6.5.0"
   peerDependencies:
     "@fastify/websocket": ^10 || ^11
     crossws: ~0.3 || ~0.4
@@ -14401,7 +14401,7 @@ __metadata:
       optional: true
     ws:
       optional: true
-  checksum: 10c0/b1e5a5633a1c7d80452703a7daea86061c7409826f6c0d9b1483b4371300d802015175806c35f79a8831ba5cb1763debc9239e2a8f6f8769fbb53b5b1b469b02
+  checksum: 10c0/6937f109f049791df044b667dda31389dcc691b10ff66b654b3196b2c0c5b9c7e2fa079013db829c16d02f31b7f8df6f1abac891cf676c8dba97efb9078da9c6
   languageName: node
   linkType: hard
 
@@ -18606,7 +18606,7 @@ __metadata:
     "@faker-js/faker": "npm:10.6.0"
     "@filigran/chatbot": "npm:13.0.0"
     "@filigran/chatbot-legacy": "npm:@filigran/chatbot@1.1.2"
-    "@filigran/design-system": "npm:1.15.0"
+    "@filigran/design-system": "npm:1.15.1"
     "@fontsource/geologica": "npm:5.3.1"
     "@fontsource/ibm-plex-sans": "npm:5.3.1"
     "@fontsource/roboto": "npm:5.3.1"
@@ -18674,7 +18674,7 @@ __metadata:
     globals: "npm:17.15.0"
     graphiql: "npm:6.1.0"
     graphql: "npm:17.1.0"
-    graphql-ws: "npm:6.4.3"
+    graphql-ws: "npm:6.5.0"
     html-react-parser: "npm:6.1.10"
     html-to-image: "npm:1.11.13"
     html-to-pdfmake: "npm:2.6.0"
@@ -18760,7 +18760,7 @@ __metadata:
     "@aws-sdk/lib-storage": "npm:3.1184.0"
     "@aws-sdk/types": "npm:3.975.1"
     "@elastic/elasticsearch": "npm:8.19.2"
-    "@elastic/elasticsearch-v9": "npm:@elastic/elasticsearch@9.5.1"
+    "@elastic/elasticsearch-v9": "npm:@elastic/elasticsearch@9.6.0"
     "@escape.tech/graphql-armor": "npm:3.2.1"
     "@eslint/js": "npm:10.0.1"
     "@graphql-codegen/cli": "npm:8.0.0"
@@ -18870,7 +18870,7 @@ __metadata:
     graphql-subscriptions: "npm:3.1.0"
     graphql-tag: "npm:2.12.7"
     graphql-upload: "npm:18.0.3"
-    graphql-ws: "npm:6.4.3"
+    graphql-ws: "npm:6.5.0"
     helmet: "npm:8.3.0"
     http-proxy-agent: "npm:9.1.0"
     https-proxy-agent: "npm:9.1.0"

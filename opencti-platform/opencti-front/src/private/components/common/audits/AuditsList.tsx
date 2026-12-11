@@ -37,6 +37,8 @@ const auditsListComponentQuery = graphql`
     $tz: String
     $locale: String
     $unit_system: String
+    $date_format: DateFormat
+    $time_format: TimeFormat
   ) {
     audits(
       types: $types
@@ -58,7 +60,7 @@ const auditsListComponentQuery = graphql`
             entity_type
             name
           }
-          context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
+          context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
             entity_id
             entity_type
             entity_name
@@ -135,7 +137,15 @@ const AuditsList: FunctionComponent<AuditsListProps> = ({
       filters: normalizeFilterGroupForBackend(filters),
       ...historyFormatting,
     };
-  }, [startDate, endDate, historyFormatting.tz, historyFormatting.locale, historyFormatting.unit_system]);
+  }, [
+    startDate,
+    endDate,
+    historyFormatting.tz,
+    historyFormatting.locale,
+    historyFormatting.unit_system,
+    historyFormatting.date_format,
+    historyFormatting.time_format,
+  ]);
 
   const { renderGuards, isPreviewMode, queryRef } = useDashboardViz<AuditsListComponentQuery>({
     perspective: 'audits',
