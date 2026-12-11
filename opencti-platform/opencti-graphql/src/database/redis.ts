@@ -5,7 +5,7 @@ import { RedisPubSub } from 'graphql-redis-subscriptions';
 import * as R from 'ramda';
 import conf, { booleanConf, configureCA, DEV_MODE, getStoppingState, loadCert, logApp, REDIS_PREFIX, TOPIC_PREFIX } from '../config/conf';
 import { isNotEmptyField } from './utils';
-import { DatabaseError, LockTimeoutError, TYPE_LOCK_ERROR } from '../config/errors';
+import { DatabaseError, LockTimeoutError, TYPE_LOCK_ERROR, UnsupportedError } from '../config/errors';
 import { mergeDeepRightAll, now } from '../utils/format';
 import type { BasicStoreCommon } from '../types/store';
 import type { AuthUser } from '../types/user';
@@ -1499,3 +1499,136 @@ export const redisDeleteIngestionRecord = async (standardId: string, userId: str
   await getClientBase().del(ingestionDeduplicationKey(standardId, userId));
 };
 // endregion - ingestion deduplication
+
+// region - sequence
+// sequence:${name} => integer counter, the base of short IDs (one counter per name).
+// Every script works on this single key (cluster safe), passed as KEYS[1] so that ioredis applies the
+// platform key prefix. The counter is only read inside the scripts, on the primary: a client side GET
+// could hit a replica in cluster mode. A script never writes before its checks pass, as Redis does not
+// roll back the writes of a script that fails.
+// Values are unique but may have gaps: after a reconnection, ioredis sends again the commands left
+// without reply, so a script may run twice. The counter only goes up, so no value is ever given twice.
+// Uniqueness only holds while Redis keeps its writes. After a reload of an older RDB snapshot, or a
+// failover to a replica that lagged behind, the key still exists with a lower value, so values already
+// given can come back. Callers raise the counter with raiseTo to the highest stored short ID at
+// startup, and a background task repairs the few duplicates left.
+// The scripts are private to this module: the TypeScript functions below validate every argument,
+// so the scripts do not check ARGV again. They still check the stored value and the overflow.
+export const SEQUENCE_RESERVE_MAX = 100000;
+const sequenceKey = (name: string) => `sequence:${name}`;
+
+// safe(v): v is a non negative safe integer. current(): the counter, nil when the key is missing,
+// WRONGTYPE when the key is not a string. room(value, n): refuses to go past the safe integer range.
+const SEQUENCE_LUA_HELPERS = `
+  local MAX_SAFE = 9007199254740991
+  local function safe(v)
+    return v and string.match(v, '^%d+$') and (v == '0' or string.sub(v, 1, 1) ~= '0') and #v <= 16 and tonumber(v) <= MAX_SAFE
+  end
+  local function current()
+    local v = redis.call('GET', KEYS[1])
+    if not v then return nil end
+    if not safe(v) then error({ err = 'ERR sequence value is not a non negative safe integer' }) end
+    return tonumber(v)
+  end
+  local function room(value, n)
+    if value + n > MAX_SAFE then error({ err = 'ERR sequence overflow' }) end
+  end`;
+
+// KEYS[1] counter. Returns the incremented value, false when the key is missing.
+const SEQUENCE_NEXT_SCRIPT = `${SEQUENCE_LUA_HELPERS}
+  local value = current()
+  if value == nil then return false end
+  room(value, 1)
+  return redis.call('INCR', KEYS[1])`;
+
+// KEYS[1] counter, ARGV[1] floor. Seeds a missing key at the floor, then returns the incremented value.
+const SEQUENCE_NEXT_OR_SEED_SCRIPT = `${SEQUENCE_LUA_HELPERS}
+  local floor = tonumber(ARGV[1])
+  local value = current()
+  room(value or floor, 1)
+  if value == nil then redis.call('SET', KEYS[1], floor) end
+  return redis.call('INCR', KEYS[1])`;
+
+// KEYS[1] counter, ARGV[1] count. Returns the last value of the block, false when the key is missing.
+const SEQUENCE_RESERVE_SCRIPT = `${SEQUENCE_LUA_HELPERS}
+  local count = tonumber(ARGV[1])
+  local value = current()
+  if value == nil then return false end
+  room(value, count)
+  return redis.call('INCRBY', KEYS[1], count)`;
+
+// KEYS[1] counter, ARGV[1] floor. Sets the counter to max(counter, floor), creating it when missing.
+const SEQUENCE_RAISE_TO_SCRIPT = `${SEQUENCE_LUA_HELPERS}
+  local floor = tonumber(ARGV[1])
+  local value = current()
+  if value ~= nil and value >= floor then return value end
+  redis.call('SET', KEYS[1], floor)
+  return floor`;
+
+// No spaces, ':', '{', '}' or '*': one name gives one key, and a name never chooses the cluster slot.
+const SEQUENCE_NAME_REGEX = /^[A-Za-z0-9_.-]{1,64}$/;
+const assertSequenceName = (name: string) => {
+  if (typeof name !== 'string' || !SEQUENCE_NAME_REGEX.test(name)) {
+    throw UnsupportedError('Sequence name must be 1 to 64 letters, digits, "_", "." or "-"');
+  }
+};
+
+const assertSequenceInteger = (value: number, field: string) => {
+  if (!Number.isSafeInteger(value) || value < 0) {
+    throw UnsupportedError('Sequence value must be a non negative safe integer', { field, value });
+  }
+};
+
+// Lua false and nil both come back as null: null only means the key is missing.
+const evalSequenceScript = async (client: RedisConnection, script: string, name: string, arg?: number): Promise<number | null> => {
+  const args = arg === undefined ? [] : [arg];
+  const result = await client.eval(script, 1, sequenceKey(name), ...args);
+  return result === null || result === undefined ? null : Number(result);
+};
+
+// Every sequence function takes an optional client, the base client by default (tests use several connections).
+
+/**
+ * Increment the counter, only if it exists. Values are unique, gaps are possible (see above).
+ * @returns the new value, or null when the counter does not exist (it is not created)
+ */
+export const redisSequenceNext = async (name: string, client = getClientBase()): Promise<number | null> => {
+  assertSequenceName(name);
+  return evalSequenceScript(client, SEQUENCE_NEXT_SCRIPT, name);
+};
+
+/**
+ * Increment the counter, first seeding it at floor when it does not exist (no margin). Values are unique, gaps are possible.
+ * @param floor the highest value already used, so a new counter returns floor + 1
+ * @returns the new value
+ */
+export const redisSequenceNextOrSeed = async (name: string, floor: number, client = getClientBase()): Promise<number> => {
+  assertSequenceName(name);
+  assertSequenceInteger(floor, 'floor');
+  return await evalSequenceScript(client, SEQUENCE_NEXT_OR_SEED_SCRIPT, name, floor) as number;
+};
+
+/**
+ * Reserve a block of count consecutive values in one increment, only if the counter exists. Blocks never overlap, gaps are possible.
+ * @param count an integer between 1 and SEQUENCE_RESERVE_MAX
+ * @returns the first and last values of the block (both included), or null when the counter does not exist
+ */
+export const redisSequenceReserve = async (name: string, count: number, client = getClientBase()): Promise<{ first: number; last: number } | null> => {
+  assertSequenceName(name);
+  if (!Number.isSafeInteger(count) || count < 1 || count > SEQUENCE_RESERVE_MAX) {
+    throw UnsupportedError('Sequence reserve count must be an integer between 1 and the maximum', { count, max: SEQUENCE_RESERVE_MAX });
+  }
+  const last = await evalSequenceScript(client, SEQUENCE_RESERVE_SCRIPT, name, count);
+  return last === null ? null : { first: last - count + 1, last };
+};
+
+/**
+ * Raise the counter to floor, creating it when it does not exist. Never lowers it.
+ * @returns the resulting value, max(counter, floor)
+ */
+export const redisSequenceRaiseTo = async (name: string, floor: number, client = getClientBase()): Promise<number> => {
+  assertSequenceName(name);
+  assertSequenceInteger(floor, 'floor');
+  return await evalSequenceScript(client, SEQUENCE_RAISE_TO_SCRIPT, name, floor) as number;
+};
+// endregion - sequence
