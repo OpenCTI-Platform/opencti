@@ -1499,6 +1499,25 @@ const DataTableToolBar = ({
         </Combobox>
       );
     }
+    // Several free values (Threat-Actor goals): one chip per value
+    if (attribute.multiple && attribute.type === 'string') {
+      return (
+        <Combobox<string>
+          multiple
+          options={[]}
+          allowCustomValue
+          createValueFromInput={(input) => input}
+          value={(actionsInputs[i]?.values ?? []).filter((value): value is string => typeof value === 'string')}
+          onValueChange={(next) => updateActionInput(i, (actionInput) => ({ ...actionInput, values: next }))}
+        >
+          <ComboboxLabel>{t_i18n('Values')}</ComboboxLabel>
+          <ComboboxField>
+            <ComboboxChips aria-label={t_i18n('Values')} />
+            <ComboboxInput placeholder={t_i18n('Type and press Enter to add items')} />
+          </ComboboxField>
+        </Combobox>
+      );
+    }
     if (attribute.format === 'text') {
       return (
         <Textarea

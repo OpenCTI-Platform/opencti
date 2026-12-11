@@ -151,6 +151,28 @@ describe('DataTableToolBar', () => {
     expect(screen.getByRole('textbox', { name: 'Values' }).tagName).toBe('TEXTAREA');
   });
 
+  it('sends each value of an attribute holding several free values', async () => {
+    mocks.fetchQuery.mockImplementation((_query, variables) => ({
+      toPromise: () => Promise.resolve(variables?.entityTypes ? {
+        editableAttributes: [{ name: 'goals', label: 'Goals', type: 'string', format: 'short', multiple: true, vocabularyCategory: null, operations: ['add', 'replace', 'remove'] }],
+      } : {}),
+    }));
+    const { user } = testRender(toolbar(), { userContext });
+
+    fireEvent.click(toolbarButton('update'));
+    await user.click(screen.getByRole('combobox', { name: /Action type/ }));
+    await user.click(screen.getByRole('option', { name: 'Add' }));
+    await user.click(screen.getByRole('combobox', { name: /Field/ }));
+    await user.click(await screen.findByRole('option', { name: 'Goals' }));
+    await user.type(screen.getByRole('combobox', { name: /Values/ }), 'espionage{Enter}profit{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Update' }));
+
+    expect(lastTask()).toMatchObject({
+      display: true,
+      actions: [{ type: 'ADD', context: { field: 'goals', values: ['espionage', 'profit'] } }],
+    });
+  });
+
   it('keeps the chosen field on an operation change only while the field is offered for it', async () => {
     mocks.fetchQuery.mockImplementation((_query, variables) => ({
       toPromise: () => Promise.resolve(variables?.entityTypes ? {
