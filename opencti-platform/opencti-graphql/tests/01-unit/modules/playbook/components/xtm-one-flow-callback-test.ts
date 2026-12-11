@@ -46,7 +46,13 @@ vi.mock('../../../../../src/modules/playbook/components/ai-agent-component', () 
 // ── Imports (after mocks) ───────────────────────────────────────────────
 
 import { SignJWT } from 'jose';
-import { flowCallbackBundles, handleFlowCallback, mintFlowCallbackToken, XTM_ONE_FLOW_ERROR_FIELD } from '../../../../../src/modules/playbook/components/xtm-one-flow-callback';
+import {
+  flowCallbackBundles,
+  handleFlowCallback,
+  mintFlowCallbackToken,
+  postXtmOneFlowCallback,
+  XTM_ONE_FLOW_ERROR_FIELD,
+} from '../../../../../src/modules/playbook/components/xtm-one-flow-callback';
 import { resumePlaybookStep } from '../../../../../src/manager/playbookManager/playbookManager';
 import type { StixBundle } from '../../../../../src/types/stix-2-1-common';
 
@@ -144,5 +150,32 @@ describe('XTM One flow callback', () => {
 
     expect(previousBundle).toEqual(GIVEN);
     expect(bundle).toEqual({ ...GIVEN, [XTM_ONE_FLOW_ERROR_FIELD]: reason });
+  });
+
+  it.each([
+    ['a body that is not one', undefined, 400],
+    ['a valid token', 'mint', 202],
+  ])('answers the HTTP route with %s', async (_case, token, expected) => {
+    const body = token === 'mint'
+      ? { token: await mintFlowCallbackToken(CONTEXT), status: 'completed', output: FLOW_OUTPUT, document: GIVEN }
+      : undefined;
+    const end = vi.fn();
+    const status = vi.fn(() => ({ end }));
+
+    await postXtmOneFlowCallback({ body }, { status });
+
+    expect(status).toHaveBeenCalledWith(expected);
+    expect(end).toHaveBeenCalled();
+  });
+
+  it('logs and drops a result whose playbook is gone, or that fails to resume', async () => {
+    vi.mocked(resumePlaybookStep).mockResolvedValueOnce(false);
+    expect(await handleFlowCallback({ token: await mintFlowCallbackToken(CONTEXT), status: 'failed', document: GIVEN })).toBe(202);
+    vi.mocked(resumePlaybookStep).mockRejectedValueOnce(new Error('boom'));
+    expect(await handleFlowCallback({ token: await mintFlowCallbackToken(CONTEXT), status: 'failed', document: GIVEN })).toBe(202);
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(resumePlaybookStep).toHaveBeenCalledTimes(2);
   });
 });
