@@ -5,7 +5,8 @@ import { STIX_EXT_OCTI } from '../../types/stix-2-1-extensions';
 import { EditOperation } from '../../generated/graphql';
 import { customFieldValues } from '../../schema/attribute-definition';
 import type { BasicStoreEntityCustomFieldDefinition, CustomFieldType, CustomFieldValue } from './custom-field-types';
-import { extractCustomFieldValueFromAddInputValue } from './custom-field-validator';
+import { extractCustomFieldValueFromAddInputValue, isCustomFieldValueKeptByRemove } from './custom-field-validator';
+import { getCustomFieldValueField } from './custom-field-cache';
 
 export interface CustomFieldPlaybookAction {
   op: 'add' | 'replace' | 'remove';
@@ -30,7 +31,7 @@ const isEmptyCustomFieldValue = (value: unknown) => value === undefined || value
 
 // Value of the custom field once the action is applied on its current value.
 // A multi_select works as a multiple attribute (add / replace / remove options, remove without value clears it),
-// any other type as a single one (add and replace set the value, remove clears it).
+// any other type as a single one (add and replace set the value, remove clears it, only if it holds the given value when one is given).
 export const computeCustomFieldActionValue = (
   definition: BasicStoreEntityCustomFieldDefinition,
   action: CustomFieldPlaybookAction,
@@ -43,7 +44,12 @@ export const computeCustomFieldActionValue = (
     if (action.op === EditOperation.Replace) return R.uniq(values);
     return values.length > 0 ? currentValues.filter((v) => !values.includes(v)) : [];
   }
-  return action.op === EditOperation.Remove ? undefined : values[0];
+  if (action.op !== EditOperation.Remove) return values[0];
+  // A remove clears the field without a value, else only if it holds the given value
+  if (values.length === 0) return undefined;
+  const removed = { field_id: definition.id, field_name: definition.name, [getCustomFieldValueField(definition.field_type)]: values[0] };
+  const current = { field_id: definition.id, field_name: definition.name, [getCustomFieldValueField(definition.field_type)]: currentValue };
+  return isCustomFieldValueKeptByRemove(removed, current) ? currentValue : undefined;
 };
 
 // Upsert operation of an action, applied on the stored value (not on the bundle snapshot, which may be stale):
@@ -63,7 +69,9 @@ const buildCustomFieldActionUpsertOperation = (
       return values.length > 0 ? { key: customFieldValues.name, value: [{ ...identity, select_values: values }], operation: EditOperation.Remove } : clear;
     }
   } else if (action.op === EditOperation.Remove) {
-    return clear;
+    // A single value field is only cleared if it holds the given value
+    if (values.length === 0) return clear;
+    return { key: customFieldValues.name, value: [{ ...identity, [getCustomFieldValueField(definition.field_type)]: values[0] }], operation: EditOperation.Remove };
   }
   if (values.length === 0) {
     return clear;

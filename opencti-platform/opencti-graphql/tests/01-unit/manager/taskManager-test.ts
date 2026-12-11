@@ -301,6 +301,19 @@ describe('baseOperationBuilder', () => {
     ]);
   });
 
+  // The server clears a single-value field on remove only if it holds the given value: the value must reach it
+  it('should keep the value of a REMOVE on a single-value field', () => {
+    const operations = [
+      { type: 'REMOVE', context: { field: 'severity', type: 'ATTRIBUTE', values: ['low'] } },
+      { type: 'REMOVE', context: { field: 'x_opencti_cf_score', type: 'ATTRIBUTE', values: ['42'] } },
+    ];
+
+    expect(baseOperationBuilder('KNOWLEDGE_CHANGE', operations, baseElement, customFieldDefinitions).opencti_field_patch).toEqual([
+      { key: 'severity', value: ['low'], operation: 'remove' },
+      { key: 'custom_field_values', value: [{ field_name: 'x_opencti_cf_score', int_value: 42 }], operation: 'remove' },
+    ]);
+  });
+
   it('should skip a custom field not carried by the element type', () => {
     const operations = [{ type: 'REMOVE', context: { field: 'x_opencti_cf_note', type: 'ATTRIBUTE', values: [] } }];
 

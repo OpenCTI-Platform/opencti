@@ -10,7 +10,8 @@ import { hasSameSourceAlreadyUpdateThisScore, INDICATOR_DEFAULT_SCORE } from '..
 import { creators as creatorsAttribute, customFieldValues, iAttributes, xOpenctiStixIds } from '../schema/attribute-definition';
 import { generateStandardId } from '../schema/identifier';
 import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
-import { isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
+import { isMultipleAttribute, isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
+import { foldSingleValueOperations, singleValueType } from './single-value';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
 import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
 import { ENTITY_TYPE_CONTAINER_OBSERVED_DATA } from '../schema/stixDomainObject';
@@ -21,6 +22,7 @@ import { FunctionalError } from '../config/errors';
 import { getDraftContext } from './draftContext';
 import { getDraftFilePrefix } from '../database/draft-utils';
 import { pushAll } from './arrayUtil';
+import { isCustomFieldValueKeptByRemove } from '../modules/customField/custom-field-validator';
 import { dateForEndAttributes, dateForLimitsAttributes, dateForStartAttributes } from '../schema/fieldDataAdapter';
 
 const ALIGN_OLDEST = 'oldest';
@@ -465,7 +467,7 @@ export const mergeUpsertInput = (elementCurrentValue, upsertValue, updatePatchIn
 };
 
 // Custom field values have no id: their upsert operations are scoped to the fields they carry (field_id).
-// replace sets a field to exactly the given value, remove clears it (or only the given multi_select options),
+// replace sets a field to exactly the given value, remove clears it (or only the given multi_select options, or only if it holds the given value),
 // add merges it (multi_select options united).
 // The bundle values of the other fields are upserted as usual, then the whole array is replaced.
 export const mergeCustomFieldValuesUpsert = (elementCurrentValue, updatePatchInput, upsertOperations) => {
@@ -483,15 +485,16 @@ export const mergeCustomFieldValuesUpsert = (elementCurrentValue, updatePatchInp
     for (let j = 0; j < entries.length; j += 1) {
       const entry = entries[j];
       operatedFieldIds.add(entry.field_id);
+      const existing = valuesByFieldId.get(entry.field_id);
       if (operation === 'remove') {
-        // A remove carrying select_values only removes these options of the multi_select
-        const existing = valuesByFieldId.get(entry.field_id);
+        // A remove carrying select_values only removes these options of the multi_select,
+        // one carrying the value of a single-value field leaves another value as is
         const remainingOptions = Array.isArray(entry.select_values) && entry.select_values.length > 0 && Array.isArray(existing?.select_values)
           ? existing.select_values.filter((option) => !entry.select_values.includes(option))
           : [];
         if (remainingOptions.length > 0) {
           valuesByFieldId.set(entry.field_id, { ...existing, select_values: remainingOptions });
-        } else {
+        } else if (!isCustomFieldValueKeptByRemove(entry, existing)) {
           valuesByFieldId.delete(entry.field_id);
         }
       } else if (operation === 'replace') {
@@ -545,7 +548,12 @@ export const mergeUpsertInputs = (resolvedElement, updatePatch, updatePatchInput
       continue;
     }
     let finalUpsertOperation;
-    if (upsertOperationValues.length > 1) {
+    if (upsertOperationValues.length > 1 && resolvedElement.entity_type && !isMultipleAttribute(resolvedElement.entity_type, upsertOperationKey)
+      && !isObjectAttribute(upsertOperationKey)) {
+      // A single value: the operations are folded on it as the write does, the result is a replace (a remove depends on the value it holds)
+      const folded = foldSingleValueOperations(singleValueType(upsertOperationKey), elementCurrentValue, upsertOperationValues);
+      finalUpsertOperation = { key: upsertOperationKey, operation: UPDATE_OPERATION_REPLACE, value: folded === undefined ? [] : [folded] };
+    } else if (upsertOperationValues.length > 1) {
       finalUpsertOperation = mergeUpsertOperations(upsertOperationKey, elementCurrentValue, upsertOperationValues);
     } else {
       finalUpsertOperation = upsertOperationValues[0];

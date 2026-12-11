@@ -25,10 +25,12 @@ describe('buildCustomFieldTaskInputs', () => {
     ]);
   });
 
-  it('clears a field on remove, or on replace without value', () => {
+  it('clears a field on remove (only if it holds the given value), or on replace without value', () => {
     const clear = [{ key: 'custom_field_values', operation: 'remove', value: [{ field_name: 'x_opencti_cf_score' }] }];
     expect(buildCustomFieldTaskInputs(INTEGER, 'REMOVE', [])).toEqual(clear);
-    expect(buildCustomFieldTaskInputs(INTEGER, 'REMOVE', ['42'])).toEqual(clear);
+    expect(buildCustomFieldTaskInputs(INTEGER, 'REMOVE', ['42'])).toEqual([
+      { key: 'custom_field_values', operation: 'remove', value: [{ field_name: 'x_opencti_cf_score', int_value: 42 }] },
+    ]);
     expect(buildCustomFieldTaskInputs(INTEGER, 'REPLACE', [])).toEqual(clear);
     expect(buildCustomFieldTaskInputs(INTEGER, 'ADD', [])).toEqual([]);
   });

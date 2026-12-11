@@ -4,6 +4,7 @@ import {
   extractStringifiedCustomFieldValueFromStoreEntity,
   fillCustomFieldsDefaultValues,
   foldCustomFieldValuesInputs,
+  isCustomFieldPartialRemove,
   getCustomFieldDefaultValueFromEntitySettings,
   mergeCustomFieldValues,
   normalizeCustomFieldValues,
@@ -997,6 +998,23 @@ describe('foldCustomFieldValuesInputs', () => {
       .toEqual([SCORE, { ...SECTORS, select_values: ['b'] }]);
     expect(foldCustomFieldValuesInputs(current, [input(EditOperation.Remove, [{ field_id: 'cf-sectors', select_values: ['a', 'b'] }])]))
       .toEqual([SCORE]);
+  });
+
+  it('clears a single value field on remove of a value only if it holds it', () => {
+    expect(foldCustomFieldValuesInputs(current, [input(EditOperation.Remove, [{ field_id: 'cf-score', int_value: 1 }])])).toEqual([SECTORS]);
+    expect(foldCustomFieldValuesInputs(current, [input(EditOperation.Remove, [{ field_id: 'cf-score', int_value: '1' }])])).toEqual([SECTORS]);
+    expect(foldCustomFieldValuesInputs(current, [input(EditOperation.Remove, [{ field_id: 'cf-score', int_value: 2 }])])).toEqual(current);
+  });
+
+  it('compares numeric values numerically on a remove', () => {
+    const withFloat = [{ field_id: 'cf-ratio', field_name: 'x_opencti_cf_ratio', float_value: 1.5 }];
+    expect(foldCustomFieldValuesInputs(withFloat, [input(EditOperation.Remove, [{ field_id: 'cf-ratio', field_name: 'x_opencti_cf_ratio', float_value: '1.50' }])])).toEqual([]);
+    expect(foldCustomFieldValuesInputs([{ field_id: 'cf-score', field_name: 'x_opencti_cf_score', int_value: 55 }], [input(EditOperation.Remove, [{ field_id: 'cf-score', field_name: 'x_opencti_cf_score', int_value: '055' }])])).toEqual([]);
+  });
+
+  it('folds a remove carrying a value, as it depends on the current values', () => {
+    expect(isCustomFieldPartialRemove(input(EditOperation.Remove, [{ field_id: 'cf-score', int_value: 2 }]))).toBe(true);
+    expect(isCustomFieldPartialRemove(input(EditOperation.Remove, [{ field_id: 'cf-score' }]))).toBe(false);
   });
 
   it('unites the options on add and sets a single value field', () => {

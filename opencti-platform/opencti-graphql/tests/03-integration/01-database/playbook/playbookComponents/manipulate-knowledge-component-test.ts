@@ -681,6 +681,64 @@ describe('PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT', () => {
     });
   });
 
+  // Same rule as the server: cleared without a value, else only if it holds one of the given values
+  describe('remove on a single-value attribute', () => {
+    const INCIDENT_ID = 'incident--09bd862a-f030-55f2-920a-900c4913d9ac';
+    const severityRemove = (values: string[], severity?: string) => PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.executor(testExecutor({
+      mainId: INCIDENT_ID,
+      bundleObjects: [testBundleObject<StixDomainObject>({ id: INCIDENT_ID, type: ENTITY_TYPE_INCIDENT, ...(severity ? { severity } : {}) })],
+      configuration: {
+        applyToElements: 'only-main',
+        actions: [{ op: 'remove' as const, attribute: 'severity', value: values.map((v) => ({ label: v, value: v, patch_value: v })) }],
+      },
+    }));
+    const severityOf = (result: Awaited<ReturnType<typeof severityRemove>>) => Object.entries(result.bundle.objects[0]).find(([key]) => key === 'severity')?.[1];
+    const upsertOperationOf = (result: Awaited<ReturnType<typeof severityRemove>>) => result.bundle.objects[0].extensions[STIX_EXT_OCTI].opencti_upsert_operations?.[0];
+
+    it('should clear the field holding the removed value', async () => {
+      const result = await severityRemove(['high'], 'high');
+      expect(result.output_port).toBe('out');
+      expect(severityOf(result)).toBeUndefined();
+      expect(upsertOperationOf(result)).toMatchObject({ key: 'severity', operation: 'remove', value: ['high'] });
+    });
+
+    it('should clear the field on a remove without value', async () => {
+      const result = await severityRemove([], 'high');
+      expect(result.output_port).toBe('out');
+      expect(severityOf(result)).toBeUndefined();
+      expect(upsertOperationOf(result)).toMatchObject({ key: 'severity', operation: 'remove', value: [] });
+    });
+
+    it('should keep the field holding another value, the server applying the same rule', async () => {
+      const result = await severityRemove(['low'], 'high');
+      expect(result.output_port).toBe('unmodified');
+      expect(severityOf(result)).toBe('high');
+      expect(upsertOperationOf(result)).toMatchObject({ key: 'severity', operation: 'remove', value: ['low'] });
+    });
+
+    it('should not fail when the field is absent from the element', async () => {
+      const result = await severityRemove(['low']);
+      expect(result.output_port).toBe('unmodified');
+      expect(severityOf(result)).toBeUndefined();
+    });
+
+    it('should remove a value set by a preceding action of the same component', async () => {
+      const toValue = (v: string) => [{ label: v, value: v, patch_value: v }];
+      const result = await PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT.executor(testExecutor({
+        mainId: INCIDENT_ID,
+        bundleObjects: [testBundleObject<StixDomainObject>({ id: INCIDENT_ID, type: ENTITY_TYPE_INCIDENT, ...{ severity: 'high' } })],
+        configuration: {
+          applyToElements: 'only-main',
+          actions: [
+            { op: 'replace' as const, attribute: 'severity', value: toValue('low') },
+            { op: 'remove' as const, attribute: 'severity', value: toValue('low') },
+          ],
+        },
+      }));
+      expect(severityOf(result)).toBeUndefined();
+    });
+  });
+
   describe('report_types', () => {
     const REPORT_ID = 'report--09bd862a-f030-55f2-920a-900c4913d9ab';
     const reportTypesAction = (op: 'add' | 'replace' | 'remove', values: string[]) => ({

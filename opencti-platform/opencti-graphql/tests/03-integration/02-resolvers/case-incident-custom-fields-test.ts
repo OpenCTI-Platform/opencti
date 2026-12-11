@@ -175,6 +175,24 @@ describe('Custom fields wired on Case-Incident', () => {
     expect(patchResult.errors).toBeDefined();
   });
 
+  // A remove carrying a value clears a single-value custom field only if it holds that value, as for the attributes
+  it('should clear a single-value custom field on remove only if it holds the given value', async () => {
+    const removeValue = (intValue: number | string) => queryAsAdmin({
+      query: CASE_INCIDENT_FIELD_PATCH_QUERY,
+      variables: {
+        id: caseIncidentId,
+        input: { key: 'custom_field_values', operation: 'remove', value: [{ field_name: customFieldName, int_value: intValue }] },
+      },
+    });
+    const kept = await removeValue(12);
+    expect(kept.errors).toBeUndefined();
+    expect(kept.data?.stixDomainObjectEdit.fieldPatch.customFieldValues).toHaveLength(1);
+    expect(kept.data?.stixDomainObjectEdit.fieldPatch.customFieldValues[0].int_value).toEqual(55);
+    const cleared = await removeValue('55');
+    expect(cleared.errors).toBeUndefined();
+    expect(cleared.data?.stixDomainObjectEdit.fieldPatch.customFieldValues ?? []).toHaveLength(0);
+  });
+
   it('should cleanup the Case-Incident and the custom field definition', async () => {
     const deleteCaseResult = await queryAsAdmin({ query: CASE_INCIDENT_DELETE_QUERY, variables: { id: caseIncidentId } });
     expect(deleteCaseResult.errors).toBeUndefined();
