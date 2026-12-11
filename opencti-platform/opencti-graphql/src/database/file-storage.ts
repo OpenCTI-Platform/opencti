@@ -101,6 +101,33 @@ interface S3FileObject {
 }
 
 /**
+ * Draft files are stored under "draft/<draft id>/", the path rules apply on the path behind this prefix.
+ */
+const removeDraftFilePrefix = (filePath: string) => filePath.replace(/^(draft\/[^/]+\/)+/, '');
+
+/**
+ * Path based restrictions of the storage, shared by the requested path and the document actually resolved.
+ * The document lookup ignores case and accents, so the rules must be checked again on the resolved document id.
+ * @param resolved set once the document is found: a global workbench (import/pending without entity) can only be told after the lookup.
+ */
+export const isFileAccessRestricted = (user: AuthUser, filePath: string, resolved?: { hasEntity: boolean }) => {
+  const path = removeDraftFilePrefix(filePath);
+  if (path.startsWith(`${SUPPORT_STORAGE_PATH}/`) && !isUserHasCapability(user, SETTINGS_SUPPORT)) {
+    return true;
+  }
+  const isKnowledgeRoot = [IMPORT_STORAGE_PATH, EMBEDDED_STORAGE_PATH, EXPORT_STORAGE_PATH, FROM_TEMPLATE_STORAGE_PATH]
+    .some((root) => path.startsWith(`${root}/`));
+  if (isKnowledgeRoot && !isUserHasCapability(user, KNOWLEDGE)) {
+    return true;
+  }
+  const isGlobalImport = path.startsWith(`${IMPORT_STORAGE_PATH}/global/`);
+  const isGlobalWorkbench = !!resolved && !resolved.hasEntity && path.startsWith(`${IMPORT_STORAGE_PATH}/pending/`);
+  // A capability granted only inside a draft must not open files outside of it, like GraphQL
+  const baseCapabilitiesUser = { ...user, draft_context: undefined } as AuthUser;
+  return (isGlobalImport || isGlobalWorkbench) && !isUserHasCapability(baseCapabilitiesUser, KNOWLEDGE_KNASKIMPORT);
+};
+
+/**
  * Get file metadata from database, or else from S3.
  */
 export const loadFile = async (
@@ -113,26 +140,8 @@ export const loadFile = async (
     if (!fileS3Path) {
       throw FunctionalError('File path not specified');
     }
-    // 01. Check if user as enough capability to get support packages
-    if (fileS3Path.startsWith(SUPPORT_STORAGE_PATH) && !isUserHasCapability(user, SETTINGS_SUPPORT)) {
-      if (opts.dontThrow) {
-        return undefined;
-      }
-      throw FunctionalError('File not found or restricted', { filename: fileS3Path });
-    }
-    // 01.1. Check if user as enough capability to load import / export / template knowledge files
-    if ((fileS3Path.startsWith(IMPORT_STORAGE_PATH)
-      || fileS3Path.startsWith(EMBEDDED_STORAGE_PATH)
-      || fileS3Path.startsWith(EXPORT_STORAGE_PATH)
-      || fileS3Path.startsWith(FROM_TEMPLATE_STORAGE_PATH))
-    && !isUserHasCapability(user, KNOWLEDGE)) {
-      if (opts.dontThrow) {
-        return undefined;
-      }
-      throw FunctionalError('File not found or restricted', { filename: fileS3Path });
-    }
-    // 01.2. Check if user as enough capability to load import/global files
-    if (fileS3Path.startsWith(`${IMPORT_STORAGE_PATH}/global`) && !isUserHasCapability(user, KNOWLEDGE_KNASKIMPORT)) {
+    // 01. Check the path rules (support packages, knowledge files, global imports) on the requested path
+    if (isFileAccessRestricted(user, fileS3Path)) {
       if (opts.dontThrow) {
         return undefined;
       }
@@ -141,6 +150,13 @@ export const loadFile = async (
     // 02. Check if the referenced document is accessible
     const document = await documentFindById(context, user, fileS3Path, { ignoreDuplicates: true });
     if (!document) {
+      if (opts.dontThrow) {
+        return undefined;
+      }
+      throw FunctionalError('File not found or restricted', { filename: fileS3Path });
+    }
+    // 02.1. The lookup ignores case and accents: apply the path rules again on the document actually found
+    if (isFileAccessRestricted(user, document.internal_id, { hasEntity: !!document.metaData?.entity_id })) {
       if (opts.dontThrow) {
         return undefined;
       }
