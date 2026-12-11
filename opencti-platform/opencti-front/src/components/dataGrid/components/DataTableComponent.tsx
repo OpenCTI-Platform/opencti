@@ -29,7 +29,6 @@ import {
 } from '../dataTableColumnsConfig';
 import useDataTableViewsController from '../views/useDataTableViewsController';
 import { getViewUrlParam, type ViewState } from '../views/dataTableViewState';
-import { readViewsStorage } from '../views/dataTableViewStorage';
 import DataTableViewTabs from '../views/DataTableViewTabs';
 import DataTableViewDialogs from '../views/DataTableViewDialogs';
 
@@ -38,6 +37,7 @@ type DataTableComponentProps = Pick<DataTableProps,
   | 'availableColumns'
   | 'columnsScopeLabel'
   | 'viewsSource'
+  | 'openView'
   | 'settingsMessagesBannerHeight'
   | 'filtersComponent'
   | 'hideHeaders'
@@ -76,6 +76,7 @@ const DataTableComponent = ({
   availableColumns,
   columnsScopeLabel,
   viewsSource,
+  openView,
   resolvePath,
   storageKey,
   initialValues,
@@ -156,17 +157,16 @@ const DataTableComponent = ({
   const currentConfig = useRef<ListColumnConfig[] | undefined>(undefined);
   // The columns kept by the browser are for the first display only (see resolveStoredColumnsConfig)
   const isFirstDisplay = useRef(true);
-  // Columns of the view to show the first time, kept by the browser (the view then applies its own when it is another one).
-  const [viewsInitialColumns] = useState(() => {
-    if (!viewsSource) return undefined;
-    const stored = readViewsStorage(storageKey);
-    return stored.workingViewId === viewsSource.initialViewId ? stored.workingColumns : undefined;
-  });
 
   const getDefaultPercentWidth = (key: string) => {
     const column = columnsCatalog[key] ?? {};
     return column.percentWidth ?? defaultColumnsMap.get(key)?.percentWidth ?? metricsColumns[key]?.percentWidth ?? (isViewsEnabled ? 10 : undefined);
   };
+
+  // The configuration kept before the views existed is only read until the list has used them once (see the engine).
+  const getLegacyColumns = () => (openView && openView.stored.workingViewId !== undefined
+    ? undefined
+    : legacyListColumnConfig(localStorageColumns, defaultColumnIds));
 
   const buildColumns = (withStoredConfig = true): DataTableColumns => {
     const extendedColumnsMap = new Map(defaultColumnsMap);
@@ -178,7 +178,7 @@ const DataTableComponent = ({
       ? resolveStoredColumnsConfig({
           current: currentConfig.current,
           isFirstDisplay: isFirstDisplay.current,
-          getFirstDisplay: () => viewsInitialColumns ?? legacyListColumnConfig(localStorageColumns, defaultColumnIds),
+          getFirstDisplay: () => openView?.columns ?? getLegacyColumns(),
         })
       : undefined;
     // An attribute that no longer exists (e.g. a deleted custom field) is ignored,
@@ -222,11 +222,11 @@ const DataTableComponent = ({
   const defaultConfig = useMemo(() => toListColumnConfig(buildColumns(false)), [dataColumns, availableColumns]);
   const isColumnsCustomized = !isSameListColumnConfig(toListColumnConfig(columns), defaultConfig);
 
-  // The columns of the working copy are kept by the browser, so that the list shows them again when it is displayed again.
-  const persistColumnsRef = useRef<(config?: ListColumnConfig[]) => void>(undefined);
+  // The columns displayed are the reference when they are rebuilt. Without views, the browser keeps them, as before the views existed
+  // (with views, the engine keeps the columns of the working copy: see useDataTableViewsEngine).
   useEffect(() => {
-    const config = toListColumnConfig(columns);
-    currentConfig.current = config;
+    currentConfig.current = toListColumnConfig(columns);
+    if (viewsSource) return;
     setLocalStorageColumns((curr) => {
       return columns.reduce((acc, c) => {
         acc[c.id] = {
@@ -238,7 +238,6 @@ const DataTableComponent = ({
         return acc;
       }, {} as LocalStorageColumns);
     });
-    persistColumnsRef.current?.(isSameListColumnConfig(config, defaultConfig) ? undefined : config);
   }, [columns]);
 
   const getColumnsConfig = (selection: { id: string; visible: boolean; percentWidth?: number }[]): ListColumnConfig[] => selection
@@ -297,6 +296,7 @@ const DataTableComponent = ({
   const viewsController = useDataTableViewsController({
     storageKey,
     source: viewsSource,
+    openView,
     defaults: viewsDefaults,
     working,
     applyWorking,
@@ -312,7 +312,6 @@ const DataTableComponent = ({
     isSortable: (columnId) => !!columnsCatalog[columnId]?.isSortable,
     listLabel: columnsScopeLabel,
   });
-  persistColumnsRef.current = viewsSource ? viewsController.persistColumns : undefined;
 
   const startsWithAction = useMemo(() => columns.at(0)?.id === 'select', [columns]);
   const startsWithIcon = useMemo(() => {

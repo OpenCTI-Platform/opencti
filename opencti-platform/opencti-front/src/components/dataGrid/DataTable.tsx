@@ -20,8 +20,7 @@ import { useGetCurrentUserAccessRight } from '../../utils/authorizedMembers';
 import useDataTableViewsEnabled from './useDataTableViewsEnabled';
 import useDataTableAvailableColumns from './useDataTableAvailableColumns';
 import useDataTableViewsSource from './views/useDataTableViewsSource';
-import { getStateToShow } from './views/useDataTableViewsEngine';
-import { readViewsStorage } from './views/dataTableViewStorage';
+import useDataTableOpenView from './views/useDataTableOpenView';
 import { DataTableLinesPlaceholder } from './components/DataTableLine';
 import { UserContext } from '../../utils/hooks/useAuth';
 import { useFormatter } from '../i18n';
@@ -311,17 +310,12 @@ const DataTable = (props: OCTIDataTableProps) => {
   const isViewsFeatureEnabled = useDataTableViewsEnabled();
   const { source: viewsSource, isWaiting: isWaitingForViews } = useDataTableViewsSource(props.storageKey, isEntityList && isViewsFeatureEnabled);
   const hasViews = isEntityList && isViewsFeatureEnabled;
+  // The view the list opens with, worked out once (the browser storage is read once, not on every render).
+  const openView = useDataTableOpenView(props.storageKey, hasViews ? viewsSource : undefined, isWaitingForViews, { defaultColumnIds: Object.keys(props.dataColumns) });
   // The list only shows its columns once it knows them: before the attributes of its type are known, it would drop
   // the added ones, and save that. The default columns need nothing: the list is displayed at once, as without the feature.
-  let columnsToShow: { id: string }[] | undefined;
-  // Only read (a parse of the browser storage) while the attributes load: it is only used to know whether to wait for them
-  if (hasViews && !isWaitingForViews && isLoading) {
-    const stored = readViewsStorage(props.storageKey);
-    columnsToShow = stored.workingViewId === viewsSource.initialViewId
-      ? stored.workingColumns
-      : getStateToShow(viewsSource.initialViewId, stored.drafts, viewsSource.views, { defaultColumnIds: Object.keys(props.dataColumns) }).columns;
-  }
-  if (isWaitingForViews || (isLoading && columnsToShow?.some(({ id }) => !props.dataColumns[id]))) {
+  const isWaitingForColumns = isLoading && !!openView?.columns?.some(({ id }) => !props.dataColumns[id]);
+  if (isWaitingForViews || isWaitingForColumns) {
     return <DataTableLinesPlaceholder />;
   }
 
@@ -333,6 +327,7 @@ const DataTable = (props: OCTIDataTableProps) => {
         availableColumns={availableColumns}
         columnsScopeLabel={isEntityList ? t_i18n(`entity_${listEntityType}`) : undefined}
         viewsSource={hasViews ? viewsSource : undefined}
+        openView={openView}
         availableFilterKeys={availableFilterKeys}
         dataQueryArgs={{ ...dataQueryArgs }}
         useLineData={useLineData(lineFragment)}

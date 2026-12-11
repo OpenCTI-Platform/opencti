@@ -11,6 +11,7 @@ import { NumberOfElements, PaginationLocalStorage, UseLocalStorageHelpers } from
 import { FilterGroup } from '../../utils/filters/filtersHelpers-types';
 import { FilterSearchContext } from '../../utils/filters/filtersUtils';
 import type { DataTableViewsController, DataTableViewsSource } from './views/useDataTableViewsController';
+import type { OpenView } from './views/dataTableOpenView';
 
 export type LocalStorageColumn = { percentWidth: number; visible?: boolean; index?: number };
 export type LocalStorageColumns = Record<string, LocalStorageColumn>;
@@ -120,6 +121,8 @@ export interface DataTableProps {
   columnsScopeLabel?: string;
   /** The views the list can show, loaded by the table: without it, the list has no views. */
   viewsSource?: DataTableViewsSource;
+  /** The view the list opens with, worked out once by the table when it has views. */
+  openView?: OpenView;
   resolvePath: (data: any) => any;
   storageKey: string;
   initialValues: LocalStorage;
