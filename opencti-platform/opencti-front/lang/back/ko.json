@@ -1127,6 +1127,8 @@
   "SHA3-512": "SHA3-512",
   "Shared with": "공유됨",
   "Short description": "간략한 설명",
+  "Short ID": "짧은 ID",
+  "Short ID sequence": "짧은 ID 시퀀스",
   "Show submenu icons": "서브메뉴 아이콘 표시",
   "Sightings of observables via observed data": "관측 데이터를 통한 관측 가능 항목 발견",
   "Sightings propagation from indicator": "인디케이터를 통한 관측값 전파",

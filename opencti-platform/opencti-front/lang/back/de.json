@@ -1127,6 +1127,8 @@
   "SHA3-512": "SHA3-512",
   "Shared with": "Freigegeben für",
   "Short description": "Kurzbeschreibung",
+  "Short ID": "Kurz-ID",
+  "Short ID sequence": "Kurz-ID-Sequenz",
   "Show submenu icons": "Symbole für Untermenüs anzeigen",
   "Sightings of observables via observed data": "Sichtungen von Observablen über beobachtete Daten",
   "Sightings propagation from indicator": "Fortpflanzung von Beobachtungen über einen Indikator",

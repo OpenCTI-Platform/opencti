@@ -1127,6 +1127,8 @@
   "SHA3-512": "SHA3-512",
   "Shared with": "と共有",
   "Short description": "概要",
+  "Short ID": "短縮ID",
+  "Short ID sequence": "短縮IDの連番",
   "Show submenu icons": "サブメニューアイコンを表示する",
   "Sightings of observables via observed data": "観測データを介した観測可能性の目撃",
   "Sightings propagation from indicator": "指標からの目撃伝播",

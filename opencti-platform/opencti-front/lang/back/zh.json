@@ -1127,6 +1127,8 @@
   "SHA3-512": "SHA3-512",
   "Shared with": "共享对象",
   "Short description": "简要描述",
+  "Short ID": "短 ID",
+  "Short ID sequence": "短 ID 序号",
   "Show submenu icons": "显示子菜单图标",
   "Sightings of observables via observed data": "通过观察数据看到可观察数据",
   "Sightings propagation from indicator": "从指标传播观察结果",

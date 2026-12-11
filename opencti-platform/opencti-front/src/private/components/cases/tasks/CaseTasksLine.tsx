@@ -13,7 +13,7 @@ import { NorthEastOutlined } from '@mui/icons-material';
 import { Link } from 'react-router';
 import { ListItemButton } from '@mui/material';
 import ItemIcon from '../../../../components/ItemIcon';
-import { tasksDataColumns } from './tasksDataColumns';
+import { useTasksDataColumns } from './tasksDataColumns';
 import { useFormatter } from '../../../../components/i18n';
 import { CaseTasksLine_data$key } from './__generated__/CaseTasksLine_data.graphql';
 import TaskPopover from './TaskPopover';
@@ -26,7 +26,13 @@ const CaseTaskFragment = graphql`
   fragment CaseTasksLine_data on Task {
     id
     standard_id
+    entity_type
     name
+    x_opencti_short_id
+    draftVersion {
+      draft_id
+      draft_operation
+    }
     due_date
     description
     workflowEnabled
@@ -70,6 +76,7 @@ export const CaseTasksLine: FunctionComponent<CaseTasksLineProps> = ({
 }) => {
   const { fld, t_i18n } = useFormatter();
   const task = useFragment(CaseTaskFragment, node);
+  const tasksDataColumns = useTasksDataColumns();
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -132,6 +139,7 @@ export const CaseTasksLine: FunctionComponent<CaseTasksLineProps> = ({
 
 export const CaseTasksLineDummy = () => {
   const { t_i18n } = useFormatter();
+  const tasksDataColumns = useTasksDataColumns();
   return (
     <ListItem
       sx={{ paddingLeft: '15px', height: 50 }}

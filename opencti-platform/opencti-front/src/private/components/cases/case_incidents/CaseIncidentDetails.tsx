@@ -13,6 +13,7 @@ import FieldOrEmpty from '../../../../components/FieldOrEmpty';
 import Tag from '../../../../components/common/tag/Tag';
 import { Stack } from '@mui/material';
 import CustomFieldValuesDisplay from '../../common/custom_fields/CustomFieldValuesDisplay';
+import { ShortIdDetailsField } from '@components/common/short_id/ShortId';
 
 const CASE_INCIDENT_TYPE = 'Case-Incident';
 
@@ -21,6 +22,11 @@ const CaseIncidentDetailsFragment = graphql`
     id
     name
     entity_type
+    x_opencti_short_id
+    draftVersion {
+      draft_id
+      draft_operation
+    }
     description
     priority
     severity
@@ -74,6 +80,7 @@ const CaseIncidentDetails: FunctionComponent<CaseIncidentDetailsProps> = ({
     <div style={{ height: '100%' }}>
       <Card title={t_i18n('Details')}>
         <Grid container={true} spacing={2} sx={{ marginBottom: 2 }}>
+          <ShortIdDetailsField entity={data} />
           <Grid size={12}>
             <Label>
               {t_i18n('Description')}
