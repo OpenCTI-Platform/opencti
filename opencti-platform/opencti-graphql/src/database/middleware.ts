@@ -2061,47 +2061,6 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
   }
   return { key, value: finalVal, operation };
 };
-// The value of a key once all the inputs of the patch on it are applied, like the write does:
-// - refs (inputs already resolved): every input is applied on the stored refs, so the removes add up, an add only creates a missing ref,
-//   a replace by the stored refs changes nothing, a replace keeps the additions scheduled before it, and the marking inputs are first normalized like the write does
-// - attributes: every input is applied on the initial instance, so the last one that changes the value wins
-const valueAfterPatch = async (context: AuthContext, initial: Record<string, any>, key: string, inputs: EditInput[]) => {
-  if (schemaRelationsRefDefinition.getRelationRef(initial.entity_type, key)) {
-    const initialRefs: any[] = [initial[key] ?? []].flat();
-    const refId = (ref: any) => ref.internal_id;
-    const isStored = (ref: any) => initialRefs.some((stored) => refId(stored) === refId(ref));
-    let kept = initialRefs;
-    let added: any[] = [];
-    for (const input of inputs) {
-      const { operation = UPDATE_OPERATION_REPLACE, value } = input;
-      const isMarking = key === INPUT_MARKINGS;
-      const normalized = isMarking
-        ? await handleMarkingOperations(context, initial.objectMarking, value ?? [], operation)
-        : { operation, refs: value ?? [] };
-      const refs: any[] = normalized.refs;
-      if (normalized.operation === UPDATE_OPERATION_REMOVE) {
-        kept = kept.filter((ref) => !refs.some((r) => refId(r) === refId(ref)));
-      } else if (normalized.operation === UPDATE_OPERATION_ADD) {
-        added = [...added, ...refs.filter((ref) => !isStored(ref))];
-      } else if (!(refs.length === initialRefs.length && refs.every(isStored))) {
-        kept = [];
-        added = [...added, ...refs];
-      }
-    }
-    return [...kept, ...added];
-  }
-  return inputs.reduce<unknown>((value, input) => {
-    const merged = rebuildAndMergeInputFromExistingData(input, initial);
-    return R.isEmpty(merged) ? value : (merged as EditInput).value;
-  }, initial[key]);
-};
-// The value of each key with a remove once the whole patch is applied (an add or a replace of the same key can refill it)
-// The inputs must be resolved: the write drops the refs that do not exist or that the user cannot access
-const valuesAfterRemove = async (context: AuthContext, initial: Record<string, any>, inputs: EditInput[]) => {
-  const removedKeys = R.uniq(inputs.filter((input) => input.operation === UPDATE_OPERATION_REMOVE).map((input) => input.key));
-  const entries = await Promise.all(removedKeys.map(async (key) => [key, await valueAfterPatch(context, initial, key, inputs.filter((input) => input.key === key))]));
-  return Object.fromEntries(entries);
-};
 // The instance is not mutated, no need to clone it.
 // The result shares the nested values of the attributes that are not updated with the instance: do not mutate it.
 const mergeInstanceWithUpdateInputs = (instance: Record<string, any>, inputs: EditInput[]) => {
@@ -3163,6 +3122,38 @@ type UpdateAttributeMetaResolvedOpts = EventOpts & {
   workflowInternalWrite?: boolean;
   // Set by the workflow projection: the transition stands for the external references that an enforced status change asks for
   skipReferenceEnforcement?: boolean;
+  // Check the mandatory attributes of the keys that the patch removes values from, on what the write leaves
+  validateMandatoryAfterRemove?: boolean;
+};
+/**
+ * A Remove sends the values to remove, not the result: the mandatory attributes of the removed keys are checked on what the write leaves.
+ * Attributes: the updated instance. Refs: the live relations, minus the ones to delete, plus the ones to create.
+ */
+const validateMandatoryAfterRemove = async (
+  context: AuthContext,
+  user: AuthUser,
+  initial: StoreObject,
+  updatedInstance: Record<string, any>,
+  updates: EditInput[],
+  relationsToCreate: any[],
+  relationsToDelete: any[],
+) => {
+  const entityType = updatedInstance.entity_type;
+  const removedKeys = R.uniq(updates
+    .filter((input) => input.operation === UPDATE_OPERATION_REMOVE)
+    .map(({ key }) => schemaRelationsRefDefinition.convertStixNameToInputName(entityType, key) || key));
+  const entries = await Promise.all(removedKeys.map(async (key) => {
+    const relDef = schemaRelationsRefDefinition.getRelationRef(entityType, key);
+    if (!relDef) {
+      return [key, updatedInstance[key]];
+    }
+    const targetsOf = (rels: any[]) => rels.filter((rel) => rel.relationship_type === relDef.databaseName).map((rel) => rel.toId);
+    const liveRels = await fullRelationsList(context, user, relDef.databaseName, { indices: READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED, fromId: initial.internal_id });
+    const deleted = new Set(targetsOf(relationsToDelete));
+    return [key, [...liveRels.map((rel: BasicStoreRelation) => rel.toId).filter((id: string) => !deleted.has(id)), ...targetsOf(relationsToCreate)]];
+  }));
+  const entitySetting = await getEntitySettingFromCache(context, entityType);
+  validateMandatoryAttributesAfterRemove(user, Object.fromEntries(entries), entitySetting as BasicStoreEntityEntitySetting);
 };
 export const updateAttributeMetaResolved = async <T extends StoreObject>(
   context: AuthContext,
@@ -3482,6 +3473,9 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
       }
     }
     // endregion
+    if (opts.validateMandatoryAfterRemove && opts.bypassValidation !== true) {
+      await validateMandatoryAfterRemove(context, user, initial, updatedInstance, updates, relationsToCreate, relationsToDelete);
+    }
     // region build attributes inner information
     lock.signal.throwIfAborted();
     const impactedKeys: string[] = impactedInputs.map((input) => input.key);
@@ -3701,9 +3695,6 @@ export const updateAttribute = async <T extends StoreObject>(
   // Validate input attributes
   const entitySetting = await getEntitySettingFromCache(context, initial.entity_type);
   await validateInputUpdate(context, user, initial.entity_type, initial as Record<string, any>, inputs, entitySetting as BasicStoreEntityEntitySetting);
-  const hasRemove = inputs.some((input) => input.operation === UPDATE_OPERATION_REMOVE);
-  const resolvedInputs = hasRemove ? await resolveRefsForInputs(context, user, initial.entity_type, inputs) : inputs;
-  validateMandatoryAttributesAfterRemove(user, await valuesAfterRemove(context, initial as Record<string, any>, resolvedInputs), entitySetting as BasicStoreEntityEntitySetting);
   // Validate custom field values against their definitions (mandatory / min-max / select options)
   let finalInputs = inputs;
   const customFieldValuesInputs = inputs.filter((inputData) => inputData.key === customFieldValues.name);
@@ -3724,7 +3715,7 @@ export const updateAttribute = async <T extends StoreObject>(
     finalInputs = [...inputs.filter((inputData) => inputData.key !== customFieldValues.name), customFieldValuesInput];
   }
   // Continue update
-  const data = await updateAttributeFromLoadedWithRefs<T>(context, user, initial, finalInputs, opts);
+  const data = await updateAttributeFromLoadedWithRefs<T>(context, user, initial, finalInputs, { ...opts, validateMandatoryAfterRemove: true });
   if (!opts.noEnrich && data.event) {
     // If element really updated, try to enrich if needed
     await triggerEntityUpdateAutoEnrichment(context, user, data.element as BasicStoreBase);

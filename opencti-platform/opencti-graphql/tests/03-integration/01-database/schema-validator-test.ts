@@ -202,6 +202,11 @@ describe('Mandatory attributes when removing values', () => {
       }
     }
   `;
+  const INCIDENT_READ_QUERY = gql`
+    query IncidentRead($id: String!) {
+      incident(id: $id) { objectAssignee { id } }
+    }
+  `;
   const INCIDENT_DELETE_QUERY = gql`
     mutation IncidentDelete($id: ID!) {
       incidentEdit(id: $id) { delete }
@@ -336,7 +341,31 @@ describe('Mandatory attributes when removing values', () => {
       { key: 'objectAssignee', value: [USER_PARTICIPATE.id], operation: EditOperation.Remove },
     ]);
     expect(queryResult.errors).toBeUndefined();
-    expect(queryResult.data?.incidentEdit.fieldPatch.objectAssignee).toHaveLength(1);
+    const stored = await queryAsAdminWithSuccess({ query: INCIDENT_READ_QUERY, variables: { id: incidentId } });
+    expect(stored.data?.incident.objectAssignee.map((assignee: { id: string }) => assignee.id)).toEqual([ADMIN_USER.id]);
+  });
+
+  // Both requests read [A, B], then wait for the lock one after the other: the second one must see what the first one left
+  it('should accept only one of two concurrent removals that would empty a mandatory ref together', async () => {
+    const incidentResult = await queryAsAdminWithSuccess({
+      query: INCIDENT_ADD_QUERY,
+      variables: { input: { name: 'Incident mandatory remove race', objectAssignee: [ADMIN_USER.id, USER_EDITOR.id] } },
+    });
+    const raceIncidentId = incidentResult.data?.incidentAdd.id;
+    try {
+      const results = await Promise.all([ADMIN_USER.id, USER_EDITOR.id].map((assigneeId) => queryAsUser(USER_EDITOR, {
+        query: INCIDENT_EDIT_QUERY,
+        variables: { id: raceIncidentId, input: [{ key: 'objectAssignee', value: [assigneeId], operation: EditOperation.Remove }] },
+      })));
+      const accepted = results.filter((result) => !result.errors);
+      const rejected = results.filter((result) => result.errors);
+      expect(accepted).toHaveLength(1);
+      expect(accepted[0].data?.incidentEdit.fieldPatch.objectAssignee).toHaveLength(1);
+      expect(rejected).toHaveLength(1);
+      expectMandatoryError(rejected[0], 'objectAssignee');
+    } finally {
+      await queryAsAdmin({ query: INCIDENT_DELETE_QUERY, variables: { id: raceIncidentId } });
+    }
   });
 
   afterAll(async () => {
