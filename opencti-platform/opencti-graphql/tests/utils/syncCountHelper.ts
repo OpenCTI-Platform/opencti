@@ -88,7 +88,7 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 2 created and deleted by form-submission-test (a verified form import, an existing one left as it is),
 // 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown), and 5 by ingestionDeduplication-domain-test,
 // and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
-testCreatedCounter.malware = 83; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test, 1 by schema-validator-test
+testCreatedCounter.malware = 84; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test, 2 by schema-validator-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -180,7 +180,7 @@ testUpdatedCounter['course-of-action'] = 3;
 testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;
 testUpdatedCounter.grouping = 3;
-testUpdatedCounter.incident = 6; // 1 by upsert-limit-dates-test (severity upserted, dates kept), 1 by schema-validator-test (assignees removed and added)
+testUpdatedCounter.incident = 7; // 1 by upsert-limit-dates-test (severity upserted, dates kept), 2 by schema-validator-test (assignees removed and added)
 testUpdatedCounter.indicator = 35;
 // Counts for:
 // - 3 updated by killChainPhase-import-test
@@ -303,7 +303,7 @@ testDeletedCounter['mac-addr'] = 1;
 testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test, and 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 5 by ingestionDeduplication-domain-test, and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
-testDeletedCounter.malware = 56; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test, 1 by schema-validator-test
+testDeletedCounter.malware = 57; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test, 2 by schema-validator-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;

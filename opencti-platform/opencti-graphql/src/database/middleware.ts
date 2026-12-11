@@ -2062,26 +2062,32 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
   return { key, value: finalVal, operation };
 };
 // The value of a key once all the inputs of the patch on it are applied, like the write does:
-// - refs: every input is resolved against the stored refs, so the removes add up and an add only creates a missing ref.
-//   Refs are not resolved yet, the inputs give one of their ids.
+// - refs (inputs already resolved): every input is applied on the stored refs, so the removes add up, an add only creates a missing ref,
+//   a replace by the stored refs changes nothing, a replace keeps the additions scheduled before it, and the marking inputs are first normalized like the write does
 // - attributes: every input is applied on the initial instance, so the last one that changes the value wins
-const valueAfterPatch = (initial: Record<string, any>, key: string, inputs: EditInput[]) => {
+const valueAfterPatch = async (context: AuthContext, initial: Record<string, any>, key: string, inputs: EditInput[]) => {
   if (schemaRelationsRefDefinition.getRelationRef(initial.entity_type, key)) {
     const initialRefs: any[] = [initial[key] ?? []].flat();
-    const hasId = (ref: any, ids: string[]) => extractIdsFromStoreObject(ref).some((id) => ids.includes(id));
+    const refId = (ref: any) => ref.internal_id;
+    const isStored = (ref: any) => initialRefs.some((stored) => refId(stored) === refId(ref));
     let kept = initialRefs;
-    const added: string[] = [];
-    inputs.forEach(({ operation = UPDATE_OPERATION_REPLACE, value }) => {
-      const ids = value ?? [];
-      if (operation === UPDATE_OPERATION_REMOVE) {
-        kept = kept.filter((ref) => !hasId(ref, ids));
-      } else if (operation === UPDATE_OPERATION_ADD) {
-        added.push(...ids.filter((id: string) => !initialRefs.some((ref) => hasId(ref, [id]))));
-      } else {
+    let added: any[] = [];
+    for (const input of inputs) {
+      const { operation = UPDATE_OPERATION_REPLACE, value } = input;
+      const isMarking = key === INPUT_MARKINGS;
+      const normalized = isMarking
+        ? await handleMarkingOperations(context, initial.objectMarking, value ?? [], operation)
+        : { operation, refs: value ?? [] };
+      const refs: any[] = normalized.refs;
+      if (normalized.operation === UPDATE_OPERATION_REMOVE) {
+        kept = kept.filter((ref) => !refs.some((r) => refId(r) === refId(ref)));
+      } else if (normalized.operation === UPDATE_OPERATION_ADD) {
+        added = [...added, ...refs.filter((ref) => !isStored(ref))];
+      } else if (!(refs.length === initialRefs.length && refs.every(isStored))) {
         kept = [];
-        added.push(...ids);
+        added = [...added, ...refs];
       }
-    });
+    }
     return [...kept, ...added];
   }
   return inputs.reduce<unknown>((value, input) => {
@@ -2090,9 +2096,11 @@ const valueAfterPatch = (initial: Record<string, any>, key: string, inputs: Edit
   }, initial[key]);
 };
 // The value of each key with a remove once the whole patch is applied (an add or a replace of the same key can refill it)
-const valuesAfterRemove = (initial: Record<string, any>, inputs: EditInput[]) => {
+// The inputs must be resolved: the write drops the refs that do not exist or that the user cannot access
+const valuesAfterRemove = async (context: AuthContext, initial: Record<string, any>, inputs: EditInput[]) => {
   const removedKeys = R.uniq(inputs.filter((input) => input.operation === UPDATE_OPERATION_REMOVE).map((input) => input.key));
-  return Object.fromEntries(removedKeys.map((key) => [key, valueAfterPatch(initial, key, inputs.filter((input) => input.key === key))]));
+  const entries = await Promise.all(removedKeys.map(async (key) => [key, await valueAfterPatch(context, initial, key, inputs.filter((input) => input.key === key))]));
+  return Object.fromEntries(entries);
 };
 // The instance is not mutated, no need to clone it.
 // The result shares the nested values of the attributes that are not updated with the instance: do not mutate it.
@@ -3693,7 +3701,9 @@ export const updateAttribute = async <T extends StoreObject>(
   // Validate input attributes
   const entitySetting = await getEntitySettingFromCache(context, initial.entity_type);
   await validateInputUpdate(context, user, initial.entity_type, initial as Record<string, any>, inputs, entitySetting as BasicStoreEntityEntitySetting);
-  validateMandatoryAttributesAfterRemove(user, valuesAfterRemove(initial as Record<string, any>, inputs), entitySetting as BasicStoreEntityEntitySetting);
+  const hasRemove = inputs.some((input) => input.operation === UPDATE_OPERATION_REMOVE);
+  const resolvedInputs = hasRemove ? await resolveRefsForInputs(context, user, initial.entity_type, inputs) : inputs;
+  validateMandatoryAttributesAfterRemove(user, await valuesAfterRemove(context, initial as Record<string, any>, resolvedInputs), entitySetting as BasicStoreEntityEntitySetting);
   // Validate custom field values against their definitions (mandatory / min-max / select options)
   let finalInputs = inputs;
   const customFieldValuesInputs = inputs.filter((inputData) => inputData.key === customFieldValues.name);

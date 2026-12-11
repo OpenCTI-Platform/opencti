@@ -3,7 +3,7 @@ import gql from 'graphql-tag';
 import { ADMIN_USER, testContext, USER_EDITOR, USER_PARTICIPATE } from '../../utils/testQuery';
 import { queryAsAdmin } from '../../utils/testQueryHelper';
 import { ENTITY_TYPE_DATA_COMPONENT, ENTITY_TYPE_INCIDENT, ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
-import { MARKING_TLP_CLEAR } from '../../../src/schema/identifier';
+import { MARKING_TLP_AMBER, MARKING_TLP_CLEAR, MARKING_TLP_GREEN } from '../../../src/schema/identifier';
 import { SYSTEM_USER } from '../../../src/utils/access';
 import { type AttributeConfiguration, type BasicStoreEntityEntitySetting, ENTITY_TYPE_ENTITY_SETTING } from '../../../src/modules/entitySetting/entitySetting-types';
 import { validateInputCreation, validateInputUpdate } from '../../../src/schema/schema-validator';
@@ -208,6 +208,7 @@ describe('Mandatory attributes when removing values', () => {
     }
   `;
   let malwareId: string;
+  let amberMalwareId: string;
   let incidentId: string;
   const editIncidentAssigneesAsEditor = (input: EditInput[]) => queryAsUser(USER_EDITOR, {
     query: INCIDENT_EDIT_QUERY,
@@ -229,6 +230,11 @@ describe('Mandatory attributes when removing values', () => {
       variables: { input: { name: 'Malware mandatory remove', malware_types: ['backdoor', 'bot'], objectMarking: [MARKING_TLP_CLEAR] } },
     });
     malwareId = queryResult.data?.malwareAdd.id;
+    const amberResult = await queryAsAdminWithSuccess({
+      query: MALWARE_ADD_QUERY,
+      variables: { input: { name: 'Malware mandatory remove amber', malware_types: ['backdoor'], objectMarking: [MARKING_TLP_AMBER] } },
+    });
+    amberMalwareId = amberResult.data?.malwareAdd.id;
     await updateEntitySetting([{ name: 'malware_types', mandatory: true }, { name: 'objectMarking', mandatory: true }], ENTITY_TYPE_MALWARE);
     const incidentResult = await queryAsAdminWithSuccess({
       query: INCIDENT_ADD_QUERY,
@@ -256,6 +262,51 @@ describe('Mandatory attributes when removing values', () => {
     expect(queryResult.data?.incidentEdit.fieldPatch.objectAssignee).toHaveLength(1);
   });
 
+  it('should reject the removal of the last ref when the same patch replaces it by itself', async () => {
+    const queryResult = await editIncidentAssigneesAsEditor([
+      { key: 'objectAssignee', value: [USER_PARTICIPATE.id], operation: EditOperation.Replace },
+      { key: 'objectAssignee', value: [USER_PARTICIPATE.id], operation: EditOperation.Remove },
+    ]);
+    expectMandatoryError(queryResult, 'objectAssignee');
+  });
+
+  it('should reject the removal of the last ref when the same patch only adds an unknown ref', async () => {
+    const queryResult = await editIncidentAssigneesAsEditor([
+      { key: 'objectAssignee', value: [USER_PARTICIPATE.id], operation: EditOperation.Remove },
+      { key: 'objectAssignee', value: ['a1b2c3d4-0000-4000-8000-000000000000'], operation: EditOperation.Add },
+    ]);
+    expectMandatoryError(queryResult, 'objectAssignee');
+  });
+
+  it('should reject the removal of the last marking when the same patch adds it back', async () => {
+    const queryResult = await queryAsUser(USER_EDITOR, {
+      query: MALWARE_EDIT_QUERY,
+      variables: {
+        id: malwareId,
+        input: [
+          { key: 'objectMarking', value: [MARKING_TLP_CLEAR], operation: EditOperation.Remove },
+          { key: 'objectMarking', value: [MARKING_TLP_CLEAR], operation: EditOperation.Add },
+        ],
+      },
+    });
+    expectMandatoryError(queryResult, 'objectMarking');
+  });
+
+  // The write drops the lower-ranked marking of the same type, so nothing is left once AMBER is removed
+  it('should reject the removal of the last marking when the same patch only adds a lower-ranked one', async () => {
+    const queryResult = await queryAsUser(USER_EDITOR, {
+      query: MALWARE_EDIT_QUERY,
+      variables: {
+        id: amberMalwareId,
+        input: [
+          { key: 'objectMarking', value: [MARKING_TLP_AMBER], operation: EditOperation.Remove },
+          { key: 'objectMarking', value: [MARKING_TLP_GREEN], operation: EditOperation.Add },
+        ],
+      },
+    });
+    expectMandatoryError(queryResult, 'objectMarking');
+  });
+
   it('should accept the removal of some values of a mandatory attribute', async () => {
     const queryResult = await removeAsEditor('malware_types', ['bot']);
     expect(queryResult.errors).toBeUndefined();
@@ -278,9 +329,20 @@ describe('Mandatory attributes when removing values', () => {
     expect(queryResult.data?.malwareEdit.fieldPatch.malware_types ?? []).toEqual([]);
   });
 
+  it('should accept the removal of the last ref when the same patch added another one before a replace', async () => {
+    const queryResult = await editIncidentAssigneesAsEditor([
+      { key: 'objectAssignee', value: [ADMIN_USER.id], operation: EditOperation.Add },
+      { key: 'objectAssignee', value: [], operation: EditOperation.Replace },
+      { key: 'objectAssignee', value: [USER_PARTICIPATE.id], operation: EditOperation.Remove },
+    ]);
+    expect(queryResult.errors).toBeUndefined();
+    expect(queryResult.data?.incidentEdit.fieldPatch.objectAssignee).toHaveLength(1);
+  });
+
   afterAll(async () => {
     await updateEntitySetting([], ENTITY_TYPE_MALWARE);
     await queryAsAdmin({ query: MALWARE_DELETE_QUERY, variables: { id: malwareId } });
+    await queryAsAdmin({ query: MALWARE_DELETE_QUERY, variables: { id: amberMalwareId } });
     await updateEntitySetting([], ENTITY_TYPE_INCIDENT);
     await queryAsAdmin({ query: INCIDENT_DELETE_QUERY, variables: { id: incidentId } });
   });
