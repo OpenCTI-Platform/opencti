@@ -39,6 +39,7 @@ const extractFiltersIds = (filter: FilterGroup, from: 'internal' | 'stix') => {
   filter.filters.forEach((f) => {
     let innerValues = filterValuesOf(f);
     if (isRegardingOfKey(f.key)) {
+      innerValues.forEach(filterValuesOf);
       const idInnerFilter = innerValues.find((v) => toKeys(v.key).includes('id'));
       innerValues = idInnerFilter ? filterValuesOf(idInnerFilter) : [];
       // dynamicRegardingOf may contain a 'dynamic' subfilter with nested FilterGroups holding IDs
