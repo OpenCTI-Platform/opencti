@@ -162,6 +162,12 @@ const [backendCoverage, frontendCoverage] = await Promise.all([
   coverage(FRONTEND_SRC),
 ]);
 
+// Dependencies: direct dependencies declared by each package.
+const directDependencies = Object.fromEntries(Object.entries(DEPCRUISE_PACKAGES).map(([side, dir]) => {
+  const pkg = JSON.parse(readFileSync(join(root, dir, 'package.json'), 'utf8'));
+  return [side, { dependencies: Object.keys(pkg.dependencies ?? {}).length, devDependencies: Object.keys(pkg.devDependencies ?? {}).length }];
+}));
+
 // Guardrails: checks wired into the CI workflows.
 const workflows = trackedFiles.filter((p) => p.startsWith('.github/workflows/')).map((p) => readFileSync(join(root, p), 'utf8')).join('\n');
 const checks = { oxlint: /\boxlint\b/.test(workflows), circular: /check-circular/.test(workflows) };
@@ -180,6 +186,7 @@ const metrics = {
   filesOver100Kb: bigFiles,
   circularViolations: cycles,
   coverage: { backend: backendCoverage, frontend: frontendCoverage },
+  directDependencies,
   ciChecks: checks,
 };
 
@@ -194,6 +201,7 @@ const rows = [
   ['Circular dependency violations', `${show(cycles.backend)} backend / ${show(cycles.frontend)} frontend`],
   ['Codecov coverage, backend', show(backendCoverage, '%')],
   ['Codecov coverage, frontend', show(frontendCoverage, '%')],
+  ['Direct dependencies (`dependencies` in `package.json`)', `${directDependencies.backend.dependencies} backend / ${directDependencies.frontend.dependencies} frontend`],
   ['Checks on every PR', ciChecks],
 ];
 const title = `Code Quality metrics, ${metrics.date} (commit ${metrics.commit})`;
