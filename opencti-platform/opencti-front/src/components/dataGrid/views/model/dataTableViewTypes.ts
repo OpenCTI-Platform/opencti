@@ -1,4 +1,4 @@
-import type { useDataTableViewsListQuery } from './__generated__/useDataTableViewsListQuery.graphql';
+import type { useDataTableViewsListQuery } from '../api/__generated__/useDataTableViewsListQuery.graphql';
 
 /** A view as the API gives it (the node of the views of a list). */
 export type DataTableViewNode = NonNullable<NonNullable<NonNullable<useDataTableViewsListQuery['response']['dataTableViews']>['edges']>[number]>['node'];

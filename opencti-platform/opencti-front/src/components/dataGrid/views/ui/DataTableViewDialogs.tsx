@@ -1,8 +1,8 @@
 import React from 'react';
-import { useDataTableContext } from '../components/DataTableContext';
+import { useDataTableContext } from '../../components/DataTableContext';
 import DataTableViewShareDialog from './DataTableViewShareDialog';
 import DataTableViewDeleteDialog from './DataTableViewDeleteDialog';
-import useAuth from '../../../utils/hooks/useAuth';
+import useAuth from '../../../../utils/hooks/useAuth';
 
 /** The dialogs of the views of a list: share a view, delete a view. */
 const DataTableViewDialogs = () => {

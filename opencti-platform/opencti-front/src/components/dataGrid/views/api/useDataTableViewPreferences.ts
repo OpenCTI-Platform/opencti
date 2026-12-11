@@ -1,9 +1,9 @@
 import { useContext, useRef, useState } from 'react';
 import { graphql } from 'react-relay';
-import { UserContext } from '../../../utils/hooks/useAuth';
-import useApiMutation from '../../../utils/hooks/useApiMutation';
-import { parseViewPreferences, serializeViewPreferences } from './dataTableViewPreferences';
-import type { ListViewPreferences } from './dataTableViewTypes';
+import { UserContext } from '../../../../utils/hooks/useAuth';
+import useApiMutation from '../../../../utils/hooks/useApiMutation';
+import { parseViewPreferences, serializeViewPreferences } from '../model/dataTableViewPreferences';
+import type { ListViewPreferences } from '../model/dataTableViewTypes';
 import type { useDataTableViewPreferencesMutation } from './__generated__/useDataTableViewPreferencesMutation.graphql';
 
 const viewPreferencesMutation = graphql`

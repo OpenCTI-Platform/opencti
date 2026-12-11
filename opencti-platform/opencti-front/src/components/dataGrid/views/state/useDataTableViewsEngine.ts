@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { DEFAULT_VIEW_ID, isSameViewState, viewToState, type ViewDefaults, type ViewState } from './dataTableViewState';
-import { type ViewsStorage, writeViewsStorage } from './dataTableViewStorage';
-import { getBaselineState, getStateToShow, type OpenView } from './dataTableOpenView';
-import type { DataTableViewNode } from './dataTableViewTypes';
+import { DEFAULT_VIEW_ID, isSameViewState, viewToState, type ViewDefaults, type ViewState } from '../model/dataTableViewState';
+import { type ViewsStorage, writeViewsStorage } from '../model/dataTableViewStorage';
+import { getBaselineState, getStateToShow, type OpenView } from '../model/dataTableOpenView';
+import type { DataTableViewNode } from '../model/dataTableViewTypes';
 
 type ViewsEngineParams = {
   storageKey: string;

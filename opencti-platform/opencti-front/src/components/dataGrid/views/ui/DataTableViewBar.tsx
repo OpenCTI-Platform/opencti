@@ -2,11 +2,11 @@ import React from 'react';
 import { Text, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
 import Button from '@common/button/Button';
 import { useTheme } from '@mui/material/styles';
-import type { Theme } from '../../Theme';
-import { useFormatter } from '../../i18n';
-import { useDataTableContext } from '../components/DataTableContext';
-import { DEFAULT_VIEW_ID } from './dataTableViewState';
-import type { ViewChanges } from './dataTableViewChanges';
+import type { Theme } from '../../../Theme';
+import { useFormatter } from '../../../i18n';
+import { useDataTableContext } from '../../components/DataTableContext';
+import { DEFAULT_VIEW_ID } from '../model/dataTableViewState';
+import type { ViewChanges } from '../model/dataTableViewChanges';
 
 const NO_CHANGES: ViewChanges = { filters: false, columnsAdded: [], columnsRemoved: [], columnsReordered: false, sort: false, pageSize: false, redirectionMode: false };
 

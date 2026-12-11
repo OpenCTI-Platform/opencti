@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
-import getSavedFilterScopeFilter from '../../saved_filters/getSavedFilterScopeFilter';
-import type { DataTableViewNode } from './dataTableViewTypes';
+import getSavedFilterScopeFilter from '../../../saved_filters/getSavedFilterScopeFilter';
+import type { DataTableViewNode } from '../model/dataTableViewTypes';
 import type { useDataTableViewsListQuery, useDataTableViewsListQuery$variables } from './__generated__/useDataTableViewsListQuery.graphql';
 
 const viewsQuery = graphql`

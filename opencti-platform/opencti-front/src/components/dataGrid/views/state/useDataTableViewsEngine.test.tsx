@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
 import useDataTableViewsEngine from './useDataTableViewsEngine';
-import { DEFAULT_VIEW_ID, type ViewDefaults, type ViewState } from './dataTableViewState';
-import { readViewsStorage } from './dataTableViewStorage';
-import { resolveOpenView } from './dataTableOpenView';
-import type { DataTableViewNode } from './dataTableViewTypes';
+import { DEFAULT_VIEW_ID, type ViewDefaults, type ViewState } from '../model/dataTableViewState';
+import { readViewsStorage } from '../model/dataTableViewStorage';
+import { resolveOpenView } from '../model/dataTableOpenView';
+import type { DataTableViewNode } from '../model/dataTableViewTypes';
 
 const KEY = 'view-reports';
 const defaults: ViewDefaults = { initialSortBy: 'created_at', initialOrderAsc: false, defaultColumnIds: ['name', 'createdBy'] };

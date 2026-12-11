@@ -16,18 +16,18 @@ import {
   StarOutlined,
 } from '@mui/icons-material';
 import { useTheme } from '@mui/material/styles';
-import type { Theme } from '../../Theme';
-import { useFormatter } from '../../i18n';
-import useAuth from '../../../utils/hooks/useAuth';
-import { MESSAGING$ } from '../../../relay/environment';
-import { useDataTableContext } from '../components/DataTableContext';
+import type { Theme } from '../../../Theme';
+import { useFormatter } from '../../../i18n';
+import useAuth from '../../../../utils/hooks/useAuth';
+import { MESSAGING$ } from '../../../../relay/environment';
+import { useDataTableContext } from '../../components/DataTableContext';
 import useTabsPushAnimation from './useTabsPushAnimation';
-import { DEFAULT_VIEW_ID } from './dataTableViewState';
-import { buildViewOptions } from './dataTableViewsUtils';
+import { DEFAULT_VIEW_ID } from '../model/dataTableViewState';
+import { buildViewOptions } from '../model/dataTableViewsUtils';
 import DataTableSavedFiltersMenuItems, { type SavedFilterNode, useDataTableSavedFilters } from './DataTableSavedFiltersMenuItems';
 import DataTableViewBar from './DataTableViewBar';
-import type { DataTableViewNode } from './dataTableViewTypes';
-import type { DataTableViewsController } from './useDataTableViewsController';
+import type { DataTableViewNode } from '../model/dataTableViewTypes';
+import type { DataTableViewsController } from '../state/useDataTableViewsController';
 
 // The "+" is the last tab of the row, and creates a view instead of showing one.
 const CREATE_VIEW_TAB = '__create-view__';

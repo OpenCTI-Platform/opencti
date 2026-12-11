@@ -1,11 +1,11 @@
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
 import DataTableViewBar from './DataTableViewBar';
-import { useDataTableContext } from '../components/DataTableContext';
-import testRender from '../../../utils/tests/test-render';
+import { useDataTableContext } from '../../components/DataTableContext';
+import testRender from '../../../../utils/tests/test-render';
 
-vi.mock('../components/DataTableContext', () => ({ useDataTableContext: vi.fn() }));
-vi.mock('../../i18n', () => ({ useFormatter: () => ({ t_i18n: (message: string) => message }) }));
+vi.mock('../../components/DataTableContext', () => ({ useDataTableContext: vi.fn() }));
+vi.mock('../../../i18n', () => ({ useFormatter: () => ({ t_i18n: (message: string) => message }) }));
 
 const NO_CHANGES = { filters: false, columnsAdded: [], columnsRemoved: [], columnsReordered: false, sort: false, pageSize: false };
 

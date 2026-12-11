@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { fetchQuery, graphql, useRelayEnvironment } from 'react-relay';
 import { MenuLabel, MenuItem } from '@filigran/design-system';
-import { useFormatter } from '../../i18n';
-import getSavedFilterScopeFilter from '../../saved_filters/getSavedFilterScopeFilter';
-import { useDataTableContext } from '../components/DataTableContext';
+import { useFormatter } from '../../../i18n';
+import getSavedFilterScopeFilter from '../../../saved_filters/getSavedFilterScopeFilter';
+import { useDataTableContext } from '../../components/DataTableContext';
 import type {
   DataTableSavedFiltersMenuItemsQuery,
   DataTableSavedFiltersMenuItemsQuery$data,

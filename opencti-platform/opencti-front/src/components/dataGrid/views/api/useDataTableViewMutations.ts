@@ -1,8 +1,8 @@
 import { graphql } from 'react-relay';
-import useApiMutation from '../../../utils/hooks/useApiMutation';
-import { useFormatter } from '../../i18n';
-import type { DataTableViewNode } from './dataTableViewTypes';
-import type { ViewContent } from './dataTableViewState';
+import useApiMutation from '../../../../utils/hooks/useApiMutation';
+import { useFormatter } from '../../../i18n';
+import type { DataTableViewNode } from '../model/dataTableViewTypes';
+import type { ViewContent } from '../model/dataTableViewState';
 import type { useDataTableViewMutationsAddMutation } from './__generated__/useDataTableViewMutationsAddMutation.graphql';
 import type { useDataTableViewMutationsPatchMutation } from './__generated__/useDataTableViewMutationsPatchMutation.graphql';
 import type { MemberAccessInput, useDataTableViewMutationsEditMembersMutation } from './__generated__/useDataTableViewMutationsEditMembersMutation.graphql';

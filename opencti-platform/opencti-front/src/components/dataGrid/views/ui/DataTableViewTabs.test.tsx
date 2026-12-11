@@ -1,17 +1,17 @@
 import { beforeEach, describe, expect, it, Mock, vi } from 'vitest';
 import { fireEvent, screen, within } from '@testing-library/react';
 import DataTableViewTabs from './DataTableViewTabs';
-import { useDataTableContext } from '../components/DataTableContext';
-import useAuth from '../../../utils/hooks/useAuth';
-import testRender from '../../../utils/tests/test-render';
+import { useDataTableContext } from '../../components/DataTableContext';
+import useAuth from '../../../../utils/hooks/useAuth';
+import testRender from '../../../../utils/tests/test-render';
 import { useDataTableSavedFilters } from './DataTableSavedFiltersMenuItems';
 
-vi.mock('../components/DataTableContext', () => ({ useDataTableContext: vi.fn() }));
-vi.mock('../../../utils/hooks/useAuth', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../utils/hooks/useAuth')>()),
+vi.mock('../../components/DataTableContext', () => ({ useDataTableContext: vi.fn() }));
+vi.mock('../../../../utils/hooks/useAuth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../../../utils/hooks/useAuth')>()),
   default: vi.fn(),
 }));
-vi.mock('../../i18n', () => ({
+vi.mock('../../../i18n', () => ({
   useFormatter: () => ({
     t_i18n: (message: string, options?: { values?: Record<string, unknown> }) => Object.entries(options?.values ?? {})
       .reduce((text, [key, value]) => text.replace(`{${key}}`, String(value)), message),

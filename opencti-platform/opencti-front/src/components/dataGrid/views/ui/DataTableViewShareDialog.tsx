@@ -4,11 +4,11 @@ import Dialog from '@common/dialog/Dialog';
 import DialogActions from '@mui/material/DialogActions';
 import { type AuthorizedMembersFieldValue } from '@components/common/form/AuthorizedMembersField';
 import { Form, Formik } from 'formik';
-import { useFormatter } from '../../i18n';
-import useAuth from '../../../utils/hooks/useAuth';
-import { type AuthorizedMembers, authorizedMembersToInput, authorizedMembersToOptions } from '../../../utils/authorizedMembers';
-import SavedFilterSharingSection from '../../saved_filters/SavedFilterSharingSection';
-import type { MemberAccessInput } from './__generated__/useDataTableViewMutationsAddMutation.graphql';
+import { useFormatter } from '../../../i18n';
+import useAuth from '../../../../utils/hooks/useAuth';
+import { type AuthorizedMembers, authorizedMembersToInput, authorizedMembersToOptions } from '../../../../utils/authorizedMembers';
+import SavedFilterSharingSection from '../../../saved_filters/SavedFilterSharingSection';
+import type { MemberAccessInput } from '../api/__generated__/useDataTableViewMutationsAddMutation.graphql';
 
 type SharedView = {
   name: string;

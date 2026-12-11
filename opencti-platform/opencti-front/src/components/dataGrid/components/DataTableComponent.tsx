@@ -27,10 +27,10 @@ import {
   resolveStoredColumnsConfig,
   toListColumnConfig,
 } from '../dataTableColumnsConfig';
-import useDataTableViewsController from '../views/useDataTableViewsController';
-import { getViewUrlParam, type ViewState } from '../views/dataTableViewState';
-import DataTableViewTabs from '../views/DataTableViewTabs';
-import DataTableViewDialogs from '../views/DataTableViewDialogs';
+import useDataTableViewsController from '../views/state/useDataTableViewsController';
+import { getViewUrlParam, type ViewState } from '../views/model/dataTableViewState';
+import DataTableViewTabs from '../views/ui/DataTableViewTabs';
+import DataTableViewDialogs from '../views/ui/DataTableViewDialogs';
 
 type DataTableComponentProps = Pick<DataTableProps,
   | 'dataColumns'
