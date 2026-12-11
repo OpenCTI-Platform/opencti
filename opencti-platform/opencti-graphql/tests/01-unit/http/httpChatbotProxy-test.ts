@@ -153,7 +153,10 @@ import {
   deleteChatbotSession,
   getChatbotFileDownload,
   getChatbotSessions,
+  getLegacyChatbotProxy,
+  postAgentMessage,
   postAgentMessageStream,
+  postChatbotMessage,
   postChatbotMessageSteer,
   postChatbotUpload,
 } from '../../../src/http/httpChatbotProxy';
@@ -1068,5 +1071,88 @@ describe('httpChatbotProxy: postChatbotMessageSteer', () => {
 
     expect(res.status).toHaveBeenCalledWith(503);
     expect(res.send).toHaveBeenCalledWith({ status: 'error', error: 'Network failure' });
+  });
+});
+
+// The front end calls the chatbot from the platform origin: no other origin reads its answers.
+describe('httpChatbotProxy: cross-origin header of the chat streams', () => {
+  let res: ReturnType<typeof buildRes>;
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setupAuthenticatedContext();
+    mockRedisGetXtmAgentResponse.mockResolvedValue(null);
+    mockRedisSetXtmAgentResponse.mockResolvedValue(undefined);
+    vi.mocked(checkDraftInContext).mockResolvedValue(undefined);
+    res = buildRes();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('should not let other origins read the chat stream', async () => {
+    // Given
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({ data: fakeStream, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ content: 'hello' });
+    (req as any).on = vi.fn();
+
+    // When
+    await postChatbotMessage(req, res);
+
+    // Then
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should not let other origins read the legacy chat stream', async () => {
+    // Given
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({ data: fakeStream, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ question: 'hello' });
+    (req as any).on = vi.fn();
+
+    // When
+    await getLegacyChatbotProxy(req, res);
+
+    // Then
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should not let other origins read the agent stream', async () => {
+    // Given
+    const fakeStream = { pipe: vi.fn(), on: vi.fn(), destroy: vi.fn() };
+    mockPost.mockResolvedValue({ data: fakeStream, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ agent_slug: 'test-agent', content: 'hello' });
+    (req as any).on = vi.fn();
+
+    // When
+    await postAgentMessageStream(req, res);
+
+    // Then
+    expect(res.setHeader).toHaveBeenCalledWith('Content-Type', 'text/event-stream');
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
+    expect(fakeStream.pipe).toHaveBeenCalledWith(res);
+  });
+
+  it('should not let other origins read the agent answer', async () => {
+    // Given
+    mockPost.mockResolvedValue({ data: { content: 'hi' }, headers: { 'access-control-allow-origin': '*' } });
+    const req = buildReq({ agent_slug: 'test-agent', content: 'hello' });
+
+    // When
+    await postAgentMessage(req, res);
+
+    // Then
+    expect(res.json).toHaveBeenCalledWith({ content: 'hi', status: 'success' });
+    expect(res.setHeader).not.toHaveBeenCalledWith('Access-Control-Allow-Origin', expect.anything());
+    expect(res.setHeader).not.toHaveBeenCalledWith('access-control-allow-origin', expect.anything());
   });
 });
