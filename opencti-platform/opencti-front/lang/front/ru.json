@@ -7252,5 +7252,15 @@
   "Zoom out": "Уменьшить масштаб",
   "Export the overview layout": "Экспортировать макет обзора",
   "Import an overview layout": "Импортировать макет обзора",
-  "overview layouts": "макеты обзора"
+  "overview layouts": "макеты обзора",
+  "Debug logs": "Журналы отладки",
+  "Log every event this playbook receives, with whether its entry matched and why, in the platform logs": "Записывать в журналы платформы каждое событие, полученное этим плейбуком, с результатом проверки входа и причиной",
+  "Skipped events": "Пропущенные события",
+  "Open skipped events": "Открыть пропущенные события",
+  "The entry does not listen to {eventType} events": "Вход не отслеживает события {eventType}",
+  "The playbook cannot access this element": "У плейбука нет доступа к этому элементу",
+  "Entry filter {key} ({operator}) was false": "Фильтр входа {key} ({operator}) был ложным",
+  "The entry filters were false": "Фильтры входа были ложными",
+  "The last 50 events of the playbook entity types that did not start it, kept 7 days": "Последние 50 событий типов сущностей плейбука, которые его не запустили, хранятся 7 дней",
+  "No event of the playbook entity types was skipped in the last 7 days": "За последние 7 дней не было пропущено ни одного события типов сущностей плейбука"
 }
