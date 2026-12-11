@@ -4392,10 +4392,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@noble/ed25519@npm:3.2.0":
-  version: 3.2.0
-  resolution: "@noble/ed25519@npm:3.2.0"
-  checksum: 10c0/a04c1aa5d28ced537d2c6bd2674d1305a31435c522e9bc6ce9d656136b111949e226558be09ea801b91f8408627e2471dd65fb129aae2564a19a91023c976461
+"@noble/ed25519@npm:3.3.0":
+  version: 3.3.0
+  resolution: "@noble/ed25519@npm:3.3.0"
+  checksum: 10c0/5f2871b818959f740f1759909e47256e60d8291ebe6f8fcd883b1aadaabba36dc6780ed20fe3f9780e3d31e99387f51b709676033c99ab30f7645f7bedf7c06b
   languageName: node
   linkType: hard
 
@@ -18777,7 +18777,7 @@ __metadata:
     "@lezer/javascript": "npm:1.5.7"
     "@luckycatfactory/esbuild-graphql-loader": "npm:3.8.1"
     "@mistralai/mistralai": "npm:2.7.0"
-    "@noble/ed25519": "npm:3.2.0"
+    "@noble/ed25519": "npm:3.3.0"
     "@node-saml/passport-saml": "npm:5.1.1"
     "@opensearch-project/opensearch": "npm:3.10.0"
     "@opentelemetry/api": "npm:1.10.0"
