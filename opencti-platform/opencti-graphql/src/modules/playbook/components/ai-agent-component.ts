@@ -116,6 +116,17 @@ const asValidStixBundle = (candidate: unknown): StixBundle | null => {
   return null;
 };
 
+// The content of the first fenced code block of `text` (an optional `json`
+// language tag dropped), or null when there is none. Two linear searches.
+const fencedBlock = (text: string): string | null => {
+  const open = text.indexOf('```');
+  if (open === -1) return null;
+  const close = text.indexOf('```', open + 3);
+  if (close === -1) return null;
+  const inner = text.slice(open + 3, close);
+  return (inner.slice(0, 4).toLowerCase() === 'json' ? inner.slice(4) : inner).trim();
+};
+
 /**
  * Extract a STIX bundle JSON object from an LLM response. Agents respond
  * either with a raw JSON object or with the bundle wrapped in a fenced
@@ -126,8 +137,7 @@ export const parseStixBundle = (raw: string): StixBundle | null => {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed;
+  const candidate = fencedBlock(trimmed) ?? trimmed;
   try {
     const validated = asValidStixBundle(JSON.parse(candidate));
     if (validated) return validated;

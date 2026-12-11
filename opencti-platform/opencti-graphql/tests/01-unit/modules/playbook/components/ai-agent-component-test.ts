@@ -274,6 +274,35 @@ describe('PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT', () => {
       expect(result.bundle.objects).toEqual([TRANSFORMED_BUNDLE_OBJECT]);
     });
 
+    it('should extract the bundle from a fenced block whose language tag is upper case', async () => {
+      const agentResponse = [
+        '```JSON',
+        JSON.stringify({ id: 'bundle--agent', spec_version: '2.1', type: 'bundle', objects: [TRANSFORMED_BUNDLE_OBJECT] }),
+        '```',
+      ].join('\n');
+      vi.mocked(callXtmAgent).mockResolvedValue(agentResponse);
+
+      const result = await PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.executor(
+        buildExecutorParams({ agent_slug: 'agent-x' }),
+      );
+
+      expect(result.output_port).toBe('out');
+      expect(result.bundle.objects).toEqual([TRANSFORMED_BUNDLE_OBJECT]);
+    });
+
+    it('should read a long response whose fence is never closed in linear time', async () => {
+      const agentResponse = `\`\`\`json${' '.repeat(200_000)}not a bundle`;
+      vi.mocked(callXtmAgent).mockResolvedValue(agentResponse);
+
+      const started = Date.now();
+      const result = await PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.executor(
+        buildExecutorParams({ agent_slug: 'agent-x' }),
+      );
+
+      expect(result.output_port).toBe('unmodified');
+      expect(Date.now() - started).toBeLessThan(1000);
+    });
+
     it('should fall back to best-effort `{...}` substring extraction when the response has prose around the JSON', async () => {
       const bundleJson = JSON.stringify({
         id: 'bundle--agent',

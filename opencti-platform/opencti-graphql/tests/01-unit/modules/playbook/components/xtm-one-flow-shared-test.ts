@@ -49,7 +49,7 @@ const client = { get: vi.fn(), post: vi.fn() };
 describe('xtm-one-flow-shared', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(nconf.get).mockImplementation((key: string) => (key === 'xtm:xtm_one_url' ? XTM_ONE_URL : undefined));
+    vi.mocked(nconf.get).mockImplementation((key?: string) => (key === 'xtm:xtm_one_url' ? XTM_ONE_URL : undefined));
     vi.mocked(issueXtmJwt).mockResolvedValue('signed-jwt');
     vi.mocked(getHttpClient).mockReturnValue(client as any);
   });
