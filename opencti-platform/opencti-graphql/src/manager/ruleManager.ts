@@ -71,12 +71,15 @@ export const buildInternalEvent = (type: StreamDataEventType, stix: StixCoreObje
   };
 };
 
-const ruleMergeHandler = async (event: MergeEvent): Promise<Array<BaseEvent>> => {
+export const ruleMergeHandler = async (event: MergeEvent): Promise<Array<BaseEvent>> => {
   const { data, context: eventContext } = event;
   const events: Array<BaseEvent> = [];
   // region 01 - Generate events for sources deletion
   // -- sources
-  const sourceDeleteEvents = (eventContext.sources || []).map((s) => buildInternalEvent(EVENT_TYPE_DELETE, s));
+  // An entity changed in place is published as a merge of its previous identity into itself: that source isn't deleted (opencti#3571)
+  const targetId = data.extensions[STIX_EXT_OCTI].id;
+  const deletedSources = (eventContext.sources || []).filter((s) => s.extensions[STIX_EXT_OCTI].id !== targetId);
+  const sourceDeleteEvents = deletedSources.map((s) => buildInternalEvent(EVENT_TYPE_DELETE, s));
   pushAll(events, sourceDeleteEvents);
   // endregion
   // region 03 - Generate event for merged entity

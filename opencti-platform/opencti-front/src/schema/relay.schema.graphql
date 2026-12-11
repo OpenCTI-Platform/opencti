@@ -885,6 +885,7 @@ enum BackgroundTaskActionType {
   ADD_GROUPS
   ADD_ORGANIZATIONS
   ADD_RELATED_COVERED_ENTITIES
+  CHANGE_TYPE
   COMPLETE_DELETE
   DELETE
   ENRICHMENT
@@ -14953,7 +14954,7 @@ type StixDomainObjectEdge {
 }
 
 type StixDomainObjectEditMutations {
-  changeType(newType: String!): StixDomainObject
+  changeType(newType: String!): ListTask
   contextClean: StixDomainObject
   contextPatch(input: EditContext): StixDomainObject
   delete: ID
