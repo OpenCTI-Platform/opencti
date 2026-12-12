@@ -15,7 +15,7 @@ import { ABSTRACT_STIX_CORE_RELATIONSHIP } from '../../../../../src/schema/gener
 import { RELATION_TARGETS } from '../../../../../src/schema/stixCoreRelationship';
 import { STIX_SIGHTING_RELATIONSHIP } from '../../../../../src/schema/stixSightingRelationship';
 import { RELATION_OBJECT } from '../../../../../src/schema/stixRefRelationship';
-import { markOperationAsExecuted } from '../../../../../src/modules/dataSanity/dataSanity-domain';
+import { findDataSanityByOperationName, markOperationAsExecuted } from '../../../../../src/modules/dataSanity/dataSanity-domain';
 
 describe('Operation inferredRelationshipStandardId coverage', () => {
   // Documents are indexed directly to reproduce data created before the fix: an inferred relationship
@@ -60,7 +60,21 @@ describe('Operation inferredRelationshipStandardId coverage', () => {
 
   beforeAll(async () => {
     // The data sanity manager runs in the background of the test platform: keep it from rewriting these documents during the test
+    // A manager run already past its skip check is not stopped by the mark below: wait for it to end, before and
+    // after marking, or it rewrites these documents first and the counts asserted by the tests drop to 0.
+    const waitForNoManagerRun = async () => {
+      for (let attempt = 0; attempt < 120; attempt += 1) {
+        const execution = await findDataSanityByOperationName(testContext, SYSTEM_USER, 'inferredRelationshipStandardId');
+        if (!execution?.is_running) {
+          return;
+        }
+        await waitInSec(1);
+      }
+      throw new Error('The data sanity manager is still running inferredRelationshipStandardId');
+    };
+    await waitForNoManagerRun();
     await markOperationAsExecuted(testContext, SYSTEM_USER, 'inferredRelationshipStandardId', 0, true, '');
+    await waitForNoManagerRun();
     for (let i = 0; i < allDocuments.length; i += 1) {
       await elIndex(allDocuments[i].index, allDocuments[i].doc);
     }
