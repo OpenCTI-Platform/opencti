@@ -50,6 +50,8 @@ import { playbookExecutor } from './playbookExecutor';
 import type { BasicConnection, BasicStoreBase } from '../../types/store';
 import { InterruptibleTimer } from '../interruptible-timer';
 import { isModuleActivated } from '../../database/cluster-module';
+import { dispatchPlaybookStreamExecution, getPlaybookStreamDispatcherStats } from './playbookStreamDispatcher';
+import { computePlaybookManagerLag } from './playbookManagerHealth';
 
 const PLAYBOOK_LIVE_KEY = conf.get('playbook_manager:lock_key');
 const PLAYBOOK_CRON_KEY = conf.get('playbook_manager:lock_cron_key');
@@ -61,7 +63,6 @@ const CRON_SCHEDULE_TIME = 60000; // 1 minute
 export const getManagerInfo = async () => {
   const isPlaybookManagerActivated = await isModuleActivated('PLAYBOOK_MANAGER');
   const lastProcessedEventId = await redisGetManagerEventState(PLAYBOOK_MANAGER_NAME);
-  const lastManagerEventId = lastProcessedEventId ? Number(lastProcessedEventId.split('-')[0]) : 0;
   const lastProcessedEventDate = lastProcessedEventId ? utcDate(Number(lastProcessedEventId.split('-')[0])).toISOString() : null;
 
   const streamProcessorInfo = await fetchStreamInfo();
@@ -69,8 +70,8 @@ export const getManagerInfo = async () => {
   const lastStreamEventDate = lastStreamEventId ? utcDate(Number(lastStreamEventId.split('-')[0])).toISOString() : null;
   const firstStreamEventId = streamProcessorInfo.firstEventId;
   const firstStreamEventDate = firstStreamEventId ? utcDate(Number(firstStreamEventId.split('-')[0])).toISOString() : null;
-  const middleStreamEventId = (Number(lastStreamEventId.split('-')[0]) + Number(firstStreamEventId.split('-')[0])) / 2;
-  const isManagerLate = lastManagerEventId < middleStreamEventId;
+  // Unhealthy when behind the middle of the retention OR lagging the stream by more than playbook_manager:max_lag_seconds
+  const { inGoodHealth } = computePlaybookManagerLag({ lastProcessedEventId, firstStreamEventId, lastStreamEventId });
   return {
     activated: isPlaybookManagerActivated,
     lastProcessedEventId,
@@ -79,7 +80,7 @@ export const getManagerInfo = async () => {
     lastStreamEventDate,
     firstStreamEventId,
     firstStreamEventDate,
-    managerInGoodHealth: !isManagerLate,
+    managerInGoodHealth: inGoodHealth,
   };
 };
 
@@ -136,20 +137,27 @@ const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEven
                     type: 'bundle',
                     objects: [data],
                   };
-                  await playbookExecutor({
-                    eventId,
-                    // Basic
-                    executionId: uuidv4(),
+                  // The consumer only matches and dispatches: the execution runs in the dispatcher, so a slow step
+                  // never blocks the other playbooks or the next events, and a burst on one entity is coalesced
+                  await dispatchPlaybookStreamExecution({
                     playbookId: playbook.id,
-                    dataInstanceId: data.id,
-                    definition: def,
-                    // Steps
-                    previousStep: null,
-                    nextStep,
-                    // Data
-                    previousStepBundle: null,
-                    bundle,
-                    event: streamEvent.data,
+                    entityId: data.id,
+                    eventId,
+                    run: () => playbookExecutor({
+                      eventId,
+                      // Basic
+                      executionId: uuidv4(),
+                      playbookId: playbook.id,
+                      dataInstanceId: data.id,
+                      definition: def,
+                      // Steps
+                      previousStep: null,
+                      nextStep,
+                      // Data
+                      previousStepBundle: null,
+                      bundle,
+                      event: streamEvent.data,
+                    }),
                   });
                 }
               }
@@ -227,9 +235,18 @@ const cronTimer = new InterruptibleTimer();
 const streamTimer = new InterruptibleTimer();
 
 const checkManagerDelay = async () => {
-  const { lastProcessedEventId, lastStreamEventId, firstStreamEventId, managerInGoodHealth } = await getManagerInfo();
-  if (!managerInGoodHealth) {
-    logApp.warn('[OPENCTI-MODULE] Playbook manager is late to process events', { lastProcessedEventId, firstStreamEventId, lastStreamEventId });
+  const { lastProcessedEventId, lastStreamEventId, firstStreamEventId } = await getManagerInfo();
+  const { lagMs, isBehindRetention, isLagging } = computePlaybookManagerLag({ lastProcessedEventId, firstStreamEventId, lastStreamEventId });
+  if (isBehindRetention || isLagging) {
+    logApp.warn('[OPENCTI-MODULE] Playbook manager is late to process events', {
+      lastProcessedEventId,
+      firstStreamEventId,
+      lastStreamEventId,
+      lagSeconds: Math.round(lagMs / 1000),
+      isBehindRetention,
+      isLagging,
+      dispatcher: getPlaybookStreamDispatcherStats(),
+    });
   }
 };
 

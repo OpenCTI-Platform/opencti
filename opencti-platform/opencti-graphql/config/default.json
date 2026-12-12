@@ -323,7 +323,13 @@
     "interval": 60000,
     "cron_max_size": 500,
     "log_max_size": 10000,
-    "realtime_priority": false
+    "realtime_priority": false,
+    "stream_max_concurrency": 8,
+    "stream_max_concurrency_per_playbook": 4,
+    "stream_max_pending": 1000,
+    "stream_max_executions_per_entity": 20,
+    "stream_execution_window": 900000,
+    "max_lag_seconds": 600
   },
   "hub_registration_manager": {
     "enabled": true,
