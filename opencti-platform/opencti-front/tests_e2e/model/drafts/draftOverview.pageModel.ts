@@ -11,6 +11,33 @@ export default class DraftOverviewPageModel {
   constructor(private readonly page: Page) {
   }
 
+  getPanels() {
+    return this.page.getByTestId('draft-overview-panels');
+  }
+
+  getDetailsPanel() {
+    return this.getPanels().getByTestId('draft-overview-details');
+  }
+
+  getBasicInformationPanel() {
+    return this.getPanels().getByTestId('draft-overview-basic-information');
+  }
+
+  /**
+   * Bounding boxes of the two overview panels, plus the width of the draft page content.
+   * The tabs container sits right above the overview and always spans the full content width,
+   * so it is a stable reference whatever wraps the panels grid.
+   */
+  async measurePanels() {
+    const details = await this.getDetailsPanel().boundingBox();
+    const information = await this.getBasicInformationPanel().boundingBox();
+    const content = await this.page.locator('#tabs-container').boundingBox();
+    if (!details || !information || !content) {
+      throw new Error('Draft overview panels are not rendered');
+    }
+    return { details, information, contentWidth: content.width };
+  }
+
   getUpdateButton() {
     return this.page.getByRole('button', { name: 'Update', exact: true });
   }
