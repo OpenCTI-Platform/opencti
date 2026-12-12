@@ -276,6 +276,17 @@ export default defineConfig([
     },
   },
 
+  // A cycle through the markdown fields hands out half-evaluated modules (vitest, isolate: false); scoped, the front has many cycles
+  {
+    files: ['src/components/fields/markdownField/**', 'src/components/fields/RichTextField.tsx'],
+    settings: {
+      'import/parsers': { '@typescript-eslint/parser': ['.ts', '.tsx', '.js', '.jsx'] },
+    },
+    rules: {
+      'import/no-cycle': ['error', { ignoreExternal: true }],
+    },
+  },
+
   // MUI only renders the `<Name>Icon` test ids in dev: CI runs the e2e on the built front, where they do not exist.
   // Covers getByTestId with a string, template or regex argument, and data-testid in any selector string.
   // A test id held in a variable still gets through.

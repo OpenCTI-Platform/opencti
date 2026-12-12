@@ -11,6 +11,8 @@ import platformModuleHelper from '../utils/platformModulesHelper';
 import { ONE_SECOND } from '../utils/Time';
 import { isNotEmptyField } from '../utils/utils';
 import Index from './Index';
+import EERequestContext from './components/common/entreprise_edition/EERequestContext';
+import { renderFeedbackRequest } from './components/common/entreprise_edition/EETooltip';
 import useQueryLoading from '../utils/hooks/useQueryLoading';
 import Loader from '../components/Loader';
 import generateAnalyticsConfig from './Analytics';
@@ -525,7 +527,9 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
                 metricsDefinition={metricsDefinition}
               >
                 <AnalyticsProvider instance={Analytics(platformAnalyticsConfiguration)}>
-                  <Index settings={settings} />
+                  <EERequestContext.Provider value={renderFeedbackRequest}>
+                    <Index settings={settings} />
+                  </EERequestContext.Provider>
                 </AnalyticsProvider>
               </AppDataProvider>
             </ConnectedIntlProvider>
