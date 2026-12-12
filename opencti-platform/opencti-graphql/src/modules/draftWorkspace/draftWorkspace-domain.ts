@@ -590,7 +590,7 @@ export const buildDraftVersion = (object: BasicStoreCommon) => {
 };
 
 export const buildDraftValidationBundle = async (context: AuthContext, user: AuthUser, draft_id: string) => {
-  const contextInDraft = { ...context, draft_context: draft_id };
+  const contextInDraft = { ...context, user, draft_context: draft_id };
   const includeDeleteOption = { includeDeletedInDraft: true };
   // We start by listing all elements currently in this draft context
   const draftEntities = await elList(contextInDraft, user, READ_INDEX_DRAFT_OBJECTS, includeDeleteOption);

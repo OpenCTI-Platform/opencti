@@ -5,6 +5,7 @@ import {
   collectEmbeddedStoragePathsFromMarkdownFields,
   extractMarkdownImageReferences,
   findRemovedEmbeddedStoragePathsFromMarkdownFields,
+  isEmbeddedStoragePathContained,
   parseDataUriImage,
   rewriteMarkdownImageUrls,
 } from '../../../src/database/markdown-embedded-images';
@@ -258,5 +259,37 @@ describe('markdown-embedded-images utility', () => {
     });
 
     expect([...collected]).toEqual(['embedded/Report/r-1/keep.png']);
+  });
+});
+
+describe('isEmbeddedStoragePathContained', () => {
+  const options = { entityType: 'Report', entityId: 'r1' };
+
+  it('should accept a path under the entity prefix', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/a.png', options)).toBe(true);
+  });
+
+  it('should reject a path under another entity id', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r2/a.png', options)).toBe(false);
+  });
+
+  it('should reject a path under another entity type', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Malware/r1/a.png', options)).toBe(false);
+  });
+
+  it('should reject a path containing parent directory segments', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/../r2/a.png', options)).toBe(false);
+  });
+
+  it('should accept a file name containing consecutive dots', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/shot..v2.png', options)).toBe(true);
+  });
+
+  it('should reject a path with a parent segment using a backslash separator', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/..\\r2/a.png', options)).toBe(false);
+  });
+
+  it('should accept any embedded path when no entity context is given', () => {
+    expect(isEmbeddedStoragePathContained('embedded/Report/r1/a.png', {})).toBe(true);
   });
 });
