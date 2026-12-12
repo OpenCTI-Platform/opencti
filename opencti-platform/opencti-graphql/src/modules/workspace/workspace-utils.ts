@@ -8,6 +8,7 @@ import { isInternalId, isStixId } from '../../schema/schemaUtils';
 import { idsValuesRemap } from '../../database/stix-2-1-converter';
 import { isFilterGroupNotEmpty } from '../../utils/filtering/filtering-utils';
 import { pushAll } from '../../utils/arrayUtil';
+import { FunctionalError } from '../../config/errors';
 import { DASHBOARD_VARIABLE_ID_TYPES, type StoreDashboardPreset, type StoreDashboardVariable } from './workspace-variables-types';
 
 // workspace ids converter_2_1
@@ -25,16 +26,26 @@ const filterValuesRemap = (filter: Filter, resolvedMap: { [k: string]: BasicStor
   return idsValuesRemap(filter.values, resolvedMap, from);
 };
 
+// A filter read from a file may have no values: refused on this first pass, before any lookup or write
+const filterValuesOf = (filter: Filter) => {
+  if (!Array.isArray(filter.values)) {
+    throw FunctionalError('Invalid filter, its values must be a list', { key: filter.key });
+  }
+  return filter.values;
+};
+
 const extractFiltersIds = (filter: FilterGroup, from: 'internal' | 'stix') => {
   const internalIds: string[] = [];
   filter.filters.forEach((f) => {
-    let innerValues = f.values;
+    let innerValues = filterValuesOf(f);
     if (isRegardingOfKey(f.key)) {
-      innerValues = innerValues.find((v) => toKeys(v.key).includes('id'))?.values ?? [];
+      innerValues.forEach(filterValuesOf);
+      const idInnerFilter = innerValues.find((v) => toKeys(v.key).includes('id'));
+      innerValues = idInnerFilter ? filterValuesOf(idInnerFilter) : [];
       // dynamicRegardingOf may contain a 'dynamic' subfilter with nested FilterGroups holding IDs
       const dynamicSubfilter = f.values.find((v) => toKeys(v.key).includes('dynamic'));
       if (dynamicSubfilter) {
-        dynamicSubfilter.values.forEach((dynamicFilterGroup: any) => {
+        filterValuesOf(dynamicSubfilter).forEach((dynamicFilterGroup: any) => {
           if (isFilterGroupNotEmpty(dynamicFilterGroup)) {
             const nestedIds = extractFiltersIds(dynamicFilterGroup as FilterGroup, from);
             pushAll(internalIds, nestedIds);
