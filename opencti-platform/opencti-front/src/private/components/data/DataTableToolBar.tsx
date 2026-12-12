@@ -84,6 +84,7 @@ import {
   BYPASS,
   EXPLORE_EXUPDATE_EXDELETE,
   EXPLORE_EXUPDATE_PUBLISH,
+  INVESTIGATION_INUPDATE,
   INVESTIGATION_INUPDATE_INDELETE,
   isBypassUser,
   KNOWLEDGE_KNUPDATE,
@@ -121,6 +122,8 @@ import StixDomainObjectCreation from '../common/stix_domain_objects/StixDomainOb
 import { killChainPhasesSearchQuery } from '../settings/KillChainPhases';
 import { labelsSearchQuery } from '../settings/LabelsQuery';
 import UserEmailSend from '../settings/users/UserEmailSend';
+import InvestigationCreationFromSelection from '../workspaces/investigations/InvestigationCreationFromSelection';
+import { buildInvestigationEntityIds, isInvestigationSelectionEnabled } from '../workspaces/investigations/investigationSelectionUtils';
 import PromoteDrawer from './drawers/PromoteDrawer';
 import { CustomFieldInput } from '../common/custom_fields/CustomFieldsInput';
 import useCustomFieldDefinitions from '../common/custom_fields/useCustomFieldDefinitions';
@@ -467,6 +470,7 @@ interface DataTableToolBarProps {
   // Hidden in a draft the user cannot edit
   displayEditButtons?: boolean;
   taskScope?: string;
+  knowledgeEntityId?: string;
 }
 
 const DataTableToolBar = ({
@@ -495,6 +499,7 @@ const DataTableToolBar = ({
   warningMessage,
   displayEditButtons = true,
   taskScope,
+  knowledgeEntityId,
 }: DataTableToolBarProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
@@ -2268,6 +2273,16 @@ const DataTableToolBar = ({
   // region promote filters
   const stixCyberObservableTypes = schema.scos.map((sco) => sco.id).concat('Stix-Cyber-Observable');
   const promotionTypes = stixCyberObservableTypes.concat(['Indicator']);
+  const investigationEntityIds = buildInvestigationEntityIds(selectedElements, knowledgeEntityId);
+  const investigationSelectionEnabled = isInvestigationSelectionEnabled({
+    numberOfSelectedElements,
+    selectAll,
+    selectedTypes: selectedElementsList.map((element) => element.entity_type ?? ''),
+    stixCyberObservableTypes,
+    stixCoreRelationshipTypes: schema.scrs.map((scr) => scr.label),
+    stixDomainObjectTypes: stixDomainObjectSubTypes,
+    isInDraft: Boolean(isInDraft || removeFromDraftEnabled),
+  });
 
   const isOnlyStixCyberObservablesTypes = entityTypeFilterValues.length > 0
     && entityTypeFilterValues.every((id) => stixCyberObservableTypes.includes(id));
@@ -2493,6 +2508,15 @@ const DataTableToolBar = ({
                 >
                   <MoveToInboxOutlined fontSize="small" />
                 </IconButton>
+              </Security>
+            )}
+            {!removeAuthMembersEnabled && !isUserDatatable && (
+              <Security needs={[INVESTIGATION_INUPDATE]}>
+                <InvestigationCreationFromSelection
+                  disabled={!investigationSelectionEnabled || processing}
+                  entityIds={investigationEntityIds}
+                  title={t_i18n('Start an investigation')}
+                />
               </Security>
             )}
             {container && (
