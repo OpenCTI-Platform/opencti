@@ -1,5 +1,5 @@
 import React from 'react';
-import { act } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import testRender from '../../../utils/tests/test-render';
 import { graphNode } from '../../../utils/tests/graphTestData';
@@ -10,11 +10,14 @@ const mocks = vi.hoisted(() => ({
   fetchQuery: vi.fn(),
   resetFilters: vi.fn(),
   onInvestigationExpand: vi.fn(),
+  setLinearProgress: vi.fn(),
+  notifyError: vi.fn(),
+  showLinearProgress: false,
 }));
 
 vi.mock('@filigran/design-system', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@filigran/design-system')>()),
-  Dialog: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  Dialog: ({ open, children }: { open: boolean; children: React.ReactNode }) => (open ? <>{children}</> : null),
   DialogContent: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   DialogTitle: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
@@ -35,18 +38,24 @@ vi.mock('@components/workspaces/investigations/dialog/InvestigationRollBackExpan
 vi.mock('../../../relay/environment', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../relay/environment')>()),
   fetchQuery: mocks.fetchQuery,
+  MESSAGING$: { notifyError: mocks.notifyError },
 }));
 
 vi.mock('../GraphContext', () => ({
   useGraphContext: () => ({
     graphData: { nodes: [], links: [] },
     rawObjects: [],
-    graphState: { selectedNodes: [graphNode({ id: 'malware' })], selectedLinks: [], isExpandOpen: true },
+    graphState: {
+      selectedNodes: [graphNode({ id: 'malware' })],
+      selectedLinks: [],
+      isExpandOpen: true,
+      showLinearProgress: mocks.showLinearProgress,
+    },
   }),
 }));
 
 vi.mock('../utils/useGraphInteractions', () => ({
-  default: () => ({ setLinearProgress: vi.fn(), setIsExpandOpen: vi.fn(), resetFilters: mocks.resetFilters }),
+  default: () => ({ setLinearProgress: mocks.setLinearProgress, setIsExpandOpen: vi.fn(), resetFilters: mocks.resetFilters }),
 }));
 
 const relationships = { stixRelationships: { edges: [{ node: { id: 'uses', from: { id: 'malware' }, to: { id: 'actor' } } }] } };
@@ -69,6 +78,7 @@ const renderExpand = () => testRender(<GraphToolbarExpandTools onInvestigationEx
 describe('GraphToolbarExpandTools', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.showLinearProgress = false;
     mocks.fetchQuery.mockReturnValue({ toPromise: () => Promise.resolve(relationships) });
   });
 
@@ -129,6 +139,33 @@ describe('GraphToolbarExpandTools', () => {
 
     expect(resetForm).not.toHaveBeenCalled();
     expect(mocks.fetchQuery).not.toHaveBeenCalled();
+  });
+
+  it('clears the progress and reports the error when a query fails', async () => {
+    mocks.fetchQuery.mockReturnValue({ toPromise: () => Promise.reject(new Error('Network error')) });
+    renderExpand();
+
+    const outcome = await submitExpand(true).then(() => 'resolved', () => 'rejected');
+
+    expect(mocks.setLinearProgress).toHaveBeenLastCalledWith(false);
+    expect(mocks.notifyError).toHaveBeenCalledTimes(1);
+    expect(mocks.onInvestigationExpand).not.toHaveBeenCalled();
+    expect(mocks.resetFilters).not.toHaveBeenCalled();
+    expect(outcome).toBe('resolved');
+  });
+
+  it('disables Expand while an expansion runs', () => {
+    mocks.showLinearProgress = true;
+    renderExpand();
+
+    expect(screen.getByRole('button', { name: 'Expand the selected entities' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('keeps the dialog closed while an expansion runs', () => {
+    mocks.showLinearProgress = true;
+    renderExpand();
+
+    expect(mocks.dialogContent).not.toHaveBeenCalled();
   });
 
   describe('the expand query', () => {
