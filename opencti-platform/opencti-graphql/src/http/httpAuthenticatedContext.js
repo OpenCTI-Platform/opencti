@@ -105,7 +105,13 @@ export const createAuthenticatedContext = async (req, res, contextName) => {
     if (refusedUntilPasswordChange) {
       logApp.debug('Session refused until the expired password is changed', { context: contextName, user_id: user.id });
     }
-    if (user && !refusedUntilPasswordChange) {
+    const userOtpValidated = userWithSession ? (req.session.user.otp_validated ?? false) : true;
+    const otpPending = !!user && !userOtpValidated && (executeContext.otp_mandatory || !!user.otp_activated);
+    const refusedUntilOtpValidation = otpPending && contextName !== GRAPHQL_CONTEXT_NAME;
+    if (refusedUntilOtpValidation) {
+      logApp.debug('Session refused until the login is completed', { context: contextName, user_id: user.id });
+    }
+    if (user && !refusedUntilPasswordChange && !refusedUntilOtpValidation) {
       if (!Object.keys(req.headers).some((k) => k === 'opencti-draft-id')) {
         executeContext.draft_context = user.draft_context;
       }
@@ -114,11 +120,8 @@ export const createAuthenticatedContext = async (req, res, contextName) => {
       executeContext.user = userWithOrigin(req, user);
       // If full sync needs to be done : used only by bypass user (worker)
       executeContext.synchronizedUpsert = user.origin?.synchronized_upsert === true || (req.headers['synchronized-upsert'] === 'true' && isBypassUser(user));
-      executeContext.user_otp_validated = true;
+      executeContext.user_otp_validated = userOtpValidated;
       executeContext.user_with_session = userWithSession;
-      if (executeContext.user_with_session) {
-        executeContext.user_otp_validated = req.session?.user.otp_validated ?? false;
-      }
       executeContext.user_inside_platform_organization = isUserInPlatformOrganization(user, settings);
       const licenseInfo = getEnterpriseEditionInfo(settings);
       executeContext.blocked_for_lts_validation = IS_LTS_PLATFORM && !licenseInfo.license_validated;
