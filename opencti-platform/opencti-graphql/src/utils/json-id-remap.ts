@@ -1,14 +1,15 @@
 /**
- * Rewriting of a user reference inside a JSON payload the platform stores as an opaque blob:
- * stored filters, dashboard manifests, playbook and workflow definitions, draft patches.
+ * Rewriting of a reference to an element (a user, a label…) inside a JSON payload the platform
+ * stores as an opaque blob: stored filters, dashboard manifests, playbook and workflow
+ * definitions, draft patches.
  *
  * None of them is a structured document Elasticsearch can update in place, so the remapping
  * happens in memory: parse, walk, rewrite, re-serialize.
  *
  * The walk selects by value rather than by key. An `internal_id` is a random v4 with no
  * derivation anywhere in the schema, so a value equal to the source id is a reference to the
- * source user, whichever key carries it. Selecting by key would need the list of keys that
- * accept a User in every one of these payload shapes, which none of them declares.
+ * source element, whichever key carries it. Selecting by key would need the list of keys that
+ * accept the element's type in every one of these payload shapes, which none of them declares.
  */
 
 interface RemappedValue {
@@ -82,7 +83,7 @@ const remapValue = (value: unknown, sourceId: string, targetId: string, counters
 /**
  * Rewrite, then collapse the repetitions of the target id the rewrite produced.
  *
- * A payload naming both users ends up holding the target id twice, and the platform is not
+ * A payload naming both elements ends up holding the target id twice, and the platform is not
  * indifferent to it: `computePirScore` divides by the sum of every criterion weight while
  * counting matches once per distinct filter, so a repetition deflates every score of that PIR;
  * the filter chips of the UI use the value itself as a React key; and a draft patch replaying
@@ -150,7 +151,7 @@ const remapObject = (
  * Remap an already parsed payload. Exported for the callers that hold the parsed form, either
  * because they decoded it themselves or because the platform stores it as an object.
  */
-export const remapUserInJsonValue = <T>(
+export const remapIdInJsonValue = <T>(
   payload: T,
   sourceId: string,
   targetId: string,
@@ -167,7 +168,7 @@ export const remapUserInJsonValue = <T>(
  * read is not something to rewrite blindly, and the caller reports it rather than confusing it
  * with one that parsed but carried no reference.
  */
-export const remapUserInJsonString = (raw: string, sourceId: string, targetId: string): JsonRemapResult => {
+export const remapIdInJsonString = (raw: string, sourceId: string, targetId: string): JsonRemapResult => {
   const unchanged: JsonRemapResult = { json: raw, changed: false, parsed: true, counters: { rewritten: 0, deduplicated: 0 } };
   if (!raw.includes(sourceId)) {
     return unchanged;
@@ -178,7 +179,7 @@ export const remapUserInJsonString = (raw: string, sourceId: string, targetId: s
   } catch {
     return { ...unchanged, parsed: false };
   }
-  const { payload, changed, counters } = remapUserInJsonValue(parsed, sourceId, targetId);
+  const { payload, changed, counters } = remapIdInJsonValue(parsed, sourceId, targetId);
   if (!changed) {
     return unchanged;
   }

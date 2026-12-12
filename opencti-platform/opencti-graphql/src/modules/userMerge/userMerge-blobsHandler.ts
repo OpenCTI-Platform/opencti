@@ -8,7 +8,7 @@ import {
   type UserMergeRightsAlert,
   USER_MERGE_TARGET_INDICES,
 } from './userMerge-handler';
-import { remapUserInJsonString, remapUserInJsonValue } from './userMerge-jsonRemap';
+import { remapIdInJsonString, remapIdInJsonValue } from '../../utils/json-id-remap';
 import { USER_MERGE_BLOB_TARGETS, USER_MERGE_DRAFT_PATCH_TARGET, type UserMergeBlobTarget, userMergeBlobCoveredRows, userMergeBlobFieldPaths } from './userMerge-blobTargets';
 
 export const USER_MERGE_BLOBS_HANDLER = 'blob-user-references';
@@ -82,7 +82,7 @@ export const rewriteJson = (raw: unknown, sourceId: string, targetId: string): s
   if (typeof raw !== 'string' || !raw.includes(sourceId)) {
     return undefined;
   }
-  const result = remapUserInJsonString(raw, sourceId, targetId);
+  const result = remapIdInJsonString(raw, sourceId, targetId);
   if (!result.changed) {
     return result.parsed ? 'textual' : 'unparsable';
   }
@@ -118,7 +118,7 @@ const rewriteObject = (raw: unknown, sourceId: string, targetId: string): unknow
   if (raw === null || typeof raw !== 'object') {
     return undefined;
   }
-  const result = remapUserInJsonValue(raw, sourceId, targetId);
+  const result = remapIdInJsonValue(raw, sourceId, targetId);
   return result.changed ? result.payload : undefined;
 };
 
