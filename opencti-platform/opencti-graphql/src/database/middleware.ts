@@ -174,7 +174,10 @@ import {
   isUpdatedAtObject,
   noReferenceAttributes,
 } from '../schema/fieldDataAdapter';
-import { isStixCoreRelationship, RELATION_REVOKED_BY, RELATION_TARGETS, RELATION_USES } from '../schema/stixCoreRelationship';
+import { isStixCoreRelationship, RELATION_RELATED_TO, RELATION_REVOKED_BY, RELATION_TARGETS, RELATION_USES } from '../schema/stixCoreRelationship';
+import { pocIsGroupedType, pocLookupTypes, pocRedirect } from './poc-redirect-config';
+import { schemaAttributesDefinition as pocSchemaAttributes } from '../schema/schema-attributes';
+import { checkStixCoreRelationshipMapping as pocCheckMapping } from './stix';
 import {
   ATTRIBUTE_ADDITIONAL_NAMES,
   ATTRIBUTE_ALIASES,
@@ -4145,6 +4148,9 @@ const replaceSingleRelationRef = async (
     if (lock) await lock.unlock();
   }
 };
+// PoC opencti#3571: explicit indirection so the recursive call doesn't make the return type implicit
+// eslint-disable-next-line prefer-const
+let pocCreateRelationRawRef: (...args: any[]) => Promise<any>;
 export const createRelationRaw = async (
   context: AuthContext,
   user: AuthUser,
@@ -4209,6 +4215,13 @@ export const createRelationRaw = async (
     throw ForbiddenAccess();
   }
 
+  // PoC opencti#3571: a relation that reaches an entity whose type changed and no longer fits becomes related-to
+  if (pocRedirect.enabled && isStixCoreRelationship(relationshipType) && relationshipType !== RELATION_RELATED_TO
+    && (pocIsGroupedType(from.entity_type) || pocIsGroupedType(to.entity_type))
+    && !pocCheckMapping(from.entity_type, to.entity_type, relationshipType)) {
+    pocRedirect.relationAdaptations += 1;
+    return pocCreateRelationRawRef(context, user, { ...rawInput, relationship_type: RELATION_RELATED_TO }, opts);
+  }
   // Check consistency
   await checkRelationConsistency(context, user, relationshipType, from, to);
   // In some case from and to can be resolved to the same element (because of automatic merging)
@@ -4378,6 +4391,7 @@ export const createRelationRaw = async (
     if (lock) await lock.unlock();
   }
 };
+pocCreateRelationRawRef = (...args: any[]) => (createRelationRaw as any)(...args);
 export const createRelation = async (
   context: AuthContext,
   user: AuthUser,
@@ -4559,7 +4573,8 @@ const internalCreateEntityRaw = async (
     // Check if the entity exists, must be done with SYSTEM USER to really find it.
     const existingEntities: BasicStoreObject[] = [];
     const finderIds = [...participantIds, ...(context.previousStandard ? [context.previousStandard] : [])];
-    const existingByIdsPromise = internalFindByIds(context, SYSTEM_USER, finderIds, { type }) as Promise<BasicStoreObject[]>;
+    // PoC opencti#3571: the lookup covers the types of the group, so an entity whose type changed is still found
+    const existingByIdsPromise = internalFindByIds(context, SYSTEM_USER, finderIds, { type: pocLookupTypes(type) }) as Promise<BasicStoreObject[]>;
     // Hash are per definition keys.
     // When creating a hash, we can check all hashes to update or merge the result
     // Generating multiple standard ids could be a solution but to complex to implements
@@ -4582,6 +4597,22 @@ const internalCreateEntityRaw = async (
     // Resolve the existing entity
     const [existingByIds, existingByHashed] = await BluePromise.all([existingByIdsPromise, existingByHashedPromise]);
     pushAll(existingEntities, R.uniqBy((e) => e.internal_id, [...existingByIds, ...(existingByHashed ?? [])]));
+    // PoC opencti#3571: redirect to the entity of another type of the group
+    if (pocRedirect.enabled && existingEntities.length > 0) {
+      const sameType = existingEntities.filter((e) => e.entity_type === type);
+      if (sameType.length === 0) {
+        const target = existingEntities[0];
+        pocRedirect.hits += 1;
+        const redirectedInput: Record<string, any> = { ...rawInput, internal_id: target.internal_id };
+        Object.keys(redirectedInput).forEach((key) => {
+          if (pocSchemaAttributes.getAttribute(type, key) && !pocSchemaAttributes.getAttribute(target.entity_type, key)) {
+            delete redirectedInput[key];
+          }
+        });
+        return internalCreateEntityRaw(context, user, redirectedInput, target.entity_type, opts);
+      }
+      existingEntities.splice(0, existingEntities.length, ...sameType);
+    }
     // region - Pre-Check
     if (existingEntities.length === 0) { // We do not use default values on upsert.
       resolvedInput = fillDefaultValues(user, resolvedInput, entitySetting);
