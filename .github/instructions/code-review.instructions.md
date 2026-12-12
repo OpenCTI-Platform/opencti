@@ -47,6 +47,24 @@ and every new nested `mappings` entry of the feature sets `featureFlag: <FLAG_CO
 A missing one silently adds the field to the ElasticSearch mapping with the flag off.
 See [Feature Flags](backend/patterns/feature-flags.md).
 
+## Design System (front end)
+
+Applies to `opencti-platform/opencti-front/**`. The rules live in `AGENTS.md` at
+the repository root and in the design system package; this list only names what
+a review should flag. The CI gates `check-mui-regression.mjs` and
+`check-fds-conformity.mjs` already check imports and generated files.
+
+- A new `@mui/material` or `@mui/lab` import: does the design system ship the
+  component (`node fds-migration/scripts/check-mui-regression.mjs --explain`)?
+  A `// fds:keep-mui` comment must give a real reason.
+- A local component that imitates a design-system one (raw Tailwind, hand-built
+  markup) instead of the library, or of MUI where the library has no equivalent.
+- A new `FDS-WORKAROUND #N` comment with no entry in
+  `fds-migration/LIBRARY-FEEDBACK.md`, or an entry with no link to its
+  *Component gap* issue.
+- A hand edit to a file that carries a `GENERATED` header.
+- An import from `@filigran/design-system/meta`, `/src` or `/dist` in product code.
+
 ## User References
 When a change stores a user id, check that it is declared in
 `src/modules/userMerge/userMerge-register.ts`. This applies to an attribute, a stored filter, or
