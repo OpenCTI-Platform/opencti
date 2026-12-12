@@ -10,7 +10,7 @@ import GraphToolbarItem from './GraphToolbarItem';
 import { useFormatter } from '../../i18n';
 import { useGraphContext } from '../GraphContext';
 import useGraphInteractions from '../utils/useGraphInteractions';
-import { fetchQuery } from '../../../relay/environment';
+import { fetchQuery, MESSAGING$ } from '../../../relay/environment';
 import { GraphToolbarExpandToolsRelationshipsQuery$data } from './__generated__/GraphToolbarExpandToolsRelationshipsQuery.graphql';
 import { ObjectToParse } from '../utils/useGraphParser';
 
@@ -258,6 +258,7 @@ const GraphToolbarExpandTools = ({
       selectedNodes,
       selectedLinks,
       isExpandOpen,
+      showLinearProgress,
     },
   } = useGraphContext();
 
@@ -282,6 +283,7 @@ const GraphToolbarExpandTools = ({
       return;
     }
 
+    resetForm();
     setLinearProgress(true);
     const entityTypes = entity_types.map((o) => o.value);
     const relationshipTypes = relationship_types.map((o) => o.value);
@@ -289,31 +291,34 @@ const GraphToolbarExpandTools = ({
     const objectIds = rawObjects.map((o) => o.id);
 
     const allNewElements: ObjectToParse[] = [];
-    for (const id of selectionIds) {
-      const { stixRelationships } = (await fetchQuery(
-        expandRelationshipsQuery,
-        { filters: expandFilterGroup(id, entityTypes, relationshipTypes) },
-      ).toPromise()) as GraphToolbarExpandToolsRelationshipsQuery$data;
-      const newElements = (stixRelationships?.edges ?? []).flatMap((e) => {
-        if (!e) return [];
-        const entity = e.node.from?.id === id ? e.node.to : e.node.from;
-        const toReturn: ObjectToParse[] = [];
-        if (!objectIds.includes(e.node.id)) {
-          toReturn.push(e.node as unknown as ObjectToParse);
-        }
-        if (!!entity?.id && !objectIds.includes(entity.id)) {
-          toReturn.push(entity as unknown as ObjectToParse);
-        }
-        return toReturn;
-      });
-      allNewElements.push(...newElements);
+    try {
+      for (const id of selectionIds) {
+        const { stixRelationships } = (await fetchQuery(
+          expandRelationshipsQuery,
+          { filters: expandFilterGroup(id, entityTypes, relationshipTypes) },
+        ).toPromise()) as GraphToolbarExpandToolsRelationshipsQuery$data;
+        const newElements = (stixRelationships?.edges ?? []).flatMap((e) => {
+          if (!e) return [];
+          const entity = e.node.from?.id === id ? e.node.to : e.node.from;
+          const toReturn: ObjectToParse[] = [];
+          if (!objectIds.includes(e.node.id)) {
+            toReturn.push(e.node as unknown as ObjectToParse);
+          }
+          if (!!entity?.id && !objectIds.includes(entity.id)) {
+            toReturn.push(entity as unknown as ObjectToParse);
+          }
+          return toReturn;
+        });
+        allNewElements.push(...newElements);
+      }
+      onInvestigationExpand?.(allNewElements);
+      if (reset_filters) resetFilters();
+      setRollBackOpen(false);
+    } catch {
+      MESSAGING$.notifyError(t_i18n('Sorry, an error occurred. Please try again.'));
+    } finally {
+      setLinearProgress(false);
     }
-    onInvestigationExpand?.(allNewElements);
-    if (reset_filters) resetFilters();
-
-    resetForm();
-    setRollBackOpen(false);
-    setLinearProgress(false);
   };
 
   if (readOnly) return null;
@@ -339,11 +344,12 @@ const GraphToolbarExpandTools = ({
         color="primary"
         onClick={() => setIsExpandOpen(true)}
         title={t_i18n('Expand the selected entities')}
+        disabled={showLinearProgress}
         disabledReason={selectedNodes.length === 0 ? t_i18n('Select entities first') : undefined}
       />
 
       <Dialog
-        open={isExpandOpen}
+        open={isExpandOpen && !showLinearProgress}
         onOpenChange={(isOpen) => setIsExpandOpen(isOpen)}
       >
         <DialogContent size="md">
