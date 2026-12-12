@@ -52,6 +52,7 @@ import {
   declineRequestAccess,
   findFirstWorkflowStatus,
   findWorkflowStatusByTemplateId,
+  getRequestAccessConfiguration,
   getRfiEntitySettings,
 } from '../../../src/modules/requestAccess/requestAccess-domain';
 import { executionContext, MEMBER_ACCESS_RIGHT_ADMIN, MEMBER_ACCESS_RIGHT_EDIT } from '../../../src/utils/access';
@@ -451,26 +452,54 @@ describe('Request access domain  - configuration edition', async () => {
       approved_status_id: undefined,
       declined_status_id: statusTemplateRequestAccess.id,
     };
+    const storedApprovedId = (await getRfiEntitySettings(testContext, ADMIN_USER)).request_access_workflow?.approved_workflow_id;
+    expect(storedApprovedId).toBeDefined();
 
     const configuration = await configureRequestAccess(testContext, ADMIN_USER, input);
 
     // Should not throw exceptions and
     expect(configuration.approval_admin).toStrictEqual([{ id: greenGroup.id, name: GREEN_GROUP.name }]);
     expect(configuration.declined_status?.id).toStrictEqual(statusRequestAccess.id);
+    // The omitted status is kept, and returned as stored
+    expect(configuration.approved_status?.id).toStrictEqual(storedApprovedId);
   });
 
-  it('should disabling approved_status_id in request access be allowed', async () => {
+  it('should disabling declined_status_id in request access be allowed', async () => {
     const input: RequestAccessConfigureInput = {
       approval_admin: [greenGroup.id],
       approved_status_id: statusTemplateRequestAccess.id,
       declined_status_id: undefined,
     };
+    const storedDeclinedId = (await getRfiEntitySettings(testContext, ADMIN_USER)).request_access_workflow?.declined_workflow_id;
+    expect(storedDeclinedId).toBeDefined();
 
     const configuration = await configureRequestAccess(testContext, ADMIN_USER, input);
 
     // Should not throw exceptions and
     expect(configuration.approval_admin).toStrictEqual([{ id: greenGroup.id, name: GREEN_GROUP.name }]);
     expect(configuration.approved_status?.id).toStrictEqual(statusRequestAccess.id);
+    // The omitted status is kept, and returned as stored
+    expect(configuration.declined_status?.id).toStrictEqual(storedDeclinedId);
+  });
+
+  it('should reading and saving the configuration return the same id', async () => {
+    const read = await getRequestAccessConfiguration(testContext, ADMIN_USER, await getRfiEntitySettings(testContext, ADMIN_USER));
+    const saved = await configureRequestAccess(testContext, ADMIN_USER, {
+      approval_admin: [greenGroup.id],
+      approved_status_id: statusTemplateRequestAccess.id,
+      declined_status_id: statusTemplateRequestAccess.id,
+    });
+    expect(read.id).toBeDefined();
+    expect(saved.id).toBe(read.id);
+  });
+
+  it('should two entity settings have different configuration ids', async () => {
+    const malwareEntitySettings = await findEntitySettingsByType(testContext, ADMIN_USER, ENTITY_TYPE_MALWARE);
+    const rfiConfiguration = await getRequestAccessConfiguration(testContext, ADMIN_USER, rfiEntitySettings);
+    const malwareConfiguration = await getRequestAccessConfiguration(testContext, ADMIN_USER, malwareEntitySettings);
+    expect(rfiConfiguration.id).toBeDefined();
+    expect(malwareConfiguration.id).toBeDefined();
+    expect(malwareConfiguration.id).not.toBe(rfiConfiguration.id);
   });
 
   it('should keep workflow_definition_id when configuring request access', async () => {
