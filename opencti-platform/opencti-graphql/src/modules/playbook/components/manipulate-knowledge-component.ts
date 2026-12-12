@@ -13,6 +13,7 @@ import {
   INPUT_PARTICIPANT,
 } from '../../../schema/general';
 import type { BasicStoreCommon } from '../../../types/store';
+import type { AuthUser } from '../../../types/user';
 import { STIX_EXT_MITRE, STIX_EXT_OCTI, STIX_EXT_OCTI_SCO } from '../../../types/stix-2-1-extensions';
 import { getEntitiesMapFromCache } from '../../../database/cache';
 import { createdBy, objectLabel, objectMarking } from '../../../schema/stixRefRelationship';
@@ -23,8 +24,13 @@ import { ENTITY_TYPE_CONTAINER_CASE } from '../../case/case-types';
 import { ENTITY_TYPE_INDICATOR } from '../../indicator/indicator-types';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../organization/organization-types';
 import { ENTITY_TYPE_CONTAINER_REPORT, ENTITY_TYPE_INCIDENT } from '../../../schema/stixDomainObject';
+import { ENTITY_TYPE_CONTAINER_CASE_INCIDENT } from '../../case/case-incident/case-incident-types';
+import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../../case/case-rfi/case-rfi-types';
+import { ENTITY_TYPE_CONTAINER_CASE_RFT } from '../../case/case-rft/case-rft-types';
 import { playbookBundleElementsToApply, type PlaybookBundleElementsToApply, type PlaybookComponent } from '../playbook-types';
-import { AUTOMATION_MANAGER_USER, executionContext } from '../../../utils/access';
+import { AUTOMATION_MANAGER_USER, executionContext, isUserHasCapability, SETTINGS_SET_ACCESSES } from '../../../utils/access';
+import { creators } from '../../../schema/attribute-definition';
+import { ForbiddenAccess, FunctionalError } from '../../../config/errors';
 import { getParentTypes } from '../../../schema/schemaUtils';
 import * as jsonpatch from 'fast-json-patch';
 import { isNotEmptyField } from '../../../database/utils';
@@ -49,6 +55,10 @@ const attributePathMapping: any = {
   [INPUT_CREATED_BY]: {
     [ABSTRACT_STIX_CORE_OBJECT]: `/${createdBy.stixName}`,
     [ABSTRACT_STIX_RELATIONSHIP]: `/${createdBy.stixName}`,
+  },
+  [creators.name]: {
+    [ABSTRACT_STIX_CORE_OBJECT]: `/extensions/${STIX_EXT_OCTI}/creator_ids`,
+    [ABSTRACT_STIX_RELATIONSHIP]: `/extensions/${STIX_EXT_OCTI}/creator_ids`,
   },
   [INPUT_ASSIGNEE]: {
     [ABSTRACT_STIX_DOMAIN_OBJECT]: `/extensions/${STIX_EXT_OCTI}/assignee_ids`,
@@ -87,6 +97,15 @@ const attributePathMapping: any = {
   report_types: {
     [ENTITY_TYPE_CONTAINER_REPORT]: '/report_types',
   },
+  response_types: {
+    [ENTITY_TYPE_CONTAINER_CASE_INCIDENT]: '/response_types',
+  },
+  information_types: {
+    [ENTITY_TYPE_CONTAINER_CASE_RFI]: '/information_types',
+  },
+  takedown_types: {
+    [ENTITY_TYPE_CONTAINER_CASE_RFT]: '/takedown_types',
+  },
   [INPUT_KILLCHAIN]: {
     [ENTITY_TYPE_INDICATOR]: '/kill_chain_phases',
   },
@@ -108,6 +127,18 @@ export interface ManipulateConfiguration {
   applyToElements: PlaybookBundleElementsToApply;
   applyWithFilters?: string;
 }
+
+// The playbook applies a creator as the automation user, so setting one needs the right the toolbar's update action asks for
+// (Manage credentials, or bypass); like that action, it can only add or replace the creator. Checked when a configuration is saved.
+export const assertCreatorActionsAllowed = (user: AuthUser, configuration: Partial<ManipulateConfiguration>) => {
+  const creatorActions = (Array.isArray(configuration.actions) ? configuration.actions : []).filter((action) => action?.attribute === creators.name);
+  if (creatorActions.some((action) => action.op !== EditOperation.Add && action.op !== EditOperation.Replace)) {
+    throw FunctionalError('The creator can only be added or replaced');
+  }
+  if (creatorActions.length > 0 && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)) {
+    throw ForbiddenAccess('Setting the creator requires the Manage credentials capability');
+  }
+};
 const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT_SCHEMA: JSONSchemaType<ManipulateConfiguration> = {
   type: 'object',
   properties: {
@@ -312,10 +343,14 @@ export const PLAYBOOK_MANIPULATE_KNOWLEDGE_COMPONENT: PlaybookComponent<Manipula
           });
         // Enlist operations to execute
         if (elementOperations.length > 0) {
-          const operationObject = elementOperations.map((op) => {
-            return { key: op.attribute, value: Array.isArray(op.value) ? op.value : [op.value], operation: op.op };
-          });
-          if (id) {
+          const operationObject = elementOperations
+            // The creators are never read from the bundle, only from its operations: an element without an internal id
+            // can still be upserted into an existing entity (a reused container), so its creator operations are kept
+            .filter((op) => id || op.attribute === creators.name)
+            .map((op) => {
+              return { key: op.attribute, value: Array.isArray(op.value) ? op.value : [op.value], operation: op.op };
+            });
+          if (operationObject.length > 0) {
             applyOperationFieldPatch(element, operationObject);
           }
           pushAll(patchOperations, elementOperations.map((e) => e.patchOperation));

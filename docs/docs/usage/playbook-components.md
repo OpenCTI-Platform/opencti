@@ -203,6 +203,8 @@ Add filters to control which elements in your bundle the action defined in the c
 
 The [custom fields](../administration/custom-fields.md) attached to the entity types are available as attributes of this component.
 
+As in the update action of the list toolbar, only users with the **Manage credentials** capability can set the ***Creator*** attribute, and only with an add or replace operation. Other users see it disabled. The platform refuses to save, import (alone or in a configuration preset) or duplicate a playbook that sets the creator when the user doing it doesn't have that capability.
+
 When a Manipulate Knowledge step is followed by an enrichment connector in the same playbook, explicit operations from the enrichment connector are automatically preserved and carried through into the enrichment step's output. This means that when the final result is written to the platform, both the enrichment data and the manipulation operations are reconciled correctly — for example, a label added by an enrichment connector and a label removed by Manipulate Knowledge will both take effect as expected in the final write to knowledge.
 
 ***Routes:***
