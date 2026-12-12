@@ -14549,10 +14549,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"helmet@npm:8.3.1":
-  version: 8.3.1
-  resolution: "helmet@npm:8.3.1"
-  checksum: 10c0/206713452d45ac26550faeae494003a5d832214547a4eb94f2348a4b757906ed5af50229d6d5a75b0cdeef3d3b0c76d13bd4fa0aa5acfc3ea94462b6fa4638fe
+"helmet@npm:9.0.0":
+  version: 9.0.0
+  resolution: "helmet@npm:9.0.0"
+  checksum: 10c0/42e58dc4521550e026bb0c3d3c316cdea276c5b93bfe3969bef5d96fc2043b378a7ffab306be8984a2ceae4d9e4fc089087bfec49e6fabf71e358b985ad1f2fb
   languageName: node
   linkType: hard
 
@@ -18871,7 +18871,7 @@ __metadata:
     graphql-tag: "npm:2.12.7"
     graphql-upload: "npm:18.0.3"
     graphql-ws: "npm:6.5.0"
-    helmet: "npm:8.3.1"
+    helmet: "npm:9.0.0"
     http-proxy-agent: "npm:9.1.0"
     https-proxy-agent: "npm:9.1.0"
     ioredis: "npm:6.1.1"
