@@ -16,11 +16,12 @@ import { getParentTypes } from '../../schema/schemaUtils';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { EditInput, QueryRetentionRulesArgs, RetentionRuleAddInput } from '../../generated/graphql';
 import { ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY } from '../../schema/internalObject';
-import { emptyFilterGroup } from '../../utils/filtering/filtering-utils';
+import { checkApiFilterGroupString, emptyFilterGroup } from '../../utils/filtering/filtering-utils';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../draftWorkspace/draftWorkspace-types';
 
-export const checkRetentionRule = async (context: AuthContext, input: RetentionRuleAddInput) => {
+export const checkRetentionRule = async (context: AuthContext, user: AuthUser, input: RetentionRuleAddInput) => {
   const { filters, max_retention: maxDays, scope, retention_unit: unit } = input;
+  checkApiFilterGroupString(user, filters);
   const before = utcDate().subtract(maxDays, unit ?? 'days');
   let result: any = [];
   // knowledge rule
@@ -73,6 +74,7 @@ export const createRetentionRule = async (context: AuthContext, user: AuthUser, 
   } catch {
     throw UnsupportedError('Retention rule must have valid filters');
   }
+  checkApiFilterGroupString(user, filters);
   // create the retention rule
   const retentionRuleId = generateInternalId();
   const retentionRule = {
@@ -110,6 +112,7 @@ export const retentionRuleEditField = async (context: AuthContext, user: AuthUse
   if (managerKeys.length > 0) {
     throw FunctionalError('Cannot update a field managed by the retention manager', { keys: managerKeys });
   }
+  input.filter((i) => i.key === 'filters').forEach((i) => i.value.forEach((value) => checkApiFilterGroupString(user, value)));
   const { element } = await updateAttribute<StoreEntityRetentionRule>(context, user, retentionRuleId, ENTITY_TYPE_RETENTION_RULE, input);
   await publishUserAction({
     user,

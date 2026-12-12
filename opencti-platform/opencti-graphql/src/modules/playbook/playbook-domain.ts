@@ -42,6 +42,7 @@ import { isCompatibleVersionWithMinimal } from '../../utils/version';
 import { buildPagination } from '../../database/utils';
 import {
   assertNodeConfigurationIsComplete,
+  checkPlaybookDefinitionFilters,
   checkPlaybookFiltersAndBuildConfigWithCorrectFilters,
   deleteLinksAndAllChildren,
   parsePlaybookDefinition,
@@ -322,21 +323,34 @@ export const assertPlaybookDefinitionIsValid = (definition: ComponentDefinition)
 };
 
 /**
- * Check a whole stringified definition, as written by an import, a duplication
- * or the playbook_definition field patch. These paths never go through the node
- * mutations, so each step configuration and its filters are parsed here: a
+ * Check the structure of a whole stringified definition, as written by an import,
+ * a duplication or the playbook_definition field patch. These paths never go
+ * through the node mutations, so each step configuration is parsed here: a
  * malformed one would be stored and only fail when the playbook runs, the
  * cache manager reads it or the editor opens the step.
+ * The filters are not checked: use assertPlaybookDefinitionStringIsValid when the definition is written by a user.
  *
  * @param rawDefinition Stringified playbook definition. An empty one is skipped.
  * @throws FunctionalError if the definition is invalid.
  */
-export const assertPlaybookDefinitionStringIsValid = (rawDefinition: string | null | undefined) => {
+export const assertPlaybookDefinitionStringIsWellFormed = (rawDefinition: string | null | undefined) => {
   if (!rawDefinition) {
     return;
   }
-
   assertPlaybookDefinitionIsValid(parsePlaybookDefinition(rawDefinition));
+};
+
+/**
+ * Same check as assertPlaybookDefinitionStringIsWellFormed, plus the filters of the nodes run
+ * against the database, which must be accepted for the user who writes them.
+ */
+export const assertPlaybookDefinitionStringIsValid = (rawDefinition: string | null | undefined, user: AuthUser) => {
+  if (!rawDefinition) {
+    return;
+  }
+  const definition = parsePlaybookDefinition(rawDefinition);
+  assertPlaybookDefinitionIsValid(definition);
+  checkPlaybookDefinitionFilters(user, definition);
 };
 
 export const playbookAddNode = async (context: AuthContext, user: AuthUser, id: string, input: PlaybookAddNodeInput) => {
@@ -860,9 +874,11 @@ export const playbookEdit = async (context: AuthContext, user: AuthUser, id: str
   // through playbookFieldPatch, but the field patch is exposed on the API and
   // could be used to persist a whole definition directly. Re-validate the
   // run_as guardrail on any such crafted call so it cannot be bypassed.
+  // every definition of the patch is checked for the user: the last one is the one stored
+  input.filter((editInput) => editInput.key === 'playbook_definition')
+    .forEach((editInput) => assertPlaybookDefinitionStringIsValid(editInput.value?.[0], user));
   const definitionInput = input.find((editInput) => editInput.key === 'playbook_definition');
   if (definitionInput) {
-    assertPlaybookDefinitionStringIsValid(definitionInput.value?.[0]);
     await assertDefinitionRunAsAllowed(context, user, definitionInput.value?.[0]);
   }
   const { element: updatedElem } = await updateAttribute(context, user, id, ENTITY_TYPE_PLAYBOOK, input);
@@ -901,7 +917,7 @@ export const playbookImport = async (context: AuthContext, user: AuthUser, file:
   // node configuration of an older export: a malformed one would otherwise
   // reach the user as a raw SyntaxError. The migration and the run_as reset
   // below only rewrite node configurations, so the result stays valid.
-  assertPlaybookDefinitionStringIsValid(config.playbook_definition);
+  assertPlaybookDefinitionStringIsValid(config.playbook_definition, user);
   const updatedPlaybookDefinition = updateImportedPlaybookDefinitionScope(config.playbook_definition, parsedData.openCTI_version);
   // Imported definitions carry user ids from another platform; reset any
   // disallowed AI-agent run_as to the importing user so the import cannot set
@@ -943,7 +959,8 @@ export const playbookDuplicate = async (context: AuthContext, user: AuthUser, id
   // disallowed run_as to the user performing the duplication so the copy
   // cannot be used to keep impersonating that user.
   const playbook_definition = (await sanitizeDefinitionRunAs(context, user, playbook.playbook_definition)) ?? undefined;
-  assertPlaybookDefinitionStringIsValid(playbook_definition);
+  // the copy runs as the duplicating user: its filters are checked as for a definition written by this user
+  assertPlaybookDefinitionStringIsValid(playbook_definition, user);
   const newPlaybook = {
     name: `${playbook.name} - copy`,
     description: playbook.description,

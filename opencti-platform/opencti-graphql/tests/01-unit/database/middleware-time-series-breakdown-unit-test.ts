@@ -1529,7 +1529,7 @@ describe('timeSeriesBreakdownFields', () => {
     } catch (error) {
       const { extensions } = error as GraphQLError;
       // The field refused for the types, or the types refused by the relationships breakdown: any other error is a failure
-      if ((extensions?.data as { reason?: string } | undefined)?.reason === BREAKDOWN_REFUSAL_REASONS.UNSUPPORTED_FIELD || extensions?.code === 'BAD_USER_INPUT') {
+      if ((extensions?.data as { reason?: string } | undefined)?.reason === BREAKDOWN_REFUSAL_REASONS.UNSUPPORTED_FIELD || extensions?.code === 'BAD_USER_INPUT' || extensions?.code === 'BAD_USER_INPUT_ERROR') {
         return false;
       }
       throw error;
@@ -1572,8 +1572,6 @@ describe('timeSeriesBreakdownFields', () => {
   const ENTITIES_CASES: FieldsCase[] = [
     { name: 'no type', types: [], typeFieldListed: true },
     { name: 'null', types: null, typeFieldListed: true },
-    { name: 'an unknown type, read as none', types: ['not-a-type'], typeFieldListed: true },
-    { name: 'a relationship type, read as none', types: ['uses'], typeFieldListed: true },
     { name: 'a single type', types: ['Report'], typeFieldListed: false },
     { name: 'a single type and an unknown one', types: ['Report', 'not-a-type'], typeFieldListed: false },
     { name: 'a single type twice', types: ['Report', 'Report'], typeFieldListed: false },
@@ -1585,6 +1583,17 @@ describe('timeSeriesBreakdownFields', () => {
     const candidates = [...filterKeysOf([...(fieldsCase.types ?? []), 'Stix-Core-Object']), 'entity_type'];
     const listed = await expectListedIffAccepted(WidgetPerspective.Entities, fieldsCase, 'entity_type', candidates);
     expect(listed.length).toBeGreaterThan(0);
+  });
+
+  // Datasets the entities breakdown refuses (restrictTypes): no field is accepted, none is listed
+  const REFUSED_ENTITIES_CASES: FieldsCase[] = [
+    { name: 'an unknown type', types: ['not-a-type'], typeFieldListed: false },
+    { name: 'a relationship type', types: ['uses'], typeFieldListed: false },
+  ];
+  it.each(REFUSED_ENTITIES_CASES)('should list no field of the entities of $name, which their breakdown refuses', async (fieldsCase) => {
+    const candidates = [...filterKeysOf(['Stix-Core-Object']), 'entity_type'];
+    const listed = await expectListedIffAccepted(WidgetPerspective.Entities, fieldsCase, 'entity_type', candidates);
+    expect(listed).toEqual([]);
   });
 
   const RELATIONSHIPS_CASES: FieldsCase[] = [
@@ -1643,11 +1652,11 @@ describe('timeSeriesBreakdownFields', () => {
     expect(shared).not.toContain('objectAssignee');
     expect(timeSeriesBreakdownFields(WidgetPerspective.Entities, ['Threat-Actor'])).toContain('entity_type');
     expect(timeSeriesBreakdownFields(WidgetPerspective.Entities, ['Stix-Domain-Object'])).toContain('entity_type');
-    // Without types, or with types that are not entities, the default ones of the breakdown query
+    // Without types, the default ones of the breakdown query; with only types that are not entities, nothing
     const stixCoreObjectFields = timeSeriesBreakdownFields(WidgetPerspective.Entities, ['Stix-Core-Object']);
     expect(timeSeriesBreakdownFields(WidgetPerspective.Entities, [])).toEqual(stixCoreObjectFields);
     expect(timeSeriesBreakdownFields(WidgetPerspective.Entities, null)).toEqual(stixCoreObjectFields);
-    expect(timeSeriesBreakdownFields(WidgetPerspective.Entities, ['not-a-type'])).toEqual(stixCoreObjectFields);
+    expect(timeSeriesBreakdownFields(WidgetPerspective.Entities, ['not-a-type'])).toEqual([]);
   });
 
   it('should never list free texts, dates, numbers, computed filter keys or relation refs outside the allowlist', () => {
@@ -1680,8 +1689,8 @@ describe('timeSeriesBreakdownFields', () => {
 
   it('should refuse more distinct types than the bound, whatever the perspective', () => {
     const typesUpTo = (count: number) => Array.from({ length: count }, (_, index) => `type-${index}`);
-    expect(timeSeriesBreakdownFields(WidgetPerspective.Entities, typesUpTo(TIME_SERIES_BREAKDOWN_FIELDS_MAX_TYPES)))
-      .toEqual(timeSeriesBreakdownFields(WidgetPerspective.Entities, []));
+    // types at the bound are accepted: unknown ones are refused by the breakdown, so nothing is listed
+    expect(timeSeriesBreakdownFields(WidgetPerspective.Entities, typesUpTo(TIME_SERIES_BREAKDOWN_FIELDS_MAX_TYPES))).toEqual([]);
     for (const perspective of [WidgetPerspective.Entities, WidgetPerspective.Relationships, WidgetPerspective.Audits]) {
       let refusal: GraphQLError | undefined;
       try {

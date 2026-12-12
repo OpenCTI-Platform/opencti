@@ -1,6 +1,6 @@
 import * as R from 'ramda';
 import type { FileHandle } from 'fs/promises';
-import { isFunctionalError } from '../../config/errors';
+import { BAD_USER_INPUT_ERROR, isFunctionalError } from '../../config/errors';
 import { FilterMode, type EditInput, type ImportWidgetInput, type MemberAccessInput } from '../../generated/graphql';
 import { BUS_TOPICS } from '../../config/conf';
 import { createEntity, updateAttribute } from '../../database/middleware';
@@ -17,7 +17,7 @@ import {
   configImportValidationReason,
   freeConfigImportName,
 } from '../configImport/configImport-utils';
-import { checkDashboardConfigurationImport, convertDashboardManifestIds, importDashboardWidgetConfiguration } from '../dashboard/dashboard-utils';
+import { checkDashboardConfigurationImport, checkManifestFilters, convertDashboardManifestIds, importDashboardWidgetConfiguration } from '../dashboard/dashboard-utils';
 import { findAllWorkspaces, findById, initializeAuthorizedMembers, sanitizeElementForPublishAction } from './workspace-domain';
 import { DASHBOARD_NAME_MAX_LENGTH, type DashboardImportConfiguration, dashboardImportSchema } from './workspace-import-schema';
 import { type BasicStoreEntityWorkspace, ENTITY_TYPE_WORKSPACE, type StoreEntityWorkspace } from './workspace-types';
@@ -53,6 +53,7 @@ const prepareManifest = async (context: AuthContext, user: AuthUser, manifest: s
   if (!manifest) {
     return undefined;
   }
+  checkManifestFilters(user, manifest);
   const taken = toB64(R.omit(['presets'], fromB64(manifest))) as string;
   const validated = validateManifestVariables(taken);
   return convertDashboardManifestIds(context, user, validated, 'stix') as Promise<string>;
@@ -181,10 +182,11 @@ export const importDashboard = async (
     manifest = await prepareManifest(context, user, data.manifest);
   } catch (error) {
     // Only what the manifest breaks is a refusal of the item: a failure of the platform (a lookup of the ids that times out) stays an error
-    if (!isFunctionalError(error)) {
+    // a filter key the user cannot filter on is refused as the other faults of the manifest
+    if (!isFunctionalError(error) && (error as { extensions?: { code?: string } }).extensions?.code !== BAD_USER_INPUT_ERROR) {
       throw error;
     }
-    return refused('failed', 'invalid', configImportReasonValue(error.message), false, data);
+    return refused('failed', 'invalid', configImportReasonValue((error as Error).message), false, data);
   }
   if (mode === ConfigImportMode.Copy) {
     const sameName = await findDashboardsByName(context, user, data.name);
@@ -268,6 +270,7 @@ export const workspaceImportConfiguration = async (context: AuthContext, user: A
   checkDashboardConfigurationImport('dashboard', parsedData);
   const authorizedMembers = initializeAuthorizedMembers([], user);
   const { manifest } = parsedData.configuration;
+  checkManifestFilters(user, manifest);
   // Dashboard variables of an imported file go through the same validation as the typed API, before any id
   // is resolved: a malformed variable never reaches the conversion.
   const validatedManifest = validateManifestVariables(manifest);

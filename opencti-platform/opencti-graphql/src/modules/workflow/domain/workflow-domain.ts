@@ -41,7 +41,7 @@ import {
 import { bypassDraftContext, getDraftContext } from '../../../utils/draftContext';
 import { now } from '../../../utils/format';
 import { controlUserConfidenceAgainstElement } from '../../../utils/confidence-level';
-import { addFilter } from '../../../utils/filtering/filtering-utils';
+import { addFilter, checkApiFilterGroupString } from '../../../utils/filtering/filtering-utils';
 import { DRAFT_OPERATION_CREATE, DRAFT_OPERATION_UPDATE_LINKED } from '../../draftWorkspace/draftOperations';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../draftWorkspace/draftWorkspace-types';
 import { type BasicStoreEntityCaseRfi, ENTITY_TYPE_CONTAINER_CASE_RFI } from '../../case/case-rfi/case-rfi-types';
@@ -2359,6 +2359,7 @@ export const getMassWorkflowTransitions = async (
   scope: StatusScope = StatusScope.Global,
 ): Promise<AllowedTransition[]> => {
   assertScopeAllowed(entityType, scope);
+  checkApiFilterGroupString(user, target.filters);
   if (isEntityWorkflowLockedByDraft(context, user, entityType)) return [];
   const entitySetting = await getWorkflowConfig(context, user, entityType);
   const definitionData = await getDefinitionData(context, user, entitySetting, false, scope);

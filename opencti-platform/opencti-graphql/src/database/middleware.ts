@@ -348,6 +348,7 @@ import {
   validateCustomFieldValuesEditInput,
 } from '../modules/customField/custom-field-validator';
 import { RELATION_FROM_TYPES_FILTER, RELATION_TO_TYPES_FILTER, RELATION_TYPE_FILTER } from '../utils/filtering/filtering-constants';
+import { checkApiDistributionField, isHistoryRawInputKey } from '../utils/filtering/filtering-utils';
 
 // region global variables
 const MAX_BATCH_SIZE = nconf.get('elasticsearch:batch_loader_max_size') ?? 300;
@@ -1117,7 +1118,12 @@ export const timeSeriesBreakdownFields = (perspective: WidgetPerspective, types?
     }
     return listBreakdownFields(RELATIONSHIPS_NON_SCHEMA_BREAKDOWN_FIELDS, typesOrDefault(requestedTypes, ABSTRACT_STIX_RELATIONSHIP));
   }
-  const entityTypes = typesOrDefault(requestedTypes.filter((type) => isStixCoreObject(type)), ABSTRACT_STIX_CORE_OBJECT);
+  const stixObjectTypes = requestedTypes.filter((type) => isStixCoreObject(type));
+  // The entities breakdown refuses a dataset where no type is an entity type: nothing to list
+  if (requestedTypes.length > 0 && stixObjectTypes.length === 0) {
+    return [];
+  }
+  const entityTypes = typesOrDefault(stixObjectTypes, ABSTRACT_STIX_CORE_OBJECT);
   return listBreakdownFields(ENTITIES_NON_SCHEMA_BREAKDOWN_FIELDS, entityTypes);
 };
 export const resolveHistoryBreakdownField = (field: string): BreakdownField => {
@@ -1395,6 +1401,10 @@ export const timeSeriesRelations = async (
 };
 export const distributionHistory = async (context: AuthContext, user: AuthUser, args: any) => {
   const { limit = 10, order = 'desc', field } = args;
+  // the raw inputs of the history events are not aggregated
+  if (isHistoryRawInputKey(field)) {
+    throw FunctionalError('Distribution entities does not support this aggregation field', { field });
+  }
   if (field.includes('.') && (!field.endsWith('internal_id') && !field.includes('context_data') && !field.includes('opinions_metrics'))) {
     throw FunctionalError('Distribution entities does not support relation aggregation field', { field });
   }
@@ -1436,6 +1446,9 @@ export const distributionEntities = async (
   args: EntityFilters<BasicStoreEntity> & { limit?: number | null; order?: string | null; field: string } & { onlyInferred?: boolean },
 ): Promise<{ label: string; value: number; entity: BasicStoreEntity | null }[]> => {
   const { limit = 10, order = 'desc', field } = args;
+  if (!field.startsWith(CUSTOM_FIELD_PREFIX)) {
+    checkApiDistributionField(user, field);
+  }
   const distributionArgs = buildEntityFilters(types, args);
   const targetIndices = args.onlyInferred ? READ_DATA_INDICES_INFERRED : READ_DATA_INDICES;
 

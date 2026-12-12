@@ -71,6 +71,7 @@ import filterKeysSchemaResolver from '../resolvers/filterKeysSchema';
 import basicObjectResolvers from '../resolvers/basicObject';
 import { FunctionalError } from '../config/errors';
 import { makeFeatureFlagDirectiveTransformer } from './featureFlagDirective';
+import { makeFilterArgsValidationTransformer } from './filterArgsValidation';
 
 const schemaTypeDefs = [globalTypeDefs];
 
@@ -275,6 +276,8 @@ const createSchema = () => {
     inheritResolversFromInterfaces: true,
   });
   schema = constraintDirectiveDocumentation()(schema);
+  // the filter check is applied first so that it runs inside the auth check: a user without the capability gets Forbidden
+  schema = makeFilterArgsValidationTransformer()(schema);
   schema = rateLimitDirectiveTransformer(authDirectiveTransformer(schema));
   schema = makeFeatureFlagDirectiveTransformer()(schema);
   return schema;
