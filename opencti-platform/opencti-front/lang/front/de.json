@@ -7252,5 +7252,16 @@
   "Zoom out": "Verkleinern",
   "Export the overview layout": "Übersichtslayout exportieren",
   "Import an overview layout": "Ein Übersichtslayout importieren",
-  "overview layouts": "Übersichtslayouts"
+  "overview layouts": "Übersichtslayouts",
+  "Debug logs": "Debug-Protokolle",
+  "Log every event this playbook receives, with whether its entry matched and why, in the platform logs": "Jedes Ereignis, das dieses Playbook empfängt, mit dem Ergebnis seines Einstiegs und dem Grund in den Plattformprotokollen erfassen",
+  "Skipped events": "Übersprungene Ereignisse",
+  "Open skipped events": "Übersprungene Ereignisse öffnen",
+  "The entry does not listen to {eventType} events": "Der Einstieg hört nicht auf {eventType}-Ereignisse",
+  "The playbook cannot access this element": "Das Playbook hat keinen Zugriff auf dieses Element",
+  "Entry filter {key} ({operator}) was false": "Einstiegsfilter {key} ({operator}) war falsch",
+  "The entry filters were false": "Die Einstiegsfilter waren falsch",
+  "The last 50 events of the playbook entity types that did not start it, kept 7 days": "Die letzten 50 Ereignisse der Entitätstypen des Playbooks, die es nicht gestartet haben, 7 Tage aufbewahrt",
+  "No event of the playbook entity types was skipped in the last 7 days": "In den letzten 7 Tagen wurde kein Ereignis der Entitätstypen des Playbooks übersprungen",
+  "{count, plural, one {# skipped event} other {# skipped events}}": "{count, plural, one {# übersprungenes Ereignis} other {# übersprungene Ereignisse}}"
 }

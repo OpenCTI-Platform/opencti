@@ -4,15 +4,19 @@ import { head } from 'ramda';
 import {
   delEditContext,
   deleteAllPlaybookExecutions,
+  deletePlaybookSkippedEvents,
   delUserContext,
   fetchEditContext,
   getClientBase,
   getLastPlaybookExecutions,
+  getPlaybookSkippedEvents,
   getRedisVersion,
   INGESTION_LOG_TTL,
   killSession,
   lockResource,
   PLAYBOOK_EXECUTIONS_MAX_LENGTH,
+  PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH,
+  PLAYBOOK_SKIPPED_EVENTS_TTL,
   CACHE_RESET_TOPIC,
   createRedisClient,
   initializeRedisClients,
@@ -30,6 +34,7 @@ import {
   redisInit,
   redisPushIngestionLog,
   redisPlaybookUpdate,
+  redisPushPlaybookSkippedEvents,
   redisSetForgotPasswordOtp,
   setSession,
   redisSetTelemetryAdd,
@@ -194,6 +199,56 @@ describe('Redis playbook executions tests', () => {
     await deleteAllPlaybookExecutions(PLAYBOOK_ID);
     const executions = await getLastPlaybookExecutions(PLAYBOOK_ID);
     expect(executions.length).toEqual(0);
+  });
+});
+
+describe('Redis playbook skipped events tests (opencti #21045)', () => {
+  const PLAYBOOK_ID = '0b6f3b1e-5d0a-4c55-9a83-6a0d1c7e2f41';
+  const skippedEvent = (index) => ({
+    event_id: `${1765465200000 + index}-0`,
+    event_date: new Date(1765465200000 + index).toISOString(),
+    event_type: 'update',
+    entity_id: `report--${uuid()}`,
+    entity_type: 'Report',
+    entity_name: `report ${index}`,
+    reason: 'filter_mismatch',
+    filter_key: 'objectMarking',
+    filter_operator: 'not_has_changed',
+  });
+  it('should do nothing on an empty batch', async () => {
+    await redisPushPlaybookSkippedEvents(PLAYBOOK_ID, []);
+    const events = await getPlaybookSkippedEvents(PLAYBOOK_ID);
+    expect(events.length).toEqual(0);
+  });
+  it('should save skipped events newest first, with a ttl', async () => {
+    await redisPushPlaybookSkippedEvents(PLAYBOOK_ID, [skippedEvent(1), skippedEvent(2)]);
+    const events = await getPlaybookSkippedEvents(PLAYBOOK_ID);
+    expect(events.length).toEqual(2);
+    expect(events[0].entity_name).toEqual('report 2');
+    expect(events[1].entity_name).toEqual('report 1');
+    expect(events[0].reason).toEqual('filter_mismatch');
+    expect(events[0].filter_key).toEqual('objectMarking');
+    const ttl = await getClientBase().ttl(`playbook_skipped_events_${PLAYBOOK_ID}`);
+    expect(ttl).toBeGreaterThan(0);
+    expect(ttl).toBeLessThanOrEqual(PLAYBOOK_SKIPPED_EVENTS_TTL);
+  });
+  it('should keep no more than PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH skipped events', async () => {
+    const batch = Array.from({ length: PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH + 5 }, (_, i) => skippedEvent(10 + i));
+    await redisPushPlaybookSkippedEvents(PLAYBOOK_ID, batch);
+    const events = await getPlaybookSkippedEvents(PLAYBOOK_ID);
+    expect(events.length).toEqual(PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH);
+    expect(events[0].entity_name).toEqual(`report ${10 + PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH + 4}`);
+  });
+  it('should ignore an unreadable entry', async () => {
+    await getClientBase().lpush(`playbook_skipped_events_${PLAYBOOK_ID}`, '{not json');
+    const events = await getPlaybookSkippedEvents(PLAYBOOK_ID);
+    expect(events.length).toEqual(PLAYBOOK_SKIPPED_EVENTS_MAX_LENGTH - 1);
+    expect(events.every((e) => e.event_type === 'update')).toBe(true);
+  });
+  it('should delete skipped events', async () => {
+    await deletePlaybookSkippedEvents(PLAYBOOK_ID);
+    const events = await getPlaybookSkippedEvents(PLAYBOOK_ID);
+    expect(events.length).toEqual(0);
   });
 });
 

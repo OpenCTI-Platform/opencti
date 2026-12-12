@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { ADMIN_USER, buildStandardUser, testContext } from '../../utils/testQuery';
-import { isStixMatchFilterGroup_MockableForUnitTests, validateFilterGroupForStixMatch } from '../../../src/utils/filtering/filtering-stix/stix-filtering';
+import {
+  explainStixMatchFilterGroup,
+  explainStixMatchFilterGroup_MockableForUnitTests,
+  isStixMatchFilterGroup_MockableForUnitTests,
+  validateFilterGroupForStixMatch,
+} from '../../../src/utils/filtering/filtering-stix/stix-filtering';
 
 import stixReports from '../../data/stream-events/stream-event-stix2-reports.json';
 import stixIndicators from '../../data/stream-events/stream-event-stix2-indicators.json';
@@ -109,6 +114,30 @@ describe('Stix Filtering', () => {
 
     const WHITE_USER = buildStandardUser([WHITE_TLP]);
     expect(await isStixMatchFilterGroup_MockableForUnitTests(testContext, WHITE_USER, stixReport, filterGroup, MOCK_RESOLUTION_MAP)).toEqual(false);
+  });
+
+  it('explains a mismatch with the first false filter, or the denied access (opencti #21045)', async () => {
+    const typeFilter = { key: ['entity_type'], mode: 'or', operator: 'eq', values: ['Report'] };
+    const revokedFilter = { key: ['revoked'], mode: 'or', operator: 'eq', values: ['true'] };
+    const filterGroup = { mode: 'and', filters: [revokedFilter, typeFilter], filterGroups: [] } as FilterGroup;
+    // No filter: matched when the user can access the element
+    expect(await explainStixMatchFilterGroup_MockableForUnitTests(testContext, ADMIN_USER, stixReport, undefined, MOCK_RESOLUTION_MAP)).toEqual({ matched: true });
+    // Same truth value as isStixMatchFilterGroup, with the filter that evaluated false
+    const reportExplanation = await explainStixMatchFilterGroup_MockableForUnitTests(testContext, ADMIN_USER, stixReport, filterGroup, MOCK_RESOLUTION_MAP);
+    expect(reportExplanation.matched).toEqual(false);
+    expect(reportExplanation.matched ? null : reportExplanation.filter?.key).toEqual(['revoked']);
+    // Priority keys are tested first: the indicator is out of the entity type scope
+    const indicatorExplanation = await explainStixMatchFilterGroup_MockableForUnitTests(testContext, ADMIN_USER, stixIndicator, filterGroup, MOCK_RESOLUTION_MAP, undefined, ['entity_type']);
+    expect(indicatorExplanation.matched ? null : indicatorExplanation.filter?.key).toEqual(['entity_type']);
+    // A user who cannot see the element: access denied, no filter
+    const WHITE_USER = buildStandardUser([WHITE_TLP]);
+    const deniedExplanation = await explainStixMatchFilterGroup_MockableForUnitTests(testContext, WHITE_USER, stixReport, filterGroup, MOCK_RESOLUTION_MAP);
+    expect(deniedExplanation).toEqual({ matched: false, accessDenied: true, filter: null });
+    // The cache-backed entry point gives the same answer
+    const typeOnly = { mode: 'and', filters: [typeFilter], filterGroups: [] } as FilterGroup;
+    expect(await explainStixMatchFilterGroup(testContext, ADMIN_USER, stixReport, typeOnly)).toEqual({ matched: true });
+    const cachedExplanation = await explainStixMatchFilterGroup(testContext, ADMIN_USER, stixIndicator, typeOnly);
+    expect(cachedExplanation.matched).toEqual(false);
   });
 
   it('tolerates a stored filter on a deleted custom field but rejects saving it', async () => {

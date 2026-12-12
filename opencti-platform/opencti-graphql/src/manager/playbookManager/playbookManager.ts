@@ -18,7 +18,7 @@ import { clearIntervalAsync, setIntervalAsync, type SetIntervalAsyncTimer } from
 import type { Moment } from 'moment/moment';
 import { createStreamProcessor, fetchStreamInfo } from '../../database/stream/stream-handler';
 import { type StreamProcessor } from '../../database/stream/stream-utils';
-import { redisGetManagerEventState, redisSetManagerEventState } from '../../database/redis';
+import { type PlaybookSkippedEvent, redisGetManagerEventState, redisPushPlaybookSkippedEvents, redisSetManagerEventState } from '../../database/redis';
 import { lockResources } from '../../lock/master-lock';
 import conf, { booleanConf, logApp } from '../../config/conf';
 import { TYPE_LOCK_ERROR } from '../../config/errors';
@@ -37,14 +37,14 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { type MutationPlaybookStepExecutionArgs } from '../../generated/graphql';
 import { STIX_SPEC_VERSION } from '../../database/stix';
 import { getEntitiesListFromCache } from '../../database/cache';
-import { isStixMatchFilterGroup } from '../../utils/filtering/filtering-stix/stix-filtering';
+import { explainStixMatchFilterGroup } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { convertFiltersToQueryOptions } from '../../utils/filtering/filtering-resolution';
 import { elPaginate } from '../../database/engine';
 import { stixLoadByFilters, stixLoadById } from '../../database/middleware';
 import { convertRelationRefsFilterKeys } from '../../utils/filtering/filtering-utils';
 import { isEnterpriseEdition, isEnterpriseEditionFromSettings } from '../../enterprise-edition/ee';
 import { listenPirEvents } from './listenPirEventsUtils';
-import { isDebugPlaybook, isValidEventType } from './playbookManagerUtils';
+import { buildPlaybookSkippedEvent, isDebugPlaybook, isValidEventType, PLAYBOOK_SKIP_SCOPE_KEYS } from './playbookManagerUtils';
 import { buildPlaybookEventContext } from '../../modules/playbook/playbook-utils';
 import { playbookExecutor } from './playbookExecutor';
 import type { BasicConnection, BasicStoreBase } from '../../types/store';
@@ -93,6 +93,8 @@ const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEven
     return;
   }
   const playbooks = await getEntitiesListFromCache<BasicStoreEntityPlaybook>(context, SYSTEM_USER, ENTITY_TYPE_PLAYBOOK);
+  // Skipped events of the batch per playbook, written once per playbook at the end of the batch (bounded Redis cost)
+  const skippedEventsByPlaybook = new Map<string, PlaybookSkippedEvent[]>();
   for (let index = 0; index < streamEvents.length; index += 1) {
     const streamEvent = streamEvents[index];
     const { id: eventId, data: { data, type, origin, scope } } = streamEvent;
@@ -100,7 +102,7 @@ const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEven
     for (let playbookIndex = 0; playbookIndex < playbooks.length; playbookIndex += 1) {
       try { // try catch per playbook and per event to avoid losing events if an error is thrown on a playbook event
         const playbook = playbooks[playbookIndex];
-        const currentPlaybookInDebug = isDebugPlaybook(playbook.id);
+        const currentPlaybookInDebug = isDebugPlaybook(playbook.id, playbook.playbook_debug);
         if (currentPlaybookInDebug) {
           logApp.info(`[OPENCTI-MODULE] Playbook manager processing event ${eventId} for playbook ${playbook.name} (${playbook.id})`, { event: streamEvent.data });
         }
@@ -122,10 +124,16 @@ const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEven
 
                 const isValidEvent = isValidEventType(type, configuration);
                 const eventContext = buildPlaybookEventContext(streamEvent.data);
-                const isMatch = await isStixMatchFilterGroup(context, SYSTEM_USER, data, jsonFilters, eventContext);
-
+                const explanation = await explainStixMatchFilterGroup(context, SYSTEM_USER, data, jsonFilters, eventContext, PLAYBOOK_SKIP_SCOPE_KEYS);
+                const isMatch = explanation.matched;
+                const skippedEvent = buildPlaybookSkippedEvent({ eventId, eventType: type, data, isValidEvent, explanation });
+                if (skippedEvent) {
+                  const playbookSkippedEvents = skippedEventsByPlaybook.get(playbook.id) ?? [];
+                  playbookSkippedEvents.push(skippedEvent);
+                  skippedEventsByPlaybook.set(playbook.id, playbookSkippedEvents);
+                }
                 if (currentPlaybookInDebug) {
-                  logApp.info(`[OPENCTI-MODULE] Event match for playbook ${playbook.name} (${playbook.id})`, { isValidEvent, isMatch, filters: jsonFilters });
+                  logApp.info(`[OPENCTI-MODULE] Event match for playbook ${playbook.name} (${playbook.id})`, { isValidEvent, isMatch, skippedEvent, filters: jsonFilters });
                 }
                 // 02. Execute the component
                 if (isValidEvent && isMatch) {
@@ -165,6 +173,12 @@ const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEven
     }
     await redisSetManagerEventState(PLAYBOOK_MANAGER_NAME, streamEvent.id);
   }
+  // The skipped-events list is a diagnostic: a failed write is logged, never fails the stream
+  await Promise.all(Array.from(skippedEventsByPlaybook.entries()).map(([playbookId, skippedEvents]) => {
+    return redisPushPlaybookSkippedEvents(playbookId, skippedEvents).catch((e) => {
+      logApp.warn('[OPENCTI-MODULE] Playbook manager could not record skipped events', { cause: e, playbookId, manager: 'PLAYBOOK_MANAGER' });
+    });
+  }));
 };
 
 export const executePlaybookOnEntity = async (context: AuthContext, id: string, entityId: string) => {

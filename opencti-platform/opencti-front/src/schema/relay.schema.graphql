@@ -11606,10 +11606,20 @@ type Playbook implements BasicObject & InternalObject {
   metrics: [Metric]
   name: String!
   parent_types: [String!]!
+
+  """
+  Debug logs of this playbook on, at runtime (the playbook_manager:debug_id_list setting still applies too).
+  """
+  playbook_debug: Boolean
   playbook_definition: String
   playbook_running: Boolean
   queue_messages: Int!
   representative: Representative!
+
+  """
+  The last events skipped by the entry of a 'Listen knowledge events' playbook, newest first (at most 50, kept 7 days).
+  """
+  skipped_events: [PlaybookSkippedEvent!]
   standard_id: String!
   toConfigurationExport: String!
   updated_at: DateTime
@@ -11694,6 +11704,33 @@ type PlaybookManager {
   lastStreamEventDate: DateTime
   lastStreamEventId: String
   managerInGoodHealth: Boolean
+}
+
+"""
+An event a 'Listen knowledge events' playbook received for an entity of its type but did not start on, with the reason.
+"""
+type PlaybookSkippedEvent {
+  entity_id: String!
+  entity_name: String
+  entity_type: String!
+  event_date: String!
+  event_id: String!
+  event_type: String!
+
+  """
+  For filter_mismatch: the key of the first entry filter that evaluated false.
+  """
+  filter_key: String
+
+  """
+  For filter_mismatch: the operator of that filter (eq, has_changed, not_has_changed...).
+  """
+  filter_operator: String
+
+  """
+  Why the playbook did not start: event_type_disabled, filter_mismatch, access_denied.
+  """
+  reason: String!
 }
 
 enum PlaybooksOrdering {

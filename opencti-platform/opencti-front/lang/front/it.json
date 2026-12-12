@@ -7252,5 +7252,16 @@
   "Zoom out": "Riduci",
   "Export the overview layout": "Esporta il layout della panoramica",
   "Import an overview layout": "Importa un layout della panoramica",
-  "overview layouts": "layout della panoramica"
+  "overview layouts": "layout della panoramica",
+  "Debug logs": "Log di debug",
+  "Log every event this playbook receives, with whether its entry matched and why, in the platform logs": "Registra ogni evento ricevuto da questo playbook, con l'esito della sua entrata e il motivo, nei log della piattaforma",
+  "Skipped events": "Eventi ignorati",
+  "Open skipped events": "Apri gli eventi ignorati",
+  "The entry does not listen to {eventType} events": "L'entrata non ascolta gli eventi {eventType}",
+  "The playbook cannot access this element": "Il playbook non può accedere a questo elemento",
+  "Entry filter {key} ({operator}) was false": "Il filtro di entrata {key} ({operator}) era falso",
+  "The entry filters were false": "I filtri di entrata erano falsi",
+  "The last 50 events of the playbook entity types that did not start it, kept 7 days": "Gli ultimi 50 eventi dei tipi di entità del playbook che non lo hanno avviato, conservati 7 giorni",
+  "No event of the playbook entity types was skipped in the last 7 days": "Nessun evento dei tipi di entità del playbook è stato ignorato negli ultimi 7 giorni",
+  "{count, plural, one {# skipped event} other {# skipped events}}": "{count, plural, one {# evento ignorato} other {# eventi ignorati}}"
 }
