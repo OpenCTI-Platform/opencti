@@ -434,6 +434,18 @@ describe('Add Request Access to an entity and create an RFI.', async () => {
     expect(requestAccessConfiguration.approved_status.template.name).toBe('PENDING');
     expect(requestAccessConfiguration.declined_status.template.name).toBe('CLOSED');
 
+    // Several validator groups are all read back, each one resolved by its own id
+    await queryAsAdminWithSuccess({
+      query: CONFIGURE_REQUEST_ACCESS_MUTATION,
+      variables: { input: { ...input, approval_admin: [greenGroupId, amberGroupId] } },
+    });
+    const rfiEntitySettingsTwoGroups = await queryAsAdminWithSuccess({
+      query: QUERY_REQUEST_ACCESS_SETTINGS,
+      variables: { id: ENTITY_TYPE_CONTAINER_CASE_RFI },
+    });
+    const twoGroups = rfiEntitySettingsTwoGroups?.data?.subType.settings.requestAccessConfiguration.approval_admin;
+    expect(twoGroups.map((group: { id: string }) => group.id)).toEqual([greenGroupId, amberGroupId]);
+
     // Back to "Normal" status
     const inputBackToNormal: RequestAccessConfigureInput = {
       approved_status_id: approvedTemplate?.node.id,

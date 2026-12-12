@@ -285,7 +285,7 @@ export const getRequestAccessConfiguration = async (
 
     if (approvalAdminIds.length > 0) {
       for (let i = 0; i < approvalAdminIds.length; i += 1) {
-        const group: BasicGroupEntity = await findGroupById(context, user, approvalAdminIds[0]) as unknown as BasicGroupEntity;
+        const group: BasicGroupEntity = await findGroupById(context, user, approvalAdminIds[i]) as unknown as BasicGroupEntity;
         logApp.debug('[OPENCTI-MODULE][Request Access] approval_admin members:', { group });
         // group previously selected can be deleted at some point.
         if (group) {

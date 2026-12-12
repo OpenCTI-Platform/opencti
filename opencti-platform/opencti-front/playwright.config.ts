@@ -170,6 +170,48 @@ export default defineConfig({
       dependencies: ['init data', 'workflow setup', 'form intake setup'],
     },
     {
+      // Workflows on standard entity types (issue #20498): each spec sets, then deletes, the workflow
+      // of an entity type no other spec runs a workflow on, so it needs no setup project. Kept out of
+      // 'chromium' because a published workflow changes the status controls the chromium specs use;
+      // CI runs it in the 'e2e workflow tests (2/3)' job, the lightest workflow job.
+      name: 'workflow entities e2e',
+      testMatch: [
+        'workflow/groupingWorkflow.spec.ts',
+        'workflow/caseIncidentClosingReason.spec.ts',
+        'workflow/reportStatusMigration.spec.ts',
+      ],
+      use: {
+        ...devices['Desktop Chrome'],
+        trace: 'retain-on-failure',
+        storageState: 'tests_e2e/.setup/.auth/user.json',
+        viewport: {
+          width: 1920,
+          height: 1080,
+        },
+      },
+      dependencies: ['init data'],
+    },
+    {
+      // Request access on the workflow (issue #20498, scenario 4) needs a platform organization, a
+      // global setting that changes what every persona sees: alone in its project, and CI runs it with
+      // --workers=1 ('e2e workflow tests (2/3)' job), so no other spec runs while the setting is on.
+      // The spec restores the setting in afterAll and refuses to start with more than one worker, so
+      // run it alone locally too:
+      // npx playwright test --project="workflow request access e2e" --workers=1
+      name: 'workflow request access e2e',
+      testMatch: ['workflow/requestAccessWorkflow.spec.ts'],
+      use: {
+        ...devices['Desktop Chrome'],
+        trace: 'retain-on-failure',
+        storageState: 'tests_e2e/.setup/.auth/user.json',
+        viewport: {
+          width: 1920,
+          height: 1080,
+        },
+      },
+      dependencies: ['init data'],
+    },
+    {
       name: 'chromium',
       use: {
         ...devices['Desktop Chrome'],
@@ -188,6 +230,10 @@ export default defineConfig({
         'drafts/threatAdvisoryRejectionByAnalystOrgC.spec.ts',
         'drafts/threatAdvisoryRejectionByManagerOrgA.spec.ts',
         'drafts/threatAdvisoryRejectionByManagerOrgC.spec.ts',
+        'workflow/groupingWorkflow.spec.ts',
+        'workflow/caseIncidentClosingReason.spec.ts',
+        'workflow/reportStatusMigration.spec.ts',
+        'workflow/requestAccessWorkflow.spec.ts',
       ],
       dependencies: ['init data'],
     },
