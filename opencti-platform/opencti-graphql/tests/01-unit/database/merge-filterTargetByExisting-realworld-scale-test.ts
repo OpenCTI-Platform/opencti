@@ -90,7 +90,23 @@ const preFixFilterTargetByExisting = (sources: any[], targets: any[]) => {
   return filtered;
 };
 
-const runComparison = async (label: string, sources: any[], targets: any[]) => {
+// Same rule as the frozen pre-fix copy, in linear time: a source is dropped when an undated target relation has
+// its relation type and related entity, or when an earlier source had them. It is the correctness reference where
+// the frozen copy, which scans every target for each source, would outlast the test's own timeout.
+const linearReferenceFilter = (sources: any[], targets: any[]) => {
+  const existing = new Set(targets.filter((t) => noDateRef(t.i_relation)).map((t) => `${t.i_relation.entity_type}-${t.internal_id}`));
+  const kept = new Set<string>();
+  return sources.filter((source) => {
+    const id = `${source.i_relation.entity_type}-${source.internal_id}`;
+    if (existing.has(id) || kept.has(id)) {
+      return false;
+    }
+    kept.add(id);
+    return true;
+  });
+};
+
+const runComparison = async (label: string, sources: any[], targets: any[], timedOldSources?: any[]) => {
   const sourcesDependencies = { i_relations_from: sources, i_relations_to: [] } as any;
   const targetDependencies = { i_relations_from: targets, i_relations_to: [] } as any;
 
@@ -99,11 +115,14 @@ const runComparison = async (label: string, sources: any[], targets: any[]) => {
   const newElapsed = performance.now() - newStart;
 
   const oldStart = performance.now();
-  const oldFiltered = preFixFilterTargetByExisting(sources, targets);
+  // With timedOldSources, the frozen copy is only timed on that slice, and the linear reference decides for every
+  // source: on 40,000 sources against 40,000 targets the frozen copy alone can run past the 180 s timeout.
+  const oldFiltered = preFixFilterTargetByExisting(timedOldSources ?? sources, targets);
   const oldElapsed = performance.now() - oldStart;
+  const referenceFiltered = timedOldSources ? linearReferenceFilter(sources, targets) : oldFiltered;
 
   const newIds = redirects.map((r) => r.i_relation.internal_id).sort();
-  const oldIds = oldFiltered.map((r) => r.i_relation.internal_id).sort();
+  const oldIds = referenceFiltered.map((r) => r.i_relation.internal_id).sort();
 
   // eslint-disable-next-line no-console
   console.log(`[REAL-WORLD-SCALE] ${label}: new=${newElapsed.toFixed(2)}ms, old=${oldElapsed.toFixed(2)}ms, speedup=${(oldElapsed / Math.max(newElapsed, 0.001)).toFixed(1)}x, kept=${newIds.length}/${sources.length}`);
@@ -134,7 +153,9 @@ describe('filterTargetByExisting real-world-scale comparison (T1027 incident sha
     const overlapPool = targets.slice(0, 15000).map((t) => t.internal_id);
     const sources = buildRealisticDependencies(rng, 40000, 'source', 0.1, overlapPool, 0.3);
 
-    const { newElapsed, oldElapsed, newIds, oldIds } = await runComparison('target=40000 distinct, source=40000 distinct (30% overlap)', sources, targets);
+    // The frozen pre-fix copy is timed on the first 2,000 sources only (the incident's duplicate size): on all 40,000
+    // it can outlast the 180 s timeout, while the identical-decision check below still covers every source.
+    const { newElapsed, oldElapsed, newIds, oldIds } = await runComparison('target=40000 distinct, source=40000 distinct (30% overlap)', sources, targets, sources.slice(0, 2000));
 
     expect(newIds).toEqual(oldIds);
     expect(newElapsed).toBeLessThan(2000);
