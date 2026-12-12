@@ -251,7 +251,7 @@ import {
 } from '../schema/schema-attributes';
 import { fillDefaultCustomFieldValues, fillDefaultValues, getAttributesConfiguration, getEntitySettingFromCache } from '../modules/entitySetting/entitySetting-utils';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
-import { validateInputCreation, validateInputUpdate } from '../schema/schema-validator';
+import { getMandatoryAttributeNames, validateInputCreation, validateInputUpdate, validateMandatoryAttributesAfterRemove } from '../schema/schema-validator';
 import { meterManager, telemetry } from '../config/tracing';
 import { cleanMarkings, handleMarkingOperations } from '../utils/markingDefinition-utils';
 import { buildUpdatePatchForUpsert, generateInputsForUpsert } from '../utils/upsert-utils';
@@ -3122,6 +3122,43 @@ type UpdateAttributeMetaResolvedOpts = EventOpts & {
   workflowInternalWrite?: boolean;
   // Set by the workflow projection: the transition stands for the external references that an enforced status change asks for
   skipReferenceEnforcement?: boolean;
+  // Check the mandatory attributes of the keys that the patch removes values from, on what the write leaves
+  validateMandatoryAfterRemove?: boolean;
+};
+/**
+ * A Remove sends the values to remove, not the result: the mandatory attributes of the removed keys are checked on what the write leaves.
+ * Attributes: the updated instance. Refs: the live relations, minus the ones to delete, plus the ones to create.
+ */
+const validateMandatoryAfterRemove = async (
+  context: AuthContext,
+  user: AuthUser,
+  initial: StoreObject,
+  updatedInstance: Record<string, any>,
+  updates: EditInput[],
+  relationsToCreate: any[],
+  relationsToDelete: any[],
+) => {
+  const entityType = updatedInstance.entity_type;
+  const entitySetting = await getEntitySettingFromCache(context, entityType) as BasicStoreEntityEntitySetting;
+  const mandatoryKeys = getMandatoryAttributeNames(user, entitySetting);
+  const removedMandatoryKeys = R.uniq(updates
+    .filter((input) => input.operation === UPDATE_OPERATION_REMOVE)
+    .map(({ key }) => schemaRelationsRefDefinition.convertStixNameToInputName(entityType, key) || key))
+    .filter((key) => mandatoryKeys.includes(key));
+  if (removedMandatoryKeys.length === 0) {
+    return;
+  }
+  const entries = await Promise.all(removedMandatoryKeys.map(async (key) => {
+    const relDef = schemaRelationsRefDefinition.getRelationRef(entityType, key);
+    if (!relDef) {
+      return [key, updatedInstance[key]];
+    }
+    const targetsOf = (rels: any[]) => rels.filter((rel) => rel.relationship_type === relDef.databaseName).map((rel) => rel.toId);
+    const liveRels = await fullRelationsList(context, user, relDef.databaseName, { indices: READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED, fromId: initial.internal_id });
+    const deleted = new Set(targetsOf(relationsToDelete));
+    return [key, [...liveRels.map((rel: BasicStoreRelation) => rel.toId).filter((id: string) => !deleted.has(id)), ...targetsOf(relationsToCreate)]];
+  }));
+  validateMandatoryAttributesAfterRemove(user, Object.fromEntries(entries), entitySetting);
 };
 export const updateAttributeMetaResolved = async <T extends StoreObject>(
   context: AuthContext,
@@ -3301,7 +3338,8 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
         const sourceEntityIds = existingEntities.map((c) => c.internal_id);
         const merged = await mergeEntities(context, user, updated.internal_id, sourceEntityIds, { locks: participantIds });
         // Then apply initial updates on merged result
-        return updateAttributeMetaResolved(context, user, merged, updates, { ...opts, locks: participantIds });
+        // The merge is already committed: a mandatory check failing now would leave it half done
+        return updateAttributeMetaResolved(context, user, merged, updates, { ...opts, validateMandatoryAfterRemove: false, locks: participantIds });
       }
       // noinspection ExceptionCaughtLocallyJS
       throw FunctionalError('This update will produce a duplicate', {
@@ -3441,6 +3479,9 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
       }
     }
     // endregion
+    if (opts.validateMandatoryAfterRemove && opts.bypassValidation !== true) {
+      await validateMandatoryAfterRemove(context, user, initial, updatedInstance, updates, relationsToCreate, relationsToDelete);
+    }
     // region build attributes inner information
     lock.signal.throwIfAborted();
     const impactedKeys: string[] = impactedInputs.map((input) => input.key);
@@ -3680,7 +3721,7 @@ export const updateAttribute = async <T extends StoreObject>(
     finalInputs = [...inputs.filter((inputData) => inputData.key !== customFieldValues.name), customFieldValuesInput];
   }
   // Continue update
-  const data = await updateAttributeFromLoadedWithRefs<T>(context, user, initial, finalInputs, opts);
+  const data = await updateAttributeFromLoadedWithRefs<T>(context, user, initial, finalInputs, { ...opts, validateMandatoryAfterRemove: true });
   if (!opts.noEnrich && data.event) {
     // If element really updated, try to enrich if needed
     await triggerEntityUpdateAutoEnrichment(context, user, data.element as BasicStoreBase);
