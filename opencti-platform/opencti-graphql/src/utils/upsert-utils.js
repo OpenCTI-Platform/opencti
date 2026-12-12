@@ -7,12 +7,12 @@ import path from 'path';
 import { computeDateFromEventId, FROM_START_STR, truncate, UNTIL_END_STR, utcDate } from './format';
 import { isEmptyField, isNotEmptyField, UPDATE_OPERATION_ADD, UPDATE_OPERATION_REPLACE } from '../database/utils';
 import { hasSameSourceAlreadyUpdateThisScore, INDICATOR_DEFAULT_SCORE } from '../modules/indicator/indicator-utils';
-import { creators as creatorsAttribute, customFieldValues, iAttributes, xOpenctiStixIds } from '../schema/attribute-definition';
+import { creators as creatorsAttribute, customFieldValues, iAttributes, modified, xOpenctiStixIds } from '../schema/attribute-definition';
 import { generateStandardId } from '../schema/identifier';
 import { ENTITY_TYPE_INDICATOR } from '../modules/indicator/indicator-types';
 import { isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
 import { schemaRelationsRefDefinition } from '../schema/schema-relationsRef';
-import { isStixCoreRelationship } from '../schema/stixCoreRelationship';
+import { isStixCoreRelationship, RELATION_HAS_COVERED } from '../schema/stixCoreRelationship';
 import { ENTITY_TYPE_CONTAINER_OBSERVED_DATA } from '../schema/stixDomainObject';
 import { externalReferences, objectLabel, RELATION_CREATED_BY, RELATION_GRANTED_TO } from '../schema/stixRefRelationship';
 import { INPUT_MARKINGS } from '../schema/general';
@@ -720,6 +720,25 @@ export const generateRefsInputsForUpsert = (context, user, resolvedElement, _typ
   return inputs;
 };
 
+// OpenAEV sends every has-covered of a Security Coverage Result again at each simulation, with the same
+// coverage_information when the results did not change. A sent modified date more recent than the stored one
+// then refreshes the relationship, so the user sees that the latest simulation confirmed it.
+// "modified" is not upserted for other types (upsert: false), and a re-ingestion of the stored date changes nothing.
+export const generateHasCoveredRefreshInputs = (resolvedElement, type, updatePatch, confidenceForUpsert, inputs) => {
+  if (type !== RELATION_HAS_COVERED || !confidenceForUpsert.isConfidenceMatch || isEmptyField(updatePatch.modified)) {
+    return [];
+  }
+  if (inputs.some((input) => input.key === modified.name)) {
+    return [];
+  }
+  const sentModified = utcDate(updatePatch.modified);
+  const storedModified = utcDate(resolvedElement.modified);
+  if (!sentModified.isValid() || (storedModified.isValid() && !sentModified.isAfter(storedModified))) {
+    return [];
+  }
+  return [{ key: modified.name, value: [sentModified.toISOString()] }];
+};
+
 export const generateInputsForUpsert = async (context, user, resolvedElement, type, updatePatch, confidenceForUpsert, validEnterpriseEdition) => {
   const inputs = []; // All inputs impacted by modifications (+inner)
   // if file(s) in updatePatch, we need to upload them and update x_opencti_files
@@ -729,6 +748,7 @@ export const generateInputsForUpsert = async (context, user, resolvedElement, ty
   // -- Upsert attributes
   const attributesInputs = generateAttributesInputsForUpsert(context, user, resolvedElement, type, updatePatch, confidenceForUpsert);
   pushAll(inputs, attributesInputs);
+  pushAll(inputs, generateHasCoveredRefreshInputs(resolvedElement, type, updatePatch, confidenceForUpsert, inputs));
   // -- Upsert refs
   const refsInputs = generateRefsInputsForUpsert(context, user, resolvedElement, type, updatePatch, confidenceForUpsert, validEnterpriseEdition);
   pushAll(inputs, refsInputs);

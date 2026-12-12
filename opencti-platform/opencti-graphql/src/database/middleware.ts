@@ -310,6 +310,7 @@ import { pirExplanation } from '../modules/attributes/internalRelationship-regis
 import { modules } from '../schema/module';
 import { doYield } from '../utils/eventloop-utils';
 import { ENTITY_TYPE_SECURITY_COVERAGE, RELATION_COVERED } from '../modules/securityCoverage/securityCoverage-types';
+import { getCoverageParentToUpdate } from '../modules/securityCoverage/securityCoverage-parent-utils';
 import { findById as findDraftById } from '../modules/draftWorkspace/draftWorkspace-domain';
 import { isEnterpriseEditionFromSettings } from '../../src/enterprise-edition/ee';
 import { pushAll } from '../utils/arrayUtil';
@@ -3588,6 +3589,10 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
           { noEnrich: true },
         );
         await triggerEntityUpdateAutoEnrichment(context, user, securityCoverage as BasicStoreBase);
+      }
+      const coverageParent = getCoverageParentToUpdate(updatedInstance);
+      if (coverageParent) {
+        await updateAttribute(context, user, coverageParent.id, coverageParent.type, [{ key: 'modified', value: [now()] }], { noEnrich: true });
       }
       // endregion
       const workflowStatusChanged = updatedInputs.some((input) => input.key === X_WORKFLOW_ID);

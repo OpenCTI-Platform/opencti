@@ -4373,6 +4373,7 @@ class OpenCTIStix2:
                     else None
                 ),
                 coverage_information=coverage_information,
+                modified=self.format_date(relationships_config.get("modified")),
                 confidence=(
                     relationships_config["confidence"]
                     if "confidence" in relationships_config
