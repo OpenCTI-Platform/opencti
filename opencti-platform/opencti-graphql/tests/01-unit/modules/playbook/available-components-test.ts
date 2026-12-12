@@ -7,6 +7,7 @@ import { testContext } from '../../../utils/testQuery';
 const XTM_ONE_DEPENDENT_IDS = [
   'PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT',
   'PLAYBOOK_AI_AGENT_SEND_COMPONENT',
+  'PLAYBOOK_XTM_ONE_FLOW_COMPONENT',
 ];
 
 describe('availableComponents', () => {

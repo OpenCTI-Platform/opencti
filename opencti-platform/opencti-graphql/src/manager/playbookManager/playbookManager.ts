@@ -467,7 +467,22 @@ const initPlaybookManager = () => {
   };
 };
 
-export const playbookStepExecution = async (context: AuthContext, user: AuthUser, args: MutationPlaybookStepExecutionArgs) => {
+export interface PlaybookStepResume {
+  execution_id: string;
+  event_id: string;
+  execution_start: Date | string;
+  data_instance_id: string;
+  playbook_id: string;
+  previous_step_id: string;
+  step_id: string;
+  previousBundle: StixBundle | null;
+  bundle: StixBundle;
+}
+
+// Continue an execution at the asynchronous step `step_id`: its component's
+// executor runs on what the outside party sent back, then the playbook goes on
+// from the port it picks. False when the playbook or the step no longer exists.
+export const resumePlaybookStep = async (context: AuthContext, user: AuthUser, args: PlaybookStepResume) => {
   const playbook = await findById(context, user, args.playbook_id);
   if (!playbook) {
     return false;
@@ -482,8 +497,6 @@ export const playbookStepExecution = async (context: AuthContext, user: AuthUser
   // 02. Execute the component
   const nextStep = { component: connector, instance: nextInstance };
   const previousStep = { component: connector, instance: previousInstance };
-  // const previousData = JSON.parse(args.previous_data);
-  const bundle = JSON.parse(args.bundle) as StixBundle;
   return playbookExecutor({
     eventId: args.event_id,
     executionId: args.execution_id,
@@ -492,12 +505,20 @@ export const playbookStepExecution = async (context: AuthContext, user: AuthUser
     definition: def,
     previousStep,
     nextStep,
-    previousStepBundle: JSON.parse(args.previous_bundle),
-    bundle,
+    previousStepBundle: args.previousBundle,
+    bundle: args.bundle,
     externalCallback: {
       externalStartDate: args.execution_start,
     },
   }).then(() => true);
+};
+
+export const playbookStepExecution = async (context: AuthContext, user: AuthUser, args: MutationPlaybookStepExecutionArgs) => {
+  return resumePlaybookStep(context, user, {
+    ...args,
+    previousBundle: JSON.parse(args.previous_bundle),
+    bundle: JSON.parse(args.bundle) as StixBundle,
+  });
 };
 
 const playbookManager = initPlaybookManager();

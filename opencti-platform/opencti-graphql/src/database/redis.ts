@@ -702,6 +702,13 @@ export const redisAcquireWorkCompletionFlag = async (workId: string): Promise<bo
   const result = await getClientBase().set(`work_completion_counted:${workId}`, '1', 'EX', WORK_COMPLETION_FLAG_TTL, 'NX');
   return result === 'OK';
 };
+// One-time callback tokens (XTM One flow playbook step): SET NX lets exactly one
+// call use a token; the key lives as long as the token could still be valid.
+const xtmOneFlowCallbackKey = (tokenId: string) => `xtm_one_flow_callback_used:${tokenId}`;
+export const redisClaimXtmOneFlowCallback = async (tokenId: string, ttlSeconds: number): Promise<boolean> => {
+  const result = await getClientBase().set(xtmOneFlowCallbackKey(tokenId), '1', 'EX', Math.max(1, Math.ceil(ttlSeconds)), 'NX');
+  return result === 'OK';
+};
 // endregion
 // region async calls tracking
 const ASYNC_CALL_TTL = 300;
