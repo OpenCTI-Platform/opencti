@@ -105,6 +105,9 @@ const READ_QUERY = gql`
       theme
       user_service_account
       external
+      creator {
+        name
+      }
       user_confidence_level {
         max_confidence
         overrides {
@@ -349,6 +352,18 @@ describe('User resolver standard behavior', () => {
     expect(queryResult).not.toBeNull();
     expect(queryResult.data?.user).not.toBeNull();
     expect(queryResult.data?.user.id).toEqual(userInternalId);
+    expect(queryResult.data?.user.creator.name).toEqual(ADMIN_USER.name);
+  });
+  it('should resolve the creator of a service account', async () => {
+    const user = await queryAsAdmin({
+      query: CREATE_QUERY,
+      variables: { input: { name: 'Service account creator test', user_service_account: true } },
+    });
+    const userId = user.data?.userAdd.id;
+    userToDeleteIds.push(userId);
+
+    const queryResult = await queryAsAdmin({ query: READ_QUERY, variables: { id: userId } });
+    expect(queryResult.data?.user.creator.name).toEqual(ADMIN_USER.name);
   });
   it('should user login', async () => {
     const res = await queryAsAdmin({
