@@ -2,6 +2,7 @@ import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_RETENTI
 import { ENTITY_TYPE_FEED } from '../dataSharing/feed-types';
 import { ENTITY_TYPE_STREAM_COLLECTION } from '../dataSharing/streamCollection-types';
 import { ENTITY_TYPE_TAXII_COLLECTION } from '../dataSharing/taxiiCollection-types';
+import { ENTITY_TYPE_DATATABLE_VIEW } from '../dataTableView/dataTableView-types';
 import { ENTITY_TYPE_DECAY_RULE } from '../decayRule/decayRule-types';
 import { ENTITY_TYPE_DECAY_EXCLUSION_RULE } from '../decayRule/exclusions/decayExclusionRule-types';
 import { ENTITY_TYPE_FINTEL_TEMPLATE } from '../fintelTemplate/fintelTemplate-types';
@@ -68,6 +69,7 @@ export const USER_MERGE_FILTER_TARGETS: UserMergeFilterTarget[] = [
   { id: 'pir-filters', registerRow: 'pir.pir-filters', entityType: ENTITY_TYPE_PIR, path: 'pir_filters', shape: 'field' },
   { id: 'pir-criteria-filters', registerRow: 'pir.criteria-filters', entityType: ENTITY_TYPE_PIR, path: 'pir_criteria', shape: 'criteria-array' },
   { id: 'saved-filter-filters', registerRow: 'saved-filter.filters', entityType: ENTITY_TYPE_SAVED_FILTER, path: 'filters', shape: 'field' },
+  { id: 'datatable-view-filters', registerRow: 'datatable-view.filters', entityType: ENTITY_TYPE_DATATABLE_VIEW, path: 'filters', shape: 'field' },
   { id: 'retention-rule-filters', registerRow: 'retention-rule.filters', entityType: ENTITY_TYPE_RETENTION_RULE, path: 'filters', shape: 'field' },
   { id: 'decay-rule-filters', registerRow: 'decay-rule.filters', entityType: ENTITY_TYPE_DECAY_RULE, path: 'decay_filters', shape: 'field' },
   {

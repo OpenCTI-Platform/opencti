@@ -71,6 +71,7 @@ import filterKeysSchemaResolver from '../resolvers/filterKeysSchema';
 import basicObjectResolvers from '../resolvers/basicObject';
 import { FunctionalError } from '../config/errors';
 import { makeFeatureFlagDirectiveTransformer } from './featureFlagDirective';
+import { addDataTableOrderingValues } from '../modules/dataTableView/dataTableView-ordering';
 
 const schemaTypeDefs = [globalTypeDefs];
 
@@ -274,6 +275,8 @@ const createSchema = () => {
     resolvers,
     inheritResolversFromInterfaces: true,
   });
+  // The lists can be sorted by every attribute of their entities (see dataTableView-ordering).
+  schema = addDataTableOrderingValues(schema);
   schema = constraintDirectiveDocumentation()(schema);
   schema = rateLimitDirectiveTransformer(authDirectiveTransformer(schema));
   schema = makeFeatureFlagDirectiveTransformer()(schema);

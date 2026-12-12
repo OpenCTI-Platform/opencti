@@ -50,6 +50,8 @@ export interface UseLocalStorageHelpers extends handleFilterHelpers {
   handleSetFilters: (filters: FilterGroup) => void;
   handleChangeSavedFilters: (savedFilters: SavedFiltersSelectionData) => void;
   handleRemoveSavedFilters: () => void;
+  /** Sets what a view of the list holds (filters, sort, rows per page, view in the url) in one change. */
+  handleSetViewState: (state: Pick<LocalStorage, 'filters' | 'sortBy' | 'orderAsc' | 'pageSize' | 'redirectionMode' | 'dtview'>) => void;
 }
 
 export const localStorageToPaginationOptions = (
@@ -69,6 +71,7 @@ export const localStorageToPaginationOptions = (
   delete localOptions.latestAddFilterKey;
   delete localOptions.pageSize;
   delete localOptions.savedFilters;
+  delete localOptions.dtview;
   // Rebuild some pagination options
   const basePagination: PaginationOptions = { ...localOptions };
   if (searchTerm) {
@@ -106,6 +109,7 @@ const buildParamsFromHistory = (params: LocalStorage) => {
     redirectionMode: params.redirectionMode,
     pageSize: params.pageSize,
     view: params.view,
+    dtview: params.dtview,
     types:
       params.types && params.types.length > 0
         ? params.types.join(',')
@@ -146,6 +150,7 @@ const searchParamsToStorage = (searchObject: URLSearchParams) => {
     dashboard: searchObject.get('dashboard'),
     pageSize: searchObject.get('pageSize'),
     view: searchObject.get('view'),
+    dtview: searchObject.get('dtview'),
   });
 };
 
@@ -181,6 +186,14 @@ const withFilterIds = <T extends LocalStorage>(value: T): T => {
   return filters === value.filters ? value : { ...value, filters };
 };
 
+// The lists whose url carried the state of a list (filters, sort...) without a view when they were displayed: a link to a
+// filtered list. The url is read here, before this hook aligns it on what the browser kept, which a later reading cannot tell.
+const KEYS_OF_LISTS_LINKED_WITH_PARAMS = new Set<string>();
+const LIST_PARAMS_OF_URL = ['filters', 'searchTerm', 'sortBy', 'orderAsc', 'pageSize'] as const;
+
+/** Whether the list of this key was displayed from a link with its own state, and not from the menu. Tells it once. */
+export const consumeUrlListParams = (key: string): boolean => KEYS_OF_LISTS_LINKED_WITH_PARAMS.delete(key);
+
 const useLocalStorage = <T extends LocalStorage = LocalStorage>(
   key: string,
   initialValue?: T,
@@ -198,6 +211,11 @@ const useLocalStorage = <T extends LocalStorage = LocalStorage>(
       const finalParams = !ignoreUri
         ? searchParamsToStorage(searchParams)
         : null;
+      if (finalParams && !finalParams.dtview && LIST_PARAMS_OF_URL.some((param) => finalParams[param] !== undefined)) {
+        KEYS_OF_LISTS_LINKED_WITH_PARAMS.add(key);
+      } else {
+        KEYS_OF_LISTS_LINKED_WITH_PARAMS.delete(key);
+      }
       // Get from local storage by key
       const item = window.localStorage.getItem(key);
       // Parse stored json or if none return initialValue
@@ -205,6 +223,9 @@ const useLocalStorage = <T extends LocalStorage = LocalStorage>(
       if (isEmptyField(value)) {
         value = initialValue;
       }
+      // The view of a list is the one of the url: the one kept from the last visit must not come back (the list opens the
+      // view its user opens first), while a link or a reload of the page keeps its own.
+      if (value?.dtview) value = { ...value, dtview: undefined };
       // Values from uri must be prioritized on initial loading
       // Localstorage must be rewritten to ensure consistency
       if (isNotEmptyField(finalParams)) {
@@ -337,6 +358,20 @@ export const usePaginationLocalStorage = <U>(
         latestAddFilterKey: undefined,
         savedFilters,
       };
+      setValue(newValue);
+      dispatch(`${key}_paginationStorage`, newValue);
+    },
+    handleSetViewState: (state) => {
+      const newValue = {
+        ...viewStorage,
+        ...state,
+        latestAddFilterId: undefined,
+        latestAddFilterKey: undefined,
+        // The saved filter picked before no longer describes the filters of the list
+        savedFilters: undefined,
+      };
+      setStoredSortBy(state.sortBy);
+      setStoredOrderAsc(state.orderAsc);
       setValue(newValue);
       dispatch(`${key}_paginationStorage`, newValue);
     },

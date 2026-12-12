@@ -63,6 +63,7 @@ enum Capabilities {
   KNOWLEDGE_KNENRICHMENT
   KNOWLEDGE_KNDISSEMINATION
   KNOWLEDGE_KNSHAREFILTERS
+  KNOWLEDGE_KNSHAREDATATABLEVIEWS
   EXPLORE
   EXPLORE_EXUPDATE
   EXPLORE_EXUPDATE_EXDELETE
@@ -13597,6 +13598,7 @@ union StixObjectOrStixRelationshipOrCreator =
   | ICCID
   | IMSI
   | SavedFilter
+  | DataTableView
   | Vocabulary
   | DraftWorkspace
 union StixObjectOrStixRelationship =
@@ -13694,6 +13696,7 @@ union StixObjectOrStixRelationship =
   | ICCID
   | IMSI
   | SavedFilter
+  | DataTableView
 union StixCoreObjectOrStixCoreRelationship =
 #### Stix Core Objects
 ## Stix Domain Objects

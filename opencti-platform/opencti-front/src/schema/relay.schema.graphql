@@ -219,13 +219,18 @@ type AdministrativeAreaEdge {
 
 enum AdministrativeAreasOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectLabel
   objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -582,13 +587,23 @@ type AttackPatternsMatrix {
 
 enum AttackPatternsOrdering {
   _score
+  aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
+  killChainPhases
   modified
   name
   objectMarking
+  revoked
   updated_at
+  x_mitre_detection
   x_mitre_id
+  x_mitre_permissions_required
+  x_mitre_platforms
   x_opencti_workflow_id
 }
 
@@ -1220,14 +1235,19 @@ type CampaignEditMutations {
 
 enum CampaignsOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   first_seen
   last_seen
   modified
   name
   objectMarking
+  objective
   role_played
   updated_at
   x_opencti_workflow_id
@@ -1257,6 +1277,7 @@ enum Capabilities {
   KNOWLEDGE_KNGETEXPORT
   KNOWLEDGE_KNGETEXPORT_KNASKEXPORT
   KNOWLEDGE_KNPARTICIPATE
+  KNOWLEDGE_KNSHAREDATATABLEVIEWS
   KNOWLEDGE_KNSHAREFILTERS
   KNOWLEDGE_KNUPDATE
   KNOWLEDGE_KNUPDATE_KNDELETE
@@ -1532,11 +1553,14 @@ enum CaseIncidentsOrdering {
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
   objectAssignee
   objectMarking
+  objectParticipant
   priority
+  response_types
   severity
   updated_at
   x_opencti_workflow_id
@@ -1678,10 +1702,13 @@ enum CaseRfisOrdering {
   createdBy
   created_at
   creator
+  entity_type
+  information_types
   modified
   name
   objectAssignee
   objectMarking
+  objectParticipant
   priority
   severity
   updated_at
@@ -1821,12 +1848,15 @@ enum CaseRftsOrdering {
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
   objectAssignee
   objectMarking
+  objectParticipant
   priority
   severity
+  takedown_types
   updated_at
   x_opencti_workflow_id
 }
@@ -1879,9 +1909,18 @@ enum CasesOrdering {
   createdBy
   created_at
   creator
+  entity_type
+  information_types
   modified
   name
+  objectAssignee
   objectMarking
+  objectParticipant
+  priority
+  rating
+  response_types
+  severity
+  takedown_types
   updated_at
   x_opencti_workflow_id
 }
@@ -2053,10 +2092,14 @@ type ChannelEdge {
 
 enum ChannelsOrdering {
   _score
+  aliases
   channel_types
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectLabel
@@ -2072,13 +2115,18 @@ type CheckXTMHubConnectivityResponse {
 enum CitiesOrdering {
   _score
   aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectLabel
   objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -2806,15 +2854,37 @@ type ContainerEditMutations {
 
 enum ContainersOrdering {
   _score
+  attribute_abstract
+  confidence
+  context
   created
   createdBy
   created_at
   creator
+  due_date
   entity_type
+  explanation
+  first_observed
+  information_types
+  last_observed
+  likelihood
+  max_distinct_count
   modified
   name
+  note_types
+  number_observed
+  number_seen
+  objectAssignee
   objectMarking
+  objectParticipant
+  opinion
+  priority
   published
+  rating
+  report_types
+  response_types
+  severity
+  takedown_types
   updated_at
   x_opencti_workflow_id
 }
@@ -2843,11 +2913,17 @@ input ContractConfigInput {
 
 enum CountriesOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -3096,13 +3172,21 @@ type CourseOfActionEditMutations {
 
 enum CoursesOfActionOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectMarking
+  revoked
   updated_at
   x_mitre_id
+  x_opencti_aliases
+  x_opencti_log_sources
+  x_opencti_threat_hunting
   x_opencti_workflow_id
 }
 
@@ -3814,9 +3898,14 @@ enum DataComponentsOrdering {
   _score
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
+  revoked
   updated_at
   x_opencti_workflow_id
 }
@@ -3971,13 +4060,92 @@ type DataSourceEdge {
 
 enum DataSourcesOrdering {
   _score
+  collection_layers
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
+  revoked
   updated_at
+  x_mitre_platforms
   x_opencti_workflow_id
+}
+
+type DataTableAttributeDefinition {
+  name: String!
+  sortable: Boolean!
+}
+
+type DataTableAttributeRef {
+  color: String
+  entity_type: String!
+  name: String!
+  ref_id: ID!
+}
+
+type DataTableAttributeValue {
+  name: String!
+  refs: [DataTableAttributeRef!]
+  value: JSON
+}
+
+type DataTableRowAttributes {
+  entity_id: ID!
+  values: [DataTableAttributeValue!]!
+}
+
+type DataTableView implements BasicObject & InternalObject {
+  authorizedMembers: [MemberAccess!]!
+  columns: String!
+  creator_id: String
+  currentUserAccessRight: String
+  entity_type: String!
+  filters: String
+  id: ID!
+  metrics: [Metric]
+  name: String!
+  order_by: String
+  order_mode: String
+  page_size: Int
+  parent_types: [String!]!
+  redirection_mode: String
+  representative: Representative!
+  scope: String!
+  standard_id: String!
+}
+
+input DataTableViewAddInput {
+  authorized_members: [MemberAccessInput!]
+  columns: String!
+  filters: String
+
+  "*Constraints:*\n* Minimal length: `2`\n* Must match format: `not-blank`\n"
+  name: String!
+  order_by: String
+  order_mode: String
+  page_size: Int
+  redirection_mode: String
+  scope: String!
+}
+
+type DataTableViewConnection {
+  edges: [DataTableViewEdge!]
+  pageInfo: PageInfo!
+}
+
+type DataTableViewEdge {
+  cursor: String!
+  node: DataTableView!
+}
+
+enum DataTableViewOrdering {
+  _score
+  name
 }
 
 enum DateFormat {
@@ -5011,8 +5179,13 @@ type EventEdge {
 
 enum EventsOrdering {
   _score
+  aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   event_types
   modified
   name
@@ -5408,8 +5581,10 @@ enum FeedbacksOrdering {
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
+  objectAssignee
   objectMarking
   rating
   updated_at
@@ -5935,11 +6110,13 @@ type GroupingEdge {
 
 enum GroupingsOrdering {
   _score
+  confidence
   context
   created
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
   objectMarking
@@ -6443,11 +6620,28 @@ input IPv6AddrAddInput {
 
 enum IdentitiesOrdering {
   _score
+  confidence
+  contact_information
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
+  security_platform_type
   updated_at
+  x_opencti_aliases
+  x_opencti_criticality
+  x_opencti_environment
+  x_opencti_internet_facing
+  x_opencti_organization_type
+  x_opencti_owner
+  x_opencti_platform
+  x_opencti_score
+  x_opencti_system_category
+  x_opencti_system_subcategory
   x_opencti_workflow_id
 }
 
@@ -6729,10 +6923,13 @@ type IncidentEditMutations {
 
 enum IncidentsOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
   creator
+  entity_type
   first_seen
   incident_type
   last_seen
@@ -6740,6 +6937,8 @@ enum IncidentsOrdering {
   name
   objectAssignee
   objectMarking
+  objectParticipant
+  objective
   severity
   source
   updated_at
@@ -6946,17 +7145,22 @@ enum IndicatorsOrdering {
   createdBy
   created_at
   creator
+  entity_type
   indicator_types
+  killChainPhases
   modified
   name
   objectMarking
   pattern
   pattern_type
   pattern_version
+  revoked
   updated_at
   valid_from
   valid_until
+  x_mitre_platforms
   x_opencti_detection
+  x_opencti_main_observable_type
   x_opencti_score
   x_opencti_workflow_id
 }
@@ -7092,12 +7296,20 @@ type IndividualEditMutations {
 
 enum IndividualsOrdering {
   _score
+  confidence
+  contact_information
   created
+  createdBy
+  created_at
+  creator
+  entity_type
   firstname
   lastname
   modified
   name
   objectMarking
+  updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -7238,13 +7450,16 @@ type InfrastructureEditMutations {
 
 enum InfrastructuresOrdering {
   _score
+  aliases
   confidence
   created
   createdBy
   created_at
   creator
+  entity_type
   first_seen
   infrastructure_types
+  killChainPhases
   last_seen
   modified
   name
@@ -7945,14 +8160,22 @@ type IntrusionSetEditMutations {
 
 enum IntrusionSetsOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
+  first_seen
+  goals
+  last_seen
   modified
   name
   objectMarking
   primary_motivation
   resource_level
+  secondary_motivations
   updated_at
   x_opencti_score
   x_opencti_workflow_id
@@ -8319,8 +8542,13 @@ type LanguageEdge {
 
 enum LanguagesOrdering {
   _score
+  aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectLabel
@@ -8558,13 +8786,21 @@ type LocationEditMutations {
 
 enum LocationsOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   latitude
   longitude
   modified
   name
+  objectMarking
+  postal_code
+  street_address
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -8789,15 +9025,27 @@ input MalwareAddInput {
 
 enum MalwareAnalysesOrdering {
   _score
+  analysis_definition_version
+  analysis_ended
+  analysis_engine_version
+  analysis_started
   confidence
+  configuration_version
+  created
   createdBy
+  created_at
   creator
+  entity_type
+  modules
   objectLabel
   objectMarking
   operatingSystem
   product
+  result
   result_name
   submitted
+  updated_at
+  version
   x_opencti_workflow_id
 }
 
@@ -8956,11 +9204,19 @@ type MalwareEditMutations {
 
 enum MalwaresOrdering {
   _score
+  aliases
+  architecture_execution_envs
+  capabilities
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   first_seen
+  implementation_languages
   is_family
+  killChainPhases
   last_seen
   malware_types
   modified
@@ -9171,6 +9427,11 @@ type MeUser implements BasicObject & InternalObject {
   can_manage_sensitive_config: Boolean
   capabilities: [Capability!]!
   capabilitiesInDraft: [Capability!]!
+
+  """
+  The view opened by default and the views pinned as tabs in each entity list, as a JSON object keyed by list.
+  """
+  datatable_view_preferences: String
   date_format: DateFormat
   default_dashboard: Workspace
   default_dashboard_preset: String
@@ -9533,6 +9794,10 @@ type Mutation {
   dataSourceFieldPatch(commitMessage: String, id: ID!, input: [EditInput]!, references: [String]): DataSource
   dataSourceRelationAdd(id: ID!, input: StixRefRelationshipAddInput!): StixRefRelationship
   dataSourceRelationDelete(id: ID!, relationship_type: String!, toId: StixRef!): DataSource
+  dataTableViewAdd(input: DataTableViewAddInput!): DataTableView
+  dataTableViewDelete(id: ID!): ID
+  dataTableViewEditAuthorizedMembers(id: ID!, input: [MemberAccessInput!]!): DataTableView
+  dataTableViewFieldPatch(id: ID!, input: [EditInput!]): DataTableView
   decayExclusionRuleAdd(input: DecayExclusionRuleAddInput!): DecayExclusionRule
   decayExclusionRuleDelete(id: ID!): ID
   decayExclusionRuleFieldPatch(id: ID!, input: [EditInput!]!): DecayExclusionRule
@@ -10132,8 +10397,13 @@ type NarrativeEdge {
 
 enum NarrativesOrdering {
   _score
+  aliases
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   narrative_types
@@ -10432,10 +10702,13 @@ input NoteUserAddInput {
 enum NotesOrdering {
   _score
   attribute_abstract
+  confidence
   created
   createdBy
   created_at
   creator
+  entity_type
+  likelihood
   modified
   note_types
   objectMarking
@@ -10706,6 +10979,8 @@ enum ObservedDatasOrdering {
   created
   createdBy
   created_at
+  creator
+  entity_type
   first_observed
   last_observed
   max_distinct_count
@@ -10920,6 +11195,8 @@ enum OpinionsOrdering {
   createdBy
   created_at
   creator
+  entity_type
+  explanation
   modified
   objectMarking
   opinion
@@ -11084,11 +11361,17 @@ input OrganizationsMappingInput {
 enum OrganizationsOrdering {
   _score
   confidence
+  contact_information
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_organization_type
   x_opencti_score
   x_opencti_workflow_id
@@ -11837,13 +12120,20 @@ input PositionInput {
 
 enum PositionsOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   postal_address
   postal_code
+  street_address
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -12194,6 +12484,10 @@ type Query {
   dataSanityOperations: [DataSanityOperation!]!
   dataSource(id: String!): DataSource
   dataSources(after: ID, filters: FilterGroup, first: Int, orderBy: DataSourcesOrdering, orderMode: OrderingMode, search: String): DataSourceConnection
+  dataTableAttributeValues(attributes: [String!]!, ids: [ID!]!): [DataTableRowAttributes!]!
+  dataTableAttributes(entityType: String!): [DataTableAttributeDefinition!]!
+  dataTableView(id: ID!): DataTableView
+  dataTableViews(after: ID, filters: FilterGroup, first: Int, orderBy: DataTableViewOrdering, orderMode: OrderingMode, search: String): DataTableViewConnection
   decayExclusionRule(id: String!): DecayExclusionRule
   decayExclusionRules(after: ID, filters: FilterGroup, first: Int, orderBy: DecayExclusionRuleOrdering, orderMode: OrderingMode, search: String): DecayExclusionRuleConnection
   decayRule(id: String!): DecayRule
@@ -12823,11 +13117,17 @@ type RegionEditMutations {
 
 enum RegionsOrdering {
   _score
+  confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -13000,13 +13300,17 @@ type ReportEditMutations {
 
 enum ReportsOrdering {
   _score
+  confidence
   created
   createdBy
   created_at
   creator
+  entity_type
   modified
   name
+  objectAssignee
   objectMarking
+  objectParticipant
   published
   report_types
   updated_at
@@ -13583,12 +13887,18 @@ type SectorEditMutations {
 
 enum SectorsOrdering {
   _score
+  confidence
+  contact_information
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
   objectMarking
   updated_at
+  x_opencti_aliases
   x_opencti_workflow_id
 }
 
@@ -13740,11 +14050,18 @@ enum SecurityCoverageOrdering {
   confidence
   coverage_last_result
   created
+  createdBy
   created_at
   creator
+  duration
+  entity_type
+  external_uri
   modified
   name
   objectMarking
+  periodicity
+  platforms_affinity
+  type_affinity
   updated_at
 }
 
@@ -13884,8 +14201,11 @@ enum SecurityCoverageResultOrdering {
   _score
   confidence
   created
+  createdBy
   created_at
   creator
+  entity_type
+  external_uri
   modified
   name
   objectMarking
@@ -14012,10 +14332,15 @@ type SecurityPlatformEdge {
 enum SecurityPlatformOrdering {
   _score
   confidence
+  contact_information
   created
+  createdBy
   created_at
+  creator
+  entity_type
   modified
   name
+  objectMarking
   security_platform_type
   updated_at
 }
@@ -14525,31 +14850,295 @@ input StixCoreObjectsNumberParameters {
 
 enum StixCoreObjectsOrdering {
   _score
+  account_created
+  account_expires
+  account_first_login
+  account_last_login
+  account_login
+  account_number
+  account_type
+  aliases
+  analysis_definition_version
+  analysis_ended
+  analysis_engine_version
+  analysis_started
+  architecture_execution_envs
+  aslr_enabled
+  atime
+  attribute_abstract
+  attribute_date
+  attribute_key
+  authority_key_identifier
   authorized_members_activation_date
+  basic_constraints
+  bic
+  body
+  bornIn
+  can_escalate_privs
+  capabilities
+  card_number
+  certificate_policies
+  channel_types
+  collection_layers
+  command_line
+  confidence
+  configuration_version
+  contact_information
+  content_disposition
+  content_type
+  context
+  cpe
   created
   createdBy
   created_at
+  created_time
   creator
+  credential
+  credential_last_changed
+  crl_distribution_points
+  ctime
+  cvv
+  cwd
+  data
+  data_type
+  date_of_birth
+  decryption_key
+  dep_enabled
+  descriptions
+  display_name
+  dst_byte_count
+  dst_packets
+  dst_port
+  due_date
+  duration
+  encryption_algorithm
+  end
   entity_type
+  environment_variables
+  ethnicity
+  event_types
+  expiration_date
+  explanation
+  extended_key_usage
+  extensions
+  external_uri
+  eye_color
+  fingerprint_md5
+  fingerprint_sha256
+  first_observed
   first_seen
+  gender
+  goals
+  group_name
+  hair_color
+  holder_name
+  iban
+  implementation_languages
+  incident_type
   indicator_pattern
+  indicator_types
+  information_types
+  infrastructure_types
+  inhibit_any_policy
+  integrity_level
+  is_active
+  is_disabled
+  is_family
+  is_hidden
+  is_multipart
+  is_privileged
+  is_self_signed
+  is_service_account
+  issuer
+  issuer_alternative_name
+  job_title
+  key_length
+  key_type
+  key_usage
+  killChainPhases
+  languages
+  last_observed
   last_seen
+  likelihood
+  magic_number_hex
+  malware_types
+  marital_status
+  max_distinct_count
+  media_category
+  message_id
+  mime_type
   modified
+  modified_time
+  modules
+  mtime
   name
+  name_constraints
+  name_enc
+  narrative_types
+  note_types
+  number
+  number_observed
+  number_of_subkeys
+  number_seen
+  objectAssignee
   objectMarking
+  objectParticipant
+  objective
   observable_value
+  opinion
   opinions_metrics_max
   opinions_metrics_mean
   opinions_metrics_min
   opinions_metrics_total
+  owner_sid
+  path
+  path_enc
+  pattern
+  pattern_type
+  payload_bin
+  periodicity
+  persona_name
+  persona_type
+  personal_motivations
+  pid
+  platforms_affinity
+  policy_constraints
+  policy_mappings
+  postal_code
+  primary_motivation
+  priority
+  private_key_usage_period_not_after
+  private_key_usage_period_not_before
+  product
+  protocols
+  public_key
+  publication_date
   published
+  rating
+  received_lines
+  report_types
+  resource_level
+  response_types
+  result
+  revoked
+  rir
+  roles
+  secondary_motivations
+  security_platform_type
+  serial_number
+  service_name
+  service_status
+  service_type
+  severity
+  signature_algorithm
+  size
+  sophistication
+  source
+  src_byte_count
+  src_packets
+  src_port
+  start
   start_time
+  start_type
   stop_time
+  street_address
   subject
+  subject_alternative_name
+  subject_directory_attributes
+  subject_key_identifier
+  subject_public_key_algorithm
+  subject_public_key_exponent
+  subject_public_key_modulus
+  submitted
+  swid
+  takedown_types
+  threat_actor_types
+  title
+  tool_types
+  tool_version
+  type_affinity
   updated_at
+  url
   valid_from
   valid_until
+  validity_not_after
+  validity_not_before
   value
+  vendor
+  version
+  window_title
+  x_mitre_detection
+  x_mitre_id
+  x_mitre_permissions_required
+  x_mitre_platforms
+  x_opencti_additional_names
+  x_opencti_aliases
+  x_opencti_cisa_kev
+  x_opencti_criticality
+  x_opencti_cvss_attack_complexity
+  x_opencti_cvss_attack_vector
+  x_opencti_cvss_availability_impact
+  x_opencti_cvss_base_score
+  x_opencti_cvss_base_severity
+  x_opencti_cvss_confidentiality_impact
+  x_opencti_cvss_exploit_code_maturity
+  x_opencti_cvss_integrity_impact
+  x_opencti_cvss_privileges_required
+  x_opencti_cvss_remediation_level
+  x_opencti_cvss_report_confidence
+  x_opencti_cvss_scope
+  x_opencti_cvss_temporal_score
+  x_opencti_cvss_user_interaction
+  x_opencti_cvss_v2_access_complexity
+  x_opencti_cvss_v2_access_vector
+  x_opencti_cvss_v2_authentication
+  x_opencti_cvss_v2_availability_impact
+  x_opencti_cvss_v2_base_score
+  x_opencti_cvss_v2_confidentiality_impact
+  x_opencti_cvss_v2_exploitability
+  x_opencti_cvss_v2_integrity_impact
+  x_opencti_cvss_v2_remediation_level
+  x_opencti_cvss_v2_report_confidence
+  x_opencti_cvss_v2_temporal_score
+  x_opencti_cvss_v2_vector_string
+  x_opencti_cvss_v4_attack_complexity
+  x_opencti_cvss_v4_attack_requirements
+  x_opencti_cvss_v4_attack_vector
+  x_opencti_cvss_v4_availability_impact_s
+  x_opencti_cvss_v4_availability_impact_v
+  x_opencti_cvss_v4_base_score
+  x_opencti_cvss_v4_base_severity
+  x_opencti_cvss_v4_confidentiality_impact_s
+  x_opencti_cvss_v4_confidentiality_impact_v
+  x_opencti_cvss_v4_exploit_maturity
+  x_opencti_cvss_v4_integrity_impact_s
+  x_opencti_cvss_v4_integrity_impact_v
+  x_opencti_cvss_v4_privileges_required
+  x_opencti_cvss_v4_user_interaction
+  x_opencti_cvss_v4_vector_string
+  x_opencti_cvss_vector_string
+  x_opencti_cwe
+  x_opencti_description
+  x_opencti_detection
+  x_opencti_environment
+  x_opencti_epss_percentile
+  x_opencti_epss_score
+  x_opencti_first_seen_active
+  x_opencti_internet_facing
+  x_opencti_log_sources
+  x_opencti_main_observable_type
+  x_opencti_organization_type
+  x_opencti_owner
+  x_opencti_platform
+  x_opencti_product
+  x_opencti_purl
+  x_opencti_score
+  x_opencti_ssvc_automatable
+  x_opencti_ssvc_exploitation
+  x_opencti_ssvc_technical_impact
+  x_opencti_system_category
+  x_opencti_system_subcategory
+  x_opencti_threat_hunting
   x_opencti_workflow_id
 }
 
@@ -14844,13 +15433,138 @@ input StixCyberObservablesExportAskInput {
 
 enum StixCyberObservablesOrdering {
   _score
+  account_created
+  account_expires
+  account_first_login
+  account_last_login
+  account_login
+  account_number
+  account_type
+  aslr_enabled
+  atime
+  attribute_date
+  attribute_key
+  authority_key_identifier
+  basic_constraints
+  bic
+  body
+  can_escalate_privs
+  card_number
+  certificate_policies
+  command_line
+  content_disposition
+  content_type
+  cpe
+  created
   createdBy
   created_at
+  created_time
   creator
+  credential
+  credential_last_changed
+  crl_distribution_points
+  ctime
+  cvv
+  cwd
+  data
+  data_type
+  decryption_key
+  dep_enabled
+  descriptions
+  display_name
+  dst_byte_count
+  dst_packets
+  dst_port
+  encryption_algorithm
+  end
   entity_type
+  environment_variables
+  expiration_date
+  extended_key_usage
+  extensions
+  fingerprint_md5
+  fingerprint_sha256
+  group_name
+  holder_name
+  iban
+  inhibit_any_policy
+  integrity_level
+  is_active
+  is_disabled
+  is_hidden
+  is_multipart
+  is_privileged
+  is_self_signed
+  is_service_account
+  issuer
+  issuer_alternative_name
+  key_length
+  key_type
+  key_usage
+  languages
+  magic_number_hex
+  media_category
+  message_id
+  mime_type
+  modified_time
+  mtime
+  name
+  name_constraints
+  name_enc
+  number
+  number_of_subkeys
   objectMarking
   observable_value
+  owner_sid
+  path
+  path_enc
+  payload_bin
+  persona_name
+  persona_type
+  pid
+  policy_constraints
+  policy_mappings
+  priority
+  private_key_usage_period_not_after
+  private_key_usage_period_not_before
+  protocols
+  public_key
+  publication_date
+  received_lines
+  rir
+  serial_number
+  service_name
+  service_status
+  service_type
+  signature_algorithm
+  size
+  src_byte_count
+  src_packets
+  src_port
+  start
+  start_type
+  subject
+  subject_alternative_name
+  subject_directory_attributes
+  subject_key_identifier
+  subject_public_key_algorithm
+  subject_public_key_exponent
+  subject_public_key_modulus
+  swid
+  title
   updated_at
+  url
+  validity_not_after
+  validity_not_before
+  value
+  vendor
+  version
+  window_title
+  x_opencti_additional_names
+  x_opencti_description
+  x_opencti_product
+  x_opencti_purl
+  x_opencti_score
 }
 
 interface StixDomainObject {
@@ -14978,51 +15692,177 @@ input StixDomainObjectFileEditInput {
 
 enum StixDomainObjectsOrdering {
   _score
+  aliases
+  analysis_definition_version
+  analysis_ended
+  analysis_engine_version
+  analysis_started
+  architecture_execution_envs
   attribute_abstract
   attribute_count
+  bornIn
+  capabilities
   channel_types
+  collection_layers
   confidence
+  configuration_version
+  contact_information
   context
   created
   createdBy
   created_at
   creator
+  date_of_birth
+  due_date
+  duration
   entity_type
+  ethnicity
   event_types
+  explanation
+  external_uri
+  eye_color
   first_observed
   first_seen
+  gender
+  goals
+  hair_color
+  implementation_languages
   incident_type
   indicator_pattern
+  indicator_types
+  information_types
+  infrastructure_types
+  is_family
+  job_title
+  killChainPhases
   last_observed
   last_pir_score_date
   last_seen
+  likelihood
+  malware_types
+  marital_status
   max_distinct_count
   modified
+  modules
   name
+  narrative_types
   note_types
   number_observed
   number_seen
+  objectAssignee
   objectMarking
+  objectParticipant
+  objective
   operatingSystem
   opinion
+  pattern
   pattern_type
+  periodicity
+  personal_motivations
   pir_score
+  platforms_affinity
+  postal_code
+  primary_motivation
   priority
   product
   published
   rating
   refreshed_at
   report_types
+  resource_level
+  response_types
+  result
   result_name
+  revoked
+  roles
+  secondary_motivations
+  security_platform_type
   severity
+  sophistication
+  source
+  start_time
+  stop_time
+  street_address
   submitted
+  takedown_types
+  threat_actor_types
+  tool_types
+  tool_version
+  type_affinity
   updated_at
   valid_from
   valid_until
+  version
+  x_mitre_detection
+  x_mitre_id
+  x_mitre_permissions_required
+  x_mitre_platforms
+  x_opencti_aliases
   x_opencti_base_severity
+  x_opencti_cisa_kev
+  x_opencti_criticality
+  x_opencti_cvss_attack_complexity
+  x_opencti_cvss_attack_vector
+  x_opencti_cvss_availability_impact
+  x_opencti_cvss_base_score
   x_opencti_cvss_base_severity
+  x_opencti_cvss_confidentiality_impact
+  x_opencti_cvss_exploit_code_maturity
+  x_opencti_cvss_integrity_impact
+  x_opencti_cvss_privileges_required
+  x_opencti_cvss_remediation_level
+  x_opencti_cvss_report_confidence
+  x_opencti_cvss_scope
+  x_opencti_cvss_temporal_score
+  x_opencti_cvss_user_interaction
+  x_opencti_cvss_v2_access_complexity
+  x_opencti_cvss_v2_access_vector
+  x_opencti_cvss_v2_authentication
+  x_opencti_cvss_v2_availability_impact
+  x_opencti_cvss_v2_base_score
+  x_opencti_cvss_v2_confidentiality_impact
+  x_opencti_cvss_v2_exploitability
+  x_opencti_cvss_v2_integrity_impact
+  x_opencti_cvss_v2_remediation_level
+  x_opencti_cvss_v2_report_confidence
+  x_opencti_cvss_v2_temporal_score
+  x_opencti_cvss_v2_vector_string
+  x_opencti_cvss_v4_attack_complexity
+  x_opencti_cvss_v4_attack_requirements
+  x_opencti_cvss_v4_attack_vector
+  x_opencti_cvss_v4_availability_impact_s
+  x_opencti_cvss_v4_availability_impact_v
+  x_opencti_cvss_v4_base_score
+  x_opencti_cvss_v4_base_severity
+  x_opencti_cvss_v4_confidentiality_impact_s
+  x_opencti_cvss_v4_confidentiality_impact_v
+  x_opencti_cvss_v4_exploit_maturity
+  x_opencti_cvss_v4_integrity_impact_s
+  x_opencti_cvss_v4_integrity_impact_v
+  x_opencti_cvss_v4_privileges_required
+  x_opencti_cvss_v4_user_interaction
+  x_opencti_cvss_v4_vector_string
+  x_opencti_cvss_vector_string
+  x_opencti_cwe
+  x_opencti_detection
+  x_opencti_environment
+  x_opencti_epss_percentile
+  x_opencti_epss_score
+  x_opencti_first_seen_active
+  x_opencti_internet_facing
+  x_opencti_log_sources
+  x_opencti_main_observable_type
   x_opencti_negative
   x_opencti_organization_type
+  x_opencti_owner
+  x_opencti_platform
+  x_opencti_score
+  x_opencti_ssvc_automatable
+  x_opencti_ssvc_exploitation
+  x_opencti_ssvc_technical_impact
+  x_opencti_system_category
+  x_opencti_system_subcategory
+  x_opencti_threat_hunting
   x_opencti_workflow_id
 }
 
@@ -15183,7 +16023,7 @@ interface StixObject {
   x_opencti_stix_ids: [StixId]
 }
 
-union StixObjectOrStixRelationship = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
+union StixObjectOrStixRelationship = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
 
 type StixObjectOrStixRelationshipConnection {
   edges: [StixObjectOrStixRelationshipEdge]
@@ -15195,7 +16035,7 @@ type StixObjectOrStixRelationshipEdge {
   node: StixObjectOrStixRelationship!
 }
 
-union StixObjectOrStixRelationshipOrCreator = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
+union StixObjectOrStixRelationshipOrCreator = AIPrompt | AdministrativeArea | Artifact | AttackPattern | AutonomousSystem | BankAccount | Campaign | CaseIncident | CaseRfi | CaseRft | CaseTemplate | Channel | City | Country | CourseOfAction | Creator | Credential | CryptocurrencyWallet | CryptographicKey | CsvMapper | CustomView | DataComponent | DataSource | DataTableView | Directory | DomainName | DraftWorkspace | EmailAddr | EmailMessage | EmailMimePartType | EntitySetting | Event | ExternalReference | Feedback | Group | Grouping | Hostname | ICCID | IMEI | IMSI | IPv4Addr | IPv6Addr | Incident | Indicator | Individual | Infrastructure | IntrusionSet | KillChainPhase | Label | Language | MacAddr | Malware | MalwareAnalysis | ManagerConfiguration | MarkingDefinition | MediaContent | Mutex | Narrative | NetworkTraffic | Note | ObservedData | Opinion | Organization | PaymentCard | Persona | PhoneNumber | Pir | Position | Process | PublicDashboard | Region | Report | SSHKey | SavedFilter | Sector | SecurityCoverage | SecurityCoverageResult | SecurityPlatform | Software | Status | StixCoreRelationship | StixFile | StixRefRelationship | StixSightingRelationship | System | Task | Text | Theme | ThreatActorGroup | ThreatActorIndividual | Tool | TrackingNumber | Url | UserAccount | UserAgent | Vocabulary | Vulnerability | WindowsRegistryKey | WindowsRegistryValueType | Workspace | X509Certificate
 
 type StixObjectOrStixRelationshipRefConnection {
   edges: [StixObjectOrStixRelationshipRefEdge]
@@ -15976,11 +16816,26 @@ type SystemEditMutations {
 enum SystemsOrdering {
   _score
   confidence
+  contact_information
   created
+  createdBy
+  created_at
+  creator
+  entity_type
   firstname
   lastname
   modified
   name
+  objectMarking
+  updated_at
+  x_opencti_aliases
+  x_opencti_criticality
+  x_opencti_environment
+  x_opencti_internet_facing
+  x_opencti_owner
+  x_opencti_platform
+  x_opencti_system_category
+  x_opencti_system_subcategory
   x_opencti_workflow_id
 }
 
@@ -16142,9 +16997,12 @@ enum TasksOrdering {
   creator
   description
   due_date
+  entity_type
   modified
   name
   objectAssignee
+  objectMarking
+  objectParticipant
   updated_at
   x_opencti_workflow_id
 }
@@ -16728,13 +17586,33 @@ type ThreatActorIndividualEdge {
 
 enum ThreatActorsIndividualOrdering {
   _score
+  aliases
+  bornIn
   confidence
   created
+  createdBy
   created_at
+  creator
+  date_of_birth
+  entity_type
+  ethnicity
+  eye_color
+  first_seen
+  gender
+  goals
+  hair_color
+  job_title
+  last_seen
+  marital_status
   modified
   name
   objectMarking
+  personal_motivations
+  primary_motivation
   resource_level
+  revoked
+  roles
+  secondary_motivations
   sophistication
   threat_actor_types
   updated_at
@@ -16743,13 +17621,33 @@ enum ThreatActorsIndividualOrdering {
 
 enum ThreatActorsOrdering {
   _score
+  aliases
+  bornIn
   confidence
   created
+  createdBy
   created_at
+  creator
+  date_of_birth
+  entity_type
+  ethnicity
+  eye_color
+  first_seen
+  gender
+  goals
+  hair_color
+  job_title
+  last_seen
+  marital_status
   modified
   name
   objectMarking
+  personal_motivations
+  primary_motivation
   resource_level
+  revoked
+  roles
+  secondary_motivations
   sophistication
   threat_actor_types
   updated_at
@@ -16966,11 +17864,19 @@ type ToolEditMutations {
 
 enum ToolsOrdering {
   _score
+  aliases
   confidence
   created
+  createdBy
   created_at
+  creator
+  entity_type
+  killChainPhases
   modified
   name
+  objectMarking
+  tool_types
+  tool_version
   updated_at
   x_opencti_workflow_id
 }
@@ -17829,14 +18735,66 @@ enum VulnerabilitiesOrdering {
   _score
   confidence
   created
+  createdBy
   created_at
   creator
+  entity_type
   modified
   name
+  objectMarking
   updated_at
+  x_opencti_aliases
+  x_opencti_cisa_kev
+  x_opencti_cvss_attack_complexity
   x_opencti_cvss_attack_vector
+  x_opencti_cvss_availability_impact
   x_opencti_cvss_base_score
   x_opencti_cvss_base_severity
+  x_opencti_cvss_confidentiality_impact
+  x_opencti_cvss_exploit_code_maturity
+  x_opencti_cvss_integrity_impact
+  x_opencti_cvss_privileges_required
+  x_opencti_cvss_remediation_level
+  x_opencti_cvss_report_confidence
+  x_opencti_cvss_scope
+  x_opencti_cvss_temporal_score
+  x_opencti_cvss_user_interaction
+  x_opencti_cvss_v2_access_complexity
+  x_opencti_cvss_v2_access_vector
+  x_opencti_cvss_v2_authentication
+  x_opencti_cvss_v2_availability_impact
+  x_opencti_cvss_v2_base_score
+  x_opencti_cvss_v2_confidentiality_impact
+  x_opencti_cvss_v2_exploitability
+  x_opencti_cvss_v2_integrity_impact
+  x_opencti_cvss_v2_remediation_level
+  x_opencti_cvss_v2_report_confidence
+  x_opencti_cvss_v2_temporal_score
+  x_opencti_cvss_v2_vector_string
+  x_opencti_cvss_v4_attack_complexity
+  x_opencti_cvss_v4_attack_requirements
+  x_opencti_cvss_v4_attack_vector
+  x_opencti_cvss_v4_availability_impact_s
+  x_opencti_cvss_v4_availability_impact_v
+  x_opencti_cvss_v4_base_score
+  x_opencti_cvss_v4_base_severity
+  x_opencti_cvss_v4_confidentiality_impact_s
+  x_opencti_cvss_v4_confidentiality_impact_v
+  x_opencti_cvss_v4_exploit_maturity
+  x_opencti_cvss_v4_integrity_impact_s
+  x_opencti_cvss_v4_integrity_impact_v
+  x_opencti_cvss_v4_privileges_required
+  x_opencti_cvss_v4_user_interaction
+  x_opencti_cvss_v4_vector_string
+  x_opencti_cvss_vector_string
+  x_opencti_cwe
+  x_opencti_epss_percentile
+  x_opencti_epss_score
+  x_opencti_first_seen_active
+  x_opencti_score
+  x_opencti_ssvc_automatable
+  x_opencti_ssvc_exploitation
+  x_opencti_ssvc_technical_impact
   x_opencti_workflow_id
 }
 

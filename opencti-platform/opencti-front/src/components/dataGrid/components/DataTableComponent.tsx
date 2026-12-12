@@ -1,10 +1,11 @@
+import useDataTableViewsEnabled from '../useDataTableViewsEnabled';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as R from 'ramda';
 import { useAppData } from '../../../utils/hooks/useAppData';
 import { DataTableLinesDummy } from './DataTableLine';
 import DataTableBody from './DataTableBody';
 import { buildMetricsColumns, defaultColumnsMap } from '../dataTableUtils';
-import { DataTableColumn, DataTableProps, DataTableVariant, LocalStorageColumns } from '../dataTableTypes';
+import { DataTableColumn, DataTableColumns, DataTableProps, DataTableVariant, LocalStorageColumns } from '../dataTableTypes';
 import DataTableHeaders from './DataTableHeaders';
 import { DataTableProvider } from './DataTableContext';
 import {
@@ -18,9 +19,25 @@ import {
 import { getDefaultFilterObject } from '../../../utils/filters/filtersUtils';
 import { ICON_COLUMN_SIZE, SELECT_COLUMN_SIZE } from './DataTableHeader';
 import callbackResizeObserver from '../../../utils/resizeObservers';
+import {
+  computeVisibleWidthRatio,
+  isSameListColumnConfig,
+  legacyListColumnConfig,
+  ListColumnConfig,
+  resolveStoredColumnsConfig,
+  toListColumnConfig,
+} from '../dataTableColumnsConfig';
+import useDataTableViewsController from '../views/state/useDataTableViewsController';
+import { getViewUrlParam, type ViewState } from '../views/model/dataTableViewState';
+import DataTableViewTabs from '../views/ui/DataTableViewTabs';
+import DataTableViewDialogs from '../views/ui/DataTableViewDialogs';
 
 type DataTableComponentProps = Pick<DataTableProps,
   | 'dataColumns'
+  | 'availableColumns'
+  | 'columnsScopeLabel'
+  | 'viewsSource'
+  | 'openView'
   | 'settingsMessagesBannerHeight'
   | 'filtersComponent'
   | 'hideHeaders'
@@ -56,6 +73,10 @@ type DataTableComponentProps = Pick<DataTableProps,
 
 const DataTableComponent = ({
   dataColumns,
+  availableColumns,
+  columnsScopeLabel,
+  viewsSource,
+  openView,
   resolvePath,
   storageKey,
   initialValues,
@@ -89,6 +110,7 @@ const DataTableComponent = ({
   enableInfiniteScroll = false,
 }: DataTableComponentProps) => {
   const { metricsDefinition } = useAppData();
+  const isViewsEnabled = useDataTableViewsEnabled();
 
   const defaultComputeLink = useDataTableComputeLink();
   const columnsLocalStorage = useDataTableLocalStorage<LocalStorageColumns>(`${storageKey}_columns`, {}, true);
@@ -123,24 +145,50 @@ const DataTableComponent = ({
 
   const metricsColumns = getMetricsColumns();
 
-  const buildColumns = (withLocalStorage = true) => {
-    const allDataColumns = { ...dataColumns, ...metricsColumns };
+  const defaultColumnIds = Object.keys(dataColumns);
+  // Every column that can be displayed, completed with its registered definition (label, rendering...).
+  const columnsCatalog = useMemo(() => Object.fromEntries(
+    Object.entries({ ...availableColumns, ...dataColumns })
+      .map(([id, column]) => [id, { ...defaultColumnsMap.get(id), ...column }]),
+  ), [availableColumns, dataColumns]);
 
-    const dataColumnsKeys = Object.keys(allDataColumns);
-    const localStorageColumnsKeys = Object.keys(localStorageColumns)
-      .filter((key) => key !== 'select' && key !== 'navigate' && key !== 'icon');
+  // Configuration currently displayed: it is the reference when the columns are rebuilt,
+  // as the profile and the browser storage are only updated afterwards.
+  const currentConfig = useRef<ListColumnConfig[] | undefined>(undefined);
+  // The columns kept by the browser are for the first display only (see resolveStoredColumnsConfig)
+  const isFirstDisplay = useRef(true);
 
-    // Check if keys order/length is the same
-    const isOrderSame = dataColumnsKeys.length === localStorageColumnsKeys.length
-      && dataColumnsKeys.every((key, index) => key === localStorageColumnsKeys[index]);
+  const getDefaultPercentWidth = (key: string) => {
+    const column = columnsCatalog[key] ?? {};
+    return column.percentWidth ?? defaultColumnsMap.get(key)?.percentWidth ?? metricsColumns[key]?.percentWidth ?? (isViewsEnabled ? 10 : undefined);
+  };
 
-    // Only use localStorage if order matches and we are allowed to
-    const useLocalStorage = isOrderSame && withLocalStorage;
+  // The configuration kept before the views existed is only read until the list has used them once (see the engine).
+  const getLegacyColumns = () => (openView && openView.stored.workingViewId !== undefined
+    ? undefined
+    : legacyListColumnConfig(localStorageColumns, defaultColumnIds));
 
+  const buildColumns = (withStoredConfig = true): DataTableColumns => {
     const extendedColumnsMap = new Map(defaultColumnsMap);
     Object.entries(metricsColumns).forEach(([key, value]) => {
       extendedColumnsMap.set(key, value);
     });
+
+    const storedConfig = withStoredConfig
+      ? resolveStoredColumnsConfig({
+          current: currentConfig.current,
+          isFirstDisplay: isFirstDisplay.current,
+          getFirstDisplay: () => openView?.columns ?? getLegacyColumns(),
+        })
+      : undefined;
+    // An attribute that no longer exists (e.g. a deleted custom field) is ignored,
+    // and a default column the configuration does not know yet is displayed at the end.
+    const configuredColumns: (ListColumnConfig | { id: string })[] = storedConfig
+      ? [
+          ...storedConfig.filter(({ id }) => !!columnsCatalog[id]),
+          ...defaultColumnIds.filter((id) => !storedConfig.some((c) => c.id === id)).map((id) => ({ id })),
+        ]
+      : defaultColumnIds.map((id) => ({ id }));
 
     return [
       // Checkbox if necessary
@@ -148,21 +196,21 @@ const DataTableComponent = ({
       // Icon if necessary
       ...(icon ? [{ id: 'icon', visible: true } as DataTableColumn] : []),
       // Our real columns
-      ...Object.entries(dataColumns).map(([key, column], index) => {
-        const currentColumn = localStorageColumns?.[key];
-        const percentWidth = column.percentWidth ?? extendedColumnsMap.get(key)?.percentWidth;
-
-        return R.mergeDeepRight(extendedColumnsMap.get(key) as DataTableColumn, {
-          ...column,
-          // Override column config with what we have in local storage
-          order: useLocalStorage && currentColumn?.index !== undefined ? currentColumn?.index : index,
-          visible: useLocalStorage && currentColumn?.visible !== undefined ? currentColumn?.visible : true,
-          percentWidth: useLocalStorage && currentColumn?.percentWidth !== undefined ? currentColumn?.percentWidth : percentWidth,
-        });
+      ...configuredColumns.map((config, index) => {
+        const { id: key } = config;
+        const stored = 'visible' in config ? config : undefined;
+        return R.mergeDeepRight((extendedColumnsMap.get(key) ?? {}) as DataTableColumn, {
+          ...columnsCatalog[key],
+          id: key,
+          order: index,
+          // The first default column identifies a line: with the views, the panel cannot hide it, so a legacy configuration that hid it is overridden.
+          visible: isViewsEnabled && key === defaultColumnIds[0] ? true : (stored?.visible ?? true),
+          percentWidth: stored?.percentWidth ?? getDefaultPercentWidth(key),
+        }) as DataTableColumn;
       }),
       // inject "navigate" action (chevron) if navigable and no specific actions defined
       ...((disableNavigation || actions) ? [] : [{ id: 'navigate', visible: true } as DataTableColumn]),
-    ].sort((a, b) => a.order - b.order);
+    ];
   };
 
   const [columns, setColumns] = useState(() => buildColumns());
@@ -170,9 +218,16 @@ const DataTableComponent = ({
   useEffect(() => {
     const updatedColumns = buildColumns();
     setColumns(updatedColumns);
-  }, [dataColumns]);
+  }, [dataColumns, availableColumns]);
 
+  const defaultConfig = useMemo(() => toListColumnConfig(buildColumns(false)), [dataColumns, availableColumns]);
+  const isColumnsCustomized = !isSameListColumnConfig(toListColumnConfig(columns), defaultConfig);
+
+  // The columns displayed are the reference when they are rebuilt. Without views, the browser keeps them, as before the views existed
+  // (with views, the engine keeps the columns of the working copy: see useDataTableViewsEngine).
   useEffect(() => {
+    currentConfig.current = toListColumnConfig(columns);
+    if (viewsSource) return;
     setLocalStorageColumns((curr) => {
       return columns.reduce((acc, c) => {
         acc[c.id] = {
@@ -185,6 +240,80 @@ const DataTableComponent = ({
       }, {} as LocalStorageColumns);
     });
   }, [columns]);
+
+  const getColumnsConfig = (selection: { id: string; visible: boolean; percentWidth?: number }[]): ListColumnConfig[] => selection
+    .filter(({ id }) => !!columnsCatalog[id])
+    .map(({ id, visible, percentWidth }) => ({
+      id,
+      visible,
+      percentWidth: percentWidth ?? columns.find((c) => c.id === id)?.percentWidth ?? getDefaultPercentWidth(id),
+    }));
+
+  const applyColumnsSelection = (selection: { id: string; visible: boolean; percentWidth?: number }[]) => {
+    currentConfig.current = getColumnsConfig(selection);
+    setColumns(buildColumns());
+  };
+
+  const resetColumns = () => {
+    isFirstDisplay.current = false;
+    currentConfig.current = undefined;
+    setColumns(buildColumns(false));
+  };
+
+  // VIEWS PART: the filters, sort, rows per page and columns of the list are the working copy of the view that is open.
+  const emptyFilters = { mode: 'and', filters: [], filterGroups: [] };
+  const viewStorage = paginationLocalStorage.viewStorage;
+  const viewsDefaults = {
+    initialFilters: initialValues?.filters,
+    initialSortBy: initialValues?.sortBy,
+    initialOrderAsc: initialValues?.orderAsc,
+    initialRedirectionMode: initialValues?.redirectionMode,
+    defaultColumnIds,
+    knownColumnIds: [...new Set([...Object.keys(columnsCatalog), ...defaultColumnIds])],
+  };
+  const working: ViewState = {
+    filters: viewStorage.filters,
+    columns: isColumnsCustomized ? toListColumnConfig(columns) : undefined,
+    sortBy: viewStorage.sortBy,
+    orderAsc: viewStorage.orderAsc,
+    pageSize: viewStorage.pageSize ? Number.parseInt(viewStorage.pageSize, 10) : undefined,
+    redirectionMode: viewStorage.redirectionMode,
+  };
+  const applyWorking = (state: ViewState, viewId: string) => {
+    helpers.handleSetViewState({
+      filters: state.filters ?? emptyFilters,
+      sortBy: state.sortBy ?? initialValues?.sortBy,
+      orderAsc: state.sortBy ? (state.orderAsc ?? true) : initialValues?.orderAsc,
+      pageSize: state.pageSize ? String(state.pageSize) : undefined,
+      redirectionMode: state.redirectionMode ?? initialValues?.redirectionMode,
+      dtview: getViewUrlParam(viewId, viewsSource?.preferences?.default),
+    });
+    if (state.columns) {
+      currentConfig.current = state.columns;
+      setColumns(buildColumns());
+    } else {
+      resetColumns();
+    }
+  };
+  const viewsController = useDataTableViewsController({
+    storageKey,
+    source: viewsSource,
+    openView,
+    defaults: viewsDefaults,
+    working,
+    applyWorking,
+    applyFilters: (filters) => helpers.handleSetViewState({
+      filters,
+      sortBy: viewStorage.sortBy,
+      orderAsc: viewStorage.orderAsc,
+      pageSize: viewStorage.pageSize,
+      redirectionMode: viewStorage.redirectionMode,
+      dtview: viewStorage.dtview,
+    }),
+    getDefaultColumns: () => defaultConfig,
+    isSortable: (columnId) => !!columnsCatalog[columnId]?.isSortable,
+    listLabel: columnsScopeLabel,
+  });
 
   const startsWithAction = useMemo(() => columns.at(0)?.id === 'select', [columns]);
   const startsWithIcon = useMemo(() => {
@@ -211,8 +340,9 @@ const DataTableComponent = ({
     return page ? (page - 1) * currentPageSize : 0;
   }, [page, currentPageSize]);
 
-  const tableWidthState = useState(0);
-  const [tableWidth, setTableWidth] = tableWidthState;
+  const [tableWidth, setTableWidth] = useState(0);
+  // Visible columns fill the table width, even when some columns are hidden.
+  const visibleWidthRatio = useMemo(() => (isViewsEnabled ? computeVisibleWidthRatio(columns) : 1), [columns, isViewsEnabled]);
   const [visibleWidth, setVisibleWidth] = useState(0);
   const tableRef = useRef<HTMLDivElement | null>(null);
 
@@ -257,7 +387,16 @@ const DataTableComponent = ({
         availableFilterKeys,
         initialValues,
         setColumns,
-        resetColumns: () => setColumns(buildColumns(false)),
+        resetColumns,
+        columnsCatalog,
+        defaultColumnIds,
+        lockedColumnId: defaultColumnIds[0],
+        isColumnsCustomized,
+        applyColumnsSelection,
+        getColumnsConfig,
+        isViewsAvailable: !!availableColumns,
+        views: viewsSource ? viewsController : undefined,
+        columnsScopeLabel,
         resolvePath,
         redirectionModeEnabled,
         useLineData,
@@ -285,7 +424,7 @@ const DataTableComponent = ({
         disableLineSelection,
         page,
         setPage,
-        tableWidthState,
+        tableWidthState: [Math.round(tableWidth * visibleWidthRatio), setTableWidth],
         visibleWidth,
         startsWithAction,
         startsWithIcon,
@@ -296,32 +435,42 @@ const DataTableComponent = ({
         enableInfiniteScroll,
       }}
     >
+      {viewsSource && <DataTableViewTabs />}
       {filtersComponent && <div>{filtersComponent}</div>}
+      {viewsSource && <DataTableViewDialogs />}
       <div
         role="grid"
         className="datatable-container"
         style={{ width: '100%', overflow: 'auto hidden' }}
         ref={tableRef}
       >
-        <React.Suspense
-          fallback={(
-            <>
-              <DataTableHeaders dataTableToolBarComponent={dataTableToolBarComponent} />
-              <DataTableLinesDummy number={Math.max(currentPageSize, 10)} />
-            </>
-          )}
-        >
-          <DataTableBody
-            settingsMessagesBannerHeight={settingsMessagesBannerHeight}
-            hasFilterComponent={!!filtersComponent}
-            dataTableToolBarComponent={dataTableToolBarComponent}
-            pageStart={pageStart}
-            pageSize={currentPageSize}
-            hideHeaders={hideHeaders}
-            emptyStateMessage={emptyStateMessage}
-            searchTerm={searchTerm}
-          />
-        </React.Suspense>
+        {/* The body is shown once the list shows the view it opens (the page has already started its own query). */}
+        {viewsController.isReady ? (
+          <React.Suspense
+            fallback={(
+              <>
+                <DataTableHeaders dataTableToolBarComponent={dataTableToolBarComponent} />
+                <DataTableLinesDummy number={Math.max(currentPageSize, 10)} />
+              </>
+            )}
+          >
+            <DataTableBody
+              settingsMessagesBannerHeight={settingsMessagesBannerHeight}
+              hasFilterComponent={!!filtersComponent}
+              dataTableToolBarComponent={dataTableToolBarComponent}
+              pageStart={pageStart}
+              pageSize={currentPageSize}
+              hideHeaders={hideHeaders}
+              emptyStateMessage={emptyStateMessage}
+              searchTerm={searchTerm}
+            />
+          </React.Suspense>
+        ) : (
+          <>
+            <DataTableHeaders dataTableToolBarComponent={dataTableToolBarComponent} />
+            <DataTableLinesDummy number={Math.max(currentPageSize, 10)} />
+          </>
+        )}
       </div>
     </DataTableProvider>
   );

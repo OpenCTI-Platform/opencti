@@ -1,3 +1,4 @@
+import type { ListColumnConfig } from './dataTableColumnsConfig';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
 import React from 'react';
@@ -9,6 +10,9 @@ import type { LocalStorage } from '../../utils/hooks/useLocalStorageModel';
 import { NumberOfElements, PaginationLocalStorage, UseLocalStorageHelpers } from '../../utils/hooks/useLocalStorage';
 import { FilterGroup } from '../../utils/filters/filtersHelpers-types';
 import { FilterSearchContext } from '../../utils/filters/filtersUtils';
+import type { DataTableViewsController } from './views/state/useDataTableViewsController';
+import type { DataTableViewsSource } from './views/model/dataTableViewTypes';
+import type { OpenView } from './views/model/dataTableOpenView';
 
 export type LocalStorageColumn = { percentWidth: number; visible?: boolean; index?: number };
 export type LocalStorageColumns = Record<string, LocalStorageColumn>;
@@ -36,6 +40,11 @@ export interface DataTableColumn {
   visible?: boolean;
   order: number;
   lastX?: number;
+  /**
+   * The query of the list does not fetch this column: the table loads it, only while it is displayed,
+   * by the name of the attribute the backend gives for the rows (see DataTableExtraColumns).
+   */
+  onDemandField?: string;
 }
 
 export type DataTableColumns = DataTableColumn[];
@@ -65,6 +74,24 @@ export interface DataTableContextProps {
   rootRef?: DataTableProps['rootRef'];
   createButton?: DataTableProps['createButton'];
   resetColumns: () => void;
+  /** Columns that can be displayed: the default ones then the attributes that can be added, by id. */
+  columnsCatalog: Record<string, Partial<DataTableColumn>>;
+  defaultColumnIds: string[];
+  /** The main identifying column (e.g. name), which cannot be hidden. */
+  lockedColumnId?: string;
+  isColumnsCustomized: boolean;
+  /**
+   * Displays these columns, in this order: the other ones of the catalog are not displayed.
+   * A column without width keeps the one it has, or its default one.
+   */
+  applyColumnsSelection: (selection: { id: string; visible: boolean; percentWidth?: number }[]) => void;
+  /** The configuration of these columns (with their widths), as it is saved in the profile or in a view. */
+  getColumnsConfig: (selection: { id: string; visible: boolean; percentWidth?: number }[]) => ListColumnConfig[];
+  /** Whether the lists can save views of their columns: the list has an attribute catalog and the feature is enabled. */
+  isViewsAvailable: boolean;
+  /** The views of the list (tabs, the view shown, what it can do), when the list has some. */
+  views?: DataTableViewsController;
+  columnsScopeLabel?: string;
   disableNavigation: DataTableProps['disableNavigation'];
   disableToolBar: DataTableProps['disableToolBar'];
   disableColumnMenu: DataTableProps['disableColumnMenu'];
@@ -89,6 +116,14 @@ export interface DataTableContextProps {
 
 export interface DataTableProps {
   dataColumns: Record<string, Partial<DataTableColumn>>;
+  /** Attributes the user can add as columns, in addition to the default ones (dataColumns). */
+  availableColumns?: Record<string, Partial<DataTableColumn>>;
+  /** Name of the list in the columns panel (e.g. Reports). */
+  columnsScopeLabel?: string;
+  /** The views the list can show, loaded by the table: without it, the list has no views. */
+  viewsSource?: DataTableViewsSource;
+  /** The view the list opens with, worked out once by the table when it has views. */
+  openView?: OpenView;
   resolvePath: (data: any) => any;
   storageKey: string;
   initialValues: LocalStorage;
@@ -225,4 +260,6 @@ export interface DataTableLineProps {
 export interface DataTableCellProps {
   cell: DataTableColumn;
   data: any;
+  /** The column is loaded on demand and its value is not there yet. */
+  isPending?: boolean;
 }

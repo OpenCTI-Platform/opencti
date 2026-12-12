@@ -1,0 +1,202 @@
+import { DATATABLE_VIEWS_FEATURE_FLAG } from '../../config/conf';
+import { FunctionalError, ValidationError } from '../../config/errors';
+import { internalFindByIdsMapped } from '../../database/middleware-loader';
+import { isRuntimeSortEnable } from '../../database/engine';
+import { RUNTIME_ATTRIBUTES } from '../../database/engine-query-builder';
+import type { AttributeDefinition } from '../../schema/attribute-definition';
+import { schemaAttributesDefinition } from '../../schema/schema-attributes';
+import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
+import { ABSTRACT_STIX_CORE_OBJECT, INPUT_ASSIGNEE, INPUT_PARTICIPANT } from '../../schema/general';
+import type { AuthContext, AuthUser } from '../../types/user';
+import type { BasicStoreBase, BasicStoreEntity, BasicStoreObject } from '../../types/store';
+import { enforceEnableFeatureFlag } from '../../utils/access';
+import { loadAssignees, loadCreators, loadParticipants } from '../../database/members';
+import { loadThroughDenormalized } from '../../resolvers/stix';
+import { extractEntityRepresentativeName } from '../../database/entity-representative';
+import { getCustomFieldDefinitionsForEntityType } from '../customField/custom-field-cache';
+import { CUSTOM_FIELD_PREFIX } from '../customField/custom-field-types';
+import type { DataTableAttribute, DataTableAttributeValueSource } from './dataTableView-types';
+
+// A request loads the attributes of the rows displayed: a page of a list, never more.
+export const MAX_ROWS = 500;
+export const MAX_ATTRIBUTES = 100;
+
+// References too numerous to be shown in a cell: the content of a container.
+const NOT_DISPLAYABLE_REFS = ['objects'];
+// Attributes users can filter on that a cell cannot show: a whole document, a technical date.
+const NOT_DISPLAYABLE_ATTRIBUTES = ['content', 'refreshed_at'];
+// Attributes users see that are filtered with a key of their own (the aliases filter), so not marked as filterable.
+const DISPLAYABLE_NOT_FILTERABLE_ATTRIBUTES = ['aliases', 'x_opencti_aliases'];
+// Users referenced by an object: the API filters them by organization, so they are loaded as the API does.
+const MEMBERS_REFS: Record<string, DataTableAttribute['members']> = { [INPUT_ASSIGNEE]: 'assignees', [INPUT_PARTICIPANT]: 'participants' };
+const CREATOR_ATTRIBUTE = 'creator_id';
+// The creators are sorted by their names, under the id of their column.
+const CREATOR_SORT = 'creator';
+
+// The attributes users can filter on are the ones they can see: the others are internal (ids, JSON, technical data).
+// A column shows a value, so a value of its own (text, number, date, boolean, a list of them) or references.
+const isDisplayableAttribute = (attribute: AttributeDefinition) => {
+  if (NOT_DISPLAYABLE_ATTRIBUTES.includes(attribute.name)) return false;
+  if (!attribute.isFilterable && !DISPLAYABLE_NOT_FILTERABLE_ATTRIBUTES.includes(attribute.name)) return false;
+  switch (attribute.type) {
+    case 'numeric':
+    case 'boolean':
+    case 'date':
+      return true;
+    case 'string':
+      return attribute.format !== 'id' && attribute.format !== 'json';
+    default:
+      return false;
+  }
+};
+
+// A value of its own is sorted by the search engine, except a long text: it is not indexed as a keyword.
+const isSortableValue = (attribute: AttributeDefinition) => attribute.type !== 'string' || attribute.format !== 'text';
+
+// References are sorted by the names of the objects referenced, computed by a script of the search engine
+// (runtime mappings): only the references that have one, and only on Elasticsearch (not OpenSearch).
+const runtimeSort = (name: string): DataTableAttribute['sortBy'] => (RUNTIME_ATTRIBUTES[name] ? { value: name, runtime: true } : undefined);
+
+const attributesByType = new Map<string, Map<string, DataTableAttribute>>();
+
+/**
+ * The attributes of the data model of an entity type that a list can display in its columns, by name.
+ * The schema is static: computed once by type. The custom fields are added by getDataTableAttributesWithCustomFields.
+ */
+export const getDataTableAttributes = (entityType: string): Map<string, DataTableAttribute> => {
+  const known = attributesByType.get(entityType);
+  if (known) return known;
+  const attributes = new Map<string, DataTableAttribute>();
+  schemaAttributesDefinition.getAttributes(entityType).forEach((attribute) => {
+    if (attribute.name === CREATOR_ATTRIBUTE) {
+      attributes.set(attribute.name, { name: attribute.name, members: 'creators', sortBy: runtimeSort(CREATOR_SORT) });
+    } else if (isDisplayableAttribute(attribute)) {
+      const sortBy = isSortableValue(attribute) ? { value: attribute.name, runtime: false } : undefined;
+      attributes.set(attribute.name, { name: attribute.name, sortBy });
+    }
+  });
+  schemaRelationsRefDefinition.getRelationsRef(entityType).forEach((ref) => {
+    if (ref.isFilterable && !NOT_DISPLAYABLE_REFS.includes(ref.name)) {
+      attributes.set(ref.name, { name: ref.name, ref, members: MEMBERS_REFS[ref.name], sortBy: runtimeSort(ref.name) });
+    }
+  });
+  attributesByType.set(entityType, attributes);
+  return attributes;
+};
+
+/** The attributes of an entity type a list can display, its custom fields included. */
+const getDataTableAttributesWithCustomFields = async (context: AuthContext, user: AuthUser, entityType: string) => {
+  const attributes = new Map(getDataTableAttributes(entityType));
+  const customFields = await getCustomFieldDefinitionsForEntityType(context, user, entityType);
+  customFields.forEach(({ name }) => attributes.set(name, { name, customField: true }));
+  return attributes;
+};
+
+/** The values the lists of an entity type can be sorted by (orderBy), whatever the search engine. */
+export const getDataTableSortValues = (entityType: string): string[] => {
+  const values: string[] = [];
+  getDataTableAttributes(entityType).forEach(({ sortBy }) => {
+    if (sortBy) values.push(sortBy.value);
+  });
+  return values;
+};
+
+/** Whether a list can be sorted by this attribute on this platform. */
+export const isDataTableAttributeSortable = (attribute: DataTableAttribute) => (
+  !!attribute.sortBy && (!attribute.sortBy.runtime || isRuntimeSortEnable())
+);
+
+export const findDataTableAttributes = async (context: AuthContext, user: AuthUser, entityType: string) => {
+  enforceEnableFeatureFlag(DATATABLE_VIEWS_FEATURE_FLAG);
+  if (!schemaAttributesDefinition.getRegisteredTypes().includes(entityType)) {
+    throw FunctionalError('Unknown entity type', { entityType });
+  }
+  const attributes = await getDataTableAttributesWithCustomFields(context, user, entityType);
+  return Array.from(attributes.values()).map((attribute) => ({ name: attribute.name, sortable: isDataTableAttributeSortable(attribute) }));
+};
+
+type StoredCustomFieldValue = {
+  field_name: string;
+  int_value?: number | null;
+  float_value?: number | null;
+  string_value?: string | null;
+  boolean_value?: boolean | null;
+  date_value?: string | null;
+  select_value?: string | null;
+  select_values?: string[] | null;
+};
+
+/** The value of a custom field of an object, whatever its type. */
+export const getCustomFieldValue = (element: BasicStoreObject, name: string) => {
+  const values = (element as { custom_field_values?: StoredCustomFieldValue[] }).custom_field_values ?? [];
+  const stored = values.find((value) => value.field_name === name);
+  if (!stored) return null;
+  if (stored.select_values && stored.select_values.length > 0) return stored.select_values;
+  return stored.int_value ?? stored.float_value ?? stored.boolean_value ?? stored.date_value ?? stored.select_value ?? stored.string_value ?? null;
+};
+
+/**
+ * The values of the given attributes for the given rows. The rows are loaded with the rights of the user
+ * (a row the user cannot see is not returned), and an attribute the type of a row cannot display is ignored.
+ * References are resolved by the GraphQL resolvers, as the fields of the API do.
+ */
+export const findDataTableAttributeValues = async (context: AuthContext, user: AuthUser, ids: string[], names: string[]) => {
+  enforceEnableFeatureFlag(DATATABLE_VIEWS_FEATURE_FLAG);
+  if (ids.length > MAX_ROWS) {
+    throw ValidationError('Too many rows', 'ids', { max: MAX_ROWS });
+  }
+  if (names.length > MAX_ATTRIBUTES) {
+    throw ValidationError('Too many attributes', 'attributes', { max: MAX_ATTRIBUTES });
+  }
+  if (ids.length === 0 || names.length === 0) return [];
+  const elements = await internalFindByIdsMapped<BasicStoreObject>(context, user, ids, { type: ABSTRACT_STIX_CORE_OBJECT });
+  const hasCustomFields = names.some((name) => name.startsWith(CUSTOM_FIELD_PREFIX));
+  const attributesOfType = new Map<string, Map<string, DataTableAttribute>>();
+  const rows = [];
+  for (let index = 0; index < ids.length; index += 1) {
+    const id = ids[index];
+    const element = elements[id];
+    if (element) {
+      let attributes = attributesOfType.get(element.entity_type);
+      if (!attributes) {
+        attributes = hasCustomFields
+          ? await getDataTableAttributesWithCustomFields(context, user, element.entity_type)
+          : getDataTableAttributes(element.entity_type);
+        attributesOfType.set(element.entity_type, attributes);
+      }
+      const values: DataTableAttributeValueSource[] = [];
+      names.forEach((name) => {
+        const attribute = attributes.get(name);
+        if (attribute) values.push({ name, element, attribute });
+      });
+      rows.push({ entity_id: id, values });
+    }
+  }
+  return rows;
+};
+
+/** The value of a cell for an attribute that holds a value of its own (references have none). */
+export const getDataTableAttributeValue = ({ element, attribute }: DataTableAttributeValueSource) => {
+  if (attribute.ref || attribute.members) return null;
+  if (attribute.customField) return getCustomFieldValue(element, attribute.name);
+  return (element as unknown as Record<string, unknown>)[attribute.name] ?? null;
+};
+
+/**
+ * What a cell shows of the objects an attribute references. They are loaded as the fields of the API do: batched, restricted
+ * when the user cannot see the object, hidden when the user cannot see the field, users filtered by organization.
+ */
+export const loadDataTableAttributeRefs = async (context: AuthContext, user: AuthUser, { element, attribute }: DataTableAttributeValueSource) => {
+  if (!attribute.ref && !attribute.members) return null;
+  const entity = element as BasicStoreEntity;
+  let loaded: unknown;
+  if (attribute.members === 'creators') loaded = await loadCreators(context, user, entity);
+  else if (attribute.members === 'assignees') loaded = await loadAssignees(context, user, entity);
+  else if (attribute.members === 'participants') loaded = await loadParticipants(context, user, entity);
+  else loaded = await loadThroughDenormalized(context, user, element, attribute.name);
+  const refs = ((Array.isArray(loaded) ? loaded : [loaded]) as (BasicStoreBase | undefined)[]).filter((ref) => !!ref) as BasicStoreBase[];
+  return refs.map((ref) => {
+    const { color, x_opencti_color } = ref as unknown as { color?: string; x_opencti_color?: string };
+    return { ref_id: ref.id, entity_type: ref.entity_type, name: extractEntityRepresentativeName(ref), color: color ?? x_opencti_color ?? null };
+  });
+};
