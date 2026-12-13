@@ -1076,9 +1076,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@elastic/elasticsearch-v9@npm:@elastic/elasticsearch@9.6.0":
-  version: 9.6.0
-  resolution: "@elastic/elasticsearch@npm:9.6.0"
+"@elastic/elasticsearch-v9@npm:@elastic/elasticsearch@9.6.1":
+  version: 9.6.1
+  resolution: "@elastic/elasticsearch@npm:9.6.1"
   dependencies:
     "@elastic/transport": "npm:^9.6.0"
     tslib: "npm:^2.4.0"
@@ -1087,7 +1087,7 @@ __metadata:
   peerDependenciesMeta:
     apache-arrow:
       optional: true
-  checksum: 10c0/842af44b4241a5420525b0fcfa37c83d7ec494c772675af82b04ae52848499ec3b9ba43e23ab72c55e044ce3f2e44ec6ca7df3b9bdf45681c2ee6bcda1b04603
+  checksum: 10c0/a779b1b4964275443565524c2d8b3ddbc2b8d122293fbe0cf4a9e1fa291f9135cb23b2fafb746b6524bb1cdbf2aa9cff30343b88ba93d403d5bd97bd65d29a4b
   languageName: node
   linkType: hard
 
@@ -18759,7 +18759,7 @@ __metadata:
     "@aws-sdk/lib-storage": "npm:3.1188.0"
     "@aws-sdk/types": "npm:3.975.2"
     "@elastic/elasticsearch": "npm:8.19.2"
-    "@elastic/elasticsearch-v9": "npm:@elastic/elasticsearch@9.6.0"
+    "@elastic/elasticsearch-v9": "npm:@elastic/elasticsearch@9.6.1"
     "@escape.tech/graphql-armor": "npm:3.2.1"
     "@eslint/js": "npm:10.0.1"
     "@graphql-codegen/cli": "npm:8.0.0"
