@@ -10725,12 +10725,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"chokidar@npm:6.0.0":
-  version: 6.0.0
-  resolution: "chokidar@npm:6.0.0"
+"chokidar@npm:6.0.1":
+  version: 6.0.1
+  resolution: "chokidar@npm:6.0.1"
   dependencies:
     readdirp: "npm:^5.1.1"
-  checksum: 10c0/75651391e81b0cf7efa8ec373b68afaf1ad13283e8cae01737976bd0ff72fcb5afac75942ac3c07393d414269737229eb7648d74d32a1373764ecd0711b626b9
+  checksum: 10c0/ee86c3ff04447f367a59f9b2233f2d3940d53a3a634c4e48a681df0d7829b957dfe2d7b60328bea5553eb763a2a8785aa67f8b65ee70a085fe60050068dd3b7a
   languageName: node
   linkType: hard
 
