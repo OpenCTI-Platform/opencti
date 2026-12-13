@@ -310,13 +310,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@as-integrations/express5@npm:1.1.2":
-  version: 1.1.2
-  resolution: "@as-integrations/express5@npm:1.1.2"
+"@as-integrations/express5@npm:2.0.0":
+  version: 2.0.0
+  resolution: "@as-integrations/express5@npm:2.0.0"
   peerDependencies:
-    "@apollo/server": ^4.0.0 || ^5.0.0
+    "@apollo/server": ^6.0.0
     express: ^5.0.0
-  checksum: 10c0/6bf6ee9afaf236442d468881f6bf37b3833c372fa4d1bab836d67cbd2def4f67182de5352bbda3ac4579992c604a0dd788c0cf1b75d2d01a66990ee3f566abc1
+  checksum: 10c0/0eba79e1d2df0a6bfd25c1567d8a0cdb045739a744481d2cc1b0df43f431ed4947ced05b7ffad6aca6c6fbceabae56c22f769191183904eb270b049b42c78361
   languageName: node
   linkType: hard
 
@@ -18752,7 +18752,7 @@ __metadata:
   resolution: "opencti-graphql@workspace:opencti-platform/opencti-graphql"
   dependencies:
     "@apollo/server": "npm:5.5.4"
-    "@as-integrations/express5": "npm:1.1.2"
+    "@as-integrations/express5": "npm:2.0.0"
     "@aws-sdk/client-s3": "npm:3.1188.0"
     "@aws-sdk/client-sts": "npm:3.1188.0"
     "@aws-sdk/credential-provider-node": "npm:3.972.102"
