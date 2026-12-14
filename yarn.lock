@@ -8015,15 +8015,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/html-to-pdfmake@npm:2.5.0":
-  version: 2.5.0
-  resolution: "@types/html-to-pdfmake@npm:2.5.0"
-  dependencies:
-    "@types/pdfmake": "npm:*"
-  checksum: 10c0/b53e02594028a158d176576cca219585e641ea94210521805b7962e9aa5d526820c12cb056e9febf710668e5c580c93ad5957c884002bd19bea45b4869010d53
-  languageName: node
-  linkType: hard
-
 "@types/http-assert@npm:*":
   version: 1.5.6
   resolution: "@types/http-assert@npm:1.5.6"
@@ -14552,10 +14543,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"html-to-pdfmake@npm:2.6.0":
-  version: 2.6.0
-  resolution: "html-to-pdfmake@npm:2.6.0"
-  checksum: 10c0/fc3ba597c070fee3e7144317c7a4fb21a1bdb533954f2c4e59ff856fda21ac156b921a0868cf5f9c28c345d3f884cc2afd9744d79b324ab7dbc3f09e70090376
+"html-to-pdfmake@npm:2.6.2":
+  version: 2.6.2
+  resolution: "html-to-pdfmake@npm:2.6.2"
+  checksum: 10c0/33f8222b196572ad7ba0a374bc78c0678839cdf49dcdf4329c339601dd7a3196016a18777059aedf6b0ed4af047519b151c9a1d529438940ce8f06fda41e10a0
   languageName: node
   linkType: hard
 
@@ -18490,7 +18481,6 @@ __metadata:
     "@types/d3-timer": "npm:3.0.2"
     "@types/eslint-plugin-jsx-a11y": "npm:6.10.1"
     "@types/geojson": "npm:7946.0.16"
-    "@types/html-to-pdfmake": "npm:2.5.0"
     "@types/node": "npm:22.20.8"
     "@types/pdfmake": "npm:0.3.6"
     "@types/prop-types": "npm:15.7.15"
@@ -18532,7 +18522,7 @@ __metadata:
     graphql-ws: "npm:6.5.0"
     html-react-parser: "npm:6.1.12"
     html-to-image: "npm:1.11.13"
-    html-to-pdfmake: "npm:2.6.0"
+    html-to-pdfmake: "npm:2.6.2"
     i18n-auto-translation: "npm:2.2.3"
     invert-color: "npm:3.0.0"
     ipaddr.js: "npm:2.5.0"
