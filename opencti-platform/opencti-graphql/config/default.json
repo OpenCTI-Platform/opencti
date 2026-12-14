@@ -72,7 +72,8 @@
       },
       "ws": {
         "max_subscriptions_per_socket": 500,
-        "max_pending_subscribe_per_socket": 100
+        "max_pending_subscribe_per_socket": 100,
+        "session_check_ttl": 5000
       }
     },
     "telemetry": {

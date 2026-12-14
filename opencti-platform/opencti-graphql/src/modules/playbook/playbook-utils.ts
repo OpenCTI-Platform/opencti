@@ -12,7 +12,7 @@ import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../organization/organization-
 import type { FilterGroup, PlaybookAddNodeInput } from '../../generated/graphql';
 import { PLAYBOOK_INTERNAL_DATA_CRON } from './playbook-components';
 import { elFindByIds } from '../../database/engine';
-import { checkAndConvertFilters, type FiltersIdsFinder } from '../../utils/filtering/filtering-utils';
+import { checkApiFilterGroup, checkApiFilterGroupString, checkAndConvertFilters, type FiltersIdsFinder } from '../../utils/filtering/filtering-utils';
 import { isStixMatchFilterGroup, validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
 import type { FilterEventContext } from '../../utils/filtering/boolean-logic-engine';
 import {
@@ -307,6 +307,8 @@ export const checkPlaybookFiltersAndBuildConfigWithCorrectFilters = async (
   if (config.filters) {
     const filterGroup = JSON.parse(config.filters as string) as FilterGroup;
     if (componentId === PLAYBOOK_INTERNAL_DATA_CRON.id) {
+      // the cron component runs its filters against the database
+      checkApiFilterGroup(user, filterGroup);
       const convertedFilters = await checkAndConvertFilters(context, user, filterGroup, userId, elFindByIds as FiltersIdsFinder, { noFiltersConvert: true });
       stringifiedFilters = JSON.stringify(convertedFilters);
     } else {
@@ -456,6 +458,21 @@ const parsePlaybookNodeConfiguration = (configuration: unknown, errorData: Recor
     }
   });
   return config;
+};
+
+/**
+ * Check the filters of the nodes the server runs against the database (cron entry point) with the user
+ * who writes the definition. The definition must have been parsed by parsePlaybookDefinition.
+ */
+export const checkPlaybookDefinitionFilters = (user: AuthUser, definition: ComponentDefinition) => {
+  definition.nodes
+    .filter((node) => node.component_id === PLAYBOOK_INTERNAL_DATA_CRON.id)
+    .forEach((node) => {
+      const config = parseJSONObject(node.configuration, 'Playbook node configuration is not valid JSON', {});
+      if (typeof config.filters === 'string') {
+        checkApiFilterGroupString(user, config.filters);
+      }
+    });
 };
 
 /**

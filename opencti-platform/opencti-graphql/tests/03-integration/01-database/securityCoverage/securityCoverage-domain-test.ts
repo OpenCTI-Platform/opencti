@@ -33,7 +33,7 @@ import { RELATION_HAS_COVERED } from '../../../../src/schema/stixCoreRelationshi
 import { findBackgroundTaskPaginated } from '../../../../src/domain/backgroundTask';
 import { fullRelationsList } from '../../../../src/database/middleware-loader';
 import { storeLoadByIdWithRefs } from '../../../../src/database/middleware';
-import { isStixRefRelationship, RELATION_OBJECT } from '../../../../src/schema/stixRefRelationship';
+import { isStixRefRelationship, RELATION_OBJECT, RELATION_OBJECT_MARKING } from '../../../../src/schema/stixRefRelationship';
 import { INPUT_OBJECTS } from '../../../../src/schema/general';
 import { addWorkspace, workspaceDelete } from '../../../../src/modules/workspace/workspace-domain';
 import { knowledgeAddFromInvestigation } from '../../../../src/domain/container';
@@ -568,6 +568,27 @@ describe('SecurityCoverage domain', () => {
     it('should not widen the scope beyond the coverage when fromId is empty', async () => {
       const args = { field: 'entity_type', operation: 'count', relationship_type: [RELATION_HAS_COVERED], fromId: [] };
       expect(await findCoveredEntitiesDistribution(testContext, ADMIN_USER, scA, args)).toEqual([{ label: 'Attack-Pattern', value: 2 }]);
+    });
+
+    it('should refuse a relationship type that is not a core relationship', async () => {
+      const args = { field: 'entity_type', operation: 'count' };
+      for (const relationship_type of [RELATION_OBJECT_MARKING, RELATION_OBJECT, 'participate-to']) {
+        await expect(async () => findCoveredEntitiesDistribution(testContext, ADMIN_USER, scA, { ...args, relationship_type: [relationship_type] }))
+          .rejects.toThrow('relationship_type is not a stix-core-relationship');
+      }
+      // One valid type does not make a list with an invalid one acceptable
+      await expect(async () => findCoveredEntitiesDistribution(testContext, ADMIN_USER, scA, { ...args, relationship_type: [RELATION_HAS_COVERED, RELATION_OBJECT_MARKING] }))
+        .rejects.toThrow('relationship_type is not a stix-core-relationship');
+    });
+
+    it('should only count core relationships when no relationship type is given', async () => {
+      const args = { field: 'entity_type', operation: 'count' };
+      const withoutType = await findCoveredEntitiesDistribution(testContext, ADMIN_USER, scA, args);
+      const withEmptyType = await findCoveredEntitiesDistribution(testContext, ADMIN_USER, scA, { ...args, relationship_type: [] });
+      const withHasCovered = await findCoveredEntitiesDistribution(testContext, ADMIN_USER, scA, { ...args, relationship_type: [RELATION_HAS_COVERED] });
+      expect(withoutType).toEqual([{ label: 'Attack-Pattern', value: 2 }]);
+      expect(withEmptyType).toEqual(withoutType);
+      expect(withoutType).toEqual(withHasCovered);
     });
   });
 

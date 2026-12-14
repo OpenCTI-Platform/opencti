@@ -48,10 +48,18 @@ describe('Attribute resolver standard behavior', () => {
   it('should retrieve runtime attribute for an entity', async () => {
     const queryResult = await queryAsAdmin({
       query: RUNTIME_ATTRIBUTES_QUERY,
-      variables: { attributeName: 'priority' },
+      variables: { attributeName: 'kill_chain_name' },
     });
-    const attributes = queryResult.data.runtimeAttributes.edges;
-    expect(attributes.length).toEqual(0);
+    expect(queryResult.errors).toBeUndefined();
+    expect(queryResult.data.runtimeAttributes.edges).toBeDefined();
+  });
+  it('should reject a runtime attribute that is not allowed', async () => {
+    const queryResult = await queryAsAdmin({
+      query: RUNTIME_ATTRIBUTES_QUERY,
+      variables: { attributeName: 'x_opencti_graph_data' },
+    });
+    expect(queryResult.errors?.length).toEqual(1);
+    expect(queryResult.errors[0].extensions.code).toEqual('BAD_USER_INPUT_ERROR');
   });
   it('should retrieve schema attribute for an object', async () => {
     // Internal Object

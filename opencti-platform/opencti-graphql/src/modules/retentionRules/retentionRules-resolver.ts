@@ -9,7 +9,7 @@ const retentionRulesResolver: Resolvers = {
   },
   Mutation: {
     retentionRuleAdd: (_: any, { input }: any, context: any) => createRetentionRule(context, context.user, input),
-    retentionRuleCheck: (_: any, { input }: any, context: any) => checkRetentionRule(context, input),
+    retentionRuleCheck: (_: any, { input }: any, context: any) => checkRetentionRule(context, context.user, input),
     retentionRuleEdit: (_, { id }) => ({ id }),
   },
   RetentionRuleEditMutations: {

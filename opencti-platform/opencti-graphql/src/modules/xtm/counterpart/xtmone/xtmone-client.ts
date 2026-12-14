@@ -5,7 +5,7 @@ import { type CounterpartCaller, lookupFailureOf } from '../core/counterpart-err
 
 const XTM_ONE_TIMEOUT_MS = 5000;
 // XTM One's inventory lookup (XTM-One-Platform/xtm-one#1349): the assets the given identifiers name.
-export const XTM_ONE_LOOKUP_PATH = '/api/v1/organization-context/assets/lookup';
+export const XTM_ONE_LOOKUP_PATH = '/api/v1/inventory/assets/lookup';
 // The facts the preview shows, read from the inventory asset when it holds them.
 const XTM_ONE_FACTS = ['criticality', 'category'] as const;
 
@@ -33,7 +33,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 /**
  * Asks XTM One which of the given asset identifiers its inventory holds
- * (POST {xtm_one_url}/api/v1/organization-context/assets/lookup { keys }), as the calling user:
+ * (POST {xtm_one_url}/api/v1/inventory/assets/lookup { keys }), as the calling user:
  * the JWT this platform signs for that user, addressed to XTM One's identity, so XTM One answers
  * only what that user may read there. Its answer is { items: [{ key, id, name, category,
  * criticality, url, ... }] }, the key echoed as asked. XTM One's inventory holds assets only.
