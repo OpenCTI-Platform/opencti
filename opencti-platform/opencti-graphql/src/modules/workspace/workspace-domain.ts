@@ -30,7 +30,13 @@ import { extractContentFrom } from '../../utils/fileToContent';
 import { getEntitiesListFromCache } from '../../database/cache';
 import { ENTITY_TYPE_PUBLIC_DASHBOARD, type PublicDashboardCached } from '../publicDashboard/publicDashboard-types';
 import { createInternalObject, editInternalObject } from '../../domain/internalObject';
-import { checkDashboardConfigurationImport, convertDashboardManifestIds, exportDashboardWidget, importDashboardWidgetConfiguration } from '../dashboard/dashboard-utils';
+import {
+  checkDashboardConfigurationImport,
+  checkManifestFilters,
+  convertDashboardManifestIds,
+  exportDashboardWidget,
+  importDashboardWidgetConfiguration,
+} from '../dashboard/dashboard-utils';
 
 export const PLATFORM_DASHBOARD = 'cf093b57-713f-404b-a210-a1c5c8cb3791';
 
@@ -172,6 +178,8 @@ export const addWorkspace = async (
   if (!hasCapa) {
     throw ForbiddenAccess();
   }
+  // internal callers may carry a manifest: same check as edit, duplicate and import
+  checkManifestFilters(user, (input as { manifest?: string }).manifest);
   // construct final creation input
   const authorizedMembers = initializeAuthorizedMembers(
     input.authorized_members,
@@ -247,6 +255,7 @@ export const workspaceEditField = async (
   inputs: EditInput[],
 ) => {
   await checkInvestigatedEntitiesInputs(context, user, inputs);
+  inputs.filter((input) => input.key === 'manifest').forEach((input) => input.value?.forEach((value) => checkManifestFilters(user, value)));
   return editInternalObject<StoreEntityWorkspace>(context, user, workspaceId, ENTITY_TYPE_WORKSPACE, inputs);
 };
 
@@ -315,6 +324,7 @@ export const workspaceImportConfiguration = async (context: AuthContext, user: A
   checkDashboardConfigurationImport('dashboard', parsedData);
   const authorizedMembers = initializeAuthorizedMembers([], user);
   const { manifest } = parsedData.configuration;
+  checkManifestFilters(user, manifest);
   // Manifest ids must be rewritten for filters
   const generatedManifest = await convertDashboardManifestIds(context, user, manifest, 'stix');
   const mappedData = {
@@ -343,6 +353,7 @@ export const workspaceImportConfiguration = async (context: AuthContext, user: A
 };
 
 export const duplicateWorkspace = async (context: AuthContext, user: AuthUser, input: WorkspaceDuplicateInput) => {
+  checkManifestFilters(user, input.manifest);
   const authorizedMembers = initializeAuthorizedMembers([], user);
   const workspaceToCreate = { ...input, restricted_members: authorizedMembers };
   const created = await createEntity(context, user, workspaceToCreate, ENTITY_TYPE_WORKSPACE);

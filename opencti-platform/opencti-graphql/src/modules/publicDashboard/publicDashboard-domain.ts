@@ -32,7 +32,7 @@ import { ENTITY_TYPE_MARKING_DEFINITION } from '../../schema/stixMetaObject';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import type { BasicConnection, BasicStoreRelation, NumberResult, StoreEntity, StoreMarkingDefinition } from '../../types/store';
 import { checkUserIsAdminOnDashboard, getWidgetArguments, sanitizePublicDashboardUriKey } from './publicDashboard-utils';
-import { resolveSavedFiltersInDataSelection } from '../dashboard/dashboard-utils';
+import { checkManifestFilters, resolveSavedFiltersInDataSelection } from '../dashboard/dashboard-utils';
 import {
   findStixCoreObjectPaginated,
   stixCoreObjectsDistribution,
@@ -268,6 +268,8 @@ export const addPublicDashboard = async (
   };
 
   const privateManifest = await createPrivateManifest(context, user, parsedManifest);
+  // the filters of the widgets are run by the server for the public dashboard, with the saved filters resolved
+  checkManifestFilters(user, privateManifest);
   const publicManifest = createPublicManifest(parsedManifest);
 
   // Create publicDashboard

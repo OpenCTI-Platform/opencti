@@ -12,7 +12,7 @@ import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../organization/organization-
 import type { FilterGroup, PlaybookAddNodeInput } from '../../generated/graphql';
 import { PLAYBOOK_INTERNAL_DATA_CRON } from './playbook-components';
 import { elFindByIds } from '../../database/engine';
-import { checkAndConvertFilters, type FiltersIdsFinder } from '../../utils/filtering/filtering-utils';
+import { checkApiFilterGroup, checkApiFilterGroupString, checkAndConvertFilters, type FiltersIdsFinder } from '../../utils/filtering/filtering-utils';
 import { isStixMatchFilterGroup, validateFilterGroupForStixMatch } from '../../utils/filtering/filtering-stix/stix-filtering';
 import { playbookBundleElementsToApply, type ComponentDefinition, type LinkDefinition, type NodeDefinition, type PlaybookBundleElementsToApply } from './playbook-types';
 import { logApp } from '../../config/conf';
@@ -229,6 +229,8 @@ export const checkPlaybookFiltersAndBuildConfigWithCorrectFilters = async (
   if (config.filters) {
     const filterGroup = JSON.parse(config.filters) as FilterGroup;
     if (input.component_id === PLAYBOOK_INTERNAL_DATA_CRON.id) {
+      // the cron component runs its filters against the database
+      checkApiFilterGroup(user, filterGroup);
       const convertedFilters = await checkAndConvertFilters(context, user, filterGroup, userId, elFindByIds as FiltersIdsFinder, { noFiltersConvert: true });
       stringifiedFilters = JSON.stringify(convertedFilters);
     } else {
@@ -304,4 +306,33 @@ export const updateImportedPlaybookDefinitionScope = (playbookDefinition: string
     nodes,
   });
   return finalPlaybookDefinition;
+};
+
+/**
+ * Check the filters of the nodes the server runs against the database (cron entry point) with the user
+ * who writes the definition. A definition or a node configuration that cannot be parsed is not run: skipped here.
+ */
+export const checkPlaybookDefinitionFilters = (user: AuthUser, rawDefinition: string | null | undefined) => {
+  if (!rawDefinition) {
+    return;
+  }
+  let definition: ComponentDefinition;
+  try {
+    definition = JSON.parse(rawDefinition) as ComponentDefinition;
+  } catch {
+    return;
+  }
+  (Array.isArray(definition?.nodes) ? definition.nodes : [])
+    .filter((node) => node?.component_id === PLAYBOOK_INTERNAL_DATA_CRON.id && typeof node.configuration === 'string')
+    .forEach((node) => {
+      let config: { filters?: unknown };
+      try {
+        config = JSON.parse(node.configuration);
+      } catch {
+        return;
+      }
+      if (typeof config?.filters === 'string') {
+        checkApiFilterGroupString(user, config.filters);
+      }
+    });
 };
