@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
 import mime from 'mime-types';
 import { logApp } from '../config/conf';
-import { FunctionalError } from '../config/errors';
+import { FunctionalError, RESOURCE_NOT_FOUND_ERROR } from '../config/errors';
 import { loadFile, uploadToStorage } from './file-storage';
 import { getDraftFilePrefix } from './draft-utils';
 import { getDraftContext } from '../utils/draftContext';
@@ -361,6 +361,9 @@ export const rewriteEmbeddedDataUriImagesInUpdateInputs = async (
   }
 };
 
+// loadFile throws a not-found error when the file is missing or when the user cannot access it
+const isFileRefusal = (error: unknown): boolean => (error as { extensions?: { code?: string } })?.extensions?.code === RESOURCE_NOT_FOUND_ERROR;
+
 const resolveEmbeddedImageDataUriForExport = async (
   context: AuthContext,
   user: AuthUser,
@@ -368,58 +371,58 @@ const resolveEmbeddedImageDataUriForExport = async (
   mimeType: string,
   fetchAttempts: number,
 ): Promise<string | null> => {
-  // loadFile resolves the draft-prefixed document itself: the content is read from the key of the document it returned
-  const readableFile = await loadFile(context, user, storagePath, { dontThrow: true });
-  if (!readableFile) {
-    return null;
-  }
-  const fileKey = readableFile.id;
+  let fileKey: string | undefined;
 
   for (let attempt = 1; attempt <= fetchAttempts; attempt += 1) {
     let fetchError: unknown;
     try {
+      if (!fileKey) {
+        // loadFile resolves the draft-prefixed document itself: the content is read from the key of the document it returned.
+        // A refusal ends the lookup, any other error (database, cache...) is retried like a storage error.
+        const readableFile = await loadFile(context, user, storagePath);
+        if (!readableFile) {
+          return null;
+        }
+        fileKey = readableFile.id;
+      }
       const base64Data = await getFileContent(fileKey, 'base64');
       if (base64Data) {
         return `data:${mimeType};base64,${base64Data}`;
       }
     } catch (error) {
+      if (!fileKey && isFileRefusal(error)) {
+        return null;
+      }
       fetchError = error;
-      if (attempt < fetchAttempts) {
-        const exponentialBackoffMs = EMBEDDED_IMAGE_EXPORT_FETCH_BASE_BACKOFF_MS * (EMBEDDED_IMAGE_EXPORT_FETCH_BACKOFF_MULTIPLIER ** (attempt - 1));
-        const backoffMs = Math.min(
-          EMBEDDED_IMAGE_EXPORT_FETCH_MAX_BACKOFF_MS,
-          exponentialBackoffMs,
-        );
+    }
+
+    const backoffMs = Math.min(
+      EMBEDDED_IMAGE_EXPORT_FETCH_MAX_BACKOFF_MS,
+      EMBEDDED_IMAGE_EXPORT_FETCH_BASE_BACKOFF_MS * (EMBEDDED_IMAGE_EXPORT_FETCH_BACKOFF_MULTIPLIER ** (attempt - 1)),
+    );
+    if (attempt < fetchAttempts) {
+      if (fetchError) {
         logApp.warn('[OPENCTI] Embedded markdown image fetch failed, retrying', {
           storagePath,
           fileKey,
           attempt,
           attempts: fetchAttempts,
           backoffMs,
-          cause: error,
+          cause: fetchError,
         });
       }
-      if (attempt === fetchAttempts) {
-        logApp.error('[OPENCTI] Unable to fetch embedded markdown image during STIX export', {
-          storagePath,
-          fileKey,
-          attempt,
-          attempts: fetchAttempts,
-          cause: error,
-        });
-      }
-    }
-
-    if (attempt < fetchAttempts) {
-      const exponentialBackoffMs = EMBEDDED_IMAGE_EXPORT_FETCH_BASE_BACKOFF_MS * (EMBEDDED_IMAGE_EXPORT_FETCH_BACKOFF_MULTIPLIER ** (attempt - 1));
-      const backoffMs = Math.min(
-        EMBEDDED_IMAGE_EXPORT_FETCH_MAX_BACKOFF_MS,
-        exponentialBackoffMs,
-      );
       if (backoffMs > 0) {
         await wait(backoffMs);
       }
-    } else if (!fetchError) {
+    } else if (fetchError) {
+      logApp.error('[OPENCTI] Unable to fetch embedded markdown image during STIX export', {
+        storagePath,
+        fileKey,
+        attempt,
+        attempts: fetchAttempts,
+        cause: fetchError,
+      });
+    } else {
       logApp.error('[OPENCTI] Embedded markdown image content is empty during STIX export after retries', {
         storagePath,
         fileKey,

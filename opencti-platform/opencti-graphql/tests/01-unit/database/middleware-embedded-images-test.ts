@@ -10,6 +10,7 @@ import {
 import { loadFile, uploadToStorage } from '../../../src/database/file-storage';
 import { getFileContent } from '../../../src/database/raw-file-storage';
 import { wait } from '../../../src/database/utils';
+import { ResourceNotFoundError } from '../../../src/config/errors';
 
 vi.mock('../../../src/database/file-storage', () => ({
   uploadToStorage: vi.fn(),
@@ -304,7 +305,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
       { entityType: 'Report', entityId: 'r1' },
     );
 
-    expect(loadFile).toHaveBeenCalledWith(userContext, user, 'embedded/Report/r1/own.png', { dontThrow: true });
+    expect(loadFile).toHaveBeenCalledWith(userContext, user, 'embedded/Report/r1/own.png');
     expect(rewritten.description).toContain('data:image/png;base64,Zm9v');
     expect(getFileContent).toHaveBeenCalledTimes(1);
     expect(getFileContent).toHaveBeenCalledWith('embedded/Report/r1/Own.png', 'base64');
@@ -327,6 +328,56 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     expect(getFileContent).not.toHaveBeenCalled();
   });
 
+  it('should keep the original URI without retrying when the access check refuses the file', async () => {
+    vi.mocked(loadFile).mockRejectedValue(ResourceNotFoundError('File not found'));
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const payload = { description: '![x](embedded/Report/r1/own.png)' };
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      userContext,
+      user,
+      payload,
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(rewritten.description).toBe(payload.description);
+    expect(loadFile).toHaveBeenCalledTimes(1);
+    expect(getFileContent).not.toHaveBeenCalled();
+  });
+
+  it('should retry the access check after a transient error and then inline the image', async () => {
+    vi.mocked(loadFile)
+      .mockRejectedValueOnce(new Error('transient-db-error'))
+      .mockResolvedValueOnce({ id: 'embedded/Report/r1/own.png' } as any);
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      userContext,
+      user,
+      { description: '![x](embedded/Report/r1/own.png)' },
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(loadFile).toHaveBeenCalledTimes(2);
+    expect(rewritten.description).toContain('data:image/png;base64,Zm9v');
+  });
+
+  it('should keep the original URI when the access check keeps failing with a transient error', async () => {
+    vi.mocked(loadFile).mockRejectedValue(new Error('db-down'));
+
+    const payload = { description: '![x](embedded/Report/r1/own.png)' };
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      userContext,
+      user,
+      payload,
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(rewritten.description).toBe(payload.description);
+    expect(loadFile).toHaveBeenCalledTimes(5);
+    expect(getFileContent).not.toHaveBeenCalled();
+  });
+
   it('should read the content of the file key returned by the access check when it differs from the markdown path', async () => {
     vi.mocked(loadFile).mockResolvedValue({ id: 'draft/d-1/embedded/Report/r1/own.png' } as any);
     vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
@@ -339,7 +390,7 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     );
 
     expect(loadFile).toHaveBeenCalledTimes(1);
-    expect(loadFile).toHaveBeenCalledWith(userContext, user, 'embedded/Report/r1/own.png', { dontThrow: true });
+    expect(loadFile).toHaveBeenCalledWith(userContext, user, 'embedded/Report/r1/own.png');
     expect(getFileContent).toHaveBeenCalledTimes(1);
     expect(getFileContent).toHaveBeenCalledWith('draft/d-1/embedded/Report/r1/own.png', 'base64');
     expect(rewritten.description).toContain('data:image/png;base64,Zm9v');

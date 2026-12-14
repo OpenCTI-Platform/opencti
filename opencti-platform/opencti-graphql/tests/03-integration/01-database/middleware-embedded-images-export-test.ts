@@ -1,23 +1,26 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Readable } from 'node:stream';
-import { ADMIN_USER, getAuthUser, testContext, USER_PARTICIPATE } from '../../utils/testQuery';
+import { ADMIN_USER, getAuthUser, TEST_ORGANIZATION, testContext, USER_PARTICIPATE } from '../../utils/testQuery';
 import { addCity } from '../../../src/domain/city';
-import { addDraftWorkspace, buildDraftValidationBundle } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
-import { deleteElementById, updateAttribute } from '../../../src/database/middleware';
+import { storeLoadById } from '../../../src/database/middleware-loader';
+import { addDraftWorkspace, buildDraftValidationBundle, deleteDraftWorkspace } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
+import { updateAttribute } from '../../../src/database/middleware';
 import { uploadToStorage } from '../../../src/database/file-storage';
 import { resolveEmbeddedImagesInDescriptionFieldsForExport } from '../../../src/database/middlewareEmbeddedImages';
-import { ENTITY_TYPE_LOCATION_CITY } from '../../../src/schema/stixDomainObject';
-import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../../../src/modules/draftWorkspace/draftWorkspace-types';
+import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import { MARKING_TLP_AMBER_STRICT } from '../../../src/schema/identifier';
+import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
 import type { AuthContext, AuthUser } from '../../../src/types/user';
 import type { BasicStoreEntity } from '../../../src/types/store';
 
 // 1x1 transparent png
 const PNG_BYTES = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 const DATA_IMAGE_PREFIX = 'data:image/png;base64,';
+const MARKED_IMAGE = 'marked.png';
+const UNMARKED_IMAGE = 'unmarked.png';
 
-const uploadEmbeddedImage = async (context: AuthContext, entity: BasicStoreEntity, fileMarkings: string[] = []) => {
-  const fileUpload = { createReadStream: () => Readable.from(PNG_BYTES), filename: 'a.png', mimeType: 'image/png' };
+const uploadEmbeddedImage = async (context: AuthContext, entity: BasicStoreEntity, filename: string, fileMarkings: string[] = []) => {
+  const fileUpload = { createReadStream: () => Readable.from(PNG_BYTES), filename, mimeType: 'image/png' };
   await uploadToStorage(context, ADMIN_USER, `embedded/${entity.entity_type}/${entity.internal_id}`, fileUpload, {
     entity,
     file_markings: fileMarkings,
@@ -26,17 +29,22 @@ const uploadEmbeddedImage = async (context: AuthContext, entity: BasicStoreEntit
   });
 };
 
-const setEmbeddedImageDescription = async (context: AuthContext, entity: BasicStoreEntity) => {
-  const description = `![x](embedded/${entity.entity_type}/${entity.internal_id}/a.png)`;
-  await updateAttribute(context, ADMIN_USER, entity.internal_id, ENTITY_TYPE_LOCATION_CITY, [{ key: 'description', value: [description] }]);
-  return description;
+const embeddedImagesDescription = (entity: BasicStoreEntity, filenames: string[]) => {
+  return filenames.map((filename) => `![x](embedded/${entity.entity_type}/${entity.internal_id}/${filename})`).join('\n');
 };
 
-// Entities are created inside a draft: live creations would add events to the platform stream, which the stream tests count exactly.
+const setDescription = async (context: AuthContext, entity: BasicStoreEntity, description: string) => {
+  await updateAttribute(context, ADMIN_USER, entity.internal_id, entity.entity_type, [{ key: 'description', value: [description] }]);
+};
+
+const countDataImages = (text: string) => text.split(DATA_IMAGE_PREFIX).length - 1;
+
+// Everything is created inside a draft: live creations would add events to the platform stream, which the stream tests count exactly.
 describe('Embedded images in export and draft validation bundle', () => {
   let draftId: string;
   let contextInDraft: AuthContext;
   let cityInDraft: BasicStoreEntity;
+  let liveEntity: BasicStoreEntity;
   let description: string;
   let participateUser: AuthUser;
 
@@ -45,13 +53,22 @@ describe('Embedded images in export and draft validation bundle', () => {
     const draft = await addDraftWorkspace(testContext, ADMIN_USER, { name: 'Embedded images export draft' });
     draftId = draft.id;
     contextInDraft = { ...testContext, draft_context: draftId };
+
+    // Entity created in the draft, with one marked image (not covered by the participate user) and one unmarked image
     cityInDraft = await addCity(contextInDraft, ADMIN_USER, { name: 'Embedded images export city' });
-    await uploadEmbeddedImage(contextInDraft, cityInDraft, [MARKING_TLP_AMBER_STRICT]);
-    description = await setEmbeddedImageDescription(contextInDraft, cityInDraft);
+    await uploadEmbeddedImage(contextInDraft, cityInDraft, MARKED_IMAGE, [MARKING_TLP_AMBER_STRICT]);
+    await uploadEmbeddedImage(contextInDraft, cityInDraft, UNMARKED_IMAGE);
+    description = embeddedImagesDescription(cityInDraft, [MARKED_IMAGE, UNMARKED_IMAGE]);
+    await setDescription(contextInDraft, cityInDraft, description);
+
+    // Existing live entity updated in the draft, with an image uploaded in the draft
+    liveEntity = await storeLoadById(testContext, ADMIN_USER, TEST_ORGANIZATION.id, ENTITY_TYPE_IDENTITY_ORGANIZATION) as BasicStoreEntity;
+    await uploadEmbeddedImage(contextInDraft, liveEntity, UNMARKED_IMAGE);
+    await setDescription(contextInDraft, liveEntity, embeddedImagesDescription(liveEntity, [UNMARKED_IMAGE]));
   });
 
   afterAll(async () => {
-    await deleteElementById(testContext, ADMIN_USER, draftId, ENTITY_TYPE_DRAFT_WORKSPACE);
+    await deleteDraftWorkspace(testContext, ADMIN_USER, draftId);
   });
 
   const exportDescriptionAs = async (user: AuthUser) => {
@@ -64,25 +81,44 @@ describe('Embedded images in export and draft validation bundle', () => {
     return resolved.description;
   };
 
-  it('should inline the embedded image for a user who can access the file', async () => {
-    expect(await exportDescriptionAs(ADMIN_USER)).toContain(DATA_IMAGE_PREFIX);
+  it('should inline every embedded image for a user who can access the files', async () => {
+    expect(countDataImages(await exportDescriptionAs(ADMIN_USER))).toBe(2);
   });
 
-  it('should keep the embedded URL for a user whose markings do not cover the file', async () => {
+  it('should inline only the images covered by the markings of a non-admin user', async () => {
     const exported = await exportDescriptionAs(participateUser);
+    expect(countDataImages(exported)).toBe(1);
+    expect(exported).toContain(`embedded/City/${cityInDraft.internal_id}/${MARKED_IMAGE}`);
+    expect(exported).not.toContain(`embedded/City/${cityInDraft.internal_id}/${UNMARKED_IMAGE}`);
+  });
+
+  it('should keep every embedded URL for a user without the knowledge capability, even on an unmarked file', async () => {
+    const userWithoutCapability = { ...participateUser, capabilities: [] } as unknown as AuthUser;
+    const exported = await exportDescriptionAs(userWithoutCapability);
     expect(exported).toEqual(description);
     expect(exported).not.toContain('data:image');
   });
 
-  it('should keep the embedded URL for a user without the knowledge capability', async () => {
-    const userWithoutCapability = { ...participateUser, capabilities: [] } as unknown as AuthUser;
-    expect(await exportDescriptionAs(userWithoutCapability)).toEqual(description);
-  });
-
-  it('should inline the embedded image of an entity created in the draft in the validation bundle', async () => {
+  it('should inline the embedded images of an entity created in the draft in the validation bundle', async () => {
     const bundle = await buildDraftValidationBundle(testContext, ADMIN_USER, draftId);
     const bundledCity = bundle.objects.find((o: any) => o.name === 'Embedded images export city') as any;
     expect(bundledCity).toBeDefined();
-    expect(bundledCity.description).toContain(DATA_IMAGE_PREFIX);
+    expect(countDataImages(bundledCity.description)).toBe(2);
+  });
+
+  it('should only inline the images covered by the markings of a non-admin validator in the validation bundle', async () => {
+    const bundle = await buildDraftValidationBundle(testContext, participateUser, draftId);
+    const bundledCity = bundle.objects.find((o: any) => o.name === 'Embedded images export city') as any;
+    expect(bundledCity).toBeDefined();
+    expect(countDataImages(bundledCity.description)).toBe(1);
+    expect(bundledCity.description).toContain(`embedded/City/${cityInDraft.internal_id}/${MARKED_IMAGE}`);
+  });
+
+  it('should inline the embedded image of a live entity updated in the draft in the field patch', async () => {
+    const bundle = await buildDraftValidationBundle(testContext, ADMIN_USER, draftId);
+    const bundledEntity = bundle.objects.find((o: any) => o.extensions?.[STIX_EXT_OCTI]?.id === liveEntity.internal_id) as any;
+    expect(bundledEntity).toBeDefined();
+    const fieldPatch = bundledEntity.extensions[STIX_EXT_OCTI].opencti_field_patch;
+    expect(JSON.stringify(fieldPatch)).toContain(DATA_IMAGE_PREFIX);
   });
 });
