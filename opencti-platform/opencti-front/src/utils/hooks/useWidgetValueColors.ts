@@ -9,6 +9,8 @@ import { openVocabListCategories, openVocabSingleCategories } from '../widget/wi
 import { vocabularyColor } from '../vocabulary/vocabularyDisplay';
 import { getBreakdownSeriesColors, getEntityTypeColor } from '../../components/dashboard/timeSeriesBreakdownRendering';
 import { isFieldForIdentifier } from '../defaultRepresentatives';
+import { findFiltersFromKeys } from '../filters/filtersUtils';
+import type { Widget } from '../widget/widget';
 import useSavedColorPalettes from './useSavedColorPalettes';
 import { type ColoredValue, type ColorGradient, getPaletteShades, resolveValueColors, type ThemeMode, type WidgetColorPalette } from '../chartPalettes';
 
@@ -68,9 +70,35 @@ const notify = () => {
   listeners.forEach((listener) => listener());
 };
 
-// The vocabulary category of an attribute a widget groups by, or undefined when its values have none
-export const vocabularyCategoryOf = (attribute: string | null | undefined): VocabularyCategory | undefined => {
+// US.2: the entity types the widget being rendered counts (the entity_type filters of its selections), set by the
+// dashboard renderers (private and public). Empty outside a dashboard, or when the widget does not filter on a type.
+export const WidgetEntityTypesContext = createContext<ReadonlyArray<string>>([]);
+export const widgetEntityTypes = (widget: Pick<Widget, 'dataSelection'>): string[] => [...new Set(
+  (widget.dataSelection ?? []).flatMap((selection) => findFiltersFromKeys(selection.filters?.filters ?? [], ['entity_type'])
+    .flatMap(({ values }) => (values ?? []).map(String))),
+)];
+
+// The attributes whose vocabulary depends on the entity type: the other types take the one of openVocabSingleCategories
+const CATEGORY_BY_ENTITY_TYPE: Record<string, Record<string, VocabularyCategory>> = {
+  severity: { Incident: 'incident_severity_ov' },
+};
+
+/**
+ * The vocabulary category of an attribute a widget groups by, or undefined when its values have none. An attribute
+ * shared by several vocabularies (severity: incident_severity_ov for incidents, case_severity_ov for the cases) takes
+ * the vocabulary of the entity types of the widget when they all agree on it, the default one otherwise.
+ */
+export const vocabularyCategoryOf = (
+  attribute: string | null | undefined,
+  entityTypes: ReadonlyArray<string> = [],
+): VocabularyCategory | undefined => {
   if (!attribute) return undefined;
+  const byType = CATEGORY_BY_ENTITY_TYPE[attribute];
+  if (byType && entityTypes.length > 0) {
+    const categories = new Set(entityTypes.map((type) => byType[type]));
+    const [only] = [...categories];
+    if (categories.size === 1 && only) return only;
+  }
   const category = openVocabSingleCategories[attribute] ?? openVocabListCategories[attribute];
   return category && category !== 'observable_types_ov' ? category : undefined;
 };
@@ -108,8 +136,9 @@ const subscribe = (listener: () => void) => {
  */
 export const useVocabularyColorStore = () => {
   useSyncExternalStore(subscribe, () => version);
+  const entityTypes = useContext(WidgetEntityTypesContext);
   return (attribute: string | null | undefined): VocabularyColors | undefined => {
-    const category = vocabularyCategoryOf(attribute);
+    const category = vocabularyCategoryOf(attribute, entityTypes);
     if (!category) return undefined;
     if (!vocabularyColors.has(category)) queueMicrotask(() => loadCategory(category));
     return vocabularyColors.get(category);
