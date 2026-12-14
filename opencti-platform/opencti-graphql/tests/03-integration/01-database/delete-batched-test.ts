@@ -10,7 +10,7 @@ import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organiza
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { RELATION_RELATED_TO } from '../../../src/schema/stixCoreRelationship';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../../../src/schema/stixMetaObject';
-import { RELATION_GRANTED_TO, RELATION_OBJECT_LABEL, RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
+import { RELATION_CREATED_BY, RELATION_GRANTED_TO, RELATION_OBJECT_LABEL, RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
 import { ENTITY_TYPE_LABEL } from '../../../src/schema/stixMetaObject';
 import { STIX_SIGHTING_RELATIONSHIP } from '../../../src/schema/stixSightingRelationship';
 import { ABSTRACT_BASIC_RELATIONSHIP } from '../../../src/schema/general';
@@ -408,6 +408,33 @@ describe('Batched delete of heavily-referenced elements', () => {
 
     // Cleanup
     const live = await elFindByIds(testContext, ADMIN_USER, [author.internal_id, label.internal_id], { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+    await elDeleteElements(testContext, ADMIN_USER, live);
+  });
+
+  it('should delete the refs of the refs of a deleted element', async () => {
+    const marking = await indexEntity({
+      entity_type: ENTITY_TYPE_MARKING_DEFINITION, definition_type: 'TEST', definition: 'TEST:BATCHED-DELETE-NESTED', x_opencti_order: 0, x_opencti_color: '#ffffff',
+    });
+    const author = await indexEntity({ entity_type: ENTITY_TYPE_IDENTITY_ORGANIZATION, name: 'Nested refs author', identity_class: 'organization' });
+    const malware = await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: 'Nested refs malware' });
+    // The created-by of the malware has a marking of its own
+    const createdBy = await indexRelation({ relationship_type: RELATION_CREATED_BY, from: malware, to: author });
+    await indexRelation({ relationship_type: RELATION_OBJECT_MARKING, from: createdBy, to: marking });
+    const countNestedMarkings = () => elCount(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+      types: [RELATION_OBJECT_MARKING],
+      filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [createdBy.internal_id] }], filterGroups: [] },
+    });
+    expect(await countNestedMarkings()).toBe(1);
+
+    const [liveMalware] = await findLive(malware.internal_id);
+    await elDeleteElements(testContext, ADMIN_USER, [liveMalware], { batchSize: 1 });
+
+    expect(await findLive(malware.internal_id)).toHaveLength(0);
+    expect(await findLive(createdBy.internal_id)).toHaveLength(0);
+    expect(await countNestedMarkings()).toBe(0);
+
+    // Cleanup
+    const live = await elFindByIds(testContext, ADMIN_USER, [author.internal_id, marking.internal_id], { indices: READ_DATA_INDICES }) as BasicStoreBase[];
     await elDeleteElements(testContext, ADMIN_USER, live);
   });
 });

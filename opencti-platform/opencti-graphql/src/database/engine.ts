@@ -3971,14 +3971,17 @@ const elDeleteElementsBatched = async (
     removedIds: Set<string>,
     heldBackDuplicates: BasicStoreRelation[],
     onRelationsPage: CascadePageHandler,
-  ) => {
+  ): Promise<number> => {
     const heldBack = R.uniqBy((r) => r.internal_id, heldBackDuplicates);
     const heldBackIds = heldBack.map((r) => r.internal_id).filter((id) => !removedIds.has(id));
     heldBackIds.forEach((id) => removedIds.add(id));
     try {
+      // Refs of the held back refs (a marking on a created-by), held back in turn
+      const nestedHeldBack: BasicStoreRelation[] = [];
       if (heldBack.length > 0) {
         // Relations connected to the held back refs, if any, go page by page like the others
-        await traverseRelationsCascade(context, heldBack.map((r) => r.internal_id), removedIds, onRelationsPage, { batchSize, holdBackRefs: true });
+        const traverseOpts = { batchSize, holdBackRefs: true, heldBack: nestedHeldBack };
+        await traverseRelationsCascade(context, heldBack.map((r) => r.internal_id), removedIds, onRelationsPage, traverseOpts);
       }
       // The lock can be lost while reading: never write without it
       opts.signal?.throwIfAborted();
@@ -3992,11 +3995,14 @@ const elDeleteElementsBatched = async (
       await elRemoveRelationConnection(context, user, elementsImpact, opts);
       // Owners first: whatever the bulk requests they are split into, an owner never remains without its refs
       await elDeleteInstances(context, owners, opts);
-      await elDeleteInstances(context, heldBack, opts);
+      if (heldBack.length === 0) {
+        return 0;
+      }
+      // The held back refs are owners in turn: deleted before their own refs, already cleaned up above
+      return heldBack.length + await deleteWithRefs(heldBack, [], removedIds, nestedHeldBack, onRelationsPage);
     } finally {
       heldBackIds.forEach((id) => removedIds.delete(id));
     }
-    return heldBack.length;
   };
   const onPage: CascadePageHandler = async (page, removedIds, heldBack) => {
     const heldBackCount = await deleteWithRefs(page, page, removedIds, heldBack, onPage);
