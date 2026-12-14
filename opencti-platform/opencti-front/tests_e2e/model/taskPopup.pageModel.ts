@@ -10,9 +10,12 @@ export default class TaskPopup {
   async launchAddLabel(labelName: string) {
     // Launch background task on selected
     await this.page.getByLabel('Update', { exact: true }).getByLabel('update').click();
-    await this.page.getByRole('combobox').first().click();
+    // The update form opens in a modal drawer rendered after the list page: scoping to it keeps a
+    // combobox of the page behind its backdrop from being picked, whose click the backdrop intercepts.
+    const updateDrawer = this.page.locator('.MuiDrawer-modal');
+    await updateDrawer.getByRole('combobox').first().click();
     await this.page.getByRole('option', { name: 'Add' }).click();
-    await this.page.getByRole('combobox').nth(1).click();
+    await updateDrawer.getByRole('combobox').nth(1).click();
     await this.page.getByRole('option', { name: 'Labels' }).click();
     await this.page.getByLabel('Values').click();
 
