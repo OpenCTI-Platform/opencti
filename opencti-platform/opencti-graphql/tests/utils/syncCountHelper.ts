@@ -52,8 +52,9 @@ testCreatedCounter.iccid = 4;
 // and 2 by ingestionDeduplication-domain-test (authors of imported malware)
 // Includes 1 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test (author of a created-by test)
 // Includes 1 by the status distribution tests of stixCoreObject-test
+// Includes 1 by dataTableView-attributes-test (an author the green user cannot read)
 // Includes 2 created and deleted by the investigation status tests of investigation-enrichment-test (authors of an enriched entity)
-testCreatedCounter.identity = 67;
+testCreatedCounter.identity = 68;
 testCreatedCounter.imei = 3;
 testCreatedCounter.imsi = 1;
 testCreatedCounter.incident = 9; // 2 created and deleted by upsert-limit-dates-test
@@ -78,7 +79,8 @@ testCreatedCounter['ipv4-addr'] = 3;
 // - 3 created and deleted by killChainPhase-import-test
 // - 3 created by the data files the tests load (kill_chain_phases of their objects), never deleted
 // - 2 created by killChainPhase-merge-test (1 merged into the other, which is then deleted)
-testCreatedCounter['kill-chain-phase'] = 9;
+// - 1 created and deleted by dataTableView-attributes-test
+testCreatedCounter['kill-chain-phase'] = 10;
 // Counts for:
 // - 3 created and deleted by investigation-enrichment-test
 // - 3 created and deleted by label-import-test
@@ -96,8 +98,9 @@ testCreatedCounter['media-content'] = 1; // created and deleted by stixCoreObjec
 // Includes 2 created and deleted by form-submission-test (a verified form import, an existing one left as it is),
 // 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown), and 5 by ingestionDeduplication-domain-test,
 // and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
+// and 2 by dataTableView-attributes-test
 // +12 by change-type-test (opencti#3571)
-testCreatedCounter.malware = 94; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+testCreatedCounter.malware = 96; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testCreatedCounter['malware-analysis'] = 3;
 testCreatedCounter['marking-definition'] = 29;
 testCreatedCounter.narrative = 1;
@@ -295,8 +298,9 @@ testDeletedCounter.grouping = 2;
 // and 2 by ingestionDeduplication-domain-test
 // Includes 1 by the has-covered cleanup tests of securityCoverage-utils-test
 // Includes 1 by the status distribution tests of stixCoreObject-test
+// Includes 1 by dataTableView-attributes-test
 // Includes 2 by the investigation status tests of investigation-enrichment-test
-testDeletedCounter.identity = 50;
+testDeletedCounter.identity = 51;
 testDeletedCounter.incident = 8; // 2 by upsert-limit-dates-test
 // Includes 1 created and deleted by markingDefinition-test (OASIS TLP 2.0 RED id)
 // Includes 1 created and deleted by stixCyberObservable-test (indicator returned on creation)
@@ -318,7 +322,8 @@ testDeletedCounter['ipv4-addr'] = 3;
 // - 1 created and deleted by form-submission-test
 // - 3 deleted by killChainPhase-import-test
 // - 1 deleted by killChainPhase-merge-test (the merge target; the merged source has no delete event)
-testDeletedCounter['kill-chain-phase'] = 5;
+// - 1 created and deleted by dataTableView-attributes-test
+testDeletedCounter['kill-chain-phase'] = 6;
 // Counts for:
 // - 3 created and deleted by investigation-enrichment-test
 // - 3 deleted by label-import-test
@@ -335,8 +340,9 @@ testDeletedCounter['mac-addr'] = 1;
 testDeletedCounter['media-content'] = 1; // created and deleted by stixCoreObject-test (regardingOf on publishes)
 // Includes 2 created and deleted by form-submission-test, and 2 by stixRelationship-test and 1 by publicDashboard-test (time series breakdown),
 // and 5 by ingestionDeduplication-domain-test, and 2 by upsert-limit-dates-test, and 1 by the investigation status tests of investigation-enrichment-test
+// and 2 by dataTableView-attributes-test
 // +7 by change-type-test (opencti#3571)
-testDeletedCounter.malware = 62; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
+testDeletedCounter.malware = 64; // and 2 by the request access workflow tests, 2 by the status distribution tests of stixCoreObject-test
 testDeletedCounter['malware-analysis'] = 2;
 testDeletedCounter['marking-definition'] = 18;
 testDeletedCounter.narrative = 1;

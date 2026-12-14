@@ -41,4 +41,6 @@ export interface LocalStorage {
   latestAddFilterKey?: string;
   pageSize?: string;
   savedFilters?: SavedFiltersSelectionData;
+  /** The view of the list shown (id of a table view), kept in the url so that a view can be opened by a link. */
+  dtview?: string;
 }

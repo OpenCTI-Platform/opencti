@@ -10,6 +10,9 @@ import { useDataTable } from '../dataTableHooks';
 import DataTableEmptyState from './DataTableEmptyState';
 import DataTableSearchEmptyState from './DataTableSearchEmptyState';
 import { removeEmptyFiltersFromList } from 'src/utils/filters/filtersUtils';
+import useDataTableViewsEnabled from '../useDataTableViewsEnabled';
+import DataTableExtraColumns from '../extraColumns/DataTableExtraColumns';
+import { getOnDemandAttributes } from '../extraColumns/extraColumnsValues';
 
 const DataTableBody = ({
   settingsMessagesBannerHeight = 0,
@@ -40,6 +43,7 @@ const DataTableBody = ({
     data,
     enableInfiniteScroll,
   } = useDataTableContext();
+  const isViewsEnabled = useDataTableViewsEnabled();
 
   const {
     data: queryData,
@@ -60,6 +64,13 @@ const DataTableBody = ({
     }
     return resolvePath(queryData).slice(pageStart, pageStart + pageSize);
   }, [queryData, pageStart, pageSize, enableInfiniteScroll]);
+
+  // The columns the query of the list does not fetch are loaded for the rows displayed, only while they are displayed.
+  const extraFields = useMemo(() => getOnDemandAttributes(columns), [columns]);
+  const extraRowIds = useMemo(
+    () => (extraFields.length > 0 ? resolvedData.map((row: { id: string }) => row.id) : []),
+    [resolvedData, extraFields],
+  );
 
   useEffect(() => {
     if (resolvePath(queryData).length < pageStart + pageSize && hasMore?.()) {
@@ -144,12 +155,14 @@ const DataTableBody = ({
   const endActionsWidth = actionsColumnWidth ?? SELECT_COLUMN_SIZE;
   const rowWidth = useMemo(() => (
     Math.floor(columns.reduce((acc, col) => {
+      // With the views, a hidden column takes no room in the row.
+      if (isViewsEnabled && !col.visible) return acc;
       if (col.percentWidth) {
         return acc + tableWidth * (col.percentWidth / 100);
       }
       return acc + (col.id === 'icon' ? ICON_COLUMN_SIZE : SELECT_COLUMN_SIZE);
     }, actions ? endActionsWidth + 9 : 9)) // 9 is for scrollbar.
-  ), [columns, tableWidth, actions, endActionsWidth]);
+  ), [columns, tableWidth, actions, endActionsWidth, isViewsEnabled]);
 
   const containerLinesStyle: CSSProperties = {
     overflow: 'hidden auto',
@@ -189,7 +202,7 @@ const DataTableBody = ({
     || removeEmptyFiltersFromList(filters?.filters ?? []).length > 0;
 
   return (
-    <>
+    <DataTableExtraColumns rowIds={extraRowIds} fields={extraFields} chunkSize={pageSize}>
       <div style={{ width: rowWidth }}>
         {!hideHeaders && (
           <DataTableHeaders dataTableToolBarComponent={dataTableToolBarComponent} />
@@ -252,7 +265,7 @@ const DataTableBody = ({
           </>
         )}
       </div>
-    </>
+    </DataTableExtraColumns>
   );
 };
 

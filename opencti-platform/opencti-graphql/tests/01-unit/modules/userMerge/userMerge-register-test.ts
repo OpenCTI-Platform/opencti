@@ -18,7 +18,7 @@ import { findRegisterRow, registerRowsByDisposition, USER_MERGE_REGISTER, UserMe
 const V8_DISTRIBUTION: Record<UserMergeDisposition, number> = {
   [UserMergeDisposition.Transfer]: 44,
   [UserMergeDisposition.Invalidate]: 20,
-  [UserMergeDisposition.Conditional]: 21,
+  [UserMergeDisposition.Conditional]: 22,
   [UserMergeDisposition.Retain]: 12,
   [UserMergeDisposition.OutOfScope]: 6,
 };
@@ -31,7 +31,7 @@ describe('User merge register', () => {
     });
   });
 
-  it('should hold exactly 103 rows, and no row outside the known dispositions', () => {
+  it('should hold exactly 104 rows, and no row outside the known dispositions', () => {
     const total = Object.values(V8_DISTRIBUTION).reduce((acc, count) => acc + count, 0);
     expect(USER_MERGE_REGISTER.length).toBe(total);
   });

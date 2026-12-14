@@ -1,4 +1,4 @@
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useContext } from 'react';
 import { useSettingsMessagesBannerHeight } from '@components/settings/settings_messages/SettingsMessagesBanner';
 import DataTableToolBar from '@components/data/DataTableToolBar';
 import { OperationType } from 'relay-runtime';
@@ -6,7 +6,7 @@ import { GraphQLTaggedNode } from 'react-relay';
 import { useTheme } from '@mui/material/styles';
 import DataTableFilters, { DataTableDisplayFilters } from './DataTableFilters';
 import SearchInput from '../SearchInput';
-import { DataTableProps } from './dataTableTypes';
+import { DataTableProps, DataTableVariant } from './dataTableTypes';
 import { useLineData } from './dataTableHooks';
 import DataTableComponent from './components/DataTableComponent';
 import { UsePreloadedPaginationFragment } from '../../utils/hooks/usePreloadedPaginationFragment';
@@ -17,6 +17,13 @@ import { useDataTableContext } from './components/DataTableContext';
 import { FilterSearchContext, useAvailableFilterKeysForEntityTypes } from '../../utils/filters/filtersUtils';
 import useDraftContext from '../../utils/hooks/useDraftContext';
 import { useGetCurrentUserAccessRight } from '../../utils/authorizedMembers';
+import useDataTableViewsEnabled from './useDataTableViewsEnabled';
+import useDataTableAvailableColumns from './useDataTableAvailableColumns';
+import useDataTableViewsSource from './views/api/useDataTableViewsSource';
+import useDataTableOpenView from './views/state/useDataTableOpenView';
+import { DataTableLinesPlaceholder } from './components/DataTableLine';
+import { UserContext } from '../../utils/hooks/useAuth';
+import { useFormatter } from '../i18n';
 
 type DataTableInternalFiltersProps = Pick<DataTableProps,
   | 'contextFilters'
@@ -53,23 +60,25 @@ const DataTableInternalFilters = ({
   const {
     columns,
     availableFilterKeys,
+    formatter: { t_i18n },
     useDataTablePaginationLocalStorage: {
       viewStorage: { searchTerm },
       helpers,
       paginationOptions,
     },
   } = useDataTableContext();
-  const extendedExportContext = React.useMemo(
-    () => (exportContext
-      ? {
-          ...exportContext,
-          visible_columns: columns
-            .filter(({ id, visible }) => !['select', 'navigate', 'icon'].includes(id) && visible)
-            .map((c) => c.id),
-        }
-      : undefined),
-    [exportContext, columns],
-  );
+  const isViewsFeatureEnabled = useDataTableViewsEnabled();
+  const extendedExportContext = React.useMemo(() => {
+    if (!exportContext) return undefined;
+    // The displayed columns, in the displayed order, including the added attributes.
+    const visibleColumns = columns.filter(({ id, visible }) => !['select', 'navigate', 'icon'].includes(id) && visible);
+    return {
+      ...exportContext,
+      visible_columns: visibleColumns.map((c) => c.id),
+      // Only used to describe the "Current view" export in the dialog: never sent with the export.
+      ...(isViewsFeatureEnabled ? { visible_columns_labels: visibleColumns.map((c) => t_i18n(c.label ?? c.id)) } : {}),
+    };
+  }, [exportContext, columns, isViewsFeatureEnabled]);
   const computedEntityTypes = entityTypes ?? (exportContext?.entity_type ? [exportContext.entity_type] : []);
 
   return (
@@ -293,10 +302,37 @@ const DataTable = (props: OCTIDataTableProps) => {
   const currentAccessRight = useGetCurrentUserAccessRight(draftContext?.currentUserAccessRight);
   const hasAuthorizedMembersCanEdit = !draftContext || currentAccessRight.canEdit;
 
+  // A default list of one type of entity offers to add any attribute of the type as a column.
+  const { t_i18n } = useFormatter();
+  const { schema } = useContext(UserContext);
+  const listEntityType = computedEntityTypes.length === 1 ? computedEntityTypes[0] : undefined;
+  const isEntityList = React.useMemo(() => (props.variant ?? DataTableVariant.default) === DataTableVariant.default
+    && !!listEntityType
+    && ((schema?.sdos ?? []).some(({ id }) => id === listEntityType) || (schema?.scos ?? []).some(({ id }) => id === listEntityType)),
+  [props.variant, listEntityType, schema]);
+  const { dataColumns, availableColumns, isLoading } = useDataTableAvailableColumns(isEntityList ? listEntityType : undefined, props.dataColumns);
+  // The views of the type of the list, loaded in parallel: the list only waits for them to show a saved view.
+  const isViewsFeatureEnabled = useDataTableViewsEnabled();
+  const { source: viewsSource, isWaiting: isWaitingForViews } = useDataTableViewsSource(props.storageKey, isEntityList && isViewsFeatureEnabled);
+  const hasViews = isEntityList && isViewsFeatureEnabled;
+  // The view the list opens with, worked out once (the browser storage is read once, not on every render).
+  const openView = useDataTableOpenView(props.storageKey, hasViews ? viewsSource : undefined, isWaitingForViews, { defaultColumnIds: Object.keys(props.dataColumns) });
+  // The list only shows its columns once it knows them: before the attributes of its type are known, it would drop
+  // the added ones, and save that. The default columns need nothing: the list is displayed at once, as without the feature.
+  const isWaitingForColumns = isLoading && !!openView?.columns?.some(({ id }) => !props.dataColumns[id]);
+  if (isWaitingForViews || isWaitingForColumns) {
+    return <DataTableLinesPlaceholder />;
+  }
+
   return (
     <>
       <DataTableComponent
         {...props}
+        dataColumns={dataColumns}
+        availableColumns={availableColumns}
+        columnsScopeLabel={isEntityList ? t_i18n(`entity_${listEntityType}`) : undefined}
+        viewsSource={hasViews ? viewsSource : undefined}
+        openView={openView}
         availableFilterKeys={availableFilterKeys}
         dataQueryArgs={{ ...dataQueryArgs }}
         useLineData={useLineData(lineFragment)}
@@ -312,7 +348,8 @@ const DataTable = (props: OCTIDataTableProps) => {
             availableRelationFilterTypes={availableRelationFilterTypes}
             hideFilters={hideFilters}
             hideSearch={hideSearch}
-            hideSavedFilters={hideSavedFilters}
+            // A view holds the filters of the list: the views replace the saved filters on the lists that have some
+            hideSavedFilters={hideSavedFilters || hasViews}
             availableRelationshipTypes={availableRelationshipTypes}
             currentView={currentView}
             exportContext={exportContext}
