@@ -563,6 +563,13 @@ export const queryContractBySlug = async (context: AuthContext, user: AuthUser, 
   };
 };
 
+// error_observability is optional: absent means the connector does not declare it, and nothing is shown.
+// The key must then be left out of what is indexed, not set to null or undefined: the indexing turns
+// a null or undefined boolean attribute into false (see prepareElementForIndexing).
+export const errorObservabilityField = (value: boolean | null | undefined): Pick<CatalogContractEntityFields, 'error_observability'> => {
+  return typeof value === 'boolean' ? { error_observability: value } : {};
+};
+
 export const mapContractDtoV0ToContractEntityFields = (params: {
   catalogId: string;
   contractDto: CatalogContract;
@@ -595,6 +602,7 @@ export const mapContractDtoV0ToContractEntityFields = (params: {
     license_type: contractDto.license_type ?? undefined,
     solution_categories: contractDto.solution_categories ?? undefined,
     contact: contractDto.contact ?? undefined,
+    ...errorObservabilityField(contractDto.error_observability),
   };
 };
 
@@ -637,6 +645,7 @@ export const mapContractEntityFieldsToGraphqlCatalogContract = (
     license_type: contract.license_type ?? null,
     solution_categories: contract.solution_categories ?? [],
     contact: contract.contact ?? null,
+    error_observability: contract.error_observability ?? null,
   };
 };
 
@@ -670,6 +679,7 @@ export const mapContractEntityFieldsToEmbeddedConnectorManagerContract = (
     license_type,
     solution_categories,
     contact,
+    error_observability,
   } = contract;
   return {
     catalog_id,
@@ -698,5 +708,6 @@ export const mapContractEntityFieldsToEmbeddedConnectorManagerContract = (
     license_type,
     solution_categories,
     contact,
+    ...errorObservabilityField(error_observability),
   };
 };

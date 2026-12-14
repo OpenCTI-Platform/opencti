@@ -45,6 +45,7 @@ const caseTemplatesImporter: ConfigPresetImporter = {
 // Case templates with their tasks, paged and searched through the case template domain. A template has no copy, an import overwrites.
 export const caseTemplatesFamily: ConfigPresetFamilyDefinition = {
   importer: caseTemplatesImporter,
+  importPaged: true,
   id: CASE_TEMPLATES_FAMILY_ID,
   label: 'Case templates',
   description: 'Case templates and their tasks',

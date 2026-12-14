@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll } from 'vitest';
 import gql from 'graphql-tag';
 import type { StoreEntityDecayExclusionRule } from '../../../src/modules/decayRule/exclusions/decayExclusionRule-types';
-import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+import { queryAsAdminWithError, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+import { UNSUPPORTED_ERROR } from '../../../src/config/errors';
 
 export const DECAY_EXCLUSION_RULE_LIST_QUERY = gql`
   query decayExclusionRules($first: Int, $filters: FilterGroup) {
@@ -139,6 +140,67 @@ describe('Decay Exclusion Rule', () => {
 
       expect(decayExclusionRuleList).toBeDefined();
       expect(decayExclusionRuleList?.data?.decayExclusionRules?.edges.length).toBe(0);
+    });
+  });
+
+  describe('Filters validation', () => {
+    // name is an attribute of an indicator, but stix filtering, used to select the exclusion rule of an indicator, does not support it
+    const UNSUPPORTED_KEY_FILTERS = JSON.stringify({
+      mode: 'and',
+      filters: [{ key: ['name'], operator: 'eq', values: ['my indicator'], mode: 'or' }],
+      filterGroups: [],
+    });
+    const SUPPORTED_KEY_FILTERS = JSON.stringify({
+      mode: 'and',
+      filters: [{ key: ['pattern_type'], operator: 'eq', values: ['stix'], mode: 'or' }],
+      filterGroups: [],
+    });
+    let decayExclusionRuleId = '';
+
+    it('should not create a decay exclusion rule on a filter key stix filtering does not support', async () => {
+      await queryAsAdminWithError(
+        { query: DECAY_EXCLUSION_RULE_CREATE, variables: { input: { name: 'unsupported key', decay_exclusion_filters: UNSUPPORTED_KEY_FILTERS, active: false } } },
+        'Stix filtering is not compatible with the provided filter key',
+        UNSUPPORTED_ERROR,
+      );
+    });
+
+    it('should create a decay exclusion rule on a filter key stix filtering supports', async () => {
+      const created = await queryAsAdminWithSuccess({
+        query: DECAY_EXCLUSION_RULE_CREATE,
+        variables: { input: { name: 'supported key', decay_exclusion_filters: SUPPORTED_KEY_FILTERS, active: false } },
+      });
+      decayExclusionRuleId = created.data?.decayExclusionRuleAdd.id;
+      expect(decayExclusionRuleId).toBeDefined();
+    });
+
+    it('should not patch the decay exclusion rule filters to a filter key stix filtering does not support', async () => {
+      await queryAsAdminWithError(
+        { query: DECAY_EXCLUSION_RULE_UPDATE, variables: { id: decayExclusionRuleId, input: { key: 'decay_exclusion_filters', value: [UNSUPPORTED_KEY_FILTERS] } } },
+        'Stix filtering is not compatible with the provided filter key',
+        UNSUPPORTED_ERROR,
+      );
+    });
+
+    it('should not patch the decay exclusion rule filters when one of several decay_exclusion_filters edits is not supported', async () => {
+      await queryAsAdminWithError(
+        {
+          query: DECAY_EXCLUSION_RULE_UPDATE,
+          variables: {
+            id: decayExclusionRuleId,
+            input: [
+              { key: 'decay_exclusion_filters', value: [SUPPORTED_KEY_FILTERS] },
+              { key: 'decay_exclusion_filters', value: [UNSUPPORTED_KEY_FILTERS] },
+            ],
+          },
+        },
+        'Stix filtering is not compatible with the provided filter key',
+        UNSUPPORTED_ERROR,
+      );
+    });
+
+    it('should delete the decay exclusion rule', async () => {
+      await queryAsAdminWithSuccess({ query: DECAY_EXCLUSION_RULE_DELETE, variables: { id: decayExclusionRuleId } });
     });
   });
 });

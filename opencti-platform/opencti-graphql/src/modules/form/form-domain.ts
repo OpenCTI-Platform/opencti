@@ -23,6 +23,7 @@ import pjson from '../../../package.json';
 import { extractContentFrom } from '../../utils/fileToContent';
 import { addFormIntakeCreatedCount, addFormIntakeDeletedCount, addFormIntakeSubmittedCount, addFormIntakeUpdatedCount } from '../../manager/telemetryManager';
 import { validateFormSubmission } from './form-validation';
+import { normalizeOptionId } from './form-utils';
 import {
   countPendingLabels,
   getPendingMainEntityAuthor,
@@ -39,6 +40,11 @@ export { completeEntity } from './form-entity-builder';
 
 const ajv = new Ajv();
 const validateSchema = ajv.compile(FormSchemaDefinitionSchema);
+
+// What is wrong with a form schema, undefined when it is valid: the same compiled schema as addForm and formEditField, whose error text is kept as it is
+export const formSchemaErrors = (schema: unknown): string | undefined => {
+  return validateSchema(schema) ? undefined : ajv.errorsText(validateSchema.errors);
+};
 
 export const addForm = async (
   context: AuthContext,
@@ -226,14 +232,6 @@ export const formDelete = async (
 export interface FormParsed extends Omit<StoreEntityForm, 'form_schema'> {
   form_schema: FormSchemaDefinition;
 }
-
-const normalizeOptionId = (option: unknown): string | undefined => {
-  if (typeof option === 'object' && option !== null) {
-    const optionValue = (option as { value?: string; id?: string }).value || (option as { value?: string; id?: string }).id;
-    return typeof optionValue === 'string' && optionValue.length > 0 ? optionValue : undefined;
-  }
-  return typeof option === 'string' && option.length > 0 ? option : undefined;
-};
 
 export const resolveMainEntityAuthorFromValues = (
   schema: FormSchemaDefinition,
@@ -492,9 +490,9 @@ export const buildDraftPlan = (
   return { draftInput };
 };
 
-export type SubmissionPlan
-  = | { bundle: any; mainEntityStixId: string | undefined; finalIsDraft: true; draftPlan: DraftPlan }
-    | { bundle: any; mainEntityStixId: string | undefined; finalIsDraft: false; draftPlan: null };
+export type SubmissionPlan =
+  | { bundle: any; mainEntityStixId: string | undefined; finalIsDraft: true; draftPlan: DraftPlan }
+  | { bundle: any; mainEntityStixId: string | undefined; finalIsDraft: false; draftPlan: null };
 
 // planSubmission is the decision step: it resolves the submitted form values into the concrete
 // STIX bundle and (when applicable) draft-workspace input that commitSubmission will persist.
@@ -531,9 +529,9 @@ export const planSubmission = async (
   const isBypass = isUserHasCapability(user, BYPASS);
   validateFormSubmission(schema, values, isBypass);
   validatePendingPayload(values, input.files?.length ?? 0, schema);
+  // A submission that creates no draft is imported in the current draft of the applicant, if any (see commitSubmission)
+  const toDraft = finalIsDraft || !!getDraftContext(context, user); // '' once the applicant left a draft
   if (!isBypass) {
-    // A submission that creates no draft is imported in the current draft of the applicant, if any (see commitSubmission)
-    const toDraft = finalIsDraft || !!getDraftContext(context, user); // '' once the applicant left a draft
     checkFormSubmissionAccess(user, toDraft, { pendingLabels: countPendingLabels(values) });
   }
   validatePendingRoots(schema, values);
@@ -547,10 +545,14 @@ export const planSubmission = async (
   };
 
   const { mainEntityType } = schema;
-  const { mainStixEntities, mainEntityStixId } = await buildMainStixEntities(context, user, schema, values, mainEntityType, isBypass, uploads);
-  const additionalEntitiesMap = await buildAdditionalEntities(context, user, schema, values, bundle, isBypass, uploads);
+  const { mainStixEntities, mainEntityStixId, isExistingMain } = await buildMainStixEntities(context, user, schema, values, mainEntityType, isBypass, uploads);
+  const { additionalEntitiesMap, existingToAttach } = await buildAdditionalEntities(context, user, schema, values, bundle, {
+    canUpdateKnowledge: canUpdateKnowledgeIn(user, toDraft),
+    isBypass,
+    uploads,
+  });
   await buildRelationships(context, user, schema, values, mainStixEntities, additionalEntitiesMap, bundle);
-  wrapInContainerOrPush(mainEntityType, mainStixEntities, bundle, schema.includeInContainer);
+  wrapInContainerOrPush(mainEntityType, mainStixEntities, bundle, schema.includeInContainer, { additionalEntitiesMap, isExistingMain, existingToAttach });
 
   let draftPlan: DraftPlan | null = null;
   if (finalIsDraft) {
@@ -631,36 +633,43 @@ export const commitSubmission = async (
         // Patch creator_id to the actual submitter since the draft was created with SYSTEM_USER
         await patchAttribute(context, SYSTEM_USER, draft.id, ENTITY_TYPE_DRAFT_WORKSPACE, { creator_id: [user.id] });
       }
-      // A submission that creates no draft is imported where it was made: in the current draft of the applicant, or in main
-      const draftId = createdDraftId ?? (getDraftContext(context, user) || null);
-      // The work is bound to the applicant, the form and the draft: the import is only allowed to write for this submission
-      const formSubmission = { applicant_id: user.id, form_id: formId, draft_id: draftId };
-      const work: any = await createWork(context, SYSTEM_USER, connector, workName, connector.internal_id, { receivedTime: now(), formSubmission });
-      workId = work.id;
-      await pushBundleToWorker(context, SYSTEM_USER, connectorId, {
-        type: 'bundle',
-        applicant_id: user.id,
-        content,
-        work_id: work.id,
-        // An empty id (not null) makes the worker send an empty draft header: a missing header would make the API fall back
-        // to the draft the applicant is in at import time, which may no longer be the one of the submission
-        draft_id: draftId ?? '',
-        // Without Create / Update knowledge, an existing object is not force merged (and not upserted, see isCreateOnlyFormImport)
-        update: canUpdateKnowledgeIn(user, draftId !== null),
-        no_split: true,
-      });
+      // Nothing to import (only existing entities were picked): an empty bundle would leave its work in progress forever
+      if (bundle.objects.length > 0) {
+        // A submission that creates no draft is imported where it was made: in the current draft of the applicant, or in main
+        const draftId = createdDraftId ?? (getDraftContext(context, user) || null);
+        // The work is bound to the applicant, the form and the draft: the import is only allowed to write for this submission
+        const formSubmission = { applicant_id: user.id, form_id: formId, draft_id: draftId };
+        const work: any = await createWork(context, SYSTEM_USER, connector, workName, connector.internal_id, { receivedTime: now(), formSubmission });
+        workId = work.id;
+        await pushBundleToWorker(context, SYSTEM_USER, connectorId, {
+          type: 'bundle',
+          applicant_id: user.id,
+          content,
+          work_id: work.id,
+          // An empty id (not null) makes the worker send an empty draft header: a missing header would make the API fall back
+          // to the draft the applicant is in at import time, which may no longer be the one of the submission
+          draft_id: draftId ?? '',
+          // Without Create / Update knowledge, an existing object is not force merged (and not upserted, see isCreateOnlyFormImport)
+          update: canUpdateKnowledgeIn(user, draftId !== null),
+          no_split: true,
+        });
+      }
     } catch (error) {
       await rollbackFailedSubmission(context, createdDraftId, workId);
       throw error;
     }
 
-    logApp.info('[FORM] Bundle sent to connector queue', { formId, workId, bundleId: bundle.id });
+    if (workId) {
+      logApp.info('[FORM] Bundle sent to connector queue', { formId, workId, bundleId: bundle.id });
+    } else {
+      logApp.info('[FORM] Nothing to import, the submission only references existing entities', { formId, bundleId: bundle.id });
+    }
     await addFormIntakeSubmittedCount();
 
     return {
       success: true,
       bundleId: bundle.id,
-      message: 'Form submitted successfully and sent for processing',
+      message: workId ? 'Form submitted successfully and sent for processing' : 'Form submitted successfully, nothing to import',
       entityId: finalIsDraft ? createdDraftId ?? undefined : mainEntityStixId,
     };
   } catch (error) {

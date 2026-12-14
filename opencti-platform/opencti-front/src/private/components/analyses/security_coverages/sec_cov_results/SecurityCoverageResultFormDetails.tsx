@@ -130,6 +130,7 @@ const SecurityCoverageResultFormDetails = ({
           <Field
             component={CoverageInformationField}
             name="coverageInformation"
+            required
           />
           <Field
             component={TextField}

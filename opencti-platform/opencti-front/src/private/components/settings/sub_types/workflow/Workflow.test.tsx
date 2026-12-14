@@ -257,10 +257,10 @@ vi.mock('./RequestAccessValidatorGroup', () => ({
   default: () => <div data-testid="validator-group-field" />,
 }));
 
-vi.mock('./RequestAccessMigrationDialog', () => ({
-  default: ({ open, onClose, onMigrated }: { open: boolean; onClose: () => void; onMigrated: () => void }) => (
+vi.mock('./WorkflowMigrationDialog', () => ({
+  default: ({ scope, open, onClose, onMigrated }: { scope: string; open: boolean; onClose: () => void; onMigrated: () => void }) => (
     open ? (
-      <div data-testid="request-access-migration-dialog">
+      <div data-testid="workflow-migration-dialog" data-scope={scope}>
         <button onClick={onMigrated}>migrated</button>
         <button onClick={onClose}>close migration</button>
       </div>
@@ -291,7 +291,11 @@ describe('Workflow Component', () => {
     mockLoadedDefinition = mockWorkflowDefinition;
     vi.mocked(useEnterpriseEdition).mockReturnValue(true);
     vi.mocked(useSubTypeOutletContext).mockReturnValue({
-      subType: { settings: { availableSettings: ['workflow_configuration', 'request_access_workflow'] } },
+      subType: {
+        statuses: [{ id: 'legacy-status' }],
+        statusesRequestAccess: [{ id: 'legacy-request-access-status' }],
+        settings: { availableSettings: ['workflow_configuration', 'request_access_workflow'] },
+      },
     } as never);
     mockGetNode.mockReturnValue({ id: 'test-node' });
     mockSetNodes = vi.fn();
@@ -415,6 +419,212 @@ describe('Workflow Component', () => {
 
       expect(mockSetNodes).toHaveBeenCalledWith([]);
       expect(mockSetEdges).toHaveBeenCalledWith([]);
+    });
+
+    describe('when a save fails', () => {
+      const status = (id: string) => ({ id, type: WorkflowNodeType.status, data: { statusTemplate: { id, name: id, color: '#ffffff' }, onEnter: [], onExit: [] }, position: { x: 0, y: 0 } });
+      // Same wrapper as renderWithTheme, so a rerender updates the editor instead of remounting it.
+      const tree = () => (
+        <ThemeProvider theme={testTheme}>
+          <TooltipProvider>
+            <Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />
+          </TooltipProvider>
+        </ThemeProvider>
+      );
+      const lastSave = () => mockSaveWorkflowDefinition.mock.calls.at(-1)![0];
+      // Any later editor update (a selection, a drag) hands the effect new arrays holding the same graph.
+      const touch = () => {
+        mockNodes = [...mockNodes];
+        mockEdges = [...mockEdges];
+      };
+
+      beforeEach(() => {
+        mockEdges = [];
+        mockNodes = [status('S'), status('R')];
+      });
+
+      it('resends the change on the next editor update', () => {
+        const { rerender } = render(tree());
+        const failed = lastSave();
+        act(() => failed.onError(new Error('Lock timeout')));
+        const saves = mockSaveWorkflowDefinition.mock.calls.length;
+
+        touch();
+        rerender(tree());
+
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves + 1);
+        expect(lastSave().variables.definition).toBe(failed.variables.definition);
+      });
+
+      it('does not resend a change that saved', () => {
+        const { rerender } = render(tree());
+        act(() => lastSave().onCompleted({ workflowDefinitionSet: { errors: [] } }));
+        const saves = mockSaveWorkflowDefinition.mock.calls.length;
+
+        touch();
+        rerender(tree());
+
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves);
+      });
+
+      it('sends the newer change, not the older one, when the older save fails', () => {
+        const { rerender } = render(tree());
+        const older = lastSave();
+        mockNodes = [status('R')];
+        rerender(tree());
+        const saves = mockSaveWorkflowDefinition.mock.calls.length;
+        act(() => older.onError(new Error('Lock timeout')));
+
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves + 1);
+        expect(JSON.parse(lastSave().variables.definition).states.map((s: { statusId: string }) => s.statusId)).toEqual(['R']);
+        touch();
+        rerender(tree());
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves + 1);
+      });
+
+      it('resends a change after two saves failed in a row', () => {
+        const { rerender } = render(tree());
+        const first = lastSave();
+        mockNodes = [status('R')];
+        rerender(tree());
+        act(() => first.onError(new Error('Lock timeout')));
+        act(() => lastSave().onError(new Error('Lock timeout')));
+        const saves = mockSaveWorkflowDefinition.mock.calls.length;
+
+        // Back to the first change: it never saved, so it is sent again.
+        mockNodes = [status('S'), status('R')];
+        rerender(tree());
+
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves + 1);
+        expect(lastSave().variables.definition).toBe(first.variables.definition);
+      });
+
+      it('keeps the graph on screen as the saved one when a reset fails', async () => {
+        const user = userEvent.setup();
+        const { rerender } = render(tree());
+        act(() => lastSave().onCompleted({ workflowDefinitionSet: { errors: [] } }));
+        await user.click(screen.getByTestId('reset-button'));
+        const reset = lastSave();
+        expect(JSON.parse(reset.variables.definition).states).toEqual([]);
+        act(() => reset.onError(new Error('Lock timeout')));
+        const saves = mockSaveWorkflowDefinition.mock.calls.length;
+
+        touch();
+        rerender(tree());
+
+        // The reset never ran: the graph on screen is still the saved draft, so there is nothing to send.
+        expect(mockSetNodes).not.toHaveBeenCalledWith([]);
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves);
+      });
+    });
+
+    describe('while a save is in flight', () => {
+      const status = (id: string) => ({ id, type: WorkflowNodeType.status, data: { statusTemplate: { id, name: id, color: '#ffffff' }, onEnter: [], onExit: [] }, position: { x: 0, y: 0 } });
+      const tree = () => (
+        <ThemeProvider theme={testTheme}>
+          <TooltipProvider>
+            <Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />
+          </TooltipProvider>
+        </ThemeProvider>
+      );
+      const lastSave = () => mockSaveWorkflowDefinition.mock.calls.at(-1)![0];
+      const savedStates = () => JSON.parse(lastSave().variables.definition).states.map((s: { statusId: string }) => s.statusId);
+
+      beforeEach(() => {
+        mockEdges = [];
+        mockNodes = [status('S'), status('R')];
+      });
+
+      it('holds the next changes, then sends only the latest one', () => {
+        const { rerender } = render(tree());
+        const first = lastSave();
+        const saves = mockSaveWorkflowDefinition.mock.calls.length;
+        mockNodes = [status('R')];
+        rerender(tree());
+        mockNodes = [status('S')];
+        rerender(tree());
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves);
+
+        act(() => first.onCompleted({ workflowDefinitionSet: { errors: [] } }));
+
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves + 1);
+        expect(savedStates()).toEqual(['S']);
+      });
+    });
+
+    describe('when publishing', () => {
+      const status = (id: string) => ({ id, type: WorkflowNodeType.status, data: { statusTemplate: { id, name: id, color: '#ffffff' }, onEnter: [], onExit: [] }, position: { x: 0, y: 0 } });
+      const lastSave = () => mockSaveWorkflowDefinition.mock.calls.at(-1)![0];
+      const workflow = () => <Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />;
+
+      beforeEach(() => {
+        mockEdges = [];
+        mockNodes = [status('S'), status('R')];
+      });
+
+      it('publishes right away when the change is saved', async () => {
+        const user = userEvent.setup();
+        renderWithTheme(workflow());
+        act(() => lastSave().onCompleted({ workflowDefinitionSet: { errors: [] } }));
+        const saves = mockSaveWorkflowDefinition.mock.calls.length;
+
+        await user.click(screen.getByTestId('force-publish-button'));
+
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves);
+        expect(mockPublishWorkflowDefinition).toHaveBeenCalledTimes(1);
+      });
+
+      it('saves a change whose save failed, then publishes', async () => {
+        const user = userEvent.setup();
+        renderWithTheme(workflow());
+        const failed = lastSave();
+        act(() => failed.onError(new Error('Lock timeout')));
+
+        await user.click(screen.getByTestId('force-publish-button'));
+
+        expect(lastSave()).not.toBe(failed);
+        expect(lastSave().variables.definition).toBe(failed.variables.definition);
+        expect(mockPublishWorkflowDefinition).not.toHaveBeenCalled();
+        act(() => lastSave().onCompleted({ workflowDefinitionSet: { errors: [] } }));
+        expect(mockPublishWorkflowDefinition).toHaveBeenCalledTimes(1);
+      });
+
+      it('waits for the save in flight before publishing', async () => {
+        const user = userEvent.setup();
+        renderWithTheme(workflow());
+        const saves = mockSaveWorkflowDefinition.mock.calls.length;
+
+        await user.click(screen.getByTestId('force-publish-button'));
+
+        expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves);
+        expect(mockPublishWorkflowDefinition).not.toHaveBeenCalled();
+        act(() => lastSave().onCompleted({ workflowDefinitionSet: { errors: [] } }));
+        expect(mockPublishWorkflowDefinition).toHaveBeenCalledTimes(1);
+      });
+
+      it('publishes a reset in flight, not the graph still on screen', async () => {
+        const user = userEvent.setup();
+        renderWithTheme(workflow());
+        act(() => lastSave().onCompleted({ workflowDefinitionSet: { errors: [] } }));
+        await user.click(screen.getByTestId('reset-button'));
+        const reset = lastSave();
+
+        await user.click(screen.getByTestId('force-publish-button'));
+        act(() => reset.onCompleted({ workflowDefinitionSet: { errors: [] } }));
+
+        expect(lastSave()).toBe(reset);
+        expect(mockPublishWorkflowDefinition).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not publish when the save before it fails', async () => {
+        const user = userEvent.setup();
+        renderWithTheme(workflow());
+
+        await user.click(screen.getByTestId('force-publish-button'));
+        act(() => lastSave().onError(new Error('Lock timeout')));
+
+        expect(mockPublishWorkflowDefinition).not.toHaveBeenCalled();
+      });
     });
 
     it('keeps the initial state it last saved, not the one fetched with the page', () => {
@@ -956,7 +1166,7 @@ describe('Workflow Component', () => {
       // Case-Rfi without the request access setting.
       vi.mocked(useEnterpriseEdition).mockReturnValue(true);
       vi.mocked(useSubTypeOutletContext).mockReturnValue({
-        subType: { settings: { availableSettings: ['workflow_configuration'] } },
+        subType: { statuses: [], statusesRequestAccess: [], settings: { availableSettings: ['workflow_configuration'] } },
       } as never);
       renderRfi();
       expect(screen.queryByRole('radio', { name: 'Request access' })).not.toBeInTheDocument();
@@ -1033,10 +1243,10 @@ describe('Workflow Component', () => {
         const user = userEvent.setup();
         renderRfi({ scope: 'REQUEST_ACCESS' });
 
-        expect(screen.queryByTestId('request-access-migration-dialog')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('workflow-migration-dialog')).not.toBeInTheDocument();
         await user.click(screen.getByRole('button', { name: 'Migrate request access statuses' }));
 
-        expect(screen.getByTestId('request-access-migration-dialog')).toBeInTheDocument();
+        expect(screen.getByTestId('workflow-migration-dialog')).toBeInTheDocument();
       });
 
       it('shows the new workflow once the migration is done', async () => {
@@ -1056,14 +1266,58 @@ describe('Workflow Component', () => {
         await user.click(screen.getByRole('button', { name: 'Migrate request access statuses' }));
         await user.click(screen.getByText('close migration'));
 
-        expect(screen.queryByTestId('request-access-migration-dialog')).not.toBeInTheDocument();
+        expect(screen.queryByTestId('workflow-migration-dialog')).not.toBeInTheDocument();
         expect(mockOnRefetch).not.toHaveBeenCalled();
       });
 
-      it('does not offer the migration on the Global scope', () => {
+      it('offers to migrate the statuses of the entity type on the Global scope', async () => {
+        const user = userEvent.setup();
         renderRfi({ scope: 'GLOBAL' });
 
         expect(screen.queryByRole('button', { name: 'Migrate request access statuses' })).not.toBeInTheDocument();
+        await user.click(screen.getByRole('button', { name: 'Migrate statuses' }));
+
+        expect(screen.getByTestId('workflow-migration-dialog')).toHaveAttribute('data-scope', 'GLOBAL');
+      });
+
+      it.each(['DraftWorkspace', 'stix-core-relationship', 'stix-sighting-relationship'])('does not offer the migration on %s, whose statuses cannot be migrated', (entityType) => {
+        mockLoadedDefinition = mockWorkflowDefinition;
+        renderRfi({ scope: 'GLOBAL', entityType });
+
+        expect(screen.queryByRole('button', { name: 'Migrate statuses' })).not.toBeInTheDocument();
+      });
+
+      it.each([
+        ['GLOBAL', 'statuses', 'Migrate statuses'],
+        ['REQUEST_ACCESS', 'statusesRequestAccess', 'Migrate request access statuses'],
+      ] as const)('does not offer the migration on the %s scope when it has no legacy status', (scope, field, label) => {
+        vi.mocked(useSubTypeOutletContext).mockReturnValue({
+          subType: {
+            statuses: [{ id: 'legacy-status' }],
+            statusesRequestAccess: [{ id: 'legacy-request-access-status' }],
+            [field]: [],
+            settings: { availableSettings: ['workflow_configuration', 'request_access_workflow'] },
+          },
+        } as never);
+        renderRfi({ scope });
+
+        expect(screen.queryByRole('button', { name: label })).not.toBeInTheDocument();
+        expect(screen.getByText('Start to define your workflow by adding a Status.')).toBeInTheDocument();
+      });
+
+      it('puts the migration first on the empty canvas and says legacy statuses exist', () => {
+        renderRfi({ scope: 'GLOBAL' });
+
+        expect(screen.getByText('This type has legacy statuses: migrate them to start your workflow, or define a new one by adding a Status.')).toBeInTheDocument();
+        const buttons = screen.getAllByRole('button').map((button) => button.textContent);
+        expect(buttons.indexOf('Migrate statuses')).toBeLessThan(buttons.indexOf('Add Status'));
+      });
+
+      it('does not offer the migration once the Global workflow has been published', () => {
+        mockLoadedDefinition = { ...mockWorkflowDefinition, hasPublishedVersion: true };
+        renderRfi({ scope: 'GLOBAL' });
+
+        expect(screen.queryByRole('button', { name: 'Migrate statuses' })).not.toBeInTheDocument();
       });
 
       it('still offers the migration over a request access workflow never published', async () => {
@@ -1073,7 +1327,7 @@ describe('Workflow Component', () => {
 
         await user.click(screen.getByRole('button', { name: 'Migrate request access statuses' }));
 
-        expect(screen.getByTestId('request-access-migration-dialog')).toBeInTheDocument();
+        expect(screen.getByTestId('workflow-migration-dialog')).toBeInTheDocument();
       });
 
       it('offers the migration next to a draft that already has statuses', () => {

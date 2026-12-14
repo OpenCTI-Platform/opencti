@@ -1,4 +1,4 @@
-import { PLATFORM_VERSION } from '../../config/conf';
+import { isFeatureEnabled, PLATFORM_VERSION } from '../../config/conf';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { ConfigPresetFamilyDefinition, ConfigPresetItemDefinition, ConfigPresetItemFile, ConfigPresetItemAttachment } from './configPreset-types';
 import { platformFamily } from './registry/platform-configPreset-registry';
@@ -13,18 +13,26 @@ import { policiesFamily } from './registry/policies-configPreset-registry';
 import { emailTemplatesFamily } from './registry/emailTemplates-configPreset-registry';
 import { labelsFamily } from './registry/labels-configPreset-registry';
 import { connectorsFamily } from './registry/connectors-configPreset-registry';
+import { csvFeedsFamily, jsonFeedsFamily, rssFeedsFamily, taxiiFeedsFamily } from './registry/ingestion-configPreset-registry';
 import { ruleEngineFamily } from './registry/ruleEngine-configPreset-registry';
+import { playbooksFamily } from './registry/playbooks-configPreset-registry';
 import { isEnterpriseEditionUpToDate } from '../../enterprise-edition/ee';
 import { exclusionListsFamily } from './registry/exclusionLists-configPreset-registry';
 import { killChainPhasesFamily } from './registry/killChainPhases-configPreset-registry';
 import { vocabulariesFamily } from './registry/vocabularies-configPreset-registry';
 import { statusTemplatesFamily } from './registry/statusTemplates-configPreset-registry';
 import { caseTemplatesFamily } from './registry/caseTemplates-configPreset-registry';
+import { fintelDesignsFamily } from './registry/fintelDesigns-configPreset-registry';
+import { fintelTemplatesFamily } from './registry/fintelTemplates-configPreset-registry';
+import { customViewsFamily } from './registry/customViews-configPreset-registry';
+import { overviewLayoutsFamily } from './registry/overviewLayouts-configPreset-registry';
+import { dashboardsFamily } from './registry/dashboards-configPreset-registry';
+import { formIntakesFamily } from './registry/formIntakes-configPreset-registry';
 
 export { BRANDING_FAMILY_ID } from './registry/common-configPreset-registry';
 
 // In registry order, the categories of the spec table: Platform settings (platform, branding, messages, whitemark), then Data model, then Security & Access,
-// then Taxonomy, then Customization, then Integrations, then Automation & Rules.
+// then Taxonomy, then Customization, then Dashboards (after the labels and phases their filters point to), then Integrations, then Automation & Rules.
 // Each family is defined in its own file under registry/.
 export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
   platformFamily,
@@ -43,15 +51,34 @@ export const CONFIG_PRESET_FAMILIES: ConfigPresetFamilyDefinition[] = [
   vocabulariesFamily,
   statusTemplatesFamily,
   caseTemplatesFamily,
+  dashboardsFamily,
+  overviewLayoutsFamily,
+  customViewsFamily,
   connectorsFamily,
+  rssFeedsFamily,
+  csvFeedsFamily,
+  jsonFeedsFamily,
+  taxiiFeedsFamily,
+  formIntakesFamily,
+  playbooksFamily,
   ruleEngineFamily,
+  fintelDesignsFamily,
+  fintelTemplatesFamily,
 ];
+
+// A family behind a feature flag is only known on a platform that has the flag on: without it the platform neither lists it,
+// nor exports it, nor reads its items from a bundle, as for a family of a newer platform.
+export const isConfigPresetFamilyEnabled = (family: ConfigPresetFamilyDefinition) => !family.featureFlag || isFeatureEnabled(family.featureFlag);
+
+// The families this platform knows: every listing and every lookup of the export and of the import goes through it, never through the registry
+export const getConfigPresetFamilies = () => CONFIG_PRESET_FAMILIES.filter(isConfigPresetFamilyEnabled);
 
 // How the result of an item is shown next to its family: the name of its type, its place in the registry and its group.
 // A type the registry does not know (a bundle of a newer platform) is its own group.
 export const getConfigPresetFamilyDisplay = (type: string) => {
-  const index = CONFIG_PRESET_FAMILIES.findIndex(({ id }) => id === type);
-  const family = CONFIG_PRESET_FAMILIES[index];
+  const families = getConfigPresetFamilies();
+  const index = families.findIndex(({ id }) => id === type);
+  const family = families[index];
   return {
     type_label: family?.label ?? type,
     type_index: Math.max(index, 0),
@@ -59,10 +86,13 @@ export const getConfigPresetFamilyDisplay = (type: string) => {
   };
 };
 
-// A family that requires the Enterprise Edition is only available on a platform that has it: the single place that knows
-// the rule, for the export and the import of any family that sets requiresEnterpriseEdition.
+// Whether the platform can use a family: its feature flag is on, and it has the Enterprise Edition when the family requires it.
+// The single place that knows the rule, for the export and the import of any family that sets featureFlag or requiresEnterpriseEdition.
 // The license is read from the database: the screens ask right after a license was activated, which the settings cache may not know yet.
 export const isConfigPresetFamilyAvailable = async (context: AuthContext, family: ConfigPresetFamilyDefinition) => {
+  if (!isConfigPresetFamilyEnabled(family)) {
+    return false;
+  }
   return !family.requiresEnterpriseEdition || isEnterpriseEditionUpToDate(context);
 };
 

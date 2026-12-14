@@ -1,12 +1,18 @@
 import { ArticleOutlined, InsertChartOutlined, InsightsOutlined, IntegrationInstructionsOutlined, LibraryBooksOutlined, NotificationsOutlined } from '@mui/icons-material';
 import type { ElementType } from 'react';
 
+export const GITHUB_RELEASES_URL = 'https://github.com/OpenCTI-Platform/opencti/releases';
+
+const DEFAULT_LINK_LABEL = 'Open in XTM Hub';
+
 interface NewsFeedTypeDefinition {
   icon: ElementType;
   label: string;
+  linkLabel?: string;
 }
 
 export const NEWS_FEED_BLOG_POST_TYPE = 'BLOG_POST';
+export const NEWS_FEED_GITHUB_RELEASE_TYPE = 'GITHUB_RELEASE';
 
 const NEWS_FEED_TYPE_MAP: Record<string, NewsFeedTypeDefinition> = {
   RESOURCE_CUSTOM_DASHBOARD: { icon: InsertChartOutlined, label: 'New Custom Dashboard' },
@@ -14,6 +20,7 @@ const NEWS_FEED_TYPE_MAP: Record<string, NewsFeedTypeDefinition> = {
   RESOURCE_CUSTOM_VIEW: { icon: InsightsOutlined, label: 'New Custom View' },
   RESOURCE_INTEGRATION: { icon: IntegrationInstructionsOutlined, label: 'New Integration' },
   [NEWS_FEED_BLOG_POST_TYPE]: { icon: ArticleOutlined, label: 'Blogpost' },
+  GITHUB_RELEASE: { icon: IntegrationInstructionsOutlined, label: 'New GitHub release', linkLabel: 'Open the GitHub release' },
 };
 
 export const isKnownNewsFeedType = (type: string): boolean =>
@@ -24,6 +31,9 @@ export const getNewsFeedIcon = (type: string): ElementType =>
 
 export const getNewsFeedLabel = (type: string): string | undefined =>
   NEWS_FEED_TYPE_MAP[type]?.label;
+
+export const getNewsFeedLinkLabel = (type: string): string =>
+  (isKnownNewsFeedType(type) ? NEWS_FEED_TYPE_MAP[type].linkLabel : undefined) ?? DEFAULT_LINK_LABEL;
 
 type NewsFeedMetadata = readonly ({ readonly key: string; readonly value: string | null | undefined } | null | undefined)[] | null | undefined;
 
@@ -78,4 +88,32 @@ export const buildNewsFeedBlogSeeAllUrl = (platformId?: string | null, xtmHubUrl
   url.searchParams.append('utm_campaign', 'blog_posts');
   url.searchParams.append('utm_content', 'see_all');
   return url.toString();
+};
+
+// The ids of the toasts dismissed with "Dismiss all" are stored per user, so an item already dismissed is not
+// toasted again at the next load (reload, new tab, new login) while the new items still are.
+export const DISMISSED_TOASTS_STORAGE_KEY_PREFIX = 'news-feed-dismissed-toasts';
+export const MAX_DISMISSED_TOASTS_STORED = 200;
+
+const dismissedToastsKey = (userId: string) => `${DISMISSED_TOASTS_STORAGE_KEY_PREFIX}-${userId}`;
+
+// The storage can be unavailable or throw (private mode, blocked storage), the toasts must not depend on it.
+export const getDismissedToastIds = (userId: string): string[] => {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(dismissedToastsKey(userId)) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch (_) {
+    return [];
+  }
+};
+
+// Only the most recent ids are kept, the list must not grow without bound.
+export const addDismissedToastIds = (userId: string, ids: string[]) => {
+  if (ids.length === 0) return;
+  try {
+    const merged = [...new Set([...getDismissedToastIds(userId), ...ids])].slice(-MAX_DISMISSED_TOASTS_STORED);
+    localStorage.setItem(dismissedToastsKey(userId), JSON.stringify(merged));
+  } catch (_) {
+    // nothing to do, the items will be toasted again on the next load
+  }
 };

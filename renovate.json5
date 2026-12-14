@@ -191,16 +191,16 @@
       extends: [
         'monorepo:aws-sdk-js-v3',
       ],
-      description: 'Update aws-sdk-js-v3 only once a week on Sunday',
-      schedule: ['* * * * 0'],
+      description: 'Update aws-sdk-js-v3 only once a week, on Sunday at 3am',
+      schedule: ['* 3 * * 0'],
     },
     // group non-major devDependencies and GitHub Actions once a week to avoid Renovate noise
     {
       groupName: 'devDependencies (non-major)',
       groupSlug: 'dev-dependencies-non-major',
-      description: 'Batch non-major updates of dev dependencies and GitHub Actions once a week on Sunday',
+      description: 'Batch non-major updates of dev dependencies and GitHub Actions once a week, on Sunday at 4am',
       schedule: [
-        '* * * * 0',
+        '* 4 * * 0',
       ],
       matchDepTypes: [
         'devDependencies',
@@ -212,16 +212,15 @@
         'pin',
         'digest',
       ],
-      // use 'auto' here so grouped PRs stay up-to-date automatically,
-      // since we batch them and want them merge-ready on Monday
+      // rebase the grouped PR in its window even without a conflict, so that it is up to date with master
       rebaseWhen: 'auto',
     },
     {
       groupName: 'devDependencies (non-major)',
       groupSlug: 'dev-dependencies-non-major',
-      description: 'Batch non-major updates of the development tooling docker images with the dev dependencies once a week on Sunday',
+      description: 'Batch non-major updates of the development tooling docker images with the dev dependencies once a week, on Sunday at 4am',
       schedule: [
-        '* * * * 0',
+        '* 4 * * 0',
       ],
       matchDatasources: [
         'docker',
@@ -245,10 +244,10 @@
       rebaseWhen: 'auto',
     },
   ],
-  // do lock file maintenance once a week on Sunday
+  // do lock file maintenance once a week, on Sunday at 5am, after the aws-sdk-js-v3 and devDependencies (non-major) updates
   lockFileMaintenance: {
     schedule: [
-      '* * * * 0',
+      '* 5 * * 0',
     ],
     rebaseWhen: 'auto',
     enabled: true,

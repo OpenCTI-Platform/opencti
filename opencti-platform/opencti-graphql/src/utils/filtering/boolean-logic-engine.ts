@@ -1,6 +1,6 @@
 import moment from 'moment';
 import { type Filter, type FilterGroup, FilterMode, FilterOperator } from '../../generated/graphql';
-import { isFilterGroupNotEmpty } from './filtering-utils';
+import { isFilterGroupNotEmpty, parseFilterDate } from './filtering-utils';
 
 type FilterLogic = Pick<Filter, 'mode' | 'operator'>;
 type FilterExcerpt = Pick<Filter, 'mode' | 'operator' | 'values'>;
@@ -145,20 +145,35 @@ export const testNumericFilter = (filter: FilterExcerpt, stixCandidate: number |
 
 /**
  * Specific tester using the Moment.js library to compare dates.
+ * Filter values can be absolute or relative dates (see parseFilterDate).
+ * Like Elasticsearch, a relative date with a rounding (e.g. now-1d/d) is rounded up for gt, lte and the end of a within range,
+ * down otherwise.
+ * The operators has_changed and not_has_changed are resolved as for the other value types (see testGenericFilter).
  */
-export const testDateFilter = ({ mode, operator, values }: FilterExcerpt, stixCandidate: string | null | undefined) => {
-  // make sure the dates are valid, otherwise we won't use them.
-  const filterValuesAsDates = values.map((v) => moment(new Date(v))).filter((d) => d.isValid());
+export const testDateFilter = (
+  { mode, operator, values }: FilterExcerpt,
+  stixCandidate: string | null | undefined,
+  changeContext?: { filterKey: string; eventContext: FilterEventContext },
+) => {
+  if (operator === 'has_changed' || operator === 'not_has_changed') {
+    return testGenericFilter<string>({ mode, operator }, [], toValidArray(stixCandidate), changeContext);
+  }
 
+  // make sure the dates are valid, otherwise we won't use them.
+  const roundUp = operator === 'gt' || operator === 'lte';
+  const filterValuesAsDates = values.map((v) => parseFilterDate(v, roundUp)).filter((d) => d.isValid());
+
+  // an absent value is undefined, not null (e.g. a custom field without value is not in the stix)
+  const isEmpty = stixCandidate === null || stixCandidate === undefined;
   if (operator === 'nil' || (operator === 'eq' && filterValuesAsDates.length === 0)) {
-    return stixCandidate === null;
+    return isEmpty;
   }
   if (operator === 'not_nil' || (operator === 'not_eq' && filterValuesAsDates.length === 0)) {
-    return stixCandidate !== null;
+    return !isEmpty;
   }
 
   // excluding the cases above, comparing to nothing is not supported and would never match
-  if (stixCandidate === null || stixCandidate === undefined) {
+  if (isEmpty) {
     return false;
   }
 
@@ -166,6 +181,16 @@ export const testDateFilter = ({ mode, operator, values }: FilterExcerpt, stixCa
   if (!stixDate.isValid()) {
     // This is actually an error case that should not happen (invalid stix)
     return false;
+  }
+
+  // within [from, to], bounds included, whatever the mode
+  if (operator === 'within') {
+    if (values.length !== 2) {
+      return false;
+    }
+    const from = parseFilterDate(values[0]);
+    const to = parseFilterDate(values[1], true);
+    return from.isValid() && to.isValid() && stixDate.isSameOrAfter(from) && stixDate.isSameOrBefore(to);
   }
 
   if (mode === 'and') {

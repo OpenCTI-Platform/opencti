@@ -14,6 +14,7 @@ import useConnectorCompatibilityMessage from '@components/integrations/catalog/h
 import DisabledReasonTooltip from '@components/integrations/catalog/components/DisabledReasonTooltip';
 import { BuiltInIntegrationHubButton, BuiltInIntegrationImport, isImportableBuiltInKind } from '@components/integrations/available/BuiltInIntegrationImport';
 import { DeployedCountChip } from '@components/integrations/components/MarketplaceUi';
+import ErrorObservabilityIndicator from '@components/integrations/components/ErrorObservabilityIndicator';
 import { LogoFiligranIcon } from 'filigran-icon';
 import { useFormatter } from '../../../../components/i18n';
 import useGranted, { INGESTION_SETINGESTIONS } from '../../../../utils/hooks/useGranted';
@@ -88,12 +89,13 @@ export interface AvailableIntegrationLineProps {
   isEnterpriseEdition: boolean;
   onClickDeploy: () => void;
   onClickCreate: () => void;
+  onImported?: () => void;
 }
 
 // Compact row variant of the available tab cards (marketplace connectors and
 // built-in ingestion methods). Cells share their geometry with
 // AvailableIntegrationLinesHeader so rows align like a table.
-const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, onClickCreate }: AvailableIntegrationLineProps) => {
+const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, onClickCreate, onImported }: AvailableIntegrationLineProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme();
   const canCreate = useGranted([INGESTION_SETINGESTIONS]);
@@ -175,21 +177,25 @@ const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, on
             BuiltInIcon && <BuiltInIcon sx={{ fontSize: 18, color: theme.palette.primary.main }} />
           )}
         </Box>
-        <Tooltip title={item.title} placement="bottom-start">
-          <Typography
-            sx={{
-              fontSize: 13,
-              // Allow the flex child to shrink so long names truncate with an
-              // ellipsis instead of pushing the other columns.
-              minWidth: 0,
-              whiteSpace: 'nowrap',
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-            }}
-          >
-            {item.title}
-          </Typography>
-        </Tooltip>
+        {/* The error observability flag sits right after the name, as on the deployed lines */}
+        <Stack direction="row" sx={{ alignItems: 'center', gap: 0.75, minWidth: 0 }}>
+          <Tooltip title={item.title} placement="bottom-start">
+            <Typography
+              sx={{
+                fontSize: 13,
+                // Allow the flex child to shrink so long names truncate with an
+                // ellipsis instead of pushing the other columns.
+                minWidth: 0,
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {item.title}
+            </Typography>
+          </Tooltip>
+          <ErrorObservabilityIndicator errorObservability={connector?.error_observability} size={14} />
+        </Stack>
       </Stack>
       {/* Type column. */}
       <Box sx={cellSx('type')}>
@@ -276,7 +282,7 @@ const AvailableIntegrationLine = ({ item, isEnterpriseEdition, onClickDeploy, on
             >
               {isImportableBuiltInKind(item.builtIn.kind) && (
                 <>
-                  <BuiltInIntegrationImport kind={item.builtIn.kind} />
+                  <BuiltInIntegrationImport kind={item.builtIn.kind} onBundleImported={onImported} />
                   <BuiltInIntegrationHubButton kind={item.builtIn.kind} />
                 </>
               )}

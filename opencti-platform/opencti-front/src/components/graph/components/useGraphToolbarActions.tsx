@@ -1,4 +1,4 @@
-import React, { ReactNode } from 'react';
+import React from 'react';
 import { AutoFix, FamilyTree, SelectAll, SelectGroup, SelectionDrag, Video3d } from 'mdi-material-ui';
 import {
   AccountBalanceOutlined,
@@ -31,9 +31,9 @@ import { useFormatter } from '../../i18n';
 import { useGraphContext } from '../GraphContext';
 import { useGraphView } from '../GraphViewContext';
 import useGraphInteractions from '../utils/useGraphInteractions';
-import type { ToolbarOverflowCandidate } from '../utils/graphToolbarOverflow';
+import type { ToolbarAction } from '../ToolbarShell';
 import { selectableTypes } from '../utils/graphCollapse';
-import { minutesBetweenDates } from '../../../utils/Time';
+import { countTimeRangeFilters } from '../utils/graphTimeRange';
 import { MESSAGING$ } from '../../../relay/environment';
 
 /** Groups of the graph toolbar, in their order from left to right. */
@@ -61,26 +61,7 @@ export interface GraphToolbarOption {
   selected?: boolean;
 }
 
-export interface GraphToolbarAction extends ToolbarOverflowCandidate {
-  group: GraphToolbarGroup;
-  /** Translated, sentence case; the same whatever the state of a toggle. */
-  label: string;
-  icon: ReactNode;
-  shortcut?: string;
-  /** Set for a toggle: whether it is on. */
-  pressed?: boolean;
-  /** Set when the action is not available now, saying why. */
-  disabledReason?: string;
-  /** Number of filters or choices in use. */
-  badge?: number;
-  onSelect?: () => void;
-  /** A list to choose from: a menu from the toolbar, a submenu from "More actions". */
-  options?: {
-    items: GraphToolbarOption[];
-    multiple?: boolean;
-    onSelect: (key: string) => void;
-  };
-}
+export type GraphToolbarAction = ToolbarAction<GraphToolbarGroup>;
 
 const ICON = { fontSize: 'medium' } as const;
 
@@ -159,15 +140,7 @@ const useGraphToolbarActions = ({ onUnfixNodes }: { onUnfixNodes?: () => void })
   const hasSelection = selectedNodes.length > 0;
   const needsSelection = hasSelection ? undefined : t_i18n('Select entities first');
 
-  // The time range counts as one filter per end moved away from the full range; a small margin
-  // absorbs the rounding of the range scale.
-  const [start, end] = timeRange.interval;
-  const [selectedStart, selectedEnd] = selectedTimeRangeInterval ?? [];
-  let timeRangeFilters = 0;
-  if (selectedTimeRangeInterval) {
-    if (minutesBetweenDates(start, selectedStart ?? new Date()) > 20) timeRangeFilters += 1;
-    if (minutesBetweenDates(selectedEnd ?? new Date(), end) > 20) timeRangeFilters += 1;
-  }
+  const timeRangeFilters = countTimeRangeFilters(timeRange.interval, selectedTimeRangeInterval);
   const typeFilterCount = view?.typeFilterCount ?? disabledEntityTypes.length + disabledRelationshipTypes.length;
   // Clearing follows the stored filters, not the counts shown: a type filtered out that is not drawn any
   // more, or a time range moved by less than the counted margin, still filters the graph.

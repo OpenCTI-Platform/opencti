@@ -43,6 +43,7 @@ const markingsImporter: ConfigPresetImporter = {
 
 export const markingsFamily: ConfigPresetFamilyDefinition = {
   importer: markingsImporter,
+  importPaged: true,
   id: MARKINGS_FAMILY_ID,
   label: 'Markings',
   description: 'Marking definitions, their colors and orders',

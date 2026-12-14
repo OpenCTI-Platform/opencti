@@ -513,7 +513,7 @@ workflows:
       - build_pycti:
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
       - deploy_pycti:
@@ -521,27 +521,27 @@ workflows:
             - build_pycti
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
 # Build opencti
       - build_frontend:
           filters:
             tags:
-              only: /.*/
+              ignore: /.*/
             branches:
               only:
                 - master
       - wait_for_connector_release:
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
       - build_platform:
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
           requires:
@@ -551,7 +551,7 @@ workflows:
       - build_platform_musl:
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
           requires:
@@ -562,7 +562,7 @@ workflows:
             - build_platform
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
       - tag_package_musl:
@@ -570,7 +570,7 @@ workflows:
             - build_platform_musl
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
 
@@ -580,7 +580,7 @@ workflows:
             - wait_for_connector_release
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
       - docker_build_worker:
@@ -589,7 +589,7 @@ workflows:
             - wait_for_connector_release
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
       - docker_build_platform_fips:
@@ -598,7 +598,7 @@ workflows:
             - wait_for_connector_release
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
       - docker_build_worker_fips:
@@ -607,7 +607,7 @@ workflows:
             - wait_for_connector_release
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
       - docker_build_platform_ubi9:
@@ -616,7 +616,7 @@ workflows:
             - wait_for_connector_release
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
       - docker_build_worker_ubi9:
@@ -625,7 +625,7 @@ workflows:
             - wait_for_connector_release
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/
 
@@ -639,6 +639,6 @@ workflows:
             - docker_build_worker_ubi9
           filters:
             tags:
-              only: /^[0-9]+\.[0-9]+\.[0-9]+(-lts\.[0-9]+)?$/
+              ignore: /.*/
             branches:
               ignore: /.*/

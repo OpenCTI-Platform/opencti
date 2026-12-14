@@ -39,6 +39,13 @@ export const ENTITY_TYPE_CONNECTOR_MANAGER = 'ConnectorManager';
 export const ENTITY_TYPE_HISTORY = 'History';
 export const ENTITY_TYPE_PIR_HISTORY = 'PirHistory';
 export const ENTITY_TYPE_ACTIVITY = 'Activity';
+// The types of the audit logs, in the history index: the knowledge history and the platform activity
+export const AUDIT_TYPES = [ENTITY_TYPE_HISTORY, ENTITY_TYPE_ACTIVITY];
+/**
+ * The three types share one attribute definition, so they carry the same attribution fields.
+ * `Activity` holds the audit trail, `History` the object history, `PirHistory` the PIR one.
+ */
+export const HISTORY_ENTITY_TYPES = [ENTITY_TYPE_ACTIVITY, ENTITY_TYPE_HISTORY, ENTITY_TYPE_PIR_HISTORY];
 export const ENTITY_TYPE_WORK = 'work';
 export const ENTITY_TYPE_BACKGROUND_TASK = 'BackgroundTask';
 export const ENTITY_TYPE_RETENTION_RULE = 'RetentionRule';

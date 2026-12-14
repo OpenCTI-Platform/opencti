@@ -12,6 +12,12 @@ import { downloadFile } from '../../../../../src/database/raw-file-storage';
 import { fullEntitiesList } from '../../../../../src/database/middleware-loader';
 import { entitySettingsEditField, getPlatformHiddenEntityTypes } from '../../../../../src/modules/entitySetting/entitySetting-domain';
 import { ENTITY_TYPE_ENTITY_SETTING, type BasicStoreEntityEntitySetting } from '../../../../../src/modules/entitySetting/entitySetting-types';
+import * as searchEngine from '../../../../../src/database/engine';
+import { labelDelete } from '../../../../../src/domain/label';
+import { ENTITY_TYPE_LABEL } from '../../../../../src/schema/stixMetaObject';
+import { READ_INDEX_STIX_META_OBJECTS } from '../../../../../src/database/utils';
+import { getLabelStandardId } from '../../../../../src/modules/label/label-import';
+import type { BasicStoreEntityLabel } from '../../../../../src/modules/label/label-types';
 import { configPresetImport } from '../../../../../src/modules/configPreset/import/configPreset-import-engine';
 import { applyConfigPresetImportRunEvent } from '../../../../../src/modules/configPreset/import/configPreset-import-session-domain';
 
@@ -407,10 +413,64 @@ describe('Config preset import: apply', () => {
     expect((await readSettings()).platform_banner_text).toEqual('Hello');
   });
 
+  const labelsOfTheTest = async () => (await fullEntitiesList(testContext, ADMIN_USER, [ENTITY_TYPE_LABEL])) as unknown as BasicStoreEntityLabel[];
+
+  it('writes the labels without a refresh each, then refreshes their index once: they can be searched when the import returns', async () => {
+    const values = Array.from({ length: 2 }, (_, i) => `deferred-refresh-label-${i}`);
+    const files: Record<string, string> = { 'metadata.json': metadataFile() };
+    values.forEach((value) => {
+      files[`taxonomy/labels/${getLabelStandardId(value)}.json`] = itemFile('taxonomy.labels', getLabelStandardId(value), { value, color: '#336699' });
+    });
+    const fileId = await upload(files);
+    const refresh = vi.spyOn(searchEngine, 'elRefreshIndices');
+    try {
+      const output = await importData(fileId, [{ type: 'labels' }]);
+      expect(output.results).toHaveLength(values.length);
+      expect(output.results.every(({ status }: { status: string }) => status === 'CREATED')).toBe(true);
+      expect(refresh).toHaveBeenCalledTimes(1);
+      const found = (await labelsOfTheTest()).filter(({ value }) => values.includes(value));
+      expect(found).toHaveLength(values.length);
+    } finally {
+      const created = (await labelsOfTheTest()).filter(({ value }) => values.includes(value));
+      for (let i = 0; i < created.length; i += 1) {
+        await labelDelete(testContext, ADMIN_USER, created[i].id);
+      }
+    }
+  });
+
+  it('writes the labels several at a time: each one once, and an import again finds them all', async () => {
+    // More items than the concurrency (8), so the pool runs full and the last ones wait for a free place. Each label is counted in the
+    // events of the stream tests (syncCountHelper): kept small
+    const values = Array.from({ length: 10 }, (_, i) => `concurrent-label-${i}`);
+    const files: Record<string, string> = { 'metadata.json': metadataFile() };
+    values.forEach((value) => {
+      files[`taxonomy/labels/${getLabelStandardId(value)}.json`] = itemFile('taxonomy.labels', getLabelStandardId(value), { value, color: '#336699' });
+    });
+    try {
+      const first = await importData(await upload(files), [{ type: 'labels' }]);
+      expect(first.results.map(({ key }: { key: string }) => key).sort()).toEqual(values.map((value) => getLabelStandardId(value)).sort());
+      expect(first.results.every(({ status }: { status: string }) => status === 'CREATED')).toBe(true);
+      await searchEngine.elRefreshIndices([READ_INDEX_STIX_META_OBJECTS]);
+      const written = (await labelsOfTheTest()).filter(({ value }) => values.includes(value));
+      expect(written).toHaveLength(values.length);
+      expect(new Set(written.map(({ value }) => value)).size).toBe(values.length);
+      // The same bundle again: nothing new is created
+      const second = await importData(await upload(files), [{ type: 'labels' }]);
+      expect(second.results.some(({ status }: { status: string }) => status === 'CREATED')).toBe(false);
+      await searchEngine.elRefreshIndices([READ_INDEX_STIX_META_OBJECTS]);
+      expect((await labelsOfTheTest()).filter(({ value }) => values.includes(value))).toHaveLength(values.length);
+    } finally {
+      const created = (await labelsOfTheTest()).filter(({ value }) => values.includes(value));
+      for (let i = 0; i < created.length; i += 1) {
+        await labelDelete(testContext, ADMIN_USER, created[i].id);
+      }
+    }
+  });
+
   it('skips the writes of a run that no longer owns the session', async () => {
     const fileId = await upload(validBundleFiles());
     await importData(fileId, [{ type: 'messages' }]);
-    const stale = await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, '2020-01-01T00:00:00.000Z', 'ITEM_PROCESSED', { result: { type: 'messages', key: 'x', status: 'CREATED', reason: null } });
+    const stale = await applyConfigPresetImportRunEvent(testContext, ADMIN_USER, '2020-01-01T00:00:00.000Z', 'ITEM_PROCESSED', { results: [{ type: 'messages', key: 'x', status: 'CREATED', reason: null }] });
     expect(stale).toBe(false);
     expect((await queryAsAdminWithSuccess({ query: SESSION_QUERY })).data?.configPresetImportSession.results).toHaveLength(1);
   });

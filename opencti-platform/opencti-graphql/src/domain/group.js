@@ -101,6 +101,9 @@ export const batchMarkingsForGroups = async (context, user, groups) => {
   });
 };
 
+// Optional attribute never backfilled: groups created before it was introduced don't have it
+export const groupAutoIntegrationAssignation = (group) => group.auto_integration_assignation ?? [];
+
 export const groupNotShareableMarkingTypes = (group) => group.max_shareable_markings?.filter(({ value }) => value === 'none')
   .map(({ type }) => type) ?? [];
 

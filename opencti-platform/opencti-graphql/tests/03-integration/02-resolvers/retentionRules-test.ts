@@ -546,6 +546,25 @@ describe('RetentionRules module – integration tests', () => {
       expect(count).toBeGreaterThanOrEqual(0);
     });
 
+    it('should return a count for draft scope', async () => {
+      const input: RetentionRuleAddInput = {
+        name: 'check draft',
+        filters: jsonEmptyFilters,
+        max_retention: 3650,
+        retention_unit: RetentionUnit.Days,
+        scope: RetentionRuleScope.Draft,
+      };
+
+      const response = await queryAsAdminWithSuccess({
+        query: CHECK_RETENTION_RULE,
+        variables: { input },
+      });
+
+      const count = response.data?.retentionRuleCheck;
+      expect(typeof count).toBe('number');
+      expect(count).toBeGreaterThanOrEqual(0);
+    });
+
     it('should return a number for activity scope with a short retention window', async () => {
       const input: RetentionRuleAddInput = {
         name: 'check activity short window',

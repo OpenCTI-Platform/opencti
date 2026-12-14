@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import type { GraphQLError } from 'graphql';
+import { HeaderMap } from '@apollo/server';
+import { ForbiddenAccess } from '../../../src/config/errors';
 
 vi.mock('../../../src/graphql/schema', () => ({
   default: vi.fn(),
@@ -34,18 +36,27 @@ interface GraphqlSecurityConfig {
   playgroundEnabled?: boolean;
   introspectionDisabled?: boolean;
   secureByDefault?: boolean;
+  csrfPrevention?: boolean;
   config?: Record<string, boolean>;
 }
 
 // The GraphQL protections are read once, when the module is loaded:
 // reload it with the given resolved configuration.
-const loadGraphql = async ({ armorDisabled = false, playgroundEnabled = false, introspectionDisabled = true, secureByDefault = false, config = {} }: GraphqlSecurityConfig) => {
+const loadGraphql = async ({
+  armorDisabled = false,
+  playgroundEnabled = false,
+  introspectionDisabled = true,
+  secureByDefault = false,
+  csrfPrevention = false,
+  config = {},
+}: GraphqlSecurityConfig) => {
   vi.resetModules();
   vi.doMock('../../../src/config/conf', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/config/conf')>();
     return {
       ...actual,
       GRAPHQL_ARMOR_DISABLED: armorDisabled,
+      GRAPHQL_CSRF_PREVENTION_ENABLED: csrfPrevention,
       GRAPHQL_SECURE_BY_DEFAULT: secureByDefault,
       PLAYGROUND_ENABLED: playgroundEnabled,
       PLAYGROUND_INTROSPECTION_DISABLED: introspectionDisabled,
@@ -71,13 +82,13 @@ const execute = async (apolloServer: Awaited<ReturnType<typeof loadApolloServer>
   return response.body.singleResult;
 };
 
-// Options of the WebSocket server, with a context resolving the given user, or rejecting when there is none
+// Options of the WebSocket server, with a context resolving the given user, or refusing like the HTTP server when there is none
 const loadSubscriptionServer = async (graphqlConfig: GraphqlSecurityConfig, user: unknown = { id: 'user' }) => {
   const { default: createApolloServer, createSubscriptionServerOptions } = await loadGraphql(graphqlConfig);
   const { protection } = createApolloServer(schema);
   const context = vi.fn(async () => {
     if (!user) {
-      throw new Error('User must be authenticated');
+      throw ForbiddenAccess('User must be authenticated');
     }
     return { user };
   });
@@ -92,6 +103,26 @@ const subscribe = async (options: Awaited<ReturnType<typeof loadSubscriptionServ
   }
   return { execArgs: result };
 };
+
+// A POST request as the express integration hands it to Apollo, after graphql-upload has parsed a multipart body.
+// It does not go through the express middlewares (graphql-upload, cors): GET is refused by them before Apollo.
+const executeHttp = async (apolloServer: Awaited<ReturnType<typeof loadApolloServer>>, headers: Record<string, string>) => {
+  const response = await apolloServer.executeHTTPGraphQLRequest({
+    httpGraphQLRequest: {
+      method: 'POST',
+      headers: new HeaderMap(Object.entries(headers)),
+      search: '',
+      body: { query: '{ node { name } }', variables: {} },
+    },
+    context: async () => ({ user: { id: 'user' } }),
+  });
+  await apolloServer.stop();
+  const body = response.body.kind === 'complete' ? response.body.string : '';
+  return { status: response.status ?? 200, body };
+};
+
+const MULTIPART = { 'content-type': 'multipart/form-data; boundary=opencti' };
+const CSRF_ERROR = 'This operation has been blocked as a potential Cross-Site Request Forgery (CSRF).';
 
 const deepQuery = (depth: number) => `{ node { ${'parent { '.repeat(depth)}name${' }'.repeat(depth)} } }`;
 const directivesQuery = (count: number) => `{ node { ${'name @include(if: true) '.repeat(count)}} }`;
@@ -193,19 +224,34 @@ describe('GraphQL security', () => {
 
   describe('introspection', () => {
     it.each([
-      ['__schema', '{ __schema { queryType { name } } }'],
-      ['__type', '{ __type(name: "Node") { fields { name } } }'],
-      ['__type in a fragment', '{ ...Introspection } fragment Introspection on Query { __type(name: "Node") { name } }'],
-    ])('should reject %s when introspection is disabled', async (_, query) => {
-      const apolloServer = await loadApolloServer({ playgroundEnabled: true, introspectionDisabled: true });
+      ['__schema', '{ __schema { queryType { name } } }', false],
+      ['__schema in a fragment', '{ ...Introspection } fragment Introspection on Query { __schema { queryType { name } } }', false],
+      ['__schema after __type', '{ __type(name: "Node") { name } __schema { queryType { name } } }', false],
+      ['__type when secure by default', '{ __type(name: "Node") { fields { name } } }', true],
+      ['__type in a fragment when secure by default', '{ ...Introspection } fragment Introspection on Query { __type(name: "Node") { name } }', true],
+    ])('should reject %s when introspection is disabled', async (_, query, secureByDefault) => {
+      const apolloServer = await loadApolloServer({ playgroundEnabled: true, introspectionDisabled: true, secureByDefault });
       const result = await execute(apolloServer, query);
       expect(result.errors?.[0].message).toEqual('GraphQL introspection not authorized!');
     });
 
-    it('should reject __type when the playground is disabled', async () => {
-      const apolloServer = await loadApolloServer({ playgroundEnabled: false, introspectionDisabled: false });
+    it('should reject __type when the playground is disabled and secure by default', async () => {
+      const apolloServer = await loadApolloServer({ playgroundEnabled: false, introspectionDisabled: false, secureByDefault: true });
       const result = await execute(apolloServer, '{ __type(name: "Node") { name } }');
       expect(result.errors?.[0].message).toEqual('GraphQL introspection not authorized!');
+    });
+
+    it('should accept __type from an authenticated user when introspection is disabled and not secure by default', async () => {
+      const apolloServer = await loadApolloServer({ playgroundEnabled: false, introspectionDisabled: true, secureByDefault: false });
+      const result = await execute(apolloServer, '{ __type(name: "Node") { fields { name } } }');
+      expect(result.errors).toBeUndefined();
+      expect(result.data).toEqual({ __type: { fields: [{ name: 'name' }, { name: 'parent' }] } });
+    });
+
+    it('should require an authenticated user for __type when not secure by default', async () => {
+      const apolloServer = await loadApolloServer({ playgroundEnabled: false, introspectionDisabled: true, secureByDefault: false });
+      const result = await execute(apolloServer, '{ __type(name: "Node") { name } }', undefined, null);
+      expect(result.errors?.[0].extensions?.code).toEqual('AUTH_REQUIRED');
     });
 
     it('should accept __type when introspection is enabled', async () => {
@@ -232,8 +278,26 @@ describe('GraphQL security', () => {
   describe('websocket', () => {
     it('should authenticate before validating the operation', async () => {
       const { options, context } = await loadSubscriptionServer({ armorDisabled: true }, null);
-      await expect(subscribe(options, '{ nod { name } }')).rejects.toThrow('User must be authenticated');
+      const { errors } = await subscribe(options, '{ nod { name } }');
+      expect(errors).toEqual([expect.objectContaining({ message: 'User must be authenticated', extensions: expect.objectContaining({ code: 'FORBIDDEN_ACCESS' }) })]);
       expect(context).toHaveBeenCalledOnce();
+    });
+
+    it('should answer the refusal of an unauthenticated client instead of failing', async () => {
+      const { options } = await loadSubscriptionServer({ secureByDefault: true }, null);
+      const { errors, execArgs } = await subscribe(options, 'subscription Watch { node { name } }', 'Watch');
+      expect(execArgs).toBeUndefined();
+      expect(errors?.[0]).toMatchObject({ message: 'User must be authenticated', extensions: { code: 'FORBIDDEN_ACCESS' } });
+    });
+
+    it('should keep any other failure of the context as an internal error', async () => {
+      const { default: createApolloServer, createSubscriptionServerOptions } = await loadGraphql({});
+      const { protection } = createApolloServer(schema);
+      const context = async () => {
+        throw new Error('connect ECONNREFUSED 10.0.0.13:6379');
+      };
+      const options = createSubscriptionServerOptions({ schema, protection, context });
+      await expect(subscribe(options, 'subscription Watch { node { name } }', 'Watch')).rejects.toThrow('ECONNREFUSED');
     });
 
     it('should return the execution arguments of a valid subscription with its context', async () => {
@@ -274,8 +338,21 @@ describe('GraphQL security', () => {
 
     it('should reject introspection when disabled', async () => {
       const { options } = await loadSubscriptionServer({ playgroundEnabled: true, introspectionDisabled: true });
+      const { errors } = await subscribe(options, '{ __schema { queryType { name } } }');
+      expect(errors?.[0].message).toEqual('GraphQL introspection not authorized!');
+    });
+
+    it('should reject __type when introspection is disabled and secure by default', async () => {
+      const { options } = await loadSubscriptionServer({ playgroundEnabled: true, introspectionDisabled: true, secureByDefault: true });
       const { errors } = await subscribe(options, '{ __type(name: "Node") { name } }');
       expect(errors?.[0].message).toEqual('GraphQL introspection not authorized!');
+    });
+
+    it('should accept __type when introspection is disabled and not secure by default', async () => {
+      const { options } = await loadSubscriptionServer({ playgroundEnabled: true, introspectionDisabled: true, secureByDefault: false });
+      const { execArgs, errors } = await subscribe(options, '{ __type(name: "Node") { name } }');
+      expect(errors).toBeUndefined();
+      expect(execArgs).toMatchObject({ contextValue: { user: { id: 'user' } } });
     });
 
     it('should reject queries and mutations when secure by default', async () => {
@@ -289,6 +366,53 @@ describe('GraphQL security', () => {
       const { execArgs, errors } = await subscribe(options, '{ node { name } }');
       expect(errors).toBeUndefined();
       expect(execArgs).toMatchObject({ contextValue: { user: { id: 'user' } } });
+    });
+  });
+  describe('CSRF prevention', () => {
+    it('should accept a multipart request without a preflight header when disabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: false });
+      const { status, body } = await executeHttp(apolloServer, MULTIPART);
+      expect(status).toBe(200);
+      expect(body).toContain('"name":"node"');
+    });
+
+    it('should reject a multipart request without a preflight header when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status, body } = await executeHttp(apolloServer, MULTIPART);
+      expect(status).toBe(400);
+      expect(body).toContain(CSRF_ERROR);
+    });
+
+    it('should accept a multipart request with apollo-require-preflight when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status } = await executeHttp(apolloServer, { ...MULTIPART, 'apollo-require-preflight': 'true' });
+      expect(status).toBe(200);
+    });
+
+    it('should accept a multipart request with x-apollo-operation-name when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status } = await executeHttp(apolloServer, { ...MULTIPART, 'x-apollo-operation-name': 'Upload' });
+      expect(status).toBe(200);
+    });
+
+    it('should accept a JSON request without a preflight header when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status } = await executeHttp(apolloServer, { 'content-type': 'application/json' });
+      expect(status).toBe(200);
+    });
+
+    it('should reject a text/plain request without a preflight header when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status, body } = await executeHttp(apolloServer, { 'content-type': 'text/plain' });
+      expect(status).toBe(400);
+      expect(body).toContain(CSRF_ERROR);
+    });
+
+    it('should reject a request without a content-type nor a preflight header when enabled', async () => {
+      const apolloServer = await loadApolloServer({ csrfPrevention: true });
+      const { status, body } = await executeHttp(apolloServer, {});
+      expect(status).toBe(400);
+      expect(body).toContain(CSRF_ERROR);
     });
   });
 });

@@ -12,8 +12,6 @@ import type { ObjectToParse } from '../../../../../components/graph/utils/useGra
 const intl = createIntl({ locale: 'en', messages: en });
 const t = (s: string, options?: { values?: Record<string, string | number> }) => intl.formatMessage({ id: s }, options?.values);
 
-const NEUTRAL = 'var(--border-elevation-default)';
-
 const entities = (count: number, prefix = 'e'): LinkedEntity[] => (
   Array.from({ length: count }, (_, i) => ({ id: `${prefix}${i}`, name: `${prefix}${String(i).padStart(2, '0')}`, entity_type: 'Malware' }))
 );
@@ -73,22 +71,6 @@ describe('buildCellDecorations', () => {
   it('borders an unscored parent even when the parent itself is not in the investigation', () => {
     const decoration = build({ investigationIds: new Set(['ap-1074-001', 'ap-1074-004']) }).get('ap-1074');
     expect(decoration?.border).toBe(heatBorder(4));
-  });
-
-  it('gives a present, unscored technique the neutral outline and no fill', () => {
-    const decoration = build().get('ap-1110');
-    expect(decoration?.fill).toBe('transparent');
-    expect(decoration?.border).toBe(NEUTRAL);
-    expect(decoration?.linkedEntities).toEqual([]);
-  });
-
-  it('gives a present, unscored sub-technique the neutral outline', () => {
-    const decoration = build({
-      usage: toMap([usageOf('ap-1074-001', entities(5, 'a'))]),
-      investigationIds: new Set(['ap-1074-001', 'ap-1074-004']),
-    }).get('ap-1074-004');
-    expect(decoration?.fill).toBe('transparent');
-    expect(decoration?.border).toBe(NEUTRAL);
   });
 
   it('gives a technique absent from the investigation no entry', () => {

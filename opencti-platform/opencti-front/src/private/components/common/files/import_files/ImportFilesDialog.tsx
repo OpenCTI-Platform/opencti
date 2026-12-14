@@ -172,7 +172,7 @@ const ImportFiles = ({ open, handleClose }: ImportFilesDialogProps) => {
     bulkCommit,
     bulkCount,
     bulkCurrentCount,
-    BulkResult,
+    bulkResultProps,
   } = useBulkCommit<ImportFilesDialogGlobalMutation | ImportFilesDialogEntityMutation>({
     commit: (args) => (
       entityId
@@ -502,7 +502,7 @@ const ImportFiles = ({ open, handleClose }: ImportFilesDialogProps) => {
           currentCount={bulkCurrentCount}
           totalCount={bulkCount}
           uploadedFiles={uploadedFiles}
-          BulkResult={BulkResult}
+          bulkResultProps={bulkResultProps}
         />
       )}
 

@@ -98,6 +98,12 @@ const createChildStixPattern = async (context, user, observableType, observableV
     return null;
   }
 };
+// The python checker answers { data: boolean, reason?: string }: reason is the validator's
+// exception (class and message) when data is false.
+const toIndicatorSyntaxCheck = (result) => {
+  const reason = result.data === false && isNotEmptyField(result.reason) ? result.reason : undefined;
+  return { valid: result.data, reason };
+};
 const checkChildIndicatorSyntax = async (context, user, patternType, indicatorValue) => {
   try {
     const result = await execChildPython(
@@ -107,10 +113,10 @@ const checkChildIndicatorSyntax = async (context, user, patternType, indicatorVa
       'check_indicator.py',
       [patternType, indicatorValue],
     );
-    return result.data;
+    return toIndicatorSyntaxCheck(result);
   } catch (err) {
     logApp.warn('[BRIDGE] checkChildIndicatorSyntax', { cause: err });
-    return null;
+    return { valid: null, reason: undefined };
   }
 };
 const checkChildPythonAvailability = async (context, user) => {
@@ -127,11 +133,11 @@ const execNativePythonSync = (script, ...args) => {
   }
   throw UnknownError('[BRIDGE] execNativePython error', result);
 };
-const execNativePython = async (context, user, script, ...args) => {
+const execNativePythonResult = async (context, user, script, ...args) => {
   const execNativePythonFn = async () => {
     const result = py.callSync(script.py, script.fn, ...args);
     if (result.status === 'success') {
-      return result.data;
+      return result;
     }
     throw UnknownError('[BRIDGE] execNativePython error', result);
   };
@@ -141,6 +147,10 @@ const execNativePython = async (context, user, script, ...args) => {
     [SEMATTRS_DB_NAME]: 'python_runtime_engine',
   }, execNativePythonFn);
 };
+const execNativePython = async (context, user, script, ...args) => {
+  const result = await execNativePythonResult(context, user, script, ...args);
+  return result.data;
+};
 const createNativeStixPattern = async (context, user, observableType, observableValue) => {
   return execNativePython(context, user, CREATE_PATTERN_SCRIPT, observableType, observableValue).catch((err) => {
     logApp.warn('[BRIDGE] createNativeStixPattern', { cause: err });
@@ -148,10 +158,12 @@ const createNativeStixPattern = async (context, user, observableType, observable
   });
 };
 const checkNativeIndicatorSyntax = async (context, user, patternType, indicatorValue) => {
-  return execNativePython(context, user, CHECK_INDICATOR_SCRIPT, patternType, indicatorValue).catch((err) => {
-    logApp.warn('[BRIDGE] checkNativeIndicatorSyntax', { cause: err });
-    return null;
-  });
+  return execNativePythonResult(context, user, CHECK_INDICATOR_SCRIPT, patternType, indicatorValue)
+    .then((result) => toIndicatorSyntaxCheck(result))
+    .catch((err) => {
+      logApp.warn('[BRIDGE] checkNativeIndicatorSyntax', { cause: err });
+      return { valid: null, reason: undefined };
+    });
 };
 const checkNativePythonAvailability = async (context, user) => {
   return createStixPattern(context, user, 'Text', 'test');
@@ -168,9 +180,11 @@ export const createStixPattern = async (context, user, observableType, observabl
     : createChildStixPattern(context, user, observableType, observableValue));
   return cleanupIndicatorPattern(STIX_PATTERN_TYPE, stixPattern);
 };
+// Answers { valid, reason? }: valid is true, false (reason names the validator's error)
+// or null when the python runtime could not answer.
 export const checkIndicatorSyntax = async (context, user, patternType, indicatorValue) => {
   if (!SUPPORTED_CHECKED_PATTERN_TYPES.includes(patternType)) {
-    return true;
+    return { valid: true, reason: undefined };
   }
   if (USE_NATIVE_EXEC) {
     return checkNativeIndicatorSyntax(context, user, patternType, indicatorValue);

@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import {
+  formatAttackPatternLabel,
   getInvestigationAttackPatterns,
+  getHiddenByFilters,
   getKillChainTechniqueIds,
   getUnplacedAttackPatterns,
-  hasActiveGraphFilters,
   MatrixPhase,
   pickDefaultKillChain,
 } from './investigationMatrixUtils';
 import { ObjectToParse } from '../../../../../components/graph/utils/useGraphParser';
-import { GraphState } from '../../../../../components/graph/graph.types';
+import type { TechniqueUsage } from './matrixTypes';
 
 const object = (id: string, entity_type: string, name?: string) => (
   { id, entity_type, name, parent_types: [] } as unknown as ObjectToParse
@@ -30,13 +31,6 @@ const phase = (kill_chain_name: string, attackPatterns: { id: string; subs?: str
   })),
 }) as unknown as MatrixPhase;
 
-const DEFAULT_GRAPH_STATE = {
-  disabledEntityTypes: [],
-  disabledCreators: [],
-  disabledMarkings: [],
-  selectedTimeRangeInterval: undefined,
-} as unknown as GraphState;
-
 describe('getInvestigationAttackPatterns', () => {
   it('keeps only attack patterns, with their main representative as name', () => {
     const result = getInvestigationAttackPatterns([
@@ -45,6 +39,23 @@ describe('getInvestigationAttackPatterns', () => {
       object('rel-1', 'uses'),
     ]);
     expect(result).toEqual([{ id: 'ap-1', name: 'Alpha' }]);
+  });
+
+  it('keeps the T-code of an attack pattern', () => {
+    const result = getInvestigationAttackPatterns([
+      { ...object('ap-2', 'Attack-Pattern', 'Phishing'), x_mitre_id: 'T1566' } as ObjectToParse,
+    ]);
+    expect(result).toEqual([{ id: 'ap-2', name: 'Phishing', x_mitre_id: 'T1566' }]);
+  });
+});
+
+describe('formatAttackPatternLabel', () => {
+  it('labels an attack pattern with its T-code and name', () => {
+    expect(formatAttackPatternLabel({ id: 'a', name: 'Phishing', x_mitre_id: 'T1566' })).toBe('T1566 - Phishing');
+  });
+
+  it('labels an attack pattern without T-code by its name', () => {
+    expect(formatAttackPatternLabel({ id: 'a', name: 'Custom' })).toBe('Custom');
   });
 });
 
@@ -80,18 +91,29 @@ describe('getUnplacedAttackPatterns', () => {
   });
 });
 
-describe('hasActiveGraphFilters', () => {
-  it('is false for the default state', () => {
-    expect(hasActiveGraphFilters(DEFAULT_GRAPH_STATE)).toBe(false);
+describe('getHiddenByFilters', () => {
+  const usage = (scores: Record<string, number>) => new Map<string, TechniqueUsage>(
+    Object.entries(scores).map(([attackPatternId, score]) => [attackPatternId, { attackPatternId, score, linkedEntities: [] }]),
+  );
+  const linked = { id: 'ap-linked', name: 'Linked' };
+  const kept = { id: 'ap-kept', name: 'Kept' };
+  const unlinked = { id: 'ap-unlinked', name: 'Unlinked' };
+
+  it('counts an attack pattern whose links all went with the filters', () => {
+    expect(getHiddenByFilters([linked, kept], usage({ 'ap-linked': 2, 'ap-kept': 1 }), usage({ 'ap-kept': 1 }))).toEqual([linked]);
   });
 
-  it.each([
-    ['disabled entity types', { disabledEntityTypes: ['Report'] }],
-    ['disabled creators', { disabledCreators: ['creator-1'] }],
-    ['disabled markings', { disabledMarkings: ['marking-1'] }],
-    ['disabled relationship types', { disabledRelationshipTypes: ['uses'] }],
-    ['a selected time range', { selectedTimeRangeInterval: [new Date(0), new Date(1)] }],
-  ])('is true with %s', (_label, filter) => {
-    expect(hasActiveGraphFilters({ ...DEFAULT_GRAPH_STATE, ...filter } as GraphState)).toBe(true);
+  it('never counts an attack pattern with no link before the filters', () => {
+    expect(getHiddenByFilters([unlinked, kept], usage({ 'ap-kept': 1 }), usage({ 'ap-kept': 1 }))).toEqual([]);
+  });
+
+  it('counts an attack pattern below the frequency, dropped from the usage after the filters', () => {
+    const before = usage({ 'ap-linked': 1, 'ap-kept': 3 });
+    expect(getHiddenByFilters([linked, kept, unlinked], before, usage({ 'ap-kept': 3 }))).toEqual([linked]);
+  });
+
+  it('hides nothing when the filters keep every link', () => {
+    const before = usage({ 'ap-linked': 2 });
+    expect(getHiddenByFilters([linked, unlinked], before, before)).toEqual([]);
   });
 });

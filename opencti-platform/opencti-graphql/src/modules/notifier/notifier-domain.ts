@@ -1,6 +1,6 @@
 import Ajv from 'ajv';
 import { BUS_TOPICS } from '../../config/conf';
-import { UnsupportedError } from '../../config/errors';
+import { UnsupportedError, ValidationError } from '../../config/errors';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../../database/cache';
 import { createEntity, deleteElementById, updateAttribute } from '../../database/middleware';
 import { internalFindByIds, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
@@ -8,7 +8,7 @@ import { notify } from '../../database/redis';
 import { isEmptyField } from '../../database/utils';
 import type { EditInput, NotifierAddInput, NotifierConnector, NotifierTestInput, QueryNotifiersArgs } from '../../generated/graphql';
 import { publishUserAction } from '../../listener/UserActionListener';
-import { internalProcessNotification } from '../../manager/publisherManager';
+import { internalProcessNotification, normalizeWebhookHeaderName, normalizeWebhookHeaders } from '../../manager/publisherManager';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '../../schema/internalObject';
 import type { BasicStoreSettings } from '../../types/settings';
 import type { AuthContext, AuthUser } from '../../types/user';
@@ -32,6 +32,20 @@ import { authorizedMembers } from '../../schema/attribute-definition';
 
 const ajv = new Ajv();
 
+// What the HTTP client accepts, checked once normalized so a header copied from a curl command is accepted.
+// The notifier form does not validate the schema (see NotifierValidator.js), so these checks live here.
+const WEBHOOK_HEADER_NAME_REGEX = /^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/;
+const WEBHOOK_HEADER_VALUE_REGEX = /^[\t\x20-\x7e\x80-\xff]*$/;
+
+const validateWebhookHeaders = (headers: NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE['headers'] | undefined) => {
+  (headers ?? []).forEach((header) => {
+    const name = normalizeWebhookHeaderName(header.attribute);
+    if (!WEBHOOK_HEADER_NAME_REGEX.test(name) || !WEBHOOK_HEADER_VALUE_REGEX.test(header.value.trim())) {
+      throw ValidationError(`Invalid webhook header ${JSON.stringify(name)}`, 'notifier_configuration');
+    }
+  });
+};
+
 const validateNotifier = (notifier: { notifier_connector_id: string; notifier_configuration: string }) => {
   const notifierConnector = BUILTIN_NOTIFIERS_CONNECTORS[notifier.notifier_connector_id];
   if (isEmptyField(notifierConnector) || isEmptyField(notifierConnector.connector_schema)) {
@@ -50,12 +64,31 @@ const validateNotifier = (notifier: { notifier_connector_id: string; notifier_co
   if (notifier.notifier_connector_id === NOTIFIER_CONNECTOR_WEBHOOK) {
     const webhookConfiguration = parsedConfiguration as NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE;
     verifyUri(webhookConfiguration.url);
+    validateWebhookHeaders(webhookConfiguration.headers);
   }
+};
+
+// Store the webhook headers as they will be sent, validateNotifier accepts the forms they are normalized from
+const normalizeNotifierConfiguration = (notifier: { notifier_connector_id: string; notifier_configuration: string }) => {
+  if (notifier.notifier_connector_id !== NOTIFIER_CONNECTOR_WEBHOOK) {
+    return notifier.notifier_configuration;
+  }
+  const webhookConfiguration = JSON.parse(notifier.notifier_configuration) as NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE;
+  if (!webhookConfiguration.headers) {
+    return notifier.notifier_configuration;
+  }
+  return JSON.stringify({ ...webhookConfiguration, headers: normalizeWebhookHeaders(webhookConfiguration.headers) });
 };
 
 export const addNotifier = async (context: AuthContext, user: AuthUser, notifier: NotifierAddInput): Promise<BasicStoreEntityNotifier> => {
   validateNotifier(notifier);
-  const notifierToCreate = { ...notifier, created: now(), updated: now(), authorized_authorities: ['SETTINGS_SETCUSTOMIZATION'] };
+  const notifierToCreate = {
+    ...notifier,
+    notifier_configuration: normalizeNotifierConfiguration(notifier),
+    created: now(),
+    updated: now(),
+    authorized_authorities: ['SETTINGS_SETCUSTOMIZATION'],
+  };
   const created = await createEntity(context, user, notifierToCreate, ENTITY_TYPE_NOTIFIER);
   await publishUserAction({
     user,
@@ -83,6 +116,9 @@ export const notifierEdit = async (context: AuthContext, user: AuthUser, notifie
     const item: { key: string; value: any } = { key, value };
     if (key === authorizedMembers.name) {
       item.value = (value ?? []).map((id) => ({ id, access_right: MEMBER_ACCESS_RIGHT_VIEW }));
+    }
+    if (key === 'notifier_configuration') {
+      item.value = [normalizeNotifierConfiguration(fieldsToValidate)];
     }
     return item;
   });

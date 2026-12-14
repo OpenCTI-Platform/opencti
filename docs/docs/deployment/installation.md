@@ -6,6 +6,8 @@ All components of OpenCTI are shipped both as [Docker images](https://hub.docker
 
     For production deployment, we recommend to deploy all components in containers, including dependencies, using native cloud services or orchestration systems such as [Kubernetes](https://kubernetes.io).
 
+    We also strongly recommend to configure ElasticSearch / OpenSearch with at least one replica per index, to avoid potential data loss in case of a node failure.
+
     To have more details about deploying OpenCTI and its dependencies in cluster mode, please read the [dedicated section](advanced/clustering.md).
 
 <div class="grid cards" markdown>
@@ -29,7 +31,7 @@ All components of OpenCTI are shipped both as [Docker images](https://hub.docker
     [:octicons-arrow-right-24:{ .middle } Explore](#manual-installation)
 </div>
 
-!!! tip "Docker deployment of the full XTM suite (OpenCTI - OpenAEV - OpenGRC)"
+!!! tip "Docker deployment of the full XTM suite (OpenCTI - OpenAEV - OpenCRQ)"
 
     If you're looking for information about the deployment of the full eXtended Threat Management (XTM) suite using Docker, please refer [to this repository and documentation](https://github.com/FiligranHQ/xtm-docker).
 

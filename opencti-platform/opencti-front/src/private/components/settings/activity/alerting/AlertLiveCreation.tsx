@@ -1,6 +1,5 @@
 import Button from '@common/button/Button';
 import Dialog from '@common/dialog/Dialog';
-import Box from '@mui/material/Box';
 import DialogActions from '@mui/material/DialogActions';
 import { Field, Form, Formik } from 'formik';
 import { FormikConfig, FormikHelpers } from 'formik/dist/types';
@@ -9,7 +8,7 @@ import { graphql } from 'react-relay';
 import * as Yup from 'yup';
 import FormButtonContainer from '../../../../../components/common/form/FormButtonContainer';
 import MarkdownField from '../../../../../components/fields/markdownField/MarkdownField';
-import FilterIconButton from '../../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../../components/filters/FiltersWithIconButton';
 import { useFormatter } from '../../../../../components/i18n';
 import TextField from '../../../../../components/TextField';
 import { handleErrorInForm } from '../../../../../relay/environment';
@@ -21,11 +20,9 @@ import { insertNode } from '../../../../../utils/store';
 import Drawer from '../../../common/drawer/Drawer';
 import NotifierField from '../../../common/form/NotifierField';
 import ObjectMembersField from '../../../common/form/ObjectMembersField';
-import Filters from '../../../common/lists/Filters';
 import { ACTIVITY_FILTER_KEYS } from './activityFilterKeys';
 import { TriggersLinesPaginationQuery$variables } from '../../../profile/triggers/__generated__/TriggersLinesPaginationQuery.graphql';
 import { AlertLiveCreationActivityMutation, AlertLiveCreationActivityMutation$data } from './__generated__/AlertLiveCreationActivityMutation.graphql';
-import { useTheme } from '@mui/material/styles';
 
 export const triggerLiveActivityCreationMutation = graphql`
     mutation AlertLiveCreationActivityMutation($input: TriggerActivityLiveAddInput!) {
@@ -69,7 +66,6 @@ const TriggerActivityLiveCreation: FunctionComponent<TriggerLiveCreationProps> =
   creationCallback,
 }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
   const [filters, helpers] = useFiltersState();
   const onReset = () => {
     handleClose?.();
@@ -128,24 +124,15 @@ const TriggerActivityLiveCreation: FunctionComponent<TriggerLiveCreationProps> =
           multiple={true}
           name="recipients"
         />
-        <span>
-          <Box
-            sx={{
-              marginTop: '20px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: theme.spacing(1),
-              marginBottom: theme.spacing(1),
-            }}
-          >
-            <Filters
-              availableFilterKeys={ACTIVITY_FILTER_KEYS}
-              helpers={helpers}
-              searchContext={{ entityTypes: ['History'] }}
-            />
-          </Box>
-          <div className="clearfix" />
-        </span>
+        <FiltersWithIconButton
+          filters={filters}
+          helpers={helpers}
+          availableFilterKeys={ACTIVITY_FILTER_KEYS}
+          redirection
+          searchContext={{ entityTypes: ['History'] }}
+          entityTypes={['History']}
+          sx={{ marginTop: '20px' }}
+        />
       </>
     );
   };
@@ -170,13 +157,6 @@ const TriggerActivityLiveCreation: FunctionComponent<TriggerLiveCreationProps> =
       />
       <NotifierField name="notifiers" onChange={setFieldValue} />
       {renderActivityTrigger(values, setFieldValue)}
-      <FilterIconButton
-        filters={filters}
-        redirection
-        helpers={helpers}
-        entityTypes={['History']}
-        availableFilterKeys={ACTIVITY_FILTER_KEYS}
-      />
     </React.Fragment>
   );
 

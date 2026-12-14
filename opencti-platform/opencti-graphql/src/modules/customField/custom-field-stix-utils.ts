@@ -90,8 +90,7 @@ export const buildCustomFieldStixFilterTester = (customFieldDefinition: BasicSto
       case 'boolean':
         return testBooleanFilter(filter, customFieldStixValue, changeContext);
       case 'date':
-        // TODO date testing is deprecated and needs to be updated to work properly
-        return testDateFilter(filter, customFieldStixValue);
+        return testDateFilter(filter, customFieldStixValue, changeContext);
       default:
         throw new Error(`Unsupported custom field type: ${customFieldDefinition.field_type}`);
     }

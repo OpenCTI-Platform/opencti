@@ -28,6 +28,7 @@ import AuditLines, { AuditLinesQuery } from './AuditLines';
 import { AuditLine_node$data } from './__generated__/AuditLine_node.graphql';
 import { AuditLineDummy } from './AuditLine';
 import useAuth from '../../../../../utils/hooks/useAuth';
+import useHistoryFormatting from '../../../../../utils/hooks/useHistoryFormatting';
 import { useFormatter } from '../../../../../components/i18n';
 import { emptyFilterGroup } from '../../../../../utils/filters/filtersUtils';
 import { fetchQuery } from '../../../../../relay/environment';
@@ -51,6 +52,11 @@ export const AuditCSVQuery = graphql`
     $orderBy: LogsOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
+    $tz: String
+    $locale: String
+    $unit_system: String
+    $date_format: DateFormat
+    $time_format: TimeFormat
   ) {
     audits(
       search: $search
@@ -74,7 +80,7 @@ export const AuditCSVQuery = graphql`
             name
           }
           user_metadata
-          context_data {
+          context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
             entity_id
             entity_type
             entity_name
@@ -205,6 +211,8 @@ const Audit = () => {
     },
   );
   const { numberOfElements, filters, searchTerm, sortBy, orderAsc, types } = viewStorage;
+  // The messages are written in the user's time zone, language and unit system, which are not stored with the view.
+  const queryPaginationOptions = { ...paginationOptions, ...useHistoryFormatting() };
   const { selectedElements, deSelectedElements, selectAll, onToggleEntity } = useEntityToggle<AuditLine_node$data>(LOCAL_STORAGE_KEY);
   const dataColumns = {
     timestamp: {
@@ -235,7 +243,7 @@ const Audit = () => {
   };
   const queryRef = useQueryLoading<AuditLinesPaginationQuery>(
     AuditLinesQuery,
-    paginationOptions,
+    queryPaginationOptions,
   );
   useEffect(() => {
     if (!loading && hasPageRendered.current) {
@@ -245,7 +253,7 @@ const Audit = () => {
   }, [loading]);
   const handleExportCsv = async () => {
     setLoading(true);
-    await fetchQuery(AuditCSVQuery, { ...paginationOptions, first: 5000 })
+    await fetchQuery(AuditCSVQuery, { ...queryPaginationOptions, first: 5000 })
       .toPromise()
       .then((result) => {
         // eslint-disable-next-line @typescript-eslint/ban-ts-comment
@@ -329,7 +337,7 @@ const Audit = () => {
           >
             <AuditLines
               queryRef={queryRef}
-              paginationOptions={paginationOptions}
+              paginationOptions={queryPaginationOptions}
               dataColumns={dataColumns}
               onLabelClick={storageHelpers.handleAddFilter}
               selectedElements={selectedElements}

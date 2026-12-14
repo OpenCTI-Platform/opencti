@@ -8,9 +8,7 @@ import Button from '@common/button/Button';
 import { graphql } from 'react-relay';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
 import useFiltersState from 'src/utils/filters/useFiltersState';
-import Filters from '@components/common/lists/Filters';
-import FilterIconButton from 'src/components/FilterIconButton';
-import Box from '@mui/material/Box';
+import FiltersWithIconButton from 'src/components/filters/FiltersWithIconButton';
 import TextField from '../../../../components/TextField';
 import MarkdownField from '../../../../components/fields/markdownField/MarkdownField';
 import SwitchField from '../../../../components/fields/SwitchField';
@@ -18,7 +16,6 @@ import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { handleErrorInForm } from '../../../../relay/environment';
 import { emptyFilterGroup, serializeFilterGroupForBackend } from '../../../../utils/filters/filtersUtils';
 import Alert from 'src/components/Alert';
-import { useTheme } from '@mui/material/styles';
 
 const decayExclusionRuleCreationFormAddMutation = graphql`
   mutation DecayExclusionRuleCreationFormAddMutation($input: DecayExclusionRuleAddInput!) {
@@ -52,7 +49,6 @@ const decayExclusionRuleCreationValidator = (t: (value: string) => string) => {
 
 const DecayExclusionRuleCreationForm = ({ updater, onReset, onCompleted }: DecayExclusionRuleCreationFormProps) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
   const [commit] = useApiMutation(decayExclusionRuleCreationFormAddMutation);
   const decayFilterKeys = useDecayFilterKeys();
   const [filters, filterHelpers] = useFiltersState(emptyFilterGroup);
@@ -128,24 +124,13 @@ const DecayExclusionRuleCreationForm = ({ updater, onReset, onCompleted }: Decay
               rows={2}
               style={{ marginTop: 20 }}
             />
-            <Box sx={{
-              paddingTop: '20px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: theme.spacing(1),
-              marginBottom: theme.spacing(1),
-            }}
-            >
-              <Filters
-                availableFilterKeys={decayFilterKeys}
-                helpers={filterHelpers}
-                searchContext={{ entityTypes: ['Indicator'] }}
-              />
-            </Box>
-            <FilterIconButton
+            <FiltersWithIconButton
               filters={filters}
               helpers={filterHelpers}
+              availableFilterKeys={decayFilterKeys}
+              entityTypes={['Indicator']}
               searchContext={{ entityTypes: ['Indicator'] }}
+              sx={{ paddingTop: '20px' }}
             />
             <Field
               component={SwitchField}

@@ -8,60 +8,80 @@ from snort.snort_parser import Parser
 from stix2patterns.validator import run_validator
 from utils.runtime_utils import return_data
 
+# Longest reason returned to the caller, so a validator that echoes the whole
+# pattern back cannot blow up the API error.
+MAX_REASON_LENGTH = 1000
 
-def check_indicator(pattern_type, indicator_value):  # pylint: disable=too-many-branches
-    if pattern_type == "stix":
-        result = False
-        try:
-            errors = run_validator(indicator_value)
-            if len(errors) == 0:
-                result = True
-        except:  # pylint: disable=bare-except
-            result = False
-        return {"status": "success", "data": result}
 
-    if pattern_type == "yara":
-        try:
-            yara.compile(source=indicator_value)
-            result = True
-        except:  # pylint: disable=bare-except
-            result = False
-        return {"status": "success", "data": result}
+def format_reason(error):
+    message = str(error).strip()
+    reason = f"{type(error).__name__}: {message}" if message else type(error).__name__
+    if len(reason) > MAX_REASON_LENGTH:
+        return reason[: MAX_REASON_LENGTH - 3] + "..."
+    return reason
 
-    if pattern_type == "sigma":
-        try:
-            SigmaCollection.from_yaml(indicator_value)
-            result = True
-        except:  # pylint: disable=bare-except
-            result = False
-        return {"status": "success", "data": result}
 
-    if pattern_type == "snort":
-        try:
-            Parser(indicator_value)
-            result = True
-        except:  # pylint: disable=bare-except
-            result = False
-        return {"status": "success", "data": result}
+def valid():
+    return {"status": "success", "data": True}
 
-    if pattern_type == "suricata":
-        try:
-            parse_rules(indicator_value)
-            result = True
-        except:  # pylint: disable=bare-except
-            result = False
-        return {"status": "success", "data": result}
 
-    if pattern_type == "eql":
-        try:
-            with eql.parser.elasticsearch_syntax, eql.parser.ignore_missing_functions:
-                eql.parse_query(indicator_value)
-            result = True
-        except:  # pylint: disable=bare-except
-            result = False
-        return {"status": "success", "data": result}
+def invalid(reason):
+    return {"status": "success", "data": False, "reason": reason}
 
-    return {"status": "unknown", "data": None}
+
+def check_stix(indicator_value):
+    errors = run_validator(indicator_value)
+    if len(errors) == 0:
+        return valid()
+    return invalid(format_reason(ValueError("; ".join(str(e) for e in errors))))
+
+
+def check_yara(indicator_value):
+    yara.compile(source=indicator_value)
+    return valid()
+
+
+def check_sigma(indicator_value):
+    # pySigma raises on the first error (collect_errors is off), with a message
+    # naming the field: invalid id, date, status, level, tag, modifier, YAML...
+    SigmaCollection.from_yaml(indicator_value)
+    return valid()
+
+
+def check_snort(indicator_value):
+    Parser(indicator_value)
+    return valid()
+
+
+def check_suricata(indicator_value):
+    parse_rules(indicator_value)
+    return valid()
+
+
+def check_eql(indicator_value):
+    with eql.parser.elasticsearch_syntax, eql.parser.ignore_missing_functions:
+        eql.parse_query(indicator_value)
+    return valid()
+
+
+CHECKERS = {
+    "stix": check_stix,
+    "yara": check_yara,
+    "sigma": check_sigma,
+    "snort": check_snort,
+    "suricata": check_suricata,
+    "eql": check_eql,
+}
+
+
+def check_indicator(pattern_type, indicator_value):
+    checker = CHECKERS.get(pattern_type)
+    if checker is None:
+        return {"status": "unknown", "data": None}
+    try:
+        return checker(indicator_value)
+    except Exception as error:  # pylint: disable=broad-exception-caught
+        return invalid(format_reason(error))
 
 
 if __name__ == "__main__":

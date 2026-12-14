@@ -61,10 +61,6 @@ PENDING_DIFFERENCES_BY_STIX_TYPE = {
     # from the nested refs, next to `x_mitre_data_source_ref`. The import only
     # reads it on a `data-component`, not on an `x-mitre-data-component`.
     "x-mitre-data-component": {"data_source_ref"},
-    # The legacy export leaks the raw GraphQL `coverage_information`
-    # (`coverage_name`, `coverage_score`). The import reads `coverage` (`name`,
-    # `score`), so the legacy value is never imported back.
-    "relationship": {"coverage_information"},
     # Only output by the backend converter. The import reads `x_opencti_order`
     # and `x_opencti_color` back, which the legacy export loses.
     "marking-definition": {
@@ -83,7 +79,14 @@ PENDING_DIFFERENCES_BY_STIX_TYPE = {
 
 
 def _coverage_from_legacy(coverage_information):
-    """Backend `coverage` of the legacy raw GraphQL `coverage_information`."""
+    """Backend `coverage` / `x_opencti_coverage` of the legacy raw GraphQL
+    `coverage_information`.
+
+    No coverage (`null` on a relationship other than has-covered, or an empty
+    list) is `None`: the backend leaves the key out.
+    """
+    if not coverage_information:
+        return None
     return [
         {"name": item["coverage_name"], "score": item["coverage_score"]}
         for item in coverage_information
@@ -98,10 +101,17 @@ def _coverage_from_legacy(coverage_information):
 # - security-coverage: the legacy export names the covered object after its
 #   nested ref relationship, the backend uses `covered_ref`, the key the
 #   import reads (the import cannot create a coverage without it).
+# - relationship: on has-covered relationships, the only ones that store it,
+#   the legacy export leaks the raw GraphQL `coverage_information`
+#   (`coverage_name`, `coverage_score`); the backend outputs
+#   `x_opencti_coverage` (`name`, `score`), the key the import reads (#20724).
 # - security-coverage-result: same raw `coverage_information` leak as on
 #   `relationship`; the backend outputs `coverage` (`name`, `score`), the key
 #   the import reads.
 PENDING_RENAMED_LEGACY_KEYS_BY_STIX_TYPE = {
+    "relationship": {
+        "coverage_information": ("x_opencti_coverage", _coverage_from_legacy)
+    },
     "security-coverage": {"object_covered_ref": ("covered_ref", lambda ref: ref)},
     "security-coverage-result": {
         "coverage_information": ("coverage", _coverage_from_legacy)
@@ -1522,15 +1532,16 @@ def test_rich_relationship_stix_2_0_export_matches_legacy_export(
     if option != "no_custom_attributes" or mode == "full":
         assert markings
     assert all("x_opencti_order" in marking for marking in markings)
-    # Only the legacy export leaks the raw coverage key (pending difference).
+    # The platform only stores coverage information on has-covered
+    # relationships: the one given to this `uses` relationship is dropped,
+    # so neither export has it.
     if case == "relationship":
         legacy_relationship = {item["id"]: item for item in legacy_bundle["objects"]}[
             relationship["standard_id"]
         ]
-        assert legacy_relationship["coverage_information"] == [
-            {"coverage_name": "STIX 2.0 parity", "coverage_score": 50}
-        ]
+        assert "coverage_information" not in legacy_relationship
         assert "coverage_information" not in exported
+        assert "coverage" not in exported
     differences = _differences(legacy_bundle, stix_2_0_bundle)
     assert differences == {}, json.dumps(differences, indent=1, default=str)
 

@@ -1,0 +1,52 @@
+name: PR add migration label
+# Runs from the default branch with a write token, for fork PRs too: it never checks out or runs PR code.
+on:
+  workflow_run:
+    workflows: ["PR add labels"]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  add-migration-label:
+    name: Add migration label when migration files are added or updated
+    if: ${{ github.event.workflow_run.event == 'pull_request' }}
+    runs-on: ubuntu-26.04
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Check for changes in migration files and add label
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          if ! gh run download "$RUN_ID" --repo "$REPO" --name pr-number --dir pr; then
+            echo "No PR number saved by run $RUN_ID"
+            exit 0
+          fi
+          PR_NUMBER=$(cat pr/number)
+          if ! [[ "$PR_NUMBER" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid PR number: '$PR_NUMBER'"
+            exit 1
+          fi
+
+          # The artifact comes from a run of PR code: only trust it for the PR whose head is the commit that ran.
+          PR_HEAD_SHA=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .head.sha)
+          if [ "$PR_HEAD_SHA" != "$HEAD_SHA" ]; then
+            echo "PR #$PR_NUMBER head is $PR_HEAD_SHA, not $HEAD_SHA: a newer run will handle it"
+            exit 0
+          fi
+
+          NEW_MIGRATIONS=$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only | grep '^opencti-platform/opencti-graphql/src/migrations/' || true)
+          if [ -n "$NEW_MIGRATIONS" ]; then
+            echo "New migration file(s) detected:"
+            echo "$NEW_MIGRATIONS"
+            gh api --method POST "repos/$REPO/issues/$PR_NUMBER/labels" -f "labels[]=migration" --silent
+          else
+            echo "No new migration files found"
+          fi

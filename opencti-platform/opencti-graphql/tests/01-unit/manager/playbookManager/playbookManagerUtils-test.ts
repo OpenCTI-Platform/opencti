@@ -63,6 +63,58 @@ describe('playbookManagerUtils', () => {
       const result = buildFilterEventContext(updateEvent);
       expect(result).toEqual({ changedAttributes: [] });
     });
+
+    // A custom field change is a change of the custom_field_values attribute,
+    // each changed value being a CustomFieldValue JSON holding the custom field name
+    const customFieldValue = (field_name: string, value: Record<string, unknown>) => ({ raw: JSON.stringify({ field_id: `${field_name}-id`, field_name, ...value }) });
+
+    it('should add the names of the changed custom fields', () => {
+      const updateEvent = {
+        context: {
+          changes: [
+            {
+              field: 'Report--custom_field_values',
+              changes_added: [customFieldValue('x_opencti_cf_review_date', { date_value: '2026-12-07T00:00:00.000Z' })],
+              changes_removed: [customFieldValue('x_opencti_cf_review_date', { date_value: '2026-01-01T00:00:00.000Z' })],
+            },
+          ],
+        },
+      } as any;
+      const result = buildFilterEventContext(updateEvent);
+      expect(result).toEqual({ changedAttributes: ['custom_field_values', 'x_opencti_cf_review_date'] });
+    });
+
+    it('should add the names of custom fields set for the first time or removed', () => {
+      const updateEvent = {
+        context: {
+          changes: [
+            { field: 'Report--description' },
+            {
+              field: 'Report--custom_field_values',
+              changes_added: [customFieldValue('x_opencti_cf_review_note', { string_value: 'ok' })],
+              changes_removed: [customFieldValue('x_opencti_cf_review_date', { date_value: '2026-01-01T00:00:00.000Z' })],
+            },
+          ],
+        },
+      } as any;
+      const result = buildFilterEventContext(updateEvent);
+      expect(result).toEqual({ changedAttributes: ['description', 'custom_field_values', 'x_opencti_cf_review_note', 'x_opencti_cf_review_date'] });
+    });
+
+    it('should ignore custom field values that do not hold a custom field name', () => {
+      const updateEvent = {
+        context: {
+          changes: [
+            {
+              field: 'Report--custom_field_values',
+              changes_added: [{ raw: JSON.stringify({ string_value: 'no name' }) }],
+            },
+          ],
+        },
+      } as any;
+      const result = buildFilterEventContext(updateEvent);
+      expect(result).toEqual({ changedAttributes: ['custom_field_values'] });
+    });
   });
 
   describe('isValidEventType', () => {

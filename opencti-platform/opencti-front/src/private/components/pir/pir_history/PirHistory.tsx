@@ -26,6 +26,7 @@ import { useFormatter } from '../../../../components/i18n';
 import { emptyFilterGroup, useBuildEntityTypeBasedFilterContext } from '../../../../utils/filters/filtersUtils';
 import { usePaginationLocalStorage } from '../../../../utils/hooks/useLocalStorage';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import { DataTableProps } from '../../../../components/dataGrid/dataTableTypes';
 import DataTable from '../../../../components/dataGrid/DataTable';
 import { displayEntityTypeForTranslation } from '../../../../utils/String';
@@ -40,7 +41,7 @@ const pirHistoryLogFragment = graphql`
       name
     }
     entity_type
-    context_data {
+    context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
       entity_id
       entity_type
       entity_name
@@ -98,6 +99,11 @@ const pirHistoryLogsQuery = graphql`
     $orderBy: LogsOrdering
     $orderMode: OrderingMode
     $filters: FilterGroup
+    $tz: String
+    $locale: String
+    $unit_system: String
+    $date_format: DateFormat
+    $time_format: TimeFormat
   ) {
     ...PirHistoryLogsFragment
     @arguments(
@@ -144,6 +150,7 @@ const PirHistory = ({ data }: PirHistoryProps) => {
   const { viewStorage, paginationOptions, helpers } = localStorage;
   const { filters } = viewStorage;
 
+  const historyFormatting = useHistoryFormatting();
   const contextFilters = useBuildEntityTypeBasedFilterContext(['History', 'PirHistory'], filters);
   const queryPaginationOptions = {
     ...paginationOptions,
@@ -153,6 +160,7 @@ const PirHistory = ({ data }: PirHistoryProps) => {
       filters: [],
       filterGroups: [contextFilters, pirHistoryFilterGroup],
     },
+    ...historyFormatting,
   } as unknown as PirHistoryLogsQuery$variables;
 
   const queryRef = useQueryLoading<PirHistoryLogsQuery>(

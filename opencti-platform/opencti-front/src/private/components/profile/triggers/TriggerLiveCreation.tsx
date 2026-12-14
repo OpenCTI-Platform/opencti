@@ -20,13 +20,12 @@ import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field
 import { emptyFilterGroup, getDefaultFilterObject, serializeFilterGroupForBackend, useFilterDefinition, useStixFilters } from '../../../../utils/filters/filtersUtils';
 import { insertNode } from '../../../../utils/store';
 import NotifierField from '../../common/form/NotifierField';
-import Filters from '../../common/lists/Filters';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { TriggerEventType, TriggerLiveCreationKnowledgeMutation, TriggerLiveCreationKnowledgeMutation$data } from './__generated__/TriggerLiveCreationKnowledgeMutation.graphql';
 import { TriggersLinesPaginationQuery$variables } from './__generated__/TriggersLinesPaginationQuery.graphql';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import FormButtonContainer from '../../../../components/common/form/FormButtonContainer';
-import { useTheme } from '@mui/material/styles';
 
 // region live
 export const triggerLiveKnowledgeCreationMutation = graphql`
@@ -79,7 +78,6 @@ const TriggerLiveCreation: FunctionComponent<TriggerLiveCreationProps> = ({
   recipientId,
 }) => {
   const { t_i18n } = useFormatter();
-  const theme = useTheme();
   const stixFilters = useStixFilters();
   const defaultInstanceTriggerFilters = {
     ...emptyFilterGroup,
@@ -201,25 +199,30 @@ const TriggerLiveCreation: FunctionComponent<TriggerLiveCreationProps> = ({
           containerstyle={{ marginTop: 30 }}
           onChange={() => onChangeInstanceTrigger(setFieldValue)}
         />
-        <Box
-          sx={{
-            marginTop: '20px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: theme.spacing(1),
-            marginBottom: theme.spacing(1),
-          }}
-        >
-          {(!instance_trigger
-            && (
-              <Filters
-                availableFilterKeys={stixFilters}
-                helpers={helpers}
-                searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering'] }}
-              />
-            )
-          )}
-        </Box>
+        {instance_trigger ? (
+          <Box sx={{ marginTop: '20px' }}>
+            <FilterIconButton
+              filters={instanceTriggerFilters}
+              redirection
+              entityTypes={['Instance']}
+              helpers={{
+                ...instanceTriggerFiltersHelpers,
+                handleSwitchLocalMode: () => undefined, // connectedToId filter can only have the 'or' local mode
+              }}
+              filtersRestrictions={{ preventLocalModeSwitchingFor: ['connectedToId'], preventRemoveFor: ['connectedToId'] }}
+            />
+          </Box>
+        ) : (
+          <FiltersWithIconButton
+            filters={filters}
+            helpers={helpers}
+            availableFilterKeys={stixFilters}
+            redirection
+            searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering'] }}
+            entityTypes={['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering']}
+            sx={{ marginTop: '20px' }}
+          />
+        )}
       </>
     );
   };
@@ -250,27 +253,6 @@ const TriggerLiveCreation: FunctionComponent<TriggerLiveCreationProps> = ({
         style={{ marginTop: 20 }}
       />
       {renderKnowledgeTrigger(values, setFieldValue)}
-      {instance_trigger ? (
-        <FilterIconButton
-          filters={instanceTriggerFilters}
-          redirection
-          entityTypes={['Instance']}
-          helpers={{
-            ...instanceTriggerFiltersHelpers,
-            handleSwitchLocalMode: () => undefined, // connectedToId filter can only have the 'or' local mode
-          }}
-          filtersRestrictions={{ preventLocalModeSwitchingFor: ['connectedToId'], preventRemoveFor: ['connectedToId'] }}
-        />
-      ) : (
-        <FilterIconButton
-          filters={filters}
-          helpers={helpers}
-          redirection
-          searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
-          entityTypes={['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering']}
-          availableFilterKeys={stixFilters}
-        />
-      )}
     </React.Fragment>
   );
 

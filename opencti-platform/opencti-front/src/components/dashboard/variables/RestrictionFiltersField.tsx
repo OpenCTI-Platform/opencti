@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Text } from '@filigran/design-system';
-import Filters from '@components/common/lists/Filters';
-import FilterIconButton from '../../FilterIconButton';
+import FiltersWithIconButton from '../../filters/FiltersWithIconButton';
 import useFiltersState from '../../../utils/filters/useFiltersState';
 import type { FilterGroup } from '../../../utils/filters/filtersHelpers-types';
 import { emptyFilterGroup, useAvailableFilterKeysForEntityTypes } from '../../../utils/filters/filtersUtils';
@@ -42,21 +41,14 @@ const RestrictionFiltersField = ({ entityTypes, value, onChange, label, error }:
     <DashboardVariablesProvider variables={undefined}>
       <div className="flex flex-col gap-2" role="group" aria-label={label}>
         <Text as="span" variant="content-compact">{label}</Text>
-        <div className="flex items-center">
-          <Filters
-            availableFilterKeys={availableFilterKeys}
-            availableEntityTypes={entityTypes}
-            helpers={helpers}
-            searchContext={searchContext}
-          />
-        </div>
-        <FilterIconButton
+        <FiltersWithIconButton
           filters={filters}
           helpers={helpers}
           availableFilterKeys={availableFilterKeys}
           availableEntityTypes={entityTypes}
           searchContext={searchContext}
           entityTypes={entityTypes}
+          sx={{ marginBottom: 0 }}
         />
         {error && <Text as="span" variant="content-compact" className="text-input-error">{error}</Text>}
       </div>

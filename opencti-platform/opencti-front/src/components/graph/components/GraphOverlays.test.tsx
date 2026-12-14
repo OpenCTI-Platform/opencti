@@ -136,7 +136,7 @@ describe('GraphEmptyState', () => {
     hidden.unmount();
     testRender(<GraphEmptyState kind="empty" context="investigation" onClearFilters={onClearFilters} onShowHidden={onShowHidden} />);
     expect(screen.getByRole('status')).toHaveTextContent('Add entities to this investigation, then expand them');
-    expect(screen.getByRole('link', { name: 'Read the documentation' })).toHaveAttribute('href', 'https://docs.opencti.io/latest/usage/graphs/');
+    expect(screen.getByRole('link', { name: 'Read the documentation' })).toHaveAttribute('href', 'https://filigran.io/docs/opencti/use/analyze/graphs/');
   });
 
   it('offers to add entities on first use when the graph can take them', async () => {

@@ -45,6 +45,7 @@ export type SmtpConfiguration = {
   port: number;
   use_ssl: boolean;
   reject_unauthorized: boolean;
+  require_tls?: boolean;
   auth_type?: SmtpAuthType;
   username: string;
   password_encrypted: string;
@@ -79,6 +80,9 @@ export interface BasicStoreSettings extends BasicStoreEntity {
   xtm_hub_backend_is_reachable?: boolean;
   xtm_hub_available_news_feed_types?: string[];
   xtm_hub_commercial_model?: XtmHubCommercialModel;
+  xtm_hub_organization_name?: string;
+  xtm_hub_key_version?: number;
+  xtm_hub_key_enrolled_at?: Date;
   platform_ai_enabled: boolean;
   platform_notifier_auto_trigger_assignee?: boolean;
   filigran_chatbot_ai_cgu_status: CguStatus;
@@ -92,7 +96,7 @@ export interface BasicStoreSettings extends BasicStoreEntity {
   cert_auth?: CertAuthConfig;
   headers_auth?: HeadersAuthConfig;
   platform_session_max_concurrent?: number;
-  platform_session_presence_enabled?: boolean;
+  platform_login_history_count?: number;
   password_policy_min_length?: number;
   password_policy_max_length?: number;
   password_policy_min_symbols?: number;
@@ -108,5 +112,8 @@ export interface BasicStoreSettings extends BasicStoreEntity {
   local_auth_lockout_final_action?: LocalAuthLockoutFinalAction;
   local_auth_lockout_window?: number;
   local_auth_lockout_duration?: number;
+  // Absent on the platforms created before it existed, which keep API Basic authentication enabled
+  api_basic_auth_enabled?: boolean;
+  otp_mandatory?: boolean;
   smtp_configuration?: SmtpConfiguration;
 }

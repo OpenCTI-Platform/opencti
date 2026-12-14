@@ -5,12 +5,15 @@
 // The permanent lock lasts until an administrator sets the account back to Active, or until a login with another provider.
 
 import { v4 as uuid } from 'uuid';
-import { ACCOUNT_STATUSES, ENABLED_DEMO_MODE, isFeatureEnabled, LOCAL_AUTH_LOCKOUT_FEATURE_FLAG, logApp } from '../config/conf';
+import { ACCOUNT_STATUSES, ENABLED_DEMO_MODE, logApp } from '../config/conf';
 import { AuthenticationFailure } from '../config/errors';
 import { getEntitiesMapFromCache, getEntityFromCache } from '../database/cache';
 import { type LocalAuthLockoutTimings, type LocalAuthLockType, redisClearLocalAuthLockout, redisRecordLocalAuthAttempt, redisReleaseLocalAuthAttempt } from '../database/redis';
 import { LocalAuthLockoutFinalAction } from '../generated/graphql';
 import { publishUserAction, type UserLockSource } from '../listener/UserActionListener';
+import { LOCAL_AUTH_LOCKOUT_DEFAULTS } from './local-auth-lockout-defaults';
+import type { LocalAuthLock } from './local-auth-lockout-email-data';
+import { sendLocalAuthLockEmails } from './local-auth-lockout-notification';
 import { OPENCTI_ADMIN_UUID } from '../schema/general';
 import { ENTITY_TYPE_SETTINGS } from '../schema/internalObject';
 import { ENTITY_TYPE_USER } from '../modules/user/user-types';
@@ -19,24 +22,6 @@ import type { AuthContext, AuthUser } from '../types/user';
 import { BYPASS, executionContext, REDACTED_USER, SETTINGS_SETACCESSES, SETTINGS_SETAUTH, SETTINGS_SETPARAMETERS, SYSTEM_USER } from '../utils/access';
 import { normalizeEmail } from '../utils/email';
 import { hashSHA256 } from '../utils/hash';
-
-// Values returned for the local authentication lockout policy when the settings hold none.
-// Thresholds and window follow NIST SP 800-53 AC-7: 3 attempts for administrative accounts, 10 for the other users, within 15 minutes
-export const LOCAL_AUTH_LOCKOUT_DEFAULTS = {
-  // Existing platforms keep the lockout disabled, new platforms start with it enabled (data initialization)
-  local_auth_lockout_enabled: false,
-  local_auth_lockout_max_attempts: 10,
-  local_auth_lockout_admin_max_attempts: 3,
-  // Applied once max attempts are reached: a lock for the lockout duration, or the account set to Locked until an admin unlocks it
-  local_auth_lockout_final_action: LocalAuthLockoutFinalAction.Temporary,
-  // Failed attempts older than the window are forgotten. 0 removes the time limit: failed attempts are kept until
-  // a successful login or the end of a temporary lock
-  local_auth_lockout_window: 15, // minutes
-  // Duration of the lock applied by the temporary final action
-  local_auth_lockout_duration: 15, // minutes
-};
-export type LocalAuthLockoutKey = keyof typeof LOCAL_AUTH_LOCKOUT_DEFAULTS;
-export const LOCAL_AUTH_LOCKOUT_KEYS = Object.keys(LOCAL_AUTH_LOCKOUT_DEFAULTS) as LocalAuthLockoutKey[];
 
 const SECOND_MS = 1000;
 const MINUTE_MS = 60 * SECOND_MS;
@@ -81,9 +66,6 @@ const loadPlatformUser = async (context: AuthContext, userId?: string) => {
 
 // Returns the policy of the email, and its user (undefined for an unknown email), only when the lockout is enabled
 const getLockoutPolicy = async (userId?: string): Promise<{ timings: LocalAuthLockoutTimings; user?: AuthUser } | undefined> => {
-  if (!isFeatureEnabled(LOCAL_AUTH_LOCKOUT_FEATURE_FLAG)) {
-    return undefined;
-  }
   const context = executionContext('local_auth_lockout');
   const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   if (!(settings.local_auth_lockout_enabled ?? LOCAL_AUTH_LOCKOUT_DEFAULTS.local_auth_lockout_enabled)) {
@@ -150,6 +132,15 @@ const publishLocalAuthLock = async (email: string, user: AuthUser | undefined, t
   }
 };
 
+// The administrators get an email for a lock of an existing account, at most once per hour for the same account.
+// Sent in the background: the lock error never waits for the emails, and an email that cannot be sent is only logged
+const notifyLocalAuthLock = (user: AuthUser, lock: LocalAuthLock, emailHash: string) => {
+  const context = executionContext('local_auth_lockout');
+  sendLocalAuthLockEmails(context, user, lock, emailHash).catch((error) => {
+    logApp.error('Local authentication lockout: the emails of a lock cannot be sent', { cause: error, locked_user_id: user.id });
+  });
+};
+
 // Returns undefined when the lockout is disabled, so that the login keeps its previous behavior.
 // The built-in admin (app:admin) is a break-glass account, never locked out: if every administrator gets locked,
 // it is enabled again in the configuration to unlock them. Once other administrators exist, it should be disabled
@@ -169,12 +160,15 @@ export const loadLocalAuthLockout = async (email: string, userId?: string) => {
     // Counts the attempt as a failure before the password or the MFA code is checked, and throws the lock error during a lock.
     // Returns what to do if the check fails: whether the account must be set to Locked (permanent final action),
     // and reject, which returns the error to throw: the lock error once the max attempts are reached
-    // (below, the usual authentication failure). The attempt that reaches them publishes the lock in the activity.
+    // (below, the usual authentication failure). The attempt that reaches them publishes the lock in the activity,
+    // and emails the administrators when the account exists.
     // If the check succeeds, release undoes this attempt only: its failure in its own window, and its lock,
     // but never the failures of a later window nor the lock of a concurrent failure
     recordAttempt: async () => {
       const attemptToken = uuid();
       const { allowed, remainingMs, lockType, isFinal, windowId } = await redisRecordLocalAuthAttempt(emailHash, timings, attemptToken);
+      // remainingMs runs from now: the email of a lock, sent later, gives the end of the lock from this date
+      const lockDate = new Date();
       if (!allowed) {
         throw LocalAuthLocked(lockType, remainingMs);
       }
@@ -185,6 +179,10 @@ export const loadLocalAuthLockout = async (email: string, userId?: string) => {
             return AuthenticationFailure();
           }
           await publishLocalAuthLock(email, user, timings, origin);
+          // An unknown email has no account to unlock: no email, so that it reveals nothing either
+          if (user) {
+            notifyLocalAuthLock(user, { lockType, maxAttempts: timings.maxAttempts, date: lockDate, remainingMs }, emailHash);
+          }
           return LocalAuthLocked(lockType, remainingMs);
         },
         release: () => redisReleaseLocalAuthAttempt(emailHash, { attemptToken, windowId }),
@@ -194,7 +192,7 @@ export const loadLocalAuthLockout = async (email: string, userId?: string) => {
 };
 
 // Called once a login is fully accepted (local, Basic auth, another provider or a valid MFA code): resets the lockout of the email.
-// Also when the lockout or its feature flag is disabled, so that enabling it again never brings back an old lock
+// Also when the lockout is disabled, so that enabling it again never brings back an old lock
 export const clearLocalAuthLockout = async (email: string) => {
   await redisClearLocalAuthLockout(hashSHA256(normalizeEmail(email)));
 };

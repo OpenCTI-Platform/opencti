@@ -1,7 +1,6 @@
 import { StyledEngineProvider } from '@mui/material/styles';
 import React, { FunctionComponent, useMemo } from 'react';
 import { graphql, PreloadedQuery, useFragment, usePreloadedQuery, useSubscription } from 'react-relay';
-import { Navigate, useLocation } from 'react-router';
 import { AnalyticsProvider } from 'use-analytics';
 import Analytics from 'analytics';
 import { availableLanguage, ConnectedIntlProvider } from '../components/AppIntlProvider';
@@ -55,7 +54,7 @@ const rootSettingsFragment = graphql`
     platform_date_format
     platform_time_format
     platform_openaev_url
-    platform_opengrc_url
+    platform_opencrq_url
     platform_xtmhub_url
     xtm_hub_registration_status
     xtm_hub_backend_is_reachable
@@ -273,7 +272,6 @@ const meUserFragment = graphql`
     }
     can_manage_sensitive_config
     unsubscribed_news_feed_types
-    password_valid_until
   }
 `;
 
@@ -416,19 +414,6 @@ const computeBannerSettings = (settings: RootSettings$data) => {
   };
 };
 
-const FORCE_PASSWORD_CHANGE_PATH = '/dashboard/change-password';
-
-const isPasswordExpiredFront = (user: { password_valid_until?: string | null }) => {
-  if (!user.password_valid_until) {
-    return false;
-  }
-  const expiryDate = new Date(user.password_valid_until);
-  if (Number.isNaN(expiryDate.getTime())) {
-    return false;
-  }
-  return new Date().getTime() >= expiryDate.getTime();
-};
-
 interface RootComponentProps {
   queryData: RootPrivateQuery$data;
 }
@@ -450,7 +435,6 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
   } = queryData;
   const settings = useFragment<RootSettings$key>(rootSettingsFragment, settingsFragment);
   const me = useFragment<RootMe_data$key>(meUserFragment, meFragment);
-  const location = useLocation();
 
   const { activeTheme } = useActiveTheme({
     userThemeId: me?.theme,
@@ -487,7 +471,10 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
   const platformAnalyticsConfiguration = useMemo(() => generateAnalyticsConfig(settings), [settings]);
   const metricsDefinition = useMemo(() => Array.from(settings.metrics_definition || []), [settings.metrics_definition]);
 
-  const { isReachable } = useNetworkCheck(`${settings?.platform_xtmhub_url}/health`);
+  const xtmHubHealthUrl = isNotEmptyField(settings?.platform_xtmhub_url)
+    ? `${settings.platform_xtmhub_url}/health`
+    : null;
+  const { isReachable } = useNetworkCheck(xtmHubHealthUrl);
   useBaseHrefAbsolute();
 
   const platformLanguage = settings.platform_language ?? null;
@@ -523,17 +510,6 @@ const RootComponent: FunctionComponent<RootComponentProps> = ({ queryData }) => 
     tz,
   }), [me, settings, bannerSettings, entitySettings, platformModuleHelpers,
     schema, isReachable, about, themes, unitSystem, dateDisplay, selectedLocale, tz]);
-
-  const passwordExpired = isPasswordExpiredFront(me);
-  const onForcePasswordChangeRoute = location.pathname.startsWith(FORCE_PASSWORD_CHANGE_PATH);
-
-  if (passwordExpired && !onForcePasswordChangeRoute) {
-    return <Navigate to={FORCE_PASSWORD_CHANGE_PATH} replace={true} />;
-  }
-
-  if (!passwordExpired && onForcePasswordChangeRoute) {
-    return <Navigate to="/dashboard" replace={true} />;
-  }
 
   return (
     <UserContext.Provider value={contextValue}>

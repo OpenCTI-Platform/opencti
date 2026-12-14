@@ -19,6 +19,7 @@ import IngestionSchedulingField from '@components/data/IngestionSchedulingField'
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
 import { PaginationOptions } from '../../../../components/list_lines';
 import { IngestionTaxiiImportQuery$data } from '@components/data/ingestionTaxii/__generated__/IngestionTaxiiImportQuery.graphql';
+import type { IngestionTaxiiCreationMutation$data } from '@components/data/ingestionTaxii/__generated__/IngestionTaxiiCreationMutation.graphql';
 import { FormikHelpers } from 'formik/dist/types';
 import FormButtonContainer from '@common/form/FormButtonContainer';
 import { handleErrorInForm } from '../../../../relay/environment';
@@ -26,6 +27,7 @@ import { handleErrorInForm } from '../../../../relay/environment';
 const IngestionTaxiiCreationMutation = graphql`
   mutation IngestionTaxiiCreationMutation($input: IngestionTaxiiAddInput!) {
     ingestionTaxiiAdd(input: $input) {
+      id
       ...IngestionTaxiiLine_node
     }
   }
@@ -79,6 +81,8 @@ interface IngestionTaxiiAddInput {
 interface IngestionTaxiiCreationProps {
   paginationOptions?: PaginationOptions;
   handleClose?: () => void;
+  // Called with the id of the created feed, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   ingestionTaxiiData?: IngestionTaxiiImportQuery$data['taxiiFeedAddInputFromImport'];
   triggerButton?: boolean;
   open?: boolean;
@@ -98,6 +102,7 @@ const CreateIngestionTaxiiControlledDial = (props: DrawerControlledDialProps) =>
 const IngestionTaxiiCreation: FunctionComponent<IngestionTaxiiCreationProps> = ({
   paginationOptions,
   handleClose,
+  onCreated,
   ingestionTaxiiData,
   triggerButton = true,
   open = false,
@@ -146,9 +151,11 @@ const IngestionTaxiiCreation: FunctionComponent<IngestionTaxiiCreationProps> = (
         handleErrorInForm(error, setErrors);
         setSubmitting(false);
       },
-      onCompleted: () => {
+      onCompleted: (response) => {
         setSubmitting(false);
         resetForm();
+        const createdId = (response as IngestionTaxiiCreationMutation$data).ingestionTaxiiAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
     });
   };
@@ -164,8 +171,8 @@ const IngestionTaxiiCreation: FunctionComponent<IngestionTaxiiCreationProps> = (
     authentication_type: ingestionTaxiiData?.authentication_type || 'none',
     user_id: '',
     automatic_user: true,
-    confidence_to_score: false,
-    ssl_verify: true,
+    confidence_to_score: ingestionTaxiiData?.confidence_to_score ?? false,
+    ssl_verify: ingestionTaxiiData?.ssl_verify ?? true,
   };
 
   return (

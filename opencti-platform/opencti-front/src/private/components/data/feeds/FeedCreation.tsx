@@ -45,7 +45,6 @@ import ComboboxField from '../../../../components/ComboboxField';
 import SwitchField from '../../../../components/fields/SwitchField';
 import useAttributes from '../../../../utils/hooks/useAttributes';
 import { stixCyberObservablesLinesAttributesQuery } from '../../observations/stix_cyber_observables/StixCyberObservablesLines';
-import Filters from '../../common/lists/Filters';
 import {
   cleanFilters,
   deserializeFilterGroupForFrontend,
@@ -54,19 +53,18 @@ import {
   useAvailableFilterKeysForEntityTypes,
   useFetchFilterKeysSchema,
 } from '../../../../utils/filters/filtersUtils';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { isNotEmptyField } from '../../../../utils/utils';
 import { FieldOption, fieldSpacingContainerStyle } from '../../../../utils/field';
 import Drawer, { DrawerControlledDialProps } from '../../common/drawer/Drawer';
 import useFiltersState from '../../../../utils/filters/useFiltersState';
 import useGranted, { SETTINGS_SETACCESSES } from '../../../../utils/hooks/useGranted';
 import useApiMutation from '../../../../utils/hooks/useApiMutation';
-import type { Theme } from '../../../../components/Theme';
 import { PaginationOptions } from '../../../../components/list_lines';
 import useAuth, { FilterDefinition } from '../../../../utils/hooks/useAuth';
 import CreateEntityControlledDial from '../../../../components/CreateEntityControlledDial';
 import FormButtonContainer from '../../../../components/common/form/FormButtonContainer';
-import { styled, useTheme } from '@mui/material/styles';
+import { styled } from '@mui/material/styles';
 import { getRelationshipTypesForEntityType, getTargetTypesForRelationship } from '../../../../utils/Relation';
 
 export const feedCreationAllTypesQuery = graphql`
@@ -159,7 +157,6 @@ const CreateFeedControlledDial = (props: DrawerControlledDialProps) => (
 const FeedCreation: FunctionComponent<FeedCreationFormProps> = (props) => {
   const { onDrawerClose, open, paginationOptions, isDuplicated, feed } = props;
   const { t_i18n } = useFormatter();
-  const theme = useTheme<Theme>();
   const { schema } = useAuth();
   const isGrantedToSetAccesses = useGranted([SETTINGS_SETACCESSES]);
 
@@ -584,28 +581,15 @@ const FeedCreation: FunctionComponent<FeedCreationFormProps> = (props) => {
                         label={t_i18n('Include headers in the feed')}
                         containerstyle={{ marginTop: 20 }}
                       />
-                      <Box sx={{
-                        paddingTop: 4,
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: theme.spacing(1),
-                        marginBottom: theme.spacing(1),
-                      }}
-                      >
-                        <Filters
-                          availableFilterKeys={availableFilterKeys}
-                          helpers={helpers}
-                          searchContext={{ entityTypes: selectedTypes }}
-                          disabled={selectedTypes.length === 0}
-                          disabledTooltip={t_i18n('Select at least one entity type to add filters')}
-                        />
-                      </Box>
-                      <FilterIconButton
+                      <FiltersWithIconButton
                         filters={filters}
                         helpers={helpers}
                         availableFilterKeys={availableFilterKeys}
                         redirection
                         searchContext={{ entityTypes: selectedTypes }}
+                        disabled={selectedTypes.length === 0}
+                        disabledTooltip={t_i18n('Select at least one entity type to add filters')}
+                        sx={{ paddingTop: 4 }}
                       />
                       {selectedTypes.length > 0 && (
                         <Box sx={{ padding: '10px 28px 20px 0', marginTop: '20px' }}>

@@ -24,6 +24,8 @@ export interface EngineDecision {
   // Empty when the client was not detected (forced or AWS): the server was not read
   version?: string;
   source: 'configuration' | 'aws' | 'detection';
+  // Only known when the server was read; checkEngineReachable answers it for the other sources
+  serverless: boolean;
 }
 
 export interface EngineConnection {
@@ -34,6 +36,13 @@ export interface EngineConnection {
   proxy?: string | null;
   timeout: number;
 }
+
+// Elastic Serverless, recognized by build_flavor as Elastic recommends. The answer reaches us either
+// as the body itself (Elasticsearch client) or wrapped in one (OpenSearch client).
+export const isServerlessInfo = (info: unknown): boolean => {
+  const body = (info as { body?: EngineInfo })?.body ?? (info as EngineInfo);
+  return body?.version?.build_flavor === 'serverless';
+};
 
 // The answer of GET / decides the client:
 //   - OpenSearch announces itself in `distribution`. In compatibility mode (OpenSearch 1.x and 2.x
@@ -48,22 +57,33 @@ export const decideEngineClient = (info: EngineInfo): EngineClient => {
   if (distribution === 'opensearch' || info.tagline?.includes('OpenSearch')) {
     return 'opensearch';
   }
-  if (info.version?.build_flavor === 'serverless') {
+  if (isServerlessInfo(info)) {
     return 'elasticsearch9';
   }
   const major = semver.coerce(info.version?.number ?? '')?.major ?? 8;
   return major >= 9 ? 'elasticsearch9' : 'elasticsearch8';
 };
 
-const authorizationHeader = (auth: EngineConnection['auth'], url: URL): string | undefined => {
+// The user and password of the first URL holding both, which the Elastic and OpenSearch clients use over the configured ones (their getAuth)
+const findUrlCredentials = (nodes: string[]): { username: string; password: string } | undefined => {
+  for (let index = 0; index < nodes.length; index += 1) {
+    const { username, password } = new URL(nodes[index]);
+    if (username !== '' && password !== '') {
+      return { username: decodeURIComponent(username), password: decodeURIComponent(password) };
+    }
+  }
+  return undefined;
+};
+
+const authorizationHeader = (auth: EngineConnection['auth'], nodes: string[]): string | undefined => {
   if (auth.apiKey) {
     const key = typeof auth.apiKey === 'string' ? auth.apiKey : Buffer.from(`${auth.apiKey.id}:${auth.apiKey.api_key}`).toString('base64');
     return `ApiKey ${key}`;
   }
-  // Credentials may also be written in the URL, which the Elastic and OpenSearch clients accept
-  const username = auth.username || decodeURIComponent(url.username);
-  const password = auth.password || decodeURIComponent(url.password);
-  if (username) {
+  // Credentials may also be written in the URL, which the Elastic and OpenSearch clients accept.
+  // Like them, only a complete pair is sent, taken from the URL or from the configuration, never mixed.
+  const { username, password } = findUrlCredentials(nodes) ?? auth;
+  if (username && password) {
     return `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;
   }
   return undefined;
@@ -71,9 +91,9 @@ const authorizationHeader = (auth: EngineConnection['auth'], url: URL): string |
 
 // GET / on the engine, with the same TLS, credentials, proxy and timeout as the clients
 export const probeEngine = async (connection: EngineConnection): Promise<EngineInfo> => {
-  const node = Array.isArray(connection.url) ? connection.url[0] : connection.url;
-  const url = new URL(node);
-  const authorization = authorizationHeader(connection.auth, url);
+  const nodes = Array.isArray(connection.url) ? connection.url : [connection.url];
+  const url = new URL(nodes[0]);
+  const authorization = authorizationHeader(connection.auth, nodes);
   url.username = '';
   url.password = '';
   const tls = { ca: connection.ca ?? undefined, rejectUnauthorized: connection.rejectUnauthorized };
@@ -117,26 +137,27 @@ export const resolveEngineClient = async (
     if (awsRegion && forced !== 'opensearch') {
       throw ConfigurationError('elasticsearch:engine_client must be opensearch with AWS SigV4 (opensearch:region)', { configured: forced });
     }
-    return { client: forced as EngineClient, source: 'configuration' };
+    return { client: forced as EngineClient, source: 'configuration', serverless: false };
   }
   if (awsRegion) {
-    return { client: 'opensearch', source: 'aws' };
+    return { client: 'opensearch', source: 'aws', serverless: false };
   }
   const info = await probe();
-  return { client: decideEngineClient(info), version: info.version?.number, source: 'detection' };
+  return { client: decideEngineClient(info), version: info.version?.number, source: 'detection', serverless: isServerlessInfo(info) };
 };
 
 // A client chosen without reading the server (forced or AWS) must still find an engine that answers:
 // the platform does not start without it. Any HTTP answer below 500 proves it, a 401 or a 403 included,
 // since a forced client is also the way to run where GET / is blocked (proxy, account without the privilege).
-export const checkEngineReachable = async (ping: () => Promise<unknown>): Promise<void> => {
+// Returns what the engine answered, when it answered: the caller reads the flavor from it.
+export const checkEngineReachable = async (ping: () => Promise<unknown>): Promise<unknown> => {
   try {
-    await ping();
+    return await ping();
   } catch (cause) {
     const error = cause as { meta?: { statusCode?: number | null }; statusCode?: number | null };
     const status = error?.meta?.statusCode ?? error?.statusCode;
     if (typeof status === 'number' && status > 0 && status < 500) {
-      return;
+      return undefined;
     }
     throw ConfigurationError('Search engine seems down', { cause });
   }

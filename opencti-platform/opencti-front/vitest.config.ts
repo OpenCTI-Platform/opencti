@@ -1,9 +1,9 @@
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
-import relay from 'vite-plugin-relay';
+import relay from 'vite-plugin-relay-lite';
 
 export default defineConfig({
-  plugins: [react(), relay],
+  plugins: [react(), relay({ codegen: false })],
   test: {
     environment: 'jsdom',
     setupFiles: './setup-vitest.ts',

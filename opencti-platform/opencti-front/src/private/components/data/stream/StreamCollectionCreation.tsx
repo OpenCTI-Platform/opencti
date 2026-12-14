@@ -2,7 +2,6 @@ import { Field, Form, Formik } from 'formik';
 import { graphql } from 'react-relay';
 import * as Yup from 'yup';
 import { RecordSourceSelectorProxy } from 'relay-runtime';
-import Box from '@mui/material/Box';
 import Alert from '@mui/material/Alert';
 import AlertTitle from '@mui/material/AlertTitle';
 import FormControlLabel from '@mui/material/FormControlLabel';
@@ -17,8 +16,7 @@ import { Accordion, AccordionSummary } from '../../../../components/Accordion';
 import { useFormatter } from '../../../../components/i18n';
 import TextField from '../../../../components/TextField';
 import ObjectMembersField from '../../common/form/ObjectMembersField';
-import Filters from '../../common/lists/Filters';
-import FilterIconButton from '../../../../components/FilterIconButton';
+import FiltersWithIconButton from '../../../../components/filters/FiltersWithIconButton';
 import { fieldSpacingContainerStyle, FieldOption } from '../../../../utils/field';
 import CreatorField from '../../common/form/CreatorField';
 import { emptyFilterGroup, isFilterGroupNotEmpty, serializeFilterGroupForBackend, streamOriginFilters, useStixFilters } from '../../../../utils/filters/filtersUtils';
@@ -203,19 +201,14 @@ const StreamCollectionCreationForm = ({
                 />
               )}
             </Alert>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Filters
-                availableFilterKeys={stixFilters}
-                helpers={helpers}
-                searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering'] }}
-              />
-            </Box>
-            <FilterIconButton
+            <FiltersWithIconButton
               filters={filters}
               helpers={helpers}
               availableFilterKeys={stixFilters}
               redirection
-              searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship'] }}
+              searchContext={{ entityTypes: ['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering'] }}
+              entityTypes={['Stix-Core-Object', 'stix-core-relationship', 'Stix-Filtering']}
+              sx={{ marginBottom: 0 }}
             />
             <Accordion>
               <AccordionSummary id="accordion-panel-advanced-options">
@@ -233,19 +226,14 @@ const StreamCollectionCreationForm = ({
                       {t_i18n('Origin filters only apply to live events. Recovery mode (when starting from a past date) and dependency events will ignore them.')}
                     </div>
                   </Alert>
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Filters
-                      availableFilterKeys={streamOriginFilters}
-                      helpers={originHelpers}
-                      searchContext={{ entityTypes: ['History'] }}
-                    />
-                  </Box>
-                  <FilterIconButton
+                  <FiltersWithIconButton
                     filters={originFilters}
                     helpers={originHelpers}
                     availableFilterKeys={streamOriginFilters}
                     redirection
                     searchContext={{ entityTypes: ['History'] }}
+                    entityTypes={['History']}
+                    sx={{ marginBottom: 0 }}
                   />
                 </div>
               </AccordionDetails>

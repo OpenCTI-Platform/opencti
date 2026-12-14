@@ -455,26 +455,38 @@ const StixCoreObjectFileExportComponent = ({
       contentMaxMarkings,
       fileMarkings,
     };
-    commitExport({
+    // Await the mutation so Formik keeps `isSubmitting` (and the Create loader) until it ends.
+    await new Promise<void>((resolve) => commitExport({
       variables: { id: scoId, input },
       updater: (store) => insertOngoingExports(store, scoId, 'stixCoreObjectEdit', input),
       onError: (error) => {
-        handleErrorInForm(error, setErrors);
-        setSubmitting(false);
+        try {
+          handleErrorInForm(error, setErrors);
+        } catch {
+          // Network failure: the error has no `res` to map onto the form fields.
+          MESSAGING$.notifyError(t_i18n('Error trying to export the file'));
+        } finally {
+          setSubmitting(false);
+          resolve();
+        }
       },
       onCompleted: (exportData) => {
-        resetForm();
-        close();
-        setSubmitting(false);
-        const fileId = exportData.stixCoreObjectEdit?.exportAsk?.[0].id;
-        const redirectTab = values.format === 'application/pdf' && redirectToContentTab ? 'content' : 'files';
-        MESSAGING$.notifySuccess('Export successfully started');
-        navigate({
-          pathname: `${resolveLink(scoEntityType)}/${scoId}/${redirectTab}`,
-          search: fileId ? `?${createSearchParams({ currentFileId: fileId })}` : '',
-        });
+        try {
+          resetForm();
+          close();
+          setSubmitting(false);
+          const fileId = exportData.stixCoreObjectEdit?.exportAsk?.[0]?.id;
+          const redirectTab = values.format === 'application/pdf' && redirectToContentTab ? 'content' : 'files';
+          MESSAGING$.notifySuccess('Export successfully started');
+          navigate({
+            pathname: `${resolveLink(scoEntityType)}/${scoId}/${redirectTab}`,
+            search: fileId ? `?${createSearchParams({ currentFileId: fileId })}` : '',
+          });
+        } finally {
+          resolve();
+        }
       },
-    });
+    }));
   };
 
   const onSubmitExport = async (
@@ -491,7 +503,7 @@ const StixCoreObjectFileExportComponent = ({
       await submitExportConnector(values, helpers);
     }
   };
-  const isContainer = ['Report', 'Case-Incident', 'Case-RFI'].includes(stixCoreObject?.entity_type ?? 'Unknown');
+  const isContainer = ['Report', 'Case-Incident', 'Case-Rfi'].includes(stixCoreObject?.entity_type ?? 'Unknown');
 
   return (
     <>

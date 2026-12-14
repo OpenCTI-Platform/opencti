@@ -33,8 +33,10 @@ interface SyncImportProps {
   hideTrigger?: boolean;
   // Called when the prefilled creation drawer closes (creation or cancel).
   onClose?: () => void;
+  // Called with the id of the created feed.
+  onCreated?: (id: string) => void;
 }
-const SyncImport: FunctionComponent<SyncImportProps> = ({ paginationOptions, hideTrigger, onClose }) => {
+const SyncImport: FunctionComponent<SyncImportProps> = ({ paginationOptions, hideTrigger, onClose, onCreated }) => {
   const { fileId, serviceInstanceId } = useParams();
   const navigate = useNavigate();
   const inputFileRef = useRef<HTMLInputElement>(null);
@@ -108,6 +110,7 @@ const SyncImport: FunctionComponent<SyncImportProps> = ({ paginationOptions, hid
       />
       <SyncCreation
         open={open}
+        onCreated={onCreated}
         handleClose={() => {
           setOpen(false);
           onClose?.();

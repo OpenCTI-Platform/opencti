@@ -10,6 +10,7 @@ This table regroups all the breaking changes introduced, with the corresponding 
 
 | Change                                                                                                              | Deprecated in | Changed in |
 |:--------------------------------------------------------------------------------------------------------------------|:--------------|:-----------|
+| [Explicit translog durability on the platform indices](#es-translog-durability)                                     | -             | 7.261203.0 |
 | [Elasticsearch 9 support and search engine client detection](#elasticsearch-9)                                      | -             | 7.261103.0 |
 | [Removal of filter script](#filter-script-api)                                                                      | -             | 7.260401.0 |
 | [SSO, cryptography and tokens management](#cryptography-and-tokens-management)                                      | -             | 7.260224.0 |
@@ -20,6 +21,17 @@ This table regroups all the breaking changes introduced, with the corresponding 
 | [Promote Observable API](#change-to-the-observable-promote-API)                                                     | 6.2           | 6.8        |
 | [SAML authentication parameters](#change-to-SAML-authentication)                                                    |               | 6.2        |
 | [Major changes to Filtering API](#new-filtering-API)                                                                |               | 5.12       |
+
+<a id="es-translog-durability"></a>
+### Explicit translog durability on the platform indices
+Starting with **OpenCTI 7.261203.0**, the platform writes `index.translog.durability` explicitly on
+its index templates and on every existing platform index at each start. It is set to `request`, the
+Elasticsearch default, so writes behave exactly as before.
+
+A deployment that had set `async` by hand on the platform indices has it reverted at the first start
+after the upgrade. To keep `async`, enable the `ES_TRANSLOG_ASYNC` feature flag
+(`APP__ENABLED_DEV_FEATURES=["ES_TRANSLOG_ASYNC"]`). The setting then follows the flag at every
+start, with no reindex and no rollover.
 
 <a id="elasticsearch-9"></a>
 ### Elasticsearch 9 support and search engine client detection

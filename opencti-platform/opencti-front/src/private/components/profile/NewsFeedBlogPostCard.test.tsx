@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, screen } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
 import testRender, { createMockUserContext } from '../../../utils/tests/test-render';
 import NewsFeedBlogPostCard, { NewsFeedBlogPostData } from './NewsFeedBlogPostCard';
 
@@ -52,10 +52,11 @@ describe('NewsFeedBlogPostCard', () => {
       expect(screen.getByText('7 min read')).toBeInTheDocument();
     });
 
-    it('renders a long title entirely, without truncation', () => {
+    it('renders the title as a level 3 heading, whatever its length', () => {
       const longTitle = 'A very long blogpost title '.repeat(12).trim();
       renderCard(buildItem({ title: longTitle }));
-      expect(screen.getByText(longTitle)).toBeInTheDocument();
+      // the design system clamps the title to 2 lines with CSS: the whole text stays in the DOM
+      expect(screen.getByRole('heading', { level: 3, name: longTitle })).toBeInTheDocument();
     });
 
     it('renders the tags', () => {
@@ -83,6 +84,43 @@ describe('NewsFeedBlogPostCard', () => {
       }));
       expect(screen.getByText('Romain Guignard, Samuel Hassine')).toBeInTheDocument();
     });
+
+    it('renders one avatar per author, in a group named by the authors', () => {
+      renderCard(buildItem({
+        metadata: [...withoutMetadata('author_names'), { key: 'author_names', value: '["Romain Guignard","Samuel Hassine"]' }],
+      }));
+      const group = screen.getByRole('group', { name: 'Romain Guignard, Samuel Hassine' });
+      expect(within(group).getByRole('img', { name: 'Romain Guignard' })).toBeInTheDocument();
+      expect(within(group).getByRole('img', { name: 'Samuel Hassine' })).toBeInTheDocument();
+    });
+
+    it('renders the footer content in this order: the authors, the read time, then the date', () => {
+      renderCard(buildItem());
+      const authors = screen.getByText('Romain Guignard');
+      const readTime = screen.getByText('7 min read');
+      const date = document.querySelector('time') as HTMLElement;
+      expect(authors.compareDocumentPosition(readTime) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(readTime.compareDocumentPosition(date) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+
+    it('displays an author sent twice once', () => {
+      renderCard(buildItem({
+        metadata: [...withoutMetadata('author_names'), { key: 'author_names', value: '["Romain Guignard","Romain Guignard"]' }],
+      }));
+      const group = screen.getByRole('group', { name: 'Romain Guignard' });
+      expect(within(group).getAllByRole('img', { name: 'Romain Guignard' })).toHaveLength(1);
+    });
+
+    it('is a single control named by the title, the external link icon being decorative', () => {
+      const { container } = renderCard(buildItem());
+      // a link once the design system supports an external target (FDS-WORKAROUND #101)
+      expect(screen.getAllByRole('button')).toHaveLength(1);
+      expect(screen.getByRole('button', { name: TITLE })).toBeInTheDocument();
+      // every icon of the card, not the first one of the document
+      const icons = container.querySelectorAll('svg');
+      expect(icons.length).toBeGreaterThan(0);
+      icons.forEach((icon) => expect(icon).toHaveAttribute('aria-hidden', 'true'));
+    });
   });
 
   describe('opening the article', () => {
@@ -100,12 +138,27 @@ describe('NewsFeedBlogPostCard', () => {
       expect(features).toBe('noopener,noreferrer');
     });
 
+    it('lets the mouse through the cover to the title button, which carries the click and the card hover', () => {
+      // CardMedia puts its children above the title's stretched button: only a real browser computes the click
+      // (see the e2e test), here the cover must simply not capture the pointer.
+      renderCard(buildItem());
+      const image = screen.getByRole('img', { name: 'Cover of the article' });
+      expect(image.parentElement?.parentElement).toHaveStyle({ pointerEvents: 'none' });
+    });
+
     it.each([
       ['has no url path', withoutMetadata('url_path')],
       ['has an absolute url path', [...withoutMetadata('url_path'), { key: 'url_path', value: 'https://evil.example/steal' }]],
     ])('does not open anything when the article %s', async (_, metadata) => {
       const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
       const { user } = renderCard(buildItem({ metadata }));
+      await user.click(screen.getByText(TITLE));
+      expect(windowOpen).not.toHaveBeenCalled();
+    });
+
+    it('does not open anything when the hub url is not http(s)', async () => {
+      const windowOpen = vi.spyOn(window, 'open').mockReturnValue(null);
+      const { user } = renderCard(buildItem(), { id: SETTINGS_ID, platform_xtmhub_url: 'ftp://hub.example.com' });
       await user.click(screen.getByText(TITLE));
       expect(windowOpen).not.toHaveBeenCalled();
     });
@@ -121,7 +174,7 @@ describe('NewsFeedBlogPostCard', () => {
   describe('with missing optional fields', () => {
     it('renders no image when there is no image url', () => {
       renderCard(buildItem({ metadata: withoutMetadata('image_url', 'image_alt') }));
-      expect(screen.queryByRole('img')).not.toBeInTheDocument();
+      expect(screen.queryByRole('img', { name: 'Cover of the article' })).not.toBeInTheDocument();
       expect(document.querySelector('img')).not.toBeInTheDocument();
       expect(screen.getByText(TITLE)).toBeInTheDocument();
     });
@@ -173,6 +226,9 @@ describe('NewsFeedBlogPostCard', () => {
       renderCard(buildItem({ metadata: withoutMetadata('author_names', 'read_minutes') }));
       expect(screen.queryByText(/min read/)).not.toBeInTheDocument();
       expect(screen.queryByText('Romain Guignard')).not.toBeInTheDocument();
+      expect(screen.queryByRole('group')).not.toBeInTheDocument();
+      // the publication date is always there
+      expect(document.querySelector('time')).toBeInTheDocument();
     });
 
     it('renders no tag when there is none', () => {

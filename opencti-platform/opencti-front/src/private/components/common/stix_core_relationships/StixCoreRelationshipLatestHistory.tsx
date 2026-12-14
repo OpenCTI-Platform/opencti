@@ -3,7 +3,7 @@ import { useFormatter } from '../../../../components/i18n';
 import StixCoreRelationshipHistoryLines, { stixCoreRelationshipHistoryLinesQuery } from './StixCoreRelationshipHistoryLines';
 import CardTitle from '../../../../components/common/card/CardTitle';
 import useQueryLoading from '../../../../utils/hooks/useQueryLoading';
-import useAuth from '../../../../utils/hooks/useAuth';
+import useHistoryFormatting from '../../../../utils/hooks/useHistoryFormatting';
 import { StixCoreRelationshipHistoryLinesQuery, StixCoreRelationshipHistoryLinesQuery$variables } from './__generated__/StixCoreRelationshipHistoryLinesQuery.graphql';
 
 interface StixCoreRelationshipLatestHistoryProps {
@@ -12,7 +12,7 @@ interface StixCoreRelationshipLatestHistoryProps {
 
 const StixCoreRelationshipLatestHistory = ({ stixCoreRelationshipId }: StixCoreRelationshipLatestHistoryProps) => {
   const { t_i18n } = useFormatter();
-  const { tz, locale, unitSystem } = useAuth();
+  const historyFormatting = useHistoryFormatting();
   const paginationOptions = {
     filters: {
       mode: 'and',
@@ -25,9 +25,7 @@ const StixCoreRelationshipLatestHistory = ({ stixCoreRelationshipId }: StixCoreR
     first: 7,
     orderBy: 'timestamp',
     orderMode: 'desc',
-    tz,
-    locale: locale,
-    unit_system: unitSystem,
+    ...historyFormatting,
   } as unknown as StixCoreRelationshipHistoryLinesQuery$variables;
   const queryRef = useQueryLoading<StixCoreRelationshipHistoryLinesQuery>(
     stixCoreRelationshipHistoryLinesQuery,

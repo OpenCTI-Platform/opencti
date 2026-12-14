@@ -15,6 +15,18 @@ export const addInEnrichmentMap = (
   }
 };
 
+// Whether a finished run updated its entity; undefined when that cannot be known
+export const toRunOutcome = (work: InvestigationEnrichmentWork) => {
+  const entityId = work.eventSource?.id;
+  if (!work.touchedElements || !entityId) {
+    return undefined;
+  }
+  return {
+    timestamp: work.completed_time as string | null | undefined,
+    entityUpdated: work.touchedElements.some((element) => element?.id === entityId),
+  };
+};
+
 /**
  * What the background task launcher needs from the graph selection to enrich it: the selected
  * elements by id, their count, and their entity type when they all share one.

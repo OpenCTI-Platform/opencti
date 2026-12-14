@@ -16,6 +16,14 @@ export const StixCoreObjectHistoryFragment = graphql`
       type: "String",
       defaultValue: null
     }
+    date_format: {
+      type: "DateFormat",
+      defaultValue: null
+    }
+    time_format: {
+      type: "TimeFormat",
+      defaultValue: null
+    }
   ) {
     id
     event_type
@@ -24,7 +32,7 @@ export const StixCoreObjectHistoryFragment = graphql`
     user {
       name
     }
-    context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
+    context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
       message
       commit
       to_id
@@ -43,9 +51,10 @@ export const StixCoreObjectHistoryFragment = graphql`
 interface StixCoreObjectHistoryLineProps {
   node: StixCoreObjectHistoryLine_node$key;
   isRelation: boolean;
+  hasDetails?: boolean;
 }
 
-const StixCoreObjectHistoryLine = ({ node, isRelation }: StixCoreObjectHistoryLineProps) => {
+const StixCoreObjectHistoryLine = ({ node, isRelation, hasDetails }: StixCoreObjectHistoryLineProps) => {
   const data = useFragment<StixCoreObjectHistoryLine_node$key>(StixCoreObjectHistoryFragment, node);
 
   return (
@@ -59,6 +68,7 @@ const StixCoreObjectHistoryLine = ({ node, isRelation }: StixCoreObjectHistoryLi
         externalReferences: data.context_data?.external_references ?? [],
       }}
       isRelation={isRelation}
+      hasDetails={hasDetails}
     />
   );
 };

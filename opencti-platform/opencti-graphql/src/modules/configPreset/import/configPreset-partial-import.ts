@@ -1,13 +1,13 @@
 import { logApp } from '../../../config/conf';
 import { FunctionalError } from '../../../config/errors';
 import type { FileUploadData } from '../../../database/file-storage';
-import type { ConfigPresetImportType, ConfigPresetItemModeInput } from '../../../generated/graphql';
+import type { ConfigPresetImportType, ConfigPresetItemCredentialsInput, ConfigPresetItemModeInput, ConfigPresetItemServiceAccountInput } from '../../../generated/graphql';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import { ConfigImportMode } from '../../configImport/configImport-types';
 import type { ConfigPresetFamilyDefinition } from '../configPreset-types';
 import { bundleRefused, CONFIG_PRESET_IMPORT_MAX_ZIP_SIZE, readConfigPresetBundle, readStreamWithLimit, resolveBundleDependencies } from './configPreset-import-bundle';
-import { buildConfigPresetImportTypes, computeConfigPresetItems, getConfigPresetFamiliesAvailability } from './configPreset-import-domain';
-import { countConfigPresetImportResults, importConfigPresetItem, toConfigPresetImportResult } from './configPreset-import-engine';
+import { buildConfigPresetImportTypes, computeConfigPresetItems, getConfigPresetFamiliesAvailability, prepareConfigPresetItems } from './configPreset-import-domain';
+import { CONFIG_PRESET_IMPORT_SLICE_SIZE, countConfigPresetImportResults, importConfigPresetItem, toConfigPresetImportResult } from './configPreset-import-engine';
 import { withConfigPresetImportLock } from './configPreset-import-lock';
 import { endConfigPresetImportRunning, findConfigPresetImportRunning, startConfigPresetImportRunning, updateConfigPresetImportRunning } from './configPreset-import-running';
 import type { ConfigPresetImportCounts, ConfigPresetImportItemResult } from './configPreset-import-session';
@@ -21,6 +21,7 @@ import {
   pickConfigPresetTypeItems,
   publishConfigPresetImportAction,
   reloadConfigPresetImportUser,
+  toConfigPresetItemOptions,
 } from './configPreset-import-utils';
 import { CONFIG_PRESET_DEFAULT_IMPORT_MODE, type ConfigPresetBundle, type ConfigPresetBundleItem, type ConfigPresetImportPlan } from './configPreset-import-types';
 
@@ -69,10 +70,37 @@ const readUploadedBundle = async (file: Promise<FileUploadData>): Promise<{ bund
   return { bundle: await readConfigPresetBundle(zip), fileName: filename };
 };
 
+// The bundle without the items of the family that are out of the scope: a screen that is about one value (the entity type of its custom views)
+// neither shows nor imports the others. An id of an item out of the scope is then unknown, as any other id the bundle does not have.
+// The key is the one the family declares, looked up in the configuration of the item as its own property only (the configuration comes from the
+// bundle). The values are compared trimmed, as the import schema of the family trims them. The value is one string (the entity type of a custom
+// view), or a list of strings that holds the scope (the entity types of a fintel template).
+const scopeBundle = (bundle: ConfigPresetBundle, family: ConfigPresetFamilyDefinition, scope: string | null | undefined): ConfigPresetBundle => {
+  if (scope === null || scope === undefined) {
+    return bundle;
+  }
+  const { scopeKey } = family;
+  if (!scopeKey) {
+    throw FunctionalError('This configuration type cannot be scoped', { type: family.id });
+  }
+  const isScopeValue = (value: unknown) => typeof value === 'string' && value.trim() === scope.trim();
+  const isInScope = ({ configuration }: ConfigPresetBundleItem) => {
+    const value = Object.hasOwn(configuration, scopeKey) ? configuration[scopeKey] : undefined;
+    return Array.isArray(value) ? value.some(isScopeValue) : isScopeValue(value);
+  };
+  return { ...bundle, items: bundle.items.filter((item) => item.type !== family.id || isInScope(item)) };
+};
+
 // The items of the family to import: the given ones (every one of the bundle when ids is null), then the items of the same family they
 // depend on, dependencies first. The items are picked as by the wizard: an unknown id fails the import.
-export const resolveConfigPresetPartialImportItems = (bundle: ConfigPresetBundle, family: ConfigPresetFamilyDefinition, ids: string[] | null): ConfigPresetBundleItem[] => {
-  return resolveBundleDependencies(bundle, pickConfigPresetTypeItems(bundle, family.id, ids)).filter((item) => item.type === family.id);
+export const resolveConfigPresetPartialImportItems = (
+  bundle: ConfigPresetBundle,
+  family: ConfigPresetFamilyDefinition,
+  ids: string[] | null,
+  scope?: string | null,
+): ConfigPresetBundleItem[] => {
+  const scoped = scopeBundle(bundle, family, scope);
+  return resolveBundleDependencies(scoped, pickConfigPresetTypeItems(scoped, family.id, ids)).filter((item) => item.type === family.id);
 };
 
 // The modes given by the user, checked against the type as by the wizard. An item that has none takes the default of the partial import,
@@ -89,11 +117,12 @@ export const configPresetPartialImportPreview = async (
   user: AuthUser,
   file: Promise<FileUploadData>,
   type: string,
+  scope?: string | null,
 ): Promise<ConfigPresetPartialImportPreview> => {
   checkConfigPresetImportAccess(context, user);
   const family = findImportableFamily(type);
   const { bundle } = await readUploadedBundle(file);
-  const items = resolveConfigPresetPartialImportItems(bundle, family, null);
+  const items = resolveConfigPresetPartialImportItems(bundle, family, null, scope);
   const availability = await getConfigPresetFamiliesAvailability(context, items);
   const results = await computeConfigPresetItems(context, user, items, { availability, defaultMode: getConfigPresetPartialImportDefaultMode(family) });
   return {
@@ -116,6 +145,9 @@ export const configPresetPartialImport = async (
   type: string,
   ids: string[],
   itemModes: ConfigPresetItemModeInput[],
+  itemCredentials: ConfigPresetItemCredentialsInput[] = [],
+  itemServiceAccounts: ConfigPresetItemServiceAccountInput[] = [],
+  scope?: string | null,
 ): Promise<ConfigPresetPartialImportOutput> => {
   checkConfigPresetImportAccess(context, user);
   const family = findImportableFamily(type);
@@ -123,7 +155,7 @@ export const configPresetPartialImport = async (
   const importContext: AuthContext = { ...context, requestAbortSignal: undefined };
   return withConfigPresetImportLock(importContext, async (lock) => {
     const { bundle, fileName } = await readUploadedBundle(file);
-    const items = resolveConfigPresetPartialImportItems(bundle, family, ids);
+    const items = resolveConfigPresetPartialImportItems(bundle, family, ids, scope);
     if (items.length === 0) {
       throw FunctionalError('Select at least one configuration item to import');
     }
@@ -140,10 +172,11 @@ export const configPresetPartialImport = async (
     const startedAt = new Date().toISOString();
     await startConfigPresetImportRunning(importContext, user, startedAt, items.length);
     // The same plan as the real import of the wizard: the items that depend on another one of the type get the one written
-    const plan: ConfigPresetImportPlan = { created: new Set(), targets: new Map() };
+    const plan: ConfigPresetImportPlan = { created: new Set(), targets: new Map(), ...toConfigPresetItemOptions(itemCredentials, itemServiceAccounts) };
     const results: ConfigPresetImportItemResult[] = [];
     // Why the import stopped writing, when it did: the remaining items fail with it, the processed ones keep their result
     let stopReason: string | null = null;
+    let availability: Map<string, boolean> | undefined;
     try {
       for (let i = 0; i < items.length; i += 1) {
         const item = items[i];
@@ -164,6 +197,17 @@ export const configPresetPartialImport = async (
           // Not processed: the import stopped writing before it
           results.push(toConfigPresetImportResult(item, 'failed', stopReason ?? 'Import stopped'));
         } else {
+          // What the items of a slice need is read before the first of them, in one query per family, as by the real import of the wizard:
+          // a feed or a playbook does not read every one of its type twice (compute, then apply). A read ahead that fails does not stop the
+          // import: the families whose read failed have nothing read ahead, their items look up what they need one by one, as without it.
+          if (i % CONFIG_PRESET_IMPORT_SLICE_SIZE === 0) {
+            try {
+              availability ??= await getConfigPresetFamiliesAvailability(importContext, items);
+              await prepareConfigPresetItems(importContext, runUser, items.slice(i, i + CONFIG_PRESET_IMPORT_SLICE_SIZE), plan, availability);
+            } catch (err) {
+              logApp.warn('[CONFIG PRESET] The items of the partial import could not be read ahead, they are looked up one by one', { cause: err, type: family.id, from: i });
+            }
+          }
           try {
             results.push(await importConfigPresetItem(importContext, runUser, item, plan, configPresetImportMode(modes, item.type, item.id, defaultMode)));
           } catch (err) {

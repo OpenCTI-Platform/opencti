@@ -26,14 +26,19 @@ describe('engine detection: decideEngineClient', () => {
 describe('engine detection: resolveEngineClient', () => {
   it('should read the server in auto mode', async () => {
     const probe = vi.fn(async () => ({ version: { number: '9.1.0' } }));
-    expect(await resolveEngineClient('auto', null, probe)).toEqual({ client: 'elasticsearch9', version: '9.1.0', source: 'detection' });
+    expect(await resolveEngineClient('auto', null, probe)).toEqual({ client: 'elasticsearch9', version: '9.1.0', source: 'detection', serverless: false });
     expect(probe).toHaveBeenCalledOnce();
   });
 
   it('should trust a forced client without reading the server', async () => {
     const probe = vi.fn();
-    expect(await resolveEngineClient('elasticsearch8', null, probe)).toEqual({ client: 'elasticsearch8', source: 'configuration' });
+    expect(await resolveEngineClient('elasticsearch8', null, probe)).toEqual({ client: 'elasticsearch8', source: 'configuration', serverless: false });
     expect(probe).not.toHaveBeenCalled();
+  });
+
+  it('should report Elastic Serverless when the server is read', async () => {
+    const probe = vi.fn(async () => ({ version: { number: '8.11.0', build_flavor: 'serverless' } }));
+    expect(await resolveEngineClient('auto', null, probe)).toEqual({ client: 'elasticsearch9', version: '8.11.0', source: 'detection', serverless: true });
   });
 
   it('should refuse an unknown client', async () => {
@@ -42,7 +47,7 @@ describe('engine detection: resolveEngineClient', () => {
 
   it('should pick OpenSearch with AWS SigV4 without reading the server', async () => {
     const probe = vi.fn();
-    expect(await resolveEngineClient('auto', 'eu-west-1', probe)).toEqual({ client: 'opensearch', source: 'aws' });
+    expect(await resolveEngineClient('auto', 'eu-west-1', probe)).toEqual({ client: 'opensearch', source: 'aws', serverless: false });
     expect(probe).not.toHaveBeenCalled();
   });
 
@@ -102,6 +107,40 @@ describe('engine detection: probeEngine', () => {
     expect(lastHeaders.authorization).toBe(`Basic ${Buffer.from('user:p@ss').toString('base64')}`);
   });
 
+  it('should use the URL credentials over the configured ones, as the clients do', async () => {
+    answer = { status: 200, body: '{}' };
+    await probeEngine(connection({
+      url: baseUrl.replace('http://', 'http://opencti:url-password@'),
+      auth: { username: 'elastic', password: 'changeme' },
+    }));
+    expect(lastHeaders.authorization).toBe(`Basic ${Buffer.from('opencti:url-password').toString('base64')}`);
+  });
+
+  it('should use the credentials of the first URL holding a user and a password, as the clients do', async () => {
+    answer = { status: 200, body: '{}' };
+    await probeEngine(connection({
+      url: [baseUrl, 'http://opencti:url-password@127.0.0.1:1'],
+      auth: { username: 'elastic', password: 'changeme' },
+    }));
+    expect(lastHeaders.authorization).toBe(`Basic ${Buffer.from('opencti:url-password').toString('base64')}`);
+  });
+
+  it('should use the configured credentials when the URL only holds a user', async () => {
+    answer = { status: 200, body: '{}' };
+    await probeEngine(connection({ url: baseUrl.replace('http://', 'http://opencti@'), auth: { username: 'elastic', password: 'a-strong-password' } }));
+    expect(lastHeaders.authorization).toBe(`Basic ${Buffer.from('elastic:a-strong-password').toString('base64')}`);
+  });
+
+  it.each([
+    ['a password in the URL and a configured user', 'http://:changeme@', { username: 'opencti' }],
+    ['a user in the URL and a configured password', 'http://opencti@', { password: 'changeme' }],
+    ['a configured user only', 'http://', { username: 'opencti' }],
+  ])('should send no credentials with %s, as the clients need a complete pair', async (_label, prefix, auth) => {
+    answer = { status: 200, body: '{}' };
+    await probeEngine(connection({ url: baseUrl.replace('http://', prefix), auth }));
+    expect(lastHeaders.authorization).toBeUndefined();
+  });
+
   it('should stop on a refused probe, such as a missing privilege', async () => {
     answer = { status: 403, body: '{"error":"forbidden"}' };
     await expect(probeEngine(connection())).rejects.toThrow('refused the version probe');
@@ -148,9 +187,10 @@ describe('engine detection: checkEngineReachable', () => {
     ['OpenSearch', (node) => () => new OpenClient({ node, maxRetries: 0 }).info()],
   ];
 
-  it.each(clients)('should pass when %s answers', async (_name, ping) => {
+  // The answer is handed back: a forced client reads the engine flavor from it, having skipped the probe
+  it.each(clients)('should pass when %s answers, and return its answer', async (_name, ping) => {
     status = 200;
-    await expect(checkEngineReachable(ping(baseUrl))).resolves.toBeUndefined();
+    await expect(checkEngineReachable(ping(baseUrl))).resolves.toBeDefined();
   });
 
   it.each(clients)('should pass when %s refuses GET /, which proves it answers', async (_name, ping) => {

@@ -34,6 +34,8 @@ type CatalogContractDtoV1 = {
   license_type: 'Free' | 'Commercial' | null;
   contact: string | null;
   solution_categories: string[];
+  // Optional: only the connectors that declare it carry it
+  error_observability?: boolean | null;
   version: string;
   image_name: string;
   image_type: string;
@@ -108,14 +110,14 @@ class RemoteCatalogSyncSource implements CatalogSyncSourceAdapter {
 
   async fetch() {
     const timeout = resolveRemoteCatalogTimeoutMs(this.options);
-    const client = getHttpClient({ responseType: 'text', timeout });
+    const client = getHttpClient({ responseType: 'text', timeout, trusted: true });
     const response = await withAbortTimeout(timeout, (signal) => client.get(this.sourceConfig.uri, { signal }));
     return JSON.parse(response.data);
   }
 
   async fetchRevisionHint() {
     const timeout = resolveRemoteCatalogTimeoutMs(this.options);
-    const client = getHttpClient({ responseType: 'text', timeout });
+    const client = getHttpClient({ responseType: 'text', timeout, trusted: true });
     const response = await withAbortTimeout(timeout, (signal) => client.head(this.sourceConfig.uri, { signal }));
     const etagHeader = response.headers?.etag;
     const etag = Array.isArray(etagHeader) ? etagHeader[0] : etagHeader;
@@ -191,6 +193,11 @@ const DEFAULT_PLAYBOOK_SUPPORTED = false;
 
 const DEFAULT_MAX_CONFIDENCE = 100;
 
+// Optional key: absent (or not a boolean) means the connector says nothing about it, and the cards show nothing
+const normalizeErrorObservability = (value: unknown): boolean | null => {
+  return typeof value === 'boolean' ? value : null;
+};
+
 const normalizeConfigSchema = (configSchema: unknown): CatalogContractDtoV0['config_schema'] => {
   if (!configSchema || typeof configSchema !== 'object' || Array.isArray(configSchema)) {
     return DEFAULT_CONFIG_SCHEMA;
@@ -246,6 +253,8 @@ const mapCatalogContractDtoV1ToCatalogContractSyncSource = (contractDto: Catalog
     license_type: contractDto.license_type,
     solution_categories: contractDto.solution_categories,
     contact: contractDto.contact,
+    // At the contract root, as in V0
+    error_observability: normalizeErrorObservability(contractDto.error_observability),
   };
 };
 
@@ -277,6 +286,7 @@ export const mapCatalogContractDtoToCatalogContractSyncSource = (
   return {
     id: `${contractDto.slug}-${contractDto.container_version}`,
     ...contractDto,
+    error_observability: normalizeErrorObservability(contractDto.error_observability),
   };
 };
 
