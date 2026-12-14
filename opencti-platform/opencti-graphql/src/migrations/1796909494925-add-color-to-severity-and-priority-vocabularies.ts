@@ -27,11 +27,6 @@ export const up = async (next: (error?: Error) => void) => {
     filters: [{ key: ['category'], values: COLORED_CATEGORIES }],
     filterGroups: [],
   };
-  const vocabularies = await fullEntitiesList<BasicStoreEntityVocabulary>(context, SYSTEM_USER, [ENTITY_TYPE_VOCABULARY], {
-    indices: [READ_INDEX_STIX_META_OBJECTS],
-    filters,
-    noFiltersChecking: true,
-  });
 
   const updateVocabulary = async (vocabulary: BasicStoreEntityVocabulary) => {
     // A colour an administrator already set is kept
@@ -42,7 +37,19 @@ export const up = async (next: (error?: Error) => void) => {
     }
   };
 
-  await Promise.map(vocabularies, updateVocabulary, { concurrency: ES_MAX_CONCURRENCY });
+  try {
+    const vocabularies = await fullEntitiesList<BasicStoreEntityVocabulary>(context, SYSTEM_USER, [ENTITY_TYPE_VOCABULARY], {
+      indices: [READ_INDEX_STIX_META_OBJECTS],
+      filters,
+      noFiltersChecking: true,
+    });
+    await Promise.map(vocabularies, updateVocabulary, { concurrency: ES_MAX_CONCURRENCY });
+  } catch (error) {
+    // The colours already written are kept (an administrator colour is never overwritten): replaying is safe
+    logMigration.error(`${message} > failed, it will be replayed on the next start`);
+    next(error instanceof Error ? error : new Error(String(error)));
+    return;
+  }
 
   logMigration.info(`${message} > done in ${Date.now() - startTime} ms`);
   next();
