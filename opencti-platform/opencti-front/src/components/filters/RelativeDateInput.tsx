@@ -217,19 +217,6 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
           onChange={(value) => {
             setFieldValue(value);
             pendingDate.current = value && !Number.isNaN(value.getTime()) ? value : null;
-            // Every section erased (select all, then Delete or Backspace): the date field only
-            // takes digits, so hand over to the empty free-text field. The field also reports a
-            // null value when a single section is erased (Backspace or Delete on the day, the
-            // month...) to type its new value: that one must stay in the date field. Only the
-            // field's hidden input tells them apart, empty only when every section is, and only
-            // once the field has rendered its new sections.
-            if (value === null) {
-              setTimeout(() => {
-                if (inputRef.current?.value === '') {
-                  clearField();
-                }
-              });
-            }
           }}
           onAccept={(value, context) => {
             if (!isAcceptedFromView(context)) {
@@ -241,6 +228,19 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
             }
           }}
           slotProps={{
+            field: {
+              // Every section erased (select all, then Delete or Backspace, or one section after
+              // the other): the date field only takes digits, so hand over to the empty free-text
+              // field. A single section erased stays in the date field, to type that section
+              // again. Checked once the key is released, whatever the value: the field reports a
+              // null value as soon as one section is empty, and nothing more when the others are
+              // erased after it. Its hidden input is empty only when every section is.
+              onKeyUp: (event: React.KeyboardEvent) => {
+                if ((event.key === 'Backspace' || event.key === 'Delete') && inputRef.current?.value === '') {
+                  clearField();
+                }
+              },
+            },
             textField: {
               // Given here, the adornment replaces MUI's own open button: both modes then end
               // with the same buttons.

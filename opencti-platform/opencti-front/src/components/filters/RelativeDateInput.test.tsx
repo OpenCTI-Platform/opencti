@@ -1,3 +1,4 @@
+import React, { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { screen } from '@testing-library/react';
 import testRender from '../../utils/tests/test-render';
@@ -146,5 +147,91 @@ describe('Component: RelativeDateInput', () => {
 
     // The date field takes the focus on its first section, inside the group its label names.
     expect(screen.getByRole('group', { name: 'To' })).toContainElement(document.activeElement as HTMLElement);
+  });
+
+  describe('erasing an absolute date', () => {
+    const absoluteDate = '2024-01-15T12:00:00.000Z';
+
+    // Keeps the values as the filter popover does, so that the field switches between the native
+    // date field and the free-text one as it does in the application.
+    const StatefulRelativeDateInput = ({ helpers }: { helpers: handleFilterHelpers }) => {
+      const [dateInput, setDateInput] = useState([absoluteDate, 'now']);
+      return (
+        <RelativeDateInput
+          filterKey="created_at"
+          helpers={helpers}
+          label="From"
+          valueOrder={0}
+          dateInput={dateInput}
+          setDateInput={setDateInput}
+        />
+      );
+    };
+
+    // The sections, YYYY-MM-DD hh:mm aa here. While every one is selected they lose their
+    // spinbutton role, so they are reached through the DOM.
+    const renderAbsoluteDate = () => {
+      const helpers = makeHelpers();
+      const rendered = testRender(<StatefulRelativeDateInput helpers={helpers} />);
+      const sections = () => screen.getByRole('group', { name: 'From' })
+        .querySelectorAll<HTMLElement>('.MuiPickersSectionList-sectionContent');
+      const committedValues = () => vi.mocked(helpers.handleReplaceFilterValues).mock.calls.map(([, values]) => values);
+      return { ...rendered, sections, committedValues };
+    };
+
+    const expectFreeTextFieldThenTypeNow = async (
+      user: ReturnType<typeof testRender>['user'],
+      committedValues: () => string[][],
+    ) => {
+      const input = await screen.findByRole('textbox', { name: 'From' });
+      await vi.waitFor(() => expect(input).toHaveFocus());
+      expect(input).toHaveValue('');
+      // The discarded date is not saved on the way.
+      expect(committedValues()).toEqual([]);
+
+      await user.keyboard('now-1d{Enter}');
+
+      expect(committedValues()).toEqual([['now-1d', 'now']]);
+    };
+
+    it.each(['{Backspace}', '{Delete}'])('switches to the free-text field on select all then %s', async (key) => {
+      const { user, sections, committedValues } = renderAbsoluteDate();
+
+      await user.click(sections()[0]);
+      await user.keyboard(`{Control>}a{/Control}${key}`);
+
+      await expectFreeTextFieldThenTypeNow(user, committedValues);
+    });
+
+    it.each(['{Backspace}', '{Delete}'])('switches to the free-text field on select all then %s once a section is already erased', async (key) => {
+      const { user, sections, committedValues } = renderAbsoluteDate();
+
+      // The field reports a null value from the first erased section on, and no change after.
+      await user.click(sections()[1]);
+      await user.keyboard('{Delete}');
+      await user.keyboard(`{Control>}a{/Control}${key}`);
+
+      await expectFreeTextFieldThenTypeNow(user, committedValues);
+    });
+
+    it('switches to the free-text field once every section is erased one after the other', async () => {
+      const { user, sections, committedValues } = renderAbsoluteDate();
+
+      await user.click(sections()[0]);
+      await user.keyboard('{Delete}{ArrowRight}'.repeat(sections().length));
+
+      await expectFreeTextFieldThenTypeNow(user, committedValues);
+    });
+
+    it('stays in the date field when a single section is erased, to type it again', async () => {
+      const { user, sections } = renderAbsoluteDate();
+
+      await user.click(sections()[1]);
+      await user.keyboard('{Delete}');
+
+      expect(screen.queryByRole('textbox', { name: 'From' })).not.toBeInTheDocument();
+      expect(screen.getByRole('group', { name: 'From' })).toContainElement(document.activeElement as HTMLElement);
+      expect(sections()[1]).toHaveTextContent('MM');
+    });
   });
 });
