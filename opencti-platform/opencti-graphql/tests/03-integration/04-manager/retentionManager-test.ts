@@ -238,7 +238,9 @@ describe('Retention Manager tests ', () => {
     const knowledgeRule_toCreate = {
       input: {
         name: 'Knowledge rule',
-        max_retention: 2,
+        // 100 years on purpose: the background retention manager executes every rule while it exists, and a
+        // 2-day rule would delete report1 (updated in 2023) before the knowledge rule test fetches it.
+        max_retention: 36500,
         retention_unit: 'days',
         scope: 'knowledge',
         filters: emptyStringFilters,
@@ -247,7 +249,9 @@ describe('Retention Manager tests ', () => {
     const fileRule_toCreate = {
       input: {
         name: 'File rule',
-        max_retention: 2,
+        // 100 years for the same reason: a 2-day rule would let the manager delete fileToTestRetentionRule
+        // (modified in 2023) before the file rule test counts it.
+        max_retention: 36500,
         retention_unit: 'days',
         scope: 'file',
         filters: emptyStringFilters,
@@ -260,7 +264,7 @@ describe('Retention Manager tests ', () => {
     const knowledgeRule = knowledgeRuleQuery.data?.retentionRuleAdd;
     expect(knowledgeRule.name).toEqual('Knowledge rule');
     expect(knowledgeRule.scope).toEqual('knowledge');
-    expect(knowledgeRule.max_retention).toEqual(2);
+    expect(knowledgeRule.max_retention).toEqual(36500);
     expect(knowledgeRule.id).not.toBeNull();
     const fileRuleQuery = await queryAsAdmin({
       query: CREATE_RETENTION_QUERY,
@@ -269,7 +273,7 @@ describe('Retention Manager tests ', () => {
     const fileRule = fileRuleQuery.data?.retentionRuleAdd;
     expect(fileRule.name).toEqual('File rule');
     expect(fileRule.scope).toEqual('file');
-    expect(fileRule.max_retention).toEqual(2);
+    expect(fileRule.max_retention).toEqual(36500);
     expect(fileRule.id).not.toBeNull();
     // delete retention rules
     const knowledgeRuleDeletion = await queryAsAdmin({
