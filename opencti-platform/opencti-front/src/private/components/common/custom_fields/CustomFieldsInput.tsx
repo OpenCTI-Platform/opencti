@@ -206,7 +206,6 @@ export const CustomFieldInput: FunctionComponent<CustomFieldInputProps> = ({
       <div style={containerStyle}>
         <Combobox<string>
           multiple
-          closeOnSelect
           options={[...definition.select_options]}
           value={selected}
           onValueChange={(nextValue) => {
