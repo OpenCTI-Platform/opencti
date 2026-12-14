@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
 import { EditOperation } from '../../../src/generated/graphql';
 import { FROM_START_STR, UNTIL_END_STR } from '../../../src/utils/format';
 
@@ -44,6 +44,29 @@ const INDICATOR_DELETE_QUERY = gql`
 const INCIDENT_DELETE_QUERY = gql`
   mutation IncidentDelete($id: ID!) {
     incidentEdit(id: $id) { delete }
+  }
+`;
+
+const OBSERVABLE_ADD_QUERY = gql`
+  mutation ObservableAdd($input: IPv4AddrAddInput) {
+    stixCyberObservableAdd(type: "IPv4-Addr", IPv4Addr: $input) { id }
+  }
+`;
+const OBSERVABLE_EDIT_QUERY = gql`
+  mutation ObservableEdit($id: ID!, $input: [EditInput]!) {
+    stixCyberObservableEdit(id: $id) {
+      fieldPatch(input: $input) { id }
+    }
+  }
+`;
+const OBSERVABLE_READ_QUERY = gql`
+  query Observable($id: String!) {
+    stixCyberObservable(id: $id) { id observable_value }
+  }
+`;
+const OBSERVABLE_DELETE_QUERY = gql`
+  mutation ObservableDelete($id: ID!) {
+    stixCyberObservableEdit(id: $id) { delete }
   }
 `;
 
@@ -183,7 +206,55 @@ describe('Remove of the valid_until of an Indicator', () => {
     expect(indicator.x_opencti_detection).toBe(true);
   });
 
+  it('should read the valid_until of successive inputs from the value the previous one set', async () => {
+    await queryAsAdminWithSuccess({
+      query: INDICATOR_EDIT_QUERY,
+      variables: { id: indicatorId, input: { key: 'valid_until', value: ['2030-01-01T00:00:00.000Z'], operation: EditOperation.Replace } },
+    });
+    // The first input is before the valid_from, the second restores the current value: nothing changes, nothing is revoked
+    await queryAsAdminWithSuccess({
+      query: INDICATOR_EDIT_QUERY,
+      variables: { id: indicatorId, input: [
+        { key: 'valid_until', value: ['2020-01-01T00:00:00.000Z'], operation: EditOperation.Replace },
+        { key: 'valid_until', value: ['2030-01-01T00:00:00.000Z'], operation: EditOperation.Replace },
+      ] },
+    });
+    const indicator = await read();
+    expect(new Date(indicator.valid_until).toISOString()).toEqual('2030-01-01T00:00:00.000Z');
+    expect(indicator.revoked).toBe(false);
+    expect(indicator.x_opencti_detection).toBe(true);
+  });
+
   afterAll(async () => {
     await queryAsAdminWithSuccess({ query: INDICATOR_DELETE_QUERY, variables: { id: indicatorId } });
+  });
+});
+
+// The identifiers and the collision check of an update are computed on the value the successive inputs leave, not on each of them
+describe('Successive operations on the value of an observable', () => {
+  let firstId: string;
+  let secondId: string;
+  const readValue = async (id: string) => (await queryAsAdmin({ query: OBSERVABLE_READ_QUERY, variables: { id } })).data?.stixCyberObservable?.observable_value;
+
+  beforeAll(async () => {
+    firstId = (await queryAsAdminWithSuccess({ query: OBSERVABLE_ADD_QUERY, variables: { input: { value: '198.51.100.10' } } })).data?.stixCyberObservableAdd.id;
+    secondId = (await queryAsAdminWithSuccess({ query: OBSERVABLE_ADD_QUERY, variables: { input: { value: '198.51.100.11' } } })).data?.stixCyberObservableAdd.id;
+  });
+
+  it('should do nothing when the value of another observable is set then the value restored', async () => {
+    await queryAsAdminWithSuccess({
+      query: OBSERVABLE_EDIT_QUERY,
+      variables: { id: firstId, input: [
+        { key: 'value', value: ['198.51.100.11'], operation: EditOperation.Replace },
+        { key: 'value', value: ['198.51.100.10'], operation: EditOperation.Replace },
+      ] },
+    });
+    expect(await readValue(firstId)).toEqual('198.51.100.10');
+    expect(await readValue(secondId)).toEqual('198.51.100.11');
+  });
+
+  afterAll(async () => {
+    await queryAsAdmin({ query: OBSERVABLE_DELETE_QUERY, variables: { id: firstId } });
+    await queryAsAdmin({ query: OBSERVABLE_DELETE_QUERY, variables: { id: secondId } });
   });
 });

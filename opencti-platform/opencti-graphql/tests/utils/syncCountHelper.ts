@@ -65,8 +65,8 @@ testCreatedCounter.infrastructure = 1;
 // - 4 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // - 9 created and deleted by the investigation status tests of investigation-enrichment-test
 testCreatedCounter['intrusion-set'] = 70;
-// 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
-testCreatedCounter['ipv4-addr'] = 2;
+// 1 created and deleted by stixCyberObservable-test (network traffic deduplication), 2 by remove-single-value-test
+testCreatedCounter['ipv4-addr'] = 4;
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 created and deleted by killChainPhase-import-test
@@ -185,7 +185,7 @@ testUpdatedCounter.grouping = 3;
 // 1 by upsert-limit-dates-test (severity upserted, dates kept), 4 by schema-validator-test (assignees removed and added, concurrent removals, severity cleared),
 // 16 by remove-single-value-test (single-value fields set and cleared by removes, successive operations folded, a boolean cleared)
 testUpdatedCounter.incident = 25;
-testUpdatedCounter.indicator = 36; // includes 1 by remove-single-value-test (valid_until removed)
+testUpdatedCounter.indicator = 37; // includes 2 by remove-single-value-test (valid_until removed, then set)
 // Counts for:
 // - 3 updated by killChainPhase-import-test
 testUpdatedCounter['kill-chain-phase'] = 3;
@@ -286,8 +286,8 @@ testDeletedCounter.infrastructure = 1;
 // - 4 by the has-covered cleanup tests of securityCoverage-utils-test
 // - 9 by the investigation status tests of investigation-enrichment-test
 testDeletedCounter['intrusion-set'] = 68;
-// 1 created and deleted by stixCyberObservable-test (network traffic deduplication)
-testDeletedCounter['ipv4-addr'] = 2;
+// 1 created and deleted by stixCyberObservable-test (network traffic deduplication), 2 by remove-single-value-test
+testDeletedCounter['ipv4-addr'] = 4;
 // Counts for:
 // - 1 created and deleted by form-submission-test
 // - 3 deleted by killChainPhase-import-test

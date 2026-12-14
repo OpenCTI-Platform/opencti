@@ -2073,12 +2073,27 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
 /** The date (ISO string) that a date key holds once the inputs of the patch on it are applied, undefined if it holds none */
 export const dateAfterPatch = (initial: Record<string, any>, key: string, inputs: EditInput[]): string | undefined => {
   const value = inputs.filter((input) => input.key === key).reduce<unknown>((current, input) => {
-    const merged = rebuildAndMergeInputFromExistingData(input, initial);
+    const merged = rebuildAndMergeInputFromExistingData(input, { ...initial, [key]: current });
     return 'value' in merged ? merged.value : current;
   }, initial[key]);
   const date = [value].flat()[0];
   return typeof date === 'string' ? date : undefined;
 };
+const isSingleValueAttribute = (type: string, key: string) => !isMultipleAttribute(type, key) && !isObjectAttribute(key);
+/**
+ * Several inputs on the same single value field are folded in order into the one input giving the final value,
+ * so that the identifiers, the no-op filtering, the validations and the persistence all see the same effect.
+ */
+const foldSingleValueInputs = (instance: Record<string, any>, inputs: EditInput[]): EditInput[] => inputs
+  .filter((input, index) => !isSingleValueAttribute(instance.entity_type, input.key) || inputs.findLastIndex((e) => e.key === input.key) === index)
+  .map((input): EditInput => {
+    const sameKey = inputs.filter((e) => e.key === input.key);
+    if (!isSingleValueAttribute(instance.entity_type, input.key) || sameKey.length === 1) return input;
+    const folded = foldSingleValueOperations(singleValueType(input.key), Reflect.get(instance, input.key), sameKey);
+    return folded === undefined
+      ? { key: input.key, operation: UPDATE_OPERATION_REMOVE as EditOperation, value: [] }
+      : { key: input.key, operation: UPDATE_OPERATION_REPLACE as EditOperation, value: [folded] };
+  });
 // The instance is not mutated, no need to clone it.
 // The result shares the nested values of the attributes that are not updated with the instance: do not mutate it.
 const mergeInstanceWithUpdateInputs = (instance: Record<string, any>, inputs: EditInput[]) => {
@@ -2852,20 +2867,7 @@ const updateAttributeRaw = async (
   // Upsert option is only useful to force aliases to be kept when upserting the entity
   const { impactStandardId = true, upsert = false } = opts;
   const instanceType = instance.entity_type;
-  const isSingleValueAttribute = (type: string, key: string) => !isMultipleAttribute(type, key) && !isObjectAttribute(key);
-  // Several inputs on the same single value field are folded in order into the one input giving the final value,
-  // so that the no-op filtering, the validations and the persistence all see the same effect.
-  const rawElements = Array.isArray(inputs) ? inputs : [inputs];
-  const elements = rawElements
-    .filter((input, index) => !isSingleValueAttribute(instanceType, input.key) || rawElements.findLastIndex((e) => e.key === input.key) === index)
-    .map((input): EditInput => {
-      const sameKey = rawElements.filter((e) => e.key === input.key);
-      if (!isSingleValueAttribute(instanceType, input.key) || sameKey.length === 1) return input;
-      const folded = foldSingleValueOperations(singleValueType(input.key), Reflect.get(instance, input.key), sameKey);
-      return folded === undefined
-        ? { key: input.key, operation: UPDATE_OPERATION_REMOVE as EditOperation, value: [] }
-        : { key: input.key, operation: UPDATE_OPERATION_REPLACE as EditOperation, value: [folded] };
-    });
+  const elements = foldSingleValueInputs(instance, Array.isArray(inputs) ? inputs : [inputs]);
   // Prepare attributes
   // A remove of a value the single value field does not hold changes nothing: dropped before the checks reading the inputs
   const isNoOpRemove = (input: EditInput) => input.operation === UPDATE_OPERATION_REMOVE
@@ -3206,7 +3208,12 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   opts: UpdateAttributeMetaResolvedOpts = {},
 ): Promise<{ element: T; event?: UpdateEvent | null; isCreation?: boolean; workflowStatusChanged?: boolean }> => {
   const { locks = [], impactStandardId = true } = opts;
-  const updates = Array.isArray(inputs) ? inputs : [inputs];
+  const metaKeys = [
+    ...schemaRelationsRefDefinition.getStixNames(initial.entity_type),
+    ...schemaRelationsRefDefinition.getInputNames(initial.entity_type),
+  ];
+  const rawUpdates = Array.isArray(inputs) ? inputs : [inputs];
+  const updates = [...foldSingleValueInputs(initial, rawUpdates.filter((e) => !metaKeys.includes(e.key))), ...rawUpdates.filter((e) => metaKeys.includes(e.key))];
   const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   // Region - Pre-Check
   const references: BasicStoreObject[] = opts.references
@@ -3289,10 +3296,6 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
 
   // Split attributes and meta
   // Supports inputs meta or stix meta
-  const metaKeys = [
-    ...schemaRelationsRefDefinition.getStixNames(initial.entity_type),
-    ...schemaRelationsRefDefinition.getInputNames(initial.entity_type),
-  ];
   const meta = updates.filter((e) => metaKeys.includes(e.key));
   const attributes = updates.filter((e) => !metaKeys.includes(e.key));
   const updated = mergeInstanceWithUpdateInputs(initial, updates);
