@@ -1,3 +1,4 @@
+import { checkApiFilterGroupString } from '../utils/filtering/filtering-utils';
 import { deleteTask, createQueryTask, findBackgroundTaskPaginated, findById } from '../domain/backgroundTask';
 import { createListTask, rejectChangeTypeAction } from '../domain/backgroundTask-common';
 import { ENTITY_TYPE_WORK } from '../schema/internalObject';
@@ -15,6 +16,7 @@ const taskResolvers = {
     },
     queryTaskAdd: (_, { input }, context) => {
       rejectChangeTypeAction(input);
+      checkApiFilterGroupString(context.user, input.filters);
       return createQueryTask(context, context.user, input);
     },
     deleteBackgroundTask: (_, { id }, context) => deleteTask(context, context.user, id),
