@@ -72,8 +72,8 @@ describe('Email template domain, fixed standard id of the built-in templates', (
     expect(createdInput()).not.toHaveProperty('standard_id');
   });
 
-  it('leaves the standard id of another template to the generator', async () => {
-    await addEmailTemplate(context, user, { ...LOCKED_USER_EMAIL_TEMPLATE_INPUT, name: 'Welcome' }, false);
+  it.each(['Welcome', 'constructor', 'toString', '__proto__'])('leaves the standard id of the template "%s" to the generator', async (name) => {
+    await addEmailTemplate(context, user, { ...LOCKED_USER_EMAIL_TEMPLATE_INPUT, name }, false);
     expect(storeLoadById).not.toHaveBeenCalled();
     expect(createdInput()).not.toHaveProperty('standard_id');
   });

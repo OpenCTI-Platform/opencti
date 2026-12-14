@@ -33,11 +33,14 @@ interface BuiltInStandardIdsStep {
 const oldestFirst = (a: StoreEntityWithName, b: StoreEntityWithName) => String(a.created_at ?? '').localeCompare(String(b.created_at ?? ''));
 
 // Gives each built-in of a type its fixed standard id. Found by its name: a renamed or deleted built-in is skipped with a warning,
-// the oldest one is kept when several entities match, and a fixed id already held by an entity is left as is
+// the oldest one is kept when several entities match, and a fixed id already held by an entity, renamed or not, is left as is
 export const migrateBuiltInStandardIds = async (context: AuthContext, { entityType, builtIns }: BuiltInStandardIdsStep) => {
   const filters = {
-    mode: FilterMode.And,
-    filters: [{ key: ['name'], values: [...new Set(builtIns.map(({ name }) => name))], operator: FilterOperator.Eq }],
+    mode: FilterMode.Or,
+    filters: [
+      { key: ['name'], values: [...new Set(builtIns.map(({ name }) => name))], operator: FilterOperator.Eq },
+      { key: ['standard_id'], values: builtIns.map(({ standardId }) => standardId), operator: FilterOperator.Eq },
+    ],
     filterGroups: [],
   };
   const entities = await fullEntitiesList<StoreEntityWithName>(context, SYSTEM_USER, [entityType], { filters });

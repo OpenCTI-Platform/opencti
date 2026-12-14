@@ -69,7 +69,7 @@ export const sendTestEmail = async (context: AuthContext, user: AuthUser, id: st
 
 // A built-in template created again (deleted, or seeded on a new platform) gets its fixed standard id, unless another template holds it
 const freeBuiltInStandardId = async (context: AuthContext, name: string) => {
-  const standardId = BUILT_IN_EMAIL_TEMPLATE_STANDARD_IDS[name];
+  const standardId = Object.hasOwn(BUILT_IN_EMAIL_TEMPLATE_STANDARD_IDS, name) ? BUILT_IN_EMAIL_TEMPLATE_STANDARD_IDS[name] : undefined;
   if (!standardId) {
     return undefined;
   }

@@ -103,5 +103,8 @@ describe('built-in fintel and email templates fixed standard id', () => {
     store = [holder, sameName];
     await migrateStandardIdsForConfigPreset(context);
     expect(standardIdOf(sameName.internal_id)).toBe(sameName.standard_id);
+    const [, , , { filters }] = mockFullEntitiesList.mock.calls.find(([, , [type]]) => type === ENTITY_TYPE_EMAIL_TEMPLATE) ?? [];
+    expect(filters.mode).toBe('or');
+    expect(filters.filters).toContainEqual(expect.objectContaining({ key: ['standard_id'], values: Object.values(BUILT_IN_EMAIL_TEMPLATE_STANDARD_IDS) }));
   });
 });
