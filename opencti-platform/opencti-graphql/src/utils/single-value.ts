@@ -31,7 +31,7 @@ export const singleValueType = (key: string): SingleValueType => {
   return 'other';
 };
 
-type SingleValueOperation = { operation?: string; value?: unknown[] | null };
+type SingleValueOperation = { operation?: string | null; value?: unknown[] | null };
 
 /**
  * The value a single-value field holds once the operations are applied in order on its stored value, undefined if it is cleared.

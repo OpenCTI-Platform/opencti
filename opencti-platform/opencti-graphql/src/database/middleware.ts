@@ -191,7 +191,7 @@ import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TY
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
 import conf, { BUS_TOPICS, extendedErrors, logApp } from '../config/conf';
-import { isValueHeld, singleValueType } from '../utils/single-value';
+import { foldSingleValueOperations, isValueHeld, singleValueType } from '../utils/single-value';
 import { computeDateFromEventId, FROM_START_STR, mergeDeepRightAll, now, prepareDate, UNTIL_END_STR, utcDate } from '../utils/format';
 import { checkObservableSyntax } from '../utils/syntax';
 import { elUpdateRemovedFiles } from './file-search';
@@ -2851,11 +2851,23 @@ const updateAttributeRaw = async (
   const today = now();
   // Upsert option is only useful to force aliases to be kept when upserting the entity
   const { impactStandardId = true, upsert = false } = opts;
-  const elements = Array.isArray(inputs) ? inputs : [inputs];
   const instanceType = instance.entity_type;
+  const isSingleValueAttribute = (type: string, key: string) => !isMultipleAttribute(type, key) && !isObjectAttribute(key);
+  // Several inputs on the same single value field are folded in order into the one input giving the final value,
+  // so that the no-op filtering, the validations and the persistence all see the same effect.
+  const rawElements = Array.isArray(inputs) ? inputs : [inputs];
+  const elements = rawElements
+    .filter((input, index) => !isSingleValueAttribute(instanceType, input.key) || rawElements.findLastIndex((e) => e.key === input.key) === index)
+    .map((input): EditInput => {
+      const sameKey = rawElements.filter((e) => e.key === input.key);
+      if (!isSingleValueAttribute(instanceType, input.key) || sameKey.length === 1) return input;
+      const folded = foldSingleValueOperations(singleValueType(input.key), Reflect.get(instance, input.key), sameKey);
+      return folded === undefined
+        ? { key: input.key, operation: UPDATE_OPERATION_REMOVE as EditOperation, value: [] }
+        : { key: input.key, operation: UPDATE_OPERATION_REPLACE as EditOperation, value: [folded] };
+    });
   // Prepare attributes
   // A remove of a value the single value field does not hold changes nothing: dropped before the checks reading the inputs
-  const isSingleValueAttribute = (type: string, key: string) => !isMultipleAttribute(type, key) && !isObjectAttribute(key);
   const isNoOpRemove = (input: EditInput) => input.operation === UPDATE_OPERATION_REMOVE
     && isSingleValueAttribute(instanceType, input.key)
     && R.isEmpty(rebuildAndMergeInputFromExistingData(input, instance));

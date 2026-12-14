@@ -18,7 +18,7 @@ const INCIDENT_EDIT_QUERY = gql`
 `;
 const INCIDENT_READ_QUERY = gql`
   query Incident($id: String!) {
-    incident(id: $id) { id severity first_seen last_seen x_opencti_score }
+    incident(id: $id) { id severity first_seen last_seen x_opencti_score revoked }
   }
 `;
 const INDICATOR_ADD_QUERY = gql`
@@ -96,6 +96,32 @@ describe('Remove on a single-value attribute', () => {
     await set('first_seen', ['2026-10-14T00:00:00.000Z']);
     await remove('first_seen', []);
     expect(new Date((await read()).first_seen).toISOString()).toEqual(FROM_START_STR);
+  });
+
+  it('should apply successive operations on the same field in order', async () => {
+    const patch = (input: { key: string; value: string[]; operation: EditOperation }[]) => queryAsAdminWithSuccess({
+      query: INCIDENT_EDIT_QUERY,
+      variables: { id: incidentId, input },
+    });
+    await set('severity', ['high']);
+    await patch([
+      { key: 'severity', value: ['low'], operation: EditOperation.Replace },
+      { key: 'severity', value: ['high'], operation: EditOperation.Remove },
+    ]);
+    expect((await read()).severity).toEqual('low');
+    await patch([
+      { key: 'severity', value: ['medium'], operation: EditOperation.Replace },
+      { key: 'severity', value: ['medium'], operation: EditOperation.Remove },
+    ]);
+    expect((await read()).severity).toBeNull();
+  });
+
+  // A boolean has no empty state: a remove clears it to false, the API declaring some booleans non-nullable
+  it('should clear a boolean to false and keep the element readable', async () => {
+    await set('revoked', ['true']);
+    expect((await read()).revoked).toBe(true);
+    await remove('revoked', ['true']);
+    expect((await read()).revoked).toBe(false);
   });
 
   it('should clear a start date without value even if the end date is in the past', async () => {

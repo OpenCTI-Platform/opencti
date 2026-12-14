@@ -183,8 +183,8 @@ testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;
 testUpdatedCounter.grouping = 3;
 // 1 by upsert-limit-dates-test (severity upserted, dates kept), 4 by schema-validator-test (assignees removed and added, concurrent removals, severity cleared),
-// 11 by remove-single-value-test (single-value fields set and cleared by removes)
-testUpdatedCounter.incident = 20;
+// 16 by remove-single-value-test (single-value fields set and cleared by removes, successive operations folded, a boolean cleared)
+testUpdatedCounter.incident = 25;
 testUpdatedCounter.indicator = 36; // includes 1 by remove-single-value-test (valid_until removed)
 // Counts for:
 // - 3 updated by killChainPhase-import-test
