@@ -3,6 +3,8 @@ import { Readable } from 'node:stream';
 import { ADMIN_USER, getAuthUser, TEST_ORGANIZATION, testContext, USER_PARTICIPATE } from '../../utils/testQuery';
 import { addCity } from '../../../src/domain/city';
 import { storeLoadById } from '../../../src/database/middleware-loader';
+import { resolveDraftUpdateFiles } from '../../../src/database/draft-engine';
+import { EditOperation } from '../../../src/generated/graphql';
 import { addDraftWorkspace, buildDraftValidationBundle, deleteDraftWorkspace } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
 import { updateAttribute } from '../../../src/database/middleware';
 import { uploadToStorage } from '../../../src/database/file-storage';
@@ -145,6 +147,21 @@ describe('Embedded images in export and draft validation bundle', () => {
 
   it('should leave out the attached files not covered by the markings of a non-admin validator', async () => {
     expect(await findBundledAttachmentNames(participateUser)).toEqual([UNMARKED_ATTACHMENT]);
+  });
+
+  const resolveAttachmentPatchNames = async (user: AuthUser) => {
+    const filePaths = [MARKED_ATTACHMENT, UNMARKED_ATTACHMENT].map((filename) => `import/City/${cityInDraft.internal_id}/${filename}`);
+    const patches = await resolveDraftUpdateFiles(contextInDraft, user, [{ key: 'x_opencti_files', operation: EditOperation.Add, value: filePaths }]);
+    const filePatch = patches.find((patch) => patch.key === 'x_opencti_files');
+    return (filePatch?.value as { name: string }[]).map((file) => file.name).sort();
+  };
+
+  it('should resolve every attached file of a draft update for a user who can access the files', async () => {
+    expect(await resolveAttachmentPatchNames(ADMIN_USER)).toEqual([MARKED_ATTACHMENT, UNMARKED_ATTACHMENT]);
+  });
+
+  it('should skip the refused attached files of a draft update and resolve the others', async () => {
+    expect(await resolveAttachmentPatchNames(participateUser)).toEqual([UNMARKED_ATTACHMENT]);
   });
 
   const findBundledLiveEntity = async (user: AuthUser) => {
