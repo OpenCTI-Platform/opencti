@@ -3981,6 +3981,28 @@ enum DataSourcesOrdering {
   x_opencti_workflow_id
 }
 
+type DataTableAttributeDefinition {
+  name: String!
+}
+
+type DataTableAttributeRef {
+  color: String
+  entity_type: String!
+  name: String!
+  ref_id: ID!
+}
+
+type DataTableAttributeValue {
+  name: String!
+  refs: [DataTableAttributeRef!]
+  value: JSON
+}
+
+type DataTableRowAttributes {
+  entity_id: ID!
+  values: [DataTableAttributeValue!]!
+}
+
 type DataTableView implements BasicObject & InternalObject {
   columns: String!
   creator_id: String
@@ -12228,6 +12250,8 @@ type Query {
   dataSanityOperations: [DataSanityOperation!]!
   dataSource(id: String!): DataSource
   dataSources(after: ID, filters: FilterGroup, first: Int, orderBy: DataSourcesOrdering, orderMode: OrderingMode, search: String): DataSourceConnection
+  dataTableAttributeValues(attributes: [String!]!, ids: [ID!]!): [DataTableRowAttributes!]!
+  dataTableAttributes(entityType: String!): [DataTableAttributeDefinition!]!
   dataTableView(id: ID!): DataTableView
   decayExclusionRule(id: String!): DecayExclusionRule
   decayExclusionRules(after: ID, filters: FilterGroup, first: Int, orderBy: DecayExclusionRuleOrdering, orderMode: OrderingMode, search: String): DecayExclusionRuleConnection

@@ -1,4 +1,5 @@
-import type { BasicStoreEntity, StoreEntity } from '../../types/store';
+import type { BasicStoreEntity, BasicStoreObject, StoreEntity } from '../../types/store';
+import type { RefAttribute } from '../../schema/attribute-definition';
 import type { StixObject } from '../../types/stix-2-1-common';
 
 export const ENTITY_TYPE_DATATABLE_VIEW = 'DataTableView';
@@ -27,4 +28,22 @@ export interface StixDataTableView extends StixObject {
   columns: string;
   order_by?: string;
   order_mode?: string;
+}
+
+/** An attribute of an entity type that a list can display in a column: a value of its own, or references to other objects. */
+export interface DataTableAttribute {
+  name: string;
+  /** Set for the references: the cell shows the objects referenced. */
+  ref?: RefAttribute;
+  /** Set for the users an object references (creators, assignees, participants): loaded as the API does, filtered by organization. */
+  members?: 'creators' | 'assignees' | 'participants';
+  /** Set for a custom field: its value is one of the custom field values of the object. */
+  customField?: boolean;
+}
+
+/** The value of an attribute of one row, resolved by the GraphQL resolvers of DataTableAttributeValue. */
+export interface DataTableAttributeValueSource {
+  name: string;
+  element: BasicStoreObject;
+  attribute: DataTableAttribute;
 }
