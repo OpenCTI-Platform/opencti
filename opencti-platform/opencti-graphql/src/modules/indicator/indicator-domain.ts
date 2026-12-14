@@ -333,7 +333,7 @@ export const addIndicator = async (context: AuthContext, user: AuthUser, indicat
   const resolvedIndicator = customFieldValues ? { ...indicatorInput, custom_field_values } : indicatorInput;
   const decayIndicator = { ...resolvedIndicator, custom_field_values };
   const decayRule = await checkDecayRules(context, user, decayIndicator);
-  const { validFrom, validUntil, revoked } = await computeValidPeriod(indicator, decayRule.decay_lifetime);
+  const { validFrom, validUntil, revoked, validPeriod } = await computeValidPeriod(indicator, decayRule.decay_lifetime);
 
   const activeDecayExclusionRuleList = await getActiveDecayExclusionRules(context, user);
   const exclusionRule = await checkDecayExclusionRules(context, user, decayIndicator, activeDecayExclusionRuleList);
@@ -368,14 +368,16 @@ export const addIndicator = async (context: AuthContext, user: AuthUser, indicat
   } else {
     finalIndicatorToCreate = { ...indicatorToCreate };
   }
-  const validPeriod = utcDate(finalIndicatorToCreate.valid_from).isBefore(utcDate(finalIndicatorToCreate.valid_until));
+  const finalValidPeriod = isDecayActivated && exclusionRule && isEmptyField(indicator.valid_until)
+    ? validFrom.isBefore(utcDate(UNTIL_END_STR))
+    : validPeriod;
 
   // create the linked observables
   let observablesToLink: string[] = [];
   if (indicator.basedOn) {
     observablesToLink = indicator.basedOn;
   }
-  if (!validPeriod) {
+  if (!finalValidPeriod) {
     throw DatabaseError('You cant create an indicator with valid_until less than valid_from', {
       input: finalIndicatorToCreate,
     });

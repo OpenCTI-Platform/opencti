@@ -66,6 +66,14 @@ describe('Testing field patch and upsert on indicator for trio {score, valid unt
 
   const connectorUser = getFakeAuthUser('fakeConnector');
   connectorUser.capabilities = [{ name: 'KNOWLEDGE_KNUPDATE_KNDELETE' }];
+  const zeroDelayDecayRule = {
+    ...decayRuleDomain.FALLBACK_DECAY_RULE,
+    id: 'zero-delay-decay-rule-id',
+    decay_lifetime: 365,
+    decay_pound: 1,
+    decay_points: [60],
+    decay_revoke_score: 20,
+  } as unknown as BasicStoreEntityDecayRule;
 
   it('decay enabled - valid until and valid from should be in right order', async () => {
     // GIVEN Decay manager is Enabled
@@ -89,6 +97,23 @@ describe('Testing field patch and upsert on indicator for trio {score, valid unt
     const pastValidUntil = new Date(new Date(indicatorWithDecay.valid_from).getTime() - dayToMs(1));
     const input2: EditInput[] = [{ key: VALID_UNTIL, value: [pastValidUntil.toUTCString()] }];
     await expect(() => indicatorEditField(testContext, ADMIN_USER, indicatorWithDecay.id, input2)).rejects.toThrowError('The valid until date must be greater than the valid from date');
+  });
+
+  it.each([0, zeroDelayDecayRule.decay_revoke_score])('decay enabled - should create an indicator with zero-delay revoke score %i', async (score) => {
+    isDecayEnabledSpy.mockResolvedValue(true);
+    vi.spyOn(decayRuleDomain, 'checkDecayRules').mockResolvedValue(zeroDelayDecayRule);
+    vi.spyOn(decayExclusionRuleDomain, 'getActiveDecayExclusionRules').mockResolvedValue([]);
+
+    const indicatorCreated = await createIndicator(ADMIN_USER, {
+      name: `Indicator domain - decay zero-delay score ${score}`,
+      pattern: `[domain-name:value = 'zero-delay-${score}.test']`,
+      pattern_type: STIX_PATTERN_TYPE,
+      x_opencti_score: score,
+      valid_from: todayMorning.toISOString(),
+    });
+
+    expect(indicatorCreated.valid_until).toBe(indicatorCreated.valid_from);
+    expect(indicatorCreated.revoked).toBeFalsy();
   });
 
   it('decay disabled - valid until and valid from should be in right order', async () => {

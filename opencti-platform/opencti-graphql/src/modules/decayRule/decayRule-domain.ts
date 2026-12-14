@@ -32,10 +32,11 @@ import { isStixMatchFilterGroup, validateFilterGroupForStixMatch } from '../../u
 import { addDecayRuleCreationCount } from '../../manager/telemetryManager';
 
 const DECAY_FACTOR: number = 3.0;
+const MAX_DECAY_LIFETIME = 100000;
 
 const validateDecayLifetime = (decayLifetime: number) => {
-  if (!Number.isFinite(decayLifetime) || decayLifetime < 1) {
-    throw ValidationError('The decay lifetime must be at least 1 day', 'decay_lifetime');
+  if (!Number.isInteger(decayLifetime) || decayLifetime < 1 || decayLifetime > MAX_DECAY_LIFETIME) {
+    throw ValidationError(`The decay lifetime must be an integer between 1 and ${MAX_DECAY_LIFETIME} days`, 'decay_lifetime');
   }
 };
 
@@ -150,10 +151,9 @@ export const fieldPatchDecayRule = async (context: AuthContext, user: AuthUser, 
     throw FunctionalError(`Cannot update built-in decay rule ${id}`);
   }
 
-  const decayLifetimeInput = finalInput.findLast((editInput) => editInput.key === 'decay_lifetime');
-  if (decayLifetimeInput) {
-    validateDecayLifetime(Number(decayLifetimeInput.value[0]));
-  }
+  finalInput
+    .filter((editInput) => editInput.key === 'decay_lifetime')
+    .forEach((editInput) => validateDecayLifetime(Number(editInput.value[0])));
 
   // When the key is repeated, the last decay_filters edit is the one stored: it is the one validated
   const decayFiltersInput = finalInput.findLast((editInput) => editInput.key === 'decay_filters');
