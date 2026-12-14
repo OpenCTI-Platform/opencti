@@ -20,20 +20,12 @@ class RedisStore extends Store {
     this.locker = new AsyncLock();
   }
 
+  // A read does not take the per-session lock. The session and its TTL are read in a single Redis transaction,
+  // which sees the session either before or after a concurrent write, never a partial one. The lock only orders
+  // the writes of one node, and its queue is bounded: a burst of reads of the same session would fail past it.
   get(sid, cb = noop) {
     const key = this.prefix + sid;
-    const sessionFetcher = async (done) => {
-      try {
-        let data = await getSession(key);
-        if (!data) return done();
-        return done(null, data);
-      } catch (error) {
-        return done(error, null);
-      }
-    };
-    this.locker.acquire(key, sessionFetcher, (error, result) => {
-      return cb(error, result);
-    });
+    return getSession(key).then((data) => cb(null, data), (error) => cb(error, null));
   }
 
   set(sid, sess, cb = noop) {
