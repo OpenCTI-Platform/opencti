@@ -305,4 +305,32 @@ describe('PublishButton', () => {
       expect(restoreItem).toHaveAttribute('aria-disabled', 'true');
     });
   });
+
+  describe('Layering', () => {
+    const openDropdown = async (isFullscreen?: boolean) => {
+      const user = userEvent.setup();
+      renderWithTheme(
+        <PublishButton
+          validationStatus={{ hasUnpublishedChanges: true, validationErrors: [] }}
+          onPublish={mockOnPublish}
+          onReset={mockOnReset}
+          onRestore={mockOnRestore}
+          hasPublishedVersion={true}
+          isFullscreen={isFullscreen}
+        />,
+      );
+      await user.click(screen.getByRole('button', { name: /More workflow options/i }));
+      return screen.getByRole('menuitem', { name: /Reset workflow/i }).closest('[data-popper-placement]') as HTMLElement;
+    };
+
+    it('raises the publish dropdown above the full-screen overlay', async () => {
+      const popper = await openDropdown(true);
+      expect(getComputedStyle(popper).zIndex).toBe('1251');
+    });
+
+    it('keeps the publish dropdown at its normal layer outside full screen', async () => {
+      const popper = await openDropdown(false);
+      expect(getComputedStyle(popper).zIndex).toBe('1');
+    });
+  });
 });

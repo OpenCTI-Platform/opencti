@@ -9,6 +9,7 @@ import { useWorkflowForm } from './hooks/useWorkflowForm';
 import { findTargetStatusExits, getUsedStatusTemplateIds, Status, Transition, WorkflowDataType } from './utils';
 import { Node, Edge, useReactFlow } from 'reactflow';
 import type { WorkflowScope } from '../SubTypeWorkflow';
+import { OVERLAY_Z_INDEX } from '../../../../../components/graph/utils/useGraphFullscreen';
 
 export type WorkflowEditionFormValues = Status & Transition;
 export type WorkflowFormStatus = {
@@ -24,9 +25,10 @@ interface WorkflowEditionDrawerProps {
   entityType: string;
   scope?: WorkflowScope;
   workflowStatusIds?: Record<string, string>;
+  isFullscreen?: boolean;
 }
 
-const WorkflowEditionDrawer = ({ open, selectedElement, onClose, entityType, scope, workflowStatusIds }: WorkflowEditionDrawerProps) => {
+const WorkflowEditionDrawer = ({ open, selectedElement, onClose, entityType, scope, workflowStatusIds, isFullscreen }: WorkflowEditionDrawerProps) => {
   const { t_i18n } = useFormatter();
   const {
     drawerTitle,
@@ -42,7 +44,7 @@ const WorkflowEditionDrawer = ({ open, selectedElement, onClose, entityType, sco
   const usedStatusTemplateIds = isStatus ? getUsedStatusTemplateIds(getNodes(), selectedElement?.id) : undefined;
 
   return (
-    <Drawer title={drawerTitle} open={open} onClose={onClose}>
+    <Drawer title={drawerTitle} open={open} onClose={onClose} zIndex={isFullscreen ? OVERLAY_Z_INDEX + 1 : undefined}>
       {selectedElement && (
         <Formik<WorkflowEditionFormValues>
           initialValues={selectedElement.data}

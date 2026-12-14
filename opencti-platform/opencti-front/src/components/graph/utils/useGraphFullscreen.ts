@@ -5,7 +5,7 @@ import { MutableRefObject, useCallback, useEffect, useRef } from 'react';
  * MUI modal, menu and snackbar (1300 and above): the dialogs the graph opens (relationship
  * creation, expansion, edition, removal) are portalled to the document body and must stay on top.
  */
-const OVERLAY_Z_INDEX = 1250;
+export const OVERLAY_Z_INDEX = 1250;
 
 /**
  * Full screen for a graph: its container is laid over the whole window and the browser goes full
