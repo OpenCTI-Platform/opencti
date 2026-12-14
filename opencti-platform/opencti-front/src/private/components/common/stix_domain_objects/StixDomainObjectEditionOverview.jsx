@@ -116,7 +116,7 @@ const StixDomainObjectEditionContainer = (props) => {
     return () => {
       sub.dispose();
     };
-  });
+  }, [stixDomainObject.id]);
 
   const handleChangeFocus = (name) => {
     commitMutation({

@@ -158,6 +158,7 @@ const InvestigationEnrichmentDrawer = ({
             onDimiss={dismissReview}
             onReview={(work) => setWorksToReview([work])}
             onAddAll={setWorkToAddAll}
+            onClose={onClose}
             onEnrichment={() => {
               askRefresh();
               onTabChange('ongoing');

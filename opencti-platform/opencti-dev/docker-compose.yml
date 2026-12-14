@@ -14,7 +14,7 @@ services:
       - 5540:5540
   opencti-dev-elasticsearch:
     container_name: opencti-dev-elasticsearch
-    image: elasticsearch:8.19.26@sha256:9507398e316f867a21c2c5e0dcb825075067510125e733b4c7b690683325a29f
+    image: elasticsearch:8.19.26@sha256:e17c4d0d7220e9097af41c881f49d9fc649af226d8495f0e1083b8dd1bbda2d3
     volumes:
       - esdata:/usr/share/elasticsearch/data
       - essnapshots:/usr/share/elasticsearch/snapshots
@@ -36,7 +36,7 @@ services:
       - 9300:9300
   opencti-dev-kibana:
     container_name: opencti-dev-kibana
-    image: kibana:8.19.26@sha256:6adc448ce3083211b911bb455d6abbd0a71fba1b1c0fe826fde4dd8a798ff5bd
+    image: kibana:8.19.26@sha256:fd093fab3b2df25694026899433dc0e0c64610a7f8d12a4cf1a3f5138ea70321
     environment:
       - ELASTICSEARCH_HOSTS=http://opencti-dev-elasticsearch:9200
     restart: unless-stopped
@@ -205,7 +205,7 @@ services:
       - "9999:8080"
 
   opencti-dev-mokapi:
-    image: mokapi/mokapi:0.61.0@sha256:9e84d7896803e4bba0d07af4a693d21590ee547ed72cd1ec883af8b4bba83566
+    image: mokapi/mokapi:0.62.0@sha256:5e1c6fd9805206c792b8b2189103728f5ad9e83dad44bdcb4e589f2c2f86f107
     profiles: [mokapi]
     container_name: opencti-dev-mokapi
     command: mokapi --providers.file.directory=/share

@@ -25,6 +25,7 @@ jobs:
     # Elasticsearch 8 keeps the plain name: it is a required status check on master
     name: ${{ matrix.engine == 'elasticsearch8' && 'Integration tests' || matrix.engine == 'elasticsearch9' && 'Integration tests (Elasticsearch 9)' || 'Integration tests (OpenSearch)' }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
     strategy:
       # A failure on one search engine must not cancel the run on the others
       fail-fast: false
@@ -188,6 +189,7 @@ jobs:
     # Elasticsearch 8 keeps the plain name: it is a required status check on master
     name: ${{ matrix.engine == 'elasticsearch8' && 'Rules and Taxii tests' || matrix.engine == 'elasticsearch9' && 'Rules and Taxii tests (Elasticsearch 9)' || 'Rules and Taxii tests (OpenSearch)' }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     strategy:
       # A failure on one search engine must not cancel the run on the others
       fail-fast: false
@@ -301,6 +303,7 @@ jobs:
   run-opencti-backend-unit-test:
     name: Unit tests
     runs-on: ubuntu-26.04
+    timeout-minutes: 45
 
     steps:
     - name: OpenCTI checkout

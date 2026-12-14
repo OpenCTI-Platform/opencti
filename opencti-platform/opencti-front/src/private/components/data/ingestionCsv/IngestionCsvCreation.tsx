@@ -5,7 +5,7 @@ import CsvMapperField, { csvMapperQuery } from '@components/common/form/CsvMappe
 import { ExternalReferencesValues } from '@components/common/form/ExternalReferencesField';
 import ObjectMarkingField from '@components/common/form/ObjectMarkingField';
 import IngestionCreationUserHandling, { BasicUserHandlingValues } from '@components/data/IngestionCreationUserHandling';
-import { IngestionAuthType } from '@components/data/ingestionCsv/__generated__/IngestionCsvCreationMutation.graphql';
+import { IngestionAuthType, IngestionCsvCreationMutation$data } from '@components/data/ingestionCsv/__generated__/IngestionCsvCreationMutation.graphql';
 import { IngestionCsvCreationUsersQuery$data } from '@components/data/ingestionCsv/__generated__/IngestionCsvCreationUsersQuery.graphql';
 import { IngestionCsvEditionContainerQuery } from '@components/data/ingestionCsv/__generated__/IngestionCsvEditionContainerQuery.graphql';
 import {
@@ -72,6 +72,7 @@ const initCSVCreateForm: IngestionCsvAddInput = {
 const ingestionCsvCreationMutation = graphql`
   mutation IngestionCsvCreationMutation($input: IngestionCsvAddInput!) {
     ingestionCsvAdd(input: $input) {
+      id
       ...IngestionCsvLine_node
     }
   }
@@ -90,6 +91,8 @@ export const ingestionCsvCreationUsersQuery = graphql`
 interface IngestionCsvCreationProps {
   paginationOptions?: IngestionCsvLinesPaginationQuery$variables | null | undefined;
   handleClose?: () => void;
+  // Called with the id of the created feed, once the creation drawer has closed.
+  onCreated?: (id: string) => void;
   ingestionCsvData?: IngestionCsvEditionFragment_ingestionCsv$data | null;
   triggerButton?: boolean;
   drawerSettings?: {
@@ -148,7 +151,7 @@ const CreateIngestionCsvControlledDial = (props: DrawerControlledDialProps) => (
   />
 );
 
-const IngestionCsvCreation: FunctionComponent<IngestionCsvCreationProps> = ({ paginationOptions, handleClose, ingestionCsvData, drawerSettings }) => {
+const IngestionCsvCreation: FunctionComponent<IngestionCsvCreationProps> = ({ paginationOptions, handleClose, onCreated, ingestionCsvData, drawerSettings }) => {
   const { t_i18n } = useFormatter();
   const isGranted = useGranted([SETTINGS_SETACCESSES, VIRTUAL_ORGANIZATION_ADMIN]);
   const { me } = useAuth();
@@ -261,10 +264,12 @@ const IngestionCsvCreation: FunctionComponent<IngestionCsvCreationProps> = ({ pa
           'ingestionCsvAdd',
         );
       },
-      onCompleted: () => {
+      onCompleted: (response) => {
         setSubmitting(false);
         setIsCreateDisabled(true);
         resetForm();
+        const createdId = (response as IngestionCsvCreationMutation$data).ingestionCsvAdd?.id;
+        if (createdId) onCreated?.(createdId);
       },
       onError: () => {
         setSubmitting(false);
@@ -537,6 +542,7 @@ const IngestionCsvCreation: FunctionComponent<IngestionCsvCreationProps> = ({ pa
 export const IngestionCsvCreationContainer: FunctionComponent<IngestionCsvCreationContainerProps> = ({
   queryRef,
   handleClose,
+  onCreated,
   open = false,
   paginationOptions,
   drawerSettings,
@@ -566,6 +572,7 @@ export const IngestionCsvCreationContainer: FunctionComponent<IngestionCsvCreati
         <IngestionCsvCreation
           ingestionCsvData={ingestionCsvData || duplicateCsvData || undefined}
           handleClose={onClose}
+          onCreated={onCreated}
           paginationOptions={paginationOptions}
           drawerSettings={drawerSettings}
         />

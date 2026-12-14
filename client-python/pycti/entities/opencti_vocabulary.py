@@ -176,6 +176,8 @@ class Vocabulary:
         :type modified: str
         :param aliases: (optional) list of aliases
         :type aliases: list
+        :param parent_name: (optional) the name of the parent entry, in the parent category
+        :type parent_name: str
         :param x_opencti_stix_ids: (optional) list of additional STIX IDs
         :type x_opencti_stix_ids: list
         :param update: (optional) whether to update if exists (default: False)
@@ -190,6 +192,7 @@ class Vocabulary:
         created = kwargs.get("created", None)
         modified = kwargs.get("modified", None)
         aliases = kwargs.get("aliases", None)
+        parent_name = kwargs.get("parent_name", None)
         x_opencti_stix_ids = kwargs.get("x_opencti_stix_ids", None)
         update = kwargs.get("update", False)
 
@@ -208,22 +211,21 @@ class Vocabulary:
                 }
             """
             )
-            result = self.opencti.query(
-                query,
-                {
-                    "input": {
-                        "stix_id": stix_id,
-                        "x_opencti_stix_ids": x_opencti_stix_ids,
-                        "name": name,
-                        "description": description,
-                        "category": category,
-                        "created": created,
-                        "modified": modified,
-                        "aliases": aliases,
-                        "update": update,
-                    }
-                },
-            )
+            input_variables = {
+                "stix_id": stix_id,
+                "x_opencti_stix_ids": x_opencti_stix_ids,
+                "name": name,
+                "description": description,
+                "category": category,
+                "created": created,
+                "modified": modified,
+                "aliases": aliases,
+                "update": update,
+            }
+            # Sent only when set: a platform older than parent_name has no such input field
+            if parent_name is not None:
+                input_variables["parent_name"] = parent_name
+            result = self.opencti.query(query, {"input": input_variables})
             return result["data"]["vocabularyAdd"]
         else:
             self.opencti.app_logger.error(

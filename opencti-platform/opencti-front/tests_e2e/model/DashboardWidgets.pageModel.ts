@@ -161,10 +161,6 @@ export default class DashboardWidgetsPageModel {
     return this.page.getByTestId(name);
   }
 
-  getItemFromWidgetTimeline(name: string) {
-    return this.page.getByText(name);
-  }
-
   getActionsWidgetsPopover() {
     return this.page.getByLabel('Widget popover of actions');
   }
@@ -177,8 +173,8 @@ export default class DashboardWidgetsPageModel {
     return this.page.getByRole('button', { name: 'Confirm' });
   }
 
-  getIconFromWidgetTimeline() {
-    return this.page.getByTestId('BiohazardIcon').first();
+  getTimelineLink(name: string) {
+    return this.page.getByRole('link', { name, exact: true });
   }
 
   getWidgetNumberValue(name: string, value: string) {

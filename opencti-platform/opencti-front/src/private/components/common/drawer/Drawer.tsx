@@ -34,6 +34,10 @@ interface DrawerProps {
   | null;
   open?: boolean;
   onClose?: () => void;
+  // Called once the closing slide is over. A parent that mounts the drawer only while it is shown unmounts it
+  // here rather than on close: until then the focus is restored outside the drawer, so a field being edited
+  // gets its blur (and submits) before it unmounts, even when the drawer is closed with Escape.
+  onExited?: () => void;
   context?: readonly (GenericContext | null)[] | null;
   header?: React.ReactElement;
   subHeader?: {
@@ -66,6 +70,7 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
   children,
   open: defaultOpen = false,
   onClose,
+  onExited,
   context,
   header,
   subHeader,
@@ -193,6 +198,7 @@ const Drawer = forwardRef<HTMLDivElement, DrawerProps>(({
           zIndex: 1202,
         }}
         slotProps={{
+          transition: { onExited },
           paper: {
             ref,
             className: fdsLayerClass(SURFACE_LAYER),

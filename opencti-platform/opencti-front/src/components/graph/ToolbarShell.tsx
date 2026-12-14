@@ -1,4 +1,4 @@
-import React, { CSSProperties, ReactNode, Ref, useMemo, useRef } from 'react';
+import React, { CSSProperties, ReactNode, Ref, useEffect, useMemo, useRef } from 'react';
 import { Paper } from '@filigran/design-system';
 import { useTheme } from '@mui/material/styles';
 import LinearProgress from '@mui/material/LinearProgress';
@@ -10,10 +10,11 @@ import type { GraphToolbarOption } from './components/useGraphToolbarActions';
 import useToolbarRovingFocus from './utils/useToolbarRovingFocus';
 import useToolbarRoom from './utils/useToolbarRoom';
 import useDockedToolbarPosition from './utils/useDockedToolbarPosition';
-import { planToolbarOverflow, TOOLBAR_GAP_PX, TOOLBAR_GAP_UNITS, type ToolbarOverflowCandidate } from './utils/graphToolbarOverflow';
+import useOpenPanel from './utils/useOpenPanel';
+import { keepOpenPanelInPlace, planToolbarOverflow, TOOLBAR_GAP_PX, TOOLBAR_GAP_UNITS, type ToolbarOverflowCandidate } from './utils/graphToolbarOverflow';
 import { SURFACE_LAYER, layerInputVars } from '../../utils/fdsLayer';
 
-export interface ToolbarAction<G extends string = string> extends ToolbarOverflowCandidate {
+interface ToolbarActionBase<G extends string> extends ToolbarOverflowCandidate {
   group: G;
   /** Translated, sentence case. Stays the same when a toggle changes state. */
   label: string;
@@ -34,16 +35,41 @@ export interface ToolbarAction<G extends string = string> extends ToolbarOverflo
     multiple?: boolean;
     onSelect: (key: string) => void;
   };
+}
+
+/** An icon button. */
+interface ButtonFields {
+  render?: never;
+  submenu?: never;
+  panel?: never;
+}
+
+interface WideControlFields {
   /**
    * A wide control (a select, a combobox) drawn instead of an icon button. Measured once drawn; `width` is the estimate until then.
    * The control unmounts when it moves to "More actions": keep its value in the caller's state, not in the control.
    * The control gives its own accessible name. With a `disabledReason`, the toolbar names it by `label` and says why,
    * in the row and in "More actions": disable the field as well.
    */
-  render?: () => ReactNode;
+  render: () => ReactNode;
   /** What "More actions" shows for this control when the row has no room for it. Default: `render`. */
   submenu?: () => ReactNode;
+  panel?: never;
 }
+
+interface PanelFields {
+  /**
+   * A panel the icon button opens above itself (a field to search and pick from), out of the keyboard path of the row.
+   * In "More actions", the submenu of the action holds it. As with `render`, keep its value in the caller's state.
+   * Opened, it focuses the field it marks with `data-autofocus`, or else its first field. While open, the action keeps its place.
+   */
+  panel: () => ReactNode;
+  render?: never;
+  submenu?: never;
+}
+
+/** An action of the toolbar: an icon button, a wide control (`render`) or a button opening a panel (`panel`), one at a time. */
+export type ToolbarAction<G extends string = string> = ToolbarActionBase<G> & (ButtonFields | WideControlFields | PanelFields);
 
 export type ToolbarSlot<G extends string> =
   | { kind: 'group'; group: G }
@@ -88,7 +114,7 @@ const ROW_PADDING_UNITS = 1.5;
  * The toolbar docked under a view, shared by the graph and the matrix.
  *
  * 1. `useToolbarRoom` measures the row and returns the room left for the actions.
- * 2. `planToolbarOverflow` picks the actions that fit in that room.
+ * 2. `planToolbarOverflow` picks the actions that fit in that room. An action whose panel is open keeps its place.
  * 3. `ToolbarSlots` draws them; the others go to "More actions".
  */
 const ToolbarShell = <G extends string>({
@@ -121,11 +147,17 @@ const ToolbarShell = <G extends string>({
     onFoldChange,
   });
 
+  const { openPanel, onPanelOpenChange } = useOpenPanel(actions);
+
   // A wide control is planned with its measured width, once it has one.
-  const shownIds = useMemo(
-    () => planToolbarOverflow(actions.map((action) => (action.render ? { ...action, width: wideWidths[action.id] ?? action.width } : action)), room),
-    [actions, room, wideWidths],
-  );
+  const shownIds = useMemo(() => {
+    const candidates = actions.map((action) => (action.render ? { ...action, width: wideWidths[action.id] ?? action.width } : action));
+    return planToolbarOverflow(keepOpenPanelInPlace(candidates, openPanel), room);
+  }, [actions, room, wideWidths, openPanel]);
+  // The row had no room left even for the open action: its button unmounted, so its panel is closed for good, not pending a return of the room.
+  useEffect(() => {
+    if (openPanel?.inRow && !shownIds.has(openPanel.id)) onPanelOpenChange(openPanel.id, true, false);
+  }, [openPanel, shownIds, onPanelOpenChange]);
   const overflowed = [
     ...actions.filter((action) => !shownIds.has(action.id) && (listInMoreActions?.(action) ?? true)),
     ...menuOnly,
@@ -186,6 +218,8 @@ const ToolbarShell = <G extends string>({
           groupLabels={groupLabels}
           folded={folded}
           observeWide={observeWide}
+          openPanelId={openPanel?.inRow ? openPanel.id : undefined}
+          onPanelOpenChange={(id, open) => onPanelOpenChange(id, true, open)}
         />
         {/* Drawn only when it has content: an empty item would still take a gap and stop the last control short of the right edge. */}
         {overflowed.length > 0 && (
@@ -208,7 +242,12 @@ const ToolbarShell = <G extends string>({
                 style={{ position: 'absolute', top: 0, bottom: 0, left: -TOOLBAR_GAP_PX, right: -rowPadding, background: 'inherit', zIndex: -1 }}
               />
             )}
-            <GraphToolbarMoreActions actions={overflowed} groups={groups} groupLabels={groupLabels} />
+            <GraphToolbarMoreActions
+              actions={overflowed}
+              groups={groups}
+              groupLabels={groupLabels}
+              onPanelOpenChange={(id, open) => onPanelOpenChange(id, false, open)}
+            />
           </Pinned>
         )}
       </div>

@@ -5,6 +5,7 @@ import { generateInternalId, generateStandardId } from '../schema/identifier';
 import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { now } from '../utils/format';
 import {
+  AUTOMATION_AUTMANAGE,
   isBypassUser,
   isOnlyOrgaAdmin,
   isUserHasCapability,
@@ -12,6 +13,7 @@ import {
   KNOWLEDGE_KNUPDATE,
   MEMBER_ACCESS_RIGHT_ADMIN,
   SETTINGS_SET_ACCESSES,
+  SETTINGS_SETCUSTOMIZATION,
   SETTINGS_SETLABELS,
   SYSTEM_USER,
 } from '../utils/access';
@@ -35,7 +37,6 @@ import { createWork } from './work';
 import { validateEnrichmentInvestigation } from '../modules/workspace/investigation-enrichment';
 import { getBestBackgroundConnectorId } from '../database/rabbitmq';
 import { addUserBackgroundTaskCount } from '../manager/telemetryManager';
-import { ENTITIES_WORKFLOW_FEATURE_FLAG, isFeatureEnabled } from '../config/conf';
 import { COMMENT_MAX_LENGTH } from '../modules/workflow/types/workflow-types';
 
 export const TASK_TYPE_QUERY = 'QUERY';
@@ -90,23 +91,80 @@ const isDeleteRestrictedAction = ({ type }) => {
 };
 const areParentTypesKnowledge = (parentTypes) => parentTypes && parentTypes.flat().every((type) => isKnowledge(type));
 
-const checkWorkflowActionsValidity = (context, user, actions) => {
+// A direct status change is only refused on types that have a published workflow. A target type covers such a
+// type when it is that type or one of its parent (abstract) types. Fails closed when no target type is known.
+const allTargetsWithoutWorkflow = async (context, user, targetTypes) => {
+  if (targetTypes.length === 0) {
+    return false;
+  }
+  // Dynamic import: workflow-domain imports this module
+  const { listTypesWithPublishedWorkflow } = await import('../modules/workflow/domain/workflow-domain');
+  const workflowTypes = await listTypesWithPublishedWorkflow(context, user);
+  // `entity_type` filter values are matched case-insensitively (`report` reaches Reports)
+  const coversWorkflowType = (targetType) => workflowTypes.some((workflowType) => [workflowType, ...getParentTypes(workflowType)]
+    .some((type) => type.toLowerCase() === targetType.toLowerCase()));
+  return !targetTypes.some(coversWorkflowType);
+};
+
+// A type and its parent (abstract) types, lowercased. An unknown type (a lowercase filter value) only matches itself.
+const typeAndParents = (type) => {
+  let parents = [];
+  try {
+    parents = getParentTypes(type);
+  } catch {
+    // Unknown type: no parent to match
+  }
+  return [type, ...parents].map((name) => name.toLowerCase());
+};
+
+// In `and` mode, a type of one bound is reached only when every other bound names it or one of its parents.
+// `[Container, Malware]` and `[Malware, Report]` give `[Malware, Report]`, `[Stix-Domain-Object]` and `[Malware]` give `[Malware]`.
+const intersectBounds = (bounds) => uniq(bounds.flatMap((bound, index) => bound.filter((type) => {
+  const covering = typeAndParents(type);
+  return bounds.every((other, otherIndex) => otherIndex === index || other.some((otherType) => covering.includes(otherType.toLowerCase())));
+})));
+
+// Entity types a query task can reach, read from its `entity_type eq` filters, nested groups included.
+// In `and` mode, the bounds intersect through parent types (see intersectBounds).
+// In `or` mode, the group is only bounded when every member is: their bounds add up.
+// Any other shape (no type filter, `not_eq`, `or` with other filters) returns no type, so the caller fails closed.
+const resolveQueryTargetTypes = (filterGroup) => {
+  if (!filterGroup) {
+    return [];
+  }
+  const filters = filterGroup.filters ?? [];
+  const typeFilters = findFiltersFromKey(filters, TYPE_FILTER).filter((filter) => (filter.operator ?? 'eq') === 'eq');
+  const subGroupBounds = (filterGroup.filterGroups ?? []).map(resolveQueryTargetTypes);
+  const bounds = [...typeFilters.map((filter) => filter.values ?? []), ...subGroupBounds].filter((bound) => bound.length > 0);
+  if (bounds.length === 0) {
+    return [];
+  }
+  if (filterGroup.mode === FilterMode.And) {
+    return intersectBounds(bounds);
+  }
+  const everyMemberBounded = typeFilters.length === filters.length && typeFilters.every((filter) => (filter.values ?? []).length > 0)
+    && subGroupBounds.every((bound) => bound.length > 0);
+  return everyMemberBounded ? bounds.flat() : [];
+};
+
+const checkWorkflowActionsValidity = async (context, user, actions, resolveTargetTypes) => {
   // An empty event name must not fall back to a plain replace, which would clear the status
   if (actions.some((a) => isWorkflowStatusAction(a) && a.context.options && 'eventName' in a.context.options && !isWorkflowTransitionAction(a))) {
     throw FunctionalError('A workflow transition action requires an event name');
   }
-  // With the workflow, a status only changes through a transition, unless the user can bypass it (drafts have no workflow)
+  // With a published workflow, a status only changes through a transition, unless the user can bypass it
+  // (drafts have no workflow, and types without a published workflow keep the free status change)
   const hasDirectStatusAction = actions.some((a) => a.context?.field === 'x_opencti_workflow_id' && !isWorkflowTransitionAction(a));
-  if (hasDirectStatusAction && isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG) && !getDraftContext(context, user) && !isBypassUser(user)) {
-    throw ForbiddenAccess();
+  if (hasDirectStatusAction && !getDraftContext(context, user) && !isBypassUser(user)) {
+    const targetTypes = uniq(await resolveTargetTypes());
+    if (!(await allTargetsWithoutWorkflow(context, user, targetTypes))) {
+      throw ForbiddenAccess();
+    }
   }
   const hasBypassAction = actions.some((a) => isWorkflowBypassAction(a));
   const hasTransitionAction = actions.some((a) => isWorkflowTransitionAction(a));
   if (!hasBypassAction && !hasTransitionAction) {
     return;
-  }
-  if (!isFeatureEnabled(ENTITIES_WORKFLOW_FEATURE_FLAG)) {
-    throw FunctionalError('ENTITIES_WORKFLOW is disabled');
   }
   if (getDraftContext(context, user)) {
     throw FunctionalError('Cannot change workflow status in draft');
@@ -139,9 +197,16 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
   if (severalReplaceOnSameKey || replaceAndOtherActionOnSameKey) {
     throw FunctionalError('A single task cannot perform several actions on the same field if one action is a replace.', { data: replaceActionsFields });
   }
-  checkWorkflowActionsValidity(context, user, actions);
-  // check rights
   const baseFilterObject = baseFilterString ? JSON.parse(baseFilterString) : undefined;
+  const resolveTargetTypes = async () => {
+    if (taskType === TASK_TYPE_LIST) {
+      const objects = await internalFindByIds(context, user, ids, { includeDeletedInDraft: true });
+      return objects.map((o) => o?.entity_type).filter(Boolean);
+    }
+    return resolveQueryTargetTypes(isFilterGroupNotEmpty(baseFilterObject) ? baseFilterObject : undefined);
+  };
+  await checkWorkflowActionsValidity(context, user, actions, resolveTargetTypes);
+  // check rights
   if (taskType === TASK_TYPE_QUERY && !isFilterGroupNotEmpty(baseFilterObject)) {
     throw FunctionalError('A background task of type query should have at least one filter.');
   }
@@ -360,7 +425,8 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       }
     }
   } else if (scope === BackgroundTaskScope.Playbook) {
-    const isAuthorized = isUserHasCapability(user, Capabilities.SettingsSetaccesses);
+    // Same capability as the deletion of a single playbook
+    const isAuthorized = isUserHasCapability(user, AUTOMATION_AUTMANAGE);
     if (!isAuthorized) {
       throw ForbiddenAccess();
     }
@@ -420,14 +486,12 @@ export const createDefaultTask = async (context, user, input, taskType, taskExpe
     task_processed_number: 0, // Initial number of processed element
     task_expected_number: taskExpectedNumber, // Expected number of element processed
     errors: [], // To stock the errors
+    // The initiator and the holders of the scope authority are admin of the task, whatever its scope
+    restricted_members: [{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_ADMIN }],
+    authorized_authorities: authorizedAuthoritiesForTask(scope, taskType),
   };
-  if (scope) { // add rights for query tasks and list tasks
-    task = {
-      ...task,
-      scope,
-      restricted_members: authorizedMembersForTask(user, scope),
-      authorized_authorities: authorizedAuthoritiesForTask(scope),
-    };
+  if (scope) { // query tasks and list tasks
+    task = { ...task, scope };
   }
 
   if (scope === BackgroundTaskScope.User) {
@@ -436,7 +500,11 @@ export const createDefaultTask = async (context, user, input, taskType, taskExpe
   return task;
 };
 
-const authorizedAuthoritiesForTask = (scope) => {
+// Rule tasks have no scope: they are identified by their type and need the capability that (de)activates a rule
+const authorizedAuthoritiesForTask = (scope, taskType) => {
+  if (taskType === TASK_TYPE_RULE) {
+    return [SETTINGS_SETCUSTOMIZATION];
+  }
   switch (scope) {
     case 'SETTINGS':
       return [SETTINGS_SETLABELS];
@@ -453,23 +521,20 @@ const authorizedAuthoritiesForTask = (scope) => {
       return [Capabilities.InvestigationInupdateIndelete];
     case 'PUBLIC_DASHBOARD':
       return [Capabilities.ExploreExupdatePublish];
+    case 'PLAYBOOK':
+      return [AUTOMATION_AUTMANAGE];
     default:
       return [];
   }
 };
 
-const authorizedMembersForTask = (user, scope) => {
-  switch (scope) {
-    case 'SETTINGS':
-    case 'KNOWLEDGE':
-    case 'USER':
-    case 'DASHBOARD':
-    case 'INVESTIGATION':
-    case 'PUBLIC_DASHBOARD':
-      return [{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_ADMIN }];
-    default:
-      return [];
+// A task can be read and deleted by its initiator, a bypass user, or a user holding the authority of its scope.
+// Checked explicitly, not through restricted_members, so that older tasks follow the same rule.
+export const isTaskAccessible = (user, task) => {
+  if (isBypassUser(user) || task.initiator_id === user.internal_id) {
+    return true;
   }
+  return authorizedAuthoritiesForTask(task.scope, task.type).some((capability) => isUserHasCapability(user, capability));
 };
 
 export const createListTask = async (context, user, input) => {

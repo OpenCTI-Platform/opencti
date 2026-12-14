@@ -119,7 +119,8 @@ const DraftsListComponent = ({
   const data = usePreloadedQuery(draftsListQuery, queryRef);
   const selection = dataSelection[0];
   const columns: WidgetColumn[] = selection.columns ? [...selection.columns] : defaultDraftColumns;
-  const edges = data?.draftWorkspaces?.edges ?? [];
+  // A deleted draft leaves a null node in cached connections.
+  const edges = (data?.draftWorkspaces?.edges ?? []).filter((edge) => edge?.node);
 
   if (edges.length === 0) {
     return <WidgetNoData />;

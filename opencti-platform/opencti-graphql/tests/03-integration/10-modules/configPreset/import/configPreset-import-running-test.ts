@@ -55,7 +55,7 @@ const selections = [{ type: 'messages', items: ['banner'], excluded_items: null 
 // A session stored as applying, as a node that died during the import leaves it
 const storeApplying = async (fileId: string, at = startedAt) => {
   await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'SAVE', { file_id: fileId, selections, revision: 1 });
-  await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: at, total: 3, selections });
+  await applyConfigPresetImportEvent(testContext, ADMIN_USER, 'START', { started_at: at, total: 3, type_totals: [], selections });
 };
 const record = async (overrides: Record<string, unknown> = {}) => ({
   v: 1,

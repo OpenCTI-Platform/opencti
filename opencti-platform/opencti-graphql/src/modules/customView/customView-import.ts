@@ -1,7 +1,6 @@
 import * as R from 'ramda';
 import slugify from 'slug';
-import { GraphQLError } from 'graphql';
-import { FUNCTIONAL_ERROR, FunctionalError } from '../../config/errors';
+import { FunctionalError, isFunctionalError } from '../../config/errors';
 import { FilterMode, type EditInput } from '../../generated/graphql';
 import { fullEntitiesList } from '../../database/middleware-loader';
 import { addCustomViewCreatedCount } from '../../manager/telemetryManager';
@@ -137,7 +136,7 @@ export const importCustomView = async (
     manifest = await prepareManifest(context, user, data.manifest);
   } catch (error) {
     // Only what the manifest breaks is a refusal of the item: a failure of the platform (a lookup of the ids that times out) stays an error
-    if (!(error instanceof GraphQLError && error.extensions.code === FUNCTIONAL_ERROR)) {
+    if (!isFunctionalError(error)) {
       throw error;
     }
     return refused('failed', 'invalid', configImportReasonValue(error.message), false, data);

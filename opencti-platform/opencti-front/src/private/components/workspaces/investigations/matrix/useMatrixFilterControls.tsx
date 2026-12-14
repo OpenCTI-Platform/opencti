@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { useIntl } from 'react-intl';
 import GraphToolbarTimeRange from '../../../../../components/graph/components/GraphToolbarTimeRange';
 import { computeTimeRangeInterval, computeTimeRangeValues, countTimeRangeFilters, type GraphTimeRange } from '../../../../../components/graph/utils/graphTimeRange';
 import { useFormatter } from '../../../../../components/i18n';
@@ -11,18 +12,23 @@ interface MatrixFilterControlsInput {
   filters: InvestigationMatrixFilters;
   onFiltersChange: (change: Partial<InvestigationMatrixFilters>) => void;
   onFiltersClear: () => void;
+  /** The minimum frequency the matrix applies, within [1, max], and that max: the highest score left by the other filters in the kill chain shown. */
+  frequency: { value: number; max: number };
 }
 
 /**
  * The filters of the matrix toolbar: their actions, and the time range panel the toolbar draws under its row
  * while the time range is open.
  */
-const useMatrixFilterControls = ({ links, filters, onFiltersChange, onFiltersClear }: MatrixFilterControlsInput) => {
+const useMatrixFilterControls = ({ links, filters, onFiltersChange, onFiltersClear, frequency }: MatrixFilterControlsInput) => {
   const { t_i18n } = useFormatter();
+  const { locale } = useIntl();
   const [timeRangeOpen, setTimeRangeOpen] = useState(false);
-  // The label string, not the translate function, which is a new one on each render: the options follow a language switch only.
-  const noneLabel = t_i18n('None');
-  const options = useMemo(() => getMatrixFilterOptions(links, noneLabel), [links, noneLabel]);
+  // On the language, not on the translate function, which is a new one on each render: the options follow a language switch only.
+  const options = useMemo(
+    () => getMatrixFilterOptions(links, t_i18n('None'), (type) => t_i18n(`entity_${type}`)),
+    [links, locale],
+  );
   // Computed once for the panel and the badge: without any dated link, the range is set from now.
   const timeRange = useMemo<GraphTimeRange>(() => {
     const interval = computeTimeRangeInterval(options.datedLinks);
@@ -35,6 +41,7 @@ const useMatrixFilterControls = ({ links, filters, onFiltersChange, onFiltersCle
   const actions = useInvestigationMatrixFilterActions({
     options,
     timeRange,
+    frequency,
     filters,
     onChange: onFiltersChange,
     onClear: onFiltersClear,

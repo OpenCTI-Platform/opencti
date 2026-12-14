@@ -1,6 +1,5 @@
 import moment, { type DurationInputArg2, type unitOfTime } from 'moment';
-import type { GraphQLError } from 'graphql';
-import { FUNCTIONAL_ERROR, FunctionalError, UnsupportedError } from '../../config/errors';
+import { FunctionalError, isFunctionalError, UnsupportedError } from '../../config/errors';
 import { TIME_SERIES_BREAKDOWN_DEFAULT_LIMIT } from '../../database/middleware';
 import { countTimeSeriesIntervals } from '../../database/utils';
 import { type FilterGroup, FilterMode, FilterOperator, type QueryPublicStixCoreObjectsTimeSeriesBreakdownArgs } from '../../generated/graphql';
@@ -209,10 +208,9 @@ export const withPublicBreakdownRefusals = async <T>(breakdown: () => Promise<T>
   try {
     return await breakdown();
   } catch (error) {
-    const { message, extensions } = error as GraphQLError;
-    if (extensions?.code === FUNCTIONAL_ERROR) {
-      const { reason } = (extensions.data ?? {}) as { reason?: string };
-      throw FunctionalError(message, { reason });
+    if (isFunctionalError(error)) {
+      const { reason } = (error.extensions.data ?? {}) as { reason?: string };
+      throw FunctionalError(error.message, { reason });
     }
     throw error;
   }

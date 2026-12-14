@@ -1,15 +1,7 @@
 import { logApp } from '../../../config/conf';
 import { FunctionalError, UnsupportedError } from '../../../config/errors';
 import { deleteFile } from '../../../database/file-storage';
-import {
-  redisAppendConfigPresetImportResult,
-  redisDeleteConfigPresetImportResults,
-  redisDeleteConfigPresetImportSession,
-  redisGetConfigPresetImportSession,
-  redisReadConfigPresetImportProgress,
-  redisReadConfigPresetImportResults,
-  redisSetConfigPresetImportSession,
-} from '../../../database/redis';
+import { redisDeleteConfigPresetImportSession, redisGetConfigPresetImportSession, redisSetConfigPresetImportSession } from '../../../database/redis';
 import { lockResources } from '../../../lock/master-lock';
 import type { AuthContext, AuthUser } from '../../../types/user';
 import type { ConfigPresetSelectionInput } from '../../../generated/graphql';
@@ -18,6 +10,12 @@ import { dropConfigPresetImportCacheOfUser } from './configPreset-import-cache';
 import { dropConfigPresetImportRunsOfUser } from './configPreset-import-run';
 import { isConfigPresetImportLocked } from './configPreset-import-lock';
 import { readConfigPresetImportRunningRecord } from './configPreset-import-running';
+import {
+  redisAppendConfigPresetImportResults,
+  redisDeleteConfigPresetImportResults,
+  redisReadConfigPresetImportProgress,
+  redisReadConfigPresetImportResults,
+} from './configPreset-import-redis';
 import {
   CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT,
   CONFIG_PRESET_IMPORT_RECENT_LIMIT,
@@ -166,19 +164,20 @@ export const applyConfigPresetImportRunEvent = async <E extends ConfigPresetImpo
   event: E,
   payload: ConfigPresetImportSessionPayloads[E],
 ): Promise<boolean> => {
-  // The result of an item is appended to the list of its run: the session is not read, copied and written back for each item
-  // (its cost would grow with the number of results), and it is not changed, so no lock is needed. The run still has to own it.
+  // The results of a batch of items are appended to the list of its run: the session is not read, copied and written back (its cost would
+  // grow with the number of results), and it is not changed, so no lock is needed. The run still has to own it: checked once per batch.
   if (event === 'ITEM_PROCESSED') {
     const stored = await redisGetConfigPresetImportSession(user.id) as Partial<ConfigPresetImportSession> | null;
     if (stored?.status !== 'APPLYING' || stored.started_at !== startedAt) {
       logApp.warn('[CONFIG PRESET] Skipping the write of an import run that no longer owns the session', { user_id: user.id, event });
       return false;
     }
-    const { result } = payload as ConfigPresetImportSessionPayloads['ITEM_PROCESSED'];
-    await redisAppendConfigPresetImportResult(user.id, startedAt, result, {
+    const { results } = payload as ConfigPresetImportSessionPayloads['ITEM_PROCESSED'];
+    await redisAppendConfigPresetImportResults(user.id, startedAt, results.map((result) => ({
+      result,
       counter: `${result.type}|${configPresetResultBucket(result)}`,
       isProblem: isConfigPresetResultProblem(result),
-    });
+    })));
     return true;
   }
   return withSessionLock(user, async () => {

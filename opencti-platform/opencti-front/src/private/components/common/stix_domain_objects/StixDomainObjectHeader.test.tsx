@@ -7,7 +7,21 @@ import StixDomainObjectHeader from './StixDomainObjectHeader';
 const mocks = vi.hoisted(() => ({
   commitMutation: vi.fn(),
   enforceReferences: false,
+  granted: true,
+  overflow: false,
 }));
+
+// jsdom measures no width: when asked, report every alias as overflowing, which shows the "+N" counter opening the dialog.
+vi.mock('../../../../components/common/tag/useTagsOverflowDetection', async (importOriginal) => {
+  const original = await importOriginal<typeof import('../../../../components/common/tag/useTagsOverflowDetection')>();
+  return {
+    ...original,
+    useTagsOverflowDetection: (args: Parameters<typeof original.useTagsOverflowDetection>[0]) => {
+      const detection = original.useTagsOverflowDetection(args);
+      return mocks.overflow ? { ...detection, visibleCount: 0, overflowCount: args.totalCount } : detection;
+    },
+  };
+});
 
 vi.mock('react-relay', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-relay')>()),
@@ -27,7 +41,7 @@ vi.mock('../../../../utils/hooks/useEntitySettings', async (importOriginal) => (
 
 vi.mock('../../../../utils/hooks/useGranted', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../../utils/hooks/useGranted')>()),
-  default: () => true,
+  default: () => mocks.granted,
 }));
 
 vi.mock('../../../../utils/Security', async (importOriginal) => {
@@ -77,6 +91,34 @@ describe('StixDomainObjectHeader aliases dialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.enforceReferences = false;
+    mocks.granted = true;
+    mocks.overflow = false;
+  });
+
+  it('hides the add alias button and the delete cross of the tags without Create / Update knowledge', () => {
+    mocks.granted = false;
+    renderHeader();
+    expect(screen.getAllByText('Comment Crew').length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: 'Alias' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /remove/i })).not.toBeInTheDocument();
+  });
+
+  it('shows the delete cross of the tags with Create / Update knowledge', () => {
+    renderHeader();
+    expect(screen.getByRole('button', { name: /remove/i })).toBeInTheDocument();
+  });
+
+  it('lists the aliases without the add field nor delete buttons in the dialog opened from the counter, without Create / Update knowledge', async () => {
+    mocks.granted = false;
+    mocks.overflow = true;
+    const { user } = renderHeader();
+    // The counter is named after the aliases it hides.
+    await user.click(screen.getByRole('button', { name: 'Comment Crew' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Entity aliases' });
+
+    expect(within(dialog).getByText('Comment Crew')).toBeInTheDocument();
+    expect(within(dialog).queryByLabelText('New alias')).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'delete' })).not.toBeInTheDocument();
   });
 
   it('focuses the new alias field once the dialog has opened', async () => {

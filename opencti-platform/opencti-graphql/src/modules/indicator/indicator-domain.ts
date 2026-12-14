@@ -237,8 +237,12 @@ const validateIndicatorPattern = async (context: AuthContext, user: AuthUser, pa
   const loweredPatternType = patternType.toLowerCase();
   const formattedPattern = cleanupIndicatorPattern(loweredPatternType, patternValue);
   const check = await checkIndicatorSyntax(context, user, loweredPatternType, formattedPattern);
-  if (check === false) {
-    throw FunctionalError(`Indicator of type ${patternType} is not correctly formatted.`, { doc_code: DOC_INCORRECT_INDICATOR_FORMAT });
+  if (check.valid === false) {
+    // reason: the validator's error (class and message), so the caller knows what to change
+    throw FunctionalError(`Indicator of type ${patternType} is not correctly formatted.`, {
+      doc_code: DOC_INCORRECT_INDICATOR_FORMAT,
+      ...(check.reason ? { reason: check.reason } : {}),
+    });
   }
 
   // Check that indicator is not excluded from an exclusion list

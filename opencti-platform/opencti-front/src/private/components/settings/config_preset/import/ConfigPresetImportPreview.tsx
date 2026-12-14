@@ -51,6 +51,7 @@ import ConfigPresetResultLine, { CODE_UNCHANGED, translateReasons } from './Conf
 import ConfigPresetCredentialsDialog from './ConfigPresetCredentialsDialog';
 import ConfigPresetCredentialsItemRow from './ConfigPresetCredentialsItemRow';
 import ConfigPresetServiceAccountDialog from './ConfigPresetServiceAccountDialog';
+import { readConfigPresetImportOptions, writeConfigPresetImportOptions } from './configPresetImportOptions';
 import { translateConfigPresetEntityTypes } from '../configPresetEntityTypes';
 import useConfigPresetLockedTypes from '../useConfigPresetLockedTypes';
 import ConfigPresetSelectionAccordion, { describeEnabled, describeType } from '../ConfigPresetSelectionAccordion';
@@ -236,12 +237,14 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   // The type whose items are managed in the sub-view, when it is listed page by page
   const [managedTypeKey, setManagedTypeKey] = useState<string | null>(null);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
-  const [credentials, setCredentials] = useState<Record<string, Record<string, string>>>({});
+  const [credentials, setCredentials] = useState<Record<string, Record<string, string>>>(() => readConfigPresetImportOptions(session.file_id)?.credentials ?? {});
   const [credentialsItem, setCredentialsItem] = useState<{ typeKey: string; item: PreviewType['items'][number] } | null>(null);
-  const [serviceAccounts, setServiceAccounts] = useState<Record<string, FieldOption>>({});
+  const [serviceAccounts, setServiceAccounts] = useState<Record<string, FieldOption>>(() => readConfigPresetImportOptions(session.file_id)?.serviceAccounts ?? {});
   const [serviceAccountItem, setServiceAccountItem] = useState<{ typeKey: string; item: PreviewType['items'][number] } | null>(null);
   // The expected results, by `<type>/<key>`: held here only, never saved; computed again when the selection changes
   const [results, setResults] = useState<Record<string, SimulatedResult> | null>(null);
+  // The modes the results were computed with: a result of another mode than the one chosen is not shown
+  const [resultsModes, setResultsModes] = useState<ConfigImportModes>({});
   // Only the response of the latest request is kept
   const simulationRef = useRef(0);
   const hasSimulatedRef = useRef(false);
@@ -361,6 +364,10 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     return answered;
   }, [session.file_id]);
 
+  useEffect(() => {
+    writeConfigPresetImportOptions(session.file_id, { credentials, serviceAccounts });
+  }, [session.file_id, credentials, serviceAccounts]);
+
   // A pending save is sent on close
   useEffect(() => () => {
     flushSave();
@@ -382,9 +389,12 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
   const isCredentialsLocked = (typeKey: string, item: PreviewType['items'][number]) => {
     return requiredCredentials(typeKey, item).some(({ key, required }) => required && (givenCredentials(typeKey, item.key)[key] ?? '') === '');
   };
-  const importableSelection = types.reduce((current, type) => type.items
-    .filter((item) => isCredentialsLocked(type.key, item))
-    .reduce((next, item) => toggleConfigPresetItem(next, type.key, item.key, false), current), selection);
+  const credentialsLockedItems: Record<string, string[]> = Object.fromEntries(types.map((type) => [
+    type.key,
+    type.items.filter((item) => isCredentialsLocked(type.key, item)).map((item) => item.key),
+  ]));
+  const importableSelection = types.reduce((current, type) => credentialsLockedItems[type.key]
+    .reduce((next, itemKey) => toggleConfigPresetItem(next, type.key, itemKey, false), current), selection);
   const forced = getConfigPresetForcedItems(types, importableSelection);
   const selections = buildConfigPresetSelections(types, importableSelection, importModes, forced);
   // Selected, or required by a selected item
@@ -500,6 +510,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
       setResults(Object.fromEntries(types.flatMap((type) => type.items.map((item) => [`${type.key}/${item.key}`, { type: type.key, key: item.key, ...item.expected! }]))));
       return undefined;
     }
+    const requestModes = importModes;
     const delay = hasSimulatedRef.current ? SIMULATE_DELAY_MS : 0;
     const timer = window.setTimeout(() => {
       hasSimulatedRef.current = true;
@@ -509,6 +520,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
         onCompleted: (simulated) => {
           if (isMountedRef.current && request === simulationRef.current) {
             setResults(Object.fromEntries(simulated.map((result) => [`${result.type}/${result.key}`, result])));
+            setResultsModes(requestModes);
           }
         },
         onError: (err) => {
@@ -580,8 +592,14 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
     // The choice is for an item that conflicts with the platform and is imported; the items that do not show nothing
     const hasChoice = item.conflict && isImportedItem(type.key, item.key) && type.modes.length > 1;
     // The dry run does not return the items of a type listed page by page: the row of a selected one has its own expected result
-    const result = results?.[`${type.key}/${item.key}`]
-      ?? (item.expected && isImportedItem(type.key, item.key) ? { type: type.key, key: item.key, ...item.expected } : undefined)
+    const modeKey = configImportModeKey(type.key, item.key);
+    const isResultOfOtherMode = (resultsModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE) !== (importModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE);
+    // The preview computed item.expected with the default modes
+    const isDefaultMode = (importModes[modeKey] ?? DEFAULT_CONFIG_IMPORT_MODE) === DEFAULT_CONFIG_IMPORT_MODE;
+    const expectedResult = isResultOfOtherMode
+      ? undefined
+      : results?.[`${type.key}/${item.key}`] ?? (isDefaultMode && item.expected && isImportedItem(type.key, item.key) ? { type: type.key, key: item.key, ...item.expected } : undefined);
+    const result = expectedResult
       ?? (item.incompatibility ? { type: type.key, key: item.key, status: 'SKIPPED', reason: item.incompatibility, code: 'incompatible_version' } : undefined);
     // The types the import hides: the row alone only says that the item is there
     // What the import does to the default of the platform (or of the entity type): a copy keeps it, any other import changes it.
@@ -720,6 +738,7 @@ const ConfigPresetImportPreview: FunctionComponent<ConfigPresetImportPreviewProp
         isExpandedByDefault={(type) => openTypeKeysRef.current.has(type.key)}
         disabled={isStarting}
         lockedTitle="Activate the Enterprise Edition to import this item"
+        uncheckableItems={credentialsLockedItems}
         onSelectionChange={handleSelectionChange}
         onManageType={setManagedTypeKey}
         renderTypeActions={(type) => {

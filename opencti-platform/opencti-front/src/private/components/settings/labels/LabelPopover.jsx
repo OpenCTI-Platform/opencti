@@ -33,6 +33,8 @@ class LabelPopover extends Component {
     this.state = {
       anchorEl: null,
       displayUpdate: false,
+      // The edition (and its subscription) is mounted while its drawer is shown, until its closing slide ends
+      updateMounted: false,
       displayDelete: false,
       deleting: false,
     };
@@ -47,12 +49,16 @@ class LabelPopover extends Component {
   }
 
   handleOpenUpdate() {
-    this.setState({ displayUpdate: true });
+    this.setState({ displayUpdate: true, updateMounted: true });
     this.handleClose();
   }
 
   handleCloseUpdate() {
     this.setState({ displayUpdate: false });
+  }
+
+  handleExitedUpdate() {
+    this.setState({ updateMounted: false });
   }
 
   handleOpenDelete() {
@@ -109,11 +115,14 @@ class LabelPopover extends Component {
             {t('Delete')}
           </MenuItem>
         </Menu>
-        <LabelEdition
-          label={this.props.label}
-          handleClose={this.handleCloseUpdate.bind(this)}
-          open={this.state.displayUpdate}
-        />
+        {this.state.updateMounted && (
+          <LabelEdition
+            label={this.props.label}
+            handleClose={this.handleCloseUpdate.bind(this)}
+            onExited={this.handleExitedUpdate.bind(this)}
+            open={this.state.displayUpdate}
+          />
+        )}
         <Dialog
           open={this.state.displayDelete}
           onClose={this.handleCloseDelete.bind(this)}

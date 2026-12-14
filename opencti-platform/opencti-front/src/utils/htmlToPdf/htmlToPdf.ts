@@ -147,6 +147,16 @@ const normalizePdfMakeImageReferences = (
   );
 };
 
+// The markdown upload stores the file name already percent-encoded: normalize it before
+// encoding it for the URL, otherwise the server receives a double-encoded name.
+const encodeEmbeddedFileName = (fileName: string): string => {
+  try {
+    return encodeURIComponent(decodeURIComponent(fileName));
+  } catch {
+    return encodeURIComponent(fileName);
+  }
+};
+
 export const resolvePdfMakeEmbeddedImages = async (
   images: TDocumentDefinitions['images'],
   resolvedEntityBaseUrl: string,
@@ -159,7 +169,7 @@ export const resolvePdfMakeEmbeddedImages = async (
       if (!strValue?.startsWith('embedded/')) return [key, value] as const;
 
       const fileName = strValue.slice('embedded/'.length);
-      const url = `${resolvedEntityBaseUrl}/embedded/${encodeURIComponent(fileName)}`;
+      const url = `${resolvedEntityBaseUrl}/embedded/${encodeEmbeddedFileName(fileName)}`;
 
       const img = await getBase64ImageFromURL(url);
       const resolved = img.startsWith('data:') ? img : `data:image/png;base64,${img}`;

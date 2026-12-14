@@ -15,6 +15,7 @@ import {
   StixRelationshipsTimelineStixRelationshipQuery,
 } from '@components/common/stix_relationships/__generated__/StixRelationshipsTimelineStixRelationshipQuery.graphql';
 import { buildRelationshipSingleWidgetBaseQueryVariables } from '../../../../components/dashboard/dashboardVizUtils';
+import { getMainRepresentative } from '../../../../utils/defaultRepresentatives';
 
 const stixRelationshipsTimelineStixRelationshipQuery = graphql`
   query StixRelationshipsTimelineStixRelationshipQuery(
@@ -1017,6 +1018,7 @@ export const buildStixRelationshipsTimelineData = (
         [dateKey]: rel[dateAttribute as keyof TimelineRelationshipNode],
       },
       link,
+      relationshipType: rel.relationship_type,
     }];
   });
 };
@@ -1025,6 +1027,7 @@ const StixRelationshipsTimelineComponent = ({
   queryRef,
   dataSelection,
 }: StixRelationshipsTimelineComponentProps) => {
+  const { t_i18n } = useFormatter();
   const data = usePreloadedQuery(
     stixRelationshipsTimelineStixRelationshipQuery,
     queryRef,
@@ -1045,7 +1048,11 @@ const StixRelationshipsTimelineComponent = ({
 
   return (
     <WidgetTimeline
-      data={timelineData}
+      // The link opens the relationship, not the entity: say so to assistive technologies.
+      data={timelineData.map((item) => ({
+        ...item,
+        label: `${getMainRepresentative(item.value)} (${t_i18n('Relationship')}: ${t_i18n(`relationship_${item.relationshipType}`)})`,
+      }))}
       dateAttribute={RELATIONSHIP_TIMELINE_DATE_KEY}
     />
   );

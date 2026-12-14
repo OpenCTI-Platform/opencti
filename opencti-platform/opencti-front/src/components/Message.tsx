@@ -1,4 +1,5 @@
 import React, { ReactElement, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Snackbar, { SnackbarCloseReason } from '@mui/material/Snackbar';
 import Alert from '@mui/material/Alert';
 import { LogoXtmOneIcon } from 'filigran-icon';
@@ -14,6 +15,7 @@ import type { Theme } from './Theme';
 import RequestAccessDialog from './RequestAccessDialog';
 import useHelper from '../utils/hooks/useHelper';
 import useEnterpriseEdition from '../utils/hooks/useEnterpriseEdition';
+import useTopModalPortalHost from '../utils/hooks/useTopModalPortalHost';
 
 type FullError = {
   message?: string;
@@ -57,6 +59,8 @@ const Message = () => {
 
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
+  // Rendered where it stays reachable by keyboard and announced while a drawer or dialog is open.
+  const { host: messageHost, place: placeMessageHost } = useTopModalPortalHost(open);
 
   useEffect(() => {
     const subscription = MESSAGING$.messages.subscribe({
@@ -68,6 +72,8 @@ const Message = () => {
             ? t_i18n(textPart.toString())
             : textPart;
           const firstMessageError = firstMessage.type === 'error';
+          // Before the snackbar mounts, so it enters where it will stay.
+          placeMessageHost();
           setOpen(true);
           setFullError(firstMessage.fullError || null);
           setError(firstMessageError);
@@ -80,7 +86,7 @@ const Message = () => {
     return () => {
       subscription.unsubscribe();
     };
-  }, []);
+  }, [placeMessageHost]);
 
   const handleCloseMessage = (reason?: SnackbarCloseReason) => {
     if (reason === 'clickaway') return;
@@ -101,11 +107,13 @@ const Message = () => {
   };
 
   const entityIds = fullError?.extensions?.data?.entityIds || [];
+  // Not "Close": inside a drawer or dialog, the message must not take the name of their own close button.
+  const closeText = t_i18n('Dismiss');
 
   const renderSuccessAlert = () => {
     if (!action) {
       return (
-        <Alert severity="success" onClose={() => handleCloseMessage()}>
+        <Alert severity="success" onClose={() => handleCloseMessage()} closeText={closeText}>
           {text}
         </Alert>
       );
@@ -130,7 +138,7 @@ const Message = () => {
             <IconButton
               variant="tertiary"
               size="small"
-              aria-label={t_i18n('Close')}
+              aria-label={closeText}
               onClick={() => handleCloseMessage()}
             >
               <Close fontSize="small" />
@@ -156,6 +164,7 @@ const Message = () => {
           severity="error"
           style={{ display: 'flex', alignItems: 'center' }}
           onClose={() => handleCloseMessage()}
+          closeText={closeText}
         >
           <div style={{ display: 'flex', alignItems: 'center' }}>
             {text}
@@ -179,13 +188,13 @@ const Message = () => {
     switch (type) {
       case 'error':
         return (
-          <Alert severity="error" onClose={() => handleCloseMessage()}>
+          <Alert severity="error" onClose={() => handleCloseMessage()} closeText={closeText}>
             {text}
           </Alert>
         );
       case 'warning':
         return (
-          <Alert severity="warning" onClose={() => handleCloseMessage()}>
+          <Alert severity="warning" onClose={() => handleCloseMessage()} closeText={closeText}>
             {text}
           </Alert>
         );
@@ -198,6 +207,7 @@ const Message = () => {
               color: theme.palette.ai.light,
             }}
             onClose={() => handleCloseMessage()}
+            closeText={closeText}
           >
             {text}
           </Alert>
@@ -210,14 +220,17 @@ const Message = () => {
 
   return (
     <>
-      <Snackbar
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-        open={open}
-        onClose={(__, reason) => handleCloseMessage(reason)}
-        autoHideDuration={autoHideDuration()}
-      >
-        {displayAlert()}
-      </Snackbar>
+      {createPortal(
+        <Snackbar
+          anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
+          open={open}
+          onClose={(__, reason) => handleCloseMessage(reason)}
+          autoHideDuration={autoHideDuration()}
+        >
+          {displayAlert()}
+        </Snackbar>,
+        messageHost,
+      )}
       {isRequestAccessFeatureEnabled && (
         <RequestAccessDialog
           open={dialogOpen}
