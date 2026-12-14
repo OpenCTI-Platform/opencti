@@ -179,6 +179,16 @@ export const heatmapGradient = (mode: ThemeMode, gradient: ColorGradient | null 
   ? [HEATMAP_DEFAULT_GRADIENT[mode][0], ...buildCustomGradient(gradient.start, gradient.end, 10)]
   : HEATMAP_DEFAULT_GRADIENT[mode]);
 
+/**
+ * The color of a country on the map from its level (0 to 9, linear or log scale: computeLogLevel since #19498), along the
+ * gradient. Level 0 is the lowest band, drawn in the first color: it is a level, not a missing one. A country without a
+ * level keeps the middle color, as before.
+ */
+export const mapLevelColor = (level: number | null | undefined, colors: ReadonlyArray<string>): string => {
+  if (level === null || level === undefined || Number.isNaN(level)) return colors[Math.floor(colors.length / 2)];
+  return colors[Math.min(Math.max(Math.trunc(level), 0), colors.length - 1)];
+};
+
 // Map: the ten level colors; the scale rule of the map (its levels) does not change
 export const mapGradient = (gradient: ColorGradient | null | undefined): string[] => (isCustomGradient(gradient)
   ? buildCustomGradient(gradient.start, gradient.end, MAP_DEFAULT_GRADIENT.length)

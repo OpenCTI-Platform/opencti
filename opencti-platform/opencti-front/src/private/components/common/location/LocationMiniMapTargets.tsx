@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import CityOrange from '../../../../static/images/map/city_orange.png';
 import GeoMap, { Coordinates, type MapCountry, type MapMarker } from './GeoMap';
 import { isValidCoordinates } from '../../../../utils/position.utils';
-import { mapGradient } from '../../../../utils/chartPalettes';
+import { mapGradient, mapLevelColor } from '../../../../utils/chartPalettes';
 import { useWidgetGradient } from '../../../../utils/hooks/useWidgetValueColors';
 
 interface City {
@@ -32,7 +32,7 @@ const LocationMiniMapTargets = ({ title, zoom, center, countries = [], cities }:
     const threatColors = mapGradient(gradient);
     return countries.map((c) => ({
       x_opencti_aliases: c.x_opencti_aliases,
-      color: c.level ? threatColors[c.level] : threatColors[5],
+      color: mapLevelColor(c.level, threatColors),
     }));
   }, [countries, gradientKey]);
 

@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { COLORBLIND_PALETTE, getPaletteShades, HEATMAP_DEFAULT_GRADIENT, heatmapGradient, MAP_DEFAULT_GRADIENT, mapGradient, resolveValueColors } from './chartPalettes';
+import {
+  COLORBLIND_PALETTE,
+  getPaletteShades,
+  HEATMAP_DEFAULT_GRADIENT,
+  heatmapGradient,
+  MAP_DEFAULT_GRADIENT,
+  mapGradient,
+  mapLevelColor,
+  resolveValueColors,
+} from './chartPalettes';
+import { computeLogLevel } from './Number';
 import { getBreakdownPalette } from '../components/dashboard/timeSeriesBreakdownRendering';
 
 const values = (...keys: string[]) => keys.map((key) => ({ key }));
@@ -107,5 +117,28 @@ describe('gradients (TAS-1466, US.5)', () => {
 
   it('ignores a custom gradient with an invalid color', () => {
     expect(mapGradient({ id: 'custom', start: 'red', end: '#ffffff' })).toEqual(MAP_DEFAULT_GRADIENT);
+  });
+});
+
+describe('mapLevelColor (TAS-1466, US.5, with the log scale of #19498)', () => {
+  const colors = mapGradient({ id: 'custom', start: '#ffffff', end: '#000000' });
+
+  it('draws the lowest level in the first color of the gradient', () => {
+    expect(mapLevelColor(0, colors)).toEqual('#ffffff');
+    expect(mapLevelColor(9, colors)).toEqual('#000000');
+  });
+
+  it('follows the order of the gradient along the levels of the log scale', () => {
+    // One outlier and small counts, as in #17961: each count keeps its own band, darker as it grows
+    const levels = [1, 10, 50, 1000].map((value) => computeLogLevel(value, 1, 1001));
+    const lightness = levels.map((level) => parseInt(mapLevelColor(level, colors).slice(1, 3), 16));
+    expect([...lightness].sort((a, b) => b - a)).toEqual(lightness);
+    expect(new Set(lightness).size).toEqual(levels.length);
+  });
+
+  it('keeps the middle color for a country without level, and clamps the others', () => {
+    expect(mapLevelColor(undefined, MAP_DEFAULT_GRADIENT)).toEqual(MAP_DEFAULT_GRADIENT[5]);
+    expect(mapLevelColor(12, MAP_DEFAULT_GRADIENT)).toEqual(MAP_DEFAULT_GRADIENT[9]);
+    expect(mapLevelColor(-1, MAP_DEFAULT_GRADIENT)).toEqual(MAP_DEFAULT_GRADIENT[0]);
   });
 });
