@@ -19,7 +19,6 @@ import {
   ANIMATION_POINTS_THRESHOLD,
   coarsenSeriesForRendering,
   getBreakdownLegendMaxHeight,
-  getBreakdownPalette,
   getBreakdownSeriesColors,
   getBreakdownTickAmount,
   getEntityTypeColor,
@@ -33,6 +32,8 @@ import { scheduleChartDraw } from '../../utils/chartDrawQueue';
 import useResizeObserver from '../../utils/hooks/useResizeObserver';
 import { getMainRepresentative } from '../../utils/defaultRepresentatives';
 import { displayEntityTypeForTranslation } from '../../utils/String';
+import { useWidgetPalette } from '../../utils/hooks/useWidgetValueColors';
+import { getPaletteShades } from '../../utils/chartPalettes';
 import type { WidgetTimeSeriesBreakdown_breakdown$key } from './__generated__/WidgetTimeSeriesBreakdown_breakdown.graphql';
 
 // The selection every breakdown query spreads, private and public: each serie with the entity of its value,
@@ -124,6 +125,7 @@ const WidgetTimeSeriesBreakdown = ({
     setStableBreakdown(breakdown);
   }
 
+  const palette = useWidgetPalette();
   const series = useMemo(() => {
     // Parsed once for every series
     const dates = (stableBreakdown?.dates ?? []).map((date) => new Date(date as string));
@@ -140,7 +142,8 @@ const WidgetTimeSeriesBreakdown = ({
           theme.palette.mode,
         ),
       })),
-      getBreakdownPalette(theme.palette.mode),
+      // TAS-1466: the palette of the widget; without any, the platform Default (the breakdown colors of before)
+      getPaletteShades(palette, theme.palette.mode),
       theme.palette.common?.grey,
     );
     // The API already returns the "Other" serie last
@@ -165,7 +168,7 @@ const WidgetTimeSeriesBreakdown = ({
     // Several restricted entities, or entities of the same name, would be one name repeated in the legend
     const names = numberSharedSeriesNames(namedSeries.map(({ name }) => name));
     return namedSeries.map((serie, index) => ({ ...serie, name: names[index] }));
-  }, [stableBreakdown, breakdownBy, intl, theme]);
+  }, [stableBreakdown, breakdownBy, intl, theme, palette]);
 
   // The points budget and the x axis labels follow the width of the chart. The width is only updated by
   // a large enough resize, and stays unknown until the first measure so that the chart is not drawn twice.

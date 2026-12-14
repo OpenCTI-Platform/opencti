@@ -27,7 +27,7 @@ import useSavedColorPalettes, {
 } from '../../../utils/hooks/useSavedColorPalettes';
 
 // The widget types whose values are colored by the palette
-export const WIDGET_TYPES_WITH_PALETTE = ['donut', 'polar-area', 'horizontal-bar', 'tree', 'distribution-list', 'wordcloud'];
+export const WIDGET_TYPES_WITH_PALETTE = ['donut', 'polar-area', 'horizontal-bar', 'tree', 'distribution-list', 'wordcloud', 'vertical-bar', 'line', 'area'];
 
 const INHERIT = 'inherit';
 const SAVED_PREFIX = 'saved:';

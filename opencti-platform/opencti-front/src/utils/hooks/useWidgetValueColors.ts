@@ -1,14 +1,16 @@
 // TAS-1466 (#15806): the colors of the values of a distribution widget, from one resolver.
-import { createContext, useContext, useSyncExternalStore } from 'react';
+import { createContext, useContext, useMemo, useSyncExternalStore } from 'react';
+import { useTheme } from '@mui/material/styles';
+import type { Theme } from '../../components/Theme';
 import { fetchQuery } from '../../relay/environment';
 import { vocabularyEntriesQuery } from './useVocabularyEntries';
 import type { useVocabularyEntriesQuery, VocabularyCategory } from './__generated__/useVocabularyEntriesQuery.graphql';
 import { openVocabListCategories, openVocabSingleCategories } from '../widget/widgetOpenVocabRendererUtils';
 import { vocabularyColor } from '../vocabulary/vocabularyDisplay';
-import { getEntityTypeColor } from '../../components/dashboard/timeSeriesBreakdownRendering';
+import { getBreakdownSeriesColors, getEntityTypeColor } from '../../components/dashboard/timeSeriesBreakdownRendering';
 import { isFieldForIdentifier } from '../defaultRepresentatives';
 import useSavedColorPalettes from './useSavedColorPalettes';
-import { type ColoredValue, type ColorGradient, resolveValueColors, type ThemeMode, type WidgetColorPalette } from '../chartPalettes';
+import { type ColoredValue, type ColorGradient, getPaletteShades, resolveValueColors, type ThemeMode, type WidgetColorPalette } from '../chartPalettes';
 
 // The "Color palette" of the widget being rendered, set once by the dashboard renderers (private and public) so
 // that every widget wrapper does not have to pass it down. Outside a dashboard (entity pages): the platform Default.
@@ -19,9 +21,11 @@ export const WidgetPaletteContext = createContext<WidgetColorPalette | null | un
  */
 export const useResolvedPalette = (palette: WidgetColorPalette | null | undefined): WidgetColorPalette | null | undefined => {
   const saved = useSavedColorPalettes(palette?.id === 'saved');
-  if (palette?.id !== 'saved') return palette;
-  const current = saved.find(({ id }) => id === palette.paletteId);
-  return current ? { ...palette, name: current.name, colors: [...current.colors] } : palette;
+  const current = palette?.id === 'saved' ? saved.find(({ id }) => id === palette.paletteId) : undefined;
+  // The same object while nothing changes, so that the charts memoized on it are not drawn again
+  return useMemo(() => (
+    palette?.id === 'saved' && current ? { ...palette, name: current.name, colors: [...current.colors] } : palette
+  ), [palette, current]);
 };
 export const useWidgetPalette = () => useResolvedPalette(useContext(WidgetPaletteContext));
 // US.5: the gradient of the heatmap / map widget being rendered, set the same way
@@ -110,6 +114,30 @@ export const useVocabularyColorStore = () => {
     if (!vocabularyColors.has(category)) queueMicrotask(() => loadCategory(category));
     return vocabularyColors.get(category);
   };
+};
+
+// ---- The resolver applied to the series of a multi-series widget -------------------------------------------------
+
+/**
+ * US.1 / US.3: the series of the lines, areas and vertical bars widgets take their color from their name in the
+ * palette of the widget, with the rule of the time series breakdown: same name, same color, whatever its position;
+ * two series of a widget never share a color while the palette has free ones. A series that already has its color
+ * (the breakdown, with own colors and its "Other" grey) keeps it. A single series without any palette set on the
+ * widget, the dashboard or the theme keeps the main color of the theme, as before.
+ */
+export const useSeriesColors = <S extends { name?: string; color?: string }>(series: ReadonlyArray<S>): S[] => {
+  const theme = useTheme<Theme>();
+  const isPaletteSet = !!useContext(WidgetPaletteContext);
+  const palette = useWidgetPalette();
+  return useMemo(() => {
+    if (series.every(({ color }) => !!color) || (series.length < 2 && !isPaletteSet)) return [...series];
+    const colors = getBreakdownSeriesColors(
+      series.map(({ name }, index) => ({ key: (name ?? `serie-${index}`).toLowerCase(), isOther: false })),
+      getPaletteShades(palette, theme.palette.mode),
+      theme.palette.common?.grey,
+    );
+    return series.map((serie, index) => (serie.color ? serie : { ...serie, color: colors[index] }));
+  }, [series, isPaletteSet, palette, theme]);
 };
 
 // ---- The resolver applied to a distribution ----------------------------------------------------------------------
