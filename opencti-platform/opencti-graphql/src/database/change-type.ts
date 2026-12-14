@@ -259,7 +259,13 @@ export const formatCustomFieldValue = (value: CustomFieldValue) => {
   return [int_value, float_value, string_value, boolean_value, date_value, select_value, select_values].find((v) => v !== null && v !== undefined);
 };
 
-export const isEmptyValue = (value: unknown) => value === null || value === undefined || value === '' || (Array.isArray(value) && value.length === 0);
+// The dates a date attribute gets when it has no value (first seen, last seen...): nothing to keep or to write in the note
+const DEFAULT_DATES = [FROM_START_STR, UNTIL_END_STR];
+const isDefaultDate = (value: unknown) => (typeof value === 'string' && DEFAULT_DATES.includes(value))
+  || (value instanceof Date && !Number.isNaN(value.getTime()) && DEFAULT_DATES.includes(value.toISOString()));
+
+export const isEmptyValue = (value: unknown) => value === null || value === undefined || value === ''
+  || (Array.isArray(value) && value.length === 0) || isDefaultDate(value);
 
 // The note keeps the values the new type has no field for, with the entity's markings and author, plus the markings of
 // the objects whose names it copies (a sample marked more strictly than the entity, for example).
