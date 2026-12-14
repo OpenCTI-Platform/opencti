@@ -170,6 +170,14 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
     setIsDatePickerOpen(false);
   };
 
+  // Saves the date typed in the native field, if it is complete and not saved yet.
+  const savePendingDate = () => {
+    if (pendingDate.current) {
+      handleChangeRangeDateFilter(pendingDate.current.toISOString());
+      pendingDate.current = null;
+    }
+  };
+
   // Empties the field without committing, so that a relative date such as 'now' can be typed in
   // its place. From an absolute date, the empty value switches to the free-text field, and the
   // mode-switch effect puts the focus back on it.
@@ -241,12 +249,14 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
                   endAdornment: endButtons,
                 },
               },
-              onBlur: () => {
-                if (pendingDate.current) {
-                  handleChangeRangeDateFilter(pendingDate.current.toISOString());
-                  pendingDate.current = null;
+              // A typed date is saved when the field loses focus, or on Enter as in the
+              // free-text field.
+              onKeyDown: (event: React.KeyboardEvent) => {
+                if (event.key === 'Enter' && !isImeComposing(event)) {
+                  savePendingDate();
                 }
               },
+              onBlur: savePendingDate,
               id: filter?.id ?? `${filterKey}-id`,
               inputRef,
               size: 'small',
