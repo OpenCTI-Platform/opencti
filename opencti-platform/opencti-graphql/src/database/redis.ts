@@ -286,6 +286,19 @@ export const getSession = async (key: string) => {
   }
   return undefined;
 };
+// Lock-free: only tells whether the session is still stored, without reading it.
+// Sent in a transaction, as getSession: with Redis Cluster, reads may go to replicas (scaleReads, see clusterOptions),
+// which may not hold a session just created yet. A transaction always goes to the primary of the key.
+export const isSessionStored = async (key: string) => {
+  const results = await redisTx(getClientBase(), async (tx) => {
+    await tx.exists(key);
+  });
+  const [error, stored] = results?.at(0) ?? [DatabaseError('Redis session check returned no result'), undefined];
+  if (error) {
+    throw DatabaseError('Redis session check error', { cause: error });
+  }
+  return Number(stored) > 0;
+};
 export const getSessionTtl = (key: string) => {
   return getClientBase().ttl(key);
 };
