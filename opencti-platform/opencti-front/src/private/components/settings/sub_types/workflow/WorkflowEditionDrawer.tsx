@@ -9,7 +9,7 @@ import { useWorkflowForm } from './hooks/useWorkflowForm';
 import { findTargetStatusExits, getUsedStatusTemplateIds, Status, Transition, WorkflowDataType } from './utils';
 import { Node, Edge, useReactFlow } from 'reactflow';
 import type { WorkflowScope } from '../SubTypeWorkflow';
-import { OVERLAY_Z_INDEX } from '../../../../../components/graph/utils/useGraphFullscreen';
+import { OVERLAY_POPUP_Z_INDEX } from '../../../../../components/graph/utils/useGraphFullscreen';
 
 export type WorkflowEditionFormValues = Status & Transition;
 export type WorkflowFormStatus = {
@@ -44,7 +44,7 @@ const WorkflowEditionDrawer = ({ open, selectedElement, onClose, entityType, sco
   const usedStatusTemplateIds = isStatus ? getUsedStatusTemplateIds(getNodes(), selectedElement?.id) : undefined;
 
   return (
-    <Drawer title={drawerTitle} open={open} onClose={onClose} zIndex={isFullscreen ? OVERLAY_Z_INDEX + 1 : undefined}>
+    <Drawer title={drawerTitle} open={open} onClose={onClose} zIndex={isFullscreen ? OVERLAY_POPUP_Z_INDEX : undefined}>
       {selectedElement && (
         <Formik<WorkflowEditionFormValues>
           initialValues={selectedElement.data}

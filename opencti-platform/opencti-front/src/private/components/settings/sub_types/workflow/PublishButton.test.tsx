@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { createTheme, ThemeOptions, ThemeProvider } from '@mui/material/styles';
 import PublishButton from './PublishButton';
 import ThemeDark from '../../../../../components/ThemeDark';
+import { OVERLAY_POPUP_Z_INDEX } from '../../../../../components/graph/utils/useGraphFullscreen';
 
 // Mock useFormatter
 vi.mock('../../../../../components/i18n', () => ({
@@ -325,7 +326,7 @@ describe('PublishButton', () => {
 
     it('raises the publish dropdown above the full-screen overlay', async () => {
       const popper = await openDropdown(true);
-      expect(getComputedStyle(popper).zIndex).toBe('1251');
+      expect(getComputedStyle(popper).zIndex).toBe(String(OVERLAY_POPUP_Z_INDEX));
     });
 
     it('keeps the publish dropdown at its normal layer outside full screen', async () => {

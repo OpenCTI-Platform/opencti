@@ -7,6 +7,9 @@ import { MutableRefObject, useCallback, useEffect, useRef } from 'react';
  */
 export const OVERLAY_Z_INDEX = 1250;
 
+/** Layer of the drawers and menus a full-screen view opens itself: just above its overlay. */
+export const OVERLAY_POPUP_Z_INDEX = OVERLAY_Z_INDEX + 1;
+
 /**
  * Full screen for a graph: its container is laid over the whole window and the browser goes full
  * screen on the document, so the dialogs the graph opens, rendered outside the container, still
