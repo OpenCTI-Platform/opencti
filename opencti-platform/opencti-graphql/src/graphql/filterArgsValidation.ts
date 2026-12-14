@@ -1,5 +1,5 @@
 import { MapperKind, mapSchema } from '@graphql-tools/utils';
-import { defaultFieldResolver, getNamedType, isInputObjectType } from 'graphql';
+import { defaultFieldResolver, getNamedType, isInputObjectType } from 'graphql/index';
 import type { GraphQLArgument, GraphQLFieldConfig, GraphQLInputType, GraphQLSchema } from 'graphql';
 import type { AuthContext } from '../types/user';
 import type { FilterGroup } from '../generated/graphql';
