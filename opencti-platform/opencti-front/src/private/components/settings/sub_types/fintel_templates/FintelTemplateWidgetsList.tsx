@@ -45,7 +45,7 @@ const FintelTemplateWidgetsList: FunctionComponent<FintelTemplateWidgetsListProp
           {t_i18n('Find examples on our documentation.', {
             values: {
               link: (
-                <Link target="_blank" to="https://docs.opencti.io/latest/administration/entities/#fintel-templates">
+                <Link target="_blank" to="https://filigran.io/docs/opencti/configure/entities/">
                   {t_i18n('documentation')}
                 </Link>
               ),

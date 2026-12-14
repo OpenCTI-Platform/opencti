@@ -15,6 +15,7 @@ on:
 jobs:
   ensure-formatting-pycti:
     runs-on: ubuntu-26.04
+    timeout-minutes: 10
     name: pycti formatting check
     steps:
     - name: OpenCTI checkout
@@ -47,6 +48,7 @@ jobs:
 
   client-python-test:
     runs-on: ubuntu-26.04
+    timeout-minutes: 30
     name: pycti test - python ${{ matrix.python-version }}
     strategy:
       fail-fast: false

@@ -18,6 +18,7 @@ import ToolbarShell, { type ToolbarSlot } from './ToolbarShell';
 import { GroupDivider } from './components/ToolbarParts';
 import { TOOLBAR_GAP_PX } from './utils/graphToolbarOverflow';
 import { useFormatter } from '../i18n';
+import useKnowledgeLocked from './utils/useKnowledgeLocked';
 import { GRAPH_TOOLBAR_HEIGHT, GRAPH_TOOLBAR_HEIGHT_WITH_TIME_RANGE } from './utils/graphFraming';
 
 export type GraphToolbarProps = GraphToolbarContentToolsProps & GraphToolbarExpandToolsProps & {
@@ -65,6 +66,10 @@ const GraphToolbar = ({
   } = useGraphContext();
 
   const editable = context !== 'analyses';
+  // Outside an investigation, everything in the "Creation and removal" section changes knowledge: hidden when it is locked.
+  // An investigation keeps it: adding, expanding and removing change the workspace only, under `readOnly`.
+  const knowledgeLocked = useKnowledgeLocked();
+  const showCreation = editable && (context === 'investigation' || !knowledgeLocked);
   const [creationAnchor, setCreationAnchor] = useState<HTMLElement | null>(null);
 
   // In a 2D graph view the rare actions (priority 0) are in its context menu: "More actions" holds only what has no room.
@@ -110,7 +115,7 @@ const GraphToolbar = ({
     { kind: 'group', group: 'view' },
     { kind: 'group', group: 'layout' },
     { kind: 'group', group: 'selection' },
-    ...(editable ? [
+    ...(showCreation ? [
       { kind: 'pinned' as const, key: 'creation-divider', foldable: true, render: () => <GroupDivider /> },
       {
         kind: 'pinned' as const,
@@ -174,7 +179,7 @@ const GraphToolbar = ({
       rootAttributes={{ 'data-graph-toolbar': '' }}
       onFoldChange={() => setCreationAnchor(null)}
       // Kept mounted while closed: the host of the creation tools lives in it while the row is folded.
-      renderAfterRow={({ folded }) => editable && folded && (
+      renderAfterRow={({ folded }) => showCreation && folded && (
         <Popover
           open={!!creationAnchor}
           anchorEl={creationAnchor}

@@ -6,7 +6,7 @@ import type { BasicStoreEntityEntitySetting } from '../../entitySetting/entitySe
 import type { AuthContext, AuthUser } from '../../../types/user';
 import type { ConfigImportMode, ConfigImportStatus } from '../../configImport/configImport-types';
 import type { ConfigPresetItemCredentialsInput, ConfigPresetItemServiceAccountInput, ConfigPresetSelectionInput, ResolversTypes } from '../../../generated/graphql';
-import { CONFIG_PRESET_FAMILIES } from '../configPreset-registry';
+import { getConfigPresetFamilies } from '../configPreset-registry';
 import {
   checkConfigPresetImportAccess,
   checkConfigPresetItemModes,
@@ -61,6 +61,7 @@ import {
   toSessionSelections,
 } from './configPreset-import-session-domain';
 import type { ConfigPresetImportCounts, ConfigPresetImportItemResult, ConfigPresetImportResultStatus } from './configPreset-import-session';
+import { countConfigPresetImportItemsByType } from './configPreset-import-session';
 import {
   CONFIG_PRESET_REASON_BUNDLE_REFUSED,
   CONFIG_PRESET_REASON_FILE_MISSING,
@@ -107,7 +108,7 @@ export const importConfigPresetItem = async (
   plan: ConfigPresetImportPlan,
   mode: ConfigImportMode,
 ): Promise<ConfigPresetImportItemResult> => {
-  const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === item.type)!;
+  const family = getConfigPresetFamilies().find(({ id }) => id === item.type)!;
   let computed: ConfigPresetComputedItem | undefined;
   try {
     computed = await computeConfigPresetItem(context, user, family, item, plan, mode);
@@ -288,7 +289,12 @@ const realImport = async (
   await startConfigPresetImportRunning(context, user, startedAt, items.length);
   try {
     // A second real import while the session is applying is refused by the transition
-    await applyConfigPresetImportEvent(context, user, 'START', { started_at: startedAt, total: items.length, selections: sessionSelections });
+    await applyConfigPresetImportEvent(context, user, 'START', {
+      started_at: startedAt,
+      total: items.length,
+      type_totals: countConfigPresetImportItemsByType(items),
+      selections: sessionSelections,
+    });
   } catch (err) {
     await endConfigPresetImportRunning(user, startedAt, false);
     throw err;
@@ -351,7 +357,7 @@ const realImport = async (
             runEnd += 1;
           }
           const indexes = Array.from({ length: runEnd - runStart }, (_, i) => runStart + i);
-          const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === type);
+          const family = getConfigPresetFamilies().find(({ id }) => id === type);
           await runConfigPresetImportPool(
             indexes,
             family?.concurrent ? CONFIG_PRESET_IMPORT_CONCURRENCY : 1,

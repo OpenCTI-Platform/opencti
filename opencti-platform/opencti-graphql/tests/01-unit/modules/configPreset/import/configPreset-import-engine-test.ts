@@ -60,7 +60,11 @@ import { groupStandardId } from '../../../../../src/modules/user/group-import';
 import { bundleRefused } from '../../../../../src/modules/configPreset/import/configPreset-import-bundle';
 import { CONFIG_PRESET_IMPORT_PAGED_FROM, readConfigPresetImportBundle } from '../../../../../src/modules/configPreset/import/configPreset-import-domain';
 import { dropConfigPresetImportCacheOfUser } from '../../../../../src/modules/configPreset/import/configPreset-import-cache';
-import { applyConfigPresetImportRunEvent, readConfigPresetImportSession } from '../../../../../src/modules/configPreset/import/configPreset-import-session-domain';
+import {
+  applyConfigPresetImportEvent,
+  applyConfigPresetImportRunEvent,
+  readConfigPresetImportSession,
+} from '../../../../../src/modules/configPreset/import/configPreset-import-session-domain';
 import { withConfigPresetImportLock } from '../../../../../src/modules/configPreset/import/configPreset-import-lock';
 import { CONFIG_PRESET_IMPORT_CONCURRENCY } from '../../../../../src/modules/configPreset/import/configPreset-import-pool';
 import { configPresetImport } from '../../../../../src/modules/configPreset/import/configPreset-import-engine';
@@ -180,6 +184,22 @@ describe('Config preset real import: what the items need is read a slice at a ti
     expect(events.slice(secondSlice, secondSlice + 2)).toEqual(['prepare 500', 'label--500']);
     expect(events[events.indexOf('label--999') + 1]).toBe('prepare 1');
     expect(prepare.mock.calls[0][3]).toBe(prepare.mock.calls[2][3]);
+  });
+
+  it('starts the session with the number of items of each type, in the order they are processed', async () => {
+    const id = roleStandardId('Analyst');
+    withBundle([roleItem(id), groupItem, ...labelItems(3)]);
+    vi.mocked(importRole).mockResolvedValue({ status: 'created', exists: false, targetId: id, grantsSensitiveRights: false } as never);
+    const labels = CONFIG_PRESET_FAMILIES.find(({ id: familyId }) => familyId === 'labels')!.importer!;
+    vi.spyOn(labels, 'compute').mockResolvedValue(computedItem);
+    vi.spyOn(labels, 'apply').mockResolvedValue(undefined);
+    vi.mocked(applyConfigPresetImportEvent).mockClear();
+    await configPresetImport(context, user, FILE_ID, [{ type: 'labels' }, { type: 'roles' }, { type: 'groups' }], false);
+    const start = vi.mocked(applyConfigPresetImportEvent).mock.calls.find(([, , event]) => event === 'START')!;
+    const { total, type_totals: typeTotals } = start[3] as { total: number; type_totals: { type: string; total: number }[] };
+    expect(total).toBe(5);
+    // The order the items are processed in, not the order of the bundle
+    expect(typeTotals).toEqual([{ type: 'labels', total: 3 }, { type: 'roles', total: 1 }, { type: 'groups', total: 1 }]);
   });
 
   it('goes on when the read ahead of a slice fails: the items of the slice look up what they need, none fails for it', async () => {

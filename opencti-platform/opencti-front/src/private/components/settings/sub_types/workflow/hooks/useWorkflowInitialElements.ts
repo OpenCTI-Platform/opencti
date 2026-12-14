@@ -92,6 +92,9 @@ export const useWorkflowInitialElements = (
     };
 
     // 1. Map states to nodes
+    // A draft can reference an id that matches no status template (STATE_NOT_FOUND). Its node shows the raw id,
+    // so it stays visible and is kept by autosave, which saves only the nodes drawn
+    const unknownTemplate = (statusId: string) => ({ id: statusId, name: statusId, color: '' });
     const stateNodes: Node[] = workflowDefinition.states
       .map(({ statusId, onEnter = [], onExit = [], requestAccessOutcome }) => ({
         id: statusId,
@@ -99,7 +102,7 @@ export const useWorkflowInitialElements = (
         data: {
           onEnter: parseActions(onEnter),
           onExit: parseActions(onExit),
-          statusTemplate: statusTemplates[statusId],
+          statusTemplate: statusTemplates[statusId] ?? unknownTemplate(statusId),
           ...(requestAccessOutcome ? { requestAccessOutcome } : {}) },
         position: { x: 0, y: 0 },
       }));

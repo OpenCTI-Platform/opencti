@@ -160,11 +160,9 @@ const subscribeFn = (request: RequestParameters, variables: Variables) => {
 const fetchMiddleware = urlMiddleware({
   url: `${APP_BASE_PATH}/graphql`,
   credentials: 'same-origin',
-  // --- to add when we enable csrfPrevention in ApolloServer ---
-  // headers: (request) => {
-  //   return { 'x-apollo-operation-name': request.operation.operationKind };
-  // },
-  // -----------
+  // Passes the GraphQL CSRF prevention (app:graphql:csrf_prevention:enabled), that rejects the uploads (multipart/form-data)
+  // without it: a cross-site page cannot set a custom header without a CORS preflight. Kept by uploadMiddleware, that runs after.
+  headers: (request) => ({ 'x-apollo-operation-name': request.operation.name }),
 });
 const network = new RelayNetworkLayer([fetchMiddleware, uploadMiddleware()], {
   subscribeFn: subscribeFn as unknown as SubscribeFunction,
@@ -277,8 +275,6 @@ export const buildErrorMessages = (error: RelayError) => (error.res.errors ?? []
     text: e?.data?.reason ?? e.message,
   }));
 
-const FORCE_PASSWORD_CHANGE_ROUTE = '/dashboard/change-password';
-
 export const defaultCommitMutation = {
   updater: undefined,
   optimisticUpdater: undefined,
@@ -296,16 +292,6 @@ export const relayErrorHandling = (
   if (setSubmitting) setSubmitting?.(false);
   const relayError = error as unknown as RelayError;
   if (relayError && relayError.res && relayError.res.errors) {
-    const passwordChangeRequired = relayError.res.errors.some(
-      (e) => e?.extensions?.code === 'PASSWORD_CHANGE_REQUIRED',
-    );
-    if (passwordChangeRequired) {
-      const alreadyOnForcePasswordChange = window.location.pathname.startsWith(FORCE_PASSWORD_CHANGE_ROUTE);
-      if (!alreadyOnForcePasswordChange) {
-        MESSAGING$.redirect.next(FORCE_PASSWORD_CHANGE_ROUTE);
-      }
-      return;
-    }
     const authRequired = relayError.res.errors.filter(
       (e) => (e?.data?.type ?? e.message) === 'authentication',
     );

@@ -55,6 +55,8 @@ export const AuditCSVQuery = graphql`
     $tz: String
     $locale: String
     $unit_system: String
+    $date_format: DateFormat
+    $time_format: TimeFormat
   ) {
     audits(
       search: $search
@@ -78,7 +80,7 @@ export const AuditCSVQuery = graphql`
             name
           }
           user_metadata
-          context_data(tz: $tz, locale: $locale, unit_system: $unit_system) {
+          context_data(tz: $tz, locale: $locale, unit_system: $unit_system, date_format: $date_format, time_format: $time_format) {
             entity_id
             entity_type
             entity_name
