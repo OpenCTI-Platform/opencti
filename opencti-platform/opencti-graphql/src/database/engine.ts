@@ -96,7 +96,7 @@ import { type Filter, type FilterGroup, FilterMode } from '../generated/graphql'
 import { RELATION_IN_PIR } from '../schema/internalRelationship';
 import { ENTITY_TYPE_DELETE_OPERATION } from '../modules/deleteOperation/deleteOperation-types';
 import { buildEntityData } from './data-builder';
-import { buildDraftFilter, isDraftSupportedEntity } from './draft-utils';
+import { buildDraftFilter, isDraftCopiedRelationTarget, isDraftSupportedEntity } from './draft-utils';
 import { controlUserConfidenceAgainstElement } from '../utils/confidence-level';
 import { getDraftContext } from '../utils/draftContext';
 import { enrichWithRemoteCredentials } from '../config/credentials';
@@ -1396,13 +1396,24 @@ export const elFindByIds = async <T extends BasicStoreBase>(
   }
   return hits;
 };
+// In a draft, a live element and its draft copy can both match the draft filter for a short time:
+// copyLiveElementToDraft writes the copy before it adds the draft id to the live element.
+// The draft copy is the version of the element in the draft, so it wins over the live one.
+// Two draft copies (or two live elements) stay a real duplicate.
+export const preferDraftCopyHits = <T extends BasicStoreBase>(context: AuthContext, user: AuthUser, hits: T[]): T[] => {
+  if (hits.length !== 2 || !getDraftContext(context, user)) return hits;
+  const draftHits = hits.filter((hit) => isDraftIndex(hit._index));
+  if (draftHits.length !== 1 || hits[0].internal_id !== hits[1].internal_id) return hits;
+  return draftHits;
+};
 export const elLoadById = async <T extends BasicStoreBase>(
   context: AuthContext,
   user: AuthUser,
   id: string,
   opts: { ignoreDuplicates?: boolean } & ElFindByIdsOpts = {},
 ) => {
-  const hits = await elFindByIds<T>(context, user, id, { ...opts, withoutRels: false }) as T[];
+  const foundHits = await elFindByIds<T>(context, user, id, { ...opts, withoutRels: false }) as T[];
+  const hits = preferDraftCopyHits(context, user, foundHits);
   //* v8 ignore if */
   if (hits.length > 1) {
     if (opts.ignoreDuplicates) {
@@ -3163,6 +3174,23 @@ export const loadDraftElement = async (
     }
   }
 };
+// The side of a relation written in a draft: a draft version of the element, except a marking, label or
+// kill chain phase on a side the relation never writes (object-marking, object-label, kill-chain-phase targets),
+// which stays live: its draft copy would make every load by id of it in the draft find two documents (#21006).
+export const loadDraftRelationSide = async (
+  context: AuthContext,
+  user: AuthUser,
+  relation: Pick<StoreRelation, 'entity_type' | 'fromType' | 'toType'>,
+  side: typeof ROLE_FROM | typeof ROLE_TO,
+  element: BasicStoreBase,
+) => {
+  const fromType = relation.fromType ?? (side === ROLE_FROM ? element.entity_type : '');
+  const toType = relation.toType ?? (side === ROLE_TO ? element.entity_type : '');
+  if (!isDraftCopiedRelationTarget(element) && !isImpactedTypeAndSide(relation.entity_type, fromType, toType, side)) {
+    return element;
+  }
+  return loadDraftElement(context, user, element);
+};
 const elCopyRelationsTargetsToDraft = async (
   context: AuthContext,
   user: AuthUser,
@@ -3178,11 +3206,11 @@ const elCopyRelationsTargetsToDraft = async (
       const relElement = e as StoreRelation;
       const { from, fromId, to, toId } = relElement as StoreRelation;
       const resolvedFrom = (from ?? (await elLoadById(context, user, fromId, { includeDeletedInDraft: true }))) as BasicStoreBase;
-      const draftFrom = await loadDraftElement(context, user, resolvedFrom);
+      const draftFrom = await loadDraftRelationSide(context, user, relElement, ROLE_FROM, resolvedFrom);
       relElement.from = draftFrom;
       relElement.fromId = draftFrom.id;
       const resolvedTo = (to ?? (await elLoadById(context, user, toId, { includeDeletedInDraft: true }))) as BasicStoreBase;
-      const draftTo = await loadDraftElement(context, user, resolvedTo);
+      const draftTo = await loadDraftRelationSide(context, user, relElement, ROLE_TO, resolvedTo);
       relElement.to = draftTo;
       relElement.toId = draftTo.id;
     }
@@ -3366,14 +3394,14 @@ const prepareIndexing = async (context: AuthContext, user: AuthUser, elements: R
         const resolvedFrom = relElement.from as BasicStoreBase;
         const resolvedTo = relElement.to as BasicStoreBase;
         if (!elements.some((e) => e.internal_id === from?.internal_id)) {
-          const draftFrom = await loadDraftElement(context, user, resolvedFrom);
+          const draftFrom = await loadDraftRelationSide(context, user, relElement, ROLE_FROM, resolvedFrom);
           relElement.from = draftFrom;
           relElement.fromId = draftFrom.id;
         } else {
           resolvedFrom._index = INDEX_DRAFT_OBJECTS;
         }
         if (!elements.some((e) => e.internal_id === to?.internal_id)) {
-          const draftTo = await loadDraftElement(context, user, resolvedTo);
+          const draftTo = await loadDraftRelationSide(context, user, relElement, ROLE_TO, resolvedTo);
           relElement.to = draftTo;
           relElement.toId = draftTo.id;
         } else {

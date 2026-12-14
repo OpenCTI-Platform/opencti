@@ -2,6 +2,7 @@ import * as R from 'ramda';
 import { useEffect, useMemo, useState } from 'react';
 import { graphql } from 'react-relay';
 import { v4 as uuid } from 'uuid';
+import moment from 'moment';
 import { FilterOptionValue } from '@components/common/lists/FilterAutocomplete';
 import { useFormatter } from '../../components/i18n';
 import type { FilterGroup as GqlFilterGroup } from './__generated__/useSearchEntitiesStixCoreObjectsSearchQuery.graphql';
@@ -673,7 +674,7 @@ export const filterValue = (
   filterType?: string,
   filterOperator?: string,
 ) => {
-  const { t_i18n, nsd, smhd } = useFormatter();
+  const { t_i18n, nsd, nnd, smhd } = useFormatter();
   if (filterKey === 'regardingOf' || filterKey === 'dynamicRegardingOf' || filterKey === 'dynamic' || filterKey === 'dynamicFrom' || filterKey === 'dynamicTo') {
     return JSON.stringify(value);
   }
@@ -695,8 +696,14 @@ export const filterValue = (
     if (filterOperator === 'within' && !isValidDate(value)) {
       return value;
     }
+    const displayedDate = dateFiltersValueForDisplay(value, filterOperator);
+    // A date picked without a time is at midnight in the browser time zone: it is shown without a time,
+    // even when the date display of the user forces one.
+    if (displayedDate && moment(displayedDate).isSame(moment(displayedDate).startOf('day'))) {
+      return nnd(displayedDate);
+    }
     const dateConvertor = filterOperator === 'within' ? smhd : nsd;
-    return dateConvertor(dateFiltersValueForDisplay(value, filterOperator));
+    return dateConvertor(displayedDate);
   }
   if (filterKey === 'relationship_type' || filterKey === 'type') {
     return t_i18n(`relationship_${value}`);

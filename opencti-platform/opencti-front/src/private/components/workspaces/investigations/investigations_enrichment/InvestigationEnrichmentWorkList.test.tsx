@@ -24,6 +24,14 @@ vi.mock('../../../../../utils/hooks/useApiMutation', () => ({
   default: () => [vi.fn()],
 }));
 
+vi.mock('../../../../../components/graph/GraphContext', () => ({
+  useGraphContext: () => ({ readOnly: false }),
+}));
+
+vi.mock('./useOpenGraphExpand', () => ({
+  default: () => ({ isOnGraph: () => true, openGraphExpand: vi.fn() }),
+}));
+
 const run = (id: string, touchedElements: { id: string }[] | null) => ({
   id,
   status: 'complete',
@@ -52,6 +60,7 @@ const renderList = (worksType: 'ongoing' | 'done' | 'toreview', works: Investiga
     onDimiss={vi.fn()}
     onReview={vi.fn()}
     onAddAll={vi.fn()}
+    onClose={vi.fn()}
   />,
 );
 
