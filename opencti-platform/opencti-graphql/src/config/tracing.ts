@@ -1,5 +1,5 @@
 import { MeterProvider, type IMetricReader, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics';
-import { type Counter, type Histogram, ValueType, SpanKind } from '@opentelemetry/api';
+import { type Counter, type Histogram, type UpDownCounter, ValueType, SpanKind } from '@opentelemetry/api';
 // eslint-disable-next-line @typescript-eslint/ban-ts-comment
 // @ts-ignore
 import nodeMetrics from 'opentelemetry-node-metrics';
@@ -40,6 +40,14 @@ class MeterManager {
   private directBulkGauge: Gauge | null = null;
 
   private sideBulkGauge: Gauge | null = null;
+
+  private wsSockets: UpDownCounter | null = null;
+
+  private wsSubscriptions: UpDownCounter | null = null;
+
+  private wsSocketMaxSubscriptionsHistogram: Histogram | null = null;
+
+  private wsSocketMaxPendingSubscribeHistogram: Histogram | null = null;
 
   private sessionPresenceConnectionsGauge: Gauge | null = null;
 
@@ -101,6 +109,21 @@ class MeterManager {
     this.sideBulkGauge?.record(val, attributes);
   }
 
+  // WebSocket subscriptions: no per-socket or per-user attribute, so the cardinality does not depend on the traffic
+  wsSocketOpened() {
+    this.wsSockets?.add(1);
+  }
+
+  wsSocketClosed(maxSubscriptions: number, maxPendingSubscribe: number) {
+    this.wsSockets?.add(-1);
+    this.wsSocketMaxSubscriptionsHistogram?.record(maxSubscriptions);
+    this.wsSocketMaxPendingSubscribeHistogram?.record(maxPendingSubscribe);
+  }
+
+  wsSubscriptionsChanged(delta: number) {
+    this.wsSubscriptions?.add(delta);
+  }
+
   sessionPresenceConnections(val: number) {
     this.sessionPresenceConnectionsGauge?.record(val);
   }
@@ -136,6 +159,14 @@ class MeterManager {
       valueType: ValueType.INT,
       description: 'Counts imports checked against a deduplication rule, skipped or imported',
     });
+    this.wsSockets = meter.createUpDownCounter('opencti_ws_sockets', {
+      valueType: ValueType.INT,
+      description: 'Number of open GraphQL WebSocket connections',
+    });
+    this.wsSubscriptions = meter.createUpDownCounter('opencti_ws_subscriptions', {
+      valueType: ValueType.INT,
+      description: 'Number of active GraphQL WebSocket subscriptions',
+    });
     this.sessionPresenceLastDisconnections = meter.createCounter('opencti_session_presence_last_disconnections', {
       valueType: ValueType.INT,
       description: 'Counts the sessions left without any tab connection, starting their grace period',
@@ -160,6 +191,16 @@ class MeterManager {
       description: 'Duration of each migration',
       unit: 's',
       advice: { explicitBucketBoundaries: [1, 5, 15, 30, 60, 120, 300, 600, 1800, 3600, 18000] },
+    });
+    this.wsSocketMaxSubscriptionsHistogram = meter.createHistogram('opencti_ws_socket_max_subscriptions', {
+      valueType: ValueType.INT,
+      description: 'Highest number of active subscriptions of a GraphQL WebSocket, recorded when it closes',
+      advice: { explicitBucketBoundaries: [0, 1, 5, 10, 25, 50, 100, 250, 500, 1000, 2500] },
+    });
+    this.wsSocketMaxPendingSubscribeHistogram = meter.createHistogram('opencti_ws_socket_max_pending_subscribe', {
+      valueType: ValueType.INT,
+      description: 'Highest number of subscribe messages of a GraphQL WebSocket building their context at the same time, recorded when it closes',
+      advice: { explicitBucketBoundaries: [0, 1, 5, 10, 25, 50, 100, 250, 500, 1000] },
     });
     // - Gauges
     this.directBulkGauge = meter.createGauge('opencti_api_direct_bulk', {

@@ -231,7 +231,7 @@ For a detailed list of exposed metrics, please refer to the [Telemetry](../deplo
 
     | Product | Route OpenCTI calls | Minimum version |
     |:--------|:--------------------|:----------------|
-    | XTM One | `POST /api/v1/organization-context/assets/lookup` | the first release serving that route |
+    | XTM One | `POST /api/v1/inventory/assets/lookup` | the first release serving that route |
     | OpenAEV | `POST /api/tenants/{tenant}/xtm/objects/{kind}`, behind OpenAEV's own counterparts feature flag | the first release serving that route with its flag on |
     | OpenCRQ | the `xtm` tRPC lookup, behind OpenCRQ's own counterparts feature flag | the first release serving that lookup with its flag on |
 
