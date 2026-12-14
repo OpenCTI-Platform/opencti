@@ -63,8 +63,9 @@ describe('Embedded images in export and draft validation bundle', () => {
 
     // Existing live entity updated in the draft, with an image uploaded in the draft
     liveEntity = await storeLoadById(testContext, ADMIN_USER, TEST_ORGANIZATION.id, ENTITY_TYPE_IDENTITY_ORGANIZATION) as BasicStoreEntity;
+    await uploadEmbeddedImage(contextInDraft, liveEntity, MARKED_IMAGE, [MARKING_TLP_AMBER_STRICT]);
     await uploadEmbeddedImage(contextInDraft, liveEntity, UNMARKED_IMAGE);
-    await setDescription(contextInDraft, liveEntity, embeddedImagesDescription(liveEntity, [UNMARKED_IMAGE]));
+    await setDescription(contextInDraft, liveEntity, embeddedImagesDescription(liveEntity, [MARKED_IMAGE, UNMARKED_IMAGE]));
   });
 
   afterAll(async () => {
@@ -114,11 +115,27 @@ describe('Embedded images in export and draft validation bundle', () => {
     expect(bundledCity.description).toContain(`embedded/City/${cityInDraft.internal_id}/${MARKED_IMAGE}`);
   });
 
-  it('should inline the embedded image of a live entity updated in the draft in the field patch', async () => {
-    const bundle = await buildDraftValidationBundle(testContext, ADMIN_USER, draftId);
+  const findBundledLiveEntity = async (user: AuthUser) => {
+    const bundle = await buildDraftValidationBundle(testContext, user, draftId);
     const bundledEntity = bundle.objects.find((o: any) => o.extensions?.[STIX_EXT_OCTI]?.id === liveEntity.internal_id) as any;
     expect(bundledEntity).toBeDefined();
-    const fieldPatch = bundledEntity.extensions[STIX_EXT_OCTI].opencti_field_patch;
-    expect(JSON.stringify(fieldPatch)).toContain(DATA_IMAGE_PREFIX);
+    return bundledEntity;
+  };
+
+  it('should inline the embedded images of a live entity updated in the draft in the field patch', async () => {
+    const bundledEntity = await findBundledLiveEntity(ADMIN_USER);
+    const fieldPatch = JSON.stringify(bundledEntity.extensions[STIX_EXT_OCTI].opencti_field_patch);
+    expect(countDataImages(fieldPatch)).toBe(2);
+    expect(countDataImages(bundledEntity.description)).toBe(2);
+  });
+
+  it('should only inline the images covered by the markings of a non-admin validator for a live entity updated in the draft', async () => {
+    const bundledEntity = await findBundledLiveEntity(participateUser);
+    const fieldPatch = JSON.stringify(bundledEntity.extensions[STIX_EXT_OCTI].opencti_field_patch);
+    const markedUrl = `embedded/${liveEntity.entity_type}/${liveEntity.internal_id}/${MARKED_IMAGE}`;
+    expect(countDataImages(fieldPatch)).toBe(1);
+    expect(fieldPatch).toContain(markedUrl);
+    expect(countDataImages(bundledEntity.description)).toBe(1);
+    expect(bundledEntity.description).toContain(markedUrl);
   });
 });
