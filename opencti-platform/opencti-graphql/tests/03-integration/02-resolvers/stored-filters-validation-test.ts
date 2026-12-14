@@ -422,7 +422,10 @@ describe('Stored filters validation', () => {
       `;
       const content = { openCTI_version: pjson.version, type: 'playbook', configuration: { name: 'stored filters playbook import', description: '', playbook_definition: definitionWith(badFilters) } };
       const file = createUploadFromBuffer(Buffer.from(JSON.stringify(content)), 'playbook.json', 'application/json');
-      await queryAsAdminWithError({ query: IMPORT, variables: { file } }, NOT_FILTERABLE_MESSAGE);
+      // uploads cannot go through the HTTP test client, so the mutation runs in-process
+      const result = await queryAsAdmin({ query: IMPORT, variables: { file } });
+      expect(result.errors?.length).toEqual(1);
+      expect(result.errors?.[0].message).toBe(NOT_FILTERABLE_MESSAGE);
     });
     it('rejects a non-filterable attribute in the definition of a duplicated playbook', async () => {
       // a definition stored before the check exists
