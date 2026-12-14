@@ -3777,8 +3777,21 @@ const traverseRelationsCascade = async (
     if (opts.heldBack) {
       pushAll(opts.heldBack, hits.filter(isHeldBack));
     }
+    // A security ref of a relationship that is itself part of this cascade (a sighting shared with the organization
+    // being deleted) is left to that relationship: it is held back and deleted after it, not on an earlier page
+    let ownedByCascade = new Set<string>();
+    if (opts.holdBackSecurityRefs) {
+      const refsOfRelations = hits.filter((hit) => DELETE_SECURITY_REF_TYPES.includes(hit.entity_type)
+        && !parentIdsSet.has(hit.fromId) && isBasicRelationship(hit.fromType));
+      if (refsOfRelations.length > 0) {
+        const ownerIds = R.uniq(refsOfRelations.map((r) => r.fromId));
+        const owners = await elFindByIds(context, SYSTEM_USER, ownerIds, { baseData: true, indices: READ_RELATIONSHIPS_INDICES }) as BasicStoreRelation[];
+        const ownersInCascade = owners.filter((o) => ancestors.has(o.fromId) || ancestors.has(o.toId)).map((o) => o.internal_id);
+        ownedByCascade = new Set(refsOfRelations.filter((r) => ownersInCascade.includes(r.fromId)).map((r) => r.internal_id));
+      }
+    }
     // A relation already on the current path is a cycle between relations, it is handled by its ancestor
-    const page = hits.filter((hit) => !isHeldBack(hit) && !ancestors.has(hit.internal_id));
+    const page = hits.filter((hit) => !isHeldBack(hit) && !ownedByCascade.has(hit.internal_id) && !ancestors.has(hit.internal_id));
     if (page.length === 0) {
       return true;
     }

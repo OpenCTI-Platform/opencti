@@ -10,7 +10,8 @@ import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organiza
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { RELATION_RELATED_TO } from '../../../src/schema/stixCoreRelationship';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../../../src/schema/stixMetaObject';
-import { RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
+import { RELATION_GRANTED_TO, RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
+import { STIX_SIGHTING_RELATIONSHIP } from '../../../src/schema/stixSightingRelationship';
 import { ABSTRACT_BASIC_RELATIONSHIP } from '../../../src/schema/general';
 import { FilterMode } from '../../../src/generated/graphql';
 import type { BasicStoreBase } from '../../../src/types/store';
@@ -251,5 +252,34 @@ describe('Batched delete of heavily-referenced elements', () => {
     // Cleanup
     const live = await elFindByIds(testContext, ADMIN_USER, [malware.internal_id, author.internal_id, marking.internal_id], { indices: READ_DATA_INDICES }) as BasicStoreBase[];
     await elDeleteElements(testContext, ADMIN_USER, live);
+  });
+
+  it('should never leave a sighting shared with the deleted organization without its sharing, wherever the delete stops', async () => {
+    for (let stopAfter = 1; stopAfter <= 5; stopAfter += 1) {
+      const { author: organization, malwares } = await createAuthorWithRelations(`Sharing organization ${stopAfter}`);
+      // Sighted at the organization and shared with it: the granted ref of the sighting is connected to the organization too
+      const sighting = await indexRelation({
+        relationship_type: STIX_SIGHTING_RELATIONSHIP, from: malwares[2], to: organization, objectOrganization: [organization],
+        first_seen: '2026-01-01T00:00:00.000Z', last_seen: '2026-01-02T00:00:00.000Z', attribute_count: 1,
+      });
+      const countGranted = () => elCount(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+        types: [RELATION_GRANTED_TO],
+        filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [sighting.internal_id] }], filterGroups: [] },
+      });
+      expect(await countGranted()).toBe(1);
+      let checks = 0;
+      const signal = { throwIfAborted: () => {
+        checks += 1;
+        if (checks > stopAfter) throw new Error('Lock lost');
+      } } as unknown as AbortSignal;
+      await elDeleteElements(testContext, ADMIN_USER, [organization], { batchSize: 2, signal }).catch(() => {});
+      if ((await findLive(sighting.internal_id)).length > 0) {
+        expect(await countGranted()).toBe(1);
+      }
+      // Cleanup
+      const [liveOrganization] = await findLive(organization.internal_id);
+      const liveMalwares = await elFindByIds(testContext, ADMIN_USER, malwares.map((m) => m.internal_id), { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+      await elDeleteElements(testContext, ADMIN_USER, [...(liveOrganization ? [liveOrganization] : []), ...liveMalwares]);
+    }
   });
 });
