@@ -3506,12 +3506,10 @@ export const elCount = async (
   context: AuthContext,
   user: AuthUser,
   indexName: string | string[] | undefined,
-  options: { terminateAfter?: number; [key: string]: any } = {},
+  options = {},
 ): Promise<number> => {
-  // terminateAfter bounds the count: each shard stops counting after that many documents
-  const { terminateAfter, ...queryOptions } = options;
-  const body = await elQueryBodyBuilder(context, user, { ...queryOptions, noSize: true, noSort: true });
-  const query = { index: getIndicesToQuery(context, user, indexName), body, ...(terminateAfter ? { terminate_after: terminateAfter } : {}) };
+  const body = await elQueryBodyBuilder(context, user, { ...options, noSize: true, noSort: true });
+  const query = { index: getIndicesToQuery(context, user, indexName), body };
   logApp.debug('[SEARCH] elCount', { query });
   return elRawCount(query);
 };
@@ -5448,8 +5446,7 @@ type SnapshotDeleteOpts = {
 
 // region batched delete
 // Trash and draft deletes need the whole cascade of relations in one place, they are capped instead of batched.
-// The same cap protects the load of the outgoing refs of the element to delete.
-export const DELETE_MAX_SNAPSHOT_RELATIONS: number = conf.get('app:delete:max_snapshot_relations') ?? 50000;
+const DELETE_MAX_SNAPSHOT_RELATIONS: number = conf.get('app:delete:max_snapshot_relations') ?? 50000;
 const DELETE_PROGRESS_LOG_PAGES = 10;
 // A page larger than the search size limit would be read as the last page
 const cascadePageSize = (batchSize?: number) => Math.min(batchSize ?? MAX_BULK_OPERATIONS, ES_MAX_PAGINATION);
