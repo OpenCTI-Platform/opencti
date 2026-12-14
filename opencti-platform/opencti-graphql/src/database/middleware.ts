@@ -739,6 +739,7 @@ export const stixLoadById = async (
 
 const convertStoreToStixWithResolvedFiles = async (
   context: AuthContext,
+  user: AuthUser,
   instance: StoreCommon,
   version = Version.Stix_2_1,
 ): Promise<S.StixObject | S2.StixObject> => {
@@ -755,6 +756,7 @@ const convertStoreToStixWithResolvedFiles = async (
   }
   const resolvedInstanceInStix = await resolveEmbeddedImagesInDescriptionFieldsForExport(
     context,
+    user,
     instanceInStix,
     {
       entityType: instance.entity_type,
@@ -791,7 +793,7 @@ export const stixLoadByIds = async (
   if (resolveStixFiles) {
     const fileResolvedInstancesPromise = ids.map((id) => loadedInstancesMap.get(id))
       .filter((i) => isNotEmptyField(i))
-      .map((e) => (convertStoreToStixWithResolvedFiles(context, e as BasicStoreCommon, version)));
+      .map((e) => (convertStoreToStixWithResolvedFiles(context, user, e as BasicStoreCommon, version)));
     return BluePromise.all(fileResolvedInstancesPromise);
   }
   return ids.map((id) => loadedInstancesMap.get(id))
