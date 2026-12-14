@@ -19,6 +19,7 @@ import {
   FunctionalError,
   LockTimeoutError,
   MissingReferenceError,
+  SEQUENCER_UPSERT_BASIS_KEY,
   SequencerRefChangeInBatchError,
   TYPE_LOCK_ERROR,
   UnsupportedError,
@@ -2696,6 +2697,18 @@ const refuseRefChangeInBatch = (context: AuthContext, initial: { internal_id: st
     throw SequencerRefChangeInBatchError({ id: initial.internal_id, key });
   }
 };
+// task 0050: the upsert basis of an element an earlier apply of the batch wrote, when the identity map holds no with-refs
+// copy of it (a chain head that found its target by hash; two keys meeting on one element, seen only once the first
+// apply has returned: concurrent applies are not covered), is built by the loader: its refs come from the search engine,
+// which does not see the buffered relations, and replace the map's copy for every ref type the element had before the
+// batch. The upsert would add again the refs that apply added. Refused before any write, the intent goes back to its
+// lane. Behind chain_creations for now: the default path keeps its behavior.
+const refuseStaleBasisInBatch = (context: AuthContext, internalId: string) => {
+  if (SEQUENCER_CONFIG.chainCreations && context.sequencer?.scope === 'applying'
+    && sequencerIdentityMap.wasWrittenInBatch(internalId) && !sequencerIdentityMap.hasWithRefs(internalId)) {
+    throw SequencerRefChangeInBatchError({ id: internalId, key: SEQUENCER_UPSERT_BASIS_KEY });
+  }
+};
 export const updateAttributeMetaResolved = async <T extends StoreObject>(
   context: AuthContext,
   user: AuthUser,
@@ -3536,6 +3549,7 @@ const upsertElement = async (
   // -- Independent update
   let resolvedElement = element as StoreObject;
   if (!opts.elementAlreadyResolved) {
+    if (element?.internal_id) refuseStaleBasisInBatch(context, element.internal_id);
     const finalResolvedElement = await storeLoadByIdWithRefs(context, user, element?.internal_id, { type });
     if (!finalResolvedElement) {
       throw FunctionalError('Cant find element to resolve', { id: element?.internal_id });
@@ -4336,6 +4350,7 @@ const internalCreateEntityRaw = async (
       }
       if (filteredEntities.length === 1) {
         const upsertEntityOpts = { ...opts, locks: participantIds, bypassIndividualUpdate: true, elementAlreadyResolved: true };
+        refuseStaleBasisInBatch(context, filteredEntities[0].internal_id);
         const element = await storeLoadByIdWithRefs(context, user, filteredEntities[0].internal_id, { type });
         if (!element) {
           throw FunctionalError('Cant find element to resolve', { id: filteredEntities[0].internal_id });

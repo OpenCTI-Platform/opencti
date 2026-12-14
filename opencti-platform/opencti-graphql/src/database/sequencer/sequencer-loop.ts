@@ -40,7 +40,7 @@ import { buildPendingRecords, fireReconcile, initPendingRefs, matchCreatedElemen
 import type { StrippedRef, StrippedRefInput } from './sequencer-pending-refs';
 import { computeApplyLevels, groupIndicesByLevel, runBounded } from './sequencer-apply-levels';
 import { deferIntents, fireResubmit, initPendingIntents, matchLandedIntents, pendingIntentsAccepting, registerPendingIntentsEsOps } from './sequencer-pending-intents';
-import { DeferredMissingReferenceError, SEQUENCER_REF_CHANGE_IN_BATCH_ERROR } from '../../config/errors';
+import { DeferredMissingReferenceError, SEQUENCER_REF_CHANGE_IN_BATCH_ERROR, SEQUENCER_UPSERT_BASIS_KEY } from '../../config/errors';
 import { flushSequencerEvents } from '../stream/stream-handler';
 import { lockResources } from '../../lock/master-lock';
 import { bumpLockStamps, lockedResources, readLockStamps } from '../redis';
@@ -151,6 +151,7 @@ const acquireBatchLock = async (keys: string[]) => {
 // through today's path anyway
 const FAILED_PRODUCER_DEFER_LIMIT = 2;
 const isRefChangeInBatch = (err: unknown) => (err as any)?.extensions?.code === SEQUENCER_REF_CHANGE_IN_BATCH_ERROR;
+const refusalReason = (err: unknown) => ((err as any)?.extensions?.data?.key === SEQUENCER_UPSERT_BASIS_KEY ? 'stale_basis_in_batch' : 'ref_change_in_batch');
 // task 0040 partial acquire: batches a group may be carried for a held key before its batch waits
 // for the whole lock again
 const PARTIAL_CARRY_LIMIT = 3;
@@ -1453,12 +1454,13 @@ const runBatchLoop = async () => {
     const lockReplans: SequencerIntent[] = [];
     const onApplyFailure = (group: CoalesceGroup, err: unknown) => {
       const { leader, absorbed } = group;
-      // task 0050: a ref change on an element this batch already wrote, refused before any write: back to its lane
+      // task 0050: a ref change on an element this batch already wrote, or an upsert of it with no basis in the map,
+      // refused before any write: back to its lane
       if (isRefChangeInBatch(err)) {
         [leader, ...absorbed].forEach((intent) => {
           deferToLane(intent);
           sequencerMetrics.intent('deferred', intent.kind);
-          sequencerMetrics.deferReason('ref_change_in_batch');
+          sequencerMetrics.deferReason(refusalReason(err));
         });
         return;
       }

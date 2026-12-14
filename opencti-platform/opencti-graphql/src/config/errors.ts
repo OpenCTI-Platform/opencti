@@ -214,6 +214,8 @@ export const SequencerRefChangeInBatchError = (data?: any) => error(SEQUENCER_RE
   genre: CATEGORY_TECHNICAL,
   ...data,
 });
+// The same refusal for an upsert whose basis would be read from the search engine (middleware refuseStaleBasisInBatch)
+export const SEQUENCER_UPSERT_BASIS_KEY = 'upsert_basis';
 
 export const VALIDATION_ERROR = 'VALIDATION_ERROR';
 export const ValidationError = (message: string, field?: string | number, data?: any) => error(VALIDATION_ERROR, message, {

@@ -6,8 +6,9 @@ import { ES_INDEX_PREFIX } from '../../../src/database/utils';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
-import { RELATION_CREATED_BY } from '../../../src/schema/stixRefRelationship';
-import { SEQUENCER_REF_CHANGE_IN_BATCH_ERROR } from '../../../src/config/errors';
+import { ENTITY_TYPE_LABEL } from '../../../src/schema/stixMetaObject';
+import { RELATION_CREATED_BY, RELATION_OBJECT_LABEL } from '../../../src/schema/stixRefRelationship';
+import { SEQUENCER_REF_CHANGE_IN_BATCH_ERROR, SEQUENCER_UPSERT_BASIS_KEY } from '../../../src/config/errors';
 import { SequencerWriteBuffer, setCurrentWriteBuffer } from '../../../src/database/sequencer/sequencer-write-buffer';
 import { sequencerIdentityMap } from '../../../src/database/sequencer/sequencer-identity-map';
 import { SEQUENCER_CONFIG } from '../../../src/database/sequencer/sequencer-config';
@@ -23,6 +24,7 @@ const applyingContext = (): AuthContext => ({ ...testContext, sequencer: { scope
 describe('Sequencer chain: a step replacing a ref written by the previous step of the batch (task 0050)', () => {
   const created: { id: string; type: string }[] = [];
   const savedMode = SEQUENCER_CONFIG.mode;
+  const savedChainCreations = SEQUENCER_CONFIG.chainCreations;
 
   // the identity map serves the bases in batch mode only, the mode of the ingestion loop
   beforeAll(() => {
@@ -30,6 +32,7 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
   });
   afterAll(() => {
     SEQUENCER_CONFIG.mode = savedMode;
+    SEQUENCER_CONFIG.chainCreations = savedChainCreations;
   });
   afterEach(async () => {
     sequencerIdentityMap.clearWritten();
@@ -47,8 +50,9 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
   };
 
   // One batch: the upserts apply in order under one write buffer, each result ingested as the loop does (read-your-writes
-  // basis of the next step), the buffer flushed at the end; the outcome of each step is returned
-  const oneBatch = async (inputs: Record<string, unknown>[]) => {
+  // basis of the next step), the buffer flushed at the end; the outcome of each step is returned. withRefs: whether the
+  // result is the next basis, as when the batch pre-loaded the target with its refs (the loop: hasWithRefs)
+  const oneBatch = async (inputs: Record<string, unknown>[], withRefs: (element: any) => boolean = () => true) => {
     const writes = new SequencerWriteBuffer();
     const outcomes: { error?: any; buffered: number }[] = [];
     sequencerIdentityMap.beginBatch(Date.now());
@@ -57,7 +61,7 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
       for (const input of inputs) {
         try {
           const element = await createEntity(applyingContext(), ADMIN_USER, input, ENTITY_TYPE_MALWARE);
-          sequencerIdentityMap.ingestWritten(element, true);
+          sequencerIdentityMap.ingestWritten(element, withRefs(element));
           outcomes.push({ buffered: writes.indexCalls.length + writes.updateOps.length + writes.events.length });
         } catch (error) {
           outcomes.push({ error, buffered: writes.indexCalls.length + writes.updateOps.length + writes.events.length });
@@ -95,5 +99,42 @@ describe('Sequencer chain: a step replacing a ref written by the previous step o
     // the refused intent applies from its lane in a later batch
     await oneBatch([{ name: 'CHAIN_REF_MALWARE', createdBy: third.internal_id, confidence: 90 }]);
     expect(await authors()).toEqual([third.name]);
+  });
+
+  // A target found at apply time and not pre-loaded with its refs (a chain head that found it by hash, two keys meeting on
+  // one element): the first upsert is ingested bare, the second reads its basis through the loader, whose labels come from
+  // the search engine (they override the map's copy when the element had one before the batch) and miss the label the
+  // first one buffered: without the guard it is written twice. The guard is behind chain_creations.
+  it('should refuse an upsert whose basis would be read from the search engine, and apply it in the next batch', async () => {
+    SEQUENCER_CONFIG.chainCreations = true;
+    const label = async (value: string) => {
+      const element = await createEntity(testContext, ADMIN_USER, { value }, ENTITY_TYPE_LABEL);
+      created.push({ id: element.internal_id, type: ENTITY_TYPE_LABEL });
+      return element;
+    };
+    const existing = await label('stale-basis-existing');
+    const first = await label('stale-basis-first');
+    const second = await label('stale-basis-second');
+    const malware = await createEntity(testContext, ADMIN_USER, { name: 'STALE_BASIS_MALWARE', objectLabel: [existing.internal_id] }, ENTITY_TYPE_MALWARE);
+    created.push({ id: malware.internal_id, type: ENTITY_TYPE_MALWARE });
+    const values = new Map([existing, first, second].map((element) => [element.internal_id, element.value]));
+    const labels = async () => {
+      const relations = await fullRelationsList(testContext, ADMIN_USER, RELATION_OBJECT_LABEL, { fromId: malware.internal_id, baseData: true }) as { toId: string }[];
+      return relations.map((relation) => values.get(relation.toId) ?? relation.toId).sort();
+    };
+    const loopIngest = (element: any) => sequencerIdentityMap.hasWithRefs(element.internal_id);
+    const [firstStep, secondStep] = await oneBatch([
+      { name: 'STALE_BASIS_MALWARE', objectLabel: [first.internal_id] },
+      { name: 'STALE_BASIS_MALWARE', objectLabel: [first.internal_id, second.internal_id] },
+    ], loopIngest);
+    expect(firstStep.error).toBeUndefined();
+    expect(secondStep.error?.extensions?.code, 'the upsert on a basis missing from the map is refused').toEqual(SEQUENCER_REF_CHANGE_IN_BATCH_ERROR);
+    expect(secondStep.error?.extensions?.data?.key).toEqual(SEQUENCER_UPSERT_BASIS_KEY);
+    expect(secondStep.buffered, 'nothing buffered by the refused step').toEqual(firstStep.buffered);
+    expect(await labels()).toEqual([existing.value, first.value]);
+    // the refused intent applies from its lane in a later batch, each label once
+    const [again] = await oneBatch([{ name: 'STALE_BASIS_MALWARE', objectLabel: [first.internal_id, second.internal_id] }], loopIngest);
+    expect(again.error).toBeUndefined();
+    expect(await labels()).toEqual([existing.value, first.value, second.value]);
   });
 });
