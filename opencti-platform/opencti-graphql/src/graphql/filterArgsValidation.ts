@@ -1,5 +1,5 @@
 import { MapperKind, mapSchema } from '@graphql-tools/utils';
-import { defaultFieldResolver, getNamedType, isInputObjectType } from 'graphql/index';
+import { defaultFieldResolver } from 'graphql';
 import type { GraphQLArgument, GraphQLFieldConfig, GraphQLInputType, GraphQLSchema } from 'graphql';
 import type { AuthContext } from '../types/user';
 import type { FilterGroup } from '../generated/graphql';
@@ -10,16 +10,20 @@ const FILTER_GROUP_TYPE = 'FilterGroup';
 // A path is a sequence of input object field names, ending on a FilterGroup value.
 type ArgPath = string[];
 
+// The types are walked structurally: on this branch the schema can be built by another copy of the graphql package,
+// and the instanceof checks of getNamedType / isInputObjectType refuse the types of another copy.
+const unwrapType = (type: any): any => (type.ofType ? unwrapType(type.ofType) : type);
+
 const collectPaths = (type: GraphQLInputType, prefix: ArgPath, visited: Set<string>): ArgPath[] => {
-  const named = getNamedType(type);
+  const named = unwrapType(type);
   if (named.name === FILTER_GROUP_TYPE) {
     return [prefix];
   }
-  if (!isInputObjectType(named) || visited.has(named.name)) {
+  if (typeof named.getFields !== 'function' || visited.has(named.name)) {
     return [];
   }
   const nextVisited = new Set(visited).add(named.name);
-  return Object.values(named.getFields()).flatMap((field) => collectPaths(field.type, [...prefix, field.name], nextVisited));
+  return Object.values<any>(named.getFields()).flatMap((field) => collectPaths(field.type, [...prefix, field.name], nextVisited));
 };
 
 const computeFieldPaths = (args: readonly GraphQLArgument[]): ArgPath[] => {
