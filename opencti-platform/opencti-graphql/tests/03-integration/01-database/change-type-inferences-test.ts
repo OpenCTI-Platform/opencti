@@ -2,12 +2,12 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { createEntity, createInferredRelation, createRelation, deleteElementById } from '../../../src/database/middleware';
 import { fullRelationsList } from '../../../src/database/middleware-loader';
-import { changeEntityType } from '../../../src/database/change-type';
+import { applyQueuedRules, changeEntityType } from '../../../src/database/change-type';
 import { applyRulesOnRelations } from '../../../src/manager/ruleManager';
 import { getRule } from '../../../src/domain/rules';
 import { addIndicator } from '../../../src/modules/indicator/indicator-domain';
-import { READ_INDEX_INFERRED_RELATIONSHIPS } from '../../../src/database/utils';
-import { redisPeekChangeTypePendingRules } from '../../../src/database/redis';
+import { READ_INDEX_INFERRED_RELATIONSHIPS, wait } from '../../../src/database/utils';
+import { redisPeekChangeTypePendingRules, redisPushChangeTypePendingRules } from '../../../src/database/redis';
 import { createRuleContent } from '../../../src/rules/rules-utils';
 import { ABSTRACT_STIX_CORE_OBJECT } from '../../../src/schema/general';
 import {
@@ -26,6 +26,8 @@ import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organiza
 import { RELATION_ATTRIBUTED_TO, RELATION_EMPLOYED_BY, RELATION_INDICATES, RELATION_LOCATED_AT, RELATION_TARGETS, RELATION_USES } from '../../../src/schema/stixCoreRelationship';
 import { STIX_SIGHTING_RELATIONSHIP } from '../../../src/schema/stixSightingRelationship';
 import type { RuleRuntime } from '../../../src/types/rules';
+import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
+import type { StixRelation } from '../../../src/types/stix-2-1-sro';
 import type { BasicStoreEntity, BasicStoreRelation } from '../../../src/types/store';
 
 const suffix = Date.now();
@@ -174,5 +176,41 @@ describe('Change of type: inferences', () => {
     await changeType(arsenal.internal_id, ENTITY_TYPE_TOOL, ENTITY_TYPE_MALWARE, rule);
 
     expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(1);
+  });
+
+  it('applies each queued rule once when two runs drain the queue together', async () => {
+    const rule = await loadRule('indicate_sighted');
+    const { arsenal, organization, relationIds } = await sightedArsenal(ENTITY_TYPE_MALWARE, 'concurrent-malware');
+    const [first, second] = relationIds;
+    await redisPushChangeTypePendingRules(arsenal.internal_id, { ids: [first], ruleIds: [rule.id] });
+    await redisPushChangeTypePendingRules(arsenal.internal_id, { ids: [second], ruleIds: [rule.id] });
+    // A slow rule: the second drain reaches the queue while the first one still applies its head
+    const applied: string[] = [];
+    const slow = { ...rule, insert: async (element: StixRelation) => {
+      applied.push(element.extensions[STIX_EXT_OCTI].id);
+      await wait(1000);
+      await rule.insert(element);
+    } } as RuleRuntime;
+
+    await Promise.all([applyQueuedRules(arsenal.internal_id, [slow]), applyQueuedRules(arsenal.internal_id, [slow])]);
+
+    // Without a lock, both drains apply the first one and both pop: the second one is dropped without being applied
+    expect(applied.sort()).toEqual([first, second].sort());
+    expect(await redisPeekChangeTypePendingRules(arsenal.internal_id)).toBeNull();
+    expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(1);
+  });
+
+  it('reaches 100% only once the inferences are done', async () => {
+    const rule = await loadRule('indicate_sighted');
+    const { arsenal } = await sightedArsenal(ENTITY_TYPE_TOOL, 'progress-tool');
+    const progress: Array<{ processed: number; expected: number }> = [];
+    const types = { fromType: ENTITY_TYPE_TOOL, toType: ENTITY_TYPE_MALWARE };
+    await changeEntityType(testContext, ADMIN_USER, arsenal.internal_id, types, async (p) => {
+      progress.push(p);
+    }, { rules: [rule] });
+
+    const last = progress[progress.length - 1];
+    expect(last.processed).toBe(last.expected);
+    expect(progress.slice(0, -1).every((p) => p.processed < p.expected)).toBe(true);
   });
 });

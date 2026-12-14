@@ -645,14 +645,31 @@ const queueRulesApplication = async (entityId: string, ids: string[], rules: Rul
 
 // Applies the queued rules, oldest first. An application leaves the queue once it has run: a failure stops here and is
 // thrown, the next run applies the rest. A rule deactivated in the meantime is skipped.
-const applyQueuedRules = async (entityId: string, rules: RuleRuntime[]) => {
+// One drain at a time, under a lock of its own (not the entity's, which the inferences take): two runs draining together,
+// a task and a replay for instance, would both apply the head and both pop, and the second pop would drop an entry nobody applied.
+export const applyQueuedRules = async (entityId: string, rules: RuleRuntime[], onApplied: (count: number) => Promise<void> = async () => {}) => {
+  if (!await redisPeekChangeTypePendingRules(entityId)) return;
   const rulesById = new Map(rules.map((rule) => [rule.id, rule]));
-  let application = await redisPeekChangeTypePendingRules(entityId);
-  while (application) {
-    const toApply = application.ruleIds.map((id) => rulesById.get(id)).filter((rule): rule is RuleRuntime => !!rule);
-    await applyRulesOnRelations(application.ids, toApply);
-    await redisShiftChangeTypePendingRules(entityId);
-    application = await redisPeekChangeTypePendingRules(entityId);
+  let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
+  try {
+    const drainLock = await lockResources([`change_type_pending_rules_${entityId}`]);
+    lock = drainLock;
+    let application = await redisPeekChangeTypePendingRules(entityId);
+    while (application) {
+      drainLock.signal.throwIfAborted();
+      const toApply = application.ruleIds.map((id) => rulesById.get(id)).filter((rule): rule is RuleRuntime => !!rule);
+      await applyRulesOnRelations(application.ids, toApply);
+      await redisShiftChangeTypePendingRules(entityId);
+      await onApplied(application.ids.length);
+      application = await redisPeekChangeTypePendingRules(entityId);
+    }
+  } catch (err: any) {
+    if (err.name === TYPE_LOCK_ERROR) {
+      throw LockTimeoutError({ participantIds: [entityId] });
+    }
+    throw err;
+  } finally {
+    if (lock) await lock.unlock();
   }
 };
 
@@ -834,6 +851,11 @@ export const changeEntityType = async (
   let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
   let result: ChangeTypeResult;
   let rules: RuleRuntime[] = [];
+  // The progress counts the relations removed and converted, the document, then the inference steps when rules are active:
+  // the rules applied on the converted relations, the review of the others and the end of the rules applied once unlocked.
+  // It only reaches 100% once they are done.
+  let processed = 0;
+  let expected = 1;
   try {
     const loaded = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, entityId);
     if (!loaded) {
@@ -860,8 +882,9 @@ export const changeEntityType = async (
     const groups = await computeRelationGroups(context, entityId, fromType, toType);
     const toConvert = groups.filter((g) => g.action !== RelationConversionAction.Kept && g.action !== 'removed');
     const toRemove = groups.filter((g) => g.action === 'removed');
-    const expected = [...toConvert, ...toRemove].reduce((total, g) => total + g.count, 1);
-    let processed = 0;
+    const toConvertCount = toConvert.reduce((total, g) => total + g.count, 0);
+    const inferenceSteps = rules.length > 0 ? toConvertCount + 2 : 0;
+    expected = toRemove.reduce((total, g) => total + g.count, 1) + toConvertCount + inferenceSteps;
     await onProgress({ processed, expected });
     endStep('plan');
     let relationsRemoved = 0;
@@ -912,6 +935,10 @@ export const changeEntityType = async (
     endStep('relations');
     const kept = groups.filter((g) => g.action === RelationConversionAction.Kept);
     await reviewInferences(context, entityId, kept, types, rules);
+    if (rules.length > 0) {
+      processed += 1;
+      await onProgress({ processed, expected });
+    }
     await elRefreshIndices([...READ_DATA_INDICES, ...READ_RELATIONSHIPS_INDICES]);
     endStep('end');
     result = {
@@ -933,7 +960,15 @@ export const changeEntityType = async (
   } finally {
     if (lock) await lock.unlock();
   }
-  await applyQueuedRules(entityId, rules);
+  await applyQueuedRules(entityId, rules, async (count) => {
+    // The kept relations rechecked, or what a previous run queued, aren't counted ahead: never at 100% before the end
+    processed = Math.max(processed, Math.min(processed + count, expected - 1));
+    await onProgress({ processed, expected });
+  });
+  if (processed < expected) {
+    processed = expected;
+    await onProgress({ processed, expected });
+  }
   endStep('inferences');
   const logged = Object.fromEntries(Object.entries(result).filter(([key]) => !['previousStandardId', 'standardId', 'noteId'].includes(key)));
   logApp.info('[OPENCTI] Entity type changed', { ...logged, id: entityId });
