@@ -3742,6 +3742,43 @@ type CascadeOpts = {
   heldBack?: BasicStoreRelation[];
 };
 
+// How far a chain of relations between relations is followed to find whether it reaches the current path
+const DELETE_OWNER_MAX_DEPTH = 5;
+/**
+ * The relations, among relationIds, that the cascade reaches: connected to the current path, directly or through a
+ * chain of relations between relations (a relation targeting a relation that targets the deleted element).
+ */
+const findRelationsReachingPath = async (context: AuthContext, relationIds: string[], path: Set<string>) => {
+  const reaching = new Set<string>();
+  const visited = new Set<string>();
+  // Relation to load -> the relations of relationIds whose chain goes through it
+  let frontier = new Map<string, Set<string>>(relationIds.map((id) => [id, new Set([id])]));
+  for (let depth = 0; depth < DELETE_OWNER_MAX_DEPTH && frontier.size > 0; depth += 1) {
+    const ids = [...frontier.keys()].filter((id) => !visited.has(id));
+    ids.forEach((id) => visited.add(id));
+    const relations = ids.length > 0
+      ? await elFindByIds(context, SYSTEM_USER, ids, { baseData: true, indices: READ_RELATIONSHIPS_INDICES }) as BasicStoreRelation[]
+      : [];
+    const next = new Map<string, Set<string>>();
+    relations.forEach((relation) => {
+      const undecided = [...(frontier.get(relation.internal_id) ?? [])].filter((id) => !reaching.has(id));
+      if (path.has(relation.fromId) || path.has(relation.toId)) {
+        undecided.forEach((id) => reaching.add(id));
+        return;
+      }
+      [[relation.fromId, relation.fromType], [relation.toId, relation.toType]].forEach(([endpointId, endpointType]) => {
+        if (undecided.length > 0 && isBasicRelationship(endpointType) && !visited.has(endpointId)) {
+          const owners = next.get(endpointId) ?? new Set<string>();
+          undecided.forEach((id) => owners.add(id));
+          next.set(endpointId, owners);
+        }
+      });
+    });
+    frontier = next;
+  }
+  return reaching;
+};
+
 /**
  * Depth-first traversal of the relations connected to parentIds, then of the relations connected to those, and so on.
  * Pages of MAX_BULK_OPERATIONS relations are read with a search_after cursor that only moves forward, so a page
@@ -3784,10 +3821,8 @@ const traverseRelationsCascade = async (
       const refsOfRelations = hits.filter((hit) => DELETE_SECURITY_REF_TYPES.includes(hit.entity_type)
         && !parentIdsSet.has(hit.fromId) && isBasicRelationship(hit.fromType));
       if (refsOfRelations.length > 0) {
-        const ownerIds = R.uniq(refsOfRelations.map((r) => r.fromId));
-        const owners = await elFindByIds(context, SYSTEM_USER, ownerIds, { baseData: true, indices: READ_RELATIONSHIPS_INDICES }) as BasicStoreRelation[];
-        const ownersInCascade = owners.filter((o) => ancestors.has(o.fromId) || ancestors.has(o.toId)).map((o) => o.internal_id);
-        ownedByCascade = new Set(refsOfRelations.filter((r) => ownersInCascade.includes(r.fromId)).map((r) => r.internal_id));
+        const ownersInCascade = await findRelationsReachingPath(context, R.uniq(refsOfRelations.map((r) => r.fromId)), ancestors);
+        ownedByCascade = new Set(refsOfRelations.filter((r) => ownersInCascade.has(r.fromId)).map((r) => r.internal_id));
       }
     }
     // A relation already on the current path is a cycle between relations, it is handled by its ancestor

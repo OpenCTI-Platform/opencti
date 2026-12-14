@@ -282,4 +282,39 @@ describe('Batched delete of heavily-referenced elements', () => {
       await elDeleteElements(testContext, ADMIN_USER, [...(liveOrganization ? [liveOrganization] : []), ...liveMalwares]);
     }
   });
+
+  it('should never leave a relation of a relation shared with the deleted organization without its sharing', async () => {
+    const organization = await indexEntity({ entity_type: ENTITY_TYPE_IDENTITY_ORGANIZATION, name: 'Two levels organization', identity_class: 'organization' });
+    const malwareA = await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: 'Two levels malware A' });
+    const malwareB = await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: 'Two levels malware B' });
+    // R1, a sighting at the organization: its sighting-- id sorts after the relationship-meta-- id of the granted ref of R2,
+    // which is read first
+    const r1 = await indexRelation({
+      relationship_type: STIX_SIGHTING_RELATIONSHIP, from: malwareA, to: organization,
+      first_seen: '2026-01-01T00:00:00.000Z', last_seen: '2026-01-02T00:00:00.000Z', attribute_count: 1,
+    });
+    // R2 targets R1 and is shared with the organization
+    const r2 = await indexRelation({ relationship_type: RELATION_RELATED_TO, from: malwareB, to: r1, objectOrganization: [organization] });
+    const countGranted = () => elCount(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+      types: [RELATION_GRANTED_TO],
+      filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [r2.internal_id] }], filterGroups: [] },
+    });
+    expect(await countGranted()).toBe(1);
+
+    // One relation per page, the lock is lost after the first page
+    let checks = 0;
+    const signal = { throwIfAborted: () => {
+      checks += 1;
+      if (checks > 1) throw new Error('Lock lost');
+    } } as unknown as AbortSignal;
+    await expect(elDeleteElements(testContext, ADMIN_USER, [organization as BasicStoreBase], { batchSize: 1, signal })).rejects.toThrow('Lock lost');
+    if ((await findLive(r2.internal_id)).length > 0) {
+      expect(await countGranted()).toBe(1);
+    }
+
+    // Cleanup
+    const ids = [organization.internal_id, malwareA.internal_id, malwareB.internal_id];
+    const live = await elFindByIds(testContext, ADMIN_USER, ids, { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+    await elDeleteElements(testContext, ADMIN_USER, live);
+  });
 });
