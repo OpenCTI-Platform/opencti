@@ -285,15 +285,18 @@ describe('Distributions on relationship types', () => {
     }
   `;
   const INVALID_TYPE_MESSAGE = 'Invalid argument: relationship_type is not a stix-relationship';
+  // the message names the kind of relationship the query expects
+  const INVALID_REF_TYPE_MESSAGE = 'Invalid argument: relationship_type is not a stix-ref-relationship';
   // Malware Paradise Ransomware, from the injected data
   const malwareId = 'malware--faa5b705-cf44-4e50-8472-29e5fec43c3c';
 
   it('rejects an invalid relationship type in distributions', async () => {
     const refResult = await queryAsAdmin({ query: REF_DISTRIBUTION_QUERY, variables: { relationshipTypes: ['Settings'] } });
-    expect(refResult.errors?.[0].message).toEqual(INVALID_TYPE_MESSAGE);
+    expect(refResult.errors?.[0].message).toEqual(INVALID_REF_TYPE_MESSAGE);
     expect(refResult.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT');
     // A core relationship type is not a ref relationship type
     const refWithCoreResult = await queryAsAdmin({ query: REF_DISTRIBUTION_QUERY, variables: { relationshipTypes: ['uses'] } });
+    expect(refWithCoreResult.errors?.[0].message).toEqual(INVALID_REF_TYPE_MESSAGE);
     expect(refWithCoreResult.errors?.[0].extensions?.code).toEqual('BAD_USER_INPUT');
     const entityResult = await queryAsAdmin({ query: ENTITY_DISTRIBUTION_QUERY, variables: { id: malwareId, relationshipTypes: ['Settings'] } });
     expect(entityResult.errors?.[0].message).toEqual(INVALID_TYPE_MESSAGE);

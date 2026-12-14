@@ -155,6 +155,16 @@ describe('Stored filters validation', () => {
       }, NOT_FILTERABLE_MESSAGE);
       await queryAsAdmin({ query: DELETE, variables: { id } });
     });
+    it('checks the stix matching of every filters input, not only the first', async () => {
+      const created = await queryAsAdminWithSuccess({ query: ADD, variables: { input: { name: 'stored filters stream three', filters: goodFilters } } });
+      const id = created.data?.streamCollectionAdd.id;
+      // the key "name" is filterable through the API but cannot be matched on a stream
+      await queryAsAdminWithError({
+        query: PATCH,
+        variables: { id, input: [{ key: 'filters', value: [goodFilters] }, { key: 'filters', value: [filtersOn('name')] }] },
+      }, 'Stix filtering is not compatible with the provided filter key');
+      await queryAsAdmin({ query: DELETE, variables: { id } });
+    });
   });
 
   describe('workflow mass transitions', () => {
@@ -448,6 +458,14 @@ describe('Stored filters validation', () => {
     it('checks the capabilities of the writing user when editing a definition', async () => {
       const input = [{ key: 'playbook_definition', value: [definitionWith(userEmailFilters)] }];
       await expect(async () => playbookEdit(testContext, WITHOUT_ACCESSES_USER, playbookId, input)).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+    it('checks the run as of every definition input, not only the first', async () => {
+      const withRunAs = JSON.stringify({
+        nodes: [{ id: 'entry', name: 'entry', position: { x: 0, y: 0 }, component_id: PLAYBOOK_INTERNAL_DATA_CRON.id, configuration: JSON.stringify({ run_as: 'not-a-user-id' }) }],
+        links: [],
+      });
+      const input = [{ key: 'playbook_definition', value: [definitionWith(goodFilters)] }, { key: 'playbook_definition', value: [withRunAs] }];
+      await expect(async () => playbookEdit(testContext, ADMIN_USER, playbookId, input)).rejects.toThrow('The "run as" user must be yourself or a service account');
     });
     it('checks the capabilities of the writing user when adding a node', async () => {
       await expect(async () => playbookAddNode(testContext, WITHOUT_ACCESSES_USER, playbookId, nodeWith(userEmailFilters) as any)).rejects.toThrow(RESTRICTED_MESSAGE);

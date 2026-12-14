@@ -660,16 +660,18 @@ const isApiFilterKeyPathFilterable = (key: string) => {
  * and the key not restricted for the user.
  * Internal code filters are not concerned (see checkFilterKeys).
  */
-const checkRestrictedKey = (user: AuthUser, key: string) => {
+// The public API fields can be called without any user: such a caller has no capability
+type ApiFilterUser = AuthUser | null | undefined;
+
+const checkRestrictedKey = (user: ApiFilterUser, key: string) => {
   const rootKey = key.split('.')[0];
   if (RESTRICTED_FILTER_KEYS.includes(rootKey)
-    && !isUserHasCapability(user, SETTINGS_SET_ACCESSES)
-    && !isUserHasCapability(user, VIRTUAL_ORGANIZATION_ADMIN)) {
+    && (!user || (!isUserHasCapability(user, SETTINGS_SET_ACCESSES) && !isUserHasCapability(user, VIRTUAL_ORGANIZATION_ADMIN)))) {
     throw BadUserInputError('Restricted filter keys', { keys: [key] });
   }
 };
 
-export const checkApiFilterKey = (user: AuthUser, key: string) => {
+export const checkApiFilterKey = (user: ApiFilterUser, key: string) => {
   if (typeof key !== 'string' || key.length === 0) {
     throw BadUserInputError('Invalid filter key format', { keys: [key] });
   }
@@ -683,7 +685,7 @@ export const checkApiFilterKey = (user: AuthUser, key: string) => {
  * Check the field of a distribution. The dashboards let users pick any attribute of the schema,
  * so the field is not required to be filterable: only the keys restricted for the user are refused.
  */
-export const checkApiDistributionField = (user: AuthUser, field: string) => {
+export const checkApiDistributionField = (user: ApiFilterUser, field: string) => {
   if (typeof field !== 'string' || field.length === 0) {
     throw BadUserInputError('Invalid distribution field', { keys: [field] });
   }
@@ -691,7 +693,7 @@ export const checkApiDistributionField = (user: AuthUser, field: string) => {
 };
 
 // Filter values can embed filter groups (dynamic filters) or sub-filters ({ key, values }, for instance regardingOf)
-const checkApiFilterValues = (user: AuthUser, values: unknown[]) => {
+const checkApiFilterValues = (user: ApiFilterUser, values: unknown[]) => {
   values.forEach((value) => {
     if (value && typeof value === 'object') {
       const nested = value as { filters?: unknown; key?: unknown; values?: unknown };
@@ -707,7 +709,7 @@ const checkApiFilterValues = (user: AuthUser, values: unknown[]) => {
 /**
  * Check every key of an API filter group, including the groups nested in filter values.
  */
-export const checkApiFilterGroup = (user: AuthUser, filterGroup: FilterGroup | null | undefined) => {
+export const checkApiFilterGroup = (user: ApiFilterUser, filterGroup: FilterGroup | null | undefined) => {
   if (!filterGroup) return;
   // Stored values are free JSON: a malformed group is a bad input, not an internal error
   const filters = filterGroup.filters ?? [];
@@ -738,7 +740,7 @@ export const checkApiFilterGroup = (user: AuthUser, filterGroup: FilterGroup | n
  * with the user who writes them, because the server executes them later.
  * Empty and unparsable values are ignored: they cannot be executed.
  */
-export const checkApiFilterGroupString = (user: AuthUser, filters: string | null | undefined) => {
+export const checkApiFilterGroupString = (user: ApiFilterUser, filters: string | null | undefined) => {
   if (!filters) return;
   let parsedFilters: FilterGroup;
   try {

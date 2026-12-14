@@ -574,11 +574,11 @@ describe('SecurityCoverage domain', () => {
       const args = { field: 'entity_type', operation: 'count' };
       for (const relationship_type of [RELATION_OBJECT_MARKING, RELATION_OBJECT, 'participate-to']) {
         await expect(async () => findCoveredEntitiesDistribution(testContext, ADMIN_USER, scA, { ...args, relationship_type: [relationship_type] }))
-          .rejects.toThrow('relationship_type is not a stix-relationship');
+          .rejects.toThrow('relationship_type is not a stix-core-relationship');
       }
       // One valid type does not make a list with an invalid one acceptable
       await expect(async () => findCoveredEntitiesDistribution(testContext, ADMIN_USER, scA, { ...args, relationship_type: [RELATION_HAS_COVERED, RELATION_OBJECT_MARKING] }))
-        .rejects.toThrow('relationship_type is not a stix-relationship');
+        .rejects.toThrow('relationship_type is not a stix-core-relationship');
     });
 
     it('should only count core relationships when no relationship type is given', async () => {

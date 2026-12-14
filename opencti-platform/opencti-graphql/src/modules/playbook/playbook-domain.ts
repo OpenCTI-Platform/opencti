@@ -877,9 +877,9 @@ export const playbookEdit = async (context: AuthContext, user: AuthUser, id: str
   // every definition of the patch is checked for the user: the last one is the one stored
   input.filter((editInput) => editInput.key === 'playbook_definition')
     .forEach((editInput) => assertPlaybookDefinitionStringIsValid(editInput.value?.[0], user));
-  const definitionInput = input.find((editInput) => editInput.key === 'playbook_definition');
-  if (definitionInput) {
-    await assertDefinitionRunAsAllowed(context, user, definitionInput.value?.[0]);
+  // the run_as guardrail as well: a benign definition first must not hide a disallowed one after it
+  for (const editInput of input.filter((item) => item.key === 'playbook_definition')) {
+    await assertDefinitionRunAsAllowed(context, user, editInput.value?.[0]);
   }
   const { element: updatedElem } = await updateAttribute(context, user, id, ENTITY_TYPE_PLAYBOOK, input);
   return notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].EDIT_TOPIC, updatedElem, user);

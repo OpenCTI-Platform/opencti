@@ -1103,7 +1103,8 @@ const listBreakdownFields = (nonSchemaFields: NonSchemaBreakdownFields, types: s
   const otherFields = Array.from(nonSchemaFields.fields.keys()).filter((field) => isTypeListed || field !== nonSchemaFields.typeField);
   return [...getSchemaBreakdownFields(types), ...otherFields];
 };
-// The types the breakdown queries read, or the abstract type they default to without any
+// The types the breakdown queries read, or the abstract type they default to without any. Types of which none belongs to
+// the family of the query are refused by the query (restrictTypes), they do not default to it.
 const typesOrDefault = (types: string[], defaultType: string) => (types.length > 0 ? types : [defaultType]);
 // Types a single request of the fields can name: far more than the schema registers
 export const TIME_SERIES_BREAKDOWN_FIELDS_MAX_TYPES = 1000;

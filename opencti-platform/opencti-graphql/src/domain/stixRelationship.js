@@ -41,7 +41,8 @@ export const validateRelationshipTypes = (relationshipTypes, isAllowed, defaultT
   const isValidRelationshipTypes = relationshipTypes.every((type) => isAllowed(type));
   if (!isValidRelationshipTypes) {
     const options = { types: relationshipTypes, extensions: { code: ApolloServerErrorCode.BAD_USER_INPUT } };
-    throw new GraphQLError('Invalid argument: relationship_type is not a stix-relationship', options);
+    // the kind named is the one the caller expects (stix-relationship, stix-core-relationship, stix-ref-relationship)
+    throw new GraphQLError(`Invalid argument: relationship_type is not a ${defaultType}`, options);
   }
   return relationshipTypes;
 };

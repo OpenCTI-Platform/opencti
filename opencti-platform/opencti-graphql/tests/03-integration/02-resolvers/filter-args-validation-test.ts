@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
-import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUser } from '../../utils/testQueryHelper';
+import { queryAsAdminWithError, queryAsAdminWithSuccess, queryAsAnonymous, queryAsUser } from '../../utils/testQueryHelper';
 import { BAD_USER_INPUT_ERROR, FORBIDDEN_ACCESS } from '../../../src/config/errors';
 import { USER_PARTICIPATE } from '../../utils/testQuery';
 
@@ -164,6 +164,26 @@ describe('Filter arguments validation at the API boundary', () => {
       // the filters check runs inside the auth check: a user who cannot read the field gets FORBIDDEN_ACCESS, not a filters error
       const result = await queryAsUser(USER_PARTICIPATE, { query: RETENTION_RULES_QUERY, variables: { filters: groupOf('x_opencti_graph_data') } });
       expect(result.errors?.[0].extensions?.code).toBe(FORBIDDEN_ACCESS);
+    });
+  });
+
+  describe('without any user, on a public field', () => {
+    const PUBLIC_STREAMS_QUERY = gql`
+      query StreamCollectionsFilterArgs($filters: FilterGroup) {
+        streamCollections(filters: $filters, first: 5) {
+          edges { node { id } }
+        }
+      }
+    `;
+    it('should reject a non filterable key', async () => {
+      const result = await queryAsAnonymous({ query: PUBLIC_STREAMS_QUERY, variables: { filters: groupOf('stream_public_user_id') } });
+      expect(result.errors?.[0].message).toContain(NOT_FILTERABLE_MESSAGE);
+      expect(result.errors?.[0].extensions?.code).toBe(BAD_USER_INPUT_ERROR);
+    });
+    it('should reject user_email, as a caller with no capability', async () => {
+      const result = await queryAsAnonymous({ query: PUBLIC_STREAMS_QUERY, variables: { filters: groupOf('user_email', ['admin@opencti.io']) } });
+      expect(result.errors?.[0].message).toContain('Restricted filter keys');
+      expect(result.errors?.[0].extensions?.code).toBe(BAD_USER_INPUT_ERROR);
     });
   });
 });

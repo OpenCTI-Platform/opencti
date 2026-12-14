@@ -54,22 +54,23 @@ export const makeFilterArgsValidationTransformer = (): (schema: GraphQLSchema) =
       if (paths.length === 0) {
         return fieldConfig;
       }
+      // Without user (public fields), the filter keys are checked as well, for a caller with no capability
       const checkArgs = (args: any, context: AuthContext) => {
         const user = context?.user;
-        if (user) {
-          paths.forEach((path) => visitPath(args, path, (group) => checkApiFilterGroup(user, group)));
-        }
+        paths.forEach((path) => visitPath(args, path, (group) => checkApiFilterGroup(user, group)));
       };
       const { resolve = defaultFieldResolver, subscribe } = fieldConfig;
-      fieldConfig.resolve = (source: any, args: any, context: AuthContext, info: any) => {
-        checkArgs(args, context);
-        return resolve(source, args, context, info);
-      };
-      // the arguments of a subscription field are evaluated when subscribing
       if (subscribe) {
+        // The arguments of a subscription field are evaluated when subscribing: the resolver runs for every event
+        // with the same arguments, so only the subscription is wrapped
         fieldConfig.subscribe = (source: any, args: any, context: AuthContext, info: any) => {
           checkArgs(args, context);
           return subscribe(source, args, context, info);
+        };
+      } else {
+        fieldConfig.resolve = (source: any, args: any, context: AuthContext, info: any) => {
+          checkArgs(args, context);
+          return resolve(source, args, context, info);
         };
       }
       return fieldConfig;

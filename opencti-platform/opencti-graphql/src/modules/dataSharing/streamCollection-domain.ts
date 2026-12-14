@@ -75,10 +75,11 @@ export const findStreamCollectionPaginated = (context: AuthContext, user: AuthUs
 export const streamCollectionEditField = async (context: AuthContext, user: AuthUser, collectionId: string, input: EditInput[]) => {
   // every input of the patch is checked: the last one for a key is the one stored
   input.filter((item) => item.key === 'filters').forEach((item) => item.value?.forEach((value) => checkApiFilterGroupString(user, value)));
-  const filtersItem = input.find((item) => item.key === 'filters');
-  if (filtersItem?.value) {
-    // our stix matching is currently limited, we need to validate the input filters
-    await validateFilterGroupForStixMatch(context, user, JSON.parse(filtersItem.value[0]));
+  // our stix matching is currently limited, we need to validate the input filters (of every input, as above)
+  for (const filtersItem of input.filter((item) => item.key === 'filters')) {
+    for (const value of filtersItem.value ?? []) {
+      await validateFilterGroupForStixMatch(context, user, JSON.parse(value));
+    }
   }
   const originFiltersItem = input.find((item) => item.key === 'origin_filters');
   if (originFiltersItem?.value?.[0]) {
