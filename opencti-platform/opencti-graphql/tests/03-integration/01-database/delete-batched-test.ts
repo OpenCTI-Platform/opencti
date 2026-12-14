@@ -499,4 +499,83 @@ describe('Batched delete of heavily-referenced elements', () => {
     const live = await elFindByIds(testContext, ADMIN_USER, ids, { indices: READ_DATA_INDICES }) as BasicStoreBase[];
     await elDeleteElements(testContext, ADMIN_USER, live);
   });
+
+  it('should keep the share of a relation hanging on a nested ref of the deleted element until that relation is deleted', async () => {
+    const marking = await indexEntity({
+      entity_type: ENTITY_TYPE_MARKING_DEFINITION, definition_type: 'TEST', definition: 'TEST:BATCHED-DELETE-NESTED-HANGING', x_opencti_order: 0, x_opencti_color: '#ffffff',
+    });
+    const label = await indexEntity({ entity_type: ENTITY_TYPE_LABEL, value: 'batched-delete-nested-hanging', color: '#ffffff' });
+    const organization = await indexEntity({
+      entity_type: ENTITY_TYPE_IDENTITY_ORGANIZATION, name: 'Nested hanging organization', identity_class: 'organization', objectLabel: [label],
+    });
+    const malware = await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: 'Nested hanging malware' });
+    const [labelRelation] = await elPaginate(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+      types: [RELATION_OBJECT_LABEL],
+      filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [organization.internal_id] }], filterGroups: [] },
+      connectionFormat: false,
+    }) as BasicStoreBase[];
+    // The label ref of the organization has a marking ref N; R targets N and is shared with the organization
+    const nestedMarking = await indexRelation({ relationship_type: RELATION_OBJECT_MARKING, from: labelRelation, to: marking });
+    const r = await indexRelation({ relationship_type: RELATION_RELATED_TO, from: malware, to: nestedMarking, objectOrganization: [organization] });
+    const countGranted = () => elCount(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+      types: [RELATION_GRANTED_TO],
+      filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [r.internal_id] }], filterGroups: [] },
+    });
+    expect(await countGranted()).toBe(1);
+
+    let checks = 0;
+    const signal = { throwIfAborted: () => {
+      checks += 1;
+      if (checks > 1) throw new Error('Lock lost');
+    } } as unknown as AbortSignal;
+    await elDeleteElements(testContext, ADMIN_USER, [organization as BasicStoreBase], { batchSize: 1, signal }).catch(() => {});
+    if ((await findLive(r.internal_id)).length > 0) {
+      expect(await countGranted()).toBe(1);
+    }
+
+    // Cleanup
+    const ids = [organization.internal_id, malware.internal_id, label.internal_id, marking.internal_id];
+    const live = await elFindByIds(testContext, ADMIN_USER, ids, { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+    await elDeleteElements(testContext, ADMIN_USER, live);
+  });
+
+  it('should keep the share of a relation hanging on another share of the deleted organization until that relation is deleted', async () => {
+    // The two shares are both released at the end: R's share must not go before R, which hangs on the other one.
+    // Their order depends on their generated ids, so the case is repeated until R's share comes first.
+    let reproduced = false;
+    for (let attempt = 0; attempt < 10 && !reproduced; attempt += 1) {
+      const organization = await indexEntity({ entity_type: ENTITY_TYPE_IDENTITY_ORGANIZATION, name: `Shares organization ${attempt}`, identity_class: 'organization' });
+      const malwareA = await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: `Shares malware A ${attempt}` });
+      const malwareB = await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: `Shares malware B ${attempt}` });
+      // X, outside the cascade, is shared with the organization: its share D2 is connected to the organization
+      const x = await indexRelation({ relationship_type: RELATION_RELATED_TO, from: malwareA, to: malwareB, objectOrganization: [organization] });
+      const [d2] = await elPaginate(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+        types: [RELATION_GRANTED_TO],
+        filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [x.internal_id] }], filterGroups: [] },
+        connectionFormat: false,
+      }) as BasicStoreBase[];
+      // R targets D2 and is shared with the organization: its share D1 is connected to the organization too
+      const r = await indexRelation({ relationship_type: RELATION_RELATED_TO, from: malwareB, to: d2, objectOrganization: [organization] });
+      const [d1] = await elPaginate(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+        types: [RELATION_GRANTED_TO],
+        filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [r.internal_id] }], filterGroups: [] },
+        connectionFormat: false,
+      }) as BasicStoreBase[];
+      reproduced = d1.standard_id < d2.standard_id;
+      let checks = 0;
+      const signal = { throwIfAborted: () => {
+        checks += 1;
+        if (checks > 1) throw new Error('Lock lost');
+      } } as unknown as AbortSignal;
+      await elDeleteElements(testContext, ADMIN_USER, [organization as BasicStoreBase], { batchSize: 1, signal }).catch(() => {});
+      if ((await findLive(r.internal_id)).length > 0) {
+        expect(await findLive(d1.internal_id)).toHaveLength(1);
+      }
+      // Cleanup
+      const ids = [organization.internal_id, malwareA.internal_id, malwareB.internal_id];
+      const live = await elFindByIds(testContext, ADMIN_USER, ids, { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+      await elDeleteElements(testContext, ADMIN_USER, live);
+    }
+    expect(reproduced).toBe(true);
+  });
 });

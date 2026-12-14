@@ -3745,8 +3745,9 @@ type CascadeOpts = {
   heldBack?: BasicStoreRelation[];
   // Relations already handled elsewhere in the traversal: neither processed again nor descended into
   skip?: (relation: BasicStoreRelation) => boolean;
-  // Only the refs of other relationships connected to the parents, left out of the normal traversal
-  deferredOnly?: boolean;
+  // Only the refs of other relationships connected to the parents, left out of the normal traversal:
+  // 'descendants' deletes what hangs on them and leaves them, 'release' deletes them
+  deferredOnly?: 'descendants' | 'release';
 };
 
 /**
@@ -3815,7 +3816,21 @@ const traverseRelationsCascade = async (
     isFirstPage = false;
     if (opts.deferredOnly) {
       const deferredPage = hits.filter((hit) => isDeferred(hit) && isToProcess(hit));
-      return deferredPage.length === 0 ? true : processPage(deferredPage);
+      if (deferredPage.length === 0) {
+        return true;
+      }
+      if (opts.deferredOnly === 'release') {
+        return processPage(deferredPage);
+      }
+      // Only what hangs on the deferred refs: their own refs stay with them, they are released later
+      deferredPage.forEach((relation) => ancestors.add(relation.internal_id));
+      try {
+        const childrenOpts = { batchSize: opts.batchSize, includeDeletedInDraft: opts.includeDeletedInDraft, skip: opts.skip, holdBackRefs: opts.holdBackRefs };
+        completed = await traverseRelationsCascade(context, deferredPage.map((r) => r.internal_id), ancestors, onPage, childrenOpts);
+      } finally {
+        deferredPage.forEach((relation) => ancestors.delete(relation.internal_id));
+      }
+      return completed;
     }
     if (opts.heldBack) {
       pushAll(opts.heldBack, hits.filter(isHeldBack));
@@ -3928,21 +3943,29 @@ const elDeleteElementsBatched = async (
     heldBackDuplicates: BasicStoreRelation[],
     onRelationsPage: CascadePageHandler,
   ): Promise<number> => {
-    const heldBack = R.uniqBy((r) => r.internal_id, heldBackDuplicates);
-    const heldBackIds = heldBack.map((r) => r.internal_id).filter((id) => !removedIds.has(id));
-    heldBackIds.forEach((id) => removedIds.add(id));
+    // Every level of held back refs: the refs of the owners, the refs of those refs, and so on
+    const levels: BasicStoreRelation[][] = [];
+    const addedIds: string[] = [];
     try {
-      // Refs of the held back refs (a marking on a created-by), held back in turn
-      const nestedHeldBack: BasicStoreRelation[] = [];
-      if (heldBack.length > 0) {
-        // Relations connected to the held back refs, if any, go page by page like the others
-        const traverseOpts = { batchSize, holdBackRefs: true, heldBack: nestedHeldBack };
-        await traverseRelationsCascade(context, heldBack.map((r) => r.internal_id), removedIds, onRelationsPage, traverseOpts);
+      let current = R.uniqBy((r) => r.internal_id, heldBackDuplicates).filter((r) => !removedIds.has(r.internal_id));
+      while (current.length > 0) {
+        current.forEach((r) => {
+          removedIds.add(r.internal_id);
+          addedIds.push(r.internal_id);
+        });
+        levels.push(current);
+        // Relations connected to this level go page by page like the others, its own refs are held back for the next
+        const nested: BasicStoreRelation[] = [];
+        const traverseOpts = { batchSize, holdBackRefs: true, heldBack: nested };
+        await traverseRelationsCascade(context, current.map((r) => r.internal_id), removedIds, onRelationsPage, traverseOpts);
+        current = R.uniqBy((r) => r.internal_id, nested).filter((r) => !removedIds.has(r.internal_id));
       }
-      // Everything of the owners that belongs to the cascade is now deleted, each relationship with its own refs:
-      // the refs of other relationships still connected to the owners belong to relationships outside it, which stay
-      const deferredOpts = { batchSize, holdBackRefs: true, deferredOnly: true };
-      await traverseRelationsCascade(context, owners.map((o) => o.internal_id), removedIds, onRelationsPage, deferredOpts);
+      const heldBack = levels.flat();
+      // Refs of other relationships connected to the owners or to their held back refs: what hangs on them, which may
+      // hold a relationship of this cascade, is deleted first; the refs left belong to relationships outside it, and go
+      const deferredParentIds = [...owners.map((o) => o.internal_id), ...heldBack.map((r) => r.internal_id)];
+      await traverseRelationsCascade(context, deferredParentIds, removedIds, onRelationsPage, { batchSize, holdBackRefs: true, deferredOnly: 'descendants' });
+      await traverseRelationsCascade(context, deferredParentIds, removedIds, onRelationsPage, { batchSize, holdBackRefs: true, deferredOnly: 'release' });
       // The lock can be lost while reading: never write without it
       opts.signal?.throwIfAborted();
       // A relation created after the pre-flight was never checked: never delete it without the controls.
@@ -3953,15 +3976,14 @@ const elDeleteElementsBatched = async (
       // Clean up the denormalized rel_ of the elements that remain
       const elementsImpact = await computeDeleteElementsImpacts([...cleanupOwners, ...heldBack], [], removedIds);
       await elRemoveRelationConnection(context, user, elementsImpact, opts);
-      // Owners first: whatever the bulk requests they are split into, an owner never remains without its refs
+      // Owners first, then each level: whatever the bulk requests they are split into, an owner never remains without its refs
       await elDeleteInstances(context, owners, opts);
-      if (heldBack.length === 0) {
-        return 0;
+      for (let index = 0; index < levels.length; index += 1) {
+        await elDeleteInstances(context, levels[index], opts);
       }
-      // The held back refs are owners in turn: deleted before their own refs, already cleaned up above
-      return heldBack.length + await deleteWithRefs(heldBack, [], removedIds, nestedHeldBack, onRelationsPage);
+      return heldBack.length;
     } finally {
-      heldBackIds.forEach((id) => removedIds.delete(id));
+      addedIds.forEach((id) => removedIds.delete(id));
     }
   };
   const onPage: CascadePageHandler = async (page, removedIds, heldBack) => {
