@@ -4152,6 +4152,25 @@ type CreateEntityRawOpts = PatchAttributeOpts & CreateEventOpts & {
   bypassValidation?: boolean;
   bypassMandatoryAttributes?: boolean;
 };
+// task 0050: the with-refs basis of a created element, in the shape loadElementsWithDependencies gives a stored one, built
+// from the meta relationships the creation wrote (not from its input: markings are cleaned, granted refs added, file
+// references pushed after). A later apply of the same batch diffs against it while the writes are still buffered.
+const creationBasisOf = (element: Record<string, any>, relations: Record<string, any>[]) => {
+  // the search engine doc id is the internal id (same ES shaping as the identity map applies to an apply result)
+  const basis: Record<string, any> = { ...element, _id: element.internal_id };
+  const byType = R.groupBy((relation) => relation.entity_type, relations.filter((relation) => isStixRefRelationship(relation.entity_type)));
+  Object.entries(byType).forEach(([relType, typed]) => {
+    const inputKey = schemaRelationsRefDefinition.convertDatabaseNameToInputName(element.entity_type, relType);
+    const refDefinition = inputKey ? schemaRelationsRefDefinition.getRelationRef(element.entity_type, inputKey) : null;
+    if (!inputKey || !refDefinition || !typed || typed.length === 0) return;
+    const targets = typed.map(({ from: _from, to, ...relation }) => ({ ...to, i_relation: relation }));
+    basis[relType] = refDefinition.multiple ? targets.map((target) => target.internal_id) : targets[0].internal_id;
+    basis[inputKey] = refDefinition.multiple ? targets : targets[0];
+  });
+  // as the search engine stores it: dates as strings (decay fields are built as Date), no undefined keys
+  return JSON.parse(JSON.stringify(basis));
+};
+
 const cleanEntityForIdsCollision = (
   input: Record<string, any>,
   type: string,
@@ -4500,6 +4519,7 @@ const internalCreateEntityRaw = async (
     // Index the created element
     lock.signal.throwIfAborted();
     await indexCreatedElement(context, user, dataEntity);
+    context.sequencer?.creationBasisSink?.set(dataEntity.element.internal_id, creationBasisOf(dataEntity.element, dataEntity.relations));
     // Push the input in the stream
     const createdElement = { ...resolvedInput, ...dataEntity.element };
     // In case we have created relation (like Marking for example) the input name is not the database name and the resolution might fail

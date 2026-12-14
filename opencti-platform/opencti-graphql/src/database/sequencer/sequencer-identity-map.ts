@@ -186,8 +186,9 @@ export class SequencerIdentityMap {
 
   // Apply result of the running batch (read-your-writes for its later intents, E2). With the
   // written index on, the entry is also pinned batch-locally until clearWritten().
-  ingestWritten(element: any, withRefsBasis: boolean) {
-    this.store(element, withRefsBasis ? element : null);
+  // task 0050: a creation hands its own with-refs basis (creationBasisSink), its result is not one
+  ingestWritten(element: any, withRefsBasis: boolean, creationBasis?: object) {
+    this.store(element, creationBasis ?? (withRefsBasis ? element : null));
     const internalId = element.internal_id;
     if (internalId && this.batchStartedAt > 0 && typeof element.created_at === 'string'
       && Date.parse(element.created_at) >= this.batchStartedAt) {
