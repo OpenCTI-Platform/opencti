@@ -22,7 +22,7 @@ import { elCount } from '../database/engine';
 import { isEmptyField, isNotEmptyField, READ_INDEX_STIX_CYBER_OBSERVABLES } from '../database/utils';
 import { workToExportFile } from './work';
 import { addIndicator } from '../modules/indicator/indicator-domain';
-import { DOC_INCORRECT_OBSERVABLE_FORMAT, FUNCTIONAL_ERROR, FunctionalError, ResourceNotFoundError } from '../config/errors';
+import { DOC_INCORRECT_OBSERVABLE_FORMAT, FunctionalError, isFunctionalError, ResourceNotFoundError } from '../config/errors';
 import { createStixPattern } from '../python/pythonBridge';
 import { checkObservableSyntax, STIX_PATTERN_TYPE } from '../utils/syntax';
 import {
@@ -443,7 +443,7 @@ export const artifactImport = async (context, user, args) => {
       resolvedFile = await extractInfectedZipFile(resolvedFile);
     } catch (err) {
       // Not an archive is the usual case, only trace rejected archives
-      if (err?.extensions?.code === FUNCTIONAL_ERROR) {
+      if (isFunctionalError(err)) {
         logApp.warn('[ARTIFACT] Archive not extracted, file imported as is', { cause: err, filename: resolvedFile.filename });
       }
     }

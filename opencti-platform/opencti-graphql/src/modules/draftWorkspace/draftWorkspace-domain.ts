@@ -70,7 +70,6 @@ import { DRAFT_OPERATION_CREATE, DRAFT_OPERATION_DELETE, DRAFT_OPERATION_UPDATE 
 import { DRAFT_STATUS_OPEN, DRAFT_STATUS_VALIDATED } from './draftStatuses';
 import { DRAFT_VALIDATION_CONNECTOR } from './draftWorkspace-connector';
 import { type BasicStoreEntityDraftWorkspace, ENTITY_TYPE_DRAFT_WORKSPACE, type StoreEntityDraftWorkspace } from './draftWorkspace-types';
-import { checkEnterpriseEdition } from '../../enterprise-edition/ee';
 import { extractEntityRepresentativeName } from '../../database/entity-representative';
 
 export const checkAndReturnDraft = async (context: AuthContext, user: AuthUser, draftId: string) => {
@@ -314,7 +313,8 @@ export const getProcessingCount = async (context: AuthContext, user: AuthUser, d
     types: [ENTITY_TYPE_BACKGROUND_TASK],
     filters: draftTasksFilter,
   };
-  const draftIncompleteTasksCount = await elCount(context, user, READ_INDEX_INTERNAL_OBJECTS, tasksOpts);
+  // Every task of the draft counts, whoever started it: tasks are restricted to their initiator
+  const draftIncompleteTasksCount = await elCount(context, SYSTEM_USER, READ_INDEX_INTERNAL_OBJECTS, tasksOpts);
   return draftIncompleteTasksCount + draftIncompleteWorksCount;
 };
 
@@ -590,7 +590,7 @@ export const buildDraftVersion = (object: BasicStoreCommon) => {
 };
 
 export const buildDraftValidationBundle = async (context: AuthContext, user: AuthUser, draft_id: string) => {
-  const contextInDraft = { ...context, draft_context: draft_id };
+  const contextInDraft = { ...context, user, draft_context: draft_id };
   const includeDeleteOption = { includeDeletedInDraft: true };
   // We start by listing all elements currently in this draft context
   const draftEntities = await elList(contextInDraft, user, READ_INDEX_DRAFT_OBJECTS, includeDeleteOption);
@@ -622,7 +622,7 @@ export const buildDraftValidationBundle = async (context: AuthContext, user: Aut
     let stixPayloadReadyForExport = d;
     if (draftEntity) {
       // Resolve embedded markdown image URLs in the object payload.
-      stixPayloadReadyForExport = await resolveEmbeddedImagesInDescriptionFieldsForExport(contextInDraft, d, {
+      stixPayloadReadyForExport = await resolveEmbeddedImagesInDescriptionFieldsForExport(contextInDraft, user, d, {
         entityType: draftEntity.entity_type,
         entityId: draftEntity.internal_id,
       });
@@ -713,7 +713,6 @@ export const listDraftContainerObjects = async (context: AuthContext, user: Auth
 };
 
 export const draftWorkspaceEditContext = async (context: AuthContext, user: AuthUser, draftId: string, input?: EditContext) => {
-  await checkEnterpriseEdition(context);
   await checkAndReturnDraft(context, user, draftId);
   if (input) {
     await setEditContext(user, draftId, input);

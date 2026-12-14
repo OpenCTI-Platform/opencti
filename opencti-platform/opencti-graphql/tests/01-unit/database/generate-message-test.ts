@@ -291,8 +291,8 @@ describe('generateUpdatePatchMessage tests', () => {
     expect(human).toEqual('January 28 2026, 12:27:18 PM');
     human = humanizeRawValue({}, authorizedMembersActivationDate, { raw: '1970-01-01T00:00:00.000Z' }, DefaultFormating);
     expect(human).toEqual('');
-    human = humanizeRawValue({}, authorizedMembersActivationDate, { raw: '2026-01-28T12:27:18Z' }, { ...DefaultFormating, date_format: 'MMM' });
-    expect(human).toEqual('Jan');
+    human = humanizeRawValue({}, authorizedMembersActivationDate, { raw: '2026-01-28T12:27:18Z' }, { ...DefaultFormating, date_format: 'dmy_slash', time_format: 'minutes' });
+    expect(human).toEqual('28/01/2026 12:27');
   });
   it('should humanize numeric attribute correctly', () => {
     const human = humanizeRawValue({}, confidence as AttributeDefinition, { raw: '75' }, DefaultFormating);

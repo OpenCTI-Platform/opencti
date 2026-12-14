@@ -181,6 +181,7 @@ const RootGrouping = () => {
                       relationships: (
                         <ContainerStixCoreRelationships
                           containerId={grouping.id}
+                          containerName={grouping.name}
                         />
                       ),
                       files: (

@@ -33,6 +33,7 @@ import { isBooleanAttribute, isNumericAttribute, schemaAttributesDefinition } fr
 import { isEmptyField } from '../../database/utils';
 import type { MandatoryType } from '../../schema/attribute-definition';
 import { schemaRelationsRefDefinition } from '../../schema/schema-relationsRef';
+import { schemaOverviewLayoutCustomization } from '../../schema/schema-overviewLayoutCustomization';
 import { ENTITY_TYPE_EXTERNAL_REFERENCE } from '../../schema/stixMetaObject';
 import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../case/case-rfi/case-rfi-types';
 import { ENTITY_TYPE_DRAFT_WORKSPACE } from '../draftWorkspace/draftWorkspace-types';
@@ -246,4 +247,21 @@ export const fillDefaultCustomFieldValues = async (context: AuthContext, user: A
     }
   }
   return input;
+};
+
+type OverviewWidget = { key: string; width: number };
+
+// Two overview layouts hold the same widgets, in the same order and at the same width: the labels are not compared, they are the ones of the platform
+export const sameOverviewLayout = (a: OverviewWidget[], b: OverviewWidget[]) => {
+  return a.length === b.length && a.every((widget, index) => widget.key === b[index].key && widget.width === b[index].width);
+};
+
+// The layout the platform gives the entity type when nothing is stored
+export const defaultOverviewLayout = (type: string) => schemaOverviewLayoutCustomization.get(type) ?? [];
+
+// Whether the entity type has a layout of its own: one is stored, and it is not the default one
+export const isOverviewLayoutCustomized = (entitySetting: BasicStoreEntityEntitySetting) => {
+  const stored = (entitySetting.overview_layout_customization ?? []).filter(Boolean);
+  const defaults = defaultOverviewLayout(entitySetting.target_type);
+  return defaults.length > 0 && stored.length > 0 && !sameOverviewLayout(stored, defaults);
 };

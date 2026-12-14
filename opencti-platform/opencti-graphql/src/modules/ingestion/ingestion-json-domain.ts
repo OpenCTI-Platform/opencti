@@ -17,7 +17,7 @@ import type { FileHandle } from 'fs/promises';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import { type BasicStoreEntityIngestionJson, type DataParam, ENTITY_TYPE_INGESTION_JSON, type StoreEntityIngestionJson } from './ingestion-types';
-import { addAuthenticationCredentials, verifyIngestionAuthenticationContent, verifyIngestionUri } from './ingestion-common';
+import { addAuthenticationCredentials, runFeedTest, verifyIngestionAuthenticationContent, verifyIngestionUri } from './ingestion-common';
 import { createEntity, deleteElementById, patchAttribute, updateAttribute } from '../../database/middleware';
 import { connectorIdFromIngestId, registerConnectorForIngestion, unregisterConnectorForIngestion } from '../../domain/connector';
 import { publishUserAction } from '../../listener/UserActionListener';
@@ -35,7 +35,7 @@ import { queryJsonPath } from '../../utils/jsonPath.client';
 import type { StixObject } from '../../types/stix-2-1-common';
 import { getEntitiesMapFromCache } from '../../database/cache';
 import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_USER } from '../../schema/internalObject';
-import { encryptIngestionCredential, decryptIngestionCredential, FEED_REQUEST_TIMEOUT } from './ingestion-common';
+import { encryptIngestionCredential, decryptIngestionCredential, FEED_MAX_RESPONSE_SIZE, FEED_REQUEST_TIMEOUT } from './ingestion-common';
 import { extractContentFrom } from '../../utils/fileToContent';
 import { isSameUriDestination, isSensitiveParameterName, uriOrigin } from './ingestion-uri-credentials';
 import { isCompatibleVersionWithMinimal } from '../../utils/version';
@@ -182,6 +182,7 @@ export const executeJsonQuery = async (context: AuthContext, ingestion: BasicSto
     certificates,
     beforeRedirect: (redirectUrl) => verifyIngestionUri(redirectUrl),
     feature: 'JSON feed',
+    maxContentLength: FEED_MAX_RESPONSE_SIZE,
   };
   const httpClient = getHttpClient(httpClientOptions);
   // Prepare query params
@@ -567,7 +568,7 @@ export const ingestionJsonResetState = async (context: AuthContext, user: AuthUs
   return notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].EDIT_TOPIC, ingestion, user);
 };
 
-export const testJsonIngestionMapping = async (context: AuthContext, _user: AuthUser, input: IngestionJsonAddInput): Promise<JsonMapperTestResult> => {
+export const testJsonIngestionMapping = async (context: AuthContext, user: AuthUser, input: IngestionJsonAddInput): Promise<JsonMapperTestResult> => {
   verifyIngestionUri(input.uri);
   if (input.authentication_value) {
     verifyIngestionAuthenticationContent(input.authentication_type, input.authentication_value);
@@ -576,7 +577,7 @@ export const testJsonIngestionMapping = async (context: AuthContext, _user: Auth
     ...input,
     authentication_value: input.authentication_value ? await encryptIngestionCredential(input.authentication_value) : input.authentication_value,
   } as BasicStoreEntityIngestionJson;
-  const { objects, nextExecutionState } = await executeJsonQuery(context, inputToTest, { maxResults: 50 });
+  const { objects, nextExecutionState } = await runFeedTest(user, () => executeJsonQuery(context, inputToTest, { maxResults: 50 }));
   return {
     objects: JSON.stringify(objects, null, 2),
     nbRelationships: objects.filter((object: StixObject) => object.type === 'relationship').length,

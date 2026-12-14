@@ -6,10 +6,11 @@ const input = (key: string, value: unknown[]) => ({ key, value, operation: EditO
 
 describe('Date display utilities: checkDateDisplayInput', () => {
   it('should accept every supported date and time format', () => {
-    ['auto', 'iso'].forEach((format) => {
+    ['auto', 'iso', 'dmy_slash', 'dmy_dot', 'dmy_dash', 'mdy_slash'].forEach((format) => {
       expect(() => checkDateDisplayInput([input('date_format', [format])], 'date_format', 'time_format')).not.toThrow();
     });
-    ['auto', 'none', 'minutes', 'seconds'].forEach((format) => {
+    // "none" (date only) is no longer offered, and still accepted on save.
+    ['auto', 'none', 'minutes', 'seconds', 'minutes_12h', 'seconds_12h'].forEach((format) => {
       expect(() => checkDateDisplayInput([input('time_format', [format])], 'date_format', 'time_format')).not.toThrow();
     });
   });

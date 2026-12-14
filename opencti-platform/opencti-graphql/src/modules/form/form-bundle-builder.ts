@@ -4,11 +4,15 @@ import type { AdditionalEntity, FormSchemaDefinition } from './form-types';
 import type { StoreEntity, BasicStoreEntity } from '../../types/store';
 import type { StixRelation } from '../../types/stix-2-1-sro';
 import type { StixContainer } from '../../types/stix-2-1-sdo';
+import type { StixObject } from '../../types/stix-2-1-common';
 import { convertStoreToStix_2_1 } from '../../database/stix-2-1-converter';
 import { isStixDomainObjectContainer } from '../../schema/stixDomainObject';
 import { isStixCyberObservable } from '../../schema/stixCyberObservable';
 import { ENTITY_TYPE_INDICATOR } from '../indicator/indicator-types';
 import { isNotEmptyField } from '../../database/utils';
+import { ForbiddenAccess } from '../../config/errors';
+import { controlUserConfidenceAgainstElement } from '../../utils/confidence-level';
+import { RELATION_OBJECT } from '../../schema/stixRefRelationship';
 import { detectObservableType, refangValues } from '../../utils/observable';
 import { createStixPattern } from '../../python/pythonBridge';
 import { transformSpecialFields } from './form-fields-converter';
@@ -16,6 +20,9 @@ import { completeEntity } from './form-entity-builder';
 import { loadFormEntity } from './form-utils';
 import { buildMaterializeOptions, materializeEntityFromFields } from './form-entity-materializer';
 import { materializePendingRoots, type PendingUpload, withArtifactFileNotImported, withPendingExternalReferenceFiles } from './form-pending';
+
+// Tasks, notes and opinions belong to an entity through their own object_refs (a case lists the tasks that reference it)
+const SELF_ATTACHED_STIX_TYPES = ['task', 'note', 'opinion'];
 
 const toStix = (entity: StoreEntity) => withArtifactFileNotImported(withPendingExternalReferenceFiles(convertStoreToStix_2_1(entity), entity));
 
@@ -180,17 +187,30 @@ export const buildMainStixEntities = async (
   return entitySourceAdapters[mode]({ context, user, schema, values, mainEntityType, isBypass, uploads });
 };
 
+interface AdditionalEntitiesOptions {
+  // Required, so that a caller cannot skip the check on the existing tasks, notes and opinions to attach
+  canUpdateKnowledge: boolean;
+  isBypass?: boolean;
+  uploads?: PendingUpload[];
+}
+
+export interface AdditionalEntitiesResult {
+  additionalEntitiesMap: Record<string, string[]>;
+  // The existing tasks, notes and opinions picked in a lookup, to attach to the main entities
+  existingToAttach: StixObject[];
+}
+
 export const buildAdditionalEntities = async (
   context: AuthContext,
   user: AuthUser,
   schema: FormSchemaDefinition,
   values: Record<string, any>,
   bundle: any,
-  isBypass: boolean = false,
-  uploads: PendingUpload[] = [],
-): Promise<Record<string, string[]>> => {
+  { canUpdateKnowledge, isBypass = false, uploads = [] }: AdditionalEntitiesOptions,
+): Promise<AdditionalEntitiesResult> => {
   const additionalEntitiesMap: Record<string, string[]> = {};
-  if (!schema.additionalEntities) return additionalEntitiesMap;
+  const existingToAttach: StixObject[] = [];
+  if (!schema.additionalEntities) return { additionalEntitiesMap, existingToAttach };
 
   for (let index = 0; index < schema.additionalEntities.length; index += 1) {
     const additionalEntity: AdditionalEntity = schema.additionalEntities[index];
@@ -201,9 +221,22 @@ export const buildAdditionalEntities = async (
         const additionalEntities = await Promise.all(vals.map((id: string) => {
           return loadFormEntity(context, user, id, additionalEntityType);
         }));
-        // Existing entities are not added to the bundle: their id is enough for the relationships and the container
+        // Existing entities are not added to the bundle: their id is enough for the relationships and the container.
+        // Except the ones that reference their entity themselves, kept to be attached to the main entities.
         for (let index2 = 0; index2 < additionalEntities.length; index2 += 1) {
           const existingStixId = additionalEntities[index2].standard_id;
+          if (SELF_ATTACHED_STIX_TYPES.includes(existingStixId.split('--')[0])) {
+            const existingStix = toStix(additionalEntities[index2]);
+            // Attaching it updates its refs, which the import skips without a word when the applicant cannot: without
+            // Create / Update knowledge (isCreateOnlyFormImport), or below its confidence once it has refs (generateRefsInputsForUpsert)
+            if (!canUpdateKnowledge) {
+              throw ForbiddenAccess('You are not allowed to attach an existing task, note or opinion: it needs the right to update knowledge.', { id: existingStixId });
+            }
+            if (isNotEmptyField(additionalEntities[index2][RELATION_OBJECT])) {
+              controlUserConfidenceAgainstElement(user, additionalEntities[index2]);
+            }
+            existingToAttach.push(existingStix);
+          }
           if (additionalEntitiesMap[additionalEntity.id]) {
             additionalEntitiesMap[additionalEntity.id].push(existingStixId);
           } else {
@@ -323,7 +356,7 @@ export const buildAdditionalEntities = async (
     }
   }
 
-  return additionalEntitiesMap;
+  return { additionalEntitiesMap, existingToAttach };
 };
 
 export const buildRelationships = async (
@@ -401,21 +434,79 @@ export const buildRelationships = async (
   }
 };
 
+// The tasks, notes and opinions of the submission are attached to the main entities
+const attachToMainEntities = (
+  mainStixEntities: any[],
+  bundle: any,
+  additionalEntitiesMap: Record<string, string[]>,
+  existingToAttach: StixObject[],
+): void => {
+  const mainIds = mainStixEntities.map((entity) => entity.id);
+  if (mainIds.length === 0) return;
+  const additionalIds = new Set(Object.values(additionalEntitiesMap).flat());
+  const created = bundle.objects.filter((object: StixContainer) => additionalIds.has(object.id) && SELF_ATTACHED_STIX_TYPES.includes(object.type));
+  // An existing one is only sent to add the main entities to its refs, the upsert merges them with the ones it has
+  bundle.objects.push(...existingToAttach);
+  const attached: StixObject[] = [...created, ...existingToAttach];
+  attached.forEach((object) => {
+    object.object_refs = [...new Set([...(object.object_refs ?? []), ...mainIds])];
+  });
+};
+
+const stixRefsOf = (object: Record<string, any>): string[] => Object.entries(object).flatMap(([key, value]) => {
+  if (key.endsWith('_refs')) return value ?? [];
+  return key.endsWith('_ref') && value ? [value] : [];
+});
+
+// These ids and the bundle objects that reference one of them, directly or through other objects of the bundle
+const withReferencingIds = (ids: string[], objects: Record<string, any>[]): Set<string> => {
+  const referencedBy = new Map<string, string[]>();
+  objects.forEach((object) => stixRefsOf(object).forEach((ref) => {
+    const referencing = referencedBy.get(ref);
+    if (referencing) referencing.push(object.id);
+    else referencedBy.set(ref, [object.id]);
+  }));
+  const found = new Set(ids);
+  const queue = [...ids];
+  while (queue.length > 0) {
+    (referencedBy.get(queue.pop() as string) ?? []).forEach((id) => {
+      if (!found.has(id)) {
+        found.add(id);
+        queue.push(id);
+      }
+    });
+  }
+  return found;
+};
+
 export const wrapInContainerOrPush = (
   mainEntityType: string,
   mainStixEntities: any[],
   bundle: any,
   includeInContainer: boolean | undefined,
-  additionalEntitiesMap: Record<string, string[]> = {},
-  isExistingMain: boolean[] = [],
+  { additionalEntitiesMap = {}, isExistingMain = [], existingToAttach = [] }: {
+    additionalEntitiesMap?: Record<string, string[]>;
+    isExistingMain?: boolean[];
+    existingToAttach?: StixObject[];
+  } = {},
 ): void => {
+  attachToMainEntities(mainStixEntities, bundle, additionalEntitiesMap, existingToAttach);
   const isContainer = includeInContainer && isStixDomainObjectContainer(mainEntityType);
+  // Every main container holds the same objects: the submitted ones (existing additional entities are not in the bundle,
+  // the containers still reference them), except the main entities and the objects that reference one of them (the
+  // attached tasks, the relationships): a ref back would be a cycle, which the worker's splitter breaks by dropping a ref,
+  // and with it a relationship
+  const containedIds: string[] = [];
+  if (isContainer) {
+    const excluded = withReferencingIds(mainStixEntities.map((entity) => entity.id), bundle.objects);
+    const submittedIds = [...bundle.objects.map((n: BasicStoreEntity) => n.id), ...Object.values(additionalEntitiesMap).flat()];
+    containedIds.push(...new Set(submittedIds.filter((id) => !excluded.has(id))));
+  }
   for (let i = 0; i < mainStixEntities.length; i += 1) {
     const isExisting = isExistingMain[i] ?? false;
     if (isContainer) {
       const stixContainer = mainStixEntities[i] as StixContainer;
-      // Existing additional entities are not in the bundle, the container still references them
-      stixContainer.object_refs = [...new Set([...bundle.objects.map((n: BasicStoreEntity) => n.id), ...Object.values(additionalEntitiesMap).flat()])];
+      stixContainer.object_refs = [...containedIds] as StixContainer['object_refs'];
       // An existing container is only sent to add the submitted objects into it
       if (!isExisting || stixContainer.object_refs.length > 0) {
         bundle.objects.push(stixContainer);

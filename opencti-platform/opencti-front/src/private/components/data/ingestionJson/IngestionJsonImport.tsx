@@ -56,11 +56,13 @@ interface IngestionJsonImportProps {
   hideTrigger?: boolean;
   // Called when the prefilled creation drawer closes (creation or cancel).
   onClose?: () => void;
+  // Called with the id of the created feed.
+  onCreated?: (id: string) => void;
   // Called after feeds are imported from a configuration bundle.
   onBundleImported?: () => void;
 }
 
-const IngestionJsonImport: FunctionComponent<IngestionJsonImportProps> = ({ paginationOptions, hideTrigger, onClose, onBundleImported }) => {
+const IngestionJsonImport: FunctionComponent<IngestionJsonImportProps> = ({ paginationOptions, hideTrigger, onClose, onCreated, onBundleImported }) => {
   const inputFileRef = useRef<HTMLInputElement>(null);
   const canImportFromBundle = useConfigPresetPartialImportAccess();
   const [bundleImportOpen, setBundleImportOpen] = useState(false);
@@ -122,6 +124,7 @@ const IngestionJsonImport: FunctionComponent<IngestionJsonImportProps> = ({ pagi
       )}
       <IngestionJsonCreationContainer
         open={open}
+        onCreated={onCreated}
         handleClose={() => {
           setOpen(false);
           onClose?.();

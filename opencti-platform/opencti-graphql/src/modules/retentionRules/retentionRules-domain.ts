@@ -1,6 +1,6 @@
 import { deleteElementById, updateAttribute } from '../../database/middleware';
 import { topEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
-import { ENTITY_TYPE_RETENTION_RULE, type BasicStoreEntityRetentionRule } from './retentionRules-types';
+import { ENTITY_TYPE_RETENTION_RULE, type BasicStoreEntityRetentionRule, type StoreEntityRetentionRule } from './retentionRules-types';
 import { generateInternalId, generateStandardId } from '../../schema/identifier';
 import { elIndex, elPaginate } from '../../database/engine';
 import { INDEX_INTERNAL_OBJECTS, READ_INDEX_INTERNAL_OBJECTS, READ_INDEX_HISTORY, READ_STIX_INDICES } from '../../database/utils';
@@ -99,7 +99,7 @@ export const createRetentionRule = async (context: AuthContext, user: AuthUser, 
     message: `creates retention rule \`${retentionRule.name}\``,
     context_data: { id: retentionRuleId, entity_type: ENTITY_TYPE_RETENTION_RULE, input },
   });
-  return retentionRule;
+  return findById(context, user, retentionRuleId);
 };
 
 // Written by the retention manager only, through patchAttribute
@@ -110,14 +110,13 @@ export const retentionRuleEditField = async (context: AuthContext, user: AuthUse
   if (managerKeys.length > 0) {
     throw FunctionalError('Cannot update a field managed by the retention manager', { keys: managerKeys });
   }
-  const { element } = await updateAttribute(context, user, retentionRuleId, ENTITY_TYPE_RETENTION_RULE, input);
-  const retentionElement = element as unknown as BasicStoreEntityRetentionRule;
+  const { element } = await updateAttribute<StoreEntityRetentionRule>(context, user, retentionRuleId, ENTITY_TYPE_RETENTION_RULE, input);
   await publishUserAction({
     user,
     event_type: 'mutation',
     event_scope: 'update',
     event_access: 'administration',
-    message: `updates \`${input.map((i) => i.key).join(', ')}\` for retention rule \`${retentionElement.name}\``,
+    message: `updates \`${input.map((i) => i.key).join(', ')}\` for retention rule \`${element.name}\``,
     context_data: { id: retentionRuleId, entity_type: ENTITY_TYPE_RETENTION_RULE, input },
   });
   return element;

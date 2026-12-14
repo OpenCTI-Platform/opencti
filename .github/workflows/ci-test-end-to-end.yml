@@ -16,6 +16,7 @@ jobs:
   opencti-frontend-e2e-test:
     name: ${{ matrix.name }}
     runs-on: ubuntu-26.04
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
@@ -58,7 +59,10 @@ jobs:
             dev_features: '["ACCESS_RESTRICTION_CAN_USE"]'
             artifact_suffix: '-workflow-1'
           - name: "e2e workflow tests (2/3)"
-            grep_args: '--project="workflow e2e (2)" --max-failures=0'
+            # Also runs the workflows on standard entity types ('workflow entities e2e') and the
+            # request access workflow ('workflow request access e2e'): this job only carries
+            # threatAdvisoryOrgSharingRetry.spec.ts, the shortest workflow slice.
+            grep_args: '--project="workflow e2e (2)" --project="workflow entities e2e" --project="workflow request access e2e" --max-failures=0'
             dev_features: '["ACCESS_RESTRICTION_CAN_USE"]'
             artifact_suffix: '-workflow-2'
           - name: "e2e workflow tests (3/3)"
@@ -138,6 +142,7 @@ jobs:
             -e APP__SESSION_TIMEOUT=3600000 \
             -e APP__HEALTH_ACCESS_KEY=cihealthkey \
             -e APP__GRAPHQL__ARMOR_PROTECTION__DISABLED=false \
+            -e APP__GRAPHQL__CSRF_PREVENTION__ENABLED=true \
             -e "APP__ENTERPRISE_EDITION_LICENSE=${{ env.EE_LICENSE }}" \
             -e REDIS__HOSTNAME=redis \
             -e REDIS__NAMESPACE=e2e-start \
@@ -173,10 +178,13 @@ jobs:
 
       - name: e2e tests
         run: |
-          docker run --network runner-docker-network \
+          # Test the built front the platform image serves itself, not a Vite dev server: closer to
+          # production, and no on-demand transforms competing with the backend for the runner's CPU/RAM.
+          # Host network so the app is on localhost, a secure context (clipboard, crypto.subtle...).
+          docker run --network host \
             --name frontend-e2e-tests \
             -v ${{ github.workspace }}/frontend-e2e-test:/home/workspace \
-            -e BACK_END_URL=http://opencti-e2e-start:4100 \
+            -e E2E_FRONT_URL=http://localhost:4500 \
             -e E2E_TEST=true \
             -e NODE_OPTIONS=--max_old_space_size=8192 \
             node:22 \
@@ -226,6 +234,7 @@ jobs:
   e2e-tests:
     name: e2e tests
     runs-on: ubuntu-26.04
+    timeout-minutes: 5
     needs: opencti-frontend-e2e-test
     if: always()
     steps:

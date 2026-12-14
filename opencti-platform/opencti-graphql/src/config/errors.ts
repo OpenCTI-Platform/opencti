@@ -89,6 +89,11 @@ export const AUTH_ERRORS = [
   OTP_REQUIRED_ACTIVATION,
   FORBIDDEN_ACCESS,
 ];
+
+// The refusal of a client that is not, or no longer, authenticated.
+export const isAuthenticationError = (e: unknown): e is GraphQLError => {
+  return e instanceof GraphQLError && AUTH_ERRORS.includes(e.extensions?.code as string);
+};
 // endregion
 
 // region CATEGORY_TECHNICAL
@@ -129,6 +134,13 @@ export const UnknownError = (reason?: string, data?: any) => error(UNKNOWN_ERROR
   ...data,
 });
 
+// A WebSocket subscription that could not start: the message is fixed, the cause is never sent to the client.
+export const INTERNAL_SUBSCRIPTION_ERROR = 'INTERNAL_SUBSCRIPTION_ERROR';
+export const InternalSubscriptionError = () => error(INTERNAL_SUBSCRIPTION_ERROR, 'The subscription could not be started', {
+  http_status: 500,
+  genre: CATEGORY_TECHNICAL,
+});
+
 export const ACCESS_REQUIRED = 'ACCESS_REQUIRED';
 export const AccessRequiredError = (reason?: string, data?: any) => error(ACCESS_REQUIRED, reason || 'Access required', {
   http_status: 500,
@@ -157,6 +169,7 @@ export const TECHNICAL_ERRORS = [
   CONFIGURATION_ERROR,
   UNKNOWN_ERROR,
   UNSUPPORTED_ERROR,
+  INTERNAL_SUBSCRIPTION_ERROR,
 ];
 // endregion
 
@@ -168,6 +181,10 @@ export const FunctionalError = (reason?: string, data?: any) => error('FUNCTIONA
   genre: CATEGORY_BUSINESS,
   ...data,
 });
+
+export const isFunctionalError = (e: unknown): e is GraphQLError => {
+  return e instanceof GraphQLError && e.extensions?.code === FUNCTIONAL_ERROR;
+};
 
 export const ALREADY_DELETED_ERROR = 'ALREADY_DELETED_ERROR';
 export const AlreadyDeletedError = (data?: any) => error(ALREADY_DELETED_ERROR, 'Already deleted elements', {

@@ -134,7 +134,7 @@ const ResultRow: FunctionComponent<ResultRowProps> = ({ label, description, leve
         </div>
         {children && (
           <IconButton
-            aria-label={`${isOpen ? t_i18n('Collapse') : t_i18n('Expand')} ${label}`}
+            aria-label={isOpen ? t_i18n('Collapse {name}', { values: { name: label } }) : t_i18n('Expand {name}', { values: { name: label } })}
             aria-expanded={isOpen}
             aria-controls={contentId}
             onClick={() => setOpen((current) => !current)}
@@ -169,8 +169,8 @@ const ResultType: FunctionComponent<ResultTypeProps> = ({ counts, problems, hasR
   const { done, total } = countDone(counts);
   const notListed = () => {
     if (problems.length === 0) {
-      // The session keeps the first problems of the whole import: the ones of this type came later. Without a report (an interrupted
-      // import), the type still says why it is orange or red with nothing below it
+      // An import started before the problems were kept per type kept the first ones of the whole import only. Without a report (an
+      // interrupted import), the type still says why it is orange or red with nothing below it
       return hasReport ? t_i18n('The report lists the items to check.') : t_i18n('Only the first problems of the import are kept.');
     }
     return hasReport

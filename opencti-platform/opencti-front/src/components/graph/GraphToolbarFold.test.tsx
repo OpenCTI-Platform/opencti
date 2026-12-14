@@ -8,6 +8,9 @@ import GraphToolbar from './GraphToolbar';
 
 // The search field of the platform needs the assistant context; a plain field stands for it.
 vi.mock('../SearchInput', () => ({ default: () => <input aria-label="Search" /> }));
+// A user who can change knowledge: the lock has its own tests (GraphKnowledgeLock, GraphToolbar).
+vi.mock('./utils/useKnowledgeLocked', () => ({ default: () => false }));
+
 // A narrow graph: the row is 400 px wide and every fixed part of it 120 px.
 const row = vi.hoisted(() => ({ width: 400 }));
 vi.mock('../../utils/hooks/useResizeObserver', () => ({ default: () => ({ width: row.width, height: 54 }) }));

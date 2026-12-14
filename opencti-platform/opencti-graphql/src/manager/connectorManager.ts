@@ -48,7 +48,7 @@ export const closeOldWorks = async (context: AuthContext, connector: BasicStoreE
             const sourceScript = `ctx._source['status'] = "complete";
                 ctx._source['completed_time'] = params.completed_time;
                 ctx._source['completed_number'] = params.completed_number;`;
-            const touched = await buildEnrichmentCompletion(element);
+            const touched = await buildEnrichmentCompletion(context, element);
             await elUpdate(context, element._index, element.internal_id, {
               script: {
                 source: sourceScript + touched.source,

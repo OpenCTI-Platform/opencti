@@ -100,7 +100,15 @@ describe('repository manager contract helpers', () => {
       title: 'IPinfo',
       slug: 'ipinfo',
       logo: '/storage/view/catalog-logos/logo.png',
+      error_observability: null,
     });
+  });
+
+  it('should expose error_observability in the excerpt when the contract snapshot declares it', async () => {
+    const connector = connectorWithContract();
+    connector.manager_contract = { ...connector.manager_contract!, error_observability: true };
+    const excerpt = await computeManagerConnectorExcerpt(context, user, connector);
+    expect(excerpt?.error_observability).toBe(true);
   });
 
   it('should compute manager connector image from embedded contract snapshot', async () => {

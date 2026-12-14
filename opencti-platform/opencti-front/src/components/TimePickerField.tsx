@@ -8,6 +8,8 @@ import { PickerChangeHandlerContext, TimeView } from '@mui/x-date-pickers/models
 import { isAcceptedFromView, parse } from '../utils/Time';
 import TimePicker from './common/input/picker/BaseTimePicker';
 import { pickerTimeFormat } from '../utils/pickerFormats';
+import { displayClock } from '../utils/dateDisplay';
+import { useDateDisplay } from './i18n';
 
 type TimePickerFieldProps = FieldProps<string> & {
   onFocus?: (name: string) => void;
@@ -30,6 +32,7 @@ const TimePickerField = (props: TimePickerFieldProps) => {
     withSeconds = false,
   } = props;
   const intl = useIntl();
+  const dateDisplay = useDateDisplay();
   const [, meta] = useField(name);
   const parsedValue = typeof value === 'string' ? new Date(value) : value; // Convert string to Date (MUI v6)
   const internalOnAccept = React.useCallback(
@@ -70,7 +73,7 @@ const TimePickerField = (props: TimePickerFieldProps) => {
   } else if (withMinutes) {
     views.push('minutes');
   }
-  const inputFormat = pickerTimeFormat(intl.locale, withSeconds);
+  const inputFormat = pickerTimeFormat(intl.locale, withSeconds, dateDisplay);
   const hasError = !isNil(meta.error);
   return (
     <TimePicker
@@ -83,6 +86,7 @@ const TimePickerField = (props: TimePickerFieldProps) => {
       onChange={internalOnChange}
       views={views}
       format={inputFormat}
+      ampm={displayClock(dateDisplay)}
       slotProps={{
         textField: {
           ...textFieldProps,

@@ -189,6 +189,8 @@ type ManagerContractExcerpt {
   title: String!
   slug: String!
   logo: String!
+  # Null when the contract does not declare it
+  error_observability: Boolean
 }
 
 enum ConnectorPriorityGroup {

@@ -455,7 +455,12 @@ export const computeManagerConnectorExcerpt = async (_context: AuthContext, _use
     return null;
   }
   const managerContract = connectorEntity.manager_contract;
-  return { title: managerContract.title, slug: managerContract.slug, logo: managerContract.logo_uri ?? '' };
+  return {
+    title: managerContract.title,
+    slug: managerContract.slug,
+    logo: managerContract.logo_uri ?? '',
+    error_observability: managerContract.error_observability ?? null,
+  };
 };
 
 const COMPOSER_TOKEN_REDIS_EXPIRATION = conf.get('app:composer_token_expiration') ?? 604800;

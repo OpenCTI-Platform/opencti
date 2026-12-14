@@ -15,7 +15,8 @@ import React, { ChangeEvent, useState } from 'react';
 import { graphql, PreloadedQuery, usePreloadedQuery, useRefetchableFragment } from 'react-relay';
 import * as Yup from 'yup';
 import { availableLanguage } from '../../../components/AppIntlProvider';
-import { dateFormatOptions, timeFormatOptions } from '../../../utils/dateDisplay';
+import { dateDisplayFieldValue } from '../../../utils/dateDisplay';
+import DateDisplayFields from './DateDisplayFields';
 import Breadcrumbs from '../../../components/Breadcrumbs';
 import ItemBoolean from '../../../components/ItemBoolean';
 import Loader, { LoaderVariant } from '../../../components/Loader';
@@ -227,8 +228,9 @@ const SettingsComponent = ({ queryRef }: SettingsComponentProps) => {
     platform_email: settings.platform_email,
     platform_theme: settings.platform_theme?.id,
     platform_language: settings.platform_language,
-    platform_date_format: settings.platform_date_format,
-    platform_time_format: settings.platform_time_format,
+    // A stored "Date only" is no longer offered: the selects show it as "Default".
+    platform_date_format: dateDisplayFieldValue(settings.platform_date_format),
+    platform_time_format: dateDisplayFieldValue(settings.platform_time_format),
     platform_login_message: settings.platform_login_message,
     platform_banner_text: settings.platform_banner_text,
     platform_banner_level: settings.platform_banner_level,
@@ -589,30 +591,14 @@ const SettingsComponent = ({ queryRef }: SettingsComponentProps) => {
                     </SelectItem>
                     {availableLanguage.map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
                   </Field>
-                  <Field
-                    component={SelectFieldFds}
-                    name="platform_date_format"
-                    label={t_i18n('Date format in tables')}
-                    fullWidth
-                    containerstyle={fieldSpacingContainerStyle}
+                  <DateDisplayFields
+                    scope="platform"
+                    dateName="platform_date_format"
+                    timeName="platform_time_format"
                     onFocus={(name: string) => handleChangeFocus(name)}
-                    onChange={(name: string, value: string) => handleSubmitField(name, value)}
-                    helpertext={focusHelper('platform_date_format')}
-                  >
-                    {dateFormatOptions(t_i18n, 'platform').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
-                  </Field>
-                  <Field
-                    component={SelectFieldFds}
-                    name="platform_time_format"
-                    label={t_i18n('Time in tables')}
-                    fullWidth
-                    containerstyle={fieldSpacingContainerStyle}
-                    onFocus={(name: string) => handleChangeFocus(name)}
-                    onChange={(name: string, value: string) => handleSubmitField(name, value)}
-                    helpertext={focusHelper('platform_time_format')}
-                  >
-                    {timeFormatOptions(t_i18n, 'platform').map(({ value, label }) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
-                  </Field>
+                    onSubmitField={(name: string, value: string) => handleSubmitField(name, value)}
+                    focusHelper={focusHelper}
+                  />
                   <HiddenTypesField />
                   <div style={fieldSpacingContainerStyle}>
                     <SettingsInfoRow

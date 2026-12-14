@@ -207,6 +207,7 @@ const InvestigationAddStixCoreObjects = (props) => {
           filters={filters}
           paginationOptions={searchPaginationOptions}
           numberOfElements={numberOfElements}
+          checkboxExtension={true}
           iconExtension={true}
           parametersWithPadding={true}
           disableExport={true}

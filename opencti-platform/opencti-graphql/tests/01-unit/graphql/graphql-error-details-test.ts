@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { makeExecutableSchema } from '@graphql-tools/schema';
 import { execute as executeGraphql, type ExecutionArgs, type GraphQLError } from 'graphql';
-import { AuthenticationFailure, ClientAbortError, DatabaseError, EngineShardsError, FunctionalError, UnsupportedError } from '../../../src/config/errors';
+import { AuthenticationFailure, ClientAbortError, DatabaseError, EngineShardsError, ForbiddenAccess, FunctionalError, UnsupportedError } from '../../../src/config/errors';
 
 vi.mock('../../../src/graphql/schema', () => ({
   default: vi.fn(),
@@ -95,12 +95,13 @@ const subscriptionErrors = async (showErrorDetails: boolean | undefined, query: 
   const { protection } = createApolloServer(schema);
   const options = createSubscriptionServerOptions({ schema, protection, context: async () => ({ user: { id: 'user' } }) });
   const payload = { query };
-  const execArgs = await options.onSubscribe({} as never, 'id', payload);
+  const ctx = { extra: { socket: {}, request: {} } } as never;
+  const execArgs = await options.onSubscribe(ctx, 'id', payload);
   if (Array.isArray(execArgs)) {
-    return options.onError({} as never, 'id', payload, execArgs as GraphQLError[]);
+    return options.onError(ctx, 'id', payload, execArgs as GraphQLError[]);
   }
   const result = await executeGraphql(execArgs as ExecutionArgs);
-  return options.onNext({} as never, 'id', payload, execArgs as never, result).errors;
+  return options.onNext(ctx, 'id', payload, execArgs as never, result).errors;
 };
 
 describe('GraphQL error details', () => {
@@ -209,6 +210,40 @@ describe('GraphQL error details', () => {
       const errors = await subscriptionErrors(false, '{ unknownField }');
       expect(errors?.[0].message).toEqual('Cannot query field "unknownField" on type "Query".');
       expect(errors?.[0].extensions?.request_id).toEqual(expect.any(String));
+      expect(logError).not.toHaveBeenCalled();
+    });
+
+    it.each([false, undefined])('should send a subscribe that could not build its context without its cause, nor log it (show_error_details: %s)', async (showErrorDetails) => {
+      const { default: createApolloServer, createSubscriptionServerOptions } = await loadGraphql(showErrorDetails);
+      const { protection } = createApolloServer(schema);
+      const context = async () => {
+        throw new Error('Too many pending tasks in queue sess:secret-session-id');
+      };
+      const options = createSubscriptionServerOptions({ schema, protection, context });
+      const payload = { query: 'subscription { databaseFailure }' };
+      const ctx = { extra: { socket: {}, request: {} } } as never;
+      const result = await options.onSubscribe(ctx, 'id', payload);
+      const errors = options.onError(ctx, 'id', payload, result as GraphQLError[]);
+      expect(errors).toHaveLength(1);
+      expect(errors?.[0].extensions?.code).toEqual('INTERNAL_SUBSCRIPTION_ERROR');
+      expect(JSON.stringify(errors)).not.toContain('secret-session-id');
+      // Counted by the aggregated failure log instead
+      expect(logError).not.toHaveBeenCalled();
+    });
+
+    it('should answer the refusal of an unauthenticated client without logging it', async () => {
+      const { default: createApolloServer, createSubscriptionServerOptions } = await loadGraphql(false);
+      const { protection } = createApolloServer(schema);
+      const context = async () => {
+        throw ForbiddenAccess('User must be authenticated');
+      };
+      const options = createSubscriptionServerOptions({ schema, protection, context });
+      const payload = { query: 'subscription { databaseFailure }' };
+      const ctx = { extra: { socket: {}, request: {} } } as never;
+      const result = await options.onSubscribe(ctx, 'id', payload);
+      expect(Array.isArray(result)).toBe(true);
+      const errors = options.onError(ctx, 'id', payload, result as GraphQLError[]);
+      expect(errors).toMatchObject([{ message: 'User must be authenticated', extensions: { code: 'FORBIDDEN_ACCESS', request_id: expect.any(String) } }]);
       expect(logError).not.toHaveBeenCalled();
     });
 

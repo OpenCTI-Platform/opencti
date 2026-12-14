@@ -1,6 +1,6 @@
 import React, { FunctionComponent, ReactNode } from 'react';
 import { useTheme } from '@mui/material/styles';
-import { Text } from '@filigran/design-system';
+import { Paper, Text } from '@filigran/design-system';
 import type { Theme } from '../../../../../components/Theme';
 
 interface ConfigPresetImportBusyPanelProps {
@@ -12,19 +12,10 @@ interface ConfigPresetImportBusyPanelProps {
 const ConfigPresetImportBusyPanel: FunctionComponent<ConfigPresetImportBusyPanelProps> = ({ title, children }) => {
   const theme = useTheme<Theme>();
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        gap: theme.spacing(1.5),
-        padding: theme.spacing(2),
-        borderRadius: theme.borderRadius,
-        background: theme.palette.background.default,
-      }}
-    >
+    <Paper elevation={1} padding={16} style={{ display: 'flex', flexDirection: 'column', gap: theme.spacing(1.5) }}>
       <Text variant="title-sm">{title}</Text>
       {children}
-    </div>
+    </Paper>
   );
 };
 

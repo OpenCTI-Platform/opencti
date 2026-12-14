@@ -51,12 +51,14 @@ const SelectEntities = ({ nodes }: { nodes: (typeof malware)[] }) => {
   return null;
 };
 
-const renderTools = (readOnly?: boolean) => testRender(
+// By default an editor of the investigation who can also update knowledge.
+const renderTools = (readOnly?: boolean, capabilities = ['INVESTIGATION_INUPDATE', 'KNOWLEDGE_KNUPDATE']) => testRender(
   <GraphProvider objects={[emotet]} context="investigation" readOnly={readOnly}>
     <SelectEntities nodes={[malware]} />
     <GraphToolbarExpandTools onInvestigationExpand={vi.fn()} onInvestigationRollback={vi.fn()} />
     <GraphToolbarContentTools entity={{ id: 'investigation-1' }} onRemove={vi.fn()} onAddRelation={vi.fn()} />
   </GraphProvider>,
+  { userContext: createMockUserContext({ me: { id: 'user-1', capabilities: capabilities.map((name) => ({ name })) } }) },
 );
 
 describe('Investigation tools of the graph toolbar', () => {
@@ -88,6 +90,18 @@ describe('Investigation tools of the graph toolbar', () => {
     expect(mocks.addEntities).toHaveBeenCalled();
   });
 
+  it('keeps the workspace tools but not the knowledge creation for an editor of the investigation who cannot update knowledge', () => {
+    sessionStorage.setItem('investigation-state-', JSON.stringify([{ type: 'expand', dateTime: 0, objectsIds: ['malware'] }]));
+    renderTools(false, ['INVESTIGATION_INUPDATE']);
+
+    ['Expand the selected entities', 'Restore the state of the graphic before the last expansion', 'Remove selected items'].forEach((name) => {
+      expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    });
+    ['Create a relationship', 'Create a sighting', 'Create a nested relationship'].forEach((name) => {
+      expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
+    });
+  });
+
   describe('edit the selected item', () => {
     const query = {} as GraphQLTaggedNode;
     const EDIT = 'Edit the selected item';
@@ -104,7 +118,8 @@ describe('Investigation tools of the graph toolbar', () => {
     it('is hidden from an editor of the investigation who cannot update knowledge', () => {
       renderAs(['INVESTIGATION_INUPDATE'], false);
 
-      expect(screen.getByRole('button', { name: 'Create a relationship' })).toBeInTheDocument();
+      // Creating a relationship changes knowledge too.
+      expect(screen.queryByRole('button', { name: 'Create a relationship' })).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: EDIT })).not.toBeInTheDocument();
     });
 

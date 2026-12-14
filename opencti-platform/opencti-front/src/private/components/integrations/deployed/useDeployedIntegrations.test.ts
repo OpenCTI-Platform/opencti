@@ -95,6 +95,16 @@ describe('useDeployedIntegrations', () => {
       expect(item.connector?.active).toBe(true);
     });
 
+    it('takes the error observability of a connector from its contract, null without one', () => {
+      const { result } = renderIntegrations({
+        connectors: [
+          makeConnector({ id: 'with-key', manager_contract_excerpt: { slug: 'a', title: 'A', error_observability: false } }),
+          makeConnector({ id: 'without-contract' }),
+        ],
+      });
+      expect(result.current.map((item) => item.errorObservability)).toEqual([false, null]);
+    });
+
     it('prefers the connector title over its technical name', () => {
       const { result } = renderIntegrations({
         connectors: [makeConnector({ title: 'Nice title' })],

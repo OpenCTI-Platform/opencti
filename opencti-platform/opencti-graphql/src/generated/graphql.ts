@@ -52,7 +52,7 @@ import type { BasicStoreEntityAuthenticationProvider } from '../modules/authenti
 import type { BasicStoreEntityCustomView } from '../modules/customView/customView-types';
 import type { BasicStoreEntityTaxiiCollection } from '../modules/dataSharing/taxiiCollection-types';
 import type { BasicStoreEntityStreamCollection } from '../modules/dataSharing/streamCollection-types';
-import type { BasicStoreEntityRetentionRule } from '../modules/retentionRules/retentionRules-types';
+import type { BasicStoreEntityRetentionRule, RetentionRuleEditMutationsParent } from '../modules/retentionRules/retentionRules-types';
 import type { BasicStoreEntityVulnerability } from '../modules/vulnerability/vulnerability-types';
 import type { BasicStoreEntityUser, StoreUserSession, BasicStoreMember } from '../modules/user/user-types';
 import type { ConfigPresetImportItemResult, ConfigPresetImportGraphqlSession } from '../modules/configPreset/import/configPreset-import-session';
@@ -1805,6 +1805,7 @@ export enum BackgroundTaskActionType {
   AddGroups = 'ADD_GROUPS',
   AddOrganizations = 'ADD_ORGANIZATIONS',
   AddRelatedCoveredEntities = 'ADD_RELATED_COVERED_ENTITIES',
+  ChangeType = 'CHANGE_TYPE',
   CompleteDelete = 'COMPLETE_DELETE',
   Delete = 'DELETE',
   Enrichment = 'ENRICHMENT',
@@ -4830,6 +4831,7 @@ export type ConfigPresetImportSession = {
   status: ConfigPresetImportSessionStatus;
   total: Scalars['Int']['output'];
   type_counts: Array<ConfigPresetImportTypeCounts>;
+  type_totals?: Maybe<Array<ConfigPresetImportTypeTotal>>;
 };
 
 export enum ConfigPresetImportSessionEvent {
@@ -4884,6 +4886,12 @@ export type ConfigPresetImportTypeCounts = {
   type_index: Scalars['Int']['output'];
   type_label: Scalars['String']['output'];
   unchanged: Scalars['Int']['output'];
+};
+
+export type ConfigPresetImportTypeTotal = {
+  __typename?: 'ConfigPresetImportTypeTotal';
+  total: Scalars['Int']['output'];
+  type: Scalars['String']['output'];
 };
 
 export type ConfigPresetItemCredentialsInput = {
@@ -7745,7 +7753,11 @@ export enum DataSourcesOrdering {
 
 export enum DateFormat {
   Auto = 'auto',
-  Iso = 'iso'
+  DmyDash = 'dmy_dash',
+  DmyDot = 'dmy_dot',
+  DmySlash = 'dmy_slash',
+  Iso = 'iso',
+  MdySlash = 'mdy_slash'
 }
 
 export type DecayChartData = {
@@ -16417,7 +16429,9 @@ export type Log = {
 
 
 export type LogContext_DataArgs = {
+  date_format?: InputMaybe<DateFormat>;
   locale?: InputMaybe<Scalars['String']['input']>;
+  time_format?: InputMaybe<TimeFormat>;
   tz?: InputMaybe<Scalars['String']['input']>;
   unit_system?: InputMaybe<Scalars['String']['input']>;
 };
@@ -17360,6 +17374,7 @@ export type ManagerContractConfiguration = {
 
 export type ManagerContractExcerpt = {
   __typename?: 'ManagerContractExcerpt';
+  error_observability?: Maybe<Scalars['Boolean']['output']>;
   logo: Scalars['String']['output'];
   slug: Scalars['String']['output'];
   title: Scalars['String']['output'];
@@ -34268,7 +34283,7 @@ export type StixDomainObjectEdge = {
 
 export type StixDomainObjectEditMutations = {
   __typename?: 'StixDomainObjectEditMutations';
-  changeType?: Maybe<StixDomainObject>;
+  changeType?: Maybe<ListTask>;
   contextClean?: Maybe<StixDomainObject>;
   contextPatch?: Maybe<StixDomainObject>;
   delete?: Maybe<Scalars['ID']['output']>;
@@ -37655,8 +37670,10 @@ export enum ThreatActorsOrdering {
 export enum TimeFormat {
   Auto = 'auto',
   Minutes = 'minutes',
+  Minutes_12h = 'minutes_12h',
   None = 'none',
-  Seconds = 'seconds'
+  Seconds = 'seconds',
+  Seconds_12h = 'seconds_12h'
 }
 
 export type TimeSeries = {
@@ -42308,6 +42325,7 @@ export type ResolversTypes = ResolversObject<{
   ConfigPresetImportSessionStatus: ConfigPresetImportSessionStatus;
   ConfigPresetImportType: ResolverTypeWrapper<ConfigPresetImportType>;
   ConfigPresetImportTypeCounts: ResolverTypeWrapper<ConfigPresetImportTypeCounts>;
+  ConfigPresetImportTypeTotal: ResolverTypeWrapper<ConfigPresetImportTypeTotal>;
   ConfigPresetItemCredentialsInput: ConfigPresetItemCredentialsInput;
   ConfigPresetItemMode: ResolverTypeWrapper<ConfigPresetItemMode>;
   ConfigPresetItemModeInput: ConfigPresetItemModeInput;
@@ -43033,7 +43051,7 @@ export type ResolversTypes = ResolversObject<{
   RetentionRuleAddInput: RetentionRuleAddInput;
   RetentionRuleConnection: ResolverTypeWrapper<Omit<RetentionRuleConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversTypes['RetentionRuleEdge']>>> }>;
   RetentionRuleEdge: ResolverTypeWrapper<Omit<RetentionRuleEdge, 'node'> & { node: ResolversTypes['RetentionRule'] }>;
-  RetentionRuleEditMutations: ResolverTypeWrapper<Omit<RetentionRuleEditMutations, 'fieldPatch'> & { fieldPatch?: Maybe<ResolversTypes['RetentionRule']> }>;
+  RetentionRuleEditMutations: ResolverTypeWrapper<RetentionRuleEditMutationsParent>;
   RetentionRuleOrdering: RetentionRuleOrdering;
   RetentionRuleScope: RetentionRuleScope;
   RetentionUnit: RetentionUnit;
@@ -43148,7 +43166,7 @@ export type ResolversTypes = ResolversObject<{
   StixDomainObjectAddInput: StixDomainObjectAddInput;
   StixDomainObjectConnection: ResolverTypeWrapper<Omit<StixDomainObjectConnection, 'edges'> & { edges: Array<ResolversTypes['StixDomainObjectEdge']> }>;
   StixDomainObjectEdge: ResolverTypeWrapper<Omit<StixDomainObjectEdge, 'node'> & { node: ResolversTypes['StixDomainObject'] }>;
-  StixDomainObjectEditMutations: ResolverTypeWrapper<Omit<StixDomainObjectEditMutations, 'changeType' | 'contextClean' | 'contextPatch' | 'editAuthorizedMembers' | 'exportAsk' | 'fieldPatch' | 'importPush' | 'importPushRef' | 'relationAdd' | 'relationDelete' | 'relationsAdd' | 'stixDomainObjectFileEdit'> & { changeType?: Maybe<ResolversTypes['StixDomainObject']>, contextClean?: Maybe<ResolversTypes['StixDomainObject']>, contextPatch?: Maybe<ResolversTypes['StixDomainObject']>, editAuthorizedMembers?: Maybe<ResolversTypes['StixDomainObject']>, exportAsk?: Maybe<Array<ResolversTypes['File']>>, fieldPatch?: Maybe<ResolversTypes['StixDomainObject']>, importPush?: Maybe<ResolversTypes['File']>, importPushRef?: Maybe<ResolversTypes['File']>, relationAdd?: Maybe<ResolversTypes['StixRefRelationship']>, relationDelete?: Maybe<ResolversTypes['StixDomainObject']>, relationsAdd?: Maybe<ResolversTypes['StixDomainObject']>, stixDomainObjectFileEdit?: Maybe<ResolversTypes['StixDomainObject']> }>;
+  StixDomainObjectEditMutations: ResolverTypeWrapper<Omit<StixDomainObjectEditMutations, 'changeType' | 'contextClean' | 'contextPatch' | 'editAuthorizedMembers' | 'exportAsk' | 'fieldPatch' | 'importPush' | 'importPushRef' | 'relationAdd' | 'relationDelete' | 'relationsAdd' | 'stixDomainObjectFileEdit'> & { changeType?: Maybe<ResolversTypes['ListTask']>, contextClean?: Maybe<ResolversTypes['StixDomainObject']>, contextPatch?: Maybe<ResolversTypes['StixDomainObject']>, editAuthorizedMembers?: Maybe<ResolversTypes['StixDomainObject']>, exportAsk?: Maybe<Array<ResolversTypes['File']>>, fieldPatch?: Maybe<ResolversTypes['StixDomainObject']>, importPush?: Maybe<ResolversTypes['File']>, importPushRef?: Maybe<ResolversTypes['File']>, relationAdd?: Maybe<ResolversTypes['StixRefRelationship']>, relationDelete?: Maybe<ResolversTypes['StixDomainObject']>, relationsAdd?: Maybe<ResolversTypes['StixDomainObject']>, stixDomainObjectFileEdit?: Maybe<ResolversTypes['StixDomainObject']> }>;
   StixDomainObjectFileEditInput: StixDomainObjectFileEditInput;
   StixDomainObjectsOrdering: StixDomainObjectsOrdering;
   StixEditMutations: ResolverTypeWrapper<Omit<StixEditMutations, 'merge'> & { merge?: Maybe<ResolversTypes['StixObject']> }>;
@@ -43570,6 +43588,7 @@ export type ResolversParentTypes = ResolversObject<{
   ConfigPresetImportSessionSelection: ConfigPresetImportSessionSelection;
   ConfigPresetImportType: ConfigPresetImportType;
   ConfigPresetImportTypeCounts: ConfigPresetImportTypeCounts;
+  ConfigPresetImportTypeTotal: ConfigPresetImportTypeTotal;
   ConfigPresetItemCredentialsInput: ConfigPresetItemCredentialsInput;
   ConfigPresetItemMode: ConfigPresetItemMode;
   ConfigPresetItemModeInput: ConfigPresetItemModeInput;
@@ -44192,7 +44211,7 @@ export type ResolversParentTypes = ResolversObject<{
   RetentionRuleAddInput: RetentionRuleAddInput;
   RetentionRuleConnection: Omit<RetentionRuleConnection, 'edges'> & { edges?: Maybe<Array<Maybe<ResolversParentTypes['RetentionRuleEdge']>>> };
   RetentionRuleEdge: Omit<RetentionRuleEdge, 'node'> & { node: ResolversParentTypes['RetentionRule'] };
-  RetentionRuleEditMutations: Omit<RetentionRuleEditMutations, 'fieldPatch'> & { fieldPatch?: Maybe<ResolversParentTypes['RetentionRule']> };
+  RetentionRuleEditMutations: RetentionRuleEditMutationsParent;
   RfiRequestAccessConfiguration: Omit<RfiRequestAccessConfiguration, 'configuration'> & { configuration?: Maybe<ResolversParentTypes['RequestAccessConfiguration']> };
   Role: BasicStoreEntity;
   RoleAddInput: RoleAddInput;
@@ -44285,7 +44304,7 @@ export type ResolversParentTypes = ResolversObject<{
   StixDomainObjectAddInput: StixDomainObjectAddInput;
   StixDomainObjectConnection: Omit<StixDomainObjectConnection, 'edges'> & { edges: Array<ResolversParentTypes['StixDomainObjectEdge']> };
   StixDomainObjectEdge: Omit<StixDomainObjectEdge, 'node'> & { node: ResolversParentTypes['StixDomainObject'] };
-  StixDomainObjectEditMutations: Omit<StixDomainObjectEditMutations, 'changeType' | 'contextClean' | 'contextPatch' | 'editAuthorizedMembers' | 'exportAsk' | 'fieldPatch' | 'importPush' | 'importPushRef' | 'relationAdd' | 'relationDelete' | 'relationsAdd' | 'stixDomainObjectFileEdit'> & { changeType?: Maybe<ResolversParentTypes['StixDomainObject']>, contextClean?: Maybe<ResolversParentTypes['StixDomainObject']>, contextPatch?: Maybe<ResolversParentTypes['StixDomainObject']>, editAuthorizedMembers?: Maybe<ResolversParentTypes['StixDomainObject']>, exportAsk?: Maybe<Array<ResolversParentTypes['File']>>, fieldPatch?: Maybe<ResolversParentTypes['StixDomainObject']>, importPush?: Maybe<ResolversParentTypes['File']>, importPushRef?: Maybe<ResolversParentTypes['File']>, relationAdd?: Maybe<ResolversParentTypes['StixRefRelationship']>, relationDelete?: Maybe<ResolversParentTypes['StixDomainObject']>, relationsAdd?: Maybe<ResolversParentTypes['StixDomainObject']>, stixDomainObjectFileEdit?: Maybe<ResolversParentTypes['StixDomainObject']> };
+  StixDomainObjectEditMutations: Omit<StixDomainObjectEditMutations, 'changeType' | 'contextClean' | 'contextPatch' | 'editAuthorizedMembers' | 'exportAsk' | 'fieldPatch' | 'importPush' | 'importPushRef' | 'relationAdd' | 'relationDelete' | 'relationsAdd' | 'stixDomainObjectFileEdit'> & { changeType?: Maybe<ResolversParentTypes['ListTask']>, contextClean?: Maybe<ResolversParentTypes['StixDomainObject']>, contextPatch?: Maybe<ResolversParentTypes['StixDomainObject']>, editAuthorizedMembers?: Maybe<ResolversParentTypes['StixDomainObject']>, exportAsk?: Maybe<Array<ResolversParentTypes['File']>>, fieldPatch?: Maybe<ResolversParentTypes['StixDomainObject']>, importPush?: Maybe<ResolversParentTypes['File']>, importPushRef?: Maybe<ResolversParentTypes['File']>, relationAdd?: Maybe<ResolversParentTypes['StixRefRelationship']>, relationDelete?: Maybe<ResolversParentTypes['StixDomainObject']>, relationsAdd?: Maybe<ResolversParentTypes['StixDomainObject']>, stixDomainObjectFileEdit?: Maybe<ResolversParentTypes['StixDomainObject']> };
   StixDomainObjectFileEditInput: StixDomainObjectFileEditInput;
   StixEditMutations: Omit<StixEditMutations, 'merge'> & { merge?: Maybe<ResolversParentTypes['StixObject']> };
   StixFile: Omit<StixFile, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'obsContent' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversParentTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversParentTypes['Connector']>>>, containers?: Maybe<ResolversParentTypes['ContainerConnection']>, createdBy?: Maybe<ResolversParentTypes['Identity']>, createdIndicator?: Maybe<ResolversParentTypes['Indicator']>, creators?: Maybe<Array<ResolversParentTypes['Creator']>>, editContext?: Maybe<Array<ResolversParentTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversParentTypes['FileConnection']>, externalReferences?: Maybe<ResolversParentTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversParentTypes['GroupingConnection']>, importFiles?: Maybe<ResolversParentTypes['FileConnection']>, indicators?: Maybe<ResolversParentTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversParentTypes['Work']>>>, notes?: Maybe<ResolversParentTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversParentTypes['Label']>>, objectMarking?: Maybe<Array<ResolversParentTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversParentTypes['Organization']>>, obsContent?: Maybe<ResolversParentTypes['Artifact']>, observedData?: Maybe<ResolversParentTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversParentTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversParentTypes['FileConnection']>, reports?: Maybe<ResolversParentTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversParentTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversParentTypes['Inference']>>> };
@@ -44502,6 +44521,10 @@ export type ResolversParentTypes = ResolversObject<{
   XtmCounterpartFact: XtmCounterpartFact;
   XtmCounterpartResult: XtmCounterpartResult;
 }>;
+
+export type AllowExpiredPasswordDirectiveArgs = { };
+
+export type AllowExpiredPasswordDirectiveResolver<Result, Parent, ContextType = any, Args = AllowExpiredPasswordDirectiveArgs> = DirectiveResolverFn<Result, Parent, ContextType, Args>;
 
 export type AllowUnlicensedLtsDirectiveArgs = { };
 
@@ -46164,6 +46187,7 @@ export type ConfigPresetImportSessionResolvers<ContextType = any, ParentType ext
   status?: Resolver<ResolversTypes['ConfigPresetImportSessionStatus'], ParentType, ContextType>;
   total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   type_counts?: Resolver<Array<ResolversTypes['ConfigPresetImportTypeCounts']>, ParentType, ContextType>;
+  type_totals?: Resolver<Maybe<Array<ResolversTypes['ConfigPresetImportTypeTotal']>>, ParentType, ContextType>;
 }>;
 
 export type ConfigPresetImportSessionSelectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportSessionSelection'] = ResolversParentTypes['ConfigPresetImportSessionSelection']> = ResolversObject<{
@@ -46196,6 +46220,11 @@ export type ConfigPresetImportTypeCountsResolvers<ContextType = any, ParentType 
   type_index?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
   type_label?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   unchanged?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type ConfigPresetImportTypeTotalResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetImportTypeTotal'] = ResolversParentTypes['ConfigPresetImportTypeTotal']> = ResolversObject<{
+  total?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
 }>;
 
 export type ConfigPresetItemModeResolvers<ContextType = any, ParentType extends ResolversParentTypes['ConfigPresetItemMode'] = ResolversParentTypes['ConfigPresetItemMode']> = ResolversObject<{
@@ -50561,6 +50590,7 @@ export type ManagerContractConfigurationResolvers<ContextType = any, ParentType 
 }>;
 
 export type ManagerContractExcerptResolvers<ContextType = any, ParentType extends ResolversParentTypes['ManagerContractExcerpt'] = ResolversParentTypes['ManagerContractExcerpt']> = ResolversObject<{
+  error_observability?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType>;
   logo?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   slug?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   title?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
@@ -54815,7 +54845,7 @@ export type StixDomainObjectEdgeResolvers<ContextType = any, ParentType extends 
 }>;
 
 export type StixDomainObjectEditMutationsResolvers<ContextType = any, ParentType extends ResolversParentTypes['StixDomainObjectEditMutations'] = ResolversParentTypes['StixDomainObjectEditMutations']> = ResolversObject<{
-  changeType?: Resolver<Maybe<ResolversTypes['StixDomainObject']>, ParentType, ContextType, RequireFields<StixDomainObjectEditMutationsChangeTypeArgs, 'newType'>>;
+  changeType?: Resolver<Maybe<ResolversTypes['ListTask']>, ParentType, ContextType, RequireFields<StixDomainObjectEditMutationsChangeTypeArgs, 'newType'>>;
   contextClean?: Resolver<Maybe<ResolversTypes['StixDomainObject']>, ParentType, ContextType>;
   contextPatch?: Resolver<Maybe<ResolversTypes['StixDomainObject']>, ParentType, ContextType, Partial<StixDomainObjectEditMutationsContextPatchArgs>>;
   delete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType>;
@@ -57441,6 +57471,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   ConfigPresetImportSessionSelection?: ConfigPresetImportSessionSelectionResolvers<ContextType>;
   ConfigPresetImportType?: ConfigPresetImportTypeResolvers<ContextType>;
   ConfigPresetImportTypeCounts?: ConfigPresetImportTypeCountsResolvers<ContextType>;
+  ConfigPresetImportTypeTotal?: ConfigPresetImportTypeTotalResolvers<ContextType>;
   ConfigPresetItemMode?: ConfigPresetItemModeResolvers<ContextType>;
   ConfigPresetItemReference?: ConfigPresetItemReferenceResolvers<ContextType>;
   ConfigPresetPartialImportOutput?: ConfigPresetPartialImportOutputResolvers<ContextType>;
@@ -58127,6 +58158,7 @@ export type Resolvers<ContextType = any> = ResolversObject<{
 }>;
 
 export type DirectiveResolvers<ContextType = any> = ResolversObject<{
+  allowExpiredPassword?: AllowExpiredPasswordDirectiveResolver<any, any, ContextType>;
   allowUnlicensedLTS?: AllowUnlicensedLtsDirectiveResolver<any, any, ContextType>;
   allowUnprotectedOTP?: AllowUnprotectedOtpDirectiveResolver<any, any, ContextType>;
   auth?: AuthDirectiveResolver<any, any, ContextType>;

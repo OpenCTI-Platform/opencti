@@ -12,6 +12,7 @@ import conf, {
   ENABLED_METRICS,
   ENABLED_TRACING,
   GRAPHQL_ARMOR_DISABLED,
+  GRAPHQL_CSRF_PREVENTION_ENABLED,
   GRAPHQL_SECURE_BY_DEFAULT,
   logApp,
   PLAYGROUND_ENABLED,
@@ -25,8 +26,10 @@ import {
   CLIENT_INPUT_ERRORS,
   DRAFT_LOCKED_ERROR,
   FUNCTIONAL_ERRORS,
+  isMutedError,
   LTS_REQUIRED_ACTIVATION,
   muteError,
+  PasswordChangeRequired,
   RESOURCE_NOT_FOUND_ERROR,
   ResourceNotFoundError,
   WORK_NOT_ALIVE_ERROR,
@@ -37,6 +40,8 @@ import telemetryPlugin from './telemetryPlugin';
 import tracingPlugin from './tracingPlugin';
 import httpResponsePlugin from './httpResponsePlugin';
 import { pushAll } from '../utils/arrayUtil';
+import { boundOperationName, toSubscriptionError, wsFailureLog } from './subscriptionFailures';
+import { trackSubscriptionSocket } from './subscriptionSockets';
 
 // graphql-js appends suggestions to validation and input errors: fields, arguments, types, enum values...
 // Removing them prevents the enumeration of the schema when introspection is disabled.
@@ -185,12 +190,15 @@ export const hideGraphqlErrorDetails = (formattedError, error) => {
 
 // graphql-ws validates the operation before building its context: authenticate, parse and validate in onSubscribe instead.
 // The context function is the one of the HTTP server, it throws when the user is not authenticated.
+// That refusal is answered to the client like any other error: thrown, graphql-ws would log it as an internal error
+// and close the socket. Any other failure of the context stays an internal error.
 export const createSubscriptionServerOptions = ({ schema, protection, context }) => {
   const { validationRules, parseOptions, formatGraphqlErrorMessage, hideErrorDetails } = protection;
   const formatError = (error, requestId) => {
     const formattedError = { ...error.toJSON(), message: formatGraphqlErrorMessage(error.message) };
     const isClientError = isClientGraphqlError(formattedError, error);
-    if (!isClientError) {
+    // A muted error is already accounted for: a failed subscribe is counted by wsFailureLog
+    if (!isClientError && !isMutedError(error)) {
       // No Apollo logger plugin over WebSocket: the error is logged here, with the id given to the client.
       logApp.error('[GRAPHQL] WebSocket operation error', { cause: error, request_id: requestId });
     }
@@ -201,33 +209,70 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
     const requestId = resolveRequestId(undefined);
     return errors.map((error) => formatError(error, requestId));
   };
+  // Execution arguments of a subscribe message, or the errors to send for this subscription only
+  const buildExecutionArgs = async (ctx, payload) => {
+    let contextValue;
+    try {
+      contextValue = await context(ctx);
+    } catch (error) {
+      // Thrown, it would close the socket and every other subscription of it, with a stack printed per failure
+      const clientError = toSubscriptionError(error);
+      wsFailureLog.record(payload.operationName, clientError.extensions.code, ctx.extra.request);
+      return [clientError];
+    }
+    // The subscription fields resolve with `subscribe`, which the auth directive does not wrap
+    if (contextValue.password_change_required) {
+      return [PasswordChangeRequired()];
+    }
+    let document;
+    try {
+      document = parse(payload.query, parseOptions);
+    } catch (error) {
+      return [error];
+    }
+    const validationErrors = validate(schema, document, [...specifiedRules, ...validationRules]);
+    if (validationErrors.length > 0) {
+      return validationErrors;
+    }
+    try {
+      checkIntrospection(document, contextValue.user);
+    } catch (error) {
+      return [error];
+    }
+    const operation = getOperationAST(document, payload.operationName);
+    // Rejected here, before the subscription is counted: when the client completed the subscription meanwhile,
+    // graphql-ws rejects it without calling onComplete nor onError, so it would never be released.
+    if (!operation) {
+      return [muteError(BadUserInputError('Unable to identify operation'))];
+    }
+    // Queries and mutations over WebSocket bypass the HTTP rate limiter and the input constraints, the UI only subscribes
+    if (GRAPHQL_SECURE_BY_DEFAULT && operation.operation !== 'subscription') {
+      return [muteError(BadUserInputError('Only subscriptions are allowed over WebSocket'))];
+    }
+    logApp.debug('[GRAPHQL] WebSocket subscribe', { operation: boundOperationName(operation.name?.value ?? payload.operationName) });
+    return { schema, document, operationName: payload.operationName, variableValues: payload.variables, contextValue };
+  };
   return {
     schema,
-    onSubscribe: async (ctx, _id, payload) => {
-      const contextValue = await context(ctx);
-      let document;
+    onSubscribe: async (ctx, id, payload) => {
+      const subscriptionSocket = trackSubscriptionSocket(ctx.extra.socket);
+      subscriptionSocket.startSubscribe();
       try {
-        document = parse(payload.query, parseOptions);
-      } catch (error) {
-        return [error];
+        const execArgsOrErrors = await buildExecutionArgs(ctx, payload);
+        if (!Array.isArray(execArgsOrErrors)) {
+          subscriptionSocket.activate(id);
+        }
+        return execArgsOrErrors;
+      } finally {
+        subscriptionSocket.endSubscribe();
       }
-      const validationErrors = validate(schema, document, [...specifiedRules, ...validationRules]);
-      if (validationErrors.length > 0) {
-        return validationErrors;
-      }
-      try {
-        checkIntrospection(document, contextValue.user);
-      } catch (error) {
-        return [error];
-      }
-      // Queries and mutations over WebSocket bypass the HTTP rate limiter and the input constraints, the UI only subscribes
-      const operation = getOperationAST(document, payload.operationName);
-      if (GRAPHQL_SECURE_BY_DEFAULT && operation && operation.operation !== 'subscription') {
-        return [muteError(BadUserInputError('Only subscriptions are allowed over WebSocket'))];
-      }
-      return { schema, document, operationName: payload.operationName, variableValues: payload.variables, contextValue };
     },
-    onError: (_ctx, _id, _payload, errors) => formatErrors(errors),
+    // Both can run for the same subscription, releasing an unknown id does nothing
+    onComplete: (ctx, id) => trackSubscriptionSocket(ctx.extra.socket).release(id),
+    onError: (ctx, id, _payload, errors) => {
+      trackSubscriptionSocket(ctx.extra.socket).release(id);
+      return formatErrors(errors);
+    },
     onNext: (_ctx, _id, _payload, _args, result) => (result.errors ? { ...result, errors: formatErrors(result.errors) } : result),
     // Outside production, graphql-ws closes the socket with the message of an internal error as reason
     ...(hideErrorDetails ? { isProd: true } : {}),
@@ -263,7 +308,7 @@ const createApolloServer = (schema = createSchema()) => {
     requestDidStart: () => {
       return {
         didResolveOperation: ({ contextValue, document }) => {
-          checkIntrospection(document, contextValue?.user);
+          checkIntrospection(document, contextValue?.password_change_required ? undefined : contextValue?.user);
         },
       };
     },
@@ -309,7 +354,11 @@ const createApolloServer = (schema = createSchema()) => {
     persistedQueries: false,
     validationRules: protection.validationRules,
     parseOptions: protection.parseOptions,
-    csrfPrevention: false, // CSRF is handled by helmet
+    // A browser sends a cross-site request without asking the server first (no CORS preflight) only when it is "simple",
+    // such as a multipart/form-data upload (GET is already refused before Apollo). Once enabled, such a request is rejected
+    // unless it carries the x-apollo-operation-name or apollo-require-preflight header, that a cross-site page cannot add
+    // without a preflight. Otherwise, only the session cookie SameSite attribute protects, and not when it is set to none.
+    csrfPrevention: GRAPHQL_CSRF_PREVENTION_ENABLED,
     tracing: DEV_MODE,
     plugins: apolloPlugins,
     logger: {

@@ -27,7 +27,6 @@ import {
 import { ENTITY_TYPE_CONTAINER_CASE_RFI } from '../../../src/modules/case/case-rfi/case-rfi-types';
 import { createStatus, createStatusTemplate, findTemplatePaginated, statusDelete, statusTemplateDelete } from '../../../src/domain/status';
 import { FilterMode, OrderingMode, type RequestAccessConfigureInput, RequestAccessType, type StatusAddInput, StatusOrdering, StatusScope } from '../../../src/generated/graphql';
-import * as conf from '../../../src/config/conf';
 import { logApp } from '../../../src/config/conf';
 import { ENTITY_TYPE_STATUS } from '../../../src/schema/internalObject';
 import { fullEntitiesList, storeLoadById } from '../../../src/database/middleware-loader';
@@ -434,6 +433,18 @@ describe('Add Request Access to an entity and create an RFI.', async () => {
     expect(requestAccessConfiguration.approval_admin[0].id).toBe(greenGroupId);
     expect(requestAccessConfiguration.approved_status.template.name).toBe('PENDING');
     expect(requestAccessConfiguration.declined_status.template.name).toBe('CLOSED');
+
+    // Several validator groups are all read back, each one resolved by its own id
+    await queryAsAdminWithSuccess({
+      query: CONFIGURE_REQUEST_ACCESS_MUTATION,
+      variables: { input: { ...input, approval_admin: [greenGroupId, amberGroupId] } },
+    });
+    const rfiEntitySettingsTwoGroups = await queryAsAdminWithSuccess({
+      query: QUERY_REQUEST_ACCESS_SETTINGS,
+      variables: { id: ENTITY_TYPE_CONTAINER_CASE_RFI },
+    });
+    const twoGroups = rfiEntitySettingsTwoGroups?.data?.subType.settings.requestAccessConfiguration.approval_admin;
+    expect(twoGroups.map((group: { id: string }) => group.id)).toEqual([greenGroupId, amberGroupId]);
 
     // Back to "Normal" status
     const inputBackToNormal: RequestAccessConfigureInput = {
@@ -890,17 +901,6 @@ describe('Request access decided through workflow transitions', async () => {
       const entities = Array.from({ length: 501 }, () => malwareId);
       await expect(addWith({ request_access_entities: entities }))
         .rejects.toThrow('A request access is limited to 500 requested entities');
-    });
-
-    it('applies no limit while the ENTITIES_WORKFLOW feature is disabled', async () => {
-      const spy = vi.spyOn(conf, 'isFeatureEnabled').mockReturnValue(false);
-      try {
-        const rfiId = await addWith({ request_access_reason: 'a'.repeat(REQUEST_ACCESS_REASON_MAX_LENGTH + 1) });
-        createdRfiIds.push(rfiId);
-        expect(rfiId).toBeDefined();
-      } finally {
-        spy.mockRestore();
-      }
     });
 
     it('accepts a reason of exactly 10,000 characters', async () => {

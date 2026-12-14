@@ -258,7 +258,6 @@ const GraphToolbarExpandTools = ({
       selectedNodes,
       selectedLinks,
       isExpandOpen,
-      onExpandSubmit,
     },
   } = useGraphContext();
 
@@ -311,7 +310,6 @@ const GraphToolbarExpandTools = ({
     }
     onInvestigationExpand?.(allNewElements);
     if (reset_filters) resetFilters();
-    onExpandSubmit?.();
 
     resetForm();
     setRollBackOpen(false);

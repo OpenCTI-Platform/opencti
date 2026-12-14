@@ -260,7 +260,7 @@ const Drafts: FunctionComponent<DraftsProps> = ({ entityId, openCreate, setOpenC
         <>
           <DataTable
             dataColumns={dataColumns}
-            resolvePath={(data: DraftsLines_data$data) => (data.draftWorkspaces?.edges ?? []).map((n) => n?.node)}
+            resolvePath={(data: DraftsLines_data$data) => (data.draftWorkspaces?.edges ?? []).flatMap((n) => (n?.node ? [n.node] : []))}
             storageKey={LOCAL_STORAGE_KEY}
             initialValues={initialValues}
             entityTypes={['DraftWorkspace']}

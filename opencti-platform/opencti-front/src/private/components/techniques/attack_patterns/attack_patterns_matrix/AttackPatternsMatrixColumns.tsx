@@ -85,7 +85,6 @@ export const attackPatternsMatrixColumnsFragment = graphql`
           subAttackPatterns {
             attack_pattern_id
             name
-            description
             x_mitre_id
           }
           subAttackPatternsSearchText

@@ -22,6 +22,7 @@ import base64
 import concurrent.futures
 import copy
 import datetime
+import functools
 import json
 import os
 import queue
@@ -55,6 +56,7 @@ from pycti.api.opencti_api_client import OpenCTIApiClient
 from pycti.connector import opencti_connector_build
 from pycti.connector.opencti_callback_executor import (
     CallbackExecutor,
+    CallbackResult,
     ErrorCollector,
     _ConnectorRunError,
 )
@@ -819,25 +821,56 @@ class ListenQueue(threading.Thread):
             if "configuration" in json_data:
                 event_data["configuration"] = json_data["configuration"]
             # Send the enriched to the callback
-            message = self.callback(event_data)
+            result = self._run_callback(event_data)
+            if result.raised:
+                self._close_work_in_error(work_id, result.error_message)
+                return
             if work_id:
-                self.helper.api.work.to_processed(work_id, message)
+                self.helper.api.work.to_processed(work_id, result.value)
             self._set_draft_id("")
 
         except Exception as e:  # pylint: disable=broad-except
+            # A failure outside the callback: not a connector error, not reported with the ping
             self.helper.metric.inc("error_count")
             self.helper.connector_logger.error(
                 "Error in message processing, reporting error to API"
             )
-            self._set_draft_id("")
-            if work_id:
-                try:
-                    self.helper.api.work.to_processed(work_id, str(e), True)
-                except Exception:  # pylint: disable=broad-except
-                    self.helper.metric.inc("error_count")
-                    self.helper.connector_logger.error(
-                        "Failing reporting the processing"
-                    )
+            self._close_work_in_error(work_id, str(e))
+
+    def _run_callback(self, event_data: Dict) -> CallbackResult:
+        """Run the callback, an exception it raises reported with the next ping.
+
+        The exception is logged and counted by the executor, and returned as an
+        error message: the work is closed in error and the next message processed.
+
+        :param event_data: The event data passed to the callback
+        :type event_data: Dict
+        :return: The message the callback returned, or the message of its exception
+        :rtype: CallbackResult
+        """
+        return CallbackExecutor(
+            ConnectorInfoErrorCollector(self.helper.connector_info),
+            self.helper.connector_logger,
+            self.helper.metric,
+            reset_on_each_run=False,
+            return_message_on_success=True,
+        ).execute(functools.partial(self.callback, event_data))
+
+    def _close_work_in_error(self, work_id: Optional[str], message: str) -> None:
+        """Close the work of the message in error with the given message.
+
+        :param work_id: The work of the message, None when it was not read yet
+        :type work_id: str or None
+        :param message: The error message
+        :type message: str
+        """
+        self._set_draft_id("")
+        if work_id:
+            try:
+                self.helper.api.work.to_processed(work_id, message, True)
+            except Exception:  # pylint: disable=broad-except
+                self.helper.metric.inc("error_count")
+                self.helper.connector_logger.error("Failing reporting the processing")
 
     def is_token_valid(self, token):
         """
@@ -1130,6 +1163,7 @@ class PingAlive(threading.Thread):
             try:
                 self.connector_logger.debug("PingAlive running.")
                 initial_state = self.get_state()
+                sent_errors = self.connector_info.errors_snapshot()
                 connector_info = self.connector_info.all_details
                 self.connector_logger.debug(
                     "PingAlive ConnectorInfo", {"connector_info": connector_info}
@@ -1137,6 +1171,8 @@ class PingAlive(threading.Thread):
                 result = self.api.connector.ping(
                     self.connector_id, initial_state, connector_info
                 )
+                if self.connector_info.clear_errors_after_ping:
+                    self.connector_info.clear_sent_errors(sent_errors)
                 remote_state = (
                     json.loads(result["connector_state"])
                     if result["connector_state"] is not None
@@ -1647,6 +1683,11 @@ class BatchCallbackWrapper:
             self.batch_callback.set_heartbeat_queue(q)
 
 
+# WARNING level: a stream callback exception above it, or without criticity, stops the stream
+# and its event is not acknowledged, so that transient ERRORs (rate limit, timeout...) are retried
+STREAM_CALLBACK_RE_RAISE_ABOVE_CRITICITY = 30
+
+
 class ListenStream(threading.Thread):
     """Thread class for consuming events from OpenCTI SSE stream.
 
@@ -1730,6 +1771,18 @@ class ListenStream(threading.Thread):
         self.recover_iso_date = recover_iso_date
         self.with_inferences = with_inferences
         self.exit_event = threading.Event()
+        # Reported, then raised again above the WARNING level: the stream stops as before. At or
+        # below it, the exception is logged and counted, the event is acknowledged and the stream goes on
+        self._callback_executor = CallbackExecutor(
+            ConnectorInfoErrorCollector(helper.connector_info),
+            helper.connector_logger,
+            helper.metric,
+            reset_on_each_run=False,
+            raise_exceptions=True,
+            re_raise_above_criticity=STREAM_CALLBACK_RE_RAISE_ABOVE_CRITICITY,
+            # A stream callback is not meant to return anything, not even a message
+            return_message_on_success=False,
+        )
 
     def run(self) -> None:  # pylint: disable=too-many-branches
         """Execute the stream listening loop.
@@ -1855,7 +1908,14 @@ class ListenStream(threading.Thread):
                             state["start_from"] = str(msg.id)
                             self.helper.set_state(state)
                     else:
-                        self.callback(msg)
+                        try:
+                            self._callback_executor.execute(
+                                functools.partial(self.callback, msg)
+                            )
+                        except Exception:
+                            # The process stops right after: the next ping would never send the error
+                            self.helper.force_ping()
+                            raise
                         # Skip state update if callback manages its own state
                         if not getattr(self.callback, "manages_state", False):
                             state = self.helper.get_state()
@@ -1989,6 +2049,9 @@ class ConnectorInfo:
         self._errors: List[Dict] = list(errors) if errors else []
         # Until errors are reported, none are sent: a restarted process must not clear the previous one's
         self._errors_reported = errors is not None
+        # Errors are added by the connector's threads while the ping thread reads and clears them
+        self._errors_lock = threading.Lock()
+        self._clear_errors_after_ping = False
         self.logger = logger
 
     @property
@@ -2007,9 +2070,71 @@ class ConnectorInfo:
             "last_run_datetime": self._last_run_datetime,
         }
         # An explicit list, even empty, replaces the errors stored by the platform
-        if self._errors_reported:
-            details["errors"] = _sanitize_connector_errors(self._errors, self.logger)
+        with self._errors_lock:
+            if self._errors_reported:
+                details["errors"] = _sanitize_connector_errors(
+                    self._errors, self.logger
+                )
         return details
+
+    @property
+    def clear_errors_after_ping(self) -> bool:
+        """Whether the errors are cleared once a ping has sent them.
+
+        Set by the connectors that listen to a queue or a stream: they have no
+        run to clear their errors before, each error is sent by one ping only.
+
+        :return: Whether a successful ping clears the errors it sent
+        :rtype: bool
+        """
+        return self._clear_errors_after_ping
+
+    @clear_errors_after_ping.setter
+    def clear_errors_after_ping(self, value: bool) -> None:
+        """Set whether the errors are cleared once a ping has sent them.
+
+        :param value: Whether a successful ping clears the errors it sent
+        :type value: bool
+        """
+        self._clear_errors_after_ping = value
+
+    def errors_snapshot(self) -> List[Dict]:
+        """Get the errors a ping is about to send, to pass to clear_sent_errors once sent.
+
+        Taken before all_details: an error added in between is sent, but kept
+        for the next ping instead of being cleared.
+
+        :return: The errors currently stored
+        :rtype: list
+        """
+        with self._errors_lock:
+            try:
+                return list(self._errors)
+            except TypeError:
+                return []
+
+    def clear_sent_errors(self, sent_errors: List[Dict]) -> None:
+        """Remove the errors a successful ping sent.
+
+        Called by the ping only when clear_errors_after_ping is set. The errors
+        added since the snapshot are kept. Once no error is left, the next pings
+        send no error list at all, so the platform keeps the errors it stored
+        instead of replacing them with an empty list.
+
+        :param sent_errors: The errors_snapshot taken before the ping
+        :type sent_errors: list
+        """
+        # By identity: the same error reported twice is two entries, only the sent one goes
+        sent_ids = {id(error) for error in sent_errors}
+        with self._errors_lock:
+            try:
+                self._errors = [
+                    error for error in self._errors if id(error) not in sent_ids
+                ]
+            except TypeError:
+                self._errors = []
+            if not self._errors:
+                self._errors_reported = False
 
     @property
     def run_and_terminate(self) -> bool:
@@ -2135,8 +2260,9 @@ class ConnectorInfo:
         :param value: List of dicts with ``code``, ``message`` and ``criticity``
         :type value: list or None
         """
-        self._errors = list(value) if value else []
-        self._errors_reported = True
+        with self._errors_lock:
+            self._errors = list(value) if value else []
+            self._errors_reported = True
 
     def add_error(
         self,
@@ -2146,7 +2272,9 @@ class ConnectorInfo:
     ) -> None:
         """Add an error, sent on every ping until the errors are cleared.
 
-        A scheduled connector's errors are cleared before each run. An invalid
+        A scheduled connector's errors are cleared before each run. A
+        connector that listens to a queue or a stream (clear_errors_after_ping)
+        has its errors cleared once a ping has sent them. An invalid
         error is ignored with a warning, never raised. When sent, code and
         message are truncated, a repeated code keeps its last report, and only
         the most critical errors are kept.
@@ -2169,13 +2297,15 @@ class ConnectorInfo:
                     {"received": repr((code, message, criticity)), "reason": str(e)},
                 )
             return
-        self._errors.append(error.model_dump())
-        self._errors_reported = True
+        with self._errors_lock:
+            self._errors.append(error.model_dump())
+            self._errors_reported = True
 
     def clear_errors(self) -> None:
         """Remove all reported errors."""
-        self._errors = []
-        self._errors_reported = True
+        with self._errors_lock:
+            self._errors = []
+            self._errors_reported = True
 
 
 class ConnectorInfoErrorCollector(ErrorCollector):
@@ -2185,11 +2315,10 @@ class ConnectorInfoErrorCollector(ErrorCollector):
         self._connector_info = connector_info
 
     def add_errors(self, errors: List[_ConnectorRunError]) -> None:
-        # ConnectorInfo.errors is public and holds dicts
-        self._connector_info.errors = [
-            *self._connector_info.errors,
-            *(error.model_dump() for error in errors),
-        ]
+        # One by one under the lock of add_error: the ping thread may be clearing the errors meanwhile.
+        # No error, no change: a run without errors must not turn on the sending of an empty list
+        for error in errors:
+            self._connector_info.add_error(error.code, error.message, error.criticity)
 
     def reset(self) -> None:
         self._connector_info.clear_errors()
@@ -3149,6 +3278,7 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         """
         try:
             initial_state = self.get_state()
+            sent_errors = self.connector_info.errors_snapshot()
             connector_info = self.connector_info.all_details
             self.connector_logger.debug(
                 "ForcePing ConnectorInfo", {"connector_info": connector_info}
@@ -3156,6 +3286,8 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             result = self.api.connector.ping(
                 self.connector_id, initial_state, connector_info
             )
+            if self.connector_info.clear_errors_after_ping:
+                self.connector_info.clear_sent_errors(sent_errors)
             remote_state = (
                 json.loads(result["connector_state"])
                 if result["connector_state"] is not None
@@ -3342,11 +3474,15 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         :return: True when the run returned or raised no blocking error (criticity 40 or more)
         :rtype: bool
         """
-        succeeded = CallbackExecutor(
-            ConnectorInfoErrorCollector(self.connector_info),
-            self.connector_logger,
-            self.metric,
-        ).execute(message_callback)
+        succeeded = (
+            CallbackExecutor(
+                ConnectorInfoErrorCollector(self.connector_info),
+                self.connector_logger,
+                self.metric,
+            )
+            .execute(message_callback)
+            .succeeded
+        )
         # Logged here, not by the executor, to include the errors the connector added with add_error
         if self.connector_info.errors:
             self.connector_logger.info(
@@ -3495,6 +3631,8 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
             event data dict and should return a status message string.
         :type message_callback: Callable[[Dict], str]
         """
+        # No run to clear the errors before: each ping reports the errors since the previous one
+        self.connector_info.clear_errors_after_ping = True
         self.listen_queue = ListenQueue(
             self,
             self.opencti_token,
@@ -3603,6 +3741,8 @@ class OpenCTIConnectorHelper:  # pylint: disable=too-many-public-methods
         url = url.rstrip("/") + "/stream"
         if live_stream_id is not None:
             url = url + "/" + live_stream_id
+        # No run to clear the errors before: each ping reports the errors since the previous one
+        self.connector_info.clear_errors_after_ping = True
         self.listen_stream = ListenStream(
             self,
             message_callback,

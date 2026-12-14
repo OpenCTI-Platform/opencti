@@ -56,11 +56,11 @@ const technique = (id: string, name: string, x_mitre_id: string, subAttackPatter
   killChainPhasesIds: [],
 });
 
-const DEFAULT_SUBS = [{ attack_pattern_id: SUB_ID, name: 'Sub', description: null, x_mitre_id: 'T1548.001' }];
+const DEFAULT_SUBS = [{ attack_pattern_id: SUB_ID, name: 'Sub', x_mitre_id: 'T1548.001' }];
 // API order deliberately differs from both MITRE ID order and name order.
 const UNORDERED_SUBS = [
-  { attack_pattern_id: 'attack-pattern--sub-004', name: 'Sub Z', description: null, x_mitre_id: 'T1548.004' },
-  { attack_pattern_id: 'attack-pattern--sub-001', name: 'Sub A', description: null, x_mitre_id: 'T1548.001' },
+  { attack_pattern_id: 'attack-pattern--sub-004', name: 'Sub Z', x_mitre_id: 'T1548.004' },
+  { attack_pattern_id: 'attack-pattern--sub-001', name: 'Sub A', x_mitre_id: 'T1548.001' },
 ];
 
 const matrixResolver = (alphaSubs: unknown[] = DEFAULT_SUBS) => (operation: OperationDescriptor) => MockPayloadGenerator.generate(operation, {
@@ -84,12 +84,13 @@ const labels = () => screen.getAllByText(LABEL_PATTERN).map((el) => el.textConte
 
 interface HarnessProps {
   variant?: MatrixVariant;
+  searchTerm?: string;
   isModeOnlyActive?: boolean;
   cellDecorations?: Map<string, CellDecoration>;
 }
 
 // Loads the query the way AttackPatternsMatrix does, then renders the columns directly.
-const ColumnsHarness = ({ variant, isModeOnlyActive = false, cellDecorations }: HarnessProps) => {
+const ColumnsHarness = ({ variant, searchTerm = '', isModeOnlyActive = false, cellDecorations }: HarnessProps) => {
   const queryRef = useQueryLoading<AttackPatternsMatrixQuery>(attackPatternsMatrixQuery, {});
   const config = useMemo(() => getMatrixConfig(variant, false), [variant]);
   if (!queryRef) return null;
@@ -100,7 +101,7 @@ const ColumnsHarness = ({ variant, isModeOnlyActive = false, cellDecorations }: 
         config={config}
         attackPatterns={[{ id: ZETA_ID }]}
         entityType="Report"
-        searchTerm=""
+        searchTerm={searchTerm}
         handleAdd={vi.fn()}
         selectedKillChain="mitre-attack"
         isModeOnlyActive={isModeOnlyActive}
@@ -110,9 +111,14 @@ const ColumnsHarness = ({ variant, isModeOnlyActive = false, cellDecorations }: 
   );
 };
 
-const renderColumns = async ({ alphaSubs, ...props }: HarnessProps & { alphaSubs?: unknown[] } = {}) => {
+type RenderOptions = HarnessProps & {
+  alphaSubs?: unknown[];
+  resolver?: (operation: OperationDescriptor) => ReturnType<typeof MockPayloadGenerator.generate>;
+};
+
+const renderColumns = async ({ alphaSubs, resolver, ...props }: RenderOptions = {}) => {
   const rendered = testRender(<ColumnsHarness {...props} />);
-  await act(async () => rendered.relayEnv.mock.resolveMostRecentOperation(matrixResolver(alphaSubs)));
+  await act(async () => rendered.relayEnv.mock.resolveMostRecentOperation(resolver ?? matrixResolver(alphaSubs)));
   await screen.findAllByText(LABEL_PATTERN);
   return rendered;
 };
@@ -202,6 +208,46 @@ describe('AttackPatternsMatrixColumns', () => {
     ])('shows only the used techniques (variant %s)', async (variant, expected) => {
       await renderColumns({ variant, isModeOnlyActive: true });
       expect(labels()).toEqual([expected]);
+    });
+  });
+
+  describe('searchTerm', () => {
+    // The search runs in the browser, on what the matrix query returns. A sub-technique is found through
+    // subAttackPatternsSearchText only: the query does not fetch sub-technique descriptions.
+    const resolveSearchable = (operation: OperationDescriptor) => MockPayloadGenerator.generate(operation, {
+      AttackPatternsMatrix: () => ({
+        attackPatternsOfPhases: [{
+          kill_chain_id: 'phase-execution',
+          kill_chain_name: 'mitre-attack',
+          phase_name: 'execution',
+          x_opencti_order: 1,
+          attackPatterns: [
+            { ...technique(ZETA_ID, 'Zeta', 'T1078'), description: 'Adversaries may obtain valid accounts' },
+            {
+              ...technique(ALPHA_ID, 'Alpha', 'T1548', DEFAULT_SUBS),
+              subAttackPatternsSearchText: 'T1548.001 Sub Bypass the user account control prompt',
+            },
+          ],
+        }],
+      }),
+    });
+
+    it.each([
+      ['a technique by name', 'alph', 'Alpha'],
+      ['a technique by MITRE ID', 't1078', 'Zeta'],
+      ['a technique by description', 'VALID ACCOUNTS', 'Zeta'],
+      ['the parent of a sub-technique by its MITRE ID', 'T1548.001', 'Alpha'],
+      ['the parent of a sub-technique by its description', 'account control prompt', 'Alpha'],
+    ])('finds %s', async (_, searchTerm, expected) => {
+      await renderColumns({ searchTerm, resolver: resolveSearchable });
+      expect(labels()).toEqual([expected]);
+    });
+
+    it('shows no technique when nothing matches', async () => {
+      const rendered = testRender(<ColumnsHarness searchTerm="no such technique" />);
+      await act(async () => rendered.relayEnv.mock.resolveMostRecentOperation(resolveSearchable));
+      expect(await screen.findByText('0 techniques')).toBeInTheDocument();
+      expect(screen.queryAllByText(LABEL_PATTERN)).toEqual([]);
     });
   });
 });
@@ -332,6 +378,24 @@ describe('AttackPatternsMatrixColumns cellDecorations', () => {
 });
 
 describe('AttackPatternsMatrix', () => {
+  // The matrix query returns every technique of the platform, on every load: its size is the load time of the
+  // page for distant users. Sub-technique descriptions are already inside subAttackPatternsSearchText.
+  it('does not ask for sub-technique descriptions', () => {
+    const { relayEnv } = testRender(
+      <AttackPatternsMatrix
+        attackPatterns={[]}
+        entityType="Report"
+        selectedKillChain="mitre-attack"
+        isModeOnlyActive={false}
+      />,
+    );
+    const { text } = relayEnv.mock.getMostRecentOperation().request.node.params;
+    const subSelection = text?.match(/subAttackPatterns\s*\{([^}]*)\}/)?.[1];
+    expect(subSelection).toContain('attack_pattern_id');
+    expect(subSelection).not.toMatch(/\bdescription\b/);
+    expect(text).toContain('subAttackPatternsSearchText');
+  });
+
   it('loads its own query and applies the variant when no queryRef is given', async () => {
     const { relayEnv, container } = testRender(
       <AttackPatternsMatrix

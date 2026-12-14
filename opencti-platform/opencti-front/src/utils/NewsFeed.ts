@@ -89,3 +89,31 @@ export const buildNewsFeedBlogSeeAllUrl = (platformId?: string | null, xtmHubUrl
   url.searchParams.append('utm_content', 'see_all');
   return url.toString();
 };
+
+// The ids of the toasts dismissed with "Dismiss all" are stored per user, so an item already dismissed is not
+// toasted again at the next load (reload, new tab, new login) while the new items still are.
+export const DISMISSED_TOASTS_STORAGE_KEY_PREFIX = 'news-feed-dismissed-toasts';
+export const MAX_DISMISSED_TOASTS_STORED = 200;
+
+const dismissedToastsKey = (userId: string) => `${DISMISSED_TOASTS_STORAGE_KEY_PREFIX}-${userId}`;
+
+// The storage can be unavailable or throw (private mode, blocked storage), the toasts must not depend on it.
+export const getDismissedToastIds = (userId: string): string[] => {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(dismissedToastsKey(userId)) ?? '[]');
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch (_) {
+    return [];
+  }
+};
+
+// Only the most recent ids are kept, the list must not grow without bound.
+export const addDismissedToastIds = (userId: string, ids: string[]) => {
+  if (ids.length === 0) return;
+  try {
+    const merged = [...new Set([...getDismissedToastIds(userId), ...ids])].slice(-MAX_DISMISSED_TOASTS_STORED);
+    localStorage.setItem(dismissedToastsKey(userId), JSON.stringify(merged));
+  } catch (_) {
+    // nothing to do, the items will be toasted again on the next load
+  }
+};

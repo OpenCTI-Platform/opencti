@@ -672,6 +672,9 @@ class OpenCTIApiClient:
             del query_headers["opencti-applicant-id"]
         # If yes, transform variable (file to null) and create multipart query
         if len(files_vars) > 0:
+            # A multipart request is a "simple" request that a browser sends cross-site without preflight:
+            # the platform GraphQL CSRF prevention (app:graphql:csrf_prevention:enabled) rejects it without this header
+            query_headers["apollo-require-preflight"] = "true"
             multipart_data = {
                 "operations": json.dumps({"query": query, "variables": query_var})
             }
