@@ -50,8 +50,7 @@ import { playbookExecutor } from './playbookExecutor';
 import type { BasicConnection, BasicStoreBase } from '../../types/store';
 import { InterruptibleTimer } from '../interruptible-timer';
 import { isModuleActivated } from '../../database/cluster-module';
-import { dispatchPlaybookStreamExecution, getPlaybookStreamDispatcherStats } from './playbookStreamDispatcher';
-import { computePlaybookManagerLag } from './playbookManagerHealth';
+import { checkPendingXtmOneFlowRuns } from '../../modules/playbook/components/xtm-one-flow-callback';
 
 const PLAYBOOK_LIVE_KEY = conf.get('playbook_manager:lock_key');
 const PLAYBOOK_CRON_KEY = conf.get('playbook_manager:lock_cron_key');
@@ -63,6 +62,7 @@ const CRON_SCHEDULE_TIME = 60000; // 1 minute
 export const getManagerInfo = async () => {
   const isPlaybookManagerActivated = await isModuleActivated('PLAYBOOK_MANAGER');
   const lastProcessedEventId = await redisGetManagerEventState(PLAYBOOK_MANAGER_NAME);
+  const lastManagerEventId = lastProcessedEventId ? Number(lastProcessedEventId.split('-')[0]) : 0;
   const lastProcessedEventDate = lastProcessedEventId ? utcDate(Number(lastProcessedEventId.split('-')[0])).toISOString() : null;
 
   const streamProcessorInfo = await fetchStreamInfo();
@@ -70,8 +70,8 @@ export const getManagerInfo = async () => {
   const lastStreamEventDate = lastStreamEventId ? utcDate(Number(lastStreamEventId.split('-')[0])).toISOString() : null;
   const firstStreamEventId = streamProcessorInfo.firstEventId;
   const firstStreamEventDate = firstStreamEventId ? utcDate(Number(firstStreamEventId.split('-')[0])).toISOString() : null;
-  // Unhealthy when behind the middle of the retention OR lagging the stream by more than playbook_manager:max_lag_seconds
-  const { inGoodHealth } = computePlaybookManagerLag({ lastProcessedEventId, firstStreamEventId, lastStreamEventId });
+  const middleStreamEventId = (Number(lastStreamEventId.split('-')[0]) + Number(firstStreamEventId.split('-')[0])) / 2;
+  const isManagerLate = lastManagerEventId < middleStreamEventId;
   return {
     activated: isPlaybookManagerActivated,
     lastProcessedEventId,
@@ -80,7 +80,7 @@ export const getManagerInfo = async () => {
     lastStreamEventDate,
     firstStreamEventId,
     firstStreamEventDate,
-    managerInGoodHealth: inGoodHealth,
+    managerInGoodHealth: !isManagerLate,
   };
 };
 
@@ -137,27 +137,20 @@ const playbookStreamHandler = async (streamEvents: Array<SseEvent<StreamDataEven
                     type: 'bundle',
                     objects: [data],
                   };
-                  // The consumer only matches and dispatches: the execution runs in the dispatcher, so a slow step
-                  // never blocks the other playbooks or the next events, and a burst on one entity is coalesced
-                  await dispatchPlaybookStreamExecution({
-                    playbookId: playbook.id,
-                    entityId: data.id,
+                  await playbookExecutor({
                     eventId,
-                    run: () => playbookExecutor({
-                      eventId,
-                      // Basic
-                      executionId: uuidv4(),
-                      playbookId: playbook.id,
-                      dataInstanceId: data.id,
-                      definition: def,
-                      // Steps
-                      previousStep: null,
-                      nextStep,
-                      // Data
-                      previousStepBundle: null,
-                      bundle,
-                      event: streamEvent.data,
-                    }),
+                    // Basic
+                    executionId: uuidv4(),
+                    playbookId: playbook.id,
+                    dataInstanceId: data.id,
+                    definition: def,
+                    // Steps
+                    previousStep: null,
+                    nextStep,
+                    // Data
+                    previousStepBundle: null,
+                    bundle,
+                    event: streamEvent.data,
                   });
                 }
               }
@@ -235,18 +228,9 @@ const cronTimer = new InterruptibleTimer();
 const streamTimer = new InterruptibleTimer();
 
 const checkManagerDelay = async () => {
-  const { lastProcessedEventId, lastStreamEventId, firstStreamEventId } = await getManagerInfo();
-  const { lagMs, isBehindRetention, isLagging } = computePlaybookManagerLag({ lastProcessedEventId, firstStreamEventId, lastStreamEventId });
-  if (isBehindRetention || isLagging) {
-    logApp.warn('[OPENCTI-MODULE] Playbook manager is late to process events', {
-      lastProcessedEventId,
-      firstStreamEventId,
-      lastStreamEventId,
-      lagSeconds: Math.round(lagMs / 1000),
-      isBehindRetention,
-      isLagging,
-      dispatcher: getPlaybookStreamDispatcherStats(),
-    });
+  const { lastProcessedEventId, lastStreamEventId, firstStreamEventId, managerInGoodHealth } = await getManagerInfo();
+  if (!managerInGoodHealth) {
+    logApp.warn('[OPENCTI-MODULE] Playbook manager is late to process events', { lastProcessedEventId, firstStreamEventId, lastStreamEventId });
   }
 };
 
@@ -441,6 +425,9 @@ const initPlaybookManager = () => {
       while (!shutdown) {
         lock.signal.throwIfAborted();
         await handlePlaybookCrons(context);
+        await checkPendingXtmOneFlowRuns().catch((e) => {
+          logApp.error('[OPENCTI-MODULE] Playbook manager XTM One flow runs check error', { cause: e, manager: 'PLAYBOOK_MANAGER' });
+        });
         await cronTimer.start(CRON_SCHEDULE_TIME);
       }
       logApp.info('[OPENCTI-MODULE] End of playbook manager processing (cron)');
@@ -484,9 +471,28 @@ const initPlaybookManager = () => {
   };
 };
 
-export const playbookStepExecution = async (context: AuthContext, user: AuthUser, args: MutationPlaybookStepExecutionArgs) => {
+export interface PlaybookStepResume {
+  execution_id: string;
+  event_id: string;
+  execution_start: Date | string;
+  data_instance_id: string;
+  playbook_id: string;
+  previous_step_id: string;
+  step_id: string;
+  previousBundle: StixBundle | null;
+  bundle: StixBundle;
+  // Resume only while the playbook runs: for a step that waits long enough for
+  // the playbook to be stopped meanwhile.
+  onlyIfRunning?: boolean;
+}
+
+// Continue an execution at the asynchronous step `step_id`: its component's
+// executor runs on what the outside party sent back, then the playbook goes on
+// from the port it picks. False when the playbook or the step no longer exists,
+// or with `onlyIfRunning`, when the playbook is stopped.
+export const resumePlaybookStep = async (context: AuthContext, user: AuthUser, args: PlaybookStepResume) => {
   const playbook = await findById(context, user, args.playbook_id);
-  if (!playbook) {
+  if (!playbook || (args.onlyIfRunning && !playbook.playbook_running)) {
     return false;
   }
   const def = JSON.parse(playbook.playbook_definition) as ComponentDefinition;
@@ -499,8 +505,6 @@ export const playbookStepExecution = async (context: AuthContext, user: AuthUser
   // 02. Execute the component
   const nextStep = { component: connector, instance: nextInstance };
   const previousStep = { component: connector, instance: previousInstance };
-  // const previousData = JSON.parse(args.previous_data);
-  const bundle = JSON.parse(args.bundle) as StixBundle;
   return playbookExecutor({
     eventId: args.event_id,
     executionId: args.execution_id,
@@ -509,12 +513,20 @@ export const playbookStepExecution = async (context: AuthContext, user: AuthUser
     definition: def,
     previousStep,
     nextStep,
-    previousStepBundle: JSON.parse(args.previous_bundle),
-    bundle,
+    previousStepBundle: args.previousBundle,
+    bundle: args.bundle,
     externalCallback: {
       externalStartDate: args.execution_start,
     },
   }).then(() => true);
+};
+
+export const playbookStepExecution = async (context: AuthContext, user: AuthUser, args: MutationPlaybookStepExecutionArgs) => {
+  return resumePlaybookStep(context, user, {
+    ...args,
+    previousBundle: JSON.parse(args.previous_bundle),
+    bundle: JSON.parse(args.bundle) as StixBundle,
+  });
 };
 
 const playbookManager = initPlaybookManager();
