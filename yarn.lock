@@ -8015,15 +8015,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/html-to-pdfmake@npm:2.5.0":
-  version: 2.5.0
-  resolution: "@types/html-to-pdfmake@npm:2.5.0"
-  dependencies:
-    "@types/pdfmake": "npm:*"
-  checksum: 10c0/b53e02594028a158d176576cca219585e641ea94210521805b7962e9aa5d526820c12cb056e9febf710668e5c580c93ad5957c884002bd19bea45b4869010d53
-  languageName: node
-  linkType: hard
-
 "@types/http-assert@npm:*":
   version: 1.5.6
   resolution: "@types/http-assert@npm:1.5.6"
@@ -18490,7 +18481,6 @@ __metadata:
     "@types/d3-timer": "npm:3.0.2"
     "@types/eslint-plugin-jsx-a11y": "npm:6.10.1"
     "@types/geojson": "npm:7946.0.16"
-    "@types/html-to-pdfmake": "npm:2.5.0"
     "@types/node": "npm:22.20.8"
     "@types/pdfmake": "npm:0.3.6"
     "@types/prop-types": "npm:15.7.15"
