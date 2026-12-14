@@ -1103,7 +1103,7 @@ const saveWorkflowDraftUnderLock = async (
       hasEEActions(t.asyncActions)
       || hasEEActions(t.syncActions)
       || hasConditions(t.conditions)
-      || !!t.comment
+      || (!!t.comment && t.comment !== 'disabled')
     ))
     || (definitionObj.states ?? []).some((s: WorkflowSerializedState) => hasEEActions(s.onEnter) || hasEEActions(s.onExit))
   );
