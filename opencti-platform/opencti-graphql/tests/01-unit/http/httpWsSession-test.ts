@@ -137,7 +137,7 @@ describe('assertWsSessionStored', () => {
     expect(socket.close).toHaveBeenCalledWith(4401, 'Unauthorized');
   });
 
-  it('should fail the waiting subscriptions without caching the error nor closing the socket when the store fails', async () => {
+  it('should fail the waiting subscriptions and close the socket with 1013, without caching the error, when the store fails', async () => {
     const socket = buildSocket() as any;
     const check = deferred<boolean>();
     vi.mocked(isSessionStoredByRawId).mockReturnValueOnce(check.promise);
@@ -147,8 +147,11 @@ describe('assertWsSessionStored', () => {
     check.reject(redisError);
 
     const results = await Promise.allSettled(subscriptions);
-    expect(results).toEqual([{ status: 'rejected', reason: redisError }, { status: 'rejected', reason: redisError }]);
-    expect(socket.close).not.toHaveBeenCalled();
+    expect(results.map((r) => r.status)).toEqual(['rejected', 'rejected']);
+    results.forEach((r) => expect((r as PromiseRejectedResult).reason.message).toEqual('User must be authenticated'));
+    // Not 4401: the session may still be valid, the client reconnects with its backoff and subscribes again
+    expect(socket.close).toHaveBeenCalledWith(1013, 'Try Again Later');
+    expect(socket.close).not.toHaveBeenCalledWith(4401, expect.anything());
 
     // The next subscription starts a new check
     vi.mocked(isSessionStoredByRawId).mockResolvedValueOnce(true);

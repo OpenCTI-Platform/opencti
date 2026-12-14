@@ -57,7 +57,7 @@ const sessionChecks = new WeakMap<WsSocket, SessionCheck>();
 
 // Whether the session of the socket is still stored. Each socket holds at most one check in flight,
 // shared by the subscriptions arriving meanwhile, and only a stored session is cached. A failed check
-// (store unavailable) is not cached and leaves the socket open: the next subscription checks again.
+// (store unavailable) is not cached: once the socket reconnects, its next subscription checks again.
 export const isWsSessionStored = async (socket: WsSocket, sessionId: string): Promise<boolean> => {
   let check = sessionChecks.get(socket);
   if (!check) {
@@ -87,8 +87,22 @@ export const isWsSessionStored = async (socket: WsSocket, sessionId: string): Pr
 
 // Refuse a subscription when the session of its socket has ended, and close the socket: the client does not
 // reconnect, the next HTTP request of the front sends the user back to the login page.
+// A check that fails (store unavailable) is handled like a session that cannot be read at connect: the socket
+// is closed with 1013, so the client reconnects with its backoff and subscribes again. Thrown as is, the error
+// would make graphql-ws close the socket with 4500, which the client never retries.
 export const assertWsSessionStored = async (socket: WsSocket, sessionId: string | undefined) => {
-  if (!sessionId || !(await isWsSessionStored(socket, sessionId))) {
+  let stored = false;
+  if (sessionId) {
+    try {
+      stored = await isWsSessionStored(socket, sessionId);
+    } catch (cause) {
+      // The session may still be valid: the client reconnects and subscribes again with its backoff
+      logApp.warn('[WEBSOCKET] Session cannot be checked, socket closed for the client to try again', { cause });
+      socket.close(WS_CLOSE_TRY_AGAIN_LATER, 'Try Again Later');
+      throw ForbiddenAccess('User must be authenticated');
+    }
+  }
+  if (!stored) {
     socket.close(WS_CLOSE_UNAUTHORIZED, 'Unauthorized');
     throw ForbiddenAccess('User must be authenticated');
   }
