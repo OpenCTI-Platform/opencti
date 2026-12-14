@@ -143,9 +143,9 @@ describe('Filter arguments validation at the API boundary', () => {
   });
 
   describe('with a user who is not an administrator', () => {
-    const RETENTION_RULES_QUERY = gql`
-      query RetentionRulesFilterArgs($filters: FilterGroup) {
-        retentionRules(filters: $filters, first: 5) {
+    const AUDITS_QUERY = gql`
+      query AuditsFilterArgs($filters: FilterGroup) {
+        audits(filters: $filters, first: 5) {
           edges { node { id } }
         }
       }
@@ -162,7 +162,7 @@ describe('Filter arguments validation at the API boundary', () => {
     });
     it('should check the capability of the field before the filters', async () => {
       // the filters check runs inside the auth check: a user who cannot read the field gets FORBIDDEN_ACCESS, not a filters error
-      const result = await queryAsUser(USER_PARTICIPATE, { query: RETENTION_RULES_QUERY, variables: { filters: groupOf('x_opencti_graph_data') } });
+      const result = await queryAsUser(USER_PARTICIPATE, { query: AUDITS_QUERY, variables: { filters: groupOf('x_opencti_graph_data') } });
       expect(result.errors?.[0].extensions?.code).toBe(FORBIDDEN_ACCESS);
     });
   });
