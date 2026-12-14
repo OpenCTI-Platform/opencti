@@ -6,6 +6,7 @@ import { createEntity, deleteElementById, updateAttribute } from '../../database
 import { internalFindByIds, fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../../database/middleware-loader';
 import { notify } from '../../database/redis';
 import { isEmptyField } from '../../database/utils';
+import { EditOperation } from '../../generated/graphql';
 import type { EditInput, NotifierAddInput, NotifierConnector, NotifierTestInput, QueryNotifiersArgs } from '../../generated/graphql';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { lockResources } from '../../lock/master-lock';
@@ -15,7 +16,6 @@ import { ENTITY_TYPE_CONNECTOR, ENTITY_TYPE_SETTINGS, ENTITY_TYPE_USER } from '.
 import type { BasicStoreSettings } from '../../types/settings';
 import type { AuthContext, AuthUser } from '../../types/user';
 import { MEMBER_ACCESS_RIGHT_VIEW, SYSTEM_USER } from '../../utils/access';
-import { getDraftContext } from '../../utils/draftContext';
 import { now } from '../../utils/format';
 import { buildMockNotificationInput } from '../../utils/publisher-mock';
 import { verifyUri } from '../../utils/uriDenyList';
@@ -91,7 +91,8 @@ const validateNotifier = (notifier: { notifier_connector_id: string; notifier_co
   }
   if (notifier.notifier_connector_id === NOTIFIER_CONNECTOR_WEBHOOK) {
     const webhookConfiguration = parsedConfiguration as NOTIFIER_CONNECTOR_WEBHOOK_INTERFACE;
-    verifyUri(parseWebhookUrl(webhookConfiguration.url).host);
+    // The origin keeps the scheme, so the port of an https URL is the one the deny list compares
+    verifyUri(parseWebhookUrl(webhookConfiguration.url).origin);
     validateWebhookHeaders(webhookConfiguration.headers);
   }
 };
@@ -148,7 +149,8 @@ const buildNotifierEditInput = (input: EditInput[], editedNotifier?: EditedNotif
 
 // An edited connector or configuration is validated along with the stored one it goes with.
 // Read, validated and written under the lock of the notifier: a concurrent edit of the other one
-// would otherwise be validated against a stale value, and leave a configuration its connector rejects
+// would otherwise be validated against a stale value, and leave a configuration its connector rejects.
+// The lock is taken outside of any draft: a notifier is an internal object, written live even from a draft
 const updateNotifierConnectorOrConfiguration = async (
   context: AuthContext,
   user: AuthUser,
@@ -164,7 +166,7 @@ const updateNotifierConnectorOrConfiguration = async (
   const participantIds = getInstanceIds(notifier);
   let lock;
   try {
-    lock = await lockResources(participantIds, { draftId: getDraftContext(context, user) });
+    lock = await lockResources(participantIds);
     const current = await storeLoadById<BasicStoreEntityNotifier>(context, user, notifierId, ENTITY_TYPE_NOTIFIER);
     if (!current) {
       throw FunctionalError('Cant find element to update', { id: notifierId, type: ENTITY_TYPE_NOTIFIER });
@@ -174,8 +176,10 @@ const updateNotifierConnectorOrConfiguration = async (
       notifier_configuration: configurationInput ? configurationInput.value?.[0] ?? '' : current.notifier_configuration,
     };
     validateNotifier(editedNotifier);
-    // The lock already held is passed on: the update would otherwise wait for it
+    // The lock already held is passed on: the update would otherwise wait for it.
+    // The update only watches the locks it takes itself, so a lost lock is checked here, before writing
     const finalInput = buildNotifierEditInput(input, editedNotifier);
+    lock.signal.throwIfAborted();
     return await updateAttribute<StoreEntityNotifier>(context, user, notifierId, ENTITY_TYPE_NOTIFIER, finalInput, { locks: participantIds });
   } catch (err: any) {
     if (err.name === TYPE_LOCK_ERROR) {
@@ -196,6 +200,10 @@ export const notifierEdit = async (context: AuthContext, user: AuthUser, notifie
   }
   if (configurationInputs.length > 1) {
     throw ValidationError('The notifier configuration can only be edited once per request', 'notifier_configuration');
+  }
+  // A remove would empty the validated value, an add makes no sense on these single values
+  if ([...connectorInputs, ...configurationInputs].some(({ operation }) => operation && operation !== EditOperation.Replace)) {
+    throw ValidationError('The notifier connector and configuration can only be replaced', connectorInputs.length > 0 ? 'notifier_connector_id' : 'notifier_configuration');
   }
   const [connectorInput] = connectorInputs;
   const [configurationInput] = configurationInputs;

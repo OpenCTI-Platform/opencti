@@ -6,6 +6,7 @@ import * as userActionListener from '../../../../src/listener/UserActionListener
 import * as masterLock from '../../../../src/lock/master-lock';
 import * as uriDenyListConfig from '../../../../src/config/uriDenyList';
 import type { AuthContext, AuthUser } from '../../../../src/types/user';
+import { EditOperation } from '../../../../src/generated/graphql';
 import type { EditInput, NotifierAddInput } from '../../../../src/generated/graphql';
 import { addNotifier, notifierEdit } from '../../../../src/modules/notifier/notifier-domain';
 import { NOTIFIER_CONNECTOR_EMAIL, NOTIFIER_CONNECTOR_WEBHOOK } from '../../../../src/modules/notifier/notifier-statics';
@@ -31,7 +32,7 @@ const baseInput: EditInput[] = [
   { key: 'restricted_members', value: [] },
 ];
 
-const unlockableLock = { unlock: vi.fn() };
+const unlockableLock = { unlock: vi.fn(), signal: new AbortController().signal };
 
 describe('notifierEdit', () => {
   beforeEach(() => {
@@ -90,12 +91,13 @@ describe('notifierEdit', () => {
       .rejects.toThrow('This configuration is invalid');
   });
 
-  it('should read, validate and write an edited configuration under the lock of the notifier', async () => {
-    await notifierEdit(mockContext, mockUser, notifierId, [{ key: 'notifier_configuration', value: [validConfiguration] }]);
+  it('should read, validate and write an edited configuration under the lock of the notifier, outside of any draft', async () => {
+    const draftContext = { ...mockContext, draft_context: 'draft-1' } as unknown as AuthContext;
+    await notifierEdit(draftContext, mockUser, notifierId, [{ key: 'notifier_configuration', value: [validConfiguration] }]);
 
-    expect(masterLock.lockResources).toHaveBeenCalledWith([notifierId, notifierStandardId], expect.anything());
+    expect(masterLock.lockResources).toHaveBeenCalledWith([notifierId, notifierStandardId]);
     expect(middleware.updateAttribute).toHaveBeenCalledWith(
-      mockContext,
+      draftContext,
       mockUser,
       notifierId,
       expect.anything(),
@@ -103,6 +105,29 @@ describe('notifierEdit', () => {
       { locks: [notifierId, notifierStandardId] },
     );
     expect(unlockableLock.unlock).toHaveBeenCalledOnce();
+  });
+
+  it('should not write when the lock of the notifier is lost', async () => {
+    const controller = new AbortController();
+    controller.abort(new Error('Lock lost'));
+    vi.spyOn(masterLock, 'lockResources').mockResolvedValue({ unlock: unlockableLock.unlock, signal: controller.signal } as any);
+
+    await expect(notifierEdit(mockContext, mockUser, notifierId, [{ key: 'notifier_configuration', value: [validConfiguration] }]))
+      .rejects.toThrow('Lock lost');
+    expect(middleware.updateAttribute).not.toHaveBeenCalled();
+    expect(unlockableLock.unlock).toHaveBeenCalledOnce();
+  });
+
+  it.each([EditOperation.Add, EditOperation.Remove])('should reject a %s of the notifier configuration', async (operation) => {
+    await expect(notifierEdit(mockContext, mockUser, notifierId, [{ key: 'notifier_configuration', operation, value: [validConfiguration] }]))
+      .rejects.toThrow('can only be replaced');
+    expect(middleware.updateAttribute).not.toHaveBeenCalled();
+  });
+
+  it('should accept an explicit replace of the notifier connector', async () => {
+    await notifierEdit(mockContext, mockUser, notifierId, [{ key: 'notifier_connector_id', operation: EditOperation.Replace, value: [NOTIFIER_CONNECTOR_WEBHOOK] }]);
+
+    expect(middleware.updateAttribute).toHaveBeenCalledOnce();
   });
 
   it('should validate an edited configuration with the connector read under the lock', async () => {
@@ -227,6 +252,17 @@ describe('notifierEdit', () => {
 
     expect(error.message).toBe('This URI is not allowed.');
     expect(JSON.stringify(error.extensions)).not.toContain('secret-token');
+  });
+
+  it('should check the deny list against the port of an https webhook url', async () => {
+    vi.spyOn(uriDenyListConfig, 'uriDenyList').mockReturnValue(['https://blocked.com:80']);
+    const inputWithBlockedUrl: EditInput[] = [
+      ...baseInput.filter((i) => i.key !== 'notifier_configuration'),
+      { key: 'notifier_configuration', value: [JSON.stringify({ url: 'https://blocked.com:80/hook', verb: 'POST', template: '{}' })] },
+    ];
+
+    await expect(notifierEdit(mockContext, mockUser, notifierId, inputWithBlockedUrl))
+      .rejects.toThrow('This URI is not allowed.');
   });
 
   it('should not throw when webhook url is not in the deny list', async () => {
