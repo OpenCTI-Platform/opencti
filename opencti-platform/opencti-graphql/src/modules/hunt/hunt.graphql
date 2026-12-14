@@ -1,0 +1,326 @@
+enum HuntStatus {
+  running
+  completed
+  partial
+  failed
+}
+
+# What started a hunt: an analyst today; schedules, agents and other products later.
+enum HuntTrigger {
+  manual
+  schedule
+  agent
+  external
+}
+
+# How a source can be searched. Behavioral query types (Sigma, native queries) come with Q2.
+enum HuntQueryType {
+  atomic
+}
+
+type HuntSource {
+  id: String!
+  name: String!
+  type: String!
+  active: Boolean!
+  supported_kinds: [String!]!
+  query_types: [HuntQueryType!]!
+}
+
+# Why something is worth hunting. Recent reports first; TTPs, hunting packages and validation gaps later.
+enum HuntSuggestionReason {
+  recent_report
+}
+
+# Where in the interface a hunt was started from. Counted in usage telemetry, never stored on the hunt.
+enum HuntEntryPoint {
+  entity
+  picker
+  suggestion
+  rerun
+}
+
+type HuntSuggestion {
+  entity_id: String!
+  entity_type: String!
+  name: String!
+  created_at: DateTime!
+  reason: HuntSuggestionReason!
+  values_count: Int!
+  kinds: [HuntKindCount!]!
+}
+
+type HuntStatsDay {
+  date: String! # YYYY-MM-DD, UTC
+  seen: Int!
+  not_seen: Int!
+  failed: Int!
+  running: Int!
+}
+
+# The analyst's own hunting over a window of days: what they launched and what it turned into.
+type HuntStats {
+  days: Int!
+  hunts_count: Int!
+  values_count: Int!
+  with_matches_count: Int!
+  sightings_count: Int!
+  cases_count: Int!
+  per_day: [HuntStatsDay!]!
+}
+
+type HuntKindCount {
+  kind: String!
+  count: Int!
+}
+
+type HuntPreview {
+  observables_count: Int!
+  max_observables: Int!
+  kinds: [HuntKindCount!]!
+}
+
+type HuntObservable {
+  kind: String!
+  value: String!
+  entity_id: String!
+  entity_type: String
+  entity_name: String
+}
+
+enum HuntValueOutcome {
+  seen
+  not_seen
+  not_searched
+  failed
+  pending
+}
+
+type HuntValueSearch {
+  source_id: String!
+  source_name: String!
+  status: String!
+  query: String
+  link: String
+}
+
+type HuntValue {
+  kind: String!
+  value: String!
+  entity_id: String!
+  entity_type: String
+  entity_name: String
+  outcome: HuntValueOutcome!
+  events_count: Int!
+  hosts_count: Int!
+  last_seen: DateTime
+  searches: [HuntValueSearch!]!
+}
+
+type HuntInput {
+  entity_id: String!
+  entity_type: String!
+  name: String!
+}
+
+type HuntHostEvents {
+  host: String!
+  count: Int!
+}
+
+type HuntSourceFields {
+  kind: String!
+  fields: [String!]!
+}
+
+type HuntEvidence {
+  timestamp: String
+  host: String
+  index: String!
+  event_id: String!
+  summary: String!
+}
+
+type HuntMatch {
+  kind: String!
+  value: String!
+  entity_id: String!
+  source_id: String!
+  source_name: String!
+  events_count: Int!
+  hosts: [String!]!
+  host_events: [HuntHostEvents!]!
+  hosts_count: Int!
+  first_seen: DateTime
+  last_seen: DateTime
+  evidences: [HuntEvidence!]!
+  link: String
+}
+
+type HuntSourceExecution {
+  source_id: String!
+  source_name: String!
+  status: String!
+  error: String
+  searched: Int!
+  unsupported: Int!
+  failed: Int!
+  retention_warning: Boolean!
+  duration_ms: Int!
+  index: String
+  requests: Int
+  link: String
+  retention_days: Int
+  query_language: String
+  fields: [HuntSourceFields!]!
+}
+
+type HuntCoverage {
+  requested: Int!
+  searched: Int!
+  unsupported: Int!
+  failed: Int!
+}
+
+type Hunt implements InternalObject & BasicObject {
+  id: ID!
+  standard_id: String!
+  entity_type: String!
+  parent_types: [String!]!
+  representative: Representative!
+  metrics: [Metric]
+  created_at: DateTime!
+  updated_at: DateTime!
+  refreshed_at: DateTime
+  # Hunt
+  name: String!
+  hunt_status: HuntStatus!
+  hunt_trigger: HuntTrigger!
+  hunt_period_days: Int!
+  hunt_period_start: DateTime!
+  hunt_period_end: DateTime!
+  hunt_completed_at: DateTime
+  hunt_input_ids: [String!]!
+  hunt_source_ids: [String!]!
+  hunt_observables_count: Int!
+  hunt_matched_count: Int
+  hunt_hosts_count: Int
+  observables: [HuntObservable!]!
+  executions: [HuntSourceExecution!]!
+  matches: [HuntMatch!]!
+  coverage: HuntCoverage!
+  values: [HuntValue!]!
+  inputs: [HuntInput!]!
+  hunt_sighting_ids: [String!]!
+  hunt_case_id: String
+}
+
+enum HuntsOrdering {
+  name
+  created_at
+  hunt_status
+  hunt_trigger
+  hunt_matched_count
+  _score
+}
+
+type HuntConnection {
+  pageInfo: PageInfo!
+  edges: [HuntEdge!]!
+}
+
+type HuntEdge {
+  cursor: String!
+  node: Hunt!
+}
+
+type Query {
+  hunt(id: ID!): Hunt @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+  hunts(
+    first: Int
+    after: ID
+    orderBy: HuntsOrdering
+    orderMode: OrderingMode
+    filters: FilterGroup
+    search: String
+  ): HuntConnection @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+  huntLast(entity_id: ID!): Hunt @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+  huntSources: [HuntSource!]! @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+  huntPreview(input_ids: [ID!]!): HuntPreview @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+  huntSuggestions(first: Int): [HuntSuggestion!]! @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+  huntStats(days: Int): HuntStats! @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+}
+
+# Period and sources are optional: left out, a hunt covers the last 7 days in every running source.
+input HuntLaunchInput {
+  input_ids: [ID!]!
+  period_days: Int
+  source_ids: [String!]
+  entry_point: HuntEntryPoint
+}
+
+# What a hunt connector reports once it has searched its platform for the values of a hunt.
+input HuntSourceFieldsInput {
+  kind: String!
+  fields: [String!]!
+}
+
+input HuntValueQueryInput {
+  kind: String!
+  value: String!
+  query: String
+  link: String
+}
+
+input HuntHostEventsInput {
+  host: String!
+  count: Int!
+}
+
+input HuntEvidenceInput {
+  timestamp: String
+  host: String
+  index: String!
+  event_id: String!
+  summary: String!
+}
+
+input HuntMatchInput {
+  kind: String!
+  value: String!
+  events_count: Int!
+  hosts: [String!]!
+  hosts_count: Int
+  host_events: [HuntHostEventsInput!]
+  first_seen: DateTime
+  last_seen: DateTime
+  evidences: [HuntEvidenceInput!]
+  link: String
+}
+
+input HuntExecutionReportInput {
+  source_id: String!
+  status: String! # completed or failed
+  error: String
+  searched: Int!
+  unsupported: Int!
+  failed_values: [String!] # "kind:value" of the values whose search failed
+  requests: Int
+  duration_ms: Int!
+  index: String
+  retention_days: Int
+  query_language: String
+  link: String
+  fields: [HuntSourceFieldsInput!]
+  searches: [HuntValueQueryInput!]
+  matches: [HuntMatchInput!]
+}
+
+type Mutation {
+  huntExecutionReport(id: ID!, input: HuntExecutionReportInput!): Boolean @auth(for: [CONNECTORAPI]) @ff(flags: ["THREAT_HUNTING"])
+  huntCreateSightings(id: ID!): Hunt @auth(for: [KNOWLEDGE_KNUPDATE]) @ff(flags: ["THREAT_HUNTING"])
+  huntCreateCase(id: ID!): Hunt @auth(for: [KNOWLEDGE_KNUPDATE]) @ff(flags: ["THREAT_HUNTING"])
+  huntLaunch(input: HuntLaunchInput!): Hunt @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+  huntRerun(id: ID!): Hunt @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+  huntDelete(id: ID!): ID @auth(for: [KNOWLEDGE]) @ff(flags: ["THREAT_HUNTING"])
+}

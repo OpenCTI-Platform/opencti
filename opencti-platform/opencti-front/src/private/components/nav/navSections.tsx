@@ -3,6 +3,7 @@ import type { MenuEntry, NavSection, NavSectionItem } from '../common/menus/menu
 import { home } from './Home.entries';
 import { customDashboards, investigations, publicDashboards } from '../workspaces/Workspaces.entries';
 import { pir } from '../pir/Pir.entries';
+import { threatHunting } from '../hunts/Hunt.entries';
 import analyses from '../analyses/Analyses.entries';
 import cases from '../cases/Cases.entries';
 import events from '../events/Events.entries';
@@ -39,6 +40,7 @@ export const navSections: NavSection[] = [
   },
   { id: 'investigations', group: 'main', page: investigations },
   { id: 'pir', group: 'main', page: pir },
+  { id: 'hunts', group: 'main', page: threatHunting },
 
   { id: 'analyses', group: 'knowledge', label: 'Analyses', icon: <Icon name="clipboard-list" size={16} />, items: analyses },
   { id: 'cases', group: 'knowledge', label: 'Cases', icon: <Icon name="briefcase" size={16} />, items: cases },

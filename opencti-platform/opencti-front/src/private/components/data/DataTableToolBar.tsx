@@ -35,6 +35,7 @@ import {
   ComboboxInput,
   ComboboxLabel,
   ComboboxTrigger,
+  Icon,
   IconButton as FdsIconButton,
   Input,
   Radio,
@@ -50,6 +51,9 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@filigran/design-system';
+import HuntLaunchDialog from '../hunts/HuntLaunchDialog';
+import { THREAT_HUNTING_FEATURE_FLAG } from '../hunts/Hunt.entries';
+import useHelper from '../../../utils/hooks/useHelper';
 import Avatar from '@mui/material/Avatar';
 import DialogActions from '@mui/material/DialogActions';
 import FormControl from '@mui/material/FormControl';
@@ -505,6 +509,8 @@ const DataTableToolBar = ({
   const [displayTask, setDisplayTask] = useState(false);
   const [displayUpdate, setDisplayUpdate] = useState(false);
   const [displayEnrichment, setDisplayEnrichment] = useState(false);
+  const [displayHunt, setDisplayHunt] = useState(false);
+  const { isFeatureEnable } = useHelper();
   const [displayRescan, setDisplayRescan] = useState(false);
   const [displayMerge, setDisplayMerge] = useState(false);
   const [displayAddInContainer, setDisplayAddInContainer] = useState(false);
@@ -2196,6 +2202,9 @@ const DataTableToolBar = ({
   const elementsTypes = selectedElementsList.length > 0
     ? R.uniq(selectedElementsList.map((e) => e.entity_type))
     : selectedTypes;
+  // Hunting takes an explicit selection of observables and indicators (not a whole filtered list).
+  const huntableSelection = isFeatureEnable(THREAT_HUNTING_FEATURE_FLAG) && !selectAll && selectedElementsList.length > 0
+    && selectedElementsList.every((e) => e.entity_type === 'Indicator' || stixCyberObservableSubTypes.includes(e.entity_type ?? ''));
   const typesAreDifferent = elementsTypes.filter((elementType) => !['Stix-Core-Object', 'Stix-Domain-Object', 'stix-core-relationship', 'Stix-Cyber-Observable'].includes(elementType ?? '')).length > 1;
   const preventMerge = selectedTypes.at(0) === 'Vocabulary'
     && Object.values(selectedElements).some(({ builtIn }) => Boolean(builtIn));
@@ -2429,6 +2438,17 @@ const DataTableToolBar = ({
                     size="small"
                   >
                     <ContentCopyOutlined />
+                  </IconButton>
+                )}
+                {huntableSelection && (
+                  <IconButton
+                    tooltip={t_i18n('Hunt')}
+                    aria-label="hunt"
+                    disabled={processing}
+                    onClick={() => setDisplayHunt(true)}
+                    size="small"
+                  >
+                    <Icon name="locate-fixed" size={16} />
                   </IconButton>
                 )}
                 {!removeAuthMembersEnabled && !isUserDatatable && (
@@ -2888,6 +2908,11 @@ const DataTableToolBar = ({
           </FormButtonContainer>
         </div>
       </Drawer>
+      <HuntLaunchDialog
+        open={displayHunt}
+        inputIds={selectedElementsList.map((e) => e.id)}
+        onClose={() => setDisplayHunt(false)}
+      />
       <Drawer
         title={t_i18n('Entity enrichment')}
         open={displayEnrichment}

@@ -43,6 +43,7 @@ import type { BasicStoreEntityFintelTemplate } from '../modules/fintelTemplate/f
 import type { BasicStoreEntitySavedFilter } from '../modules/savedFilter/savedFilter-types';
 import type { BasicStoreEntityFintelDesign } from '../modules/fintelDesign/fintelDesign-types';
 import type { BasicStoreEntityPir } from '../modules/pir/pir-types';
+import type { BasicStoreEntityHunt } from '../modules/hunt/hunt-types';
 import type { BasicStoreEntitySecurityPlatform } from '../modules/securityPlatform/securityPlatform-types';
 import type { BasicStoreEntitySecurityCoverage, CoveredEntity } from '../modules/securityCoverage/securityCoverage-types';
 import type { BasicStoreEntitySecurityCoverageResult } from '../modules/securityCoverage/securityCoverageResult/securityCoverageResult-types';
@@ -5129,6 +5130,7 @@ export enum ConnectorType {
   InternalAnalysis = 'INTERNAL_ANALYSIS',
   InternalEnrichment = 'INTERNAL_ENRICHMENT',
   InternalExportFile = 'INTERNAL_EXPORT_FILE',
+  InternalHunt = 'INTERNAL_HUNT',
   InternalImportFile = 'INTERNAL_IMPORT_FILE',
   Stream = 'STREAM'
 }
@@ -11712,6 +11714,318 @@ export type HostnameAddInput = {
   value?: InputMaybe<Scalars['String']['input']>;
 };
 
+export type Hunt = BasicObject & InternalObject & {
+  __typename?: 'Hunt';
+  coverage: HuntCoverage;
+  created_at: Scalars['DateTime']['output'];
+  entity_type: Scalars['String']['output'];
+  executions: Array<HuntSourceExecution>;
+  hunt_case_id?: Maybe<Scalars['String']['output']>;
+  hunt_completed_at?: Maybe<Scalars['DateTime']['output']>;
+  hunt_hosts_count?: Maybe<Scalars['Int']['output']>;
+  hunt_input_ids: Array<Scalars['String']['output']>;
+  hunt_matched_count?: Maybe<Scalars['Int']['output']>;
+  hunt_observables_count: Scalars['Int']['output'];
+  hunt_period_days: Scalars['Int']['output'];
+  hunt_period_end: Scalars['DateTime']['output'];
+  hunt_period_start: Scalars['DateTime']['output'];
+  hunt_sighting_ids: Array<Scalars['String']['output']>;
+  hunt_source_ids: Array<Scalars['String']['output']>;
+  hunt_status: HuntStatus;
+  hunt_trigger: HuntTrigger;
+  id: Scalars['ID']['output'];
+  inputs: Array<HuntInput>;
+  matches: Array<HuntMatch>;
+  metrics?: Maybe<Array<Maybe<Metric>>>;
+  name: Scalars['String']['output'];
+  observables: Array<HuntObservable>;
+  parent_types: Array<Scalars['String']['output']>;
+  refreshed_at?: Maybe<Scalars['DateTime']['output']>;
+  representative: Representative;
+  standard_id: Scalars['String']['output'];
+  updated_at: Scalars['DateTime']['output'];
+  values: Array<HuntValue>;
+};
+
+export type HuntConnection = {
+  __typename?: 'HuntConnection';
+  edges: Array<HuntEdge>;
+  pageInfo: PageInfo;
+};
+
+export type HuntCoverage = {
+  __typename?: 'HuntCoverage';
+  failed: Scalars['Int']['output'];
+  requested: Scalars['Int']['output'];
+  searched: Scalars['Int']['output'];
+  unsupported: Scalars['Int']['output'];
+};
+
+export type HuntEdge = {
+  __typename?: 'HuntEdge';
+  cursor: Scalars['String']['output'];
+  node: Hunt;
+};
+
+export enum HuntEntryPoint {
+  Entity = 'entity',
+  Picker = 'picker',
+  Rerun = 'rerun',
+  Suggestion = 'suggestion'
+}
+
+export type HuntEvidence = {
+  __typename?: 'HuntEvidence';
+  event_id: Scalars['String']['output'];
+  host?: Maybe<Scalars['String']['output']>;
+  index: Scalars['String']['output'];
+  summary: Scalars['String']['output'];
+  timestamp?: Maybe<Scalars['String']['output']>;
+};
+
+export type HuntEvidenceInput = {
+  event_id: Scalars['String']['input'];
+  host?: InputMaybe<Scalars['String']['input']>;
+  index: Scalars['String']['input'];
+  summary: Scalars['String']['input'];
+  timestamp?: InputMaybe<Scalars['String']['input']>;
+};
+
+export type HuntExecutionReportInput = {
+  duration_ms: Scalars['Int']['input'];
+  error?: InputMaybe<Scalars['String']['input']>;
+  failed_values?: InputMaybe<Array<Scalars['String']['input']>>;
+  fields?: InputMaybe<Array<HuntSourceFieldsInput>>;
+  index?: InputMaybe<Scalars['String']['input']>;
+  link?: InputMaybe<Scalars['String']['input']>;
+  matches?: InputMaybe<Array<HuntMatchInput>>;
+  query_language?: InputMaybe<Scalars['String']['input']>;
+  requests?: InputMaybe<Scalars['Int']['input']>;
+  retention_days?: InputMaybe<Scalars['Int']['input']>;
+  searched: Scalars['Int']['input'];
+  searches?: InputMaybe<Array<HuntValueQueryInput>>;
+  source_id: Scalars['String']['input'];
+  status: Scalars['String']['input'];
+  unsupported: Scalars['Int']['input'];
+};
+
+export type HuntHostEvents = {
+  __typename?: 'HuntHostEvents';
+  count: Scalars['Int']['output'];
+  host: Scalars['String']['output'];
+};
+
+export type HuntHostEventsInput = {
+  count: Scalars['Int']['input'];
+  host: Scalars['String']['input'];
+};
+
+export type HuntInput = {
+  __typename?: 'HuntInput';
+  entity_id: Scalars['String']['output'];
+  entity_type: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+};
+
+export type HuntKindCount = {
+  __typename?: 'HuntKindCount';
+  count: Scalars['Int']['output'];
+  kind: Scalars['String']['output'];
+};
+
+export type HuntLaunchInput = {
+  entry_point?: InputMaybe<HuntEntryPoint>;
+  input_ids: Array<Scalars['ID']['input']>;
+  period_days?: InputMaybe<Scalars['Int']['input']>;
+  source_ids?: InputMaybe<Array<Scalars['String']['input']>>;
+};
+
+export type HuntMatch = {
+  __typename?: 'HuntMatch';
+  entity_id: Scalars['String']['output'];
+  events_count: Scalars['Int']['output'];
+  evidences: Array<HuntEvidence>;
+  first_seen?: Maybe<Scalars['DateTime']['output']>;
+  host_events: Array<HuntHostEvents>;
+  hosts: Array<Scalars['String']['output']>;
+  hosts_count: Scalars['Int']['output'];
+  kind: Scalars['String']['output'];
+  last_seen?: Maybe<Scalars['DateTime']['output']>;
+  link?: Maybe<Scalars['String']['output']>;
+  source_id: Scalars['String']['output'];
+  source_name: Scalars['String']['output'];
+  value: Scalars['String']['output'];
+};
+
+export type HuntMatchInput = {
+  events_count: Scalars['Int']['input'];
+  evidences?: InputMaybe<Array<HuntEvidenceInput>>;
+  first_seen?: InputMaybe<Scalars['DateTime']['input']>;
+  host_events?: InputMaybe<Array<HuntHostEventsInput>>;
+  hosts: Array<Scalars['String']['input']>;
+  hosts_count?: InputMaybe<Scalars['Int']['input']>;
+  kind: Scalars['String']['input'];
+  last_seen?: InputMaybe<Scalars['DateTime']['input']>;
+  link?: InputMaybe<Scalars['String']['input']>;
+  value: Scalars['String']['input'];
+};
+
+export type HuntObservable = {
+  __typename?: 'HuntObservable';
+  entity_id: Scalars['String']['output'];
+  entity_name?: Maybe<Scalars['String']['output']>;
+  entity_type?: Maybe<Scalars['String']['output']>;
+  kind: Scalars['String']['output'];
+  value: Scalars['String']['output'];
+};
+
+export type HuntPreview = {
+  __typename?: 'HuntPreview';
+  kinds: Array<HuntKindCount>;
+  max_observables: Scalars['Int']['output'];
+  observables_count: Scalars['Int']['output'];
+};
+
+export enum HuntQueryType {
+  Atomic = 'atomic'
+}
+
+export type HuntSource = {
+  __typename?: 'HuntSource';
+  active: Scalars['Boolean']['output'];
+  id: Scalars['String']['output'];
+  name: Scalars['String']['output'];
+  query_types: Array<HuntQueryType>;
+  supported_kinds: Array<Scalars['String']['output']>;
+  type: Scalars['String']['output'];
+};
+
+export type HuntSourceExecution = {
+  __typename?: 'HuntSourceExecution';
+  duration_ms: Scalars['Int']['output'];
+  error?: Maybe<Scalars['String']['output']>;
+  failed: Scalars['Int']['output'];
+  fields: Array<HuntSourceFields>;
+  index?: Maybe<Scalars['String']['output']>;
+  link?: Maybe<Scalars['String']['output']>;
+  query_language?: Maybe<Scalars['String']['output']>;
+  requests?: Maybe<Scalars['Int']['output']>;
+  retention_days?: Maybe<Scalars['Int']['output']>;
+  retention_warning: Scalars['Boolean']['output'];
+  searched: Scalars['Int']['output'];
+  source_id: Scalars['String']['output'];
+  source_name: Scalars['String']['output'];
+  status: Scalars['String']['output'];
+  unsupported: Scalars['Int']['output'];
+};
+
+export type HuntSourceFields = {
+  __typename?: 'HuntSourceFields';
+  fields: Array<Scalars['String']['output']>;
+  kind: Scalars['String']['output'];
+};
+
+export type HuntSourceFieldsInput = {
+  fields: Array<Scalars['String']['input']>;
+  kind: Scalars['String']['input'];
+};
+
+export type HuntStats = {
+  __typename?: 'HuntStats';
+  cases_count: Scalars['Int']['output'];
+  days: Scalars['Int']['output'];
+  hunts_count: Scalars['Int']['output'];
+  per_day: Array<HuntStatsDay>;
+  sightings_count: Scalars['Int']['output'];
+  values_count: Scalars['Int']['output'];
+  with_matches_count: Scalars['Int']['output'];
+};
+
+export type HuntStatsDay = {
+  __typename?: 'HuntStatsDay';
+  date: Scalars['String']['output'];
+  failed: Scalars['Int']['output'];
+  not_seen: Scalars['Int']['output'];
+  running: Scalars['Int']['output'];
+  seen: Scalars['Int']['output'];
+};
+
+export enum HuntStatus {
+  Completed = 'completed',
+  Failed = 'failed',
+  Partial = 'partial',
+  Running = 'running'
+}
+
+export type HuntSuggestion = {
+  __typename?: 'HuntSuggestion';
+  created_at: Scalars['DateTime']['output'];
+  entity_id: Scalars['String']['output'];
+  entity_type: Scalars['String']['output'];
+  kinds: Array<HuntKindCount>;
+  name: Scalars['String']['output'];
+  reason: HuntSuggestionReason;
+  values_count: Scalars['Int']['output'];
+};
+
+export enum HuntSuggestionReason {
+  RecentReport = 'recent_report'
+}
+
+export enum HuntTrigger {
+  Agent = 'agent',
+  External = 'external',
+  Manual = 'manual',
+  Schedule = 'schedule'
+}
+
+export type HuntValue = {
+  __typename?: 'HuntValue';
+  entity_id: Scalars['String']['output'];
+  entity_name?: Maybe<Scalars['String']['output']>;
+  entity_type?: Maybe<Scalars['String']['output']>;
+  events_count: Scalars['Int']['output'];
+  hosts_count: Scalars['Int']['output'];
+  kind: Scalars['String']['output'];
+  last_seen?: Maybe<Scalars['DateTime']['output']>;
+  outcome: HuntValueOutcome;
+  searches: Array<HuntValueSearch>;
+  value: Scalars['String']['output'];
+};
+
+export enum HuntValueOutcome {
+  Failed = 'failed',
+  NotSearched = 'not_searched',
+  NotSeen = 'not_seen',
+  Pending = 'pending',
+  Seen = 'seen'
+}
+
+export type HuntValueQueryInput = {
+  kind: Scalars['String']['input'];
+  link?: InputMaybe<Scalars['String']['input']>;
+  query?: InputMaybe<Scalars['String']['input']>;
+  value: Scalars['String']['input'];
+};
+
+export type HuntValueSearch = {
+  __typename?: 'HuntValueSearch';
+  link?: Maybe<Scalars['String']['output']>;
+  query?: Maybe<Scalars['String']['output']>;
+  source_id: Scalars['String']['output'];
+  source_name: Scalars['String']['output'];
+  status: Scalars['String']['output'];
+};
+
+export enum HuntsOrdering {
+  Score = '_score',
+  CreatedAt = 'created_at',
+  HuntMatchedCount = 'hunt_matched_count',
+  HuntStatus = 'hunt_status',
+  HuntTrigger = 'hunt_trigger',
+  Name = 'name'
+}
+
 export type Iccid = BasicObject & StixCoreObject & StixCyberObservable & StixObject & {
   __typename?: 'ICCID';
   cases?: Maybe<CaseConnection>;
@@ -18160,6 +18474,12 @@ export type Mutation = {
   groupingFieldPatch?: Maybe<Grouping>;
   groupingRelationAdd?: Maybe<StixRefRelationship>;
   groupingRelationDelete?: Maybe<Grouping>;
+  huntCreateCase?: Maybe<Hunt>;
+  huntCreateSightings?: Maybe<Hunt>;
+  huntDelete?: Maybe<Scalars['ID']['output']>;
+  huntExecutionReport?: Maybe<Scalars['Boolean']['output']>;
+  huntLaunch?: Maybe<Hunt>;
+  huntRerun?: Maybe<Hunt>;
   identityAdd?: Maybe<Identity>;
   identityEdit?: Maybe<IdentityEditMutations>;
   incidentAdd?: Maybe<Incident>;
@@ -19560,6 +19880,37 @@ export type MutationGroupingRelationDeleteArgs = {
   id: Scalars['ID']['input'];
   relationship_type: Scalars['String']['input'];
   toId: Scalars['StixRef']['input'];
+};
+
+
+export type MutationHuntCreateCaseArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationHuntCreateSightingsArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationHuntDeleteArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type MutationHuntExecutionReportArgs = {
+  id: Scalars['ID']['input'];
+  input: HuntExecutionReportInput;
+};
+
+
+export type MutationHuntLaunchArgs = {
+  input: HuntLaunchInput;
+};
+
+
+export type MutationHuntRerunArgs = {
+  id: Scalars['ID']['input'];
 };
 
 
@@ -25911,6 +26262,13 @@ export type Query = {
   groupingsTimeSeries?: Maybe<Array<Maybe<TimeSeries>>>;
   groups?: Maybe<GroupConnection>;
   guessMimeType?: Maybe<Scalars['String']['output']>;
+  hunt?: Maybe<Hunt>;
+  huntLast?: Maybe<Hunt>;
+  huntPreview?: Maybe<HuntPreview>;
+  huntSources: Array<HuntSource>;
+  huntStats: HuntStats;
+  huntSuggestions: Array<HuntSuggestion>;
+  hunts?: Maybe<HuntConnection>;
   identities?: Maybe<IdentityConnection>;
   identity?: Maybe<Identity>;
   importFiles?: Maybe<FileConnection>;
@@ -27279,6 +27637,41 @@ export type QueryGroupsArgs = {
 
 export type QueryGuessMimeTypeArgs = {
   fileId: Scalars['String']['input'];
+};
+
+
+export type QueryHuntArgs = {
+  id: Scalars['ID']['input'];
+};
+
+
+export type QueryHuntLastArgs = {
+  entity_id: Scalars['ID']['input'];
+};
+
+
+export type QueryHuntPreviewArgs = {
+  input_ids: Array<Scalars['ID']['input']>;
+};
+
+
+export type QueryHuntStatsArgs = {
+  days?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryHuntSuggestionsArgs = {
+  first?: InputMaybe<Scalars['Int']['input']>;
+};
+
+
+export type QueryHuntsArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
+  filters?: InputMaybe<FilterGroup>;
+  first?: InputMaybe<Scalars['Int']['input']>;
+  orderBy?: InputMaybe<HuntsOrdering>;
+  orderMode?: InputMaybe<OrderingMode>;
+  search?: InputMaybe<Scalars['String']['input']>;
 };
 
 
@@ -41682,6 +42075,7 @@ export type ResolversInterfaceTypes<_RefType extends Record<string, unknown>> = 
     | ( BasicGroupEntity )
     | ( BasicStoreEntityGrouping )
     | ( Omit<Hostname, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, createdIndicator?: Maybe<_RefType['Indicator']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, indicators?: Maybe<_RefType['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
+    | ( BasicStoreEntityHunt )
     | ( Omit<Iccid, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, createdIndicator?: Maybe<_RefType['Indicator']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, indicators?: Maybe<_RefType['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
     | ( Omit<Imei, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, createdIndicator?: Maybe<_RefType['Indicator']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, indicators?: Maybe<_RefType['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
     | ( Omit<Imsi, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<_RefType['CaseConnection']>, connectors?: Maybe<Array<Maybe<_RefType['Connector']>>>, containers?: Maybe<_RefType['ContainerConnection']>, createdBy?: Maybe<_RefType['Identity']>, createdIndicator?: Maybe<_RefType['Indicator']>, creators?: Maybe<Array<_RefType['Creator']>>, editContext?: Maybe<Array<_RefType['EditUserContext']>>, exportFiles?: Maybe<_RefType['FileConnection']>, externalReferences?: Maybe<_RefType['ExternalReferenceConnection']>, groupings?: Maybe<_RefType['GroupingConnection']>, importFiles?: Maybe<_RefType['FileConnection']>, indicators?: Maybe<_RefType['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<_RefType['Work']>>>, notes?: Maybe<_RefType['NoteConnection']>, objectLabel?: Maybe<Array<_RefType['Label']>>, objectMarking?: Maybe<Array<_RefType['MarkingDefinition']>>, objectOrganization?: Maybe<Array<_RefType['Organization']>>, observedData?: Maybe<_RefType['ObservedDataConnection']>, opinions?: Maybe<_RefType['OpinionConnection']>, pendingFiles?: Maybe<_RefType['FileConnection']>, reports?: Maybe<_RefType['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, stixCoreRelationships?: Maybe<_RefType['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<_RefType['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<_RefType['Inference']>>> } )
@@ -41821,6 +42215,7 @@ export type ResolversInterfaceTypes<_RefType extends Record<string, unknown>> = 
     | ( BasicStoreEntityFintelTemplate )
     | ( BasicStoreEntityForm )
     | ( BasicGroupEntity )
+    | ( BasicStoreEntityHunt )
     | ( BasicStoreEntityIngestionCsv )
     | ( Omit<IngestionDeduplicationRule, 'user'> & { user?: Maybe<_RefType['Creator']> } )
     | ( BasicStoreEntityIngestionJson )
@@ -42622,6 +43017,39 @@ export type ResolversTypes = ResolversObject<{
   HistoryChange: ResolverTypeWrapper<HistoryChange>;
   Hostname: ResolverTypeWrapper<Omit<Hostname, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversTypes['Connector']>>>, containers?: Maybe<ResolversTypes['ContainerConnection']>, createdBy?: Maybe<ResolversTypes['Identity']>, createdIndicator?: Maybe<ResolversTypes['Indicator']>, creators?: Maybe<Array<ResolversTypes['Creator']>>, editContext?: Maybe<Array<ResolversTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversTypes['FileConnection']>, externalReferences?: Maybe<ResolversTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversTypes['GroupingConnection']>, importFiles?: Maybe<ResolversTypes['FileConnection']>, indicators?: Maybe<ResolversTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversTypes['Work']>>>, notes?: Maybe<ResolversTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversTypes['Label']>>, objectMarking?: Maybe<Array<ResolversTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversTypes['Organization']>>, observedData?: Maybe<ResolversTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversTypes['FileConnection']>, reports?: Maybe<ResolversTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversTypes['Inference']>>> }>;
   HostnameAddInput: HostnameAddInput;
+  Hunt: ResolverTypeWrapper<BasicStoreEntityHunt>;
+  HuntConnection: ResolverTypeWrapper<Omit<HuntConnection, 'edges'> & { edges: Array<ResolversTypes['HuntEdge']> }>;
+  HuntCoverage: ResolverTypeWrapper<HuntCoverage>;
+  HuntEdge: ResolverTypeWrapper<Omit<HuntEdge, 'node'> & { node: ResolversTypes['Hunt'] }>;
+  HuntEntryPoint: HuntEntryPoint;
+  HuntEvidence: ResolverTypeWrapper<HuntEvidence>;
+  HuntEvidenceInput: HuntEvidenceInput;
+  HuntExecutionReportInput: HuntExecutionReportInput;
+  HuntHostEvents: ResolverTypeWrapper<HuntHostEvents>;
+  HuntHostEventsInput: HuntHostEventsInput;
+  HuntInput: ResolverTypeWrapper<HuntInput>;
+  HuntKindCount: ResolverTypeWrapper<HuntKindCount>;
+  HuntLaunchInput: HuntLaunchInput;
+  HuntMatch: ResolverTypeWrapper<HuntMatch>;
+  HuntMatchInput: HuntMatchInput;
+  HuntObservable: ResolverTypeWrapper<HuntObservable>;
+  HuntPreview: ResolverTypeWrapper<HuntPreview>;
+  HuntQueryType: HuntQueryType;
+  HuntSource: ResolverTypeWrapper<HuntSource>;
+  HuntSourceExecution: ResolverTypeWrapper<HuntSourceExecution>;
+  HuntSourceFields: ResolverTypeWrapper<HuntSourceFields>;
+  HuntSourceFieldsInput: HuntSourceFieldsInput;
+  HuntStats: ResolverTypeWrapper<HuntStats>;
+  HuntStatsDay: ResolverTypeWrapper<HuntStatsDay>;
+  HuntStatus: HuntStatus;
+  HuntSuggestion: ResolverTypeWrapper<HuntSuggestion>;
+  HuntSuggestionReason: HuntSuggestionReason;
+  HuntTrigger: HuntTrigger;
+  HuntValue: ResolverTypeWrapper<HuntValue>;
+  HuntValueOutcome: HuntValueOutcome;
+  HuntValueQueryInput: HuntValueQueryInput;
+  HuntValueSearch: ResolverTypeWrapper<HuntValueSearch>;
+  HuntsOrdering: HuntsOrdering;
   ICCID: ResolverTypeWrapper<Omit<Iccid, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversTypes['Connector']>>>, containers?: Maybe<ResolversTypes['ContainerConnection']>, createdBy?: Maybe<ResolversTypes['Identity']>, createdIndicator?: Maybe<ResolversTypes['Indicator']>, creators?: Maybe<Array<ResolversTypes['Creator']>>, editContext?: Maybe<Array<ResolversTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversTypes['FileConnection']>, externalReferences?: Maybe<ResolversTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversTypes['GroupingConnection']>, importFiles?: Maybe<ResolversTypes['FileConnection']>, indicators?: Maybe<ResolversTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversTypes['Work']>>>, notes?: Maybe<ResolversTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversTypes['Label']>>, objectMarking?: Maybe<Array<ResolversTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversTypes['Organization']>>, observedData?: Maybe<ResolversTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversTypes['FileConnection']>, reports?: Maybe<ResolversTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversTypes['Inference']>>> }>;
   ICCIDAddInput: IccidAddInput;
   ID: ResolverTypeWrapper<Scalars['ID']['output']>;
@@ -43839,6 +44267,32 @@ export type ResolversParentTypes = ResolversObject<{
   HistoryChange: HistoryChange;
   Hostname: Omit<Hostname, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversParentTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversParentTypes['Connector']>>>, containers?: Maybe<ResolversParentTypes['ContainerConnection']>, createdBy?: Maybe<ResolversParentTypes['Identity']>, createdIndicator?: Maybe<ResolversParentTypes['Indicator']>, creators?: Maybe<Array<ResolversParentTypes['Creator']>>, editContext?: Maybe<Array<ResolversParentTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversParentTypes['FileConnection']>, externalReferences?: Maybe<ResolversParentTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversParentTypes['GroupingConnection']>, importFiles?: Maybe<ResolversParentTypes['FileConnection']>, indicators?: Maybe<ResolversParentTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversParentTypes['Work']>>>, notes?: Maybe<ResolversParentTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversParentTypes['Label']>>, objectMarking?: Maybe<Array<ResolversParentTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversParentTypes['Organization']>>, observedData?: Maybe<ResolversParentTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversParentTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversParentTypes['FileConnection']>, reports?: Maybe<ResolversParentTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversParentTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversParentTypes['Inference']>>> };
   HostnameAddInput: HostnameAddInput;
+  Hunt: BasicStoreEntityHunt;
+  HuntConnection: Omit<HuntConnection, 'edges'> & { edges: Array<ResolversParentTypes['HuntEdge']> };
+  HuntCoverage: HuntCoverage;
+  HuntEdge: Omit<HuntEdge, 'node'> & { node: ResolversParentTypes['Hunt'] };
+  HuntEvidence: HuntEvidence;
+  HuntEvidenceInput: HuntEvidenceInput;
+  HuntExecutionReportInput: HuntExecutionReportInput;
+  HuntHostEvents: HuntHostEvents;
+  HuntHostEventsInput: HuntHostEventsInput;
+  HuntInput: HuntInput;
+  HuntKindCount: HuntKindCount;
+  HuntLaunchInput: HuntLaunchInput;
+  HuntMatch: HuntMatch;
+  HuntMatchInput: HuntMatchInput;
+  HuntObservable: HuntObservable;
+  HuntPreview: HuntPreview;
+  HuntSource: HuntSource;
+  HuntSourceExecution: HuntSourceExecution;
+  HuntSourceFields: HuntSourceFields;
+  HuntSourceFieldsInput: HuntSourceFieldsInput;
+  HuntStats: HuntStats;
+  HuntStatsDay: HuntStatsDay;
+  HuntSuggestion: HuntSuggestion;
+  HuntValue: HuntValue;
+  HuntValueQueryInput: HuntValueQueryInput;
+  HuntValueSearch: HuntValueSearch;
   ICCID: Omit<Iccid, 'cases' | 'connectors' | 'containers' | 'createdBy' | 'createdIndicator' | 'creators' | 'editContext' | 'exportFiles' | 'externalReferences' | 'groupings' | 'importFiles' | 'indicators' | 'jobs' | 'notes' | 'objectLabel' | 'objectMarking' | 'objectOrganization' | 'observedData' | 'opinions' | 'pendingFiles' | 'reports' | 'stixCoreObjectsDistribution' | 'stixCoreRelationships' | 'stixCoreRelationshipsDistribution' | 'x_opencti_inferences'> & { cases?: Maybe<ResolversParentTypes['CaseConnection']>, connectors?: Maybe<Array<Maybe<ResolversParentTypes['Connector']>>>, containers?: Maybe<ResolversParentTypes['ContainerConnection']>, createdBy?: Maybe<ResolversParentTypes['Identity']>, createdIndicator?: Maybe<ResolversParentTypes['Indicator']>, creators?: Maybe<Array<ResolversParentTypes['Creator']>>, editContext?: Maybe<Array<ResolversParentTypes['EditUserContext']>>, exportFiles?: Maybe<ResolversParentTypes['FileConnection']>, externalReferences?: Maybe<ResolversParentTypes['ExternalReferenceConnection']>, groupings?: Maybe<ResolversParentTypes['GroupingConnection']>, importFiles?: Maybe<ResolversParentTypes['FileConnection']>, indicators?: Maybe<ResolversParentTypes['IndicatorConnection']>, jobs?: Maybe<Array<Maybe<ResolversParentTypes['Work']>>>, notes?: Maybe<ResolversParentTypes['NoteConnection']>, objectLabel?: Maybe<Array<ResolversParentTypes['Label']>>, objectMarking?: Maybe<Array<ResolversParentTypes['MarkingDefinition']>>, objectOrganization?: Maybe<Array<ResolversParentTypes['Organization']>>, observedData?: Maybe<ResolversParentTypes['ObservedDataConnection']>, opinions?: Maybe<ResolversParentTypes['OpinionConnection']>, pendingFiles?: Maybe<ResolversParentTypes['FileConnection']>, reports?: Maybe<ResolversParentTypes['ReportConnection']>, stixCoreObjectsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, stixCoreRelationships?: Maybe<ResolversParentTypes['StixCoreRelationshipConnection']>, stixCoreRelationshipsDistribution?: Maybe<Array<Maybe<ResolversParentTypes['Distribution']>>>, x_opencti_inferences?: Maybe<Array<Maybe<ResolversParentTypes['Inference']>>> };
   ICCIDAddInput: IccidAddInput;
   ID: Scalars['ID']['output'];
@@ -45260,7 +45714,7 @@ export type BankAccountResolvers<ContextType = any, ParentType extends Resolvers
 }>;
 
 export type BasicObjectResolvers<ContextType = any, ParentType extends ResolversParentTypes['BasicObject'] = ResolversParentTypes['BasicObject']> = ResolversObject<{
-  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AuthenticationProvider' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'Capability' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Catalog' | 'Channel' | 'City' | 'Connector' | 'ConnectorManager' | 'Country' | 'CourseOfAction' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DataComponent' | 'DataSource' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'Directory' | 'DisseminationList' | 'DomainName' | 'DraftWorkspace' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EmailTemplate' | 'EntitySetting' | 'Event' | 'ExclusionList' | 'ExternalReference' | 'Feedback' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'Grouping' | 'Hostname' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'IntrusionSet' | 'JsonMapper' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagedConnector' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MeUser' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'NewsFeedItem' | 'Note' | 'Notification' | 'Notifier' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Playbook' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'Role' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Settings' | 'Software' | 'StixFile' | 'SupportPackage' | 'System' | 'Task' | 'TaskTemplate' | 'Text' | 'Theme' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Trigger' | 'Url' | 'User' | 'UserAccount' | 'UserAgent' | 'Vocabulary' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
+  __resolveType: TypeResolveFn<'AIPrompt' | 'AdministrativeArea' | 'Artifact' | 'AttackPattern' | 'AuthenticationProvider' | 'AutonomousSystem' | 'BankAccount' | 'Campaign' | 'Capability' | 'CaseIncident' | 'CaseRfi' | 'CaseRft' | 'CaseTemplate' | 'Catalog' | 'Channel' | 'City' | 'Connector' | 'ConnectorManager' | 'Country' | 'CourseOfAction' | 'Credential' | 'CryptocurrencyWallet' | 'CryptographicKey' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DataComponent' | 'DataSource' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'Directory' | 'DisseminationList' | 'DomainName' | 'DraftWorkspace' | 'EmailAddr' | 'EmailMessage' | 'EmailMimePartType' | 'EmailTemplate' | 'EntitySetting' | 'Event' | 'ExclusionList' | 'ExternalReference' | 'Feedback' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'Grouping' | 'Hostname' | 'Hunt' | 'ICCID' | 'IMEI' | 'IMSI' | 'IPv4Addr' | 'IPv6Addr' | 'Incident' | 'Indicator' | 'Individual' | 'Infrastructure' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'IntrusionSet' | 'JsonMapper' | 'KillChainPhase' | 'Label' | 'Language' | 'MacAddr' | 'Malware' | 'MalwareAnalysis' | 'ManagedConnector' | 'ManagerConfiguration' | 'MarkingDefinition' | 'MeUser' | 'MediaContent' | 'Mutex' | 'Narrative' | 'NetworkTraffic' | 'NewsFeedItem' | 'Note' | 'Notification' | 'Notifier' | 'ObservedData' | 'Opinion' | 'Organization' | 'PaymentCard' | 'Persona' | 'PhoneNumber' | 'Pir' | 'Playbook' | 'Position' | 'Process' | 'PublicDashboard' | 'Region' | 'Report' | 'Role' | 'SSHKey' | 'SavedFilter' | 'Sector' | 'SecurityCoverage' | 'SecurityCoverageResult' | 'SecurityPlatform' | 'Settings' | 'Software' | 'StixFile' | 'SupportPackage' | 'System' | 'Task' | 'TaskTemplate' | 'Text' | 'Theme' | 'ThreatActorGroup' | 'ThreatActorIndividual' | 'Tool' | 'TrackingNumber' | 'Trigger' | 'Url' | 'User' | 'UserAccount' | 'UserAgent' | 'Vocabulary' | 'Vulnerability' | 'WindowsRegistryKey' | 'WindowsRegistryValueType' | 'Workspace' | 'X509Certificate', ParentType, ContextType>;
   entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   metrics?: Resolver<Maybe<Array<Maybe<ResolversTypes['Metric']>>>, ParentType, ContextType>;
@@ -48651,6 +49105,191 @@ export type HostnameResolvers<ContextType = any, ParentType extends ResolversPar
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
 }>;
 
+export type HuntResolvers<ContextType = any, ParentType extends ResolversParentTypes['Hunt'] = ResolversParentTypes['Hunt']> = ResolversObject<{
+  coverage?: Resolver<ResolversTypes['HuntCoverage'], ParentType, ContextType>;
+  created_at?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  executions?: Resolver<Array<ResolversTypes['HuntSourceExecution']>, ParentType, ContextType>;
+  hunt_case_id?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  hunt_completed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  hunt_hosts_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  hunt_input_ids?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  hunt_matched_count?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  hunt_observables_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hunt_period_days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hunt_period_end?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  hunt_period_start?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  hunt_sighting_ids?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  hunt_source_ids?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  hunt_status?: Resolver<ResolversTypes['HuntStatus'], ParentType, ContextType>;
+  hunt_trigger?: Resolver<ResolversTypes['HuntTrigger'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
+  inputs?: Resolver<Array<ResolversTypes['HuntInput']>, ParentType, ContextType>;
+  matches?: Resolver<Array<ResolversTypes['HuntMatch']>, ParentType, ContextType>;
+  metrics?: Resolver<Maybe<Array<Maybe<ResolversTypes['Metric']>>>, ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  observables?: Resolver<Array<ResolversTypes['HuntObservable']>, ParentType, ContextType>;
+  parent_types?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  refreshed_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
+  standard_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  updated_at?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  values?: Resolver<Array<ResolversTypes['HuntValue']>, ParentType, ContextType>;
+  __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+}>;
+
+export type HuntConnectionResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntConnection'] = ResolversParentTypes['HuntConnection']> = ResolversObject<{
+  edges?: Resolver<Array<ResolversTypes['HuntEdge']>, ParentType, ContextType>;
+  pageInfo?: Resolver<ResolversTypes['PageInfo'], ParentType, ContextType>;
+}>;
+
+export type HuntCoverageResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntCoverage'] = ResolversParentTypes['HuntCoverage']> = ResolversObject<{
+  failed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  requested?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  searched?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  unsupported?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type HuntEdgeResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntEdge'] = ResolversParentTypes['HuntEdge']> = ResolversObject<{
+  cursor?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  node?: Resolver<ResolversTypes['Hunt'], ParentType, ContextType>;
+}>;
+
+export type HuntEvidenceResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntEvidence'] = ResolversParentTypes['HuntEvidence']> = ResolversObject<{
+  event_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  host?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  index?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  summary?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  timestamp?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+}>;
+
+export type HuntHostEventsResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntHostEvents'] = ResolversParentTypes['HuntHostEvents']> = ResolversObject<{
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  host?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type HuntInputResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntInput'] = ResolversParentTypes['HuntInput']> = ResolversObject<{
+  entity_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type HuntKindCountResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntKindCount'] = ResolversParentTypes['HuntKindCount']> = ResolversObject<{
+  count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type HuntMatchResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntMatch'] = ResolversParentTypes['HuntMatch']> = ResolversObject<{
+  entity_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  events_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  evidences?: Resolver<Array<ResolversTypes['HuntEvidence']>, ParentType, ContextType>;
+  first_seen?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  host_events?: Resolver<Array<ResolversTypes['HuntHostEvents']>, ParentType, ContextType>;
+  hosts?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  hosts_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  last_seen?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  link?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  source_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  source_name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  value?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type HuntObservableResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntObservable'] = ResolversParentTypes['HuntObservable']> = ResolversObject<{
+  entity_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  entity_name?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  entity_type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  value?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type HuntPreviewResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntPreview'] = ResolversParentTypes['HuntPreview']> = ResolversObject<{
+  kinds?: Resolver<Array<ResolversTypes['HuntKindCount']>, ParentType, ContextType>;
+  max_observables?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  observables_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type HuntSourceResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntSource'] = ResolversParentTypes['HuntSource']> = ResolversObject<{
+  active?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  query_types?: Resolver<Array<ResolversTypes['HuntQueryType']>, ParentType, ContextType>;
+  supported_kinds?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type HuntSourceExecutionResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntSourceExecution'] = ResolversParentTypes['HuntSourceExecution']> = ResolversObject<{
+  duration_ms?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  error?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  failed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  fields?: Resolver<Array<ResolversTypes['HuntSourceFields']>, ParentType, ContextType>;
+  index?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  link?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  query_language?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  requests?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  retention_days?: Resolver<Maybe<ResolversTypes['Int']>, ParentType, ContextType>;
+  retention_warning?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
+  searched?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  source_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  source_name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  unsupported?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type HuntSourceFieldsResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntSourceFields'] = ResolversParentTypes['HuntSourceFields']> = ResolversObject<{
+  fields?: Resolver<Array<ResolversTypes['String']>, ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type HuntStatsResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntStats'] = ResolversParentTypes['HuntStats']> = ResolversObject<{
+  cases_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  days?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hunts_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  per_day?: Resolver<Array<ResolversTypes['HuntStatsDay']>, ParentType, ContextType>;
+  sightings_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  values_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  with_matches_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type HuntStatsDayResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntStatsDay'] = ResolversParentTypes['HuntStatsDay']> = ResolversObject<{
+  date?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  failed?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  not_seen?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  running?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  seen?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type HuntSuggestionResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntSuggestion'] = ResolversParentTypes['HuntSuggestion']> = ResolversObject<{
+  created_at?: Resolver<ResolversTypes['DateTime'], ParentType, ContextType>;
+  entity_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  kinds?: Resolver<Array<ResolversTypes['HuntKindCount']>, ParentType, ContextType>;
+  name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  reason?: Resolver<ResolversTypes['HuntSuggestionReason'], ParentType, ContextType>;
+  values_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+}>;
+
+export type HuntValueResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntValue'] = ResolversParentTypes['HuntValue']> = ResolversObject<{
+  entity_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  entity_name?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  entity_type?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  events_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  hosts_count?: Resolver<ResolversTypes['Int'], ParentType, ContextType>;
+  kind?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  last_seen?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
+  outcome?: Resolver<ResolversTypes['HuntValueOutcome'], ParentType, ContextType>;
+  searches?: Resolver<Array<ResolversTypes['HuntValueSearch']>, ParentType, ContextType>;
+  value?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
+export type HuntValueSearchResolvers<ContextType = any, ParentType extends ResolversParentTypes['HuntValueSearch'] = ResolversParentTypes['HuntValueSearch']> = ResolversObject<{
+  link?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  query?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
+  source_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  source_name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  status?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+}>;
+
 export type IccidResolvers<ContextType = any, ParentType extends ResolversParentTypes['ICCID'] = ResolversParentTypes['ICCID']> = ResolversObject<{
   cases?: Resolver<Maybe<ResolversTypes['CaseConnection']>, ParentType, ContextType, Partial<IccidCasesArgs>>;
   connectors?: Resolver<Maybe<Array<Maybe<ResolversTypes['Connector']>>>, ParentType, ContextType, Partial<IccidConnectorsArgs>>;
@@ -49749,7 +50388,7 @@ export type IngestionTaxiiEdgeResolvers<ContextType = any, ParentType extends Re
 }>;
 
 export type InternalObjectResolvers<ContextType = any, ParentType extends ResolversParentTypes['InternalObject'] = ResolversParentTypes['InternalObject']> = ResolversObject<{
-  __resolveType: TypeResolveFn<'AuthenticationProvider' | 'Capability' | 'CaseTemplate' | 'Catalog' | 'Connector' | 'ConnectorManager' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'DisseminationList' | 'DraftWorkspace' | 'EmailTemplate' | 'EntitySetting' | 'ExclusionList' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'JsonMapper' | 'ManagedConnector' | 'ManagerConfiguration' | 'MeUser' | 'NewsFeedItem' | 'Notification' | 'Notifier' | 'Pir' | 'Playbook' | 'PublicDashboard' | 'Role' | 'SavedFilter' | 'Settings' | 'SupportPackage' | 'TaskTemplate' | 'Theme' | 'Trigger' | 'User' | 'Workspace', ParentType, ContextType>;
+  __resolveType: TypeResolveFn<'AuthenticationProvider' | 'Capability' | 'CaseTemplate' | 'Catalog' | 'Connector' | 'ConnectorManager' | 'CsvMapper' | 'CustomFieldDefinition' | 'CustomView' | 'DecayExclusionRule' | 'DecayRule' | 'DeleteOperation' | 'DisseminationList' | 'DraftWorkspace' | 'EmailTemplate' | 'EntitySetting' | 'ExclusionList' | 'FintelDesign' | 'FintelTemplate' | 'Form' | 'Group' | 'Hunt' | 'IngestionCsv' | 'IngestionDeduplicationRule' | 'IngestionJson' | 'IngestionRss' | 'IngestionTaxii' | 'IngestionTaxiiCollection' | 'JsonMapper' | 'ManagedConnector' | 'ManagerConfiguration' | 'MeUser' | 'NewsFeedItem' | 'Notification' | 'Notifier' | 'Pir' | 'Playbook' | 'PublicDashboard' | 'Role' | 'SavedFilter' | 'Settings' | 'SupportPackage' | 'TaskTemplate' | 'Theme' | 'Trigger' | 'User' | 'Workspace', ParentType, ContextType>;
   entity_type?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<ResolversTypes['ID'], ParentType, ContextType>;
   representative?: Resolver<ResolversTypes['Representative'], ParentType, ContextType>;
@@ -51089,6 +51728,12 @@ export type MutationResolvers<ContextType = any, ParentType extends ResolversPar
   groupingFieldPatch?: Resolver<Maybe<ResolversTypes['Grouping']>, ParentType, ContextType, RequireFields<MutationGroupingFieldPatchArgs, 'id' | 'input'>>;
   groupingRelationAdd?: Resolver<Maybe<ResolversTypes['StixRefRelationship']>, ParentType, ContextType, RequireFields<MutationGroupingRelationAddArgs, 'id'>>;
   groupingRelationDelete?: Resolver<Maybe<ResolversTypes['Grouping']>, ParentType, ContextType, RequireFields<MutationGroupingRelationDeleteArgs, 'id' | 'relationship_type' | 'toId'>>;
+  huntCreateCase?: Resolver<Maybe<ResolversTypes['Hunt']>, ParentType, ContextType, RequireFields<MutationHuntCreateCaseArgs, 'id'>>;
+  huntCreateSightings?: Resolver<Maybe<ResolversTypes['Hunt']>, ParentType, ContextType, RequireFields<MutationHuntCreateSightingsArgs, 'id'>>;
+  huntDelete?: Resolver<Maybe<ResolversTypes['ID']>, ParentType, ContextType, RequireFields<MutationHuntDeleteArgs, 'id'>>;
+  huntExecutionReport?: Resolver<Maybe<ResolversTypes['Boolean']>, ParentType, ContextType, RequireFields<MutationHuntExecutionReportArgs, 'id' | 'input'>>;
+  huntLaunch?: Resolver<Maybe<ResolversTypes['Hunt']>, ParentType, ContextType, RequireFields<MutationHuntLaunchArgs, 'input'>>;
+  huntRerun?: Resolver<Maybe<ResolversTypes['Hunt']>, ParentType, ContextType, RequireFields<MutationHuntRerunArgs, 'id'>>;
   identityAdd?: Resolver<Maybe<ResolversTypes['Identity']>, ParentType, ContextType, RequireFields<MutationIdentityAddArgs, 'input'>>;
   identityEdit?: Resolver<Maybe<ResolversTypes['IdentityEditMutations']>, ParentType, ContextType, RequireFields<MutationIdentityEditArgs, 'id'>>;
   incidentAdd?: Resolver<Maybe<ResolversTypes['Incident']>, ParentType, ContextType, RequireFields<MutationIncidentAddArgs, 'input'>>;
@@ -53024,6 +53669,13 @@ export type QueryResolvers<ContextType = any, ParentType extends ResolversParent
   groupingsTimeSeries?: Resolver<Maybe<Array<Maybe<ResolversTypes['TimeSeries']>>>, ParentType, ContextType, RequireFields<QueryGroupingsTimeSeriesArgs, 'endDate' | 'field' | 'interval' | 'operation' | 'startDate'>>;
   groups?: Resolver<Maybe<ResolversTypes['GroupConnection']>, ParentType, ContextType, Partial<QueryGroupsArgs>>;
   guessMimeType?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType, RequireFields<QueryGuessMimeTypeArgs, 'fileId'>>;
+  hunt?: Resolver<Maybe<ResolversTypes['Hunt']>, ParentType, ContextType, RequireFields<QueryHuntArgs, 'id'>>;
+  huntLast?: Resolver<Maybe<ResolversTypes['Hunt']>, ParentType, ContextType, RequireFields<QueryHuntLastArgs, 'entity_id'>>;
+  huntPreview?: Resolver<Maybe<ResolversTypes['HuntPreview']>, ParentType, ContextType, RequireFields<QueryHuntPreviewArgs, 'input_ids'>>;
+  huntSources?: Resolver<Array<ResolversTypes['HuntSource']>, ParentType, ContextType>;
+  huntStats?: Resolver<ResolversTypes['HuntStats'], ParentType, ContextType, Partial<QueryHuntStatsArgs>>;
+  huntSuggestions?: Resolver<Array<ResolversTypes['HuntSuggestion']>, ParentType, ContextType, Partial<QueryHuntSuggestionsArgs>>;
+  hunts?: Resolver<Maybe<ResolversTypes['HuntConnection']>, ParentType, ContextType, Partial<QueryHuntsArgs>>;
   identities?: Resolver<Maybe<ResolversTypes['IdentityConnection']>, ParentType, ContextType, Partial<QueryIdentitiesArgs>>;
   identity?: Resolver<Maybe<ResolversTypes['Identity']>, ParentType, ContextType, RequireFields<QueryIdentityArgs, 'id'>>;
   importFiles?: Resolver<Maybe<ResolversTypes['FileConnection']>, ParentType, ContextType, Partial<QueryImportFilesArgs>>;
@@ -57641,6 +58293,25 @@ export type Resolvers<ContextType = any> = ResolversObject<{
   HeadersAuthConfig?: HeadersAuthConfigResolvers<ContextType>;
   HistoryChange?: HistoryChangeResolvers<ContextType>;
   Hostname?: HostnameResolvers<ContextType>;
+  Hunt?: HuntResolvers<ContextType>;
+  HuntConnection?: HuntConnectionResolvers<ContextType>;
+  HuntCoverage?: HuntCoverageResolvers<ContextType>;
+  HuntEdge?: HuntEdgeResolvers<ContextType>;
+  HuntEvidence?: HuntEvidenceResolvers<ContextType>;
+  HuntHostEvents?: HuntHostEventsResolvers<ContextType>;
+  HuntInput?: HuntInputResolvers<ContextType>;
+  HuntKindCount?: HuntKindCountResolvers<ContextType>;
+  HuntMatch?: HuntMatchResolvers<ContextType>;
+  HuntObservable?: HuntObservableResolvers<ContextType>;
+  HuntPreview?: HuntPreviewResolvers<ContextType>;
+  HuntSource?: HuntSourceResolvers<ContextType>;
+  HuntSourceExecution?: HuntSourceExecutionResolvers<ContextType>;
+  HuntSourceFields?: HuntSourceFieldsResolvers<ContextType>;
+  HuntStats?: HuntStatsResolvers<ContextType>;
+  HuntStatsDay?: HuntStatsDayResolvers<ContextType>;
+  HuntSuggestion?: HuntSuggestionResolvers<ContextType>;
+  HuntValue?: HuntValueResolvers<ContextType>;
+  HuntValueSearch?: HuntValueSearchResolvers<ContextType>;
   ICCID?: IccidResolvers<ContextType>;
   IMEI?: ImeiResolvers<ContextType>;
   IMSI?: ImsiResolvers<ContextType>;

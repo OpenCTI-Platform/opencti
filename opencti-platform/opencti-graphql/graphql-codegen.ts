@@ -73,6 +73,7 @@ const config: CodegenConfig = {
           SavedFilter: '../modules/savedFilter/savedFilter-types#BasicStoreEntitySavedFilter',
           FintelDesign: '../modules/fintelDesign/fintelDesign-types#BasicStoreEntityFintelDesign',
           Pir: '../modules/pir/pir-types#BasicStoreEntityPir',
+          Hunt: '../modules/hunt/hunt-types#BasicStoreEntityHunt',
           SecurityPlatform: '../modules/securityPlatform/securityPlatform-types#BasicStoreEntitySecurityPlatform',
           SecurityCoverage: '../modules/securityCoverage/securityCoverage-types#BasicStoreEntitySecurityCoverage',
           SecurityCoverageResult: '../modules/securityCoverage/securityCoverageResult/securityCoverageResult-types#BasicStoreEntitySecurityCoverageResult',

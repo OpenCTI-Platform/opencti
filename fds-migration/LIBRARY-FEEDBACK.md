@@ -3715,3 +3715,48 @@ accessible name, which does not translate the status text itself.
 
 **Removal test.** At a pin with that prop: pass `t_i18n('Loading')` on the Create
 button and confirm the status text is localized.
+
+## 105. `ButtonGroup` items carry an icon only, so a text segmented control has no library component
+
+**Where.** `private/components/hunts/HuntLaunchDialog.tsx`, the time range of the
+threat hunting launch dialog ("24 hours / 7 days / 30 days").
+
+**Needed.** A short exclusive choice between three text options, all visible at
+once, as a segmented control.
+
+**Today.** `ButtonGroupItem` requires `icon` and renders no text (its
+`aria-label` is mandatory because of that). MUI `ToggleButtonGroup` is enforced
+by `check-mui-regression.mjs`, so it is not a fallback either.
+
+**Consequence.** The dialog uses the library `Select` instead: the three options
+are one click further away and not visible together. Marked
+`FDS-WORKAROUND #105` at the call site.
+
+**Ask.** A text (or icon + text) variant of `ButtonGroupItem`.
+
+**Removal test.** At a pin with a text `ButtonGroupItem`: replace the `Select` of
+the time range with a `ButtonGroup` of three text items, delete the marker, and
+confirm the choice is kept by keyboard and pointer.
+
+## 106. No bar or column chart, so a small time series has no library component
+
+**Where.** `private/components/hunts/HuntStatsPanel.tsx`, "Your hunting" on the
+threat hunting page: hunts per day over 7, 30 or 90 days, stacked by result
+(seen / nothing seen / no result / searching).
+
+**Needed.** A compact stacked column chart: one column per day, a few
+segments, a tooltip per column, a legend, and the feedback colours.
+
+**Today.** The library ships `DonutChart` only. A donut cannot show a series
+over time.
+
+**Consequence.** The chart is drawn with plain boxes coloured by the library's
+`bg-feedback-*` classes, with a library `Tooltip` per column. It follows the
+tokens but has no shared axis, keyboard navigation between columns, or
+reduced-motion handling. Marked `FDS-WORKAROUND` at the call site.
+
+**Ask.** A `BarChart` (stacked, vertical, compact size) in the charts family.
+
+**Removal test.** At a pin with that chart: replace `HuntsPerDayChart` with it,
+delete the marker, and confirm each day's segments and tooltip match the counts
+of `huntStats.per_day`.

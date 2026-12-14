@@ -46,6 +46,7 @@ import CommitMessage from '../form/CommitMessage';
 import FormAuthorizedMembersDialog from '../form/FormAuthorizedMembersDialog';
 import StixCoreObjectContainer from '../stix_core_objects/StixCoreObjectContainer';
 import StixCoreObjectEnrichment from '../stix_core_objects/StixCoreObjectEnrichment';
+import HuntButton from '../../hunts/HuntButton';
 import StixCoreObjectEnrollPlaybook from '../stix_core_objects/StixCoreObjectEnrollPlaybook';
 import StixCoreObjectFileExport from '../stix_core_objects/StixCoreObjectFileExport';
 import StixCoreObjectFileExportButton from '../stix_core_objects/StixCoreObjectFileExportButton';
@@ -292,6 +293,7 @@ const StixDomainObjectHeader = (props) => {
     entityType, // Should migrate all the parent component to call the useIsEnforceReference as the top
     enableQuickSubscription,
     enableEnricher,
+    enableHunt,
     enableEnrollPlaybook,
     enableAuthorizedMembers,
     redirectToContent,
@@ -556,6 +558,8 @@ const StixDomainObjectHeader = (props) => {
                 triggerData={triggerData}
               />
             )}
+            {/* Hunt sits with Enrichment: both act on this object with outside tools. */}
+            {enableHunt && <HuntButton entityId={stixDomainObject.id} />}
             {(enableEnricher && isKnowledgeEnricher) && (
               <StixCoreObjectEnrichment
                 onClose={handleCloseEnrichment}

@@ -29,6 +29,7 @@ import { DraftChip } from '../draft/DraftChip';
 import FormAuthorizedMembersDialog from '../form/FormAuthorizedMembersDialog';
 import StixCoreObjectBackgroundTasks from '../stix_core_objects/StixCoreObjectActiveBackgroundTasks';
 import StixCoreObjectEnrichment from '../stix_core_objects/StixCoreObjectEnrichment';
+import HuntButton from '../../hunts/HuntButton';
 import StixCoreObjectEnrollPlaybook from '../stix_core_objects/StixCoreObjectEnrollPlaybook';
 import StixCoreObjectFileExport from '../stix_core_objects/StixCoreObjectFileExport';
 import StixCoreObjectFileExportButton from '../stix_core_objects/StixCoreObjectFileExportButton';
@@ -451,6 +452,7 @@ const ContainerHeader = (props) => {
     enableEnrollPlaybook,
     redirectToContent,
     enableEnricher,
+    enableHunt,
   } = props;
   const theme = useTheme();
   const { t_i18n, fd } = useFormatter();
@@ -717,6 +719,8 @@ const ContainerHeader = (props) => {
                     title={getMainRepresentative(container)}
                   />
                 )}
+                {/* Hunt sits with Enrichment: both act on this object with outside tools. */}
+                {enableHunt && !knowledge && <HuntButton entityId={container.id} />}
                 {enableEnricher && (
                   <Security needs={[KNOWLEDGE_KNENRICHMENT]}>
                     <StixCoreObjectEnrichment

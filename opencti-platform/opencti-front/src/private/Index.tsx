@@ -48,6 +48,7 @@ const RootDrafts = lazy(() => import('./components/drafts/Root'));
 const RootWorkspaces = lazy(() => import('./components/workspaces/Root'));
 const RootSettings = lazy(() => import('./components/settings/Root'));
 const RootPir = lazy(() => import('./components/pir/Root'));
+const RootHunt = lazy(() => import('./components/hunts/Root'));
 const RootXTMHub = lazy(() => import('@components/xtm_hub/Root'));
 const ForcePasswordChange = lazy(() => import('./components/profile/ForcePasswordChange'));
 const RootNewsFeed = lazy(() => import('./components/profile/NewsFeedPage'));
@@ -160,6 +161,7 @@ const Index = ({ settings }: IndexProps) => {
                   <Route path="/integrations/*" element={boundaryWrapper(RootIntegrations)} />
                   <Route path="/trash/*" element={boundaryWrapper(RootTrash)} />
                   <Route path="/pirs/*" element={boundaryWrapper(RootPir)} />
+                  <Route path="/hunts/*" element={boundaryWrapper(RootHunt)} />
                   <Route
                     path="/news-feed"
                     element={(

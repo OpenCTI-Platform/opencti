@@ -86,6 +86,17 @@ Here is an exhaustive list of the collected metrics:
 - The number of workbench to draft conversions
 - The number of workbench validations
 
+### Threat hunting
+
+Counts only: no hunted value, query, source name, host or result content is ever collected.
+
+- The number of hunts launched, completed and failed
+- The number of hunts launched, broken down by entry point (`entity`, `picker`, `suggestion`, `rerun` or `api`) and trigger (`manual`, `schedule`, `agent` or `external`)
+- The number of hunts where at least one value was seen
+- The number of sightings and cases created from hunts
+- The number of hunt suggestions shown
+- The number of users who launched at least one hunt in the last 30 days
+
 ### Features usage
 
 - The number of dissemination feature usages

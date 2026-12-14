@@ -112,6 +112,7 @@ const RootIndicator = ({ indicatorId, queryRef }: RootIndicatorProps) => {
           />
           <StixDomainObjectHeader
             entityType="Indicator"
+            enableHunt
             stixDomainObject={indicator}
             EditComponent={(
               <Security needs={[KNOWLEDGE_KNUPDATE]}>

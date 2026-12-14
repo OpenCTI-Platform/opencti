@@ -2712,6 +2712,7 @@ enum ConnectorType {
   INTERNAL_ANALYSIS
   INTERNAL_ENRICHMENT
   INTERNAL_EXPORT_FILE
+  INTERNAL_HUNT
   INTERNAL_IMPORT_FILE
   STREAM
 }
@@ -6137,6 +6138,299 @@ input HostnameAddInput {
   noTriggerImport: [Boolean]
   upsertOperations: [EditInput!]
   value: String
+}
+
+type Hunt implements BasicObject & InternalObject {
+  coverage: HuntCoverage!
+  created_at: DateTime!
+  entity_type: String!
+  executions: [HuntSourceExecution!]!
+  hunt_case_id: String
+  hunt_completed_at: DateTime
+  hunt_hosts_count: Int
+  hunt_input_ids: [String!]!
+  hunt_matched_count: Int
+  hunt_observables_count: Int!
+  hunt_period_days: Int!
+  hunt_period_end: DateTime!
+  hunt_period_start: DateTime!
+  hunt_sighting_ids: [String!]!
+  hunt_source_ids: [String!]!
+  hunt_status: HuntStatus!
+  hunt_trigger: HuntTrigger!
+  id: ID!
+  inputs: [HuntInput!]!
+  matches: [HuntMatch!]!
+  metrics: [Metric]
+  name: String!
+  observables: [HuntObservable!]!
+  parent_types: [String!]!
+  refreshed_at: DateTime
+  representative: Representative!
+  standard_id: String!
+  updated_at: DateTime!
+  values: [HuntValue!]!
+}
+
+type HuntConnection {
+  edges: [HuntEdge!]!
+  pageInfo: PageInfo!
+}
+
+type HuntCoverage {
+  failed: Int!
+  requested: Int!
+  searched: Int!
+  unsupported: Int!
+}
+
+type HuntEdge {
+  cursor: String!
+  node: Hunt!
+}
+
+enum HuntEntryPoint {
+  entity
+  picker
+  rerun
+  suggestion
+}
+
+type HuntEvidence {
+  event_id: String!
+  host: String
+  index: String!
+  summary: String!
+  timestamp: String
+}
+
+input HuntEvidenceInput {
+  event_id: String!
+  host: String
+  index: String!
+  summary: String!
+  timestamp: String
+}
+
+input HuntExecutionReportInput {
+  duration_ms: Int!
+  error: String
+  failed_values: [String!]
+  fields: [HuntSourceFieldsInput!]
+  index: String
+  link: String
+  matches: [HuntMatchInput!]
+  query_language: String
+  requests: Int
+  retention_days: Int
+  searched: Int!
+  searches: [HuntValueQueryInput!]
+  source_id: String!
+  status: String!
+  unsupported: Int!
+}
+
+type HuntHostEvents {
+  count: Int!
+  host: String!
+}
+
+input HuntHostEventsInput {
+  count: Int!
+  host: String!
+}
+
+type HuntInput {
+  entity_id: String!
+  entity_type: String!
+  name: String!
+}
+
+type HuntKindCount {
+  count: Int!
+  kind: String!
+}
+
+input HuntLaunchInput {
+  entry_point: HuntEntryPoint
+  input_ids: [ID!]!
+  period_days: Int
+  source_ids: [String!]
+}
+
+type HuntMatch {
+  entity_id: String!
+  events_count: Int!
+  evidences: [HuntEvidence!]!
+  first_seen: DateTime
+  host_events: [HuntHostEvents!]!
+  hosts: [String!]!
+  hosts_count: Int!
+  kind: String!
+  last_seen: DateTime
+  link: String
+  source_id: String!
+  source_name: String!
+  value: String!
+}
+
+input HuntMatchInput {
+  events_count: Int!
+  evidences: [HuntEvidenceInput!]
+  first_seen: DateTime
+  host_events: [HuntHostEventsInput!]
+  hosts: [String!]!
+  hosts_count: Int
+  kind: String!
+  last_seen: DateTime
+  link: String
+  value: String!
+}
+
+type HuntObservable {
+  entity_id: String!
+  entity_name: String
+  entity_type: String
+  kind: String!
+  value: String!
+}
+
+type HuntPreview {
+  kinds: [HuntKindCount!]!
+  max_observables: Int!
+  observables_count: Int!
+}
+
+enum HuntQueryType {
+  atomic
+}
+
+type HuntSource {
+  active: Boolean!
+  id: String!
+  name: String!
+  query_types: [HuntQueryType!]!
+  supported_kinds: [String!]!
+  type: String!
+}
+
+type HuntSourceExecution {
+  duration_ms: Int!
+  error: String
+  failed: Int!
+  fields: [HuntSourceFields!]!
+  index: String
+  link: String
+  query_language: String
+  requests: Int
+  retention_days: Int
+  retention_warning: Boolean!
+  searched: Int!
+  source_id: String!
+  source_name: String!
+  status: String!
+  unsupported: Int!
+}
+
+type HuntSourceFields {
+  fields: [String!]!
+  kind: String!
+}
+
+input HuntSourceFieldsInput {
+  fields: [String!]!
+  kind: String!
+}
+
+type HuntStats {
+  cases_count: Int!
+  days: Int!
+  hunts_count: Int!
+  per_day: [HuntStatsDay!]!
+  sightings_count: Int!
+  values_count: Int!
+  with_matches_count: Int!
+}
+
+type HuntStatsDay {
+  date: String!
+  failed: Int!
+  not_seen: Int!
+  running: Int!
+  seen: Int!
+}
+
+enum HuntStatus {
+  completed
+  failed
+  partial
+  running
+}
+
+type HuntSuggestion {
+  created_at: DateTime!
+  entity_id: String!
+  entity_type: String!
+  kinds: [HuntKindCount!]!
+  name: String!
+  reason: HuntSuggestionReason!
+  values_count: Int!
+}
+
+enum HuntSuggestionReason {
+  recent_report
+}
+
+enum HuntTrigger {
+  agent
+  external
+  manual
+  schedule
+}
+
+type HuntValue {
+  entity_id: String!
+  entity_name: String
+  entity_type: String
+  events_count: Int!
+  hosts_count: Int!
+  kind: String!
+  last_seen: DateTime
+  outcome: HuntValueOutcome!
+  searches: [HuntValueSearch!]!
+  value: String!
+}
+
+enum HuntValueOutcome {
+  failed
+  not_searched
+  not_seen
+  pending
+  seen
+}
+
+input HuntValueQueryInput {
+  kind: String!
+  link: String
+  query: String
+  value: String!
+}
+
+type HuntValueSearch {
+  link: String
+  query: String
+  source_id: String!
+  source_name: String!
+  status: String!
+}
+
+enum HuntsOrdering {
+  _score
+  created_at
+  hunt_matched_count
+  hunt_status
+  hunt_trigger
+  name
 }
 
 type ICCID implements BasicObject & StixCoreObject & StixCyberObservable & StixObject {
@@ -9596,6 +9890,12 @@ type Mutation {
   groupingFieldPatch(commitMessage: String, id: ID!, input: [EditInput]!, references: [String]): Grouping
   groupingRelationAdd(id: ID!, input: StixRefRelationshipAddInput): StixRefRelationship
   groupingRelationDelete(id: ID!, relationship_type: String!, toId: StixRef!): Grouping
+  huntCreateCase(id: ID!): Hunt
+  huntCreateSightings(id: ID!): Hunt
+  huntDelete(id: ID!): ID
+  huntExecutionReport(id: ID!, input: HuntExecutionReportInput!): Boolean
+  huntLaunch(input: HuntLaunchInput!): Hunt
+  huntRerun(id: ID!): Hunt
   identityAdd(input: IdentityAddInput!): Identity
   identityEdit(id: ID!): IdentityEditMutations
   incidentAdd(input: IncidentAddInput!): Incident
@@ -12249,6 +12549,13 @@ type Query {
   groupingsTimeSeries(authorId: String, endDate: DateTime!, field: String!, filters: FilterGroup, groupingType: String, interval: String!, objectId: String, operation: StatsOperation!, search: String, startDate: DateTime!): [TimeSeries]
   groups(after: ID, filters: FilterGroup, first: Int, orderBy: GroupsOrdering, orderMode: OrderingMode, search: String): GroupConnection
   guessMimeType(fileId: String!): String
+  hunt(id: ID!): Hunt
+  huntLast(entity_id: ID!): Hunt
+  huntPreview(input_ids: [ID!]!): HuntPreview
+  huntSources: [HuntSource!]!
+  huntStats(days: Int): HuntStats!
+  huntSuggestions(first: Int): [HuntSuggestion!]!
+  hunts(after: ID, filters: FilterGroup, first: Int, orderBy: HuntsOrdering, orderMode: OrderingMode, search: String): HuntConnection
   identities(after: ID, filters: FilterGroup, first: Int, orderBy: IdentitiesOrdering, orderMode: OrderingMode, search: String, toStix: Boolean, types: [String]): IdentityConnection
   identity(id: String!): Identity
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, search: String): FileConnection
