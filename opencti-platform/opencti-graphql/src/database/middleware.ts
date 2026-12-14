@@ -599,8 +599,10 @@ export const loadElementsWithDependencies = async (
       });
     }
   });
-  let depsPromise = loadElementMetaDependencies(context, user, elementsToDeps, opts) as Bluebird<Map<string, BasicStoreBase>>;
-  if (opts.endpointsSecurityRefsOnly) {
+  let depsPromise: Bluebird<Map<string, BasicStoreBase>>;
+  if (!opts.endpointsSecurityRefsOnly) {
+    depsPromise = loadElementMetaDependencies(context, user, elementsToDeps, opts) as Bluebird<Map<string, BasicStoreBase>>;
+  } else {
     // The endpoints of a relationship only get their markings and organization sharing: enough for the access checks
     // and the stream filtering, without the members of an endpoint that is a container with millions of objects
     const elementIds = new Set(elements.map((e) => e.internal_id));
