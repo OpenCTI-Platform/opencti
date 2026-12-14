@@ -4021,6 +4021,7 @@
   "Must be different from your last {count} passwords": "必须与您最近使用的 {count} 个密码不同",
   "Must differ from CSV separator": "必须与CSV分隔符不同",
   "Mutex": "互斥体",
+  "My {list} view": "我的 {list} 视图",
   "My CSV file contains headers": "我的CSV文件包含标题",
   "My filters": "我的筛选条件",
   "My saved filter": "我保存的过滤器",

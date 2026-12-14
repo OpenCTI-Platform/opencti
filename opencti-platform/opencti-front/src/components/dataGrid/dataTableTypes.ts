@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Dispatch, MutableRefObject, ReactNode, SetStateAction } from 'react';
+import type { DefaultView } from './defaultView/useDefaultView';
 import React from 'react';
 import { GraphQLTaggedNode } from 'react-relay';
 import { PopoverProps } from '@mui/material/Popover';
@@ -117,6 +118,8 @@ export interface DataTableProps {
   availableColumns?: Record<string, Partial<DataTableColumn>>;
   /** Name of the list in the columns panel (e.g. Reports). */
   columnsScopeLabel?: string;
+  /** The private view that keeps the columns and the sort of the list, when the list can have one. */
+  defaultView?: DefaultView;
   resolvePath: (data: any) => any;
   storageKey: string;
   initialValues: LocalStorage;

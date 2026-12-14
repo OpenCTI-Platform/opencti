@@ -20,6 +20,8 @@ import { useGetCurrentUserAccessRight } from '../../utils/authorizedMembers';
 import useDataTableAvailableColumns from './useDataTableAvailableColumns';
 import { browserListColumnConfig } from './dataTableColumnsConfig';
 import { DataTableLinesPlaceholder } from './components/DataTableLine';
+import useDataTableColumnsEnabled from './useDataTableColumnsEnabled';
+import useDefaultView from './defaultView/useDefaultView';
 import { UserContext } from '../../utils/hooks/useAuth';
 import { useFormatter } from '../i18n';
 
@@ -311,10 +313,15 @@ const DataTable = (props: OCTIDataTableProps) => {
     && ((schema?.sdos ?? []).some(({ id }) => id === listEntityType) || (schema?.scos ?? []).some(({ id }) => id === listEntityType)),
   [props.variant, listEntityType, schema]);
   const { availableColumns, isLoading } = useDataTableAvailableColumns(isEntityList ? listEntityType : undefined, props.dataColumns);
+  // The columns and the sort of the list are kept in a private view of the user.
+  const columnsScopeLabel = isEntityList ? t_i18n(`entity_${listEntityType}`) : undefined;
+  const isColumnsEnabled = useDataTableColumnsEnabled();
+  const defaultView = useDefaultView(props.storageKey, { label: columnsScopeLabel, enabled: isColumnsEnabled && isEntityList });
   // The list only shows its columns once it knows them: before the attributes of its type are known, it would drop
   // the added ones it kept. The default columns need nothing: the list is displayed at once, as without the feature.
   const [keptColumns] = useDataTableLocalStorage<LocalStorageColumns>(`${props.storageKey}_columns`, {}, true);
-  const isWaitingForColumns = isLoading && !!browserListColumnConfig(keptColumns)?.some(({ id }) => !props.dataColumns[id]);
+  const openColumns = defaultView.columns ?? browserListColumnConfig(keptColumns);
+  const isWaitingForColumns = defaultView.isLoading || (isLoading && !!openColumns?.some(({ id }) => !props.dataColumns[id]));
   if (isWaitingForColumns) {
     return <DataTableLinesPlaceholder />;
   }
@@ -324,7 +331,8 @@ const DataTable = (props: OCTIDataTableProps) => {
       <DataTableComponent
         {...props}
         availableColumns={availableColumns}
-        columnsScopeLabel={isEntityList ? t_i18n(`entity_${listEntityType}`) : undefined}
+        columnsScopeLabel={columnsScopeLabel}
+        defaultView={isColumnsEnabled && isEntityList ? defaultView : undefined}
         availableFilterKeys={availableFilterKeys}
         dataQueryArgs={{ ...dataQueryArgs }}
         useLineData={useLineData(lineFragment)}

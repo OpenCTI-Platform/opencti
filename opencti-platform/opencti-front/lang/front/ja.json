@@ -4021,6 +4021,7 @@
   "Must be different from your last {count} passwords": "直近 {count} 個のパスワードとは異なるものにする必要があります",
   "Must differ from CSV separator": "CSVセパレータと異なる必要があります",
   "Mutex": "ミューテックス",
+  "My {list} view": "私の {list} ビュー",
   "My CSV file contains headers": "CSVファイルにヘッダーが含まれています",
   "My filters": "マイフィルター",
   "My saved filter": "保存したフィルター",

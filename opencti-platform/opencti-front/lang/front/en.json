@@ -4021,6 +4021,7 @@
   "Must be different from your last {count} passwords": "Must be different from your last {count} passwords",
   "Must differ from CSV separator": "Must differ from CSV separator",
   "Mutex": "Mutex",
+  "My {list} view": "My {list} view",
   "My CSV file contains headers": "My CSV file contains headers",
   "My filters": "My filters",
   "My saved filter": "My saved filter",

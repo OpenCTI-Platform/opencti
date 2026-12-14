@@ -4021,6 +4021,7 @@
   "Must be different from your last {count} passwords": "최근 {count}개의 비밀번호와 달라야 합니다",
   "Must differ from CSV separator": "CSV 구분 기호와 달라야 합니다",
   "Mutex": "뮤텍스",
+  "My {list} view": "내 {list} 보기",
   "My CSV file contains headers": "내 CSV 파일에 헤더가 포함되어 있습니다",
   "My filters": "내 필터",
   "My saved filter": "내 저장된 필터",

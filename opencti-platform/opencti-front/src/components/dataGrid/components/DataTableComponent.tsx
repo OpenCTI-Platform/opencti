@@ -32,6 +32,7 @@ type DataTableComponentProps = Pick<DataTableProps,
   | 'dataColumns'
   | 'availableColumns'
   | 'columnsScopeLabel'
+  | 'defaultView'
   | 'settingsMessagesBannerHeight'
   | 'filtersComponent'
   | 'hideHeaders'
@@ -69,6 +70,7 @@ const DataTableComponent = ({
   dataColumns,
   availableColumns,
   columnsScopeLabel,
+  defaultView,
   resolvePath,
   storageKey,
   initialValues,
@@ -110,9 +112,19 @@ const DataTableComponent = ({
 
   const paginationLocalStorage = useDataTablePaginationLocalStorage(storageKey, initialValues, variant !== DataTableVariant.default);
   const {
-    viewStorage: { pageSize: viewStoragePageSize },
+    viewStorage: { pageSize: viewStoragePageSize, sortBy: storedSortBy, orderAsc: storedOrderAsc },
     helpers,
   } = paginationLocalStorage;
+
+  // The sort of the view opens the list on a browser that has not chosen another one (a link with a sort keeps it).
+  useEffect(() => {
+    const viewSort = defaultView?.sort;
+    if (!viewSort?.sortBy || new URLSearchParams(window.location.search).has('sortBy')) return;
+    const isListDefaultSort = storedSortBy === initialValues?.sortBy && storedOrderAsc === initialValues?.orderAsc;
+    if (isListDefaultSort && (viewSort.sortBy !== storedSortBy || viewSort.orderAsc !== storedOrderAsc)) {
+      helpers.handleSort(viewSort.sortBy, !!viewSort.orderAsc);
+    }
+  }, []);
 
   const getMetricsColumns = () => {
     if (!data || !metricsDefinition || !Array.isArray(data)) return {};
@@ -166,7 +178,7 @@ const DataTableComponent = ({
       ? resolveStoredColumnsConfig({
           current: currentConfig.current,
           isFirstDisplay: isFirstDisplay.current,
-          getFirstDisplay: () => browserListColumnConfig(localStorageColumns),
+          getFirstDisplay: () => defaultView?.columns ?? browserListColumnConfig(localStorageColumns),
         })
       : undefined;
     // An attribute that no longer exists (e.g. a deleted custom field) is ignored,
@@ -272,15 +284,22 @@ const DataTableComponent = ({
       percentWidth: percentWidth ?? columns.find((c) => c.id === id)?.percentWidth ?? getDefaultPercentWidth(id),
     }));
 
-  const onApplyColumns = (selection: { id: string; visible: boolean; percentWidth?: number }[], _sort: ColumnsSort) => {
-    currentConfig.current = getColumnsConfig(selection);
+  // The columns and the sort are kept in the private view of the list.
+  const onApplyColumns = (selection: { id: string; visible: boolean; percentWidth?: number }[], sort: ColumnsSort) => {
+    const config = getColumnsConfig(selection);
+    currentConfig.current = config;
     setColumns(buildColumns());
+    defaultView?.save(config, sort);
   };
 
   const resetColumns = () => {
     isFirstDisplay.current = false;
     currentConfig.current = undefined;
     setColumns(buildColumns(false));
+  };
+  const onResetColumns = () => {
+    resetColumns();
+    defaultView?.reset();
   };
 
   const startsWithAction = useMemo(() => columns.at(0)?.id === 'select', [columns]);
@@ -362,7 +381,7 @@ const DataTableComponent = ({
         isColumnsCustomized,
         hasColumnsCatalog,
         onApplyColumns,
-        onResetColumns: resetColumns,
+        onResetColumns,
         columnsScopeLabel,
         resolvePath,
         redirectionModeEnabled,
