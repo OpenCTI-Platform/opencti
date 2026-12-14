@@ -78,6 +78,9 @@ export class SequencerIdentityMap {
 
   private createdInBatch = new Set<string>();
 
+  // task 0050: every element an apply of the running batch wrote (created or upserted), whatever the written index
+  private writtenInBatch = new Set<string>();
+
   // written index: entries applied by the running batch, by internal id, plus id -> internal id
   private written = new Map<string, MapEntry>();
 
@@ -190,6 +193,7 @@ export class SequencerIdentityMap {
       && Date.parse(element.created_at) >= this.batchStartedAt) {
       this.createdInBatch.add(internalId);
     }
+    if (internalId && this.batchStartedAt > 0) this.writtenInBatch.add(internalId);
     if (!SEQUENCER_CONFIG.writtenIndex) return;
     const entry = internalId ? this.byInternalId.get(internalId) : undefined;
     if (!entry) return;
@@ -203,15 +207,21 @@ export class SequencerIdentityMap {
     this.written.clear();
     this.writtenIndex.clear();
     this.createdInBatch.clear();
+    this.writtenInBatch.clear();
   }
 
   beginBatch(startedAt: number) {
     this.batchStartedAt = startedAt;
     this.createdInBatch.clear();
+    this.writtenInBatch.clear();
   }
 
   wasCreatedInBatch(internalId: string): boolean {
     return this.createdInBatch.has(internalId);
+  }
+
+  wasWrittenInBatch(internalId: string): boolean {
+    return this.writtenInBatch.has(internalId);
   }
 
   // probe: was one of this element's ids marked absent by the batch's pre-resolution?

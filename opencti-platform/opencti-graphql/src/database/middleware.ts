@@ -19,6 +19,7 @@ import {
   FunctionalError,
   LockTimeoutError,
   MissingReferenceError,
+  SequencerRefChangeInBatchError,
   TYPE_LOCK_ERROR,
   UnsupportedError,
   ValidationError,
@@ -112,6 +113,7 @@ import { SEQUENCER_CONFIG } from './sequencer/sequencer-config';
 import { registerReconcileAssert, stripSinkOf } from './sequencer/sequencer-pending-refs';
 import { pendingIntentContext, pendingRecordInput, registerPendingIntentResubmit } from './sequencer/sequencer-pending-intents';
 import { sequencerIdentityBarrier } from './sequencer/sequencer-barrier';
+import { sequencerIdentityMap } from './sequencer/sequencer-identity-map';
 import { isDedupStampedRelation, relationBasisContext } from './sequencer/sequencer-multi-writer';
 import { markMergeSources, type MergeMark, shareRelationEndpoints, stampWrittenRelations, unmarkMergeSources } from './sequencer/sequencer-endpoint-shares';
 import { createInputCompletionOf } from './create-input-completion';
@@ -2685,6 +2687,15 @@ type UpdateAttributeMetaResolvedOpts = EventOpts & {
   // Skip the re-alignment of the individual joined on a user's email, for a caller that owns that individual itself
   skipUserIndividualSync?: boolean;
 };
+// task 0050: under an applying batch, the refs an earlier apply wrote on this element are only in the batch write buffer
+// (deletes are direct, relation reads hit the search engine): a replace or a removal would miss them and keep both.
+// Refused before any write, the intent goes back to its lane.
+const refuseRefChangeInBatch = (context: AuthContext, initial: { internal_id: string }, key: string) => {
+  // the identity map itself, not the context resolutions: a relation basis context drops them (sequencer-multi-writer.ts)
+  if (context.sequencer?.scope === 'applying' && sequencerIdentityMap.wasWrittenInBatch(initial.internal_id)) {
+    throw SequencerRefChangeInBatchError({ id: initial.internal_id, key });
+  }
+};
 export const updateAttributeMetaResolved = async <T extends StoreObject>(
   context: AuthContext,
   user: AuthUser,
@@ -2884,6 +2895,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
         const targetCreated = R.head(targetsCreated);
         // If asking for a real change
         if (currentValue?.id !== targetCreated?.internal_id) {
+          if (currentValue) refuseRefChangeInBatch(context, initial, key);
           // Delete the current relation
           if (currentValue?.standard_id) {
             const currentRels = (await fullRelationsList(context, user, relType, { fromId: initial.id }))
@@ -2922,6 +2934,10 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
           ({ operation, refs } = { operation: markingsCleaned.operation, refs: markingsCleaned.refs });
         }
         if (operation === UPDATE_OPERATION_REPLACE) {
+          const basisIds = (updatedInstance[key] ?? []).map((n: BasicStoreBase) => n.internal_id);
+          if (basisIds.length > 0 && R.symmetricDifference(refs.map((n) => n.internal_id), basisIds).length > 0) {
+            refuseRefChangeInBatch(context, initial, key);
+          }
           // Delete all relations
           const currentRels = await fullRelationsList(context, user, relType, { indices: READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED, fromId: initial.internal_id });
           const currentRelsToIds = currentRels.map((n: BasicStoreRelation) => n.toId);
@@ -2962,6 +2978,9 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
         }
         if (operation === UPDATE_OPERATION_REMOVE) {
           const targetIds = refs.map((t) => t.internal_id);
+          if ((updatedInstance[key] ?? []).some((c: BasicStoreBase) => targetIds.includes(c.internal_id))) {
+            refuseRefChangeInBatch(context, initial, key);
+          }
           const currentRels = await fullRelationsList(context, user, relType, { indices: READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED, fromId: initial.internal_id });
           const relsToDelete = currentRels.filter((c) => targetIds.includes(c.toId))
             .map((r) => ({

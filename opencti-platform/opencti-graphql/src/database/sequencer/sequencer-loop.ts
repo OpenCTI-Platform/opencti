@@ -40,7 +40,7 @@ import { buildPendingRecords, fireReconcile, initPendingRefs, matchCreatedElemen
 import type { StrippedRef, StrippedRefInput } from './sequencer-pending-refs';
 import { computeApplyLevels, groupIndicesByLevel, runBounded } from './sequencer-apply-levels';
 import { deferIntents, fireResubmit, initPendingIntents, matchLandedIntents, pendingIntentsAccepting, registerPendingIntentsEsOps } from './sequencer-pending-intents';
-import { DeferredMissingReferenceError } from '../../config/errors';
+import { DeferredMissingReferenceError, SEQUENCER_REF_CHANGE_IN_BATCH_ERROR } from '../../config/errors';
 import { flushSequencerEvents } from '../stream/stream-handler';
 import { lockResources } from '../../lock/master-lock';
 import { bumpLockStamps, lockedResources, readLockStamps } from '../redis';
@@ -150,6 +150,7 @@ const acquireBatchLock = async (keys: string[]) => {
 // s9.9: batches a group may be skipped for a failed in-batch producer before it applies
 // through today's path anyway
 const FAILED_PRODUCER_DEFER_LIMIT = 2;
+const isRefChangeInBatch = (err: unknown) => (err as any)?.extensions?.code === SEQUENCER_REF_CHANGE_IN_BATCH_ERROR;
 // task 0040 partial acquire: batches a group may be carried for a held key before its batch waits
 // for the whole lock again
 const PARTIAL_CARRY_LIMIT = 3;
@@ -1448,6 +1449,15 @@ const runBatchLoop = async () => {
     const lockReplans: SequencerIntent[] = [];
     const onApplyFailure = (group: CoalesceGroup, err: unknown) => {
       const { leader, absorbed } = group;
+      // task 0050: a ref change on an element this batch already wrote, refused before any write: back to its lane
+      if (isRefChangeInBatch(err)) {
+        [leader, ...absorbed].forEach((intent) => {
+          deferToLane(intent);
+          sequencerMetrics.intent('deferred', intent.kind);
+          sequencerMetrics.deferReason('ref_change_in_batch');
+        });
+        return;
+      }
       // multi_writer step 2: an apply-time lock site found a key held by another platform (tried
       // once, sequencer-batch-lock.ts): the group starts a new cycle, the key locked up front
       if (SEQUENCER_CONFIG.multiWriter && isLockError(err)) {
@@ -1531,9 +1541,22 @@ const runBatchLoop = async () => {
       // a cycle), bounded to FAILED_PRODUCER_DEFER_LIMIT; at the limit the group applies
       // through today's path, so degradation is never a new loss class.
       const failedAt: boolean[] = new Array(plan.order.length).fill(false);
+      // task 0050: a group refused for a ref change in the batch did not fail: its dependents follow it to the lanes
+      // without spending their failed-producer budget (at the limit they would apply ahead of it)
+      const refusedAt: boolean[] = new Array(plan.order.length).fill(false);
       const { applyConcurrency } = SEQUENCER_CONFIG;
       const processGroup = async (i: number) => {
         const group = plan.order[i];
+        if ((group.dependsOn ?? []).some((d) => refusedAt[d])) {
+          failedAt[i] = true;
+          refusedAt[i] = true;
+          [group.leader, ...group.absorbed].forEach((intent) => {
+            deferToLane(intent);
+            sequencerMetrics.intent('deferred', intent.kind);
+            sequencerMetrics.deferReason('refused_producer');
+          });
+          return;
+        }
         const failedDep = (group.dependsOn ?? []).some((d) => failedAt[d]);
         if (failedDep && (group.leader.failedProducerDefers ?? 0) < FAILED_PRODUCER_DEFER_LIMIT) {
           group.leader.failedProducerDefers = (group.leader.failedProducerDefers ?? 0) + 1;
@@ -1548,6 +1571,11 @@ const runBatchLoop = async () => {
         // s9.9.3 root attribution: a failure with NO failed in-batch producer is a
         // cascade ROOT: count it by code and sample the first ones
         const onFailure = (g: CoalesceGroup, err: unknown) => {
+          if (isRefChangeInBatch(err)) {
+            refusedAt[i] = true;
+            onApplyFailure(g, err);
+            return;
+          }
           if (!failedDep) {
             const code = String((err as any)?.extensions?.code ?? (err as any)?.name ?? 'UNKNOWN');
             sequencerMetrics.rootFailure(code);

@@ -205,6 +205,16 @@ export const DeferredMissingReferenceError = (data?: any) => error(SEQUENCER_DEF
   ...data,
 });
 
+// task 0050: an apply replacing or removing a ref of an element the running batch already wrote. That ref is only in
+// the batch write buffer (deletes are direct, relation reads hit the search engine), so the apply would miss it: the
+// intent goes back to its lane and applies in a later batch.
+export const SEQUENCER_REF_CHANGE_IN_BATCH_ERROR = 'SEQUENCER_REF_CHANGE_IN_BATCH';
+export const SequencerRefChangeInBatchError = (data?: any) => error(SEQUENCER_REF_CHANGE_IN_BATCH_ERROR, 'Ref change on an element written by the running batch, deferred', {
+  http_status: 409,
+  genre: CATEGORY_TECHNICAL,
+  ...data,
+});
+
 export const VALIDATION_ERROR = 'VALIDATION_ERROR';
 export const ValidationError = (message: string, field?: string | number, data?: any) => error(VALIDATION_ERROR, message, {
   http_status: 500,
