@@ -150,7 +150,8 @@ jobs:
           # The pypi environment accepts any release tag: only a commit of the protected branch of the tag may be published
           BRANCH=master
           [[ "${TAG}" == *-lts.* ]] && BRANCH="lts/${TAG%-lts.*}"
-          if [ "$(gh api "repos/${GITHUB_REPOSITORY}/branches/${BRANCH//\//%2F}" --jq '.protected')" != "true" ]; then
+          PROTECTED="$(gh api "repos/${GITHUB_REPOSITORY}/branches/${BRANCH//\//%2F}" --jq '.protected')"
+          if [ "${PROTECTED}" != "true" ]; then
             echo "::error::${BRANCH}, the branch of ${TAG}, is not protected: ${TAG} is not published"
             exit 1
           fi
