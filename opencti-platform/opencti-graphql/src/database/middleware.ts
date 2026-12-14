@@ -191,7 +191,7 @@ import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TY
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
 import conf, { BUS_TOPICS, extendedErrors, logApp } from '../config/conf';
-import { resolveSingleValueInputs } from '../utils/single-value';
+import { foldedSingleValueKeys, resolveSingleValueInputs } from '../utils/single-value';
 import { computeDateFromEventId, FROM_START_STR, mergeDeepRightAll, now, prepareDate, UNTIL_END_STR, utcDate } from '../utils/format';
 import { checkObservableSyntax } from '../utils/syntax';
 import { elUpdateRemovedFiles } from './file-search';
@@ -3331,6 +3331,18 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   try {
     // Try to get the lock in redis
     lock = await lockResources(participantIds, { draftId: getDraftContext(context, user) });
+    // The folded single values were resolved on the instance read before the lock: if a concurrent write changed them since,
+    // the update starts again from the raw inputs on the current instance, keeping the locks taken
+    const foldedKeys = foldedSingleValueKeys(initial.entity_type, rawUpdates.filter((e) => !metaKeys.includes(e.key)));
+    if (foldedKeys.length > 0) {
+      const current = await internalLoadById(context, user, initial.internal_id, { type: initial.entity_type });
+      if (current && foldedKeys.some((key) => !R.equals(Reflect.get(current, key), Reflect.get(initial, key)))) {
+        const fresh = await storeLoadByIdWithRefs<T>(context, user, initial.internal_id, { type: initial.entity_type });
+        if (fresh) {
+          return await updateAttributeMetaResolved(context, user, fresh, rawUpdates, { ...opts, locks: [...locks, ...participantIds] });
+        }
+      }
+    }
     // region handle attributes
     // Only for StixCyberObservable
     const lookingEntities: BasicStoreBase[] = [];

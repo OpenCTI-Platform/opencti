@@ -187,7 +187,7 @@ testUpdatedCounter.grouping = 3;
 // 17 by remove-single-value-test (single-value fields set and cleared by removes, successive operations folded, a boolean cleared,
 // an alias added beside the removal of another name)
 testUpdatedCounter.incident = 26;
-testUpdatedCounter.indicator = 38; // includes 3 by remove-single-value-test (valid_until removed, then set, score cleared)
+testUpdatedCounter.indicator = 39; // includes 4 by remove-single-value-test (valid_until removed, then set, score cleared, confidence capped)
 // Counts for:
 // - 3 updated by killChainPhase-import-test
 testUpdatedCounter['kill-chain-phase'] = 3;

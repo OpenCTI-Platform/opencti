@@ -463,7 +463,10 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
   if (!indicatorBeforeUpdate) {
     throw FunctionalError('Cannot edit the field, Indicator cannot be found.', { id });
   }
+  // The checks and the computations below read the resolved inputs. The update gets the raw ones of the keys it keeps:
+  // it caps the confidence, then resolves them again on the entity it locks
   const input = resolveSingleValueInputs(indicatorBeforeUpdate, rawInput);
+  const rawInputsOf = (key: string) => rawInput.filter((e) => e.key === key);
   // validation check because according to STIX 2.1 specification the valid_until must be greater than the valid_from
   const valid_from = dateAfterPatch(indicatorBeforeUpdate, VALID_FROM, input);
   const valid_until = dateAfterPatch(indicatorBeforeUpdate, VALID_UNTIL, input);
@@ -491,11 +494,11 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
   const isDecayExcluded = indicatorBeforeUpdate.decay_exclusion_applied_rule !== undefined;
   // If indicator is under decay exclusion, we just send the input as is for the update
   if (isDecayExcluded) {
-    return stixDomainObjectEditField(context, user, id, input, opts);
+    return stixDomainObjectEditField(context, user, id, rawInput, opts);
   }
   // Region Decay and {Score, Valid until, Revoke} computation
   // We keep everything EXCEPT fields that can be changed by decay computation
-  const finalInput = input.filter((editInput) => {
+  const finalInput = rawInput.filter((editInput) => {
     return editInput.key !== VALID_UNTIL && editInput.key !== X_SCORE && editInput.key !== REVOKED;
   });
 
@@ -510,7 +513,7 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
   if (revokedEditInput && !validUntilEditInput && !scoreEditInput) {
     hasRevokedChangedToTrue = revokedEditInput.value[0] === true && !indicatorBeforeUpdate.revoked;
     hasRevokedChangedToFalse = revokedEditInput.value[0] === false && indicatorBeforeUpdate.revoked;
-    finalInput.push(revokedEditInput);
+    pushAll(finalInput, rawInputsOf(REVOKED));
   }
 
   if (validUntilEditInput) {
@@ -537,7 +540,7 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
     // Using strict equality (===) or Array.includes() would fail here due to this type mismatch.
     // We therefore convert both sides to Number before comparing to ensure correct behaviour.
     if (scoreEditInput?.operation === EditOperation.Remove && !validUntilEditInput) {
-      finalInput.push(scoreEditInput);
+      pushAll(finalInput, rawInputsOf(X_SCORE));
     } else if (scoreEditInput && scoreEditInput.operation !== EditOperation.Remove
       && !scoreEditInput.value.map((v) => Number(v)).includes(Number(baseScore)) && !validUntilEditInput) {
       const newScore = Number(scoreEditInput.value[0]);
@@ -586,11 +589,11 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
 
   // Safeguard: if the field has in input and not added by decay computation, keep the input.
   if (validUntilEditInput && !finalInput.find((e) => e.key === VALID_UNTIL)) {
-    pushAll(finalInput, input.filter((e) => e.key === VALID_UNTIL));
+    pushAll(finalInput, rawInputsOf(VALID_UNTIL));
   }
 
   if (revokedEditInput && !finalInput.find((e) => e.key === REVOKED)) {
-    finalInput.push(revokedEditInput);
+    pushAll(finalInput, rawInputsOf(REVOKED));
   }
   logApp.debug('Indicator full computed changes:', { finalInput });
 

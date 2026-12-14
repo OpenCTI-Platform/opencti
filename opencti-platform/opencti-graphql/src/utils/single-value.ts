@@ -52,22 +52,31 @@ export const isRegisteredSingleValueAttribute = (entityType: string, key: string
   return !!definition && !definition.multiple && !isObjectAttribute(key);
 };
 
+/** The registered single-value keys that resolveSingleValueInputs folds on their stored value: the ones with a remove or several inputs */
+export const foldedSingleValueKeys = (entityType: string, inputs: EditInput[]): string[] => R.uniq(inputs.map(({ key }) => key))
+  .filter((key) => isRegisteredSingleValueAttribute(entityType, key))
+  .filter((key) => {
+    const sameKey = inputs.filter((e) => e.key === key);
+    return sameKey.length > 1 || sameKey.some((e) => e.operation === EditOperation.Remove);
+  });
+
 /**
  * The inputs of a patch with the inputs on each registered single-value attribute resolved against its stored value.
  * A remove, or several inputs on one key, are folded in order into one input, at the place of the first one:
- * none if the stored value is left as is, a remove without value if it is cleared, else a replace of the resulting value.
+ * none if the stored value is left as is, a remove without value if it is left empty (so that a mandatory attribute is checked), else a replace of the resulting value.
  * A lone add or replace and the other inputs are kept as is. Resolving the result again changes nothing.
  */
-export const resolveSingleValueInputs = (instance: { entity_type: string }, inputs: EditInput[]): EditInput[] => inputs.flatMap((input, index) => {
-  if (!isRegisteredSingleValueAttribute(instance.entity_type, input.key)) return [input];
-  if (inputs.findIndex((e) => e.key === input.key) !== index) return [];
-  const sameKey = inputs.filter((e) => e.key === input.key);
-  if (sameKey.length === 1 && input.operation !== EditOperation.Remove) return [input];
-  const type = singleValueType(input.key);
-  const stored: unknown = Reflect.get(instance, input.key);
-  const folded = foldSingleValueOperations(type, stored, sameKey);
-  if (folded === undefined) {
-    return isEmptyField(stored) ? [] : [{ key: input.key, operation: EditOperation.Remove, value: [] }];
-  }
-  return isNotEmptyField(stored) && isValueHeld(type, stored, folded) ? [] : [{ key: input.key, operation: EditOperation.Replace, value: [folded] }];
-});
+export const resolveSingleValueInputs = (instance: { entity_type: string }, inputs: EditInput[]): EditInput[] => {
+  const foldedKeys = foldedSingleValueKeys(instance.entity_type, inputs);
+  return inputs.flatMap((input, index) => {
+    if (!foldedKeys.includes(input.key)) return [input];
+    if (inputs.findIndex((e) => e.key === input.key) !== index) return [];
+    const type = singleValueType(input.key);
+    const stored: unknown = Reflect.get(instance, input.key);
+    const folded = foldSingleValueOperations(type, stored, inputs.filter((e) => e.key === input.key));
+    if (isEmptyField(folded)) {
+      return isEmptyField(stored) ? [] : [{ key: input.key, operation: EditOperation.Remove, value: [] }];
+    }
+    return isNotEmptyField(stored) && isValueHeld(type, stored, folded) ? [] : [{ key: input.key, operation: EditOperation.Replace, value: [folded] }];
+  });
+};

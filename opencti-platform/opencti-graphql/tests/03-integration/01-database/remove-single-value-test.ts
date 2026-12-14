@@ -4,6 +4,8 @@ import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelp
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { elUpdate } from '../../../src/database/engine';
 import { storeLoadById } from '../../../src/database/middleware-loader';
+import { storeLoadByIdWithRefs, updateAttributeFromLoadedWithRefs } from '../../../src/database/middleware';
+import { indicatorEditField } from '../../../src/modules/indicator/indicator-domain';
 import { EditOperation } from '../../../src/generated/graphql';
 import { FROM_START_STR, UNTIL_END_STR } from '../../../src/utils/format';
 
@@ -36,7 +38,7 @@ const INDICATOR_EDIT_QUERY = gql`
 `;
 const INDICATOR_READ_QUERY = gql`
   query Indicator($id: String!) {
-    indicator(id: $id) { id valid_until revoked x_opencti_detection x_opencti_score decay_applied_rule { decay_revoke_score } }
+    indicator(id: $id) { id valid_until revoked x_opencti_detection x_opencti_score confidence decay_applied_rule { decay_revoke_score } }
   }
 `;
 const INDICATOR_DELETE_QUERY = gql`
@@ -176,6 +178,16 @@ describe('Remove on a single-value attribute', () => {
     expect(incident.aliases).toEqual(['Beta']);
   });
 
+  // The caller reads the entity before the lock: a write committed in between must decide the removal, not the stale read
+  it('should resolve a removal on the value held once the entity is locked', async () => {
+    const stored: any = await storeLoadById(testContext, ADMIN_USER, incidentId, 'Incident');
+    await elUpdate(testContext, stored._index, stored.internal_id, { doc: { severity: 'high' } });
+    const readBeforeTheLock = await storeLoadByIdWithRefs(testContext, ADMIN_USER, incidentId);
+    await elUpdate(testContext, stored._index, stored.internal_id, { doc: { severity: 'medium' } });
+    await updateAttributeFromLoadedWithRefs(testContext, ADMIN_USER, readBeforeTheLock, [{ key: 'severity', value: ['high'], operation: EditOperation.Remove }]);
+    expect((await read()).severity).toEqual('medium');
+  });
+
   afterAll(async () => {
     await queryAsAdminWithSuccess({ query: INCIDENT_DELETE_QUERY, variables: { id: incidentId } });
   });
@@ -263,6 +275,18 @@ describe('Remove of the valid_until of an Indicator', () => {
     expect(new Date(indicator.valid_until).toISOString()).toEqual('2021-01-01T00:00:00.000Z');
     expect(indicator.revoked).toBe(false);
     expect(indicator.x_opencti_detection).toBe(true);
+  });
+
+  // The confidence is capped to the user maximum before the successive inputs are applied: the removal of 50 keeps the capped 30
+  it('should cap the confidence before applying successive inputs on it', async () => {
+    const stored: any = await storeLoadById(testContext, ADMIN_USER, indicatorId, 'Indicator');
+    await elUpdate(testContext, stored._index, stored.internal_id, { doc: { confidence: 20 } });
+    const userCappedTo30 = { ...ADMIN_USER, effective_confidence_level: { max_confidence: 30, overrides: [] } };
+    await indicatorEditField(testContext, userCappedTo30, indicatorId, [
+      { key: 'confidence', value: ['50'], operation: EditOperation.Replace },
+      { key: 'confidence', value: ['50'], operation: EditOperation.Remove },
+    ]);
+    expect((await read()).confidence).toEqual(30);
   });
 
   afterAll(async () => {

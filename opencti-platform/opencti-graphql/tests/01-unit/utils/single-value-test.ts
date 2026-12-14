@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import '../../../src/modules/index';
-import { foldSingleValueOperations, isValueHeld, resolveSingleValueInputs } from '../../../src/utils/single-value';
+import { foldedSingleValueKeys, foldSingleValueOperations, isValueHeld, resolveSingleValueInputs } from '../../../src/utils/single-value';
 import { EditOperation } from '../../../src/generated/graphql';
 
 describe('isValueHeld', () => {
@@ -68,9 +68,24 @@ describe('resolveSingleValueInputs', () => {
     expect(resolveSingleValueInputs(incident, [replace('severity', 'low'), replace('severity', 'high')])).toEqual([]);
   });
 
+  it('turns every empty result into a clear, but not false nor 0', () => {
+    const replaceWith = (key: string, value: unknown) => ({ key, operation: EditOperation.Replace, value: [value] });
+    expect(resolveSingleValueInputs(incident, [replaceWith('severity', null), remove('severity', 'low')])).toEqual([remove('severity')]);
+    expect(resolveSingleValueInputs(incident, [replace('severity', ''), remove('severity', 'low')])).toEqual([remove('severity')]);
+    expect(resolveSingleValueInputs(incident, [replace('severity', 'low'), replaceWith('severity', null)])).toEqual([remove('severity')]);
+    expect(resolveSingleValueInputs({ entity_type: 'Incident' }, [replaceWith('severity', null), remove('severity', 'low')])).toEqual([]);
+    expect(resolveSingleValueInputs(incident, [replaceWith('x_opencti_score', 0), remove('x_opencti_score', '5')])).toEqual([replaceWith('x_opencti_score', 0)]);
+    expect(resolveSingleValueInputs(incident, [replaceWith('revoked', false), replaceWith('revoked', false)])).toEqual([replaceWith('revoked', false)]);
+  });
+
   it('keeps a lone add or replace, the multiple attributes and the references as they are', () => {
     const inputs = [replace('severity', 'high'), add('x_opencti_score', '60'), remove('aliases', 'a'), remove('aliases', 'b'), remove('objectLabel', 'l'), remove('createdBy', 'c')];
     expect(resolveSingleValueInputs(incident, inputs)).toEqual(inputs);
+  });
+
+  it('names the keys it folds', () => {
+    const inputs = [replace('severity', 'high'), remove('x_opencti_score', '20'), replace('name', 'a'), replace('name', 'b'), remove('aliases', 'a'), remove('createdBy', 'c')];
+    expect(foldedSingleValueKeys('Incident', inputs)).toEqual(['x_opencti_score', 'name']);
   });
 
   it('gives the same inputs when resolved again', () => {

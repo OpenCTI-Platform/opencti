@@ -411,6 +411,20 @@ describe('Mandatory attributes when removing values', () => {
       expect(await readSeverity()).toEqual('high');
     });
 
+    // The request check reads the last input only: the value the inputs leave together is checked
+    it('should reject the inputs that leave a mandatory single-value attribute empty before the removal of another value', async () => {
+      const patchSeverity = (input: { key: string; value: (string | null)[]; operation: EditOperation }[]) => queryAsUser(USER_EDITOR, {
+        query: INCIDENT_SEVERITY_EDIT_QUERY,
+        variables: { id: incidentId, input },
+      });
+      const remove = { key: 'severity', value: ['low'], operation: EditOperation.Remove };
+      expectMandatoryError(await patchSeverity([{ key: 'severity', value: [null], operation: EditOperation.Replace }, remove]), 'severity');
+      expectMandatoryError(await patchSeverity([{ key: 'severity', value: [''], operation: EditOperation.Replace }, remove]), 'severity');
+      expectMandatoryError(await patchSeverity([{ key: 'severity', value: [null], operation: EditOperation.Replace }]), 'severity');
+      expectMandatoryError(await patchSeverity([{ key: 'severity', value: [''], operation: EditOperation.Replace }]), 'severity');
+      expect(await readSeverity()).toEqual('high');
+    });
+
     it('should clear a mandatory single-value attribute for a user allowed to bypass the mandatory attributes', async () => {
       await queryAsAdminWithSuccess(removeSeverityRequest(['high']));
       expect(await readSeverity()).toBeNull();
