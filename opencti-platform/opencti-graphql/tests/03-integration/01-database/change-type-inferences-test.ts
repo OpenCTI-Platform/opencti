@@ -1,12 +1,14 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
-import { createEntity, createRelation, deleteElementById } from '../../../src/database/middleware';
+import { createEntity, createInferredRelation, createRelation, deleteElementById } from '../../../src/database/middleware';
 import { fullRelationsList } from '../../../src/database/middleware-loader';
 import { changeEntityType } from '../../../src/database/change-type';
 import { applyRulesOnRelations } from '../../../src/manager/ruleManager';
 import { getRule } from '../../../src/domain/rules';
 import { addIndicator } from '../../../src/modules/indicator/indicator-domain';
 import { READ_INDEX_INFERRED_RELATIONSHIPS } from '../../../src/database/utils';
+import { redisPeekChangeTypePendingRules } from '../../../src/database/redis';
+import { createRuleContent } from '../../../src/rules/rules-utils';
 import { ABSTRACT_STIX_CORE_OBJECT } from '../../../src/schema/general';
 import {
   ENTITY_TYPE_ATTACK_PATTERN,
@@ -42,6 +44,7 @@ const inferred = (relationshipType: string, fromId: string, toId: string) => {
 const loadRule = async (id: string) => await getRule(testContext, ADMIN_USER, id) as RuleRuntime;
 const changeType = async (id: string, fromType: string, toType: string, rule: RuleRuntime) => {
   const result = await changeEntityType(testContext, ADMIN_USER, id, { fromType, toType }, undefined, { rules: [rule] });
+  expect(await redisPeekChangeTypePendingRules(id)).toBeNull();
   // Values the new type has no field for go to a note, deleted with the rest
   if (result.noteId) createdIds.push({ id: result.noteId, type: ENTITY_TYPE_CONTAINER_NOTE });
   return result;
@@ -97,12 +100,12 @@ describe('Change of type: inferences', () => {
     expect(await inferred(RELATION_LOCATED_AT, group.internal_id, country.internal_id)).toHaveLength(0);
   });
 
-  const sightedArsenal = async (type: string) => {
-    const name = `CTI ${type} ${suffix}`;
+  const sightedArsenal = async (type: string, label: string = type) => {
+    const name = `CTI ${label} ${suffix}`;
     const arsenal = await create(type, type === ENTITY_TYPE_MALWARE ? { name, is_family: true } : { name });
-    const organization = await create(ENTITY_TYPE_IDENTITY_ORGANIZATION, { name: `CTI organization ${type} ${suffix}` });
+    const organization = await create(ENTITY_TYPE_IDENTITY_ORGANIZATION, { name: `CTI organization ${label} ${suffix}` });
     const indicator = await addIndicator(testContext, ADMIN_USER, {
-      name: `CTI indicator ${type} ${suffix}`, pattern: `[domain-name:value = 'cti-${type.toLowerCase()}-${suffix}.com']`, pattern_type: 'stix',
+      name: `CTI indicator ${label} ${suffix}`, pattern: `[domain-name:value = 'cti-${label.toLowerCase()}-${suffix}.com']`, pattern_type: 'stix',
     } as any) as BasicStoreEntity;
     createdIds.push({ id: indicator.internal_id, type: indicator.entity_type });
     const indicates = await relate(indicator.internal_id, arsenal.internal_id, RELATION_INDICATES);
@@ -128,6 +131,46 @@ describe('Change of type: inferences', () => {
     await applyRulesOnRelations(relationIds, [rule]);
     expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(0);
 
+    await changeType(arsenal.internal_id, ENTITY_TYPE_TOOL, ENTITY_TYPE_MALWARE, rule);
+
+    expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(1);
+  });
+
+  it('rechecks an inferred relation kept with the entity (tool to malware)', async () => {
+    const rule = await loadRule('indicate_sighted');
+    const arsenal = await create(ENTITY_TYPE_TOOL, { name: `CTI inferred tool ${suffix}` });
+    const organization = await create(ENTITY_TYPE_IDENTITY_ORGANIZATION, { name: `CTI organization inferred ${suffix}` });
+    const indicator = await addIndicator(testContext, ADMIN_USER, {
+      name: `CTI indicator inferred ${suffix}`, pattern: `[domain-name:value = 'cti-inferred-${suffix}.com']`, pattern_type: 'stix',
+    } as any) as BasicStoreEntity;
+    createdIds.push({ id: indicator.internal_id, type: indicator.entity_type });
+    const sighting = await relate(indicator.internal_id, organization.internal_id, STIX_SIGHTING_RELATIONSHIP);
+    // "indicates" is itself inferred: another rule produced it
+    const ruleContent = createRuleContent('attribution_indicator_indicates', [indicator.internal_id, arsenal.internal_id, sighting.internal_id], [sighting.internal_id], {});
+    await createInferredRelation(testContext, { fromId: indicator.internal_id, toId: arsenal.internal_id, relationship_type: RELATION_INDICATES }, ruleContent);
+    await applyRulesOnRelations([sighting.internal_id], [rule]);
+    expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(0);
+
+    await changeType(arsenal.internal_id, ENTITY_TYPE_TOOL, ENTITY_TYPE_MALWARE, rule);
+
+    expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(1);
+  });
+
+  it('keeps the rules that failed to apply, and applies them when the change is resumed', async () => {
+    const rule = await loadRule('indicate_sighted');
+    const { arsenal, organization, relationIds } = await sightedArsenal(ENTITY_TYPE_TOOL, 'retried-tool');
+    await applyRulesOnRelations(relationIds, [rule]);
+    const types = { fromType: ENTITY_TYPE_TOOL, toType: ENTITY_TYPE_MALWARE };
+    // The rule fails once the entity is unlocked: the change is done, the inference is missing
+    const failing = { ...rule, insert: async () => {
+      throw new Error('Rule insert failed');
+    } } as RuleRuntime;
+    await expect(changeEntityType(testContext, ADMIN_USER, arsenal.internal_id, types, undefined, { rules: [failing] }))
+      .rejects.toThrowError('Rule insert failed');
+    expect(await redisPeekChangeTypePendingRules(arsenal.internal_id)).not.toBeNull();
+    expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(0);
+
+    // The resumed run applies what is left
     await changeType(arsenal.internal_id, ENTITY_TYPE_TOOL, ENTITY_TYPE_MALWARE, rule);
 
     expect(await inferred(RELATION_TARGETS, arsenal.internal_id, organization.internal_id)).toHaveLength(1);

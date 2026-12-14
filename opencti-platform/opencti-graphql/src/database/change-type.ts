@@ -19,7 +19,14 @@ import { checkStixCoreRelationshipMapping } from './stix';
 import { getDroppedRefs, getTypeConversionTargets, isTypeConversionAllowed, RelationConversionAction, resolveRelationConversion } from './type-conversion';
 import { buildMergeEvent } from './stream/stream-utils';
 import { publishMergeEventToStream } from './stream/stream-handler';
-import { redisDeleteChangeTypePendingEvent, redisGetChangeTypePendingEvent, redisSetChangeTypePendingEvent } from './redis';
+import {
+  redisDeleteChangeTypePendingEvent,
+  redisGetChangeTypePendingEvent,
+  redisPeekChangeTypePendingRules,
+  redisPushChangeTypePendingRules,
+  redisSetChangeTypePendingEvent,
+  redisShiftChangeTypePendingRules,
+} from './redis';
 import type { MergeEvent } from '../types/event';
 import { getEntitiesListFromCache } from './cache';
 import { moveAllFilesFromEntityToAnother } from './file-storage';
@@ -628,47 +635,72 @@ const deleteDroppedContent = async (context: AuthContext, entity: StoreEntity, t
   return { removed, deletedIds };
 };
 
-// Rules to apply on relations once the entity is unlocked: an inference created on the entity locks it
-interface RulesApplication {
-  ids: string[];
-  rules: RuleRuntime[];
-}
+// Rules to apply on relations once the entity is unlocked, since an inference created on the entity locks it. Queued in
+// Redis: a run that stops before they are all applied applies the rest when resumed (the relations are converted by then).
+const queueRulesApplication = async (entityId: string, ids: string[], rules: RuleRuntime[]) => {
+  if (ids.length > 0 && rules.length > 0) {
+    await redisPushChangeTypePendingRules(entityId, { ids, ruleIds: rules.map((rule) => rule.id) });
+  }
+};
+
+// Applies the queued rules, oldest first. An application leaves the queue once it has run: a failure stops here and is
+// thrown, the next run applies the rest. A rule deactivated in the meantime is skipped.
+const applyQueuedRules = async (entityId: string, rules: RuleRuntime[]) => {
+  const rulesById = new Map(rules.map((rule) => [rule.id, rule]));
+  let application = await redisPeekChangeTypePendingRules(entityId);
+  while (application) {
+    const toApply = application.ruleIds.map((id) => rulesById.get(id)).filter((rule): rule is RuleRuntime => !!rule);
+    await applyRulesOnRelations(application.ids, toApply);
+    await redisShiftChangeTypePendingRules(entityId);
+    application = await redisPeekChangeTypePendingRules(entityId);
+  }
+};
 
 // Inferences after the relations are converted (the converted ones are handled page by page):
-// - kept relations whose new end type changes what a rule does with them, for the rules that filter on the types of the ends;
+// - kept relations, direct or inferred, whose new end type changes what a rule does with them, for the rules that filter on
+//   the types of the ends;
 // - inferred relations of the entity that the new type doesn't allow: a rule produced them for the old type.
+// Every list is processed page by page, so that a heavy entity never loads a whole group while it is locked.
 const reviewInferences = async (
   context: AuthContext,
   entityId: string,
   kept: ChangeTypeRelationGroup[],
   types: { fromType: string; toType: string },
   rules: RuleRuntime[],
-): Promise<RulesApplication[]> => {
-  const applications: RulesApplication[] = [];
-  if (rules.length === 0) return applications;
+) => {
+  if (rules.length === 0) return;
   const { fromType, toType } = types;
-  for (const group of kept) {
+  const endsOf = (group: ChangeTypeRelationGroup) => (group.side === 'from'
+    ? { fromId: entityId, toTypes: [group.otherType] }
+    : { toId: entityId, fromTypes: [group.otherType] });
+  const recheckKept = async (group: ChangeTypeRelationGroup, index: string) => {
     const { toClean, toApply } = rulesImpactedByEndTypeChange(rules, group, fromType, toType);
-    if (toClean.length === 0 && toApply.length === 0) continue;
-    const ends = group.side === 'from' ? { fromId: entityId, toTypes: [group.otherType] } : { toId: entityId, fromTypes: [group.otherType] };
+    if (toClean.length === 0 && toApply.length === 0) return;
     const callback = async (relations: BasicStoreRelation[]) => {
       const ids = relations.map((r) => r.internal_id);
       await cleanupInferencesOfDependencies(ids, toClean);
-      if (toApply.length > 0) applications.push({ ids, rules: toApply });
+      await queueRulesApplication(entityId, ids, toApply);
     };
     await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, group.relationshipType, {
-      ...ends, indices: [READ_INDEX_STIX_CORE_RELATIONSHIPS], baseData: true, callback,
+      ...endsOf(group), indices: [index], baseData: true, callback,
     });
+  };
+  for (const group of kept) {
+    await recheckKept(group, READ_INDEX_STIX_CORE_RELATIONSHIPS);
   }
   const inferredGroups = await computeRelationGroups(context, entityId, fromType, toType, READ_INDEX_INFERRED_RELATIONSHIPS);
-  for (const group of inferredGroups.filter((g) => g.action !== RelationConversionAction.Kept)) {
-    const ends = group.side === 'from' ? { fromId: entityId, toTypes: [group.otherType] } : { toId: entityId, fromTypes: [group.otherType] };
-    const inferred = await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, group.relationshipType, {
-      ...ends, indices: [READ_INDEX_INFERRED_RELATIONSHIPS],
-    });
-    await rulesCleanHandler(context, RULE_MANAGER_USER, inferred, rules, [entityId]);
+  for (const group of inferredGroups) {
+    if (group.action === RelationConversionAction.Kept) {
+      await recheckKept(group, READ_INDEX_INFERRED_RELATIONSHIPS);
+    } else {
+      const callback = async (inferred: BasicStoreRelation[]) => {
+        await rulesCleanHandler(context, RULE_MANAGER_USER, inferred, rules, [entityId]);
+      };
+      await fullRelationsList<BasicStoreRelation>(context, SYSTEM_USER, group.relationshipType, {
+        ...endsOf(group), indices: [READ_INDEX_INFERRED_RELATIONSHIPS], callback,
+      });
+    }
   }
-  return applications;
 };
 
 const computeDroppedValues = async (context: AuthContext, entity: StoreEntity, targetType: string) => {
@@ -801,7 +833,7 @@ export const changeEntityType = async (
   };
   let lock: { signal: AbortSignal; unlock: () => Promise<void> } | undefined;
   let result: ChangeTypeResult;
-  const applications: RulesApplication[] = [];
+  let rules: RuleRuntime[] = [];
   try {
     const loaded = await storeLoadByIdWithRefs<StoreEntity>(context, SYSTEM_USER, entityId);
     if (!loaded) {
@@ -824,7 +856,7 @@ export const changeEntityType = async (
       await checkChangeType(context, user, entity as unknown as BasicStoreEntity, toType);
     }
     endStep('load');
-    const rules = opts.rules ?? await getActivatedRules(context, SYSTEM_USER);
+    rules = opts.rules ?? await getActivatedRules(context, SYSTEM_USER);
     const groups = await computeRelationGroups(context, entityId, fromType, toType);
     const toConvert = groups.filter((g) => g.action !== RelationConversionAction.Kept && g.action !== 'removed');
     const toRemove = groups.filter((g) => g.action === 'removed');
@@ -872,14 +904,14 @@ export const changeEntityType = async (
         relationsCombined += result.duplicates.length;
         // What was inferred from the relations under their old type goes; the rules apply to their new type once unlocked
         await cleanupInferencesOfDependencies([...result.converted, ...result.duplicates], rules);
-        if (rules.length > 0) applications.push({ ids: result.converted, rules });
+        await queueRulesApplication(entityId, result.converted, rules);
         processed += relations.length;
         await onProgress({ processed, expected });
       });
     }
     endStep('relations');
     const kept = groups.filter((g) => g.action === RelationConversionAction.Kept);
-    applications.push(...await reviewInferences(context, entityId, kept, types, rules));
+    await reviewInferences(context, entityId, kept, types, rules);
     await elRefreshIndices([...READ_DATA_INDICES, ...READ_RELATIONSHIPS_INDICES]);
     endStep('end');
     result = {
@@ -901,9 +933,7 @@ export const changeEntityType = async (
   } finally {
     if (lock) await lock.unlock();
   }
-  for (const { ids, rules } of applications) {
-    await applyRulesOnRelations(ids, rules);
-  }
+  await applyQueuedRules(entityId, rules);
   endStep('inferences');
   const logged = Object.fromEntries(Object.entries(result).filter(([key]) => !['previousStandardId', 'standardId', 'noteId'].includes(key)));
   logApp.info('[OPENCTI] Entity type changed', { ...logged, id: entityId });

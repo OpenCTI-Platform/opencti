@@ -259,7 +259,8 @@ export const cleanupInferencesOfDependencies = async (dependencyIds: Array<strin
   }
 };
 
-// Applies the rules on relations as if they were just created
+// Applies the rules on relations as if they were just created. Unlike rulesApplyHandler, a failure is thrown: the change
+// of type keeps what is left to apply and applies it when resumed.
 export const applyRulesOnRelations = async (relationIds: Array<string>, rules: Array<RuleRuntime>) => {
   if (rules.length === 0 || relationIds.length === 0) {
     return;
@@ -268,8 +269,13 @@ export const applyRulesOnRelations = async (relationIds: Array<string>, rules: A
   for (let index = 0; index < relationIds.length; index += RELATIONS_PER_LOAD) {
     const ids = relationIds.slice(index, index + RELATIONS_PER_LOAD);
     const relations = await stixLoadByIds(context, RULE_MANAGER_USER, ids) as Array<StixCoreObject>;
-    const events = relations.map((relation) => buildInternalEvent(EVENT_TYPE_CREATE, relation));
-    await rulesApplyHandler(context, RULE_MANAGER_USER, events, rules);
+    for (const relation of relations) {
+      for (const rule of rules) {
+        if (isMatchRuleFilters(rule, relation)) {
+          await rule.insert(relation);
+        }
+      }
+    }
   }
 };
 
