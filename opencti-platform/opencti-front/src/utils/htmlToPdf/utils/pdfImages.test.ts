@@ -1,5 +1,15 @@
-import { describe, expect, it, vi } from 'vitest';
-import { ensurePdfKitSupportedImages, isPdfKitSupportedImage, removeImageNodes } from './pdfImages';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ensurePdfKitSupportedImages, isPdfKitDecodableImage, isPdfKitSupportedImage, removeImageNodes, toPdfKitImage } from './pdfImages';
+
+const ascii = (text: string) => [...text].map((char) => char.charCodeAt(0));
+// Signature, a 13-byte IHDR chunk and an empty IEND chunk (CRCs are not checked).
+const MINIMAL_PNG = new Uint8Array([
+  0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+  0, 0, 0, 13, ...ascii('IHDR'), 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 0, 0, 0, 0,
+  0, 0, 0, 0, ...ascii('IEND'), 0xAE, 0x42, 0x60, 0x82,
+]);
+// SOI, a SOF0 frame header, EOI.
+const MINIMAL_JPEG = new Uint8Array([0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0, 1, 0, 1, 1, 1, 0x11, 0, 0xFF, 0xD9]);
 
 describe('pdfImages', () => {
   describe('isPdfKitSupportedImage', () => {
@@ -18,6 +28,20 @@ describe('pdfImages', () => {
     });
   });
 
+  describe('isPdfKitDecodableImage', () => {
+    it('accepts complete PNG and JPEG files', () => {
+      expect(isPdfKitDecodableImage(MINIMAL_PNG)).toBe(true);
+      expect(isPdfKitDecodableImage(MINIMAL_JPEG)).toBe(true);
+    });
+
+    it('rejects truncated PNG and JPEG files', () => {
+      expect(isPdfKitDecodableImage(MINIMAL_PNG.slice(0, 4))).toBe(false);
+      expect(isPdfKitDecodableImage(MINIMAL_PNG.slice(0, MINIMAL_PNG.length - 12))).toBe(false);
+      expect(isPdfKitDecodableImage(MINIMAL_JPEG.slice(0, MINIMAL_JPEG.length - 2))).toBe(false);
+      expect(isPdfKitDecodableImage(new Uint8Array([0xFF, 0xD8, 0xFF, 0xD9]))).toBe(false);
+    });
+  });
+
   describe('ensurePdfKitSupportedImages', () => {
     it('returns an empty dictionary when there are no images', async () => {
       const result = await ensurePdfKitSupportedImages(undefined);
@@ -27,22 +51,117 @@ describe('pdfImages', () => {
 
     it('converts every image and leaves out the ones that cannot be converted', async () => {
       vi.spyOn(console, 'warn').mockImplementation(() => {});
-      const convert = vi.fn(async (src: string) => {
-        if (src.includes('broken')) throw new Error('Unknown image format');
-        return `data:image/png;base64,${src}`;
+      const convert = vi.fn(async (src: string | { url: string }) => {
+        const url = typeof src === 'string' ? src : src.url;
+        if (url.includes('broken')) throw new Error('Unknown image format');
+        return `data:image/png;base64,${url}`;
       });
 
       const result = await ensurePdfKitSupportedImages(
-        { ok: 'ok.webp', ko: 'https://example.com/broken.webp', def: { url: 'https://example.com/a.png' } },
+        {
+          ok: 'ok.webp',
+          ko: 'https://example.com/broken.webp',
+          def: { url: 'https://example.com/a.webp', headers: { Authorization: 'x' } },
+          defKo: { url: 'https://example.com/broken.gif' },
+        },
         convert,
       );
 
       expect(result.images).toEqual({
         ok: 'data:image/png;base64,ok.webp',
-        def: { url: 'https://example.com/a.png' },
+        def: 'data:image/png;base64,https://example.com/a.webp',
       });
-      expect([...result.skipped]).toEqual(['ko']);
-      expect(convert).toHaveBeenCalledTimes(2);
+      expect([...result.skipped].sort()).toEqual(['defKo', 'ko']);
+      expect(convert).toHaveBeenCalledWith({ url: 'https://example.com/a.webp', headers: { Authorization: 'x' } });
+      expect(convert).toHaveBeenCalledTimes(4);
+    });
+  });
+
+  describe('toPdfKitImage', () => {
+    const WEBP_BYTES = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00]);
+    let decodable = true;
+    let canvasDataUrl = 'data:image/png;base64,converted';
+
+    class FakeImage {
+      onload: (() => void) | null = null;
+
+      onerror: (() => void) | null = null;
+
+      naturalWidth = 10;
+
+      naturalHeight = 10;
+
+      width = 10;
+
+      height = 10;
+
+      set src(_value: string) {
+        setTimeout(() => (decodable ? this.onload?.() : this.onerror?.()), 0);
+      }
+    }
+
+    const mockFetch = (bytes: Uint8Array, ok = true) => {
+      const fetchMock = vi.fn(async () => ({
+        ok,
+        status: ok ? 200 : 404,
+        blob: async () => new Blob([bytes as BlobPart]),
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      return fetchMock;
+    };
+
+    beforeEach(() => {
+      decodable = true;
+      canvasDataUrl = 'data:image/png;base64,converted';
+      vi.stubGlobal('Image', FakeImage);
+      URL.createObjectURL = vi.fn(() => 'blob:fake');
+      URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+      vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockImplementation(() => canvasDataUrl);
+    });
+
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
+    });
+
+    it('keeps a base64 PNG data URL as it is', async () => {
+      mockFetch(MINIMAL_PNG);
+      const src = 'data:image/png;base64,iVBORw0KGgo=';
+      expect(await toPdfKitImage(src)).toBe(src);
+    });
+
+    it('converts a WebP image to PNG', async () => {
+      mockFetch(WEBP_BYTES);
+      expect(await toPdfKitImage('https://example.com/a.webp')).toBe('data:image/png;base64,converted');
+    });
+
+    it('fetches an image definition with its headers', async () => {
+      const fetchMock = mockFetch(WEBP_BYTES);
+      await toPdfKitImage({ url: 'https://example.com/a.webp', headers: { Authorization: 'x' } });
+      expect(fetchMock).toHaveBeenCalledWith('https://example.com/a.webp', { headers: { Authorization: 'x' } });
+    });
+
+    it('rejects a truncated PNG', async () => {
+      mockFetch(MINIMAL_PNG.slice(0, 4));
+      await expect(toPdfKitImage('data:image/png;base64,iVBORw==')).rejects.toThrow('truncated or corrupt');
+    });
+
+    it('rejects an image the browser cannot decode', async () => {
+      mockFetch(WEBP_BYTES);
+      decodable = false;
+      await expect(toPdfKitImage('https://example.com/broken.webp')).rejects.toThrow('cannot be decoded');
+    });
+
+    it('rejects an image the canvas cannot encode', async () => {
+      mockFetch(WEBP_BYTES);
+      canvasDataUrl = 'data:,';
+      await expect(toPdfKitImage('https://example.com/huge.webp')).rejects.toThrow('cannot be converted');
+    });
+
+    it('rejects an image that cannot be fetched', async () => {
+      mockFetch(MINIMAL_PNG, false);
+      await expect(toPdfKitImage('https://example.com/missing.png')).rejects.toThrow('Cannot fetch image (404)');
     });
   });
 

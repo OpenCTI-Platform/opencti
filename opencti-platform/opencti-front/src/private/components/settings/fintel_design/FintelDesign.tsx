@@ -100,14 +100,21 @@ const FintelDesignComponent: FunctionComponent<FintelDesignComponentProps> = ({
     const htmlTemplate = await buildFileFromTemplate('', [], undefined, template);
     const PDF = await htmlToPdfReport('', htmlTemplate, 'Preview', [], fintelDesign);
     const blob = await PDF.getBlob();
-    const file = new File([blob], 'Preview.pdf', { type: blob.type });
-    setPdf(file);
+    return new File([blob], 'Preview.pdf', { type: blob.type });
   };
   useEffect(() => {
-    buildPreview().catch(() => {
+    // A newer run supersedes this one: drop its result and its error.
+    let superseded = false;
+    buildPreview().then((file) => {
+      if (!superseded) setPdf(file);
+    }).catch(() => {
+      if (superseded) return;
       setPdf(undefined);
       MESSAGING$.notifyError(t_i18n('Error trying to export the file'));
     });
+    return () => {
+      superseded = true;
+    };
   }, [fintelDesign]);
 
   return (
