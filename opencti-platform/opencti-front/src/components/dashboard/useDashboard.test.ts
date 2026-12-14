@@ -923,4 +923,42 @@ describe('useDashboard', () => {
       expect(saveSpy).not.toHaveBeenCalled();
     });
   });
+
+  // TAS-1466: the palette and the gradient of the dashboard (config) and of a widget (parameters) live in the manifest
+  describe('keeping the colors of the dashboard and of its widgets', () => {
+    const savedPalette = { id: 'saved' as const, paletteId: 'palette-id', name: 'Client A brand', colors: ['#0a3d62', '#e58e26'] };
+    const colorGradient = { id: 'custom' as const, start: '#fff3e0', end: '#bf360c' };
+    const coloredWidget = {
+      id: '474752bc-4a56-4b05-8230-633b0ca97cb2',
+      type: 'donut',
+      perspective: 'entities',
+      dataSelection: [],
+      parameters: { colorPalette: { id: 'custom', colors: ['#aa0000'] }, colorGradient },
+      layout: { i: '474752bc-4a56-4b05-8230-633b0ca97cb2', x: 0, y: 0, w: 4, h: 4, moved: false, static: false },
+    } as unknown as DashboardWidget;
+    const coloredEntity = {
+      id: '802cbd27-7af4-4eb8-a5d2-3eee65f7049f',
+      manifest: fakeSerialize({
+        config: { relativeDate: 'days-7', colorPalette: savedPalette, colorGradient } as DashboardManifest['config'],
+        widgets: { [coloredWidget.id]: coloredWidget },
+      }),
+    };
+    const lastSaved = (saveSpy: ReturnType<typeof completingSaveSpy>) => saveSpy.mock.calls.at(-1)?.[1] as unknown as DashboardManifest;
+
+    it('keeps the dashboard palette and gradient when the date range changes', () => {
+      const saveSpy = completingSaveSpy();
+      const { result } = renderHook(() => useDashboard({ entity: coloredEntity, onSave: saveSpy }));
+      act(() => result.current.handleDateChange('relativeDate', 'days-30'));
+      expect(lastSaved(saveSpy).config).toMatchObject({ relativeDate: 'days-30', colorPalette: savedPalette, colorGradient });
+    });
+
+    it('gives a duplicated widget the palette and the gradient of the original', () => {
+      const saveSpy = completingSaveSpy();
+      const { result } = renderHook(() => useDashboard({ entity: coloredEntity, onSave: saveSpy }));
+      act(() => result.current.handleDuplicateWidget(coloredWidget));
+      const saved = Object.values(lastSaved(saveSpy).widgets);
+      expect(saved).toHaveLength(2);
+      saved.forEach((widget) => expect(widget.parameters).toEqual(coloredWidget.parameters));
+    });
+  });
 });

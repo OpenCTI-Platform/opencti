@@ -218,7 +218,7 @@ const createPrivateManifest = async (
  * Creates the public manifest by stripping each widget's dataSelection
  * to only keep display-related properties (no filters, no query data).
  */
-const createPublicManifest = (manifest: any) => {
+export const createPublicManifest = (manifest: any) => {
   // Dashboard variables and presets are internal definitions (filters, ids, default values), and the viewer switches
   // settings of the private dashboard: the public manifest is served to anonymous visitors and must never carry them.
   const withoutServerKeys = manifest ? R.omit([...DASHBOARD_MANIFEST_SERVER_OWNED_KEYS], manifest) : manifest;
