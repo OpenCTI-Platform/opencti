@@ -194,9 +194,9 @@ vi.mock('./hooks/useStatusConnection', () => ({
 
 // Mock child components
 vi.mock('./WorkflowEditionDrawer', () => ({
-  default: ({ open, onClose, workflowStatusIds }: { open: boolean; onClose: () => void; workflowStatusIds?: Record<string, string> }) => (
+  default: ({ open, onClose, workflowStatusIds, isFullscreen }: { open: boolean; onClose: () => void; workflowStatusIds?: Record<string, string>; isFullscreen?: boolean }) => (
     open ? (
-      <div data-testid="workflow-edition-drawer" data-workflow-status-ids={JSON.stringify(workflowStatusIds)}>
+      <div data-testid="workflow-edition-drawer" data-workflow-status-ids={JSON.stringify(workflowStatusIds)} data-fullscreen={String(!!isFullscreen)}>
         <button onClick={onClose}>Close Drawer</button>
       </div>
     ) : null
@@ -204,13 +204,14 @@ vi.mock('./WorkflowEditionDrawer', () => ({
 }));
 
 vi.mock('./PublishButton', () => ({
-  default: ({ validationStatus, onPublish, onReset, onRestore }: {
+  default: ({ validationStatus, onPublish, onReset, onRestore, isFullscreen }: {
+    isFullscreen?: boolean;
     validationStatus?: { hasUnpublishedChanges?: boolean; validationErrors?: unknown[] };
     onPublish?: () => void;
     onReset?: () => void;
     onRestore?: () => void;
   }) => (
-    <div>
+    <div data-testid="publish-wrapper" data-fullscreen={String(!!isFullscreen)}>
       <button
         data-testid="publish-button"
         onClick={onPublish}
@@ -646,11 +647,11 @@ describe('Workflow Component', () => {
       expect(lastSaved()).toBe('S');
       // Delete S: R becomes the initial state.
       mockNodes = [status('R')];
-      rerender(<ThemeProvider theme={testTheme}>{workflow()}</ThemeProvider>);
+      rerender(<ThemeProvider theme={testTheme}><TooltipProvider><div>{workflow()}</div></TooltipProvider></ThemeProvider>);
       expect(lastSaved()).toBe('R');
       // Add S back: R stays initial, and the layout draws R on top.
       mockNodes = [status('S'), status('R')];
-      rerender(<ThemeProvider theme={testTheme}>{workflow()}</ThemeProvider>);
+      rerender(<ThemeProvider theme={testTheme}><TooltipProvider><div>{workflow()}</div></TooltipProvider></ThemeProvider>);
       expect(lastSaved()).toBe('R');
       expect(lastLayoutOptions()).toEqual(expect.objectContaining({ initialStatusId: 'R' }));
     });
@@ -673,13 +674,13 @@ describe('Workflow Component', () => {
         // Delete S and t: R becomes the initial state.
         mockNodes = [published.initialNodes[2]];
         mockEdges = [];
-        rerender(<ThemeProvider theme={testTheme}>{workflow()}</ThemeProvider>);
+        rerender(<ThemeProvider theme={testTheme}><TooltipProvider><div>{workflow()}</div></TooltipProvider></ThemeProvider>);
         expect(JSON.parse(mockSaveWorkflowDefinition.mock.calls.at(-1)![0].variables.definition).initialState).toBe('R');
         const saves = mockSaveWorkflowDefinition.mock.calls.length;
 
         await user.click(screen.getByTestId('restore-button'));
         act(() => mockRestoreWorkflowDefinition.mock.calls[0][0].onCompleted());
-        rerender(<ThemeProvider theme={testTheme}>{workflow()}</ThemeProvider>);
+        rerender(<ThemeProvider theme={testTheme}><TooltipProvider><div>{workflow()}</div></TooltipProvider></ThemeProvider>);
 
         // The restored graph is the saved one: nothing to send, and S is on top again.
         expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves);
@@ -1375,6 +1376,63 @@ describe('Workflow Component', () => {
 
         expect(screen.queryByRole('button', { name: 'Migrate request access statuses' })).not.toBeInTheDocument();
       });
+    });
+  });
+
+  describe('Full screen', () => {
+    const requestFullscreen = vi.fn().mockResolvedValue(undefined);
+    const renderWorkflow = () => renderWithTheme(<Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />);
+    const rootOf = (container: HTMLElement) => container.querySelector('.react-flow')!.parentElement as HTMLElement;
+
+    beforeEach(() => {
+      requestFullscreen.mockClear();
+      Object.defineProperty(document.documentElement, 'requestFullscreen', { value: requestFullscreen, configurable: true });
+      Object.defineProperty(document, 'fullscreenEnabled', { value: true, configurable: true });
+    });
+
+    it('shows a full-screen button when the workflow has statuses', () => {
+      renderWorkflow();
+      expect(screen.getByRole('button', { name: 'Set full screen' })).toBeInTheDocument();
+    });
+
+    it('enters full screen and offers to leave it', async () => {
+      const user = userEvent.setup();
+      const { container } = renderWorkflow();
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+
+      expect(requestFullscreen).toHaveBeenCalledTimes(1);
+      expect(screen.getByRole('button', { name: 'Leave full screen' })).toBeInTheDocument();
+      expect(rootOf(container).style.position).toBe('fixed');
+    });
+
+    it('leaves full screen from the same button', async () => {
+      const user = userEvent.setup();
+      const { container } = renderWorkflow();
+      const before = rootOf(container).style.position;
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      await user.click(screen.getByRole('button', { name: 'Leave full screen' }));
+
+      expect(screen.getByRole('button', { name: 'Set full screen' })).toBeInTheDocument();
+      expect(rootOf(container).style.position).toBe(before);
+    });
+
+    it('passes the full-screen state to the edit drawer and publish button', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      expect(screen.getByTestId('publish-wrapper')).toHaveAttribute('data-fullscreen', 'false');
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      expect(screen.getByTestId('publish-wrapper')).toHaveAttribute('data-fullscreen', 'true');
+
+      await user.click(screen.getByText('Add Status'));
+      expect(screen.getByTestId('workflow-edition-drawer')).toHaveAttribute('data-fullscreen', 'true');
+    });
+
+    it('refits the view after toggling full screen', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      mockFitView.mockClear();
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      await waitFor(() => expect(mockFitView).toHaveBeenCalled());
     });
   });
 });

@@ -36,6 +36,8 @@ import WorkflowConfigPresetActions, { WorkflowConfigPresetImportDialog } from '.
 import { useSubTypeOutletContext } from '../SubTypeOutletContext';
 import useEnterpriseEdition from '../../../../../utils/hooks/useEnterpriseEdition';
 import { MESSAGING$ } from '../../../../../relay/environment';
+import { Icon, IconButton, Tooltip, TooltipContent, TooltipTrigger } from '@filigran/design-system';
+import useGraphFullscreen from '../../../../../components/graph/utils/useGraphFullscreen';
 
 export interface WorkflowValidationError {
   type: string;
@@ -173,6 +175,19 @@ const Workflow = ({
     && subType.settings.availableSettings.includes('request_access_workflow');
   const theme = useTheme<Theme>();
   const { fitView, getNode } = useReactFlow();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const { toggle: toggleFullscreen } = useGraphFullscreen(rootRef, isFullscreen, setIsFullscreen, theme.palette.background.default);
+  // The canvas follows its container: refit once the new size is applied (not on the first render, ReactFlow fits itself)
+  const isFirstFullscreenRenderRef = useRef(true);
+  useEffect(() => {
+    if (isFirstFullscreenRenderRef.current) {
+      isFirstFullscreenRenderRef.current = false;
+      return undefined;
+    }
+    const frame = requestAnimationFrame(() => fitView(fitViewOptions));
+    return () => cancelAnimationFrame(frame);
+  }, [isFullscreen, fitView]);
 
   const { workflowDefinition, statusTemplates } = usePreloadedQuery<SubTypeWorkflowQuery>(
     workflowQuery,
@@ -511,7 +526,7 @@ const Workflow = ({
   const onNodeMouseLeave: NodeMouseHandler = useCallback(() => setHoveredId(null), []);
   const highlight = useMemo(() => getHoverHighlight(hoveredId, nodes, edges), [hoveredId, nodes, edges]);
   return (
-    <div style={{ width: '100%', height: '100%', margin: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+    <div ref={rootRef} style={{ width: '100%', height: '100%', margin: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
       <WorkflowEdgeActionsContext.Provider value={edgeActions}>
         <HoverHighlightContext.Provider value={highlight}>
           <ReactFlow
@@ -557,12 +572,29 @@ const Workflow = ({
             </Panel>
             {nodes.length ? (
               <Panel position="top-right" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <IconButton
+                      size="sm"
+                      priority="secondary"
+                      aria-label={isFullscreen ? t_i18n('Leave full screen') : t_i18n('Set full screen')}
+                      aria-pressed={isFullscreen}
+                      icon={<Icon name={isFullscreen ? 'minimize' : 'maximize-2'} size={16} />}
+                      onClick={toggleFullscreen}
+                      style={{ alignSelf: 'flex-end' }}
+                    />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    {isFullscreen ? t_i18n('Leave full screen') : t_i18n('Set full screen')}
+                  </TooltipContent>
+                </Tooltip>
                 <PublishButton
                   validationStatus={workflowDefinitionStatus}
                   onPublish={handlePublish}
                   onReset={handleReset}
                   onRestore={handleRestore}
                   hasPublishedVersion={workflowDefinitionStatus.hasPublishedVersion}
+                  isFullscreen={isFullscreen}
                 />
                 <Button
                   onClick={() => {
@@ -638,6 +670,7 @@ const Workflow = ({
         entityType={entityType}
         scope={scope}
         workflowStatusIds={workflowStatusIds}
+        isFullscreen={isFullscreen}
         onClose={() => {
           setSelectedElement(emptyElement);
           setOpen(false);
