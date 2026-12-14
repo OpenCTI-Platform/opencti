@@ -25,6 +25,7 @@ import useSavedColorPalettes, {
   type SavedColorPalette,
   updateSavedColorPaletteColors,
 } from '../../../utils/hooks/useSavedColorPalettes';
+import { useResolvedPalette } from '../../../utils/hooks/useWidgetValueColors';
 
 // The widget types whose values are colored by the palette
 export const WIDGET_TYPES_WITH_PALETTE = ['donut', 'polar-area', 'horizontal-bar', 'tree', 'distribution-list', 'wordcloud', 'vertical-bar', 'line', 'area'];
@@ -99,6 +100,11 @@ interface WidgetColorPaletteFieldProps {
   label?: string;
   // Off for the theme: its level above is the platform Default, the first predefined palette
   withInherit?: boolean;
+  // The palette the inherit option resolves to (the dashboard's for a widget, the theme's for a dashboard); null:
+  // the platform Default. Shown by its name and colors in the option.
+  inherited?: WidgetColorPalette | null;
+  // The link that sets an overriding palette back to the inherit option
+  resetLabel?: string;
   disabled?: boolean;
 }
 
@@ -108,12 +114,15 @@ const WidgetColorPaletteField = ({
   inheritLabel = 'Dashboard palette',
   label = 'Color palette',
   withInherit = true,
+  inherited = null,
+  resetLabel = 'Reset to dashboard palette',
   disabled = false,
 }: WidgetColorPaletteFieldProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const mode = theme.palette.mode;
   const savedPalettes = useSavedColorPalettes();
+  const resolvedInherited = useResolvedPalette(inherited);
   const [paletteName, setPaletteName] = useState('');
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedMessage, setSavedMessage] = useState<string | null>(null);
@@ -128,6 +137,14 @@ const WidgetColorPaletteField = ({
   let selected: string = value?.id ?? (withInherit ? INHERIT : 'default');
   if (value?.id === 'saved') selected = savedPalette ? `${SAVED_PREFIX}${value.paletteId}` : 'custom';
   const customColors = isCustom ? [...(value?.colors ?? [])] : [];
+
+  // The name of a palette as the menu shows it
+  const nameOf = (palette: WidgetColorPalette | null | undefined) => {
+    if (palette?.id === 'saved') return palette.name;
+    if (palette?.id === 'custom') return t_i18n('Custom');
+    const predefined = PREDEFINED_PALETTES.find(({ id }) => id === (palette?.id ?? 'default'));
+    return t_i18n(predefined?.label ?? 'Default');
+  };
 
   const resetTransientState = () => {
     setSaveError(null);
@@ -213,8 +230,11 @@ const WidgetColorPaletteField = ({
           {withInherit && (
             <>
               <SelectItem value={INHERIT}>
-                <Swatches colors={getPalettePreview(null, mode)} />
+                <Swatches colors={getPalettePreview(resolvedInherited, mode)} />
                 {t_i18n(inheritLabel)}
+                <span style={{ marginLeft: 8, fontSize: 12, color: theme.palette.text?.secondary }}>
+                  {nameOf(resolvedInherited)}
+                </span>
               </SelectItem>
               <SelectSeparator />
             </>
@@ -254,6 +274,14 @@ const WidgetColorPaletteField = ({
       <span style={{ fontSize: 12, color: theme.palette.text?.secondary }}>
         {t_i18n('Used for values without their own or vocabulary color.')}
       </span>
+      {/* US.3: an overriding palette goes back to the level above in one click */}
+      {withInherit && !!value && !disabled && (
+        <div>
+          <Button variant="default" priority="tertiary" size="sm" onClick={() => select(INHERIT)}>
+            {t_i18n(resetLabel)}
+          </Button>
+        </div>
+      )}
 
       {/* A saved palette: edited or deleted by its creator or with Manage customization */}
       {savedPalette?.canManage && !editingColors && (

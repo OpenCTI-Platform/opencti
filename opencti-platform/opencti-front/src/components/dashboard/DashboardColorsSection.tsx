@@ -5,6 +5,7 @@ import { Text } from '@filigran/design-system';
 import WidgetColorPaletteField from '@components/widgets/WidgetColorPaletteField';
 import WidgetColorGradientField from '@components/widgets/WidgetColorGradientField';
 import { useFormatter } from '../i18n';
+import { useThemeChartColors } from '../../utils/hooks/useWidgetValueColors';
 import type { DashboardConfig } from './dashboard-types';
 
 type DashboardColorsPatch = Pick<DashboardConfig, 'colorPalette' | 'colorGradient'>;
@@ -35,6 +36,8 @@ const DashboardColorsSection = ({
   disabled = false,
 }: DashboardColorsSectionProps) => {
   const { t_i18n } = useFormatter();
+  // US.6: what "Theme default" resolves to, the palette of the viewer's theme
+  const themeChartColors = useThemeChartColors();
   const [draft, setDraft] = useState<DashboardColorsPatch>({ colorPalette: config.colorPalette, colorGradient: config.colorGradient });
   const pending = useRef<DashboardColorsPatch>({});
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -69,6 +72,8 @@ const DashboardColorsSection = ({
         disabled={disabled}
         value={draft.colorPalette}
         onChange={(colorPalette) => change({ colorPalette })}
+        inherited={withInherit ? themeChartColors.palette : null}
+        resetLabel="Reset to theme default"
       />
       <WidgetColorGradientField
         label={gradientLabel}
