@@ -1,36 +1,15 @@
-import React from 'react';
-import { Link } from 'react-router';
+import React, { useState } from 'react';
 import { graphql } from 'react-relay';
-import List from '@mui/material/List';
-import ListItem from '@mui/material/ListItem';
-import ListItemIcon from '@mui/material/ListItemIcon';
-import ListItemText from '@mui/material/ListItemText';
-import Skeleton from '@mui/material/Skeleton';
-import Tooltip from '@mui/material/Tooltip';
-import { styled } from '@mui/material/styles';
-import { ListItemButton } from '@mui/material';
 import Card from '@common/card/Card';
 import { QueryRenderer } from '../../../../relay/environment';
-import ItemIcon from '../../../../components/ItemIcon';
-import ItemMarkings from '../../../../components/ItemMarkings';
-import { resolveLink } from '../../../../utils/Entity';
-import ItemEntityType from '../../../../components/ItemEntityType';
 import { useFormatter } from '../../../../components/i18n';
-import { EMPTY_VALUE } from '../../../../utils/String';
+import DataTableWithoutFragment from '../../../../components/dataGrid/DataTableWithoutFragment';
+import { DataTableVariant } from '../../../../components/dataGrid/dataTableTypes';
+import Loader, { LoaderVariant } from '../../../../components/Loader';
 import { Filter, FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
 import { StixCoreObjectOrStixRelationshipLastContainersQuery$data } from './__generated__/StixCoreObjectOrStixRelationshipLastContainersQuery.graphql';
 
-const BodyItem = styled('div')({
-  height: 25,
-  fontSize: 13,
-  float: 'left',
-  whiteSpace: 'nowrap',
-  overflow: 'hidden',
-  textOverflow: 'ellipsis',
-  paddingRight: 10,
-  display: 'flex',
-  alignItems: 'center',
-});
+const ROW_HEIGHT = 50;
 
 const stixCoreObjectOrStixRelationshipLastContainersQuery = graphql`
   query StixCoreObjectOrStixRelationshipLastContainersQuery(
@@ -294,7 +273,17 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
   stixCoreObjectOrStixRelationshipId = null,
   authorId = null,
 }: StixCoreObjectOrStixRelationshipLastContainersProps) => {
-  const { t_i18n, fsd } = useFormatter();
+  const { t_i18n } = useFormatter();
+  const [ref, setRef] = useState<HTMLDivElement | undefined>();
+  const STORAGE_KEY = `last-containers-${authorId ?? stixCoreObjectOrStixRelationshipId}`;
+  const dataColumns = {
+    entity_type: { percentWidth: 15 },
+    name: { percentWidth: 35 },
+    createdBy: { percentWidth: 20 },
+    created: { percentWidth: 15 },
+    objectMarking: { percentWidth: 15 },
+  };
+
   const filtersContent: Filter[] = [
     {
       key: 'entity_type',
@@ -332,68 +321,11 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
           filters,
         }}
         render={({ props: renderProps }: { props: StixCoreObjectOrStixRelationshipLastContainersQuery$data | null }) => {
-          if (renderProps && renderProps.containers) {
-            if (renderProps.containers.edges.length > 0) {
-              return (
-                <>
-                  <List>
-                    {renderProps.containers.edges.map((containerEdge) => {
-                      const container = containerEdge.node;
-                      return (
-                        <ListItemButton
-                          key={container.id}
-                          dense={true}
-                          sx={{
-                            height: 50,
-                            minHeight: 50,
-                            maxHeight: 50,
-                            paddingRight: 0,
-                          }}
-                          divider={true}
-                          component={Link}
-                          to={`${resolveLink(container.entity_type)}/${
-                            container.id
-                          }`}
-                        >
-                          <ListItemIcon>
-                            <ItemIcon type={container.entity_type} />
-                          </ListItemIcon>
-                          <ListItemText
-                            primary={(
-                              <>
-                                <BodyItem
-                                  style={{ width: '12%' }}
-                                >
-                                  <ItemEntityType entityType={container.entity_type} />
-                                </BodyItem>
-                                <Tooltip title={container.name}>
-                                  <BodyItem style={{ width: '37%' }}>
-                                    {container.name}
-                                  </BodyItem>
-                                </Tooltip>
-                                <BodyItem style={{ width: '20%' }}>
-                                  {container.createdBy?.name ?? EMPTY_VALUE}
-                                </BodyItem>
-                                <BodyItem style={{ width: '12%' }}>
-                                  {fsd(container.created)}
-                                </BodyItem>
-                                <BodyItem style={{ width: '15%' }}>
-                                  <ItemMarkings
-                                    variant="inList"
-                                    markingDefinitions={container.objectMarking ?? []}
-                                    limit={1}
-                                  />
-                                </BodyItem>
-                              </>
-                            )}
-                          />
-                        </ListItemButton>
-                      );
-                    })}
-                  </List>
-                </>
-              );
-            }
+          if (!renderProps) {
+            return <Loader variant={LoaderVariant.inElement} />;
+          }
+          const containers = (renderProps.containers?.edges ?? []).map((edge) => edge.node);
+          if (containers.length === 0) {
             return (
               <div
                 style={{
@@ -417,43 +349,20 @@ const StixCoreObjectOrStixRelationshipLastContainers = ({
             );
           }
           return (
-            <List>
-              {Array.from(Array(5), (_, i) => (
-                <ListItem
-                  key={i}
-                  dense={true}
-                  divider={true}
-                >
-                  <ListItemIcon sx={{ marginRight: 0, color: 'primary.main' }}>
-                    <Skeleton
-                      animation="wave"
-                      variant="circular"
-                      width={30}
-                      height={30}
-                    />
-                  </ListItemIcon>
-                  <ListItemText
-                    primary={(
-                      <Skeleton
-                        animation="wave"
-                        variant="rectangular"
-                        width="90%"
-                        height={15}
-                        style={{ marginBottom: 10 }}
-                      />
-                    )}
-                    secondary={(
-                      <Skeleton
-                        animation="wave"
-                        variant="rectangular"
-                        width="90%"
-                        height={15}
-                      />
-                    )}
-                  />
-                </ListItem>
-              ))}
-            </List>
+            <div
+              style={{ height: containers.length * ROW_HEIGHT }}
+              ref={(r) => setRef(r ?? undefined)}
+            >
+              <DataTableWithoutFragment
+                dataColumns={dataColumns}
+                data={containers}
+                globalCount={containers.length}
+                rootRef={ref}
+                storageKey={STORAGE_KEY}
+                hideHeaders
+                variant={DataTableVariant.inline}
+              />
+            </div>
           );
         }}
       />
