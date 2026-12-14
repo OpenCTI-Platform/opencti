@@ -75,6 +75,15 @@ describe('setDefaultView', () => {
     expect(setDefaultView({ default: 'v1', pinned: ['default', 'v1'] }, undefined, readable)).toEqual({ pinned: ['default', 'v1'] });
     expect(setDefaultView({ default: 'v1', pinned: ['default', 'v1'] }, 'default', readable)).toEqual({ pinned: ['default', 'v1'] });
   });
+
+  it('should move the default view to the first tab when it becomes the one that opens first', () => {
+    const preferences = { default: 'v1', pinned: ['v1', 'default', 'v2'] };
+    expect(setDefaultView(preferences, 'default', readable)).toEqual({ pinned: ['default', 'v1', 'v2'] });
+    // Removing the default of a view does the same: the platform default view is the one that opens first again
+    expect(setDefaultView(preferences, undefined, readable)).toEqual({ pinned: ['default', 'v1', 'v2'] });
+    // A default view that was dragged after the others, with no default set
+    expect(getTabIds(setDefaultView({ pinned: ['v1', 'default'] }, 'default', readable), readable)).toEqual(['default', 'v1']);
+  });
 });
 
 describe('moveTab', () => {

@@ -69,8 +69,9 @@ export const setDefaultView = (
   activeViewId?: string,
 ): ListViewPreferences => {
   if (!viewId || viewId === DEFAULT_VIEW_ID) {
+    // The platform default view opens first again: it is the first tab, as when it is dragged there
     const { default: _removed, ...rest } = preferences ?? {};
-    return { ...rest, pinned: getTabIds(rest, readableViewIds) };
+    return { ...rest, pinned: [DEFAULT_VIEW_ID, ...getTabIds(rest, readableViewIds).filter((id) => id !== DEFAULT_VIEW_ID)] };
   }
   return { ...pinView(preferences, viewId, readableViewIds, activeViewId), default: viewId };
 };
