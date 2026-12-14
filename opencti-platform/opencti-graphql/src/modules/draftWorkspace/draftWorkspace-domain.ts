@@ -622,7 +622,7 @@ export const buildDraftValidationBundle = async (context: AuthContext, user: Aut
     let stixPayloadReadyForExport = d;
     if (draftEntity) {
       // Resolve embedded markdown image URLs in the object payload.
-      stixPayloadReadyForExport = await resolveEmbeddedImagesInDescriptionFieldsForExport(contextInDraft, d, {
+      stixPayloadReadyForExport = await resolveEmbeddedImagesInDescriptionFieldsForExport(contextInDraft, user, d, {
         entityType: draftEntity.entity_type,
         entityId: draftEntity.internal_id,
       });

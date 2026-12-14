@@ -3,6 +3,8 @@ import mime from 'mime-types';
 import { logApp } from '../config/conf';
 import { FunctionalError } from '../config/errors';
 import { loadFile, uploadToStorage } from './file-storage';
+import { getDraftFilePrefix } from './draft-utils';
+import { getDraftContext } from '../utils/draftContext';
 import { getFileContent } from './raw-file-storage';
 import {
   ALLOWED_EMBEDDED_IMAGE_MIME_TYPES,
@@ -361,15 +363,11 @@ export const rewriteEmbeddedDataUriImagesInUpdateInputs = async (
 
 const resolveEmbeddedImageDataUriForExport = async (
   context: AuthContext,
+  user: AuthUser,
   storagePath: string,
   mimeType: string,
   fetchAttempts: number,
 ): Promise<string | null> => {
-  const { user } = context;
-  if (!user) {
-    logApp.warn('[OPENCTI] Embedded markdown image not inlined: no user in context', { storagePath });
-    return null;
-  }
   // loadFile resolves the draft-prefixed document itself: the content is read from the key of the document it returned
   const readableFile = await loadFile(context, user, storagePath, { dontThrow: true });
   if (!readableFile) {
@@ -436,6 +434,7 @@ const resolveEmbeddedImageDataUriForExport = async (
 
 const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
   context: AuthContext,
+  user: AuthUser,
   markdown: string,
   options: ResolveEmbeddedImagesForExportOptions,
 ): Promise<string> => {
@@ -456,8 +455,12 @@ const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
 
   for (let i = 0; i < uniqueStoragePaths.length; i += 1) {
     const storagePath = uniqueStoragePaths[i];
-    // A draft-prefixed URL of the entity itself is accepted: the prefix is dropped for the containment check
+    // A draft-prefixed URL is accepted only for the current draft: the prefix is dropped for the containment check
+    const draftId = getDraftContext(context, user);
+    const currentDraftPrefix = draftId ? getDraftFilePrefix(draftId) : null;
+    const isDraftPrefixed = stripDraftFilePrefix(storagePath) !== storagePath;
     const isContained = isEmbeddedStoragePathContained(storagePath, {})
+      && (!isDraftPrefixed || (currentDraftPrefix !== null && storagePath.startsWith(currentDraftPrefix)))
       && isEmbeddedStoragePathContained(stripDraftFilePrefix(storagePath), { entityType: options.entityType, entityId: options.entityId });
     if (!isContained) {
       logApp.warn('[OPENCTI] Embedded markdown image path outside the entity prefix, keeping original URI', {
@@ -478,6 +481,7 @@ const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
 
     const dataUri = await resolveEmbeddedImageDataUriForExport(
       context,
+      user,
       storagePath,
       detectedMime as string,
       EMBEDDED_IMAGE_EXPORT_FETCH_ATTEMPTS,
@@ -511,6 +515,7 @@ const resolveEmbeddedImagesInMarkdownDescriptionForExport = async (
 
 export const resolveEmbeddedImagesInDescriptionFieldsForExport = async <T extends object>(
   context: AuthContext,
+  user: AuthUser,
   payload: T,
   options: ResolveEmbeddedImagesForExportOptions,
 ): Promise<T> => {
@@ -523,7 +528,7 @@ export const resolveEmbeddedImagesInDescriptionFieldsForExport = async <T extend
     const key = MARKDOWN_FIELD_KEYS[i];
     const value = payloadByKey[key];
     if (typeof value === 'string' && hasEmbeddedStorageRef(value)) {
-      nextPayloadByKey[key] = await resolveEmbeddedImagesInMarkdownDescriptionForExport(context, value, options);
+      nextPayloadByKey[key] = await resolveEmbeddedImagesInMarkdownDescriptionForExport(context, user, value, options);
     }
   }
 
@@ -532,6 +537,7 @@ export const resolveEmbeddedImagesInDescriptionFieldsForExport = async <T extend
 
 export const rewriteMarkdownPatchUpdatesForExport = async (
   context: AuthContext,
+  user: AuthUser,
   updates: InternalEditInput[],
   options: ResolveEmbeddedImagesForExportOptions,
 ): Promise<InternalEditInput[]> => {
@@ -552,6 +558,7 @@ export const rewriteMarkdownPatchUpdatesForExport = async (
 
       const rewrittenPayload = await resolveEmbeddedImagesInDescriptionFieldsForExport(
         context,
+        user,
         { [patch.key]: currentValue },
         options,
       );
