@@ -39,12 +39,20 @@ export default class DataTableColumnsPanelPageModel {
     await expect(this.getTitle()).toBeHidden();
   }
 
-  /** Closes the panel and waits for the answer of the API that saves the columns, so that a reload does not lose them. */
-  async closeAndWaitForSave() {
-    const saved = this.page.waitForResponse((response) => response.url().includes('/graphql')
-      && /dataTableView(Add|FieldPatch)/.test(response.request().postData() ?? ''));
+  /**
+   * Closes the panel and waits for the answers of the API that save the columns, so that a reload (or a read of the saved columns)
+   * does not lose them. The first save of a list is two calls, one after the other: the view is created, then the profile of the user
+   * is told which view the list opens (`createsView`). The next saves only patch the view.
+   */
+  async closeAndWaitForSave({ createsView = false }: { createsView?: boolean } = {}) {
+    const isCall = (name: RegExp) => (response: { url: () => string; request: () => { postData: () => string | null } }) => response.url().includes('/graphql')
+      && name.test(response.request().postData() ?? '');
+    // Both are waited for before the panel closes: the second call starts when the first one is answered.
+    const saved = this.page.waitForResponse(isCall(/dataTableView(Add|FieldPatch)/));
+    const preferencesSaved = createsView ? this.page.waitForResponse(isCall(/useDefaultViewPreferencesMutation/)) : undefined;
     await this.close();
     await saved;
+    await preferencesSaved;
   }
 
   /** "Reset to default" closes the panel: it waits for the answer of the API that deletes the view. */

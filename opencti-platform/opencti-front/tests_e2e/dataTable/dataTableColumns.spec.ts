@@ -60,7 +60,8 @@ test.describe('Columns of the lists', { tag: ['@ce', '@groupff'] }, () => {
       await columns.open();
       await columns.getColumnCheckbox('Author').uncheck();
       await columns.getColumnCheckbox('Assignees').check();
-      await columns.closeAndWaitForSave();
+      // The first save of the list creates its view, then records it in the preferences of the user.
+      await columns.closeAndWaitForSave({ createsView: true });
       await expect(columns.getColumnHeader('Assignees')).toBeVisible();
       await expect(columns.getColumnHeader('Author')).toBeHidden();
       const saved = await withApiRequest(playwright, (request) => getSavedColumnIds(request));
