@@ -57,7 +57,12 @@ export default class FiltersPageModel {
   }
 
   async removeLastFilter() {
-    await expect(this.root.getByTestId('CancelIcon').last()).toBeVisible();
-    await this.root.getByTestId('CancelIcon').last().click({ force: true });
+    const cancelIcons = this.root.getByTestId('CancelIcon');
+    await expect(cancelIcons.last()).toBeVisible();
+    const chipCount = await cancelIcons.count();
+    // Not forced: the chips re-render while the list refetches, and a forced click lands on whatever
+    // is under the icon (a row of the list); waiting for one chip less proves the filter was removed.
+    await cancelIcons.last().click();
+    await expect(cancelIcons).toHaveCount(chipCount - 1);
   }
 }
