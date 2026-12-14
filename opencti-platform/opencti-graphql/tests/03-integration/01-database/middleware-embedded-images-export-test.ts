@@ -18,10 +18,22 @@ const PNG_BYTES = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC
 const DATA_IMAGE_PREFIX = 'data:image/png;base64,';
 const MARKED_IMAGE = 'marked.png';
 const UNMARKED_IMAGE = 'unmarked.png';
+const MARKED_ATTACHMENT = 'marked-attachment.png';
+const UNMARKED_ATTACHMENT = 'unmarked-attachment.png';
 
 const uploadEmbeddedImage = async (context: AuthContext, entity: BasicStoreEntity, filename: string, fileMarkings: string[] = []) => {
   const fileUpload = { createReadStream: () => Readable.from(PNG_BYTES), filename, mimeType: 'image/png' };
   await uploadToStorage(context, ADMIN_USER, `embedded/${entity.entity_type}/${entity.internal_id}`, fileUpload, {
+    entity,
+    file_markings: fileMarkings,
+    noTriggerImport: true,
+    meta: { mimetype: 'image/png' },
+  });
+};
+
+const uploadAttachedFile = async (context: AuthContext, entity: BasicStoreEntity, filename: string, fileMarkings: string[] = []) => {
+  const fileUpload = { createReadStream: () => Readable.from(PNG_BYTES), filename, mimeType: 'image/png' };
+  await uploadToStorage(context, ADMIN_USER, `import/${entity.entity_type}/${entity.internal_id}`, fileUpload, {
     entity,
     file_markings: fileMarkings,
     noTriggerImport: true,
@@ -58,6 +70,9 @@ describe('Embedded images in export and draft validation bundle', () => {
     cityInDraft = await addCity(contextInDraft, ADMIN_USER, { name: 'Embedded images export city' });
     await uploadEmbeddedImage(contextInDraft, cityInDraft, MARKED_IMAGE, [MARKING_TLP_AMBER_STRICT]);
     await uploadEmbeddedImage(contextInDraft, cityInDraft, UNMARKED_IMAGE);
+    // Attached files, one covered by no marking and one not covered by the markings of the participate user
+    await uploadAttachedFile(contextInDraft, cityInDraft, MARKED_ATTACHMENT, [MARKING_TLP_AMBER_STRICT]);
+    await uploadAttachedFile(contextInDraft, cityInDraft, UNMARKED_ATTACHMENT);
     description = embeddedImagesDescription(cityInDraft, [MARKED_IMAGE, UNMARKED_IMAGE]);
     await setDescription(contextInDraft, cityInDraft, description);
 
@@ -113,6 +128,23 @@ describe('Embedded images in export and draft validation bundle', () => {
     expect(bundledCity).toBeDefined();
     expect(countDataImages(bundledCity.description)).toBe(1);
     expect(bundledCity.description).toContain(`embedded/City/${cityInDraft.internal_id}/${MARKED_IMAGE}`);
+  });
+
+  const findBundledAttachmentNames = async (user: AuthUser) => {
+    const bundle = await buildDraftValidationBundle(testContext, user, draftId);
+    const bundledCity = bundle.objects.find((o: any) => o.name === 'Embedded images export city') as any;
+    expect(bundledCity).toBeDefined();
+    const bundledFiles = bundledCity.extensions[STIX_EXT_OCTI].files ?? [];
+    bundledFiles.forEach((file: any) => expect(file.data).toBeTruthy());
+    return bundledFiles.map((file: any) => file.name).sort();
+  };
+
+  it('should bundle the content of every attached file for a validator who can access the files', async () => {
+    expect(await findBundledAttachmentNames(ADMIN_USER)).toEqual([MARKED_ATTACHMENT, UNMARKED_ATTACHMENT]);
+  });
+
+  it('should leave out the attached files not covered by the markings of a non-admin validator', async () => {
+    expect(await findBundledAttachmentNames(participateUser)).toEqual([UNMARKED_ATTACHMENT]);
   });
 
   const findBundledLiveEntity = async (user: AuthUser) => {

@@ -231,7 +231,7 @@ import {
 import { buildEntityData, buildInnerRelation, buildRelationData } from './data-builder';
 import { isIndividualAssociatedToUser, verifyCanDeleteIndividual, verifyCanDeleteOrganization } from './data-consistency';
 import { deleteAllObjectFiles, deleteFile, moveAllFilesFromEntityToAnother, storeFileConverter, uploadToStorage } from './file-storage';
-import { getFileContent } from './raw-file-storage';
+import { resolveStixFilesContent } from './middlewareStixFiles';
 import { getDraftContext } from '../utils/draftContext';
 import { getDraftChanges, isDraftSupportedEntity } from './draft-utils';
 import { lockResources } from '../lock/master-lock';
@@ -637,15 +637,11 @@ const convertStoreToStixWithResolvedFiles = async (
   version = Version.Stix_2_1,
 ): Promise<S.StixObject | S2.StixObject> => {
   const instanceInStix = convertStoreToStix(instance, version);
-  const nonResolvedFiles = ('x_opencti_files' in instanceInStix && instanceInStix.x_opencti_files) || ('extensions' in instanceInStix && instanceInStix.extensions[STIX_EXT_OCTI].files);
-  if (nonResolvedFiles) {
-    for (let i = 0; i < nonResolvedFiles.length; i += 1) {
-      const currentFile = nonResolvedFiles[i];
-      const currentFileUri = currentFile.uri;
-      const fileId = currentFileUri.replace('/storage/get/', '');
-      currentFile.data = await getFileContent(fileId, 'base64');
-      currentFile.no_trigger_import = true;
-    }
+  // Only the files the user can read are kept, with their content
+  if ('x_opencti_files' in instanceInStix && instanceInStix.x_opencti_files) {
+    instanceInStix.x_opencti_files = await resolveStixFilesContent(context, user, instanceInStix.x_opencti_files);
+  } else if ('extensions' in instanceInStix && instanceInStix.extensions[STIX_EXT_OCTI].files) {
+    instanceInStix.extensions[STIX_EXT_OCTI].files = await resolveStixFilesContent(context, user, instanceInStix.extensions[STIX_EXT_OCTI].files);
   }
   const resolvedInstanceInStix = await resolveEmbeddedImagesInDescriptionFieldsForExport(
     context,

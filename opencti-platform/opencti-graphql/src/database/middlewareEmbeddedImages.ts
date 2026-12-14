@@ -6,6 +6,7 @@ import { loadFile, uploadToStorage } from './file-storage';
 import { getDraftFilePrefix } from './draft-utils';
 import { getDraftContext } from '../utils/draftContext';
 import { getFileContent } from './raw-file-storage';
+import { isFileRefusal } from './middlewareStixFiles';
 import {
   ALLOWED_EMBEDDED_IMAGE_MIME_TYPES,
   type CollectedMarkdownDataUriImage,
@@ -359,10 +360,6 @@ export const rewriteEmbeddedDataUriImagesInUpdateInputs = async (
     }
   }
 };
-
-// On this branch loadFile refuses a missing or inaccessible file with a functional error carrying this message
-const FILE_REFUSAL_MESSAGE = 'File not found or restricted';
-const isFileRefusal = (error: unknown): boolean => (error as { message?: string })?.message === FILE_REFUSAL_MESSAGE;
 
 const resolveEmbeddedImageDataUriForExport = async (
   context: AuthContext,
