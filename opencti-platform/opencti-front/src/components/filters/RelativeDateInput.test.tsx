@@ -175,7 +175,7 @@ describe('Component: RelativeDateInput', () => {
       const rendered = testRender(<StatefulRelativeDateInput helpers={helpers} />);
       const sections = () => screen.getByRole('group', { name: 'From' })
         .querySelectorAll<HTMLElement>('.MuiPickersSectionList-sectionContent');
-      const committedValues = () => vi.mocked(helpers.handleReplaceFilterValues).mock.calls.map(([, values]) => values);
+      const committedValues = () => vi.mocked(helpers.handleReplaceFilterValues).mock.calls.map(([, values]) => values as string[]);
       return { ...rendered, sections, committedValues };
     };
 
