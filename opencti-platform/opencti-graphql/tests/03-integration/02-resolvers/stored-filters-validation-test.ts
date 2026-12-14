@@ -298,6 +298,12 @@ describe('Stored filters validation', () => {
   });
 
   describe('dashboard imports', () => {
+    // Uploads cannot go through the HTTP test client (they would be serialized), so the mutation runs in-process.
+    const expectNotFilterable = async (request: { query: any; variables: any }) => {
+      const result = await queryAsAdmin(request);
+      expect(result.errors?.length).toEqual(1);
+      expect(result.errors?.[0].message).toBe(NOT_FILTERABLE_MESSAGE);
+    };
     const jsonUpload = (content: object, name: string) => createUploadFromBuffer(Buffer.from(JSON.stringify(content)), name, 'application/json');
     const widgetOf = (filters: string) => ({
       id: 'widget-1',
@@ -330,16 +336,16 @@ describe('Stored filters validation', () => {
     `;
     it('rejects a non-filterable attribute in a dashboard file', async () => {
       const file = jsonUpload({ openCTI_version: pjson.version, type: 'dashboard', configuration: { name: 'stored filters import', manifest: manifestOf(badFilters) } }, 'dashboard.json');
-      await queryAsAdminWithError({ query: IMPORT_FILE, variables: { file } }, NOT_FILTERABLE_MESSAGE);
+      await expectNotFilterable({ query: IMPORT_FILE, variables: { file } });
     });
     it('rejects a non-filterable attribute in a widget file', async () => {
       const created = await queryAsAdminWithSuccess({ query: ADD, variables: { input: { type: 'dashboard', name: 'stored filters widget import' } } });
       const id = created.data?.workspaceAdd.id;
       const file = jsonUpload({ openCTI_version: pjson.version, type: 'widget', configuration: toB64(widgetOf(badFilters)) }, 'widget.json');
-      await queryAsAdminWithError({
+      await expectNotFilterable({
         query: IMPORT_WIDGET,
         variables: { id, input: { importType: 'widget', file, dashboardManifest: toB64({ widgets: {}, config: {} }) } },
-      }, NOT_FILTERABLE_MESSAGE);
+      });
       await queryAsAdmin({ query: DELETE, variables: { id } });
     });
     it('checks the capabilities of the importing user on a dashboard file', async () => {
