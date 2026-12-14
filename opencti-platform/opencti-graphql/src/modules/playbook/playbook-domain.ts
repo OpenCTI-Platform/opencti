@@ -38,7 +38,7 @@ import { extractContentFrom } from '../../utils/fileToContent';
 import { publishUserAction } from '../../listener/UserActionListener';
 import { isCompatibleVersionWithMinimal } from '../../utils/version';
 import { buildPagination } from '../../database/utils';
-import { checkPlaybookFiltersAndBuildConfigWithCorrectFilters, deleteLinksAndAllChildren } from './playbook-utils';
+import { checkPlaybookDefinitionFilters, checkPlaybookFiltersAndBuildConfigWithCorrectFilters, deleteLinksAndAllChildren } from './playbook-utils';
 import type { SharingConfiguration } from './components/sharing-component';
 
 const MINIMAL_COMPATIBLE_VERSION = '6.7.14';
@@ -406,6 +406,9 @@ export const playbookDelete = async (context: AuthContext, user: AuthUser, playb
 
 export const playbookEdit = async (context: AuthContext, user: AuthUser, id: string, input: EditInput[]) => {
   await checkEnterpriseEdition(context);
+  // every definition of the patch is checked for the user: the last one is the one stored
+  input.filter((editInput) => editInput.key === 'playbook_definition')
+    .forEach((editInput) => checkPlaybookDefinitionFilters(user, editInput.value?.[0]));
   const { element: updatedElem } = await updateAttribute(context, user, id, ENTITY_TYPE_PLAYBOOK, input);
   return notify(BUS_TOPICS[ABSTRACT_INTERNAL_OBJECT].EDIT_TOPIC, updatedElem, user);
 };
@@ -438,6 +441,8 @@ export const playbookImport = async (context: AuthContext, user: AuthUser, file:
     throw FunctionalError('Invalid import type, must be playbook', { type: parsedData.type });
   }
   const config = parsedData.configuration;
+  // the filters of the imported definition are checked for the importing user
+  checkPlaybookDefinitionFilters(user, config.playbook_definition);
   const importData = {
     name: config.name,
     description: config.description,
@@ -465,6 +470,8 @@ export const playbookImport = async (context: AuthContext, user: AuthUser, file:
 
 export const playbookDuplicate = async (context: AuthContext, user: AuthUser, id: string) => {
   const playbook = await findById(context, user, id);
+  // the copy runs as the duplicating user: its filters are checked as for a definition written by this user
+  checkPlaybookDefinitionFilters(user, playbook.playbook_definition);
   const newPlaybook = {
     name: `${playbook.name} - copy`,
     description: playbook.description,

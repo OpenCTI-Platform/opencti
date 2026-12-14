@@ -10,6 +10,7 @@ import { FunctionalError, UnsupportedError, ValidationError } from '../config/er
 import { isStixCyberObservable } from '../schema/stixCyberObservable';
 import { isStixDomainObject } from '../schema/stixDomainObject';
 import type { DomainFindById } from './domainTypes';
+import { checkApiFilterGroupString } from '../utils/filtering/filtering-utils';
 import { publishUserAction } from '../listener/UserActionListener';
 import { isUserHasCapability, SYSTEM_USER, TAXIIAPI_SETCOLLECTIONS } from '../utils/access';
 import { TAXIIAPI } from './user';
@@ -63,6 +64,7 @@ const checkFeedIntegrity = (input: FeedAddInput) => {
 };
 
 export const createFeed = async (context: AuthContext, user: AuthUser, input: FeedAddInput): Promise<BasicStoreEntityFeed> => {
+  checkApiFilterGroupString(user, input.filters);
   checkFeedIntegrity(input);
   const feedToCreate = { ...input, authorized_authorities: [TAXIIAPI_SETCOLLECTIONS] };
   const { element, isCreation } = await createEntity(context, user, feedToCreate, ENTITY_TYPE_FEED, { complete: true });
@@ -82,6 +84,7 @@ export const findById: DomainFindById<BasicStoreEntityFeed> = async (context: Au
   return storeLoadById<BasicStoreEntityFeed>(context, user, feedId, ENTITY_TYPE_FEED);
 };
 export const editFeed = async (context: AuthContext, user: AuthUser, id: string, input: FeedAddInput): Promise<BasicStoreEntityFeed> => {
+  checkApiFilterGroupString(user, input.filters);
   checkFeedIntegrity(input);
   const feed = await findById(context, user, id);
   if (!feed) {

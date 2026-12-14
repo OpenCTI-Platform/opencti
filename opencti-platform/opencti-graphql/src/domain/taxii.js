@@ -9,7 +9,7 @@ import { fullEntitiesList, pageEntitiesConnection, storeLoadById } from '../data
 import { FunctionalError } from '../config/errors';
 import { delEditContext, notify, setEditContext } from '../database/redis';
 import conf, { BUS_TOPICS } from '../config/conf';
-import { addFilter } from '../utils/filtering/filtering-utils';
+import { addFilter, checkApiFilterGroupString } from '../utils/filtering/filtering-utils';
 import { convertFiltersToQueryOptions } from '../utils/filtering/filtering-resolution';
 import { publishUserAction } from '../listener/UserActionListener';
 import { isUserHasCapability, MEMBER_ACCESS_RIGHT_VIEW, SYSTEM_USER, TAXIIAPI_SETCOLLECTIONS } from '../utils/access';
@@ -26,6 +26,7 @@ const STIX_MEDIA_TYPE = 'application/stix+json;version=2.1';
 
 // Taxii graphQL handlers
 export const createTaxiiCollection = async (context, user, input) => {
+  checkApiFilterGroupString(user, input.filters);
   const data = {
     authorized_authorities: [TAXIIAPI_SETCOLLECTIONS],
     ...input,
@@ -57,6 +58,7 @@ export const findTaxiiCollectionPaginated = (context, user, args) => {
   return pageEntitiesConnection(context, SYSTEM_USER, [ENTITY_TYPE_TAXII_COLLECTION], publicArgs);
 };
 export const taxiiCollectionEditField = async (context, user, collectionId, input) => {
+  input.filter((item) => item.key === 'filters').forEach((item) => item.value?.forEach((value) => checkApiFilterGroupString(user, value)));
   const finalInput = input.map(({ key, value }) => {
     const item = { key, value };
     if (key === authorizedMembers.name) {

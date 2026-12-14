@@ -5,7 +5,7 @@ import { delEditContext, notify, setEditContext } from '../database/redis';
 import { BUS_TOPICS } from '../config/conf';
 import { isUserHasCapability, MEMBER_ACCESS_RIGHT_VIEW, SYSTEM_USER, TAXIIAPI_SETCOLLECTIONS } from '../utils/access';
 import { publishUserAction } from '../listener/UserActionListener';
-import { addFilter } from '../utils/filtering/filtering-utils';
+import { addFilter, checkApiFilterGroupString } from '../utils/filtering/filtering-utils';
 import { validateFilterGroupForStixMatch } from '../utils/filtering/filtering-stix/stix-filtering';
 import { authorizedMembers } from '../schema/attribute-definition';
 import { TAXIIAPI } from './user';
@@ -16,6 +16,7 @@ import { getStreamProductionRate } from '../database/redis-stream';
 
 // Stream graphQL handlers
 export const createStreamCollection = async (context, user, input) => {
+  checkApiFilterGroupString(user, input.filters);
   // our stix matching is currently limited, we need to validate the input filters
   if (input.filters) {
     validateFilterGroupForStixMatch(JSON.parse(input.filters));
@@ -55,11 +56,10 @@ export const findStreamCollectionPaginated = (context, user, args) => {
   return pageEntitiesConnection(context, SYSTEM_USER, [ENTITY_TYPE_STREAM_COLLECTION], publicArgs);
 };
 export const streamCollectionEditField = async (context, user, collectionId, input) => {
-  const filtersItem = input.find((item) => item.key === 'filters');
-  if (filtersItem?.value) {
-    // our stix matching is currently limited, we need to validate the input filters
-    validateFilterGroupForStixMatch(JSON.parse(filtersItem.value));
-  }
+  // every input of the patch is checked: the last one for a key is the one stored
+  input.filter((item) => item.key === 'filters').forEach((item) => item.value?.forEach((value) => checkApiFilterGroupString(user, value)));
+  // our stix matching is currently limited, we need to validate the input filters (of every input, as above)
+  input.filter((item) => item.key === 'filters').forEach((item) => item.value?.forEach((value) => validateFilterGroupForStixMatch(JSON.parse(value))));
 
   const finalInput = input.map(({ key, value }) => {
     const item = { key, value };
