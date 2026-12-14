@@ -3740,6 +3740,8 @@ type CascadeOpts = {
   // their owner must be deleted before them
   holdBackSecurityRefs?: boolean;
   heldBack?: BasicStoreRelation[];
+  // Relations already handled elsewhere in the traversal: neither processed again nor descended into
+  skip?: (relation: BasicStoreRelation) => boolean;
 };
 
 // How far a chain of relations between relations is followed to find whether it reaches the current path
@@ -3836,7 +3838,7 @@ const traverseRelationsCascade = async (
       }
     }
     // A relation already on the current path is a cycle between relations, it is handled by its ancestor
-    const page = hits.filter((hit) => !isHeldBack(hit) && !ownedByCascade.has(hit.internal_id) && !ancestors.has(hit.internal_id));
+    const page = hits.filter((hit) => !isHeldBack(hit) && !ownedByCascade.has(hit.internal_id) && !ancestors.has(hit.internal_id) && !opts.skip?.(hit));
     if (page.length === 0) {
       return true;
     }
@@ -3852,6 +3854,7 @@ const traverseRelationsCascade = async (
         batchSize: opts.batchSize,
         includeDeletedInDraft: opts.includeDeletedInDraft,
         onEnterPage: opts.onEnterPage,
+        skip: opts.skip,
         holdBackSecurityRefs: opts.holdBackSecurityRefs,
         heldBack: childrenHeldBack,
       };
@@ -3895,7 +3898,9 @@ const controlRelationsToDelete = async (context: AuthContext, user: AuthUser, re
  * Read-only pass over the whole cascade, before anything is mutated.
  * - withControls: keeps the all-or-nothing guarantee of the access controls for a batched delete.
  * - maxRelations: counts the distinct relations of the cascade and stops as soon as it is above the cap.
- *   Returns false in that case. The counted ids are kept to count each relation once: at most the cap.
+ *   Returns false in that case.
+ * A relation reachable from several pages is handled once: the visited ids are kept, at most the cap, so the
+ * subtree of a relation already visited is not walked again.
  */
 const preflightRelationsCascade = async (
   context: AuthContext,
@@ -3904,21 +3909,26 @@ const preflightRelationsCascade = async (
   opts: { withControls: boolean; maxRelations?: number; batchSize?: number; includeDeletedInDraft?: boolean },
 ) => {
   const { withControls, maxRelations, batchSize, includeDeletedInDraft } = opts;
-  const counted = new Set<string>();
+  // Without a cap, the visited ids stop growing at the default cap: memory stays bounded, at the cost of walking again
+  // the subtrees of the relations not kept
+  const visitedLimit = maxRelations ?? DELETE_MAX_SNAPSHOT_RELATIONS;
+  const visited = new Set<string>();
+  const skip = (relation: BasicStoreRelation) => visited.has(relation.internal_id);
   // Counted and controlled before going deeper, so that the cap stops a deep cascade as early as a wide one
   const onEnterPage = async (page: BasicStoreRelation[]) => {
     if (withControls) {
       await controlRelationsToDelete(context, user, page);
     }
-    if (maxRelations === undefined) {
-      return true;
-    }
-    page.forEach((relation) => counted.add(relation.internal_id));
-    return counted.size <= maxRelations;
+    page.forEach((relation) => {
+      if (maxRelations !== undefined || visited.size < visitedLimit) {
+        visited.add(relation.internal_id);
+      }
+    });
+    return maxRelations === undefined || visited.size <= maxRelations;
   };
   const onPage = async () => true;
   const rootIds = elements.map((e) => e.internal_id);
-  return traverseRelationsCascade(context, rootIds, new Set(rootIds), onPage, { batchSize, includeDeletedInDraft, onEnterPage });
+  return traverseRelationsCascade(context, rootIds, new Set(rootIds), onPage, { batchSize, includeDeletedInDraft, onEnterPage, skip });
 };
 
 const elDeleteElementsBatched = async (
