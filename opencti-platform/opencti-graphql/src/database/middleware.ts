@@ -501,13 +501,13 @@ const loadElementMetaDependencies = async (
   context: AuthContext,
   user: AuthUser,
   elements: { internal_id: string; entity_type: string }[],
-  args: { onlyMarking?: boolean; objectsBaseData?: boolean } = {},
+  args: { onlyMarking?: boolean; objectsBaseData?: boolean; relTypes?: string[] } = {},
 ): Promise<Map<string, BasicStoreBase>> => {
   const { onlyMarking = true, objectsBaseData = false } = args;
   const workingElements = Array.isArray(elements) ? elements : [elements];
   const workingElementsMap = new Map(workingElements.map((i) => [i.internal_id, i]));
   const workingIds = Array.from(workingElementsMap.keys());
-  const relTypes = onlyMarking ? [RELATION_OBJECT_MARKING] : STIX_REF_RELATIONSHIP_TYPES;
+  const relTypes = args.relTypes ?? (onlyMarking ? [RELATION_OBJECT_MARKING] : STIX_REF_RELATIONSHIP_TYPES);
   // Resolve all relations, huge filters are inefficient, splitting will maximize the query speed
   const refsRelations: BasicStoreRelation[] = [];
   const groupOfWorkingIds = R.splitEvery(ES_MAX_PAGINATION, workingIds);
@@ -576,7 +576,7 @@ export const loadElementsWithDependencies = async (
   context: AuthContext,
   user: AuthUser,
   elements: BasicStoreBase[],
-  opts: { onlyMarking?: boolean; objectsBaseData?: boolean } = {},
+  opts: { onlyMarking?: boolean; objectsBaseData?: boolean; endpointsSecurityRefsOnly?: boolean } = {},
 ): Promise<BasicStoreCommon[]> => {
   const fileMarkings: string[] = [];
   const elementsToDeps: { internal_id: string; entity_type: string }[] = [...elements];
@@ -599,7 +599,18 @@ export const loadElementsWithDependencies = async (
       });
     }
   });
-  const depsPromise = loadElementMetaDependencies(context, user, elementsToDeps, opts) as Bluebird<Map<string, BasicStoreBase>>;
+  let depsPromise = loadElementMetaDependencies(context, user, elementsToDeps, opts) as Bluebird<Map<string, BasicStoreBase>>;
+  if (opts.endpointsSecurityRefsOnly) {
+    // The endpoints of a relationship only get their markings and organization sharing: enough for the access checks
+    // and the stream filtering, without the members of an endpoint that is a container with millions of objects
+    const elementIds = new Set(elements.map((e) => e.internal_id));
+    const endpoints = elementsToDeps.filter((e) => !elementIds.has(e.internal_id));
+    const securityRefTypes = [RELATION_OBJECT_MARKING, RELATION_GRANTED_TO];
+    depsPromise = BluePromise.all([
+      loadElementMetaDependencies(context, user, elements, opts),
+      endpoints.length > 0 ? loadElementMetaDependencies(context, user, endpoints, { ...opts, relTypes: securityRefTypes }) : new Map(),
+    ]).then(([elementsDeps, endpointsDeps]) => new Map([...endpointsDeps, ...elementsDeps])) as Bluebird<Map<string, BasicStoreBase>>;
+  }
   if (targetsToResolved.length > 0) {
     // Load with System user, access rights will be dynamically change after
     fromAndToPromise = elFindByIds(context, SYSTEM_USER, targetsToResolved, { toMap: true }) as Bluebird<Record<string, BasicStoreBase>>;
@@ -663,6 +674,8 @@ export const loadElementsWithDependencies = async (
 };
 type LoadByIdsWithDependeciesOpts = ElFindByIdsOpts & {
   onlyMarking?: boolean;
+  // The endpoints of a relationship are loaded with their markings and organization sharing only
+  endpointsSecurityRefsOnly?: boolean;
   // Load the members of containers with their base data only, enough for a STIX conversion
   objectsBaseData?: boolean;
 };
@@ -4994,7 +5007,9 @@ export const internalDeleteElementById = async <T extends StoreObject>(
     await elControlSnapshotDelete(context, user, [shallowElement], { isDraftDelete: !!draftId });
   }
   // A container can hold millions of objects: load them with their base data only, the delete event only needs their ids
-  const element = await storeLoadByIdWithRefs<T>(context, user, id, { ...opts, type, includeDeletedInDraft: true, objectsBaseData: true });
+  // The endpoints of a relationship only need their security refs, for the access checks and the stream filtering
+  const loadOpts = { ...opts, type, includeDeletedInDraft: true, objectsBaseData: true, endpointsSecurityRefsOnly: true };
+  const element = await storeLoadByIdWithRefs<T>(context, user, id, loadOpts);
 
   if (!element) {
     throw AlreadyDeletedError({ id });

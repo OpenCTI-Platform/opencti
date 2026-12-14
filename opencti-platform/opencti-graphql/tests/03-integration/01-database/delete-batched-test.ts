@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ADMIN_USER, testContext } from '../../utils/testQuery';
 import { buildEntityData, buildRelationData } from '../../../src/database/data-builder';
 import { elCount, elDeleteElements, elFindByIds, elIndexElements, elMarkElementsAsDraftDelete, elPaginate } from '../../../src/database/engine';
+import { storeLoadByIdWithRefs } from '../../../src/database/middleware';
 import { processDeleteOperation } from '../../../src/modules/deleteOperation/deleteOperation-domain';
 import { type BasicStoreEntityDeleteOperation, ENTITY_TYPE_DELETE_OPERATION } from '../../../src/modules/deleteOperation/deleteOperation-types';
 import { READ_DATA_INDICES, READ_ENTITIES_INDICES, READ_INDEX_INTERNAL_OBJECTS, READ_RELATIONSHIPS_INDICES } from '../../../src/database/utils';
@@ -231,5 +232,24 @@ describe('Batched delete of heavily-referenced elements', () => {
     }
     const [liveMarking] = await findLive(marking.internal_id);
     await elDeleteElements(testContext, ADMIN_USER, [liveMarking]);
+  });
+
+  it('should load the endpoints of a relationship to delete with their security refs only', async () => {
+    const marking = await indexEntity({
+      entity_type: ENTITY_TYPE_MARKING_DEFINITION, definition_type: 'TEST', definition: 'TEST:BATCHED-DELETE-ENDPOINTS', x_opencti_order: 0, x_opencti_color: '#ffffff',
+    });
+    const author = await indexEntity({ entity_type: ENTITY_TYPE_IDENTITY_ORGANIZATION, name: 'Endpoints author', identity_class: 'organization' });
+    const malware = await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: 'Endpoints malware', createdBy: author, objectMarking: [marking] });
+    const relation = await indexRelation({ relationship_type: RELATION_RELATED_TO, from: malware, to: author });
+
+    const full = await storeLoadByIdWithRefs(testContext, ADMIN_USER, relation.internal_id) as any;
+    expect(full.from.createdBy?.internal_id).toBe(author.internal_id);
+    const forDelete = await storeLoadByIdWithRefs(testContext, ADMIN_USER, relation.internal_id, { endpointsSecurityRefsOnly: true }) as any;
+    expect(forDelete.from.createdBy).toBeUndefined();
+    expect(forDelete.from.objectMarking.map((m: any) => m.internal_id)).toEqual([marking.internal_id]);
+
+    // Cleanup
+    const live = await elFindByIds(testContext, ADMIN_USER, [malware.internal_id, author.internal_id, marking.internal_id], { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+    await elDeleteElements(testContext, ADMIN_USER, live);
   });
 });
