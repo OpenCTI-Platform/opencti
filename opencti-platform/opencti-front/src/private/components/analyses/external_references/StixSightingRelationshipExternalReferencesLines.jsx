@@ -454,30 +454,6 @@ const StixSightingRelationshipExternalReferencesLines = createPaginationContaine
                   hash
                   fileId
                   external_id
-                  jobs(first: 100) {
-                    id
-                    timestamp
-                    connector {
-                      id
-                      name
-                    }
-                    messages {
-                      timestamp
-                      message
-                    }
-                    errors {
-                      timestamp
-                      message
-                    }
-                    status
-                  }
-                  connectors(onlyAlive: false) {
-                    id
-                    connector_type
-                    name
-                    active
-                    updated_at
-                  }
                   importFiles(first: 500) {
                     edges {
                       node {

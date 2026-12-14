@@ -675,30 +675,6 @@ const StixCoreObjectExternalReferencesLines = createPaginationContainer(
                 entity_type
                 external_id
                 fileId
-                jobs(first: 100) {
-                  id
-                  timestamp
-                  connector {
-                    id
-                    name
-                  }
-                  messages {
-                    timestamp
-                    message
-                  }
-                  errors {
-                    timestamp
-                    message
-                  }
-                  status
-                }
-                connectors(onlyAlive: false) {
-                  id
-                  connector_type
-                  name
-                  active
-                  updated_at
-                }
                 importFiles(first: 500) {
                   edges {
                     node {
