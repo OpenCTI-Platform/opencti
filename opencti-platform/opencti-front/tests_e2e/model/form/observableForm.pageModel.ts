@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { expect, Page } from '@playwright/test';
 import TextFieldPageModel from '../field/TextField.pageModel';
 
 export default class ObservableFormPage {
@@ -38,8 +38,14 @@ export default class ObservableFormPage {
     return this.bulkLocator.getByRole('button', { name: 'Cancel', exact: true }).click();
   }
 
-  closeBulk() {
-    return this.bulkLocator.getByRole('button', { name: 'Close', exact: true }).click();
+  async closeBulk() {
+    // A lost Close click leaves the bulk dialog over the list and blocks the next click:
+    // click again until the dialog's heading is gone.
+    const closeButton = this.bulkLocator.getByRole('button', { name: 'Close', exact: true });
+    await expect(async () => {
+      if (await closeButton.isVisible()) await closeButton.click();
+      await expect(this.page.getByRole('heading', { name: 'Create multiple observables' })).toBeHidden({ timeout: 3000 });
+    }).toPass({ timeout: 30000 });
   }
 
   submitButton() {
