@@ -1,5 +1,6 @@
 import { FunctionComponent, Suspense, useState } from 'react';
 import Grid from '@mui/material/Grid';
+import Stack from '@mui/material/Stack';
 import { graphql } from 'react-relay';
 import Label from '../../../../components/common/label/Label';
 import Tag from '../../../../components/common/tag/Tag';
@@ -43,13 +44,23 @@ const CustomFieldValuesDisplay: FunctionComponent<CustomFieldValuesDisplayProps>
       )}
       {values.map((value) => {
         const displayValue = getCustomFieldDisplayValue(value, { t_i18n, fldt });
+        const selectValues = value.select_values ?? [];
         // A markdown custom field is displayed as the description: full width, rendered and expandable
         const isMarkdown = definitions.find((definition) => definition.id === value.field_id)?.field_type === 'markdown';
         return (
           <Grid key={value.field_id} size={isMarkdown ? 12 : 6}>
             <Label>{getCustomFieldLabel(value, definitions)}</Label>
             <FieldOrEmpty source={displayValue}>
-              {isMarkdown ? <ExpandableMarkdown source={displayValue} limit={300} /> : <Tag label={displayValue} />}
+              {isMarkdown && <ExpandableMarkdown source={displayValue} limit={300} />}
+              {!isMarkdown && selectValues.length > 0 && (
+                // A multi_select custom field shows one tag per selected value, as native multi-value attributes do
+                <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+                  {selectValues.map((selectValue) => (
+                    <Tag key={selectValue} label={selectValue} />
+                  ))}
+                </Stack>
+              )}
+              {!isMarkdown && selectValues.length === 0 && <Tag label={displayValue} />}
             </FieldOrEmpty>
           </Grid>
         );
