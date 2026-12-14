@@ -69,7 +69,7 @@ import { isStixObject } from '../schema/stixCoreObject';
 import { isBasicRelationship } from '../schema/stixRelationship';
 import { isStixCoreRelationship, RELATION_INDICATES, RELATION_LOCATED_AT, RELATION_PUBLISHES, RELATION_RELATED_TO } from '../schema/stixCoreRelationship';
 import { generateInternalId, INTERNAL_FROM_FIELD, INTERNAL_TO_FIELD } from '../schema/identifier';
-import { controlUserRestrictDeleteAgainstElement, executionContext, INTERNAL_USERS, SYSTEM_USER, userFilterStoreElements } from '../utils/access';
+import { controlUserRestrictDeleteAgainstElement, executionContext, INTERNAL_USERS, isBypassUser, SYSTEM_USER, userFilterStoreElements } from '../utils/access';
 import { now } from '../utils/format';
 import { ENTITY_TYPE_MIGRATION_STATUS } from '../schema/internalObject';
 import { meterManager, telemetry } from '../config/tracing';
@@ -3722,6 +3722,8 @@ type SnapshotDeleteOpts = {
 const DELETE_MAX_SNAPSHOT_RELATIONS: number = conf.get('app:delete:max_snapshot_relations') ?? 50000;
 const DELETE_PROGRESS_LOG_PAGES = 10;
 // A page larger than the search size limit would be read as the last page
+// Refs that carry the access restrictions of an element, also used to filter its delete event in the stream
+const DELETE_SECURITY_REF_TYPES = [RELATION_OBJECT_MARKING, RELATION_GRANTED_TO];
 const cascadePageSize = (batchSize?: number) => Math.min(batchSize ?? MAX_BULK_OPERATIONS, ES_MAX_PAGINATION);
 
 type CascadePageHandler = (page: BasicStoreRelation[], removedIds: Set<string>) => Promise<boolean>;
@@ -3732,6 +3734,9 @@ type CascadeOpts = {
   onFirstRootHits?: (hits: BasicStoreRelation[]) => Promise<void>;
   // Called with each page before its children are read. Returns false to stop.
   onEnterPage?: (page: BasicStoreRelation[]) => Promise<boolean>;
+  // Relations of the first level to leave out of the traversal: they are pushed to heldBack instead
+  holdBack?: (relation: BasicStoreRelation) => boolean;
+  heldBack?: BasicStoreRelation[];
 };
 
 /**
@@ -3763,8 +3768,13 @@ const traverseRelationsCascade = async (
       await opts.onFirstRootHits(hits);
     }
     isFirstPage = false;
+    const { holdBack, heldBack } = opts;
+    const traversed = holdBack ? hits.filter((hit) => !holdBack(hit)) : hits;
+    if (holdBack && heldBack) {
+      hits.filter((hit) => holdBack(hit) && !heldBack.some((h) => h.internal_id === hit.internal_id)).forEach((hit) => heldBack.push(hit));
+    }
     // A relation already on the current path is a cycle between relations, it is handled by its ancestor
-    const page = hits.filter((hit) => !ancestors.has(hit.internal_id));
+    const page = traversed.filter((hit) => !ancestors.has(hit.internal_id));
     if (page.length === 0) {
       return true;
     }
@@ -3890,16 +3900,32 @@ const elDeleteElementsBatched = async (
     }
     return true;
   };
-  await traverseRelationsCascade(context, rootIds, new Set(rootIds), onPage, { batchSize, onFirstRootHits });
+  // The markings and organization sharing of the elements are their security metadata: if the delete stops after
+  // removing them, a retry reloads the elements without them and publishes an unrestricted delete event.
+  // They are held back from the pages and deleted in the same bulk request as the elements.
+  const rootIdsSet = new Set(rootIds);
+  const heldBack: BasicStoreRelation[] = [];
+  const holdBack = (relation: BasicStoreRelation) => rootIdsSet.has(relation.fromId) && DELETE_SECURITY_REF_TYPES.includes(relation.entity_type);
+  await traverseRelationsCascade(context, rootIds, new Set(rootIds), onPage, { batchSize, onFirstRootHits, holdBack, heldBack });
+  const heldBackIds = heldBack.map((r) => r.internal_id);
+  const removedIds = new Set([...rootIds, ...heldBackIds]);
+  if (heldBack.length > 0) {
+    // Relations connected to the held back relations, if any, go page by page like the others
+    await traverseRelationsCascade(context, heldBackIds, new Set(removedIds), onPage, { batchSize });
+  }
   opts.signal?.throwIfAborted();
+  if (withControls) {
+    await controlRelationsToDelete(context, user, heldBack);
+  }
   // When the element is itself a relationship, its endpoints must be cleaned up too
   const basicCleanup = elements.filter((f) => isBasicRelationship(f.entity_type)) as BasicStoreRelation[];
-  if (basicCleanup.length > 0) {
-    const elementsImpact = await computeDeleteElementsImpacts(basicCleanup, rootIds, new Set());
+  const finalCleanup = [...heldBack, ...basicCleanup];
+  if (finalCleanup.length > 0) {
+    const elementsImpact = await computeDeleteElementsImpacts(finalCleanup, rootIds, removedIds);
     await elRemoveRelationConnection(context, user, elementsImpact, opts);
   }
   logApp.debug('[SEARCH] Deleting elements', { size: elements.length });
-  await elDeleteInstances(context, elements, opts);
+  await elDeleteInstances(context, [...heldBack, ...elements], opts);
   if (isHeavy) {
     logApp.info('[SEARCH] Deleting heavily-referenced elements, done', { ...logMeta(), deleted_relations: deleted });
   }

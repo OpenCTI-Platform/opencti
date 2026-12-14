@@ -8,6 +8,8 @@ import { READ_DATA_INDICES, READ_ENTITIES_INDICES, READ_INDEX_INTERNAL_OBJECTS, 
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { RELATION_RELATED_TO } from '../../../src/schema/stixCoreRelationship';
+import { ENTITY_TYPE_MARKING_DEFINITION } from '../../../src/schema/stixMetaObject';
+import { RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
 import { ABSTRACT_BASIC_RELATIONSHIP } from '../../../src/schema/general';
 import { FilterMode } from '../../../src/generated/graphql';
 import type { BasicStoreBase } from '../../../src/types/store';
@@ -42,8 +44,8 @@ const MALWARES_COUNT = 7;
 // An author with more relations than a page:
 // - one created-by per malware,
 // - a related-to between a malware and the author, itself authored: its created-by is connected to the author AND to the related-to
-const createAuthorWithRelations = async (name: string) => {
-  const author = await indexEntity({ entity_type: ENTITY_TYPE_IDENTITY_ORGANIZATION, name, identity_class: 'organization' });
+const createAuthorWithRelations = async (name: string, authorInput: Record<string, any> = {}) => {
+  const author = await indexEntity({ entity_type: ENTITY_TYPE_IDENTITY_ORGANIZATION, name, identity_class: 'organization', ...authorInput });
   const malwares = [];
   for (let i = 0; i < MALWARES_COUNT; i += 1) {
     malwares.push(await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: `${name} malware ${i}`, createdBy: author }));
@@ -164,5 +166,40 @@ describe('Batched delete of heavily-referenced elements', () => {
     await processDeleteOperation(testContext, ADMIN_USER, operations[0].internal_id);
     const liveMalwares = await elFindByIds(testContext, ADMIN_USER, malwares.map((m) => m.internal_id), { indices: READ_DATA_INDICES }) as BasicStoreBase[];
     await elDeleteElements(testContext, ADMIN_USER, liveMalwares);
+  });
+
+  it('should keep the markings of an element until the element itself is deleted', async () => {
+    const marking = await indexEntity({
+      entity_type: ENTITY_TYPE_MARKING_DEFINITION, definition_type: 'TEST', definition: 'TEST:BATCHED-DELETE', x_opencti_order: 0, x_opencti_color: '#ffffff',
+    });
+    const { author, malwares } = await createAuthorWithRelations('Marked author', { objectMarking: [marking] });
+    const countMarkingRelations = () => elCount(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+      types: [RELATION_OBJECT_MARKING],
+      filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [author.internal_id] }], filterGroups: [] },
+    });
+    expect(await countMarkingRelations()).toBe(1);
+
+    // The lock is lost after two pages: the delete stops in the middle of the cascade
+    let checks = 0;
+    const signal = { throwIfAborted: () => {
+      checks += 1;
+      if (checks > 2) throw new Error('Lock lost');
+    } } as unknown as AbortSignal;
+    await expect(elDeleteElements(testContext, ADMIN_USER, [author], { batchSize: 2, signal })).rejects.toThrow('Lock lost');
+    expect(await findLive(author.internal_id)).toHaveLength(1);
+    expect(await countConnectedRelations(author.internal_id)).toBeLessThan(MALWARES_COUNT + 3);
+    // A retry still loads the author with its marking, so its delete event stays restricted
+    expect(await countMarkingRelations()).toBe(1);
+
+    // The retry deletes the author and its marking relation together
+    await elDeleteElements(testContext, ADMIN_USER, [author], { batchSize: 2 });
+    expect(await findLive(author.internal_id)).toHaveLength(0);
+    expect(await countMarkingRelations()).toBe(0);
+    expect(await findLive(marking.internal_id)).toHaveLength(1);
+
+    // Cleanup
+    const liveMalwares = await elFindByIds(testContext, ADMIN_USER, malwares.map((m) => m.internal_id), { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+    const [liveMarking] = await findLive(marking.internal_id);
+    await elDeleteElements(testContext, ADMIN_USER, [...liveMalwares, liveMarking]);
   });
 });
