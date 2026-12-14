@@ -154,8 +154,8 @@ describe('Component: RelativeDateInput', () => {
 
     // Keeps the values as the filter popover does, so that the field switches between the native
     // date field and the free-text one as it does in the application.
-    const StatefulRelativeDateInput = ({ helpers }: { helpers: handleFilterHelpers }) => {
-      const [dateInput, setDateInput] = useState([absoluteDate, 'now']);
+    const StatefulRelativeDateInput = ({ helpers, from = absoluteDate }: { helpers: handleFilterHelpers; from?: string }) => {
+      const [dateInput, setDateInput] = useState([from, 'now']);
       return (
         <RelativeDateInput
           filterKey="created_at"
@@ -221,6 +221,35 @@ describe('Component: RelativeDateInput', () => {
       await user.keyboard('{Delete}{ArrowRight}'.repeat(sections().length));
 
       await expectFreeTextFieldThenTypeNow(user, committedValues);
+    });
+
+    it('does not save a date typed but not saved yet when cleared with the clear button', async () => {
+      const { user, sections, committedValues } = renderAbsoluteDate();
+
+      // A new month, saved only on Enter or when the field loses focus.
+      await user.click(sections()[1]);
+      await user.keyboard('03');
+      await user.click(screen.getByRole('button', { name: 'Clear' }));
+
+      await expectFreeTextFieldThenTypeNow(user, committedValues);
+    });
+
+    it('does not save a relative date typed but not saved yet when cleared with the clear button', async () => {
+      const helpers = makeHelpers();
+      const { user } = testRender(<StatefulRelativeDateInput helpers={helpers} from="now-7d" />);
+      const input = screen.getByRole('textbox', { name: 'From' });
+
+      await user.click(input);
+      await user.keyboard('{Control>}a{/Control}now-2d');
+      await user.click(screen.getByRole('button', { name: 'Clear' }));
+
+      expect(input).toHaveValue('');
+      expect(input).toHaveFocus();
+      expect(helpers.handleReplaceFilterValues).not.toHaveBeenCalled();
+
+      await user.keyboard('now-1d{Enter}');
+
+      expect(helpers.handleReplaceFilterValues).toHaveBeenCalledExactlyOnceWith('', ['now-1d', 'now']);
     });
 
     it('stays in the date field when a single section is erased, to type it again', async () => {

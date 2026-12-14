@@ -44,6 +44,9 @@ const DateFieldEndButtons: FunctionComponent<DateFieldEndButtonsProps> = ({ onCl
           tabIndex={-1}
           title={t_i18n('Clear')}
           aria-label={t_i18n('Clear')}
+          // Keeps the focus in the field: taking it would blur the field first, which saves the
+          // value typed in it, the very one being discarded.
+          onMouseDown={(event: React.MouseEvent) => event.preventDefault()}
           onClick={onClear}
           icon={<ClearIcon fontSize="small" />}
         />
