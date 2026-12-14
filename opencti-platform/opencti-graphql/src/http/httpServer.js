@@ -41,7 +41,7 @@ import ipWhitelistMiddleware from './ipWhitelistMiddleware';
 import { configureTrustedProxies } from './httpTrustProxy';
 import { onSessionPresenceClose, onSessionPresenceConnect } from '../modules/session/session-presence-ws';
 import { closeSubscriptionSocket, trackSubscriptionSocket } from '../graphql/subscriptionSockets';
-import { assertWsSessionStored, onWsSessionConnect } from './httpWsSession';
+import { assertWsSessionStored, onWsSessionConnect, WS_CLOSE_UNAUTHORIZED } from './httpWsSession';
 import { resolveSessionUser } from '../modules/user/user-domain';
 
 const MIN_20 = 20 * 60 * 1000;
@@ -106,12 +106,17 @@ export const extractWsSessionContext = async (context) => {
 };
 
 // graphql-ws onConnect: a socket without a valid session, or whose session is being logged out
-// (the presence refuses it), is closed before any subscription
+// (the presence refuses it), is closed before any subscription. Like onWsSessionConnect, the refusal
+// closes with 4401: the 4403 graphql-ws sends for a false return would make the client retry.
 export const onWsConnect = async (ctx) => {
   if (!(await onWsSessionConnect(ctx))) {
     return false;
   }
-  return (await onSessionPresenceConnect(ctx)) !== false;
+  if ((await onSessionPresenceConnect(ctx)) === false) {
+    ctx.extra.socket.close(WS_CLOSE_UNAUTHORIZED, 'Unauthorized');
+    return false;
+  }
+  return true;
 };
 
 // Like express does for every http request, give the upgrade request the express request API

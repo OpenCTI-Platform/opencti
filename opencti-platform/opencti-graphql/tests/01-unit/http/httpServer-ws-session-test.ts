@@ -183,5 +183,7 @@ describe('onWsConnect', () => {
     vi.mocked(onWsSessionConnect).mockResolvedValue(true);
     vi.mocked(onSessionPresenceConnect).mockResolvedValue(false);
     await expect(onWsConnect(ctx)).resolves.toBe(false);
+    // Not graphql-ws's 4403, which the client would retry until the logout completes
+    expect(ctx.extra.socket.close).toHaveBeenCalledWith(4401, 'Unauthorized');
   });
 });

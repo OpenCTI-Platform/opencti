@@ -176,8 +176,13 @@ describe('parseSessionCheckTtl', () => {
     expect(Date.now() + parseSessionCheckTtl('5000')).toBeLessThan(Date.now() + 5001);
   });
 
-  it('should fall back to 5000 for a missing, empty, invalid or not positive value', () => {
-    [undefined, null, '', ' ', 'abc', 0, -1, Infinity, NaN, {}].forEach((value) => {
+  it('should accept 0, which checks the session at every subscription', () => {
+    expect(parseSessionCheckTtl(0)).toBe(0);
+    expect(parseSessionCheckTtl('0')).toBe(0);
+  });
+
+  it('should fall back to 5000 for a missing, empty, invalid or negative value', () => {
+    [undefined, null, '', ' ', 'abc', -1, Infinity, NaN, {}].forEach((value) => {
       expect(parseSessionCheckTtl(value)).toBe(5000);
     });
   });

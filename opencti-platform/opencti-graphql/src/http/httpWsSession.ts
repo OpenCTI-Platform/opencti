@@ -41,10 +41,18 @@ export const onWsSessionConnect = async (ctx: WsContext): Promise<boolean> => {
 // The session is read once per socket, so a session ended since (logout, killed by an administrator, expired)
 // must be detected without reading it again at each subscription. A session still stored is trusted for this time, in ms.
 const DEFAULT_SESSION_CHECK_TTL = 5000;
-// An environment variable is always a string, and adding a string to a date would give a deadline never reached
+// An environment variable is always a string, and adding a string to a date would give a deadline never reached.
+// 0 checks the session at every subscription; a missing, invalid or negative value falls back to the default, with a warning.
 export const parseSessionCheckTtl = (value: unknown): number => {
+  if (value === undefined || value === null) {
+    return DEFAULT_SESSION_CHECK_TTL;
+  }
   const ttl = typeof value === 'string' && value.trim() === '' ? NaN : Number(value);
-  return Number.isFinite(ttl) && ttl > 0 ? ttl : DEFAULT_SESSION_CHECK_TTL;
+  if (Number.isFinite(ttl) && ttl >= 0) {
+    return ttl;
+  }
+  logApp.warn('[WEBSOCKET] Invalid app:graphql:ws:session_check_ttl, the default is used', { value, default: DEFAULT_SESSION_CHECK_TTL });
+  return DEFAULT_SESSION_CHECK_TTL;
 };
 const SESSION_CHECK_TTL = parseSessionCheckTtl(conf.get('app:graphql:ws:session_check_ttl'));
 
