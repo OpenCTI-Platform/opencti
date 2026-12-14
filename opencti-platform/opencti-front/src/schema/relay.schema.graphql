@@ -40,7 +40,7 @@ type AIPrompt implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -123,7 +123,7 @@ type AdministrativeArea implements BasicObject & Location & StixCoreObject & Sti
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -338,7 +338,7 @@ type Artifact implements BasicObject & HashedObservable & StixCoreObject & StixC
   encryption_algorithm: String
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   hashes: [Hash]
   id: ID!
@@ -437,7 +437,7 @@ type AttackPattern implements BasicObject & StixCoreObject & StixDomainObject & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -797,7 +797,7 @@ type AutonomousSystem implements BasicObject & StixCoreObject & StixCyberObserva
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -1004,7 +1004,7 @@ type BankAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   iban: String
   id: ID!
@@ -1114,7 +1114,7 @@ type Campaign implements BasicObject & StixCoreObject & StixDomainObject & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -1339,7 +1339,7 @@ interface Case implements BasicObject & Container & StixCoreObject & StixDomainO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -1420,7 +1420,7 @@ type CaseIncident implements BasicObject & Case & Container & StixCoreObject & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -1565,7 +1565,7 @@ type CaseRfi implements BasicObject & Case & Container & StixCoreObject & StixDo
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -1711,7 +1711,7 @@ type CaseRft implements BasicObject & Case & Container & StixCoreObject & StixDo
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -1963,7 +1963,7 @@ type Channel implements BasicObject & StixCoreObject & StixDomainObject & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -2103,7 +2103,7 @@ type City implements BasicObject & Location & StixCoreObject & StixDomainObject 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -2743,7 +2743,7 @@ interface Container {
   currentUserAccessRight: String
   draftVersion: DraftVersion
   entity_type: String!
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -2870,7 +2870,7 @@ type Country implements BasicObject & Location & StixCoreObject & StixDomainObje
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -2993,7 +2993,7 @@ type CourseOfAction implements BasicObject & StixCoreObject & StixDomainObject &
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -3143,7 +3143,7 @@ type Credential implements BasicObject & StixCoreObject & StixCyberObservable & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -3205,7 +3205,7 @@ type CryptocurrencyWallet implements BasicObject & StixCoreObject & StixCyberObs
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -3267,7 +3267,7 @@ type CryptographicKey implements BasicObject & StixCoreObject & StixCyberObserva
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -3722,7 +3722,7 @@ type DataComponent implements BasicObject & StixCoreObject & StixDomainObject & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -3878,7 +3878,7 @@ type DataSource implements BasicObject & StixCoreObject & StixDomainObject & Sti
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -4218,7 +4218,7 @@ type Directory implements BasicObject & StixCoreObject & StixCyberObservable & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4359,7 +4359,7 @@ type DomainName implements BasicObject & StixCoreObject & StixCyberObservable & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4622,7 +4622,7 @@ type EmailAddr implements BasicObject & StixCoreObject & StixCyberObservable & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4688,7 +4688,7 @@ type EmailMessage implements BasicObject & StixCoreObject & StixCyberObservable 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4762,7 +4762,7 @@ type EmailMimePartType implements BasicObject & StixCoreObject & StixCyberObserv
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -4916,7 +4916,7 @@ type Event implements BasicObject & StixCoreObject & StixDomainObject & StixObje
   entity_type: String!
   event_types: [String]
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -5305,7 +5305,7 @@ type Feedback implements BasicObject & Case & Container & StixCoreObject & StixD
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -5835,7 +5835,7 @@ type Grouping implements BasicObject & Container & StixCoreObject & StixDomainOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -6008,7 +6008,7 @@ interface HashedObservable {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   hashes: [Hash]
   id: ID!
@@ -6098,7 +6098,7 @@ type Hostname implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6160,7 +6160,7 @@ type ICCID implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6216,7 +6216,7 @@ type IMEI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6272,7 +6272,7 @@ type IMSI implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6329,7 +6329,7 @@ type IPv4Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6394,7 +6394,7 @@ type IPv6Addr implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -6471,7 +6471,7 @@ interface Identity {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -6614,7 +6614,7 @@ type Incident implements BasicObject & StixCoreObject & StixDomainObject & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -6802,7 +6802,7 @@ type Indicator implements BasicObject & StixCoreObject & StixDomainObject & Stix
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -6981,7 +6981,7 @@ type Individual implements BasicObject & Identity & StixCoreObject & StixDomainO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -7132,7 +7132,7 @@ type Infrastructure implements BasicObject & StixCoreObject & StixDomainObject &
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -7830,7 +7830,7 @@ type IntrusionSet implements BasicObject & StixCoreObject & StixDomainObject & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -8231,7 +8231,7 @@ type Language implements BasicObject & StixCoreObject & StixDomainObject & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -8455,7 +8455,7 @@ interface Location {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -8622,7 +8622,7 @@ type MacAddr implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -8691,7 +8691,7 @@ type Malware implements BasicObject & StixCoreObject & StixDomainObject & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -8825,7 +8825,7 @@ type MalwareAnalysis implements BasicObject & StixCoreObject & StixDomainObject 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -9243,7 +9243,7 @@ type MediaContent implements BasicObject & StixCoreObject & StixCyberObservable 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -9966,7 +9966,7 @@ type Mutex implements BasicObject & StixCoreObject & StixCyberObservable & StixO
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -10038,7 +10038,7 @@ type Narrative implements BasicObject & StixCoreObject & StixDomainObject & Stix
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -10164,7 +10164,7 @@ type NetworkTraffic implements BasicObject & StixCoreObject & StixCyberObservabl
   entity_type: String!
   exportFiles(first: Int): FileConnection
   extensions: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -10303,7 +10303,7 @@ type Note implements BasicObject & Container & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -10596,7 +10596,7 @@ type ObservedData implements BasicObject & Container & StixCoreObject & StixDoma
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_observed: DateTime!
@@ -10786,7 +10786,7 @@ type Opinion implements BasicObject & Container & StixCoreObject & StixDomainObj
   entity_type: String!
   explanation: String
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -10958,7 +10958,7 @@ type Organization implements BasicObject & Identity & StixCoreObject & StixDomai
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   grantable_groups: [Group!]
@@ -11169,7 +11169,7 @@ type PaymentCard implements BasicObject & StixCoreObject & StixCyberObservable &
   entity_type: String!
   expiration_date: DateTime
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   holder_name: String
   id: ID!
@@ -11234,7 +11234,7 @@ type Persona implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -11300,7 +11300,7 @@ type PhoneNumber implements BasicObject & StixCoreObject & StixCyberObservable &
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -11724,7 +11724,7 @@ type Position implements BasicObject & Location & StixCoreObject & StixDomainObj
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -11871,7 +11871,7 @@ type Process implements BasicObject & StixCoreObject & StixCyberObservable & Sti
   environment_variables: [String]
   exportFiles(first: Int): FileConnection
   extensions: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   group_name: String
   groupings(first: Int): GroupingConnection
   id: ID!
@@ -12717,7 +12717,7 @@ type Region implements BasicObject & Location & StixCoreObject & StixDomainObjec
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -12888,7 +12888,7 @@ type Report implements BasicObject & Container & StixCoreObject & StixDomainObje
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -13275,7 +13275,7 @@ type SSHKey implements BasicObject & StixCoreObject & StixCyberObservable & Stix
   entity_type: String!
   expiration_date: DateTime
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   fingerprint_md5: String
   fingerprint_sha256: String!
   groupings(first: Int): GroupingConnection
@@ -13475,7 +13475,7 @@ type Sector implements BasicObject & Identity & StixCoreObject & StixDomainObjec
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -13621,7 +13621,7 @@ type SecurityCoverage implements BasicObject & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   external_uri: String
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
@@ -13772,7 +13772,7 @@ type SecurityCoverageResult implements BasicObject & StixCoreObject & StixDomain
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   external_uri: String
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
@@ -13920,7 +13920,7 @@ type SecurityPlatform implements BasicObject & Identity & StixCoreObject & StixD
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -14251,7 +14251,7 @@ type Software implements BasicObject & StixCoreObject & StixCyberObservable & St
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -14432,7 +14432,7 @@ interface StixCoreObject {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -14576,7 +14576,7 @@ type StixCoreRelationship implements BasicRelationship & StixRelationship {
   draftVersion: DraftVersion
   editContext: [EditUserContext!]
   entity_type: String!
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   from: StixObjectOrStixRelationshipOrCreator
   fromId: String!
   fromRole: String
@@ -14769,7 +14769,7 @@ interface StixCyberObservable {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -14871,7 +14871,7 @@ interface StixDomainObject {
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -15049,7 +15049,7 @@ type StixFile implements BasicObject & HashedObservable & StixCoreObject & StixC
   entity_type: String!
   exportFiles(first: Int): FileConnection
   extensions: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   hashes: [Hash]
   id: ID!
@@ -15451,7 +15451,7 @@ type StixSightingRelationship implements BasicRelationship & StixRelationship {
   draftVersion: DraftVersion
   editContext: [EditUserContext!]
   entity_type: String!
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   first_seen: DateTime
   from: StixObjectOrStixRelationshipOrCreator
   fromId: String!
@@ -15851,7 +15851,7 @@ type System implements BasicObject & Identity & StixCoreObject & StixDomainObjec
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -16007,7 +16007,7 @@ type Task implements BasicObject & Container & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -16231,7 +16231,7 @@ type Text implements BasicObject & StixCoreObject & StixCyberObservable & StixOb
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -16368,7 +16368,7 @@ interface ThreatActor implements BasicObject & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -16455,7 +16455,7 @@ type ThreatActorGroup implements BasicObject & StixCoreObject & StixDomainObject
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   first_seen: DateTime
@@ -16599,7 +16599,7 @@ type ThreatActorIndividual implements BasicObject & StixCoreObject & StixDomainO
   entity_type: String!
   ethnicity: Country
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   eye_color: String
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
@@ -16862,7 +16862,7 @@ type Tool implements BasicObject & StixCoreObject & StixDomainObject & StixObjec
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -16990,7 +16990,7 @@ type TrackingNumber implements BasicObject & StixCoreObject & StixCyberObservabl
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -17196,7 +17196,7 @@ type Url implements BasicObject & StixCoreObject & StixCyberObservable & StixObj
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -17322,7 +17322,7 @@ type UserAccount implements BasicObject & StixCoreObject & StixCyberObservable &
   entity_type: String!
   exportFiles(first: Int): FileConnection
   extensions: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -17428,7 +17428,7 @@ type UserAgent implements BasicObject & StixCoreObject & StixCyberObservable & S
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -17859,7 +17859,7 @@ type Vulnerability implements BasicObject & StixCoreObject & StixDomainObject & 
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   filesFromTemplate(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
   fintelTemplates: [FintelTemplate!]
   groupings(first: Int): GroupingConnection
@@ -18149,7 +18149,7 @@ type WindowsRegistryKey implements BasicObject & StixCoreObject & StixCyberObser
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -18216,7 +18216,7 @@ type WindowsRegistryValueType implements BasicObject & StixCoreObject & StixCybe
   editContext: [EditUserContext!]
   entity_type: String!
   exportFiles(first: Int): FileConnection
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   id: ID!
   importFiles(after: ID, filters: FilterGroup, first: Int, orderBy: FileOrdering, orderMode: OrderingMode, prefixMimeType: String, search: String): FileConnection
@@ -18619,7 +18619,7 @@ type X509Certificate implements BasicObject & HashedObservable & StixCoreObject 
   entity_type: String!
   exportFiles(first: Int): FileConnection
   extended_key_usage: String
-  externalReferences(first: Int): ExternalReferenceConnection
+  externalReferences(after: ID, first: Int): ExternalReferenceConnection
   groupings(first: Int): GroupingConnection
   hashes: [Hash]
   id: ID!

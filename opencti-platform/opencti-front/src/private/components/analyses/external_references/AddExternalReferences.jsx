@@ -10,12 +10,87 @@ import Skeleton from '@mui/material/Skeleton';
 import { useFormatter } from '../../../../components/i18n';
 import Drawer from '../../common/drawer/Drawer';
 import SearchInput from '../../../../components/SearchInput';
+import { graphql } from 'react-relay';
 import { QueryRenderer } from '../../../../relay/environment';
 import AddExternalReferencesLines, { addExternalReferencesLinesQuery } from './AddExternalReferencesLines';
 
+// The panels only load their first references: the picker asks the server which references are attached,
+// to tick them whatever the panel has loaded. Ids only, up to the maximum page size of the platform.
+export const addExternalReferencesAttachedQuery = graphql`
+  query AddExternalReferencesAttachedQuery($id: String!) {
+    stixObjectOrStixRelationship(id: $id) {
+      ... on StixCoreObject {
+        id
+        externalReferences(first: 5000) {
+          edges {
+            node {
+              id
+            }
+          }
+        }
+      }
+      ... on StixCoreRelationship {
+        id
+        externalReferences(first: 5000) {
+          edges {
+            node {
+              id
+            }
+          }
+        }
+      }
+      ... on StixSightingRelationship {
+        id
+        externalReferences(first: 5000) {
+          edges {
+            node {
+              id
+            }
+          }
+        }
+      }
+    }
+  }
+`;
+
+const AddExternalReferencesSkeleton = () => (
+  <List>
+    {Array.from(Array(20), (e, i) => (
+      <ListItem key={i} divider={true}>
+        <ListItemIcon>
+          <Skeleton
+            animation="wave"
+            variant="circular"
+            width={30}
+            height={30}
+          />
+        </ListItemIcon>
+        <ListItemText
+          primary={(
+            <Skeleton
+              animation="wave"
+              variant="rectangular"
+              width="90%"
+              height={15}
+              style={{ marginBottom: 10 }}
+            />
+          )}
+          secondary={(
+            <Skeleton
+              animation="wave"
+              variant="rectangular"
+              width="90%"
+              height={15}
+            />
+          )}
+        />
+      </ListItem>
+    ))}
+  </List>
+);
+
 const AddExternalReferences = ({
   stixCoreObjectOrStixCoreRelationshipId,
-  stixCoreObjectOrStixCoreRelationshipReferences,
 }) => {
   const { t_i18n } = useFormatter();
   const [open, setOpen] = useState(false);
@@ -74,61 +149,38 @@ const AddExternalReferences = ({
         }}
       >
         <QueryRenderer
-          query={addExternalReferencesLinesQuery}
-          variables={paginationOptions}
-          render={({ props }) => {
-            if (props) {
-              return (
-                <AddExternalReferencesLines
-                  stixCoreObjectOrStixCoreRelationshipId={
-                    stixCoreObjectOrStixCoreRelationshipId
-                  }
-                  stixCoreObjectOrStixCoreRelationshipReferences={
-                    stixCoreObjectOrStixCoreRelationshipReferences
-                  }
-                  data={props}
-                  paginationOptions={paginationOptions}
-                  open={false}
-                  openContextual={dialogOpen}
-                  handleCloseContextual={() => setDialogOpen(false)}
-                  search={search}
-                />
-              );
+          query={addExternalReferencesAttachedQuery}
+          variables={{ id: stixCoreObjectOrStixCoreRelationshipId }}
+          render={({ props: attachedProps }) => {
+            if (!attachedProps) {
+              return <AddExternalReferencesSkeleton />;
             }
+            const attachedIds = (attachedProps.stixObjectOrStixRelationship?.externalReferences?.edges ?? [])
+              .map(({ node }) => node.id);
             return (
-              <List>
-                {Array.from(Array(20), (e, i) => (
-                  <ListItem key={i} divider={true}>
-                    <ListItemIcon>
-                      <Skeleton
-                        animation="wave"
-                        variant="circular"
-                        width={30}
-                        height={30}
+              <QueryRenderer
+                query={addExternalReferencesLinesQuery}
+                variables={paginationOptions}
+                render={({ props }) => {
+                  if (props) {
+                    return (
+                      <AddExternalReferencesLines
+                        stixCoreObjectOrStixCoreRelationshipId={
+                          stixCoreObjectOrStixCoreRelationshipId
+                        }
+                        attachedExternalReferencesIds={attachedIds}
+                        data={props}
+                        paginationOptions={paginationOptions}
+                        open={false}
+                        openContextual={dialogOpen}
+                        handleCloseContextual={() => setDialogOpen(false)}
+                        search={search}
                       />
-                    </ListItemIcon>
-                    <ListItemText
-                      primary={(
-                        <Skeleton
-                          animation="wave"
-                          variant="rectangular"
-                          width="90%"
-                          height={15}
-                          style={{ marginBottom: 10 }}
-                        />
-                      )}
-                      secondary={(
-                        <Skeleton
-                          animation="wave"
-                          variant="rectangular"
-                          width="90%"
-                          height={15}
-                        />
-                      )}
-                    />
-                  </ListItem>
-                ))}
-              </List>
+                    );
+                  }
+                  return <AddExternalReferencesSkeleton />;
+                }}
+              />
             );
           }}
         />

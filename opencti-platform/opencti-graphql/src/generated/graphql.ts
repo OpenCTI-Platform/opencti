@@ -158,6 +158,7 @@ export type AiPromptExportFilesArgs = {
 
 
 export type AiPromptExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -404,6 +405,7 @@ export type AdministrativeAreaExportFilesArgs = {
 
 
 export type AdministrativeAreaExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -775,6 +777,7 @@ export type ArtifactExportFilesArgs = {
 
 
 export type ArtifactExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -1051,6 +1054,7 @@ export type AttackPatternExportFilesArgs = {
 
 
 export type AttackPatternExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -1627,6 +1631,7 @@ export type AutonomousSystemExportFilesArgs = {
 
 
 export type AutonomousSystemExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -1990,6 +1995,7 @@ export type BankAccountExportFilesArgs = {
 
 
 export type BankAccountExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -2266,6 +2272,7 @@ export type CampaignExportFilesArgs = {
 
 
 export type CampaignExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -2678,6 +2685,7 @@ export type CaseExportFilesArgs = {
 
 
 export type CaseExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -2952,6 +2960,7 @@ export type CaseIncidentExportFilesArgs = {
 
 
 export type CaseIncidentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -3284,6 +3293,7 @@ export type CaseRfiExportFilesArgs = {
 
 
 export type CaseRfiExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -3613,6 +3623,7 @@ export type CaseRftExportFilesArgs = {
 
 
 export type CaseRftExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -4051,6 +4062,7 @@ export type ChannelExportFilesArgs = {
 
 
 export type ChannelExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -4358,6 +4370,7 @@ export type CityExportFilesArgs = {
 
 
 export type CityExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -5207,6 +5220,7 @@ export type ContainerContainersArgs = {
 
 
 export type ContainerExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -5536,6 +5550,7 @@ export type CountryExportFilesArgs = {
 
 
 export type CountryExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -5844,6 +5859,7 @@ export type CourseOfActionExportFilesArgs = {
 
 
 export type CourseOfActionExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -6172,6 +6188,7 @@ export type CredentialExportFilesArgs = {
 
 
 export type CredentialExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -6388,6 +6405,7 @@ export type CryptocurrencyWalletExportFilesArgs = {
 
 
 export type CryptocurrencyWalletExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -6601,6 +6619,7 @@ export type CryptographicKeyExportFilesArgs = {
 
 
 export type CryptographicKeyExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -7234,6 +7253,7 @@ export type DataComponentExportFilesArgs = {
 
 
 export type DataComponentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -7557,6 +7577,7 @@ export type DataSourceExportFilesArgs = {
 
 
 export type DataSourceExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -8063,6 +8084,7 @@ export type DirectoryExportFilesArgs = {
 
 
 export type DirectoryExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -8358,6 +8380,7 @@ export type DomainNameExportFilesArgs = {
 
 
 export type DomainNameExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -8800,6 +8823,7 @@ export type EmailAddrExportFilesArgs = {
 
 
 export type EmailAddrExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -9020,6 +9044,7 @@ export type EmailMessageExportFilesArgs = {
 
 
 export type EmailMessageExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -9241,6 +9266,7 @@ export type EmailMimePartTypeExportFilesArgs = {
 
 
 export type EmailMimePartTypeExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -9570,6 +9596,7 @@ export type EventExportFilesArgs = {
 
 
 export type EventExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -10221,6 +10248,7 @@ export type FeedbackExportFilesArgs = {
 
 
 export type FeedbackExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -10994,6 +11022,7 @@ export type GroupingExportFilesArgs = {
 
 
 export type GroupingExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -11335,6 +11364,7 @@ export type HashedObservableExportFilesArgs = {
 
 
 export type HashedObservableExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -11579,6 +11609,7 @@ export type HostnameExportFilesArgs = {
 
 
 export type HostnameExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -11793,6 +11824,7 @@ export type IccidExportFilesArgs = {
 
 
 export type IccidExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -12004,6 +12036,7 @@ export type ImeiExportFilesArgs = {
 
 
 export type ImeiExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -12215,6 +12248,7 @@ export type ImsiExportFilesArgs = {
 
 
 export type ImsiExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -12426,6 +12460,7 @@ export type IPv4AddrExportFilesArgs = {
 
 
 export type IPv4AddrExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -12642,6 +12677,7 @@ export type IPv6AddrExportFilesArgs = {
 
 
 export type IPv6AddrExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -12879,6 +12915,7 @@ export type IdentityExportFilesArgs = {
 
 
 export type IdentityExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -13211,6 +13248,7 @@ export type IncidentExportFilesArgs = {
 
 
 export type IncidentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -13595,6 +13633,7 @@ export type IndicatorExportFilesArgs = {
 
 
 export type IndicatorExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -13935,6 +13974,7 @@ export type IndividualExportFilesArgs = {
 
 
 export type IndividualExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -14270,6 +14310,7 @@ export type InfrastructureExportFilesArgs = {
 
 
 export type InfrastructureExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -15168,6 +15209,7 @@ export type IntrusionSetExportFilesArgs = {
 
 
 export type IntrusionSetExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -15799,6 +15841,7 @@ export type LanguageExportFilesArgs = {
 
 
 export type LanguageExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -16187,6 +16230,7 @@ export type LocationExportFilesArgs = {
 
 
 export type LocationExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -16537,6 +16581,7 @@ export type MacAddrExportFilesArgs = {
 
 
 export type MacAddrExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -16774,6 +16819,7 @@ export type MalwareExportFilesArgs = {
 
 
 export type MalwareExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -17071,6 +17117,7 @@ export type MalwareAnalysisExportFilesArgs = {
 
 
 export type MalwareAnalysisExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -17702,6 +17749,7 @@ export type MediaContentExportFilesArgs = {
 
 
 export type MediaContentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -21595,6 +21643,7 @@ export type MutexExportFilesArgs = {
 
 
 export type MutexExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -21832,6 +21881,7 @@ export type NarrativeExportFilesArgs = {
 
 
 export type NarrativeExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -22113,6 +22163,7 @@ export type NetworkTrafficExportFilesArgs = {
 
 
 export type NetworkTrafficExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -22414,6 +22465,7 @@ export type NoteExportFilesArgs = {
 
 
 export type NoteExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -22931,6 +22983,7 @@ export type ObservedDataExportFilesArgs = {
 
 
 export type ObservedDataExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -23330,6 +23383,7 @@ export type OpinionExportFilesArgs = {
 
 
 export type OpinionExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -23723,6 +23777,7 @@ export type OrganizationExportFilesArgs = {
 
 
 export type OrganizationExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -24091,6 +24146,7 @@ export type PaymentCardExportFilesArgs = {
 
 
 export type PaymentCardExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -24308,6 +24364,7 @@ export type PersonaExportFilesArgs = {
 
 
 export type PersonaExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -24522,6 +24579,7 @@ export type PhoneNumberExportFilesArgs = {
 
 
 export type PhoneNumberExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -25137,6 +25195,7 @@ export type PositionExportFilesArgs = {
 
 
 export type PositionExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -25467,6 +25526,7 @@ export type ProcessExportFilesArgs = {
 
 
 export type ProcessExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -29848,6 +29908,7 @@ export type RegionExportFilesArgs = {
 
 
 export type RegionExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -30202,6 +30263,7 @@ export type ReportExportFilesArgs = {
 
 
 export type ReportExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -30835,6 +30897,7 @@ export type SshKeyExportFilesArgs = {
 
 
 export type SshKeyExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -31202,6 +31265,7 @@ export type SectorExportFilesArgs = {
 
 
 export type SectorExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -31580,6 +31644,7 @@ export type SecurityCoverageExportFilesArgs = {
 
 
 export type SecurityCoverageExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -31910,6 +31975,7 @@ export type SecurityCoverageResultExportFilesArgs = {
 
 
 export type SecurityCoverageResultExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -32221,6 +32287,7 @@ export type SecurityPlatformExportFilesArgs = {
 
 
 export type SecurityPlatformExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -32762,6 +32829,7 @@ export type SoftwareExportFilesArgs = {
 
 
 export type SoftwareExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -33086,6 +33154,7 @@ export type StixCoreObjectExportFilesArgs = {
 
 
 export type StixCoreObjectExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -33481,6 +33550,7 @@ export type StixCoreRelationshipContainersArgs = {
 
 
 export type StixCoreRelationshipExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -33786,6 +33856,7 @@ export type StixCyberObservableExportFilesArgs = {
 
 
 export type StixCyberObservableExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -34105,6 +34176,7 @@ export type StixDomainObjectExportFilesArgs = {
 
 
 export type StixDomainObjectExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -34528,6 +34600,7 @@ export type StixFileExportFilesArgs = {
 
 
 export type StixFileExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -35128,6 +35201,7 @@ export type StixSightingRelationshipContainersArgs = {
 
 
 export type StixSightingRelationshipExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -35800,6 +35874,7 @@ export type SystemExportFilesArgs = {
 
 
 export type SystemExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -36130,6 +36205,7 @@ export type TaskExportFilesArgs = {
 
 
 export type TaskExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -36538,6 +36614,7 @@ export type TextExportFilesArgs = {
 
 
 export type TextExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -36846,6 +36923,7 @@ export type ThreatActorExportFilesArgs = {
 
 
 export type ThreatActorExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -37098,6 +37176,7 @@ export type ThreatActorGroupExportFilesArgs = {
 
 
 export type ThreatActorGroupExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -37435,6 +37514,7 @@ export type ThreatActorIndividualExportFilesArgs = {
 
 
 export type ThreatActorIndividualExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -37838,6 +37918,7 @@ export type ToolExportFilesArgs = {
 
 
 export type ToolExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -38141,6 +38222,7 @@ export type TrackingNumberExportFilesArgs = {
 
 
 export type TrackingNumberExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -38494,6 +38576,7 @@ export type UrlExportFilesArgs = {
 
 
 export type UrlExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -38801,6 +38884,7 @@ export type UserAccountExportFilesArgs = {
 
 
 export type UserAccountExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -39051,6 +39135,7 @@ export type UserAgentExportFilesArgs = {
 
 
 export type UserAgentExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -39746,6 +39831,7 @@ export type VulnerabilityExportFilesArgs = {
 
 
 export type VulnerabilityExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -40177,6 +40263,7 @@ export type WindowsRegistryKeyExportFilesArgs = {
 
 
 export type WindowsRegistryKeyExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -40394,6 +40481,7 @@ export type WindowsRegistryValueTypeExportFilesArgs = {
 
 
 export type WindowsRegistryValueTypeExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 
@@ -41047,6 +41135,7 @@ export type X509CertificateExportFilesArgs = {
 
 
 export type X509CertificateExternalReferencesArgs = {
+  after?: InputMaybe<Scalars['ID']['input']>;
   first?: InputMaybe<Scalars['Int']['input']>;
 };
 

@@ -1,7 +1,6 @@
 import React, { Component } from 'react';
 import * as PropTypes from 'prop-types';
 import { createPaginationContainer, graphql } from 'react-relay';
-import { filter, head, map } from 'ramda';
 import List from '@mui/material/List';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
@@ -64,50 +63,69 @@ export const externalReferenceMutationRelationDelete = graphql`
   }
 `;
 
-const sharedUpdater = (store, stixCoreObjectId, newEdge) => {
+// The external references list of the panel, when it is mounted
+const getPanelConnection = (store, stixCoreObjectId) => {
   const entity = store.get(stixCoreObjectId);
-  const conn = ConnectionHandler.getConnection(
-    entity,
-    'Pagination_externalReferences',
-  );
+  return entity ? ConnectionHandler.getConnection(entity, 'Pagination_externalReferences') : null;
+};
+
+const shiftGlobalCount = (conn, delta) => {
+  const pageInfo = conn.getLinkedRecord('pageInfo');
+  const globalCount = pageInfo?.getValue('globalCount');
+  if (Number.isInteger(globalCount)) {
+    pageInfo.setValue(Math.max(globalCount + delta, 0), 'globalCount');
+  }
+};
+
+// A reference attached from the picker goes at the top of the panel list
+const insertInPanel = (store, stixCoreObjectId, newEdge) => {
+  const conn = getPanelConnection(store, stixCoreObjectId);
+  if (!conn) return;
+  const id = newEdge.getLinkedRecord('node')?.getValue('id');
+  const edges = conn.getLinkedRecords('edges') ?? [];
+  if (edges.some((edge) => edge?.getLinkedRecord('node')?.getValue('id') === id)) return;
   ConnectionHandler.insertEdgeBefore(conn, newEdge);
+  shiftGlobalCount(conn, 1);
+};
+
+// A reference detached from the picker leaves the panel, and its total, even if the panel has not loaded it
+const removeFromPanel = (store, stixCoreObjectId, id) => {
+  const conn = getPanelConnection(store, stixCoreObjectId);
+  if (!conn) return;
+  ConnectionHandler.deleteNode(conn, id);
+  shiftGlobalCount(conn, -1);
 };
 
 class AddExternalReferencesLinesContainer extends Component {
+  constructor(props) {
+    super(props);
+    // References attached (true) or detached (false) since the picker was opened
+    this.state = { toggled: {} };
+  }
+
+  isAttached(externalReferenceId) {
+    const toggled = this.state.toggled[externalReferenceId];
+    if (toggled !== undefined) return toggled;
+    return (this.props.attachedExternalReferencesIds ?? []).includes(externalReferenceId);
+  }
+
+  setToggled(externalReferenceId, attached) {
+    this.setState(({ toggled }) => ({ toggled: { ...toggled, [externalReferenceId]: attached } }));
+  }
+
   toggleExternalReference(externalReference, onlyCreate = false) {
-    const {
-      stixCoreObjectOrStixCoreRelationshipId,
-      stixCoreObjectOrStixCoreRelationshipReferences,
-    } = this.props;
-    const stixCoreObjectOrStixCoreRelationshipReferencesIds = map(
-      (n) => n.node.id,
-      stixCoreObjectOrStixCoreRelationshipReferences,
-    );
-    const alreadyAdded = stixCoreObjectOrStixCoreRelationshipReferencesIds.includes(
-      externalReference.id,
-    );
+    const { stixCoreObjectOrStixCoreRelationshipId } = this.props;
+    const alreadyAdded = this.isAttached(externalReference.id);
     if (alreadyAdded && !onlyCreate) {
-      const existingExternalReference = head(
-        filter(
-          (n) => n.node.id === externalReference.id,
-          stixCoreObjectOrStixCoreRelationshipReferences,
-        ),
-      );
       commitMutation({
         mutation: externalReferenceMutationRelationDelete,
         variables: {
-          id: existingExternalReference.node.id,
+          id: externalReference.id,
           fromId: stixCoreObjectOrStixCoreRelationshipId,
           relationship_type: 'external-reference',
         },
-        updater: (store) => {
-          const entity = store.get(stixCoreObjectOrStixCoreRelationshipId);
-          const conn = ConnectionHandler.getConnection(
-            entity,
-            'Pagination_externalReferences',
-          );
-          ConnectionHandler.deleteNode(conn, externalReference.id);
-        },
+        updater: (store) => removeFromPanel(store, stixCoreObjectOrStixCoreRelationshipId, externalReference.id),
+        onCompleted: () => this.setToggled(externalReference.id, false),
       });
     } else if (!alreadyAdded) {
       const input = {
@@ -126,8 +144,9 @@ class AddExternalReferencesLinesContainer extends Component {
           const relation = store.get(relationId);
           payload.setLinkedRecord(node, 'node');
           payload.setLinkedRecord(relation, 'relation');
-          sharedUpdater(store, stixCoreObjectOrStixCoreRelationshipId, payload);
+          insertInPanel(store, stixCoreObjectOrStixCoreRelationshipId, payload);
         },
+        onCompleted: () => this.setToggled(externalReference.id, true),
       });
     }
   }
@@ -135,17 +154,12 @@ class AddExternalReferencesLinesContainer extends Component {
   render() {
     const {
       data,
-      stixCoreObjectOrStixCoreRelationshipReferences,
       open,
       search,
       paginationOptions,
       openContextual,
       handleCloseContextual,
     } = this.props;
-    const stixCoreObjectOrStixCoreRelationshipReferencesIds = map(
-      (n) => n.node.id,
-      stixCoreObjectOrStixCoreRelationshipReferences,
-    );
     const computeTextItem = (externalReferenceNode) => {
       const externalReference = externalReferenceNode.node;
       const externalReferenceId = externalReference.external_id
@@ -169,9 +183,7 @@ class AddExternalReferencesLinesContainer extends Component {
         <List>
           {data.externalReferences.edges.map((externalReferenceNode) => {
             const externalReference = externalReferenceNode.node;
-            const alreadyAdded = stixCoreObjectOrStixCoreRelationshipReferencesIds.includes(
-              externalReference.id,
-            );
+            const alreadyAdded = this.isAttached(externalReference.id);
             const isLinkedRef = isNotEmptyField(externalReference.fileId);
             if (isLinkedRef) {
               return (
@@ -231,7 +243,7 @@ class AddExternalReferencesLinesContainer extends Component {
 
 AddExternalReferencesLinesContainer.propTypes = {
   stixCoreObjectOrStixCoreRelationshipId: PropTypes.string,
-  stixCoreObjectOrStixCoreRelationshipReferences: PropTypes.array,
+  attachedExternalReferencesIds: PropTypes.arrayOf(PropTypes.string),
   data: PropTypes.object,
   limit: PropTypes.number,
   t: PropTypes.func,

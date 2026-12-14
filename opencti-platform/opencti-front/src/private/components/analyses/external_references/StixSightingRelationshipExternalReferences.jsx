@@ -9,6 +9,7 @@ import Skeleton from '@mui/material/Skeleton';
 import inject18n from '../../../../components/i18n';
 import { QueryRenderer } from '../../../../relay/environment';
 import StixSightingRelationshipExternalReferencesLines, { stixSightingRelationshipExternalReferencesLinesQuery } from './StixSightingRelationshipExternalReferencesLines';
+import { EXTERNAL_REFERENCES_FIRST_BATCH } from './externalReferencesShowMore';
 import Card from '@common/card/Card';
 
 class StixSightingRelationshipExternalReferences extends Component {
@@ -17,7 +18,7 @@ class StixSightingRelationshipExternalReferences extends Component {
     return (
       <QueryRenderer
         query={stixSightingRelationshipExternalReferencesLinesQuery}
-        variables={{ id: stixSightingRelationshipId, count: 200 }}
+        variables={{ id: stixSightingRelationshipId, count: EXTERNAL_REFERENCES_FIRST_BATCH }}
         render={({ props }) => {
           if (props) {
             return (

@@ -1,7 +1,8 @@
 import Button from '@common/button/Button';
+import ShowMoreButton from '@common/button/ShowMoreButton';
 import IconButton from '@common/button/IconButton';
 import Card from '@common/card/Card';
-import { ExpandLessOutlined, ExpandMoreOutlined, OpenInBrowserOutlined } from '@mui/icons-material';
+import { OpenInBrowserOutlined } from '@mui/icons-material';
 import { ListItemButton } from '@mui/material';
 import DialogTitle from '@mui/material/DialogTitle';
 import Dialog from '@mui/material/Dialog';
@@ -18,7 +19,6 @@ import * as R from 'ramda';
 import React, { Component } from 'react';
 import { createPaginationContainer, graphql } from 'react-relay';
 import { Link } from 'react-router';
-import { ConnectionHandler } from 'relay-runtime';
 import { interval } from 'rxjs';
 import ItemIcon from '../../../../components/ItemIcon';
 import { NO_DATA_WIDGET_MESSAGE } from '../../../../components/dashboard/WidgetNoData';
@@ -28,6 +28,7 @@ import Security from '../../../../utils/Security';
 import { truncate } from '../../../../utils/String';
 import { FIVE_SECONDS } from '../../../../utils/Time';
 import { KNOWLEDGE_KNENRICHMENT, KNOWLEDGE_KNUPDATE, KNOWLEDGE_KNUPLOAD } from '../../../../utils/hooks/useGranted';
+import { deleteNodeFromId } from '../../../../utils/store';
 import { isNotEmptyField } from '../../../../utils/utils';
 import FileLine from '../../common/files/FileLine';
 import FileUploader from '../../common/files/FileUploader';
@@ -35,6 +36,12 @@ import AddExternalReferences from './AddExternalReferences';
 import { externalReferenceMutationRelationDelete } from './AddExternalReferencesLines';
 import ExternalReferenceEnrichment from './ExternalReferenceEnrichment';
 import ExternalReferencePopover from './ExternalReferencePopover';
+import {
+  EXTERNAL_REFERENCES_FIRST_BATCH,
+  getExternalReferencesNextBatch,
+  getExternalReferencesRefetchCount,
+  getExternalReferencesShowMoreState,
+} from './externalReferencesShowMore';
 import { SURFACE_LAYER, fdsLayerClass, layerInputVars } from '../../../../utils/fdsLayer';
 
 const interval$ = interval(FIVE_SECONDS);
@@ -53,13 +60,14 @@ class StixSightingRelationshipExternalReferencesLinesContainer extends Component
       externalLink: null,
       removeExternalReference: null,
       removing: false,
-      expanded: false,
+      // How many references the user asked to see: the first batch, then 10 more per "Show more"
+      shownCount: EXTERNAL_REFERENCES_FIRST_BATCH,
     };
   }
 
   componentDidMount() {
     this.subscription = interval$.subscribe(() => {
-      this.props.relay.refetchConnection(200);
+      this.refetchLoaded();
     });
   }
 
@@ -67,8 +75,27 @@ class StixSightingRelationshipExternalReferencesLinesContainer extends Component
     this.subscription.unsubscribe();
   }
 
-  handleToggleExpand() {
-    this.setState({ expanded: !this.state.expanded });
+  loadedCount() {
+    return this.props.data.stixSightingRelationship.externalReferences.edges.length;
+  }
+
+  // Keep the references already loaded when the list is refetched (polling, file upload)
+  refetchLoaded() {
+    this.props.relay.refetchConnection(getExternalReferencesRefetchCount(this.loadedCount()));
+  }
+
+  handleToggleShowMore(expanded) {
+    if (expanded) {
+      this.setState({ shownCount: EXTERNAL_REFERENCES_FIRST_BATCH });
+      return;
+    }
+    const { relay } = this.props;
+    if (relay.isLoading()) return;
+    const nextBatch = getExternalReferencesNextBatch(this.state.shownCount, this.loadedCount());
+    if (nextBatch.countToLoad > 0 && relay.hasMore()) {
+      relay.loadMore(nextBatch.countToLoad);
+    }
+    this.setState({ shownCount: nextBatch.shownCount });
   }
 
   handleOpenDialog(externalReferenceEdge) {
@@ -114,12 +141,13 @@ class StixSightingRelationshipExternalReferencesLinesContainer extends Component
         relationship_type: 'external-reference',
       },
       updater: (store) => {
-        const entity = store.get(this.props.stixSightingRelationshipId);
-        const conn = ConnectionHandler.getConnection(
-          entity,
+        deleteNodeFromId(
+          store,
+          this.props.stixSightingRelationshipId,
           'Pagination_externalReferences',
+          undefined,
+          externalReferenceEdge.node.id,
         );
-        ConnectionHandler.deleteNode(conn, externalReferenceEdge.node.id);
       },
       onCompleted: () => {
         this.setState({ removing: false });
@@ -130,9 +158,12 @@ class StixSightingRelationshipExternalReferencesLinesContainer extends Component
 
   render() {
     const { t, stixSightingRelationshipId, data } = this.props;
-    const { expanded } = this.state;
     const externalReferencesEdges = data.stixSightingRelationship.externalReferences.edges;
-    const expandable = externalReferencesEdges.length > 7;
+    const { visibleCount, expanded, hiddenCount } = getExternalReferencesShowMoreState(
+      this.state.shownCount,
+      externalReferencesEdges.length,
+      data.stixSightingRelationship.externalReferences.pageInfo.globalCount,
+    );
     return (
       <div style={{ height: '100%' }}>
         <Card
@@ -141,14 +172,13 @@ class StixSightingRelationshipExternalReferencesLinesContainer extends Component
             <Security needs={[KNOWLEDGE_KNUPDATE]} placeholder={<div style={{ height: 29 }} />}>
               <AddExternalReferences
                 stixCoreObjectOrStixCoreRelationshipId={stixSightingRelationshipId}
-                stixCoreObjectOrStixCoreRelationshipReferences={data.stixSightingRelationship.externalReferences.edges}
               />
             </Security>
           )}
         >
           {externalReferencesEdges.length > 0 ? (
             <List style={{ marginBottom: 0 }}>
-              {R.take(expanded ? 200 : 7, externalReferencesEdges).map(
+              {R.take(visibleCount, externalReferencesEdges).map(
                 (externalReferenceEdge) => {
                   const externalReference = externalReferenceEdge.node;
                   const isFileAttached = isNotEmptyField(
@@ -196,8 +226,7 @@ class StixSightingRelationshipExternalReferencesLinesContainer extends Component
                                 <Security needs={[KNOWLEDGE_KNUPLOAD]}>
                                   <FileUploader
                                     entityId={externalReference.id}
-                                    onUploadSuccess={() => this.props.relay.refetchConnection(200)
-                                    }
+                                    onUploadSuccess={() => this.refetchLoaded()}
                                   />
                                 </Security>
                               )}
@@ -262,8 +291,7 @@ class StixSightingRelationshipExternalReferencesLinesContainer extends Component
                             <Security needs={[KNOWLEDGE_KNUPLOAD]}>
                               <FileUploader
                                 entityId={externalReference.id}
-                                onUploadSuccess={() => this.props.relay.refetchConnection(200)
-                                }
+                                onUploadSuccess={() => this.refetchLoaded()}
                               />
                             </Security>
                             <Security needs={[KNOWLEDGE_KNUPDATE]}>
@@ -327,40 +355,12 @@ class StixSightingRelationshipExternalReferencesLinesContainer extends Component
               </span>
             </div>
           )}
-          {expandable && (
-            <IconButton
-              aria-label={expanded ? t('Collapse') : t('Expand')}
-              size="small"
-              onClick={this.handleToggleExpand.bind(this)}
-              sx={(theme) => ({
-                position: 'absolute',
-                left: 0,
-                bottom: 0,
-                width: '100%',
-                height: 25,
-                color: theme.palette.primary.main,
-                backgroundColor:
-                  theme.palette.mode === 'dark'
-                    ? 'rgba(255, 255, 255, .1)'
-                    : 'rgba(0, 0, 0, .1)',
-                borderTopLeftRadius: 0,
-                borderTopRightRadius: 0,
-                '&:hover': {
-                  backgroundColor:
-                    theme.palette.mode === 'dark'
-                      ? 'rgba(255, 255, 255, .2)'
-                      : 'rgba(0, 0, 0, .2)',
-                },
-              })}
-              aria-expanded={expanded}
-            >
-              {expanded ? (
-                <ExpandLessOutlined />
-              ) : (
-                <ExpandMoreOutlined />
-              )}
-            </IconButton>
-          )}
+          <ShowMoreButton
+            expanded={expanded}
+            onToggle={() => this.handleToggleShowMore(expanded)}
+            hiddenCount={hiddenCount}
+            sx={{ mt: 1, mb: 1 }}
+          />
         </Card>
         <Dialog
           slotProps={{ paper: { className: fdsLayerClass(SURFACE_LAYER), sx: { ...layerInputVars } } }}
@@ -424,10 +424,11 @@ StixSightingRelationshipExternalReferencesLinesContainer.propTypes = {
 export const stixSightingRelationshipExternalReferencesLinesQuery = graphql`
   query StixSightingRelationshipExternalReferencesLinesQuery(
     $count: Int!
+    $cursor: ID
     $id: String!
   ) {
     ...StixSightingRelationshipExternalReferencesLines_data
-      @arguments(count: $count, id: $id)
+      @arguments(count: $count, cursor: $cursor, id: $id)
   }
 `;
 
@@ -437,13 +438,17 @@ const StixSightingRelationshipExternalReferencesLines = createPaginationContaine
     data: graphql`
         fragment StixSightingRelationshipExternalReferencesLines_data on Query
         @argumentDefinitions(
-          count: { type: "Int", defaultValue: 25 }
+          count: { type: "Int", defaultValue: 7 }
+          cursor: { type: "ID" }
           id: { type: "String!" }
         ) {
           stixSightingRelationship(id: $id) {
             id
-            externalReferences(first: $count)
+            externalReferences(first: $count, after: $cursor)
               @connection(key: "Pagination_externalReferences") {
+                pageInfo {
+                  globalCount
+                }
               edges {
                 node {
                   id
@@ -487,9 +492,10 @@ const StixSightingRelationshipExternalReferencesLines = createPaginationContaine
         count: totalCount,
       };
     },
-    getVariables(props, { count }, fragmentVariables) {
+    getVariables(props, { count, cursor }, fragmentVariables) {
       return {
         count,
+        cursor,
         id: fragmentVariables.id,
       };
     },

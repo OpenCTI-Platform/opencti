@@ -1,11 +1,12 @@
 import Button from '@common/button/Button';
+import ShowMoreButton from '@common/button/ShowMoreButton';
 import IconButton from '@common/button/IconButton';
 import Dialog from '@common/dialog/Dialog';
 import { FileLine_file$data } from '@components/common/files/__generated__/FileLine_file.graphql';
 import { CsvMapperFieldOption } from '@components/common/form/CsvMapperField';
 import ObjectMarkingField from '@components/common/form/ObjectMarkingField';
 import ManageImportConnectorMessage from '@components/data/import/ManageImportConnectorMessage';
-import { ExpandLessOutlined, ExpandMoreOutlined, OpenInBrowserOutlined } from '@mui/icons-material';
+import { OpenInBrowserOutlined } from '@mui/icons-material';
 import { ListItemButton, Stack } from '@mui/material';
 import DialogActions from '@mui/material/DialogActions';
 import DialogContentText from '@mui/material/DialogContentText';
@@ -45,6 +46,12 @@ import { externalReferenceMutationRelationDelete } from './AddExternalReferences
 import ExternalReferenceEnrichment from './ExternalReferenceEnrichment';
 import ExternalReferencePopover from './ExternalReferencePopover';
 import { StixCoreObjectExternalReferencesLines_data$data } from './__generated__/StixCoreObjectExternalReferencesLines_data.graphql';
+import {
+  EXTERNAL_REFERENCES_FIRST_BATCH,
+  getExternalReferencesNextBatch,
+  getExternalReferencesRefetchCount,
+  getExternalReferencesShowMoreState,
+} from './externalReferencesShowMore';
 
 const Transition = React.forwardRef((props: SlideProps, ref) => (
   <Slide direction="up" ref={ref} {...props} />
@@ -91,7 +98,8 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
   const invalidCsvMapper = selectedConnector?.name === 'ImportCsv'
     && selectedConnector?.configurations?.length === 0;
   const [externalReferenceToRemove, setExternalReferenceToRemove] = useState<externalReferenceEdge_type | null>(null);
-  const [expanded, setExpanded] = useState(false);
+  // How many references the user asked to see: the first batch, then 10 more per "Show more"
+  const [shownCount, setShownCount] = useState(EXTERNAL_REFERENCES_FIRST_BATCH);
   const [fileToImport, setFileToImport] = useState<FileLine_file$data | null>(null);
   const externalReferencesEdges = data.stixCoreObject
     ? data.stixCoreObject.externalReferences?.edges
@@ -99,14 +107,28 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const firstExternalReferenceEdge = externalReferencesEdges?.map((o) => o)[0];
   type externalReferenceEdge_type = typeof firstExternalReferenceEdge;
-  const expandable = externalReferencesEdges
-    ? externalReferencesEdges.length > 7
-    : false;
+  const loadedCount = externalReferencesEdges?.length ?? 0;
+  const { visibleCount, expanded, hiddenCount } = getExternalReferencesShowMoreState(
+    shownCount,
+    loadedCount,
+    data.stixCoreObject?.externalReferences?.pageInfo.globalCount,
+  );
+  // Keep the references already loaded when the list is refetched after a change
+  const refetchLoaded = () => relay.refetchConnection(getExternalReferencesRefetchCount(loadedCount));
   const importConnsPerFormat = data.connectorsForImport
     ? scopesConn(data.connectorsForImport)
     : {};
-  const handleToggleExpand = () => {
-    setExpanded(!expanded);
+  const handleToggleShowMore = () => {
+    if (expanded) {
+      setShownCount(EXTERNAL_REFERENCES_FIRST_BATCH);
+      return;
+    }
+    if (relay.isLoading()) return;
+    const nextBatch = getExternalReferencesNextBatch(shownCount, loadedCount);
+    if (nextBatch.countToLoad > 0 && relay.hasMore()) {
+      relay.loadMore(nextBatch.countToLoad);
+    }
+    setShownCount(nextBatch.shownCount);
   };
 
   const deletion = useDeletion({});
@@ -225,7 +247,6 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
           >
             <AddExternalReferences
               stixCoreObjectOrStixCoreRelationshipId={stixCoreObjectId}
-              stixCoreObjectOrStixCoreRelationshipReferences={data.stixCoreObject?.externalReferences?.edges ?? []}
             />
           </Security>
         )}
@@ -235,7 +256,7 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
         ) ? (
               <List style={{ marginBottom: 0 }}>
                 {externalReferencesEdges
-                  ?.slice(0, expanded ? 200 : 7)
+                  ?.slice(0, visibleCount)
                   .map((externalReferenceEdge) => {
                     const externalReference = externalReferenceEdge.node;
                     const isFileAttached = isNotEmptyField(
@@ -284,8 +305,7 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
                                 <Security needs={[KNOWLEDGE_KNUPLOAD]}>
                                   <FileUploader
                                     entityId={externalReference.id}
-                                    onUploadSuccess={() => relay.refetchConnection(200)
-                                    }
+                                    onUploadSuccess={refetchLoaded}
                                   />
                                 </Security>
                                 <Security needs={[KNOWLEDGE_KNENRICHMENT]}>
@@ -359,8 +379,7 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
                                     file={file.node}
                                     nested={true}
                                     workNested={true}
-                                    onDelete={() => relay.refetchConnection(200)
-                                    }
+                                    onDelete={refetchLoaded}
                                     connectors={
                                       importConnsPerFormat[
                                         file.node.metaData?.mimetype ?? 0
@@ -392,8 +411,7 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
                                 <Security needs={[KNOWLEDGE_KNUPLOAD]}>
                                   <FileUploader
                                     entityId={externalReference.id}
-                                    onUploadSuccess={() => relay.refetchConnection(200)
-                                    }
+                                    onUploadSuccess={refetchLoaded}
                                   />
                                 </Security>
                               )}
@@ -494,39 +512,12 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
                 </span>
               </div>
             )}
-        {expandable && (
-          <IconButton
-            aria-label={expanded ? t_i18n('Collapse') : t_i18n('Expand')}
-            onClick={handleToggleExpand}
-            sx={(theme) => ({
-              position: 'absolute',
-              left: 0,
-              bottom: 0,
-              width: '100%',
-              height: 25,
-              color: theme.palette.primary.main,
-              backgroundColor:
-                theme.palette.mode === 'dark'
-                  ? 'rgba(255, 255, 255, .1)'
-                  : 'rgba(0, 0, 0, .1)',
-              borderTopLeftRadius: 0,
-              borderTopRightRadius: 0,
-              '&:hover': {
-                backgroundColor:
-                  theme.palette.mode === 'dark'
-                    ? 'rgba(255, 255, 255, .2)'
-                    : 'rgba(0, 0, 0, .2)',
-              },
-            })}
-            aria-expanded={expanded}
-          >
-            {expanded ? (
-              <ExpandLessOutlined />
-            ) : (
-              <ExpandMoreOutlined />
-            )}
-          </IconButton>
-        )}
+        <ShowMoreButton
+          expanded={expanded}
+          onToggle={handleToggleShowMore}
+          hiddenCount={hiddenCount}
+          sx={{ mt: 1, mb: 1 }}
+        />
       </Card>
 
       <DeleteDialog
@@ -646,9 +637,9 @@ const StixCoreObjectExternalReferencesLinesContainer: FunctionComponent<
 };
 
 export const stixCoreObjectExternalReferencesLinesQuery = graphql`
-  query StixCoreObjectExternalReferencesLinesQuery($count: Int!, $id: String!) {
+  query StixCoreObjectExternalReferencesLinesQuery($count: Int!, $cursor: ID, $id: String!) {
     ...StixCoreObjectExternalReferencesLines_data
-      @arguments(count: $count, id: $id)
+      @arguments(count: $count, cursor: $cursor, id: $id)
   }
 `;
 
@@ -658,13 +649,17 @@ const StixCoreObjectExternalReferencesLines = createPaginationContainer(
     data: graphql`
       fragment StixCoreObjectExternalReferencesLines_data on Query
       @argumentDefinitions(
-        count: { type: "Int", defaultValue: 25 }
+        count: { type: "Int", defaultValue: 7 }
+        cursor: { type: "ID" }
         id: { type: "String!" }
       ) {
         stixCoreObject(id: $id) {
           id
-          externalReferences(first: $count)
+          externalReferences(first: $count, after: $cursor)
             @connection(key: "Pagination_externalReferences") {
+            pageInfo {
+              globalCount
+            }
             edges {
               node {
                 id
@@ -718,9 +713,10 @@ const StixCoreObjectExternalReferencesLines = createPaginationContainer(
         count: totalCount,
       };
     },
-    getVariables(props, { count }, fragmentVariables) {
+    getVariables(props, { count, cursor }, fragmentVariables) {
       return {
         count,
+        cursor,
         id: fragmentVariables.id,
       };
     },

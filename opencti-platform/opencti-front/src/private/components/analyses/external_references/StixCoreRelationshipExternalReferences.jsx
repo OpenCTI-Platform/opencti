@@ -9,6 +9,7 @@ import Skeleton from '@mui/material/Skeleton';
 import inject18n from '../../../../components/i18n';
 import { QueryRenderer } from '../../../../relay/environment';
 import StixCoreRelationshipExternalReferencesLines, { stixCoreRelationshipExternalReferencesLinesQuery } from './StixCoreRelationshipExternalReferencesLines';
+import { EXTERNAL_REFERENCES_FIRST_BATCH } from './externalReferencesShowMore';
 import Card from '../../../../components/common/card/Card';
 
 class StixCoreRelationshipExternalReferences extends Component {
@@ -17,7 +18,7 @@ class StixCoreRelationshipExternalReferences extends Component {
     return (
       <QueryRenderer
         query={stixCoreRelationshipExternalReferencesLinesQuery}
-        variables={{ id: stixCoreRelationshipId, count: 200 }}
+        variables={{ id: stixCoreRelationshipId, count: EXTERNAL_REFERENCES_FIRST_BATCH }}
         render={({ props }) => {
           if (props) {
             return (
