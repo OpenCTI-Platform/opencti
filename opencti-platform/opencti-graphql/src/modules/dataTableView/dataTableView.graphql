@@ -35,6 +35,8 @@ type DataTableAttributeRef {
 # An attribute of an entity type that a list can display in a column.
 type DataTableAttributeDefinition {
     name: String!
+    # Whether the lists of the entity type can be sorted by this attribute (orderBy = the id of its column).
+    sortable: Boolean!
 }
 
 # The value of an attribute of a row: value for a value of its own, refs for references.

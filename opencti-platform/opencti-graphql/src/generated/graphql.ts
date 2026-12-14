@@ -7755,6 +7755,7 @@ export enum DataSourcesOrdering {
 export type DataTableAttributeDefinition = {
   __typename?: 'DataTableAttributeDefinition';
   name: Scalars['String']['output'];
+  sortable: Scalars['Boolean']['output'];
 };
 
 export type DataTableAttributeRef = {
@@ -47350,6 +47351,7 @@ export type DataSourceEdgeResolvers<ContextType = any, ParentType extends Resolv
 
 export type DataTableAttributeDefinitionResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableAttributeDefinition'] = ResolversParentTypes['DataTableAttributeDefinition']> = ResolversObject<{
   name?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
+  sortable?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
 }>;
 
 export type DataTableAttributeRefResolvers<ContextType = any, ParentType extends ResolversParentTypes['DataTableAttributeRef'] = ResolversParentTypes['DataTableAttributeRef']> = ResolversObject<{
