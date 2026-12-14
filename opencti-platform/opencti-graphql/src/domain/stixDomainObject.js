@@ -24,6 +24,7 @@ import { elCount, elFindByIds } from '../database/engine';
 import { workToExportFile } from './work';
 import { ForbiddenAccess, FunctionalError, UnsupportedError } from '../config/errors';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../modules/organization/organization-types';
+import { restrictTypes } from '../schema/stixCoreObject';
 import { isEmptyField, isNotEmptyField, READ_INDEX_INFERRED_ENTITIES, READ_INDEX_STIX_DOMAIN_OBJECTS, UPDATE_OPERATION_REMOVE } from '../database/utils';
 import {
   ENTITY_TYPE_CONTAINER_NOTE,
@@ -95,7 +96,8 @@ export const stixDomainObjectsTimeSeries = (context, user, args) => {
 };
 
 export const stixDomainObjectsTimeSeriesByAuthor = (context, user, args) => {
-  const { authorId, types = [ABSTRACT_STIX_DOMAIN_OBJECT] } = args;
+  const { authorId } = args;
+  const types = restrictTypes(args.types, isStixDomainObject, ABSTRACT_STIX_DOMAIN_OBJECT);
   const filters = addFilter(args.filters, buildRefRelationKey(RELATION_CREATED_BY, '*'), authorId);
   return timeSeriesEntities(context, user, types, { ...args, filters });
 };
@@ -106,7 +108,8 @@ export const stixDomainObjectsNumber = (context, user, args) => ({
 });
 
 export const stixDomainObjectsDistributionByEntity = async (context, user, args) => {
-  const { relationship_type, objectId, types = [ABSTRACT_STIX_DOMAIN_OBJECT] } = args;
+  const { relationship_type, objectId } = args;
+  const types = restrictTypes(args.types, isStixDomainObject, ABSTRACT_STIX_DOMAIN_OBJECT);
   const filters = addFilter(args.filters, relationship_type.map((n) => buildRefRelationKey(n, '*')), objectId);
   return distributionEntities(context, user, types, { ...args, filters });
 };

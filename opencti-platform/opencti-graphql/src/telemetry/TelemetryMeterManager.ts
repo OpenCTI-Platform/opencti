@@ -301,6 +301,9 @@ export class TelemetryMeterManager {
   // Number of playbook AI agent component runs
   playbookAiAgentRunCount = 0;
 
+  // Playbook "Run XTM One flow" steps started
+  playbookXtmOneFlowRunCount = 0;
+
   // Built-in LLM configuration state, with the provider type as dimension
   isAiEnabledItems: DimensionalGaugeItem[] = [];
 
@@ -675,6 +678,10 @@ export class TelemetryMeterManager {
     this.playbookAiAgentRunCount = n;
   }
 
+  setPlaybookXtmOneFlowRunCount(n: number) {
+    this.playbookXtmOneFlowRunCount = n;
+  }
+
   setIsAiEnabledItems(items: DimensionalGaugeItem[]) {
     this.isAiEnabledItems = items;
   }
@@ -879,6 +886,7 @@ export class TelemetryMeterManager {
     this.registerDimensionalGauge('ask_ai_query_count', 'Ask AI queries broken down by feature', 'askAiQueryItems');
     this.registerDimensionalGauge('xtm_agent_call_count', 'Direct XTM One agent calls broken down by channel (direct, direct_files)', 'xtmAgentCallItems');
     this.registerGauge('playbook_ai_agent_run_count', 'Number of playbook AI agent component runs', 'playbookAiAgentRunCount');
+    this.registerGauge('playbook_xtm_one_flow_run_count', 'Number of playbook XTM One flow component runs', 'playbookXtmOneFlowRunCount');
     // region Custom fields
     this.registerGauge('custom_field_created_count', 'Number of custom field definitions created', 'customFieldCreatedCount');
     this.registerDimensionalGauge('custom_fields_by_entity_type', 'custom field definitions broken down by attached entity type', 'customFieldsByEntityType');

@@ -122,7 +122,10 @@ export const createSubscriptionClient = (url: string, webSocketImpl?: unknown) =
     // (logout when the last tab is closed), a tab without socket would silently stop being tracked.
     retryAttempts: Infinity,
     // A connection that cannot open (node down, network lost) fails with an error event, not a close event:
-    // retried too, as the default only retries close events. Fatal close codes are still never retried.
+    // retried too, as the default only retries close events. Fatal close codes are still never retried:
+    // the server closes with 4401 once the session of the socket has ended (logout, killed, expired), which fails
+    // the subscriptions of that socket. The client stays usable: the next subscription, once logged in again,
+    // opens a new socket. Logging in also reloads the page (LoginForm), which creates a new client anyway.
     shouldRetry: () => true,
     // Exponential backoff with jitter, capped to keep reconnecting promptly after a long outage
     retryWait: (retries) => new Promise((resolve) => {
@@ -275,8 +278,6 @@ export const buildErrorMessages = (error: RelayError) => (error.res.errors ?? []
     text: e?.data?.reason ?? e.message,
   }));
 
-const FORCE_PASSWORD_CHANGE_ROUTE = '/dashboard/change-password';
-
 export const defaultCommitMutation = {
   updater: undefined,
   optimisticUpdater: undefined,
@@ -294,16 +295,6 @@ export const relayErrorHandling = (
   if (setSubmitting) setSubmitting?.(false);
   const relayError = error as unknown as RelayError;
   if (relayError && relayError.res && relayError.res.errors) {
-    const passwordChangeRequired = relayError.res.errors.some(
-      (e) => e?.extensions?.code === 'PASSWORD_CHANGE_REQUIRED',
-    );
-    if (passwordChangeRequired) {
-      const alreadyOnForcePasswordChange = window.location.pathname.startsWith(FORCE_PASSWORD_CHANGE_ROUTE);
-      if (!alreadyOnForcePasswordChange) {
-        MESSAGING$.redirect.next(FORCE_PASSWORD_CHANGE_ROUTE);
-      }
-      return;
-    }
     const authRequired = relayError.res.errors.filter(
       (e) => (e?.data?.type ?? e.message) === 'authentication',
     );

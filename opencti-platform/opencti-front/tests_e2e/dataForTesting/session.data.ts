@@ -1,4 +1,4 @@
-import { APIRequestContext } from '@playwright/test';
+import { APIRequestContext, PlaywrightWorkerArgs } from '@playwright/test';
 import { expect } from '../fixtures/baseFixtures';
 import { executeGraphql } from './query-utils';
 
@@ -15,6 +15,17 @@ const getCurrentUser = async (request: APIRequestContext): Promise<CurrentUser> 
   );
   return me;
 };
+
+/**
+ * An API context with an empty cookie jar. Inside a test, `playwright.request.newContext` inherits the
+ * project's `use`, admin `storageState` included: logging in from it would regenerate, so destroy, the
+ * shared admin session that every `page` of the project is opened with.
+ */
+export const newApiContext = (playwright: PlaywrightWorkerArgs['playwright'], baseURL: string | undefined) => playwright.request.newContext({
+  baseURL,
+  ignoreHTTPSErrors: true,
+  storageState: { cookies: [], origins: [] },
+});
 
 export const authenticateAdminApi = async (request: APIRequestContext) => {
   // APIRequestContext has its own cookie jar: browser login does not repair it on retry.

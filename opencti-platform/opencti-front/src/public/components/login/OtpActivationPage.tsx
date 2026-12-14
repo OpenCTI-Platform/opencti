@@ -26,7 +26,7 @@ const generateOtp = graphql`
 const validateOtpPatch = graphql`
   mutation OtpActivationPageMutation($input: UserOTPActivationInput) {
     otpActivation(input: $input) {
-      ...ProfileOverview_me
+      id
     }
   }
 `;

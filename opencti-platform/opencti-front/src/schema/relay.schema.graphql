@@ -1,3 +1,5 @@
+directive @allowExpiredPassword on FIELD_DEFINITION | OBJECT
+
 directive @allowUnlicensedLTS on FIELD_DEFINITION | OBJECT
 
 directive @allowUnprotectedOTP on FIELD_DEFINITION | OBJECT
@@ -883,6 +885,7 @@ enum BackgroundTaskActionType {
   ADD_GROUPS
   ADD_ORGANIZATIONS
   ADD_RELATED_COVERED_ENTITIES
+  CHANGE_TYPE
   COMPLETE_DELETE
   DELETE
   ENRICHMENT
@@ -3980,7 +3983,11 @@ enum DataSourcesOrdering {
 
 enum DateFormat {
   auto
+  dmy_dash
+  dmy_dot
+  dmy_slash
   iso
+  mdy_slash
 }
 
 """
@@ -8563,7 +8570,7 @@ enum LocationsOrdering {
 }
 
 type Log {
-  context_data(locale: String, tz: String, unit_system: String): ContextData
+  context_data(date_format: DateFormat, locale: String, time_format: TimeFormat, tz: String, unit_system: String): ContextData
   context_uri: String
   entity_type: String
   event_scope: String
@@ -14947,7 +14954,7 @@ type StixDomainObjectEdge {
 }
 
 type StixDomainObjectEditMutations {
-  changeType(newType: String!): StixDomainObject
+  changeType(newType: String!): ListTask
   contextClean: StixDomainObject
   contextPatch(input: EditContext): StixDomainObject
   delete: ID
@@ -16754,8 +16761,10 @@ enum ThreatActorsOrdering {
 enum TimeFormat {
   auto
   minutes
+  minutes_12h
   none
   seconds
+  seconds_12h
 }
 
 type TimeSeries {

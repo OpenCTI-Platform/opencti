@@ -22,6 +22,8 @@ export const userHistoryLinesQuery = graphql`
     $tz: String
     $locale: String
     $unit_system: String
+    $date_format: DateFormat
+    $time_format: TimeFormat
   ) {
     ...UserHistoryLines_data
     @arguments( types: $types, search: $search, orderBy: $orderBy, orderMode: $orderMode, filters: $filters, cursor: $cursor)}

@@ -312,6 +312,15 @@ describe('Config preset exportable types query', () => {
         itemsPageInfo: onePage(2),
       },
       {
+        key: 'overviewLayouts',
+        label: 'Overview layouts',
+        description: 'Widgets, order and width of the overview of the entity types',
+        group: { key: 'customization', label: 'Customization' },
+        // No customized layout in the fixtures
+        items: [],
+        itemsPageInfo: onePage(0),
+      },
+      {
         key: 'customViews',
         label: 'Custom views',
         description: 'Custom views of the entity types and their widgets',
@@ -467,7 +476,7 @@ describe('Config preset exportable types query', () => {
     expect(types.map((type) => [type.key, type.lockedByEnterpriseEdition])).toEqual([
       ['platform', false], ['branding', false], ['messages', false], ['whitemark', true], ['hiddenEntityTypes', false],
       ['markings', false], ['roles', false], ['groups', false], ['policies', false], ['emailTemplates', true], ['labels', false], ['exclusionLists', false], ['killChainPhases', false],
-      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['customViews', false], ['connectors', true],
+      ['vocabularies', false], ['statusTemplates', false], ['caseTemplates', false], ['dashboards', false], ['overviewLayouts', false], ['customViews', false], ['connectors', true],
       ['rssFeeds', false], ['csvFeeds', false], ['jsonFeeds', false], ['taxiiFeeds', false], ['formIntakes', false], ['playbooks', true], ['ruleEngine', false], ['fintelDesigns', true], ['fintelTemplates', true],
     ]);
     expect(types.find((type) => type.key === 'emailTemplates')).toMatchObject({ lockedByEnterpriseEdition: true, items: [], itemsPageInfo: { hasNextPage: false, globalCount: 0 } });
@@ -521,6 +530,7 @@ describe('Config preset exportable types query', () => {
       ['statusTemplates', 'taxonomy'],
       ['caseTemplates', 'taxonomy'],
       ['dashboards', 'dashboards'],
+      ['overviewLayouts', 'customization'],
       ['customViews', 'customization'],
       ['connectors', 'integrations'],
       ['rssFeeds', 'integrations'],

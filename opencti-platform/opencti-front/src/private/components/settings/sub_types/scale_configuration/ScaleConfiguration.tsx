@@ -236,23 +236,18 @@ const ScaleConfiguration: FunctionComponent<EntitySettingScaleProps> = ({
               value: string | number,
             ) => handleUpdateValueOfTick(validateForm, 'max', name, value)}
           />
-          <div style={{ marginTop: 30, float: 'left' }}>
-            <Typography
-              variant="h3"
-              gutterBottom={true}
-              style={{ float: 'left', marginBottom: 0 }}
-            >
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, marginTop: 4 }}>
+            <Typography variant="h3" sx={{ marginBottom: 0 }}>
               {t_i18n('Ticks')}
             </Typography>
             <IconButton
               variant="default"
               priority="tertiary"
-              style={{ float: 'left', marginTop: -15, marginBottom: 0 }}
               aria-label="Add"
               onClick={addTickRow}
               icon={<Add fontSize="small" />}
             />
-          </div>
+          </Box>
           {tickDefinition.ticks.map((tick, index) => (
             <ScaleConfigurationLine
               key={index}
@@ -271,7 +266,6 @@ const ScaleConfiguration: FunctionComponent<EntitySettingScaleProps> = ({
                 value: string | number,
               ) => handleUpdateValueOfTick(validateForm, index, name, value)}
               handleDelete={() => handleDeleteTickRow(index)}
-              noMargin={index === 0}
             />
           ))}
         </Box>

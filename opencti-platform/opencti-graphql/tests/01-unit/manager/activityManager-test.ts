@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { buildActivityNotificationData, isLiveActivity, resolveActivitySourceUser } from '../../../src/manager/activityManager';
 import type { ResolvedTrigger } from '../../../src/manager/notificationManager';
-import { INGESTION_HEALTH_MANAGER_USER, SYSTEM_USER } from '../../../src/utils/access';
+import { INGESTION_HEALTH_MANAGER_USER, SETTINGS_SECURITYACTIVITY, SETTINGS_SET_ACCESSES, SYSTEM_USER, VIRTUAL_ORGANIZATION_ADMIN } from '../../../src/utils/access';
 import type { AuthUser } from '../../../src/types/user';
 
-const buildResolvedTrigger = (trigger_type: string, trigger_scope: string): ResolvedTrigger => {
+const buildResolvedTrigger = (trigger_type: string, trigger_scope: string, authorized_authorities?: string[]): ResolvedTrigger => {
   return {
     users: [],
     trigger: {
@@ -14,6 +14,7 @@ const buildResolvedTrigger = (trigger_type: string, trigger_scope: string): Reso
       trigger_scope,
       notifiers: [],
       restricted_members: [],
+      authorized_authorities: authorized_authorities ?? (trigger_scope === 'activity' ? [SETTINGS_SECURITYACTIVITY] : [SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN]),
     },
   } as unknown as ResolvedTrigger;
 };
@@ -41,6 +42,16 @@ describe('Activity manager - isLiveActivity', () => {
 
   it('should return false for a digest trigger with knowledge scope', () => {
     const trigger = buildResolvedTrigger('digest', 'knowledge');
+    expect(isLiveActivity(trigger)).toBe(false);
+  });
+
+  it('should return false for a live activity trigger converted from a knowledge trigger', () => {
+    const trigger = buildResolvedTrigger('live', 'activity', [SETTINGS_SET_ACCESSES, VIRTUAL_ORGANIZATION_ADMIN]);
+    expect(isLiveActivity(trigger)).toBe(false);
+  });
+
+  it('should return false for a live activity trigger without authorities', () => {
+    const trigger = buildResolvedTrigger('live', 'activity', []);
     expect(isLiveActivity(trigger)).toBe(false);
   });
 });

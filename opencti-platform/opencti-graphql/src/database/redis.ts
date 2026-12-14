@@ -286,6 +286,19 @@ export const getSession = async (key: string) => {
   }
   return undefined;
 };
+// Lock-free: only tells whether the session is still stored, without reading it.
+// Sent in a transaction, as getSession: with Redis Cluster, reads may go to replicas (scaleReads, see clusterOptions),
+// which may not hold a session just created yet. A transaction always goes to the primary of the key.
+export const isSessionStored = async (key: string) => {
+  const results = await redisTx(getClientBase(), async (tx) => {
+    await tx.exists(key);
+  });
+  const [error, stored] = results?.at(0) ?? [DatabaseError('Redis session check returned no result'), undefined];
+  if (error) {
+    throw DatabaseError('Redis session check error', { cause: error });
+  }
+  return Number(stored) > 0;
+};
 export const getSessionTtl = (key: string) => {
   return getClientBase().ttl(key);
 };
@@ -552,12 +565,15 @@ export const WORK_TOUCHED_CAP = 1000; // safety net, enrichments touch far fewer
 const workTouchedKey = (workId: string) => `work_touched:${workId}`;
 
 // Cap checks, adds and TTL refresh in one atomic round-trip on a single key (cluster safe).
-// KEYS[1] touched set, ARGV[1] cap, ARGV[2] ttl, ARGV[3..] element ids.
+// KEYS[1] touched set, ARGV[1] cap, ARGV[2] ttl, ARGV[3] reserved id or '', ARGV[4..] element ids.
 // Returns the number of ids refused by the cap; an id already in the set is never refused.
+// The last slot under the cap is left to the reserved id while it is not in the set.
 const WORK_TOUCHED_ADD_SCRIPT = `
   local refused = 0
-  for i = 3, #ARGV do
-    if redis.call('SCARD', KEYS[1]) < tonumber(ARGV[1]) then
+  for i = 4, #ARGV do
+    local limit = tonumber(ARGV[1])
+    if ARGV[3] ~= '' and ARGV[i] ~= ARGV[3] and redis.call('SISMEMBER', KEYS[1], ARGV[3]) == 0 then limit = limit - 1 end
+    if redis.call('SCARD', KEYS[1]) < limit then
       redis.call('SADD', KEYS[1], ARGV[i])
     elseif redis.call('SISMEMBER', KEYS[1], ARGV[i]) == 0 then
       refused = refused + 1
@@ -569,18 +585,20 @@ const WORK_TOUCHED_ADD_SCRIPT = `
 /**
  * Record element ids as touched by a work. The cap checks, the adds and the TTL refresh run
  * atomically in one Lua script, so the cap is exact even under concurrent writers.
- * @param cap maximum number of ids kept per work, beyond it new ids are dropped
+ * @param opts.cap maximum number of ids kept per work, beyond it new ids are dropped
+ * @param opts.reservedId id that the other ids can never crowd out: they stop one slot under the cap
  * @returns false when at least one id was refused by the cap
  */
 export const redisAddWorkTouchedElements = async (
   workId: string,
   elementIds: string[],
-  cap = WORK_TOUCHED_CAP,
+  opts: { cap?: number; reservedId?: string } = {},
 ): Promise<boolean> => {
   if (elementIds.length === 0) {
     return true;
   }
-  const refused = await getClientBase().eval(WORK_TOUCHED_ADD_SCRIPT, 1, workTouchedKey(workId), cap, WORK_TOUCHED_TTL, ...elementIds);
+  const { cap = WORK_TOUCHED_CAP, reservedId = '' } = opts;
+  const refused = await getClientBase().eval(WORK_TOUCHED_ADD_SCRIPT, 1, workTouchedKey(workId), cap, WORK_TOUCHED_TTL, reservedId, ...elementIds);
   return refused === 0;
 };
 
@@ -697,6 +715,36 @@ export const redisAcquireWorkCompletionFlag = async (workId: string): Promise<bo
   const result = await getClientBase().set(`work_completion_counted:${workId}`, '1', 'EX', WORK_COMPLETION_FLAG_TTL, 'NX');
   return result === 'OK';
 };
+// One-time callback tokens (XTM One flow playbook step): SET NX lets exactly one
+// call use a token; the key lives as long as the token could still be valid.
+const xtmOneFlowCallbackKey = (tokenId: string) => `xtm_one_flow_callback_used:${tokenId}`;
+export const redisClaimXtmOneFlowCallback = async (tokenId: string, ttlSeconds: number): Promise<boolean> => {
+  const result = await getClientBase().set(xtmOneFlowCallbackKey(tokenId), '1', 'EX', Math.max(1, Math.ceil(ttlSeconds)), 'NX');
+  return result === 'OK';
+};
+// Flow runs a playbook step waits for, by token id: what the step resumes with
+// when the callback carries no bundle or never comes, and a schedule of when
+// to ask XTM One about each run.
+const XTM_ONE_FLOW_PENDING_SCHEDULE = 'xtm_one_flow_pending_schedule';
+const xtmOneFlowPendingKey = (tokenId: string) => `xtm_one_flow_pending:${tokenId}`;
+export const redisSetXtmOneFlowPending = async (tokenId: string, data: object, ttlSeconds: number, nextCheck: number) => {
+  await getClientBase().set(xtmOneFlowPendingKey(tokenId), JSON.stringify(data), 'EX', Math.max(1, Math.ceil(ttlSeconds)));
+  await getClientBase().zadd(XTM_ONE_FLOW_PENDING_SCHEDULE, nextCheck, tokenId);
+};
+export const redisGetXtmOneFlowPending = async <T>(tokenId: string): Promise<T | null> => {
+  const data = await getClientBase().get(xtmOneFlowPendingKey(tokenId));
+  return data ? JSON.parse(data) as T : null;
+};
+export const redisDueXtmOneFlowPending = async (now: number, limit: number): Promise<string[]> => {
+  return getClientBase().zrangebyscore(XTM_ONE_FLOW_PENDING_SCHEDULE, '-inf', now, 'LIMIT', 0, limit);
+};
+export const redisRescheduleXtmOneFlowPending = async (tokenId: string, nextCheck: number) => {
+  await getClientBase().zadd(XTM_ONE_FLOW_PENDING_SCHEDULE, nextCheck, tokenId);
+};
+export const redisDeleteXtmOneFlowPending = async (tokenId: string) => {
+  await getClientBase().zrem(XTM_ONE_FLOW_PENDING_SCHEDULE, tokenId);
+  await getClientBase().del(xtmOneFlowPendingKey(tokenId));
+};
 // endregion
 // region async calls tracking
 const ASYNC_CALL_TTL = 300;
@@ -735,11 +783,16 @@ export const getClusterInstances = async () => {
 // playbook handling
 const PLAYBOOK_EXECUTION_TTL = 90 * 24 * 60 * 60; // 90 days
 export const PLAYBOOK_EXECUTIONS_MAX_LENGTH = 20;
-export const redisPlaybookUpdate = async (envelop: ExecutionEnvelop) => {
+// With `unlessStep`, nothing is written once the execution has that step: a
+// waiting step never overwrites the step's end recorded before it.
+export const redisPlaybookUpdate = async (envelop: ExecutionEnvelop, unlessStep?: `step_${string}`) => {
   const clientBase = getClientBase();
   const id = `playbook_execution_${envelop.playbook_execution_id}`;
   const follow = await clientBase.get(id);
   const objectFollow = follow ? JSON.parse(follow) : {};
+  if (unlessStep && objectFollow[unlessStep]) {
+    return;
+  }
   const toUpdate = mergeDeepRightAll(objectFollow, envelop);
   await setKeyWithList(id, [`playbook_executions_${envelop.playbook_id}`], toUpdate, PLAYBOOK_EXECUTION_TTL, PLAYBOOK_EXECUTIONS_MAX_LENGTH); // 5 minutes
 };
@@ -1384,6 +1437,26 @@ export const redisUserMergeJournalRead = async (mergeId?: string) => {
   return keysFromList(listId, USER_MERGE_JOURNAL_TTL);
 };
 // endregion - user merge journal
+
+// region change of type pending event
+// The stream event of a change of type (opencti#3571), kept from the write of the entity until the event is published: a
+// run that stops in between publishes it when resumed. The TTL is a safety net for an entity deleted before any resume.
+const CHANGE_TYPE_PENDING_EVENT_TTL = 7 * 24 * 60 * 60; // 7 days
+const changeTypePendingEventKey = (entityId: string) => `change_type_pending_event_${entityId}`;
+
+export const redisSetChangeTypePendingEvent = async (entityId: string, event: object) => {
+  await getClientBase().set(changeTypePendingEventKey(entityId), JSON.stringify(event), 'EX', CHANGE_TYPE_PENDING_EVENT_TTL);
+};
+
+export const redisGetChangeTypePendingEvent = async (entityId: string): Promise<unknown | null> => {
+  const raw = await getClientBase().get(changeTypePendingEventKey(entityId));
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisDeleteChangeTypePendingEvent = async (entityId: string) => {
+  await getClientBase().del(changeTypePendingEventKey(entityId));
+};
+// endregion - change of type pending event
 
 // region config preset import session
 // The wizard state of an administrator, one JSON document per user. Not an indexed entity, for the same reason as the user merge journal.
