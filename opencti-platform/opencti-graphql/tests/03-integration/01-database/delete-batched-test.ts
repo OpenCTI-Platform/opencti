@@ -10,7 +10,8 @@ import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organiza
 import { ENTITY_TYPE_MALWARE } from '../../../src/schema/stixDomainObject';
 import { RELATION_RELATED_TO } from '../../../src/schema/stixCoreRelationship';
 import { ENTITY_TYPE_MARKING_DEFINITION } from '../../../src/schema/stixMetaObject';
-import { RELATION_GRANTED_TO, RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
+import { RELATION_GRANTED_TO, RELATION_OBJECT_LABEL, RELATION_OBJECT_MARKING } from '../../../src/schema/stixRefRelationship';
+import { ENTITY_TYPE_LABEL } from '../../../src/schema/stixMetaObject';
 import { STIX_SIGHTING_RELATIONSHIP } from '../../../src/schema/stixSightingRelationship';
 import { ABSTRACT_BASIC_RELATIONSHIP } from '../../../src/schema/general';
 import { FilterMode } from '../../../src/generated/graphql';
@@ -381,6 +382,32 @@ describe('Batched delete of heavily-referenced elements', () => {
 
     // Cleanup
     const live = await elFindByIds(testContext, ADMIN_USER, [organization.internal_id, malware.internal_id], { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+    await elDeleteElements(testContext, ADMIN_USER, live);
+  });
+
+  it('should keep the labels of an element until the element itself is deleted', async () => {
+    const label = await indexEntity({ entity_type: ENTITY_TYPE_LABEL, value: 'batched-delete-label', color: '#ffffff' });
+    // The label is the only relation of the author: without holding it back, it is the first page deleted
+    const author = await indexEntity({ entity_type: ENTITY_TYPE_IDENTITY_ORGANIZATION, name: 'Labeled author', identity_class: 'organization', objectLabel: [label] });
+    const countLabelRelations = () => elCount(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+      types: [RELATION_OBJECT_LABEL],
+      filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [author.internal_id] }], filterGroups: [] },
+    });
+    expect(await countLabelRelations()).toBe(1);
+
+    // The lock is lost after the first write: a live author must still have its label, which label-filtered streams match on
+    let checks = 0;
+    const signal = { throwIfAborted: () => {
+      checks += 1;
+      if (checks > 1) throw new Error('Lock lost');
+    } } as unknown as AbortSignal;
+    await elDeleteElements(testContext, ADMIN_USER, [author as BasicStoreBase], { batchSize: 1, signal }).catch(() => {});
+    if ((await findLive(author.internal_id)).length > 0) {
+      expect(await countLabelRelations()).toBe(1);
+    }
+
+    // Cleanup
+    const live = await elFindByIds(testContext, ADMIN_USER, [author.internal_id, label.internal_id], { indices: READ_DATA_INDICES }) as BasicStoreBase[];
     await elDeleteElements(testContext, ADMIN_USER, live);
   });
 });
