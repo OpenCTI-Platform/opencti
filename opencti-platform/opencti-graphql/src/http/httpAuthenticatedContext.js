@@ -77,7 +77,7 @@ const createRequestAbortSignal = (req, res) => {
 };
 
 // Execution-context name of the GraphQL API (see httpGraphqlContext), the only entry point
-// a session may use while it must change its expired password
+// a session may use while its login is not completed
 export const GRAPHQL_CONTEXT_NAME = 'api';
 
 export const createAuthenticatedContext = async (req, res, contextName) => {
