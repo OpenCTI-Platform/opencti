@@ -1950,20 +1950,20 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@filigran/chatbot@npm:13.0.0":
-  version: 13.0.0
-  resolution: "@filigran/chatbot@npm:13.0.0"
+"@filigran/chatbot@npm:14.0.0":
+  version: 14.0.0
+  resolution: "@filigran/chatbot@npm:14.0.0"
   dependencies:
     remark-parse: "npm:^11.0.0"
     unified: "npm:^11.0.0"
   peerDependencies:
-    "@filigran/design-system": ^1.15.0
+    "@filigran/design-system": ^1.16.0
     react: ">=18"
     react-dom: ">=18"
     react-markdown: ">=10"
     remark-breaks: ">=4"
     remark-gfm: ">=4"
-  checksum: 10c0/4ec4e184f066014e5ed5897270d16a1410bcbb5499406b2cff31641d09bb4553332438e43ec71f22b17596ab64ab249bf56a50d32805543a0fcbd0e83de105f7
+  checksum: 10c0/b27333a3e74864db434afb033d6099a418c7f48a14dcc16a9c7d21a35abaa36060d9c718f160ea46f7fbda5113e4fa1ab94d1ebbc352ee90f7da574a936b7319
   languageName: node
   linkType: hard
 
@@ -18450,7 +18450,7 @@ __metadata:
     "@emotion/styled": "npm:11.14.1"
     "@eslint/js": "npm:10.0.1"
     "@faker-js/faker": "npm:10.6.0"
-    "@filigran/chatbot": "npm:13.0.0"
+    "@filigran/chatbot": "npm:14.0.0"
     "@filigran/chatbot-legacy": "npm:@filigran/chatbot@1.1.2"
     "@filigran/design-system": "npm:1.15.1"
     "@fontsource/geologica": "npm:5.3.1"
