@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cvssTone, markingTone, priorityTone, scoreTone, severityTone } from './severityTone';
+import { customizedToneColor, cvssTone, markingTone, priorityTone, scoreTone, severityTone } from './severityTone';
 
 describe('severityTone', () => {
   it.each([
@@ -60,5 +60,24 @@ describe('severityTone', () => {
 
   it('leaves a custom marking to its administrator colour', () => {
     expect(markingTone('Internal: project X')).toBeUndefined();
+  });
+});
+
+describe('customizedToneColor (TAS-1466 US.2)', () => {
+  it('keeps the tone for the seeded colour, whatever its case, or without colour', () => {
+    expect(customizedToneColor('critical', '#f14337')).toBeUndefined();
+    expect(customizedToneColor('low', '#17AB1F')).toBeUndefined();
+    expect(customizedToneColor('high', undefined)).toBeUndefined();
+    expect(customizedToneColor('medium', null)).toBeUndefined();
+  });
+
+  it('draws a colour an administrator changed', () => {
+    expect(customizedToneColor('critical', '#7b1fa2')).toEqual('#7b1fa2');
+    // The seeded colour of another tone is a customisation too
+    expect(customizedToneColor('low', '#f14337')).toEqual('#f14337');
+  });
+
+  it('draws the colour of an entry without tone (a custom entry)', () => {
+    expect(customizedToneColor('neutral', '#00897b')).toEqual('#00897b');
   });
 });

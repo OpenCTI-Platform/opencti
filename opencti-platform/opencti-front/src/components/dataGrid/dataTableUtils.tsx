@@ -1154,11 +1154,12 @@ const defaultColumns: DataTableProps['dataColumns'] = {
     label: 'Severity',
     percentWidth: 10,
     isSortable: true,
-    render: ({ severity }) => (
+    render: ({ severity, entity_type }) => (
       <ItemSeverity
         variant="inList"
         severity={severity}
         label={severity}
+        vocabulary={entity_type === 'Incident' ? 'incident_severity_ov' : 'case_severity_ov'}
       />
     ),
   },
