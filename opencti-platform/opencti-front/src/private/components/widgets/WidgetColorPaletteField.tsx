@@ -24,6 +24,7 @@ import useSavedColorPalettes, {
   deleteSavedColorPalette,
   type SavedColorPalette,
   updateSavedColorPaletteColors,
+  usageSummary,
 } from '../../../utils/hooks/useSavedColorPalettes';
 import { useResolvedPalette } from '../../../utils/hooks/useWidgetValueColors';
 
@@ -91,6 +92,7 @@ export const ColorsEditor = ({ colors, onChange, mode }: { colors: string[]; onC
 };
 
 const creatorOf = (palette: SavedColorPalette) => palette.creators?.[0]?.name;
+const isUsed = (palette: SavedColorPalette) => (palette.usage?.dashboards_count ?? 0) + (palette.usage?.themes_count ?? 0) > 0;
 
 interface WidgetColorPaletteFieldProps {
   value: WidgetColorPalette | null | undefined;
@@ -257,11 +259,13 @@ const WidgetColorPaletteField = ({
                   <SelectItem key={palette.id} value={`${SAVED_PREFIX}${palette.id}`}>
                     <Swatches colors={palette.colors.slice(0, 6)} />
                     {palette.name}
-                    {creatorOf(palette) && (
-                      <span style={{ marginLeft: 8, fontSize: 12, color: theme.palette.text?.secondary }}>
-                        {`${t_i18n('by')} ${creatorOf(palette)}`}
-                      </span>
-                    )}
+                    {/* US.4: "by <creator> · used by 1 dashboard (2 widgets)", the same summary as in Settings */}
+                    <span style={{ marginLeft: 8, fontSize: 12, color: theme.palette.text?.secondary }}>
+                      {[
+                        creatorOf(palette) ? `${t_i18n('by')} ${creatorOf(palette)}` : null,
+                        isUsed(palette) ? `${t_i18n('used by')} ${usageSummary(palette.usage, t_i18n)}` : t_i18n('not used'),
+                      ].filter(Boolean).join(' · ')}
+                    </span>
                   </SelectItem>
                 ))}
               </SelectGroup>
@@ -304,7 +308,7 @@ const WidgetColorPaletteField = ({
           ) : (
             <>
               <span style={{ fontSize: 12 }}>
-                {t_i18n('Delete it? The widgets using it keep its current colors as their own Custom palette.')}
+                {`${isUsed(savedPalette) ? `${t_i18n('Used by')} ${usageSummary(savedPalette.usage, t_i18n)}. ` : ''}${t_i18n('Delete it? The widgets using it keep its current colors as their own Custom palette.')}`}
               </span>
               <Button variant="destructive" priority="primary" size="sm" loading={busy} onClick={removePalette}>{t_i18n('Delete')}</Button>
               <Button variant="default" priority="tertiary" size="sm" onClick={() => setConfirmDelete(false)}>{t_i18n('Cancel')}</Button>
@@ -316,7 +320,7 @@ const WidgetColorPaletteField = ({
         <>
           <ColorsEditor colors={editingColors} onChange={setEditingColors} mode={mode} />
           <span style={{ fontSize: 12, color: (theme.palette.warning as { main?: string } | undefined)?.main }}>
-            {t_i18n('Saving changes this palette in every widget, dashboard and theme using it.')}
+            {`${isUsed(savedPalette) ? `${t_i18n('Used by')} ${usageSummary(savedPalette.usage, t_i18n)}. ` : ''}${t_i18n('Saving changes this palette in every widget, dashboard and theme using it.')}`}
           </span>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button size="sm" loading={busy} onClick={saveEditedPalette}>{t_i18n('Save palette')}</Button>

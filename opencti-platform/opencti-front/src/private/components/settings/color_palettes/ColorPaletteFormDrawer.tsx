@@ -14,7 +14,7 @@ import { insertNode } from '../../../../utils/store';
 import { useFormatter } from '../../../../components/i18n';
 import type { Theme } from '../../../../components/Theme';
 import { CUSTOM_EDITOR_START_COUNT, getPalettePreview } from '../../../../utils/chartPalettes';
-import { refreshSavedColorPalettes } from '../../../../utils/hooks/useSavedColorPalettes';
+import { refreshSavedColorPalettes, usageSummary } from '../../../../utils/hooks/useSavedColorPalettes';
 import type { ColorPalettesLinesPaginationQuery$variables } from './__generated__/ColorPalettesLinesPaginationQuery.graphql';
 import type { ColorPalettesLine_node$data } from './__generated__/ColorPalettesLine_node.graphql';
 
@@ -50,18 +50,6 @@ interface ColorPaletteFormDrawerProps {
   onClose?: () => void;
   paginationOptions?: ColorPalettesLinesPaginationQuery$variables;
 }
-
-export const usageSummary = (usage: ColorPaletteFormData['usage'] | undefined, t_i18n: (s: string) => string) => {
-  if (!usage || (usage.dashboards_count === 0 && usage.themes_count === 0)) return t_i18n('Not used');
-  const parts: string[] = [];
-  if (usage.dashboards_count > 0) {
-    // A palette used only as the palette of a dashboard is in no widget of its own
-    const widgets = usage.widgets_count > 0 ? ` (${usage.widgets_count} ${t_i18n(usage.widgets_count > 1 ? 'widgets' : 'widget')})` : '';
-    parts.push(`${usage.dashboards_count} ${t_i18n(usage.dashboards_count > 1 ? 'dashboards' : 'dashboard')}${widgets}`);
-  }
-  if (usage.themes_count > 0) parts.push(`${usage.themes_count} ${t_i18n(usage.themes_count > 1 ? 'themes' : 'theme')}`);
-  return parts.join(' · ');
-};
 
 const ColorPaletteFormDrawer: FunctionComponent<ColorPaletteFormDrawerProps> = ({ palette, duplicate = false, isOpen, onClose, paginationOptions }) => {
   const { t_i18n } = useFormatter();

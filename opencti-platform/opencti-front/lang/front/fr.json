@@ -55,6 +55,8 @@
   "Used by": "Utilisée par",
   "Used for values without their own or vocabulary color.": "Utilisée pour les valeurs sans couleur propre ni couleur de vocabulaire.",
   "Where it is used": "Où elle est utilisée",
+  "not used": "non utilisée",
+  "used by": "utilisée par",
   "widget": "widget",
   "widgets": "widgets",
   "“{event}” is not available yet": "« {event} » n’est pas encore disponible",

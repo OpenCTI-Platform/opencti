@@ -14,6 +14,12 @@ export const savedColorPalettesQuery = graphql`
           description
           colors
           canManage
+          # US.4: shown in the Color palette menu, and before an edit or a deletion
+          usage {
+            widgets_count
+            dashboards_count
+            themes_count
+          }
           creators {
             id
             name
@@ -49,6 +55,24 @@ const deleteMutation = graphql`
     colorPaletteDelete(id: $id)
   }
 `;
+
+/**
+ * Where a saved palette is used, in one line: "3 dashboards (6 widgets) · 1 theme", or "Not used". A palette used only
+ * as the palette of a dashboard is in no widget of its own: its dashboards are counted, not "0 widgets".
+ */
+export const usageSummary = (
+  usage: { readonly widgets_count: number; readonly dashboards_count: number; readonly themes_count: number } | null | undefined,
+  t_i18n: (s: string) => string,
+) => {
+  if (!usage || (usage.dashboards_count === 0 && usage.themes_count === 0)) return t_i18n('Not used');
+  const parts: string[] = [];
+  if (usage.dashboards_count > 0) {
+    const widgets = usage.widgets_count > 0 ? ` (${usage.widgets_count} ${t_i18n(usage.widgets_count > 1 ? 'widgets' : 'widget')})` : '';
+    parts.push(`${usage.dashboards_count} ${t_i18n(usage.dashboards_count > 1 ? 'dashboards' : 'dashboard')}${widgets}`);
+  }
+  if (usage.themes_count > 0) parts.push(`${usage.themes_count} ${t_i18n(usage.themes_count > 1 ? 'themes' : 'theme')}`);
+  return parts.join(' · ');
+};
 
 export type SavedColorPalette = NonNullable<useSavedColorPalettesQuery$data['colorPalettes']>['edges'][number]['node'];
 
