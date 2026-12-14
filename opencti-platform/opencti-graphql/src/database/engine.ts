@@ -3822,13 +3822,23 @@ const traverseRelationsCascade = async (
       if (opts.deferredOnly === 'release') {
         return processPage(deferredPage);
       }
-      // Only what hangs on the deferred refs: their own refs stay with them, they are released later
-      deferredPage.forEach((relation) => ancestors.add(relation.internal_id));
+      // Only what hangs on the deferred refs and on every level of their own refs (a marking on a deferred share):
+      // those refs stay, they are released later with their owner
+      const walkedIds: string[] = [];
       try {
-        const childrenOpts = { batchSize: opts.batchSize, includeDeletedInDraft: opts.includeDeletedInDraft, skip: opts.skip, holdBackRefs: opts.holdBackRefs };
-        completed = await traverseRelationsCascade(context, deferredPage.map((r) => r.internal_id), ancestors, onPage, childrenOpts);
+        let current = deferredPage;
+        while (completed && current.length > 0) {
+          current.forEach((relation) => {
+            ancestors.add(relation.internal_id);
+            walkedIds.push(relation.internal_id);
+          });
+          const nested: BasicStoreRelation[] = [];
+          const childrenOpts = { batchSize: opts.batchSize, includeDeletedInDraft: opts.includeDeletedInDraft, skip: opts.skip, holdBackRefs: true, heldBack: nested };
+          completed = await traverseRelationsCascade(context, current.map((r) => r.internal_id), ancestors, onPage, childrenOpts);
+          current = R.uniqBy((r) => r.internal_id, nested).filter((r) => !ancestors.has(r.internal_id));
+        }
       } finally {
-        deferredPage.forEach((relation) => ancestors.delete(relation.internal_id));
+        walkedIds.forEach((id) => ancestors.delete(id));
       }
       return completed;
     }
