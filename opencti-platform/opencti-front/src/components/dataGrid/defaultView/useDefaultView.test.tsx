@@ -105,6 +105,26 @@ describe('useDefaultView', () => {
       expect(result.current.columns).toEqual(columns);
     });
 
+    it('does not keep the sort by relevance of a search: the view keeps the sort it had', async () => {
+      preferences = JSON.stringify({ 'view-malwares': { default: 'v1' } });
+      const { result } = render();
+      await loadView();
+      const reordered = [columns[1], columns[0]];
+      act(() => result.current.save(reordered, { sortBy: '_score', orderAsc: false }));
+      expect(commits.Patch).toHaveBeenCalledTimes(1);
+      expect(commits.Patch.mock.calls[0][0].variables.input).toEqual([
+        { key: 'columns', value: [JSON.stringify(reordered)] },
+        { key: 'order_by', value: ['first_seen'] },
+        { key: 'order_mode', value: ['desc'] },
+      ]);
+    });
+
+    it('creates a view without sort when the list was sorted by relevance', () => {
+      const { result } = render();
+      act(() => result.current.save(columns, { sortBy: '_score', orderAsc: false }));
+      expect(commits.Add.mock.calls[0][0].variables.input).toEqual({ name: 'My Malwares view', scope: 'view-malwares', columns: JSON.stringify(columns) });
+    });
+
     it('patches the view afterwards, and sends nothing when nothing changed', async () => {
       preferences = JSON.stringify({ 'view-malwares': { default: 'v1' } });
       const { result } = render();

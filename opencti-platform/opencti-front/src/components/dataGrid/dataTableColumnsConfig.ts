@@ -37,6 +37,21 @@ export const resolveStoredColumnsConfig = ({ current, isFirstDisplay, getFirstDi
   getFirstDisplay: () => ListColumnConfig[] | undefined;
 }): ListColumnConfig[] | undefined => current ?? (isFirstDisplay ? getFirstDisplay() : undefined);
 
+/**
+ * Whether the list must wait before it shows its columns. The default columns need nothing: the list is displayed at once, as without
+ * the feature. It waits for the view of the user, and for the attributes of its type when what was kept for the list needs them: a saved
+ * view (its default columns moved, hidden or resized included, which the browser may not hold), or an added attribute the browser kept
+ * (it would be dropped before the attributes are known).
+ */
+export const isWaitingForColumns = ({ isViewLoading, areAttributesLoading, hasSavedView, keptColumns, defaultColumnIds }: {
+  isViewLoading: boolean;
+  areAttributesLoading: boolean;
+  hasSavedView: boolean;
+  keptColumns: ListColumnConfig[] | undefined;
+  defaultColumnIds: string[];
+}) => isViewLoading
+  || (areAttributesLoading && (hasSavedView || !!keptColumns?.some(({ id }) => !defaultColumnIds.includes(id))));
+
 // Width of each visible column in px. Columns are sized in percent of the table: when the visible ones
 // take less than the table width (some are hidden), they are enlarged to fill it, without a gap at the end.
 // When they take more, the table scrolls horizontally.

@@ -86,7 +86,8 @@ export interface DataTableContextProps {
    * Displays these columns, in this order (the other ones of the catalog are not displayed) and keeps them for the list.
    * A column without width keeps the one it has, or its default one. The sort of the list goes with the columns.
    */
-  onApplyColumns: (columns: { id: string; visible: boolean; percentWidth?: number }[], sort: ColumnsSort) => void;
+  // delaySave: for a change that comes in bursts (a column resized): the list changes at once, the view is saved when the changes stop.
+  onApplyColumns: (columns: { id: string; visible: boolean; percentWidth?: number }[], sort: ColumnsSort, options?: { delaySave?: boolean }) => void;
   /** Goes back to the default columns of the list, and forgets what was kept for the list. */
   onResetColumns: () => void;
   columnsScopeLabel?: string;

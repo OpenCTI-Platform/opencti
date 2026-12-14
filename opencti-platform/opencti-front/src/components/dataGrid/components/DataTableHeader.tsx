@@ -183,6 +183,7 @@ const DataTableHeader: FunctionComponent<DataTableHeaderProps> = ({
                 onApplyColumns(
                   newColumns.filter(isDataColumn).map(({ id, visible, percentWidth }) => ({ id, visible: visible ?? true, percentWidth })),
                   { sortBy: viewSortBy, orderAsc: viewOrderAsc },
+                  { delaySave: true },
                 );
               } else {
                 setColumns(newColumns);

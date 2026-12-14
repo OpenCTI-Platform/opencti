@@ -60,6 +60,9 @@ const preferencesMutation = graphql`
   }
 `;
 
+// The sort of the list while a search is typed.
+const RELEVANCE_SORT = '_score';
+
 type SavedView = { id: string; content: DefaultViewContent };
 
 /**
@@ -165,7 +168,9 @@ const useDefaultView = (listKey: string, { label = listKey, enabled = true }: { 
 
   /** Keeps the columns and the sort of the list: creates the view the first time, patches it after. Nothing is sent when nothing changed. */
   const save = (columns: ListColumnConfig[], sort: ColumnsSort) => {
-    const content = { columns, sort };
+    // While a search is typed the list is sorted by relevance, which a view cannot hold (it would open a list without search sorted
+    // by it): the view keeps the sort it had.
+    const content = { columns, sort: sort.sortBy === RELEVANCE_SORT ? (view?.content.sort ?? {}) : sort };
     if (isCreating.current) {
       pendingSave.current = content;
     } else if (view) {

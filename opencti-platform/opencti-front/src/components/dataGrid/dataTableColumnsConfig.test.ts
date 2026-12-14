@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { browserListColumnConfig, computeVisibleWidthRatio, isSameListColumnConfig, resolveStoredColumnsConfig, toListColumnConfig } from './dataTableColumnsConfig';
+import {
+  browserListColumnConfig,
+  computeVisibleWidthRatio,
+  isSameListColumnConfig,
+  isWaitingForColumns,
+  resolveStoredColumnsConfig,
+  toListColumnConfig,
+} from './dataTableColumnsConfig';
 import type { DataTableColumns } from './dataTableTypes';
 
 const columns = [
@@ -66,5 +73,29 @@ describe('dataTableColumnsConfig', () => {
       expect(resolveStoredColumnsConfig({ current: undefined, isFirstDisplay: false, getFirstDisplay })).toBeUndefined();
       expect(getFirstDisplay).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('isWaitingForColumns', () => {
+  const defaultColumnIds = ['name', 'created_at'];
+  const base = { isViewLoading: false, areAttributesLoading: true, hasSavedView: false, keptColumns: undefined, defaultColumnIds };
+  const config = (...ids: string[]) => ids.map((id) => ({ id, visible: true, percentWidth: 10 }));
+
+  it('does not wait for the attributes when only the default columns are kept (the list shows at once, as without the feature)', () => {
+    expect(isWaitingForColumns(base)).toBe(false);
+    expect(isWaitingForColumns({ ...base, keptColumns: config('created_at', 'name') })).toBe(false);
+  });
+
+  it('waits for the attributes when the browser kept an added one', () => {
+    expect(isWaitingForColumns({ ...base, keptColumns: config('name', 'x_opencti_score') })).toBe(true);
+  });
+
+  it('waits for the attributes when the list opens on a saved view, even when it holds default columns only', () => {
+    expect(isWaitingForColumns({ ...base, hasSavedView: true })).toBe(true);
+  });
+
+  it('waits for the view while it loads, and for nothing once everything is loaded', () => {
+    expect(isWaitingForColumns({ ...base, isViewLoading: true, areAttributesLoading: false })).toBe(true);
+    expect(isWaitingForColumns({ ...base, areAttributesLoading: false, hasSavedView: true, keptColumns: config('x_opencti_score') })).toBe(false);
   });
 });

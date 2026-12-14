@@ -18,7 +18,7 @@ import { FilterSearchContext, useAvailableFilterKeysForEntityTypes } from '../..
 import useDraftContext from '../../utils/hooks/useDraftContext';
 import { useGetCurrentUserAccessRight } from '../../utils/authorizedMembers';
 import useDataTableAvailableColumns from './useDataTableAvailableColumns';
-import { browserListColumnConfig } from './dataTableColumnsConfig';
+import { browserListColumnConfig, isWaitingForColumns } from './dataTableColumnsConfig';
 import { DataTableLinesPlaceholder } from './components/DataTableLine';
 import useDataTableColumnsEnabled from './useDataTableColumnsEnabled';
 import useDefaultView from './defaultView/useDefaultView';
@@ -321,8 +321,13 @@ const DataTable = (props: OCTIDataTableProps) => {
   // the added ones it kept. The default columns need nothing: the list is displayed at once, as without the feature.
   const [keptColumns] = useDataTableLocalStorage<LocalStorageColumns>(`${props.storageKey}_columns`, {}, true);
   const openColumns = defaultView.columns ?? browserListColumnConfig(keptColumns);
-  const isWaitingForColumns = defaultView.isLoading || (isLoading && !!openColumns?.some(({ id }) => !props.dataColumns[id]));
-  if (isWaitingForColumns) {
+  if (isWaitingForColumns({
+    isViewLoading: defaultView.isLoading,
+    areAttributesLoading: isLoading,
+    hasSavedView: !!defaultView.columns,
+    keptColumns: openColumns,
+    defaultColumnIds: Object.keys(props.dataColumns),
+  })) {
     return <DataTableLinesPlaceholder />;
   }
 

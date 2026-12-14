@@ -19,6 +19,7 @@ import { getDefaultFilterObject } from '../../../utils/filters/filtersUtils';
 import { ICON_COLUMN_SIZE, SELECT_COLUMN_SIZE } from './DataTableHeader';
 import callbackResizeObserver from '../../../utils/resizeObservers';
 import useDataTableColumnsEnabled from '../useDataTableColumnsEnabled';
+import useDebounceCallback from '../../../utils/hooks/useDebounceCallback';
 import {
   browserListColumnConfig,
   computeVisibleWidthRatio,
@@ -65,6 +66,9 @@ type DataTableComponentProps = Pick<DataTableProps,
   | 'enableInfiniteScroll'
   | 'searchTerm'
 >;
+
+// How long the columns of a list wait for the next change before they are saved (a column is resized in many small steps).
+const COLUMNS_SAVE_DELAY = 800;
 
 const DataTableComponent = ({
   dataColumns,
@@ -116,10 +120,12 @@ const DataTableComponent = ({
     helpers,
   } = paginationLocalStorage;
 
-  // The sort of the view opens the list on a browser that has not chosen another one (a link with a sort keeps it).
+  // The sort of the view opens the list on a browser that has not chosen another one (a link with a sort, or a sort chosen
+  // before, is not the default one of the list and is kept). The URL cannot tell a link from the others: the storage of the
+  // list writes its sort in it as soon as one of its parameters is not the default one (a page size, a filter, a search).
   useEffect(() => {
     const viewSort = defaultView?.sort;
-    if (!viewSort?.sortBy || new URLSearchParams(window.location.search).has('sortBy')) return;
+    if (!viewSort?.sortBy) return;
     const isListDefaultSort = storedSortBy === initialValues?.sortBy && storedOrderAsc === initialValues?.orderAsc;
     if (isListDefaultSort && (viewSort.sortBy !== storedSortBy || viewSort.orderAsc !== storedOrderAsc)) {
       helpers.handleSort(viewSort.sortBy, !!viewSort.orderAsc);
@@ -284,12 +290,22 @@ const DataTableComponent = ({
       percentWidth: percentWidth ?? columns.find((c) => c.id === id)?.percentWidth ?? getDefaultPercentWidth(id),
     }));
 
-  // The columns and the sort are kept in the private view of the list.
-  const onApplyColumns = (selection: { id: string; visible: boolean; percentWidth?: number }[], sort: ColumnsSort) => {
+  // The columns and the sort are kept in the private view of the list. A column resized many times in a row is saved once.
+  const saveSoon = useDebounceCallback((config: ListColumnConfig[], sort: ColumnsSort) => defaultView?.save(config, sort), COLUMNS_SAVE_DELAY);
+  const onApplyColumns = (
+    selection: { id: string; visible: boolean; percentWidth?: number }[],
+    sort: ColumnsSort,
+    { delaySave = false }: { delaySave?: boolean } = {},
+  ) => {
     const config = getColumnsConfig(selection);
     currentConfig.current = config;
     setColumns(buildColumns());
-    defaultView?.save(config, sort);
+    if (delaySave) {
+      saveSoon(config, sort);
+    } else {
+      saveSoon.cancel();
+      defaultView?.save(config, sort);
+    }
   };
 
   const resetColumns = () => {
@@ -298,6 +314,7 @@ const DataTableComponent = ({
     setColumns(buildColumns(false));
   };
   const onResetColumns = () => {
+    saveSoon.cancel();
     resetColumns();
     defaultView?.reset();
   };
