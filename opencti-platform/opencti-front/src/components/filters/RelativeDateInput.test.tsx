@@ -252,6 +252,18 @@ describe('Component: RelativeDateInput', () => {
       expect(helpers.handleReplaceFilterValues).toHaveBeenCalledExactlyOnceWith('', ['now-1d', 'now']);
     });
 
+    it('closes the calendar when cleared with the clear button while the calendar is open', async () => {
+      const { user, committedValues } = renderAbsoluteDate();
+
+      await user.click(screen.getByRole('button', { name: /open date picker/i }));
+      expect(screen.getByRole('grid')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Clear' }));
+
+      await vi.waitFor(() => expect(screen.queryByRole('grid')).not.toBeInTheDocument());
+      await expectFreeTextFieldThenTypeNow(user, committedValues);
+    });
+
     it('stays in the date field when a single section is erased, to type it again', async () => {
       const { user, sections } = renderAbsoluteDate();
 

@@ -185,6 +185,8 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
   // its place. From an absolute date, the empty value switches to the free-text field, and the
   // mode-switch effect puts the focus back on it.
   const clearField = () => {
+    // An open calendar would otherwise open again over the free-text field and take its focus.
+    setIsDatePickerOpen(false);
     pendingDate.current = null;
     setDraft('');
     handleChangeValue('');
