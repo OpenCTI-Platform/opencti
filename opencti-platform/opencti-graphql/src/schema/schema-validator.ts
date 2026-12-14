@@ -159,6 +159,14 @@ export const validateSchemaMandatoryAttributesOnCreation = (instanceType: string
   });
 };
 
+// The names of the attributes the user must keep filled: none for a user allowed to bypass the mandatory attributes
+export const getMandatoryAttributeNames = (user: AuthUser, entitySetting: BasicStoreEntityEntitySetting) => {
+  if (isUserHasCapability(user, KNOWLEDGE_KNUPDATE_KNBYPASSFIELDS)) {
+    return [];
+  }
+  return (getAttributesConfiguration(entitySetting) ?? []).filter((attr) => attr.mandatory).map((attr) => attr.name);
+};
+
 const validateMandatoryAttributes = (
   user: AuthUser,
   input: Record<string, unknown>,
@@ -232,6 +240,16 @@ const validateMandatoryAttributesOnUpdate = async (
     // Deprecated attribute to be removed when transition done
     [SEMATTRS_DB_OPERATION]: 'mandatory',
   }, validateMandatoryAttributesOnUpdateFn);
+};
+// A remove sends the values to remove, not the result: the mandatory attributes are checked on the values left once applied.
+// Same rule as at creation, a mandatory attribute keeps at least one value.
+export const validateMandatoryAttributesAfterRemove = (
+  user: AuthUser,
+  valuesAfterRemove: Record<string, unknown>,
+  entitySetting: BasicStoreEntityEntitySetting,
+) => {
+  const isStillFilled = (inputKeys: string[], mandatoryKey: string) => !inputKeys.includes(mandatoryKey) || isMandatoryValueFilled(valuesAfterRemove, mandatoryKey);
+  validateMandatoryAttributes(user, valuesAfterRemove, entitySetting, false, isStillFilled);
 };
 
 export const validateInputCreation = async (
