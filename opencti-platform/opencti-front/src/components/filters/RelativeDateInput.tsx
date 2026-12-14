@@ -86,8 +86,14 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
   // Valid date typed in the native field but not accepted yet; saved when the field loses focus.
   const pendingDate = useRef<Date | null>(null);
 
+  // Value shown by the native date field: follows each keystroke, so that a typed date shows at
+  // once, while the filter itself is only saved when the field loses focus or a date is picked.
+  const toFieldValue = (value: string) => (isValidDate(value) ? new Date(value) : null);
+  const [fieldValue, setFieldValue] = useState<Date | null>(toFieldValue(dateInput[valueOrder]));
+
   useEffect(() => {
     setDraft(dateInput[valueOrder]);
+    setFieldValue(toFieldValue(dateInput[valueOrder]));
   }, [dateInput[valueOrder]]);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -183,7 +189,6 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
   );
 
   const errorMessage = generateErrorMessage(dateInput);
-  const committedValue = dateInput[valueOrder];
 
   // Same alternating behavior everywhere (root popover and nested-group row alike): once the
   // committed value is a real absolute date, use the real native MUI field (locale-correct
@@ -197,16 +202,25 @@ const RelativeDateInput: FunctionComponent<RelativeDateInputProps> = ({
       <div style={{ display: 'flex', flex: 1, minWidth: 0, alignItems: 'center' }}>
         <DateTimePicker
           label={label}
-          value={new Date(committedValue)}
+          value={fieldValue}
           open={isDatePickerOpen}
           onOpen={() => setIsDatePickerOpen(true)}
           onClose={() => setIsDatePickerOpen(false)}
           onChange={(value) => {
+            setFieldValue(value);
             pendingDate.current = value && !Number.isNaN(value.getTime()) ? value : null;
             // Every section erased (select all, then Delete or Backspace): the date field only
-            // takes digits, so hand over to the empty free-text field.
+            // takes digits, so hand over to the empty free-text field. The field also reports a
+            // null value when a single section is erased (Backspace or Delete on the day, the
+            // month...) to type its new value: that one must stay in the date field. Only the
+            // field's hidden input tells them apart, empty only when every section is, and only
+            // once the field has rendered its new sections.
             if (value === null) {
-              clearField();
+              setTimeout(() => {
+                if (inputRef.current?.value === '') {
+                  clearField();
+                }
+              });
             }
           }}
           onAccept={(value, context) => {
