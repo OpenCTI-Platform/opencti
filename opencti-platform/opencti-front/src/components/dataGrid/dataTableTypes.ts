@@ -36,9 +36,17 @@ export interface DataTableColumn {
   visible?: boolean;
   order: number;
   lastX?: number;
+  /**
+   * The query of the list does not fetch this column: the table loads it, only while it is displayed,
+   * by the name of the attribute the backend gives for the rows (see DataTableExtraColumns).
+   */
+  onDemandField?: string;
 }
 
 export type DataTableColumns = DataTableColumn[];
+
+/** The sort of a list: the id of the column and the direction. */
+export type ColumnsSort = { sortBy?: string; orderAsc?: boolean };
 
 export interface DataTableContextProps {
   storageKey: string;
@@ -65,6 +73,22 @@ export interface DataTableContextProps {
   rootRef?: DataTableProps['rootRef'];
   createButton?: DataTableProps['createButton'];
   resetColumns: () => void;
+  /** Columns that can be displayed: the default ones then the attributes that can be added, by id. */
+  columnsCatalog: Record<string, Partial<DataTableColumn>>;
+  defaultColumnIds: string[];
+  /** The main identifying column (e.g. name), which cannot be hidden. */
+  lockedColumnId?: string;
+  isColumnsCustomized: boolean;
+  /** Whether users can add attributes as columns: the list is one of a single entity type, whose attributes are known. */
+  hasColumnsCatalog: boolean;
+  /**
+   * Displays these columns, in this order (the other ones of the catalog are not displayed) and keeps them for the list.
+   * A column without width keeps the one it has, or its default one. The sort of the list goes with the columns.
+   */
+  onApplyColumns: (columns: { id: string; visible: boolean; percentWidth?: number }[], sort: ColumnsSort) => void;
+  /** Goes back to the default columns of the list, and forgets what was kept for the list. */
+  onResetColumns: () => void;
+  columnsScopeLabel?: string;
   disableNavigation: DataTableProps['disableNavigation'];
   disableToolBar: DataTableProps['disableToolBar'];
   disableColumnMenu: DataTableProps['disableColumnMenu'];
@@ -89,6 +113,10 @@ export interface DataTableContextProps {
 
 export interface DataTableProps {
   dataColumns: Record<string, Partial<DataTableColumn>>;
+  /** Attributes the user can add as columns, in addition to the default ones (dataColumns). */
+  availableColumns?: Record<string, Partial<DataTableColumn>>;
+  /** Name of the list in the columns panel (e.g. Reports). */
+  columnsScopeLabel?: string;
   resolvePath: (data: any) => any;
   storageKey: string;
   initialValues: LocalStorage;
@@ -226,4 +254,6 @@ export interface DataTableLineProps {
 export interface DataTableCellProps {
   cell: DataTableColumn;
   data: any;
+  /** The column is loaded on demand and its value is not there yet. */
+  isPending?: boolean;
 }

@@ -1,4 +1,4 @@
-import React, { ReactNode } from 'react';
+import React, { ReactNode, useContext } from 'react';
 import { useSettingsMessagesBannerHeight } from '@components/settings/settings_messages/SettingsMessagesBanner';
 import DataTableToolBar from '@components/data/DataTableToolBar';
 import { OperationType } from 'relay-runtime';
@@ -6,8 +6,8 @@ import { GraphQLTaggedNode } from 'react-relay';
 import { useTheme } from '@mui/material/styles';
 import DataTableFilters, { DataTableDisplayFilters } from './DataTableFilters';
 import SearchInput from '../SearchInput';
-import { DataTableProps } from './dataTableTypes';
-import { useLineData } from './dataTableHooks';
+import { DataTableProps, DataTableVariant, LocalStorageColumns } from './dataTableTypes';
+import { useDataTableLocalStorage, useLineData } from './dataTableHooks';
 import DataTableComponent from './components/DataTableComponent';
 import { UsePreloadedPaginationFragment } from '../../utils/hooks/usePreloadedPaginationFragment';
 import { FilterIconButtonProps } from '../FilterIconButton';
@@ -17,6 +17,11 @@ import { useDataTableContext } from './components/DataTableContext';
 import { FilterSearchContext, useAvailableFilterKeysForEntityTypes } from '../../utils/filters/filtersUtils';
 import useDraftContext from '../../utils/hooks/useDraftContext';
 import { useGetCurrentUserAccessRight } from '../../utils/authorizedMembers';
+import useDataTableAvailableColumns from './useDataTableAvailableColumns';
+import { browserListColumnConfig } from './dataTableColumnsConfig';
+import { DataTableLinesPlaceholder } from './components/DataTableLine';
+import { UserContext } from '../../utils/hooks/useAuth';
+import { useFormatter } from '../i18n';
 
 type DataTableInternalFiltersProps = Pick<DataTableProps,
   | 'contextFilters'
@@ -297,10 +302,29 @@ const DataTable = (props: OCTIDataTableProps) => {
   const currentAccessRight = useGetCurrentUserAccessRight(draftContext?.currentUserAccessRight);
   const hasAuthorizedMembersCanEdit = !draftContext || currentAccessRight.canEdit;
 
+  // A default list of one type of entity offers to add any attribute of the type as a column.
+  const { t_i18n } = useFormatter();
+  const { schema } = useContext(UserContext);
+  const listEntityType = computedEntityTypes.length === 1 ? computedEntityTypes[0] : undefined;
+  const isEntityList = React.useMemo(() => (props.variant ?? DataTableVariant.default) === DataTableVariant.default
+    && !!listEntityType
+    && ((schema?.sdos ?? []).some(({ id }) => id === listEntityType) || (schema?.scos ?? []).some(({ id }) => id === listEntityType)),
+  [props.variant, listEntityType, schema]);
+  const { availableColumns, isLoading } = useDataTableAvailableColumns(isEntityList ? listEntityType : undefined, props.dataColumns);
+  // The list only shows its columns once it knows them: before the attributes of its type are known, it would drop
+  // the added ones it kept. The default columns need nothing: the list is displayed at once, as without the feature.
+  const [keptColumns] = useDataTableLocalStorage<LocalStorageColumns>(`${props.storageKey}_columns`, {}, true);
+  const isWaitingForColumns = isLoading && !!browserListColumnConfig(keptColumns)?.some(({ id }) => !props.dataColumns[id]);
+  if (isWaitingForColumns) {
+    return <DataTableLinesPlaceholder />;
+  }
+
   return (
     <>
       <DataTableComponent
         {...props}
+        availableColumns={availableColumns}
+        columnsScopeLabel={isEntityList ? t_i18n(`entity_${listEntityType}`) : undefined}
         availableFilterKeys={availableFilterKeys}
         dataQueryArgs={{ ...dataQueryArgs }}
         useLineData={useLineData(lineFragment)}
