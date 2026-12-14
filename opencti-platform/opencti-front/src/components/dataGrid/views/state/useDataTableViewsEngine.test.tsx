@@ -117,6 +117,18 @@ describe('useDataTableViewsEngine', () => {
     expect(readViewsStorage(KEY).drafts?.default).toBeUndefined();
   });
 
+  it('should keep a draft only for a view left with changes: a view left as it is saved opens as saved again, as its owner may have changed it', () => {
+    const asSaved: ViewState = { filters: group('Report'), columns: [column('name'), column('confidence')] };
+    const unchanged = setup({ initialViewId: 'v1', working: asSaved });
+    act(() => unchanged.result.current.selectView('v2'));
+    expect(readViewsStorage(KEY).drafts?.v1).toBeUndefined();
+
+    window.localStorage.clear();
+    const changed = setup({ initialViewId: 'v1', working: { ...asSaved, filters: group('Malware') } });
+    act(() => changed.result.current.selectView('v2'));
+    expect(readViewsStorage(KEY).drafts?.v1?.filters?.filters[0].values).toEqual(['Malware']);
+  });
+
   it('should tell the views that have changes not saved, the open one or the ones in a draft', () => {
     const v1State: ViewState = { filters: group('Report'), columns: [column('name'), column('confidence')], sortBy: 'created_at', orderAsc: false };
     // The list showed the default view, then shows v1

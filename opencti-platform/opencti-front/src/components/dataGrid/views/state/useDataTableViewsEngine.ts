@@ -71,9 +71,9 @@ const useDataTableViewsEngine = ({ storageKey, enabled, openView, views, default
     // The working copy kept before the views existed is the one of the default view. The columns of the view left open are the
     // ones the browser kept for it (the working copy of the list does not hold them any more).
     const leftViewId = stored.workingViewId ?? DEFAULT_VIEW_ID;
-    drafts[leftViewId] = stored.workingViewId !== undefined
+    keepDraft(drafts, leftViewId, stored.workingViewId !== undefined
       ? { ...workingRef.current, columns: stored.workingColumns }
-      : workingRef.current;
+      : workingRef.current);
     const toShow = stateToShow(initialViewId, drafts);
     delete drafts[initialViewId];
     updateStore(() => ({ workingViewId: initialViewId, workingColumns: toShow.columns, drafts }));
@@ -97,7 +97,8 @@ const useDataTableViewsEngine = ({ storageKey, enabled, openView, views, default
   const selectView = (viewId: string, created?: DataTableViewNode) => {
     if (viewId === activeViewRef.current) return;
     const current = storeRef.current;
-    const drafts = { ...current.drafts, [activeViewRef.current]: workingRef.current };
+    const drafts = { ...current.drafts };
+    keepDraft(drafts, activeViewRef.current, workingRef.current);
     const toShow = created ? viewToState(created) : stateToShow(viewId, drafts);
     delete drafts[viewId];
     updateStore(() => ({ workingViewId: viewId, workingColumns: toShow.columns, drafts }));
@@ -107,6 +108,14 @@ const useDataTableViewsEngine = ({ storageKey, enabled, openView, views, default
 
   // While a search is typed, the list is sorted by relevance: it is not a change of the sort of the view
   const isModifiedState = (state: ViewState, viewId: string) => !isSameViewState(state, baselineOf(viewId), defaults, state.sortBy === '_score');
+  /**
+   * A view that is left keeps its changes not saved, and only those: a view without changes shows the view as it is saved when it is
+   * opened again, which may have been changed by its owner since.
+   */
+  const keepDraft = (drafts: NonNullable<ViewsStorage['drafts']>, viewId: string, state: ViewState) => {
+    if (isModifiedState(state, viewId)) drafts[viewId] = state;
+    else delete drafts[viewId];
+  };
   /** What a tab shows: the list for the open view, the changes not saved of another view, otherwise the view as it is saved. */
   const stateOf = (viewId: string): ViewState => (
     viewId === activeViewId ? working : stateToShow(viewId, store.drafts)
