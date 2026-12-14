@@ -1,4 +1,4 @@
-import { Page } from '@playwright/test';
+import { expect, Page } from '@playwright/test';
 
 /**
  * The panel is rendered by the external `@filigran/chatbot` package, which
@@ -68,8 +68,21 @@ export default class AskArianePageModel {
         && (response.request().postData() ?? '').includes(CGU_STATUS_FIELD));
       await this.getTermsAgreeButton().click();
       await cguPatched;
-      await this.getOpenButton().click();
-      await this.getPanel().waitFor();
+      // The button reads the CGU status from the settings it rendered with, which can still say 'pending' right
+      // after the response: its click then reopens the terms dialog instead of the panel. Accept again and click
+      // until the panel shows.
+      await expect(async () => {
+        if (await this.getPanel().isVisible()) {
+          return;
+        }
+        if (await this.getTermsDialog().isVisible()) {
+          await this.getTermsDialog().getByRole('checkbox').check();
+          await this.getTermsAgreeButton().click();
+          await this.getTermsDialog().waitFor({ state: 'hidden', timeout: 3000 });
+        }
+        await this.getOpenButton().click();
+        await expect(this.getPanel()).toBeVisible({ timeout: 3000 });
+      }).toPass({ timeout: 30000 });
     }
   }
   // endregion

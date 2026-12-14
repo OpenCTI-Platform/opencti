@@ -1,7 +1,18 @@
 import { ATTR_DB_NAMESPACE, SEMATTRS_DB_NAME } from '@opentelemetry/semantic-conventions';
 import type { AuthContext, AuthUser } from '../../types/user';
 import type { BasicWorkflowStatus, StoreObject, StoreRelation } from '../../types/store';
-import type { ActivityStreamEvent, BaseEvent, Change, CreateEventOpts, EventOpts, SseEvent, StreamDataEvent, StreamNotifEvent, UpdateEventOpts } from '../../types/event';
+import type {
+  ActivityStreamEvent,
+  BaseEvent,
+  Change,
+  CreateEventOpts,
+  EventOpts,
+  MergeEvent,
+  SseEvent,
+  StreamDataEvent,
+  StreamNotifEvent,
+  UpdateEventOpts,
+} from '../../types/event';
 import { isStixExportableInStreamData } from '../../schema/stixCoreObject';
 import { generateCreateMessage, generateDeleteMessage, generateRestoreMessage } from '../data-changes';
 import {
@@ -69,6 +80,9 @@ const pushToStream = async <T extends BaseEvent> (context: AuthContext, user: Au
 };
 
 export const publishStixToStream = async (context: AuthContext, user: AuthUser, event: StreamDataEvent) => {
+  await pushToStream(context, user, event);
+};
+export const publishMergeEventToStream = async (context: AuthContext, user: AuthUser, event: MergeEvent) => {
   await pushToStream(context, user, event);
 };
 

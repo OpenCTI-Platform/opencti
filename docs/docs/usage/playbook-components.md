@@ -258,6 +258,36 @@ As the main element is always preserved, subsequent components that update your 
 - ***Out***: The bundle now contains only the main entity and the entities that matched the filter. The playbook continues down this route.
 - ***Unmatched***: No entity in the bundle matched the filter conditions. The original bundle passes through unchanged. The playbook continues down this route.
 
+### Run XTM One flow
+
+This component sends the whole STIX 2.1 bundle to an XTM One flow in a single call, and the playbook continues with the bundle the flow returns. One flow run handles every entity in the bundle, for example a batch of indicators to re-check before decay revokes them.
+
+Configure:
+
+- **XTM One flow**: the flow to run. Only active flows whose entry point is a "Connected platform" trigger, and that the selected user may run, are listed.
+- **Run as**: the user the flow runs as in XTM One. For security reasons, the selection is limited to yourself (the user editing the playbook) and service accounts.
+- **Instructions** (optional): text sent to the flow with the bundle.
+
+***Component details***
+
+- ***The playbook does not wait for the flow***
+
+The step starts the flow run and the execution pauses there. When the run ends, XTM One sends its result back to OpenCTI and the playbook resumes, even if the flow ran for hours. Until then, the execution trace shows the step as waiting, with the XTM One run id.
+
+- ***XTM One must be able to reach OpenCTI***
+
+XTM One sends the result to the address it has OpenCTI registered with: the internal URL captured when OpenCTI was registered in XTM One, otherwise the platform base URL (`app:base_url`). If XTM One cannot reach it, or gives up sending the result, OpenCTI asks XTM One for the run's status every 15 minutes and resumes the playbook once the run has ended. After 7 days without an end, the step gives up and the bundle continues on the ***Unmodified*** route.
+
+- ***A stopped playbook is not resumed***
+
+If the playbook is stopped while the flow runs, the flow's result is dropped when it arrives.
+
+***Routes:***
+- ***Out***: The flow returned a STIX bundle. The playbook continues with the flow's objects.
+- ***Unmodified***: The run could not start, failed, was cancelled, or returned no STIX bundle. The bundle sent to the flow continues unchanged, and the execution trace shows the step as failed with the reason given by XTM One.
+
+!!! warning "This component requires access to the XTM One platform and will consume usage of your XTM One quota."
+
 ## Share and access components
 
 These components manage the access permissions and allow you to share the bundle with organizations.

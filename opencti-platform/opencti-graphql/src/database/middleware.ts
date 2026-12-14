@@ -383,6 +383,20 @@ export const canRequestAccess = async (context: AuthContext, user: AuthUser, ele
   }
   return elementsThatRequiresAccess;
 };
+
+// The user can't see the existing entities they would create: refused, with "request access" when it's enabled.
+export const throwRestrictedEntityExists = async (context: AuthContext, user: AuthUser, existingEntities: BasicStoreCommon[]): Promise<never> => {
+  const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
+  const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
+  const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
+  if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
+    const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
+    if (entitiesThatRequiresAccess.length > 0) {
+      throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
+    }
+  }
+  throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
+};
 // end region request access
 
 // region Loader common
@@ -725,6 +739,7 @@ export const stixLoadById = async (
 
 const convertStoreToStixWithResolvedFiles = async (
   context: AuthContext,
+  user: AuthUser,
   instance: StoreCommon,
   version = Version.Stix_2_1,
 ): Promise<S.StixObject | S2.StixObject> => {
@@ -741,6 +756,7 @@ const convertStoreToStixWithResolvedFiles = async (
   }
   const resolvedInstanceInStix = await resolveEmbeddedImagesInDescriptionFieldsForExport(
     context,
+    user,
     instanceInStix,
     {
       entityType: instance.entity_type,
@@ -777,7 +793,7 @@ export const stixLoadByIds = async (
   if (resolveStixFiles) {
     const fileResolvedInstancesPromise = ids.map((id) => loadedInstancesMap.get(id))
       .filter((i) => isNotEmptyField(i))
-      .map((e) => (convertStoreToStixWithResolvedFiles(context, e as BasicStoreCommon, version)));
+      .map((e) => (convertStoreToStixWithResolvedFiles(context, user, e as BasicStoreCommon, version)));
     return BluePromise.all(fileResolvedInstancesPromise);
   }
   return ids.map((id) => loadedInstancesMap.get(id))
@@ -2194,9 +2210,9 @@ const mergeEntitiesRaw = async (
   sourceEntities: BasicStoreObject[],
   targetDependencies: MergeEntitiesDependency,
   sourcesDependencies: MergeEntitiesDependency,
-  opts: { chosenFields?: Record<string, any> } = {},
+  opts: { chosenFields?: Record<string, any>; allowCoreRelationships?: boolean } = {},
 ): Promise<void> => {
-  const { chosenFields = {} } = opts;
+  const { chosenFields = {}, allowCoreRelationships = false } = opts;
   // 01 Check if everything is fully resolved.
   const elements = [targetEntity, ...sourceEntities];
   logApp.info(`[OPENCTI] Merging ${sourceEntities.map((i) => i.internal_id).join(',')} in ${targetEntity.internal_id}`);
@@ -2224,7 +2240,8 @@ const mergeEntitiesRaw = async (
     throw FunctionalError('Cannot merge entities of different types', { dest: targetType, source: sourceTypes });
   }
   // Check supported entities
-  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type)) {
+  const isMergeableRelationship = allowCoreRelationships && isStixCoreRelationship(targetEntity.entity_type);
+  if (!isStixCoreObject(targetEntity.entity_type) && !MERGEABLE_META_OBJECT_TYPES.includes(targetEntity.entity_type) && !isMergeableRelationship) {
     throw FunctionalError('Unsupported entity type for merging', { type: targetType });
   }
   // For vocabularies, extra elastic query is required
@@ -2507,6 +2524,19 @@ const mergeEntitiesRaw = async (
     await elUpdateElement(context, user, updateAsInstance);
     logApp.info(`[OPENCTI] Merging attributes success for ${targetEntity.internal_id}`, { update: updateAsInstance });
   }
+};
+// Combines identical relations into one, as the merge does for entities: the refs, ids and attributes of the duplicates
+// move to the survivor, then the duplicates are deleted. Silent: used by the change of type (opencti#3571).
+export const mergeRelationsRaw = async (context: AuthContext, user: AuthUser, survivorId: string, duplicateIds: string[]) => {
+  const survivor = await storeLoadByIdWithRefs<StoreObject>(context, SYSTEM_USER, survivorId);
+  if (!survivor) {
+    throw FunctionalError('Cannot find the relation to keep', { survivorId });
+  }
+  const duplicates = await storeLoadByIdsWithRefs(context, SYSTEM_USER, duplicateIds);
+  const duplicatesDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, duplicates.map((d) => d.internal_id));
+  const survivorDependencies = await loadMergeEntitiesDependencies(context, SYSTEM_USER, [survivorId]);
+  const opts = { allowCoreRelationships: true };
+  await mergeEntitiesRaw(context, user, survivor as unknown as BasicStoreEntity, duplicates, survivorDependencies, duplicatesDependencies, opts);
 };
 type MergeEntityDependency = {
   _index: string;
@@ -4603,18 +4633,7 @@ const internalCreateEntityRaw = async (
       const entityIds = R.map((i) => i.standard_id, filteredEntities);
       // If nothing accessible for this user, throw ForbiddenAccess
       if (filteredEntities.length === 0) {
-        const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
-        const rfiSetting = await getEntitySettingFromCache(context, ENTITY_TYPE_CONTAINER_CASE_RFI) as BasicStoreEntityEntitySetting;
-        const isRequestAccessConfigured = isRequestAccessEnabled(settings, rfiSetting);
-        if (isRequestAccessConfigured === true && !getDraftContext(context, user)) {
-          const entitiesThatRequiresAccess = await canRequestAccess(context, user, existingEntities);
-          if (entitiesThatRequiresAccess.length > 0) {
-            throw AccessRequiredError('Restricted entity already exists, you can request access', { entityIds: entitiesThatRequiresAccess.map((value) => value.internal_id) });
-          }
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        } else {
-          throw UnsupportedError('Restricted entity already exists', { doc_code: 'RESTRICTED_ELEMENT' });
-        }
+        await throwRestrictedEntityExists(context, user, existingEntities);
       }
       // If inferred entity
       if (fromRule) {
