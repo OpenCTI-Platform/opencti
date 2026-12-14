@@ -702,6 +702,36 @@ export const redisAcquireWorkCompletionFlag = async (workId: string): Promise<bo
   const result = await getClientBase().set(`work_completion_counted:${workId}`, '1', 'EX', WORK_COMPLETION_FLAG_TTL, 'NX');
   return result === 'OK';
 };
+// One-time callback tokens (XTM One flow playbook step): SET NX lets exactly one
+// call use a token; the key lives as long as the token could still be valid.
+const xtmOneFlowCallbackKey = (tokenId: string) => `xtm_one_flow_callback_used:${tokenId}`;
+export const redisClaimXtmOneFlowCallback = async (tokenId: string, ttlSeconds: number): Promise<boolean> => {
+  const result = await getClientBase().set(xtmOneFlowCallbackKey(tokenId), '1', 'EX', Math.max(1, Math.ceil(ttlSeconds)), 'NX');
+  return result === 'OK';
+};
+// Flow runs a playbook step waits for, by token id: what the step resumes with
+// when the callback carries no bundle or never comes, and a schedule of when
+// to ask XTM One about each run.
+const XTM_ONE_FLOW_PENDING_SCHEDULE = 'xtm_one_flow_pending_schedule';
+const xtmOneFlowPendingKey = (tokenId: string) => `xtm_one_flow_pending:${tokenId}`;
+export const redisSetXtmOneFlowPending = async (tokenId: string, data: object, ttlSeconds: number, nextCheck: number) => {
+  await getClientBase().set(xtmOneFlowPendingKey(tokenId), JSON.stringify(data), 'EX', Math.max(1, Math.ceil(ttlSeconds)));
+  await getClientBase().zadd(XTM_ONE_FLOW_PENDING_SCHEDULE, nextCheck, tokenId);
+};
+export const redisGetXtmOneFlowPending = async <T>(tokenId: string): Promise<T | null> => {
+  const data = await getClientBase().get(xtmOneFlowPendingKey(tokenId));
+  return data ? JSON.parse(data) as T : null;
+};
+export const redisDueXtmOneFlowPending = async (now: number, limit: number): Promise<string[]> => {
+  return getClientBase().zrangebyscore(XTM_ONE_FLOW_PENDING_SCHEDULE, '-inf', now, 'LIMIT', 0, limit);
+};
+export const redisRescheduleXtmOneFlowPending = async (tokenId: string, nextCheck: number) => {
+  await getClientBase().zadd(XTM_ONE_FLOW_PENDING_SCHEDULE, nextCheck, tokenId);
+};
+export const redisDeleteXtmOneFlowPending = async (tokenId: string) => {
+  await getClientBase().zrem(XTM_ONE_FLOW_PENDING_SCHEDULE, tokenId);
+  await getClientBase().del(xtmOneFlowPendingKey(tokenId));
+};
 // endregion
 // region async calls tracking
 const ASYNC_CALL_TTL = 300;
@@ -740,11 +770,16 @@ export const getClusterInstances = async () => {
 // playbook handling
 const PLAYBOOK_EXECUTION_TTL = 90 * 24 * 60 * 60; // 90 days
 export const PLAYBOOK_EXECUTIONS_MAX_LENGTH = 20;
-export const redisPlaybookUpdate = async (envelop: ExecutionEnvelop) => {
+// With `unlessStep`, nothing is written once the execution has that step: a
+// waiting step never overwrites the step's end recorded before it.
+export const redisPlaybookUpdate = async (envelop: ExecutionEnvelop, unlessStep?: `step_${string}`) => {
   const clientBase = getClientBase();
   const id = `playbook_execution_${envelop.playbook_execution_id}`;
   const follow = await clientBase.get(id);
   const objectFollow = follow ? JSON.parse(follow) : {};
+  if (unlessStep && objectFollow[unlessStep]) {
+    return;
+  }
   const toUpdate = mergeDeepRightAll(objectFollow, envelop);
   await setKeyWithList(id, [`playbook_executions_${envelop.playbook_id}`], toUpdate, PLAYBOOK_EXECUTION_TTL, PLAYBOOK_EXECUTIONS_MAX_LENGTH); // 5 minutes
 };

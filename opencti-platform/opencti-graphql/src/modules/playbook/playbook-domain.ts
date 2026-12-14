@@ -191,7 +191,7 @@ export const findPlaybooksForEnrollmentByFilters = async (
   return matchPlaybooksToEntities(eligible, filteredEntities, isEntityMatchingFilterGroup);
 };
 
-// IDs of playbook components that delegate their work to an XTM One agent
+// IDs of playbook components that delegate their work to an XTM One agent or flow
 // and therefore only make sense to expose to playbook authors when an
 // XTM One token is configured. Same gating contract as the Ask Ariane
 // chatbot and the AI Insights drawers — listing them in the picker when
@@ -200,6 +200,7 @@ export const findPlaybooksForEnrollmentByFilters = async (
 const XTM_ONE_DEPENDENT_COMPONENT_IDS: ReadonlySet<string> = new Set([
   'PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT',
   'PLAYBOOK_AI_AGENT_SEND_COMPONENT',
+  'PLAYBOOK_XTM_ONE_FLOW_COMPONENT',
 ]);
 
 export const availableComponents = async (context: AuthContext) => {
