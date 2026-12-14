@@ -97,6 +97,32 @@ describe('markdown-embedded-images utility', () => {
     expect(parsed.dedupeKey).toHaveLength(64);
   });
 
+  it('should read the file markings carried by a data URI image', () => {
+    const payload = Buffer.from('img').toString('base64');
+    const parsed = parseDataUriImage(`data:image/png;marking=m-1;marking=m%2F2;base64,${payload}`);
+
+    expect(parsed.mimeType).toBe('image/png');
+    expect(parsed.fileMarkings).toEqual(['m-1', 'm/2']);
+    expect(parsed.bytes.toString()).toBe('img');
+  });
+
+  it('should return no file markings for a data URI image without marking parameter', () => {
+    const parsed = parseDataUriImage(`data:image/png;base64,${Buffer.from('img').toString('base64')}`);
+
+    expect(parsed.fileMarkings).toEqual([]);
+  });
+
+  it('should merge the file markings of the same image found several times', () => {
+    const payload = Buffer.from('img').toString('base64');
+    const markdown = `![a](data:image/png;marking=m-1;base64,${payload}) ![b](data:image/png;marking=m-2;base64,${payload})`;
+
+    const collected = collectDataUriImagesFromMarkdown(markdown);
+
+    expect(collected.images).toHaveLength(1);
+    expect(collected.images[0].fileMarkings.sort()).toEqual(['m-1', 'm-2']);
+    expect(collected.images[0].occurrences).toHaveLength(2);
+  });
+
   it('should reject invalid data URI image format', () => {
     expect(() => parseDataUriImage('not-a-data-uri')).toThrowError('Invalid data URI image format');
   });

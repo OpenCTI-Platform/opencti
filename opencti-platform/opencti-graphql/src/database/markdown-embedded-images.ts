@@ -33,6 +33,7 @@ export interface ParsedDataUriImage {
   bytes: Buffer;
   byteLength: number;
   dedupeKey: string;
+  fileMarkings: string[];
 }
 
 export interface DataUriParsingOptions {
@@ -48,6 +49,7 @@ export interface CollectedMarkdownDataUriImage {
   mimeType: string;
   bytes: Buffer;
   byteLength: number;
+  fileMarkings: string[];
   occurrences: EmbeddedMarkdownImageReference[];
 }
 
@@ -76,7 +78,28 @@ interface ParsedMarkdownDestination {
   urlEnd: number;
 }
 
-const DATA_URI_IMAGE_REGEX = /^data:([^;,\s]+)(;base64)?,([\s\S]*)$/i;
+// data:<mime>[;marking=<id>]*[;base64],<payload>
+// The marking parameters carry the markings of the file an image was read from, so that they are kept when the image is stored again.
+const DATA_URI_IMAGE_REGEX = /^data:([^;,\s]+)((?:;marking=[^;,\s]*)*)(;base64)?,([\s\S]*)$/i;
+const DATA_URI_MARKING_PARAM_PREFIX = ';marking=';
+
+export const buildDataUriImage = (mimeType: string, base64Data: string, fileMarkings: string[] = []): string => {
+  const markingParams = fileMarkings.map((marking) => `${DATA_URI_MARKING_PARAM_PREFIX}${encodeURIComponent(marking)}`).join('');
+  return `data:${mimeType}${markingParams};base64,${base64Data}`;
+};
+
+const parseDataUriMarkings = (markingParams: string): string[] => {
+  return markingParams
+    .split(DATA_URI_MARKING_PARAM_PREFIX)
+    .filter((encodedMarking) => encodedMarking.length > 0)
+    .map((encodedMarking) => {
+      try {
+        return decodeURIComponent(encodedMarking);
+      } catch {
+        return encodedMarking;
+      }
+    });
+};
 
 const normalizeMimeType = (mimeType: string) => mimeType.toLowerCase().trim();
 
@@ -358,8 +381,9 @@ export const parseDataUriImage = (
   }
 
   const mimeType = normalizeMimeType(match[1]);
-  const isBase64 = !!match[2];
-  const payload = match[3].trim();
+  const fileMarkings = parseDataUriMarkings(match[2]);
+  const isBase64 = !!match[3];
+  const payload = match[4].trim();
 
   const allowedMimeTypes = getAllowedMimeTypes(options.allowedMimeTypes);
   if (!allowedMimeTypes.has(mimeType)) {
@@ -396,6 +420,7 @@ export const parseDataUriImage = (
     bytes,
     byteLength: bytes.byteLength,
     dedupeKey: dedupeKeyFromBytes(bytes),
+    fileMarkings,
   };
 };
 
@@ -425,6 +450,7 @@ export const collectDataUriImagesFromMarkdown = (
     const existing = byDedupeKey.get(parsed.dedupeKey);
     if (existing) {
       existing.occurrences.push(reference);
+      existing.fileMarkings = Array.from(new Set([...existing.fileMarkings, ...parsed.fileMarkings]));
       continue;
     }
 
@@ -434,6 +460,7 @@ export const collectDataUriImagesFromMarkdown = (
       mimeType: parsed.mimeType,
       bytes: parsed.bytes,
       byteLength: parsed.byteLength,
+      fileMarkings: parsed.fileMarkings,
       occurrences: [reference],
     });
   }

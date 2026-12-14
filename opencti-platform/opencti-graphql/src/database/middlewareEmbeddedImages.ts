@@ -10,6 +10,7 @@ import { isFileRefusal } from './middlewareStixFiles';
 import {
   ALLOWED_EMBEDDED_IMAGE_MIME_TYPES,
   type CollectedMarkdownDataUriImage,
+  buildDataUriImage,
   collectDataUriImagesFromMarkdown,
   DEFAULT_MAX_EMBEDDED_IMAGE_SIZE_BYTES,
   DEFAULT_MAX_TOTAL_EMBEDDED_IMAGE_SIZE_BYTES,
@@ -280,7 +281,8 @@ export const rewriteEmbeddedDataUriImagesInDescriptions = async (
           fileUpload,
           {
             entity: options.entity,
-            file_markings: options.fileMarkings,
+            // The image keeps its own markings in addition to the ones of the entity
+            file_markings: Array.from(new Set([...options.fileMarkings, ...image.fileMarkings])),
             noTriggerImport: true,
             meta: { mimetype: image.mimeType },
           },
@@ -288,7 +290,9 @@ export const rewriteEmbeddedDataUriImagesInDescriptions = async (
         replacementUri = `embedded/${encodeEmbeddedStoragePathForMarkdownUrl(uploadedFile.name)}`;
         uploadedUriByDedupeKey.set(image.dedupeKey, replacementUri);
       }
-      replacementByDataUri.set(image.dataUri, replacementUri);
+      for (let j = 0; j < image.occurrences.length; j += 1) {
+        replacementByDataUri.set(image.occurrences[j].url, replacementUri);
+      }
     }
 
     totalDataUriSizeBytes += collected.totalSizeBytes;
@@ -369,6 +373,7 @@ const resolveEmbeddedImageDataUriForExport = async (
   fetchAttempts: number,
 ): Promise<string | null> => {
   let fileKey: string | undefined;
+  let fileMarkings: string[] = [];
 
   for (let attempt = 1; attempt <= fetchAttempts; attempt += 1) {
     let fetchError: unknown;
@@ -381,10 +386,12 @@ const resolveEmbeddedImageDataUriForExport = async (
           return null;
         }
         fileKey = readableFile.id;
+        fileMarkings = readableFile.metaData?.file_markings ?? [];
       }
       const base64Data = await getFileContent(fileKey, 'base64');
       if (base64Data) {
-        return `data:${mimeType};base64,${base64Data}`;
+        // The markings of the file travel with the image, so that they are kept when the image is stored again
+        return buildDataUriImage(mimeType, base64Data, fileMarkings);
       }
     } catch (error) {
       if (!fileKey && isFileRefusal(error)) {

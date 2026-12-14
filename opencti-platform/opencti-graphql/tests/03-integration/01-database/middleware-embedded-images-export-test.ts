@@ -7,8 +7,8 @@ import { resolveDraftUpdateFiles } from '../../../src/database/draft-engine';
 import { EditOperation } from '../../../src/generated/graphql';
 import { addDraftWorkspace, buildDraftValidationBundle, deleteDraftWorkspace } from '../../../src/modules/draftWorkspace/draftWorkspace-domain';
 import { updateAttribute } from '../../../src/database/middleware';
-import { uploadToStorage } from '../../../src/database/file-storage';
-import { resolveEmbeddedImagesInDescriptionFieldsForExport } from '../../../src/database/middlewareEmbeddedImages';
+import { loadFile, uploadToStorage } from '../../../src/database/file-storage';
+import { resolveEmbeddedImagesInDescriptionFieldsForExport, rewriteEmbeddedDataUriImagesInDescriptions } from '../../../src/database/middlewareEmbeddedImages';
 import { ENTITY_TYPE_IDENTITY_ORGANIZATION } from '../../../src/modules/organization/organization-types';
 import { MARKING_TLP_AMBER_STRICT } from '../../../src/schema/identifier';
 import { STIX_EXT_OCTI } from '../../../src/types/stix-2-1-extensions';
@@ -17,7 +17,7 @@ import type { BasicStoreEntity } from '../../../src/types/store';
 
 // 1x1 transparent png
 const PNG_BYTES = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
-const DATA_IMAGE_PREFIX = 'data:image/png;base64,';
+const DATA_IMAGE_PREFIX = 'data:image/png';
 const MARKED_IMAGE = 'marked.png';
 const UNMARKED_IMAGE = 'unmarked.png';
 const MARKED_ATTACHMENT = 'marked-attachment.png';
@@ -130,6 +130,33 @@ describe('Embedded images in export and draft validation bundle', () => {
     expect(bundledCity).toBeDefined();
     expect(countDataImages(bundledCity.description)).toBe(1);
     expect(bundledCity.description).toContain(`embedded/City/${cityInDraft.internal_id}/${MARKED_IMAGE}`);
+  });
+
+  it('should keep the markings of an inlined image when the image is stored again', async () => {
+    const markedPath = `embedded/City/${cityInDraft.internal_id}/${MARKED_IMAGE}`;
+    const originalFile = await loadFile(contextInDraft, ADMIN_USER, markedPath);
+    expect(originalFile?.metaData.file_markings).toHaveLength(1);
+
+    const exported = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      contextInDraft,
+      ADMIN_USER,
+      { description: `![stricter](${markedPath})` },
+      { entityType: cityInDraft.entity_type, entityId: cityInDraft.internal_id },
+    );
+    expect(countDataImages(exported.description)).toBe(1);
+    expect(exported.description).toContain('data:image/png;marking=');
+
+    // The entity has no marking: the stored image must keep the marking of its source file
+    const payload = { description: exported.description };
+    await rewriteEmbeddedDataUriImagesInDescriptions(contextInDraft, ADMIN_USER, payload, {
+      entityType: cityInDraft.entity_type,
+      entityId: cityInDraft.internal_id,
+      entity: cityInDraft,
+      fileMarkings: [],
+    });
+    expect(payload.description).toContain(`embedded/City/${cityInDraft.internal_id}/stricter.png`);
+    const storedFile = await loadFile(contextInDraft, ADMIN_USER, `embedded/City/${cityInDraft.internal_id}/stricter.png`);
+    expect(storedFile?.metaData.file_markings).toEqual(originalFile?.metaData.file_markings);
   });
 
   const findBundledAttachmentNames = async (user: AuthUser) => {

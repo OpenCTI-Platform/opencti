@@ -116,6 +116,71 @@ describe('middlewareEmbeddedImages markdown rewrite helpers', () => {
     });
   });
 
+  it('should keep the markings of the inlined image in addition to the markings of the entity', async () => {
+    vi.mocked(uploadToStorage).mockResolvedValue({
+      upload: { name: 'Report/r-1/image-a.png' },
+    } as any);
+    const payload: Record<string, unknown> = {
+      description: `![a](data:image/png;marking=file-m;marking=shared-m;base64,${Buffer.from('img-a').toString('base64')})`,
+    };
+
+    await rewriteEmbeddedDataUriImagesInDescriptions(
+      {} as any,
+      {} as any,
+      payload,
+      {
+        entityType: 'Report',
+        entityId: 'r-1',
+        entity: { internal_id: 'r-1', entity_type: 'Report' } as any,
+        fileMarkings: ['entity-m', 'shared-m'],
+      },
+    );
+
+    expect(payload.description).toBe('![a](embedded/Report/r-1/image-a.png)');
+    const uploadOptions = vi.mocked(uploadToStorage).mock.calls[0][4] as { file_markings: string[] };
+    expect([...uploadOptions.file_markings].sort()).toEqual(['entity-m', 'file-m', 'shared-m']);
+  });
+
+  it('should store an inlined image of the same content once with the markings of every occurrence', async () => {
+    vi.mocked(uploadToStorage).mockResolvedValue({
+      upload: { name: 'Report/r-1/image-a.png' },
+    } as any);
+    const base64 = Buffer.from('img-a').toString('base64');
+    const payload: Record<string, unknown> = {
+      description: `![a](data:image/png;marking=m-1;base64,${base64}) ![b](data:image/png;base64,${base64})`,
+    };
+
+    await rewriteEmbeddedDataUriImagesInDescriptions(
+      {} as any,
+      {} as any,
+      payload,
+      {
+        entityType: 'Report',
+        entityId: 'r-1',
+        entity: { internal_id: 'r-1', entity_type: 'Report' } as any,
+        fileMarkings: [],
+      },
+    );
+
+    expect(payload.description).toBe('![a](embedded/Report/r-1/image-a.png) ![b](embedded/Report/r-1/image-a.png)');
+    expect(uploadToStorage).toHaveBeenCalledTimes(1);
+    expect((vi.mocked(uploadToStorage).mock.calls[0][4] as { file_markings: string[] }).file_markings).toEqual(['m-1']);
+  });
+
+  it('should carry the markings of the file in the data URI of an inlined image on export', async () => {
+    vi.mocked(loadFile).mockResolvedValue({ id: 'embedded/Report/r1/own.png', metaData: { file_markings: ['file-m', 'other/m'] } } as any);
+    vi.mocked(getFileContent).mockResolvedValue('Zm9v' as any);
+
+    const rewritten = await resolveEmbeddedImagesInDescriptionFieldsForExport(
+      userContext,
+      user,
+      { description: '![x](embedded/Report/r1/own.png)' },
+      { entityType: 'Report', entityId: 'r1' },
+    );
+
+    expect(rewritten.description).toBe('![x](data:image/png;marking=file-m;marking=other%2Fm;base64,Zm9v)');
+  });
+
   it('should rewrite embedded markdown URL with encoded filename when uploaded name contains spaces and accents', async () => {
     vi.mocked(uploadToStorage).mockResolvedValue({
       upload: { name: 'Report/r-1/coucou ééé.png' },
