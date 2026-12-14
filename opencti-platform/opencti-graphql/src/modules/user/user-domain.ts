@@ -198,6 +198,7 @@ import { validateViewPreferences } from './user-viewPreferences';
 import { checkPasswordNotReused, computeNextPasswordHistory, consumePasswordChangeAttempt, isLocalUser, readPasswordHistoryCount } from './user-password-history';
 import { getPlatformCrypto } from '../../utils/platformCrypto';
 import { memoize } from '../../utils/memoize';
+import { ENTITY_TYPE_DATATABLE_VIEW } from '../dataTableView/dataTableView-types';
 
 const BEARER = 'Bearer ';
 const BASIC = 'Basic ';
@@ -1730,6 +1731,27 @@ export const deleteAllTriggerAndDigestByUser = async (userId: string) => {
     throw DatabaseError('[DELETE] Error deleting Trigger for user', { cause: err, user_id: userId });
   });
 };
+// The table views of a user are private: once the user is deleted, nobody can read or delete them. They are the views the user
+// created, not the ones shared with the user.
+export const deleteAllDataTableViewsCreatedByUser = async (userId: string) => {
+  return await elRawDeleteByQuery({
+    index: READ_INDEX_INTERNAL_OBJECTS,
+    refresh: true,
+    body: {
+      query: {
+        bool: {
+          must: [
+            { term: { 'entity_type.keyword': { value: ENTITY_TYPE_DATATABLE_VIEW } } },
+            { term: { 'creator_id.keyword': { value: userId } } },
+          ],
+        },
+      },
+    },
+  }).catch((err) => {
+    throw DatabaseError('[DELETE] Error deleting table views for user', { cause: err, user_id: userId });
+  });
+};
+
 export const deleteAllNotificationByUser = async (userId: string) => {
   return await elRawDeleteByQuery({
     index: READ_INDEX_INTERNAL_OBJECTS,
@@ -1783,6 +1805,7 @@ export const userDelete = async (context: AuthContext, user: AuthUser, userId: s
   await deleteAllTriggerAndDigestByUser(userId);
   await deleteAllNotificationByUser(userId);
   await deleteAllWorkspaceForUser(context, user, userId);
+  await deleteAllDataTableViewsCreatedByUser(userId);
   await disablePublicSharingForDeletedUser(context, userId);
   await deleteAllIngestionDeduplicationRulesForUser(context, user, userId);
 

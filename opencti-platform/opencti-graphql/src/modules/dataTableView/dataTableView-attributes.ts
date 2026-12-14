@@ -140,8 +140,11 @@ export const getCustomFieldValue = (element: BasicStoreObject, name: string) => 
  * (a row the user cannot see is not returned), and an attribute the type of a row cannot display is ignored.
  * References are resolved by the GraphQL resolvers, as the fields of the API do.
  */
-export const findDataTableAttributeValues = async (context: AuthContext, user: AuthUser, ids: string[], names: string[]) => {
+export const findDataTableAttributeValues = async (context: AuthContext, user: AuthUser, requestedIds: string[], requestedNames: string[]) => {
   enforceEnableFeatureFlag(DATATABLE_COLUMNS_FEATURE_FLAG);
+  // The same row or attribute asked twice is answered once: the limits are on what is loaded, not on what is repeated.
+  const ids = [...new Set(requestedIds)];
+  const names = [...new Set(requestedNames)];
   if (ids.length > MAX_ROWS) {
     throw ValidationError('Too many rows', 'ids', { max: MAX_ROWS });
   }
