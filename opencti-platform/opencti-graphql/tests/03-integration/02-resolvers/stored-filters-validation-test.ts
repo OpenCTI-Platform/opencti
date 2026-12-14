@@ -9,7 +9,7 @@ import { PLAYBOOK_INTERNAL_DATA_CRON } from '../../../src/modules/playbook/playb
 import { toB64 } from '../../../src/utils/base64';
 import pjson from '../../../package.json';
 import { createHasCoveredRelTask } from '../../../src/modules/securityCoverage/securityCoverageResult/securityCoverageResult-domain';
-import { importDashboard } from '../../../src/modules/workspace/workspace-import';
+import { importDashboard, workspaceImportConfiguration, workspaceImportWidgetConfiguration } from '../../../src/modules/workspace/workspace-import';
 import { addWorkspace } from '../../../src/modules/workspace/workspace-domain';
 import { playbookDuplicate } from '../../../src/modules/playbook/playbook-domain';
 import { ENTITY_TYPE_PLAYBOOK } from '../../../src/modules/playbook/playbook-types';
@@ -24,7 +24,7 @@ import { getMassWorkflowTransitions } from '../../../src/modules/workflow/domain
 import { duplicateWorkspace, workspaceEditField } from '../../../src/modules/workspace/workspace-domain';
 import { addPublicDashboard } from '../../../src/modules/publicDashboard/publicDashboard-domain';
 import { addSavedFilter, deleteSavedFilter } from '../../../src/modules/savedFilter/savedFilter-domain';
-import { playbookEdit } from '../../../src/modules/playbook/playbook-domain';
+import { playbookAddNode, playbookEdit, playbookImport } from '../../../src/modules/playbook/playbook-domain';
 import taskResolvers from '../../../src/resolvers/backgroundTask';
 
 // Stored filters (retention rules, feeds, collections, background tasks...) are executed later by the server.
@@ -354,6 +354,20 @@ describe('Stored filters validation', () => {
       expect(result).toMatchObject({ status: 'failed', code: 'invalid' });
       expect(JSON.stringify(result)).toContain(NOT_FILTERABLE_MESSAGE);
     });
+    it('checks the capabilities of the importing user on a dashboard file', async () => {
+      const upload = jsonUpload({ openCTI_version: pjson.version, type: 'dashboard', configuration: { name: 'user email import', manifest: manifestOf(userEmailFilters) } }, 'dashboard.json');
+      await expect(async () => workspaceImportConfiguration(testContext, WITHOUT_ACCESSES_USER, upload.promise as any)).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+    it('checks the capabilities of the importing user on a widget file', async () => {
+      const upload = jsonUpload({ openCTI_version: pjson.version, type: 'widget', configuration: toB64(widgetOf(userEmailFilters)) }, 'widget.json');
+      const input = { importType: 'widget', file: upload.promise, dashboardManifest: toB64({ widgets: {}, config: {} }) };
+      await expect(async () => workspaceImportWidgetConfiguration(testContext, WITHOUT_ACCESSES_USER, 'unknown-id', input as any)).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+    it('checks the capabilities of the importing user on a dashboard configuration import', async () => {
+      const result = await importDashboard(testContext, WITHOUT_ACCESSES_USER, { name: 'user email preset', manifest: manifestOf(userEmailFilters) }, { mode: ConfigImportMode.Overwrite });
+      expect(result).toMatchObject({ status: 'failed', code: 'invalid' });
+      expect(JSON.stringify(result)).toContain(RESTRICTED_MESSAGE);
+    });
   });
 
   describe('playbooks', () => {
@@ -434,6 +448,19 @@ describe('Stored filters validation', () => {
     it('checks the capabilities of the writing user when editing a definition', async () => {
       const input = [{ key: 'playbook_definition', value: [definitionWith(userEmailFilters)] }];
       await expect(async () => playbookEdit(testContext, WITHOUT_ACCESSES_USER, playbookId, input)).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+    it('checks the capabilities of the writing user when adding a node', async () => {
+      await expect(async () => playbookAddNode(testContext, WITHOUT_ACCESSES_USER, playbookId, nodeWith(userEmailFilters) as any)).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+    it('checks the capabilities of the importing user on a playbook file', async () => {
+      const content = { openCTI_version: pjson.version, type: 'playbook', configuration: { name: 'user email playbook import', description: '', playbook_definition: definitionWith(userEmailFilters) } };
+      const upload = createUploadFromBuffer(Buffer.from(JSON.stringify(content)), 'playbook.json', 'application/json');
+      await expect(async () => playbookImport(testContext, WITHOUT_ACCESSES_USER, upload.promise as any)).rejects.toThrow(RESTRICTED_MESSAGE);
+    });
+    it('checks the capabilities of the importing user on a playbook configuration import', async () => {
+      const result = await importConfigPresetPlaybook(testContext, WITHOUT_ACCESSES_USER, { name: 'user email playbook preset', playbook_definition: definitionWith(userEmailFilters) }, { mode: ConfigImportMode.Overwrite });
+      expect(result).toMatchObject({ status: 'failed', code: 'invalid' });
+      expect(JSON.stringify(result)).toContain(RESTRICTED_MESSAGE);
     });
     it('checks the capabilities of the writing user when duplicating a playbook', async () => {
       await updateAttribute(testContext, ADMIN_USER, playbookId, ENTITY_TYPE_PLAYBOOK, [{ key: 'playbook_definition', value: [definitionWith(userEmailFilters)] }]);

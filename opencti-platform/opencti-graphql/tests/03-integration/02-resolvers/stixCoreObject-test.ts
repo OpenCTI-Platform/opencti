@@ -1,8 +1,15 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import gql from 'graphql-tag';
 import Upload from 'graphql-upload/Upload.mjs';
-import { findUnknownStixCoreObjects, stixCoreObjectsDistribution, stixCoreObjectsDistributionByEntity, stixCoreObjectsMultiDistribution } from '../../../src/domain/stixCoreObject';
-import { stixCyberObservableDistribution } from '../../../src/domain/stixCyberObservable';
+import {
+  findUnknownStixCoreObjects,
+  stixCoreObjectsDistribution,
+  stixCoreObjectsDistributionByEntity,
+  stixCoreObjectsMultiDistribution,
+  stixCoreObjectsTimeSeriesByAuthor,
+} from '../../../src/domain/stixCoreObject';
+import { stixCyberObservableDistribution, stixCyberObservableDistributionByEntity, stixCyberObservablesTimeSeries } from '../../../src/domain/stixCyberObservable';
+import { stixDomainObjectsDistributionByEntity, stixDomainObjectsTimeSeriesByAuthor } from '../../../src/domain/stixDomainObject';
 import { distributionEntities } from '../../../src/database/middleware';
 import { ADMIN_USER, getUserIdByEmail, testContext, USER_CONNECTOR, USER_DISINFORMATION_ANALYST, USER_PARTICIPATE } from '../../utils/testQuery';
 import { queryAsAdmin, queryAsAdminWithError, queryAsAdminWithSuccess, queryAsUser, queryAsUserWithSuccess } from '../../utils/testQueryHelper';
@@ -1094,6 +1101,20 @@ describe('aggregation types restricted to STIX objects', () => {
       });
       return multi[0].data;
     }).rejects.toThrow('Incorrect types');
+  });
+
+  const timeArgs = { field: 'created_at', operation: 'count', interval: 'month', startDate: '2020-01-01T00:00:00.000Z', endDate: '2030-01-01T00:00:00.000Z' };
+  const entityArgs = { field: 'entity_type', operation: 'count', objectId: ['some-id'], relationship_type: ['related-to'] };
+  const AGGREGATIONS: [string, (types: string[]) => Promise<unknown>][] = [
+    ['stixDomainObjectsDistributionByEntity', async (types) => stixDomainObjectsDistributionByEntity(testContext, ADMIN_USER, { ...entityArgs, types })],
+    ['stixDomainObjectsTimeSeriesByAuthor', async (types) => stixDomainObjectsTimeSeriesByAuthor(testContext, ADMIN_USER, { ...timeArgs, authorId: 'some-id', types })],
+    ['stixCyberObservablesTimeSeries', async (types) => stixCyberObservablesTimeSeries(testContext, ADMIN_USER, { ...timeArgs, types })],
+    ['stixCyberObservableDistributionByEntity', async (types) => stixCyberObservableDistributionByEntity(testContext, ADMIN_USER, { ...entityArgs, types })],
+    ['stixCoreObjectsTimeSeriesByAuthor', async (types) => stixCoreObjectsTimeSeriesByAuthor(testContext, ADMIN_USER, { ...timeArgs, authorId: 'some-id', types })],
+    ['stixCoreObjectsDistributionByEntity', async (types) => stixCoreObjectsDistributionByEntity(testContext, ADMIN_USER, { ...entityArgs, types })],
+  ];
+  it.each(AGGREGATIONS)('%s rejects a list made only of non STIX types', async (_name, call) => {
+    await expect(async () => call([INTERNAL_TYPE])).rejects.toThrow('Incorrect types');
   });
 
   it('keeps the STIX types of a distribution', async () => {
