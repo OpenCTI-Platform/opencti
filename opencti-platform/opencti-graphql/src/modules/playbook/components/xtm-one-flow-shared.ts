@@ -18,7 +18,7 @@ import { issueXtmJwt } from '../../../domain/xtm-auth';
 import { getHttpClient, getResponseError } from '../../../utils/http-client';
 import { logApp, PLATFORM_VERSION } from '../../../config/conf';
 import type { StixBundle } from '../../../types/stix-2-1-common';
-import { addPlaybookAiAgentRunCount } from '../../../manager/telemetryManager';
+import { addPlaybookXtmOneFlowRunCount } from '../../../manager/telemetryManager';
 import type { AgentJwtUser } from './ai-agent-shared';
 
 /**
@@ -76,10 +76,7 @@ export const listXtmFlows = async (jwtUser: AgentJwtUser | null): Promise<XtmOne
     return (response.data?.flows ?? []) as XtmOneFlow[];
   } catch (e: unknown) {
     const httpErr = getResponseError(e);
-    logApp.warn('[PLAYBOOK XTM ONE FLOW] Failed to list the XTM One flows', {
-      status: httpErr?.status,
-      cause: (e as Error)?.message,
-    });
+    logApp.warn('[PLAYBOOK XTM ONE FLOW] Failed to list the XTM One flows', { status: httpErr?.status, cause: e });
     return [];
   }
 };
@@ -92,10 +89,24 @@ export const buildFlowIdOneOf = async (jwtUser: AgentJwtUser | null): Promise<Ar
     .sort((a, b) => (a.title.toLowerCase() > b.title.toLowerCase() ? 1 : -1));
 };
 
+export type XtmFlowStart = { runId: string; error?: undefined } | { runId?: undefined; error: string };
+
+// Why XTM One did not do what was asked, in words for the playbook trace.
+const xtmOneFailure = (e: unknown): { status?: number; error: string } => {
+  const httpErr = getResponseError(e);
+  const detail = httpErr?.data?.detail ?? httpErr?.data?.message;
+  if (httpErr?.status) {
+    const text = typeof detail === 'string' ? detail : JSON.stringify(detail ?? null);
+    return { status: httpErr.status, error: `XTM One answered HTTP ${httpErr.status}: ${text}` };
+  }
+  return { error: `XTM One could not be reached: ${(e as Error)?.message ?? String(e)}` };
+};
+
 /**
  * Start the flow on ``bundle`` without waiting: XTM One posts the run's end to
- * ``callback``. Returns the run id, or null when the run could not start
- * (network failure, refusal); errors are logged, never thrown.
+ * ``callback``. XTM One checks that ``jwtUser`` may run the flow from a
+ * platform and answers why not otherwise. Returns the run id, or why the run
+ * did not start; never throws.
  */
 export const startXtmFlow = async (
   flowId: string,
@@ -103,8 +114,8 @@ export const startXtmFlow = async (
   instructions: string | undefined,
   callback: XtmOneFlowCallback,
   jwtUser: AgentJwtUser,
-): Promise<string | null> => {
-  addPlaybookAiAgentRunCount();
+): Promise<XtmFlowStart> => {
+  addPlaybookXtmOneFlowRunCount();
   try {
     const httpClient = await xtmOneHttpClient(jwtUser);
     const response = await httpClient.post(
@@ -112,11 +123,32 @@ export const startXtmFlow = async (
       { document: bundle, instructions: instructions ?? '', wait: false, callback },
       { timeout: FLOW_START_TIMEOUT_MS },
     );
-    return (response.data?.run_id as string | undefined) ?? null;
+    const runId = response.data?.run_id as string | undefined;
+    return runId ? { runId } : { error: 'XTM One answered without a run id.' };
   } catch (e: unknown) {
-    const httpErr = getResponseError(e);
-    const detail = httpErr?.data?.detail ?? httpErr?.data?.message ?? (e as Error)?.message;
-    logApp.error('[PLAYBOOK XTM ONE FLOW] Flow call failed', { flowId, status: httpErr?.status, detail });
+    const failure = xtmOneFailure(e);
+    logApp.warn('[PLAYBOOK XTM ONE FLOW] Flow call failed', { flowId, status: failure.status, cause: e });
+    return { error: failure.error };
+  }
+};
+
+export interface XtmFlowRun {
+  // queued / running / waiting while active, then completed, failed or cancelled.
+  status: string;
+  output?: string | null;
+  error?: string | null;
+}
+
+export const XTM_FLOW_RUN_ENDED = ['completed', 'failed', 'cancelled'];
+
+/** Where a run stands, or null when XTM One cannot tell (logged). */
+export const getXtmFlowRun = async (runId: string, jwtUser: AgentJwtUser): Promise<XtmFlowRun | null> => {
+  try {
+    const httpClient = await xtmOneHttpClient(jwtUser);
+    const response = await httpClient.get(`/api/v1/platform/flows/runs/${encodeURIComponent(runId)}`, { timeout: 30000 });
+    return typeof response.data?.status === 'string' ? response.data as XtmFlowRun : null;
+  } catch (e: unknown) {
+    logApp.warn('[PLAYBOOK XTM ONE FLOW] Could not read the flow run', { runId, status: xtmOneFailure(e).status, cause: e });
     return null;
   }
 };

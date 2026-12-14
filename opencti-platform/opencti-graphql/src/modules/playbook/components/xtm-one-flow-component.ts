@@ -18,10 +18,9 @@ import type { JSONSchemaType } from 'ajv';
 import type { ExecutorParameters, PlaybookComponent } from '../playbook-types';
 import type { StixBundle } from '../../../types/stix-2-1-common';
 import { logApp } from '../../../config/conf';
-import { executionContext, SYSTEM_USER } from '../../../utils/access';
 import { isXtmOneConfigured, resolveAgentJwtUser, resolveRunAsUserId } from './ai-agent-shared';
-import { buildFlowIdOneOf, listXtmFlows, startXtmFlow } from './xtm-one-flow-shared';
-import { mintFlowCallbackToken, XTM_ONE_FLOW_CALLBACK_PATH, XTM_ONE_FLOW_ERROR_FIELD } from './xtm-one-flow-callback';
+import { buildFlowIdOneOf, startXtmFlow } from './xtm-one-flow-shared';
+import { claimFlowCallbackToken, mintFlowCallbackToken, resumeFlowStep, savePendingFlowRun, XTM_ONE_FLOW_CALLBACK_PATH, XTM_ONE_FLOW_ERROR_FIELD } from './xtm-one-flow-callback';
 
 interface XtmOneFlowConfiguration {
   flow_id: string;
@@ -59,20 +58,27 @@ const PLAYBOOK_XTM_ONE_FLOW_COMPONENT_SCHEMA: JSONSchemaType<XtmOneFlowConfigura
 };
 
 // Continue the execution at once on `unmodified` when the run cannot start.
-const giveUp = async (params: ExecutorParameters<XtmOneFlowConfiguration>, reason: string) => {
-  // Imported here: the playbook manager imports every component.
-  const { resumePlaybookStep } = await import('../../../manager/playbookManager/playbookManager');
-  await resumePlaybookStep(executionContext('playbook_xtm_one_flow'), SYSTEM_USER, {
-    execution_id: params.executionId,
-    event_id: params.eventId,
-    execution_start: new Date().toISOString(),
-    data_instance_id: params.dataInstanceId,
-    playbook_id: params.playbookId,
-    previous_step_id: params.previousPlaybookNodeId ?? params.playbookNode.id,
-    step_id: params.playbookNode.id,
-    previousBundle: params.bundle,
-    bundle: { ...params.bundle, [XTM_ONE_FLOW_ERROR_FIELD]: reason } as StixBundle,
-  });
+// With the token already sent, XTM One may have started the run after all
+// (the answer was lost): claiming the token first makes its callback refused,
+// so the execution never resumes twice; already claimed, the callback came
+// and resumed it.
+const giveUp = async (params: ExecutorParameters<XtmOneFlowConfiguration>, reason: string, tokenId?: string) => {
+  if (tokenId && !(await claimFlowCallbackToken(tokenId))) {
+    return;
+  }
+  await resumeFlowStep(
+    {
+      execution_id: params.executionId,
+      event_id: params.eventId,
+      execution_start: new Date().toISOString(),
+      data_instance_id: params.dataInstanceId,
+      playbook_id: params.playbookId,
+      previous_step_id: params.previousPlaybookNodeId ?? params.playbookNode.id,
+      step_id: params.playbookNode.id,
+    },
+    params.bundle,
+    { ...params.bundle, [XTM_ONE_FLOW_ERROR_FIELD]: reason } as StixBundle,
+  );
 };
 
 export const PLAYBOOK_XTM_ONE_FLOW_COMPONENT: PlaybookComponent<XtmOneFlowConfiguration> = {
@@ -104,30 +110,22 @@ export const PLAYBOOK_XTM_ONE_FLOW_COMPONENT: PlaybookComponent<XtmOneFlowConfig
     if (!flow_id) {
       logApp.warn('[PLAYBOOK XTM ONE FLOW] No flow configured, returning bundle unmodified');
       await giveUp(params, 'No flow is configured.');
-      return;
+      return undefined;
     }
     if (!isXtmOneConfigured()) {
       logApp.warn('[PLAYBOOK XTM ONE FLOW] XTM One is not configured, returning bundle unmodified', { flowId: flow_id });
       await giveUp(params, 'XTM One is not configured.');
-      return;
+      return undefined;
     }
     const jwtUser = await resolveAgentJwtUser(resolveRunAsUserId(run_as));
     if (!jwtUser) {
       logApp.warn('[PLAYBOOK XTM ONE FLOW] No resolvable JWT identity for the flow call, returning bundle unmodified', { flowId: flow_id });
       await giveUp(params, 'No XTM One identity to run the flow as.');
-      return;
+      return undefined;
     }
-    // Defense in depth: the configured flow must still be one this
-    // identity may run from a platform. AJV `oneOf` only covers saves made
-    // through the schema resolver, and a flow can be deactivated, unshared
-    // or lose its platform trigger after the playbook was saved.
-    const flows = await listXtmFlows(jwtUser);
-    if (!flows.some((f) => f.id === flow_id)) {
-      logApp.warn('[PLAYBOOK XTM ONE FLOW] Configured flow is not callable by the run-as identity, returning bundle unmodified', { flowId: flow_id });
-      await giveUp(params, 'The flow cannot be run by this identity.');
-      return;
-    }
-    const token = await mintFlowCallbackToken({
+    // XTM One checks that this identity may run the flow from a platform
+    // (active, shared, with a platform trigger) and answers why not.
+    const context = {
       execution_id: params.executionId,
       event_id: params.eventId,
       playbook_id: params.playbookId,
@@ -135,11 +133,22 @@ export const PLAYBOOK_XTM_ONE_FLOW_COMPONENT: PlaybookComponent<XtmOneFlowConfig
       previous_step_id: params.previousPlaybookNodeId ?? playbookNode.id,
       data_instance_id: params.dataInstanceId,
       execution_start: new Date().toISOString(),
-    });
-    const runId = await startXtmFlow(flow_id, bundle, prompt ?? undefined, { path: XTM_ONE_FLOW_CALLBACK_PATH, token }, jwtUser);
-    if (!runId) {
-      await giveUp(params, 'XTM One did not start the flow run.');
+    };
+    const { token, tokenId } = await mintFlowCallbackToken(context);
+    const started = await startXtmFlow(flow_id, bundle, prompt ?? undefined, { path: XTM_ONE_FLOW_CALLBACK_PATH, token }, jwtUser);
+    if (started.error !== undefined) {
+      await giveUp(params, started.error, tokenId);
+      return undefined;
     }
+    await savePendingFlowRun(tokenId, {
+      context,
+      run_id: started.runId,
+      flow_id,
+      run_as_user_id: resolveRunAsUserId(run_as),
+      bundle,
+      started_at: Date.now(),
+    });
+    return { message: `XTM One flow run ${started.runId} started, waiting for its end` };
   },
   executor: async ({ bundle }) => {
     // Runs when XTM One posted the run's end (or the run could not start):
@@ -148,7 +157,7 @@ export const PLAYBOOK_XTM_ONE_FLOW_COMPONENT: PlaybookComponent<XtmOneFlowConfig
     if (reason !== undefined) {
       const { [XTM_ONE_FLOW_ERROR_FIELD]: _, ...given } = bundle as unknown as Record<string, unknown>;
       logApp.warn('[PLAYBOOK XTM ONE FLOW] The flow returned no bundle, returning bundle unmodified', { reason });
-      return { output_port: 'unmodified', bundle: given as unknown as StixBundle };
+      return { output_port: 'unmodified', bundle: given as unknown as StixBundle, error: String(reason) };
     }
     return { output_port: 'out', bundle };
   },

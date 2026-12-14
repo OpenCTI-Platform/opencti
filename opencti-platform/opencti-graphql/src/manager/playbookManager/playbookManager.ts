@@ -50,6 +50,7 @@ import { playbookExecutor } from './playbookExecutor';
 import type { BasicConnection, BasicStoreBase } from '../../types/store';
 import { InterruptibleTimer } from '../interruptible-timer';
 import { isModuleActivated } from '../../database/cluster-module';
+import { checkPendingXtmOneFlowRuns } from '../../modules/playbook/components/xtm-one-flow-callback';
 
 const PLAYBOOK_LIVE_KEY = conf.get('playbook_manager:lock_key');
 const PLAYBOOK_CRON_KEY = conf.get('playbook_manager:lock_cron_key');
@@ -424,6 +425,9 @@ const initPlaybookManager = () => {
       while (!shutdown) {
         lock.signal.throwIfAborted();
         await handlePlaybookCrons(context);
+        await checkPendingXtmOneFlowRuns().catch((e) => {
+          logApp.error('[OPENCTI-MODULE] Playbook manager XTM One flow runs check error', { cause: e, manager: 'PLAYBOOK_MANAGER' });
+        });
         await cronTimer.start(CRON_SCHEDULE_TIME);
       }
       logApp.info('[OPENCTI-MODULE] End of playbook manager processing (cron)');
@@ -477,14 +481,18 @@ export interface PlaybookStepResume {
   step_id: string;
   previousBundle: StixBundle | null;
   bundle: StixBundle;
+  // Resume only while the playbook runs: for a step that waits long enough for
+  // the playbook to be stopped meanwhile.
+  onlyIfRunning?: boolean;
 }
 
 // Continue an execution at the asynchronous step `step_id`: its component's
 // executor runs on what the outside party sent back, then the playbook goes on
-// from the port it picks. False when the playbook or the step no longer exists.
+// from the port it picks. False when the playbook or the step no longer exists,
+// or with `onlyIfRunning`, when the playbook is stopped.
 export const resumePlaybookStep = async (context: AuthContext, user: AuthUser, args: PlaybookStepResume) => {
   const playbook = await findById(context, user, args.playbook_id);
-  if (!playbook) {
+  if (!playbook || (args.onlyIfRunning && !playbook.playbook_running)) {
     return false;
   }
   const def = JSON.parse(playbook.playbook_definition) as ComponentDefinition;

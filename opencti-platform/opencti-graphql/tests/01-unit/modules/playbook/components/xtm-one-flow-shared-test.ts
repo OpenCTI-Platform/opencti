@@ -21,7 +21,7 @@ vi.mock('../../../../../src/config/conf', () => ({
 }));
 
 vi.mock('../../../../../src/manager/telemetryManager', () => ({
-  addPlaybookAiAgentRunCount: vi.fn(),
+  addPlaybookXtmOneFlowRunCount: vi.fn(),
 }));
 
 vi.mock('../../../../../src/modules/playbook/components/ai-agent-shared', () => ({}));
@@ -30,9 +30,10 @@ vi.mock('../../../../../src/modules/playbook/components/ai-agent-shared', () => 
 
 import nconf from 'nconf';
 import { issueXtmJwt } from '../../../../../src/domain/xtm-auth';
+import { logApp } from '../../../../../src/config/conf';
 import { getHttpClient } from '../../../../../src/utils/http-client';
-import { addPlaybookAiAgentRunCount } from '../../../../../src/manager/telemetryManager';
-import { buildFlowIdOneOf, listXtmFlows, startXtmFlow } from '../../../../../src/modules/playbook/components/xtm-one-flow-shared';
+import { addPlaybookXtmOneFlowRunCount } from '../../../../../src/manager/telemetryManager';
+import { buildFlowIdOneOf, getXtmFlowRun, listXtmFlows, startXtmFlow } from '../../../../../src/modules/playbook/components/xtm-one-flow-shared';
 import type { StixBundle } from '../../../../../src/types/stix-2-1-common';
 
 // ── Fixtures ────────────────────────────────────────────────────────────
@@ -93,10 +94,10 @@ describe('xtm-one-flow-shared', () => {
     it('starts the run without waiting, with the callback, and answers its id', async () => {
       client.post.mockResolvedValue({ data: { run_id: 'run-1', status: 'queued' } });
 
-      const runId = await startXtmFlow('flow/1', BUNDLE, undefined, CALLBACK, JWT_USER);
+      const started = await startXtmFlow('flow/1', BUNDLE, undefined, CALLBACK, JWT_USER);
 
-      expect(runId).toBe('run-1');
-      expect(addPlaybookAiAgentRunCount).toHaveBeenCalledTimes(1);
+      expect(started).toEqual({ runId: 'run-1' });
+      expect(addPlaybookXtmOneFlowRunCount).toHaveBeenCalledTimes(1);
       expect(client.post).toHaveBeenCalledWith(
         '/api/v1/platform/flows/flow%2F1/runs',
         { document: BUNDLE, instructions: '', wait: false, callback: CALLBACK },
@@ -104,16 +105,45 @@ describe('xtm-one-flow-shared', () => {
       );
     });
 
-    it('answers null when XTM One refuses the run', async () => {
-      client.post.mockRejectedValue({ response: { status: 422, data: { detail: 'no platform trigger' } } });
+    it('answers why when XTM One refuses the run, and logs a warning with the error', async () => {
+      const refusal = { response: { status: 422, data: { detail: 'no platform trigger' } } };
+      client.post.mockRejectedValue(refusal);
 
-      expect(await startXtmFlow('flow-1', BUNDLE, 'Re-check.', CALLBACK, JWT_USER)).toBeNull();
+      expect(await startXtmFlow('flow-1', BUNDLE, 'Re-check.', CALLBACK, JWT_USER))
+        .toEqual({ error: 'XTM One answered HTTP 422: no platform trigger' });
+      expect(logApp.warn).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ status: 422, cause: refusal }));
+      expect(logApp.error).not.toHaveBeenCalled();
     });
 
-    it('answers null when XTM One answers no run id', async () => {
+    it('answers why when XTM One cannot be reached', async () => {
+      client.post.mockRejectedValue(new Error('socket hang up'));
+
+      expect(await startXtmFlow('flow-1', BUNDLE, 'Re-check.', CALLBACK, JWT_USER))
+        .toEqual({ error: 'XTM One could not be reached: socket hang up' });
+    });
+
+    it('answers why when XTM One answers no run id', async () => {
       client.post.mockResolvedValue({ data: {} });
 
-      expect(await startXtmFlow('flow-1', BUNDLE, 'Re-check.', CALLBACK, JWT_USER)).toBeNull();
+      expect(await startXtmFlow('flow-1', BUNDLE, 'Re-check.', CALLBACK, JWT_USER)).toEqual({ error: expect.any(String) });
+    });
+  });
+
+  describe('getXtmFlowRun', () => {
+    it('reads the run as the identity', async () => {
+      client.get.mockResolvedValue({ data: { run_id: 'run/1', status: 'failed', output: null, error: 'node failed' } });
+
+      expect(await getXtmFlowRun('run/1', JWT_USER)).toMatchObject({ status: 'failed', error: 'node failed' });
+      expect(client.get).toHaveBeenCalledWith('/api/v1/platform/flows/runs/run%2F1', expect.any(Object));
+    });
+
+    it.each([
+      ['XTM One cannot be reached', () => client.get.mockRejectedValue({ response: { status: 503 } })],
+      ['XTM One answers no status', () => client.get.mockResolvedValue({ data: {} })],
+    ])('answers null when %s', async (_case, arrange) => {
+      arrange();
+
+      expect(await getXtmFlowRun('run-1', JWT_USER)).toBeNull();
     });
   });
 });

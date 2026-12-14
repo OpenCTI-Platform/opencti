@@ -228,6 +228,7 @@ export const TELEMETRY_GAUGE_AI_INSIGHT_REQUEST = 'aiInsightRequestCount';
 export const TELEMETRY_GAUGE_ASK_AI_QUERY = 'askAiQueryCount';
 export const TELEMETRY_GAUGE_XTM_AGENT_CALL = 'xtmAgentCallCount';
 export const TELEMETRY_GAUGE_PLAYBOOK_AI_AGENT_RUN = 'playbookAiAgentRunCount';
+export const TELEMETRY_GAUGE_PLAYBOOK_XTM_ONE_FLOW_RUN = 'playbookXtmOneFlowRunCount';
 // Product usage counters
 export const TELEMETRY_GAUGE_PLAYBOOK_EXECUTION = 'playbookExecutionCount';
 export const TELEMETRY_GAUGE_NOTIFICATION_SENT = 'notificationSentCount';
@@ -430,6 +431,11 @@ export const addXtmAgentCallCount = (channel: XtmAgentChannel) => {
 export const addPlaybookAiAgentRunCount = () => {
   redisSetTelemetryAdd(TELEMETRY_GAUGE_PLAYBOOK_AI_AGENT_RUN, 1)
     .catch((reason) => logApp.warn('Error adding playbook AI agent run count to telemetry', { reason }));
+};
+
+export const addPlaybookXtmOneFlowRunCount = () => {
+  redisSetTelemetryAdd(TELEMETRY_GAUGE_PLAYBOOK_XTM_ONE_FLOW_RUN, 1)
+    .catch((reason) => logApp.warn('Error adding playbook XTM One flow run count to telemetry', { reason }));
 };
 
 export const addPlaybookExecutionCount = () => {
@@ -962,6 +968,8 @@ export const fetchTelemetryData = async (manager: TelemetryMeterManager) => {
     manager.setXtmAgentCallItems(xtmAgentItems);
     const playbookAiAgentRunCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_PLAYBOOK_AI_AGENT_RUN);
     manager.setPlaybookAiAgentRunCount(playbookAiAgentRunCountInRedis);
+    const playbookXtmOneFlowRunCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_PLAYBOOK_XTM_ONE_FLOW_RUN);
+    manager.setPlaybookXtmOneFlowRunCount(playbookXtmOneFlowRunCountInRedis);
     const playbookExecutionCountInRedis = await redisGetTelemetry(TELEMETRY_GAUGE_PLAYBOOK_EXECUTION);
     manager.setPlaybookExecutionCount(playbookExecutionCountInRedis);
     const notificationSentItems: DimensionalGaugeItem[] = [];
