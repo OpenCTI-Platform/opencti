@@ -12,6 +12,7 @@ import {
   getRateProtectionMaxRequests,
   getRateProtectionTimeWindowMs,
   getRateProtectionUserAgentSkipPrefixes,
+  getXtmHubOriginWithPort,
   isDevMode,
   isScriptSnippetConfigured,
   isUnsecureHttpResourceAllowed,
@@ -193,6 +194,11 @@ const buildConnectSrc = () => {
   if (isUnsecureHttpResourceAllowed()) {
     connectSrc.push('http://*');
     connectSrc.push('ws://*');
+  }
+  // The front checks that XTM Hub is reachable. An XTM Hub on another port needs its own origin.
+  const xtmHubOrigin = getXtmHubOriginWithPort();
+  if (xtmHubOrigin && (xtmHubOrigin.startsWith('https:') || isUnsecureHttpResourceAllowed())) {
+    connectSrc.push(xtmHubOrigin);
   }
   return connectSrc;
 };

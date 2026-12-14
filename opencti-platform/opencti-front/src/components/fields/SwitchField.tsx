@@ -74,7 +74,9 @@ const SwitchField = ({
             name={name}
             // A caller-supplied `checked` wins over the Formik value: three sites drive the control from their own
             // state, and one of them (TriggerEditionOverview) keeps its value outside Formik.
-            checked={checked ?? value === true}
+            // Some Formik values hold the string form (the objectMarking default value is 'true' or 'false'), which
+            // formik-mui's fieldToSwitch read as checked too.
+            checked={checked ?? (value === true || value === 'true')}
             // formik-mui's fieldToSwitch supplied this; without it the 107
             // switches stayed live during submit.
             disabled={disabled ?? isSubmitting}

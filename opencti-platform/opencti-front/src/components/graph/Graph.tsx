@@ -36,6 +36,7 @@ import useGraphStartInvestigation from './utils/useGraphStartInvestigation';
 import { graphNodeTitle } from './utils/useGraphParser';
 import useReaderActed from './utils/useReaderActed';
 import useGranted, { KNOWLEDGE_KNFRONTENDEXPORT } from '../../utils/hooks/useGranted';
+import useKnowledgeLocked from './utils/useKnowledgeLocked';
 import {
   AccountTreeOutlined,
   DeselectOutlined,
@@ -84,6 +85,7 @@ const Graph = ({
   const pointer = useRef({ x: 0, y: 0 });
   const startInvestigation = useGraphStartInvestigation();
   const canExport = useGranted([KNOWLEDGE_KNFRONTENDEXPORT]);
+  const knowledgeLocked = useKnowledgeLocked();
 
   const {
     saveZoom,
@@ -771,7 +773,7 @@ const Graph = ({
     return link && linkShown(link) ? { kind: 'link', link } : null;
   }, [card, displayData, shownNodeIds]);
 
-  const canRelate = context !== 'analyses' && context !== 'correlation' && !readOnly;
+  const canRelate = context !== 'analyses' && context !== 'correlation' && !readOnly && !knowledgeLocked;
 
   // --- Context menu: what applies to the entity, group or relationship under the pointer, or to the
   // graph itself on the empty canvas, and to the selection while there is one. The hover card only previews.
@@ -1010,7 +1012,7 @@ const Graph = ({
               width={width}
               height={height}
               // Drawing a relationship between two entities creates it.
-              activated={!selectFree && !selectFreeRectangle && !readOnly}
+              activated={!selectFree && !selectFreeRectangle && !readOnly && !knowledgeLocked}
               graphDataNodes={(graphData?.nodes ?? []).filter(isNodeShown)}
               graph={graphRef2D}
               setSelectedNodes={(nodes) => {

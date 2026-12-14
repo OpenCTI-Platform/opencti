@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createPongWatchdog, createSubscriptionClient, getDataID, handleError, handleErrorInForm, MESSAGING$, PONG_TIMEOUT } from './environment';
+import type { RequestParameters } from 'relay-runtime';
+import { createPongWatchdog, createSubscriptionClient, environment, getDataID, handleError, handleErrorInForm, MESSAGING$, PONG_TIMEOUT } from './environment';
 
 describe('getDataID', () => {
   it('does not collide a Connector with a Synchronizer sharing the same id (sync twin connector)', () => {
@@ -152,5 +153,43 @@ describe('subscription client', () => {
     // The subscription is never failed, and the socket is opened again and again
     expect(error).not.toHaveBeenCalled();
     expect(sockets).toBeGreaterThan(2);
+  });
+});
+
+describe('GraphQL CSRF prevention header', () => {
+  const operation = {
+    id: null,
+    cacheID: 'EnvironmentTestMutation',
+    name: 'EnvironmentTestMutation',
+    operationKind: 'mutation',
+    text: 'mutation EnvironmentTestMutation($file: Upload) { uploadImport(file: $file) { id } }',
+    metadata: {},
+  } as RequestParameters;
+
+  // The fetch options of the request that Relay sends for the given variables
+  const sendRequest = async (variables: Record<string, unknown>) => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ data: { uploadImport: null } }), {
+      headers: { 'Content-Type': 'application/json' },
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    await environment.getNetwork().execute(operation, variables, {}).toPromise();
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    return calls[0][1];
+  };
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('sends x-apollo-operation-name on a JSON request', async () => {
+    const options = await sendRequest({ file: null });
+    expect(typeof options.body).toBe('string');
+    expect(options.headers).toMatchObject({ 'x-apollo-operation-name': 'EnvironmentTestMutation', 'Content-Type': 'application/json' });
+  });
+
+  it('sends x-apollo-operation-name on an upload', async () => {
+    const options = await sendRequest({ file: new File(['content'], 'upload.txt') });
+    expect(options.body).toBeInstanceOf(FormData);
+    expect(options.headers).toMatchObject({ 'x-apollo-operation-name': 'EnvironmentTestMutation' });
   });
 });

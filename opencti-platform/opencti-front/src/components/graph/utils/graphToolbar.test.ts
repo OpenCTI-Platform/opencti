@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planToolbarOverflow, shouldFoldCreationTools, TOOLBAR_ACTION_WIDTH, TOOLBAR_DIVIDER_WIDTH } from './graphToolbarOverflow';
+import { keepOpenPanelInPlace, planToolbarOverflow, shouldFoldCreationTools, TOOLBAR_ACTION_WIDTH, TOOLBAR_DIVIDER_WIDTH } from './graphToolbarOverflow';
 import { keepsKeyInField, nextToolbarIndex, toolbarControls } from './useToolbarRovingFocus';
 
 const candidates = [
@@ -57,6 +57,23 @@ describe('planToolbarOverflow', () => {
   });
 });
 
+describe('keepOpenPanelInPlace', () => {
+  it('plans the candidates as they are when no panel is open', () => {
+    expect(planToolbarOverflow(keepOpenPanelInPlace(candidates, null), room(2, 2))).toEqual(planToolbarOverflow(candidates, room(2, 2)));
+  });
+
+  it('keeps an action whose panel is open from the row first in the row', () => {
+    const shown = planToolbarOverflow(keepOpenPanelInPlace(candidates, { id: 'zoom-in', inRow: true }), room(1, 1));
+    expect([...shown]).toEqual(['zoom-in']);
+  });
+
+  it('keeps an action whose panel is open from "More actions" out of the row, whatever the room', () => {
+    const shown = planToolbarOverflow(keepOpenPanelInPlace(candidates, { id: 'fit', inRow: false }), Infinity);
+    expect(shown.has('fit')).toBe(false);
+    expect(shown.has('zoom-in')).toBe(true);
+  });
+});
+
 describe('shouldFoldCreationTools', () => {
   it('folds the creation tools only when the row cannot hold them, and unfolds them with an action to spare', () => {
     expect(shouldFoldCreationTools(400, 300, false)).toBe(false);
@@ -87,6 +104,15 @@ describe('toolbar roving focus', () => {
     const root = document.createElement('div');
     root.innerHTML = '<button>A</button><button disabled>B</button><span aria-hidden="true"><button>C</button></span><input aria-label="D" /><div role="button">E</div>';
     expect(toolbarControls(root).map((control) => control.textContent || control.getAttribute('aria-label'))).toEqual(['A', 'D', 'E']);
+  });
+
+  it('keeps the controls of a toolbar that a modal open elsewhere hides with the rest of the page', () => {
+    const page = document.createElement('div');
+    page.setAttribute('aria-hidden', 'true');
+    const root = document.createElement('div');
+    root.innerHTML = '<button>A</button><span hidden><button>B</button></span>';
+    page.appendChild(root);
+    expect(toolbarControls(root).map((control) => control.textContent)).toEqual(['A']);
   });
 
   it('leaves Home and End to a native select, the arrow keys moving on', () => {

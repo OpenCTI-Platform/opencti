@@ -369,10 +369,10 @@ describe('Decay chart data generation', () => {
       decayRule: indicator_fallback_applied_rule,
       scoreList: computedScoreList,
       decayHistory: [
-        { updated_at: moment().subtract('10', 'days').toDate(), score: 100 }, // score in time before decay reset
-        { updated_at: moment().subtract('8', 'days').toDate(), score: 80 }, // score in time before decay reset
-        { updated_at: moment().subtract('5', 'days').toDate(), score: 99 }, // reset at D-5
-        { updated_at: moment().subtract('4', 'days').toDate(), score: 70 }, // reaction after reset
+        {updated_at: moment().subtract('10', 'days').toDate(), score: 100}, // score in time before decay reset
+        {updated_at: moment().subtract('8', 'days').toDate(), score: 80}, // score in time before decay reset
+        {updated_at: moment().subtract('5', 'days').toDate(), score: 99}, // reset at D-5
+        {updated_at: moment().subtract('4', 'days').toDate(), score: 70}, // reaction after reset
       ],
     };
 
@@ -387,6 +387,37 @@ describe('Decay chart data generation', () => {
     expect(result[50].updated_at).toBe(orderedDataByDateAsc[50].updated_at);
     expect(result[100].updated_at).toBe(orderedDataByDateAsc[100].updated_at);
     expect(result[101].updated_at).toBe(orderedDataByDateAsc[101].updated_at);
+  });
+
+  it('should compute live score serie when every decay history point precedes the decay base score date', () => {
+    const tenDaysAgo = moment().subtract('10', 'days').toDate();
+    const eightDaysAgo = moment().subtract('8', 'days').toDate();
+    const decayBaseScoreDate = moment().subtract('2', 'days').toDate();
+    const computeChartInput: ComputeDecayChartInput = {
+      decayBaseScore: 60,
+      decayBaseScoreDate,
+      decayRule: indicator_fallback_applied_rule,
+      scoreList: computeScoreList(60),
+      decayHistory: [
+        {updated_at: tenDaysAgo, score: 100},
+        {updated_at: eightDaysAgo, score: 80},
+      ],
+    };
+
+    const result = computeChartDecayAlgoSerie(computeChartInput);
+    // 61 decay points (60 to 0) + 4 history points: 100 kept until -8d, then 80 kept until the base date
+    expect(result.length).toBe(61 + 4);
+    expect(result[0]).toEqual({updated_at: tenDaysAgo, score: 100});
+    expect(result[1]).toEqual({updated_at: eightDaysAgo, score: 100});
+    expect(result[2]).toEqual({updated_at: eightDaysAgo, score: 80});
+    expect(result[3]).toEqual({updated_at: decayBaseScoreDate, score: 80});
+    // The history meets the curve at the base date: the score steps down from 80 to 60, it does not slope
+    expect(result[4].score).toBe(60);
+    expect(result[4].updated_at.getTime()).toBe(decayBaseScoreDate.getTime());
+    // The points are in date order
+    for (let i = 1; i < result.length; i += 1) {
+      expect(result[i].updated_at.getTime()).toBeGreaterThanOrEqual(result[i - 1].updated_at.getTime());
+    }
   });
 });
 

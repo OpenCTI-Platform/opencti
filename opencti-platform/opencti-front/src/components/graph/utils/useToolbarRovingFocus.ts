@@ -2,11 +2,17 @@ import { type FocusEvent, type KeyboardEvent, type MutableRefObject, useEffect, 
 
 const CONTROL_SELECTOR = 'button, input, select, [role="button"], [role="combobox"]';
 
-/** The controls of a toolbar a reader can reach, in reading order: enabled and drawn. */
+/**
+ * The controls of a toolbar a reader can reach, in reading order: enabled and drawn.
+ * Only what hides them inside the toolbar counts: a modal open elsewhere (a toolbar panel) hides the whole page
+ * from assistive technologies for a while, and the toolbar would be left with no tab stop once it closes.
+ */
 export const toolbarControls = (root: HTMLElement): HTMLElement[] => Array.from(root.querySelectorAll<HTMLElement>(CONTROL_SELECTOR))
-  .filter((control) => !(control as HTMLButtonElement).disabled
-    && control.getAttribute('aria-hidden') !== 'true'
-    && !control.closest('[aria-hidden="true"], [hidden]'));
+  .filter((control) => {
+    if ((control as HTMLButtonElement).disabled) return false;
+    const hidden = control.closest('[aria-hidden="true"], [hidden]');
+    return !hidden || !root.contains(hidden);
+  });
 
 /** Where an arrow key, Home or End moves the focus from `index` among `count` controls, or `null`. */
 export const nextToolbarIndex = (key: string, index: number, count: number): number | null => {

@@ -5,6 +5,8 @@ import { generateInternalId, generateStandardId } from '../schema/identifier';
 import { ENTITY_TYPE_BACKGROUND_TASK, ENTITY_TYPE_USER } from '../schema/internalObject';
 import { now } from '../utils/format';
 import {
+  AUTOMATION_AUTMANAGE,
+  enforceEnableFeatureFlag,
   isBypassUser,
   isOnlyOrgaAdmin,
   isUserHasCapability,
@@ -12,6 +14,7 @@ import {
   KNOWLEDGE_KNUPDATE,
   MEMBER_ACCESS_RIGHT_ADMIN,
   SETTINGS_SET_ACCESSES,
+  SETTINGS_SETCUSTOMIZATION,
   SETTINGS_SETLABELS,
   SYSTEM_USER,
 } from '../utils/access';
@@ -36,6 +39,7 @@ import { validateEnrichmentInvestigation } from '../modules/workspace/investigat
 import { getBestBackgroundConnectorId } from '../database/rabbitmq';
 import { addUserBackgroundTaskCount } from '../manager/telemetryManager';
 import { COMMENT_MAX_LENGTH } from '../modules/workflow/types/workflow-types';
+import { CROSS_TYPE_MERGE_FEATURE_FLAG } from '../config/conf';
 
 export const TASK_TYPE_QUERY = 'QUERY';
 export const TASK_TYPE_RULE = 'RULE';
@@ -67,6 +71,8 @@ export const ACTION_TYPE_RULE_ELEMENT_RESCAN = 'RULE_ELEMENT_RESCAN';
 export const ACTION_TYPE_ENROLL_PLAYBOOK = 'ENROLL_PLAYBOOK';
 export const ACTION_TYPE_REMOVE_CUSTOM_FIELD_VALUES = 'REMOVE_CUSTOM_FIELD_VALUES';
 export const ACTION_TYPE_ADD_RELATED_COVERED_ENTITIES = 'ADD_RELATED_COVERED_ENTITIES';
+// Change of type of one entity in place (opencti#3571), run by the task manager itself
+export const ACTION_TYPE_CHANGE_TYPE = 'CHANGE_TYPE';
 // Internal routing types, never sent by clients: derived from a REPLACE on the workflow status field
 export const ACTION_TYPE_WORKFLOW_BYPASS = 'WORKFLOW_BYPASS';
 export const ACTION_TYPE_WORKFLOW_TRANSITION = 'WORKFLOW_TRANSITION';
@@ -233,11 +239,18 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       }
     }
     // 2.3. If merge action, the user should have the capability KNOWLEDGE_MERGE
-    const askForMergeAction = actions.filter((a) => a.type === ACTION_TYPE_MERGE).length > 0;
+    const askForMergeAction = actions.filter((a) => a.type === ACTION_TYPE_MERGE || a.type === ACTION_TYPE_CHANGE_TYPE).length > 0;
     if (askForMergeAction) {
       const isMergeActionAuthorized = isUserHasCapability(user, 'KNOWLEDGE_KNUPDATE_KNMERGE');
       if (!isMergeActionAuthorized) {
         throw ForbiddenAccess();
+      }
+    }
+    // 2.3.1 A change of type applies to one entity, alone in its task: its progress counts the relations of that entity
+    if (actions.some((a) => a.type === ACTION_TYPE_CHANGE_TYPE)) {
+      enforceEnableFeatureFlag(CROSS_TYPE_MERGE_FEATURE_FLAG);
+      if (taskType !== TASK_TYPE_LIST || ids?.length !== 1 || actions.length !== 1) {
+        throw FunctionalError('A change of type applies to a single entity, alone in its task');
       }
     }
     // 2.4. If enrichment is linked to an investigation, the user must be allowed to enrich and to edit the investigation
@@ -423,7 +436,8 @@ export const checkActionValidity = async (context, user, input, scope, taskType)
       }
     }
   } else if (scope === BackgroundTaskScope.Playbook) {
-    const isAuthorized = isUserHasCapability(user, Capabilities.SettingsSetaccesses);
+    // Same capability as the deletion of a single playbook
+    const isAuthorized = isUserHasCapability(user, AUTOMATION_AUTMANAGE);
     if (!isAuthorized) {
       throw ForbiddenAccess();
     }
@@ -483,14 +497,12 @@ export const createDefaultTask = async (context, user, input, taskType, taskExpe
     task_processed_number: 0, // Initial number of processed element
     task_expected_number: taskExpectedNumber, // Expected number of element processed
     errors: [], // To stock the errors
+    // The initiator and the holders of the scope authority are admin of the task, whatever its scope
+    restricted_members: [{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_ADMIN }],
+    authorized_authorities: authorizedAuthoritiesForTask(scope, taskType),
   };
-  if (scope) { // add rights for query tasks and list tasks
-    task = {
-      ...task,
-      scope,
-      restricted_members: authorizedMembersForTask(user, scope),
-      authorized_authorities: authorizedAuthoritiesForTask(scope),
-    };
+  if (scope) { // query tasks and list tasks
+    task = { ...task, scope };
   }
 
   if (scope === BackgroundTaskScope.User) {
@@ -499,7 +511,11 @@ export const createDefaultTask = async (context, user, input, taskType, taskExpe
   return task;
 };
 
-const authorizedAuthoritiesForTask = (scope) => {
+// Rule tasks have no scope: they are identified by their type and need the capability that (de)activates a rule
+const authorizedAuthoritiesForTask = (scope, taskType) => {
+  if (taskType === TASK_TYPE_RULE) {
+    return [SETTINGS_SETCUSTOMIZATION];
+  }
   switch (scope) {
     case 'SETTINGS':
       return [SETTINGS_SETLABELS];
@@ -516,22 +532,27 @@ const authorizedAuthoritiesForTask = (scope) => {
       return [Capabilities.InvestigationInupdateIndelete];
     case 'PUBLIC_DASHBOARD':
       return [Capabilities.ExploreExupdatePublish];
+    case 'PLAYBOOK':
+      return [AUTOMATION_AUTMANAGE];
     default:
       return [];
   }
 };
 
-const authorizedMembersForTask = (user, scope) => {
-  switch (scope) {
-    case 'SETTINGS':
-    case 'KNOWLEDGE':
-    case 'USER':
-    case 'DASHBOARD':
-    case 'INVESTIGATION':
-    case 'PUBLIC_DASHBOARD':
-      return [{ id: user.id, access_right: MEMBER_ACCESS_RIGHT_ADMIN }];
-    default:
-      return [];
+// A task can be read and deleted by its initiator, a bypass user, or a user holding the authority of its scope.
+// Checked explicitly, not through restricted_members, so that older tasks follow the same rule.
+export const isTaskAccessible = (user, task) => {
+  if (isBypassUser(user) || task.initiator_id === user.internal_id) {
+    return true;
+  }
+  return authorizedAuthoritiesForTask(task.scope, task.type).some((capability) => isUserHasCapability(user, capability));
+};
+
+// A change of type is requested with the changeType mutation, which checks the entity and the new type first: the
+// generic task mutations refuse it
+export const rejectChangeTypeAction = (input) => {
+  if ((input.actions ?? []).some((a) => a.type === ACTION_TYPE_CHANGE_TYPE)) {
+    throw FunctionalError('A change of type is requested with the changeType mutation');
   }
 };
 

@@ -4,6 +4,9 @@ import { renderHook } from '@testing-library/react';
 import { IntlProvider } from 'react-intl';
 import useGraphParser, { isRestrictedObject, ObjectToParse } from './useGraphParser';
 import type { GraphNode, GraphLink, OctiGraphPositions } from '../graph.types';
+import { UserContext } from '../../../utils/hooks/useAuth';
+import { createMockUserContext } from '../../../utils/tests/test-render';
+import { DateDisplay, DEFAULT_DATE_DISPLAY } from '../../../utils/dateDisplay';
 
 /**
  * Helper to build a minimal ObjectToParse for tests.
@@ -34,6 +37,33 @@ const constructRelationship = (overrides: Partial<ObjectToParse> = {}): ObjectTo
 });
 
 const emptyPositions: OctiGraphPositions = {};
+
+const renderParser = (dateDisplay: DateDisplay) => {
+  const wrapper = ({ children }: { children: React.ReactNode }) => React.createElement(
+    UserContext.Provider,
+    { value: { ...createMockUserContext(), dateDisplay } },
+    React.createElement(IntlProvider, { locale: 'en', messages: {}, onError: () => {} }, children),
+  );
+  return renderHook(() => useGraphParser(), { wrapper }).result.current;
+};
+
+describe('useGraphParser date display', () => {
+  // Midday, so that the day is the same in every time zone of the browser.
+  const report = constructEntity({ id: 'report-1', entity_type: 'Report', created: '2024-02-06T12:00:00.000Z' });
+  const relationship = constructRelationship({ id: 'rel-1', created: '2024-02-06T12:00:00.000Z' });
+
+  it('writes the dates of graph labels as ISO 8601 by default', () => {
+    const parser = renderParser(DEFAULT_DATE_DISPLAY);
+    expect(parser.buildNode(report, emptyPositions).name).toContain('2024-02-06');
+    expect(parser.buildLink(relationship).name).toContain('Created the 2024-02-06');
+  });
+
+  it('writes the dates of graph labels with the chosen date format', () => {
+    const parser = renderParser({ dateFormat: 'dmy_slash', timeFormat: 'auto' });
+    expect(parser.buildNode(report, emptyPositions).name).toContain('06/02/2024');
+    expect(parser.buildLink(relationship).name).toContain('Created the 06/02/2024');
+  });
+});
 
 describe('useGraphParser', () => {
   let parser: ReturnType<typeof useGraphParser>;

@@ -12,6 +12,7 @@ import conf, {
   ENABLED_METRICS,
   ENABLED_TRACING,
   GRAPHQL_ARMOR_DISABLED,
+  GRAPHQL_CSRF_PREVENTION_ENABLED,
   GRAPHQL_SECURE_BY_DEFAULT,
   logApp,
   PLAYGROUND_ENABLED,
@@ -28,6 +29,7 @@ import {
   isAuthenticationError,
   LTS_REQUIRED_ACTIVATION,
   muteError,
+  PasswordChangeRequired,
   RESOURCE_NOT_FOUND_ERROR,
   ResourceNotFoundError,
   WORK_NOT_ALIVE_ERROR,
@@ -216,6 +218,10 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
         }
         throw error;
       }
+      // The subscription fields resolve with `subscribe`, which the auth directive does not wrap
+      if (contextValue.password_change_required) {
+        return [PasswordChangeRequired()];
+      }
       let document;
       try {
         document = parse(payload.query, parseOptions);
@@ -227,7 +233,7 @@ export const createSubscriptionServerOptions = ({ schema, protection, context })
         return validationErrors;
       }
       try {
-        checkIntrospection(document, contextValue.user);
+        checkIntrospection(document, contextValue.password_change_required ? undefined : contextValue.user);
       } catch (error) {
         return [error];
       }
@@ -274,7 +280,7 @@ const createApolloServer = (schema = createSchema()) => {
     requestDidStart: () => {
       return {
         didResolveOperation: ({ contextValue, document }) => {
-          checkIntrospection(document, contextValue?.user);
+          checkIntrospection(document, contextValue?.password_change_required ? undefined : contextValue?.user);
         },
       };
     },
@@ -320,7 +326,11 @@ const createApolloServer = (schema = createSchema()) => {
     persistedQueries: false,
     validationRules: protection.validationRules,
     parseOptions: protection.parseOptions,
-    csrfPrevention: false, // CSRF is handled by helmet
+    // A browser sends a cross-site request without asking the server first (no CORS preflight) only when it is "simple",
+    // such as a multipart/form-data upload (GET is already refused before Apollo). Once enabled, such a request is rejected
+    // unless it carries the x-apollo-operation-name or apollo-require-preflight header, that a cross-site page cannot add
+    // without a preflight. Otherwise, only the session cookie SameSite attribute protects, and not when it is set to none.
+    csrfPrevention: GRAPHQL_CSRF_PREVENTION_ENABLED,
     tracing: DEV_MODE,
     plugins: apolloPlugins,
     logger: {

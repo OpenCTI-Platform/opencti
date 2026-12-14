@@ -2667,6 +2667,59 @@ describe('Workflow Domain', () => {
     expect(result?.initialState).toBe('draft'); // Draft version content
   });
 
+  it('should return a states array when the stored content has no states', async () => {
+    // The schema allows a definition without `states` (its states are then only referenced by initialState and transitions)
+    const draftVersion = { id: 'draft-1', content: JSON.stringify({ initialState: 'open', transitions: [] }), validation_errors: [] };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Test Workflow', draft_version: draftVersion, all_versions: [draftVersion] });
+
+    const result = await workflowResolvers.Query.workflowDefinition(null, { entityType: 'Incident', allowDraft: true }, mockContext);
+
+    expect(result?.states.map((state: { statusId: string }) => state.statusId)).toEqual(['open']);
+    expect(result?.initialState).toBe('open');
+  });
+
+  it('should list the states referenced only by initialState and transitions', async () => {
+    const content = {
+      initialState: 'open',
+      states: [{ statusId: 'open', onEnter: [] }],
+      transitions: [{ event: 'start', from: 'open', to: 'progress' }, { event: 'close', from: ['progress', '*'], to: 'closed' }],
+    };
+    const draftVersion = { id: 'draft-1', content: JSON.stringify(content), validation_errors: [] };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Test Workflow', draft_version: draftVersion, all_versions: [draftVersion] });
+
+    const result = await workflowResolvers.Query.workflowDefinition(null, { entityType: 'Incident', allowDraft: true }, mockContext);
+
+    expect(result?.states.map((state: { statusId: string }) => state.statusId)).toEqual(['open', 'progress', 'closed']);
+    expect(result?.states[0].onEnter).toEqual([]);
+  });
+
+  it('should not add a state for a transition endpoint that was omitted', async () => {
+    // A draft can be saved with validation errors, such as a transition missing `from` or `to`
+    const content = { initialState: 'open', transitions: [{ event: 'start', to: 'progress' }, { event: 'close', from: 'progress' }, { event: 'reopen', from: 'progress', to: '' }] };
+    const draftVersion = { id: 'draft-1', content: JSON.stringify(content), validation_errors: [] };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Test Workflow', draft_version: draftVersion, all_versions: [draftVersion] });
+
+    const result = await workflowResolvers.Query.workflowDefinition(null, { entityType: 'Incident', allowDraft: true }, mockContext);
+
+    expect(result?.states.map((state: { statusId: string }) => state.statusId)).toEqual(['open', 'progress']);
+  });
+
+  it('should default transitions and initialState when the stored content has none', async () => {
+    // A draft is saved even when it fails schema validation, e.g. without transitions or initialState
+    const draftVersion = { id: 'draft-1', content: JSON.stringify({}), validation_errors: [] };
+    (findByType as any).mockResolvedValue({ id: 'entity-setting-id', workflow_id: 'workflow-id' });
+    (storeLoadById as any).mockResolvedValue({ id: 'workflow-id', name: 'Test Workflow', draft_version: draftVersion, all_versions: [draftVersion] });
+
+    const result = await workflowResolvers.Query.workflowDefinition(null, { entityType: 'Incident', allowDraft: true }, mockContext);
+
+    expect(result?.transitions).toEqual([]);
+    expect(result?.initialState).toBe('*');
+    expect(result?.states).toEqual([]);
+  });
+
   it('should return null when no entity setting exists', async () => {
     (findByType as any).mockResolvedValue(null);
 

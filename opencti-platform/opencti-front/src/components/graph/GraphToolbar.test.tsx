@@ -1,7 +1,7 @@
 import React from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { screen, waitFor, within } from '@testing-library/react';
-import testRender from '../../utils/tests/test-render';
+import testRender, { createMockUserContext } from '../../utils/tests/test-render';
 import { GraphProvider } from './GraphContext';
 import { type GraphViewActions, GraphViewContext } from './GraphViewContext';
 import GraphToolbar from './GraphToolbar';
@@ -10,6 +10,10 @@ import GraphToolbarOptionsList from './components/GraphToolbarOptionsList';
 
 // The search field of the platform needs the assistant context; a plain field stands for it.
 vi.mock('../SearchInput', () => ({ default: () => <input aria-label="Search" /> }));
+// The panel adding entities to a container queries the platform: only whether it is offered matters here.
+vi.mock('../../private/components/common/containers/ContainerAddStixCoreObjectsInLine', () => ({
+  default: () => <button type="button" aria-label="Add entities" />,
+}));
 
 const viewActions = (): GraphViewActions => ({
   counters: [{ key: 'entities', label: '2 entities', action: 'Select the entities', onSelect: vi.fn() }],
@@ -27,6 +31,9 @@ const viewActions = (): GraphViewActions => ({
   ],
 });
 
+// A user who can change knowledge, outside a draft.
+const knowledgeEditor = createMockUserContext({ me: { id: 'user-1', capabilities: [{ name: 'KNOWLEDGE' }, { name: 'KNOWLEDGE_KNUPDATE' }] } });
+
 const renderToolbar = (view = viewActions(), context: 'correlation' | 'analyses' = 'correlation') => ({
   view,
   ...testRender(
@@ -35,6 +42,7 @@ const renderToolbar = (view = viewActions(), context: 'correlation' | 'analyses'
         <GraphToolbar />
       </GraphViewContext.Provider>
     </GraphProvider>,
+    { userContext: knowledgeEditor },
   ),
 });
 
@@ -69,6 +77,59 @@ describe('GraphToolbar', () => {
     const toolbar = screen.getByRole('toolbar', { name: 'Graph toolbar' });
     expect(within(toolbar).queryByRole('textbox', { name: 'Search' })).toBeNull();
     expect(within(toolbar).queryByRole('group', { name: 'Creation and removal' })).toBeNull();
+  });
+
+  const draft = (currentUserAccessRight: string) => ({ id: 'draft-1', name: 'Draft', draft_status: 'open', processingCount: 0, currentUserAccessRight });
+  it.each([
+    ['hides', 'outside a draft without Create / Update knowledge', ['KNOWLEDGE'], [], null, false],
+    ['keeps', 'outside a draft with Create / Update knowledge', ['KNOWLEDGE', 'KNOWLEDGE_KNUPDATE'], [], null, true],
+    ['hides', 'in a draft without Create / Update knowledge', ['KNOWLEDGE'], [], draft('admin'), false],
+    ['keeps', 'in a draft with Create / Update knowledge in draft', ['KNOWLEDGE'], ['KNOWLEDGE_KNUPDATE'], draft('admin'), true],
+    ['hides', 'in a draft the user can only view, even with Create / Update knowledge', ['KNOWLEDGE', 'KNOWLEDGE_KNUPDATE'], [], draft('view'), false],
+  ])('%s the creation and removal tools %s', (_, __, capabilities, capabilitiesInDraft, draftContext, shown) => {
+    testRender(
+      <GraphProvider objects={[]} context="correlation">
+        <GraphViewContext.Provider value={viewActions()}>
+          <GraphToolbar />
+        </GraphViewContext.Provider>
+      </GraphProvider>,
+      { userContext: createMockUserContext({ me: {
+        id: 'user-1',
+        capabilities: capabilities.map((name) => ({ name })),
+        capabilitiesInDraft: capabilitiesInDraft.map((name) => ({ name })),
+        draftContext,
+      } }) },
+    );
+    const toolbar = screen.getByRole('toolbar', { name: 'Graph toolbar' });
+    expect(!!within(toolbar).queryByRole('group', { name: 'Creation and removal' })).toBe(shown);
+  });
+
+  it.each([
+    ['offers', false, true],
+    ['hides', true, false],
+  ])('%s "Add entities" on a container graph the user can change knowledge in, read-only: %s', (_, readOnly, shown) => {
+    testRender(
+      <GraphProvider objects={[]} context="correlation" readOnly={readOnly}>
+        <GraphViewContext.Provider value={viewActions()}>
+          <GraphToolbar entity={{ id: 'report-1', entity_type: 'Report' }} />
+        </GraphViewContext.Provider>
+      </GraphProvider>,
+      { userContext: knowledgeEditor },
+    );
+    expect(!!screen.queryByRole('button', { name: 'Add entities' })).toBe(shown);
+  });
+
+  it('keeps the workspace tools of an investigation for a user without Create / Update knowledge', () => {
+    testRender(
+      <GraphProvider objects={[]} context="investigation">
+        <GraphViewContext.Provider value={viewActions()}>
+          <GraphToolbar />
+        </GraphViewContext.Provider>
+      </GraphProvider>,
+      { userContext: createMockUserContext({ me: { id: 'user-1', capabilities: [{ name: 'KNOWLEDGE' }, { name: 'INVESTIGATION_INUPDATE' }] } }) },
+    );
+    const creation = within(screen.getByRole('toolbar', { name: 'Graph toolbar' })).getByRole('group', { name: 'Creation and removal' });
+    expect(within(creation).getByRole('button', { name: 'Expand the selected entities' })).toBeInTheDocument();
   });
 
   it('offers the high-resolution export only to a user allowed to export', () => {

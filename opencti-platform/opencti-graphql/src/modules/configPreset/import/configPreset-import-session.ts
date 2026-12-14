@@ -50,6 +50,9 @@ export interface ConfigPresetImportSession {
   // One ISO string set by START
   started_at: string | null;
   total: number;
+  // The number of items of each type, in the order of the import, set by START: the progress of the current type.
+  // Absent in a session stored before they were kept.
+  type_totals?: ConfigPresetImportTypeTotal[] | null;
   results: ConfigPresetImportItemResult[];
   outcome: ConfigPresetImportOutcome | null;
   counts: ConfigPresetImportCounts | null;
@@ -58,6 +61,18 @@ export interface ConfigPresetImportSession {
   // as the import answers once it is applying and the error never reaches it. Cleared by the next start or upload.
   abort_error?: ConfigPresetImportAbortError | null;
 }
+
+export interface ConfigPresetImportTypeTotal {
+  type: string;
+  total: number;
+}
+
+// The number of items of each type, in the order the import meets them
+export const countConfigPresetImportItemsByType = (items: { type: string }[]): ConfigPresetImportTypeTotal[] => {
+  const totals = new Map<string, number>();
+  items.forEach(({ type }) => totals.set(type, (totals.get(type) ?? 0) + 1));
+  return [...totals.entries()].map(([type, total]) => ({ type, total }));
+};
 
 export interface ConfigPresetImportAbortError {
   // extensions.data.reason of the error, when it has one
@@ -85,7 +100,7 @@ export const isConfigPresetResultProblem = (result: Pick<ConfigPresetImportItemR
   return bucket === 'failed' || bucket === 'skipped';
 };
 
-export const CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT = 100;
+export const CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT = 20;
 export const CONFIG_PRESET_IMPORT_RECENT_LIMIT = 10;
 
 export type ConfigPresetImportTypeCounts = Record<ConfigPresetImportCountBucket, number> & { type: string };
@@ -94,7 +109,7 @@ export type ConfigPresetImportTypeCounts = Record<ConfigPresetImportCountBucket,
 export interface ConfigPresetImportProgress {
   processed: number;
   type_counts: ConfigPresetImportTypeCounts[];
-  // The first items that failed or were skipped, in the order of processing, at most CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT
+  // The first items of each type that failed or were skipped, in the order of processing, at most CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT per type
   problems: ConfigPresetImportItemResult[];
   // The last items processed
   recent: ConfigPresetImportItemResult[];
@@ -108,6 +123,17 @@ const addToTypeCounts = (counts: Map<string, ConfigPresetImportTypeCounts>, type
   counts.set(type, known);
 };
 
+const firstProblemsByType = (results: ConfigPresetImportItemResult[]) => {
+  const kept = new Map<string, number>();
+  return results.filter((result) => {
+    if (!isConfigPresetResultProblem(result) || (kept.get(result.type) ?? 0) >= CONFIG_PRESET_IMPORT_PROBLEMS_PER_TYPE_LIMIT) {
+      return false;
+    }
+    kept.set(result.type, (kept.get(result.type) ?? 0) + 1);
+    return true;
+  });
+};
+
 // The progress of results that were stored inside the session (a session of a version that had no counters)
 export const summarizeConfigPresetImportResults = (results: ConfigPresetImportItemResult[]): ConfigPresetImportProgress => {
   const counts = new Map<string, ConfigPresetImportTypeCounts>();
@@ -115,7 +141,7 @@ export const summarizeConfigPresetImportResults = (results: ConfigPresetImportIt
   return {
     processed: results.length,
     type_counts: [...counts.values()],
-    problems: results.filter(isConfigPresetResultProblem).slice(0, CONFIG_PRESET_IMPORT_PROBLEMS_LIMIT),
+    problems: firstProblemsByType(results),
     recent: results.slice(-CONFIG_PRESET_IMPORT_RECENT_LIMIT),
   };
 };
@@ -141,8 +167,9 @@ export interface ConfigPresetImportSessionPayloads {
   UPLOAD: { platform_id: string; file_id: string };
   SAVE: { file_id: string; selections: ConfigPresetImportSelection[]; revision: number };
   START_OVER: undefined;
-  START: { started_at: string; total: number; selections: ConfigPresetImportSelection[] };
-  ITEM_PROCESSED: { result: ConfigPresetImportItemResult };
+  START: { started_at: string; total: number; type_totals: ConfigPresetImportTypeTotal[]; selections: ConfigPresetImportSelection[] };
+  // The results of a batch of items, in the order of the items
+  ITEM_PROCESSED: { results: ConfigPresetImportItemResult[] };
   FINISH: { outcome: ConfigPresetImportOutcome; counts: ConfigPresetImportCounts; report_id: string | null };
   ABORT: ConfigPresetImportAbortError;
   BACK_TO_SELECTION: undefined;
@@ -172,6 +199,7 @@ const newDraft = ({ platform_id, file_id }: ConfigPresetImportSessionPayloads['U
   revision: 0,
   started_at: null,
   total: 0,
+  type_totals: [],
   results: [],
   outcome: null,
   counts: null,
@@ -200,7 +228,9 @@ const TRANSITIONS: ConfigPresetImportTransition[] = [
     event: 'START',
     from: 'DRAFT',
     to: 'APPLYING',
-    apply: (session, { started_at, total, selections }) => ({ ...session!, status: 'APPLYING', started_at, total, selections, results: [], abort_error: null }),
+    apply: (session, { started_at, total, type_totals, selections }) => ({
+      ...session!, status: 'APPLYING', started_at, total, type_totals, selections, results: [], abort_error: null,
+    }),
   },
   // The result of an item is appended to the list of its run (applyConfigPresetImportRunEvent): the session does not change
   { event: 'ITEM_PROCESSED', from: 'APPLYING', to: 'APPLYING', apply: (session) => session },
@@ -215,10 +245,10 @@ const TRANSITIONS: ConfigPresetImportTransition[] = [
     event: 'ABORT',
     from: 'APPLYING',
     to: 'DRAFT',
-    apply: (session, abortError) => ({ ...session!, status: 'DRAFT', started_at: null, total: 0, results: [], abort_error: abortError }),
+    apply: (session, abortError) => ({ ...session!, status: 'DRAFT', started_at: null, total: 0, type_totals: [], results: [], abort_error: abortError }),
   },
   // From an interrupted import: the file and the selection are kept, the progress and the item results are dropped
-  { event: 'BACK_TO_SELECTION', from: 'INTERRUPTED', to: 'DRAFT', apply: (session) => ({ ...session!, status: 'DRAFT', started_at: null, total: 0, results: [] }) },
+  { event: 'BACK_TO_SELECTION', from: 'INTERRUPTED', to: 'DRAFT', apply: (session) => ({ ...session!, status: 'DRAFT', started_at: null, total: 0, type_totals: [], results: [] }) },
   { event: 'CLOSE', from: 'FINISHED', to: 'NONE', apply: () => null },
 ];
 

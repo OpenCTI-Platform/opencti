@@ -713,6 +713,17 @@
       ]
     },
     {
+      "component": "Tooltip",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "export dialogs: the content max markings help next to the shared 'Generate an export' title (the MUI tooltip theme lowercased the multi-sentence text).",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/GenerateExportTitle.tsx"
+      ]
+    },
+    {
       "component": "Text",
       "importFrom": "@filigran/design-system",
       "guards": [
@@ -1072,6 +1083,28 @@
       "reason": "Selection toolbar (DataTableToolBar), update drawer: the typed value of a field without a picker (a text, or a number for the score and the confidence).",
       "files": [
         "opencti-platform/opencti-front/src/private/components/data/DataTableToolBar.tsx"
+      ]
+    },
+    {
+      "component": "Text",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Connector work list: the bold outcome line above a work's timeline (content-compact-bold), shown by the investigation enrichment Done tab.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/work/ConnectorWorkList.tsx"
+      ]
+    },
+    {
+      "component": "Separator",
+      "importFrom": "@filigran/design-system",
+      "guards": [
+        "imported-from-library"
+      ],
+      "reason": "Connector work list: the rule between a work's outcome line and its timeline, in the work tooltip.",
+      "files": [
+        "opencti-platform/opencti-front/src/private/components/common/work/ConnectorWorkList.tsx"
       ]
     }
   ]

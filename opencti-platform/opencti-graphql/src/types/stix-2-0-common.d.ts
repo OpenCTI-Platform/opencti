@@ -4,6 +4,11 @@ import type { StixInternalExternalReference } from './stix-2-0-smo';
 export type StixDate = string | undefined;
 export type StixId = `${string}--${v4 | v5}`;
 
+export type StixCoverage = {
+  name: string;
+  score: number;
+};
+
 interface StixFile {
   name: string;
   uri: string;

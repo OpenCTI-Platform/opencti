@@ -139,6 +139,7 @@ type DataTableInternalToolbarProps = Pick<DataTableProps,
   taskScope?: string;
   globalSearch?: string;
   displayEditButtons?: boolean;
+  toolbarWarningMessage?: string;
 };
 
 const DataTableInternalToolbar = ({
@@ -155,6 +156,7 @@ const DataTableInternalToolbar = ({
   disableBulkEnroll,
   deleteDisable,
   container,
+  toolbarWarningMessage,
 }: DataTableInternalToolbarProps) => {
   const theme = useTheme<Theme>();
 
@@ -198,6 +200,8 @@ const DataTableInternalToolbar = ({
         disableBulkEnroll={disableBulkEnroll}
         deleteDisable={deleteDisable}
         container={container}
+        warning={!!toolbarWarningMessage}
+        warningMessage={toolbarWarningMessage}
       />
     </div>
   );
@@ -267,6 +271,7 @@ const DataTable = (props: OCTIDataTableProps) => {
     disableBulkEnroll,
     deleteDisable,
     container,
+    toolbarWarningMessage,
   } = props;
 
   const settingsMessagesBannerHeight = useSettingsMessagesBannerHeight();
@@ -329,6 +334,7 @@ const DataTable = (props: OCTIDataTableProps) => {
             trashOperationsEnabled={trashOperationsEnabled}
             disableBulkEnroll={disableBulkEnroll}
             deleteDisable={deleteDisable}
+            toolbarWarningMessage={toolbarWarningMessage}
           />
         )}
       />

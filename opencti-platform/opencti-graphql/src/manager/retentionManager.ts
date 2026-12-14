@@ -7,7 +7,7 @@ import { executionContext, RETENTION_MANAGER_USER } from '../utils/access';
 import { ENTITY_TYPE_RETENTION_RULE } from '../modules/retentionRules/retentionRules-types';
 import { now, utcDate } from '../utils/format';
 import { READ_INDEX_HISTORY, READ_STIX_INDICES, READ_INDEX_INTERNAL_OBJECTS } from '../database/utils';
-import { elPaginate } from '../database/engine';
+import { elDeleteInstances, elPaginate } from '../database/engine';
 import { convertFiltersToQueryOptions } from '../utils/filtering/filtering-resolution';
 import type { ManagerDefinition } from './managerModule';
 import { registerManager } from './managerModule';
@@ -42,7 +42,18 @@ let shutdown = false;
 interface DeleteOpts {
   knowledgeType?: string;
   forceRefresh?: boolean;
+  // The element as fetched for deletion
+  element?: StoreObject;
 }
+
+// History entries written before OpenCTI 5.3.0 have the entity type "history".
+// The retention query selects them, because keyword fields are lowercased at indexing.
+// That type is not in the schema, so they cannot go through deleteElementById.
+// A history entry has no relationship, file or stream event: removing its document is enough.
+const OLD_FORMAT_HISTORY_TYPE = 'history';
+const isOldFormatHistory = (element: StoreObject | undefined): element is StoreObject => {
+  return element?.entity_type === OLD_FORMAT_HISTORY_TYPE;
+};
 
 export const deleteElement = async (context: AuthContext, scope: string, nodeId: string, opts: DeleteOpts = {}) => {
   const deleteOpts = { forceDelete: true, forceRefresh: opts.forceRefresh ?? false };
@@ -53,6 +64,10 @@ export const deleteElement = async (context: AuthContext, scope: string, nodeId:
     // forceDelete: true to clean up orphan ES entries even if S3 file doesn't exist
     await deleteFile(context, RETENTION_MANAGER_USER, nodeId, { forceDelete: true });
   } else if (scope === 'history') {
+    if (isOldFormatHistory(opts.element)) {
+      await elDeleteInstances(context, [opts.element], { forceRefresh: deleteOpts.forceRefresh });
+      return;
+    }
     await deleteElementById(context, RETENTION_MANAGER_USER, nodeId, ENTITY_TYPE_HISTORY, deleteOpts);
   } else if (scope === 'activity') {
     await deleteElementById(context, RETENTION_MANAGER_USER, nodeId, ENTITY_TYPE_ACTIVITY, deleteOpts);
@@ -119,7 +134,7 @@ export const executeProcessing = async (context: AuthContext, retentionRule: Ret
         const canElementBeDeleted = await canDeleteElement(context, RETENTION_MANAGER_USER, node);
         if (canElementBeDeleted) { // filter elements that can't be deleted (ex: user individuals)
           const humanDuration = moment.duration(utcDate(up).diff(utcDate())).humanize();
-          await deleteElement(context, scope, scope === 'knowledge' ? node.internal_id : node.id, { knowledgeType: node.entity_type });
+          await deleteElement(context, scope, scope === 'knowledge' ? node.internal_id : node.id, { knowledgeType: node.entity_type, element: node });
           logApp.debug(`[OPENCTI] Retention manager deleting ${node.id} after ${humanDuration}`);
           recordRetentionDeleted(summary, scope, { id: node.id, entity_type: node.entity_type, timestamp: (node as any).timestamp ?? up });
         } else {

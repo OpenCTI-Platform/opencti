@@ -10,7 +10,7 @@ import { publishUserAction, type UserConfigPresetImportActionContextData } from 
 import type { ConfigImportMode, ConfigImportStatus } from '../../configImport/configImport-types';
 import type { ConfigPresetImportResultStatus } from './configPreset-import-session';
 import { resolveUserByIdFromCache } from '../../user/user-domain';
-import { CONFIG_PRESET_FAMILIES } from '../configPreset-registry';
+import { getConfigPresetFamilies } from '../configPreset-registry';
 import type { ConfigPresetFamilyDefinition } from '../configPreset-types';
 import type { ConfigPresetItemCredentialsInput, ConfigPresetItemServiceAccountInput } from '../../../generated/graphql';
 import {
@@ -31,7 +31,7 @@ export const CONFIG_PRESET_RESULT_STATUSES: Record<ConfigImportStatus, ConfigPre
 
 // The family of a type of a selection: the type sent by the frontend is not trusted
 export const findConfigPresetFamily = (type: string): ConfigPresetFamilyDefinition => {
-  const family = CONFIG_PRESET_FAMILIES.find(({ id }) => id === type);
+  const family = getConfigPresetFamilies().find(({ id }) => id === type);
   if (!family) {
     throw FunctionalError('Unknown configuration preset type', { type });
   }
