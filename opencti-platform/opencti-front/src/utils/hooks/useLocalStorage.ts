@@ -287,6 +287,8 @@ export type PaginationLocalStorage<U = Record<string, unknown>> = {
   helpers: UseLocalStorageHelpers;
   paginationOptions: U;
   localStorageKey: string;
+  /** The sort the list had before a search sorted it by relevance (a search sets `_score`). */
+  sortBeforeSearch: { sortBy?: string; orderAsc?: boolean };
 };
 
 export const usePaginationLocalStorage = <U>(
@@ -689,6 +691,7 @@ export const usePaginationLocalStorage = <U>(
     helpers,
     paginationOptions: cleanPaginationOptions as U,
     localStorageKey: key,
+    sortBeforeSearch: { sortBy: storedSortBy, orderAsc: storedOrderAsc },
   };
 };
 

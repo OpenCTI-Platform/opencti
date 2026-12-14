@@ -106,6 +106,33 @@ describe('useDataTableViewsController', () => {
     });
   });
 
+  describe('sort of a view while a search is typed', () => {
+    const searching: ViewState = { ...working, sortBy: '_score', orderAsc: false };
+    const sortedView = { ...view('v1', 'Daily triage'), order_by: 'name', order_mode: 'desc' } as unknown as DataTableViewNode;
+
+    it('saves the sort of the list behind the search, not the relevance', () => {
+      const { result } = setup({ working: searching, sortBeforeSearch: { sortBy: 'name', orderAsc: true } });
+      act(() => result.current.saveAsNewView());
+      expect(mutations.addView.mock.calls[0][1]).toMatchObject({ order_by: 'name', order_mode: 'asc' });
+    });
+
+    it('keeps the sort the view had when the list has none behind the search', () => {
+      const { result } = setup({
+        source: { ...source, initialViewId: 'v1', views: [sortedView] },
+        working: searching,
+        sortBeforeSearch: { sortBy: '_score' },
+      });
+      act(() => result.current.saveView());
+      expect(mutations.updateView.mock.calls[0][1]).toMatchObject({ order_by: 'name', order_mode: 'desc' });
+    });
+
+    it('does not make up a sort for a view that has none', () => {
+      const { result } = setup({ working: searching });
+      act(() => result.current.saveAsNewView());
+      expect(mutations.addView.mock.calls[0][1].order_by).toBeUndefined();
+    });
+  });
+
   describe('saveAsNewView', () => {
     it('creates a private view from what the list shows: its filters, columns, sort and rows per page', () => {
       const { result } = setup();
@@ -264,6 +291,16 @@ describe('useDataTableViewsController', () => {
   });
 
   describe('views of the list', () => {
+    it('pins the open view once, and not again when the tabs change because the preferences could not be saved', () => {
+      const unpinned = { ...source, initialViewId: 'v3', views: [view('v1', 'Daily triage'), view('v3', 'Other')], preferences: { pinned: ['default', 'v1'] } };
+      const { rerender } = setup({ source: unpinned });
+      expect(source.savePreferences).toHaveBeenCalledTimes(1);
+      // The save failed: the list shows the tabs the profile holds again
+      unpinned.preferences = { pinned: ['default'] };
+      rerender();
+      expect(source.savePreferences).toHaveBeenCalledTimes(1);
+    });
+
     it('has the default view and the pinned views as tabs', () => {
       const { result } = setup();
       expect(result.current.tabIds).toEqual(['default', 'v1']);

@@ -302,6 +302,7 @@ const DataTableComponent = ({
     defaults: viewsDefaults,
     working,
     applyWorking,
+    sortBeforeSearch: paginationLocalStorage.sortBeforeSearch,
     applyFilters: (filters) => helpers.handleSetViewState({
       filters,
       sortBy: viewStorage.sortBy,

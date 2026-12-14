@@ -28,6 +28,8 @@ type ControllerParams = {
   applyWorking: (state: ViewState, viewId: string) => void;
   /** Shows these filters in the list, the rest of its working copy staying as it is. */
   applyFilters: (filters: FilterGroup) => void;
+  /** The sort of the list behind a search: while one is typed the list is sorted by relevance, which a view does not hold. */
+  sortBeforeSearch?: { sortBy?: string; orderAsc?: boolean };
   /** The default columns of the list with their widths: saved when a view shows the default columns. */
   getDefaultColumns: () => ListColumnConfig[];
   isSortable: (columnId: string) => boolean;
@@ -59,6 +61,7 @@ const useDataTableViewsController = ({
   working,
   applyWorking,
   applyFilters,
+  sortBeforeSearch,
   getDefaultColumns,
   isSortable,
   listLabel,
@@ -84,7 +87,18 @@ const useDataTableViewsController = ({
   /** What the list shows that the open view does not hold. */
   const changes = describeViewChanges(working, engine.baselineOf(activeViewId), defaults);
 
-  const getContent = () => stateToViewContent(engine.getWorking(), getDefaultColumns(), isSortable);
+  /**
+   * The state of a view as it is saved. While a search is typed the list is sorted by relevance, which a view does not hold: the view
+   * keeps the sort of the list behind the search, otherwise the sort it had.
+   */
+  const withSavableSort = (state: ViewState, viewId: string): ViewState => {
+    if (state.sortBy !== '_score') return state;
+    const behind = viewId === activeViewId && sortBeforeSearch?.sortBy && sortBeforeSearch.sortBy !== '_score' ? sortBeforeSearch : undefined;
+    const { sortBy, orderAsc } = behind ?? engine.baselineOf(viewId);
+    return { ...state, sortBy, orderAsc };
+  };
+
+  const getContent = () => stateToViewContent(withSavableSort(engine.getWorking(), activeViewId), getDefaultColumns(), isSortable);
 
   /**
    * Pins a view as a tab. When the tabs were full, one of them is closed to make room: the user is told, as the view
@@ -100,11 +114,13 @@ const useDataTableViewsController = ({
     }
   };
 
-  // A view opened from a link, or that was the one the user opens first, has its tab (as when it is opened from the views menu)
+  // A view opened from a link, or that was the one the user opens first, has its tab (as when it is opened from the views menu).
+  // It runs when the views or the open view change, not when the tabs do: a tab that could not be saved comes back to the list of
+  // tabs, and pinning it again at once would send the same change over and over. The open view is never the tab closed to make room.
   useEffect(() => {
     if (!views || activeViewId === DEFAULT_VIEW_ID || tabIds.includes(activeViewId) || !readableViewIds.includes(activeViewId)) return;
     pinAsTab(activeViewId, readableViewIds, activeViewId);
-  }, [views, activeViewId, tabIds.join(',')]);
+  }, [views, activeViewId]);
 
   /** Opens a view, and pins it as a tab when it is not one. */
   const openView = (viewId: string) => {
@@ -164,7 +180,7 @@ const useDataTableViewsController = ({
     const view = views?.find(({ id }) => id === viewId);
     if (!view) return;
     const name = t_i18n('{name} (copy)', { values: { name: view.name } }).slice(0, VIEW_NAME_MAX_LENGTH);
-    createViewWith(name, stateToViewContent(engine.stateOf(viewId), getDefaultColumns(), isSortable), false);
+    createViewWith(name, stateToViewContent(withSavableSort(engine.stateOf(viewId), viewId), getDefaultColumns(), isSortable), false);
   };
 
   /** A view with what the list shows: its changes leave the view they were made in, and are kept in the new one. */
