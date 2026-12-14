@@ -494,7 +494,7 @@ const PLAYBOOK_RULE_COMPONENT: PlaybookComponent<RuleConfiguration> = {
         // eslint-disable-next-line max-len
         const relationOpts = { fromId: id, toTypes: [ABSTRACT_STIX_CYBER_OBSERVABLE], indices: inferences ? READ_RELATIONSHIPS_INDICES : READ_RELATIONSHIPS_INDICES_WITHOUT_INFERRED };
         const basedOnRelations = await fullRelationsList<BasicStoreRelation>(context, AUTOMATION_MANAGER_USER, RELATION_BASED_ON, relationOpts);
-        const targetIds = R.uniq(basedOnRelations.map((relation) => relation.fromId));
+        const targetIds = R.uniq(basedOnRelations.map((relation) => relation.toId));
         if (targetIds.length > 0) {
           const observables = await stixLoadByIds(context, AUTOMATION_MANAGER_USER, targetIds) as StixObject[];
           pushAll(bundle.objects, observables);

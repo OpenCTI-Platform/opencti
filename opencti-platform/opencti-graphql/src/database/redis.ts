@@ -1390,6 +1390,26 @@ export const redisUserMergeJournalRead = async (mergeId?: string) => {
 };
 // endregion - user merge journal
 
+// region change of type pending event
+// The stream event of a change of type (opencti#3571), kept from the write of the entity until the event is published: a
+// run that stops in between publishes it when resumed. The TTL is a safety net for an entity deleted before any resume.
+const CHANGE_TYPE_PENDING_EVENT_TTL = 7 * 24 * 60 * 60; // 7 days
+const changeTypePendingEventKey = (entityId: string) => `change_type_pending_event_${entityId}`;
+
+export const redisSetChangeTypePendingEvent = async (entityId: string, event: object) => {
+  await getClientBase().set(changeTypePendingEventKey(entityId), JSON.stringify(event), 'EX', CHANGE_TYPE_PENDING_EVENT_TTL);
+};
+
+export const redisGetChangeTypePendingEvent = async (entityId: string): Promise<unknown | null> => {
+  const raw = await getClientBase().get(changeTypePendingEventKey(entityId));
+  return raw ? JSON.parse(raw) : null;
+};
+
+export const redisDeleteChangeTypePendingEvent = async (entityId: string) => {
+  await getClientBase().del(changeTypePendingEventKey(entityId));
+};
+// endregion - change of type pending event
+
 // region config preset import session
 // The wizard state of an administrator, one JSON document per user. Not an indexed entity, for the same reason as the user merge journal.
 export const CONFIG_PRESET_IMPORT_SESSION_TTL = 30 * 24 * 60 * 60; // 30 days, renewed on every write

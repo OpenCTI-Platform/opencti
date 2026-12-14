@@ -38,6 +38,7 @@ export const INTERNAL_ATTRIBUTES = [
   draftChange.name,
   xOpenctiStixIds.name,
   iAliasedIds.name,
+  'i_redirect_ids', // Old alias ids kept after a change of type
   // Auditing
   createdAt.name,
   updatedAt.name,
