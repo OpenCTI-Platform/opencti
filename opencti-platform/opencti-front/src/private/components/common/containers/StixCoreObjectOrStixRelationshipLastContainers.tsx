@@ -17,6 +17,8 @@ import { resolveLink } from '../../../../utils/Entity';
 import ItemEntityType from '../../../../components/ItemEntityType';
 import { useFormatter } from '../../../../components/i18n';
 import { EMPTY_VALUE } from '../../../../utils/String';
+import { Filter, FilterGroup } from '../../../../utils/filters/filtersHelpers-types';
+import { StixCoreObjectOrStixRelationshipLastContainersQuery$data } from './__generated__/StixCoreObjectOrStixRelationshipLastContainersQuery.graphql';
 
 const BodyItem = styled('div')({
   height: 25,
@@ -283,10 +285,17 @@ const stixCoreObjectOrStixRelationshipLastContainersQuery = graphql`
   }
 `;
 
-const StixCoreObjectOrStixRelationshipLastContainers = (props) => {
-  const { stixCoreObjectOrStixRelationshipId = null, authorId = null } = props;
+interface StixCoreObjectOrStixRelationshipLastContainersProps {
+  stixCoreObjectOrStixRelationshipId?: string | null;
+  authorId?: string | null;
+}
+
+const StixCoreObjectOrStixRelationshipLastContainers = ({
+  stixCoreObjectOrStixRelationshipId = null,
+  authorId = null,
+}: StixCoreObjectOrStixRelationshipLastContainersProps) => {
   const { t_i18n, fsd } = useFormatter();
-  const filtersContent = [
+  const filtersContent: Filter[] = [
     {
       key: 'entity_type',
       values: ['Report', 'Case', 'Observed-Data', 'Grouping', 'Task'],
@@ -301,7 +310,7 @@ const StixCoreObjectOrStixRelationshipLastContainers = (props) => {
       values: [stixCoreObjectOrStixRelationshipId],
     });
   }
-  const filters = {
+  const filters: FilterGroup = {
     mode: 'and',
     filters: filtersContent,
     filterGroups: [],
@@ -322,7 +331,7 @@ const StixCoreObjectOrStixRelationshipLastContainers = (props) => {
           orderMode: 'desc',
           filters,
         }}
-        render={({ props: renderProps }) => {
+        render={({ props: renderProps }: { props: StixCoreObjectOrStixRelationshipLastContainersQuery$data | null }) => {
           if (renderProps && renderProps.containers) {
             if (renderProps.containers.edges.length > 0) {
               return (
@@ -409,12 +418,11 @@ const StixCoreObjectOrStixRelationshipLastContainers = (props) => {
           }
           return (
             <List>
-              {Array.from(Array(5), (e, i) => (
+              {Array.from(Array(5), (_, i) => (
                 <ListItem
                   key={i}
                   dense={true}
                   divider={true}
-
                 >
                   <ListItemIcon sx={{ marginRight: 0, color: 'primary.main' }}>
                     <Skeleton
