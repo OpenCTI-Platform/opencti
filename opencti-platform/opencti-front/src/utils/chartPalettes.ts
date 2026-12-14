@@ -35,15 +35,38 @@ export const CUSTOM_PALETTE_RULES = {
 // The custom editor starts from the first colors of the palette selected before
 export const CUSTOM_EDITOR_START_COUNT = 5;
 
+// A #rrggbb color mixed with white (amount > 0) or black (amount < 0)
+const mixColor = (color: string, amount: number) => {
+  const target = amount > 0 ? 255 : 0;
+  const weight = Math.abs(amount);
+  const channels = [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16));
+  return `#${channels.map((channel) => Math.round(channel + (target - channel) * weight).toString(16).padStart(2, '0')).join('')}`;
+};
+
+// As the Default palette: the next shade is lighter on a dark theme and darker on a light one, then the opposite
+const DERIVED_SHADES: Record<ThemeMode, number[]> = { dark: [0.4, -0.35], light: [-0.35, 0.4] };
+
 /**
  * The colors of a palette in shades, the first shade holding the colors a value is hashed to, the next ones tried when
- * the first is used up (as the breakdown does). A custom palette is one shade of the colors as entered.
+ * the first is used up (as the breakdown does). A custom or saved palette is first the colors as entered, then two
+ * shades derived from them, so that more values than colors stay apart; one color is kept alone, as a single-hue choice.
  */
 export const getPaletteShades = (palette: WidgetColorPalette | null | undefined, mode: ThemeMode): string[][] => {
   if (palette?.id === 'colorblind') return [COLORBLIND_PALETTE[mode]];
   if (palette?.id === 'custom' || palette?.id === 'saved') {
-    const colors = (palette.colors ?? []).filter((color) => CUSTOM_PALETTE_RULES.colorFormat.test(color));
-    if (colors.length > 0) return [colors.map((color) => color.toLowerCase())];
+    const colors = (palette.colors ?? [])
+      .filter((color) => CUSTOM_PALETTE_RULES.colorFormat.test(color))
+      .map((color) => color.toLowerCase());
+    if (colors.length === 1) return [colors];
+    if (colors.length > 1) {
+      const seen = new Set(colors);
+      const derived = DERIVED_SHADES[mode].map((amount) => colors.map((color) => mixColor(color, amount)).filter((color) => {
+        if (seen.has(color)) return false;
+        seen.add(color);
+        return true;
+      }));
+      return [colors, ...derived.filter((shade) => shade.length > 0)];
+    }
   }
   return getBreakdownPalette(mode);
 };

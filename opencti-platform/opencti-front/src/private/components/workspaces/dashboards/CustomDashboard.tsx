@@ -36,6 +36,7 @@ import Security from 'src/utils/Security';
 import { CustomDashboard_workspace$key } from './__generated__/CustomDashboard_workspace.graphql';
 import { CustomDashboardWidgetExportQuery$data } from './__generated__/CustomDashboardWidgetExportQuery.graphql';
 import { WIDGET_WORKSPACE_HOST } from './custom-dashboards-utils';
+import { refreshSavedColorPalettes, savedPaletteReferencesOf } from '../../../../utils/hooks/useSavedColorPalettes';
 import { CustomDashboardExportQuery } from './__generated__/CustomDashboardExportQuery.graphql';
 import { WorkspaceEditionOverviewFieldPatchMutation } from '../__generated__/WorkspaceEditionOverviewFieldPatchMutation.graphql';
 import { CustomDashboardLayoutMutation } from './__generated__/CustomDashboardLayoutMutation.graphql';
@@ -174,9 +175,14 @@ const CustomDashboard = ({ data, noToolbar = false }: CustomDashboardProps) => {
   // Both mutations report every failure, network ones included: the next dashboard write waits for this one to end.
   const onSave = (id: string, newManifestEncoded: string, noRefresh: boolean, onCompleted: () => void, onError: (error: Error) => void) => {
     const commit = noRefresh ? commitLayoutPatch : commitManifestPatch;
+    // US.4: a palette taken or left by the dashboard or a widget changes its usage, shown in the Color palette menu
+    const isPaletteUsageChanged = savedPaletteReferencesOf(workspace.manifest) !== savedPaletteReferencesOf(newManifestEncoded);
     commit({
       variables: { id, input: [{ key: 'manifest', value: [newManifestEncoded] }] },
-      onCompleted,
+      onCompleted: () => {
+        onCompleted();
+        if (isPaletteUsageChanged) refreshSavedColorPalettes();
+      },
       onError,
     });
   };

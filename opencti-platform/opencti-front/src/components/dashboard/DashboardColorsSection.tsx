@@ -82,6 +82,7 @@ const DashboardColorsSection = ({
         disabled={disabled}
         value={draft.colorGradient}
         onChange={(colorGradient) => change({ colorGradient })}
+        inherited={withInherit ? themeChartColors.gradient : null}
       />
     </div>
   );

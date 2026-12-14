@@ -1017,7 +1017,11 @@ const WidgetCreationParameters = () => {
         />
       )}
       {isDashboardColors && WIDGET_TYPES_WITH_GRADIENT.includes(type) && (
-        <WidgetColorGradientField value={parameters.colorGradient} onChange={handleChangeColorGradient} />
+        <WidgetColorGradientField
+          value={parameters.colorGradient}
+          onChange={handleChangeColorGradient}
+          inherited={dashboardColors.gradient ?? themeChartColors.gradient}
+        />
       )}
 
       <div style={{ display: 'flex', width: '100%', marginTop: 20 }}>

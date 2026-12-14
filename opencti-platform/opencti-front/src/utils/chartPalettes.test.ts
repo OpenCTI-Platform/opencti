@@ -92,6 +92,38 @@ describe('getPaletteShades', () => {
     expect(getPaletteShades(undefined, 'dark')).toEqual(getBreakdownPalette('dark'));
     expect(getPaletteShades({ id: 'custom', colors: ['not-a-color'] }, 'light')).toEqual(getBreakdownPalette('light'));
   });
+
+  it('follows the colors of a custom palette with a lighter then a darker shade on a dark theme', () => {
+    expect(getPaletteShades({ id: 'saved', paletteId: 'p1', name: 'Red and black', colors: ['#FF0000', '#000000'] }, 'dark')).toEqual([
+      ['#ff0000', '#000000'],
+      ['#ff6666', '#666666'],
+      // Black darkened stays black: a color already in the palette is not repeated
+      ['#a60000'],
+    ]);
+    expect(getPaletteShades({ id: 'custom', colors: ['#ff0000', '#00ff00'] }, 'light')[1]).toEqual(['#a60000', '#00a600']);
+  });
+
+  it('keeps a one-color palette in its single hue', () => {
+    expect(getPaletteShades({ id: 'custom', colors: ['#7c4dff'] }, 'dark')).toEqual([['#7c4dff']]);
+  });
+});
+
+describe('a custom palette with fewer colors than values (TAS-1466)', () => {
+  it('keeps the values apart with the derived shades, the first values in the colors as entered', () => {
+    const palette = { id: 'custom' as const, colors: ['#e53935', '#1e88e5', '#43a047', '#fdd835', '#8e24aa'] };
+    const keys = ['Phishing', 'Alert', 'Unknown', 'Fraud', 'Malware', 'Ransomware', 'Data leak', 'Spam', 'Botnet', 'Defacement'];
+    const colors = resolveValueColors(values(...keys), palette, 'dark');
+    expect(new Set(colors).size).toBe(keys.length);
+    const sequence = getPaletteShades(palette, 'dark').flat();
+    expect(colors.every((color) => sequence.includes(color))).toBe(true);
+  });
+
+  it('spreads vocabulary positions beyond the colors entered', () => {
+    const palette = { id: 'custom' as const, colors: ['#e53935', '#1e88e5'] };
+    const colors = resolveValueColors([0, 1, 2, 3].map((index) => ({ key: `v${index}`, vocabularyIndex: index })), palette, 'dark');
+    expect(new Set(colors).size).toBe(4);
+    expect(colors.slice(0, 2)).toEqual(['#e53935', '#1e88e5']);
+  });
 });
 
 describe('gradients (TAS-1466, US.5)', () => {

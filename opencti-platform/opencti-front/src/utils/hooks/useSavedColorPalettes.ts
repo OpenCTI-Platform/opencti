@@ -2,6 +2,7 @@
 import { useSyncExternalStore } from 'react';
 import { graphql } from 'react-relay';
 import { commitMutation, fetchQuery } from '../../relay/environment';
+import { fromB64 } from '../String';
 import type { useSavedColorPalettesQuery, useSavedColorPalettesQuery$data } from './__generated__/useSavedColorPalettesQuery.graphql';
 
 export const savedColorPalettesQuery = graphql`
@@ -80,6 +81,8 @@ export type SavedColorPalette = NonNullable<useSavedColorPalettesQuery$data['col
 let palettes: ReadonlyArray<SavedColorPalette> = [];
 let loaded = false;
 let loading = false;
+// A refresh asked while one runs: its answer may predate the change, it runs again once done
+let stale = false;
 const listeners = new Set<() => void>();
 let version = 0;
 const notify = () => {
@@ -88,7 +91,10 @@ const notify = () => {
 };
 
 export const refreshSavedColorPalettes = () => {
-  if (loading) return;
+  if (loading) {
+    stale = true;
+    return;
+  }
   loading = true;
   fetchQuery<useSavedColorPalettesQuery>(savedColorPalettesQuery, {}, { fetchPolicy: 'network-only' })
     .toPromise()
@@ -103,7 +109,33 @@ export const refreshSavedColorPalettes = () => {
       loaded = true;
       loading = false;
       notify();
+      if (stale) {
+        stale = false;
+        refreshSavedColorPalettes();
+      }
     });
+};
+
+/**
+ * The saved palettes a dashboard manifest references, in its config or its widgets, as one comparable key: the usage
+ * of the palettes changes when this key does.
+ */
+export const savedPaletteReferencesOf = (manifestEncoded: string | null | undefined): string => {
+  if (!manifestEncoded) return '';
+  try {
+    const manifest = JSON.parse(fromB64(manifestEncoded));
+    const idOf = (palette: unknown) => {
+      const { id, paletteId } = (palette ?? {}) as { id?: unknown; paletteId?: unknown };
+      return id === 'saved' && typeof paletteId === 'string' ? paletteId : null;
+    };
+    const widgets = Object.values<{ parameters?: { colorPalette?: unknown } }>(manifest?.widgets ?? {});
+    return [idOf(manifest?.config?.colorPalette), ...widgets.map((widget) => idOf(widget?.parameters?.colorPalette))]
+      .filter((id): id is string => id !== null)
+      .sort()
+      .join(',');
+  } catch {
+    return '';
+  }
 };
 
 const subscribe = (listener: () => void) => {

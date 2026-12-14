@@ -20,6 +20,8 @@ interface WidgetColorGradientFieldProps {
   // Off for the theme: its level above is the platform Default
   withInherit?: boolean;
   disabled?: boolean;
+  // What the inherit option resolves to, for the preview: the dashboard gradient for a widget, the theme one for a dashboard
+  inherited?: ColorGradient | null;
 }
 
 const WidgetColorGradientField = ({
@@ -29,12 +31,13 @@ const WidgetColorGradientField = ({
   label = 'Color gradient',
   withInherit = true,
   disabled = false,
+  inherited = null,
 }: WidgetColorGradientFieldProps) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
   const mode = theme.palette.mode;
   const selected = value?.id ?? (withInherit ? INHERIT : 'default');
-  const preview = heatmapGradient(mode, value);
+  const preview = heatmapGradient(mode, value ?? (withInherit ? inherited : null));
 
   const select = (id: string) => {
     if (id === INHERIT || (!withInherit && id === 'default')) onChange(null);
