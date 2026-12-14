@@ -10,7 +10,6 @@ import {
 import { loadFile, uploadToStorage } from '../../../src/database/file-storage';
 import { getFileContent } from '../../../src/database/raw-file-storage';
 import { wait } from '../../../src/database/utils';
-import { logApp } from '../../../src/config/conf';
 
 vi.mock('../../../src/database/file-storage', () => ({
   uploadToStorage: vi.fn(),
