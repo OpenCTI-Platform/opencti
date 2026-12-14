@@ -9,6 +9,15 @@ const mocks = vi.hoisted(() => ({
   enforceReferences: false,
   granted: true,
   overflow: false,
+  crossTypeMerge: false,
+}));
+
+vi.mock('../../../../utils/hooks/useHelper', () => ({
+  default: () => ({ isFeatureEnable: (id: string) => id === 'CROSS_TYPE_MERGE' && mocks.crossTypeMerge }),
+}));
+
+vi.mock('./change_type/StixDomainObjectChangeTypeDrawer', () => ({
+  default: ({ open }: { open: boolean }) => (open ? <div data-testid="change-type-drawer" /> : null),
 }));
 
 // jsdom measures no width: when asked, report every alias as overflowing, which shows the "+N" counter opening the dialog.
@@ -167,5 +176,50 @@ describe('StixDomainObjectHeader aliases dialog', () => {
     // Exactly one: an unused hidden create form used to open a second one.
     await waitFor(() => expect(screen.getAllByTestId('commit-message')).toHaveLength(1));
     expect(mocks.commitMutation).not.toHaveBeenCalled();
+  });
+});
+
+describe('StixDomainObjectHeader change type', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.granted = true;
+    mocks.crossTypeMerge = true;
+  });
+
+  const renderWithChangeType = (enableChangeType: boolean) => testRender(
+    <StixDomainObjectHeader stixDomainObject={stixDomainObject} entityType="Intrusion-Set" DeleteComponent={() => null} enableChangeType={enableChangeType} />,
+  );
+
+  it('opens the Change type drawer from the menu when the feature is enabled', async () => {
+    const { user } = renderWithChangeType(true);
+
+    await user.click(screen.getByRole('button', { name: 'Popover of actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Change type' }));
+
+    expect(await screen.findByTestId('change-type-drawer')).toBeInTheDocument();
+  });
+
+  it('hides Change type behind its feature flag', async () => {
+    mocks.crossTypeMerge = false;
+    const { user } = renderWithChangeType(true);
+
+    await user.click(screen.getByRole('button', { name: 'Popover of actions' }));
+
+    expect(screen.queryByRole('menuitem', { name: 'Change type' })).not.toBeInTheDocument();
+  });
+
+  it('hides Change type on the types the page does not enable it for', async () => {
+    const { user } = renderWithChangeType(false);
+
+    await user.click(screen.getByRole('button', { name: 'Popover of actions' }));
+
+    expect(screen.queryByRole('menuitem', { name: 'Change type' })).not.toBeInTheDocument();
+  });
+
+  it('hides Change type without the merge permission', () => {
+    mocks.granted = false;
+    renderWithChangeType(true);
+
+    expect(screen.queryByRole('menuitem', { name: 'Change type' })).not.toBeInTheDocument();
   });
 });

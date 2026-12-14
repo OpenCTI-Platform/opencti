@@ -1,0 +1,361 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { graphql, useLazyLoadQuery } from 'react-relay';
+import { useNavigate } from 'react-router';
+import { Alert, Paper, ProgressBar, Select, SelectContent, SelectHelperText, SelectItem, SelectLabel, SelectTrigger, SelectValue, Text } from '@filigran/design-system';
+import Button from '@common/button/Button';
+import Tag from '@common/tag/Tag';
+import Drawer from '../../drawer/Drawer';
+import FormButtonContainer from '../../../../../components/common/form/FormButtonContainer';
+import Loader, { LoaderVariant } from '../../../../../components/Loader';
+import { useFormatter } from '../../../../../components/i18n';
+import { fetchQuery, MESSAGING$ } from '../../../../../relay/environment';
+import useApiMutation from '../../../../../utils/hooks/useApiMutation';
+import { resolveLink } from '../../../../../utils/Entity';
+import TypeChangePreviewDetails from './TypeChangePreviewDetails';
+import TypeChangePreviewRelations from './TypeChangePreviewRelations';
+import { contentSummary, fieldsSummary, readTypeChangeBlock, relationsSummary, type TypeChangeBlock } from './typeChangePreviewUtils';
+import { StixDomainObjectChangeTypeDrawerTargetsQuery } from './__generated__/StixDomainObjectChangeTypeDrawerTargetsQuery.graphql';
+import {
+  StixDomainObjectChangeTypeDrawerPreviewQuery,
+  StixDomainObjectChangeTypeDrawerPreviewQuery$data,
+} from './__generated__/StixDomainObjectChangeTypeDrawerPreviewQuery.graphql';
+import { StixDomainObjectChangeTypeDrawerMutation } from './__generated__/StixDomainObjectChangeTypeDrawerMutation.graphql';
+import { StixDomainObjectChangeTypeDrawerTaskQuery } from './__generated__/StixDomainObjectChangeTypeDrawerTaskQuery.graphql';
+
+// Change the type of an entity into another type of its group (opencti#3571), from the "…" menu of its overview.
+// Nothing is written before the user confirms: the drawer shows the preview of what will happen, then the change runs in a
+// background task, whose progress is followed here until the entity opens under its new type.
+
+const targetsQuery = graphql`
+  query StixDomainObjectChangeTypeDrawerTargetsQuery($entityType: String!) {
+    stixDomainObjectChangeTypeTargets(entityType: $entityType)
+  }
+`;
+
+const previewQuery = graphql`
+  query StixDomainObjectChangeTypeDrawerPreviewQuery($id: String!, $newType: String!) {
+    stixDomainObjectChangeTypePreview(id: $id, newType: $newType) {
+      sourceType
+      targetType
+      hasHiddenContent
+      fields {
+        name
+        label
+        kind
+        status
+        value
+        sourceValue
+        survivorValue
+      }
+      relationsSummary {
+        kept
+        changed
+        relatedTo
+        removed
+      }
+      relationGroups {
+        action
+        relationshipType
+        newRelationshipType
+        otherType
+        side
+        count
+        combined
+      }
+      content {
+        entityType
+        count
+      }
+    }
+  }
+`;
+
+const changeTypeMutation = graphql`
+  mutation StixDomainObjectChangeTypeDrawerMutation($id: ID!, $newType: String!) {
+    stixDomainObjectEdit(id: $id) {
+      changeType(newType: $newType) {
+        id
+      }
+    }
+  }
+`;
+
+const taskQuery = graphql`
+  query StixDomainObjectChangeTypeDrawerTaskQuery($id: String!) {
+    backgroundTask(id: $id) {
+      id
+      completed
+      task_processed_number
+      task_expected_number
+      errors {
+        message
+      }
+    }
+  }
+`;
+
+const TASK_POLL_INTERVAL = 2000;
+
+type Preview = NonNullable<StixDomainObjectChangeTypeDrawerPreviewQuery$data['stixDomainObjectChangeTypePreview']>;
+
+interface ChangeTypeEntity {
+  id: string;
+  entity_type: string;
+  name: string;
+}
+
+const BlockAlert = ({ block, targetType, onOpen }: { block: TypeChangeBlock; targetType: string; onOpen: (id: string) => void }) => {
+  const { t_i18n } = useFormatter();
+  const typeLabel = t_i18n(`entity_${targetType}`);
+  switch (block.kind) {
+    case 'target_exists':
+      return (
+        <Alert
+          severity="warning"
+          title={t_i18n('A {type} named {name} already exists', { values: { type: typeLabel, name: block.existingName } })}
+          description={t_i18n('Changing the type would create the same entity twice. Merge this entity into it instead.')}
+          action={(
+            <Button variant="secondary" size="small" onClick={() => onOpen(block.existingId)}>
+              {t_i18n('Open it')}
+            </Button>
+          )}
+        />
+      );
+    case 'target_confidence':
+      return (
+        <Alert
+          severity="error"
+          title={t_i18n('A {type} named {name} already exists', { values: { type: typeLabel, name: block.existingName } })}
+          description={t_i18n('Your confidence level is too low to update it. Contact someone with a higher confidence level.')}
+        />
+      );
+    case 'access_required':
+    case 'restricted':
+      return (
+        <Alert
+          severity="error"
+          title={t_i18n('A restricted entity of this type already exists')}
+          description={block.kind === 'access_required'
+            ? t_i18n('You can request access to it.')
+            : t_i18n('You can\'t change the type of this entity.')}
+        />
+      );
+    default:
+      return <Alert severity="error" title={t_i18n('The type of this entity can\'t be changed')} description={block.message} />;
+  }
+};
+
+const SummaryRow = ({ label, value }: { label: string; value: string }) => (
+  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16 }}>
+    <Text variant="content-compact">{label}</Text>
+    <Text variant="content-compact" style={{ textAlign: 'right' }}>{value}</Text>
+  </div>
+);
+
+interface ChangeTypeContentProps {
+  entity: ChangeTypeEntity;
+  onClose: () => void;
+  onDetailsChange: (shown: boolean) => void;
+}
+
+const ChangeTypeContent = ({ entity, onClose, onDetailsChange }: ChangeTypeContentProps) => {
+  const { t_i18n } = useFormatter();
+  const navigate = useNavigate();
+  const { stixDomainObjectChangeTypeTargets: targets } = useLazyLoadQuery<StixDomainObjectChangeTypeDrawerTargetsQuery>(
+    targetsQuery,
+    { entityType: entity.entity_type },
+    { fetchPolicy: 'store-or-network' },
+  );
+  const [newType, setNewType] = useState<string>(targets.length === 1 ? targets[0] : '');
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [block, setBlock] = useState<TypeChangeBlock | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
+  const [task, setTask] = useState<{ id: string; processed: number; expected: number; error?: string } | null>(null);
+  const [commitChangeType, changing] = useApiMutation<StixDomainObjectChangeTypeDrawerMutation>(changeTypeMutation);
+  const polling = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // The preview is computed again for each new type: it also says whether the change is refused
+  useEffect(() => {
+    if (!newType) return undefined;
+    let cancelled = false;
+    setLoading(true);
+    setPreview(null);
+    setBlock(null);
+    fetchQuery<StixDomainObjectChangeTypeDrawerPreviewQuery>(previewQuery, { id: entity.id, newType }, { fetchPolicy: 'network-only' })
+      .toPromise()
+      .then((data) => {
+        if (!cancelled) setPreview(data?.stixDomainObjectChangeTypePreview ?? null);
+      })
+      .catch((error) => {
+        if (!cancelled) setBlock(readTypeChangeBlock(error));
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [entity.id, newType]);
+
+  useEffect(() => () => clearTimeout(polling.current), []);
+  useEffect(() => onDetailsChange(showDetails), [showDetails]);
+
+  // The change runs in a background task: its progress is shown until it ends, then the entity opens under its new type
+  const followTask = (taskId: string) => {
+    fetchQuery<StixDomainObjectChangeTypeDrawerTaskQuery>(taskQuery, { id: taskId }, { fetchPolicy: 'network-only' })
+      .toPromise()
+      .then((data) => {
+        const current = data?.backgroundTask;
+        if (!current) return;
+        const processed = current.task_processed_number ?? 0;
+        const expected = current.task_expected_number ?? 0;
+        const error = current.errors?.[0]?.message ?? undefined;
+        setTask({ id: taskId, processed, expected, error });
+        if (current.completed && !error) {
+          MESSAGING$.notifySuccess(t_i18n('The type of {name} is now {type}', { values: { name: entity.name, type: t_i18n(`entity_${newType}`) } }));
+          onClose();
+          navigate(`${resolveLink(newType)}/${entity.id}`);
+          return;
+        }
+        if (!current.completed) {
+          polling.current = setTimeout(() => followTask(taskId), TASK_POLL_INTERVAL);
+        }
+      })
+      .catch(() => {
+        polling.current = setTimeout(() => followTask(taskId), TASK_POLL_INTERVAL);
+      });
+  };
+
+  const handleSubmit = () => {
+    commitChangeType({
+      variables: { id: entity.id, newType },
+      onCompleted: (response) => {
+        const taskId = response.stixDomainObjectEdit?.changeType?.id;
+        if (!taskId) return;
+        setTask({ id: taskId, processed: 0, expected: 0 });
+        followTask(taskId);
+      },
+      onError: (error) => setBlock(readTypeChangeBlock(error)),
+    });
+  };
+
+  const sourceLabel = t_i18n(`entity_${entity.entity_type}`);
+  const targetLabel = newType ? t_i18n(`entity_${newType}`) : '';
+
+  if (targets.length === 0) {
+    return <Alert severity="info" title={t_i18n('The type of this entity can\'t be changed')} />;
+  }
+
+  if (task) {
+    const percent = task.expected > 0 ? Math.round((task.processed / task.expected) * 100) : 0;
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Text variant="content-base">
+          {t_i18n('Changing {name} from {source} to {target}…', { values: { name: entity.name, source: sourceLabel, target: targetLabel } })}
+        </Text>
+        <ProgressBar value={percent} aria-label={t_i18n('Progress of the change of type')} tone={task.error ? 'error' : 'default'} />
+        {task.expected > 0 && <Text variant="content-caption">{`${task.processed} / ${task.expected}`}</Text>}
+        {task.error ? (
+          <Alert severity="error" title={t_i18n('The change of type failed')} description={task.error} />
+        ) : (
+          <Alert severity="info" title={t_i18n('The change runs in the background. You can close this panel: it goes on.')} />
+        )}
+        <FormButtonContainer>
+          <Button variant="secondary" onClick={onClose}>{t_i18n('Close')}</Button>
+        </FormButtonContainer>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <Tag label={sourceLabel} />
+        <Text variant="content-base">{entity.name}</Text>
+      </div>
+      <Select value={newType} onValueChange={setNewType} required>
+        <SelectLabel required>{t_i18n('New type')}</SelectLabel>
+        <SelectTrigger className="w-full">
+          <SelectValue placeholder={t_i18n('Select a type')} />
+        </SelectTrigger>
+        <SelectContent aria-label={t_i18n('New type')}>
+          {targets.map((type) => (
+            <SelectItem key={type} value={type}>{t_i18n(`entity_${type}`)}</SelectItem>
+          ))}
+        </SelectContent>
+        <SelectHelperText>
+          {t_i18n('Only types from the same group: {types}', { values: { types: targets.map((type) => t_i18n(`entity_${type}`)).join(', ') } })}
+        </SelectHelperText>
+      </Select>
+      {loading && <Loader variant={LoaderVariant.inElement} />}
+      {block && (
+        <BlockAlert
+          block={block}
+          targetType={newType}
+          onOpen={(id) => {
+            onClose();
+            navigate(`${resolveLink(newType)}/${id}`);
+          }}
+        />
+      )}
+      {preview && (
+        <>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <Text variant="content-base-bold" as="h3">{t_i18n('Changes')}</Text>
+            <Paper elevation={2} padding={16} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <SummaryRow label={t_i18n('Fields')} value={fieldsSummary(preview.fields, t_i18n)} />
+              <SummaryRow label={t_i18n('Relations')} value={relationsSummary(preview.relationsSummary, t_i18n)} />
+              <SummaryRow label={t_i18n('Other content')} value={contentSummary(preview.content, t_i18n)} />
+              <div>
+                <Button variant="tertiary" size="small" onClick={() => setShowDetails(!showDetails)}>
+                  {showDetails ? t_i18n('Hide details') : t_i18n('Show details')}
+                </Button>
+              </div>
+            </Paper>
+          </div>
+          {showDetails && (
+            <TypeChangePreviewDetails
+              preview={preview}
+              mode="changeType"
+              relationsAction={<TypeChangePreviewRelations entityId={entity.id} newType={newType} />}
+            />
+          )}
+          <Alert
+            severity="info"
+            title={t_i18n('Later imports of {source} {name} will go to this {target}.', { values: { source: sourceLabel, name: entity.name, target: targetLabel } })}
+          />
+        </>
+      )}
+      <FormButtonContainer>
+        <Button variant="secondary" onClick={onClose}>{t_i18n('Cancel')}</Button>
+        <Button onClick={handleSubmit} disabled={!preview || !!block || changing}>
+          {t_i18n('Change type')}
+        </Button>
+      </FormButtonContainer>
+    </div>
+  );
+};
+
+interface StixDomainObjectChangeTypeDrawerProps {
+  open: boolean;
+  onClose: () => void;
+  entity: ChangeTypeEntity;
+}
+
+const StixDomainObjectChangeTypeDrawer = ({ open, onClose, entity }: StixDomainObjectChangeTypeDrawerProps) => {
+  const { t_i18n } = useFormatter();
+  // The detail needs room: the drawer widens while it is shown, as the merge review does
+  const [detailsShown, setDetailsShown] = useState(false);
+  return (
+    <Drawer title={t_i18n('Change type')} open={open} onClose={onClose} size={detailsShown ? 'large' : 'medium'} onExited={() => setDetailsShown(false)}>
+      {open ? (
+        <React.Suspense fallback={<Loader variant={LoaderVariant.inElement} />}>
+          <ChangeTypeContent entity={entity} onClose={onClose} onDetailsChange={setDetailsShown} />
+        </React.Suspense>
+      ) : <div />}
+    </Drawer>
+  );
+};
+
+export default StixDomainObjectChangeTypeDrawer;

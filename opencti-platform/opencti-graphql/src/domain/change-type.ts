@@ -6,6 +6,7 @@ import { enforceEnableFeatureFlag } from '../utils/access';
 import { FunctionalError } from '../config/errors';
 import { storeLoadById } from '../database/middleware-loader';
 import { checkChangeType } from '../database/change-type';
+import { getTypeConversionTargets } from '../database/type-conversion';
 import { pagePreviewGroupRelations, previewChangeType, previewMerge, type PreviewRelationGroup } from '../database/change-type-preview';
 import { extractEntityRepresentativeName } from '../database/entity-representative';
 import { ABSTRACT_STIX_DOMAIN_OBJECT } from '../schema/general';
@@ -26,6 +27,12 @@ export const stixDomainObjectChangeType = async (context: AuthContext, user: Aut
     ids: [entity.internal_id],
     scope: BackgroundTaskScope.Knowledge,
   });
+};
+
+// The types an entity of this type can be changed into: the other types of its group, none outside a group
+export const stixDomainObjectChangeTypeTargets = (entityType: string) => {
+  enforceEnableFeatureFlag(CROSS_TYPE_MERGE_FEATURE_FLAG);
+  return getTypeConversionTargets(entityType);
 };
 
 // What a change of type or a merge of two entities of different types will do, without writing anything

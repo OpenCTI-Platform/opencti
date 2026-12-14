@@ -12756,6 +12756,7 @@ type Query {
   stixCyberObservablesTimeSeries(filters: FilterGroup, search: String, types: [String]): [TimeSeries]
   stixDomainObject(id: String!): StixDomainObject
   stixDomainObjectChangeTypePreview(id: String!, newType: String!): TypeChangePreview
+  stixDomainObjectChangeTypeTargets(entityType: String!): [String!]!
   stixDomainObjects(after: ID, filters: FilterGroup, first: Int, orderBy: StixDomainObjectsOrdering, orderMode: OrderingMode, pirId: ID, search: String, types: [String]): StixDomainObjectConnection
   stixDomainObjectsDistribution(dateAttribute: String, elementWithTargetTypes: [String], field: String!, filters: FilterGroup, limit: Int, objectId: [String], operation: StatsOperation!, order: String, relationship_type: [String], search: String, toTypes: [String], types: [String]): [Distribution]
   stixDomainObjectsExportFiles(exportContext: ExportContext!, first: Int): FileConnection
