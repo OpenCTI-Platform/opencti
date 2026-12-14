@@ -1,0 +1,33 @@
+type DataTableView implements InternalObject & BasicObject {
+    id: ID!
+    standard_id: String!
+    entity_type: String!
+    representative: Representative!
+    parent_types: [String!]!
+    metrics: [Metric]
+    # DataTableView
+    name: String!
+    scope: String!
+    columns: String!
+    order_by: String
+    order_mode: String
+    creator_id: String
+}
+
+input DataTableViewAddInput {
+    name: String! @constraint(minLength: 2, format: "not-blank")
+    scope: String!
+    columns: String!
+    order_by: String
+    order_mode: String
+}
+
+type Query {
+    dataTableView(id: ID!): DataTableView @auth @ff(flags: ["DATATABLE_COLUMNS"])
+}
+
+type Mutation {
+    dataTableViewAdd(input: DataTableViewAddInput!): DataTableView @auth @ff(flags: ["DATATABLE_COLUMNS"])
+    dataTableViewDelete(id: ID!): ID @auth @ff(flags: ["DATATABLE_COLUMNS"])
+    dataTableViewFieldPatch(id: ID!, input: [EditInput!]): DataTableView @auth @ff(flags: ["DATATABLE_COLUMNS"])
+}
