@@ -104,6 +104,67 @@ describe('sequencer batch plan (plan 0009 D1/D2/D3)', () => {
     expect(coalesced.order.map((g) => g.absorbed)).toEqual([[second, third]]);
   });
 
+  it('chains behind a creation of the batch with chainCreations, the head handing its basis to the next step (task 0050)', () => {
+    const sector = (description: string) => intentOf({ kind: 'entity', type: 'Sector', input: graphqlInput({ name: 'Technology', description }), candidateIds: ['identity--sector'] });
+    const [created, same, richer] = [sector('a'), sector('a'), sector('b')];
+    // coalesce on: the identical twin is absorbed, the different one chains behind the creation
+    const absorbing = buildBatchPlan([created, same, richer], noResolve, new Set(), { chainCreations: true });
+    expect(absorbing.order.map((g) => [g.leader, g.absorbed, g.dependsOn, g.basisForNext])).toEqual([[created, [same], [], true], [richer, [], [0], undefined]]);
+    expect(absorbing.chainedSteps).toBe(1);
+    expect(absorbing.deferred).toEqual([]);
+    // coalesce off: every twin is a step, each on its predecessor
+    const chaining = buildBatchPlan([created, same, richer], noResolve, new Set(), { coalesce: false, chainCreations: true });
+    expect(chaining.order.map((g) => [g.leader, g.absorbed, g.dependsOn, g.basisForNext])).toEqual([
+      [created, [], [], true], [same, [], [0], undefined], [richer, [], [1], undefined],
+    ]);
+    // a lone creation and a chain on an existing target pay for no creation basis
+    expect(buildBatchPlan([sector('a')], noResolve, new Set(), { chainCreations: true }).order[0].basisForNext).toBeUndefined();
+    const onExisting = buildBatchPlan([sector('a'), sector('b')], resolveSector, new Set(), { chainCreations: true });
+    expect(onExisting.order.map((g) => g.basisForNext)).toEqual([undefined, undefined]);
+    // knob off: unchanged, the other input waits for a later batch
+    expect(buildBatchPlan([created, richer], noResolve).deferred).toEqual([{ intent: richer, reason: 'unresolved_target' }]);
+  });
+
+  it('still defers relations and what is not foldable with chainCreations; steps follow a parked head to the park, a deferred one to its lane (task 0050)', () => {
+    const malware = (input: Record<string, any>, extra: Record<string, any> = {}) => intentOf({ kind: 'entity', input: { name: 'm', ...input }, candidateIds: ['malware--new'], ...extra });
+    const options = { chainCreations: true };
+    // a head not foldable (a replay): its key takes no step, the reason names the head, not the absent target
+    const replayHead = malware({ description: 'a' }, { context: { eventId: 'e1' } });
+    const afterReplay = malware({ description: 'b' });
+    expect(buildBatchPlan([replayHead, afterReplay], noResolve, new Set(), options).deferred).toEqual([{ intent: afterReplay, reason: 'head_not_foldable' }]);
+    // a step not foldable (a commit with references) defers on its own reason
+    const head = malware({ description: 'a' });
+    const commit = malware({ description: 'b' }, { opts: { references: ['external-reference--x'] } });
+    expect(buildBatchPlan([head, commit], noResolve, new Set(), options).deferred).toEqual([{ intent: commit, reason: 'self_not_foldable' }]);
+    // relations never chain
+    const uses = () => intentOf({ kind: 'relation', input: { fromId: 'malware--a', toId: 'attack-pattern--b', description: String(arrival) }, candidateIds: ['malware--a', 'attack-pattern--b'] });
+    const [relation, otherRelation] = [uses(), uses()];
+    const relations = buildBatchPlan([relation, otherRelation], (id: string) => `int-${id}`, new Set(), options);
+    expect(relations.deferred.map((d) => [d.intent, d.reason])).toEqual([[otherRelation, 'relation']]);
+    // a head parked on a missing hard reference holds its steps: they park with it, none is lost
+    const parkedHead = malware({ description: 'a', createdBy: 'identity--absent' }, { referencedIds: ['identity--absent'] });
+    const parkedStep = malware({ description: 'b' });
+    const parking = buildBatchPlan([parkedHead, parkedStep], noResolve, new Set(), { ...options, parkSoftRefs: true });
+    expect(parking.order).toEqual([]);
+    expect(parking.parked.map((p) => p.intent)).toEqual([parkedHead, parkedStep]);
+    expect(parking.deferred).toEqual([]);
+    // a head sent to its lane (its producer is queued) takes its steps along, behind it: parked, a step would plan alone
+    // next cycle and create the element ahead of its head (without the knob, the same intent is a companion in that lane)
+    const waitingHead = malware({ description: 'a', createdBy: 'identity--queued' }, { referencedIds: ['identity--queued'] });
+    const [stepOne, stepTwo] = [malware({ description: 'b' }), malware({ description: 'c' })];
+    const queueHas = (id: string) => id === 'identity--queued';
+    const lane = buildBatchPlan([waitingHead, stepOne, stepTwo], noResolve, new Set(), { ...options, queueHas });
+    expect(lane.order).toEqual([]);
+    expect(lane.parked).toEqual([]);
+    expect(lane.deferred.map((d) => [d.intent, d.reason, d.waitingOn])).toEqual([
+      [waitingHead, 'queued_producer', ['identity--queued']],
+      [stepOne, 'queued_producer', ['identity--queued']],
+      [stepTwo, 'queued_producer', ['identity--queued']],
+    ]);
+    const companions = buildBatchPlan([waitingHead, stepOne], noResolve, new Set(), { queueHas });
+    expect(companions.deferred.map((d) => d.intent)).toEqual([waitingHead, stepOne]);
+  });
+
   it('compares a nested date by its instant in a GraphQL input (null prototype objects, lists)', () => {
     const malware = (at: string) => intentOf({ kind: 'entity', input: graphqlInput({ name: 'm', killChainPhases: [graphqlInput({ phase_name: 'p', at: [new Date(at)] })] }), candidateIds: ['identity--sector'] });
     const a = malware('2020-06-01T00:00:00.000Z');

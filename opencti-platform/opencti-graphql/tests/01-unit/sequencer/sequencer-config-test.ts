@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import conf from '../../../src/config/conf';
-import { SEQUENCER_CONFIG, isSequencerEnabled, numberConf } from '../../../src/database/sequencer/sequencer-config';
+import { SEQUENCER_CONFIG, isSequencerEnabled, numberConf, readConfig } from '../../../src/database/sequencer/sequencer-config';
 
 describe('sequencer configuration defaults', () => {
   it('should be disabled by default with passthrough mode', () => {
@@ -35,6 +35,23 @@ describe('sequencer configuration defaults', () => {
     expect(SEQUENCER_CONFIG.denormFlushPeriodMs).toBe(15000);
     expect(SEQUENCER_CONFIG.denormFlushTargetMaxIds).toBe(5000);
     expect(SEQUENCER_CONFIG.denormBufferMaxIds).toBe(1000000);
+  });
+});
+
+describe('sequencer chain on a creation (task 0050)', () => {
+  const CHAIN = 'app:ingestion_sequencer:chain_creations';
+  const WRITTEN = 'app:ingestion_sequencer:identity_map_written_index';
+  afterEach(() => {
+    conf.set(CHAIN, undefined);
+    conf.set(WRITTEN, undefined);
+  });
+
+  it('should be off by default and refuse to start without the written index', () => {
+    expect(SEQUENCER_CONFIG.chainCreations).toBe(false);
+    conf.set(CHAIN, true);
+    expect(readConfig().chainCreations).toBe(true);
+    conf.set(WRITTEN, false);
+    expect(() => readConfig()).toThrow(/chain_creations needs .*identity_map_written_index/);
   });
 });
 

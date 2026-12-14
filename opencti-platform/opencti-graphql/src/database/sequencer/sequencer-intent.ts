@@ -60,8 +60,9 @@ export interface SequencerIntent {
   parkDeadline?: number;
   expired?: boolean;
   // stripSink: the loop's per-apply sink, set on the applying context (sequencer-strip-sink.ts);
-  // noopSink: the elements the apply upserted without change, by internal id (sequencer-noop-memo.ts)
-  apply: (stripSink?: StrippedRef[], noopSink?: Map<string, object>) => Promise<any>;
+  // noopSink: the elements the apply upserted without change, by internal id (sequencer-noop-memo.ts);
+  // creationBasisSink: the with-refs bases of the elements the apply created, by internal id (task 0050)
+  apply: (stripSink?: StrippedRef[], noopSink?: Map<string, object>, creationBasisSink?: Map<string, object>) => Promise<any>;
   resolve: (value: any) => void;
   reject: (err: any) => void;
   promise: Promise<any>;
@@ -77,7 +78,7 @@ interface BuildIntentArgs {
   candidateIds: string[];
   referencedIds?: string[];
   memberRefIds?: Set<string>;
-  apply: (stripSink?: StrippedRef[], noopSink?: Map<string, object>) => Promise<any>;
+  apply: (stripSink?: StrippedRef[], noopSink?: Map<string, object>, creationBasisSink?: Map<string, object>) => Promise<any>;
 }
 
 const intentSize = (input: Record<string, any>) => {

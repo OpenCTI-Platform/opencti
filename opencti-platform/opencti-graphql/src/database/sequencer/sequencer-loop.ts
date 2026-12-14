@@ -890,8 +890,10 @@ const applyGroup = async (
   // (documented POC approximation).
   const stripSink: StrippedRef[] = [];
   const noopSink = new Map<string, object>();
+  // task 0050: the head of a chain on a target absent before the batch hands its creation basis to the next step
+  const creationBasisSink = group.basisForNext ? new Map<string, object>() : undefined;
   try {
-    const result = await leader.apply(stripSink, SEQUENCER_CONFIG.noopMemo ? noopSink : undefined);
+    const result = await leader.apply(stripSink, SEQUENCER_CONFIG.noopMemo ? noopSink : undefined, creationBasisSink);
     const element = result?.element ?? result;
     if (element?.internal_id) {
       // task 0040: an upsert that changed nothing wrote nothing, its target is not re-ingested and
@@ -910,9 +912,10 @@ const applyGroup = async (
       // the batch, so this apply was an upsert whose result merges attributes and refs),
       // the result REPLACES the basis: the next chain step diffs against it instead of the
       // stale stored element. A creation result is never a valid basis (buildEntityData
-      // strips the ref input fields): bare ingest only.
+      // strips the ref input fields): bare ingest, unless the creation handed its own basis
+      // (task 0050, chain_creations).
       if (noopBasis !== null) recordNoop(group, result, noopBasis, stripSink);
-      else sequencerIdentityMap.ingestWritten(element, sequencerIdentityMap.hasWithRefs(element.internal_id));
+      else sequencerIdentityMap.ingestWritten(element, sequencerIdentityMap.hasWithRefs(element.internal_id), creationBasisSink?.get(element.internal_id));
       // fix 2026-09-22: the written element's ids join the batch lock's held set, so a later
       // apply of this batch (a relation to an endpoint created here) does not take a real lock
       // on an internal id the batch lock could not predict
@@ -1236,6 +1239,7 @@ const runBatchLoop = async () => {
       parkSoftRefs: SEQUENCER_CONFIG.parkSoftRefs,
       memberWaitLimit: SEQUENCER_CONFIG.memberWaitLimit,
       coalesce: SEQUENCER_CONFIG.coalesce,
+      chainCreations: SEQUENCER_CONFIG.chainCreations,
       queueHas: (id) => queue.hasCandidate(id) || lanes.hasResident(id), // s9.8.3 queue index + B10 lane residents
     });
     sequencerMetrics.phase('order', (Date.now() - t0) / 1000, m0);
@@ -1812,7 +1816,7 @@ interface SubmitArgs {
   candidateIds: string[];
   referencedIds?: string[];
   memberRefIds?: Set<string>;
-  apply: (stripSink?: StrippedRef[], noopSink?: Map<string, object>) => Promise<any>;
+  apply: (stripSink?: StrippedRef[], noopSink?: Map<string, object>, creationBasisSink?: Map<string, object>) => Promise<any>;
 }
 
 // Called by the boundary (middleware.ts) AFTER isSequencerEligible returned true. The apply

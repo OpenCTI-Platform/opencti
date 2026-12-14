@@ -20,6 +20,9 @@ export interface SequencerConfig {
   identityMapSize: number;
   identityMapTtlS: number;
   coalesce: boolean;
+  // task 0050: a same-target intent chains behind a creation of the batch, the creation handing its with-refs basis to
+  // the next step (needs the written index)
+  chainCreations: boolean;
   coalesceUpdateEvents: boolean;
   // A batch's stream events pushed in one Redis pipeline instead of one XADD awaited per event
   pipelineEvents: boolean;
@@ -103,10 +106,17 @@ export const numberConf = (key: string, defaultValue: number, min: number): numb
   return Math.max(min, Number.isFinite(value) ? value : defaultValue);
 };
 
-const readConfig = (): SequencerConfig => {
+export const readConfig = (): SequencerConfig => {
   const mode = conf.get('app:ingestion_sequencer:mode') ?? 'passthrough';
   if (mode !== 'passthrough' && mode !== 'batch') {
     throw new Error(`Invalid app:ingestion_sequencer:mode "${mode}" (expected passthrough | batch)`);
+  }
+  const writtenIndex = booleanConf('app:ingestion_sequencer:identity_map_written_index', true);
+  // Off until measured (task 0050)
+  const chainCreations = booleanConf('app:ingestion_sequencer:chain_creations', false);
+  // the next step reads the creation's basis through the written index, which keeps it until the commit
+  if (chainCreations && !writtenIndex) {
+    throw new Error('app:ingestion_sequencer:chain_creations needs app:ingestion_sequencer:identity_map_written_index');
   }
   return {
     enabled: booleanConf('app:ingestion_sequencer:enabled', false),
@@ -129,6 +139,7 @@ const readConfig = (): SequencerConfig => {
     // Off: no intent is absorbed by a same-target leader, each one chains or defers and the upsert itself finds the
     // no-ops (task 0050, measurement of dropping coalescing)
     coalesce: booleanConf('app:ingestion_sequencer:coalesce', true),
+    chainCreations,
     coalesceUpdateEvents: booleanConf('app:ingestion_sequencer:coalesce_update_events', true),
     // Default on since 2026-11-10: -28 s of events phase, +3% throughput on mix285k (task 0040)
     pipelineEvents: booleanConf('app:ingestion_sequencer:pipeline_events', true),
@@ -161,7 +172,7 @@ const readConfig = (): SequencerConfig => {
     // study's measurements (neutral then); ON since 2026-09-24 with the single wave per chunk,
     // where producers and consumers share a batch: it closed 60% of the soft refs stripped at
     // apply on MITRE (207 to 87) and brought the run from 295 to 353 obj/s (legacy wave 391).
-    writtenIndex: booleanConf('app:ingestion_sequencer:identity_map_written_index', true),
+    writtenIndex,
     // Off until measured (task 0040)
     noopMemo: booleanConf('app:ingestion_sequencer:noop_memo', false),
     noopMemoSize: Math.max(1, Math.floor(Number(conf.get('app:ingestion_sequencer:noop_memo_size') ?? 50000))),

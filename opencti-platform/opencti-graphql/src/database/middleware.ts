@@ -4628,7 +4628,7 @@ export const createEntity = async (
       candidateIds,
       referencedIds: sequencerReferencedIds(type, input),
       memberRefIds,
-      apply: (stripSink, noopSink) => createEntityDirect(sequencerScopedContext(context, 'applying', stripSink, noopSink), user, input, type, opts),
+      apply: (stripSink, noopSink, creationBasisSink) => createEntityDirect(sequencerScopedContext(context, 'applying', stripSink, noopSink, creationBasisSink), user, input, type, opts),
     });
   }
   return createEntityDirect(context, user, input, type, opts);

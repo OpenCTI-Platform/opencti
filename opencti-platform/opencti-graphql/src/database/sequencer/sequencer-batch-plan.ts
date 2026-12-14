@@ -26,6 +26,9 @@ export interface CoalesceGroup {
   // loop uses them to SKIP a consumer whose producer failed mid-batch instead of letting
   // it apply and fail in cascade.
   dependsOn?: number[];
+  // task 0050 (chainCreations): the group heads a chain on a target absent before the batch, its creation hands the
+  // next step its with-refs basis
+  basisForNext?: boolean;
 }
 
 // P2 diagnosis reasons (s9.7.4) + iteration-3 certainty reasons (s9.8.2): queued_producer =
@@ -172,6 +175,7 @@ interface ChainStep {
   absorbed: SequencerIntent[];
   // computed on demand, only once a second intent lands on the same key (most keys have one)
   norm?: string;
+  basisForNext?: boolean;
 }
 
 // Besides the input, what makes an apply differ (task 0040 review 2026-11-25): the user (each upsert records
@@ -206,7 +210,9 @@ interface Chain {
   // a new step may append only while every current member is fold-safe AND the target
   // existed before the batch (a same-batch creation is not a valid with-refs basis:
   // buildEntityData strips the ref input fields from the created element, so diffing
-  // against it would re-ADD its refs and duplicate meta relations)
+  // against it would re-ADD its refs and duplicate meta relations). task 0050: with
+  // chainCreations, a creation hands its own with-refs basis (middleware creationBasisOf)
+  // and an absent target chains too
   foldEligible: boolean;
   resolvedTarget: boolean;
 }
@@ -227,6 +233,8 @@ export interface BatchPlanOptions {
   memberWaitLimit?: number;
   // task 0050: false = no absorption, a same-target intent with an identical norm chains or defers like any other
   coalesce?: boolean;
+  // task 0050: a same-target intent chains behind a creation of the batch instead of deferring (unresolved_target)
+  chainCreations?: boolean;
 }
 
 // s9.8.2 classification of ONE missing id (not resolved, no in-batch producer):
@@ -298,7 +306,11 @@ const stripDeadFromIntent = (intent: SequencerIntent, deadIds: Set<string>): voi
 // non-applicable dep never blocks, a cycle emits the lowest-priority remaining node, and
 // dependsOn lists the order positions of the applicable deps already emitted (a cycle-broken
 // edge may point forward and is then omitted). Exported for its oracle test.
-export const orderApplicable = (groups: { leader: SequencerIntent; absorbed: SequencerIntent[] }[], edges: Set<number>[], applicable: boolean[]): CoalesceGroup[] => {
+export const orderApplicable = (
+  groups: { leader: SequencerIntent; absorbed: SequencerIntent[]; basisForNext?: boolean }[],
+  edges: Set<number>[],
+  applicable: boolean[],
+): CoalesceGroup[] => {
   const n = groups.length;
   const phase = new Int8Array(n);
   const arrived = new Float64Array(n);
@@ -388,7 +400,7 @@ export const orderApplicable = (groups: { leader: SequencerIntent; absorbed: Seq
       if (applicable[dep] && position[dep] >= 0) dependsOn.push(position[dep]);
     });
     position[next] = order.length;
-    order.push({ leader: groups[next].leader, absorbed: groups[next].absorbed, dependsOn });
+    order.push({ leader: groups[next].leader, absorbed: groups[next].absorbed, dependsOn, ...(groups[next].basisForNext ? { basisForNext: true } : {}) });
   }
   return order;
 };
@@ -447,7 +459,7 @@ export const buildBatchPlan = (
       const resolvedTarget = intent.kind === 'entity' && intent.candidateIds.some((id) => resolveId(id) !== null);
       chainsByKey.set(key, {
         steps: [{ leader: intent, absorbed: [] }],
-        foldEligible: resolvedTarget && isFoldable(intent) && !forceDirect.has(intent.id),
+        foldEligible: (resolvedTarget || options.chainCreations === true) && isFoldable(intent) && !forceDirect.has(intent.id),
         resolvedTarget,
       });
       return;
@@ -475,7 +487,7 @@ export const buildBatchPlan = (
       if (intent.kind !== 'entity') reason = 'relation';
       else if (forceDirect.has(intent.id)) reason = 'force_direct';
       else if (!isFoldable(intent)) reason = 'self_not_foldable';
-      else if (!chain.resolvedTarget) reason = 'unresolved_target';
+      else if (!chain.resolvedTarget && !options.chainCreations) reason = 'unresolved_target';
       else reason = 'head_not_foldable';
       // task 0040 lead 36: an expired one goes to its lane at once; the others are routed once the plan is known
       if (forceDirect.has(intent.id)) {
@@ -491,6 +503,8 @@ export const buildBatchPlan = (
   const groups: ChainStep[] = [];
   const chainPrev: number[] = [];
   chainsByKey.forEach((chain) => {
+    // only a head with a next step pays for its creation basis
+    if (!chain.resolvedTarget && chain.steps.length > 1) chain.steps[0].basisForNext = true;
     chain.steps.forEach((step, stepIndex) => {
       groups.push(step);
       chainPrev.push(stepIndex === 0 ? -1 : groups.length - 2);
@@ -635,7 +649,18 @@ export const buildBatchPlan = (
       const blockedDep = Array.from(edges[index]).find((dep) => !applicable[dep]);
       if (blockedDep !== undefined) {
         applicable[index] = false;
-        missingByGroup.set(index, missingByGroup.get(blockedDep) ?? groups[blockedDep].leader.candidateIds.slice(0, 1));
+        const previous = chainPrev[index];
+        // task 0050 (chainCreations): a step behind a predecessor sent to its lane follows it there, behind it in the
+        // same key's FIFO; parked, it would plan alone next cycle and apply ahead of it (a creation chain step would
+        // create the element). Without the knob, such a same-key intent is a companion, deferred to the lane too.
+        if (options.chainCreations && previous >= 0 && !applicable[previous] && groupClass.get(previous) === 'defer') {
+          groupClass.set(index, 'defer');
+          deferReasonByGroup.set(index, deferReasonByGroup.get(previous) as DeferReason);
+          const waiting = waitingByGroup.get(previous);
+          if (waiting) waitingByGroup.set(index, waiting);
+        } else {
+          missingByGroup.set(index, missingByGroup.get(blockedDep) ?? groups[blockedDep].leader.candidateIds.slice(0, 1));
+        }
         changed = true;
       }
     });

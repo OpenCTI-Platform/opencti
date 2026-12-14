@@ -11,7 +11,7 @@ import type { SequencerIntent } from '../../../src/database/sequencer/sequencer-
 // context, the current norm (task 0040, 2026-11-25: user, opts and apply context added) must coalesce exactly as it
 // did. On batches where they vary, the current planner must never absorb across them. The random inputs hold plain
 // data only, so the Date / non plain object rendering of the planner is not exercised here. Two task 0040 rules
-// are carried into the reference, marked where they are.
+// and the task 0050 chain on a creation (chainCreations) are carried into the reference, marked where they are.
 
 // ---- reference: buildBatchPlan before the rewrite ----
 const stableStringify = (value: any): string => {
@@ -112,7 +112,8 @@ const buildBatchPlanOld = (
       const resolvedTarget = intent.kind === 'entity' && intent.candidateIds.some((id) => resolveId(id) !== null);
       chainsByKey.set(key, {
         steps: [{ leader: intent, absorbed: [], norm }],
-        foldEligible: resolvedTarget && isFoldable(intent) && !forceDirect.has(intent.id),
+        // task 0050 rule, carried into the reference: a creation head chains with chainCreations
+        foldEligible: (resolvedTarget || options.chainCreations === true) && isFoldable(intent) && !forceDirect.has(intent.id),
         resolvedTarget,
       });
       return;
@@ -129,7 +130,7 @@ const buildBatchPlanOld = (
       if (intent.kind !== 'entity') reason = 'relation';
       else if (forceDirect.has(intent.id)) reason = 'force_direct';
       else if (!isFoldable(intent)) reason = 'self_not_foldable';
-      else if (!chain.resolvedTarget) reason = 'unresolved_target';
+      else if (!chain.resolvedTarget && !options.chainCreations) reason = 'unresolved_target';
       else reason = 'head_not_foldable';
       deferred.push({ intent, reason });
     }
@@ -240,7 +241,16 @@ const buildBatchPlanOld = (
       const blockedDep = Array.from(edges[index]).find((dep) => !applicable[dep]);
       if (blockedDep !== undefined) {
         applicable[index] = false;
-        missingByGroup.set(index, missingByGroup.get(blockedDep) ?? groups[blockedDep].leader.candidateIds.slice(0, 1));
+        // task 0050 rule, carried into the reference: with chainCreations, a step behind a deferred predecessor follows it
+        const previous = chainPrev[index];
+        if (options.chainCreations && previous >= 0 && !applicable[previous] && groupClass.get(previous) === 'defer') {
+          groupClass.set(index, 'defer');
+          deferReasonByGroup.set(index, deferReasonByGroup.get(previous) as DeferReason);
+          const waiting = waitingByGroup.get(previous);
+          if (waiting) waitingByGroup.set(index, waiting);
+        } else {
+          missingByGroup.set(index, missingByGroup.get(blockedDep) ?? groups[blockedDep].leader.candidateIds.slice(0, 1));
+        }
         changed = true;
       }
     });
@@ -399,6 +409,7 @@ const scenario = (seed: number, shared = true): Scenario => {
     parkSoftRefs: rnd() < 0.5,
     queueHas: rnd() < 0.8 ? (id) => queued.has(id) : undefined,
     memberWaitLimit: 1 + Math.floor(rnd() * 3),
+    chainCreations: rnd() < 0.5,
   };
   return { batch, resolveId: (id) => (resolved.has(id) ? `int-${id}` : null), forceDirect, options };
 };
@@ -609,6 +620,47 @@ describe('sequencer batch plan oracle (Kahn order, lazy norm)', () => {
     expect(stripped).toBeGreaterThan(100);
     expect(absorbed).toBeGreaterThan(1000);
     expect(companions).toBeGreaterThan(100); // the lead 36 rule at work
+  });
+
+  // task 0050, checks independent of the reference (which carries the chainCreations rules): every intent lands in exactly
+  // one place, a creation basis is asked only with the knob and only on a target absent before the batch, and no write of
+  // a key leads an apply while an earlier write of that key, in batch order, waits (lane, park or final). An absorbed
+  // write is left out: absorption already lets an identical later write go ahead of a different one waiting between them.
+  it('places every intent once, asks a creation basis only for an absent target, never applies a key past a waiting write, on 3,000 random batches', () => {
+    let withBasis = 0;
+    let checkedKeys = 0;
+    for (let seed = 1; seed <= 3000; seed += 1) {
+      const { batch, resolveId, forceDirect, options } = scenario(seed);
+      const plan = buildBatchPlan(batch, resolveId, forceDirect, options);
+      const placed = [
+        ...plan.order.flatMap((g) => [g.leader, ...g.absorbed]),
+        ...plan.deferred.map((d) => d.intent),
+        ...plan.parked.map((p) => p.intent),
+        ...plan.finalMissing.map((p) => p.intent),
+      ].map((intent) => intent.id).sort();
+      expect(placed, `seed ${seed}`).toEqual(batch.map((intent) => intent.id).sort());
+      plan.order.filter((g) => g.basisForNext).forEach((g) => {
+        withBasis += 1;
+        expect(options.chainCreations, `seed ${seed}`).toBe(true);
+        expect(g.leader.candidateIds.some((id) => resolveId(id) !== null), `seed ${seed}`).toBe(false);
+      });
+      if (!options.chainCreations) continue;
+      const leaders = new Set(plan.order.map((g) => g.leader.id));
+      const absorbed = new Set(plan.order.flatMap((g) => g.absorbed).map((intent) => intent.id));
+      const firstWaiting = new Map<string, number>();
+      batch.forEach((intent, index) => {
+        if (intent.kind !== 'entity' || forceDirect.has(intent.id) || absorbed.has(intent.id)) return;
+        const key = canonicalKey(intent, resolveId);
+        if (!leaders.has(intent.id)) {
+          if (!firstWaiting.has(key)) firstWaiting.set(key, index);
+        } else if (firstWaiting.has(key)) {
+          expect.fail(`seed ${seed}: ${intent.id} applies while ${batch[firstWaiting.get(key) as number].id} of its key waits`);
+        }
+      });
+      checkedKeys += firstWaiting.size;
+    }
+    expect(withBasis).toBeGreaterThan(100);
+    expect(checkedKeys).toBeGreaterThan(1000);
   });
 
   it('never absorbs across users, opts or apply context, and defers same-key writes in arrival order, on 3,000 random batches where they vary', () => {
