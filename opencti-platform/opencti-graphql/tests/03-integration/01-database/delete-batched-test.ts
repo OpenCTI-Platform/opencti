@@ -202,4 +202,34 @@ describe('Batched delete of heavily-referenced elements', () => {
     const [liveMarking] = await findLive(marking.internal_id);
     await elDeleteElements(testContext, ADMIN_USER, [...liveMalwares, liveMarking]);
   });
+
+  it('should never leave a relation of the cascade without its markings, wherever the delete stops', async () => {
+    const marking = await indexEntity({
+      entity_type: ENTITY_TYPE_MARKING_DEFINITION, definition_type: 'TEST', definition: 'TEST:BATCHED-DELETE-RELATION', x_opencti_order: 0, x_opencti_color: '#ffffff',
+    });
+    for (let stopAfter = 1; stopAfter <= 5; stopAfter += 1) {
+      const { author, malwares } = await createAuthorWithRelations(`Unmarked author ${stopAfter}`);
+      // A marked relation of the cascade: its object-marking is a relation connected to it
+      const markedRelation = await indexRelation({ relationship_type: RELATION_RELATED_TO, from: malwares[1], to: author, objectMarking: [marking] });
+      let checks = 0;
+      const signal = { throwIfAborted: () => {
+        checks += 1;
+        if (checks > stopAfter) throw new Error('Lock lost');
+      } } as unknown as AbortSignal;
+      await elDeleteElements(testContext, ADMIN_USER, [author], { batchSize: 2, signal }).catch(() => {});
+      const markingRelationsCount = await elCount(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+        types: [RELATION_OBJECT_MARKING],
+        filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [markedRelation.internal_id] }], filterGroups: [] },
+      });
+      if ((await findLive(markedRelation.internal_id)).length > 0) {
+        expect(markingRelationsCount).toBe(1);
+      }
+      // Cleanup
+      const [liveAuthor] = await findLive(author.internal_id);
+      const liveMalwares = await elFindByIds(testContext, ADMIN_USER, malwares.map((m) => m.internal_id), { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+      await elDeleteElements(testContext, ADMIN_USER, [...(liveAuthor ? [liveAuthor] : []), ...liveMalwares]);
+    }
+    const [liveMarking] = await findLive(marking.internal_id);
+    await elDeleteElements(testContext, ADMIN_USER, [liveMarking]);
+  });
 });

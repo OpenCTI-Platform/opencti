@@ -4952,7 +4952,8 @@ const draftInternalDeleteElement = async <T extends StoreObject>(
     // Try to get the lock in redis
     lock = await lockResources(participantIds, { draftId: getDraftContext(context, user) });
 
-    await elMarkElementsAsDraftDelete(context, user, [draftElement]);
+    // The snapshot cap was checked before the element was loaded with its refs
+    await elMarkElementsAsDraftDelete(context, user, [draftElement], { snapshotChecked: true });
   } catch (err: any) {
     if (err.name === TYPE_LOCK_ERROR) {
       throw LockTimeoutError({ participantIds });
@@ -4979,6 +4980,19 @@ export const internalDeleteElementById = async <T extends StoreObject>(
 ) => {
   let lock;
   let event;
+  const draftId = getDraftContext(context, user);
+  // Trash and draft deletes snapshot the whole cascade, the outgoing refs of the element included: check their cap
+  // on the element alone, before it is loaded with all its refs
+  const [shallowElement] = await elFindByIds<BasicStoreBase>(context, user, id, { type, includeDeletedInDraft: true }) as BasicStoreBase[];
+  if (!shallowElement) {
+    throw AlreadyDeletedError({ id });
+  }
+  const isTrashable = !isInferredIndex(shallowElement._index)
+    && (isStixCoreObject(shallowElement.entity_type) || isStixCoreRelationship(shallowElement.entity_type) || isStixSightingRelationship(shallowElement.entity_type));
+  const isTrashDelete = !draftId && conf.get('app:trash:enabled') && !opts.forceDelete && isTrashable;
+  if (draftId || isTrashDelete) {
+    await elControlSnapshotDelete(context, user, [shallowElement], { isDraftDelete: !!draftId });
+  }
   // A container can hold millions of objects: load them with their base data only, the delete event only needs their ids
   const element = await storeLoadByIdWithRefs<T>(context, user, id, { ...opts, type, includeDeletedInDraft: true, objectsBaseData: true });
 
@@ -4986,7 +5000,6 @@ export const internalDeleteElementById = async <T extends StoreObject>(
     throw AlreadyDeletedError({ id });
   }
 
-  const draftId = getDraftContext(context, user);
   const draft = draftId ? await findDraftById(context, user, draftId) : null;
   if (!validateUserAccessOperation(user, element, AccessOperation.DELETE, draft)) {
     throw ForbiddenAccess();
@@ -5077,8 +5090,6 @@ export const internalDeleteElementById = async <T extends StoreObject>(
       const forceDelete = !!opts.forceDelete || !isTrashableElement;
       const isTrashEnabled = conf.get('app:trash:enabled');
       if (isTrashEnabled && !forceDelete) {
-        // The trash is capped: refuse before the files of the element are hidden
-        await elControlSnapshotDelete(context, user, [element], { isDraftDelete: false });
         // mark indexed files as removed to exclude them from search
         await elUpdateRemovedFiles(element, true);
       } else {
