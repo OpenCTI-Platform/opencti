@@ -43,7 +43,8 @@ export type PlatformLang =
   | 'ja-jp'
   | 'ko-kr'
   | 'zh-cn'
-  | 'ru-ru';
+  | 'ru-ru'
+  | 'vi-vn';
 
 const defaultLang: PlatformLang = 'en-us';
 
