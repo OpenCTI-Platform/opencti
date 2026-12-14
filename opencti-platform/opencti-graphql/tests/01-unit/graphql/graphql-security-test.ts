@@ -97,9 +97,10 @@ const loadSubscriptionServer = async (graphqlConfig: GraphqlSecurityConfig, user
 
 const subscribe = async (options: Awaited<ReturnType<typeof loadSubscriptionServer>>['options'], query: string, operationName?: string) => {
   const payload = { query, operationName };
-  const result = await options.onSubscribe({} as never, 'id', payload);
+  const ctx = { extra: { socket: {}, request: {} } } as never;
+  const result = await options.onSubscribe(ctx, 'id', payload);
   if (Array.isArray(result)) {
-    return { errors: options.onError({} as never, 'id', payload, result as GraphQLError[]) };
+    return { errors: options.onError(ctx, 'id', payload, result as GraphQLError[]) };
   }
   return { execArgs: result };
 };
@@ -297,7 +298,20 @@ describe('GraphQL security', () => {
         throw new Error('connect ECONNREFUSED 10.0.0.13:6379');
       };
       const options = createSubscriptionServerOptions({ schema, protection, context });
-      await expect(subscribe(options, 'subscription Watch { node { name } }', 'Watch')).rejects.toThrow('ECONNREFUSED');
+      // Still an internal error, for this subscription only: the socket and its other subscriptions stay open
+      const { errors } = await subscribe(options, 'subscription Watch { node { name } }', 'Watch');
+      expect(errors).toHaveLength(1);
+      expect(errors?.[0].extensions?.code).toEqual('INTERNAL_SUBSCRIPTION_ERROR');
+      expect(errors?.[0].message).not.toContain('ECONNREFUSED');
+    });
+
+    it('should refuse a subscription while the password of the user must be changed', async () => {
+      const { default: createApolloServer, createSubscriptionServerOptions } = await loadGraphql({});
+      const { protection } = createApolloServer(schema);
+      const context = async () => ({ user: { id: 'user' }, password_change_required: true });
+      const options = createSubscriptionServerOptions({ schema, protection, context });
+      const { errors } = await subscribe(options, 'subscription Watch { node { name } }', 'Watch');
+      expect(errors).toEqual([expect.objectContaining({ extensions: expect.objectContaining({ code: 'PASSWORD_CHANGE_REQUIRED' }) })]);
     });
 
     it('should return the execution arguments of a valid subscription with its context', async () => {
