@@ -3744,11 +3744,10 @@ type CascadeOpts = {
   skip?: (relation: BasicStoreRelation) => boolean;
 };
 
-// How far a chain of relations between relations is followed to find whether it reaches the current path
-const DELETE_OWNER_MAX_DEPTH = 5;
 /**
  * The relations, among relationIds, that the cascade reaches: connected to the current path, directly or through a
  * chain of relations between relations (a relation targeting a relation that targets the deleted element).
+ * Chains are followed to their end: each relation is loaded once, which also stops on cycles.
  */
 const findRelationsReachingPath = async (context: AuthContext, relationIds: string[], path: Set<string>) => {
   // Relations loaded, those connected to the path, and for each loaded relation the relations it targets
@@ -3756,7 +3755,7 @@ const findRelationsReachingPath = async (context: AuthContext, relationIds: stri
   const connectedToPath = new Set<string>();
   const targetedBy = new Map<string, string[]>();
   let toLoad = R.uniq(relationIds);
-  for (let depth = 0; depth < DELETE_OWNER_MAX_DEPTH && toLoad.length > 0; depth += 1) {
+  while (toLoad.length > 0) {
     toLoad.forEach((id) => loaded.add(id));
     const relations = await elFindByIds(context, SYSTEM_USER, toLoad, { baseData: true, indices: READ_RELATIONSHIPS_INDICES }) as BasicStoreRelation[];
     const next: string[] = [];
