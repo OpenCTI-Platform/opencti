@@ -73,14 +73,14 @@ const DraftsDistributionListComponent = ({
 }: DraftsDistributionListComponentProps) => {
   const { t_i18n } = useFormatter();
   const data = usePreloadedQuery(draftsDistributionListQuery, queryRef);
-  const { buildWidgetValueColors } = useDistributionGraphData();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
   const selection = dataSelection[0];
   const raw = data?.draftWorkspacesDistribution ?? [];
   if (raw.length === 0) {
     return <WidgetNoData />;
   }
   // TAS-1466: same color as the value has in every other widget (own › vocabulary › palette, never the rank)
-  const valueColors = buildWidgetValueColors(raw, selection.attribute);
+  const valueColors = isDashboardColors ? buildWidgetValueColors(raw, selection.attribute) : [];
   const formatted = raw.map((n, index) => {
     let label = n?.label;
     if (isFieldForIdentifier(selection.attribute ?? undefined)) {
@@ -95,7 +95,7 @@ const DraftsDistributionListComponent = ({
     return {
       label,
       value: n?.value,
-      color: valueColors[index],
+      color: isDashboardColors ? valueColors[index] : undefined,
       id: isFieldForIdentifier(selection.attribute ?? undefined) ? n?.entity?.id : null,
       type: n?.entity?.entity_type ?? n?.label,
     };

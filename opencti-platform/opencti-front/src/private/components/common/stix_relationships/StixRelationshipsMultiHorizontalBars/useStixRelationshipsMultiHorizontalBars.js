@@ -11,7 +11,7 @@ export const useStixRelationshipsMultiHorizontalBars = (
 ) => {
   const { t_i18n } = useFormatter();
   const theme = useTheme();
-  const { buildWidgetValueColors } = useDistributionGraphData();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
   const DEFAULT_SUBSELECTION_NUMBER = 15;
   const subSelectionNumber = subSelection.number ?? DEFAULT_SUBSELECTION_NUMBER;
   const distributionKey
@@ -84,18 +84,20 @@ export const useStixRelationshipsMultiHorizontalBars = (
   }
 
   // TAS-1466: each series (a sub-value) takes its own › vocabulary › palette color, never its rank; "Others" stays grey
-  const seriesColors = buildWidgetValueColors(
-    sortedEntityMapping.map(([name]) => nodeOfKey[name] ?? { label: name }),
-    finalSubDistributionField,
-  );
+  // (without DASHBOARD_COLORS: no color, the series take the colors of the chart by position, as before)
+  const seriesColors = isDashboardColors
+    ? buildWidgetValueColors(sortedEntityMapping.map(([name]) => nodeOfKey[name] ?? { label: name }), finalSubDistributionField)
+    : null;
   sortedEntityMapping.push(['Others', 0]);
   const chartData = sortedEntityMapping
     .map(([name], index) => {
       return {
         name,
-        color: name === 'Others' && index === sortedEntityMapping.length - 1
-          ? (theme.palette.common?.grey ?? '#9e9e9e')
-          : seriesColors[index],
+        ...(seriesColors && {
+          color: name === 'Others' && index === sortedEntityMapping.length - 1
+            ? (theme.palette.common?.grey ?? '#9e9e9e')
+            : seriesColors[index],
+        }),
         data: Object.values(categoriesValues).map((values) => values[index]),
       };
     })

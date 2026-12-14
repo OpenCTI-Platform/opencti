@@ -24,9 +24,10 @@ const WidgetTree = ({
 }: WidgetTreeProps) => {
   const theme = useTheme();
   const { t_i18n } = useFormatter();
-  const { buildWidgetValueColors } = useDistributionGraphData();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
   // TAS-1466: a distributed tree draws each value in its own › vocabulary › palette color, never by rank
-  const valueColors = isDistributed ? buildWidgetValueColors(data, groupBy) : [];
+  // (without DASHBOARD_COLORS, the colors of the chart, as before)
+  const valueColors = isDistributed && isDashboardColors ? buildWidgetValueColors(data, groupBy) : [];
   const colorsKey = valueColors.join(',');
 
   const series = useMemo(() => {

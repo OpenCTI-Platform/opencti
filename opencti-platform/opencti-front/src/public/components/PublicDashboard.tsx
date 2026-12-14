@@ -15,7 +15,14 @@ import type { DashboardManifest } from '../../components/dashboard/dashboard-typ
 import useDashboardRefresh from '../../components/dashboard/useDashboardRefresh';
 import DashboardRefreshControl from '../../components/dashboard/DashboardRefreshControl';
 import { DashboardRefreshProvider } from '../../components/dashboard/DashboardRefreshContext';
-import { useThemeChartColors, WidgetEntityTypesContext, widgetEntityTypes, WidgetGradientContext, WidgetPaletteContext } from '../../utils/hooks/useWidgetValueColors';
+import {
+  DashboardColorsEnabledContext,
+  useThemeChartColors,
+  WidgetEntityTypesContext,
+  widgetEntityTypes,
+  WidgetGradientContext,
+  WidgetPaletteContext,
+} from '../../utils/hooks/useWidgetValueColors';
 import { DASHBOARD_GRID_CONFIG } from '../../components/dashboard/dashboard-utils';
 
 const publicDashboardQuery = graphql`
@@ -24,6 +31,7 @@ const publicDashboardQuery = graphql`
       name
       enabled
       public_manifest
+      dashboard_colors_enabled
     }
   }
 `;
@@ -103,38 +111,41 @@ const PublicDashboardComponent = ({
           )}
         />
 
-        <div ref={containerRef}>
-          <ReactGridLayout
-            className="layout"
-            width={width}
-            layout={widgetsWithLayout.map((w) => w.layout!)}
-            // The grid of the private dashboards (DashboardContent), where the layouts are made. The container
-            // padding, the margin by default, keeps the widgets aligned with the header.
-            gridConfig={DASHBOARD_GRID_CONFIG}
-            dragConfig={{ enabled: false }}
-            resizeConfig={{ enabled: false }}
-          >
-            {widgetsWithLayout.map((widget) => (
-              <div
-                key={widget.id}
-              >
-                <ErrorBoundary>
-                  {/* TAS-1466: the palette of the widget reaches its chart without every wrapper passing it */}
-                  <WidgetPaletteContext.Provider value={widget.parameters?.colorPalette ?? config.colorPalette ?? themeColors.palette}>
-                    <WidgetGradientContext.Provider value={widget.parameters?.colorGradient ?? config.colorGradient ?? themeColors.gradient}>
-                      <WidgetEntityTypesContext.Provider value={widgetEntityTypes(widget)}>
-                        {widget.perspective === 'entities' && entityWidget(widget)}
-                        {widget.perspective === 'relationships' && relationshipWidget(widget)}
-                        {widget.perspective === 'audits' && auditWidget(widget)}
-                        {widget.perspective === null && rawWidget(widget)}
-                      </WidgetEntityTypesContext.Provider>
-                    </WidgetGradientContext.Provider>
-                  </WidgetPaletteContext.Provider>
-                </ErrorBoundary>
-              </div>
-            ))}
-          </ReactGridLayout>
-        </div>
+        {/* TAS-1466: the anonymous visitors have no settings: the platform says whether DASHBOARD_COLORS is on */}
+        <DashboardColorsEnabledContext.Provider value={publicDashboardByUriKey?.dashboard_colors_enabled ?? false}>
+          <div ref={containerRef}>
+            <ReactGridLayout
+              className="layout"
+              width={width}
+              layout={widgetsWithLayout.map((w) => w.layout!)}
+              // The grid of the private dashboards (DashboardContent), where the layouts are made. The container
+              // padding, the margin by default, keeps the widgets aligned with the header.
+              gridConfig={DASHBOARD_GRID_CONFIG}
+              dragConfig={{ enabled: false }}
+              resizeConfig={{ enabled: false }}
+            >
+              {widgetsWithLayout.map((widget) => (
+                <div
+                  key={widget.id}
+                >
+                  <ErrorBoundary>
+                    {/* TAS-1466: the palette of the widget reaches its chart without every wrapper passing it */}
+                    <WidgetPaletteContext.Provider value={widget.parameters?.colorPalette ?? config.colorPalette ?? themeColors.palette}>
+                      <WidgetGradientContext.Provider value={widget.parameters?.colorGradient ?? config.colorGradient ?? themeColors.gradient}>
+                        <WidgetEntityTypesContext.Provider value={widgetEntityTypes(widget)}>
+                          {widget.perspective === 'entities' && entityWidget(widget)}
+                          {widget.perspective === 'relationships' && relationshipWidget(widget)}
+                          {widget.perspective === 'audits' && auditWidget(widget)}
+                          {widget.perspective === null && rawWidget(widget)}
+                        </WidgetEntityTypesContext.Provider>
+                      </WidgetGradientContext.Provider>
+                    </WidgetPaletteContext.Provider>
+                  </ErrorBoundary>
+                </div>
+              ))}
+            </ReactGridLayout>
+          </div>
+        </DashboardColorsEnabledContext.Provider>
       </DashboardRefreshProvider>
 
     </>

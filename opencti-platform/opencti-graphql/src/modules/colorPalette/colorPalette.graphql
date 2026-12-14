@@ -67,7 +67,7 @@ enum ColorPaletteOrdering {
 
 type Query {
   # Saved palettes are shared: every user can read and select them
-  colorPalette(id: String!): ColorPalette @auth
+  colorPalette(id: String!): ColorPalette @auth @ff(flags: ["DASHBOARD_COLORS"])
   colorPalettes(
     first: Int
     after: ID
@@ -75,12 +75,12 @@ type Query {
     orderMode: OrderingMode
     filters: FilterGroup
     search: String
-  ): ColorPaletteConnection @auth
+  ): ColorPaletteConnection @auth @ff(flags: ["DASHBOARD_COLORS"])
 }
 
 type Mutation {
   # Created by the users who can edit a dashboard; changed or deleted by its creator or with Manage customization
-  colorPaletteAdd(input: ColorPaletteAddInput!): ColorPalette @auth(for: [EXPLORE_EXUPDATE, SETTINGS_SETCUSTOMIZATION])
-  colorPaletteFieldPatch(id: ID!, input: [EditInput!]!): ColorPalette @auth(for: [EXPLORE_EXUPDATE, SETTINGS_SETCUSTOMIZATION])
-  colorPaletteDelete(id: ID!): ID @auth(for: [EXPLORE_EXUPDATE, SETTINGS_SETCUSTOMIZATION])
+  colorPaletteAdd(input: ColorPaletteAddInput!): ColorPalette @auth(for: [EXPLORE_EXUPDATE, SETTINGS_SETCUSTOMIZATION]) @ff(flags: ["DASHBOARD_COLORS"])
+  colorPaletteFieldPatch(id: ID!, input: [EditInput!]!): ColorPalette @auth(for: [EXPLORE_EXUPDATE, SETTINGS_SETCUSTOMIZATION]) @ff(flags: ["DASHBOARD_COLORS"])
+  colorPaletteDelete(id: ID!): ID @auth(for: [EXPLORE_EXUPDATE, SETTINGS_SETCUSTOMIZATION]) @ff(flags: ["DASHBOARD_COLORS"])
 }

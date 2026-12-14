@@ -12,7 +12,23 @@ import { isFieldForIdentifier } from '../defaultRepresentatives';
 import { findFiltersFromKeys } from '../filters/filtersUtils';
 import type { Widget } from '../widget/widget';
 import useSavedColorPalettes from './useSavedColorPalettes';
+import { UserContext } from './useAuth';
+import { isFeatureEnable } from '../platformModulesHelper';
 import { type ColoredValue, type ColorGradient, getPaletteShades, resolveValueColors, type ThemeMode, type WidgetColorPalette } from '../chartPalettes';
+
+// ---- Feature flag ------------------------------------------------------------------------------------------------
+
+// TAS-1466: every color change of the dashboards (colors per value, vocabulary colors in charts, palettes, gradients)
+export const DASHBOARD_COLORS_FEATURE_FLAG = 'DASHBOARD_COLORS';
+// Set by the public dashboard, whose anonymous visitors have no settings to read the flag from
+export const DashboardColorsEnabledContext = createContext<boolean | undefined>(undefined);
+/** Whether DASHBOARD_COLORS is on. Off: every chart is colored as before the feature. */
+export const useDashboardColorsEnabled = () => {
+  const given = useContext(DashboardColorsEnabledContext);
+  const { settings } = useContext(UserContext);
+  if (given !== undefined) return given;
+  return !!settings && isFeatureEnable(settings, DASHBOARD_COLORS_FEATURE_FLAG);
+};
 
 // The "Color palette" of the widget being rendered, set once by the dashboard renderers (private and public) so
 // that every widget wrapper does not have to pass it down. Outside a dashboard (entity pages): the platform Default.
@@ -29,10 +45,16 @@ export const useResolvedPalette = (palette: WidgetColorPalette | null | undefine
     palette?.id === 'saved' && current ? { ...palette, name: current.name, colors: [...current.colors] } : palette
   ), [palette, current]);
 };
-export const useWidgetPalette = () => useResolvedPalette(useContext(WidgetPaletteContext));
+export const useWidgetPalette = () => {
+  const palette = useContext(WidgetPaletteContext);
+  return useResolvedPalette(useDashboardColorsEnabled() ? palette : null);
+};
 // US.5: the gradient of the heatmap / map widget being rendered, set the same way
 export const WidgetGradientContext = createContext<ColorGradient | null | undefined>(null);
-export const useWidgetGradient = () => useContext(WidgetGradientContext);
+export const useWidgetGradient = () => {
+  const gradient = useContext(WidgetGradientContext);
+  return useDashboardColorsEnabled() ? gradient : null;
+};
 
 // US.6: the palette and gradient of the dashboard, that every widget without its own follows
 export interface DashboardColors {
@@ -156,9 +178,12 @@ export const useVocabularyColorStore = () => {
  */
 export const useSeriesColors = <S extends { name?: string; color?: string }>(series: ReadonlyArray<S>): S[] => {
   const theme = useTheme<Theme>();
+  const isEnabled = useDashboardColorsEnabled();
   const isPaletteSet = !!useContext(WidgetPaletteContext);
   const palette = useWidgetPalette();
   return useMemo(() => {
+    // Without DASHBOARD_COLORS: the series keep the colors of the chart, by position, as before
+    if (!isEnabled) return [...series];
     if (series.every(({ color }) => !!color) || (series.length < 2 && !isPaletteSet)) return [...series];
     const colors = getBreakdownSeriesColors(
       series.map(({ name }, index) => ({ key: (name ?? `serie-${index}`).toLowerCase(), isOther: false })),
@@ -166,7 +191,7 @@ export const useSeriesColors = <S extends { name?: string; color?: string }>(ser
       theme.palette.common?.grey,
     );
     return series.map((serie, index) => (serie.color ? serie : { ...serie, color: colors[index] }));
-  }, [series, isPaletteSet, palette, theme]);
+  }, [series, isEnabled, isPaletteSet, palette, theme]);
 };
 
 // ---- The resolver applied to a distribution ----------------------------------------------------------------------

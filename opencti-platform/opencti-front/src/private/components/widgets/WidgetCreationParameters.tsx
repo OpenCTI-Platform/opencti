@@ -59,7 +59,7 @@ import { FilterGroup } from 'src/utils/filters/filtersHelpers-types';
 import WidgetBreakdownSelection from './WidgetBreakdownSelection';
 import WidgetColorPaletteField, { WIDGET_TYPES_WITH_PALETTE } from './WidgetColorPaletteField';
 import WidgetColorGradientField, { WIDGET_TYPES_WITH_GRADIENT } from './WidgetColorGradientField';
-import { useDashboardColors, useThemeChartColors } from '../../../utils/hooks/useWidgetValueColors';
+import { useDashboardColors, useDashboardColorsEnabled, useThemeChartColors } from '../../../utils/hooks/useWidgetValueColors';
 
 const WidgetCreationParameters = () => {
   const { metricsDefinition } = useAttributes();
@@ -232,6 +232,7 @@ const WidgetCreationParameters = () => {
 
   // TAS-1466 US.3: what the "Dashboard palette" option resolves to: the dashboard's, else the viewer's theme's
   const dashboardColors = useDashboardColors();
+  const isDashboardColors = useDashboardColorsEnabled();
   const themeChartColors = useThemeChartColors();
 
   // TAS-1466: null = follow the dashboard palette
@@ -1008,14 +1009,14 @@ const WidgetCreationParameters = () => {
           })}
       </>
 
-      {WIDGET_TYPES_WITH_PALETTE.includes(type) && (
+      {isDashboardColors && WIDGET_TYPES_WITH_PALETTE.includes(type) && (
         <WidgetColorPaletteField
           value={parameters.colorPalette}
           onChange={handleChangeColorPalette}
           inherited={dashboardColors.palette ?? themeChartColors.palette}
         />
       )}
-      {WIDGET_TYPES_WITH_GRADIENT.includes(type) && (
+      {isDashboardColors && WIDGET_TYPES_WITH_GRADIENT.includes(type) && (
         <WidgetColorGradientField value={parameters.colorGradient} onChange={handleChangeColorGradient} />
       )}
 

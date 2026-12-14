@@ -41,7 +41,7 @@ import { WorkspaceEditionOverviewFieldPatchMutation } from '../__generated__/Wor
 import { CustomDashboardLayoutMutation } from './__generated__/CustomDashboardLayoutMutation.graphql';
 import { Box } from '@mui/material';
 import DashboardColorsSection from '../../../../components/dashboard/DashboardColorsSection';
-import { DashboardColorsContext } from '../../../../utils/hooks/useWidgetValueColors';
+import { DashboardColorsContext, useDashboardColorsEnabled } from '../../../../utils/hooks/useWidgetValueColors';
 import { useFormatter } from 'src/components/i18n';
 
 const dashboardExportWidgetQuery = graphql`
@@ -419,6 +419,7 @@ const CustomDashboard = ({ data, noToolbar = false }: CustomDashboardProps) => {
   const contentConfig = useMemo(() => ({ startDate, endDate, relativeDate }), [startDate, endDate, relativeDate]);
   const contentHelpers = { ...helpers, config: contentConfig };
   // TAS-1466 US.6: the palette and gradient the widgets without their own follow
+  const isDashboardColors = useDashboardColorsEnabled();
   const dashboardColors = useMemo(
     () => ({ palette: config.colorPalette, gradient: config.colorGradient }),
     [JSON.stringify(config.colorPalette ?? null), JSON.stringify(config.colorGradient ?? null)],
@@ -452,7 +453,9 @@ const CustomDashboard = ({ data, noToolbar = false }: CustomDashboardProps) => {
                       onChange={onPermissionChange}
                     />
                     {/* TAS-1466 US.6 */}
-                    <DashboardColorsSection config={config} onChange={(patch) => handleConfigChange(patch).catch(() => {})} />
+                    {isDashboardColors && (
+                      <DashboardColorsSection config={config} onChange={(patch) => handleConfigChange(patch).catch(() => {})} />
+                    )}
                   </>
                 )}
               />

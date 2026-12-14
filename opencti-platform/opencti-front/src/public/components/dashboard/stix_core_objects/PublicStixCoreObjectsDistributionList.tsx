@@ -71,7 +71,7 @@ const PublicStixCoreObjectsDistributionListComponent = ({
   groupBy,
 }: PublicStixCoreObjectsDistributionListComponentProps) => {
   const { t_i18n } = useFormatter();
-  const { buildWidgetValueColors } = useDistributionGraphData();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
   const { publicStixCoreObjectsDistribution } = usePreloadedQuery(
     publicStixCoreObjectsDistributionListQuery,
     queryRef,
@@ -79,7 +79,7 @@ const PublicStixCoreObjectsDistributionListComponent = ({
 
   if (publicStixCoreObjectsDistribution && publicStixCoreObjectsDistribution.length > 0) {
     // TAS-1466: same color as the value has in every other widget (own › vocabulary › palette, never the rank)
-    const valueColors = buildWidgetValueColors(publicStixCoreObjectsDistribution, groupBy ?? 'entity_type');
+    const valueColors = isDashboardColors ? buildWidgetValueColors(publicStixCoreObjectsDistribution, groupBy ?? 'entity_type') : [];
     const data = publicStixCoreObjectsDistribution.flatMap((n, index) => {
       if (!n) return [];
       let { label } = n;
@@ -92,7 +92,7 @@ const PublicStixCoreObjectsDistributionListComponent = ({
       return {
         label,
         value: n.value,
-        color: valueColors[index],
+        color: isDashboardColors ? valueColors[index] : n.entity?.color ?? n.entity?.x_opencti_color,
         id: n.entity?.id ?? null,
         type: n.entity?.entity_type ?? n.label,
       };

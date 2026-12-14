@@ -69,12 +69,12 @@ const PublicStixRelationshipsDistributionListComponent = ({
   );
 
   const { t_i18n } = useFormatter();
-  const { buildWidgetValueColors } = useDistributionGraphData();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
 
   if (publicStixRelationshipsDistribution && publicStixRelationshipsDistribution.length > 0) {
     const finalField = dataSelection[0].attribute || 'entity_type';
     // TAS-1466: same color as the value has in every other widget (own › vocabulary › palette, never the rank)
-    const valueColors = buildWidgetValueColors(publicStixRelationshipsDistribution, finalField);
+    const valueColors = isDashboardColors ? buildWidgetValueColors(publicStixRelationshipsDistribution, finalField) : [];
     const data = publicStixRelationshipsDistribution.flatMap((o, index) => {
       if (!o) return [];
       return {
@@ -82,7 +82,7 @@ const PublicStixRelationshipsDistributionListComponent = ({
           ? getMainRepresentative(o.entity, t_i18n('Restricted'))
           : o.label,
         value: o.value,
-        color: valueColors[index],
+        color: isDashboardColors ? valueColors[index] : undefined,
         id: o.entity?.id ?? null,
         type: o.entity?.entity_type ?? o.label,
       };

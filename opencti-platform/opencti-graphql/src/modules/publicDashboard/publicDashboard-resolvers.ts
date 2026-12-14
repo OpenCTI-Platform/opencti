@@ -66,6 +66,8 @@ const publicDashboardResolvers: Resolvers = {
   },
   PublicDashboard: {
     public_manifest: (publicDashboard) => getServedPublicManifest(publicDashboard),
+    // false while DASHBOARD_COLORS is off (@ff soft fail)
+    dashboard_colors_enabled: () => true,
     private_manifest: privateField((publicDashboard) => publicDashboard.private_manifest),
     allowed_markings_ids: privateField((publicDashboard) => publicDashboard.allowed_markings_ids),
     allowed_markings: privateField((publicDashboard, context, user) => getAllowedMarkings(context, user, publicDashboard)),

@@ -106,7 +106,7 @@ const AuditsDistributionListComponent: FunctionComponent<AuditsDistributionListC
   hasSetAccess,
 }) => {
   const { t_i18n } = useFormatter();
-  const { buildWidgetValueColors } = useDistributionGraphData();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
 
   const data = usePreloadedQuery<AuditsDistributionListDistributionQuery>(
     auditsDistributionListDistributionQuery,
@@ -119,7 +119,7 @@ const AuditsDistributionListComponent: FunctionComponent<AuditsDistributionListC
 
   const nodes = data.auditsDistribution.filter((n): n is DistributionNode => n != null);
   // TAS-1466: same color as the value has in every other widget (own › vocabulary › palette, never the rank)
-  const valueColors = buildWidgetValueColors(nodes, selection.attribute);
+  const valueColors = isDashboardColors ? buildWidgetValueColors(nodes, selection.attribute) : [];
   const mappedData = nodes
     .map((n, index) => {
       let { label } = n;
@@ -136,7 +136,7 @@ const AuditsDistributionListComponent: FunctionComponent<AuditsDistributionListC
       return {
         label,
         value: n.value,
-        color: valueColors[index],
+        color: isDashboardColors ? valueColors[index] : undefined,
         id,
         type,
       };

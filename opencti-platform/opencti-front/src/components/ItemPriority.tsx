@@ -3,6 +3,7 @@ import Tag from '@common/tag/Tag';
 import { EMPTY_VALUE } from '../utils/String';
 import { customizedToneColor, priorityTone } from '../utils/severityTone';
 import useVocabularyEntries from '../utils/hooks/useVocabularyEntries';
+import { useDashboardColorsEnabled } from '../utils/hooks/useWidgetValueColors';
 
 interface ItemPriorityProps {
   label: string;
@@ -21,8 +22,13 @@ const ItemPriority: FunctionComponent<ItemPriorityProps> = ({
   label,
   priority,
 }) => {
+  const isDashboardColors = useDashboardColorsEnabled();
   if (!priority) {
     return <>{EMPTY_VALUE}</>;
+  }
+  // Without DASHBOARD_COLORS (TAS-1466): the tone only, as before
+  if (!isDashboardColors) {
+    return <Tag label={label} severity={priorityTone(priority)} />;
   }
   // The tone while the entries load
   return (

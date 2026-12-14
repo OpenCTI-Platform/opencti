@@ -17,7 +17,7 @@ import { Widget, WidgetDataSelection, WidgetHost } from '../../../../utils/widge
 import { ReactNode } from 'react';
 import { DashboardConfig } from '../../../../components/dashboard/dashboard-types';
 import { computeWidgetFiltersForSelection } from '../../../../components/dashboard/dashboardVizUtils';
-import useDistributionGraphData from '../../../../utils/hooks/useDistributionGraphData';
+import useDistributionGraphData, { legacyDistributionNodeColor } from '../../../../utils/hooks/useDistributionGraphData';
 import { ApexOptions } from 'apexcharts';
 
 const stixCoreObjectsMultiHorizontalBarsDistributionQuery = graphql`
@@ -400,7 +400,7 @@ const StixCoreObjectsMultiHorizontalBarsComponent = ({
     stixCoreObjectsMultiHorizontalBarsDistributionQuery,
     queryRef,
   );
-  const { buildWidgetValueColors } = useDistributionGraphData();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
   const selection = dataSelection[0];
   const data = stixCoreObjectsDistribution ?? [];
 
@@ -410,7 +410,7 @@ const StixCoreObjectsMultiHorizontalBarsComponent = ({
 
   const nodes = (data ?? []).filter((n): n is NonNullable<typeof n> => n != null);
   // TAS-1466: own › vocabulary › palette color of each value, never its rank
-  const valueColors = buildWidgetValueColors(nodes, selection.attribute);
+  const valueColors = isDashboardColors ? buildWidgetValueColors(nodes, selection.attribute) : [];
   const chartData = nodes
     .map((n, index) => {
       return {
@@ -421,7 +421,8 @@ const StixCoreObjectsMultiHorizontalBarsComponent = ({
               ? t_i18n(`entity_${n.label}`)
               : n.label,
         y: n.value,
-        fillColor: valueColors[index],
+        // Without DASHBOARD_COLORS: the color of before
+        fillColor: isDashboardColors ? valueColors[index] : legacyDistributionNodeColor(n, selection.attribute, theme.palette.mode),
       };
     });
 

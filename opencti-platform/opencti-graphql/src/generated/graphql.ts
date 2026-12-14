@@ -25726,6 +25726,7 @@ export type PublicDashboard = BasicObject & InternalObject & {
   allowed_markings_ids?: Maybe<Array<Scalars['String']['output']>>;
   created_at?: Maybe<Scalars['DateTime']['output']>;
   dashboard: Workspace;
+  dashboard_colors_enabled: Scalars['Boolean']['output'];
   dashboard_id: Scalars['String']['output'];
   description?: Maybe<Scalars['String']['output']>;
   editContext?: Maybe<Array<EditUserContext>>;
@@ -52977,6 +52978,7 @@ export type PublicDashboardResolvers<ContextType = any, ParentType extends Resol
   allowed_markings_ids?: Resolver<Maybe<Array<ResolversTypes['String']>>, ParentType, ContextType>;
   created_at?: Resolver<Maybe<ResolversTypes['DateTime']>, ParentType, ContextType>;
   dashboard?: Resolver<ResolversTypes['Workspace'], ParentType, ContextType>;
+  dashboard_colors_enabled?: Resolver<ResolversTypes['Boolean'], ParentType, ContextType>;
   dashboard_id?: Resolver<ResolversTypes['String'], ParentType, ContextType>;
   description?: Resolver<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
   editContext?: Resolver<Maybe<Array<ResolversTypes['EditUserContext']>>, ParentType, ContextType>;

@@ -1,22 +1,24 @@
 import React from 'react';
 import { describe, expect, it } from 'vitest';
 import testRender from '../tests/test-render';
-import { useSeriesColors, WidgetPaletteContext } from './useWidgetValueColors';
+import { DashboardColorsEnabledContext, useSeriesColors, WidgetPaletteContext } from './useWidgetValueColors';
 import type { WidgetColorPalette } from '../chartPalettes';
 
 type Serie = { name?: string; color?: string; data: number[] };
 
 // Renders the hook under the palette of a widget and returns the colors it gives to the series
-const colorsOf = (series: Serie[], palette: WidgetColorPalette | null = null) => {
+const colorsOf = (series: Serie[], palette: WidgetColorPalette | null = null, isEnabled = true) => {
   let result: Serie[] = [];
   const Probe = () => {
     result = useSeriesColors(series);
     return null;
   };
   testRender(
-    <WidgetPaletteContext.Provider value={palette}>
-      <Probe />
-    </WidgetPaletteContext.Provider>,
+    <DashboardColorsEnabledContext.Provider value={isEnabled}>
+      <WidgetPaletteContext.Provider value={palette}>
+        <Probe />
+      </WidgetPaletteContext.Provider>
+    </DashboardColorsEnabledContext.Provider>,
   );
   return result.map(({ color }) => color);
 };
@@ -50,5 +52,10 @@ describe('useSeriesColors (TAS-1466 US.1)', () => {
     expect(colorsOf([serie('Number of entities')], { id: 'custom', colors: ['#aa0000'] })).toEqual(['#aa0000']);
     const colors = colorsOf([serie('A'), serie('B')], palette);
     expect([...colors].sort()).toEqual(['#00bb00', '#aa0000']);
+  });
+
+  it('leaves the series untouched without DASHBOARD_COLORS, whatever the palette', () => {
+    const palette: WidgetColorPalette = { id: 'custom', colors: ['#aa0000', '#00bb00'] };
+    expect(colorsOf([serie('A'), serie('B', '#123456')], palette, false)).toEqual([undefined, '#123456']);
   });
 });

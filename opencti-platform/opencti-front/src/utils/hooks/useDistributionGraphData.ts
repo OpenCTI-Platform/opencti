@@ -2,7 +2,8 @@ import { useTheme } from '@mui/material/styles';
 import { useFormatter } from '../../components/i18n';
 import { getMainRepresentative, isFieldForIdentifier } from '../defaultRepresentatives';
 import type { Widget } from '../widget/widget';
-import { type DistributionColorNode, resolveDistributionColors, useVocabularyColorStore, useWidgetPalette } from './useWidgetValueColors';
+import { type DistributionColorNode, resolveDistributionColors, useDashboardColorsEnabled, useVocabularyColorStore, useWidgetPalette } from './useWidgetValueColors';
+import { itemColor } from '../Colors';
 import type { Theme } from '../../components/Theme';
 
 // common type compatible with all distribution queries
@@ -28,10 +29,31 @@ export type DistributionQueryData = ReadonlyArray<DistributionNode | null | unde
 
 type Selection = Widget['dataSelection'][0];
 
+/**
+ * The color of a value as the charts drew it before DASHBOARD_COLORS (TAS-1466), still used while the flag is off: a hash
+ * of the value (of its entity type for an entity), else its own color; white is drawn black in the light theme.
+ */
+export const legacyDistributionNodeColor = (n: DistributionColorNode, attribute: string | null | undefined, mode: 'light' | 'dark') => {
+  let color = isFieldForIdentifier(attribute ?? undefined)
+    ? itemColor(n.entity?.entity_type)
+    : itemColor(n.label);
+  if (n.entity?.color) {
+    color = mode === 'light' && n.entity.color === '#ffffff' ? '#000000' : n.entity.color;
+  }
+  if (n.entity?.x_opencti_color) {
+    color = mode === 'light' && n.entity.x_opencti_color === '#ffffff' ? '#000000' : n.entity.x_opencti_color;
+  }
+  if (n.entity?.template?.color) {
+    color = mode === 'light' && n.entity.template.color === '#ffffff' ? '#000000' : n.entity.template.color;
+  }
+  return color;
+};
+
 const useDistributionGraphData = () => {
   const { t_i18n } = useFormatter();
   const theme = useTheme<Theme>();
-  // TAS-1466: one resolver for every distribution widget (own › vocabulary › palette, never the rank)
+  // TAS-1466: one resolver for every distribution widget (own › vocabulary › palette, never the rank), behind DASHBOARD_COLORS
+  const isDashboardColors = useDashboardColorsEnabled();
   const palette = useWidgetPalette();
   const vocabularyColorsOf = useVocabularyColorStore();
 
@@ -54,7 +76,7 @@ const useDistributionGraphData = () => {
   );
 
   const buildDistributionGraphData = (distributionData: DistributionQueryData, selection: Selection) => {
-    const valueColors = buildWidgetValueColors(distributionData, selection.attribute);
+    const valueColors = isDashboardColors ? buildWidgetValueColors(distributionData, selection.attribute) : [];
     return distributionData.map((n, index) => {
       if (!n) return { x: 'Unknown', y: 'Unknown' };
       let { label } = n;
@@ -66,7 +88,7 @@ const useDistributionGraphData = () => {
       return {
         x: label,
         y: n.value,
-        fillColor: valueColors[index],
+        fillColor: isDashboardColors ? valueColors[index] : legacyDistributionNodeColor(n, selection.attribute, theme.palette.mode),
       };
     });
   };
@@ -134,9 +156,21 @@ const useDistributionGraphData = () => {
     });
   };
 
-  const buildWidgetColorsOptions = (distributionData: DistributionQueryData, groupBy: string) => (
-    buildWidgetValueColors(distributionData, groupBy)
-  );
+  const buildWidgetColorsOptions = (distributionData: DistributionQueryData, groupBy: string) => {
+    if (isDashboardColors) return buildWidgetValueColors(distributionData, groupBy);
+    // Before DASHBOARD_COLORS: the colors of the chart, by position, unless the values have their own
+    if (
+      !distributionData.at(0)?.entity?.color
+      && !distributionData.at(0)?.entity?.x_opencti_color
+      && !distributionData.at(0)?.entity?.template?.color
+    ) {
+      return [];
+    }
+    return distributionData.map((n) => {
+      if (!n) return '#000000';
+      return legacyDistributionNodeColor(n, groupBy, theme.palette.mode);
+    });
+  };
 
   return {
     buildWidgetProps,
@@ -144,6 +178,7 @@ const useDistributionGraphData = () => {
     buildWidgetColorsOptions,
     buildWidgetValueColors,
     buildWidgetWordCloudOption,
+    isDashboardColors,
   };
 };
 

@@ -4,6 +4,7 @@ import Tag from '@common/tag/Tag';
 import { EMPTY_VALUE } from '../utils/String';
 import { customizedToneColor, severityTone } from '../utils/severityTone';
 import useVocabularyEntries from '../utils/hooks/useVocabularyEntries';
+import { useDashboardColorsEnabled } from '../utils/hooks/useWidgetValueColors';
 import type { VocabularyCategory } from '../utils/hooks/__generated__/useVocabularyEntriesQuery.graphql';
 
 interface ItemSeverityProps {
@@ -37,11 +38,13 @@ const ItemSeverity: FunctionComponent<ItemSeverityProps> = ({
   severity,
   vocabulary,
 }) => {
+  const isDashboardColors = useDashboardColorsEnabled();
   if (!severity) {
     return <>{EMPTY_VALUE}</>;
   }
   const toneTag = <Tag label={label} severity={severityTone(severity)} sx={sxStyle} />;
-  if (!vocabulary) {
+  // Without DASHBOARD_COLORS (TAS-1466): the tone only, as before
+  if (!vocabulary || !isDashboardColors) {
     return toneTag;
   }
   // The tone while the entries load

@@ -1,3 +1,6 @@
+import * as R from 'ramda';
+import { DASHBOARD_COLORS_FEATURE_FLAG, isFeatureEnabled } from '../../config/conf';
+
 export const FILIGRAN_DARK_THEME_NAME = 'Filigran Dark';
 export const FILIGRAN_LIGHT_THEME_NAME = 'Filigran Light';
 
@@ -51,3 +54,11 @@ export const LIGHT_DEFAULTS = {
   theme_login_aside_gradient_end: '',
   theme_login_aside_image: '',
 };
+
+// TAS-1466 US.7: the chart palette and gradient of a theme belong to DASHBOARD_COLORS. While the flag is off, they are neither
+// written (creation, update, import) nor read back (export): the theme is the one of the platform without the feature.
+export const THEME_CHART_FIELDS = ['theme_chart_palette', 'theme_chart_gradient'] as const;
+export const isThemeChartField = (key: string) => (THEME_CHART_FIELDS as readonly string[]).includes(key);
+export const withoutDisabledThemeChartFields = <T extends object>(theme: T): T => (
+  isFeatureEnabled(DASHBOARD_COLORS_FEATURE_FLAG) ? theme : R.omit([...THEME_CHART_FIELDS] as (keyof T & string)[], theme) as T
+);

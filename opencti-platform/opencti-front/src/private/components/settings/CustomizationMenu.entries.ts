@@ -52,6 +52,7 @@ const menuEntries: MenuEntry[] = [
     label: 'Color palettes',
     keywords: ['palette', 'colors', 'Branding', 'charts', 'widgets', 'dashboard'],
     requiredCapabilities: [SETTINGS_SETCUSTOMIZATION],
+    featureFlag: 'DASHBOARD_COLORS',
   },
 ];
 

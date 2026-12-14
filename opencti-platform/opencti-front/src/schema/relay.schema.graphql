@@ -12029,6 +12029,7 @@ type PublicDashboard implements BasicObject & InternalObject {
   allowed_markings_ids: [String!]
   created_at: DateTime
   dashboard: Workspace!
+  dashboard_colors_enabled: Boolean!
   dashboard_id: String!
   description: String
   editContext: [EditUserContext!]

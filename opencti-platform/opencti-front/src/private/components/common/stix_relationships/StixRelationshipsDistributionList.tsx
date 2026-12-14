@@ -113,7 +113,7 @@ const StixRelationshipsDistributionListComponent = ({
     stixRelationshipsDistributionListDistributionQuery,
     queryRef,
   );
-  const { buildWidgetValueColors } = useDistributionGraphData();
+  const { buildWidgetValueColors, isDashboardColors } = useDistributionGraphData();
   const selection = dataSelection[0];
   const raw = data?.stixRelationshipsDistribution ?? [];
 
@@ -121,7 +121,7 @@ const StixRelationshipsDistributionListComponent = ({
     return <WidgetNoData />;
   }
   // TAS-1466: same color as the value has in every other widget (own › vocabulary › palette, never the rank)
-  const valueColors = buildWidgetValueColors(raw, selection.attribute);
+  const valueColors = isDashboardColors ? buildWidgetValueColors(raw, selection.attribute) : [];
   const formatted = raw.map((n, index) => {
     let label = n?.label;
     let id: string | null = null;
@@ -134,7 +134,7 @@ const StixRelationshipsDistributionListComponent = ({
     return {
       label,
       value: n?.value,
-      color: valueColors[index],
+      color: isDashboardColors ? valueColors[index] : undefined,
       id,
       type,
     };

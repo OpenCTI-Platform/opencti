@@ -5,10 +5,10 @@ import { type BasicStoreEntityColorPalette, ENTITY_TYPE_COLOR_PALETTE, type Stor
 import type { ColorPaletteAddInput, EditInput } from '../../generated/graphql';
 import { createEntity, deleteElementById, updateAttribute } from '../../database/middleware';
 import { publishUserAction } from '../../listener/UserActionListener';
-import { BUS_TOPICS } from '../../config/conf';
+import { BUS_TOPICS, DASHBOARD_COLORS_FEATURE_FLAG } from '../../config/conf';
 import { notify } from '../../database/redis';
 import { ForbiddenAccess, FunctionalError } from '../../config/errors';
-import { isUserHasCapability, SETTINGS_SETCUSTOMIZATION } from '../../utils/access';
+import { enforceEnableFeatureFlag, isUserHasCapability, SETTINGS_SETCUSTOMIZATION } from '../../utils/access';
 
 export const COLOR_PALETTE_RULES = {
   minColors: 1,
@@ -58,6 +58,7 @@ const checkNameIsFree = async (context: AuthContext, user: AuthUser, name: strin
 };
 
 export const addColorPalette = async (context: AuthContext, user: AuthUser, input: ColorPaletteAddInput) => {
+  enforceEnableFeatureFlag(DASHBOARD_COLORS_FEATURE_FLAG);
   const name = await checkNameIsFree(context, user, input.name);
   const colors = normalizeColors(input.colors);
   const created = await createEntity(context, user, { name, description: input.description, colors }, ENTITY_TYPE_COLOR_PALETTE);
@@ -84,6 +85,7 @@ const loadManageable = async (context: AuthContext, user: AuthUser, id: string) 
 };
 
 export const colorPaletteEditField = async (context: AuthContext, user: AuthUser, id: string, input: EditInput[]) => {
+  enforceEnableFeatureFlag(DASHBOARD_COLORS_FEATURE_FLAG);
   const palette = await loadManageable(context, user, id);
   const allowedKeys = ['name', 'description', 'colors'];
   const refused = input.filter(({ key }) => !allowedKeys.includes(key));
@@ -109,6 +111,7 @@ export const colorPaletteEditField = async (context: AuthContext, user: AuthUser
 
 // The widgets, dashboards and themes using a deleted palette keep the snapshot of its colors they hold
 export const colorPaletteDelete = async (context: AuthContext, user: AuthUser, id: string) => {
+  enforceEnableFeatureFlag(DASHBOARD_COLORS_FEATURE_FLAG);
   await loadManageable(context, user, id);
   const deleted = await deleteElementById<StoreEntityColorPalette>(context, user, id, ENTITY_TYPE_COLOR_PALETTE);
   await publishUserAction({
