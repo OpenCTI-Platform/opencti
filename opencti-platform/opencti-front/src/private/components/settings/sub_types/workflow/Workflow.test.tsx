@@ -645,13 +645,16 @@ describe('Workflow Component', () => {
       mockNodes = [status('S'), status('R')];
       const { rerender } = renderWithTheme(workflow());
       expect(lastSaved()).toBe('S');
+      const completeSave = () => act(() => mockSaveWorkflowDefinition.mock.calls.at(-1)![0].onCompleted({ workflowDefinitionSet: { errors: [] } }));
+      completeSave();
       // Delete S: R becomes the initial state.
       mockNodes = [status('R')];
-      rerender(<ThemeProvider theme={testTheme}><TooltipProvider><div>{workflow()}</div></TooltipProvider></ThemeProvider>);
+      rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
       expect(lastSaved()).toBe('R');
+      completeSave();
       // Add S back: R stays initial, and the layout draws R on top.
       mockNodes = [status('S'), status('R')];
-      rerender(<ThemeProvider theme={testTheme}><TooltipProvider><div>{workflow()}</div></TooltipProvider></ThemeProvider>);
+      rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
       expect(lastSaved()).toBe('R');
       expect(lastLayoutOptions()).toEqual(expect.objectContaining({ initialStatusId: 'R' }));
     });
@@ -674,13 +677,13 @@ describe('Workflow Component', () => {
         // Delete S and t: R becomes the initial state.
         mockNodes = [published.initialNodes[2]];
         mockEdges = [];
-        rerender(<ThemeProvider theme={testTheme}><TooltipProvider><div>{workflow()}</div></TooltipProvider></ThemeProvider>);
+        rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
         expect(JSON.parse(mockSaveWorkflowDefinition.mock.calls.at(-1)![0].variables.definition).initialState).toBe('R');
         const saves = mockSaveWorkflowDefinition.mock.calls.length;
 
         await user.click(screen.getByTestId('restore-button'));
         act(() => mockRestoreWorkflowDefinition.mock.calls[0][0].onCompleted());
-        rerender(<ThemeProvider theme={testTheme}><TooltipProvider><div>{workflow()}</div></TooltipProvider></ThemeProvider>);
+        rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
 
         // The restored graph is the saved one: nothing to send, and S is on top again.
         expect(mockSaveWorkflowDefinition.mock.calls.length).toBe(saves);
@@ -1433,6 +1436,39 @@ describe('Workflow Component', () => {
       mockFitView.mockClear();
       await user.click(screen.getByRole('button', { name: 'Set full screen' }));
       await waitFor(() => expect(mockFitView).toHaveBeenCalled());
+    });
+
+    it('leaves the overlay with Escape when the browser did not go full screen', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      await user.keyboard('{Escape}');
+      expect(screen.getByRole('button', { name: 'Set full screen' })).toBeInTheDocument();
+    });
+
+    it('keeps full screen when an Escape was already handled by a drawer or menu', async () => {
+      const user = userEvent.setup();
+      renderWorkflow();
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+      escape.preventDefault();
+      act(() => {
+        document.body.dispatchEvent(escape);
+      });
+      expect(screen.getByRole('button', { name: 'Leave full screen' })).toBeInTheDocument();
+    });
+
+    it('leaves full screen when the workflow is emptied', async () => {
+      const user = userEvent.setup();
+      const workflow = () => <Workflow queryRef={mockQueryRef} depsQueryRef={mockDepsQueryRef} onRefetch={mockOnRefetch} entityType="DraftWorkspace" />;
+      const { container, rerender } = renderWithTheme(workflow());
+      const before = rootOf(container).style.position;
+      await user.click(screen.getByRole('button', { name: 'Set full screen' }));
+      mockNodes = [];
+      mockEdges = [];
+      rerender(<ThemeProvider theme={testTheme}><TooltipProvider>{workflow()}</TooltipProvider></ThemeProvider>);
+      expect(rootOf(container).style.position).toBe(before);
+      expect(screen.queryByRole('button', { name: 'Leave full screen' })).not.toBeInTheDocument();
     });
   });
 });
