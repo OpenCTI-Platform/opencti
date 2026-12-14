@@ -3749,34 +3749,44 @@ const DELETE_OWNER_MAX_DEPTH = 5;
  * chain of relations between relations (a relation targeting a relation that targets the deleted element).
  */
 const findRelationsReachingPath = async (context: AuthContext, relationIds: string[], path: Set<string>) => {
-  const reaching = new Set<string>();
-  const visited = new Set<string>();
-  // Relation to load -> the relations of relationIds whose chain goes through it
-  let frontier = new Map<string, Set<string>>(relationIds.map((id) => [id, new Set([id])]));
-  for (let depth = 0; depth < DELETE_OWNER_MAX_DEPTH && frontier.size > 0; depth += 1) {
-    const ids = [...frontier.keys()].filter((id) => !visited.has(id));
-    ids.forEach((id) => visited.add(id));
-    const relations = ids.length > 0
-      ? await elFindByIds(context, SYSTEM_USER, ids, { baseData: true, indices: READ_RELATIONSHIPS_INDICES }) as BasicStoreRelation[]
-      : [];
-    const next = new Map<string, Set<string>>();
+  // Relations loaded, those connected to the path, and for each loaded relation the relations it targets
+  const loaded = new Set<string>();
+  const connectedToPath = new Set<string>();
+  const targetedBy = new Map<string, string[]>();
+  let toLoad = R.uniq(relationIds);
+  for (let depth = 0; depth < DELETE_OWNER_MAX_DEPTH && toLoad.length > 0; depth += 1) {
+    toLoad.forEach((id) => loaded.add(id));
+    const relations = await elFindByIds(context, SYSTEM_USER, toLoad, { baseData: true, indices: READ_RELATIONSHIPS_INDICES }) as BasicStoreRelation[];
+    const next: string[] = [];
     relations.forEach((relation) => {
-      const undecided = [...(frontier.get(relation.internal_id) ?? [])].filter((id) => !reaching.has(id));
       if (path.has(relation.fromId) || path.has(relation.toId)) {
-        undecided.forEach((id) => reaching.add(id));
+        connectedToPath.add(relation.internal_id);
         return;
       }
       [[relation.fromId, relation.fromType], [relation.toId, relation.toType]].forEach(([endpointId, endpointType]) => {
-        if (undecided.length > 0 && isBasicRelationship(endpointType) && !visited.has(endpointId)) {
-          const owners = next.get(endpointId) ?? new Set<string>();
-          undecided.forEach((id) => owners.add(id));
-          next.set(endpointId, owners);
+        if (isBasicRelationship(endpointType)) {
+          targetedBy.set(endpointId, [...(targetedBy.get(endpointId) ?? []), relation.internal_id]);
+          if (!loaded.has(endpointId)) {
+            next.push(endpointId);
+          }
         }
       });
     });
-    frontier = next;
+    toLoad = R.uniq(next);
   }
-  return reaching;
+  // Walk back from the relations connected to the path to every relation whose chain leads to them
+  const reaching = new Set<string>(connectedToPath);
+  const queue = [...connectedToPath];
+  while (queue.length > 0) {
+    const current = queue.pop() as string;
+    (targetedBy.get(current) ?? []).forEach((id) => {
+      if (!reaching.has(id)) {
+        reaching.add(id);
+        queue.push(id);
+      }
+    });
+  }
+  return new Set(relationIds.filter((id) => reaching.has(id)));
 };
 
 /**
