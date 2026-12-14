@@ -52,7 +52,8 @@ const buildNumberFormatters = (intl: IntlShape): NumberFormatters => ({
   b: (number) => `${intl.formatNumber(bytesFormat(number).number)}${bytesFormat(number).symbol}`,
 });
 
-const useDateDisplay = () => useContext(UserContext).dateDisplay ?? DEFAULT_DATE_DISPLAY;
+/** The date display of the user, or the default one outside a session (public dashboards). */
+export const useDateDisplay = () => useContext(UserContext).dateDisplay ?? DEFAULT_DATE_DISPLAY;
 
 /**
  * Gives the wrapped component the translation, number and date helpers of the language and the date display of the user.

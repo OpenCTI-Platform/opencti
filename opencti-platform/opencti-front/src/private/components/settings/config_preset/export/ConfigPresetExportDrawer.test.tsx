@@ -234,16 +234,37 @@ describe('ConfigPresetExportDrawer', () => {
     expect(screen.getByRole('button', { name: 'Export Platform Bundle' })).toBeEnabled();
   });
 
+  // The name the platform proposes, built on the version of the mocked user context
+  const GENERATED_BUNDLE_NAME = /^opencti-config-\d{8}-\d{6}-6\.7\.17$/;
+
+  it('proposes the generated file name and exports the bundle under it when it is kept', async () => {
+    const { user, relayEnv } = await renderOpenDrawer();
+    const field = screen.getByLabelText('Bundle name') as HTMLInputElement;
+    expect(field.value).toMatch(GENERATED_BUNDLE_NAME);
+
+    await user.click(screen.getByRole('button', { name: 'Export Platform Bundle' }));
+    expect(relayEnv.mock.getMostRecentOperation().request.variables.bundle_name).toBe(field.value);
+  });
+
+  it('lowercases the bundle name, like the stored file, and keeps out the characters a file name cannot carry', async () => {
+    const { user } = await renderOpenDrawer();
+    const field = screen.getByLabelText('Bundle name') as HTMLInputElement;
+    await user.clear(field);
+    await user.type(field, 'Prod/preset:2026?');
+    expect(field.value).toBe('prodpreset2026');
+  });
+
   it('exports the selected items with the bundle name and downloads the stored file', async () => {
     const { user, relayEnv, onClose } = await renderOpenDrawer();
     await user.click(screen.getByRole('checkbox', { name: 'Hidden entity types' }));
+    await user.clear(screen.getByLabelText('Bundle name'));
     await user.type(screen.getByLabelText('Bundle name'), 'Prod preset');
     await user.click(screen.getByRole('button', { name: 'Export Platform Bundle' }));
 
     const operation = relayEnv.mock.getMostRecentOperation();
     expect(operation.request.variables).toEqual({
       selections: [{ type: 'platform', items: null }, { type: 'messages', items: null }],
-      bundle_name: 'Prod preset',
+      bundle_name: 'prod preset',
     });
     await act(async () => {
       relayEnv.mock.resolve(operation, { data: { configPresetExport: { id: 'export/config_preset/opencti-config.zip' } } });

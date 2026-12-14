@@ -433,7 +433,7 @@ export const stixCoreRelationshipCreationFromEntityFromMutation = graphql`
     $input: StixCoreRelationshipAddInput!
   ) {
     stixCoreRelationshipAdd(input: $input) {
-      ...EntityStixCoreRelationshipLineAll_node
+      ...EntityStixCoreRelationshipsRelationshipsViewLine_node
     }
   }
 `;
@@ -443,7 +443,7 @@ export const stixCoreRelationshipCreationFromEntityToMutation = graphql`
     $input: StixCoreRelationshipAddInput!
   ) {
     stixCoreRelationshipAdd(input: $input) {
-      ...EntityStixCoreRelationshipLineAll_node
+      ...EntityStixCoreRelationshipsRelationshipsViewLine_node
     }
   }
 `;
