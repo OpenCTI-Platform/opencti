@@ -37,6 +37,7 @@ import type { AuthContext, AuthUser } from '../../types/user';
 import { type BasicStoreEntityIndicator, ENTITY_TYPE_INDICATOR, type IndicatorDecayRule, type StoreEntityIndicator } from './indicator-types';
 import {
   type EditInput,
+  EditOperation,
   FilterMode,
   FilterOperator,
   type IndicatorAddInput,
@@ -70,6 +71,7 @@ import { checkDecayExclusionRules, getActiveDecayExclusionRules } from '../decay
 import { getEntitySettingFromCache } from '../../modules/entitySetting/entitySetting-utils';
 import { transformCustomFieldValueAddInput } from '../customField/custom-field-validator';
 import { pushAll } from '../../utils/arrayUtil';
+import { resolveSingleValueInputs } from '../../utils/single-value';
 import type { BasicStoreEntityEntitySetting } from '../entitySetting/entitySetting-types';
 import type { BasicStoreEntityDecayRule } from '../decayRule/decayRule-types';
 
@@ -455,12 +457,13 @@ export const restartDecayComputationOnEdit = (fromScore: number, indicatorBefore
   return inputToAdd;
 };
 
-export const indicatorEditField = async (context: AuthContext, user: AuthUser, id: string, input: EditInput[], opts = {}) => {
+export const indicatorEditField = async (context: AuthContext, user: AuthUser, id: string, rawInput: EditInput[], opts = {}) => {
   // Region Validation
   const indicatorBeforeUpdate = await findById(context, user, id);
   if (!indicatorBeforeUpdate) {
     throw FunctionalError('Cannot edit the field, Indicator cannot be found.', { id });
   }
+  const input = resolveSingleValueInputs(indicatorBeforeUpdate, rawInput);
   // validation check because according to STIX 2.1 specification the valid_until must be greater than the valid_from
   const valid_from = dateAfterPatch(indicatorBeforeUpdate, VALID_FROM, input);
   const valid_until = dateAfterPatch(indicatorBeforeUpdate, VALID_UNTIL, input);
@@ -533,7 +536,10 @@ export const indicatorEditField = async (context: AuthContext, user: AuthUser, i
     // the score as a string (e.g. "100") even though it is stored as a number (100) in the database.
     // Using strict equality (===) or Array.includes() would fail here due to this type mismatch.
     // We therefore convert both sides to Number before comparing to ensure correct behaviour.
-    if (scoreEditInput && !scoreEditInput.value.map((v) => Number(v)).includes(Number(baseScore)) && !validUntilEditInput) {
+    if (scoreEditInput?.operation === EditOperation.Remove && !validUntilEditInput) {
+      finalInput.push(scoreEditInput);
+    } else if (scoreEditInput && scoreEditInput.operation !== EditOperation.Remove
+      && !scoreEditInput.value.map((v) => Number(v)).includes(Number(baseScore)) && !validUntilEditInput) {
       const newScore = Number(scoreEditInput.value[0]);
       // First check if the same update by the same source exists
       if (!hasSameSourceAlreadyUpdateThisScore(user.id, newScore, indicatorBeforeUpdate.decay_history)) {

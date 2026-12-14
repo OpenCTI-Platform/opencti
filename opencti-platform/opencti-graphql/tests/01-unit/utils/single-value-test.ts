@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { foldSingleValueOperations, isValueHeld } from '../../../src/utils/single-value';
+import '../../../src/modules/index';
+import { foldSingleValueOperations, isValueHeld, resolveSingleValueInputs } from '../../../src/utils/single-value';
+import { EditOperation } from '../../../src/generated/graphql';
 
 describe('isValueHeld', () => {
   it('compares dates as dates', () => {
@@ -44,5 +46,36 @@ describe('foldSingleValueOperations', () => {
     expect(foldSingleValueOperations('string', 'high', [replace('low'), remove('low')])).toBeUndefined();
     expect(foldSingleValueOperations('string', 'high', [remove('high'), replace('low')])).toBe('low');
     expect(foldSingleValueOperations('numeric', 5, [remove('5')])).toBeUndefined();
+  });
+});
+
+describe('resolveSingleValueInputs', () => {
+  const incident = { entity_type: 'Incident', severity: 'high', x_opencti_score: 50, revoked: true };
+  const remove = (key: string, ...value: string[]) => ({ key, operation: EditOperation.Remove, value });
+  const replace = (key: string, ...value: string[]) => ({ key, operation: EditOperation.Replace, value });
+  const add = (key: string, ...value: string[]) => ({ key, operation: EditOperation.Add, value });
+
+  it('drops a remove of another value and turns a remove of the held value into a clear', () => {
+    expect(resolveSingleValueInputs(incident, [remove('severity', 'low'), remove('x_opencti_score', '050')])).toEqual([remove('x_opencti_score')]);
+    expect(resolveSingleValueInputs(incident, [remove('revoked', 'false')])).toEqual([]);
+    expect(resolveSingleValueInputs({ entity_type: 'Incident' }, [remove('severity')])).toEqual([]);
+  });
+
+  it('folds the inputs of a key in order into one input at the place of the first one', () => {
+    expect(resolveSingleValueInputs(incident, [replace('severity', 'low'), add('aliases', 'a'), remove('severity', 'high')]))
+      .toEqual([replace('severity', 'low'), add('aliases', 'a')]);
+    expect(resolveSingleValueInputs(incident, [replace('severity', 'low'), remove('severity', 'low')])).toEqual([remove('severity')]);
+    expect(resolveSingleValueInputs(incident, [replace('severity', 'low'), replace('severity', 'high')])).toEqual([]);
+  });
+
+  it('keeps a lone add or replace, the multiple attributes and the references as they are', () => {
+    const inputs = [replace('severity', 'high'), add('x_opencti_score', '60'), remove('aliases', 'a'), remove('aliases', 'b'), remove('objectLabel', 'l'), remove('createdBy', 'c')];
+    expect(resolveSingleValueInputs(incident, inputs)).toEqual(inputs);
+  });
+
+  it('gives the same inputs when resolved again', () => {
+    const inputs = [replace('severity', 'low'), remove('severity', 'low'), remove('x_opencti_score', '20'), replace('revoked', 'false'), remove('revoked', 'false'), remove('aliases', 'a')];
+    const resolved = resolveSingleValueInputs(incident, inputs);
+    expect(resolveSingleValueInputs(incident, resolved)).toEqual(resolved);
   });
 });

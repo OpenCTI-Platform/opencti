@@ -191,7 +191,7 @@ import { ENTITY_TYPE_EXTERNAL_REFERENCE, ENTITY_TYPE_KILL_CHAIN_PHASE, ENTITY_TY
 import { isStixSightingRelationship } from '../schema/stixSightingRelationship';
 import { ENTITY_HASHED_OBSERVABLE_ARTIFACT, ENTITY_HASHED_OBSERVABLE_STIX_FILE, isStixCyberObservable, isStixCyberObservableHashedObservable } from '../schema/stixCyberObservable';
 import conf, { BUS_TOPICS, extendedErrors, logApp } from '../config/conf';
-import { foldSingleValueOperations, isValueHeld, singleValueType } from '../utils/single-value';
+import { resolveSingleValueInputs } from '../utils/single-value';
 import { computeDateFromEventId, FROM_START_STR, mergeDeepRightAll, now, prepareDate, UNTIL_END_STR, utcDate } from '../utils/format';
 import { checkObservableSyntax } from '../utils/syntax';
 import { elUpdateRemovedFiles } from './file-search';
@@ -2017,14 +2017,8 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
     }
     finalVal = [patchedValue];
   } else {
-    // A remove clears a single value: any value without a given one, else only one of the given values
-    let singleValue = value;
-    if (operation === UPDATE_OPERATION_REMOVE && isNotEmptyField(value)) {
-      if (isEmptyField(instance[key]) || !value.some((v) => isValueHeld(singleValueType(key), instance[key], v))) {
-        return {}; // Another value, no need to update the attribute
-      }
-      singleValue = [];
-    }
+    // The inputs are resolved (resolveSingleValueInputs): a remove left on a single value clears it
+    const singleValue = operation === UPDATE_OPERATION_REMOVE ? [] : value;
     // now we  check if the new value would actually result in no change in database
     let evaluateValue = singleValue ? R.head(singleValue) : null;
     // string values will be trimmed before indexing ; we should not update attribute if the value once trimmed is identical.
@@ -2070,7 +2064,7 @@ const rebuildAndMergeInputFromExistingData = (rawInput: EditInput, instance: Rec
   }
   return { key, value: finalVal, operation };
 };
-/** The date (ISO string) that a date key holds once the inputs of the patch on it are applied, undefined if it holds none */
+/** The date (ISO string) that a date key holds once the resolved inputs (resolveSingleValueInputs) of the patch on it are applied, undefined if it holds none */
 export const dateAfterPatch = (initial: Record<string, any>, key: string, inputs: EditInput[]): string | undefined => {
   const value = inputs.filter((input) => input.key === key).reduce<unknown>((current, input) => {
     const merged = rebuildAndMergeInputFromExistingData(input, { ...initial, [key]: current });
@@ -2080,20 +2074,6 @@ export const dateAfterPatch = (initial: Record<string, any>, key: string, inputs
   return typeof date === 'string' ? date : undefined;
 };
 const isSingleValueAttribute = (type: string, key: string) => !isMultipleAttribute(type, key) && !isObjectAttribute(key);
-/**
- * Several inputs on the same single value field are folded in order into the one input giving the final value,
- * so that the identifiers, the no-op filtering, the validations and the persistence all see the same effect.
- */
-const foldSingleValueInputs = (instance: Record<string, any>, inputs: EditInput[]): EditInput[] => inputs
-  .filter((input, index) => !isSingleValueAttribute(instance.entity_type, input.key) || inputs.findLastIndex((e) => e.key === input.key) === index)
-  .map((input): EditInput => {
-    const sameKey = inputs.filter((e) => e.key === input.key);
-    if (!isSingleValueAttribute(instance.entity_type, input.key) || sameKey.length === 1) return input;
-    const folded = foldSingleValueOperations(singleValueType(input.key), Reflect.get(instance, input.key), sameKey);
-    return folded === undefined
-      ? { key: input.key, operation: UPDATE_OPERATION_REMOVE as EditOperation, value: [] }
-      : { key: input.key, operation: UPDATE_OPERATION_REPLACE as EditOperation, value: [folded] };
-  });
 // The instance is not mutated, no need to clone it.
 // The result shares the nested values of the attributes that are not updated with the instance: do not mutate it.
 const mergeInstanceWithUpdateInputs = (instance: Record<string, any>, inputs: EditInput[]) => {
@@ -2531,7 +2511,7 @@ const mergeEntitiesRaw = async (
     }
   }
 
-  const data = await updateAttributeRaw(context, user, targetEntity, updateAttributes);
+  const data = await updateAttributeRaw(context, user, targetEntity, resolveSingleValueInputs(targetEntity, updateAttributes));
   const { impactedInputs } = data;
   // region Update elasticsearch
   // Elastic update with partial instance to prevent data override
@@ -2867,13 +2847,10 @@ const updateAttributeRaw = async (
   // Upsert option is only useful to force aliases to be kept when upserting the entity
   const { impactStandardId = true, upsert = false } = opts;
   const instanceType = instance.entity_type;
-  const elements = foldSingleValueInputs(instance, Array.isArray(inputs) ? inputs : [inputs]);
+  // The single value inputs are resolved by the callers (resolveSingleValueInputs): a no-op remove never reaches the alias filtering
+  const elements = Array.isArray(inputs) ? inputs : [inputs];
   // Prepare attributes
-  // A remove of a value the single value field does not hold changes nothing: dropped before the checks reading the inputs
-  const isNoOpRemove = (input: EditInput) => input.operation === UPDATE_OPERATION_REMOVE
-    && isSingleValueAttribute(instanceType, input.key)
-    && R.isEmpty(rebuildAndMergeInputFromExistingData(input, instance));
-  const preparedElements = await prepareAttributesForUpdate(context, user, instance, elements.filter((input) => !isNoOpRemove(input)));
+  const preparedElements = await prepareAttributesForUpdate(context, user, instance, elements);
   // region Check date range
   const inputKeys = elements.map((i) => i.key);
   if (inputKeys.includes(START_TIME) || inputKeys.includes(STOP_TIME)) {
@@ -3213,7 +3190,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
     ...schemaRelationsRefDefinition.getInputNames(initial.entity_type),
   ];
   const rawUpdates = Array.isArray(inputs) ? inputs : [inputs];
-  const updates = [...foldSingleValueInputs(initial, rawUpdates.filter((e) => !metaKeys.includes(e.key))), ...rawUpdates.filter((e) => metaKeys.includes(e.key))];
+  const updates = [...resolveSingleValueInputs(initial, rawUpdates.filter((e) => !metaKeys.includes(e.key))), ...rawUpdates.filter((e) => metaKeys.includes(e.key))];
   const settings = await getEntityFromCache<BasicStoreSettings>(context, SYSTEM_USER, ENTITY_TYPE_SETTINGS);
   // Region - Pre-Check
   const references: BasicStoreObject[] = opts.references
@@ -3231,7 +3208,7 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
       throw FunctionalError('Cannot update an individual corresponding to a user', { id: initial.internal_id });
     }
   }
-  if (updates.length === 0) {
+  if (rawUpdates.length === 0) {
     return { element: initial };
   }
   // Check user access update
@@ -3263,6 +3240,10 @@ export const updateAttributeMetaResolved = async <T extends StoreObject>(
   const draft = draftId ? await findDraftById(context, user, draftId) : null;
   if (!validateUserAccessOperation(user, initial, accessOperation, draft)) {
     throw ForbiddenAccess();
+  }
+  // Every input resolved to no change on a single value
+  if (updates.length === 0) {
+    return { element: initial };
   }
   // The closing reason is owned by the workflow: only a transition or a bypass user can change it
   if (!opts.workflowInternalWrite && !isBypassUser(user) && updates.some((e) => e.key === X_CLOSING_REASON)) {

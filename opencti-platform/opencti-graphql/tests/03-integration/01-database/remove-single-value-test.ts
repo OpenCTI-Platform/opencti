@@ -1,6 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import gql from 'graphql-tag';
 import { queryAsAdmin, queryAsAdminWithSuccess } from '../../utils/testQueryHelper';
+import { ADMIN_USER, testContext } from '../../utils/testQuery';
+import { elUpdate } from '../../../src/database/engine';
+import { storeLoadById } from '../../../src/database/middleware-loader';
 import { EditOperation } from '../../../src/generated/graphql';
 import { FROM_START_STR, UNTIL_END_STR } from '../../../src/utils/format';
 
@@ -18,7 +21,7 @@ const INCIDENT_EDIT_QUERY = gql`
 `;
 const INCIDENT_READ_QUERY = gql`
   query Incident($id: String!) {
-    incident(id: $id) { id severity first_seen last_seen x_opencti_score revoked }
+    incident(id: $id) { id name aliases severity first_seen last_seen x_opencti_score revoked }
   }
 `;
 const INDICATOR_ADD_QUERY = gql`
@@ -33,7 +36,7 @@ const INDICATOR_EDIT_QUERY = gql`
 `;
 const INDICATOR_READ_QUERY = gql`
   query Indicator($id: String!) {
-    indicator(id: $id) { id valid_until revoked x_opencti_detection }
+    indicator(id: $id) { id valid_until revoked x_opencti_detection x_opencti_score decay_applied_rule { decay_revoke_score } }
   }
 `;
 const INDICATOR_DELETE_QUERY = gql`
@@ -160,6 +163,19 @@ describe('Remove on a single-value attribute', () => {
     expect(new Date((await read()).first_seen).toISOString()).toEqual('2026-10-14T00:00:00.000Z');
   });
 
+  it('should not filter the aliases on the removal of another name', async () => {
+    await queryAsAdminWithSuccess({
+      query: INCIDENT_EDIT_QUERY,
+      variables: { id: incidentId, input: [
+        { key: 'name', value: ['Beta'], operation: EditOperation.Remove },
+        { key: 'aliases', value: ['Beta'], operation: EditOperation.Add },
+      ] },
+    });
+    const incident = await read();
+    expect(incident.name).toEqual('Incident remove single value');
+    expect(incident.aliases).toEqual(['Beta']);
+  });
+
   afterAll(async () => {
     await queryAsAdminWithSuccess({ query: INCIDENT_DELETE_QUERY, variables: { id: incidentId } });
   });
@@ -225,6 +241,30 @@ describe('Remove of the valid_until of an Indicator', () => {
     expect(indicator.x_opencti_detection).toBe(true);
   });
 
+  it('should keep the score of a decaying Indicator on the removal of another score, and clear it on the removal of its score', async () => {
+    const removeScore = (value: string[]) => queryAsAdminWithSuccess({
+      query: INDICATOR_EDIT_QUERY,
+      variables: { id: indicatorId, input: { key: 'x_opencti_score', value, operation: EditOperation.Remove } },
+    });
+    const before = await read();
+    expect(before.decay_applied_rule).not.toBeNull();
+    expect(before.x_opencti_score).toEqual(50);
+    await removeScore(['20']);
+    expect((await read()).x_opencti_score).toEqual(50);
+    await removeScore(['50']);
+    expect((await read()).x_opencti_score).toBeNull();
+  });
+
+  it('should not revoke an expired but not revoked Indicator on the removal of another date', async () => {
+    const stored: any = await storeLoadById(testContext, ADMIN_USER, indicatorId, 'Indicator');
+    await elUpdate(testContext, stored._index, stored.internal_id, { doc: { valid_until: '2021-01-01T00:00:00.000Z', revoked: false, x_opencti_detection: true } });
+    await removeUntil(['2019-06-01T00:00:00.000Z']);
+    const indicator = await read();
+    expect(new Date(indicator.valid_until).toISOString()).toEqual('2021-01-01T00:00:00.000Z');
+    expect(indicator.revoked).toBe(false);
+    expect(indicator.x_opencti_detection).toBe(true);
+  });
+
   afterAll(async () => {
     await queryAsAdminWithSuccess({ query: INDICATOR_DELETE_QUERY, variables: { id: indicatorId } });
   });
@@ -256,5 +296,58 @@ describe('Successive operations on the value of an observable', () => {
   afterAll(async () => {
     await queryAsAdmin({ query: OBSERVABLE_DELETE_QUERY, variables: { id: firstId } });
     await queryAsAdmin({ query: OBSERVABLE_DELETE_QUERY, variables: { id: secondId } });
+  });
+});
+
+const VULNERABILITY_ADD_QUERY = gql`
+  mutation VulnerabilityAdd($input: VulnerabilityAddInput!) {
+    vulnerabilityAdd(input: $input) { id }
+  }
+`;
+const VULNERABILITY_EDIT_QUERY = gql`
+  mutation VulnerabilityEdit($id: ID!, $input: [EditInput]!) {
+    vulnerabilityEdit(id: $id) {
+      fieldPatch(input: $input) { id }
+    }
+  }
+`;
+const VULNERABILITY_READ_QUERY = gql`
+  query Vulnerability($id: String!) {
+    vulnerability(id: $id) { id x_opencti_cvss_vector_string x_opencti_cvss_attack_vector x_opencti_cvss_base_score x_opencti_cvss_base_severity }
+  }
+`;
+const VULNERABILITY_DELETE_QUERY = gql`
+  mutation VulnerabilityDelete($id: ID!) {
+    vulnerabilityEdit(id: $id) { delete }
+  }
+`;
+
+// The CVSS fields derived from a vector, a vector part or a base score follow the value a remove leaves
+describe('Remove on a CVSS field of a Vulnerability', () => {
+  let vulnerabilityId: string;
+  const remove = (key: string, value: string[]) => queryAsAdminWithSuccess({
+    query: VULNERABILITY_EDIT_QUERY,
+    variables: { id: vulnerabilityId, input: { key, value, operation: EditOperation.Remove } },
+  });
+  const read = async () => (await queryAsAdminWithSuccess({ query: VULNERABILITY_READ_QUERY, variables: { id: vulnerabilityId } })).data?.vulnerability;
+
+  beforeAll(async () => {
+    const created = await queryAsAdminWithSuccess({
+      query: VULNERABILITY_ADD_QUERY,
+      variables: { input: { name: 'CVE-2026-20951', x_opencti_cvss_vector_string: 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H' } },
+    });
+    vulnerabilityId = created.data?.vulnerabilityAdd.id;
+  });
+
+  it('should not rewrite the derived fields on the removal of another value', async () => {
+    const before = await read();
+    await remove('x_opencti_cvss_vector_string', ['CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:L/I:L/A:L']);
+    await remove('x_opencti_cvss_attack_vector', ['LOCAL']);
+    await remove('x_opencti_cvss_base_score', ['5']);
+    expect(await read()).toEqual(before);
+  });
+
+  afterAll(async () => {
+    await queryAsAdminWithSuccess({ query: VULNERABILITY_DELETE_QUERY, variables: { id: vulnerabilityId } });
   });
 });

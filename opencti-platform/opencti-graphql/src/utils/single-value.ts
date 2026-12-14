@@ -1,7 +1,8 @@
 import * as R from 'ramda';
-import { isNotEmptyField } from '../database/utils';
+import { isEmptyField, isNotEmptyField } from '../database/utils';
 import { utcDate } from './format';
-import { isBooleanAttribute, isDateAttribute, isNumericAttribute } from '../schema/schema-attributes';
+import { isBooleanAttribute, isDateAttribute, isNumericAttribute, isObjectAttribute, schemaAttributesDefinition } from '../schema/schema-attributes';
+import { type EditInput, EditOperation } from '../generated/graphql';
 
 export type SingleValueType = 'date' | 'numeric' | 'boolean' | string;
 
@@ -44,3 +45,29 @@ export const foldSingleValueOperations = (type: SingleValueType, stored: unknown
     return removed.length === 0 || removed.some((v) => isValueHeld(type, current, v)) ? undefined : current;
   }, stored)
 );
+
+/** A registered attribute holding one value: references (labels, markings...) and dynamic keys are not schema attributes */
+export const isRegisteredSingleValueAttribute = (entityType: string, key: string) => {
+  const definition = schemaAttributesDefinition.getAttribute(entityType, key);
+  return !!definition && !definition.multiple && !isObjectAttribute(key);
+};
+
+/**
+ * The inputs of a patch with the inputs on each registered single-value attribute resolved against its stored value.
+ * A remove, or several inputs on one key, are folded in order into one input, at the place of the first one:
+ * none if the stored value is left as is, a remove without value if it is cleared, else a replace of the resulting value.
+ * A lone add or replace and the other inputs are kept as is. Resolving the result again changes nothing.
+ */
+export const resolveSingleValueInputs = (instance: { entity_type: string }, inputs: EditInput[]): EditInput[] => inputs.flatMap((input, index) => {
+  if (!isRegisteredSingleValueAttribute(instance.entity_type, input.key)) return [input];
+  if (inputs.findIndex((e) => e.key === input.key) !== index) return [];
+  const sameKey = inputs.filter((e) => e.key === input.key);
+  if (sameKey.length === 1 && input.operation !== EditOperation.Remove) return [input];
+  const type = singleValueType(input.key);
+  const stored: unknown = Reflect.get(instance, input.key);
+  const folded = foldSingleValueOperations(type, stored, sameKey);
+  if (folded === undefined) {
+    return isEmptyField(stored) ? [] : [{ key: input.key, operation: EditOperation.Remove, value: [] }];
+  }
+  return isNotEmptyField(stored) && isValueHeld(type, stored, folded) ? [] : [{ key: input.key, operation: EditOperation.Replace, value: [folded] }];
+});

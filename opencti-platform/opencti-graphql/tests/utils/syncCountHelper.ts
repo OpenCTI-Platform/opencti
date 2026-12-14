@@ -133,7 +133,8 @@ testCreatedCounter.vocabulary = VOCABULARY_NUMBERS + 5;
 // 3 created and deleted by filterGroup-test (nil / not_nil operators on numbers)
 // Includes 6 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
 // 1 created and deleted by draftWorkspace-copy-race-test
-testCreatedCounter.vulnerability = 22;
+// 1 created and deleted by remove-single-value-test (CVSS fields kept on the removal of another value)
+testCreatedCounter.vulnerability = 23;
 // Counts for:
 // - 2 created and deleted by enrichment-liveness-test
 // - 10 created and deleted by the has-covered cleanup tests of securityCoverage-utils-test
@@ -183,9 +184,10 @@ testUpdatedCounter['data-source'] = 1;
 testUpdatedCounter['external-reference'] = 1;
 testUpdatedCounter.grouping = 3;
 // 1 by upsert-limit-dates-test (severity upserted, dates kept), 4 by schema-validator-test (assignees removed and added, concurrent removals, severity cleared),
-// 16 by remove-single-value-test (single-value fields set and cleared by removes, successive operations folded, a boolean cleared)
-testUpdatedCounter.incident = 25;
-testUpdatedCounter.indicator = 37; // includes 2 by remove-single-value-test (valid_until removed, then set)
+// 17 by remove-single-value-test (single-value fields set and cleared by removes, successive operations folded, a boolean cleared,
+// an alias added beside the removal of another name)
+testUpdatedCounter.incident = 26;
+testUpdatedCounter.indicator = 38; // includes 3 by remove-single-value-test (valid_until removed, then set, score cleared)
 // Counts for:
 // - 3 updated by killChainPhase-import-test
 testUpdatedCounter['kill-chain-phase'] = 3;
@@ -341,7 +343,8 @@ testDeletedCounter.vocabulary = 5;
 // 3 by filterGroup-test (nil / not_nil operators on numbers)
 // Includes 6 by the has-covered cleanup tests of securityCoverage-utils-test
 // 1 by draftWorkspace-copy-race-test
-testDeletedCounter.vulnerability = 16;
+// 1 by remove-single-value-test
+testDeletedCounter.vulnerability = 17;
 // 1 created and deleted by stixCyberObservable-test (software purl)
 testDeletedCounter.software = 2;
 testDeletedCounter.iccid = 4;
