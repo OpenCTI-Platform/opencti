@@ -216,6 +216,16 @@ describe('Subscription ceilings in the WebSocket server hooks', () => {
     expect(state.activeCount).toEqual(100);
   });
 
+  it.each([
+    [500, 500], ['500', 500], [' 2 ', 2],
+    [0, 100], [-3, 100], [1.5, 100], ['many', 100], ['', 100], [undefined, 100], [null, 100],
+    // Not a number nor a string: Number() would turn them into 1, 0 and 2
+    [true, 100], [false, 100], [[2], 100], [{}, 100],
+  ])('should read the ceiling %j as %d', async (value, expected) => {
+    const { parseCeiling } = await import('../../../src/graphql/graphql');
+    expect(parseCeiling(value, 100)).toEqual(expected);
+  });
+
   it.each([true, false])('should send the refusal with its code and message, count it and not log it (hide error details: %s)', async (hideErrorDetails) => {
     const config = { [MAX_SUBSCRIPTIONS_KEY]: 1 };
     const { options, ctx, request, record } = await loadServer(config, async () => ({ user }), hideErrorDetails);

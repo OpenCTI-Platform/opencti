@@ -191,11 +191,16 @@ export const hideGraphqlErrorDetails = (formattedError, error) => {
   return { ...position, message, extensions: clientExtensions };
 };
 
-// A ceiling must be a positive integer: any other value keeps the default
-const ceilingConf = (key, defaultValue) => {
-  const value = Number(conf.get(key));
-  return Number.isInteger(value) && value > 0 ? value : defaultValue;
+// A ceiling must be a positive integer, given as a number or as a string (environment variable): any other value
+// keeps the default. Other types are refused before the conversion, which would turn true into 1 and [2] into 2.
+export const parseCeiling = (value, defaultValue) => {
+  if (typeof value !== 'number' && typeof value !== 'string') {
+    return defaultValue;
+  }
+  const ceiling = Number(value);
+  return Number.isInteger(ceiling) && ceiling > 0 ? ceiling : defaultValue;
 };
+const ceilingConf = (key, defaultValue) => parseCeiling(conf.get(key), defaultValue);
 
 // graphql-ws validates the operation before building its context: authenticate, parse and validate in onSubscribe instead.
 // The context function is the one of the HTTP server, it throws when the user is not authenticated.
