@@ -18,7 +18,8 @@ vi.mock('../../../../../src/config/conf', () => ({
 
 // ── Imports (after mocks) ───────────────────────────────────────────────
 
-import { PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT } from '../../../../../src/modules/playbook/components/ai-agent-component';
+import { PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT, parseStixBundle } from '../../../../../src/modules/playbook/components/ai-agent-component';
+import { logApp } from '../../../../../src/config/conf';
 import {
   buildAgentMessageContent,
   buildAgentSlugOneOf,
@@ -496,6 +497,115 @@ describe('PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT', () => {
       );
 
       expect(buildAgentMessageContent).toHaveBeenCalledWith(ORIGINAL_BUNDLE, 'Tag everything');
+    });
+
+    it('should accept a raw JSON STIX bundle whose string property contains triple backticks', async () => {
+      const reportWithBackticks = {
+        id: 'report--f3b033a0-2dbd-56c9-a0b1-3d92dba6d926',
+        type: 'report',
+        name: 'x',
+        content: '<pre>```esql\nFROM logs\n```</pre>',
+      };
+      const agentResponse = JSON.stringify({
+        type: 'bundle',
+        id: 'bundle--e6647f8b-7bb1-4036-8f4a-8468a83cdfc1',
+        objects: [reportWithBackticks],
+      });
+      vi.mocked(callXtmAgent).mockResolvedValue(agentResponse);
+
+      const result = await PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.executor(
+        buildExecutorParams({ agent_slug: 'agent-x' }),
+      );
+
+      expect(result.output_port).toBe('out');
+      expect(result.bundle.objects).toEqual([reportWithBackticks]);
+    });
+
+    it('should extract a fenced ```json STIX bundle whose string property contains triple backticks', async () => {
+      const reportWithBackticks = {
+        id: 'report--f3b033a0-2dbd-56c9-a0b1-3d92dba6d926',
+        type: 'report',
+        name: 'x',
+        content: '<pre>```esql\nFROM logs\n```</pre>',
+      };
+      const agentResponse = [
+        '```json',
+        JSON.stringify({
+          type: 'bundle',
+          id: 'bundle--e6647f8b-7bb1-4036-8f4a-8468a83cdfc1',
+          objects: [reportWithBackticks],
+        }),
+        '```',
+      ].join('\n');
+      vi.mocked(callXtmAgent).mockResolvedValue(agentResponse);
+
+      const result = await PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.executor(
+        buildExecutorParams({ agent_slug: 'agent-x' }),
+      );
+
+      expect(result.output_port).toBe('out');
+      expect(result.bundle.objects).toEqual([reportWithBackticks]);
+    });
+
+    it('should fall back to brace extraction on the full response when prose wraps JSON containing triple backticks', async () => {
+      const reportWithBackticks = {
+        id: 'report--f3b033a0-2dbd-56c9-a0b1-3d92dba6d926',
+        type: 'report',
+        name: 'x',
+        content: '<pre>```esql\nFROM logs\n```</pre>',
+      };
+      const bundleJson = JSON.stringify({
+        type: 'bundle',
+        id: 'bundle--e6647f8b-7bb1-4036-8f4a-8468a83cdfc1',
+        objects: [reportWithBackticks],
+      });
+      vi.mocked(callXtmAgent).mockResolvedValue(`Here is the bundle: ${bundleJson} Done.`);
+
+      const result = await PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.executor(
+        buildExecutorParams({ agent_slug: 'agent-x' }),
+      );
+
+      expect(result.output_port).toBe('out');
+      expect(result.bundle.objects).toEqual([reportWithBackticks]);
+    });
+
+    it('should log the failure reason and offending object id when a bundle object has a non-canonical id', async () => {
+      vi.mocked(callXtmAgent).mockResolvedValue(JSON.stringify({
+        type: 'bundle',
+        id: 'bundle--agent',
+        spec_version: '2.1',
+        objects: [{ id: 'indicator-42', type: 'indicator', spec_version: '2.1' }],
+      }));
+
+      const result = await PLAYBOOK_AI_AGENT_TRANSFORM_COMPONENT.executor(
+        buildExecutorParams({ agent_slug: 'agent-x' }),
+      );
+
+      expect(result.output_port).toBe('unmodified');
+      expect(logApp.warn).toHaveBeenCalledWith(
+        '[PLAYBOOK AI AGENT] Could not parse agent response as a STIX bundle',
+        expect.objectContaining({
+          agentSlug: 'agent-x',
+          reason: expect.stringContaining('STIX object shape'),
+          offendingObjectId: 'indicator-42',
+        }),
+      );
+    });
+
+    it('should parse raw and fenced bundles with embedded backticks directly via parseStixBundle', () => {
+      const reportWithBackticks = {
+        id: 'report--f3b033a0-2dbd-56c9-a0b1-3d92dba6d926',
+        type: 'report',
+        name: 'x',
+        content: '<pre>```BeingDebugged```</pre>',
+      };
+      const rawJson = JSON.stringify({
+        type: 'bundle',
+        id: 'bundle--e6647f8b-7bb1-4036-8f4a-8468a83cdfc1',
+        objects: [reportWithBackticks],
+      });
+      expect(parseStixBundle(rawJson)?.objects).toEqual([reportWithBackticks]);
+      expect(parseStixBundle(`\`\`\`json\n${rawJson}\n\`\`\``)?.objects).toEqual([reportWithBackticks]);
     });
   });
 });
