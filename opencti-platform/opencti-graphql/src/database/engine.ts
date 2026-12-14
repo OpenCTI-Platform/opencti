@@ -61,6 +61,7 @@ import {
   RELATION_OBJECT_LABEL,
   RELATION_OBJECT_MARKING,
   RELATION_OBJECT_PARTICIPANT,
+  STIX_REF_RELATIONSHIP_TYPES,
 } from '../schema/stixRefRelationship';
 import { ABSTRACT_BASIC_RELATIONSHIP, ABSTRACT_TYPES, BASE_TYPE_RELATION, buildRefRelationKey, ID_INFERRED, ID_INTERNAL, isAbstract, REL_INDEX_PREFIX } from '../schema/general';
 import { isModifiedObject, isUpdatedAtObject } from '../schema/fieldDataAdapter';
@@ -3744,6 +3745,8 @@ type CascadeOpts = {
   heldBack?: BasicStoreRelation[];
   // Relations already handled elsewhere in the traversal: neither processed again nor descended into
   skip?: (relation: BasicStoreRelation) => boolean;
+  // Only the refs of other relationships connected to the parents, left out of the normal traversal
+  deferredOnly?: boolean;
 };
 
 /**
@@ -3774,7 +3777,8 @@ const traverseRelationsCascade = async (
   const parentIdsSet = new Set(parentIds);
   const isHeldBack = (hit: BasicStoreRelation) => !!opts.holdBackRefs && parentIdsSet.has(hit.fromId) && isHeldBackRef(hit.entity_type);
   // A ref of another relationship connected to the parents (a sighting shared with the organization being deleted)
-  // may belong to a relationship of this cascade, which must be deleted before it: it waits for a second pass
+  // may belong to a relationship of this cascade, which must be deleted before it: it is left out of the normal
+  // traversal, and handled by a deferredOnly traversal once everything else of the parents is deleted
   const isDeferred = (hit: BasicStoreRelation) => !!opts.holdBackRefs && isHeldBackRef(hit.entity_type)
     && !parentIdsSet.has(hit.fromId) && isBasicRelationship(hit.fromType);
   const processPage = async (page: BasicStoreRelation[]) => {
@@ -3809,6 +3813,10 @@ const traverseRelationsCascade = async (
       await opts.onFirstRootHits(hits);
     }
     isFirstPage = false;
+    if (opts.deferredOnly) {
+      const deferredPage = hits.filter((hit) => isDeferred(hit) && isToProcess(hit));
+      return deferredPage.length === 0 ? true : processPage(deferredPage);
+    }
     if (opts.heldBack) {
       pushAll(opts.heldBack, hits.filter(isHeldBack));
     }
@@ -3818,20 +3826,11 @@ const traverseRelationsCascade = async (
   const listOpts: RepaginateOpts<BasicStoreRelation> = {
     filters,
     callback,
-    types: [ABSTRACT_BASIC_RELATIONSHIP],
+    types: opts.deferredOnly ? STIX_REF_RELATIONSHIP_TYPES : [ABSTRACT_BASIC_RELATIONSHIP],
     first: cascadePageSize(opts.batchSize),
     includeDeletedInDraft: opts.includeDeletedInDraft,
   };
   await elList<BasicStoreRelation>(context, SYSTEM_USER, READ_RELATIONSHIPS_INDICES, listOpts);
-  if (completed && opts.holdBackRefs) {
-    // Second pass: the relationships of the cascade were deleted in the first one, each with its own refs.
-    // The refs still there belong to relationships outside the cascade, which stay: they can go now.
-    const deferredCallback = async (hits: BasicStoreRelation[]) => {
-      const page = hits.filter((hit) => isDeferred(hit) && isToProcess(hit));
-      return page.length === 0 ? true : processPage(page);
-    };
-    await elList<BasicStoreRelation>(context, SYSTEM_USER, READ_RELATIONSHIPS_INDICES, { ...listOpts, callback: deferredCallback });
-  }
   return completed;
 };
 
@@ -3940,6 +3939,10 @@ const elDeleteElementsBatched = async (
         const traverseOpts = { batchSize, holdBackRefs: true, heldBack: nestedHeldBack };
         await traverseRelationsCascade(context, heldBack.map((r) => r.internal_id), removedIds, onRelationsPage, traverseOpts);
       }
+      // Everything of the owners that belongs to the cascade is now deleted, each relationship with its own refs:
+      // the refs of other relationships still connected to the owners belong to relationships outside it, which stay
+      const deferredOpts = { batchSize, holdBackRefs: true, deferredOnly: true };
+      await traverseRelationsCascade(context, owners.map((o) => o.internal_id), removedIds, onRelationsPage, deferredOpts);
       // The lock can be lost while reading: never write without it
       opts.signal?.throwIfAborted();
       // A relation created after the pre-flight was never checked: never delete it without the controls.
