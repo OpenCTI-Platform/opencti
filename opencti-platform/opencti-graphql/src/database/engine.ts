@@ -3747,52 +3747,6 @@ type CascadeOpts = {
 };
 
 /**
- * The relations, among relationIds, that the cascade reaches: connected to the current path, directly or through a
- * chain of relations between relations (a relation targeting a relation that targets the deleted element).
- * Chains are followed to their end: each relation is loaded once, which also stops on cycles.
- */
-const findRelationsReachingPath = async (context: AuthContext, relationIds: string[], path: Set<string>) => {
-  // Relations loaded, those connected to the path, and for each loaded relation the relations it targets
-  const loaded = new Set<string>();
-  const connectedToPath = new Set<string>();
-  const targetedBy = new Map<string, string[]>();
-  let toLoad = R.uniq(relationIds);
-  while (toLoad.length > 0) {
-    toLoad.forEach((id) => loaded.add(id));
-    const relations = await elFindByIds(context, SYSTEM_USER, toLoad, { baseData: true, indices: READ_RELATIONSHIPS_INDICES }) as BasicStoreRelation[];
-    const next: string[] = [];
-    relations.forEach((relation) => {
-      if (path.has(relation.fromId) || path.has(relation.toId)) {
-        connectedToPath.add(relation.internal_id);
-        return;
-      }
-      [[relation.fromId, relation.fromType], [relation.toId, relation.toType]].forEach(([endpointId, endpointType]) => {
-        if (isBasicRelationship(endpointType)) {
-          targetedBy.set(endpointId, [...(targetedBy.get(endpointId) ?? []), relation.internal_id]);
-          if (!loaded.has(endpointId)) {
-            next.push(endpointId);
-          }
-        }
-      });
-    });
-    toLoad = R.uniq(next);
-  }
-  // Walk back from the relations connected to the path to every relation whose chain leads to them
-  const reaching = new Set<string>(connectedToPath);
-  const queue = [...connectedToPath];
-  while (queue.length > 0) {
-    const current = queue.pop() as string;
-    (targetedBy.get(current) ?? []).forEach((id) => {
-      if (!reaching.has(id)) {
-        reaching.add(id);
-        queue.push(id);
-      }
-    });
-  }
-  return new Set(relationIds.filter((id) => reaching.has(id)));
-};
-
-/**
  * Depth-first traversal of the relations connected to parentIds, then of the relations connected to those, and so on.
  * Pages of MAX_BULK_OPERATIONS relations are read with a search_after cursor that only moves forward, so a page
  * deleted by onPage is never read again from the start.
@@ -3819,30 +3773,11 @@ const traverseRelationsCascade = async (
   };
   const parentIdsSet = new Set(parentIds);
   const isHeldBack = (hit: BasicStoreRelation) => !!opts.holdBackRefs && parentIdsSet.has(hit.fromId) && isHeldBackRef(hit.entity_type);
-  const callback = async (hits: BasicStoreRelation[]) => {
-    if (isFirstPage && opts.onFirstRootHits) {
-      await opts.onFirstRootHits(hits);
-    }
-    isFirstPage = false;
-    if (opts.heldBack) {
-      pushAll(opts.heldBack, hits.filter(isHeldBack));
-    }
-    // A ref of a relationship that is itself part of this cascade (a sighting shared with the organization
-    // being deleted) is left to that relationship: it is held back and deleted after it, not on an earlier page
-    let ownedByCascade = new Set<string>();
-    if (opts.holdBackRefs) {
-      const refsOfRelations = hits.filter((hit) => isHeldBackRef(hit.entity_type)
-        && !parentIdsSet.has(hit.fromId) && isBasicRelationship(hit.fromType));
-      if (refsOfRelations.length > 0) {
-        const ownersInCascade = await findRelationsReachingPath(context, R.uniq(refsOfRelations.map((r) => r.fromId)), ancestors);
-        ownedByCascade = new Set(refsOfRelations.filter((r) => ownersInCascade.has(r.fromId)).map((r) => r.internal_id));
-      }
-    }
-    // A relation already on the current path is a cycle between relations, it is handled by its ancestor
-    const page = hits.filter((hit) => !isHeldBack(hit) && !ownedByCascade.has(hit.internal_id) && !ancestors.has(hit.internal_id) && !opts.skip?.(hit));
-    if (page.length === 0) {
-      return true;
-    }
+  // A ref of another relationship connected to the parents (a sighting shared with the organization being deleted)
+  // may belong to a relationship of this cascade, which must be deleted before it: it waits for a second pass
+  const isDeferred = (hit: BasicStoreRelation) => !!opts.holdBackRefs && isHeldBackRef(hit.entity_type)
+    && !parentIdsSet.has(hit.fromId) && isBasicRelationship(hit.fromType);
+  const processPage = async (page: BasicStoreRelation[]) => {
     if (opts.onEnterPage && !(await opts.onEnterPage(page))) {
       completed = false;
       return false;
@@ -3867,6 +3802,19 @@ const traverseRelationsCascade = async (
     await doYield();
     return completed;
   };
+  // A relation already on the current path is a cycle between relations, it is handled by its ancestor
+  const isToProcess = (hit: BasicStoreRelation) => !ancestors.has(hit.internal_id) && !opts.skip?.(hit);
+  const callback = async (hits: BasicStoreRelation[]) => {
+    if (isFirstPage && opts.onFirstRootHits) {
+      await opts.onFirstRootHits(hits);
+    }
+    isFirstPage = false;
+    if (opts.heldBack) {
+      pushAll(opts.heldBack, hits.filter(isHeldBack));
+    }
+    const page = hits.filter((hit) => !isHeldBack(hit) && !isDeferred(hit) && isToProcess(hit));
+    return page.length === 0 ? true : processPage(page);
+  };
   const listOpts: RepaginateOpts<BasicStoreRelation> = {
     filters,
     callback,
@@ -3875,6 +3823,15 @@ const traverseRelationsCascade = async (
     includeDeletedInDraft: opts.includeDeletedInDraft,
   };
   await elList<BasicStoreRelation>(context, SYSTEM_USER, READ_RELATIONSHIPS_INDICES, listOpts);
+  if (completed && opts.holdBackRefs) {
+    // Second pass: the relationships of the cascade were deleted in the first one, each with its own refs.
+    // The refs still there belong to relationships outside the cascade, which stay: they can go now.
+    const deferredCallback = async (hits: BasicStoreRelation[]) => {
+      const page = hits.filter((hit) => isDeferred(hit) && isToProcess(hit));
+      return page.length === 0 ? true : processPage(page);
+    };
+    await elList<BasicStoreRelation>(context, SYSTEM_USER, READ_RELATIONSHIPS_INDICES, { ...listOpts, callback: deferredCallback });
+  }
   return completed;
 };
 

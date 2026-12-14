@@ -437,4 +437,31 @@ describe('Batched delete of heavily-referenced elements', () => {
     const live = await elFindByIds(testContext, ADMIN_USER, [author.internal_id, marking.internal_id], { indices: READ_DATA_INDICES }) as BasicStoreBase[];
     await elDeleteElements(testContext, ADMIN_USER, live);
   });
+
+  it('should delete the share of a relation outside the cascade, and keep that relation', async () => {
+    const organization = await indexEntity({ entity_type: ENTITY_TYPE_IDENTITY_ORGANIZATION, name: 'Outside share organization', identity_class: 'organization' });
+    const malwareA = await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: 'Outside share malware A' });
+    const malwareB = await indexEntity({ entity_type: ENTITY_TYPE_MALWARE, name: 'Outside share malware B' });
+    // A chain of relations that never reaches the organization, the last one shared with it
+    let previous = await indexRelation({ relationship_type: RELATION_RELATED_TO, from: malwareA, to: malwareB });
+    for (let level = 2; level <= 3; level += 1) {
+      previous = await indexRelation({ relationship_type: RELATION_RELATED_TO, from: malwareA, to: previous });
+    }
+    const shared = await indexRelation({ relationship_type: RELATION_RELATED_TO, from: malwareB, to: previous, objectOrganization: [organization] });
+    const countGranted = () => elCount(testContext, ADMIN_USER, READ_RELATIONSHIPS_INDICES, {
+      types: [RELATION_GRANTED_TO],
+      filters: { mode: FilterMode.And, filters: [{ key: ['fromId'], values: [shared.internal_id] }], filterGroups: [] },
+    });
+    expect(await countGranted()).toBe(1);
+
+    await elDeleteElements(testContext, ADMIN_USER, [organization as BasicStoreBase], { batchSize: 1 });
+
+    expect(await findLive(organization.internal_id)).toHaveLength(0);
+    expect(await countGranted()).toBe(0);
+    expect(await findLive(shared.internal_id)).toHaveLength(1);
+
+    // Cleanup
+    const live = await elFindByIds(testContext, ADMIN_USER, [malwareA.internal_id, malwareB.internal_id], { indices: READ_DATA_INDICES }) as BasicStoreBase[];
+    await elDeleteElements(testContext, ADMIN_USER, live);
+  });
 });
